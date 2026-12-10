@@ -1193,6 +1193,30 @@
       "value": "إصدارات جديدة"
     }
   ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "عناوين طلبها أي شخص وأصبحت الآن في المكتبة."
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "المطلوبة مؤخرًا"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "عناوين طلبتها وأصبحت الآن في المكتبة."
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "طلباتك"
+    }
+  ],
   "home.recipe.returningShowsDefault.description": [
     {
       "type": 0,
@@ -135626,6 +135650,12 @@
       "value": "في قائمة المشاهدة"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "الكلمة المفتاحية"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -164820,6 +164850,12 @@
       "value": "مختارة من سجل مشاهدتك"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "ما طلبته وأصبح الآن في المكتبة"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -165012,6 +165048,12 @@
       "value": "الأحدث حسب تاريخ الإصدار"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "طلبات الجميع، وقد أصبحت الآن في المكتبة"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -165026,6 +165068,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "طلبات كل مشاهد الخاصة به، وقد أصبحت الآن في المكتبة"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -166566,10 +166614,22 @@
       "value": "العناوين حسب تاريخ الإصدار، الأحدث أولًا."
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "طلبات الجميع، وقد أصبحت الآن في المكتبة."
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "مختارة من سجل المشاهدة الخاص بكل مشاهد."
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "طلبات كل مشاهد الخاصة به، وقد أصبحت الآن في المكتبة."
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -166776,10 +166836,22 @@
       "value": "إصدارات جديدة"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "المطلوبة مؤخرًا"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "موصى به لك"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "طلباتك"
     }
   ],
   "web.home.rows.kinds.retiredAward": [

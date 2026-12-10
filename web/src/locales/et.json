@@ -1193,6 +1193,30 @@
       "value": "Uued väljalasked"
     }
   ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "Pealkirjad, mida keegi on taotlenud ja mis on nüüd meediakogus."
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "Hiljuti taotletud"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "Pealkirjad, mida olete taotlenud ja mis on nüüd meediakogus."
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "Teie taotlused"
+    }
+  ],
   "home.recipe.returningShowsDefault.description": [
     {
       "type": 0,
@@ -103659,6 +103683,12 @@
       "value": "Vaatamisloendis"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "Märksõna"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -124562,6 +124592,12 @@
       "value": "Valitud teie vaatamisajaloo põhjal"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "Mida olete taotlenud ja mis on nüüd meediakogus"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -124716,6 +124752,12 @@
       "value": "Uusimad ilmumiskuupäeva järgi"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Kõigi taotlused, mis on nüüd meediakogus"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -124730,6 +124772,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Iga vaataja enda taotlused, mis on nüüd meediakogus"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -126084,10 +126132,22 @@
       "value": "Pealkirjad ilmumiskuupäeva järgi, uusimad eespool."
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Kõigi taotlused, mis on nüüd meediakogus."
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "Valitud iga vaataja enda vaatamisajaloo põhjal."
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Iga vaataja enda taotlused, mis on nüüd meediakogus."
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -126294,10 +126354,22 @@
       "value": "Uued väljalasked"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Hiljuti taotletud"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "Teile soovitatud"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Teie taotlused"
     }
   ],
   "web.home.rows.kinds.retiredAward": [

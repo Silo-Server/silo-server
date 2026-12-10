@@ -1193,6 +1193,30 @@
       "value": "Yeni çıkanlar"
     }
   ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "Herhangi birinin istediği ve artık kitaplıkta olan içerikler."
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "Son istenenler"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "İstediğiniz ve artık kitaplıkta olan içerikler."
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "İstekleriniz"
+    }
+  ],
   "home.recipe.returningShowsDefault.description": [
     {
       "type": 0,
@@ -102067,6 +102091,12 @@
       "value": "İzleme listesinde"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "Anahtar kelime"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -122480,6 +122510,12 @@
       "value": "İzleme geçmişinizden seçildi"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "İstediğiniz ve artık kitaplıkta olanlar"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -122630,6 +122666,12 @@
       "value": "Çıkış tarihine göre en yeniler"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Herkesin istekleri, artık kitaplıkta"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -122644,6 +122686,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Her izleyicinin kendi istekleri, artık kitaplıkta"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -123950,10 +123998,22 @@
       "value": "Çıkış tarihine göre içerikler, en yeniler önce."
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Herkesin istekleri, artık kitaplıkta."
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "Her izleyicinin kendi izleme geçmişinden seçilir."
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Her izleyicinin kendi istekleri, artık kitaplıkta."
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -124160,10 +124220,22 @@
       "value": "Yeni çıkanlar"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Son istenenler"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "Sizin için önerilenler"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "İstekleriniz"
     }
   ],
   "web.home.rows.kinds.retiredAward": [

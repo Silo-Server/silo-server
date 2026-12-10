@@ -1193,6 +1193,30 @@
       "value": "Нови заглавия"
     }
   ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "Заглавия, заявени от когото и да е, които вече са в библиотеката."
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "Наскоро заявени"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "Заглавия, които сте заявили и които вече са в библиотеката."
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "Вашите заявки"
+    }
+  ],
   "home.recipe.returningShowsDefault.description": [
     {
       "type": 0,
@@ -103215,6 +103239,12 @@
       "value": "В списъка за гледане"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "Ключова дума"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -124240,6 +124270,12 @@
       "value": "Избрано според историята ви на гледане"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "Заявеното от вас, което вече е в библиотеката"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -124394,6 +124430,12 @@
       "value": "Най-новите по дата на излизане"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Заявките на всички, вече в библиотеката"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -124408,6 +124450,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Собствените заявки на всеки зрител, вече в библиотеката"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -125742,10 +125790,22 @@
       "value": "Заглавия по дата на излизане, първо най-новите."
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Заявките на всички, вече в библиотеката."
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "Подбрани според историята на гледане на всеки зрител."
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Собствените заявки на всеки зрител, вече в библиотеката."
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -125952,10 +126012,22 @@
       "value": "Нови заглавия"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Наскоро заявени"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "Препоръчано за вас"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Вашите заявки"
     }
   ],
   "web.home.rows.kinds.retiredAward": [

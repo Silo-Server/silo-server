@@ -1193,6 +1193,30 @@
       "value": "Новинки"
     }
   ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "Фильмы и сериалы, запрошенные любым пользователем и уже доступные в медиатеке."
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "Недавно запрошенное"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "Фильмы и сериалы, которые вы запросили и которые уже есть в медиатеке."
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "Ваши запросы"
+    }
+  ],
   "home.recipe.returningShowsDefault.description": [
     {
       "type": 0,
@@ -121883,6 +121907,12 @@
       "value": "В списке просмотра"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "Ключевое слово"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -147318,6 +147348,12 @@
       "value": "Подобрано по вашей истории просмотра"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "То, что вы запросили и что уже есть в медиатеке"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -147510,6 +147546,12 @@
       "value": "Самые новые по дате выхода"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Запросы всех пользователей, которые уже есть в медиатеке"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -147524,6 +147566,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Собственные запросы каждого зрителя, которые уже есть в медиатеке"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -148964,10 +149012,22 @@
       "value": "Фильмы и сериалы по дате выхода, сначала новые."
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Запросы всех пользователей, которые уже есть в медиатеке."
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "Подобрано по истории просмотра каждого зрителя."
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Собственные запросы каждого зрителя, которые уже есть в медиатеке."
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -149174,10 +149234,22 @@
       "value": "Новинки"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Недавно запрошенное"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "Рекомендуем вам"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Ваши запросы"
     }
   ],
   "web.home.rows.kinds.retiredAward": [
