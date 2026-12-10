@@ -217,7 +217,7 @@ export function useMangaSeriesFiles(id: string | undefined, enabled: boolean) {
 }
 
 /** What getUnavailableEpisodesCapability reports. */
-export interface UnavailableEpisodesSupport {
+interface UnavailableEpisodesSupport {
   /** The server lists a season's episodes that have no file and answers season request states. */
   episodes: boolean;
   /** It also lists a series' seasons that have no file (listCatalogItemUnavailableSeasons). */
@@ -227,7 +227,7 @@ export interface UnavailableEpisodesSupport {
 const NO_UNAVAILABLE_SUPPORT: UnavailableEpisodesSupport = { episodes: false, seasons: false };
 
 /** Whether the server lists a season's episodes, and a series' seasons, that have no file. */
-export async function fetchUnavailableEpisodesSupport(
+async function fetchUnavailableEpisodesSupport(
   options?: ReadOptions,
 ): Promise<UnavailableEpisodesSupport> {
   const capability = await v2("GET /api/v2/capabilities/unavailable-episodes", {
@@ -250,7 +250,7 @@ function useUnavailableEpisodesSupport(enabled: boolean): UnavailableEpisodesSup
     enabled,
   });
   // TanStack keeps the cached answer when a refresh fails; the server may
-  // have changed since, so a failed read counts as no.
+  // have changed since, so a failed read counts as no support for either.
   if (!enabled || capability.isError || !capability.data) return NO_UNAVAILABLE_SUPPORT;
   return capability.data;
 }

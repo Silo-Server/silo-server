@@ -234,7 +234,6 @@ export function MissingSeasonRunSlide({
       aria-label={t("web.detail.seasons.missingRunLabel", { ...range, count: seasons.length })}
       className={`group block cursor-pointer text-start focus-visible:outline-none ${SLIDE}`}
     >
-      {/* Shorter than a season poster by the two edges under it, so the row keeps its height. */}
       <div className="group-focus-visible:ring-ring relative aspect-[2/3] rounded-xl group-focus-visible:ring-2">
         {/* Two cards behind the front one, each narrower and lower, so only
             their rounded bottoms show, like a stack of notifications. */}
@@ -246,6 +245,7 @@ export function MissingSeasonRunSlide({
           aria-hidden
           className="absolute inset-x-[4%] top-1.5 bottom-[4px] rounded-xl border border-amber-500/45 bg-amber-950/60"
         />
+        {/* Shorter than the season poster frame by the two edges under it, so the row keeps its height. */}
         <div className="bg-background absolute inset-x-0 top-0 bottom-[8px] overflow-hidden rounded-xl border-2 border-amber-500/60 transition-colors group-hover:border-amber-500">
           <FadedPoster
             season={first}

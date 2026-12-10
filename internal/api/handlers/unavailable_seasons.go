@@ -48,7 +48,6 @@ func (h *CatalogResourceHandler) SeriesUnavailableSeasons(ctx context.Context, v
 		return out, nil
 	}
 	summaries, err := h.items.seasonRepo.ListFilelessSummaries(ctx, seriesID, today)
-
 	if err != nil {
 		return nil, apiError(http.StatusInternalServerError, "internal_error", failed)
 	}
