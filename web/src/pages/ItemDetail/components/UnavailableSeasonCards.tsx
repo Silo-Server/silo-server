@@ -217,7 +217,17 @@ export function MissingSeasonRunSlide({
     >
       {/* Shorter than a season poster by the two edges under it, so the row keeps its height. */}
       <div className="group-focus-visible:ring-ring relative aspect-[2/3] rounded-xl group-focus-visible:ring-2">
-        <div className="absolute inset-x-0 top-0 bottom-[6px] overflow-hidden rounded-xl border-2 border-amber-500/60 transition-colors group-hover:border-amber-500">
+        {/* Two cards behind the front one, each narrower and lower, so only
+            their rounded bottoms show, like a stack of notifications. */}
+        <div
+          aria-hidden
+          className="absolute inset-x-[8%] top-3 bottom-0 rounded-xl border border-amber-500/25 bg-amber-950/40"
+        />
+        <div
+          aria-hidden
+          className="absolute inset-x-[4%] top-1.5 bottom-[4px] rounded-xl border border-amber-500/45 bg-amber-950/60"
+        />
+        <div className="bg-background absolute inset-x-0 top-0 bottom-[8px] overflow-hidden rounded-xl border-2 border-amber-500/60 transition-colors group-hover:border-amber-500">
           <FadedPoster
             season={first}
             seriesPosterUrl={seriesPosterUrl}
@@ -229,10 +239,6 @@ export function MissingSeasonRunSlide({
               <span className="truncate">{t("web.detail.seasons.missingTag")}</span>
             </span>
           </div>
-        </div>
-        <div aria-hidden className="absolute inset-x-0 bottom-0">
-          <div className="mx-auto h-[3px] w-[92%] rounded-b-md border-x border-b border-amber-500/45 bg-amber-950/60" />
-          <div className="mx-auto h-[3px] w-[84%] rounded-b-md border-x border-b border-amber-500/25 bg-amber-950/40" />
         </div>
       </div>
       <div className="px-0.5 pt-2.5">
