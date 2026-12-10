@@ -193,7 +193,7 @@ func (h *PlaybackHandler) PlaybackCapabilities(ctx context.Context, userID int, 
 		return view, playbackOperationError(http.StatusConflict, "capability_not_configured", "Playback installation identity is not configured")
 	}
 	view.InstallationID = h.InstallationID
-	view.Features = append(playback.NativeServerFeaturesV3(), "sequenced_progress_v1", "fixed_media_file_v1", "marker_segments_v1", "trickplay_v1", "bandwidth_probe_v1", playback.FeatureConnectionSpeedV1, playback.FeatureConnectionRecoveryV1)
+	view.Features = append(playback.NativeServerFeaturesV3(), "sequenced_progress_v1", "fixed_media_file_v1", "marker_segments_v1", "trickplay_v1", "bandwidth_probe_v1", playback.FeatureConnectionSpeedV1)
 	if h.WatchTogetherAvailable {
 		view.Features = append(view.Features, "watch_party_source_fallback_v1", "watch_party_coordinator_v1")
 	}
@@ -851,7 +851,22 @@ func (h *PlaybackHandler) ReportRouteEventV2(ctx context.Context, caller Playbac
 		record.ConnectionKey = h.sampleConnectionKeyV3(ctx, caller.UserID, record.ConnectionDeviceID, planIdentity)
 		record.ReceivedAt = time.Now().UTC()
 		record.SampleLifetime = h.playbackConfig().BandwidthProbeMaxAge()
-		h.applyPlanSummaryConnectionUpdatesV3(ctx, record, planIdentity)
+		h.preparePlanSummaryRecoveryV3(ctx, &record, planIdentity)
+		// Deduplicate plan_summary by event_id before applying synchronous
+		// connection updates so a retried report after a lost 202 never
+		// re-applies playback_sample or post-stall recovery.
+		dedupCtx, cancelDedup := context.WithTimeout(ctx, planSummaryConnectionUpdateTimeout)
+		inserted, dedupErr := h.PlanStoreV3.RecordRouteEvent(dedupCtx, record)
+		cancelDedup()
+		switch {
+		case dedupErr == nil && !inserted:
+			return nil
+		case dedupErr == nil:
+			record.EventPersisted = true
+			h.applyPlanSummaryConnectionUpdatesV3(ctx, &record, planIdentity)
+		default:
+			slog.WarnContext(ctx, "playback plan_summary dedup write failed; deferring to queue", "error", dedupErr)
+		}
 	}
 	h.enqueueRouteEventV3(record)
 	return nil

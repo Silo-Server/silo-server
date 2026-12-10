@@ -5232,14 +5232,17 @@ export function VideoPlayer({
   // a sample under the connection of the request that delivers it.
   const planThroughputKbps = (adoptionId: string | undefined) => {
     const current = mediaMeterRef.current;
-    if (!current || String(current.planRevision) !== adoptionId) return undefined;
-    if (String(networkChangedInRevisionRef.current) === adoptionId) return undefined;
+    // A restored adoption ID after bfcache is "<revision>.<restores>".
+    const revision = adoptionId?.split(".")[0];
+    if (!current || String(current.planRevision) !== revision) return undefined;
+    if (String(networkChangedInRevisionRef.current) === revision) return undefined;
     return current.meter.throughputKbps(performance.now());
   };
   const planHeadroomKbps = (adoptionId: string | undefined, cleanPlayedMs: number) => {
     const current = mediaMeterRef.current;
-    if (!current || String(current.planRevision) !== adoptionId) return undefined;
-    if (String(networkChangedInRevisionRef.current) === adoptionId) return undefined;
+    const revision = adoptionId?.split(".")[0];
+    if (!current || String(current.planRevision) !== revision) return undefined;
+    if (String(networkChangedInRevisionRef.current) === revision) return undefined;
     return current.meter.headroomKbps(performance.now(), cleanPlayedMs);
   };
 

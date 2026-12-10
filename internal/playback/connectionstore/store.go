@@ -154,8 +154,8 @@ func Key(ctx context.Context, secret string, class Class, directKey string) (key
 
 // Get returns the unexpired learned limit for a device on a connection.
 // Reads remain compatible with older replicas that update observed_at without
-// updating limit_expires_at: limit_expires_at is honored only when it is at or
-// after observed_at, else the legacy TTL window applies.
+// updating limit_expires_at: limit_expires_at is honored only when
+// limit_expiry_observed_at matches observed_at, else the legacy TTL window applies.
 func (s *Store) Get(ctx context.Context, user int, device, key string) (*Limit, error) {
 	if s == nil || device == "" || key == "" {
 		return nil, nil
@@ -163,13 +163,13 @@ func (s *Store) Get(ctx context.Context, user int, device, key string) (*Limit, 
 	var limit Limit
 	err := s.Pool.QueryRow(ctx, `
 		SELECT limit_kbps, observed_at,
-		       CASE WHEN limit_expires_at IS NOT NULL AND limit_expires_at >= observed_at
+		       CASE WHEN limit_expires_at IS NOT NULL AND limit_expiry_observed_at = observed_at
 		            THEN limit_expires_at
 		            ELSE observed_at + $4::interval END
 		FROM playback_connections
 		WHERE user_id = $1 AND device_id = $2 AND connection_key = $3
 		  AND limit_kbps IS NOT NULL AND observed_at IS NOT NULL
-		  AND (CASE WHEN limit_expires_at IS NOT NULL AND limit_expires_at >= observed_at
+		  AND (CASE WHEN limit_expires_at IS NOT NULL AND limit_expiry_observed_at = observed_at
 		            THEN limit_expires_at > now()
 		            ELSE observed_at > now() - $4::interval END)`,
 		user, device, key, TTL).Scan(&limit.Kbps, &limit.ObservedAt, &limit.ExpiresAt)
@@ -189,13 +189,14 @@ func (s *Store) Observe(ctx context.Context, user int, device, key string, kbps 
 	_, err := s.Pool.Exec(ctx, `
 		INSERT INTO playback_connections (
 			user_id, device_id, connection_key,
-			limit_kbps, observed_at, limit_expires_at,
+			limit_kbps, observed_at, limit_expires_at, limit_expiry_observed_at,
 			limit_strikes, strike_observed_at, updated_at
 		)
-		VALUES ($1, $2, $3, $4, now(), now() + $5::interval, 1, now(), now())
+		VALUES ($1, $2, $3, $4, now(), now() + $5::interval, now(), 1, now(), now())
 		ON CONFLICT (user_id, device_id, connection_key) DO UPDATE
 		SET limit_kbps = EXCLUDED.limit_kbps,
 		    observed_at = now(),
+		    limit_expiry_observed_at = now(),
 		    limit_strikes = CASE
 		        WHEN playback_connections.strike_observed_at IS NULL
 		          OR playback_connections.strike_observed_at <= now() - $8::interval THEN 1
@@ -234,6 +235,7 @@ func (s *Store) Clear(ctx context.Context, user int, device, key string) error {
 	_, err := s.Pool.Exec(ctx, `
 		UPDATE playback_connections
 		SET limit_kbps = NULL, observed_at = NULL, limit_expires_at = NULL,
+		    limit_expiry_observed_at = NULL,
 		    limit_strikes = 0, strike_observed_at = NULL, updated_at = now()
 		WHERE user_id = $1 AND device_id = $2 AND connection_key = $3`,
 		user, device, key)
@@ -357,6 +359,10 @@ func (s *Store) ReportProbe(ctx context.Context, user int, device, key string, r
 		        WHEN ($9 AND playback_connections.limit_kbps < $4)
 		          OR (NOT $9 AND playback_connections.limit_kbps IS NOT NULL AND $4 >= (playback_connections.limit_kbps * 5 + 3) / 4)
 		        THEN NULL ELSE playback_connections.limit_expires_at END,
+		    limit_expiry_observed_at = CASE
+		        WHEN ($9 AND playback_connections.limit_kbps < $4)
+		          OR (NOT $9 AND playback_connections.limit_kbps IS NOT NULL AND $4 >= (playback_connections.limit_kbps * 5 + 3) / 4)
+		        THEN NULL ELSE playback_connections.limit_expiry_observed_at END,
 		    limit_strikes = CASE
 		        WHEN $9 AND playback_connections.limit_kbps < $4 THEN 0
 		        ELSE playback_connections.limit_strikes END,
@@ -373,62 +379,73 @@ func (s *Store) ReportProbe(ctx context.Context, user int, device, key string, r
 // a clean plan summary. It clears an active learned limit (preserving strike
 // history) when the limit predates the clean interval and headroom exceeds it
 // by 25%, and invalidates a stale sub-target settled probe under the same
-// guard so the next idle check re-probes cleanly. It never writes headroom into
-// the 7-day playback_sample.
-func (s *Store) ReportPlaybackRecovery(ctx context.Context, user int, device, key string, headroomKbps int, cleanPlayed time.Duration, targetKbps int) error {
+// guard so the next idle check re-probes cleanly. When cleanEndAt is non-zero,
+// the clean interval ends at LEAST(now(), cleanEndAt) so delayed summaries
+// cannot clear constraints recorded after the summarized playback ended. It
+// never writes headroom into the 7-day playback_sample.
+func (s *Store) ReportPlaybackRecovery(ctx context.Context, user int, device, key string, headroomKbps int, cleanPlayed time.Duration, targetKbps int, cleanEndAt time.Time) error {
 	if s == nil || device == "" || key == "" || headroomKbps < 100 || cleanPlayed < RecoveryMinCleanPlayed {
 		return nil
+	}
+	var endBound *time.Time
+	if !cleanEndAt.IsZero() {
+		endBound = &cleanEndAt
 	}
 	_, err := s.Pool.Exec(ctx, `
 		UPDATE playback_connections
 		SET limit_kbps = CASE
 		        WHEN limit_kbps IS NOT NULL AND observed_at IS NOT NULL
-		         AND observed_at <= now() - $5::interval
+		         AND observed_at <= (CASE WHEN $7::timestamptz IS NOT NULL THEN LEAST(now(), $7::timestamptz) ELSE now() END) - $5::interval
 		         AND $4 >= (limit_kbps * 5 + 3) / 4
 		        THEN NULL ELSE limit_kbps END,
 		    observed_at = CASE
 		        WHEN limit_kbps IS NOT NULL AND observed_at IS NOT NULL
-		         AND observed_at <= now() - $5::interval
+		         AND observed_at <= (CASE WHEN $7::timestamptz IS NOT NULL THEN LEAST(now(), $7::timestamptz) ELSE now() END) - $5::interval
 		         AND $4 >= (limit_kbps * 5 + 3) / 4
 		        THEN NULL ELSE observed_at END,
 		    limit_expires_at = CASE
 		        WHEN limit_kbps IS NOT NULL AND observed_at IS NOT NULL
-		         AND observed_at <= now() - $5::interval
+		         AND observed_at <= (CASE WHEN $7::timestamptz IS NOT NULL THEN LEAST(now(), $7::timestamptz) ELSE now() END) - $5::interval
 		         AND $4 >= (limit_kbps * 5 + 3) / 4
 		        THEN NULL ELSE limit_expires_at END,
+		    limit_expiry_observed_at = CASE
+		        WHEN limit_kbps IS NOT NULL AND observed_at IS NOT NULL
+		         AND observed_at <= (CASE WHEN $7::timestamptz IS NOT NULL THEN LEAST(now(), $7::timestamptz) ELSE now() END) - $5::interval
+		         AND $4 >= (limit_kbps * 5 + 3) / 4
+		        THEN NULL ELSE limit_expiry_observed_at END,
 		    probe_kbps = CASE
 		        WHEN probe_kbps IS NOT NULL AND NOT probe_lower_bound AND measured_at IS NOT NULL
-		         AND measured_at <= now() - $5::interval
+		         AND measured_at <= (CASE WHEN $7::timestamptz IS NOT NULL THEN LEAST(now(), $7::timestamptz) ELSE now() END) - $5::interval
 		         AND ($6 <= 0 OR probe_kbps < $6)
 		         AND $4 >= (probe_kbps * 5 + 3) / 4
 		        THEN NULL ELSE probe_kbps END,
 		    probe_bytes = CASE
 		        WHEN probe_kbps IS NOT NULL AND NOT probe_lower_bound AND measured_at IS NOT NULL
-		         AND measured_at <= now() - $5::interval
+		         AND measured_at <= (CASE WHEN $7::timestamptz IS NOT NULL THEN LEAST(now(), $7::timestamptz) ELSE now() END) - $5::interval
 		         AND ($6 <= 0 OR probe_kbps < $6)
 		         AND $4 >= (probe_kbps * 5 + 3) / 4
 		        THEN NULL ELSE probe_bytes END,
 		    probe_duration_ms = CASE
 		        WHEN probe_kbps IS NOT NULL AND NOT probe_lower_bound AND measured_at IS NOT NULL
-		         AND measured_at <= now() - $5::interval
+		         AND measured_at <= (CASE WHEN $7::timestamptz IS NOT NULL THEN LEAST(now(), $7::timestamptz) ELSE now() END) - $5::interval
 		         AND ($6 <= 0 OR probe_kbps < $6)
 		         AND $4 >= (probe_kbps * 5 + 3) / 4
 		        THEN NULL ELSE probe_duration_ms END,
 		    probe_transport = CASE
 		        WHEN probe_kbps IS NOT NULL AND NOT probe_lower_bound AND measured_at IS NOT NULL
-		         AND measured_at <= now() - $5::interval
+		         AND measured_at <= (CASE WHEN $7::timestamptz IS NOT NULL THEN LEAST(now(), $7::timestamptz) ELSE now() END) - $5::interval
 		         AND ($6 <= 0 OR probe_kbps < $6)
 		         AND $4 >= (probe_kbps * 5 + 3) / 4
 		        THEN NULL ELSE probe_transport END,
 		    probe_lower_bound = CASE
 		        WHEN probe_kbps IS NOT NULL AND NOT probe_lower_bound AND measured_at IS NOT NULL
-		         AND measured_at <= now() - $5::interval
+		         AND measured_at <= (CASE WHEN $7::timestamptz IS NOT NULL THEN LEAST(now(), $7::timestamptz) ELSE now() END) - $5::interval
 		         AND ($6 <= 0 OR probe_kbps < $6)
 		         AND $4 >= (probe_kbps * 5 + 3) / 4
 		        THEN false ELSE probe_lower_bound END,
 		    measured_at = CASE
 		        WHEN probe_kbps IS NOT NULL AND NOT probe_lower_bound AND measured_at IS NOT NULL
-		         AND measured_at <= now() - $5::interval
+		         AND measured_at <= (CASE WHEN $7::timestamptz IS NOT NULL THEN LEAST(now(), $7::timestamptz) ELSE now() END) - $5::interval
 		         AND ($6 <= 0 OR probe_kbps < $6)
 		         AND $4 >= (probe_kbps * 5 + 3) / 4
 		        THEN NULL ELSE measured_at END,
@@ -436,15 +453,15 @@ func (s *Store) ReportPlaybackRecovery(ctx context.Context, user int, device, ke
 		WHERE user_id = $1 AND device_id = $2 AND connection_key = $3
 		  AND (
 		      (limit_kbps IS NOT NULL AND observed_at IS NOT NULL
-		       AND observed_at <= now() - $5::interval
+		       AND observed_at <= (CASE WHEN $7::timestamptz IS NOT NULL THEN LEAST(now(), $7::timestamptz) ELSE now() END) - $5::interval
 		       AND $4 >= (limit_kbps * 5 + 3) / 4)
 		      OR
 		      (probe_kbps IS NOT NULL AND NOT probe_lower_bound AND measured_at IS NOT NULL
-		       AND measured_at <= now() - $5::interval
+		       AND measured_at <= (CASE WHEN $7::timestamptz IS NOT NULL THEN LEAST(now(), $7::timestamptz) ELSE now() END) - $5::interval
 		       AND ($6 <= 0 OR probe_kbps < $6)
 		       AND $4 >= (probe_kbps * 5 + 3) / 4)
 		  )`,
-		user, device, key, headroomKbps, cleanPlayed, targetKbps)
+		user, device, key, headroomKbps, cleanPlayed, targetKbps, endBound)
 	return err
 }
 
@@ -506,20 +523,20 @@ func (s *Store) list(ctx context.Context, user int, device, key string) ([]Admin
 		SELECT connection_key, probe_kbps, probe_lower_bound, measured_at, probe_transport,
 		       sample_kbps, sample_at,
 		       CASE WHEN limit_kbps IS NOT NULL AND observed_at IS NOT NULL
-		             AND (CASE WHEN limit_expires_at IS NOT NULL AND limit_expires_at >= observed_at
+		             AND (CASE WHEN limit_expires_at IS NOT NULL AND limit_expiry_observed_at = observed_at
 		                       THEN limit_expires_at > now()
 		                       ELSE observed_at > now() - $3::interval END)
 		            THEN limit_kbps END,
 		       CASE WHEN limit_kbps IS NOT NULL AND observed_at IS NOT NULL
-		             AND (CASE WHEN limit_expires_at IS NOT NULL AND limit_expires_at >= observed_at
+		             AND (CASE WHEN limit_expires_at IS NOT NULL AND limit_expiry_observed_at = observed_at
 		                       THEN limit_expires_at > now()
 		                       ELSE observed_at > now() - $3::interval END)
 		            THEN observed_at END,
 		       CASE WHEN limit_kbps IS NOT NULL AND observed_at IS NOT NULL
-		             AND (CASE WHEN limit_expires_at IS NOT NULL AND limit_expires_at >= observed_at
+		             AND (CASE WHEN limit_expires_at IS NOT NULL AND limit_expiry_observed_at = observed_at
 		                       THEN limit_expires_at > now()
 		                       ELSE observed_at > now() - $3::interval END)
-		            THEN CASE WHEN limit_expires_at IS NOT NULL AND limit_expires_at >= observed_at
+		            THEN CASE WHEN limit_expires_at IS NOT NULL AND limit_expiry_observed_at = observed_at
 		                      THEN limit_expires_at
 		                      ELSE observed_at + $3::interval END END,
 		       plan_summary

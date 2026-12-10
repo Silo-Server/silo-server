@@ -3035,8 +3035,10 @@ when it is higher than the kept one or the kept one has outlived the reading
 lifetime; a **Test speed** result (`manual: true`) clears it. When a trusted
 single-entry plan reports `headroom_kbps` and `clean_played_ms >= 120000`, the
 server synchronously clears an active learned limit (keeping strike history) or
-invalidates a stale sub-target settled probe that predates the clean interval
-when `headroom_kbps >= ceil(constraint_kbps * 1.25)`. Clients send a summary when a plan stops playing, whether it was
+invalidates a stale sub-target settled probe whenever that constraint predates
+the server-anchored clean interval (`observed_at` or `measured_at <=
+min(now(), plan_end_at) - clean_played_ms`) and `headroom_kbps >=
+ceil(constraint_kbps * 1.25)`. Clients send a summary when a plan stops playing, whether it was
 replaced, stopped or failed. A newly inserted summary becomes its connection's
 latest and feeds `silo_playback_stall_ratio{client,delivery}` and
 `silo_playback_buffering_actions_total{mode,action}`; a retried event counts

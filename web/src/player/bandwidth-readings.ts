@@ -161,26 +161,38 @@ export function keepOwnResult(kbps: number, maxAgeMs: number): void {
   writeStored([...others, { kbps, measuredAt: Date.now(), maxAgeMs, network }]);
 }
 
+/** Minimum headroom rate required to outgrow a constraint at `kbps`: ceil(1.25 * kbps). */
+export function recoveryThresholdKbps(kbps: number): number {
+  return Math.floor((kbps * 5 + 3) / 4);
+}
+
 /**
- * Drops any kept settled probe that predates a clean post-stall playback
- * interval and is clearly outgrown by `headroomKbps` (>= ceil(kbps * 1.25)),
- * so an immediate next-episode start does not resend a stale slow probe.
+ * Drops any kept settled probe belonging to `sourceNetwork` (or the current
+ * server connection) that predates a clean post-stall playback interval and is
+ * clearly outgrown by `headroomKbps` (>= ceil(kbps * 1.25)), so an immediate
+ * next-episode start does not resend a stale slow probe. Readings kept for
+ * other networks are preserved, and invalidation is skipped if the active
+ * network no longer matches `sourceNetwork`.
  */
 export function dropOutgrownSettledProbe(
   headroomKbps: number,
   cleanPlayedMs: number,
+  sourceNetwork: string,
   now = Date.now(),
 ): void {
   if (!withinProbeBounds(headroomKbps) || cleanPlayedMs < 120_000) return;
+  if (sourceNetwork !== currentNetwork()) return;
   const entry = readStored();
   if (!entry || entry.readings.length === 0) return;
   const cutoff = now - cleanPlayedMs;
-  const kept = entry.readings.filter(
-    (reading) =>
+  const kept = entry.readings.filter((reading) => {
+    if (reading.network !== undefined && reading.network !== sourceNetwork) return true;
+    return (
       reading.lowerBound === true ||
       reading.measuredAt > cutoff ||
-      headroomKbps < Math.floor((reading.kbps * 5 + 3) / 4),
-  );
+      headroomKbps < recoveryThresholdKbps(reading.kbps)
+    );
+  });
   if (kept.length === entry.readings.length) return;
   if (kept.length) writeStored(kept);
   else forgetBandwidthEstimate();

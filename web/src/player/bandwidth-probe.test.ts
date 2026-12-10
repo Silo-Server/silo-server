@@ -23,6 +23,7 @@ vi.mock("./stream-url", () => ({
 }));
 
 import {
+  currentConnectionSource,
   mediaElementReleased,
   noteConstrainedPlayback,
   notePlaybackRecovery,
@@ -30,6 +31,22 @@ import {
   resetBandwidthProbesForTests,
   scheduleBandwidthProbe,
 } from "./bandwidth-probe";
+import { dropOutgrownSettledProbe, keepOwnResult } from "./bandwidth-readings";
+
+function setVisibilityState(state: DocumentVisibilityState): void {
+  Object.defineProperty(document, "visibilityState", {
+    configurable: true,
+    value: state,
+  });
+  document.dispatchEvent(new Event("visibilitychange"));
+}
+
+function setConnectionType(type: string | undefined): void {
+  Object.defineProperty(navigator, "connection", {
+    configurable: true,
+    value: type === undefined ? undefined : { type },
+  });
+}
 
 describe("bandwidth-probe recovery scheduling", () => {
   beforeEach(() => {
@@ -38,10 +55,14 @@ describe("bandwidth-probe recovery scheduling", () => {
     v2Mock.mockReset();
     measureBandwidthMock.mockReset();
     queryClient.clear();
+    setVisibilityState("visible");
+    setConnectionType(undefined);
   });
 
   afterEach(() => {
     resetBandwidthProbesForTests();
+    setVisibilityState("visible");
+    setConnectionType(undefined);
     vi.useRealTimers();
   });
 
@@ -96,6 +117,162 @@ describe("bandwidth-probe recovery scheduling", () => {
     expect(connectionCalls).toBeGreaterThanOrEqual(2);
   });
 
+  it("schedules the next retest_after wakeup after an automatic probe remains constrained", async () => {
+    let probeCount = 0;
+    let retestAfter: string | undefined = "2026-12-10T12:15:00Z";
+    let probeKbps = 10_000;
+    let probeLowerBound = false;
+
+    v2Mock.mockImplementation(async (endpoint: string) => {
+      if (endpoint === "GET /api/v2/playback/capabilities") return stubCapabilities();
+      if (endpoint === "GET /api/v2/playback/connection") {
+        return {
+          connection: "remote",
+          probe: {
+            kbps: probeKbps,
+            lower_bound: probeLowerBound,
+            measured_at: new Date(Date.now() - 5_000).toISOString(),
+            transport: "wifi",
+          },
+          learned_limit: null,
+          ...(retestAfter ? { retest_after: retestAfter } : {}),
+        };
+      }
+      if (endpoint === "POST /api/v2/playback/bandwidth-probe/results") {
+        probeCount += 1;
+        if (probeCount === 1) {
+          // First automatic recovery probe still measured low: server pushes retest_after out 30m.
+          probeKbps = 12_000;
+          probeLowerBound = false;
+          retestAfter = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+        } else {
+          // Second automatic recovery probe succeeded: connection is unconstrained.
+          probeKbps = 80_000;
+          probeLowerBound = true;
+          retestAfter = undefined;
+        }
+        return undefined;
+      }
+      throw new Error(`unexpected ${endpoint}`);
+    });
+    measureBandwidthMock
+      .mockResolvedValueOnce({
+        kbps: 12_000,
+        lower_bound: false,
+        bytes: 1_500_000,
+        duration_ms: 1_000,
+      })
+      .mockResolvedValueOnce({
+        kbps: 80_000,
+        lower_bound: true,
+        bytes: 10_000_000,
+        duration_ms: 1_000,
+      });
+
+    scheduleBandwidthProbe(1_000);
+    // Wait for first retest_after (15m) + testDelayMs (1s).
+    await vi.advanceTimersByTimeAsync(15 * 60 * 1000 + 2_000);
+    expect(measureBandwidthMock).toHaveBeenCalledTimes(1);
+
+    // Still idle 10 minutes later: must not probe early.
+    await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
+    expect(measureBandwidthMock).toHaveBeenCalledTimes(1);
+
+    // Advance past the second 30-minute cooldown: second automatic probe runs and recovers.
+    await vi.advanceTimersByTimeAsync(20 * 60 * 1000 + 5_000);
+    expect(measureBandwidthMock).toHaveBeenCalledTimes(2);
+
+    // Now unconstrained: advancing another hour must not probe again.
+    await vi.advanceTimersByTimeAsync(60 * 60 * 1000);
+    expect(measureBandwidthMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("preserves a pending retest_after wakeup across a brief tab switch", async () => {
+    v2Mock.mockImplementation(async (endpoint: string) => {
+      if (endpoint === "GET /api/v2/playback/capabilities") return stubCapabilities();
+      if (endpoint === "GET /api/v2/playback/connection") {
+        return {
+          connection: "remote",
+          probe: {
+            kbps: 10_000,
+            lower_bound: false,
+            measured_at: "2026-12-10T11:45:00Z",
+            transport: "wifi",
+          },
+          learned_limit: null,
+          retest_after: "2026-12-10T12:15:00Z",
+        };
+      }
+      if (endpoint === "POST /api/v2/playback/bandwidth-probe/results") return undefined;
+      throw new Error(`unexpected ${endpoint}`);
+    });
+    measureBandwidthMock.mockResolvedValue({
+      kbps: 80_000,
+      lower_bound: true,
+      bytes: 10_000_000,
+      duration_ms: 1_000,
+    });
+
+    scheduleBandwidthProbe(1_000);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(measureBandwidthMock).not.toHaveBeenCalled();
+
+    // Hide the tab for 20s (< SHORT_ABSENCE_MS = 60s), then return.
+    setVisibilityState("hidden");
+    await vi.advanceTimersByTimeAsync(20_000);
+    setVisibilityState("visible");
+
+    // Still well before 12:15:00Z: no early probe.
+    await vi.advanceTimersByTimeAsync(5 * 60 * 1000);
+    expect(measureBandwidthMock).not.toHaveBeenCalled();
+
+    // Advance past 12:15:00Z: rearmed timer fires and probes.
+    await vi.advanceTimersByTimeAsync(10 * 60 * 1000 + 2_000);
+    expect(measureBandwidthMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("runs a recovery look immediately when returning from a brief tab switch after retest_after passed", async () => {
+    v2Mock.mockImplementation(async (endpoint: string) => {
+      if (endpoint === "GET /api/v2/playback/capabilities") return stubCapabilities();
+      if (endpoint === "GET /api/v2/playback/connection") {
+        return {
+          connection: "remote",
+          probe: {
+            kbps: 10_000,
+            lower_bound: false,
+            measured_at: "2026-12-10T11:30:20Z",
+            transport: "wifi",
+          },
+          learned_limit: null,
+          // 20 seconds ahead of 12:00:00Z.
+          retest_after: "2026-12-10T12:00:20Z",
+        };
+      }
+      if (endpoint === "POST /api/v2/playback/bandwidth-probe/results") return undefined;
+      throw new Error(`unexpected ${endpoint}`);
+    });
+    measureBandwidthMock.mockResolvedValue({
+      kbps: 80_000,
+      lower_bound: true,
+      bytes: 10_000_000,
+      duration_ms: 1_000,
+    });
+
+    scheduleBandwidthProbe(1_000);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(measureBandwidthMock).not.toHaveBeenCalled();
+
+    // Hide for 30s (< SHORT_ABSENCE_MS), crossing the 12:00:20Z deadline while hidden.
+    setVisibilityState("hidden");
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(measureBandwidthMock).not.toHaveBeenCalled();
+
+    // Return to foreground: deadline has passed, so look runs immediately and schedules the probe.
+    setVisibilityState("visible");
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(measureBandwidthMock).toHaveBeenCalledTimes(1);
+  });
+
   it("triggers an idle connection check on playback exit when the connection was constrained", async () => {
     let connectionCalls = 0;
     v2Mock.mockImplementation(async (endpoint: string) => {
@@ -127,7 +304,77 @@ describe("bandwidth-probe recovery scheduling", () => {
     expect(connectionCalls).toBe(2);
   });
 
-  it("drops a stale local settled probe when playback recovery headroom outgrows it", async () => {
+  it("drops a stale local settled probe when playback recovery headroom outgrows it and suppresses racing connection reads", async () => {
+    let serverProbeMeasuredAt = "2026-12-10T11:50:00Z";
+    let serverProbeKbps = 10_000;
+    v2Mock.mockImplementation(async (endpoint: string) => {
+      if (endpoint === "GET /api/v2/playback/capabilities") return stubCapabilities();
+      if (endpoint === "GET /api/v2/playback/connection") {
+        return {
+          connection: "remote",
+          probe: {
+            kbps: serverProbeKbps,
+            lower_bound: false,
+            measured_at: serverProbeMeasuredAt,
+            transport: "wifi",
+          },
+          learned_limit: null,
+          retest_after: "2026-12-10T12:20:00Z",
+        };
+      }
+      if (endpoint === "POST /api/v2/playback/bandwidth-probe/results") return undefined;
+      throw new Error(`unexpected ${endpoint}`);
+    });
+
+    scheduleBandwidthProbe(1_000);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(readMeasuredBandwidthKbps()).toBe(10_000);
+
+    const source = currentConnectionSource("plan-1");
+    // 3 minutes of clean playback at 40 Mbps headroom outgrows the 10-minute-old 10 Mbps settled probe.
+    notePlaybackRecovery(40_000, 180_000, source);
+    expect(readMeasuredBandwidthKbps()).toBeUndefined();
+
+    // Playback exits and triggers an immediate GET /connection that races ahead of plan_summary
+    // on the server and still returns the stale 11:50:00Z 10 Mbps probe. It must NOT restore it.
+    noteConstrainedPlayback();
+    const detachedVideo = document.createElement("video");
+    mediaElementReleased(detachedVideo);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(readMeasuredBandwidthKbps()).toBeUndefined();
+
+    // A genuinely newer probe taken after recovery (11:59:00Z > 11:57:00Z cutoff) IS accepted.
+    serverProbeMeasuredAt = "2026-12-10T11:59:00Z";
+    serverProbeKbps = 11_000;
+    noteConstrainedPlayback();
+    mediaElementReleased(detachedVideo);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(readMeasuredBandwidthKbps()).toBe(11_000);
+  });
+
+  it("scopes playback recovery invalidation to the source network and connection epoch", async () => {
+    // Store own-measured settled probes on two different networks (server without connection_speed_v1).
+    const maxAgeMs = 7 * 24 * 60 * 60 * 1000;
+    setConnectionType("ethernet");
+    keepOwnResult(10_000, maxAgeMs);
+    setConnectionType("wifi");
+    keepOwnResult(10_000, maxAgeMs);
+
+    // Advance 10 minutes so both probes predate a 3-minute clean window.
+    await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
+
+    // Recovery measured on wifi drops wifi's settled probe, preserving ethernet's probe.
+    dropOutgrownSettledProbe(40_000, 180_000, "wifi");
+    expect(readMeasuredBandwidthKbps()).toBeUndefined();
+
+    setConnectionType("ethernet");
+    expect(readMeasuredBandwidthKbps()).toBe(10_000);
+
+    // A stale recovery measured on wifi must not drop ethernet's probe after switching networks.
+    dropOutgrownSettledProbe(40_000, 180_000, "wifi");
+    expect(readMeasuredBandwidthKbps()).toBe(10_000);
+
+    // A ConnectionSource captured before a network change (online event) cannot invalidate the new connection.
     v2Mock.mockImplementation(async (endpoint: string) => {
       if (endpoint === "GET /api/v2/playback/capabilities") return stubCapabilities();
       if (endpoint === "GET /api/v2/playback/connection") {
@@ -136,22 +383,23 @@ describe("bandwidth-probe recovery scheduling", () => {
           probe: {
             kbps: 10_000,
             lower_bound: false,
-            measured_at: "2026-12-10T11:50:00Z",
-            transport: "wifi",
+            measured_at: new Date(Date.now() - 10 * 60 * 1000).toISOString(),
+            transport: "ethernet",
           },
           learned_limit: null,
-          retest_after: "2026-12-10T12:20:00Z",
+          retest_after: new Date(Date.now() + 20 * 60 * 1000).toISOString(),
         };
       }
       throw new Error(`unexpected ${endpoint}`);
     });
-
     scheduleBandwidthProbe(1_000);
+    await vi.advanceTimersByTimeAsync(500);
+    const staleSource = currentConnectionSource("plan-old");
+    window.dispatchEvent(new Event("online"));
     await vi.advanceTimersByTimeAsync(500);
     expect(readMeasuredBandwidthKbps()).toBe(10_000);
 
-    // 3 minutes of clean playback at 40 Mbps headroom outgrows the 10-minute-old 10 Mbps settled probe.
-    notePlaybackRecovery(40_000, 180_000);
-    expect(readMeasuredBandwidthKbps()).toBeUndefined();
+    notePlaybackRecovery(40_000, 180_000, staleSource);
+    expect(readMeasuredBandwidthKbps()).toBe(10_000);
   });
 });

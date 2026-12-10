@@ -126,15 +126,39 @@ func TestStoreLifecycle(t *testing.T) {
 		t.Fatalf("strike 3 TTL: %+v %v", limit, err)
 	}
 	// Rolling-deploy fallback: an older replica writing observed_at without
-	// updating limit_expires_at honors the legacy 24h TTL.
-	if _, err := pool.Exec(ctx, `UPDATE playback_connections SET observed_at=now(), limit_expires_at=now()-interval '1 hour' WHERE user_id=$1`, user); err != nil {
+	// updating limit_expires_at or limit_expiry_observed_at honors the legacy
+	// 24h TTL — even when the earlier observation's limit_expires_at is still
+	// in the future, so the new observation never inherits an early expiry.
+	if _, err := pool.Exec(ctx, `UPDATE playback_connections SET observed_at=now()-interval '5 minutes', limit_expiry_observed_at=now()-interval '5 minutes', limit_expires_at=now()+interval '15 minutes' WHERE user_id=$1`, user); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE playback_connections SET observed_at=now() WHERE user_id=$1`, user); err != nil {
 		t.Fatal(err)
 	}
 	limit, err = s.Get(ctx, user, "device", "local")
 	if err != nil || limit == nil || limit.ExpiresAt.Sub(limit.ObservedAt) != TTL {
-		t.Fatalf("legacy fallback TTL: %+v %v", limit, err)
+		t.Fatalf("legacy write during future expiry inherited early TTL: %+v %v", limit, err)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE playback_connections SET observed_at=now()-interval '8 days', limit_expires_at=now()-interval '7 days' WHERE user_id=$1`, user); err != nil {
+	if c, err := s.Connection(ctx, user, "device", "local"); err != nil || c == nil || c.LearnedLimit == nil || c.LearnedLimit.ExpiresAt.Sub(c.LearnedLimit.ObservedAt) != TTL {
+		t.Fatalf("Connection() legacy write during future expiry: %+v %v", c, err)
+	}
+	// Legacy replica writing observed_at after an earlier expiry already passed.
+	if _, err := pool.Exec(ctx, `UPDATE playback_connections SET observed_at=now(), limit_expiry_observed_at=now()-interval '2 hours', limit_expires_at=now()-interval '1 hour' WHERE user_id=$1`, user); err != nil {
+		t.Fatal(err)
+	}
+	limit, err = s.Get(ctx, user, "device", "local")
+	if err != nil || limit == nil || limit.ExpiresAt.Sub(limit.ObservedAt) != TTL {
+		t.Fatalf("legacy fallback TTL after past expiry: %+v %v", limit, err)
+	}
+	// Strike 1 short expiry is honored when limit_expiry_observed_at matches observed_at.
+	if _, err := pool.Exec(ctx, `UPDATE playback_connections SET observed_at=now()-interval '25 minutes', limit_expiry_observed_at=now()-interval '25 minutes', limit_expires_at=now()-interval '5 minutes' WHERE user_id=$1`, user); err != nil {
+		t.Fatal(err)
+	}
+	limit, err = s.Get(ctx, user, "device", "local")
+	if err != nil || limit != nil {
+		t.Fatalf("expired strike 1 limit applied: %+v %v", limit, err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE playback_connections SET observed_at=now()-interval '8 days', limit_expiry_observed_at=now()-interval '8 days', limit_expires_at=now()-interval '7 days' WHERE user_id=$1`, user); err != nil {
 		t.Fatal(err)
 	}
 	limit, err = s.Get(ctx, user, "device", "local")
@@ -294,18 +318,30 @@ func checkPlaybackRecovery(t *testing.T, s *Store, pool *pgxpool.Pool, user int)
 	}
 	// A fresh limit observed 10 seconds ago must NOT be cleared by a 2-minute
 	// clean window (out-of-order late summary guard).
-	if err := s.ReportPlaybackRecovery(ctx, user, "device", "local", 80000, 2*time.Minute, 100000); err != nil {
+	if err := s.ReportPlaybackRecovery(ctx, user, "device", "local", 80000, 2*time.Minute, 100000, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	if limit, err := s.Get(ctx, user, "device", "local"); err != nil || limit == nil {
 		t.Fatalf("late summary cleared a newer limit: %+v (%v)", limit, err)
 	}
-	// Once both limit and slow probe predate the clean window, headroom clears
-	// both without writing headroom into playback_sample.
-	if _, err := pool.Exec(ctx, `UPDATE playback_connections SET observed_at=now()-interval '5 minutes', measured_at=now()-interval '5 minutes', sample_kbps=NULL, sample_at=NULL WHERE user_id=$1`, user); err != nil {
+	// A delayed summary whose playback ended 8 minutes ago must NOT clear a
+	// limit or probe recorded 5 minutes ago (even though 5m > 2m before now).
+	if _, err := pool.Exec(ctx, `UPDATE playback_connections SET observed_at=now()-interval '5 minutes', limit_expiry_observed_at=now()-interval '5 minutes', limit_expires_at=now()+interval '15 minutes', measured_at=now()-interval '5 minutes', sample_kbps=NULL, sample_at=NULL WHERE user_id=$1`, user); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ReportPlaybackRecovery(ctx, user, "device", "local", 80000, 2*time.Minute, 100000); err != nil {
+	var ended8mAgo time.Time
+	if err := pool.QueryRow(ctx, `SELECT now() - interval '8 minutes'`).Scan(&ended8mAgo); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ReportPlaybackRecovery(ctx, user, "device", "local", 80000, 2*time.Minute, 100000, ended8mAgo); err != nil {
+		t.Fatal(err)
+	}
+	if c, err := s.Connection(ctx, user, "device", "local"); err != nil || c == nil || c.LearnedLimit == nil || c.Probe == nil {
+		t.Fatalf("delayed summary cleared newer constraint: %+v (%v)", c, err)
+	}
+	// Once both limit and slow probe predate the clean window, headroom clears
+	// both without writing headroom into playback_sample.
+	if err := s.ReportPlaybackRecovery(ctx, user, "device", "local", 80000, 2*time.Minute, 100000, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	c, err := s.Connection(ctx, user, "device", "local")

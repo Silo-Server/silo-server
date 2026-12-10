@@ -854,11 +854,160 @@ func TestPlaybackRecoveryDiagnosticsParsing(t *testing.T) {
 	}
 }
 
+func TestNativeServerFeaturesIncludeConnectionRecovery(t *testing.T) {
+	decision := withNativeServerFeaturesV3(playback.DecisionResponseV3{
+		ProtocolVersion: playback.ProtocolV3,
+		ServerFeatures:  playback.ServerFeaturesV3(),
+	})
+	if !playback.HasFeatureV3(decision.ServerFeatures, playback.FeatureConnectionRecoveryV1) {
+		t.Fatalf("decision server_features omits %q: %v", playback.FeatureConnectionRecoveryV1, decision.ServerFeatures)
+	}
+
+	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	h.InstallationID = "11111111-1111-4111-8111-111111111111"
+	ctx := apimw.SetProfileID(apimw.SetClaims(t.Context(), &auth.Claims{UserID: 7, Role: "user", TokenType: auth.TokenTypeAccess}), "profile-1")
+	caps, err := h.PlaybackCapabilities(ctx, 7, "profile-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := 0
+	for _, f := range caps.Features {
+		if f == playback.FeatureConnectionRecoveryV1 {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Fatalf("capabilities advertised %q %d times, want 1: %v", playback.FeatureConnectionRecoveryV1, count, caps.Features)
+	}
+}
+
+func TestRecoveryEndBoundV3(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 10, 0, 0, time.UTC)
+	entry := []playback.PlanAttributionEntryV3{{PlanID: "plan-1", MediaTransport: playback.MediaTransportRegularV3}}
+	const clean = 3 * time.Minute
+
+	stoppedAt := now.Add(-5 * time.Minute)
+	pausedAt := now.Add(-4 * time.Minute)
+	supersededAt := now.Add(-2 * time.Minute)
+	sessionID := "22222222-2222-4222-8222-222222222222"
+	id := func(mut func(*playback.AttemptPlanIdentityV3)) *playback.AttemptPlanIdentityV3 {
+		v := &playback.AttemptPlanIdentityV3{
+			Trusted: true, Entries: entry, CurrentPlanID: "plan-1",
+			CreatedAt: now.Add(-10 * time.Minute), UpdatedAt: now.Add(-5 * time.Second),
+		}
+		if mut != nil {
+			mut(v)
+		}
+		return v
+	}
+
+	for _, tc := range []struct {
+		name     string
+		identity *playback.AttemptPlanIdentityV3
+		wantOK   bool
+		wantEnd  time.Time
+	}{
+		{"untrusted attribution rejected", id(func(v *playback.AttemptPlanIdentityV3) { v.Trusted = false }), false, time.Time{}},
+		{"live active current plan uses DB now", id(nil), true, time.Time{}},
+		{"live idle attempt older than freshness window rejected", id(func(v *playback.AttemptPlanIdentityV3) { v.UpdatedAt = now.Add(-2 * time.Minute) }), false, time.Time{}},
+		{"stopped attempt anchors end to stopped_at", id(func(v *playback.AttemptPlanIdentityV3) {
+			v.SessionID, v.Stopped, v.StopID = sessionID, true, "33333333-3333-4333-8333-333333333333"
+			v.StoppedAt, v.UpdatedAt = &stoppedAt, stoppedAt
+		}), true, stoppedAt},
+		{"paused attempt anchors end to paused_at", id(func(v *playback.AttemptPlanIdentityV3) { v.PausedAt = &pausedAt }), true, pausedAt},
+		{"superseded plan anchors end to superseded_at", id(func(v *playback.AttemptPlanIdentityV3) {
+			v.CurrentPlanID, v.SupersededAt = "plan-2", &supersededAt
+		}), true, supersededAt},
+		{"superseded plan without recorded replan timestamp rejected", id(func(v *playback.AttemptPlanIdentityV3) { v.CurrentPlanID = "plan-2" }), false, time.Time{}},
+		{"paused-timeout reaped attempt rejected", id(func(v *playback.AttemptPlanIdentityV3) {
+			v.SessionID, v.Stopped, v.StopID, v.StoppedAt = sessionID, true, pausedTimeoutStopID(sessionID), &stoppedAt
+		}), false, time.Time{}},
+		{"idle-expired reaped attempt rejected", id(func(v *playback.AttemptPlanIdentityV3) {
+			v.SessionID, v.Stopped, v.StopID, v.StoppedAt = sessionID, true, expiredStopID(sessionID), &stoppedAt
+		}), false, time.Time{}},
+		{"clean_played exceeding attempt lifetime rejected", id(func(v *playback.AttemptPlanIdentityV3) { v.CreatedAt = now.Add(-1 * time.Minute) }), false, time.Time{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			endAt, ok := recoveryEndBoundV3(tc.identity, "plan-1", clean, now)
+			if ok != tc.wantOK || !endAt.Equal(tc.wantEnd) {
+				t.Fatalf("recoveryEndBoundV3 = (%v, %v), want (%v, %v)", endAt, ok, tc.wantEnd, tc.wantOK)
+			}
+		})
+	}
+}
+
+func checkPlanSummarySampleDedup(t *testing.T, reqCtx context.Context, h *PlaybackHandler, store *playback.MemoryPlanStoreV3, base playback.RouteEventRecordV3) {
+	t.Helper()
+	ctx := t.Context()
+	untrusted := &playback.AttemptPlanIdentityV3{Trusted: false}
+	legacyRec := base
+	legacyRec.EventID = "44444444-4444-4444-8444-444444444444"
+	legacyRec.ReceivedAt = time.Now().UTC()
+	legacyRec.Diagnostics = map[string]string{"throughput_kbps": "15000"}
+	h.applyPlanSummaryConnectionUpdatesV3(reqCtx, &legacyRec, untrusted)
+	if !legacyRec.SampleApplied {
+		t.Fatal("expected SampleApplied to be true after synchronous ReportSample")
+	}
+	if c, err := h.Connections.Connection(ctx, base.UserID, base.ConnectionDeviceID, base.ConnectionKey); err != nil || c == nil || c.PlaybackSample == nil || c.PlaybackSample.Kbps != 15000 {
+		t.Fatalf("legacy summary sample = %+v err=%v, want 15000", c, err)
+	}
+	if err := h.Connections.ReportProbe(ctx, base.UserID, base.ConnectionDeviceID, base.ConnectionKey, connectionstore.ProbeResult{Kbps: 12000, Bytes: 1_000_000, DurationMS: 600, Transport: "wifi", Manual: true}); err != nil {
+		t.Fatal(err)
+	}
+	recordRouteEventV3(store, legacyRec, h.Connections)
+	if c, err := h.Connections.Connection(ctx, base.UserID, base.ConnectionDeviceID, base.ConnectionKey); err != nil || c == nil || c.PlaybackSample != nil {
+		t.Fatalf("queued recordRouteEventV3 restored sample cleared by manual speed test: %+v err=%v", c, err)
+	}
+	fallbackRec := legacyRec
+	fallbackRec.EventID = "55555555-5555-4555-8555-555555555555"
+	fallbackRec.SampleApplied = false
+	recordRouteEventV3(store, fallbackRec, h.Connections)
+	if c, err := h.Connections.Connection(ctx, base.UserID, base.ConnectionDeviceID, base.ConnectionKey); err != nil || c == nil || c.PlaybackSample == nil || c.PlaybackSample.Kbps != 15000 {
+		t.Fatalf("fallback sample write = %+v err=%v, want 15000", c, err)
+	}
+}
+
+func checkPlanSummaryEventIDRetryIdempotency(t *testing.T, reqCtx context.Context, h *PlaybackHandler, store *playback.MemoryPlanStoreV3, user int, device, key string) {
+	t.Helper()
+	ctx := t.Context()
+	attemptID := "attempt-retry-recovery-01"
+	sessionID := "66666666-6666-4666-8666-666666666666"
+	if err := store.SaveAttempt(ctx, playback.AttemptRecordV3{
+		PlaybackAttemptID: attemptID, SessionID: sessionID, UserID: user, ProfileID: "profile-1",
+		CurrentPlanID: "plan-retry", ExpiresAt: time.Now().Add(time.Hour),
+		PlanAttribution: playback.StartPlanAttribution(&playback.PlanAttributionEntryV3{PlanID: "plan-retry", MediaTransport: playback.MediaTransportRegularV3}),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	caller := PlaybackCaller{UserID: user, ProfileID: "profile-1", ConnectionDeviceID: device}
+	cmd := PlaybackRouteEventCommand{
+		EventID: "77777777-7777-4777-8777-777777777777",
+		Event: playback.RouteEventV3{
+			ProtocolVersion: playback.ProtocolV3, PlaybackAttemptID: attemptID, SessionID: sessionID,
+			PlanID: "plan-retry", Event: playback.RouteEventPlanSummaryV3,
+			Diagnostics: map[string]string{"throughput_kbps": "55000"},
+		},
+	}
+	if err := h.ReportRouteEventV2(reqCtx, caller, cmd); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Connections.ReportProbe(ctx, user, device, key, connectionstore.ProbeResult{Kbps: 12000, Bytes: 1_000_000, DurationMS: 600, Transport: "wifi", Manual: true}); err != nil {
+		t.Fatal(err)
+	}
+	// Retrying the same event_id after a lost 202 must not restore the cleared sample.
+	if err := h.ReportRouteEventV2(reqCtx, caller, cmd); err != nil {
+		t.Fatal(err)
+	}
+	if c, err := h.Connections.Connection(ctx, user, device, key); err != nil || c == nil || c.PlaybackSample != nil {
+		t.Fatalf("retried plan_summary restored sample cleared by manual speed test: %+v err=%v", c, err)
+	}
+}
+
 // TestPlanSummaryRecoveryDB verifies synchronous recovery on plan_summary:
 // trusted single-entry plans lift learned limits without polluting the 7-day
-// playback_sample, untrusted plans cannot clear a limit, legacy summaries
-// without clean_played_ms still write playback_sample, and PlaybackConnection
-// exposes retest_after while constrained.
+// playback_sample, untrusted plans cannot clear a limit, delayed summaries
+// anchored to stopped_at cannot clear newer limits, and synchronous sample
+// writes plus event_id retries stay idempotent across manual speed tests.
 func TestPlanSummaryRecoveryDB(t *testing.T) {
 	pool := connectionTestPool(t)
 	ctx := t.Context()
@@ -870,23 +1019,23 @@ func TestPlanSummaryRecoveryDB(t *testing.T) {
 
 	store := playback.NewMemoryPlanStoreV3()
 	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
-	h.JWTSecret = "plan-summary-recovery-secret"
-	h.PlanStoreV3 = store
-	h.Connections = &connectionstore.Store{Pool: pool}
+	h.JWTSecret, h.PlanStoreV3, h.Connections = "plan-summary-recovery-secret", store, &connectionstore.Store{Pool: pool}
 
 	reqCtx := clientip.SetContext(apimw.SetProfileID(apimw.SetClaims(ctx, &auth.Claims{UserID: user, Role: "user", TokenType: auth.TokenTypeAccess}), "profile-1"), "203.0.113.11")
 	key, _ := connectionstore.Key(reqCtx, h.JWTSecret, connectionstore.ClassRegular, "")
 	const device = "tv-recovery"
 
-	if err := h.Connections.Observe(ctx, user, device, key, 10000); err != nil {
-		t.Fatal(err)
+	seedLimit5mAgo := func() {
+		t.Helper()
+		if err := h.Connections.Observe(ctx, user, device, key, 10000); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `UPDATE playback_connections SET observed_at = now() - interval '5 minutes', limit_expiry_observed_at = now() - interval '5 minutes', limit_expires_at = now() + interval '15 minutes' WHERE user_id = $1`, user); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if _, err := pool.Exec(ctx, `UPDATE playback_connections SET observed_at = now() - interval '5 minutes', limit_expires_at = now() + interval '15 minutes' WHERE user_id = $1`, user); err != nil {
-		t.Fatal(err)
-	}
+	seedLimit5mAgo()
 
-	// Untrusted attribution (Rev mismatch) must not clear the learned limit.
-	untrusted := &playback.AttemptPlanIdentityV3{Trusted: false}
 	rec := playback.RouteEventRecordV3{
 		RouteEventV3: playback.RouteEventV3{
 			Event:       playback.RouteEventPlanSummaryV3,
@@ -895,34 +1044,38 @@ func TestPlanSummaryRecoveryDB(t *testing.T) {
 		},
 		UserID: user, ConnectionDeviceID: device, ConnectionKey: key, SampleLifetime: 7 * 24 * time.Hour,
 	}
-	h.applyPlanSummaryConnectionUpdatesV3(reqCtx, rec, untrusted)
+	h.applyPlanSummaryConnectionUpdatesV3(reqCtx, &rec, &playback.AttemptPlanIdentityV3{Trusted: false})
 	if c, err := h.Connections.Connection(ctx, user, device, key); err != nil || c == nil || c.LearnedLimit == nil {
 		t.Fatalf("untrusted summary cleared limit: conn=%+v err=%v", c, err)
 	}
 
-	// Legacy summary without clean_played_ms still writes playback_sample.
-	legacyRec := rec
-	legacyRec.Diagnostics = map[string]string{"throughput_kbps": "15000"}
-	h.applyPlanSummaryConnectionUpdatesV3(reqCtx, legacyRec, untrusted)
-	if c, err := h.Connections.Connection(ctx, user, device, key); err != nil || c == nil || c.PlaybackSample == nil || c.PlaybackSample.Kbps != 15000 {
-		t.Fatalf("legacy summary sample = %+v err=%v, want 15000", c, err)
+	checkPlanSummarySampleDedup(t, reqCtx, h, store, rec)
+	seedLimit5mAgo()
+
+	var dbNow time.Time
+	if err := pool.QueryRow(ctx, `SELECT now()`).Scan(&dbNow); err != nil {
+		t.Fatal(err)
+	}
+	stoppedOld := dbNow.Add(-6 * time.Minute)
+	delayedRec := rec
+	h.applyPlanSummaryConnectionUpdatesV3(reqCtx, &delayedRec, &playback.AttemptPlanIdentityV3{
+		Trusted: true, CurrentPlanID: "plan-1", CreatedAt: dbNow.Add(-15 * time.Minute),
+		StoppedAt: &stoppedOld, UpdatedAt: stoppedOld, ReadAt: dbNow,
+		Entries: []playback.PlanAttributionEntryV3{{PlanID: "plan-1", MediaTransport: playback.MediaTransportRegularV3}},
+	})
+	if c, err := h.Connections.Connection(ctx, user, device, key); err != nil || c == nil || c.LearnedLimit == nil {
+		t.Fatalf("delayed summary cleared newer limit: conn=%+v err=%v", c, err)
 	}
 
-	// Trusted single-entry plan lifts the learned limit without overwriting
-	// playback_sample with headroom_kbps.
-	trusted := &playback.AttemptPlanIdentityV3{
-		Trusted: true,
+	liveRec := rec
+	h.applyPlanSummaryConnectionUpdatesV3(reqCtx, &liveRec, &playback.AttemptPlanIdentityV3{
+		Trusted: true, CurrentPlanID: "plan-1", CreatedAt: dbNow.Add(-10 * time.Minute),
+		UpdatedAt: dbNow.Add(-5 * time.Second), ReadAt: dbNow,
 		Entries: []playback.PlanAttributionEntryV3{{PlanID: "plan-1", MediaTransport: playback.MediaTransportRegularV3}},
-	}
-	h.applyPlanSummaryConnectionUpdatesV3(reqCtx, rec, trusted)
+	})
 	c, err := h.Connections.Connection(ctx, user, device, key)
-	if err != nil || c == nil {
-		t.Fatalf("connection read: conn=%+v err=%v", c, err)
+	if err != nil || c == nil || c.LearnedLimit != nil || c.PlaybackSample == nil || c.PlaybackSample.Kbps != 15000 {
+		t.Fatalf("recovery state = %+v err=%v, want cleared limit and preserved 15000 sample", c, err)
 	}
-	if c.LearnedLimit != nil {
-		t.Fatalf("trusted headroom did not clear learned_limit: %+v", c.LearnedLimit)
-	}
-	if c.PlaybackSample == nil || c.PlaybackSample.Kbps != 15000 {
-		t.Fatalf("headroom modified playback_sample: %+v, want 15000", c.PlaybackSample)
-	}
+	checkPlanSummaryEventIDRetryIdempotency(t, reqCtx, h, store, user, device, key)
 }

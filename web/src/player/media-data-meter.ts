@@ -56,7 +56,10 @@ export class MediaDataMeter {
   private dataAt: number;
   private requests = new Map<unknown, { bytes: number; spans: [number, number][] }>();
   private cleanRequests = new Map<unknown, { bytes: number; spans: [number, number][] }>();
-  private cleanRequestBaseline = new Map<unknown, number>();
+  private cleanRequestBaseline = new Map<
+    unknown,
+    { bytes: number; lastKnownEnd: number; anchorAt: number; anchored: boolean }
+  >();
   private recoveryResetAt = -Infinity;
   private cleanSegmentBytes = 0;
   private cleanSegmentSpans: [number, number][] = [];
@@ -88,15 +91,49 @@ export class MediaDataMeter {
     if (this.recoveryResetAt === -Infinity) {
       this.cleanRequests.set(request, { bytes, spans });
     } else {
-      const baseBytes = this.cleanRequestBaseline.get(request) ?? 0;
-      const cleanBytes = bytes - baseBytes;
-      const cleanSpans: [number, number][] = [];
-      for (const [start, end] of spans) {
-        if (end <= this.recoveryResetAt) continue;
-        cleanSpans.push([Math.max(start, this.recoveryResetAt), end]);
-      }
-      if (cleanBytes > 0 && cleanSpans.length > 0) {
-        this.cleanRequests.set(request, { bytes: cleanBytes, spans: cleanSpans });
+      let anchor = this.cleanRequestBaseline.get(request);
+      if (!anchor) {
+        if (first >= this.recoveryResetAt) {
+          this.cleanRequests.set(request, { bytes, spans });
+        } else {
+          // A request that started before the reset but reported after it
+          // carries pre-reset bytes in its first cumulative report; anchor
+          // recovery accounting to this post-reset byte/time checkpoint.
+          this.cleanRequestBaseline.set(request, {
+            bytes,
+            lastKnownEnd: latestSpanEnd(spans),
+            anchorAt: Math.max(this.recoveryResetAt, last),
+            anchored: true,
+          });
+        }
+      } else {
+        if (
+          !anchor.anchored &&
+          spans.some(([start, end]) => start < anchor!.anchorAt && end > anchor!.lastKnownEnd)
+        ) {
+          // Batched progress reports (e.g. engine 250 ms coalescing) can arrive
+          // after resetRecovery carrying bytes received just before the reset;
+          // re-anchor once to a post-reset checkpoint instead of counting those
+          // pre-reset bytes over a clipped post-reset span.
+          anchor = {
+            bytes,
+            lastKnownEnd: latestSpanEnd(spans),
+            anchorAt: Math.max(anchor.anchorAt, last),
+            anchored: true,
+          };
+          this.cleanRequestBaseline.set(request, anchor);
+          this.cleanRequests.delete(request);
+        } else {
+          const cleanBytes = bytes - anchor.bytes;
+          const cleanSpans: [number, number][] = [];
+          for (const [start, end] of spans) {
+            if (end <= anchor.anchorAt) continue;
+            cleanSpans.push([Math.max(start, anchor.anchorAt), end]);
+          }
+          if (cleanBytes > 0 && cleanSpans.length > 0) {
+            this.cleanRequests.set(request, { bytes: cleanBytes, spans: cleanSpans });
+          }
+        }
       }
     }
     this.dataAt = Math.max(this.dataAt, last);
@@ -119,7 +156,12 @@ export class MediaDataMeter {
     this.cleanRequests.clear();
     this.cleanRequestBaseline.clear();
     for (const [request, entry] of this.requests) {
-      this.cleanRequestBaseline.set(request, entry.bytes);
+      this.cleanRequestBaseline.set(request, {
+        bytes: entry.bytes,
+        lastKnownEnd: latestSpanEnd(entry.spans),
+        anchorAt: now,
+        anchored: false,
+      });
     }
     this.cleanSegmentBytes = 0;
     this.cleanSegmentSpans = [];
@@ -182,6 +224,14 @@ export class MediaDataMeter {
     if (shortFloor === undefined) return sustained;
     return Math.max(sustained, shortFloor);
   }
+}
+
+function latestSpanEnd(spans: readonly [number, number][]): number {
+  let maxEnd = -Infinity;
+  for (const [, end] of spans) {
+    if (end > maxEnd) maxEnd = end;
+  }
+  return maxEnd;
 }
 
 function sustainedThroughput(

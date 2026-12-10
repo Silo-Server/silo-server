@@ -696,7 +696,9 @@ carry `clean_played_ms` (continuous post-stall playing time, at least
 to 1,000,000). When a trusted single-entry plan reports both, the server
 synchronously clears an active `learned_limit` (preserving strikes) or
 invalidates a stale sub-target settled `probe` if the constraint predates the
-clean interval (`observed_at` or `measured_at <= now() - clean_played_ms`) and
+clean interval (`observed_at` or `measured_at <= min(now(), plan_end_at) - clean_played_ms`,
+where `plan_end_at` is bounded by the server's recorded stop, pause, or replan
+supersession time, and stale unstopped attempts are rejected) and
 `headroom_kbps >= ceil(constraint_kbps * 1.25)`. `headroom_kbps` is never
 written to `playback_sample`.
 The connection is the one the reported plan was served on. The attempt stores,

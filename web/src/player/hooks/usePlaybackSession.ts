@@ -6,8 +6,11 @@ import { startPlaybackV2 } from "../start-v2";
 import { keepsOriginalStream } from "../utils/planTransport";
 import { settleTrackPreferenceWrites } from "../utils/trackPreferenceWrites";
 import {
+  currentConnectionSource,
+  matchesConnectionSource,
   notePlaybackRecovery,
   playbackStartEnded,
+  type ConnectionSource,
   type PlaybackNetworkTier,
 } from "../bandwidth-probe";
 import { hasSequencedProgress, stopSequencedSession } from "../session-mutations";
@@ -662,6 +665,8 @@ export function usePlaybackSession(
         >;
         /** The estimate the plan was requested with. */
         bandwidthEstimateKbps: number | null | undefined;
+        /** Connection and network active when this stream opened. */
+        connectionSource: ConnectionSource;
       }
     >(),
   );
@@ -930,14 +935,21 @@ export function usePlaybackSession(
           ...extra.diagnostics,
           bandwidth_estimate_kbps: identity.bandwidthEstimateKbps,
         };
-        if (!serverFeaturesRef.current.includes("connection_recovery_v1")) {
+        if (
+          !serverFeaturesRef.current.includes("connection_recovery_v1") ||
+          !matchesConnectionSource(identity.connectionSource)
+        ) {
           delete diagnostics.headroom_kbps;
           delete diagnostics.clean_played_ms;
         } else if (
           typeof diagnostics.headroom_kbps === "number" &&
           typeof diagnostics.clean_played_ms === "number"
         ) {
-          notePlaybackRecovery(diagnostics.headroom_kbps, diagnostics.clean_played_ms);
+          notePlaybackRecovery(
+            diagnostics.headroom_kbps,
+            diagnostics.clean_played_ms,
+            identity.connectionSource,
+          );
         }
         input = {
           event,
@@ -1033,7 +1045,11 @@ export function usePlaybackSession(
       sessionIdRef.current = sessionId ?? null;
       if (!inPlace) planRevisionRef.current += 1;
       // Taken in place, the stream's summary, sent when it stops, names the
-      // plan the server now holds for it rather than the one it opened with.
+      // plan the server now holds for it rather than the one it opened with,
+      // while preserving the connection identity from when the stream opened.
+      const existingSummaryIdentity = inPlace
+        ? summaryIdentitiesRef.current.get(String(planRevisionRef.current))
+        : undefined;
       summaryIdentitiesRef.current.set(String(planRevisionRef.current), {
         route: {
           playbackAttemptId: playbackAttemptIdRef.current ?? "",
@@ -1043,6 +1059,9 @@ export function usePlaybackSession(
           planAttemptKey: plan.plan_attempt_key,
         },
         bandwidthEstimateKbps: requestedEstimateRef.current,
+        connectionSource: existingSummaryIdentity
+          ? { ...existingSummaryIdentity.connectionSource, planId: plan.plan_id }
+          : currentConnectionSource(plan.plan_id),
       });
       // An identity outlives its summary, since a plan adopted again after the
       // back-forward cache reports against it; only the newest are kept.

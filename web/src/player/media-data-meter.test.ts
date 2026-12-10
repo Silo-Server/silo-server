@@ -74,4 +74,21 @@ describe("MediaDataMeter headroom", () => {
     // Post-stall headroom sees ONLY the post-stall +2 MB / 2,000 ms = 8,000 kbps.
     expect(meter.headroomKbps(8_000, MIN_HEADROOM_CLEAN_PLAYED_MS)).toBe(8_000);
   });
+
+  it("re-anchors a crossing batched engine request to a post-reset checkpoint instead of inflating headroom", () => {
+    const meter = new MediaDataMeter(0);
+    // Last report before reset arrived at t = 4,800 with 10 MB.
+    meter.received("engine-run", 10_000_000, 0, 4_800, [[0, 4_800]]);
+    // Stall ends at t = 5,000; 2 MB arrived in [4,800, 4,990] inside the 250 ms batch window.
+    meter.resetRecovery(5_000);
+    // Crossing batched report arrives at t = 5,050 carrying those pre-reset bytes + 50 KB post-reset.
+    meter.received("engine-run", 12_050_000, 0, 5_050, [[0, 5_050]]);
+    expect(meter.headroomKbps(5_050, MIN_HEADROOM_CLEAN_PLAYED_MS)).toBeUndefined();
+
+    // Subsequent post-reset progress: +2 MB over [5,050, 7,050] = 8,000 kbps (not inflated by the 2 MB pre-reset batch).
+    meter.received("engine-run", 14_050_000, 0, 7_050, [[0, 7_050]]);
+    expect(meter.headroomKbps(7_050, MIN_HEADROOM_CLEAN_PLAYED_MS)).toBe(8_000);
+    // Full-plan throughput remains unchanged: 14,050,000 * 8 / 7,050 = 15,943 kbps.
+    expect(meter.throughputKbps(7_050)).toBe(15_943);
+  });
 });
