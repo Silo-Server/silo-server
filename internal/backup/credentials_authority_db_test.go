@@ -159,3 +159,45 @@ func TestServerCollectionAuthorityDB(t *testing.T) {
 		t.Fatal("identical unevaluable smart collection on both sides was not flagged widerThan")
 	}
 }
+
+// An allowed server collection can hold episode and season members, whose
+// media_item_id is NULL. readAuthority reads them by their member ID, so a
+// backup that adds one to an allowed collection counts as wider.
+func TestServerCollectionAuthorityReadsEpisodeMembersDB(t *testing.T) {
+	pool, _ := testDB(t)
+	ctx := t.Context()
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	f := setupServerCollectionAuthFixture(t, ctx, tx)
+	series, season, episode := f.prefix+"-series", f.prefix+"-s1", f.prefix+"-s1e1"
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO media_items (content_id, type, title) VALUES ($1, 'series', 'Show')`, []any{series}},
+		{`INSERT INTO seasons (content_id, series_id, season_number) VALUES ($1, $2, 1)`, []any{season, series}},
+		{`INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title) VALUES ($1, $2, $3, 1, 1, 'One')`, []any{episode, series, season}},
+	} {
+		if _, err := tx.Exec(ctx, q.sql, q.args...); err != nil {
+			t.Fatalf("seed: %v", err)
+		}
+	}
+	live, err := readAuthority(ctx, tx, []int{f.userID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO library_collection_items (collection_id, episode_id, position) VALUES ($1, $2, 0)`, f.syncedID, episode); err != nil {
+		t.Fatal(err)
+	}
+	restored, err := readAuthority(ctx, tx, []int{f.userID})
+	if err != nil {
+		t.Fatalf("readAuthority with an episode member: %v", err)
+	}
+	if !restored[f.userID].widerThan(live[f.userID]) {
+		t.Fatal("an episode added to an allowed server collection was not flagged widerThan live")
+	}
+}

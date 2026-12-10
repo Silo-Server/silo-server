@@ -377,7 +377,7 @@ func allowanceSQL(ctx context.Context, q queryer) (allowanceSQLExprs, error) {
 				JOIN user_personal_collection_items ci ON ci.user_id = ca.user_id AND ci.collection_id = ca.collection_id
 				WHERE ca.user_id = p.user_id AND ca.profile_id = p.id
 				UNION ALL
-				SELECT 'server:' || sca.collection_id || ':' || lci.media_item_id AS member_key FROM profile_server_collection_allowances sca
+				SELECT 'server:' || sca.collection_id || ':' || lci.member_id AS member_key FROM profile_server_collection_allowances sca
 				JOIN library_collections lc ON lc.id = sca.collection_id
 				JOIN library_collection_items lci ON lci.collection_id = sca.collection_id
 				WHERE sca.user_id = p.user_id AND sca.profile_id = p.id AND lc.collection_type <> 'smart'
