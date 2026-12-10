@@ -138,7 +138,9 @@ func commitStopProgress(ctx context.Context, tx *sql.Tx, stop userstore.Playback
 }
 
 // progressWrittenSince reports whether the item's progress row was written at
-// or after since. Rows keep whole seconds, so a write in since's second counts.
+// or after since. Most rows keep whole seconds, so a write in since's second
+// counts. The Jellyfin-compat writer stores fractional seconds, which sort
+// before a whole-second value as text, so the comparison is by julianday().
 // A zero since reports false.
 func progressWrittenSince(ctx context.Context, tx *sql.Tx, profileID, mediaItemID string, since time.Time) (bool, error) {
 	if since.IsZero() {
@@ -146,7 +148,7 @@ func progressWrittenSince(ctx context.Context, tx *sql.Tx, profileID, mediaItemI
 	}
 	var written bool
 	err := tx.QueryRowContext(ctx, `
-		SELECT updated_at >= ? FROM watch_progress WHERE profile_id = ? AND media_item_id = ?`,
+		SELECT julianday(updated_at) >= julianday(?) FROM watch_progress WHERE profile_id = ? AND media_item_id = ?`,
 		since.UTC().Format(time.RFC3339), profileID, mediaItemID).Scan(&written)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
