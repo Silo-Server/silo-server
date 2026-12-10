@@ -20,6 +20,7 @@ import {
 import { v2 } from "@/api/v2/request";
 import type { components } from "@/api/v2/schema";
 import { artworkQuery, type ArtworkSurface } from "@/lib/artworkWidths";
+import { formatIsoLocalDate } from "@/lib/datetime";
 import { catalogKeys } from "./keys";
 
 type ReadOptions = Pick<RequestInit, "signal"> | undefined;
@@ -268,12 +269,6 @@ export type UnavailableSeason = components["schemas"]["UnavailableSeason"];
 
 const NO_UNAVAILABLE_SEASONS: UnavailableSeason[] = [];
 
-/** The viewer's local calendar date, YYYY-MM-DD. */
-function localCalendarDate(now: Date = new Date()): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-}
-
 /**
  * A series' seasons the library has none of, missing or upcoming as of the
  * viewer's local date. Empty when the server does not offer the list and when
@@ -284,7 +279,7 @@ export function useCatalogSeriesUnavailableSeasons(
   libraryId?: number,
 ): UnavailableSeason[] {
   const support = useUnavailableEpisodesSupport(!!seriesId);
-  const today = localCalendarDate();
+  const today = formatIsoLocalDate(new Date());
   const list = useQuery({
     queryKey: catalogKeys.seriesUnavailableSeasons(seriesId!, today, libraryId),
     queryFn: async ({ signal }) => {

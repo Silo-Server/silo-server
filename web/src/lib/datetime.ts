@@ -142,6 +142,11 @@ function pad2(value: number): string {
  *   YYYY-MM-DD preference always renders ISO digits since it has no
  *   month-name form.
  */
+/** The date's local calendar day as YYYY-MM-DD, whatever the date format preference. */
+export function formatIsoLocalDate(date: Date): string {
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+}
+
 export function formatDate(
   value: Date | string | number,
   style: "numeric" | "medium" = "numeric",
