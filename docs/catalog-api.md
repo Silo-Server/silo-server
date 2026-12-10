@@ -586,9 +586,8 @@ browse, search and Latest leave such a movie out. It returns once a version
 within the ceiling arrives, on Home rows when their cached list next refreshes.
 Its files count from every library the viewer can use, so a movie listed in
 "Movies 4K" stays listed while its 1080p copy in "Movies" plays. The profile's
-own records keep it: favorites, the watchlist, watch history (including the
-Jellyfin played filter) and personal collections. A read by ID still answers
-with no playable version.
+own records keep it: favorites, the watchlist and watch history (including the
+Jellyfin played filter). A read by ID still answers with no playable version.
 
 A `Section` whose filter names exactly one library the viewer can open carries
 that library as `library_id` (`listHomeSections`, `getHomeLayout`'s `included_sections`,
