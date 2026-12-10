@@ -320,6 +320,7 @@ export default function SeriesContent({
                 </section>
               ) : (
                 <SeasonCarousel
+                  seriesId={item.content_id}
                   seasons={seasons}
                   libraryId={libraryId}
                   unavailable={unavailableSeasons}

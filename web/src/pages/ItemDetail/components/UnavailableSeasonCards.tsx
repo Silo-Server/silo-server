@@ -2,9 +2,12 @@ import { CalendarClock, ChevronsLeftRight, ChevronsRightLeft, CircleAlert } from
 import { useEffect, useRef, type ReactNode } from "react";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
 import type { UnavailableSeason } from "@/hooks/queries/catalogRead";
+import { useSeasonRequest } from "@/hooks/queries/useRequests";
+import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 import { useT } from "@/i18n";
 import { formatDate } from "@/lib/datetime";
 import { seasonDisplayName } from "../itemDetailLayout";
+import { MissingRequestChip, type MissingRequestState } from "./UnavailableEpisodeCards";
 
 /*
  * Season-row cards for seasons the library has none of, drawn like the
@@ -84,17 +87,38 @@ function Caption({
 /** A season the library has none of: missing (an episode aired) or upcoming. */
 export function UnavailableSeasonSlide({
   season,
+  seriesId,
+  libraryId,
   seriesPosterUrl,
   href,
   onPrefetch,
 }: {
   season: UnavailableSeason;
+  /** The series a missing season's request names; without it the card offers none. */
+  seriesId?: string;
+  libraryId?: number;
   seriesPosterUrl?: string;
   href: string;
   onPrefetch: () => Promise<unknown>;
 }) {
   const t = useT();
+  const { profile } = useCurrentProfile();
   const name = seasonName(season);
+  // A missing season is requested from its card, as from its page's stack.
+  const seasonRequest = useSeasonRequest(
+    { content_id: season.content_id, series_id: seriesId },
+    libraryId,
+    Boolean(profile?.id) && Boolean(seriesId) && season.state === "missing",
+  );
+  const request: MissingRequestState =
+    seasonRequest.kind === "requestable"
+      ? {
+          kind: "requestable",
+          seasonLabel: name,
+          pending: seasonRequest.pending,
+          onRequest: seasonRequest.request,
+        }
+      : seasonRequest;
   if (season.state === "upcoming") {
     const date = formatDate(season.first_air_date, "medium");
     return (
@@ -145,28 +169,32 @@ export function UnavailableSeasonSlide({
   const aired = t("web.detail.seasons.missingMeta", { count: season.aired_episode_count });
   return (
     <div className={SLIDE}>
-      <ViewTransitionLink
-        to={href}
-        prefetchOn="intent"
-        onPrefetch={onPrefetch}
-        aria-label={t("web.detail.seasons.missingLabel", {
-          season: name,
-          count: season.aired_episode_count,
-        })}
-        className={`${POSTER_FRAME} border-2 border-amber-500/60 transition-colors hover:border-amber-500`}
-      >
-        <FadedPoster
-          season={season}
-          seriesPosterUrl={seriesPosterUrl}
-          className="opacity-40 grayscale"
-        />
-        <div className="absolute inset-0 flex items-center justify-center">
-          <span className={MISSING_PILL}>
-            <CircleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden />
-            <span className="truncate">{t("web.detail.seasons.missingTag")}</span>
-          </span>
-        </div>
-      </ViewTransitionLink>
+      {/* The chip sits beside the poster link, not in it: a link can't hold a button. */}
+      <div className="relative">
+        <ViewTransitionLink
+          to={href}
+          prefetchOn="intent"
+          onPrefetch={onPrefetch}
+          aria-label={t("web.detail.seasons.missingLabel", {
+            season: name,
+            count: season.aired_episode_count,
+          })}
+          className={`${POSTER_FRAME} border-2 border-amber-500/60 transition-colors hover:border-amber-500`}
+        >
+          <FadedPoster
+            season={season}
+            seriesPosterUrl={seriesPosterUrl}
+            className="opacity-40 grayscale"
+          />
+          <div className="absolute inset-0 flex items-center justify-center">
+            <span className={MISSING_PILL}>
+              <CircleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden />
+              <span className="truncate">{t("web.detail.seasons.missingTag")}</span>
+            </span>
+          </div>
+        </ViewTransitionLink>
+        <MissingRequestChip request={request} />
+      </div>
       <ViewTransitionLink
         to={href}
         onPrefetch={onPrefetch}

@@ -20,6 +20,8 @@ import {
 } from "./components/UnavailableSeasonCards";
 
 interface SeasonCarouselProps {
+  /** The series, whose missing seasons can be requested from the row. */
+  seriesId?: string;
   seasons: Season[];
   /** The series page's library scope, kept on each season link. */
   libraryId?: number;
@@ -32,6 +34,7 @@ interface SeasonCarouselProps {
 const NO_UNAVAILABLE: UnavailableSeason[] = [];
 
 export default function SeasonCarousel({
+  seriesId,
   seasons,
   libraryId,
   unavailable = NO_UNAVAILABLE,
@@ -64,6 +67,8 @@ export default function SeasonCarousel({
     <li key={season.content_id} className="embla__slide shrink-0">
       <UnavailableSeasonSlide
         season={season}
+        seriesId={seriesId}
+        libraryId={libraryId}
         seriesPosterUrl={seriesPosterUrl}
         href={buildItemHref({ contentId: season.content_id, libraryId })}
         onPrefetch={() => prefetchSeason(season.content_id)}
@@ -72,7 +77,8 @@ export default function SeasonCarousel({
   );
 
   return (
-    <SeasonRail count={seasons.length + unavailable.length}>
+    // Only the seasons the library has count; missing and upcoming ones don't.
+    <SeasonRail count={seasons.length}>
       {entries.map((entry) => {
         if (entry.kind === "unavailable") return unavailableSlide(entry.season);
         if (entry.kind === "missingRun") {

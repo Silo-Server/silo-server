@@ -202,7 +202,7 @@ export type MissingRequestState =
   | { kind: "none" };
 
 /** The request chip in a missing card's corner. */
-function MissingRequestChip({ request }: { request: MissingRequestState }) {
+export function MissingRequestChip({ request }: { request: MissingRequestState }) {
   const t = useT();
   const hintId = useId();
   const chip =
