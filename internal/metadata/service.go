@@ -3791,7 +3791,8 @@ func (s *MetadataService) persistItemAndProviderIDsTx(
 	clearDroppedIdentityColumns(item, dropped)
 	if steps.rebound != nil && reboundTo != contentID {
 		if err := steps.rebound(ctx, reboundTo); err != nil {
-			return "", fmt.Errorf("choosing artwork for %s after conflict recovery: %w", reboundTo, err)
+			// Recovery committed its merge, so the item is reboundTo now.
+			return reboundTo, fmt.Errorf("choosing artwork for %s after conflict recovery: %w", reboundTo, err)
 		}
 	}
 	if retryErr := s.persistItemAndProviderIDsOnceTx(ctx, itemRepo, providerRepo, item, providerIDs, steps.forRetry(reboundTo == contentID)); retryErr != nil {
@@ -6366,11 +6367,12 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		}
 		return providerID, findContentID(series, providerID)
 	}
-	addSeasonImageJob := func(season *models.Season) {
+	// queueSeasonImages queues a written season's artwork jobs;
+	// addSeasonImageJob also marks the season's selected art as written.
+	queueSeasonImages := func(season *models.Season) {
 		if season == nil {
 			return
 		}
-		childArt.wrote(season.ContentID)
 		addJob := func(imageType, sourcePath, path string) {
 			if !isCacheableImageSourcePath(sourcePath) {
 				return
@@ -6396,6 +6398,13 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		if season.WriteBackdrop {
 			addJob(ImageCacheImageBackdrop, season.BackdropSourcePath, season.BackdropPath)
 		}
+	}
+	addSeasonImageJob := func(season *models.Season) {
+		if season == nil {
+			return
+		}
+		childArt.wrote(season.ContentID)
+		queueSeasonImages(season)
 	}
 	addEpisodeImageJob := func(episode *models.Episode) {
 		if episode == nil {
@@ -6595,6 +6604,12 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		case custom != nil:
 			providerSeason.PosterPath, providerSeason.PosterSourcePath, providerSeason.PosterThumbhash =
 				custom.Path, custom.Source, custom.Thumbhash
+		case season.artworkOnly && existingSeason != nil && customUploads[existingSeason.PosterSourcePath]:
+			// An artwork-only write carries no arrangement, so it cannot tell
+			// that the season lost its upload: the upload stays, and the next
+			// write that reads the arrangement decides.
+			providerSeason.PosterPath, providerSeason.PosterSourcePath, providerSeason.PosterThumbhash =
+				existingSeason.PosterPath, existingSeason.PosterSourcePath, existingSeason.PosterThumbhash
 		case existingSeason != nil && customUploads[existingSeason.PosterSourcePath]:
 			// The season dropped an arranged season's upload: it takes the
 			// provider's poster, or none, rather than keeping the upload.
@@ -6952,7 +6967,11 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 
 		finishImplicitSeason := func(write preparedSeasonWrite) {
 			seasonIDs[write.model.SeasonNumber] = write.model.ContentID
-			addSeasonImageJob(write.model)
+			// An implicit season stands in for an explicit write that failed
+			// and keeps the stored poster, not the one the selector chose, so
+			// it marks no art written: the decision stays pending, and the
+			// next check retries it.
+			queueSeasonImages(write.model)
 		}
 		upsertImplicitOne := func(write preparedSeasonWrite) error {
 			if err := s.seasonRepo.Upsert(ctx, write.model); err != nil {
