@@ -3,6 +3,7 @@ import { detachedMediaPlaying, onDetachedMediaChange } from "@/lib/detachedMedia
 import { queryClient } from "@/lib/query-client";
 import { DEFAULT_PROBE_URL, measureBandwidth, ProbeRateLimited } from "./bandwidth-measure";
 import {
+  dropOutgrownSettledProbe,
   forgetServerReadings,
   keepOwnResult,
   keepServerReadings,
@@ -104,13 +105,18 @@ interface ServerReading {
   measuredAt: number;
 }
 
+interface ServerReadingCheck {
+  provesLink: boolean;
+  retestAfterMs?: number;
+}
+
 /**
  * Reads what the server keeps for this connection, keeps every current reading
  * for playback starts, shares the read with Settings, and says whether one
  * proves the link: a settled rate, or a lower bound at least the current
  * target.
  */
-async function readServerReading(schedule: ProbeSchedule): Promise<boolean> {
+async function readServerReading(schedule: ProbeSchedule): Promise<ServerReadingCheck> {
   const epoch = readingEpoch;
   const connection = await v2("GET /api/v2/playback/connection");
   if (epoch !== readingEpoch) throw new Error("The connection changed during the read");
@@ -139,16 +145,26 @@ async function readServerReading(schedule: ProbeSchedule): Promise<boolean> {
       kbps: reading.kbps,
       measuredAt: Math.min(reading.measuredAt, now),
       maxAgeMs: schedule.maxAgeMs,
+      lowerBound: reading.lowerBound,
     })),
   );
+  const retestAfterMs = connection.retest_after ? Date.parse(connection.retest_after) : Number.NaN;
+  constrainedConnection = connection.learned_limit != null || Number.isFinite(retestAfterMs);
+  // Two-way retest_after: before the deadline, do not re-probe early; once
+  // reached, treat the connection as due for an automatic recovery quick probe.
+  if (Number.isFinite(retestAfterMs)) {
+    return { provesLink: now < retestAfterMs, retestAfterMs };
+  }
   // Without a target the server has nothing to measure against, and a failed
   // target lookup must not send every client into a test.
-  return current.some(
-    (reading) =>
-      !reading.lowerBound ||
-      schedule.targetKbps === undefined ||
-      reading.kbps >= schedule.targetKbps,
-  );
+  return {
+    provesLink: current.some(
+      (reading) =>
+        !reading.lowerBound ||
+        schedule.targetKbps === undefined ||
+        reading.kbps >= schedule.targetKbps,
+    ),
+  };
 }
 
 /**
@@ -289,6 +305,23 @@ async function runSpeedTest(): Promise<ProbeResult | SpeedTestSkipped> {
 }
 
 let scheduleCleanup: (() => void) | undefined;
+/** Whether the active connection has a learned limit or pending retest_after. */
+let constrainedConnection = false;
+/** Triggers a background connection check when a constrained playback ends. */
+let triggerIdleLook: (() => void) | undefined;
+
+/** Marks the active connection constrained (e.g. a plan carrying bandwidth_limit). */
+export function noteConstrainedPlayback(): void {
+  constrainedConnection = true;
+}
+
+/**
+ * Drops a stale local settled probe outgrown by clean post-stall playback
+ * headroom so an immediate next-item start does not resend the old slow probe.
+ */
+export function notePlaybackRecovery(headroomKbps: number, cleanPlayedMs: number): void {
+  dropOutgrownSettledProbe(headroomKbps, cleanPlayedMs);
+}
 /**
  * Bumped by cancelBandwidthProbe and when Test speed takes over, so a test
  * still waiting for the cross-tab lock does not begin once the lock arrives.
@@ -498,6 +531,9 @@ export function playbackStartEnded(): void {
 export function mediaElementReleased(element: HTMLMediaElement): void {
   if (!element.isConnected) playbackStartEnded();
   syncPlayingHold();
+  if (constrainedConnection && !mediaActiveHere()) {
+    triggerIdleLook?.();
+  }
 }
 
 /** Whether some tab, this one included, is playing or starting media. */
@@ -549,7 +585,7 @@ export function scheduleBandwidthProbe(testDelayMs = TEST_DELAY_MS): () => void 
         timer = undefined;
         void step();
       },
-      Math.max(0, ms),
+      Math.min(Math.max(0, ms), 2_147_483_647),
     );
   };
   /** Whether nothing stops an automatic test from running now. */
@@ -560,8 +596,18 @@ export function scheduleBandwidthProbe(testDelayMs = TEST_DELAY_MS): () => void 
     !stopped &&
     automaticTestAllowed() &&
     Date.now() >= notBefore;
-  const readingProvesLink = (schedule: ProbeSchedule) =>
-    schedule.reporting ? readServerReading(schedule) : Promise.resolve(keptReadingCurrent());
+  const readingProvesLink = (schedule: ProbeSchedule): Promise<ServerReadingCheck> =>
+    schedule.reporting
+      ? readServerReading(schedule)
+      : Promise.resolve({ provesLink: keptReadingCurrent() });
+  const scheduleRetestWakeup = (schedule: ProbeSchedule, retestAfterMs?: number) => {
+    if (!schedule.automatic || retestAfterMs === undefined) return;
+    const delay = retestAfterMs - Date.now();
+    if (delay <= 0) return;
+    later(delay, async () => {
+      if (!mediaActiveHere()) await look();
+    });
+  };
   // Until a look starts on this network, even a quick tab switch reads.
   let lookDue = true;
   // A look found nothing proving the link, and no test has reached an answer
@@ -584,7 +630,11 @@ export function scheduleBandwidthProbe(testDelayMs = TEST_DELAY_MS): () => void 
     owedTest = undefined;
     try {
       const schedule = await probeSchedule();
-      if (await readingProvesLink(schedule)) return;
+      const check = await readingProvesLink(schedule);
+      if (check.provesLink) {
+        scheduleRetestWakeup(schedule, check.retestAfterMs);
+        return;
+      }
       if (!schedule.automatic) return;
       owedTest = schedule;
       if (testMayRun()) planTest(schedule);
@@ -612,7 +662,13 @@ export function scheduleBandwidthProbe(testDelayMs = TEST_DELAY_MS): () => void 
       activeProbe = probe;
       try {
         // Another tab, or another device, may have tested meanwhile.
-        if (readFirst && (await readingProvesLink(schedule))) return;
+        if (readFirst) {
+          const check = await readingProvesLink(schedule);
+          if (check.provesLink) {
+            scheduleRetestWakeup(schedule, check.retestAfterMs);
+            return;
+          }
+        }
         if (probe.signal.aborted) return;
         await collectProbe(probe.signal, "quick", schedule);
       } catch (error) {
@@ -683,8 +739,13 @@ export function scheduleBandwidthProbe(testDelayMs = TEST_DELAY_MS): () => void 
   // A browser that cannot report network changes still says when it is back
   // online, which may be on another network.
   window.addEventListener("online", networkChanged);
+  triggerIdleLook = () => {
+    if (!tabHidden() && !stopped && !mediaActiveHere()) later(0, look);
+  };
   scheduleCleanup = () => {
     stopped = true;
+    triggerIdleLook = undefined;
+    constrainedConnection = false;
     clearTimeout(timer);
     network?.removeEventListener?.("change", onNetworkChange);
     document.removeEventListener("visibilitychange", onVisibility);

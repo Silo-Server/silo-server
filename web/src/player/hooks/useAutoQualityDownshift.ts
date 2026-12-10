@@ -109,6 +109,8 @@ interface Options {
   onSummary?: (plan: BufferingPlan, summary: BufferingSummary, pageEnding: boolean) => void;
   /** The step-down estimate the client's own Auto replans repeat, or undefined. */
   onKeptEstimate?: (kbps: number | undefined) => void;
+  /** Called when a counted stall ends so recovery meters discard pre-stall data. */
+  onCountedStall?: () => void;
 }
 
 export interface BufferingPillState {
@@ -210,6 +212,7 @@ export function useAutoQualityDownshift(options: Options) {
       (plan, summary) => latest.current.onSummary?.(plan, summary, pageEnding.current),
       (kbps) => latest.current.onKeptEstimate?.(kbps),
       () => latest.current.throughputKbps?.(),
+      () => latest.current.onCountedStall?.(),
     );
     controller.current = c;
     // A closed tab, a reload or a navigation away ends the playing plan, and

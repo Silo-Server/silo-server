@@ -657,7 +657,14 @@ clients judge them against `bandwidth_probe_max_age_seconds`. It also adds
 `auto_budget_kbps`: 80% of the lower of the reading and the unexpired learned
 limit, then capped by the administrator limit, where the reading is the higher
 of the probe and the sample within their lifetime. Without either observation
-the budget is absent.
+the budget is absent. With `connection_recovery_v1` it adds optional
+`retest_after`, an RFC 3339 timestamp set to 30 minutes after the latest
+constraint observation (`max(learned_limit.observed_at, probe.measured_at)`)
+whenever automatic probes are enabled, a target bitrate is known, and the
+connection is constrained (an active `learned_limit`, or a settled `probe`
+below the target that is not outweighed by `playback_sample`). Clients defer
+automatic re-probing until `retest_after` and treat the link as due for a
+quick probe once `retest_after` has passed.
 `DELETE /api/v2/playback/connection/learned-limit` clears that connection's
 limit and returns 204. It requires `X-Silo-Device-Id`; a reset without one is
 a `422` validation problem, since it would clear nothing.
@@ -674,15 +681,24 @@ enrollment must send `connection_receipt` (see
 started with **Test speed**. A manual result clears the connection's
 `playback_sample` in the same write, so the reading becomes the test's result
 rather than an older, higher sample; one above the learned limit for the
-device and connection also clears the limit, as the reset does. An automatic
-result keeps the sample. The server keeps the latest result per device and
-connection.
+device and connection also clears the limit and resets its strike history, as
+the reset does. An automatic result keeps the sample, and clears an active
+learned limit (preserving strike history) only when `kbps >= ceil(limit_kbps *
+1.25)`. The server keeps the latest result per device and connection.
 
 A `plan_summary` route event may carry the diagnostics key `throughput_kbps`,
 the rate the plan's media requests received data. The server keeps the highest
 per device and connection as `playback_sample`, replacing it with a later one
 that is higher or once it is older than the reading lifetime. A manual probe
-result clears it.
+result clears it. With `connection_recovery_v1`, a `plan_summary` may also
+carry `clean_played_ms` (continuous post-stall playing time, at least
+`120000`) and `headroom_kbps` (conservative post-stall download headroom, 100
+to 1,000,000). When a trusted single-entry plan reports both, the server
+synchronously clears an active `learned_limit` (preserving strikes) or
+invalidates a stale sub-target settled `probe` if the constraint predates the
+clean interval (`observed_at` or `measured_at <= now() - clean_played_ms`) and
+`headroom_kbps >= ceil(constraint_kbps * 1.25)`. `headroom_kbps` is never
+written to `playback_sample`.
 The connection is the one the reported plan was served on. The attempt stores,
 with each plan it commits, the transport the plan was served on and, for a direct
 plan, the device's path generation. A summary counts for the regular connection

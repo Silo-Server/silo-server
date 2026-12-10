@@ -127,4 +127,8 @@ export interface BufferingSummary {
    * player adds it when it can measure it; the controller never does.
    */
   throughput_kbps?: number;
+  /** Continuous playing time since plan adoption or last counted stall. */
+  clean_played_ms?: number;
+  /** Conservative post-stall link headroom for clearing learned limits / slow probes. */
+  headroom_kbps?: number;
 }

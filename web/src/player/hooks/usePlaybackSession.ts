@@ -5,7 +5,11 @@ import type { PlayerConfig } from "../context/PlayerConfigContext";
 import { startPlaybackV2 } from "../start-v2";
 import { keepsOriginalStream } from "../utils/planTransport";
 import { settleTrackPreferenceWrites } from "../utils/trackPreferenceWrites";
-import { playbackStartEnded, type PlaybackNetworkTier } from "../bandwidth-probe";
+import {
+  notePlaybackRecovery,
+  playbackStartEnded,
+  type PlaybackNetworkTier,
+} from "../bandwidth-probe";
 import { hasSequencedProgress, stopSequencedSession } from "../session-mutations";
 import {
   connectionLostError,
@@ -922,13 +926,23 @@ export function usePlaybackSession(
           const oldest = summarizedAdoptionsRef.current.values().next().value;
           if (oldest) summarizedAdoptionsRef.current.delete(oldest);
         }
+        const diagnostics: Record<string, string | number | boolean | undefined | null> = {
+          ...extra.diagnostics,
+          bandwidth_estimate_kbps: identity.bandwidthEstimateKbps,
+        };
+        if (!serverFeaturesRef.current.includes("connection_recovery_v1")) {
+          delete diagnostics.headroom_kbps;
+          delete diagnostics.clean_played_ms;
+        } else if (
+          typeof diagnostics.headroom_kbps === "number" &&
+          typeof diagnostics.clean_played_ms === "number"
+        ) {
+          notePlaybackRecovery(diagnostics.headroom_kbps, diagnostics.clean_played_ms);
+        }
         input = {
           event,
           ...identity.route,
-          diagnostics: {
-            ...extra.diagnostics,
-            bandwidth_estimate_kbps: identity.bandwidthEstimateKbps,
-          },
+          diagnostics,
         };
       } else {
         input = {

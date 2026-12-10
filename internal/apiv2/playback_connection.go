@@ -36,6 +36,7 @@ type PlaybackConnection struct {
 	AutoBudgetKbps *int                                 `json:"auto_budget_kbps,omitempty"`
 	Connection     string                               `json:"connection"`
 	LearnedLimit   NullableObject[PlaybackLearnedLimit] `json:"learned_limit" doc:"The learned limit on this connection; null when there is none."`
+	RetestAfter    *Instant                             `json:"retest_after,omitempty" doc:"With connection_recovery_v1: earliest time an automatic recovery quick speed test is due for a constrained connection."`
 }
 
 // NullableObject is an object or an explicit null. Huma cannot mark a
@@ -76,7 +77,7 @@ func registerPlaybackConnection(reg *Registry) {
 		if err != nil {
 			return nil, playbackProblem(err)
 		}
-		body := PlaybackConnection{Connection: state.Connection, Probe: playbackProbeOf(state.Probe), PlaybackSample: playbackSampleOf(state.PlaybackSample), AutoBudgetKbps: state.AutoBudgetKbps, LearnedLimit: NullableObject[PlaybackLearnedLimit]{playbackLimitOf(state.LearnedLimit)}}
+		body := PlaybackConnection{Connection: state.Connection, Probe: playbackProbeOf(state.Probe), PlaybackSample: playbackSampleOf(state.PlaybackSample), AutoBudgetKbps: state.AutoBudgetKbps, LearnedLimit: NullableObject[PlaybackLearnedLimit]{playbackLimitOf(state.LearnedLimit)}, RetestAfter: instantPtr(state.RetestAfter)}
 		return &PlaybackConnectionOutput{CacheControl: playbackCacheControl, Body: body}, nil
 	})
 	Register(reg, op(http.MethodDelete, "/learned-limit", "resetPlaybackLearnedLimit"), func(ctx context.Context, in *PlaybackLearnedLimitResetInput) (*PlaybackConnectionResetOutput, error) {

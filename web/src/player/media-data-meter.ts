@@ -7,6 +7,17 @@ import { MAX_PROBE_KBPS, MIN_PROBE_KBPS } from "./probe-meter";
  * sustains.
  */
 const MIN_THROUGHPUT_SAMPLE_MS = 1_000;
+/** Minimum completed media segment size to count toward post-stall headroom. */
+export const MIN_HEADROOM_SEGMENT_BYTES = 262_144;
+/** Minimum completed segments required before emitting short-segment headroom. */
+export const MIN_HEADROOM_SEGMENTS = 8;
+/** Minimum denominator ms to avoid clock-quantization spikes on very fast links. */
+const MIN_HEADROOM_DURATION_MS = 10;
+/** Continuous stall-free playing time required before emitting headroom. */
+export const MIN_HEADROOM_CLEAN_PLAYED_MS = 120_000;
+/** Conservative 0.4x burst-discount factor for short HLS segments (exact integer * 4 / 10). */
+const HEADROOM_BURST_NUMERATOR = 4;
+const HEADROOM_BURST_DENOMINATOR = 10;
 
 /**
  * The length of the union of `spans`, sorted in place by start. A long plan
@@ -44,6 +55,12 @@ export interface MediaRequestProgress {
 export class MediaDataMeter {
   private dataAt: number;
   private requests = new Map<unknown, { bytes: number; spans: [number, number][] }>();
+  private cleanRequests = new Map<unknown, { bytes: number; spans: [number, number][] }>();
+  private cleanRequestBaseline = new Map<unknown, number>();
+  private recoveryResetAt = -Infinity;
+  private cleanSegmentBytes = 0;
+  private cleanSegmentSpans: [number, number][] = [];
+  private cleanSegmentCount = 0;
   private watched = new Map<unknown, () => MediaRequestProgress>();
 
   /** Until its first byte, silence counts from `startedAt`, when the plan's loading began. */
@@ -68,7 +85,45 @@ export class MediaDataMeter {
   ) {
     if (bytes <= 0) return;
     this.requests.set(request, { bytes, spans });
+    if (this.recoveryResetAt === -Infinity) {
+      this.cleanRequests.set(request, { bytes, spans });
+    } else {
+      const baseBytes = this.cleanRequestBaseline.get(request) ?? 0;
+      const cleanBytes = bytes - baseBytes;
+      const cleanSpans: [number, number][] = [];
+      for (const [start, end] of spans) {
+        if (end <= this.recoveryResetAt) continue;
+        cleanSpans.push([Math.max(start, this.recoveryResetAt), end]);
+      }
+      if (cleanBytes > 0 && cleanSpans.length > 0) {
+        this.cleanRequests.set(request, { bytes: cleanBytes, spans: cleanSpans });
+      }
+    }
     this.dataAt = Math.max(this.dataAt, last);
+  }
+
+  /** Records one completed main media segment (e.g. HLS fragment) for post-stall headroom. */
+  completedSegment(bytes: number, first: number, last: number) {
+    if (bytes < MIN_HEADROOM_SEGMENT_BYTES || last <= first) return;
+    if (first < this.recoveryResetAt) return;
+    this.cleanSegmentBytes += bytes;
+    this.cleanSegmentSpans.push([first, last]);
+    this.cleanSegmentCount += 1;
+    this.dataAt = Math.max(this.dataAt, last);
+  }
+
+  /** Discards pre-stall recovery bytes/segments after a counted stall. */
+  resetRecovery(now: number) {
+    this.lastDataAt(now);
+    this.recoveryResetAt = now;
+    this.cleanRequests.clear();
+    this.cleanRequestBaseline.clear();
+    for (const [request, entry] of this.requests) {
+      this.cleanRequestBaseline.set(request, entry.bytes);
+    }
+    this.cleanSegmentBytes = 0;
+    this.cleanSegmentSpans = [];
+    this.cleanSegmentCount = 0;
   }
 
   /**
@@ -100,16 +155,47 @@ export class MediaDataMeter {
    */
   throughputKbps(now: number): number | undefined {
     this.lastDataAt(now);
-    let bytes = 0;
-    const spans: [number, number][] = [];
-    for (const { spans: own, bytes: received } of this.requests.values()) {
-      if (coveredMs(own) < MIN_THROUGHPUT_SAMPLE_MS) continue;
-      bytes += received;
-      spans.push(...own);
-    }
-    const ms = coveredMs(spans);
-    if (ms < MIN_THROUGHPUT_SAMPLE_MS) return undefined;
-    const kbps = Math.min(Math.floor((bytes * 8) / ms), MAX_PROBE_KBPS);
-    return kbps >= MIN_PROBE_KBPS ? kbps : undefined;
+    return sustainedThroughput(this.requests);
   }
+
+  /**
+   * Conservative post-stall link headroom once `cleanPlayedMs` reaches
+   * MIN_HEADROOM_CLEAN_PLAYED_MS: the higher of post-stall sustained (>= 1 s)
+   * throughput and the 0.4x-discounted rate of >= 8 completed >= 256 KiB media
+   * segments.
+   */
+  headroomKbps(now: number, cleanPlayedMs: number): number | undefined {
+    if (cleanPlayedMs < MIN_HEADROOM_CLEAN_PLAYED_MS) return undefined;
+    this.lastDataAt(now);
+    const sustained = sustainedThroughput(this.cleanRequests);
+    let shortFloor: number | undefined;
+    if (this.cleanSegmentCount >= MIN_HEADROOM_SEGMENTS) {
+      const ms = Math.max(coveredMs([...this.cleanSegmentSpans]), MIN_HEADROOM_DURATION_MS);
+      const raw = Math.floor((this.cleanSegmentBytes * 8) / ms);
+      const discounted = Math.min(
+        Math.floor((raw * HEADROOM_BURST_NUMERATOR) / HEADROOM_BURST_DENOMINATOR),
+        MAX_PROBE_KBPS,
+      );
+      if (discounted >= MIN_PROBE_KBPS) shortFloor = discounted;
+    }
+    if (sustained === undefined) return shortFloor;
+    if (shortFloor === undefined) return sustained;
+    return Math.max(sustained, shortFloor);
+  }
+}
+
+function sustainedThroughput(
+  requests: Map<unknown, { bytes: number; spans: [number, number][] }>,
+): number | undefined {
+  let bytes = 0;
+  const spans: [number, number][] = [];
+  for (const { spans: own, bytes: received } of requests.values()) {
+    if (coveredMs([...own]) < MIN_THROUGHPUT_SAMPLE_MS) continue;
+    bytes += received;
+    spans.push(...own);
+  }
+  const ms = coveredMs(spans);
+  if (ms < MIN_THROUGHPUT_SAMPLE_MS) return undefined;
+  const kbps = Math.min(Math.floor((bytes * 8) / ms), MAX_PROBE_KBPS);
+  return kbps >= MIN_PROBE_KBPS ? kbps : undefined;
 }

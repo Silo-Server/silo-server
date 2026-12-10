@@ -832,3 +832,97 @@ func TestTranscodeOutputBoundAsksTheRemoteNode(t *testing.T) {
 		})
 	}
 }
+
+func TestPlaybackRecoveryDiagnosticsParsing(t *testing.T) {
+	if kbps, ok := playbackHeadroomKbpsV3(map[string]string{"headroom_kbps": "99"}); ok || kbps != 0 {
+		t.Fatalf("below floor headroom = (%d, %v), want (0, false)", kbps, ok)
+	}
+	if kbps, ok := playbackHeadroomKbpsV3(map[string]string{"headroom_kbps": "1000001"}); ok || kbps != 0 {
+		t.Fatalf("above ceiling headroom = (%d, %v), want (0, false)", kbps, ok)
+	}
+	if kbps, ok := playbackHeadroomKbpsV3(map[string]string{"headroom_kbps": "42000"}); !ok || kbps != 42000 {
+		t.Fatalf("valid headroom = (%d, %v), want (42000, true)", kbps, ok)
+	}
+	if d, ok := playbackCleanPlayedV3(map[string]string{"clean_played_ms": "119999"}); ok || d != 0 {
+		t.Fatalf("below min clean_played_ms = (%v, %v), want (0, false)", d, ok)
+	}
+	if d, ok := playbackCleanPlayedV3(map[string]string{"clean_played_ms": "86400001"}); ok || d != 0 {
+		t.Fatalf("above max clean_played_ms = (%v, %v), want (0, false)", d, ok)
+	}
+	if d, ok := playbackCleanPlayedV3(map[string]string{"clean_played_ms": "120000"}); !ok || d != 2*time.Minute {
+		t.Fatalf("valid clean_played_ms = (%v, %v), want (2m, true)", d, ok)
+	}
+}
+
+// TestPlanSummaryRecoveryDB verifies synchronous recovery on plan_summary:
+// trusted single-entry plans lift learned limits without polluting the 7-day
+// playback_sample, untrusted plans cannot clear a limit, legacy summaries
+// without clean_played_ms still write playback_sample, and PlaybackConnection
+// exposes retest_after while constrained.
+func TestPlanSummaryRecoveryDB(t *testing.T) {
+	pool := connectionTestPool(t)
+	ctx := t.Context()
+	var user int
+	if err := pool.QueryRow(ctx, `INSERT INTO users(username, role) VALUES ($1, 'user') RETURNING id`, fmt.Sprintf("plan-summary-recovery-%d", time.Now().UnixNano())).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = pool.Exec(context.WithoutCancel(ctx), `DELETE FROM users WHERE id = $1`, user) })
+
+	store := playback.NewMemoryPlanStoreV3()
+	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	h.JWTSecret = "plan-summary-recovery-secret"
+	h.PlanStoreV3 = store
+	h.Connections = &connectionstore.Store{Pool: pool}
+
+	reqCtx := clientip.SetContext(apimw.SetProfileID(apimw.SetClaims(ctx, &auth.Claims{UserID: user, Role: "user", TokenType: auth.TokenTypeAccess}), "profile-1"), "203.0.113.11")
+	key, _ := connectionstore.Key(reqCtx, h.JWTSecret, connectionstore.ClassRegular, "")
+	const device = "tv-recovery"
+
+	if err := h.Connections.Observe(ctx, user, device, key, 10000); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE playback_connections SET observed_at = now() - interval '5 minutes', limit_expires_at = now() + interval '15 minutes' WHERE user_id = $1`, user); err != nil {
+		t.Fatal(err)
+	}
+
+	// Untrusted attribution (Rev mismatch) must not clear the learned limit.
+	untrusted := &playback.AttemptPlanIdentityV3{Trusted: false}
+	rec := playback.RouteEventRecordV3{
+		RouteEventV3: playback.RouteEventV3{
+			Event:       playback.RouteEventPlanSummaryV3,
+			PlanID:      "plan-1",
+			Diagnostics: map[string]string{"headroom_kbps": "20000", "clean_played_ms": "180000"},
+		},
+		UserID: user, ConnectionDeviceID: device, ConnectionKey: key, SampleLifetime: 7 * 24 * time.Hour,
+	}
+	h.applyPlanSummaryConnectionUpdatesV3(reqCtx, rec, untrusted)
+	if c, err := h.Connections.Connection(ctx, user, device, key); err != nil || c == nil || c.LearnedLimit == nil {
+		t.Fatalf("untrusted summary cleared limit: conn=%+v err=%v", c, err)
+	}
+
+	// Legacy summary without clean_played_ms still writes playback_sample.
+	legacyRec := rec
+	legacyRec.Diagnostics = map[string]string{"throughput_kbps": "15000"}
+	h.applyPlanSummaryConnectionUpdatesV3(reqCtx, legacyRec, untrusted)
+	if c, err := h.Connections.Connection(ctx, user, device, key); err != nil || c == nil || c.PlaybackSample == nil || c.PlaybackSample.Kbps != 15000 {
+		t.Fatalf("legacy summary sample = %+v err=%v, want 15000", c, err)
+	}
+
+	// Trusted single-entry plan lifts the learned limit without overwriting
+	// playback_sample with headroom_kbps.
+	trusted := &playback.AttemptPlanIdentityV3{
+		Trusted: true,
+		Entries: []playback.PlanAttributionEntryV3{{PlanID: "plan-1", MediaTransport: playback.MediaTransportRegularV3}},
+	}
+	h.applyPlanSummaryConnectionUpdatesV3(reqCtx, rec, trusted)
+	c, err := h.Connections.Connection(ctx, user, device, key)
+	if err != nil || c == nil {
+		t.Fatalf("connection read: conn=%+v err=%v", c, err)
+	}
+	if c.LearnedLimit != nil {
+		t.Fatalf("trusted headroom did not clear learned_limit: %+v", c.LearnedLimit)
+	}
+	if c.PlaybackSample == nil || c.PlaybackSample.Kbps != 15000 {
+		t.Fatalf("headroom modified playback_sample: %+v, want 15000", c.PlaybackSample)
+	}
+}

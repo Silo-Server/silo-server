@@ -8653,22 +8653,80 @@ func configureHLSTimelineV3(plan *playback.PlanV3, videoCodec string, segmentDur
 	return seek, startSegment
 }
 
-const throughputLogKeyV3 = "throughput_kbps"
+const (
+	throughputLogKeyV3  = "throughput_kbps"
+	headroomLogKeyV3    = "headroom_kbps"
+	cleanPlayedLogKeyV3 = "clean_played_ms"
+)
 
 // playbackThroughputKbpsV3 reads a plan summary's throughput_kbps: the rate
 // its media arrived at, kept as a lower bound on the connection's speed. A
 // value outside the probe's own bounds, which are bandwidth_estimate_kbps's,
 // is not a measurement, and a kept one could not be sent as an estimate.
 func playbackThroughputKbpsV3(diagnostics map[string]string) (int, bool) {
-	kbps, err := strconv.Atoi(diagnostics[throughputLogKeyV3])
+	return playbackBoundedKbpsV3(diagnostics, throughputLogKeyV3)
+}
+
+// playbackHeadroomKbpsV3 reads a plan summary's headroom_kbps: conservative
+// post-stall link headroom used to lift a learned limit or stale slow probe.
+func playbackHeadroomKbpsV3(diagnostics map[string]string) (int, bool) {
+	return playbackBoundedKbpsV3(diagnostics, headroomLogKeyV3)
+}
+
+func playbackBoundedKbpsV3(diagnostics map[string]string, key string) (int, bool) {
+	kbps, err := strconv.Atoi(diagnostics[key])
 	if err != nil || kbps < 100 || kbps > 1_000_000 {
 		return 0, false
 	}
 	return kbps, true
 }
 
+// playbackCleanPlayedV3 reads a plan summary's continuous post-stall playing
+// time in milliseconds, bounded to 24 hours.
+func playbackCleanPlayedV3(diagnostics map[string]string) (time.Duration, bool) {
+	ms, err := strconv.Atoi(diagnostics[cleanPlayedLogKeyV3])
+	if err != nil || ms < int(connectionstore.RecoveryMinCleanPlayed/time.Millisecond) || ms > 86_400_000 {
+		return 0, false
+	}
+	return time.Duration(ms) * time.Millisecond, true
+}
+
+// planSummaryConnectionUpdateTimeout bounds the synchronous playback_connections
+// update on plan_summary so back-to-back next-episode starts see the cleared
+// limit or sample immediately without blocking on a slow store.
+const planSummaryConnectionUpdateTimeout = 500 * time.Millisecond
+
+// applyPlanSummaryConnectionUpdatesV3 synchronously applies a plan summary's
+// sustained playback sample and post-stall recovery evidence before returning
+// 202. Recovery requires trusted single-entry plan attribution on every
+// deployment so an unverified or multi-transport plan cannot clear a limit.
+func (h *PlaybackHandler) applyPlanSummaryConnectionUpdatesV3(ctx context.Context, record playback.RouteEventRecordV3, planIdentity *playback.AttemptPlanIdentityV3) {
+	if h == nil || h.Connections == nil || record.ConnectionDeviceID == "" || record.ConnectionKey == "" {
+		return
+	}
+	updateCtx, cancel := context.WithTimeout(ctx, planSummaryConnectionUpdateTimeout)
+	defer cancel()
+	if kbps, ok := playbackThroughputKbpsV3(record.Diagnostics); ok {
+		if err := h.Connections.ReportSample(updateCtx, record.UserID, record.ConnectionDeviceID, record.ConnectionKey, kbps, record.SampleLifetime); err != nil {
+			slog.WarnContext(ctx, "playback connection sample write failed", "error", err)
+		}
+	}
+	headroom, hasHeadroom := playbackHeadroomKbpsV3(record.Diagnostics)
+	cleanPlayed, hasClean := playbackCleanPlayedV3(record.Diagnostics)
+	if !hasHeadroom || !hasClean {
+		return
+	}
+	if planIdentity == nil || !planIdentity.Trusted || len(planIdentity.Entries) != 1 {
+		return
+	}
+	targetKbps := h.bandwidthProbeTargetKbps(ctx)
+	if err := h.Connections.ReportPlaybackRecovery(updateCtx, record.UserID, record.ConnectionDeviceID, record.ConnectionKey, headroom, cleanPlayed, targetKbps); err != nil {
+		slog.WarnContext(ctx, "playback connection recovery write failed", "error", err)
+	}
+}
+
 var diagnosticKeysV3 = map[string]struct{}{
-	"played_ms": {}, "stall_count": {}, "stall_total_ms": {}, "stall_longest_ms": {}, "delivered_kbps": {}, "buffering_mode": {}, "buffering_action": {}, throughputLogKeyV3: {},
+	"played_ms": {}, "stall_count": {}, "stall_total_ms": {}, "stall_longest_ms": {}, "delivered_kbps": {}, "buffering_mode": {}, "buffering_action": {}, throughputLogKeyV3: {}, headroomLogKeyV3: {}, cleanPlayedLogKeyV3: {},
 	"decoder_name": {}, "decoder_init_ms": {}, "first_frame_ms": {},
 	"device_model": {}, "requested_quality": {}, "effective_quality": {},
 	"pcm_recovery": {}, "retry_outcome": {}, "replan_request_id": {},

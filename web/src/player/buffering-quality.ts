@@ -195,6 +195,8 @@ export class BufferingQualityController {
    * evidence that the plan's media arrived too slowly.
    */
   private attemptPlayed = false;
+  /** Continuous playing time since plan adoption or last counted stall. */
+  private cleanPlayedMs = 0;
 
   constructor(
     public mode: BufferingMode,
@@ -207,6 +209,8 @@ export class BufferingQualityController {
      * cannot measure it.
      */
     private measuredKbps?: () => number | undefined,
+    /** Invoked when a counted stall (>= STALL_MIN_MS) ends so recovery meters reset. */
+    private onCountedStall?: () => void,
   ) {
     this.lastTick = now;
   }
@@ -463,7 +467,10 @@ export class BufferingQualityController {
     this.lastTick = now;
     if (this.summary) {
       this.summary.buffering_mode = this.mode;
-      if (this.playing && !this.paused && !this.waiting) this.summary.played_ms += elapsed;
+      if (this.playing && !this.paused && !this.waiting) {
+        this.summary.played_ms += elapsed;
+        this.cleanPlayedMs += elapsed;
+      }
     }
     if (this.pill && !this.paused) {
       this.remainingMs -= elapsed;
@@ -522,6 +529,7 @@ export class BufferingQualityController {
       buffering_mode: this.mode,
       buffering_action: "none",
     };
+    this.cleanPlayedMs = 0;
     this.pill = null;
     this.deferredPill = null;
     this.waiting = false;
@@ -609,14 +617,23 @@ export class BufferingQualityController {
       const duration = Math.max(0, now - this.stallBegan);
       this.summary.stall_total_ms += duration;
       this.summary.stall_longest_ms = Math.max(this.summary.stall_longest_ms, duration);
-      if (duration >= STALL_MIN_MS) this.summary.stall_count++;
+      if (duration >= STALL_MIN_MS) {
+        this.summary.stall_count++;
+        this.cleanPlayedMs = 0;
+        this.onCountedStall?.();
+      }
     }
     this.clearStall();
   }
 
   private flush(now: number) {
     this.finishStall(now);
-    if (this.plan && this.summary) this.onSummary?.(this.plan, { ...this.summary });
+    if (this.plan && this.summary) {
+      this.onSummary?.(this.plan, {
+        ...this.summary,
+        clean_played_ms: Math.floor(this.cleanPlayedMs),
+      });
+    }
   }
 
   /**

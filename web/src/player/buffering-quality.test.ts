@@ -388,6 +388,47 @@ it("counts a stall that a pause ends in the summary's time but not its count", (
   });
 });
 
+it("tracks clean_played_ms, resets it on counted stalls, and skips pauses and sub-second waits", () => {
+  const summaries: BufferingSummary[] = [];
+  let resets = 0;
+  const c = new BufferingQualityController(
+    "never",
+    () => {},
+    0,
+    (_plan, summary) => summaries.push(summary),
+    undefined,
+    undefined,
+    () => {
+      resets += 1;
+    },
+  );
+  c.event({ type: "plan_adopted", plan }, 0);
+  c.event({ type: "playing" }, 0);
+  c.tick(30_000);
+  // Paused time does not count toward clean_played_ms.
+  c.event({ type: "pause" }, 30_000);
+  c.tick(50_000);
+  c.event({ type: "playing" }, 50_000);
+  c.tick(60_000);
+  // A brief wait under 1,000 ms does not reset clean_played_ms.
+  c.event({ type: "waiting" }, 60_000);
+  c.event({ type: "playing" }, 60_500);
+  c.tick(70_500);
+  expect(resets).toBe(0);
+  // A counted stall (>= 1,000 ms) resets clean_played_ms and notifies recovery meters.
+  c.event({ type: "waiting" }, 70_500);
+  c.event({ type: "playing" }, 72_000);
+  expect(resets).toBe(1);
+  c.tick(197_000);
+  c.stop(197_000);
+  expect(summaries).toHaveLength(1);
+  expect(summaries[0]).toMatchObject({
+    stall_count: 1,
+    played_ms: 175_000,
+    clean_played_ms: 125_000,
+  });
+});
+
 it("uses the vectors' constants and copy", () => {
   expect(BUFFERING_QUALITY_CONSTANTS).toEqual(vectors.constants);
   expect(BUFFERING_QUALITY_COPY).toEqual(vectors.copy);

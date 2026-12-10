@@ -41,9 +41,11 @@ func (h *PlaybackHandler) PlaybackConnection(ctx context.Context, device string,
 	}
 	state.Probe, state.PlaybackSample, state.LearnedLimit = c.Probe, c.PlaybackSample, c.LearnedLimit
 	// Both readings are returned for display whatever their age; only those
-	// within the reading lifetime count toward the budget.
+	// within the reading lifetime count toward the budget and retest schedule.
+	settings := h.playbackConfig()
 	probe, sample := h.currentReadings(state.Probe, state.PlaybackSample)
 	state.AutoBudgetKbps = connectionstore.Budget(probe, sample, state.LearnedLimit, requestBitrateCapV3(ctx))
+	state.RetestAfter = connectionstore.RetestAfter(probe, sample, state.LearnedLimit, h.bandwidthProbeTargetKbps(ctx), !settings.AutomaticBandwidthProbeOff, settings.BandwidthProbeMaxAge())
 	return state, nil
 }
 

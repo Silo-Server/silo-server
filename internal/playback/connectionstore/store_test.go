@@ -89,17 +89,52 @@ func TestStoreLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	limit, err := s.Get(ctx, user, "device", "local")
-	if err != nil || limit == nil || limit.Kbps != 44100 || limit.ExpiresAt.Sub(limit.ObservedAt) != TTL {
+	if err != nil || limit == nil || limit.Kbps != 44100 || limit.ExpiresAt.Sub(limit.ObservedAt) != LimitTTLStrike1 {
 		t.Fatalf("read: %+v %v", limit, err)
 	}
 	other, err := s.Get(ctx, user, "other", "local")
 	if err != nil || other != nil {
 		t.Fatal("device isolation failed")
 	}
+	// A second lowering within LimitStrikeCooldown stays on Strike 1.
 	if err := s.Observe(ctx, user, "device", "local", 22120); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE playback_connections SET observed_at=now()-interval '8 days' WHERE user_id=$1`, user); err != nil {
+	limit, err = s.Get(ctx, user, "device", "local")
+	if err != nil || limit == nil || limit.Kbps != 22120 || limit.ExpiresAt.Sub(limit.ObservedAt) != LimitTTLStrike1 {
+		t.Fatalf("cooldown dedup: %+v %v", limit, err)
+	}
+	// A lowering after LimitStrikeCooldown escalates to Strike 2 (4h), then Strike 3 (24h).
+	if _, err := pool.Exec(ctx, `UPDATE playback_connections SET strike_observed_at=now()-interval '25 minutes' WHERE user_id=$1`, user); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Observe(ctx, user, "device", "local", 18000); err != nil {
+		t.Fatal(err)
+	}
+	limit, err = s.Get(ctx, user, "device", "local")
+	if err != nil || limit == nil || limit.ExpiresAt.Sub(limit.ObservedAt) != LimitTTLStrike2 {
+		t.Fatalf("strike 2 TTL: %+v %v", limit, err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE playback_connections SET strike_observed_at=now()-interval '25 minutes' WHERE user_id=$1`, user); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Observe(ctx, user, "device", "local", 15000); err != nil {
+		t.Fatal(err)
+	}
+	limit, err = s.Get(ctx, user, "device", "local")
+	if err != nil || limit == nil || limit.ExpiresAt.Sub(limit.ObservedAt) != LimitTTLStrike3 {
+		t.Fatalf("strike 3 TTL: %+v %v", limit, err)
+	}
+	// Rolling-deploy fallback: an older replica writing observed_at without
+	// updating limit_expires_at honors the legacy 24h TTL.
+	if _, err := pool.Exec(ctx, `UPDATE playback_connections SET observed_at=now(), limit_expires_at=now()-interval '1 hour' WHERE user_id=$1`, user); err != nil {
+		t.Fatal(err)
+	}
+	limit, err = s.Get(ctx, user, "device", "local")
+	if err != nil || limit == nil || limit.ExpiresAt.Sub(limit.ObservedAt) != TTL {
+		t.Fatalf("legacy fallback TTL: %+v %v", limit, err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE playback_connections SET observed_at=now()-interval '8 days', limit_expires_at=now()-interval '7 days' WHERE user_id=$1`, user); err != nil {
 		t.Fatal(err)
 	}
 	limit, err = s.Get(ctx, user, "device", "local")
@@ -121,6 +156,7 @@ func TestStoreLifecycle(t *testing.T) {
 	}
 	checkResetPreservesObservations(t, s, user)
 	checkManualTest(t, s, user)
+	checkPlaybackRecovery(t, s, pool, user)
 	if err := s.Observe(ctx, user, "device", "local", 44100); err != nil {
 		t.Fatal(err)
 	}
@@ -192,7 +228,7 @@ func checkResetPreservesObservations(t *testing.T, s *Store, user int) {
 		t.Fatal(err)
 	}
 	rows, err := s.List(ctx, user, "device")
-	if err != nil || len(rows) != 1 || rows[0].LearnedLimit == nil || rows[0].LearnedLimit.Kbps != 44100 || rows[0].LearnedLimit.ExpiresAt.Sub(rows[0].LearnedLimit.ObservedAt) != TTL {
+	if err != nil || len(rows) != 1 || rows[0].LearnedLimit == nil || rows[0].LearnedLimit.Kbps != 44100 || rows[0].LearnedLimit.ExpiresAt.Sub(rows[0].LearnedLimit.ObservedAt) != LimitTTLStrike1 {
 		t.Fatalf("admin view lost the limit: %+v %v", rows, err)
 	}
 	if err := s.Clear(ctx, user, "device", "local"); err != nil {
@@ -209,21 +245,26 @@ func checkResetPreservesObservations(t *testing.T, s *Store, user int) {
 }
 
 // checkManualTest: a manual test clears the playback sample, and the learned
-// limit when it is faster than the limit; an automatic test clears neither.
+// limit (with strikes) when faster than the limit; an automatic test keeps the
+// sample and clears the limit (retaining strikes) only when at least 25% faster.
 func checkManualTest(t *testing.T, s *Store, user int) {
 	t.Helper()
 	ctx := t.Context()
-	if err := s.Observe(ctx, user, "device", "local", 44100); err != nil {
-		t.Fatal(err)
-	}
 	for _, step := range []struct {
 		kbps         int
 		manual, kept bool
 	}{
-		{kbps: 60000, kept: true},
+		{kbps: 50000, kept: true},
+		{kbps: 60000, kept: false},
 		{kbps: 44100, manual: true, kept: true},
-		{kbps: 60000, manual: true},
+		{kbps: 60000, manual: true, kept: false},
 	} {
+		if err := s.Clear(ctx, user, "device", "local"); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Observe(ctx, user, "device", "local", 44100); err != nil {
+			t.Fatal(err)
+		}
 		if err := s.ReportSample(ctx, user, "device", "local", 90000, 7*24*time.Hour); err != nil {
 			t.Fatal(err)
 		}
@@ -236,6 +277,77 @@ func checkManualTest(t *testing.T, s *Store, user int) {
 		if c, err := s.Connection(ctx, user, "device", "local"); err != nil || c == nil || (c.PlaybackSample != nil) == step.manual {
 			t.Fatalf("after a %d kbps test (manual %v): row %+v (%v), want the sample kept only after an automatic test", step.kbps, step.manual, c, err)
 		}
+	}
+}
+
+func checkPlaybackRecovery(t *testing.T, s *Store, pool *pgxpool.Pool, user int) {
+	t.Helper()
+	ctx := t.Context()
+	if err := s.Clear(ctx, user, "device", "local"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ReportProbe(ctx, user, "device", "local", ProbeResult{Kbps: 10000, Bytes: 1000000, DurationMS: 800, Transport: "wifi", LowerBound: false}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Observe(ctx, user, "device", "local", 10000); err != nil {
+		t.Fatal(err)
+	}
+	// A fresh limit observed 10 seconds ago must NOT be cleared by a 2-minute
+	// clean window (out-of-order late summary guard).
+	if err := s.ReportPlaybackRecovery(ctx, user, "device", "local", 80000, 2*time.Minute, 100000); err != nil {
+		t.Fatal(err)
+	}
+	if limit, err := s.Get(ctx, user, "device", "local"); err != nil || limit == nil {
+		t.Fatalf("late summary cleared a newer limit: %+v (%v)", limit, err)
+	}
+	// Once both limit and slow probe predate the clean window, headroom clears
+	// both without writing headroom into playback_sample.
+	if _, err := pool.Exec(ctx, `UPDATE playback_connections SET observed_at=now()-interval '5 minutes', measured_at=now()-interval '5 minutes', sample_kbps=NULL, sample_at=NULL WHERE user_id=$1`, user); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ReportPlaybackRecovery(ctx, user, "device", "local", 80000, 2*time.Minute, 100000); err != nil {
+		t.Fatal(err)
+	}
+	c, err := s.Connection(ctx, user, "device", "local")
+	if err != nil || c == nil || c.LearnedLimit != nil || c.Probe != nil || c.PlaybackSample != nil {
+		t.Fatalf("recovery state = %+v (%v), want limit/probe cleared and sample nil", c, err)
+	}
+}
+
+func TestRetestAfterAndRecoveryThreshold(t *testing.T) {
+	if got := RecoveryThresholdKbps(10000); got != 12500 {
+		t.Fatalf("threshold(10000) = %d, want 12500", got)
+	}
+	if got := RecoveryThresholdKbps(10001); got != 12502 {
+		t.Fatalf("threshold(10001) = %d, want 12502", got)
+	}
+	t0 := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	t1 := t0.Add(10 * time.Minute)
+	const maxAge = 7 * 24 * time.Hour
+
+	// Unconstrained fast settled probe: no retest_after.
+	if got := RetestAfter(&Probe{Kbps: 100000, MeasuredAt: t0}, nil, nil, 80000, true, maxAge); got != nil {
+		t.Fatalf("fast probe got retest_after %v, want nil", got)
+	}
+	// Automatic probes disabled: no retest_after.
+	if got := RetestAfter(&Probe{Kbps: 10000, MeasuredAt: t0}, nil, &Limit{Kbps: 8000, ObservedAt: t0}, 80000, false, maxAge); got != nil {
+		t.Fatalf("automatic off got retest_after %v, want nil", got)
+	}
+	// Sub-target settled probe: retest after 30 minutes.
+	if got := RetestAfter(&Probe{Kbps: 10000, MeasuredAt: t0}, nil, nil, 80000, true, maxAge); got == nil || !got.Equal(t0.Add(RetestCooldown)) {
+		t.Fatalf("slow probe retest_after = %v, want %v", got, t0.Add(RetestCooldown))
+	}
+	// Sub-target probe outweighed by fast playback sample: unconstrained.
+	if got := RetestAfter(&Probe{Kbps: 10000, MeasuredAt: t0}, &Sample{Kbps: 90000, MeasuredAt: t0}, nil, 80000, true, maxAge); got != nil {
+		t.Fatalf("sample>=target got retest_after %v, want nil", got)
+	}
+	// Active learned limit with a newer failed recovery probe: anchor uses the newer probe timestamp.
+	if got := RetestAfter(&Probe{Kbps: 10000, MeasuredAt: t1}, nil, &Limit{Kbps: 12000, ObservedAt: t0}, 80000, true, maxAge); got == nil || !got.Equal(t1.Add(RetestCooldown)) {
+		t.Fatalf("limit+newer probe retest_after = %v, want %v", got, t1.Add(RetestCooldown))
+	}
+	// Active learned limit with an older fast probe: anchor uses limit.ObservedAt.
+	if got := RetestAfter(&Probe{Kbps: 200000, MeasuredAt: t0}, nil, &Limit{Kbps: 12000, ObservedAt: t1}, 80000, true, maxAge); got == nil || !got.Equal(t1.Add(RetestCooldown)) {
+		t.Fatalf("limit+older probe retest_after = %v, want %v", got, t1.Add(RetestCooldown))
 	}
 }
 

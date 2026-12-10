@@ -1886,7 +1886,8 @@ every value is truncated to 256 characters.
 `network_metered`, `network_validated`, `bandwidth_estimate_kbps`,
 `link_downstream_kbps`, `target_source_position_seconds`, `reason`,
 `played_ms`, `stall_count`, `stall_total_ms`, `stall_longest_ms`,
-`delivered_kbps`, `buffering_mode`, `buffering_action`, `throughput_kbps`.
+`delivered_kbps`, `buffering_mode`, `buffering_action`, `throughput_kbps`,
+`headroom_kbps`, `clean_played_ms`.
 
 On a `first_frame` event, `first_frame_ms` is the whole milliseconds from the
 viewer's request to play (the tap, or the in-player action that started the
@@ -2945,8 +2946,11 @@ account is deleted, in either user store: forgetting the device and deleting a
 profile check the account's registry after their delete commits.
 
 Only a start or replan that the client sent with
-`bandwidth_estimate_source: "observed_rebuffer"` on Auto records a limit, and
-recording restarts its 24 hours. `observed_throughput_kbps` is the throughput
+`bandwidth_estimate_source: "observed_rebuffer"` on Auto records a limit.
+Learned limit TTLs escalate across repeated stall episodes within a 6-hour
+strike window (`20m` → `4h` → `24h`), with a 10-minute deduplication cooldown
+so multiple step-downs within one outage keep the same strike count while
+refreshing the lower limit and expiry. `observed_throughput_kbps` is the throughput
 the plan that kept buffering received, timed from first byte to last as
 `plan_summary` `throughput_kbps` is, even where the client sends no such
 sample; the server plans with, and records, the lower of it and
@@ -3023,11 +3027,16 @@ field when the plan it replaces had it.
 `playback_plan_summary_v1` advertises the `plan_summary` route event. It adds
 `played_ms`, `stall_count`, `stall_total_ms`, `stall_longest_ms`,
 `delivered_kbps`, `buffering_mode`, `buffering_action` and `throughput_kbps`
-to the diagnostics allowlist; the existing `bandwidth_estimate_kbps` key
-reports the requested estimate. `throughput_kbps`, the rate the plan's media
-arrived at, becomes the connection's `playback_sample` when it is higher than
-the kept one or the kept one has outlived the reading lifetime; a **Test
-speed** result (`manual: true`) clears it. Clients send a summary when a plan stops playing, whether it was
+to the diagnostics allowlist; `connection_recovery_v1` adds `headroom_kbps`
+and `clean_played_ms` for post-stall recovery; the existing
+`bandwidth_estimate_kbps` key reports the requested estimate. `throughput_kbps`,
+the rate the plan's media arrived at, becomes the connection's `playback_sample`
+when it is higher than the kept one or the kept one has outlived the reading
+lifetime; a **Test speed** result (`manual: true`) clears it. When a trusted
+single-entry plan reports `headroom_kbps` and `clean_played_ms >= 120000`, the
+server synchronously clears an active learned limit (keeping strike history) or
+invalidates a stale sub-target settled probe that predates the clean interval
+when `headroom_kbps >= ceil(constraint_kbps * 1.25)`. Clients send a summary when a plan stops playing, whether it was
 replaced, stopped or failed. A newly inserted summary becomes its connection's
 latest and feeds `silo_playback_stall_ratio{client,delivery}` and
 `silo_playback_buffering_actions_total{mode,action}`; a retried event counts

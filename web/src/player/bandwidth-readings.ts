@@ -14,6 +14,8 @@ export interface KeptReading {
   kbps: number;
   measuredAt: number;
   maxAgeMs: number;
+  /** True for a lower-bound quick probe or playback sample; false/absent for a settled probe. */
+  lowerBound?: boolean;
   /**
    * The connection type a result this device measured itself was taken on,
    * against a server without connection_speed_v1. A server's reading has none:
@@ -60,6 +62,7 @@ function parseStored(raw: string | null | undefined): StoredEntry | undefined {
         typeof reading?.kbps === "number" &&
         typeof reading.measuredAt === "number" &&
         typeof reading.maxAgeMs === "number" &&
+        (reading.lowerBound === undefined || typeof reading.lowerBound === "boolean") &&
         (reading.network === undefined || typeof reading.network === "string"),
     );
     return { readings, writtenAt: parsed.writtenAt };
@@ -156,6 +159,31 @@ export function keepOwnResult(kbps: number, maxAgeMs: number): void {
     (reading) => reading.network !== undefined && reading.network !== network,
   );
   writeStored([...others, { kbps, measuredAt: Date.now(), maxAgeMs, network }]);
+}
+
+/**
+ * Drops any kept settled probe that predates a clean post-stall playback
+ * interval and is clearly outgrown by `headroomKbps` (>= ceil(kbps * 1.25)),
+ * so an immediate next-episode start does not resend a stale slow probe.
+ */
+export function dropOutgrownSettledProbe(
+  headroomKbps: number,
+  cleanPlayedMs: number,
+  now = Date.now(),
+): void {
+  if (!withinProbeBounds(headroomKbps) || cleanPlayedMs < 120_000) return;
+  const entry = readStored();
+  if (!entry || entry.readings.length === 0) return;
+  const cutoff = now - cleanPlayedMs;
+  const kept = entry.readings.filter(
+    (reading) =>
+      reading.lowerBound === true ||
+      reading.measuredAt > cutoff ||
+      headroomKbps < Math.floor((reading.kbps * 5 + 3) / 4),
+  );
+  if (kept.length === entry.readings.length) return;
+  if (kept.length) writeStored(kept);
+  else forgetBandwidthEstimate();
 }
 
 /** Whether any kept reading is current at `now`. */

@@ -54196,6 +54196,13 @@
           },
           "probe": {
             "$ref": "#/components/schemas/PlaybackProbe"
+          },
+          "retest_after": {
+            "description": "With connection_recovery_v1: earliest time an automatic recovery quick speed test is due for a constrained connection.",
+            "format": "date-time",
+            "pattern": "^(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[2-9])-",
+            "patternDescription": "a non-zero RFC 3339 instant",
+            "type": "string"
           }
         },
         "required": [
