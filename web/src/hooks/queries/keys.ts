@@ -444,6 +444,7 @@ export const adminKeys = {
   nodes: () => ["admin", "nodes"] as const,
   // Outside "nodes": every node write refreshes the list, not what the build supports.
   nodeCapabilities: () => ["admin", "nodeCapabilities"] as const,
+  nodePairing: (id: string) => ["admin", "nodePairing", id] as const,
   stats: () => ["admin", "stats"] as const,
   sessions: () => ["admin", "sessions"] as const,
   downloadPreparations: () => ["admin", "downloadPreparations"] as const,
@@ -541,6 +542,7 @@ export const adminKeys = {
     ["admin", "insights", "devices", params] as const,
   insightsBandwidth: (params: Record<string, unknown>) =>
     ["admin", "insights", "bandwidth", params] as const,
+  insightsAI: (params: Record<string, unknown>) => ["admin", "insights", "ai", params] as const,
   insightsTitles: (params: Record<string, unknown>) =>
     ["admin", "insights", "titles", params] as const,
   insightsLibrary: (params: Record<string, unknown>) =>

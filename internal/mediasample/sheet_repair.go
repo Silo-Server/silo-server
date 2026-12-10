@@ -52,6 +52,22 @@ const (
 type sheetsList struct {
 	span float64
 	skip string
+	// passPackets hands an H.264 input's packets to the decoder as stored
+	// (passPacketsArgs). The demuxer's default conversion to Annex B fails
+	// on a packet whose NAL length runs past its end, and the demuxer
+	// reports that as a read error that ends the whole list, although
+	// ffmpeg exits 0: every later sample goes unread, and so do the
+	// missing cells' repair entries after the next such packet. Without
+	// the conversion the decoder rejects that packet alone and goes on.
+	// Only the missing-cell repair passes packets, because the conversion
+	// also puts each entry's own parameter sets before its keyframes: an
+	// MP4 track with several sample descriptions that returns to an earlier
+	// one decodes the later stretch with the wrong parameter sets without
+	// it, since each entry reopens the file and the demuxer signals new
+	// parameter sets only for a description that differs from the first.
+	// The first run reads such a file correctly; a file whose first run
+	// stopped at a damaged packet has its remaining cells read here.
+	passPackets bool
 }
 
 // sampledSheetsList is how the first run of a sampled list reads.
@@ -152,7 +168,7 @@ func (a attemptRun) repairSheets(req Request, run *sheetAssembler, inputStart fl
 	repair := a
 	repair.attemptCtx = ctx
 	if len(missing) > 0 {
-		repair.repair(req, run, missing, inputStart, sheetsList{span: missingRepairSpan(run.times), skip: keyframeSkipFrame})
+		repair.repair(req, run, missing, inputStart, sheetsList{span: missingRepairSpan(run.times), skip: keyframeSkipFrame, passPackets: true})
 		// A recovered cell can show the keyframe of the cell after it.
 		_, repeated = run.repairs()
 	}

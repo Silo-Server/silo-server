@@ -44,6 +44,14 @@ func (h *NodeHandler) nodesChanged(ctx context.Context, nodeID int) {
 	h.publishPoolChanged(ctx)
 }
 
+// NodePaired does the post-commit work of a change the pairing service made
+// to node nodeID (a redeem, a confirmed or moved address, enabling it), the
+// same as an administrator's edit: reload this server's credentials and
+// pools, and tell the other servers.
+func (h *NodeHandler) NodePaired(ctx context.Context, nodeID int) {
+	h.nodesChanged(ctx, nodeID)
+}
+
 func (h *NodeHandler) CreateAdminNode(ctx context.Context, input nodepool.CreateNodeInput) (*nodepool.Node, error) {
 	if h.configuration == nil {
 		return nil, ErrAdminNodesUnavailable

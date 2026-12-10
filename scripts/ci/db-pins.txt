@@ -111,6 +111,7 @@
 ./internal/catalog TestSearchOptimizedAccuracyPostgres
 ./internal/catalog TestSearchSparseProbeReusePostgres
 ./internal/catalog TestSearchUsesCustomPlansPostgres
+./internal/catalog TestCatalogFiltersUsesCustomPlansPostgres
 ./internal/catalog TestSearchCursorPostgres
 ./internal/catalog TestSearchCursorMixedAndGroupsPostgres
 ./internal/catalog TestEpisodeSearchPostgresAndDocumentSource
@@ -145,10 +146,17 @@
 # One series' watch rollup runs on a generic plan that looks up each episode's
 # completed history instead of hashing a heavy profile's whole history.
 ./internal/userstore/pgstore TestOneSeriesWatchCountsLooksUpHistoryPerEpisode
+# A page of series reads the profile's progress by each series' key range and
+# matches the per-episode rollup, unanchored episode IDs included.
+./internal/userstore/pgstore TestSeriesWatchCountsReadsProgressByKeyRangeDB
 
 # Home Recently Added TV: the newest cards take one round trip for the cutoff
 # and one for the window, with the JIT guard in the same batches.
 ./internal/catalog TestRecentTVListNewestRoundTrips
+
+# Home Recently Added TV: a window groups the arrivals near its cutoff, not each
+# active show's whole history, and still matches the full query.
+./internal/catalog TestRecentTVListNewestReadsRecentArrivalsOnly
 
 # Continue Watching: only an in-progress episode sets how far back the
 # superseded walk reads the profile's completed rows.

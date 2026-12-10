@@ -305,6 +305,12 @@
       "value": "Ця електронна адреса вже використовується."
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "Дозволити разом з усіма майбутніми змінами можна лише ручну колекцію, яку створили ви. Натомість скопіюйте її фільми й серіали."
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +375,24 @@
     {
       "type": 0,
       "value": "Це значення відсутнє."
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "Цей профіль не бачить бібліотеку, у якій міститься цей фільм чи серіал."
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "Цей профіль не має обмежень за віковим рейтингом чи віком, для яких можна зробити виняток."
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "Дозволити можна лише фільми й серіали. Дозвольте серіал, щоб охопити його сезони й епізоди."
     }
   ],
   "error.field.out_of_range": [
@@ -513,6 +537,12 @@
     {
       "type": 0,
       "value": "Цей вузол задається конфігурацією розгортання сервера. Вилучіть його там і перезапустіть API-сервери, щоб керувати ним тут."
+    }
+  ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "Термін дії цього під’єднання минув, його скасовано або вже використано. Знову запустіть «Додати Mac» у панелі адміністрування."
     }
   ],
   "error.not_acceptable": [
@@ -2295,6 +2325,12 @@
       "value": "Вимк."
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Яскравість збережено лише на цьому пристрої. Інші пристрої використовують налаштування профілю."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2827,6 +2863,18 @@
     {
       "type": 0,
       "value": "Вигляд субтитрів"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "Налаштуйте окрему яскравість субтитрів для відтворення SDR, HDR і Dolby Vision."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "Яскравість субтитрів"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -44100,6 +44148,12 @@
       "value": ", щоб перейти на іншу сторінку адміністрування."
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "Яскравість субтитрів"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -56270,6 +56324,12 @@
       "value": "Щоб перенести ці дані, кожен імпортує їх зі свого облікового запису Plex у розділі «Налаштування → Імпорт історії»."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Оцінки"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -56668,6 +56728,12 @@
     {
       "type": 0,
       "value": "Зіставлено"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Оцінки"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -59178,6 +59244,306 @@
       "value": " є на вашій панелі. Відкрити панель."
     }
   ],
+  "web.admin.insights.ai.chart.byFeature": [
+    {
+      "type": 0,
+      "value": "За функціями"
+    }
+  ],
+  "web.admin.insights.ai.chart.byModel": [
+    {
+      "type": 0,
+      "value": "За моделями"
+    }
+  ],
+  "web.admin.insights.ai.chart.empty": [
+    {
+      "type": 0,
+      "value": "За цей період токенів немає"
+    }
+  ],
+  "web.admin.insights.ai.chart.input": [
+    {
+      "type": 0,
+      "value": "Вхідні"
+    }
+  ],
+  "web.admin.insights.ai.chart.label": [
+    {
+      "type": 0,
+      "value": "Токени ШІ за день"
+    }
+  ],
+  "web.admin.insights.ai.chart.output": [
+    {
+      "type": 0,
+      "value": "Вихідні"
+    }
+  ],
+  "web.admin.insights.ai.chart.subtitle": [
+    {
+      "type": 0,
+      "value": "Вхідні й вихідні токени в усіх постачальників ШІ"
+    }
+  ],
+  "web.admin.insights.ai.chart.title": [
+    {
+      "type": 0,
+      "value": "Токени за день"
+    }
+  ],
+  "web.admin.insights.ai.chart.total": [
+    {
+      "type": 0,
+      "value": "Усього"
+    }
+  ],
+  "web.admin.insights.ai.column.cached": [
+    {
+      "type": 0,
+      "value": "Кешовані"
+    }
+  ],
+  "web.admin.insights.ai.column.feature": [
+    {
+      "type": 0,
+      "value": "Функція"
+    }
+  ],
+  "web.admin.insights.ai.column.input": [
+    {
+      "type": 0,
+      "value": "Вхідні"
+    }
+  ],
+  "web.admin.insights.ai.column.model": [
+    {
+      "type": 0,
+      "value": "Модель"
+    }
+  ],
+  "web.admin.insights.ai.column.models": [
+    {
+      "type": 0,
+      "value": "Моделі"
+    }
+  ],
+  "web.admin.insights.ai.column.output": [
+    {
+      "type": 0,
+      "value": "Вихідні"
+    }
+  ],
+  "web.admin.insights.ai.column.requests": [
+    {
+      "type": 0,
+      "value": "Запити"
+    }
+  ],
+  "web.admin.insights.ai.column.share": [
+    {
+      "type": 0,
+      "value": "Частка"
+    }
+  ],
+  "web.admin.insights.ai.column.total": [
+    {
+      "type": 0,
+      "value": "Усього"
+    }
+  ],
+  "web.admin.insights.ai.column.usage": [
+    {
+      "type": 0,
+      "value": "Використання"
+    }
+  ],
+  "web.admin.insights.ai.empty": [
+    {
+      "type": 0,
+      "value": "За цей період ШІ не використовувався."
+    }
+  ],
+  "web.admin.insights.ai.feature.embeddings": [
+    {
+      "type": 0,
+      "value": "Рекомендації й пошук"
+    }
+  ],
+  "web.admin.insights.ai.feature.metadataTranslation": [
+    {
+      "type": 0,
+      "value": "Переклад метаданих"
+    }
+  ],
+  "web.admin.insights.ai.feature.subtitleTranslation": [
+    {
+      "type": 0,
+      "value": "Переклад субтитрів"
+    }
+  ],
+  "web.admin.insights.ai.feature.transcription": [
+    {
+      "type": 0,
+      "value": "Транскрибування субтитрів"
+    }
+  ],
+  "web.admin.insights.ai.feature.unattributed": [
+    {
+      "type": 0,
+      "value": "Інше"
+    }
+  ],
+  "web.admin.insights.ai.features.audio": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " аудіо"
+    }
+  ],
+  "web.admin.insights.ai.features.title": [
+    {
+      "type": 0,
+      "value": "За функціями"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audio": [
+    {
+      "type": 0,
+      "value": "Транскрибовано аудіо"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audioDetail": [
+    {
+      "type": 0,
+      "value": "Моделі мовлення обліковують тривалість аудіо, а не токени"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requests": [
+    {
+      "type": 0,
+      "value": "Запити"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requestsPerDay": [
+    {
+      "type": 0,
+      "value": "У середньому "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " на день"
+    }
+  ],
+  "web.admin.insights.ai.kpi.tokenSplit": [
+    {
+      "type": 0,
+      "value": "Вхідні: "
+    },
+    {
+      "type": 1,
+      "value": "input"
+    },
+    {
+      "type": 0,
+      "value": " · вихідні: "
+    },
+    {
+      "type": 1,
+      "value": "output"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModel": [
+    {
+      "type": 0,
+      "value": "Найчастіше використовувана модель"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModelDetail": [
+    {
+      "type": 1,
+      "value": "share"
+    },
+    {
+      "type": 0,
+      "value": " токенів · "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.admin.insights.ai.kpi.totalTokens": [
+    {
+      "type": 0,
+      "value": "Усього токенів"
+    }
+  ],
+  "web.admin.insights.ai.models.audio": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " аудіо"
+    }
+  ],
+  "web.admin.insights.ai.models.local": [
+    {
+      "type": 0,
+      "value": "Локальна"
+    }
+  ],
+  "web.admin.insights.ai.models.note": [
+    {
+      "type": 0,
+      "value": "Кешовані вхідні токени входять до вхідних. Токени міркувань входять до вихідних."
+    }
+  ],
+  "web.admin.insights.ai.models.removedProvider": [
+    {
+      "type": 0,
+      "value": "Видалений постачальник"
+    }
+  ],
+  "web.admin.insights.ai.models.title": [
+    {
+      "type": 0,
+      "value": "За моделями"
+    }
+  ],
+  "web.admin.insights.ai.tokens": [
+    {
+      "type": 1,
+      "value": "value"
+    },
+    {
+      "type": 0,
+      "value": " токенів"
+    }
+  ],
+  "web.admin.insights.ai.trackingSince": [
+    {
+      "type": 0,
+      "value": "Використання ШІ враховується з "
+    },
+    {
+      "type": 1,
+      "value": "since"
+    },
+    {
+      "type": 0,
+      "value": ". Попередні запити не записано."
+    }
+  ],
   "web.admin.insights.bandwidth.chart.apiServer": [
     {
       "type": 0,
@@ -61662,6 +62028,12 @@
     {
       "type": 0,
       "value": "Відтворення"
+    }
+  ],
+  "web.admin.insights.tabs.ai": [
+    {
+      "type": 0,
+      "value": "Використання ШІ"
     }
   ],
   "web.admin.insights.tabs.bandwidth": [
@@ -67698,6 +68070,236 @@
       "value": "Не зіставлено"
     }
   ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "Відкрийте на Mac застосунок Silo Node і вставте в нього цей текст. Він спрацює один раз протягом години."
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "Застосунок Silo Node"
+    }
+  ],
+  "web.admin.nodes.addMac.button": [
+    {
+      "type": 0,
+      "value": "Додати Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "Скасувати під’єднання"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "Власні адреси"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "Введіть обидві адреси самостійно, наприклад, якщо використовується зворотний проксі."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "Локальна мережа"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "Сервер і Mac у тій самій мережі."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "Tailscale"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "Обидва пристрої в тому самому tailnet. Tailscale має працювати на самій машині сервера, а не лише в плагіні Silo Tailscale."
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "Як сервер і Mac з’єднуються між собою"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Не вдалося завантажити адреси цього сервера, тож під’єднання поки не можна створити."
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "Скопійовано"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "Копіювати"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "Створити під’єднання"
+    }
+  ],
+  "web.admin.nodes.addMac.description": [
+    {
+      "type": 0,
+      "value": "Використовуйте Mac з Apple silicon як вузол транскодування. Він конвертує відео власним обладнанням."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "Mac повідомив адресу поза вашою мережею або Tailscale. Використайте власні адреси."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "Адресу цього Mac уже використовує інший вузол."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "Сервер з’єднався з Mac, але не зміг прочитати його можливості."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "FFmpeg на Mac не пройшов перевірку VideoToolbox. Перегляньте журнал вузла на Mac."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "За адресою Mac відповідає щось інше. Перевірте порт або використайте власні адреси."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "Сервер не може з’єднатися з Mac. Якщо на Mac увімкнено брандмауер, дозвольте вхідні з’єднання для вузла Silo або використайте власні адреси."
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "Адреса, за якою сервер звертається до Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "Назва"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "Схоже, це публічна адреса, тож відео вузла виходитиме за межі вашої мережі. Якщо можете, використайте локальну адресу або адресу Tailscale."
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "Для Mac потрібні Apple silicon і користувач, який не виходить із системи. На Mac mini без дисплея увімкніть автоматичний вхід і не дозволяйте йому переходити в режим сну."
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "Адреса, за якою Mac звертається до цього сервера"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "Триває встановлення на Mac. Сервер перевіряє, чи може з ним з’єднатися…"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 0,
+      "value": "Вузол "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " готовий і конвертує відео за допомогою VideoToolbox."
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "Термін дії цього під’єднання минув. Почніть знову."
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "Mac повторюватиме спроби, доки не мине термін дії цього під’єднання."
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "Це під’єднання скасовано."
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "Очікування Mac…"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "Відкрийте Термінал на Mac, вставте цю команду й натисніть Return. Вона спрацює один раз протягом години."
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "Термінал"
+    }
+  ],
+  "web.admin.nodes.addMac.title": [
+    {
+      "type": 0,
+      "value": "Додати Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "Це з’єднання не зашифровано. Використовуйте його лише в мережі, якій довіряєте."
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -68236,6 +68838,66 @@
     {
       "type": 0,
       "value": "Видалити вузол"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " папка бібліотеки, яку цей вузол не може читати:"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " папки бібліотеки, які цей вузол не може читати:"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " папок бібліотеки, які цей вузол не може читати:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " папки бібліотеки, які цей вузол не може читати:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Вузол бачить ці папки, але не може їх читати. Виправте дозволи папок або на Mac дозвольте вузлу доступ у розділі «Системні параметри › Приватність і безпека › Файли й папки». Доти операції для файлів у них виконуються на іншому вузлі або на сервері."
     }
   ],
   "web.admin.nodes.devicePicker.balanced": [
@@ -68790,6 +69452,64 @@
     {
       "type": 0,
       "value": "Вузол транскодування 1"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "Додати папку"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "Вузол не може читати цю папку. Виправте її дозволи або на Mac дозвольте вузлу доступ у розділі «Системні параметри › Приватність і безпека › Файли й папки»."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "Папки бібліотек на цьому вузлі"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "Потрібно лише тоді, коли цей вузол монтує бібліотеку за іншими шляхами, ніж сервер, – наприклад, Mac, що монтує спільний ресурс SMB у /Volumes. Папки, яких немає в списку, читаються за шляхом сервера."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "Заповніть обидві папки повними шляхами, що починаються з /."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "Вузол не бачить цю папку. Перевірте, чи змонтовано на ньому спільний ресурс."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "Та сама папка на цьому вузлі"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 0,
+      "value": "Вилучити папку "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "Папка на сервері"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -69872,6 +70592,82 @@
     {
       "type": 0,
       "value": "Мережа"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "На цьому вузлі відсутня "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " папка бібліотеки:"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "На цьому вузлі відсутні "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " папки бібліотеки:"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "На цьому вузлі відсутні "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " папок бібліотеки:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "На цьому вузлі відсутні "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " папки бібліотеки:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Операції для файлів у відсутній папці виконуються на іншому вузлі або на сервері, доки папка знову не з’явиться на цьому вузлі."
     }
   ],
   "web.admin.nodes.network.detail": [
@@ -72381,6 +73177,18 @@
       "value": "Репозиторій вилучено"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "Не вдалося перевірити з’єднання з репозиторієм."
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "Виберіть профіль адміністратора, перш ніж перевіряти репозиторій."
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -72945,16 +73753,134 @@
       "value": "Додати репозиторій"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "Додати репозиторій плагінів"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "Автентифіковано"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "Надсилається на хост репозиторію як заголовок Authorization: Bearer."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "Використовуйте токен доступу Forgejo або Gitea з областю read:repository."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "Використовуйте детальний персональний токен доступу GitHub (fine-grained) з дозволом Contents: Read-only."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "Використовуйте токен доступу GitLab для проєкту, групи або персональний токен із роллю Reporter та областю read_api (токени розгортання, Deploy Tokens, не підтримують Releases API)."
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "Пароль або токен"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "Хост репозиторію змінено. Щоб зберегти, введіть облікові дані ще раз."
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "Залиште порожнім, щоб зберегти поточні облікові дані"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "Токен доступу"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "HTTP Basic"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "Автентифікація"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "Немає (загальнодоступний)"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "Токен доступу"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "Ім’я користувача"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "Звідки Silo бере плагіни."
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "Додайте URL-адресу індексу каталогу Silo або прямий репозиторій плагіна на GitHub, GitLab, Forgejo чи Gitea для автоматичних оновлень."
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "Вимкнути"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "Редагувати"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 0,
+      "value": "Редагувати "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "Редагувати репозиторій плагінів"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -72967,6 +73893,12 @@
     {
       "type": 0,
       "value": "Увімкнути"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "Silo читає релізи, що містять двійкові файли для платформ (наприклад, plugin-linux-amd64), checksums.txt і manifest.json (долучений до релізу або в репозиторії за тегом релізу)."
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -73003,10 +73935,58 @@
       "value": "name"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "Індекс каталогу (JSON)"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "Репозиторій Forgejo"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "Репозиторій Gitea"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "Репозиторій GitHub"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "Репозиторій GitLab"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "Тип джерела"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "Додати"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "Перевірити з’єднання"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "Перевірка…"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -80011,6 +80991,12 @@
       "value": "Під’єднайте кожного постачальника ШІ один раз, а потім призначте нижче постачальників і моделі для тексту, перетворення мовлення на текст та ембедингів."
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "Не вдалося завантажити налаштування ШІ. Повторіть спробу, перш ніж вносити зміни."
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,
@@ -81386,7 +82372,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "Ігнорує повторні повідомлення про незмінений файл у межах цього вікна. Змінені або видалені файли все одно скануються."
+      "value": "Ігнорує повторні повідомлення в межах цього вікна для файлу, розмір і час зміни якого залишилися тими самими. Видалені файли, а також файли з новим розміром або часом зміни все одно скануються."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [
@@ -84895,6 +85881,90 @@
       "value": "Синхронізувати онлайн-мітки"
     }
   ],
+  "web.admin.settings.network.direct.addressList.entryLabel": [
+    {
+      "type": 1,
+      "value": "list"
+    },
+    {
+      "type": 0,
+      "value": ", запис "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.settings.network.direct.addressList.remove": [
+    {
+      "type": 0,
+      "value": "Вилучити"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.description": [
+    {
+      "type": 0,
+      "value": "Кожну адресу наведено під джерелом, яке знайшло її першим, тому один із ваших записів може з’явитися в іншій групі, а змінена адреса може відображатися двічі протягом приблизно п’яти хвилин."
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.announced": [
+    {
+      "type": 0,
+      "value": "Ваші оголошені кінцеві точки"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.derived": [
+    {
+      "type": 0,
+      "value": "Отримано з UDP-порту "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.detected": [
+    {
+      "type": 0,
+      "value": "Виявлено на цьому сервері"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.announced": [
+    {
+      "type": 0,
+      "value": "Ваш запис"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.local": [
+    {
+      "type": 0,
+      "value": "Адреса хоста"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.portMapping": [
+    {
+      "type": 0,
+      "value": "Переадресація портів маршрутизатора"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stun": [
+    {
+      "type": 0,
+      "value": "Публічна адреса через STUN"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stunLocalPort": [
+    {
+      "type": 0,
+      "value": "Припущено на основі STUN і порту"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.title": [
+    {
+      "type": 0,
+      "value": "Адреси, які цей сервер пропонує пристроям"
+    }
+  ],
   "web.admin.settings.network.direct.algorithm": [
     {
       "type": 0,
@@ -84933,10 +86003,16 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.add": [
+    {
+      "type": 0,
+      "value": "Додати адресу"
+    }
+  ],
   "web.admin.settings.network.direct.announcedEndpoints.description": [
     {
       "type": 0,
-      "value": "Додаткові адреси, за якими пристрої можуть спробувати з’єднатися з цим сервером напряму: до восьми записів host:port, розділених комами, у вигляді IP-адрес або DNS-імен. Укажіть зовнішній порт, який переадресовує ваш маршрутизатор або брандмауер; він може відрізнятися від власного UDP-порту сервера."
+      "value": "До 8 додаткових адрес, за якими пристрої можуть спробувати під’єднатися: кожна – IP-адреса або DNS-ім’я із зовнішнім портом, який переадресовує ваш маршрутизатор або брандмауер; він може відрізнятися від UDP-порту сервера."
     }
   ],
   "web.admin.settings.network.direct.announcedEndpoints.label": [
@@ -84979,10 +86055,136 @@
       "value": "Немає пристроїв, під’єднаних безпосередньо до цього сервера."
     }
   ],
+  "web.admin.settings.network.direct.connected.noMatch": [
+    {
+      "type": 0,
+      "value": "Жоден пристрій не відповідає запиту «"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "»."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
       "value": "Віддалена адреса"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.searchLabel": [
+    {
+      "type": 0,
+      "value": "Пошук за пристроєм або обліковим записом"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Показано "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " з "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " пристрою"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Показано "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " з "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " пристроїв"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Показано "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " з "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " пристроїв"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Показано "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " з "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " пристрою"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.connected.title": [
@@ -85081,10 +86283,28 @@
       "value": "Буфер надсилання сокета"
     }
   ],
+  "web.admin.settings.network.direct.group.network": [
+    {
+      "type": 0,
+      "value": "Мережа"
+    }
+  ],
+  "web.admin.settings.network.direct.group.thisServer": [
+    {
+      "type": 0,
+      "value": "Цей сервер"
+    }
+  ],
   "web.admin.settings.network.direct.hostTuning": [
     {
       "type": 0,
       "value": "Налаштування хоста"
+    }
+  ],
+  "web.admin.settings.network.direct.hostTuningAndListeners": [
+    {
+      "type": 0,
+      "value": "Налаштування хоста та слухачі"
     }
   ],
   "web.admin.settings.network.direct.knob.directAckDecimation": [
@@ -85189,6 +86409,16 @@
       "value": "Зіставлення портів"
     }
   ],
+  "web.admin.settings.network.direct.publicIp": [
+    {
+      "type": 0,
+      "value": "Публічна IP-адреса: "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.admin.settings.network.direct.range": [
     {
       "type": 0,
@@ -85210,7 +86440,7 @@
   "web.admin.settings.network.direct.readinessNote": [
     {
       "type": 0,
-      "value": "Увімкнення цього параметра відкриває UDP-порт для прямих з’єднань і запитує в маршрутизатора його переадресацію, коли ввімкнено «Переадресація портів». «Виконати перевірку» лише зчитує поточний стан."
+      "value": "«Виконати перевірку» запитує в STUN-серверів публічну адресу цього сервера й, коли ввімкнено «Переадресація портів», шукає маршрутизатор, який може переадресовувати порти, нічого не змінюючи."
     }
   ],
   "web.admin.settings.network.direct.reason.admin_off": [
@@ -85533,16 +86763,80 @@
       "value": "Невідомо"
     }
   ],
+  "web.admin.settings.network.direct.stunServers.add": [
+    {
+      "type": 0,
+      "value": "Додати сервер"
+    }
+  ],
   "web.admin.settings.network.direct.stunServers.description": [
     {
       "type": 0,
-      "value": "До 8 записів host:port через кому. Залиште порожнім, щоб використовувати типові значення."
+      "value": "До 8 серверів, які повідомляють Silo його публічну адресу; якщо їх немає, Silo використовує типові."
     }
   ],
   "web.admin.settings.network.direct.stunServers.label": [
     {
       "type": 0,
       "value": "STUN-сервери"
+    }
+  ],
+  "web.admin.settings.network.direct.summary.devicesConnected": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " пристрій під’єднано напряму"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " пристрої під’єднано напряму"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " пристроїв під’єднано напряму"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " пристрою під’єднано напряму"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.title": [
@@ -88895,6 +90189,36 @@
     {
       "type": 0,
       "value": "Транскодувати з версії 1080p замість файлу 4K, якщо є обидва."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Пресет транскоду"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Збалансовано"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Визначає співвідношення між швидкістю кодування й кількістю потоків та якістю зображення під час відтворення з транскодом."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Якість"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Швидкість"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
@@ -131221,6 +132545,30 @@
       "value": "Відстежує"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "Порядок MDBList"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Власний порядок"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "«Власний порядок» відповідає порядку, який вручну задали через Custom Order на сторінці списку в MDBList. Для списків, які ніхто не впорядковував, залиште «Рейтинг MDBList». Приватні списки завжди надходять у порядку рейтингу MDBList. Щоб показувати назви в цьому порядку, залиште для поля «Порядок» значення «Порядок списку»."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "Рейтинг MDBList"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,
@@ -136157,6 +137505,12 @@
       "value": "Вилучити зі списку перегляду"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Повідомити про проблему"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -137129,6 +138483,32 @@
       "value": "episode"
     }
   ],
+  "web.detail.episodeRangeCode": [
+    {
+      "type": 0,
+      "value": "С"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "Е"
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–Е"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
   "web.detail.episodes.heading": [
     {
       "type": 0,
@@ -137153,6 +138533,20 @@
       "value": "Зараз переглядаєте"
     }
   ],
+  "web.detail.episodes.numberRange": [
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
   "web.detail.episodes.numbered": [
     {
       "type": 0,
@@ -137161,6 +138555,116 @@
     {
       "type": 1,
       "value": "episode"
+    }
+  ],
+  "web.detail.episodes.numberedRange": [
+    {
+      "type": 0,
+      "value": "Епізоди "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
+  "web.detail.episodes.partCode": [
+    {
+      "type": 0,
+      "value": "Е"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    }
+  ],
+  "web.detail.episodes.partOf": [
+    {
+      "type": 0,
+      "value": "Входить до "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.detail.episodes.partsHeading": [
+    {
+      "type": 0,
+      "value": "У цьому відео"
+    }
+  ],
+  "web.detail.episodes.rangeBadge": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " епізод"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " епізоди"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " епізодів"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " епізоду"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.detail.episodes.runtimeMinutes": [
@@ -137189,6 +138693,66 @@
     {
       "type": 1,
       "value": "episode"
+    }
+  ],
+  "web.detail.episodes.spokenRange": [
+    {
+      "type": 0,
+      "value": "Сезон "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", епізоди з "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": " по "
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
+  "web.detail.episodes.spokenRangeTitled": [
+    {
+      "type": 0,
+      "value": "Сезон "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", епізоди з "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": " по "
+    },
+    {
+      "type": 1,
+      "value": "end"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "title"
     }
   ],
   "web.detail.episodes.spokenSpecial": [
@@ -149489,7 +151053,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Повідомте адміністраторам, що не так. Інші користувачі цього сервера вашого повідомлення не бачать."
+      "value": "Ваше повідомлення бачите лише ви та адміністратори."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -149501,7 +151065,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Повідомте адміністраторам, що не так. Інші користувачі цього сервера вашого повідомлення не бачать. Його також разом із вашим ім’ям буде надіслано до системи відстеження проблем, якою користуються адміністратори."
+      "value": "Ваше повідомлення в Silo бачите лише ви та адміністратори. Його також разом із вашим ім’ям буде надіслано до системи відстеження проблем, якою користуються адміністратори."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -149581,7 +151145,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "Відомості про відтворення (версія й позначка часу) буде додано для адміністраторів."
+      "value": "До повідомлення додано відомості про відтворення (версія й позначка часу)."
     }
   ],
   "web.issues.report.send": [
@@ -149632,6 +151196,12 @@
     {
       "type": 0,
       "value": "Повідомити про проблему"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "До повідомлення додано відомості про цей елемент."
     }
   ],
   "web.issues.report.versionLabel": [
@@ -160322,6 +161892,12 @@
       "value": "Жоден інший профіль не має обмеження за віковим рейтингом чи віком."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "Позначені профілі можуть дивитися всі назви в цій колекції, навіть якщо вони перевищують їхнє обмеження. Назви, додані під час оновлення колекції, теж буде дозволено."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -160512,6 +162088,154 @@
     {
       "type": 0,
       "value": "Пошук…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Колекція сервера · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " назва"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Колекція сервера · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " назви"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Колекція сервера · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " назв"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Колекція сервера · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " назви"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Колекція сервера · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " назва · Призупинено: цю колекцію сервера приховано"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Колекція сервера · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " назви · Призупинено: цю колекцію сервера приховано"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Колекція сервера · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " назв · Призупинено: цю колекцію сервера приховано"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Колекція сервера · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " назви · Призупинено: цю колекцію сервера приховано"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -167688,6 +169412,12 @@
       "value": "Не вдалося перевірити сумісність налаштувань"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "Змінити яскравість"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -169296,6 +171026,12 @@
       "value": "Прогрес"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Оцінки"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -170799,7 +172535,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Одноразово скопіюйте історію переглядів, список перегляду й обране з Emby, Plex або Jellyfin."
+      "value": "Одноразово скопіюйте історію переглядів з Emby, Plex або Jellyfin разом зі списком перегляду, обраним і оцінками, які зберігає джерело."
     }
   ],
   "web.settings.nav.homeScreen.description": [
@@ -175878,6 +177614,60 @@
       "value": "Фон і розташування"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "Налаштуйте окрему яскравість субтитрів для відтворення SDR, HDR і Dolby Vision. Приглушує текстові субтитри та субтитри ASS і PGS без прозорості."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Яскравість під час відтворення Dolby Vision."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Яскравість Dolby Vision"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "Яскравість під час відтворення HDR10, HDR10+ і HLG."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "Яскравість HDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "Діапазон для попереднього перегляду"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "Яскравість під час відтворення зі стандартним динамічним діапазоном."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "Яскравість SDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "Яскравість"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -176358,6 +178148,46 @@
     {
       "type": 0,
       "value": "Непрозорість фону"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "Яскравість"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "Відтворення: "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "Приглушує текстові субтитри та субтитри ASS і PGS, не роблячи їх прозорими."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

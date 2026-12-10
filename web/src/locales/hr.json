@@ -305,6 +305,12 @@
       "value": "Ta se adresa e-pošte već koristi."
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "Samo ručna kolekcija koju ste stvorili može ostati dopuštena dok se mijenja. Umjesto toga kopirajte njezine naslove."
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +375,24 @@
     {
       "type": 0,
       "value": "Ova vrijednost nedostaje."
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "Ovaj profil ne vidi medijateku u kojoj se nalazi ovaj naslov."
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "Ovaj profil nema ograničenje dobne oznake ni dobi na koje bi se odnosila iznimka."
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "Dopustiti se mogu samo filmovi i serije. Dopustite seriju da biste obuhvatili njezine sezone i epizode."
     }
   ],
   "error.field.out_of_range": [
@@ -513,6 +537,12 @@
     {
       "type": 0,
       "value": "Ovaj čvor postavlja konfiguracija implementacije poslužitelja. Uklonite ga ondje i ponovno pokrenite API poslužitelje da biste njime upravljali ovdje."
+    }
+  ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "Ovo je uparivanje isteklo, otkazano je ili je već iskorišteno. Ponovno pokrenite „Dodaj Mac“ u administraciji."
     }
   ],
   "error.not_acceptable": [
@@ -2226,6 +2256,12 @@
       "value": "Isključeno"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Svjetlina se sprema samo na ovom uređaju. Drugi uređaji upotrebljavaju postavke profila."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2758,6 +2794,18 @@
     {
       "type": 0,
       "value": "Izgled titlova"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "Postavite zasebnu svjetlinu titlova za reprodukciju sadržaja SDR, HDR i Dolby Vision."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "Svjetlina titlova"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -40288,6 +40336,12 @@
       "value": " za prelazak na drugu administratorsku stranicu."
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "Svjetlina titlova"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -51126,6 +51180,12 @@
       "value": "Da bi se i to prenijelo, svaka osoba uvozi iz vlastitog Plex računa u odjeljku Postavke → Uvoz povijesti."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Ocjene"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -51484,6 +51544,12 @@
     {
       "type": 0,
       "value": "Upareno"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Ocjene"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -53704,6 +53770,306 @@
       "value": " nalazi se na vašoj nadzornoj ploči. Otvorite nadzornu ploču."
     }
   ],
+  "web.admin.insights.ai.chart.byFeature": [
+    {
+      "type": 0,
+      "value": "Po značajki"
+    }
+  ],
+  "web.admin.insights.ai.chart.byModel": [
+    {
+      "type": 0,
+      "value": "Po modelu"
+    }
+  ],
+  "web.admin.insights.ai.chart.empty": [
+    {
+      "type": 0,
+      "value": "U ovom razdoblju nema tokena"
+    }
+  ],
+  "web.admin.insights.ai.chart.input": [
+    {
+      "type": 0,
+      "value": "Ulaz"
+    }
+  ],
+  "web.admin.insights.ai.chart.label": [
+    {
+      "type": 0,
+      "value": "AI tokeni po danu"
+    }
+  ],
+  "web.admin.insights.ai.chart.output": [
+    {
+      "type": 0,
+      "value": "Izlaz"
+    }
+  ],
+  "web.admin.insights.ai.chart.subtitle": [
+    {
+      "type": 0,
+      "value": "Ulazni i izlazni tokeni kod svih AI pružatelja"
+    }
+  ],
+  "web.admin.insights.ai.chart.title": [
+    {
+      "type": 0,
+      "value": "Tokeni po danu"
+    }
+  ],
+  "web.admin.insights.ai.chart.total": [
+    {
+      "type": 0,
+      "value": "Ukupno"
+    }
+  ],
+  "web.admin.insights.ai.column.cached": [
+    {
+      "type": 0,
+      "value": "Iz predmemorije"
+    }
+  ],
+  "web.admin.insights.ai.column.feature": [
+    {
+      "type": 0,
+      "value": "Značajka"
+    }
+  ],
+  "web.admin.insights.ai.column.input": [
+    {
+      "type": 0,
+      "value": "Ulaz"
+    }
+  ],
+  "web.admin.insights.ai.column.model": [
+    {
+      "type": 0,
+      "value": "Model"
+    }
+  ],
+  "web.admin.insights.ai.column.models": [
+    {
+      "type": 0,
+      "value": "Modeli"
+    }
+  ],
+  "web.admin.insights.ai.column.output": [
+    {
+      "type": 0,
+      "value": "Izlaz"
+    }
+  ],
+  "web.admin.insights.ai.column.requests": [
+    {
+      "type": 0,
+      "value": "Zahtjevi"
+    }
+  ],
+  "web.admin.insights.ai.column.share": [
+    {
+      "type": 0,
+      "value": "Udio"
+    }
+  ],
+  "web.admin.insights.ai.column.total": [
+    {
+      "type": 0,
+      "value": "Ukupno"
+    }
+  ],
+  "web.admin.insights.ai.column.usage": [
+    {
+      "type": 0,
+      "value": "Potrošnja"
+    }
+  ],
+  "web.admin.insights.ai.empty": [
+    {
+      "type": 0,
+      "value": "U ovom razdoblju nema korištenja AI-ja."
+    }
+  ],
+  "web.admin.insights.ai.feature.embeddings": [
+    {
+      "type": 0,
+      "value": "Preporuke i pretraživanje"
+    }
+  ],
+  "web.admin.insights.ai.feature.metadataTranslation": [
+    {
+      "type": 0,
+      "value": "Prijevod metapodataka"
+    }
+  ],
+  "web.admin.insights.ai.feature.subtitleTranslation": [
+    {
+      "type": 0,
+      "value": "Prijevod titlova"
+    }
+  ],
+  "web.admin.insights.ai.feature.transcription": [
+    {
+      "type": 0,
+      "value": "Transkripcija titlova"
+    }
+  ],
+  "web.admin.insights.ai.feature.unattributed": [
+    {
+      "type": 0,
+      "value": "Ostalo"
+    }
+  ],
+  "web.admin.insights.ai.features.audio": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " zvuka"
+    }
+  ],
+  "web.admin.insights.ai.features.title": [
+    {
+      "type": 0,
+      "value": "Po značajki"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audio": [
+    {
+      "type": 0,
+      "value": "Transkribirani zvuk"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audioDetail": [
+    {
+      "type": 0,
+      "value": "Govorni modeli broje trajanje zvuka, a ne tokene"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requests": [
+    {
+      "type": 0,
+      "value": "Zahtjevi"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requestsPerDay": [
+    {
+      "type": 0,
+      "value": "Prosječno "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " dnevno"
+    }
+  ],
+  "web.admin.insights.ai.kpi.tokenSplit": [
+    {
+      "type": 0,
+      "value": "Ulaz: "
+    },
+    {
+      "type": 1,
+      "value": "input"
+    },
+    {
+      "type": 0,
+      "value": " · izlaz: "
+    },
+    {
+      "type": 1,
+      "value": "output"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModel": [
+    {
+      "type": 0,
+      "value": "Najkorišteniji model"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModelDetail": [
+    {
+      "type": 1,
+      "value": "share"
+    },
+    {
+      "type": 0,
+      "value": " tokena · "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.admin.insights.ai.kpi.totalTokens": [
+    {
+      "type": 0,
+      "value": "Ukupno tokena"
+    }
+  ],
+  "web.admin.insights.ai.models.audio": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " zvuka"
+    }
+  ],
+  "web.admin.insights.ai.models.local": [
+    {
+      "type": 0,
+      "value": "Lokalno"
+    }
+  ],
+  "web.admin.insights.ai.models.note": [
+    {
+      "type": 0,
+      "value": "Ulaz iz predmemorije dio je ulaza. Tokeni rasuđivanja dio su izlaza."
+    }
+  ],
+  "web.admin.insights.ai.models.removedProvider": [
+    {
+      "type": 0,
+      "value": "Uklonjeni pružatelj"
+    }
+  ],
+  "web.admin.insights.ai.models.title": [
+    {
+      "type": 0,
+      "value": "Po modelu"
+    }
+  ],
+  "web.admin.insights.ai.tokens": [
+    {
+      "type": 0,
+      "value": "Tokeni: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.insights.ai.trackingSince": [
+    {
+      "type": 0,
+      "value": "Korištenje AI-ja broji se od "
+    },
+    {
+      "type": 1,
+      "value": "since"
+    },
+    {
+      "type": 0,
+      "value": ". Raniji zahtjevi nisu zabilježeni."
+    }
+  ],
   "web.admin.insights.bandwidth.chart.apiServer": [
     {
       "type": 0,
@@ -55902,6 +56268,12 @@
     {
       "type": 0,
       "value": "Reprodukcija"
+    }
+  ],
+  "web.admin.insights.tabs.ai": [
+    {
+      "type": 0,
+      "value": "Korištenje AI-ja"
     }
   ],
   "web.admin.insights.tabs.bandwidth": [
@@ -61540,6 +61912,236 @@
       "value": "Bez podudaranja"
     }
   ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "Otvorite aplikaciju Silo Node na Macu i zalijepite ovaj tekst u nju. Funkcionira jednom, unutar sat vremena."
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "Aplikacija Silo Node"
+    }
+  ],
+  "web.admin.nodes.addMac.button": [
+    {
+      "type": 0,
+      "value": "Dodaj Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "Otkaži uparivanje"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "Prilagođene adrese"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "Sami unesite obje adrese, primjerice iza obrnutog proxyja."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "Lokalna mreža"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "Poslužitelj i Mac nalaze se na istoj mreži."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "Tailscale"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "Oba su na istom tailnetu. Tailscale mora biti pokrenut na samom računalu poslužitelja, a ne samo u dodatku Silo Tailscale."
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "Kako se poslužitelj i Mac međusobno povezuju"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Nije moguće učitati adrese ovog poslužitelja pa se uparivanje još ne može stvoriti."
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "Kopirano"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "Kopiraj"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "Stvori uparivanje"
+    }
+  ],
+  "web.admin.nodes.addMac.description": [
+    {
+      "type": 0,
+      "value": "Koristite Mac s čipom Apple silicon kao čvor za transkodiranje. Video pretvara vlastitim hardverom."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "Mac je prijavio adresu izvan vaše mreže ili Tailscalea. Koristite prilagođene adrese."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "Drugi čvor već koristi adresu Maca."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "Poslužitelj je dosegnuo Mac, ali nije mogao pročitati njegove mogućnosti."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "FFmpeg na Macu nije prošao provjeru VideoToolboxa. Pogledajte zapisnik čvora na Macu."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "Na adresi Maca odgovara nešto drugo. Provjerite port ili koristite prilagođene adrese."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "Poslužitelj ne može dosegnuti Mac. Ako je vatrozid na Macu uključen, dopustite dolazne veze za čvor Silo ili koristite prilagođene adrese."
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "Adresa koju poslužitelj koristi za Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "Naziv"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "Ovo izgleda kao javna adresa pa bi video čvora napuštao vašu mrežu. Ako možete, koristite lokalnu adresu ili adresu Tailscalea."
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "Mac treba imati Apple silicon i korisnika koji ostaje prijavljen. Na Macu mini bez zaslona uključite automatsku prijavu i spriječite da prijeđe u stanje mirovanja."
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "Adresa koju Mac koristi za ovaj poslužitelj"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "Mac se instalira. Poslužitelj provjerava može li ga dosegnuti…"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 0,
+      "value": "Čvor "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " je spreman i pretvara video pomoću VideoToolboxa."
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "Ovo je uparivanje isteklo. Počnite ispočetka."
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "Mac nastavlja pokušavati dok ovo uparivanje ne istekne."
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "Ovo je uparivanje otkazano."
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "Čekanje na Mac…"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "Otvorite Terminal na Macu, zalijepite ovu naredbu i pritisnite Return. Funkcionira jednom, unutar sat vremena."
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "Terminal"
+    }
+  ],
+  "web.admin.nodes.addMac.title": [
+    {
+      "type": 0,
+      "value": "Dodaj Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "Ova veza nije šifrirana. Koristite je samo na mreži kojoj vjerujete."
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -61994,6 +62596,55 @@
     {
       "type": 0,
       "value": "Izbriši čvor"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mapa medijateke koju ovaj čvor ne smije čitati:"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mape medijateke koje ovaj čvor ne smije čitati:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mapa medijateke koje ovaj čvor ne smije čitati:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Čvor vidi ove mape, ali ih ne smije čitati. Popravite dopuštenja mapa ili na Macu dopustite čvoru pristup u odjeljku Postavke sustava › Privatnost i sigurnost › Datoteke i mape. Do tada se poslovi za datoteke u njima izvode na drugom čvoru ili na poslužitelju."
     }
   ],
   "web.admin.nodes.devicePicker.balanced": [
@@ -62532,6 +63183,64 @@
     {
       "type": 0,
       "value": "Transkod čvor 1"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "Dodaj mapu"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "Čvor ne smije čitati ovu mapu. Popravite njezina dopuštenja ili na Macu dopustite čvoru pristup u odjeljku Postavke sustava › Privatnost i sigurnost › Datoteke i mape."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "Mape medijateke na ovom čvoru"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "Potrebno samo kad ovaj čvor montira medijateku na drugim putanjama nego poslužitelj, primjerice Mac koji montira SMB dijeljenje pod /Volumes. Mape koje ne navedete čitaju se s putanje poslužitelja."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "Unesite obje mape kao pune putanje koje počinju s /."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "Čvor ne vidi ovu mapu. Provjerite je li dijeljenje montirano na njemu."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "Ista mapa na ovom čvoru"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 0,
+      "value": "Ukloni mapu "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "Mapa na poslužitelju"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -63548,6 +64257,55 @@
     {
       "type": 0,
       "value": "Mreža"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mapa medijateke nedostaje na ovom čvoru:"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mape medijateke nedostaju na ovom čvoru:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mapa medijateke nedostaje na ovom čvoru:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Poslovi za datoteke u mapi koja nedostaje izvode se na drugom čvoru ili na poslužitelju dok se mapa ne vrati na ovaj čvor."
     }
   ],
   "web.admin.nodes.network.detail": [
@@ -65860,6 +66618,18 @@
       "value": "Repozitorij je uklonjen"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "Nije moguće testirati vezu s repozitorijem."
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "Odaberite administratorski profil prije testiranja repozitorija."
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -66392,16 +67162,134 @@
       "value": "Dodaj repozitorij"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "Dodaj repozitorij dodataka"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "Autentificirano"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "Šalje se hostu repozitorija kao zaglavlje Authorization: Bearer."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "Upotrijebite pristupni token za Forgejo ili Giteu s opsegom read:repository."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "Upotrijebite GitHubov fine-grained personal access token s pristupom Contents: Read-only."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "Upotrijebite GitLabov Project, Group ili Personal Access Token s ulogom Reporter i opsegom read_api (Deploy Tokens ne podržavaju Releases API)."
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "Lozinka ili token"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "Host repozitorija se promijenio. Ponovno unesite vjerodajnicu da biste spremili."
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "Ostavite prazno da biste zadržali spremljenu vjerodajnicu"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "Pristupni token"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "HTTP Basic"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "Autentifikacija"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "Bez autentifikacije (javno)"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "Pristupni token"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "Korisničko ime"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "Mjesta na kojima Silo pronalazi dodatke."
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "Dodajte URL indeksa kataloga Silo ili izravni repozitorij dodataka na GitHubu, GitLabu, Forgeju ili Gitei za automatska ažuriranja."
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "Onemogući"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "Uredi"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 0,
+      "value": "Uredi "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "Uredi repozitorij dodataka"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -66414,6 +67302,12 @@
     {
       "type": 0,
       "value": "Omogući"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "Silo čita izdanja koja sadrže binarne datoteke za platforme (na primjer plugin-linux-amd64), checksums.txt i manifest.json (priložen izdanju ili u repozitoriju na oznaci izdanja)."
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -66450,10 +67344,58 @@
       "value": "name"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "Indeks kataloga (JSON)"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "Repozitorij na Forgeju"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "Repozitorij na Gitei"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "Repozitorij na GitHubu"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "Repozitorij na GitLabu"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "Vrsta izvora"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "Dodaj"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "Testiraj vezu"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "Testiranje…"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -72821,6 +73763,12 @@
       "value": "Svakog pružatelja AI usluga povežite jednom, a zatim u nastavku dodijelite pružatelje i modele za tekst, pretvorbu govora u tekst i embeddinge."
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "Nije moguće učitati postavke AI usluga. Pokušajte ponovno prije uređivanja."
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,
@@ -74141,7 +75089,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "Zanemaruje ponovljene prijave nepromijenjene datoteke unutar ovog razdoblja. Promijenjene ili izbrisane datoteke i dalje se skeniraju."
+      "value": "Unutar ovog razdoblja zanemaruje ponovljene prijave za datoteku čija se veličina i vrijeme izmjene nisu promijenili. Izbrisane datoteke i datoteke s novom veličinom ili vremenom izmjene i dalje se skeniraju."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [
@@ -77598,6 +78546,90 @@
       "value": "Sinkroniziraj online oznake"
     }
   ],
+  "web.admin.settings.network.direct.addressList.entryLabel": [
+    {
+      "type": 1,
+      "value": "list"
+    },
+    {
+      "type": 0,
+      "value": ", unos "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.settings.network.direct.addressList.remove": [
+    {
+      "type": 0,
+      "value": "Ukloni"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.description": [
+    {
+      "type": 0,
+      "value": "Svaka je adresa navedena pod izvorom koji ju je prvi pronašao, pa se neki od vaših unosa može prikazati u drugoj grupi, a promijenjena adresa može se oko pet minuta prikazivati dvaput."
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.announced": [
+    {
+      "type": 0,
+      "value": "Vaše najavljene krajnje točke"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.derived": [
+    {
+      "type": 0,
+      "value": "Izvedeno iz UDP priključka "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.detected": [
+    {
+      "type": 0,
+      "value": "Otkriveno na ovom poslužitelju"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.announced": [
+    {
+      "type": 0,
+      "value": "Vaš unos"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.local": [
+    {
+      "type": 0,
+      "value": "Adresa hosta"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.portMapping": [
+    {
+      "type": 0,
+      "value": "Mapiranje priključka na usmjerivaču"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stun": [
+    {
+      "type": 0,
+      "value": "Javna adresa putem STUN-a"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stunLocalPort": [
+    {
+      "type": 0,
+      "value": "Procijenjeno iz STUN-a i priključka"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.title": [
+    {
+      "type": 0,
+      "value": "Adrese koje ovaj poslužitelj nudi uređajima"
+    }
+  ],
   "web.admin.settings.network.direct.algorithm": [
     {
       "type": 0,
@@ -77636,10 +78668,16 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.add": [
+    {
+      "type": 0,
+      "value": "Dodaj adresu"
+    }
+  ],
   "web.admin.settings.network.direct.announcedEndpoints.description": [
     {
       "type": 0,
-      "value": "Dodatne adrese putem kojih uređaji mogu pokušati izravno pristupiti ovom poslužitelju: do osam unosa host:port, odvojenih zarezima, u obliku IP adresa ili DNS naziva. Upotrijebite vanjski port koji prosljeđuje vaš usmjerivač ili vatrozid; može se razlikovati od UDP porta samog poslužitelja."
+      "value": "Do 8 dodatnih adresa koje uređaji mogu pokušati, svaka u obliku IP adrese ili DNS naziva s vanjskim priključkom koji prosljeđuje vaš usmjerivač ili vatrozid, a koji se može razlikovati od UDP priključka poslužitelja."
     }
   ],
   "web.admin.settings.network.direct.announcedEndpoints.label": [
@@ -77682,10 +78720,112 @@
       "value": "Nijedan uređaj nije izravno povezan s ovim poslužiteljem."
     }
   ],
+  "web.admin.settings.network.direct.connected.noMatch": [
+    {
+      "type": 0,
+      "value": "Nijedan uređaj ne odgovara upitu „"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "“."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
       "value": "Udaljena adresa"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.searchLabel": [
+    {
+      "type": 0,
+      "value": "Pretraži po uređaju ili računu"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Prikazano "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " od "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " uređaja"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Prikazano "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " od "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " uređaja"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Prikazano "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " od "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " uređaja"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.connected.title": [
@@ -77784,10 +78924,28 @@
       "value": "Međuspremnik socketa za slanje"
     }
   ],
+  "web.admin.settings.network.direct.group.network": [
+    {
+      "type": 0,
+      "value": "Mreža"
+    }
+  ],
+  "web.admin.settings.network.direct.group.thisServer": [
+    {
+      "type": 0,
+      "value": "Ovaj poslužitelj"
+    }
+  ],
   "web.admin.settings.network.direct.hostTuning": [
     {
       "type": 0,
       "value": "Podešavanje hosta"
+    }
+  ],
+  "web.admin.settings.network.direct.hostTuningAndListeners": [
+    {
+      "type": 0,
+      "value": "Prilagodba hosta i slušatelji"
     }
   ],
   "web.admin.settings.network.direct.knob.directAckDecimation": [
@@ -77892,6 +79050,16 @@
       "value": "Mapiranje portova"
     }
   ],
+  "web.admin.settings.network.direct.publicIp": [
+    {
+      "type": 0,
+      "value": "Javna IP adresa: "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.admin.settings.network.direct.range": [
     {
       "type": 0,
@@ -77913,7 +79081,7 @@
   "web.admin.settings.network.direct.readinessNote": [
     {
       "type": 0,
-      "value": "Uključivanjem ove postavke otvara se UDP priključak za izravne veze te se od usmjerivača traži njegovo prosljeđivanje kada je uključena opcija „Mapiranje priključaka“. „Pokreni provjeru“ samo provjerava trenutačno stanje."
+      "value": "„Pokreni provjeru“ traži od STUN poslužitelja javnu adresu ovog poslužitelja i, kada je uključeno „Mapiranje priključaka“, traži usmjerivač koji može mapirati priključke, a pritom ništa ne mijenja."
     }
   ],
   "web.admin.settings.network.direct.reason.admin_off": [
@@ -78236,16 +79404,68 @@
       "value": "Nepoznato"
     }
   ],
+  "web.admin.settings.network.direct.stunServers.add": [
+    {
+      "type": 0,
+      "value": "Dodaj poslužitelj"
+    }
+  ],
   "web.admin.settings.network.direct.stunServers.description": [
     {
       "type": 0,
-      "value": "Do 8 unosa host:port odvojenih zarezom. Ostavite prazno za korištenje zadanih vrijednosti."
+      "value": "Do 8 poslužitelja koji Silu javljaju njegovu javnu adresu; ako ih nema, Silo koristi zadane."
     }
   ],
   "web.admin.settings.network.direct.stunServers.label": [
     {
       "type": 0,
       "value": "STUN poslužitelji"
+    }
+  ],
+  "web.admin.settings.network.direct.summary.devicesConnected": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " uređaj povezan je izravno"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " uređaja povezana su izravno"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " uređaja povezano je izravno"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.title": [
@@ -81526,6 +82746,36 @@
     {
       "type": 0,
       "value": "Transkodira iz verzije 1080p umjesto iz 4K datoteke kada postoje obje."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Predložak transkoda"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Uravnoteženo"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Pri reprodukciji s transkodom odvaguje brzinu kodiranja i kapacitet streamova naspram kvalitete slike."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Kvaliteta"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Brzina"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
@@ -121210,6 +122460,30 @@
       "value": "Prati"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "Redoslijed na MDBListu"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Prilagođeni redoslijed"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Prilagođeni redoslijed prati redoslijed koji je ručno postavljen opcijom Custom Order na stranici popisa na MDBListu. Za popise koje nitko nije preuredio zadržite rangiranje MDBLista. Privatni popisi uvijek dolaze prema rangiranju MDBLista. Da bi se naslovi prikazivali ovim redoslijedom, ostavite Redoslijed postavljen na Redoslijed popisa."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "Rangiranje MDBLista"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,
@@ -125888,6 +127162,12 @@
       "value": "Ukloni s popisa za gledanje"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Prijavi problem"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -126785,6 +128065,32 @@
       "value": "episode"
     }
   ],
+  "web.detail.episodeRangeCode": [
+    {
+      "type": 0,
+      "value": "S"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "E"
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–E"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
   "web.detail.episodes.heading": [
     {
       "type": 0,
@@ -126809,6 +128115,20 @@
       "value": "Trenutačno prikazano"
     }
   ],
+  "web.detail.episodes.numberRange": [
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
   "web.detail.episodes.numbered": [
     {
       "type": 0,
@@ -126817,6 +128137,104 @@
     {
       "type": 1,
       "value": "episode"
+    }
+  ],
+  "web.detail.episodes.numberedRange": [
+    {
+      "type": 0,
+      "value": "Epizode "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
+  "web.detail.episodes.partCode": [
+    {
+      "type": 0,
+      "value": "E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    }
+  ],
+  "web.detail.episodes.partOf": [
+    {
+      "type": 0,
+      "value": "Dio videozapisa "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.detail.episodes.partsHeading": [
+    {
+      "type": 0,
+      "value": "U ovom videozapisu"
+    }
+  ],
+  "web.detail.episodes.rangeBadge": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " epizoda"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " epizode"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " epizoda"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.detail.episodes.runtimeMinutes": [
@@ -126845,6 +128263,66 @@
     {
       "type": 1,
       "value": "episode"
+    }
+  ],
+  "web.detail.episodes.spokenRange": [
+    {
+      "type": 0,
+      "value": "Sezona "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", epizode od "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": " do "
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
+  "web.detail.episodes.spokenRangeTitled": [
+    {
+      "type": 0,
+      "value": "Sezona "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", epizode od "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": " do "
+    },
+    {
+      "type": 1,
+      "value": "end"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "title"
     }
   ],
   "web.detail.episodes.spokenSpecial": [
@@ -138387,7 +139865,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Javite administratorima što nije u redu. Ostali korisnici ovog poslužitelja to ne vide."
+      "value": "Vašu prijavu možete vidjeti samo vi i administratori."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -138399,7 +139877,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Javite administratorima što nije u redu. Ostali korisnici ovog poslužitelja to ne vide. Prijava se, zajedno s vašim imenom, šalje i u sustav za praćenje problema koji administratori koriste."
+      "value": "Vašu prijavu u Silu možete vidjeti samo vi i administratori. Zajedno s vašim imenom šalje se i u sustav za praćenje problema koji administratori koriste."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -138479,7 +139957,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "Podaci o reprodukciji (verzija i vremenska oznaka) šalju se administratorima."
+      "value": "Prilažu se podaci o reprodukciji (verzija i vremenska oznaka)."
     }
   ],
   "web.issues.report.send": [
@@ -138530,6 +140008,12 @@
     {
       "type": 0,
       "value": "Prijavi problem"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "Prilažu se podaci o ovom naslovu."
     }
   ],
   "web.issues.report.versionLabel": [
@@ -148535,6 +150019,12 @@
       "value": "Nijedan drugi profil nema ograničenje dobne oznake ili preporučene dobi."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "Označeni profili mogu gledati svaki naslov u ovoj kolekciji čak i ako je iznad njihova ograničenja. Naslovi dodani pri ažuriranju kolekcije također su dopušteni."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -148725,6 +150215,122 @@
     {
       "type": 0,
       "value": "Pretraživanje…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kolekcija poslužitelja · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " naslov"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kolekcija poslužitelja · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " naslova"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kolekcija poslužitelja · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " naslova"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kolekcija poslužitelja · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " naslov · Pauzirano: ova kolekcija poslužitelja je skrivena"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kolekcija poslužitelja · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " naslova · Pauzirano: ova kolekcija poslužitelja je skrivena"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kolekcija poslužitelja · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " naslova · Pauzirano: ova kolekcija poslužitelja je skrivena"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -155543,6 +157149,12 @@
       "value": "Nije moguće provjeriti kompatibilnost postavki"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "Promijeni svjetlinu"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -157039,6 +158651,12 @@
       "value": "Napredak"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Ocjene"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -158512,7 +160130,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Jednokratno kopirajte povijest gledanja, popis za gledanje i favorite iz Embyja, Plexa ili Jellyfina."
+      "value": "Jednokratno kopirajte povijest gledanja iz Embyja, Plexa ili Jellyfina, zajedno s popisom za gledanje, favoritima i ocjenama koje izvor čuva."
     }
   ],
   "web.settings.nav.homeScreen.description": [
@@ -163444,6 +165062,60 @@
       "value": "Pozadina i položaj"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "Postavite zasebnu svjetlinu titlova za reprodukciju sadržaja SDR, HDR i Dolby Vision. Zatamnjuje tekstne, ASS i PGS titlove bez prozirnosti."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Svjetlina za reprodukciju sadržaja Dolby Vision."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Svjetlina za Dolby Vision"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "Svjetlina za reprodukciju sadržaja HDR10, HDR10+ i HLG."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "Svjetlina za HDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "Raspon za pregled"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "Svjetlina za reprodukciju sadržaja standardnog dinamičkog raspona."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "Svjetlina za SDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "Svjetlina"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -163924,6 +165596,46 @@
     {
       "type": 0,
       "value": "Neprozirnost pozadine"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "Svjetlina"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "Reproducira se: "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "Zatamnjuje tekstne, ASS i PGS titlove, ali ih ne čini prozirnima."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

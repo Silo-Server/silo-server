@@ -305,6 +305,12 @@
       "value": "Den e-postadressen er allerede i bruk."
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "Bare en manuell samling du har opprettet, kan tillates etter hvert som den endres. Kopier titlene i den i stedet."
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +375,24 @@
     {
       "type": 0,
       "value": "Denne verdien mangler."
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "Denne profilen kan ikke se biblioteket denne tittelen ligger i."
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "Denne profilen har ingen klassifiserings- eller aldersgrense å gjøre et unntak fra."
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "Bare filmer og serier kan tillates. Tillat serien for å dekke sesongene og episodene i den."
     }
   ],
   "error.field.out_of_range": [
@@ -513,6 +537,12 @@
     {
       "type": 0,
       "value": "Denne noden er angitt av serverens distribusjonskonfigurasjon. Fjern den der og start API-serverne på nytt for å administrere den her."
+    }
+  ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "Denne sammenkoblingen er utløpt, ble avbrutt eller er allerede brukt. Start «Legg til en Mac» på nytt i Admin."
     }
   ],
   "error.not_acceptable": [
@@ -2193,6 +2223,12 @@
       "value": "Av"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Lysstyrken lagres bare på denne enheten. Andre enheter bruker profilens innstillinger."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2725,6 +2761,18 @@
     {
       "type": 0,
       "value": "Undertekstutseende"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "Angi egen lysstyrke for undertekster ved avspilling av SDR, HDR og Dolby Vision."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "Lysstyrke for undertekster"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -36460,6 +36508,12 @@
       "value": " for å gå til en annen administrasjonsside."
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "Lysstyrke for undertekster"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -45805,6 +45859,12 @@
       "value": "For å få med dette importerer hver person fra sin egen Plex-konto under Innstillinger → Historikkimport."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Vurderinger"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -46123,6 +46183,12 @@
     {
       "type": 0,
       "value": "Gjenkjent"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Vurderinger"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -48035,6 +48101,302 @@
     {
       "type": 0,
       "value": " er på dashbordet ditt. Åpne dashbordet."
+    }
+  ],
+  "web.admin.insights.ai.chart.byFeature": [
+    {
+      "type": 0,
+      "value": "Per funksjon"
+    }
+  ],
+  "web.admin.insights.ai.chart.byModel": [
+    {
+      "type": 0,
+      "value": "Per modell"
+    }
+  ],
+  "web.admin.insights.ai.chart.empty": [
+    {
+      "type": 0,
+      "value": "Ingen tokener i denne perioden"
+    }
+  ],
+  "web.admin.insights.ai.chart.input": [
+    {
+      "type": 0,
+      "value": "Inndata"
+    }
+  ],
+  "web.admin.insights.ai.chart.label": [
+    {
+      "type": 0,
+      "value": "AI-tokener per dag"
+    }
+  ],
+  "web.admin.insights.ai.chart.output": [
+    {
+      "type": 0,
+      "value": "Utdata"
+    }
+  ],
+  "web.admin.insights.ai.chart.subtitle": [
+    {
+      "type": 0,
+      "value": "Inndata- og utdatatokener for alle AI-leverandører"
+    }
+  ],
+  "web.admin.insights.ai.chart.title": [
+    {
+      "type": 0,
+      "value": "Tokener per dag"
+    }
+  ],
+  "web.admin.insights.ai.chart.total": [
+    {
+      "type": 0,
+      "value": "Totalt"
+    }
+  ],
+  "web.admin.insights.ai.column.cached": [
+    {
+      "type": 0,
+      "value": "Bufret"
+    }
+  ],
+  "web.admin.insights.ai.column.feature": [
+    {
+      "type": 0,
+      "value": "Funksjon"
+    }
+  ],
+  "web.admin.insights.ai.column.input": [
+    {
+      "type": 0,
+      "value": "Inndata"
+    }
+  ],
+  "web.admin.insights.ai.column.model": [
+    {
+      "type": 0,
+      "value": "Modell"
+    }
+  ],
+  "web.admin.insights.ai.column.models": [
+    {
+      "type": 0,
+      "value": "Modeller"
+    }
+  ],
+  "web.admin.insights.ai.column.output": [
+    {
+      "type": 0,
+      "value": "Utdata"
+    }
+  ],
+  "web.admin.insights.ai.column.requests": [
+    {
+      "type": 0,
+      "value": "Forespørsler"
+    }
+  ],
+  "web.admin.insights.ai.column.share": [
+    {
+      "type": 0,
+      "value": "Andel"
+    }
+  ],
+  "web.admin.insights.ai.column.total": [
+    {
+      "type": 0,
+      "value": "Totalt"
+    }
+  ],
+  "web.admin.insights.ai.column.usage": [
+    {
+      "type": 0,
+      "value": "Bruk"
+    }
+  ],
+  "web.admin.insights.ai.empty": [
+    {
+      "type": 0,
+      "value": "Ingen AI-bruk i denne perioden."
+    }
+  ],
+  "web.admin.insights.ai.feature.embeddings": [
+    {
+      "type": 0,
+      "value": "Anbefalinger og søk"
+    }
+  ],
+  "web.admin.insights.ai.feature.metadataTranslation": [
+    {
+      "type": 0,
+      "value": "Oversettelse av metadata"
+    }
+  ],
+  "web.admin.insights.ai.feature.subtitleTranslation": [
+    {
+      "type": 0,
+      "value": "Oversettelse av undertekster"
+    }
+  ],
+  "web.admin.insights.ai.feature.transcription": [
+    {
+      "type": 0,
+      "value": "Transkribering av undertekster"
+    }
+  ],
+  "web.admin.insights.ai.feature.unattributed": [
+    {
+      "type": 0,
+      "value": "Annet"
+    }
+  ],
+  "web.admin.insights.ai.features.audio": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " lyd"
+    }
+  ],
+  "web.admin.insights.ai.features.title": [
+    {
+      "type": 0,
+      "value": "Per funksjon"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audio": [
+    {
+      "type": 0,
+      "value": "Transkribert lyd"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audioDetail": [
+    {
+      "type": 0,
+      "value": "Talemodeller teller lyd, ikke tokener"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requests": [
+    {
+      "type": 0,
+      "value": "Forespørsler"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requestsPerDay": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " per dag i snitt"
+    }
+  ],
+  "web.admin.insights.ai.kpi.tokenSplit": [
+    {
+      "type": 1,
+      "value": "input"
+    },
+    {
+      "type": 0,
+      "value": " inn · "
+    },
+    {
+      "type": 1,
+      "value": "output"
+    },
+    {
+      "type": 0,
+      "value": " ut"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModel": [
+    {
+      "type": 0,
+      "value": "Mest brukte modell"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModelDetail": [
+    {
+      "type": 1,
+      "value": "share"
+    },
+    {
+      "type": 0,
+      "value": " av tokenene · "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.admin.insights.ai.kpi.totalTokens": [
+    {
+      "type": 0,
+      "value": "Tokener totalt"
+    }
+  ],
+  "web.admin.insights.ai.models.audio": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " lyd"
+    }
+  ],
+  "web.admin.insights.ai.models.local": [
+    {
+      "type": 0,
+      "value": "Lokal"
+    }
+  ],
+  "web.admin.insights.ai.models.note": [
+    {
+      "type": 0,
+      "value": "Bufret inndata er en del av inndata. Resonneringstokener er en del av utdata."
+    }
+  ],
+  "web.admin.insights.ai.models.removedProvider": [
+    {
+      "type": 0,
+      "value": "Fjernet leverandør"
+    }
+  ],
+  "web.admin.insights.ai.models.title": [
+    {
+      "type": 0,
+      "value": "Per modell"
+    }
+  ],
+  "web.admin.insights.ai.tokens": [
+    {
+      "type": 1,
+      "value": "value"
+    },
+    {
+      "type": 0,
+      "value": " tokener"
+    }
+  ],
+  "web.admin.insights.ai.trackingSince": [
+    {
+      "type": 0,
+      "value": "AI-bruk telles fra "
+    },
+    {
+      "type": 1,
+      "value": "since"
+    },
+    {
+      "type": 0,
+      "value": ". Tidligere forespørsler ble ikke registrert."
     }
   ],
   "web.admin.insights.bandwidth.chart.apiServer": [
@@ -49977,6 +50339,12 @@
     {
       "type": 0,
       "value": "Avspilling"
+    }
+  ],
+  "web.admin.insights.tabs.ai": [
+    {
+      "type": 0,
+      "value": "AI-bruk"
     }
   ],
   "web.admin.insights.tabs.bandwidth": [
@@ -55297,6 +55665,232 @@
       "value": "Ikke matchet"
     }
   ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "Åpne Silo Node-appen på Macen og lim inn denne teksten i den. Den fungerer én gang, innen en time."
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "Silo Node-appen"
+    }
+  ],
+  "web.admin.nodes.addMac.button": [
+    {
+      "type": 0,
+      "value": "Legg til en Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "Avbryt sammenkobling"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "Egendefinerte adresser"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "Skriv inn begge adressene selv, for eksempel bak en omvendt proxy."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "Lokalt nettverk"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "Serveren og Macen er på samme nettverk."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "Tailscale"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "Begge er på samme tailnet. Tailscale må kjøre på selve maskinen til serveren, ikke bare i Silos Tailscale-programtillegg."
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "Hvordan serveren og Macen når hverandre"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke laste inn adressene til denne serveren, så det kan ikke opprettes en sammenkobling ennå."
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "Kopiert"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "Kopier"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "Opprett sammenkobling"
+    }
+  ],
+  "web.admin.nodes.addMac.description": [
+    {
+      "type": 0,
+      "value": "Bruk en Mac med Apple-chip som transkodingsnode. Den konverterer video med sin egen maskinvare."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "Macen rapporterte en adresse utenfor nettverket ditt eller Tailscale. Bruk egendefinerte adresser."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "En annen node bruker allerede adressen til Macen."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "Serveren nådde Macen, men kunne ikke lese hva den kan gjøre."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "FFmpeg på Macen besto ikke VideoToolbox-kontrollen. Se loggen til noden på Macen."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "Noe annet svarer på adressen til Macen. Kontroller porten, eller bruk egendefinerte adresser."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "Serveren når ikke Macen. Hvis brannmuren på Macen er på, tillat innkommende tilkoblinger for Silo-noden, eller bruk egendefinerte adresser."
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "Adressen serveren bruker for Macen"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "Navn"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "Dette ser ut som en offentlig adresse, så videoen fra noden ville forlate nettverket ditt. Bruk en lokal adresse eller en Tailscale-adresse hvis du kan."
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "Macen trenger Apple-chip og en bruker som forblir pålogget. På en Mac mini uten skjerm slår du på automatisk pålogging og hindrer den i å gå i dvale."
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "Adressen Macen bruker for denne serveren"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "Macen installerer. Serveren sjekker at den kan nå den …"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " er klar og konverterer video med VideoToolbox."
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "Denne sammenkoblingen er utløpt. Start på nytt."
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "Macen fortsetter å prøve til denne sammenkoblingen utløper."
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "Denne sammenkoblingen ble avbrutt."
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "Venter på Macen …"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "Åpne Terminal på Macen, lim inn denne kommandoen og trykk på Return. Den fungerer én gang, innen en time."
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "Terminal"
+    }
+  ],
+  "web.admin.nodes.addMac.title": [
+    {
+      "type": 0,
+      "value": "Legg til en Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "Denne tilkoblingen er ikke kryptert. Bruk den bare på et nettverk du stoler på."
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -55671,6 +56265,41 @@
     {
       "type": 0,
       "value": "Slett node"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Bibliotekmappe denne noden ikke har lov til å lese:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bibliotekmapper denne noden ikke har lov til å lese:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Noden ser disse mappene, men har ikke lov til å lese dem. Rett opp mappetillatelsene, eller på en Mac tillat noden i Systeminnstillinger › Personvern og sikkerhet › Filer og mapper. Inntil da kjører jobber for filer i dem på en annen node eller på serveren."
     }
   ],
   "web.admin.nodes.devicePicker.balanced": [
@@ -56193,6 +56822,64 @@
     {
       "type": 0,
       "value": "Transkodingsnode 1"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "Legg til mappe"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "Noden har ikke lov til å lese denne mappen. Rett opp tillatelsene, eller på en Mac tillat noden i Systeminnstillinger › Personvern og sikkerhet › Filer og mapper."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "Bibliotekmapper på denne noden"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "Trengs bare når denne noden monterer biblioteket på andre stier enn serveren, for eksempel en Mac som monterer en SMB-deling under /Volumes. Mapper du ikke lister opp, leses på serverens sti."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "Fyll inn begge mappene som fullstendige stier som begynner med /."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "Noden ser ikke denne mappen. Kontroller at delingen er montert på den."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "Samme mappe på denne noden"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 0,
+      "value": "Fjern mappe "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "Mappe på serveren"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -57127,6 +57814,41 @@
     {
       "type": 0,
       "value": "Nett"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Bibliotekmappe som mangler på denne noden:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bibliotekmapper mangler på denne noden:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Jobber for filer i en mappe som mangler, kjører på en annen node eller på serveren til mappen er tilbake på denne noden."
     }
   ],
   "web.admin.nodes.network.detail": [
@@ -59290,6 +60012,18 @@
       "value": "Repositoriet er fjernet"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke teste tilkoblingen til repositoriet."
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "Velg en administratorprofil før du tester et repositorium."
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -59790,16 +60524,134 @@
       "value": "Legg til repositorium"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "Legg til repositorium for programtillegg"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "Autentisert"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "Sendes som en Authorization: Bearer-header til verten for repositoriet."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "Bruk et tilgangstoken for Forgejo eller Gitea med omfanget read:repository."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "Bruk et finkornet personlig tilgangstoken for GitHub med tilgangen Contents: Read-only."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "Bruk et GitLab-tilgangstoken for prosjekt, gruppe eller person med rollen Reporter og omfanget read_api (Deploy Tokens støtter ikke Releases API)."
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "Passord eller token"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "Verten for repositoriet er endret. Skriv inn påloggingsinformasjonen på nytt for å lagre."
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "La stå tomt for å beholde lagret påloggingsinformasjon"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "Tilgangstoken"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "HTTP Basic"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "Autentisering"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "Ingen (offentlig)"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "Tilgangstoken"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "Brukernavn"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "Der Silo finner programtillegg."
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "Legg til en URL til en Silo-katalogindeks eller et direkte repositorium for programtillegg på GitHub, GitLab, Forgejo eller Gitea for automatiske oppdateringer."
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "Deaktiver"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "Rediger"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 0,
+      "value": "Rediger "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "Rediger repositorium for programtillegg"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -59812,6 +60664,12 @@
     {
       "type": 0,
       "value": "Aktiver"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "Silo leser utgivelser som inneholder plattformbinærfiler (for eksempel plugin-linux-amd64), checksums.txt og manifest.json (vedlagt utgivelsen eller i repositoriet ved utgivelsens tag)."
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -59848,10 +60706,58 @@
       "value": "name"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "Katalogindeks (JSON)"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "Forgejo-repositorium"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "Gitea-repositorium"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "GitHub-repositorium"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "GitLab-repositorium"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "Kildetype"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "Legg til"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "Test tilkoblingen"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "Tester …"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -65574,6 +66480,12 @@
       "value": "Koble til hver AI-leverandør én gang, og tilordne deretter leverandører og modeller for tekst, tale til tekst og embeddinger nedenfor."
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "Kunne ikke laste inn AI-innstillingene. Prøv igjen før du gjør endringer."
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,
@@ -66823,7 +67735,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "Ignorerer gjentatte rapporter om en uendret fil innenfor dette tidsvinduet. Endrede eller slettede filer skannes fortsatt."
+      "value": "Ignorerer gjentatte rapporter innenfor dette tidsvinduet for en fil der størrelsen og endringstidspunktet ikke har endret seg. Slettede filer og filer med ny størrelse eller nytt endringstidspunkt skannes fortsatt."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [
@@ -70208,6 +71120,90 @@
       "value": "Synkroniser nettmarkører"
     }
   ],
+  "web.admin.settings.network.direct.addressList.entryLabel": [
+    {
+      "type": 1,
+      "value": "list"
+    },
+    {
+      "type": 0,
+      "value": ", oppføring "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.settings.network.direct.addressList.remove": [
+    {
+      "type": 0,
+      "value": "Fjern"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.description": [
+    {
+      "type": 0,
+      "value": "Hver adresse vises under kilden som fant den først, så en av oppføringene dine kan vises i en annen gruppe, og en endret adresse kan vises to ganger i omtrent fem minutter."
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.announced": [
+    {
+      "type": 0,
+      "value": "Dine annonserte endepunkter"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.derived": [
+    {
+      "type": 0,
+      "value": "Utledet fra UDP-port "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.detected": [
+    {
+      "type": 0,
+      "value": "Oppdaget på denne serveren"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.announced": [
+    {
+      "type": 0,
+      "value": "Din oppføring"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.local": [
+    {
+      "type": 0,
+      "value": "Vertsadresse"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.portMapping": [
+    {
+      "type": 0,
+      "value": "Ruterens portkartlegging"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stun": [
+    {
+      "type": 0,
+      "value": "Offentlig adresse via STUN"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stunLocalPort": [
+    {
+      "type": 0,
+      "value": "Gjettet fra STUN og porten"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.title": [
+    {
+      "type": 0,
+      "value": "Adresser denne serveren tilbyr enheter"
+    }
+  ],
   "web.admin.settings.network.direct.algorithm": [
     {
       "type": 0,
@@ -70246,10 +71242,16 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.add": [
+    {
+      "type": 0,
+      "value": "Legg til adresse"
+    }
+  ],
   "web.admin.settings.network.direct.announcedEndpoints.description": [
     {
       "type": 0,
-      "value": "Ekstra adresser som enheter kan prøve for å nå denne serveren direkte: opptil åtte host:port-oppføringer, atskilt med komma, som IP-adresser eller DNS-navn. Bruk den eksterne porten som ruteren eller brannmuren videresender. Den kan avvike fra serverens egen UDP-port."
+      "value": "Opptil 8 ekstra adresser som enheter kan prøve, hver en IP-adresse eller et DNS-navn med den eksterne porten som ruteren eller brannmuren videresender. Den kan avvike fra serverens UDP-port."
     }
   ],
   "web.admin.settings.network.direct.announcedEndpoints.label": [
@@ -70292,10 +71294,88 @@
       "value": "Ingen enhet er koblet direkte til denne serveren."
     }
   ],
+  "web.admin.settings.network.direct.connected.noMatch": [
+    {
+      "type": 0,
+      "value": "Ingen enhet samsvarer med «"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "»."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
       "value": "Ekstern adresse"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.searchLabel": [
+    {
+      "type": 0,
+      "value": "Søk etter enhet eller konto"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Viser "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " av "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " enhet"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Viser "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " av "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " enheter"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.connected.title": [
@@ -70394,10 +71474,28 @@
       "value": "Sendebuffer for socket"
     }
   ],
+  "web.admin.settings.network.direct.group.network": [
+    {
+      "type": 0,
+      "value": "Nettverk"
+    }
+  ],
+  "web.admin.settings.network.direct.group.thisServer": [
+    {
+      "type": 0,
+      "value": "Denne serveren"
+    }
+  ],
   "web.admin.settings.network.direct.hostTuning": [
     {
       "type": 0,
       "value": "Vertsjustering"
+    }
+  ],
+  "web.admin.settings.network.direct.hostTuningAndListeners": [
+    {
+      "type": 0,
+      "value": "Vertsjustering og lyttere"
     }
   ],
   "web.admin.settings.network.direct.knob.directAckDecimation": [
@@ -70502,6 +71600,16 @@
       "value": "Porttilordning"
     }
   ],
+  "web.admin.settings.network.direct.publicIp": [
+    {
+      "type": 0,
+      "value": "Offentlig IP: "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.admin.settings.network.direct.range": [
     {
       "type": 0,
@@ -70523,7 +71631,7 @@
   "web.admin.settings.network.direct.readinessNote": [
     {
       "type": 0,
-      "value": "Når du slår på dette, åpnes en UDP-port for direkte tilkoblinger, og ruteren bes om å videresende den når Portkartlegging er på. Kjør kontroll sjekker bare gjeldende status."
+      "value": "Kjør kontroll ber STUN-serverne om den offentlige adressen til denne serveren og ser, når Portkartlegging er på, etter en ruter som kan kartlegge porter, uten å endre noe."
     }
   ],
   "web.admin.settings.network.direct.reason.admin_off": [
@@ -70846,16 +71954,56 @@
       "value": "Ukjent"
     }
   ],
+  "web.admin.settings.network.direct.stunServers.add": [
+    {
+      "type": 0,
+      "value": "Legg til server"
+    }
+  ],
   "web.admin.settings.network.direct.stunServers.description": [
     {
       "type": 0,
-      "value": "Opptil 8 kommaseparerte host:port-oppføringer. La feltet stå tomt for å bruke standardverdiene."
+      "value": "Opptil 8 servere som forteller Silo hva den offentlige adressen er. Uten noen bruker Silo standardserverne sine."
     }
   ],
   "web.admin.settings.network.direct.stunServers.label": [
     {
       "type": 0,
       "value": "STUN-servere"
+    }
+  ],
+  "web.admin.settings.network.direct.summary.devicesConnected": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " enhet tilkoblet direkte"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " enheter tilkoblet direkte"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.title": [
@@ -74080,6 +75228,36 @@
     {
       "type": 0,
       "value": "Transkod fra 1080p-versjonen i stedet for 4K-filen når begge finnes."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Forhåndsinnstilling for transkoding"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Balansert"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Avveier kodingshastighet og strømkapasitet mot bildekvalitet ved transkodet avspilling."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Kvalitet"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Hastighet"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
@@ -110991,6 +112169,30 @@
       "value": "Følger"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "MDBList-rekkefølge"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Egendefinert rekkefølge"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Egendefinert rekkefølge følger rekkefølgen som er satt for hånd med Custom Order på listens MDBList-side. Behold MDBList-rangering for lister som ingen har endret rekkefølgen på. Private lister kommer alltid i MDBList-rangering. For å vise titlene i denne rekkefølgen må Rekkefølge fortsatt være satt til Listens rekkefølge."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "MDBList-rangering"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,
@@ -115295,6 +116497,12 @@
       "value": "Fjern fra huskelisten"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Rapporter et problem"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -116117,6 +117325,32 @@
       "value": "episode"
     }
   ],
+  "web.detail.episodeRangeCode": [
+    {
+      "type": 0,
+      "value": "S"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "E"
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–E"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
   "web.detail.episodes.heading": [
     {
       "type": 0,
@@ -116141,6 +117375,20 @@
       "value": "Vises nå"
     }
   ],
+  "web.detail.episodes.numberRange": [
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
   "web.detail.episodes.numbered": [
     {
       "type": 0,
@@ -116149,6 +117397,92 @@
     {
       "type": 1,
       "value": "episode"
+    }
+  ],
+  "web.detail.episodes.numberedRange": [
+    {
+      "type": 0,
+      "value": "Episode "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
+  "web.detail.episodes.partCode": [
+    {
+      "type": 0,
+      "value": "E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    }
+  ],
+  "web.detail.episodes.partOf": [
+    {
+      "type": 0,
+      "value": "Del av "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.detail.episodes.partsHeading": [
+    {
+      "type": 0,
+      "value": "I denne videoen"
+    }
+  ],
+  "web.detail.episodes.rangeBadge": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " episode"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " episoder"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.detail.episodes.runtimeMinutes": [
@@ -116177,6 +117511,66 @@
     {
       "type": 1,
       "value": "episode"
+    }
+  ],
+  "web.detail.episodes.spokenRange": [
+    {
+      "type": 0,
+      "value": "Sesong "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", episode "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": " til "
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
+  "web.detail.episodes.spokenRangeTitled": [
+    {
+      "type": 0,
+      "value": "Sesong "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", episode "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": " til "
+    },
+    {
+      "type": 1,
+      "value": "end"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "title"
     }
   ],
   "web.detail.episodes.spokenSpecial": [
@@ -127021,7 +128415,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Gi administratorene beskjed om hva som er galt. Andre på denne serveren ser det ikke."
+      "value": "Bare du og administratorene kan se rapporten din."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -127033,7 +128427,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Gi administratorene beskjed om hva som er galt. Andre på denne serveren ser det ikke. Det sendes også, med navnet ditt, til sporingsverktøyet for problemer som administratorene bruker."
+      "value": "Bare du og administratorene kan se rapporten din i Silo. Den sendes også, med navnet ditt, til sporingsverktøyet for problemer som administratorene bruker."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -127113,7 +128507,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "Avspillingsdetaljer (versjon og tidspunkt) tas med for administratorene."
+      "value": "Avspillingsdetaljer (versjon og tidspunkt) blir tatt med."
     }
   ],
   "web.issues.report.send": [
@@ -127164,6 +128558,12 @@
     {
       "type": 0,
       "value": "Rapporter et problem"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "Detaljer om denne tittelen blir tatt med."
     }
   ],
   "web.issues.report.versionLabel": [
@@ -136537,6 +137937,12 @@
       "value": "Ingen andre profiler har grense for aldersgrense eller anbefalt alder."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "Avkryssede profiler kan se alle titler i denne samlingen selv om de er over grensen sin. Titler som legges til når samlingen oppdateres, blir også tillatt."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -136727,6 +138133,90 @@
     {
       "type": 0,
       "value": "Søker …"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serversamling · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " tittel"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serversamling · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " titler"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serversamling · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " tittel · Satt på pause: denne serversamlingen er skjult"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serversamling · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " titler · Satt på pause: denne serversamlingen er skjult"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -143165,6 +144655,12 @@
       "value": "Kunne ikke sjekke kompatibiliteten for innstillingene"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "Endre lysstyrke"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -144459,6 +145955,12 @@
     {
       "type": 0,
       "value": "Fremdrift"
+    }
+  ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Vurderinger"
     }
   ],
   "web.settings.historyImport.metric.skipped": [
@@ -145900,7 +147402,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Kopier seerhistorikk, huskeliste og favoritter fra Emby, Plex eller Jellyfin én gang."
+      "value": "Kopier seerhistorikk fra Emby, Plex eller Jellyfin én gang, med huskelisten, favorittene og vurderingene som kilden har."
     }
   ],
   "web.settings.nav.homeScreen.description": [
@@ -150633,6 +152135,60 @@
       "value": "Bakgrunn og plassering"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "Angi egen lysstyrke for undertekster ved avspilling av SDR, HDR og Dolby Vision. Demper tekst-, ASS- og PGS-undertekster uten gjennomsiktighet."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Lysstyrke ved avspilling av Dolby Vision."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Dolby Vision-lysstyrke"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "Lysstyrke ved avspilling av HDR10, HDR10+ og HLG."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "HDR-lysstyrke"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "Område for forhåndsvisning"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "Lysstyrke ved avspilling med standard dynamisk område."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "SDR-lysstyrke"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "Lysstyrke"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -151113,6 +152669,46 @@
     {
       "type": 0,
       "value": "Bakgrunnsopasitet"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "Lysstyrke"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "Spilles av i "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "Demper tekst-, ASS- og PGS-undertekster uten å gjøre dem gjennomsiktige."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

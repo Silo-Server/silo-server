@@ -4,14 +4,17 @@ import (
 	"context"
 	"os"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/artworkkey"
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/blobstore/blobstoretest"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/profileavatar"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
@@ -79,9 +82,22 @@ func TestAdminAccountDeleteRemovesCollectionArtworkDB(t *testing.T) {
 	kept := seed(keptID, "kept-"+suffix)
 	h := NewAdminHandler(auth.NewUserRepository(pool), pool, provider)
 	h.ArtworkStore = artwork
+	// Avatars are enabled: the delete runs under the account's avatar lock and
+	// removes the account's avatar files.
+	avatars := blobstoretest.New()
+	profiles := NewProfileHandler(provider)
+	profiles.Avatars = profileavatar.New(profileavatar.Config{Store: avatars, DB: pool, Users: provider})
+	h.ProfileAvatars = profiles
 
 	goneID := insert("artwork-gone", models.RoleUser)
 	gone := seed(goneID, "main-"+suffix, "kid-"+suffix)
+	goneAvatar := artworkkey.AvatarKey(goneID, "main-"+suffix, strings.Repeat("a", 64), "original")
+	keptAvatar := artworkkey.AvatarKey(keptID, "kept-"+suffix, strings.Repeat("b", 64), "original")
+	for _, key := range []string{goneAvatar, keptAvatar} {
+		if err := avatars.Put(ctx, key, []byte("avatar")); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := h.DeleteAdminAccount(claimsCtx(adminID), goneID, -1, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -92,5 +108,11 @@ func TestAdminAccountDeleteRemovesCollectionArtworkDB(t *testing.T) {
 	}
 	if n := artworkLeft(kept[0]); n != 1 {
 		t.Errorf("other account's collection has %d artwork objects, want 1", n)
+	}
+	if left, _, err := avatars.List(ctx, avdbAccountPrefix(goneID), "", 0); err != nil || len(left) != 0 {
+		t.Errorf("deleted account's avatar files = %v (err %v), want none", left, err)
+	}
+	if left, _, err := avatars.List(ctx, avdbAccountPrefix(keptID), "", 0); err != nil || len(left) != 1 {
+		t.Errorf("other account's avatar files = %v (err %v), want 1", left, err)
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -119,6 +120,63 @@ func TestMutationFenceAcquisitionHonorsContextCancellation(t *testing.T) {
 		releaseActiveWrite()
 		if err := <-writeDone; err != nil {
 			t.Fatal(err)
+		}
+	})
+}
+
+// PutObjectChecked runs its check after the fence's wait, not before it, so a
+// lock that died while the write queued stops it before the request is sent.
+func TestPutObjectCheckedRunsCheckAfterTheFence(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var puts atomic.Int32
+		client := newMutationFenceTestClient(func(r *http.Request) (*http.Response, error) {
+			if r.Method == http.MethodPut {
+				puts.Add(1)
+			}
+			return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: http.NoBody}, nil
+		})
+		errLost := errors.New("lock lost")
+		var lost atomic.Bool
+		check := func(context.Context) error {
+			if lost.Load() {
+				return errLost
+			}
+			return nil
+		}
+		put := func() <-chan error {
+			done := make(chan error, 1)
+			go func() {
+				done <- client.PutObjectChecked(t.Context(), client.Bucket(), "k.webp", []byte("image"), PutOptions{}, check)
+			}()
+			return done
+		}
+
+		release, err := client.BeginMutationFence(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		done := put()
+		synctest.Wait()
+		select {
+		case err := <-done:
+			t.Fatalf("PutObjectChecked() passed an active fence: %v", err)
+		default:
+		}
+		lost.Store(true)
+		release()
+		if err := <-done; !errors.Is(err, errLost) {
+			t.Fatalf("PutObjectChecked() after the lock died = %v, want the check's error", err)
+		}
+		if got := puts.Load(); got != 0 {
+			t.Fatalf("%d PUT requests were sent after the check failed, want 0", got)
+		}
+
+		lost.Store(false)
+		if err := <-put(); err != nil {
+			t.Fatalf("PutObjectChecked() with a passing check = %v", err)
+		}
+		if got := puts.Load(); got != 1 {
+			t.Fatalf("%d PUT requests were sent, want 1", got)
 		}
 	})
 }
@@ -625,6 +683,133 @@ func TestClientRetriesProviderRateLimits(t *testing.T) {
 				backend.mu.Unlock()
 				if err := client.PutObject(t.Context(), client.Bucket(), "tmdb/poster.webp", []byte("poster")); !errors.Is(err, ErrThrottled) {
 					t.Fatalf("PutObject() during a lasting rate limit = %v, want ErrThrottled", err)
+				}
+			})
+		})
+	}
+}
+
+// UsesTokenDelivery is true only for a token mode that has its public
+// endpoint: without the endpoint, links fall back to SigV4 presigning.
+func TestUsesTokenDelivery(t *testing.T) {
+	tokenWithoutEndpoint := tokenTestConfig(10800)
+	tokenWithoutEndpoint.PublicEndpoint = ""
+	publicMode := windowTestConfig()
+	publicMode.PublicEndpoint, publicMode.URLAuth = "https://cdn.example.test", URLAuthPublic
+	for name, tc := range map[string]struct {
+		cfg  BucketConfig
+		want bool
+	}{
+		"token mode with its endpoint":    {tokenTestConfig(10800), true},
+		"token mode without its endpoint": {tokenWithoutEndpoint, false},
+		"presigned mode":                  {windowTestConfig(), false},
+		"public mode with its endpoint":   {publicMode, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := NewClient(tc.cfg).UsesTokenDelivery(); got != tc.want {
+				t.Errorf("UsesTokenDelivery() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// DeleteObjectsChecked runs its check before every request it sends, so a
+// lock lost during a long delete stops it at the next batch.
+func TestDeleteObjectsCheckedStopsBeforeSend(t *testing.T) {
+	batchRequests := func(server *s3TestServer) []recordedRequest {
+		var out []recordedRequest
+		for _, req := range server.Requests() {
+			if req.Method == http.MethodPost && strings.Contains(req.RawQuery, "delete") {
+				out = append(out, req)
+			}
+		}
+		return out
+	}
+	newClient := func(server *s3TestServer) *Client {
+		return NewClient(BucketConfig{Endpoint: server.URL(), Region: "us-east-1", Bucket: "silo", PathStyle: true, AccessKey: "test", SecretKey: "test"})
+	}
+	errLost := errors.New("lock lost")
+
+	t.Run("first check fails", func(t *testing.T) {
+		server := newS3TestServer(t)
+		client := newClient(server)
+		deleted, err := client.DeleteObjectsChecked(t.Context(), client.Bucket(), []string{"a.webp", "b.webp"},
+			func(context.Context) error { return errLost })
+		if !errors.Is(err, errLost) || deleted != 0 {
+			t.Fatalf("DeleteObjectsChecked() = %d, %v; want 0 and the check's error", deleted, err)
+		}
+		if got := len(batchRequests(server)); got != 0 {
+			t.Fatalf("%d batch requests were sent, want 0", got)
+		}
+	})
+
+	t.Run("second check fails", func(t *testing.T) {
+		server := newS3TestServer(t)
+		client := newClient(server)
+		keys := make([]string, 1001)
+		for i := range keys {
+			keys[i] = fmt.Sprintf("k%04d.webp", i)
+		}
+		calls := 0
+		deleted, err := client.DeleteObjectsChecked(t.Context(), client.Bucket(), keys, func(context.Context) error {
+			calls++
+			if calls == 2 {
+				return errLost
+			}
+			return nil
+		})
+		if !errors.Is(err, errLost) || deleted != 1000 {
+			t.Fatalf("DeleteObjectsChecked() = %d, %v; want 1000 and the check's error", deleted, err)
+		}
+		requests := batchRequests(server)
+		if len(requests) != 1 {
+			t.Fatalf("%d batch requests were sent, want 1", len(requests))
+		}
+		if got := strings.Count(requests[0].Body, "<Key>"); got != 1000 {
+			t.Fatalf("the batch named %d keys, want 1000", got)
+		}
+	})
+}
+
+// A rate limit that outlasts every SDK retry on a checked delete keeps
+// ErrThrottled in the error, on the batch request and on the single-key
+// fallback, so a caller can tell a retryable throttle from a failure. The
+// backend's message stays out of the error.
+func TestDeleteObjectsCheckedKeepsThrottle(t *testing.T) {
+	const backendMessage = "Please reduce your request rate"
+	notImplemented := func(r *http.Request) *http.Response {
+		if r.Body != nil {
+			_, _ = io.Copy(io.Discard, r.Body)
+			_ = r.Body.Close()
+		}
+		body := "<Error><Code>NotImplemented</Code></Error>"
+		return &http.Response{StatusCode: http.StatusNotImplemented, Header: http.Header{"Content-Type": {"application/xml"}}, Body: io.NopCloser(strings.NewReader(body)), ContentLength: int64(len(body)), Request: r}
+	}
+	for name, tc := range map[string]struct {
+		method           string
+		batchUnsupported bool
+	}{
+		"batch request":       {method: http.MethodPost},
+		"single-key fallback": {method: http.MethodDelete, batchUnsupported: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				backend := newThrottlingBackend(map[string]int{tc.method: retryMaxAttempts})
+				client := newMutationFenceTestClient(func(r *http.Request) (*http.Response, error) {
+					if tc.batchUnsupported && r.Method == http.MethodPost {
+						return notImplemented(r), nil
+					}
+					return backend.Do(r)
+				})
+				deleted, err := client.DeleteObjectsChecked(t.Context(), client.Bucket(), []string{"a.webp"}, func(context.Context) error { return nil })
+				if deleted != 0 || !errors.Is(err, ErrThrottled) {
+					t.Fatalf("DeleteObjectsChecked() = %d, %v; want 0 and ErrThrottled", deleted, err)
+				}
+				if got := backend.Calls(tc.method); got != retryMaxAttempts {
+					t.Errorf("%s attempts = %d, want %d", tc.method, got, retryMaxAttempts)
+				}
+				if strings.Contains(err.Error(), backendMessage) {
+					t.Errorf("DeleteObjectsChecked() error echoed the backend's message: %v", err)
 				}
 			})
 		})

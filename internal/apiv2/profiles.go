@@ -227,6 +227,7 @@ func registerProfiles(reg *Registry) {
 
 	update := humaOp(http.MethodPatch, Prefix+"/profiles/{id}", "updateProfile", "profiles",
 		"Update a household profile; omitted members are unchanged.")
+	update.Description = "Only an update that changes avatar takes the account's avatar lock. While another write on the account's avatars holds it for 30 seconds, the update changes nothing and answers 503 dependency_unavailable with Retry-After: 30; repeat it then."
 	// v1 UpdateProfile answers a taken name with 409 name_conflict, which
 	// serviceProblem carries through as conflict; the status is this
 	// operation's own, not one the class implies.
@@ -254,6 +255,7 @@ func registerProfiles(reg *Registry) {
 
 	del := humaOp(http.MethodDelete, Prefix+"/profiles/{id}", "deleteProfile", "profiles",
 		"Delete a household profile; the primary profile cannot be deleted.")
+	del.Description = "The delete takes the account's avatar lock. While another write on the account's avatars holds it for 30 seconds, nothing is deleted and the answer is 503 dependency_unavailable with Retry-After: 30; repeat it then."
 	del.DefaultStatus = http.StatusNoContent
 	// v1 DeleteProfile answers the primary profile with 409
 	// primary_profile_protected.
@@ -301,6 +303,7 @@ func registerProfiles(reg *Registry) {
 
 	upload := humaOp(http.MethodPut, Prefix+"/profiles/{id}/avatar", "uploadProfileAvatar", "profiles",
 		"Replace a profile's avatar with an uploaded image (multipart form, part `avatar`: JPEG, PNG or WebP, at most 10 MiB; the whole request, framing included, at most 11 MiB).")
+	upload.Description = "A server with no avatar store answers 503 dependency_unavailable. The upload takes the account's avatar lock: while another write on the account's avatars holds it for 30 seconds, the avatar is not changed and the answer is 503 dependency_unavailable with Retry-After: 30; repeat it then. An upload that waited behind the deletion of its account is 404 not_found."
 	Register(reg, Operation{
 		Operation: upload,
 		// As v1 PUT /profiles/{id}/avatar: any signed-in caller on the
@@ -317,9 +320,11 @@ func registerProfiles(reg *Registry) {
 		MaxBodyBytes:   maxAvatarFormBytes,
 	}, reg.uploadProfileAvatar)
 
+	clearAvatar := humaOp(http.MethodDelete, Prefix+"/profiles/{id}/avatar", "deleteProfileAvatar", "profiles",
+		"Remove a profile's uploaded avatar; a preset avatar is left as is.")
+	clearAvatar.Description = "Takes the account's avatar lock. While another write on the account's avatars holds it for 30 seconds, nothing changes and the answer is 503 dependency_unavailable with Retry-After: 30. Nothing changed, so a retry removes whatever upload is current when it runs, including one made after the 503."
 	Register(reg, Operation{
-		Operation: humaOp(http.MethodDelete, Prefix+"/profiles/{id}/avatar", "deleteProfileAvatar", "profiles",
-			"Remove a profile's uploaded avatar; a preset avatar is left as is."),
+		Operation: clearAvatar,
 		// As v1 DELETE /profiles/{id}/avatar: any signed-in caller on the
 		// account; a profile with no upload is left unchanged. Non-retryable:
 		// a delayed retry would clear an avatar uploaded after the first
@@ -601,14 +606,20 @@ func (reg *Registry) uploadProfileAvatar(ctx context.Context, in *ProfileAvatarU
 	if claims == nil {
 		return nil, NewProblem(TypeAuthenticationRequired, "Authentication is required.")
 	}
-	form := in.RawBody.Data()
+	return reg.putProfileAvatar(ctx, claims.UserID, string(in.ID), in.RawBody.Data())
+}
+
+// putProfileAvatar stores form's avatar on profileID of account userID and
+// answers the profile; uploadProfileAvatar and uploadAdminUserProfileAvatar
+// share it.
+func (reg *Registry) putProfileAvatar(ctx context.Context, userID int, profileID string, form *ProfileAvatarForm) (*ProfileOutput, error) {
 	if form == nil || !form.Avatar.IsSet || form.Avatar.File == nil {
 		return nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
 			WithErrors(ProblemError{Location: locationAvatarPart, Code: codeRequired, Detail: "The avatar part is required."})
 	}
 	defer func() { _ = form.Avatar.Close() }()
 	view, err := reg.deps.Profiles.UploadAvatar(ctx, handlers.ProfileAvatarUpload{
-		UserID: claims.UserID, ProfileID: string(in.ID), ContentType: form.Avatar.ContentType, File: form.Avatar.File,
+		UserID: userID, ProfileID: profileID, ContentType: form.Avatar.ContentType, File: form.Avatar.File,
 	})
 	if err != nil {
 		return nil, avatarProblem(err)
@@ -639,6 +650,11 @@ func avatarProblem(err error) *Problem {
 	case http.StatusRequestEntityTooLarge:
 		return NewProblem(TypePayloadTooLarge, fmt.Sprintf("The avatar exceeds the %d-byte limit.", maxAvatarBytes))
 	case http.StatusServiceUnavailable:
+		// A busy avatar lock tells the caller when to retry; a missing upload
+		// store has no such hint.
+		if apiErr.RetryAfter > 0 {
+			return serviceProblem(err)
+		}
 		return unavailable("avatar upload")
 	}
 	return serviceProblem(err)

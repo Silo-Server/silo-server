@@ -15,6 +15,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/ai/jobrunner"
 	"github.com/Silo-Server/silo-server/internal/ai/llm"
 	aitranslate "github.com/Silo-Server/silo-server/internal/ai/translate"
+	"github.com/Silo-Server/silo-server/internal/ai/usage"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/subtitles"
 )
@@ -496,7 +497,7 @@ func (s *Service) translateFields(ctx context.Context, job *Job, fields []field,
 			segments[i] = aitranslate.Segment{ID: f.segmentID(), Text: f.text}
 		}
 		offset := sent
-		_, translateErr = aitranslate.Translate(persistCtx, s.chat, aitranslate.Request{
+		_, translateErr = aitranslate.Translate(usage.WithFeature(persistCtx, usage.FeatureMetadataTranslation), s.chat, aitranslate.Request{
 			Segments:         segments,
 			SystemPrompt:     systemPrompt(group.srcName, tgtName, meta.title, meta.year),
 			TargetName:       tgtName,

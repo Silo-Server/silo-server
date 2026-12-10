@@ -420,14 +420,15 @@ func (r *CatalogResolver) resolveDirectSearchSource(ctx context.Context, req Cat
 	result, err := provider.Search(ctx, CatalogSearchRequest{
 		Definition:   definition,
 		CursorPaging: req.CursorPaging, GroupByWork: req.GroupByWork,
-		Continuation: catalogSearchContinuation(req.After),
-		Seek:         req.Seek,
-		Query:        req.SearchQuery,
-		ItemTypes:    itemTypes,
-		Limit:        req.Limit,
-		Offset:       req.Offset,
-		Access:       searchAccess,
-		SkipTotal:    req.SkipTotal,
+		Continuation:   catalogSearchContinuation(req.After),
+		Seek:           req.Seek,
+		Query:          req.SearchQuery,
+		ItemTypes:      itemTypes,
+		Limit:          req.Limit,
+		Offset:         req.Offset,
+		Access:         searchAccess,
+		SkipTotal:      req.SkipTotal,
+		SessionAccount: req.SearchSessionAccount,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("searching catalog items: %w", err)
@@ -581,6 +582,9 @@ func (r *CatalogResolver) resolveSectionSource(ctx context.Context, req CatalogR
 			ResolvedSort:   req.ResolvedSort,
 			SkipTotal:      req.SkipTotal,
 			UseSourceOrder: useSourceOrder,
+			// A section's watchlist row promotes as the profile's own
+			// watchlist read does, unless the caller opted out.
+			SkipWatchlistPromotion: req.SkipWatchlistPromotion,
 		}, access)
 	case "recently_added":
 		if result, handled, err := r.resolveRecentTVSectionSource(ctx, req, access, section); handled || err != nil {
@@ -600,8 +604,18 @@ func (r *CatalogResolver) resolveSectionSource(ctx context.Context, req CatalogR
 			def.LibraryIDs = []int{*section.LibraryID}
 		}
 		// The rail lists this row through the same plan, so a sort by a hidden
-		// rating orders both by date added.
-		rowAccess := stripCatalogUserScope(access)
+		// rating orders both by date added. Like the rail, a row on the
+		// viewer's own state (watched, favorited, ...) reads it for the
+		// requesting profile; any other row reads no user scope.
+		rowAccess := access
+		if !def.IsPersonalized() {
+			rowAccess = stripCatalogUserScope(access)
+		}
+		// The plan may move the row's rules into a membership subquery, so the
+		// store check reads the row's own query.
+		if err := r.requireQueryStore(ctx, def, rowAccess); err != nil {
+			return nil, err
+		}
 		plan, err := planCustomRowQuery(r.ratingSelection(ctx, def.Sort), def, rowAccess)
 		if err != nil {
 			return nil, err
@@ -991,7 +1005,7 @@ func (r *CatalogResolver) resolveUserCollectionItems(
 }
 
 func (r *CatalogResolver) resolvePersonalSource(ctx context.Context, req CatalogRequest, access AccessFilter) (*CatalogResult, error) {
-	if req.Source == CatalogSourceWatchlist && r.watchlistPromoter != nil {
+	if req.Source == CatalogSourceWatchlist && r.watchlistPromoter != nil && !req.SkipWatchlistPromotion {
 		r.watchlistPromoter.PromoteWatchlist(ctx, access)
 	}
 	if req.CursorPaging {
@@ -2208,6 +2222,14 @@ func normalizeCatalogSectionLibraryIDs(single *int, multiple []int) []int {
 		}
 	}
 	return result
+}
+
+// ParseCatalogCollectionQueryDefinition decodes a server smart collection's
+// stored query_definition JSON, translating legacy section filter payloads
+// (filter_type, filter_library_id, filter_library_ids) into a normalized,
+// validated QueryDefinition.
+func ParseCatalogCollectionQueryDefinition(config json.RawMessage) (QueryDefinition, error) {
+	return parseCatalogCollectionQueryDefinition(config)
 }
 
 func parseCatalogCollectionQueryDefinition(config json.RawMessage) (QueryDefinition, error) {

@@ -75,6 +75,8 @@ const (
 	PlaybackShowMarkerSource = "playback.show_marker_source"
 	// Subtitle appearance
 	PlaybackSubtitleAppearance = "playback.subtitle_appearance"
+	// Subtitle brightness
+	PlaybackSubtitleBrightness = "playback.subtitle_brightness"
 	// Preferred subtitle language
 	PlaybackSubtitleLanguage = "playback.subtitle_language"
 	// Subtitles
@@ -201,6 +203,7 @@ var Remote = []string{
 	PlaybackShowMarkerConfidence,
 	PlaybackShowMarkerSource,
 	PlaybackSubtitleAppearance,
+	PlaybackSubtitleBrightness,
 	PlaybackSubtitleLanguage,
 	PlaybackSubtitleMode,
 	PlayerAudioSyncMs,

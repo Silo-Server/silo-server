@@ -40,13 +40,6 @@ func (p *recordingEncodePreparer) PrepareFile(_ context.Context, _ string, _ pla
 	return PreparedArtifact{OutputPath: outputPath, FileSize: 8}, nil
 }
 
-type staticDownloadSettings map[string]string
-
-// GetAll returns the fixed settings used by a preparer test.
-func (s staticDownloadSettings) GetAll(context.Context) (map[string]string, error) {
-	return s, nil
-}
-
 type failingDownloadSettings struct{ err error }
 
 func (s failingDownloadSettings) GetAll(context.Context) (map[string]string, error) {
@@ -110,30 +103,6 @@ type staticArtifactOriginLookup struct {
 
 func (l staticArtifactOriginLookup) GetByID(context.Context, int) (*nodepool.Node, error) {
 	return l.node, l.err
-}
-
-type unavailableRemotePreparer struct{}
-
-func (unavailableRemotePreparer) Prepare(context.Context, string, nodeauth.Keyring, downloadprepare.Request) (downloadprepare.Result, error) {
-	return downloadprepare.Result{}, os.ErrNotExist
-}
-func (unavailableRemotePreparer) Stat(context.Context, string, nodeauth.Keyring, string) (downloadprepare.Result, error) {
-	return downloadprepare.Result{}, downloadprepare.ErrArtifactNotFound
-}
-func (unavailableRemotePreparer) Delete(context.Context, string, nodeauth.Keyring, string) error {
-	return nil
-}
-
-type indeterminateRemotePreparer struct{}
-
-func (indeterminateRemotePreparer) Prepare(context.Context, string, nodeauth.Keyring, downloadprepare.Request) (downloadprepare.Result, error) {
-	return downloadprepare.Result{}, context.DeadlineExceeded
-}
-func (indeterminateRemotePreparer) Stat(context.Context, string, nodeauth.Keyring, string) (downloadprepare.Result, error) {
-	return downloadprepare.Result{}, os.ErrDeadlineExceeded
-}
-func (indeterminateRemotePreparer) Delete(context.Context, string, nodeauth.Keyring, string) error {
-	return nil
 }
 
 type attestationRemotePreparer struct {
@@ -468,21 +437,6 @@ func TestNodeAwarePreparerCapabilityErrorsRedactNodeURLSecrets(t *testing.T) {
 	if !strings.Contains(message, "https://node.example:9443/transcode") || !strings.Contains(message, "connection refused") {
 		t.Fatalf("capability error lost useful diagnostics: %q", message)
 	}
-}
-
-// nodeLookupPlanner is a planner that can resolve a node by URL, as the real
-// one does. It reserves nothing: these tests only price probes.
-type nodeLookupPlanner struct {
-	node *nodepool.Node
-}
-
-func (p *nodeLookupPlanner) TranscodeNode(int) (*nodepool.Node, bool) { return nil, false }
-
-func (p *nodeLookupPlanner) TranscodeNodeByURL(nodeURL string) (*nodepool.Node, bool) {
-	if p.node == nil || p.node.URL != nodeURL {
-		return nil, false
-	}
-	return p.node, true
 }
 
 // A policy edit invalidates while planning is already asking the node. The

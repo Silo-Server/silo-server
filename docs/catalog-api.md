@@ -401,13 +401,16 @@ read: one the key's account owns. `mdblist_account_lists` in the
 `getAdminCollectionCapabilities` document is `true` when the server has a key.
 
 - **Sync.** A sync reads the list's public feed first, so a public list costs no API quota.
+  The feed gets the stored link's query, so a link with `?sort=usort` follows the list owner's
+  Custom Order; a link without a `sort` gets the feed's rank order.
   When the feed refuses the list with its error object, as it does for a private list, the
   sync reads the list through the MDBList API with the server's key: it looks up the list's
   IDs from its `/lists/{user}/{slug}` URL (a movie list and a show list sharing one name have
-  two), reads each, and keeps MDBList's rank order. A link by numeric ID (`/lists/{id}`) skips
-  the lookup. Other paths, such as an external list's, keep the feed's refusal. When this read
-  fails, the stored sync message says why and what to change: no key, a key MDBList rejected,
-  a key that can't read the list, or the key's daily limit.
+  two), reads each, and keeps MDBList's rank order, even when the link asks for Custom Order.
+  A link by numeric ID (`/lists/{id}`) skips the lookup. Other paths, such as an external
+  list's, keep the feed's refusal. When this read fails, the stored sync message says why and
+  what to change: no key, a key MDBList rejected, a key that can't read the list, or the key's
+  daily limit.
 - **Picking a list.** `listAdminMDBListLists` (`GET /api/v2/admin/collections/mdblist/lists`)
   returns the lists of the account that owns the key: its own, private ones included, then the
   ones it liked. Each item's `url` is what an import stores; a movie list and a show list that
@@ -676,6 +679,34 @@ replaced and a scan or playback attempt probes it successfully. The web client
 marks an episode only when every one of its files is unreadable, since any
 readable version still plays.
 
+## Multi-episode files
+
+A file that holds several consecutive episodes (named like `S01E04-E05`) links
+to its first episode, and every episode in its range plays it. In
+`listSeasonEpisodes` and `listCatalogItemEpisodes` that file's first episode
+carries `episode_number_end` (the last episode the file plays) and
+`spanned_episodes` (the later episodes, each with `content_id`,
+`episode_number`, `title`, `overview`, and `machine_translated_fields` when AI
+translated its description), and those later episodes are not listed as rows of
+their own. Both fields are absent on a single episode, so their presence is
+the feature check.
+
+An episode folds into the earlier row only when the two always play the same
+video: every present file serving it that the viewer may play is a
+multi-episode file linked to that first episode, and every such file of the
+first episode spans it. Libraries the viewer can't open and versions above
+their quality ceiling don't count, so two viewers can see different rows.
+Folding stops at the first episode in the range that keeps its row, for example
+one with a file of its own, so `episode_number_end` is always the last entry of
+`spanned_episodes`. The folding rule lives in `catalog.FoldSpannedEpisodes`.
+
+Marking the first episode watched or unwatched also marks the episodes folded
+into its row, and finishing playback of the file marks them all watched. The
+folded episodes keep their own detail pages (`GET /api/v2/catalog/items/{id}`),
+which carry no range fields; a client finds the row that plays one by looking
+for its `content_id` in a row's `spanned_episodes`. jellycompat lists every
+episode separately.
+
 ## Episode ratings
 
 Each episode in `listSeasonEpisodes` and `listCatalogItemEpisodes` carries
@@ -847,28 +878,48 @@ clients can update. See
 The household's primary profile can let a limited profile watch specific movies
 and series above its rating or advisory-age limit. Detect support with
 `GET /api/v2/capabilities/title-allowances`; it reports `unsupported` on a
-server whose user store is not PostgreSQL. Every operation below needs the
+server whose user store is not PostgreSQL, and `server_collections: true` when
+visible server collections can be allowed live. Every operation below needs the
 acting profile to manage the household (the verified primary profile) and
 answers `403` otherwise.
 
 - `GET /api/v2/catalog/items/{id}/title-allowances` lists every other profile
   on the account with its `state` for the movie or series: `within_limits`,
   `allowed`, `allowed_by_collection`, `above_limit` (can be allowed), or
-  `no_library_access`.
+  `no_library_access`. An episode or season answers `422` with the field code
+  `not_a_title`.
 - `PUT` and `DELETE /api/v2/profiles/{id}/allowed-titles/{item_id}` add and
-  remove one allowance; both answer `204` and repeat safely. `PUT` answers `422`
-  for an episode or season (allow the series), for a profile with no limit
-  (`no_maturity_limits`), and for a title in a library the profile cannot see
-  (`no_library_access`). `GET /api/v2/profiles/{id}/allowed-titles` lists the
+  remove one allowance; both answer `204` and repeat safely. `PUT` refuses with
+  `422 validation_failed` and one field error whose `code` names the reason:
+  `not_a_title` at `path.item_id` for an episode or season (allow the series),
+  `no_maturity_limits` at `path.id` for a profile with no limit, and
+  `no_library_access` at `path.item_id` for a title in a library the profile
+  cannot see. `GET /api/v2/profiles/{id}/allowed-titles` lists the
   profile's own allowances as catalog cards, newest first, paged with `limit`
   and `cursor`. Cards for titles the acting profile cannot see are left out, so
   a page can hold fewer cards than its limit while `page.has_more` is true.
 - `PUT` and `DELETE /api/v2/profiles/{id}/allowed-collections/{collection_id}`
   allow a personal collection as it changes: titles added to it later are
   allowed too. Only a manual collection the acting primary profile created can
-  be allowed this way; any other answers `422` (`collection_not_live`).
+  be allowed this way: `PUT` answers `422 validation_failed` with the field code
+  `collection_not_live` at `path.collection_id` for any other, and
+  `no_maturity_limits` at `path.id` for a profile with no limit, as copying
+  below does. `DELETE` runs neither check, so it removes an allowance even
+  after the profile's limits are cleared.
   `GET /api/v2/profiles/{id}/allowed-collections` lists them, with `live: false`
   for a collection that no longer qualifies and so allows nothing.
+- `PUT` and `DELETE /api/v2/profiles/{id}/allowed-server-collections/{collection_id}`
+  allow a visible server collection the account can access as it changes:
+  manual edits, synced list updates (MDBList, TMDb), and smart server
+  collection refreshes all update what the profile sees (smart memberships
+  refresh on allow, rule edit, after library scans, and hourly). `PUT` refuses
+  a profile with no limit with `422 validation_failed` (`no_maturity_limits` at
+  `path.id`), and answers `404 not_found` for a missing, hidden, or
+  out-of-scope server collection. `DELETE` runs neither check, so it removes an
+  allowance even after the collection is hidden or the profile's limits are
+  cleared. `GET /api/v2/profiles/{id}/allowed-server-collections` lists them
+  newest first, with `live: false` while the collection is hidden or outside
+  the account's libraries.
 - `POST /api/v2/profiles/{id}/allowed-titles/copy-collection` with
   `{"collection_id": ...}` allows the movies and series a personal collection
   holds now, in libraries the profile can reach (for a smart collection, what its query matches for the acting
@@ -899,9 +950,9 @@ and episodes, and when the user store has no episode rollup. "Available" and "wa
 while it belongs to a library, and is watched when its visible progress or a
 visible completed history row says so. Clients draw the episodes-left mark in a
 card's top-right status corner from the pair (see
-[card-overlays.md](architecture/card-overlays.md)). `played` still comes from the
-completion query; the counts come from one batched rollup per kind for just the
-unfinished series and seasons on the page.
+[card-overlays.md](architecture/card-overlays.md)). One batched rollup per kind
+gives both for the series and seasons on the page: a series or season is
+`played` when it has available episodes and the profile watched all of them.
 
 ## Watchlist titles outside the library
 

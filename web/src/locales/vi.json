@@ -305,6 +305,12 @@
       "value": "Địa chỉ email đó đã được sử dụng."
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "Chỉ bộ sưu tập thủ công do bạn tạo mới có thể tiếp tục được cho phép khi bộ sưu tập thay đổi. Thay vào đó, sao chép các tựa trong bộ sưu tập này."
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +375,24 @@
     {
       "type": 0,
       "value": "Thiếu giá trị này."
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "Hồ sơ này không xem được thư viện chứa tựa này."
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "Hồ sơ này không có giới hạn xếp hạng hoặc độ tuổi nào để tạo ngoại lệ."
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "Chỉ có thể cho phép phim và phim bộ. Cho phép phim bộ để áp dụng cho các mùa và tập của phim bộ đó."
     }
   ],
   "error.field.out_of_range": [
@@ -513,6 +537,12 @@
     {
       "type": 0,
       "value": "Node này được đặt bởi cấu hình triển khai của máy chủ. Gỡ node khỏi cấu hình đó rồi khởi động lại các máy chủ API để quản lý node tại đây."
+    }
+  ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "Lượt ghép nối này đã hết hạn, đã bị hủy hoặc đã được dùng. Bắt đầu lại “Thêm máy Mac” trong phần Quản trị."
     }
   ],
   "error.not_acceptable": [
@@ -2193,6 +2223,12 @@
       "value": "Tắt"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Độ sáng chỉ được lưu trên thiết bị này. Các thiết bị khác dùng cài đặt của hồ sơ."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2725,6 +2761,18 @@
     {
       "type": 0,
       "value": "Giao diện phụ đề"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "Đặt độ sáng phụ đề riêng khi phát SDR, HDR và Dolby Vision."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "Độ sáng phụ đề"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -36548,6 +36596,12 @@
       "value": " để chuyển sang trang quản trị khác."
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "Độ sáng phụ đề"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -45889,6 +45943,12 @@
       "value": "Để chuyển những mục đó sang, mỗi người tự nhập từ tài khoản Plex của mình trong Cài đặt → Nhập lịch sử."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Đánh giá"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -46207,6 +46267,12 @@
     {
       "type": 0,
       "value": "Đã khớp"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Đánh giá"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -48123,6 +48189,306 @@
     {
       "type": 0,
       "value": " đã có trên bảng điều khiển của bạn. Mở bảng điều khiển."
+    }
+  ],
+  "web.admin.insights.ai.chart.byFeature": [
+    {
+      "type": 0,
+      "value": "Theo tính năng"
+    }
+  ],
+  "web.admin.insights.ai.chart.byModel": [
+    {
+      "type": 0,
+      "value": "Theo mô hình"
+    }
+  ],
+  "web.admin.insights.ai.chart.empty": [
+    {
+      "type": 0,
+      "value": "Không có token nào trong khoảng thời gian này"
+    }
+  ],
+  "web.admin.insights.ai.chart.input": [
+    {
+      "type": 0,
+      "value": "Đầu vào"
+    }
+  ],
+  "web.admin.insights.ai.chart.label": [
+    {
+      "type": 0,
+      "value": "Token AI mỗi ngày"
+    }
+  ],
+  "web.admin.insights.ai.chart.output": [
+    {
+      "type": 0,
+      "value": "Đầu ra"
+    }
+  ],
+  "web.admin.insights.ai.chart.subtitle": [
+    {
+      "type": 0,
+      "value": "Token đầu vào và đầu ra trên tất cả nhà cung cấp AI"
+    }
+  ],
+  "web.admin.insights.ai.chart.title": [
+    {
+      "type": 0,
+      "value": "Token mỗi ngày"
+    }
+  ],
+  "web.admin.insights.ai.chart.total": [
+    {
+      "type": 0,
+      "value": "Tổng"
+    }
+  ],
+  "web.admin.insights.ai.column.cached": [
+    {
+      "type": 0,
+      "value": "Đã lưu bộ nhớ đệm"
+    }
+  ],
+  "web.admin.insights.ai.column.feature": [
+    {
+      "type": 0,
+      "value": "Tính năng"
+    }
+  ],
+  "web.admin.insights.ai.column.input": [
+    {
+      "type": 0,
+      "value": "Đầu vào"
+    }
+  ],
+  "web.admin.insights.ai.column.model": [
+    {
+      "type": 0,
+      "value": "Mô hình"
+    }
+  ],
+  "web.admin.insights.ai.column.models": [
+    {
+      "type": 0,
+      "value": "Mô hình"
+    }
+  ],
+  "web.admin.insights.ai.column.output": [
+    {
+      "type": 0,
+      "value": "Đầu ra"
+    }
+  ],
+  "web.admin.insights.ai.column.requests": [
+    {
+      "type": 0,
+      "value": "Yêu cầu"
+    }
+  ],
+  "web.admin.insights.ai.column.share": [
+    {
+      "type": 0,
+      "value": "Tỷ lệ"
+    }
+  ],
+  "web.admin.insights.ai.column.total": [
+    {
+      "type": 0,
+      "value": "Tổng"
+    }
+  ],
+  "web.admin.insights.ai.column.usage": [
+    {
+      "type": 0,
+      "value": "Mức sử dụng"
+    }
+  ],
+  "web.admin.insights.ai.empty": [
+    {
+      "type": 0,
+      "value": "Không có lượt sử dụng AI nào trong khoảng thời gian này."
+    }
+  ],
+  "web.admin.insights.ai.feature.embeddings": [
+    {
+      "type": 0,
+      "value": "Đề xuất và tìm kiếm"
+    }
+  ],
+  "web.admin.insights.ai.feature.metadataTranslation": [
+    {
+      "type": 0,
+      "value": "Dịch siêu dữ liệu"
+    }
+  ],
+  "web.admin.insights.ai.feature.subtitleTranslation": [
+    {
+      "type": 0,
+      "value": "Dịch phụ đề"
+    }
+  ],
+  "web.admin.insights.ai.feature.transcription": [
+    {
+      "type": 0,
+      "value": "Chép lời thành phụ đề"
+    }
+  ],
+  "web.admin.insights.ai.feature.unattributed": [
+    {
+      "type": 0,
+      "value": "Khác"
+    }
+  ],
+  "web.admin.insights.ai.features.audio": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " âm thanh"
+    }
+  ],
+  "web.admin.insights.ai.features.title": [
+    {
+      "type": 0,
+      "value": "Theo tính năng"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audio": [
+    {
+      "type": 0,
+      "value": "Âm thanh đã chép lời"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audioDetail": [
+    {
+      "type": 0,
+      "value": "Mô hình giọng nói tính theo thời lượng âm thanh, không theo token"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requests": [
+    {
+      "type": 0,
+      "value": "Yêu cầu"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requestsPerDay": [
+    {
+      "type": 0,
+      "value": "Trung bình "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " mỗi ngày"
+    }
+  ],
+  "web.admin.insights.ai.kpi.tokenSplit": [
+    {
+      "type": 1,
+      "value": "input"
+    },
+    {
+      "type": 0,
+      "value": " đầu vào · "
+    },
+    {
+      "type": 1,
+      "value": "output"
+    },
+    {
+      "type": 0,
+      "value": " đầu ra"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModel": [
+    {
+      "type": 0,
+      "value": "Mô hình dùng nhiều nhất"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModelDetail": [
+    {
+      "type": 1,
+      "value": "share"
+    },
+    {
+      "type": 0,
+      "value": " số token · "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.admin.insights.ai.kpi.totalTokens": [
+    {
+      "type": 0,
+      "value": "Tổng số token"
+    }
+  ],
+  "web.admin.insights.ai.models.audio": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " âm thanh"
+    }
+  ],
+  "web.admin.insights.ai.models.local": [
+    {
+      "type": 0,
+      "value": "Cục bộ"
+    }
+  ],
+  "web.admin.insights.ai.models.note": [
+    {
+      "type": 0,
+      "value": "Đầu vào đã lưu bộ nhớ đệm được tính trong đầu vào. Token suy luận được tính trong đầu ra."
+    }
+  ],
+  "web.admin.insights.ai.models.removedProvider": [
+    {
+      "type": 0,
+      "value": "Nhà cung cấp đã gỡ"
+    }
+  ],
+  "web.admin.insights.ai.models.title": [
+    {
+      "type": 0,
+      "value": "Theo mô hình"
+    }
+  ],
+  "web.admin.insights.ai.tokens": [
+    {
+      "type": 1,
+      "value": "value"
+    },
+    {
+      "type": 0,
+      "value": " token"
+    }
+  ],
+  "web.admin.insights.ai.trackingSince": [
+    {
+      "type": 0,
+      "value": "Mức sử dụng AI được tính từ "
+    },
+    {
+      "type": 1,
+      "value": "since"
+    },
+    {
+      "type": 0,
+      "value": ". Các yêu cầu trước đó không được ghi nhận."
     }
   ],
   "web.admin.insights.bandwidth.chart.apiServer": [
@@ -50069,6 +50435,12 @@
     {
       "type": 0,
       "value": "Phát lại"
+    }
+  ],
+  "web.admin.insights.tabs.ai": [
+    {
+      "type": 0,
+      "value": "Mức sử dụng AI"
     }
   ],
   "web.admin.insights.tabs.bandwidth": [
@@ -55385,6 +55757,232 @@
       "value": "Chưa khớp"
     }
   ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "Mở ứng dụng Silo Node trên máy Mac và dán văn bản này vào. Văn bản chỉ dùng được một lần, trong vòng một giờ."
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "Ứng dụng Silo Node"
+    }
+  ],
+  "web.admin.nodes.addMac.button": [
+    {
+      "type": 0,
+      "value": "Thêm máy Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "Hủy ghép nối"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "Địa chỉ tùy chỉnh"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "Tự nhập cả hai địa chỉ, chẳng hạn khi dùng reverse proxy."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "Mạng cục bộ"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "Máy chủ và máy Mac ở trên cùng một mạng."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "Tailscale"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "Cả hai ở trên cùng một tailnet. Tailscale phải chạy trên chính máy chạy máy chủ, không chỉ trong plugin Silo Tailscale."
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "Cách máy chủ và máy Mac kết nối với nhau"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Không thể tải địa chỉ của máy chủ này, nên chưa thể tạo lượt ghép nối."
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "Đã sao chép"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "Sao chép"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "Tạo lượt ghép nối"
+    }
+  ],
+  "web.admin.nodes.addMac.description": [
+    {
+      "type": 0,
+      "value": "Dùng máy Mac chip Apple silicon làm node chuyển mã. Máy Mac chuyển đổi video bằng phần cứng của chính nó."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "Máy Mac báo một địa chỉ nằm ngoài mạng của bạn hoặc Tailscale. Dùng địa chỉ tùy chỉnh."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "Một node khác đã dùng địa chỉ của máy Mac."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "Máy chủ đã kết nối được với máy Mac nhưng không thể đọc khả năng của máy Mac."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "FFmpeg trên máy Mac không vượt qua kiểm tra VideoToolbox. Xem nhật ký của node trên máy Mac."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "Một dịch vụ khác đang phản hồi tại địa chỉ của máy Mac. Kiểm tra cổng hoặc dùng địa chỉ tùy chỉnh."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "Máy chủ không thể kết nối với máy Mac. Nếu tường lửa của máy Mac đang bật, hãy cho phép kết nối đến cho node Silo, hoặc dùng địa chỉ tùy chỉnh."
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "Địa chỉ máy chủ dùng để kết nối với máy Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "Tên"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "Đây có vẻ là một địa chỉ công khai, nên video của node sẽ đi ra ngoài mạng của bạn. Dùng địa chỉ cục bộ hoặc địa chỉ Tailscale nếu có thể."
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "Máy Mac cần chip Apple silicon và một người dùng luôn đăng nhập. Trên Mac mini không có màn hình, bật đăng nhập tự động và không để máy chuyển sang chế độ ngủ."
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "Địa chỉ máy Mac dùng để kết nối với máy chủ này"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "Máy Mac đang cài đặt. Máy chủ đang kiểm tra xem có kết nối được với máy Mac không…"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " đã sẵn sàng và chuyển đổi video bằng VideoToolbox."
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "Lượt ghép nối này đã hết hạn. Bắt đầu lại."
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "Máy Mac sẽ tiếp tục thử lại cho đến khi lượt ghép nối này hết hạn."
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "Đã hủy lượt ghép nối này."
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "Đang chờ máy Mac…"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "Mở Terminal trên máy Mac, dán lệnh này rồi nhấn Return. Lệnh chỉ dùng được một lần, trong vòng một giờ."
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "Terminal"
+    }
+  ],
+  "web.admin.nodes.addMac.title": [
+    {
+      "type": 0,
+      "value": "Thêm máy Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "Kết nối này không được mã hóa. Chỉ dùng trên mạng mà bạn tin cậy."
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -55787,6 +56385,41 @@
     {
       "type": 0,
       "value": "Xóa node"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Thư mục thư viện mà node này không được phép đọc:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " thư mục thư viện mà node này không được phép đọc:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Node thấy các thư mục này nhưng không được phép đọc. Sửa quyền của thư mục, hoặc trên máy Mac, cho phép node trong Cài đặt hệ thống › Quyền riêng tư & Bảo mật › Tệp & Thư mục. Cho đến lúc đó, công việc cho các tệp trong các thư mục này sẽ chạy trên node khác hoặc trên máy chủ."
     }
   ],
   "web.admin.nodes.devicePicker.balanced": [
@@ -56309,6 +56942,64 @@
     {
       "type": 0,
       "value": "Node chuyển mã 1"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "Thêm thư mục"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "Node không được phép đọc thư mục này. Sửa quyền của thư mục, hoặc trên máy Mac, cho phép node trong Cài đặt hệ thống › Quyền riêng tư & Bảo mật › Tệp & Thư mục."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "Thư mục thư viện trên node này"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "Chỉ cần khi node này gắn thư viện tại đường dẫn khác với máy chủ, chẳng hạn máy Mac gắn thư mục chia sẻ SMB trong /Volumes. Các thư mục không được liệt kê sẽ được đọc tại đường dẫn của máy chủ."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "Điền cả hai thư mục dưới dạng đường dẫn đầy đủ bắt đầu bằng /."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "Node không thấy thư mục này. Kiểm tra xem thư mục chia sẻ đã được gắn trên node chưa."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "Cùng thư mục đó trên node này"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 0,
+      "value": "Gỡ thư mục "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "Thư mục trên máy chủ"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -57251,6 +57942,41 @@
     {
       "type": 0,
       "value": "Mạng"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Thư mục thư viện bị thiếu trên node này:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " thư mục thư viện bị thiếu trên node này:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Công việc cho các tệp trong thư mục bị thiếu sẽ chạy trên node khác hoặc trên máy chủ cho đến khi thư mục có lại trên node này."
     }
   ],
   "web.admin.nodes.network.detail": [
@@ -59422,6 +60148,18 @@
       "value": "Đã xóa kho lưu trữ"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "Không thể kiểm tra kết nối kho lưu trữ."
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "Chọn một hồ sơ quản trị viên trước khi kiểm tra kho lưu trữ."
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -59922,16 +60660,134 @@
       "value": "Thêm kho lưu trữ"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "Thêm kho lưu trữ plugin"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "Đã xác thực"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "Được gửi đến máy chủ kho lưu trữ dưới dạng header Authorization: Bearer."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "Dùng access token của Forgejo hoặc Gitea có phạm vi read:repository."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "Dùng fine-grained personal access token của GitHub có quyền Contents: Read-only."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "Dùng Project, Group hoặc Personal Access Token của GitLab có vai trò Reporter và phạm vi read_api (Deploy Token không hỗ trợ Releases API)."
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "Mật khẩu hoặc token"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "Máy chủ kho lưu trữ đã thay đổi. Nhập lại thông tin xác thực để lưu."
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "Để trống để giữ thông tin xác thực đã lưu"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "Access token"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "HTTP Basic"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "Xác thực"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "Không có (công khai)"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "Access token"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "Tên người dùng"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "Nơi Silo tìm plugin."
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "Thêm URL chỉ mục danh mục Silo hoặc kho lưu trữ plugin GitHub, GitLab, Forgejo hay Gitea trực tiếp để tự động cập nhật."
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "Tắt"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "Chỉnh sửa"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 0,
+      "value": "Chỉnh sửa "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "Chỉnh sửa kho lưu trữ plugin"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -59944,6 +60800,12 @@
     {
       "type": 0,
       "value": "Bật"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "Silo đọc các bản phát hành có chứa tệp nhị phân theo nền tảng (ví dụ: plugin-linux-amd64), checksums.txt và manifest.json (đính kèm trong bản phát hành hoặc nằm trong kho lưu trữ tại tag của bản phát hành)."
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -59980,10 +60842,58 @@
       "value": "name"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "Chỉ mục danh mục (JSON)"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "Kho lưu trữ Forgejo"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "Kho lưu trữ Gitea"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "Kho lưu trữ GitHub"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "Kho lưu trữ GitLab"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "Loại nguồn"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "Thêm"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "Kiểm tra kết nối"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "Đang kiểm tra…"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -65790,6 +66700,12 @@
       "value": "Kết nối mỗi nhà cung cấp AI một lần, sau đó chỉ định nhà cung cấp và mô hình cho văn bản, chuyển giọng nói thành văn bản và embedding ở bên dưới."
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "Không thể tải cài đặt AI. Hãy thử lại trước khi chỉnh sửa."
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,
@@ -67055,7 +67971,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "Bỏ qua các báo cáo lặp lại về một tệp không thay đổi trong khoảng thời gian này. Tệp đã thay đổi hoặc đã xóa vẫn được quét."
+      "value": "Bỏ qua các báo cáo lặp lại trong khoảng thời gian này đối với tệp có kích thước và thời gian sửa đổi không thay đổi. Tệp đã xóa và tệp có kích thước hoặc thời gian sửa đổi mới vẫn được quét."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [
@@ -70436,6 +71352,90 @@
       "value": "Đồng bộ điểm đánh dấu trực tuyến"
     }
   ],
+  "web.admin.settings.network.direct.addressList.entryLabel": [
+    {
+      "type": 1,
+      "value": "list"
+    },
+    {
+      "type": 0,
+      "value": ", mục "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.settings.network.direct.addressList.remove": [
+    {
+      "type": 0,
+      "value": "Gỡ"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.description": [
+    {
+      "type": 0,
+      "value": "Mỗi địa chỉ được liệt kê dưới nguồn đầu tiên tìm thấy nó, nên một mục bạn nhập có thể hiển thị ở nhóm khác, và một địa chỉ đã thay đổi có thể hiển thị hai lần trong khoảng năm phút."
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.announced": [
+    {
+      "type": 0,
+      "value": "Endpoint công bố của bạn"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.derived": [
+    {
+      "type": 0,
+      "value": "Suy ra từ cổng UDP "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.detected": [
+    {
+      "type": 0,
+      "value": "Phát hiện trên máy chủ này"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.announced": [
+    {
+      "type": 0,
+      "value": "Mục bạn nhập"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.local": [
+    {
+      "type": 0,
+      "value": "Địa chỉ máy chủ"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.portMapping": [
+    {
+      "type": 0,
+      "value": "Ánh xạ cổng của bộ định tuyến"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stun": [
+    {
+      "type": 0,
+      "value": "Địa chỉ công khai qua STUN"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stunLocalPort": [
+    {
+      "type": 0,
+      "value": "Đoán từ STUN và cổng"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.title": [
+    {
+      "type": 0,
+      "value": "Địa chỉ máy chủ này cung cấp cho thiết bị"
+    }
+  ],
   "web.admin.settings.network.direct.algorithm": [
     {
       "type": 0,
@@ -70474,10 +71474,16 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.add": [
+    {
+      "type": 0,
+      "value": "Thêm địa chỉ"
+    }
+  ],
   "web.admin.settings.network.direct.announcedEndpoints.description": [
     {
       "type": 0,
-      "value": "Các địa chỉ bổ sung mà thiết bị có thể thử để kết nối trực tiếp đến máy chủ này: tối đa tám mục host:port, phân tách bằng dấu phẩy, dưới dạng địa chỉ IP hoặc tên DNS. Dùng cổng bên ngoài mà bộ định tuyến hoặc tường lửa của bạn chuyển tiếp; cổng này có thể khác với cổng UDP của chính máy chủ."
+      "value": "Tối đa 8 địa chỉ bổ sung mà thiết bị có thể thử, mỗi mục là một địa chỉ IP hoặc tên DNS kèm cổng bên ngoài mà bộ định tuyến hoặc tường lửa của bạn chuyển tiếp; cổng này có thể khác với cổng UDP của máy chủ."
     }
   ],
   "web.admin.settings.network.direct.announcedEndpoints.label": [
@@ -70520,10 +71526,88 @@
       "value": "Không có thiết bị nào kết nối trực tiếp với máy chủ này."
     }
   ],
+  "web.admin.settings.network.direct.connected.noMatch": [
+    {
+      "type": 0,
+      "value": "Không có thiết bị nào khớp với “"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "”."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
       "value": "Địa chỉ từ xa"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.searchLabel": [
+    {
+      "type": 0,
+      "value": "Tìm theo thiết bị hoặc tài khoản"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Đang hiển thị "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " trên "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " thiết bị"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Đang hiển thị "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " trên "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " thiết bị"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.connected.title": [
@@ -70622,10 +71706,28 @@
       "value": "Bộ đệm gửi của socket"
     }
   ],
+  "web.admin.settings.network.direct.group.network": [
+    {
+      "type": 0,
+      "value": "Mạng"
+    }
+  ],
+  "web.admin.settings.network.direct.group.thisServer": [
+    {
+      "type": 0,
+      "value": "Máy chủ này"
+    }
+  ],
   "web.admin.settings.network.direct.hostTuning": [
     {
       "type": 0,
       "value": "Tinh chỉnh máy chủ"
+    }
+  ],
+  "web.admin.settings.network.direct.hostTuningAndListeners": [
+    {
+      "type": 0,
+      "value": "Tinh chỉnh máy chủ và trình lắng nghe"
     }
   ],
   "web.admin.settings.network.direct.knob.directAckDecimation": [
@@ -70730,6 +71832,16 @@
       "value": "Ánh xạ cổng"
     }
   ],
+  "web.admin.settings.network.direct.publicIp": [
+    {
+      "type": 0,
+      "value": "IP công khai: "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.admin.settings.network.direct.range": [
     {
       "type": 0,
@@ -70751,7 +71863,7 @@
   "web.admin.settings.network.direct.readinessNote": [
     {
       "type": 0,
-      "value": "Bật tùy chọn này sẽ mở một cổng UDP cho kết nối trực tiếp và yêu cầu bộ định tuyến chuyển tiếp cổng đó khi Ánh xạ cổng đang bật. Chạy kiểm tra chỉ xem trạng thái hiện tại."
+      "value": "Chạy kiểm tra sẽ hỏi các máy chủ STUN về địa chỉ công khai của máy chủ này và, khi Ánh xạ cổng đang bật, tìm bộ định tuyến có thể ánh xạ cổng, mà không thay đổi gì."
     }
   ],
   "web.admin.settings.network.direct.reason.admin_off": [
@@ -71074,16 +72186,56 @@
       "value": "Không rõ"
     }
   ],
+  "web.admin.settings.network.direct.stunServers.add": [
+    {
+      "type": 0,
+      "value": "Thêm máy chủ"
+    }
+  ],
   "web.admin.settings.network.direct.stunServers.description": [
     {
       "type": 0,
-      "value": "Tối đa 8 mục host:port, phân tách bằng dấu phẩy. Để trống để dùng giá trị mặc định."
+      "value": "Tối đa 8 máy chủ cho Silo biết địa chỉ công khai của mình; nếu không có máy chủ nào, Silo dùng máy chủ mặc định."
     }
   ],
   "web.admin.settings.network.direct.stunServers.label": [
     {
       "type": 0,
       "value": "Máy chủ STUN"
+    }
+  ],
+  "web.admin.settings.network.direct.summary.devicesConnected": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " thiết bị đang kết nối trực tiếp"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " thiết bị đang kết nối trực tiếp"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.title": [
@@ -74312,6 +75464,36 @@
     {
       "type": 0,
       "value": "Chuyển mã từ phiên bản 1080p thay vì tệp 4K khi có cả hai."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Cấu hình sẵn chuyển mã"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Cân bằng"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Cân đối tốc độ mã hóa và số luồng có thể phục vụ với chất lượng hình ảnh khi phát có chuyển mã."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Chất lượng"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Tốc độ"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
@@ -111277,6 +112459,30 @@
       "value": "Theo dõi"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "Thứ tự MDBList"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Thứ tự tùy chỉnh"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Thứ tự tùy chỉnh theo thứ tự được sắp xếp thủ công bằng Custom Order trên trang MDBList của danh sách. Giữ Xếp hạng MDBList cho các danh sách chưa ai sắp xếp lại. Danh sách riêng tư luôn theo xếp hạng MDBList. Để hiển thị các mục theo thứ tự này, giữ Thứ tự ở Thứ tự danh sách."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "Xếp hạng MDBList"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,
@@ -115597,6 +116803,12 @@
       "value": "Xóa khỏi danh sách xem"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Báo cáo sự cố"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -116423,6 +117635,32 @@
       "value": "episode"
     }
   ],
+  "web.detail.episodeRangeCode": [
+    {
+      "type": 0,
+      "value": "M"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "T"
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–T"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
   "web.detail.episodes.heading": [
     {
       "type": 0,
@@ -116447,6 +117685,20 @@
       "value": "Đang xem"
     }
   ],
+  "web.detail.episodes.numberRange": [
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
   "web.detail.episodes.numbered": [
     {
       "type": 0,
@@ -116455,6 +117707,92 @@
     {
       "type": 1,
       "value": "episode"
+    }
+  ],
+  "web.detail.episodes.numberedRange": [
+    {
+      "type": 0,
+      "value": "Tập "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
+  "web.detail.episodes.partCode": [
+    {
+      "type": 0,
+      "value": "T"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    }
+  ],
+  "web.detail.episodes.partOf": [
+    {
+      "type": 0,
+      "value": "Thuộc "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.detail.episodes.partsHeading": [
+    {
+      "type": 0,
+      "value": "Trong video này"
+    }
+  ],
+  "web.detail.episodes.rangeBadge": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " tập"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " tập"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.detail.episodes.runtimeMinutes": [
@@ -116483,6 +117821,66 @@
     {
       "type": 1,
       "value": "episode"
+    }
+  ],
+  "web.detail.episodes.spokenRange": [
+    {
+      "type": 0,
+      "value": "Mùa "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", tập "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": " đến "
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
+  "web.detail.episodes.spokenRangeTitled": [
+    {
+      "type": 0,
+      "value": "Mùa "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", tập "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": " đến "
+    },
+    {
+      "type": 1,
+      "value": "end"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "title"
     }
   ],
   "web.detail.episodes.spokenSpecial": [
@@ -127375,7 +128773,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Cho quản trị viên biết có vấn đề gì. Người khác trên máy chủ này không thấy nội dung này."
+      "value": "Chỉ bạn và quản trị viên có thể xem báo cáo của bạn."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -127387,7 +128785,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Cho quản trị viên biết có vấn đề gì. Người khác trên máy chủ này không thấy nội dung này. Nội dung này cũng được gửi kèm tên của bạn đến công cụ theo dõi sự cố mà quản trị viên sử dụng."
+      "value": "Chỉ bạn và quản trị viên có thể xem báo cáo của bạn trong Silo. Báo cáo này cũng được gửi kèm tên của bạn đến công cụ theo dõi sự cố mà quản trị viên sử dụng."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -127467,7 +128865,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "Thông tin phát (phiên bản và mốc thời gian) sẽ được gửi kèm cho quản trị viên."
+      "value": "Báo cáo có kèm thông tin phát (phiên bản và mốc thời gian)."
     }
   ],
   "web.issues.report.send": [
@@ -127518,6 +128916,12 @@
     {
       "type": 0,
       "value": "Báo cáo sự cố"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "Báo cáo có kèm thông tin về nội dung này."
     }
   ],
   "web.issues.report.versionLabel": [
@@ -136935,6 +138339,12 @@
       "value": "Không có hồ sơ nào khác có giới hạn phân loại hoặc độ tuổi khuyến nghị."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "Các hồ sơ được chọn có thể xem mọi nội dung trong bộ sưu tập này, kể cả khi nội dung vượt quá giới hạn của hồ sơ. Nội dung được thêm khi bộ sưu tập cập nhật cũng được cho phép."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -137125,6 +138535,90 @@
     {
       "type": 0,
       "value": "Đang tìm kiếm…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Bộ sưu tập máy chủ · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nội dung"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Bộ sưu tập máy chủ · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nội dung"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Bộ sưu tập máy chủ · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nội dung · Đã tạm dừng: bộ sưu tập máy chủ này đang bị ẩn"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Bộ sưu tập máy chủ · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nội dung · Đã tạm dừng: bộ sưu tập máy chủ này đang bị ẩn"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -143595,6 +145089,12 @@
       "value": "Không thể kiểm tra khả năng tương thích của cài đặt"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "Đổi độ sáng"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -144857,6 +146357,12 @@
     {
       "type": 0,
       "value": "Tiến độ"
+    }
+  ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Đánh giá"
     }
   ],
   "web.settings.historyImport.metric.skipped": [
@@ -146302,7 +147808,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Sao chép lịch sử xem, danh sách xem và mục yêu thích từ Emby, Plex hoặc Jellyfin một lần."
+      "value": "Sao chép lịch sử xem một lần từ Emby, Plex hoặc Jellyfin, cùng danh sách xem, mục yêu thích và đánh giá mà nguồn đó lưu giữ."
     }
   ],
   "web.settings.nav.homeScreen.description": [
@@ -151023,6 +152529,60 @@
       "value": "Nền và vị trí"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "Đặt độ sáng phụ đề riêng khi phát SDR, HDR và Dolby Vision. Giảm độ sáng phụ đề văn bản, ASS và PGS mà không làm phụ đề trong suốt."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Độ sáng khi phát Dolby Vision."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Độ sáng Dolby Vision"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "Độ sáng khi phát HDR10, HDR10+ và HLG."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "Độ sáng HDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "Dải động xem trước"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "Độ sáng khi phát dải động tiêu chuẩn."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "Độ sáng SDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "Độ sáng"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -151503,6 +153063,46 @@
     {
       "type": 0,
       "value": "Độ mờ đục của nền"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "Độ sáng"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "Đang phát ở chế độ "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "Giảm độ sáng phụ đề văn bản, ASS và PGS mà không làm phụ đề trong suốt."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

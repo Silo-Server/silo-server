@@ -311,6 +311,21 @@ plugin, including every one built before the flag existed, ignores the seasons
 and takes the whole series. The host reads the flag from the capability
 metadata stored at install, so checking it never launches the plugin.
 
+Season numbers are TMDB's, and download services number some series
+differently (often anime: one 24-episode TMDB season can be two 12-episode
+seasons on Sonarr). So the request also carries each requested season's TMDB
+first air date and episode count (`RequestDescriptor.season_details`), stored
+with the request when it is made (`media_requests.season_details`). A plugin
+matches the season as the first `episode_count` regular episodes, in airing
+order, that its service lists as airing on or after `first_air_date`. When
+fewer match, it uses the ones it finds; it falls back to the season number
+when the detail has no date or count, or when no episode matches. A season
+TMDB lists without an air date yet goes with neither. A request without
+routing facts (made while TMDB was unreachable, or before the facts were
+kept) gets its details when a routed submission reads TMDB for the facts.
+Other requests made before the details were kept carry none and are matched
+by number.
+
 A series in the library can be requested for the seasons it lacks (aired and
 incomplete, or not aired yet) when no download server takes series, in which
 case the library fulfills the request, or when every enabled download server
@@ -694,13 +709,14 @@ the stored row only, so it answers while requests are turned off. See
 Whether an account may request, whether its requests need approval, and how
 many it may make resolve in layers: the account's own settings, then its
 access group's (`request_group_limits`), then the server-wide request
-settings. A layer set to inherit defers to the next; admins are never capped
-by a group. An account is blocked in one of two places only: requests turned
-off server-wide, or the requests switch on the account or its access group
-(`requests_allowed`). The older `blocked` limit and approval modes on an
-account are still honored when an API client writes them, but the migration
-that added group limits moved existing ones onto the account's switch and no
-editor offers them.
+settings. A layer set to inherit defers to the next. Admin accounts skip
+their group and are never capped by a quota from any layer, so their usage is
+not counted; approval and blocking still apply to them. An account is blocked
+in one of two places only: requests turned off server-wide, or the requests
+switch on the account or its access group (`requests_allowed`). The older
+`blocked` limit and approval modes on an account are still honored when an API
+client writes them, but the migration that added group limits moved existing
+ones onto the account's switch and no editor offers them.
 
 A household manager can also block one profile from requests while the account
 and its other profiles keep them (`requests_allowed` on the v2 profile, stored

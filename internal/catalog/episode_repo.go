@@ -41,7 +41,7 @@ const episodeColumns = `content_id, series_id, season_id, season_number, episode
 	metadata_s3_path, metadata_etag, metadata_source,
 	created_at, updated_at, locked_fields,
 	sort_title, original_title, tagline,
-	provider_season_number, provider_episode_number`
+	provider_season_number, provider_episode_number, unlisted`
 
 // refreshSeriesAirDatesSQL maintains the denormalized media_items columns
 // last_air_date_at (newest regular episode aired on or before today) and
@@ -82,7 +82,7 @@ const episodeColumns = `content_id, series_id, season_id, season_number, episode
 // TestNoEpisodeDeletePath_ProtectsLastAirDateDenorm pins that absence.
 // If you add a delete path, also run this for the parent series (or add a
 // DB trigger).
-const refreshSeriesAirDatesSQL = `
+var refreshSeriesAirDatesSQL = `
 	UPDATE media_items mi
 	SET last_air_date_at = sub.last_aired,
 		latest_available_episode_air_date_at = sub.last_available,
@@ -91,15 +91,15 @@ const refreshSeriesAirDatesSQL = `
 		SELECT s.series_id,
 			COALESCE(
 				MAX(e.air_date) FILTER (
-					WHERE e.air_date <= CURRENT_DATE AND e.season_number <> 0
+					WHERE e.air_date <= CURRENT_DATE AND e.season_number <> 0 AND ` + episodeShownSQL("e") + `
 				),
-				MAX(e.air_date) FILTER (WHERE e.air_date <= CURRENT_DATE)
+				MAX(e.air_date) FILTER (WHERE e.air_date <= CURRENT_DATE AND ` + episodeShownSQL("e") + `)
 			) AS last_aired,
 			MAX(e.air_date) FILTER (
 				WHERE e.air_date <= CURRENT_DATE
 				  AND EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id = e.content_id)
 			) AS last_available,
-			MIN(e.air_date) FILTER (WHERE e.air_date > CURRENT_DATE) AS next_airing
+			MIN(e.air_date) FILTER (WHERE e.air_date > CURRENT_DATE AND ` + episodeShownSQL("e") + `) AS next_airing
 		FROM unnest($1::text[]) AS s(series_id)
 		LEFT JOIN episodes e
 			ON e.series_id = s.series_id
@@ -204,6 +204,15 @@ func (r *EpisodeRepository) RefreshDueSeriesAirDates(ctx context.Context, limit 
 	return len(seriesIDs), int(tag.RowsAffected()), nil
 }
 
+// episodeShownSQL is the predicate that episode row e shows on the calendar,
+// in upcoming lists and in its series' air dates: its series' numbering lists
+// it, or a library holds its file. A row only another provider numbers is
+// unlisted and has no file (metadata reconcileDefaultOrderListing), while a
+// file keeps its episode on show however the episode is numbered.
+func episodeShownSQL(e string) string {
+	return `(NOT ` + e + `.unlisted OR EXISTS (SELECT 1 FROM episode_libraries shown_el WHERE shown_el.episode_id = ` + e + `.content_id))`
+}
+
 const episodeAvailabilityPredicate = `EXISTS (
 		SELECT 1
 		FROM episode_libraries el
@@ -254,6 +263,7 @@ func scanEpisode(row pgx.Row) (*models.Episode, error) {
 		&ep.Tagline,
 		&ep.ProviderSeasonNumber,
 		&ep.ProviderEpisodeNumber,
+		&ep.Unlisted,
 	)
 	if seasonID != nil {
 		ep.SeasonID = *seasonID
@@ -343,6 +353,7 @@ func scanEpisodes(rows pgx.Rows) ([]*models.Episode, error) {
 			&ep.Tagline,
 			&ep.ProviderSeasonNumber,
 			&ep.ProviderEpisodeNumber,
+			&ep.Unlisted,
 		)
 		if seasonID != nil {
 			ep.SeasonID = *seasonID
@@ -918,7 +929,9 @@ func (r *EpisodeRepository) GetBySeriesAndProviderNumber(ctx context.Context, se
 
 // ListBySeriesAndAirDates retrieves provider episode rows for a series keyed by
 // air date. It intentionally does not use episodeAvailabilityPredicate because
-// callers use it to link files before episode_libraries rows exist.
+// callers use it to link files before episode_libraries rows exist. It
+// returns unlisted rows too: the caller prefers a listed row only after the
+// file's title and season had their say.
 func (r *EpisodeRepository) ListBySeriesAndAirDates(ctx context.Context, seriesID string, airDates []string) (map[string][]*models.Episode, error) {
 	result := make(map[string][]*models.Episode, len(airDates))
 	if len(airDates) == 0 {
@@ -1555,7 +1568,7 @@ func (r *EpisodeRepository) ListUpcoming(ctx context.Context, since time.Time, s
 		args = append(args, libraryID)
 		index++
 	}
-	where := "air_date >= $1 AND EXISTS (SELECT 1 FROM media_items mi WHERE " + strings.Join(conditions, " AND ") + ")"
+	where := episodeShownSQL("episodes") + " AND air_date >= $1 AND EXISTS (SELECT 1 FROM media_items mi WHERE " + strings.Join(conditions, " AND ") + ")"
 	if seriesID != "" {
 		where += fmt.Sprintf(" AND series_id = $%d", index)
 		args = append(args, seriesID)

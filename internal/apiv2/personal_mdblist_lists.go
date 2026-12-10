@@ -35,11 +35,17 @@ func (reg *Registry) listMyMDBListLists(ctx context.Context, _ *struct{}) (*MDBL
 	if p != nil {
 		return nil, p
 	}
+	return reg.profileMDBListLists(ctx, userID, profileFrom(ctx))
+}
+
+// profileMDBListLists lists the lists of profile profileID's own MDBList
+// account on account userID, read with that profile's MDBList connection.
+func (reg *Registry) profileMDBListLists(ctx context.Context, userID int, profileID string) (*MDBListAccountListCollectionOutput, error) {
 	svc, ok := reg.deps.CollectionImports.(profileMDBListAccountLists)
 	if !ok {
 		return mdblistAccountListsOf(handlers.MDBListAccountListsView{Lists: []mdblist.AccountList{}}), nil
 	}
-	view, err := svc.ProfileMDBListAccountLists(ctx, userID, profileFrom(ctx))
+	view, err := svc.ProfileMDBListAccountLists(ctx, userID, profileID)
 	if err != nil {
 		return nil, collectionProblem(err)
 	}

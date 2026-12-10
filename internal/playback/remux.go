@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"sort"
@@ -26,9 +27,11 @@ import (
 	"github.com/Silo-Server/silo-server/internal/processmetrics"
 
 	"github.com/Silo-Server/silo-server/internal/procgroup"
+	"github.com/Silo-Server/silo-server/internal/siloffmpeg"
 )
 
 const (
+	siloFFmpegPath                 = "/opt/silo-ffmpeg/bin/ffmpeg"
 	jellyfinFFmpegPath             = "/usr/lib/jellyfin-ffmpeg/ffmpeg"
 	homebrewFFmpegFullAppleSilicon = "/opt/homebrew/opt/ffmpeg-full/bin/ffmpeg"
 	homebrewFFmpegFullIntel        = "/usr/local/opt/ffmpeg-full/bin/ffmpeg"
@@ -74,21 +77,37 @@ const remuxIDRPrimerSeconds = 0.001
 // Resolved once at first call, then cached for the process lifetime.
 func ffmpegBinary() string {
 	ffmpegOnce.Do(func() {
-		resolvedFFmpegPath = discoverFFmpegPath(runtime.GOOS, exec.LookPath)
+		bundled := ""
+		if runtime.GOOS == darwinGOOS {
+			bundled = bundledFFmpegPath()
+		}
+		resolvedFFmpegPath = discoverFFmpegPath(runtime.GOOS, bundled, exec.LookPath)
 	})
 	return resolvedFFmpegPath
 }
 
-func discoverFFmpegPath(goos string, lookPath func(string) (string, error)) string {
-	candidates := []string{jellyfinFFmpegPath}
+// bundledFFmpegPath is the Silo FFmpeg that `silo node install` unpacks beside
+// a macOS node's binary, or "" when this executable's path is unknown.
+func bundledFFmpegPath() string {
+	exe, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = resolved
+	}
+	return siloffmpeg.BundledFFmpeg(filepath.Dir(exe))
+}
+
+// discoverFFmpegPath picks the first FFmpeg present: on a Mac, bundled (the
+// node's own Silo FFmpeg) and then MacOSFFmpegPaths; elsewhere Silo FFmpeg and
+// then jellyfin-ffmpeg. PATH is the last resort on both.
+func discoverFFmpegPath(goos, bundled string, lookPath func(string) (string, error)) string {
+	candidates := []string{siloFFmpegPath, jellyfinFFmpegPath}
 	if goos == darwinGOOS {
-		// Homebrew's regular FFmpeg omits libass and other filters Silo uses.
-		// Prefer the keg-only full build on both Apple Silicon and Intel Macs
-		// when it is installed; PATH remains the final portable fallback.
-		candidates = []string{
-			homebrewFFmpegFullAppleSilicon,
-			homebrewFFmpegFullIntel,
-			jellyfinFFmpegPath,
+		candidates = append(MacOSFFmpegPaths(), jellyfinFFmpegPath)
+		if bundled != "" {
+			candidates = append([]string{bundled}, candidates...)
 		}
 	}
 	for _, candidate := range candidates {
@@ -99,17 +118,20 @@ func discoverFFmpegPath(goos string, lookPath func(string) (string, error)) stri
 	return ffmpegExecutable
 }
 
-// HomebrewFFmpegFull reports whether path is Homebrew's keg-only ffmpeg-full,
-// the build discovery prefers on a Mac.
-func HomebrewFFmpegFull(path string) bool {
-	return path == homebrewFFmpegFullAppleSilicon || path == homebrewFFmpegFullIntel
+// MacOSFFmpegPaths are the FFmpeg installs a Mac can run Silo with, besides a
+// node's bundled Silo FFmpeg, in the order discovery prefers them: Silo FFmpeg
+// installed by hand, then Homebrew's keg-only ffmpeg-full on Apple Silicon and
+// Intel Macs. Homebrew's regular ffmpeg omits libass and other filters Silo uses.
+func MacOSFFmpegPaths() []string {
+	return []string{siloFFmpegPath, homebrewFFmpegFullAppleSilicon, homebrewFFmpegFullIntel}
 }
 
 // ResolveFFmpegPath returns the ffmpeg binary the playback pipeline executes
 // for the given configured path: the configured path when set, otherwise the
-// process-global discovery (jellyfin-ffmpeg install, then PATH). Capability
-// probes must resolve through this same function so a feature advertised at
-// planning time is guaranteed present in the binary that later runs.
+// process-global discovery (Silo FFmpeg, jellyfin-ffmpeg install, then PATH).
+// Capability probes must resolve through this same function so a feature
+// advertised at planning time is guaranteed present in the binary that later
+// runs.
 func ResolveFFmpegPath(configured string) string {
 	return resolveFFmpegPath(configured, exec.LookPath, ffmpegBinary)
 }
@@ -123,10 +145,11 @@ func resolveFFmpegPath(
 	if configured == "" {
 		return discover()
 	}
-	// Older and container-oriented settings use Jellyfin's Linux-only path as
-	// the default. Treat that conventional default as discovery only when it is
-	// absent; genuinely custom invalid paths must still fail loudly.
-	if configured == jellyfinFFmpegPath {
+	// Older and container-oriented settings use Silo's or Jellyfin's default
+	// install path. Treat those conventional defaults as discovery only when
+	// absent on this host so upgrades and mixed macOS/Linux clusters switch
+	// cleanly; genuinely custom invalid paths must still fail loudly.
+	if configured == siloFFmpegPath || configured == jellyfinFFmpegPath {
 		if _, err := lookPath(configured); err != nil {
 			return discover()
 		}
@@ -273,8 +296,8 @@ const (
 
 // buildRemuxArgs constructs the ffmpeg argument list for a remux operation.
 // The args perform codec copy (-c copy) into the target container format,
-// using fragmented output for streaming (frag_keyframe+delay_moov+default_base_moof, plus
-// a 2-second fragment duration for audio-only output) and pipe:1 for stdout output.
+// using fragmented output for streaming (delay_moov+default_base_moof, 500 ms
+// fragments, 2 s for audio-only output) and pipe:1 for stdout output.
 // When transcodeAudio is true, video is copied but audio is transcoded to
 // stereo AAC (handles cases like DTS/TrueHD that browsers cannot decode).
 // dvProfile is the file's Dolby Vision profile (0 = none). Profile 7 remuxes
@@ -445,14 +468,9 @@ func buildRemuxArgsWithLeadingPictureDropV3(filePath, outputFormat string, seekS
 		"-hide_banner",
 		"-loglevel", "error",
 	}
-	// Cap the input probe to speed up startup on large MKV containers
-	// (defaults scan up to 5 seconds / several MB). Mirrors the transcode
-	// pipeline, which has run these caps in production without issue.
-	inputFlags := []string{
-		"-fflags", "+genpts+fastseek",
-		"-analyzeduration", "3000000",
-		"-probesize", "5000000",
-	}
+	// Cap the input probe where the container allows it (mirrors transcode).
+	analyzeDuration, probeSize := inputProbeBudget(filePath, false)
+	inputFlags := []string{"-fflags", "+genpts+fastseek", "-analyzeduration", analyzeDuration, "-probesize", probeSize}
 	audioInput := 0
 	if primer != nil {
 		args = append(args, inputFlags...)
@@ -477,6 +495,9 @@ func buildRemuxArgsWithLeadingPictureDropV3(filePath, outputFormat string, seekS
 		// The concat video starts its clock at the keyframe; this seek starts
 		// at the requested position, which lies past it.
 		args = append(args, "-itsoffset", strconv.FormatFloat(seekSeconds-primer.anchorSeconds, 'f', 6, 64))
+	}
+	if transcodeAudio {
+		args = append(args, "-threads", "1")
 	}
 
 	args = append(args, "-i", filePath)
@@ -551,6 +572,7 @@ func buildRemuxArgsWithLeadingPictureDropV3(filePath, outputFormat string, seekS
 			"-c:a", "aac",
 			"-ac", strconv.Itoa(channels),
 			"-b:a", strconv.Itoa(bitrateKbps)+"k",
+			"-aac_coder", "fast",
 		)
 		args = appendAACEncodeFilterArgs(args, sourceAudioChannels, "aac", targetAudioChannels, channels)
 	} else {
@@ -558,20 +580,23 @@ func buildRemuxArgsWithLeadingPictureDropV3(filePath, outputFormat string, seekS
 		args = appendCopiedAACToMP4Args(args, copyAudioCodec)
 	}
 
+	fragDuration := "500000"
+	if audioOnly { // no GOP to wait for; 2 s keeps a long book in fewer fragments
+		fragDuration = "2000000"
+	}
 	args = append(args,
 		"-avoid_negative_ts", "make_zero",
 		"-f", outputFormat,
 		// delay_moov lets the MP4 muxer inspect the first audio packet before
 		// writing codec configuration. empty_moov fails immediately for copied
 		// E-AC-3/Atmos tracks because their frame size is not known at header time.
-		"-movflags", "frag_keyframe+delay_moov+default_base_moof",
+		// Using -frag_duration (500ms) instead of frag_keyframe flushes moov and
+		// the first playable fragment (which starts on the initial keyframe) in
+		// ~100ms rather than buffering an entire 4-10s source GOP. Consumers read
+		// from byte 0, so a fragment may start between keyframes.
+		"-movflags", "delay_moov+default_base_moof",
+		"-frag_duration", fragDuration,
 	)
-	if audioOnly {
-		// frag_keyframe only cuts at video keyframes, so audio-only output
-		// would be one fragment that FFmpeg writes when the whole book is done.
-		// Cut one every 2 seconds (in microseconds) so the first audio arrives at once.
-		args = append(args, "-frag_duration", "2000000")
-	}
 	args = append(args, "pipe:1")
 
 	return args
@@ -580,7 +605,7 @@ func buildRemuxArgsWithLeadingPictureDropV3(filePath, outputFormat string, seekS
 // StartRemux starts an ffmpeg process that copies codecs to a new container.
 // When transcodeAudio is false the command is:
 //
-//	ffmpeg -i {input} -c copy -f {format} -movflags frag_keyframe+delay_moov+default_base_moof pipe:1
+//	ffmpeg -i {input} -c copy -f {format} -movflags delay_moov+default_base_moof -frag_duration 500000 pipe:1
 //
 // When transcodeAudio is true video is copied but audio is transcoded to AAC.
 // The caller must call Close() when done to clean up resources.

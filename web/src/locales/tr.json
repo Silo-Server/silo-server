@@ -305,6 +305,12 @@
       "value": "Bu e-posta adresi zaten kullanılıyor."
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "Yalnızca kendi oluşturduğunuz manuel bir koleksiyon, içeriği değiştikçe izinli kalabilir. Bunun yerine koleksiyondaki içerikleri kopyalayın."
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +375,24 @@
     {
       "type": 0,
       "value": "Bu değer eksik."
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "Bu profil, bu içeriğin bulunduğu kitaplığı göremiyor."
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "Bu profilin, istisna yapılabilecek bir içerik derecelendirmesi veya yaş sınırı yok."
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "Yalnızca filmlere ve dizilere izin verilebilir. Sezonlarını ve bölümlerini kapsamak için diziye izin verin."
     }
   ],
   "error.field.out_of_range": [
@@ -513,6 +537,12 @@
     {
       "type": 0,
       "value": "Bu düğüm, sunucunun dağıtım yapılandırması tarafından ayarlanır. Düğümü burada yönetmek için oradan kaldırıp API sunucularını yeniden başlatın."
+    }
+  ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "Bu eşlemenin süresi doldu, eşleme iptal edildi ya da zaten kullanıldı. Yönetim panelinde “Mac ekle” işlemini yeniden başlatın."
     }
   ],
   "error.not_acceptable": [
@@ -2213,6 +2243,12 @@
       "value": "Kapalı"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Parlaklık yalnızca bu cihazda kaydedilir. Diğer cihazlar profilin ayarlarını kullanır."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2745,6 +2781,18 @@
     {
       "type": 0,
       "value": "Altyazı görünümü"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "SDR, HDR ve Dolby Vision oynatma için ayrı altyazı parlaklığı ayarlayın."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "Altyazı parlaklığı"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -36200,6 +36248,12 @@
       "value": " tuşlarına basın."
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "Altyazı parlaklığı"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -45281,6 +45335,12 @@
       "value": "Bunları aktarmak için her kişi, Ayarlar → Geçmişi içe aktarma sayfasından kendi Plex hesabıyla içe aktarma yapmalıdır."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Puanlar"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -45603,6 +45663,12 @@
     {
       "type": 0,
       "value": "Eşleşen"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Puanlar"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -47451,6 +47517,306 @@
     {
       "type": 0,
       "value": " grafiği panonuzda. Panoyu açın."
+    }
+  ],
+  "web.admin.insights.ai.chart.byFeature": [
+    {
+      "type": 0,
+      "value": "Özelliğe göre"
+    }
+  ],
+  "web.admin.insights.ai.chart.byModel": [
+    {
+      "type": 0,
+      "value": "Modele göre"
+    }
+  ],
+  "web.admin.insights.ai.chart.empty": [
+    {
+      "type": 0,
+      "value": "Bu aralıkta token yok"
+    }
+  ],
+  "web.admin.insights.ai.chart.input": [
+    {
+      "type": 0,
+      "value": "Giriş"
+    }
+  ],
+  "web.admin.insights.ai.chart.label": [
+    {
+      "type": 0,
+      "value": "Günlük yapay zekâ token sayısı"
+    }
+  ],
+  "web.admin.insights.ai.chart.output": [
+    {
+      "type": 0,
+      "value": "Çıkış"
+    }
+  ],
+  "web.admin.insights.ai.chart.subtitle": [
+    {
+      "type": 0,
+      "value": "Tüm yapay zekâ sağlayıcılarındaki giriş ve çıkış tokenları"
+    }
+  ],
+  "web.admin.insights.ai.chart.title": [
+    {
+      "type": 0,
+      "value": "Günlük token"
+    }
+  ],
+  "web.admin.insights.ai.chart.total": [
+    {
+      "type": 0,
+      "value": "Toplam"
+    }
+  ],
+  "web.admin.insights.ai.column.cached": [
+    {
+      "type": 0,
+      "value": "Önbellekte"
+    }
+  ],
+  "web.admin.insights.ai.column.feature": [
+    {
+      "type": 0,
+      "value": "Özellik"
+    }
+  ],
+  "web.admin.insights.ai.column.input": [
+    {
+      "type": 0,
+      "value": "Giriş"
+    }
+  ],
+  "web.admin.insights.ai.column.model": [
+    {
+      "type": 0,
+      "value": "Model"
+    }
+  ],
+  "web.admin.insights.ai.column.models": [
+    {
+      "type": 0,
+      "value": "Modeller"
+    }
+  ],
+  "web.admin.insights.ai.column.output": [
+    {
+      "type": 0,
+      "value": "Çıkış"
+    }
+  ],
+  "web.admin.insights.ai.column.requests": [
+    {
+      "type": 0,
+      "value": "İstekler"
+    }
+  ],
+  "web.admin.insights.ai.column.share": [
+    {
+      "type": 0,
+      "value": "Pay"
+    }
+  ],
+  "web.admin.insights.ai.column.total": [
+    {
+      "type": 0,
+      "value": "Toplam"
+    }
+  ],
+  "web.admin.insights.ai.column.usage": [
+    {
+      "type": 0,
+      "value": "Kullanım"
+    }
+  ],
+  "web.admin.insights.ai.empty": [
+    {
+      "type": 0,
+      "value": "Bu aralıkta yapay zekâ kullanımı yok."
+    }
+  ],
+  "web.admin.insights.ai.feature.embeddings": [
+    {
+      "type": 0,
+      "value": "Öneriler ve arama"
+    }
+  ],
+  "web.admin.insights.ai.feature.metadataTranslation": [
+    {
+      "type": 0,
+      "value": "Meta veri çevirisi"
+    }
+  ],
+  "web.admin.insights.ai.feature.subtitleTranslation": [
+    {
+      "type": 0,
+      "value": "Altyazı çevirisi"
+    }
+  ],
+  "web.admin.insights.ai.feature.transcription": [
+    {
+      "type": 0,
+      "value": "Altyazı transkripsiyonu"
+    }
+  ],
+  "web.admin.insights.ai.feature.unattributed": [
+    {
+      "type": 0,
+      "value": "Diğer"
+    }
+  ],
+  "web.admin.insights.ai.features.audio": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " ses"
+    }
+  ],
+  "web.admin.insights.ai.features.title": [
+    {
+      "type": 0,
+      "value": "Özelliğe göre"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audio": [
+    {
+      "type": 0,
+      "value": "Yazıya dökülen ses"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audioDetail": [
+    {
+      "type": 0,
+      "value": "Konuşma modelleri token değil, ses süresi sayar"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requests": [
+    {
+      "type": 0,
+      "value": "İstekler"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requestsPerDay": [
+    {
+      "type": 0,
+      "value": "Günde ortalama "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.insights.ai.kpi.tokenSplit": [
+    {
+      "type": 1,
+      "value": "input"
+    },
+    {
+      "type": 0,
+      "value": " giriş · "
+    },
+    {
+      "type": 1,
+      "value": "output"
+    },
+    {
+      "type": 0,
+      "value": " çıkış"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModel": [
+    {
+      "type": 0,
+      "value": "En çok kullanılan model"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModelDetail": [
+    {
+      "type": 0,
+      "value": "Token payı: "
+    },
+    {
+      "type": 1,
+      "value": "share"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.admin.insights.ai.kpi.totalTokens": [
+    {
+      "type": 0,
+      "value": "Toplam token"
+    }
+  ],
+  "web.admin.insights.ai.models.audio": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " ses"
+    }
+  ],
+  "web.admin.insights.ai.models.local": [
+    {
+      "type": 0,
+      "value": "Yerel"
+    }
+  ],
+  "web.admin.insights.ai.models.note": [
+    {
+      "type": 0,
+      "value": "Önbellekteki giriş, girişe dahildir. Akıl yürütme tokenları çıkışa dahildir."
+    }
+  ],
+  "web.admin.insights.ai.models.removedProvider": [
+    {
+      "type": 0,
+      "value": "Kaldırılan sağlayıcı"
+    }
+  ],
+  "web.admin.insights.ai.models.title": [
+    {
+      "type": 0,
+      "value": "Modele göre"
+    }
+  ],
+  "web.admin.insights.ai.tokens": [
+    {
+      "type": 1,
+      "value": "value"
+    },
+    {
+      "type": 0,
+      "value": " token"
+    }
+  ],
+  "web.admin.insights.ai.trackingSince": [
+    {
+      "type": 0,
+      "value": "Yapay zekâ kullanımı şu tarihten itibaren sayılıyor: "
+    },
+    {
+      "type": 1,
+      "value": "since"
+    },
+    {
+      "type": 0,
+      "value": ". Daha önceki istekler kaydedilmedi."
     }
   ],
   "web.admin.insights.bandwidth.chart.apiServer": [
@@ -49409,6 +49775,12 @@
     {
       "type": 0,
       "value": "Oynatma"
+    }
+  ],
+  "web.admin.insights.tabs.ai": [
+    {
+      "type": 0,
+      "value": "Yapay zekâ kullanımı"
     }
   ],
   "web.admin.insights.tabs.bandwidth": [
@@ -54697,6 +55069,232 @@
       "value": "Eşleşmedi"
     }
   ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "Mac’te Silo Node uygulamasını açın ve bu metni uygulamaya yapıştırın. Bir saat içinde, yalnızca bir kez çalışır."
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "Silo Node uygulaması"
+    }
+  ],
+  "web.admin.nodes.addMac.button": [
+    {
+      "type": 0,
+      "value": "Mac ekle"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "Eşlemeyi iptal et"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "Özel adresler"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "Her iki adresi de kendiniz yazın; örneğin ters proxy arkasındaysanız."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "Yerel ağ"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "Sunucu ve Mac aynı ağda."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "Tailscale"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "İkisi de aynı tailnet’te. Tailscale yalnızca Silo Tailscale eklentisinde değil, doğrudan sunucunun çalıştığı makinede de çalışmalıdır."
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "Sunucu ve Mac’in birbirine nasıl ulaşacağı"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Bu sunucunun adresleri yüklenemedi, bu nedenle henüz eşleme oluşturulamıyor."
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "Kopyalandı"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "Kopyala"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "Eşleme oluştur"
+    }
+  ],
+  "web.admin.nodes.addMac.description": [
+    {
+      "type": 0,
+      "value": "Apple silicon işlemcili bir Mac’i kod dönüştürme düğümü olarak kullanın. Mac, videoyu kendi donanımıyla dönüştürür."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "Mac, ağınızın veya Tailscale’in dışında bir adres bildirdi. Özel adresler kullanın."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "Mac’in adresini zaten başka bir düğüm kullanıyor."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "Sunucu Mac’e ulaştı, ancak Mac’in yeteneklerini okuyamadı."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "Mac’teki FFmpeg, VideoToolbox denetiminden geçemedi. Mac’te düğümün günlüğüne bakın."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "Mac’in adresinde başka bir şey yanıt veriyor. Bağlantı noktasını kontrol edin veya özel adresler kullanın."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "Sunucu Mac’e ulaşamıyor. Mac’in güvenlik duvarı açıksa Silo düğümü için gelen bağlantılara izin verin veya özel adresler kullanın."
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "Sunucunun Mac için kullandığı adres"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "Ad"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "Bu, genel bir adres gibi görünüyor; bu nedenle düğümün videosu ağınızın dışına çıkar. Mümkünse yerel veya Tailscale adresi kullanın."
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "Mac’te Apple silicon ve oturumu açık kalan bir kullanıcı olmalıdır. Ekransız bir Mac mini’de otomatik oturum açmayı etkinleştirin ve uyku moduna geçmesini engelleyin."
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "Mac’in bu sunucu için kullandığı adres"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "Mac kuruluyor. Sunucu, Mac’e ulaşıp ulaşamadığını denetliyor…"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " hazır ve videoyu VideoToolbox ile dönüştürüyor."
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "Bu eşlemenin süresi doldu. Baştan başlayın."
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "Mac, bu eşlemenin süresi dolana kadar denemeye devam eder."
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "Bu eşleme iptal edildi."
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "Mac bekleniyor…"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "Mac’te Terminal’i açın, bu komutu yapıştırın ve Return tuşuna basın. Bir saat içinde, yalnızca bir kez çalışır."
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "Terminal"
+    }
+  ],
+  "web.admin.nodes.addMac.title": [
+    {
+      "type": 0,
+      "value": "Mac ekle"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "Bu bağlantı şifrelenmemiş. Yalnızca güvendiğiniz bir ağda kullanın."
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -55095,6 +55693,45 @@
     {
       "type": 0,
       "value": "Düğümü sil"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Bu düğümün okuma izni olmayan kitaplık klasörü:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Bu düğümün okuma izni olmayan "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kitaplık klasörü:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Düğüm bu klasörleri görüyor ancak okuma izni yok. Klasör izinlerini düzeltin veya Mac’te Sistem Ayarları › Gizlilik ve Güvenlik › Dosyalar ve Klasörler yolundan düğüme izin verin. O zamana kadar bu klasörlerdeki dosyalar için işler başka bir düğümde veya sunucuda çalışır."
     }
   ],
   "web.admin.nodes.devicePicker.balanced": [
@@ -55617,6 +56254,64 @@
     {
       "type": 0,
       "value": "Dönüştürme düğümü 1"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "Klasör ekle"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "Düğümün bu klasörü okuma izni yok. Klasörün izinlerini düzeltin veya Mac’te Sistem Ayarları › Gizlilik ve Güvenlik › Dosyalar ve Klasörler yolundan düğüme izin verin."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "Bu düğümdeki kitaplık klasörleri"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "Yalnızca bu düğüm kitaplığı sunucudan farklı yollara bağlıyorsa gereklidir; örneğin bir SMB paylaşımını /Volumes altına bağlayan bir Mac. Listelemediğiniz klasörler sunucunun yolundan okunur."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "Her iki klasörü de / ile başlayan tam yollar olarak doldurun."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "Düğüm bu klasörü göremiyor. Paylaşımın düğüme bağlı olduğunu kontrol edin."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "Bu düğümdeki aynı klasör"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": ". klasörü kaldır"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "Sunucudaki klasör"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -56519,6 +57214,45 @@
     {
       "type": 0,
       "value": "Ağ"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Bu düğümde eksik kitaplık klasörü:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Bu düğümde eksik "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kitaplık klasörü:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Eksik bir klasördeki dosyalar için işler, klasör bu düğümde yeniden kullanılabilir olana kadar başka bir düğümde veya sunucuda çalışır."
     }
   ],
   "web.admin.nodes.network.detail": [
@@ -58678,6 +59412,18 @@
       "value": "Depo kaldırıldı"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "Depo bağlantısı test edilemedi."
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "Bir depoyu test etmeden önce bir yönetici profili seçin."
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -59178,16 +59924,134 @@
       "value": "Depo ekle"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "Eklenti deposu ekle"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "Kimliği doğrulandı"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "Depo ana bilgisayarına Authorization: Bearer üst bilgisi olarak gönderilir."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "read:repository kapsamına sahip bir Forgejo veya Gitea erişim token’ı kullanın."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "Contents: Read-only erişimine sahip, ayrıntılı izinli bir GitHub kişisel erişim token’ı kullanın."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "Reporter rolüne ve read_api kapsamına sahip bir GitLab proje, grup veya kişisel erişim token’ı kullanın (Deploy Token’lar Releases API’yi desteklemez)."
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "Parola veya token"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "Depo ana bilgisayarı değişti. Kaydetmek için kimlik bilgisini yeniden girin."
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "Kayıtlı kimlik bilgisini korumak için boş bırakın"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "Erişim token’ı"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "HTTP Basic"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "Kimlik doğrulama"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "Yok (herkese açık)"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "Erişim token’ı"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "Kullanıcı adı"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "Silo’nun eklentileri bulduğu yer."
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "Otomatik güncellemeler için bir Silo katalog dizini URL’si veya doğrudan bir GitHub, GitLab, Forgejo ya da Gitea eklenti deposu ekleyin."
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "Devre dışı bırak"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "Düzenle"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 0,
+      "value": "Düzenle: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "Eklenti deposunu düzenle"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -59200,6 +60064,12 @@
     {
       "type": 0,
       "value": "Etkinleştir"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "Silo; platform ikili dosyalarını (örneğin plugin-linux-amd64), checksums.txt dosyasını ve manifest.json dosyasını (sürüme ekli ya da depoda sürüm etiketinde) içeren sürümleri okur."
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -59236,10 +60106,58 @@
       "value": "name"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "Katalog dizini (JSON)"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "Forgejo deposu"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "Gitea deposu"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "GitHub deposu"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "GitLab deposu"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "Kaynak türü"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "Ekle"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "Bağlantıyı test et"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "Test ediliyor…"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -64998,6 +65916,12 @@
       "value": "Her yapay zekâ sağlayıcısını bir kez bağlayın, ardından aşağıda metin, konuşmadan metne ve gömme için sağlayıcıları ve modelleri atayın."
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "Yapay zekâ ayarları yüklenemedi. Düzenlemeden önce tekrar deneyin."
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,
@@ -66243,7 +67167,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "Değişmemiş bir dosyanın bu süre içindeki tekrarlanan bildirimlerini yok sayar. Değişen veya silinen dosyalar yine de taranır."
+      "value": "Boyutu ve değiştirilme zamanı değişmemiş bir dosya için bu süre içindeki tekrarlanan bildirimleri yok sayar. Silinen dosyalar ile boyutu veya değiştirilme zamanı değişen dosyalar yine de taranır."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [
@@ -69612,6 +70536,98 @@
       "value": "Çevrimiçi işaretçileri eşitle"
     }
   ],
+  "web.admin.settings.network.direct.addressList.entryLabel": [
+    {
+      "type": 1,
+      "value": "list"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": ". giriş"
+    }
+  ],
+  "web.admin.settings.network.direct.addressList.remove": [
+    {
+      "type": 0,
+      "value": "Kaldır"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.description": [
+    {
+      "type": 0,
+      "value": "Her adres, onu ilk bulan kaynağın altında listelenir; bu nedenle girişlerinizden biri başka bir grupta görünebilir ve değişen bir adres yaklaşık beş dakika boyunca iki kez görünebilir."
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.announced": [
+    {
+      "type": 0,
+      "value": "Duyurduğunuz uç noktalar"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.derived": [
+    {
+      "type": 0,
+      "value": "UDP "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": " bağlantı noktasından türetildi"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.detected": [
+    {
+      "type": 0,
+      "value": "Bu sunucuda algılandı"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.announced": [
+    {
+      "type": 0,
+      "value": "Girişiniz"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.local": [
+    {
+      "type": 0,
+      "value": "Ana makine adresi"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.portMapping": [
+    {
+      "type": 0,
+      "value": "Yönlendirici bağlantı noktası eşleme"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stun": [
+    {
+      "type": 0,
+      "value": "STUN ile genel adres"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stunLocalPort": [
+    {
+      "type": 0,
+      "value": "STUN ve bağlantı noktasından tahmin edildi"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.title": [
+    {
+      "type": 0,
+      "value": "Bu sunucunun cihazlara sunduğu adresler"
+    }
+  ],
   "web.admin.settings.network.direct.algorithm": [
     {
       "type": 0,
@@ -69650,10 +70666,16 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.add": [
+    {
+      "type": 0,
+      "value": "Adres ekle"
+    }
+  ],
   "web.admin.settings.network.direct.announcedEndpoints.description": [
     {
       "type": 0,
-      "value": "Cihazların bu sunucuya doğrudan ulaşmayı deneyebileceği ek adresler: virgülle ayrılmış, IP adresi veya DNS adı biçiminde en fazla sekiz host:port girişi. Yönlendiricinizin veya güvenlik duvarınızın yönlendirdiği dış bağlantı noktasını kullanın; bu, sunucunun kendi UDP bağlantı noktasından farklı olabilir."
+      "value": "Cihazların deneyebileceği en fazla 8 ek adres. Her biri, bir IP adresi veya DNS adı ile yönlendiricinizin ya da güvenlik duvarınızın yönlendirdiği dış bağlantı noktasından oluşur; bu bağlantı noktası sunucunun UDP bağlantı noktasından farklı olabilir."
     }
   ],
   "web.admin.settings.network.direct.announcedEndpoints.label": [
@@ -69696,10 +70718,80 @@
       "value": "Bu sunucuya doğrudan bağlı cihaz yok."
     }
   ],
+  "web.admin.settings.network.direct.connected.noMatch": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "” ile eşleşen cihaz yok."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
       "value": "Uzak adres"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.searchLabel": [
+    {
+      "type": 0,
+      "value": "Cihaza veya hesaba göre ara"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " cihazdan "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " tanesi gösteriliyor"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " cihazdan "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " tanesi gösteriliyor"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.connected.title": [
@@ -69798,10 +70890,28 @@
       "value": "Soket gönderme arabelleği"
     }
   ],
+  "web.admin.settings.network.direct.group.network": [
+    {
+      "type": 0,
+      "value": "Ağ"
+    }
+  ],
+  "web.admin.settings.network.direct.group.thisServer": [
+    {
+      "type": 0,
+      "value": "Bu sunucu"
+    }
+  ],
   "web.admin.settings.network.direct.hostTuning": [
     {
       "type": 0,
       "value": "Ana makine ince ayarları"
+    }
+  ],
+  "web.admin.settings.network.direct.hostTuningAndListeners": [
+    {
+      "type": 0,
+      "value": "Ana makine ayarları ve dinleyiciler"
     }
   ],
   "web.admin.settings.network.direct.knob.directAckDecimation": [
@@ -69906,6 +71016,16 @@
       "value": "Bağlantı noktası eşleme"
     }
   ],
+  "web.admin.settings.network.direct.publicIp": [
+    {
+      "type": 0,
+      "value": "Genel IP: "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.admin.settings.network.direct.range": [
     {
       "type": 0,
@@ -69931,7 +71051,7 @@
   "web.admin.settings.network.direct.readinessNote": [
     {
       "type": 0,
-      "value": "Bunu açmak doğrudan bağlantılar için bir UDP bağlantı noktası açar ve “Bağlantı noktası eşleme” açıkken yönlendiricinizden bu bağlantı noktasını yönlendirmesini ister. “Kontrolü çalıştır” yalnızca geçerli durumu inceler."
+      "value": "“Kontrolü çalıştır”, hiçbir şeyi değiştirmeden STUN sunucularından bu sunucunun genel adresini ister ve “Bağlantı noktası eşleme” açıksa bağlantı noktalarını eşleyebilen bir yönlendirici arar."
     }
   ],
   "web.admin.settings.network.direct.reason.admin_off": [
@@ -70254,16 +71374,56 @@
       "value": "Bilinmiyor"
     }
   ],
+  "web.admin.settings.network.direct.stunServers.add": [
+    {
+      "type": 0,
+      "value": "Sunucu ekle"
+    }
+  ],
   "web.admin.settings.network.direct.stunServers.description": [
     {
       "type": 0,
-      "value": "Virgülle ayrılmış en fazla 8 host:port girdisi. Varsayılanları kullanmak için boş bırakın."
+      "value": "Silo’ya genel adresini bildiren en fazla 8 sunucu; hiç sunucu yoksa Silo varsayılanlarını kullanır."
     }
   ],
   "web.admin.settings.network.direct.stunServers.label": [
     {
       "type": 0,
       "value": "STUN sunucuları"
+    }
+  ],
+  "web.admin.settings.network.direct.summary.devicesConnected": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " cihaz doğrudan bağlı"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " cihaz doğrudan bağlı"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.title": [
@@ -73468,6 +74628,36 @@
     {
       "type": 0,
       "value": "Her ikisi de varsa 4K dosyası yerine 1080p sürümünden kod dönüştürme yapılır."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Dönüştürme ön ayarı"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Dengeli"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Dönüştürülen oynatmada kodlama hızı ve akış kapasitesi ile görüntü kalitesi arasında denge kurar."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Kalite"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Hız"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
@@ -109765,6 +110955,30 @@
       "value": "Takip ettiği"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "MDBList sırası"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Özel sıra"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Özel sıra, listenin MDBList sayfasında Custom Order ile elle belirlenen sırayı izler. Kimsenin yeniden sıralamadığı listeler için MDBList sıralamasını koruyun. Gizli listeler her zaman MDBList sıralamasıyla gelir. İçerikleri bu sırayla göstermek için “Sıralama” ayarını “Liste sırası” olarak bırakın."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "MDBList sıralaması"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,
@@ -114013,6 +115227,12 @@
       "value": "İzleme listesinden kaldır"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Sorun bildir"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -114819,6 +116039,32 @@
       "value": "episode"
     }
   ],
+  "web.detail.episodeRangeCode": [
+    {
+      "type": 0,
+      "value": "S"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "B"
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–B"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
   "web.detail.episodes.heading": [
     {
       "type": 0,
@@ -114843,6 +116089,20 @@
       "value": "Görüntüleniyor"
     }
   ],
+  "web.detail.episodes.numberRange": [
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
   "web.detail.episodes.numbered": [
     {
       "type": 0,
@@ -114851,6 +116111,92 @@
     {
       "type": 1,
       "value": "episode"
+    }
+  ],
+  "web.detail.episodes.numberedRange": [
+    {
+      "type": 0,
+      "value": "Bölüm "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
+  "web.detail.episodes.partCode": [
+    {
+      "type": 0,
+      "value": "B"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    }
+  ],
+  "web.detail.episodes.partOf": [
+    {
+      "type": 0,
+      "value": "Bu videonun parçası: "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.detail.episodes.partsHeading": [
+    {
+      "type": 0,
+      "value": "Bu videoda"
+    }
+  ],
+  "web.detail.episodes.rangeBadge": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " bölüm"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " bölüm"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.detail.episodes.runtimeMinutes": [
@@ -114879,6 +116225,70 @@
     {
       "type": 1,
       "value": "episode"
+    }
+  ],
+  "web.detail.episodes.spokenRange": [
+    {
+      "type": 0,
+      "value": "Sezon "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", bölüm "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": " ile "
+    },
+    {
+      "type": 1,
+      "value": "end"
+    },
+    {
+      "type": 0,
+      "value": " arası"
+    }
+  ],
+  "web.detail.episodes.spokenRangeTitled": [
+    {
+      "type": 0,
+      "value": "Sezon "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", bölüm "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": " ile "
+    },
+    {
+      "type": 1,
+      "value": "end"
+    },
+    {
+      "type": 0,
+      "value": " arası, "
+    },
+    {
+      "type": 1,
+      "value": "title"
     }
   ],
   "web.detail.episodes.spokenSpecial": [
@@ -125623,7 +127033,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Yöneticilere sorunun ne olduğunu bildirin. Bu sunucudaki diğer kişiler bunu görmez."
+      "value": "Bildiriminizi yalnızca siz ve yöneticiler görebilir."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -125635,7 +127045,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Yöneticilere sorunun ne olduğunu bildirin. Bu sunucudaki diğer kişiler bunu görmez. Sorun, adınızla birlikte yöneticilerin kullandığı sorun takip sistemine de gönderilir."
+      "value": "Bildiriminizi Silo’da yalnızca siz ve yöneticiler görebilir. Bildiriminiz, adınızla birlikte yöneticilerin kullandığı sorun takip sistemine de gönderilir."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -125711,7 +127121,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "Oynatma ayrıntıları (sürüm ve zaman damgası) yöneticiler için eklenir."
+      "value": "Oynatma ayrıntıları (sürüm ve zaman damgası) eklenir."
     }
   ],
   "web.issues.report.send": [
@@ -125766,6 +127176,12 @@
     {
       "type": 0,
       "value": "Sorun bildir"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "Bu içerikle ilgili ayrıntılar eklenir."
     }
   ],
   "web.issues.report.versionLabel": [
@@ -135043,6 +136459,12 @@
       "value": "Başka hiçbir profilin içerik derecelendirmesi veya önerilen yaş sınırı yok."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "İşaretli profiller, sınırlarının üzerinde olsa bile bu koleksiyondaki her içeriği izleyebilir. Koleksiyon güncellendikçe eklenen içeriklere de izin verilir."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -135229,6 +136651,90 @@
     {
       "type": 0,
       "value": "Aranıyor…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Sunucu koleksiyonu · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " içerik"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Sunucu koleksiyonu · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " içerik"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Sunucu koleksiyonu · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " içerik · Duraklatıldı: bu sunucu koleksiyonu gizli"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Sunucu koleksiyonu · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " içerik · Duraklatıldı: bu sunucu koleksiyonu gizli"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -141607,6 +143113,12 @@
       "value": "Ayar uyumluluğu denetlenemedi"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "Parlaklığı değiştir"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -142849,6 +144361,12 @@
     {
       "type": 0,
       "value": "İlerleme"
+    }
+  ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Puanlar"
     }
   ],
   "web.settings.historyImport.metric.skipped": [
@@ -144282,7 +145800,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Emby, Plex veya Jellyfin’den izleme geçmişini, izleme listesini ve favorileri tek seferlik kopyalayın."
+      "value": "İzleme geçmişini Emby, Plex veya Jellyfin’den, kaynağın tuttuğu izleme listesi, favoriler ve puanlarla birlikte tek seferlik kopyalayın."
     }
   ],
   "web.settings.nav.homeScreen.description": [
@@ -148923,6 +150441,60 @@
       "value": "Arka plan ve konum"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "SDR, HDR ve Dolby Vision oynatma için ayrı altyazı parlaklığı ayarlayın. Metin, ASS ve PGS altyazılarını saydamlaştırmadan karartır."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Dolby Vision oynatma için parlaklık."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Dolby Vision parlaklığı"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "HDR10, HDR10+ ve HLG oynatma için parlaklık."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "HDR parlaklığı"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "Önizleme aralığı"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "Standart dinamik aralıkta oynatma için parlaklık."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "SDR parlaklığı"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "Parlaklık"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -149403,6 +150975,46 @@
     {
       "type": 0,
       "value": "Arka plan opaklığı"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "Parlaklık"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "Oynatılan aralık: "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "Metin, ASS ve PGS altyazılarını saydamlaştırmadan karartır."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

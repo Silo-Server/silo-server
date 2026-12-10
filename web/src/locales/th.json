@@ -305,6 +305,12 @@
       "value": "อีเมลนี้มีผู้ใช้อยู่แล้ว"
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "อนุญาตคอลเลกชันให้มีผลตามการเปลี่ยนแปลงได้เฉพาะคอลเลกชันแบบจัดเองที่คุณสร้างเท่านั้น โปรดคัดลอกเรื่องทั้งหมดในคอลเลกชันนี้แทน"
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +375,24 @@
     {
       "type": 0,
       "value": "ไม่มีค่านี้"
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "โปรไฟล์นี้มองไม่เห็นคลังที่มีเรื่องนี้อยู่"
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "โปรไฟล์นี้ไม่มีขีดจำกัดเรตหรืออายุให้ยกเว้น"
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "อนุญาตได้เฉพาะภาพยนตร์และซีรีส์เท่านั้น โปรดอนุญาตซีรีส์เพื่อให้ครอบคลุมซีซั่นและตอนของซีรีส์นั้น"
     }
   ],
   "error.field.out_of_range": [
@@ -513,6 +537,12 @@
     {
       "type": 0,
       "value": "โหนดนี้กำหนดโดยการกำหนดค่าการติดตั้งใช้งานของเซิร์ฟเวอร์ โปรดนำโหนดออกจากการกำหนดค่านั้นแล้วรีสตาร์ตเซิร์ฟเวอร์ API เพื่อจัดการโหนดที่นี่"
+    }
+  ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "การจับคู่นี้หมดอายุ ยกเลิกไปแล้ว หรือใช้ไปแล้ว โปรดเริ่ม “เพิ่ม Mac” อีกครั้งในหน้าผู้ดูแลระบบ"
     }
   ],
   "error.not_acceptable": [
@@ -2160,6 +2190,12 @@
       "value": "ปิด"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "บันทึกความสว่างไว้ในอุปกรณ์นี้เท่านั้น อุปกรณ์อื่นใช้การตั้งค่าของโปรไฟล์"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2692,6 +2728,18 @@
     {
       "type": 0,
       "value": "ลักษณะคำบรรยาย"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "ตั้งค่าความสว่างของคำบรรยายแยกกันสำหรับการเล่นแบบ SDR HDR และ Dolby Vision"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "ความสว่างของคำบรรยาย"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -33256,6 +33304,12 @@
       "value": " เพื่อไปยังหน้าผู้ดูแลอื่น"
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "ความสว่างของคำบรรยาย"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -41339,6 +41393,12 @@
       "value": "หากต้องการนำข้อมูลเหล่านั้นมา ผู้ใช้แต่ละคนต้องนำเข้าจากบัญชี Plex ของตนเองใน การตั้งค่า → การนำเข้าประวัติ"
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "คะแนน"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -41625,6 +41685,12 @@
     {
       "type": 0,
       "value": "ตรงกัน"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "คะแนน"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -43287,6 +43353,306 @@
     {
       "type": 0,
       "value": " อยู่ในแดชบอร์ดของคุณแล้ว เปิดแดชบอร์ด"
+    }
+  ],
+  "web.admin.insights.ai.chart.byFeature": [
+    {
+      "type": 0,
+      "value": "ตามฟีเจอร์"
+    }
+  ],
+  "web.admin.insights.ai.chart.byModel": [
+    {
+      "type": 0,
+      "value": "ตามโมเดล"
+    }
+  ],
+  "web.admin.insights.ai.chart.empty": [
+    {
+      "type": 0,
+      "value": "ไม่มีโทเค็นในช่วงเวลานี้"
+    }
+  ],
+  "web.admin.insights.ai.chart.input": [
+    {
+      "type": 0,
+      "value": "อินพุต"
+    }
+  ],
+  "web.admin.insights.ai.chart.label": [
+    {
+      "type": 0,
+      "value": "โทเค็น AI ต่อวัน"
+    }
+  ],
+  "web.admin.insights.ai.chart.output": [
+    {
+      "type": 0,
+      "value": "เอาต์พุต"
+    }
+  ],
+  "web.admin.insights.ai.chart.subtitle": [
+    {
+      "type": 0,
+      "value": "โทเค็นอินพุตและเอาต์พุตจากผู้ให้บริการ AI ทั้งหมด"
+    }
+  ],
+  "web.admin.insights.ai.chart.title": [
+    {
+      "type": 0,
+      "value": "โทเค็นต่อวัน"
+    }
+  ],
+  "web.admin.insights.ai.chart.total": [
+    {
+      "type": 0,
+      "value": "ทั้งหมด"
+    }
+  ],
+  "web.admin.insights.ai.column.cached": [
+    {
+      "type": 0,
+      "value": "จากแคช"
+    }
+  ],
+  "web.admin.insights.ai.column.feature": [
+    {
+      "type": 0,
+      "value": "ฟีเจอร์"
+    }
+  ],
+  "web.admin.insights.ai.column.input": [
+    {
+      "type": 0,
+      "value": "อินพุต"
+    }
+  ],
+  "web.admin.insights.ai.column.model": [
+    {
+      "type": 0,
+      "value": "โมเดล"
+    }
+  ],
+  "web.admin.insights.ai.column.models": [
+    {
+      "type": 0,
+      "value": "โมเดล"
+    }
+  ],
+  "web.admin.insights.ai.column.output": [
+    {
+      "type": 0,
+      "value": "เอาต์พุต"
+    }
+  ],
+  "web.admin.insights.ai.column.requests": [
+    {
+      "type": 0,
+      "value": "คำขอ"
+    }
+  ],
+  "web.admin.insights.ai.column.share": [
+    {
+      "type": 0,
+      "value": "สัดส่วน"
+    }
+  ],
+  "web.admin.insights.ai.column.total": [
+    {
+      "type": 0,
+      "value": "ทั้งหมด"
+    }
+  ],
+  "web.admin.insights.ai.column.usage": [
+    {
+      "type": 0,
+      "value": "การใช้งาน"
+    }
+  ],
+  "web.admin.insights.ai.empty": [
+    {
+      "type": 0,
+      "value": "ไม่มีการใช้งาน AI ในช่วงเวลานี้"
+    }
+  ],
+  "web.admin.insights.ai.feature.embeddings": [
+    {
+      "type": 0,
+      "value": "คำแนะนำและการค้นหา"
+    }
+  ],
+  "web.admin.insights.ai.feature.metadataTranslation": [
+    {
+      "type": 0,
+      "value": "การแปลข้อมูลเมตา"
+    }
+  ],
+  "web.admin.insights.ai.feature.subtitleTranslation": [
+    {
+      "type": 0,
+      "value": "การแปลคำบรรยาย"
+    }
+  ],
+  "web.admin.insights.ai.feature.transcription": [
+    {
+      "type": 0,
+      "value": "การถอดเสียงเป็นคำบรรยาย"
+    }
+  ],
+  "web.admin.insights.ai.feature.unattributed": [
+    {
+      "type": 0,
+      "value": "อื่น ๆ"
+    }
+  ],
+  "web.admin.insights.ai.features.audio": [
+    {
+      "type": 0,
+      "value": "เสียงความยาว "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.admin.insights.ai.features.title": [
+    {
+      "type": 0,
+      "value": "ตามฟีเจอร์"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audio": [
+    {
+      "type": 0,
+      "value": "เสียงที่ถอดความแล้ว"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audioDetail": [
+    {
+      "type": 0,
+      "value": "โมเดลเสียงพูดนับความยาวเสียง ไม่ใช่โทเค็น"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requests": [
+    {
+      "type": 0,
+      "value": "คำขอ"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requestsPerDay": [
+    {
+      "type": 0,
+      "value": "เฉลี่ย "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " คำขอต่อวัน"
+    }
+  ],
+  "web.admin.insights.ai.kpi.tokenSplit": [
+    {
+      "type": 0,
+      "value": "อินพุต "
+    },
+    {
+      "type": 1,
+      "value": "input"
+    },
+    {
+      "type": 0,
+      "value": " · เอาต์พุต "
+    },
+    {
+      "type": 1,
+      "value": "output"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModel": [
+    {
+      "type": 0,
+      "value": "โมเดลที่ใช้มากที่สุด"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModelDetail": [
+    {
+      "type": 1,
+      "value": "share"
+    },
+    {
+      "type": 0,
+      "value": " ของโทเค็น · "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.admin.insights.ai.kpi.totalTokens": [
+    {
+      "type": 0,
+      "value": "โทเค็นทั้งหมด"
+    }
+  ],
+  "web.admin.insights.ai.models.audio": [
+    {
+      "type": 0,
+      "value": "เสียงความยาว "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.admin.insights.ai.models.local": [
+    {
+      "type": 0,
+      "value": "ภายในเครื่อง"
+    }
+  ],
+  "web.admin.insights.ai.models.note": [
+    {
+      "type": 0,
+      "value": "อินพุตจากแคชรวมอยู่ในอินพุต โทเค็นการให้เหตุผลรวมอยู่ในเอาต์พุต"
+    }
+  ],
+  "web.admin.insights.ai.models.removedProvider": [
+    {
+      "type": 0,
+      "value": "ผู้ให้บริการที่นำออกแล้ว"
+    }
+  ],
+  "web.admin.insights.ai.models.title": [
+    {
+      "type": 0,
+      "value": "ตามโมเดล"
+    }
+  ],
+  "web.admin.insights.ai.tokens": [
+    {
+      "type": 1,
+      "value": "value"
+    },
+    {
+      "type": 0,
+      "value": " โทเค็น"
+    }
+  ],
+  "web.admin.insights.ai.trackingSince": [
+    {
+      "type": 0,
+      "value": "นับการใช้งาน AI ตั้งแต่ "
+    },
+    {
+      "type": 1,
+      "value": "since"
+    },
+    {
+      "type": 0,
+      "value": " ไม่ได้บันทึกคำขอก่อนหน้านั้น"
     }
   ],
   "web.admin.insights.bandwidth.chart.apiServer": [
@@ -44971,6 +45337,12 @@
     {
       "type": 0,
       "value": "การเล่น"
+    }
+  ],
+  "web.admin.insights.tabs.ai": [
+    {
+      "type": 0,
+      "value": "การใช้งาน AI"
     }
   ],
   "web.admin.insights.tabs.bandwidth": [
@@ -50009,6 +50381,232 @@
       "value": "ไม่ได้จับคู่"
     }
   ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "เปิดแอป Silo Node บน Mac แล้ววางข้อความนี้ลงในแอป ข้อความนี้ใช้ได้ครั้งเดียวภายในหนึ่งชั่วโมง"
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "แอป Silo Node"
+    }
+  ],
+  "web.admin.nodes.addMac.button": [
+    {
+      "type": 0,
+      "value": "เพิ่ม Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "ยกเลิกการจับคู่"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "ที่อยู่แบบกำหนดเอง"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "พิมพ์ที่อยู่ทั้งสองเอง เช่น เมื่ออยู่หลังรีเวิร์สพร็อกซี"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "เครือข่ายภายใน"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "เซิร์ฟเวอร์และ Mac อยู่ในเครือข่ายเดียวกัน"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "Tailscale"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "ทั้งสองเครื่องอยู่ใน tailnet เดียวกัน ต้องเรียกใช้ Tailscale บนเครื่องของเซิร์ฟเวอร์โดยตรง ไม่ใช่เฉพาะในปลั๊กอิน Silo Tailscale เท่านั้น"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "วิธีที่เซิร์ฟเวอร์และ Mac เชื่อมต่อถึงกัน"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "โหลดที่อยู่ของเซิร์ฟเวอร์นี้ไม่ได้ จึงยังสร้างการจับคู่ไม่ได้"
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "คัดลอกแล้ว"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "คัดลอก"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "สร้างการจับคู่"
+    }
+  ],
+  "web.admin.nodes.addMac.description": [
+    {
+      "type": 0,
+      "value": "ใช้ Mac ที่มี Apple silicon เป็นโหนดแปลงรหัส Mac จะแปลงวิดีโอด้วยฮาร์ดแวร์ของตัวเอง"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "Mac รายงานที่อยู่ที่อยู่นอกเครือข่ายหรือ Tailscale ของคุณ โปรดใช้ที่อยู่แบบกำหนดเอง"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "มีโหนดอื่นใช้ที่อยู่ของ Mac นี้อยู่แล้ว"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "เซิร์ฟเวอร์เชื่อมต่อกับ Mac ได้ แต่อ่านความสามารถของ Mac ไม่ได้"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "FFmpeg ของ Mac ไม่ผ่านการตรวจสอบ VideoToolbox โปรดดูล็อกของโหนดบน Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "มีบริการอื่นตอบกลับที่ที่อยู่ของ Mac โปรดตรวจสอบพอร์ต หรือใช้ที่อยู่แบบกำหนดเอง"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "เซิร์ฟเวอร์เชื่อมต่อกับ Mac ไม่ได้ หากไฟร์วอลล์ของ Mac เปิดอยู่ โปรดอนุญาตการเชื่อมต่อขาเข้าสำหรับโหนด Silo หรือใช้ที่อยู่แบบกำหนดเอง"
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "ที่อยู่ที่เซิร์ฟเวอร์ใช้เชื่อมต่อกับ Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "ชื่อ"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "ที่อยู่นี้ดูเหมือนเป็นที่อยู่สาธารณะ วิดีโอของโหนดจึงจะออกไปนอกเครือข่ายของคุณ โปรดใช้ที่อยู่ภายในหรือที่อยู่ Tailscale หากทำได้"
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "Mac ต้องมี Apple silicon และมีผู้ใช้ที่ลงชื่อเข้าใช้ค้างไว้ สำหรับ Mac mini ที่ไม่มีจอภาพ ให้เปิดการเข้าสู่ระบบอัตโนมัติและไม่ให้เครื่องเข้าสู่โหมดพัก"
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "ที่อยู่ที่ Mac ใช้เชื่อมต่อกับเซิร์ฟเวอร์นี้"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "Mac กำลังติดตั้ง เซิร์ฟเวอร์กำลังตรวจสอบว่าเชื่อมต่อกับ Mac ได้…"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " พร้อมใช้งานแล้วและแปลงวิดีโอด้วย VideoToolbox"
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "การจับคู่นี้หมดอายุแล้ว โปรดเริ่มใหม่"
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "Mac จะลองใหม่ต่อไปจนกว่าการจับคู่นี้จะหมดอายุ"
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "ยกเลิกการจับคู่นี้แล้ว"
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "กำลังรอ Mac…"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "เปิดเทอร์มินัลบน Mac วางคำสั่งนี้ แล้วกด Return คำสั่งนี้ใช้ได้ครั้งเดียวภายในหนึ่งชั่วโมง"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "เทอร์มินัล"
+    }
+  ],
+  "web.admin.nodes.addMac.title": [
+    {
+      "type": 0,
+      "value": "เพิ่ม Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "การเชื่อมต่อนี้ไม่ได้เข้ารหัส โปรดใช้เฉพาะในเครือข่ายที่คุณเชื่อถือเท่านั้น"
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -50355,6 +50953,37 @@
     {
       "type": 0,
       "value": "ลบโหนด"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "โฟลเดอร์คลัง "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " โฟลเดอร์ที่โหนดนี้ไม่มีสิทธิ์อ่าน:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "โหนดมองเห็นโฟลเดอร์เหล่านี้แต่ไม่มีสิทธิ์อ่าน โปรดแก้ไขสิทธิ์ของโฟลเดอร์ หรือบน Mac ให้อนุญาตโหนดใน การตั้งค่าระบบ › ความเป็นส่วนตัวและความปลอดภัย › ไฟล์และโฟลเดอร์ ระหว่างนี้งานสำหรับไฟล์ในโฟลเดอร์เหล่านี้จะทำงานบนโหนดอื่นหรือบนเซิร์ฟเวอร์"
     }
   ],
   "web.admin.nodes.devicePicker.balanced": [
@@ -50861,6 +51490,68 @@
     {
       "type": 0,
       "value": "โหนดแปลงรหัส 1"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "เพิ่มโฟลเดอร์"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "โหนดไม่มีสิทธิ์อ่านโฟลเดอร์นี้ โปรดแก้ไขสิทธิ์ของโฟลเดอร์ หรือบน Mac ให้อนุญาตโหนดใน การตั้งค่าระบบ › ความเป็นส่วนตัวและความปลอดภัย › ไฟล์และโฟลเดอร์"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "โฟลเดอร์คลังบนโหนดนี้"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "จำเป็นเฉพาะเมื่อโหนดนี้เมานต์คลังไว้ที่พาธอื่นที่ไม่ใช่พาธเดียวกับเซิร์ฟเวอร์ เช่น Mac ที่เมานต์การแชร์ SMB ไว้ใต้ /Volumes ระบบจะอ่านโฟลเดอร์ที่คุณไม่ได้ระบุไว้ที่พาธของเซิร์ฟเวอร์"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "กรอกทั้งสองโฟลเดอร์เป็นพาธแบบเต็มที่ขึ้นต้นด้วย /"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "โหนดมองไม่เห็นโฟลเดอร์นี้ โปรดตรวจสอบว่าได้เมานต์การแชร์บนโหนดแล้ว"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "โฟลเดอร์เดียวกันบนโหนดนี้"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 0,
+      "value": "นำโฟลเดอร์ "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": " ออก"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "โฟลเดอร์บนเซิร์ฟเวอร์"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -51761,6 +52452,37 @@
     {
       "type": 0,
       "value": "เครือข่าย"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "โฟลเดอร์คลัง "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " โฟลเดอร์ที่ไม่พบบนโหนดนี้:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "งานสำหรับไฟล์ในโฟลเดอร์ที่ไม่พบจะทำงานบนโหนดอื่นหรือบนเซิร์ฟเวอร์จนกว่าโฟลเดอร์จะกลับมาอยู่บนโหนดนี้"
     }
   ],
   "web.admin.nodes.network.detail": [
@@ -53759,6 +54481,18 @@
       "value": "นำที่เก็บออกแล้ว"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "ทดสอบการเชื่อมต่อที่เก็บไม่ได้"
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "โปรดเลือกโปรไฟล์ผู้ดูแลระบบก่อนทดสอบที่เก็บ"
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -54231,16 +54965,134 @@
       "value": "เพิ่มที่เก็บ"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "เพิ่มที่เก็บปลั๊กอิน"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "ยืนยันตัวตนแล้ว"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "ส่งเป็นส่วนหัว Authorization: Bearer ไปยังโฮสต์ของที่เก็บ"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "ใช้โทเค็นเพื่อการเข้าถึงของ Forgejo หรือ Gitea ที่มีขอบเขต read:repository"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "ใช้ fine-grained personal access token ของ GitHub ที่มีสิทธิ์ Contents: Read-only"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "ใช้ Project Access Token, Group Access Token หรือ Personal Access Token ของ GitLab ที่มีบทบาท Reporter และขอบเขต read_api (Deploy Token ไม่รองรับ Releases API)"
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "รหัสผ่านหรือโทเค็น"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "โฮสต์ของที่เก็บเปลี่ยนไปแล้ว โปรดป้อนข้อมูลรับรองอีกครั้งเพื่อบันทึก"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "เว้นว่างไว้เพื่อใช้ข้อมูลรับรองที่บันทึกไว้"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "โทเค็นเพื่อการเข้าถึง"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "HTTP Basic"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "การยืนยันตัวตน"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "ไม่มี (สาธารณะ)"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "โทเค็นเพื่อการเข้าถึง"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "ชื่อผู้ใช้"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "แหล่งที่ Silo ใช้ค้นหาปลั๊กอิน"
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "เพิ่ม URL ดัชนีแค็ตตาล็อกของ Silo หรือที่เก็บปลั๊กอินบน GitHub GitLab Forgejo หรือ Gitea โดยตรงเพื่อรับการอัปเดตอัตโนมัติ"
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "ปิดใช้"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "แก้ไข"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 0,
+      "value": "แก้ไข "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "แก้ไขที่เก็บปลั๊กอิน"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -54253,6 +55105,12 @@
     {
       "type": 0,
       "value": "เปิดใช้"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "Silo อ่านรุ่นที่เผยแพร่ซึ่งมีไบนารีของแต่ละแพลตฟอร์ม (เช่น plugin-linux-amd64) checksums.txt และ manifest.json (แนบไว้กับรุ่นที่เผยแพร่หรืออยู่ในที่เก็บที่แท็กของรุ่นนั้น)"
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -54293,10 +55151,58 @@
       "value": " ออก"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "ดัชนีแค็ตตาล็อก (JSON)"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "ที่เก็บ Forgejo"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "ที่เก็บ Gitea"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "ที่เก็บ GitHub"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "ที่เก็บ GitLab"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "ประเภทแหล่งที่มา"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "เพิ่ม"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "ทดสอบการเชื่อมต่อ"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "กำลังทดสอบ…"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -59526,6 +60432,12 @@
       "value": "เชื่อมต่อผู้ให้บริการ AI แต่ละรายเพียงครั้งเดียว จากนั้นกำหนดผู้ให้บริการและโมเดลสำหรับข้อความ การแปลงเสียงพูดเป็นข้อความ และเอ็มเบดดิงด้านล่าง"
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "โหลดการตั้งค่า AI ไม่ได้ เลือก “ลองอีกครั้ง” ก่อนแก้ไข"
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,
@@ -60736,7 +61648,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "ข้ามรายงานซ้ำของไฟล์ที่ไม่เปลี่ยนแปลงภายในช่วงเวลานี้ แต่ยังคงสแกนไฟล์ที่เปลี่ยนแปลงหรือลบไปแล้วตามปกติ"
+      "value": "ข้ามรายงานซ้ำภายในช่วงเวลานี้สำหรับไฟล์ที่ขนาดและเวลาแก้ไขไม่เปลี่ยนแปลง ระบบยังคงสแกนไฟล์ที่ลบไปแล้วและไฟล์ที่ขนาดหรือเวลาแก้ไขเปลี่ยนไป"
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [
@@ -64057,6 +64969,90 @@
       "value": "ซิงค์มาร์กเกอร์ออนไลน์"
     }
   ],
+  "web.admin.settings.network.direct.addressList.entryLabel": [
+    {
+      "type": 1,
+      "value": "list"
+    },
+    {
+      "type": 0,
+      "value": " รายการที่ "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.settings.network.direct.addressList.remove": [
+    {
+      "type": 0,
+      "value": "นำออก"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.description": [
+    {
+      "type": 0,
+      "value": "ที่อยู่แต่ละรายการจะแสดงในกลุ่มของแหล่งที่มาที่พบที่อยู่นั้นก่อน รายการที่คุณป้อนจึงอาจแสดงในกลุ่มอื่น และที่อยู่ที่เปลี่ยนไปอาจแสดงซ้ำสองครั้งนานประมาณห้านาที"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.announced": [
+    {
+      "type": 0,
+      "value": "เอนด์พอยต์ที่ประกาศไว้ของคุณ"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.derived": [
+    {
+      "type": 0,
+      "value": "อนุมานจากพอร์ต UDP "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.detected": [
+    {
+      "type": 0,
+      "value": "ตรวจพบบนเซิร์ฟเวอร์นี้"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.announced": [
+    {
+      "type": 0,
+      "value": "รายการที่คุณป้อน"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.local": [
+    {
+      "type": 0,
+      "value": "ที่อยู่ของโฮสต์"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.portMapping": [
+    {
+      "type": 0,
+      "value": "การแมปพอร์ตของเราเตอร์"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stun": [
+    {
+      "type": 0,
+      "value": "ที่อยู่สาธารณะผ่าน STUN"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stunLocalPort": [
+    {
+      "type": 0,
+      "value": "คาดคะเนจาก STUN และพอร์ต"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.title": [
+    {
+      "type": 0,
+      "value": "ที่อยู่ที่เซิร์ฟเวอร์นี้เสนอให้อุปกรณ์"
+    }
+  ],
   "web.admin.settings.network.direct.algorithm": [
     {
       "type": 0,
@@ -64095,10 +65091,16 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.add": [
+    {
+      "type": 0,
+      "value": "เพิ่มที่อยู่"
+    }
+  ],
   "web.admin.settings.network.direct.announcedEndpoints.description": [
     {
       "type": 0,
-      "value": "ที่อยู่เพิ่มเติมที่อุปกรณ์ลองใช้เพื่อเข้าถึงเซิร์ฟเวอร์นี้โดยตรงได้: รายการ host:port สูงสุดแปดรายการ คั่นด้วยเครื่องหมายจุลภาค เป็นที่อยู่ IP หรือชื่อ DNS ใช้พอร์ตภายนอกที่เราเตอร์หรือไฟร์วอลล์ส่งต่อ ซึ่งอาจต่างจากพอร์ต UDP ของเซิร์ฟเวอร์เอง"
+      "value": "ที่อยู่เพิ่มเติมสูงสุด 8 รายการที่อุปกรณ์ลองใช้ได้ แต่ละรายการเป็นที่อยู่ IP หรือชื่อ DNS พร้อมพอร์ตภายนอกที่เราเตอร์หรือไฟร์วอลล์ส่งต่อ ซึ่งอาจต่างจากพอร์ต UDP ของเซิร์ฟเวอร์"
     }
   ],
   "web.admin.settings.network.direct.announcedEndpoints.label": [
@@ -64141,10 +65143,64 @@
       "value": "ไม่มีอุปกรณ์ที่เชื่อมต่อกับเซิร์ฟเวอร์นี้โดยตรง"
     }
   ],
+  "web.admin.settings.network.direct.connected.noMatch": [
+    {
+      "type": 0,
+      "value": "ไม่มีอุปกรณ์ที่ตรงกับ “"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
       "value": "ที่อยู่ระยะไกล"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.searchLabel": [
+    {
+      "type": 0,
+      "value": "ค้นหาตามอุปกรณ์หรือบัญชี"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "แสดงอุปกรณ์ "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " จาก "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " เครื่อง"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.connected.title": [
@@ -64243,10 +65299,28 @@
       "value": "บัฟเฟอร์ส่งของซ็อกเก็ต"
     }
   ],
+  "web.admin.settings.network.direct.group.network": [
+    {
+      "type": 0,
+      "value": "เครือข่าย"
+    }
+  ],
+  "web.admin.settings.network.direct.group.thisServer": [
+    {
+      "type": 0,
+      "value": "เซิร์ฟเวอร์นี้"
+    }
+  ],
   "web.admin.settings.network.direct.hostTuning": [
     {
       "type": 0,
       "value": "การปรับแต่งโฮสต์"
+    }
+  ],
+  "web.admin.settings.network.direct.hostTuningAndListeners": [
+    {
+      "type": 0,
+      "value": "การปรับแต่งโฮสต์และลิสเทนเนอร์"
     }
   ],
   "web.admin.settings.network.direct.knob.directAckDecimation": [
@@ -64351,6 +65425,16 @@
       "value": "การแมปพอร์ต"
     }
   ],
+  "web.admin.settings.network.direct.publicIp": [
+    {
+      "type": 0,
+      "value": "IP สาธารณะ: "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.admin.settings.network.direct.range": [
     {
       "type": 0,
@@ -64372,7 +65456,7 @@
   "web.admin.settings.network.direct.readinessNote": [
     {
       "type": 0,
-      "value": "การเปิดตัวเลือกนี้จะเปิดพอร์ต UDP สำหรับการเชื่อมต่อโดยตรง และขอให้เราเตอร์ส่งต่อพอร์ตเมื่อเปิด “การแมปพอร์ต” อยู่ ส่วน “เรียกใช้การตรวจสอบ” จะตรวจสอบสถานะปัจจุบันเท่านั้น"
+      "value": "“เรียกใช้การตรวจสอบ” จะสอบถามที่อยู่สาธารณะของเซิร์ฟเวอร์นี้จากเซิร์ฟเวอร์ STUN และเมื่อเปิด “การแมปพอร์ต” อยู่ จะค้นหาเราเตอร์ที่แมปพอร์ตได้ โดยไม่เปลี่ยนแปลงสิ่งใด"
     }
   ],
   "web.admin.settings.network.direct.reason.admin_off": [
@@ -64695,16 +65779,48 @@
       "value": "ไม่ทราบ"
     }
   ],
+  "web.admin.settings.network.direct.stunServers.add": [
+    {
+      "type": 0,
+      "value": "เพิ่มเซิร์ฟเวอร์"
+    }
+  ],
   "web.admin.settings.network.direct.stunServers.description": [
     {
       "type": 0,
-      "value": "รายการ host:port สูงสุด 8 รายการ คั่นด้วยจุลภาค เว้นว่างไว้เพื่อใช้ค่าเริ่มต้น"
+      "value": "เซิร์ฟเวอร์สูงสุด 8 เครื่องที่แจ้งที่อยู่สาธารณะให้ Silo ทราบ หากไม่มี Silo จะใช้ค่าเริ่มต้น"
     }
   ],
   "web.admin.settings.network.direct.stunServers.label": [
     {
       "type": 0,
       "value": "เซิร์ฟเวอร์ STUN"
+    }
+  ],
+  "web.admin.settings.network.direct.summary.devicesConnected": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "อุปกรณ์ "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " เครื่องเชื่อมต่อโดยตรงอยู่"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.title": [
@@ -67857,6 +68973,36 @@
     {
       "type": 0,
       "value": "แปลงรหัสจากเวอร์ชัน 1080p แทนไฟล์ 4K เมื่อมีทั้งสองแบบ"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "พรีเซ็ตการแปลงรหัส"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "สมดุล"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "ปรับสมดุลระหว่างความเร็วในการเข้ารหัสและจำนวนสตรีมที่รองรับ กับคุณภาพของภาพ สำหรับการเล่นแบบแปลงรหัส"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "คุณภาพ"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "ความเร็ว"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
@@ -102172,6 +103318,30 @@
       "value": "ติดตาม"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "ลำดับของ MDBList"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "ลำดับที่กำหนดเอง"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "“ลำดับที่กำหนดเอง” เป็นไปตามลำดับที่จัดเองด้วย Custom Order ในหน้า MDBList ของรายการ ใช้ “การจัดอันดับของ MDBList” สำหรับรายการที่ไม่มีใครจัดลำดับใหม่ รายการส่วนตัวใช้การจัดอันดับของ MDBList เสมอ หากต้องการแสดงชื่อเรื่องตามลำดับนี้ ให้ตั้ง “ลำดับ” เป็น “ลำดับในรายการ” ไว้"
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "การจัดอันดับของ MDBList"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,
@@ -106178,6 +107348,12 @@
       "value": "นำออกจากรายการที่อยากดู"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "รายงานปัญหา"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -106937,6 +108113,32 @@
       "value": "episode"
     }
   ],
+  "web.detail.episodeRangeCode": [
+    {
+      "type": 0,
+      "value": "S"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "E"
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–E"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
   "web.detail.episodes.heading": [
     {
       "type": 0,
@@ -106961,6 +108163,20 @@
       "value": "กำลังดู"
     }
   ],
+  "web.detail.episodes.numberRange": [
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
   "web.detail.episodes.numbered": [
     {
       "type": 0,
@@ -106969,6 +108185,80 @@
     {
       "type": 1,
       "value": "episode"
+    }
+  ],
+  "web.detail.episodes.numberedRange": [
+    {
+      "type": 0,
+      "value": "ตอนที่ "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
+  "web.detail.episodes.partCode": [
+    {
+      "type": 0,
+      "value": "E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    }
+  ],
+  "web.detail.episodes.partOf": [
+    {
+      "type": 0,
+      "value": "อยู่ใน "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.detail.episodes.partsHeading": [
+    {
+      "type": 0,
+      "value": "ในวิดีโอนี้"
+    }
+  ],
+  "web.detail.episodes.rangeBadge": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ตอน"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.detail.episodes.runtimeMinutes": [
@@ -106997,6 +108287,66 @@
     {
       "type": 1,
       "value": "episode"
+    }
+  ],
+  "web.detail.episodes.spokenRange": [
+    {
+      "type": 0,
+      "value": "ซีซั่น "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " ตอนที่ "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": " ถึง "
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
+  "web.detail.episodes.spokenRangeTitled": [
+    {
+      "type": 0,
+      "value": "ซีซั่น "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " ตอนที่ "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": " ถึง "
+    },
+    {
+      "type": 1,
+      "value": "end"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "title"
     }
   ],
   "web.detail.episodes.spokenSpecial": [
@@ -117272,7 +118622,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "แจ้งผู้ดูแลระบบว่าเกิดปัญหาอะไร ผู้ใช้อื่นบนเซิร์ฟเวอร์นี้จะไม่เห็นปัญหานี้"
+      "value": "เฉพาะคุณและผู้ดูแลระบบเท่านั้นที่ดูรายงานนี้ได้"
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -117284,7 +118634,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "แจ้งผู้ดูแลระบบว่าเกิดปัญหาอะไร ผู้ใช้อื่นบนเซิร์ฟเวอร์นี้จะไม่เห็นปัญหานี้ ระบบจะส่งปัญหานี้พร้อมชื่อของคุณไปยังระบบติดตามปัญหาที่ผู้ดูแลระบบใช้ด้วย"
+      "value": "เฉพาะคุณและผู้ดูแลระบบเท่านั้นที่ดูรายงานนี้ใน Silo ได้ ระบบจะส่งรายงานนี้พร้อมชื่อของคุณไปยังระบบติดตามปัญหาที่ผู้ดูแลระบบใช้ด้วย"
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -117364,7 +118714,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "ระบบจะส่งรายละเอียดการเล่น (เวอร์ชันและตำแหน่งเวลา) ให้ผู้ดูแลระบบด้วย"
+      "value": "ระบบจะแนบรายละเอียดการเล่น (เวอร์ชันและตำแหน่งเวลา) ไปด้วย"
     }
   ],
   "web.issues.report.send": [
@@ -117415,6 +118765,12 @@
     {
       "type": 0,
       "value": "รายงานปัญหา"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "ระบบจะแนบรายละเอียดของเรื่องนี้ไปด้วย"
     }
   ],
   "web.issues.report.versionLabel": [
@@ -126266,6 +127622,12 @@
       "value": "ไม่มีโปรไฟล์อื่นที่มีขีดจำกัดเรตหรืออายุที่แนะนำ"
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "โปรไฟล์ที่เลือกไว้ดูได้ทุกเรื่องในคอลเลกชันนี้แม้จะเกินขีดจำกัดของโปรไฟล์ เรื่องที่เพิ่มเข้ามาเมื่อคอลเลกชันอัปเดตจะได้รับอนุญาตด้วย"
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -126456,6 +127818,58 @@
     {
       "type": 0,
       "value": "กำลังค้นหา…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "คอลเลกชันของเซิร์ฟเวอร์ · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " เรื่อง"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "คอลเลกชันของเซิร์ฟเวอร์ · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " เรื่อง · หยุดชั่วคราว: คอลเลกชันของเซิร์ฟเวอร์นี้ถูกซ่อนอยู่"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -132656,6 +134070,12 @@
       "value": "ตรวจสอบความเข้ากันได้ของการตั้งค่าไม่ได้"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "เปลี่ยนความสว่าง"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -133754,6 +135174,12 @@
     {
       "type": 0,
       "value": "ความคืบหน้า"
+    }
+  ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "คะแนน"
     }
   ],
   "web.settings.historyImport.metric.skipped": [
@@ -135185,7 +136611,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "คัดลอกประวัติการดู รายการที่อยากดู และรายการโปรดจาก Emby Plex หรือ Jellyfin ครั้งเดียว"
+      "value": "คัดลอกประวัติการดูจาก Emby Plex หรือ Jellyfin ครั้งเดียว พร้อมรายการที่อยากดู รายการโปรด และคะแนนที่แหล่งที่มานั้นเก็บไว้"
     }
   ],
   "web.settings.nav.homeScreen.description": [
@@ -139735,6 +141161,60 @@
       "value": "พื้นหลังและตำแหน่ง"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "ตั้งค่าความสว่างของคำบรรยายแยกกันสำหรับการเล่นแบบ SDR HDR และ Dolby Vision หรี่คำบรรยายแบบข้อความ ASS และ PGS โดยไม่ทำให้โปร่งใส"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "ความสว่างสำหรับการเล่นแบบ Dolby Vision"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "ความสว่าง Dolby Vision"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "ความสว่างสำหรับการเล่นแบบ HDR10 HDR10+ และ HLG"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "ความสว่าง HDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "ช่วงไดนามิกของตัวอย่าง"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "ความสว่างสำหรับการเล่นแบบช่วงไดนามิกมาตรฐาน"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "ความสว่าง SDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "ความสว่าง"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -140215,6 +141695,46 @@
     {
       "type": 0,
       "value": "ความทึบของพื้นหลัง"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "ความสว่าง"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "กำลังเล่นแบบ "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "หรี่คำบรรยายแบบข้อความ ASS และ PGS โดยไม่ทำให้โปร่งใส"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

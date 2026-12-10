@@ -255,6 +255,8 @@ export const SETTING_KEYS = {
   PLAYBACK_SHOW_MARKER_SOURCE: "playback.show_marker_source",
   /** Subtitle appearance */
   PLAYBACK_SUBTITLE_APPEARANCE: "playback.subtitle_appearance",
+  /** Subtitle brightness */
+  PLAYBACK_SUBTITLE_BRIGHTNESS: "playback.subtitle_brightness",
   /** Preferred subtitle language */
   PLAYBACK_SUBTITLE_LANGUAGE: "playback.subtitle_language",
   /** Subtitles */
@@ -958,6 +960,22 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     description: "How subtitles are drawn during playback.",
     category: "playback",
     control: "panel",
+  },
+  "playback.subtitle_brightness": {
+    key: "playback.subtitle_brightness",
+    type: "object",
+    nullable: false,
+    persistence: "remote",
+    introducedIn: 32,
+    scopes: ["profile", "profile_device"],
+    scopeIntroducedIn: [32, 32],
+    resolutionOrder: ["profile_device", "profile", "default"],
+    defaultValue: { sdr: 100, hdr: 100, dolbyVision: 100 },
+    label: "Subtitle brightness",
+    description: "Set separate subtitle brightness for SDR, HDR, and Dolby Vision playback.",
+    category: "playback",
+    control: "panel",
+    platforms: ["web", "ios", "tvos", "macos", "android", "android_tv"],
   },
   "playback.subtitle_language": {
     key: "playback.subtitle_language",

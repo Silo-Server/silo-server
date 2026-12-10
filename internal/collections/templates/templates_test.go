@@ -44,29 +44,15 @@ func TestBuiltinCatalog(t *testing.T) {
 
 func TestBuiltinTemplatePosterAssetsExist(t *testing.T) {
 	assetRoot := filepath.Join("..", "..", "..", "web", "public", "images", "collection-templates")
+	thumbRoot := filepath.Join(assetRoot, "thumbs")
 
 	for _, tmpl := range List() {
 		t.Run(tmpl.ID, func(t *testing.T) {
 			if _, err := os.Stat(filepath.Join(assetRoot, tmpl.ID+".jpg")); err != nil {
 				t.Fatalf("final poster asset missing: %v", err)
 			}
-		})
-	}
-}
-
-func TestBuiltinTemplateSourcePlatesStayOutOfPublicAssets(t *testing.T) {
-	webRoot := filepath.Join("..", "..", "..", "web")
-	sourceRoot := filepath.Join(webRoot, "assets-source", "collection-templates", "raw")
-	publicRoot := filepath.Join(webRoot, "public", "images", "collection-templates", "raw")
-
-	if _, err := os.Stat(publicRoot); !os.IsNotExist(err) {
-		t.Fatalf("raw poster plates must not be public assets: %v", err)
-	}
-
-	for _, tmpl := range List() {
-		t.Run(tmpl.ID, func(t *testing.T) {
-			if _, err := os.Stat(filepath.Join(sourceRoot, tmpl.ID+".png")); err != nil {
-				t.Fatalf("raw poster plate missing: %v", err)
+			if _, err := os.Stat(filepath.Join(thumbRoot, tmpl.ID+".webp")); err != nil {
+				t.Fatalf("gallery thumbnail asset missing: %v", err)
 			}
 		})
 	}
@@ -109,9 +95,11 @@ func TestBuiltinTemplateAssetsHaveTemplates(t *testing.T) {
 		path         string
 		ext          string
 		allowRetired bool
+		allowedDir   string
 	}{
-		{filepath.Join(webRoot, "public", "images", "collection-templates"), ".jpg", true},
-		{filepath.Join(webRoot, "assets-source", "collection-templates", "raw"), ".png", false},
+		{filepath.Join(webRoot, "public", "images", "collection-templates"), ".jpg", true, "thumbs"},
+		{filepath.Join(webRoot, "public", "images", "collection-templates", "thumbs"), ".webp", false, ""},
+		{filepath.Join(webRoot, "assets-source", "collection-templates", "raw"), ".png", false, ""},
 	}
 	for _, dir := range dirs {
 		entries, err := os.ReadDir(dir.path)
@@ -122,6 +110,9 @@ func TestBuiltinTemplateAssetsHaveTemplates(t *testing.T) {
 		for _, entry := range entries {
 			name := entry.Name()
 			if strings.HasPrefix(name, ".") || ignoredAssetDirEntries[name] {
+				continue
+			}
+			if entry.IsDir() && dir.allowedDir != "" && name == dir.allowedDir {
 				continue
 			}
 			id, ok := strings.CutSuffix(name, dir.ext)

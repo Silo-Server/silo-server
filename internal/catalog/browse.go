@@ -868,7 +868,7 @@ func listDistinctArrayColumnWithSource(
 		LIMIT %d
 	`, column, fromClause, whereClause, catalogFacetMaxValues)
 
-	rows, err := pool.Query(ctx, query, args...)
+	rows, err := pool.Query(ctx, query, facetPlanArgs(pool, args)...)
 	if err != nil {
 		return nil, fmt.Errorf("listing %s: %w", column, err)
 	}
@@ -933,7 +933,7 @@ func listDistinctScalarColumnWithSource(
 		`, column, fromClause, column, column, catalogFacetMaxValues)
 	}
 
-	rows, err := pool.Query(ctx, query, args...)
+	rows, err := pool.Query(ctx, query, facetPlanArgs(pool, args)...)
 	if err != nil {
 		return nil, fmt.Errorf("listing %s: %w", column, err)
 	}
@@ -1392,8 +1392,32 @@ func browseFilterPrefix(whereClause string) string {
 	return whereClause
 }
 
+// facetPlanArgs runs catalog facet queries without server-side named prepared
+// statements so PostgreSQL plans each execution for its bound values (media
+// type, library list, person kind, content ID allowlist) instead of switching
+// to a generic plan after five executions. When the pool uses cached statements
+// it selects QueryExecModeCacheDescribe (or QueryExecModeDescribeExec if the
+// description cache is disabled); pools already configured with an unnamed or
+// simple execution mode keep their configured mode.
+func facetPlanArgs(pool *pgxpool.Pool, args []any) []any {
+	if pool != nil {
+		if cfg := pool.Config(); cfg != nil && cfg.ConnConfig != nil {
+			switch cfg.ConnConfig.DefaultQueryExecMode {
+			case 0, pgx.QueryExecModeCacheStatement:
+				if cfg.ConnConfig.DescriptionCacheCapacity <= 0 {
+					return append([]any{pgx.QueryExecModeDescribeExec}, args...)
+				}
+				return append([]any{pgx.QueryExecModeCacheDescribe}, args...)
+			default:
+				return args
+			}
+		}
+	}
+	return append([]any{pgx.QueryExecModeCacheDescribe}, args...)
+}
+
 func queryDistinctStrings(ctx context.Context, pool *pgxpool.Pool, query string, args []any) ([]string, error) {
-	rows, err := pool.Query(ctx, query, args...)
+	rows, err := pool.Query(ctx, query, facetPlanArgs(pool, args)...)
 	if err != nil {
 		return nil, err
 	}
@@ -1417,6 +1441,7 @@ func queryDistinctStrings(ctx context.Context, pool *pgxpool.Pool, query string,
 }
 
 // browseItemColumns returns the item columns prefixed with the given alias.
+// Keywords are left out: no browse caller reads them, and cards carry none.
 func browseItemColumns(alias string) string {
 	cols := []string{
 		"content_id", "type", "title", "sort_title", "original_title", "year", "genres",
@@ -1426,7 +1451,7 @@ func browseItemColumns(alias string) string {
 		"poster_path", "poster_thumbhash", "backdrop_path", "backdrop_thumbhash", "logo_path",
 		bannerPathColumn, thumbPathColumn, clearArtPathColumn, discPathColumn,
 		"metadata_s3_path", "metadata_etag", "season_count",
-		"studios", "networks", "countries", "keywords", "original_language", "release_date::text", "first_air_date", "last_air_date",
+		columnStudios, columnNetworks, columnCountries, columnOriginalLanguage, releaseDateTextColumn, columnFirstAirDate, columnLastAirDate,
 		"show_status",
 		episodeLabelsColumn,
 		"matched_at", "episode_metadata_incomplete", "episode_metadata_last_checked_at", "status", "created_at", "updated_at",
@@ -1434,7 +1459,7 @@ func browseItemColumns(alias string) string {
 	}
 	prefixed := make([]string, len(cols))
 	for i, col := range cols {
-		if col == "last_air_date" {
+		if col == columnLastAirDate {
 			prefixed[i] = effectiveLastAirDateExpr(alias)
 			continue
 		}
@@ -1519,7 +1544,7 @@ func browseGroupByColumns(alias string) string {
 		"poster_path", "poster_thumbhash", "backdrop_path", "backdrop_thumbhash", "logo_path",
 		bannerPathColumn, thumbPathColumn, clearArtPathColumn, discPathColumn,
 		"metadata_s3_path", "metadata_etag", "season_count",
-		"studios", "networks", "countries", "keywords", "original_language", "release_date::text", "first_air_date", "last_air_date",
+		columnStudios, columnNetworks, columnCountries, columnOriginalLanguage, releaseDateTextColumn, columnFirstAirDate, columnLastAirDate,
 		"show_status",
 		episodeLabelsColumn,
 		"matched_at", "episode_metadata_incomplete", "episode_metadata_last_checked_at", "status", "created_at", "updated_at",
@@ -1588,7 +1613,6 @@ func scanBrowseItems(rows pgx.Rows) ([]*models.MediaItem, error) {
 			&item.Studios,
 			&item.Networks,
 			&item.Countries,
-			&item.Keywords,
 			&item.OriginalLanguage,
 			&item.ReleaseDate,
 			&item.FirstAirDate,
@@ -1929,7 +1953,7 @@ func (r *BrowseRepository) ListYears(ctx context.Context, filters BrowseFilters)
 	} else {
 		where += " AND mi.year > 0"
 	}
-	rows, err := r.pool.Query(ctx, "SELECT DISTINCT mi.year FROM "+from+" "+where+fmt.Sprintf(" ORDER BY mi.year DESC LIMIT %d", catalogFacetMaxValues), args...)
+	rows, err := r.pool.Query(ctx, "SELECT DISTINCT mi.year FROM "+from+" "+where+fmt.Sprintf(" ORDER BY mi.year DESC LIMIT %d", catalogFacetMaxValues), facetPlanArgs(r.pool, args)...)
 	if err != nil {
 		return nil, err
 	}

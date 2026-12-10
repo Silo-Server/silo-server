@@ -746,7 +746,7 @@ func (h *SettingValuesHandler) setNavigationShortcut(
 // once, and a season view needs several keys across many series. One store read
 // serves all of it.
 func (h *SettingValuesHandler) resolveEffective(
-	ctx context.Context, store userstore.UserStore, q EffectiveSettingsQuery,
+	ctx context.Context, store userstore.UserStore, q EffectiveSettingsQuery, viewer effectiveViewer,
 ) ([]effectiveSettingValueResponse, *APIError) {
 	keys := q.Keys
 	if len(keys) == 0 {
@@ -813,8 +813,9 @@ func (h *SettingValuesHandler) resolveEffective(
 	// A device-aware key resolved without a device identity would silently
 	// skip every stored device override and pass the profile fallback off as
 	// the effective value — a plausible wrong answer. Fail closed instead:
-	// the write path already requires the header for device overrides.
-	if rc.DeviceID == "" {
+	// the write path already requires the header for device overrides. An
+	// administrator who names no device is asking for exactly that fallback.
+	if rc.DeviceID == "" && !viewer.admin {
 		for _, key := range keys {
 			if def, ok := h.contract.Lookup(key); ok &&
 				def.AllowsScope(settingscontract.ScopeProfileDevice) {
@@ -824,7 +825,7 @@ func (h *SettingValuesHandler) resolveEffective(
 		}
 	}
 
-	resolved, err := h.resolver.Resolve(ctx, store, rc, keys, h.constraintsFor(ctx))
+	resolved, err := h.resolver.Resolve(ctx, store, rc, keys, h.constraintsFor(viewer.scope))
 	if err != nil {
 		return nil, &APIError{Status: http.StatusInternalServerError, Code: policyErrorInternal,
 			Message: "Failed to resolve settings", cause: err}
@@ -834,16 +835,16 @@ func (h *SettingValuesHandler) resolveEffective(
 	// override. Only for the caller's own device on the caller's own profile:
 	// a read that names another device or profile is a household parent
 	// inspecting it, not evidence the profile is holding the device.
-	if rc.ProfileID == strings.TrimSpace(q.ActiveProfileID) && rc.DeviceID == q.Device.DeviceID {
+	if !viewer.admin && rc.ProfileID == strings.TrimSpace(q.ActiveProfileID) && rc.DeviceID == q.Device.DeviceID {
 		h.DeviceSightings.Record(ctx, store, rc.ProfileID, q.Device)
 	}
-	return h.effectiveResponses(ctx, resolved), nil
+	return h.effectiveResponses(ctx, viewer.scope, resolved), nil
 }
 
 // resolveEffectiveContexts resolves the same keys under several content
 // contexts at once, each answered under its caller-chosen context_id.
 func (h *SettingValuesHandler) resolveEffectiveContexts(
-	ctx context.Context, store userstore.UserStore, q EffectiveSettingsQuery, requested []effectiveContextRequest,
+	ctx context.Context, store userstore.UserStore, q EffectiveSettingsQuery, requested []effectiveContextRequest, viewer effectiveViewer,
 ) ([]effectiveContextResponse, *APIError) {
 	keys := q.Keys
 	if len(keys) == 0 {
@@ -868,7 +869,16 @@ func (h *SettingValuesHandler) resolveEffectiveContexts(
 	if apiErr != nil {
 		return nil, apiErr
 	}
-	if deviceID == "" {
+	// Only an administrator names the device here (the session batch resolves
+	// the declared device); it must be registered to the profile, as on the
+	// single-context read.
+	if named := strings.TrimSpace(q.DeviceID); named != "" {
+		if err := h.deviceBelongs(ctx, store, profileID, named); err != nil {
+			return nil, err
+		}
+		deviceID = named
+	}
+	if deviceID == "" && !viewer.admin {
 		for _, key := range keys {
 			if def, exists := h.contract.Lookup(key); exists && def.AllowsScope(settingscontract.ScopeProfileDevice) {
 				return nil, fieldError(settingFieldDeviceHeader, "X-Silo-Device-Id header is required to resolve "+key)
@@ -915,19 +925,21 @@ func (h *SettingValuesHandler) resolveEffectiveContexts(
 		contexts = append(contexts, rc)
 	}
 
-	resolved, err := h.resolver.ResolveContexts(ctx, store, contexts, keys, h.constraintsFor(ctx))
+	resolved, err := h.resolver.ResolveContexts(ctx, store, contexts, keys, h.constraintsFor(viewer.scope))
 	if err != nil {
 		return nil, &APIError{Status: http.StatusInternalServerError, Code: policyErrorInternal,
 			Message: "Failed to resolve settings", cause: err}
 	}
 	// The batched read always resolves the caller's own profile and declared
 	// device, so it registers that device as the single-context read does.
-	h.DeviceSightings.Record(ctx, store, profileID, q.Device)
+	if !viewer.admin {
+		h.DeviceSightings.Record(ctx, store, profileID, q.Device)
+	}
 	allResolved := make([]settingsresolve.Effective, 0)
 	for _, values := range resolved {
 		allResolved = append(allResolved, values...)
 	}
-	observed := h.observedLanguageSuggestions(ctx, allResolved)
+	observed := h.observedLanguageSuggestions(ctx, viewer.scope, allResolved)
 	out := make([]effectiveContextResponse, len(resolved))
 	for i, values := range resolved {
 		out[i].ContextID = requested[i].ContextID
@@ -1087,7 +1099,7 @@ func (h *SettingValuesHandler) ResolveEffectiveSettings(ctx context.Context, use
 	if apiErr != nil {
 		return nil, apiErr
 	}
-	views, apiErr := h.resolveEffective(ctx, store, q)
+	views, apiErr := h.resolveEffective(ctx, store, q, sessionViewer(ctx))
 	if apiErr != nil {
 		return nil, apiErr
 	}
@@ -1097,11 +1109,15 @@ func (h *SettingValuesHandler) ResolveEffectiveSettings(ctx context.Context, use
 // ResolveEffectiveSettingContexts resolves the query's keys under several
 // content contexts at once.
 func (h *SettingValuesHandler) ResolveEffectiveSettingContexts(ctx context.Context, userID int, q EffectiveSettingsQuery, contexts []EffectiveContextRequest) ([]EffectiveSettingContextView, error) {
+	return h.resolveEffectiveSettingContextsAs(ctx, userID, q, contexts, sessionViewer(ctx))
+}
+
+func (h *SettingValuesHandler) resolveEffectiveSettingContextsAs(ctx context.Context, userID int, q EffectiveSettingsQuery, contexts []EffectiveContextRequest, viewer effectiveViewer) ([]EffectiveSettingContextView, error) {
 	store, apiErr := h.storeOf(ctx, userID)
 	if apiErr != nil {
 		return nil, apiErr
 	}
-	views, apiErr := h.resolveEffectiveContexts(ctx, store, q, contexts)
+	views, apiErr := h.resolveEffectiveContexts(ctx, store, q, contexts, viewer)
 	if apiErr != nil {
 		return nil, apiErr
 	}

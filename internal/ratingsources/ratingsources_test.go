@@ -13,14 +13,7 @@ import (
 var (
 	rtCritic   = models.RatingSourceDefinition{Source: "rt_critic", Name: "RT", Label: "Rotten Tomatoes critics", Scale: 100, Percent: true}
 	rtAudience = models.RatingSourceDefinition{Source: "rt_audience", Name: "RT Audience", Label: "Rotten Tomatoes audience", Scale: 100, Percent: true}
-	metacritic = models.RatingSourceDefinition{Source: "metacritic", Name: "Metacritic", Label: "Metacritic", Scale: 100}
-	letterboxd = models.RatingSourceDefinition{Source: "letterboxd", Name: "Letterboxd", Label: "Letterboxd", Scale: 5}
-	kinopoisk  = models.RatingSourceDefinition{Source: "kinopoisk", Name: "Kinopoisk", Label: "Kinopoisk", Scale: 10}
 )
-
-func declared(definitions ...models.RatingSourceDefinition) []models.RatingSourceDefinition {
-	return definitions
-}
 
 type stubSettings struct {
 	value string

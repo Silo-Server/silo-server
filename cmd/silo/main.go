@@ -29,7 +29,7 @@ import (
 	"time"
 
 	"github.com/darthShadow/shunpike/engine"
-	"github.com/darthShadow/shunpike/engine/n4"
+	"github.com/darthShadow/shunpike/engine/peerhttp3"
 	"github.com/google/uuid"
 	"github.com/hashicorp/go-hclog"
 	"github.com/jackc/pgx/v5"
@@ -44,6 +44,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/activitylog"
 	"github.com/Silo-Server/silo-server/internal/adminjob"
+	aiusage "github.com/Silo-Server/silo-server/internal/ai/usage"
 	"github.com/Silo-Server/silo-server/internal/animeids"
 	"github.com/Silo-Server/silo-server/internal/api"
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
@@ -115,6 +116,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/nodemetrics"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/noderecipe"
+	"github.com/Silo-Server/silo-server/internal/noderouting"
 	"github.com/Silo-Server/silo-server/internal/nodesessions"
 	"github.com/Silo-Server/silo-server/internal/nodesource"
 	"github.com/Silo-Server/silo-server/internal/notifications"
@@ -3215,7 +3217,8 @@ func main() {
 			userStoreProvider,
 			cfg.Recommendations,
 		).WithUnratedContentPolicy(unratedContent).
-			WithUserStoreOutsidePostgres(cfg.UserDB.Backend == "sqlite")
+			WithUserStoreOutsidePostgres(cfg.UserDB.Backend == "sqlite").
+			WithUsageRecorder(aiusage.NewStore(deps.DB, slog.Default()))
 		if userStoreProvider != nil {
 			// Cached rows are built under the scope the API resolves for the
 			// profile's own requests, so reads do not filter them down.
@@ -3316,7 +3319,7 @@ func main() {
 			// The router depends on directConn: no engine starts before
 			// HandlerReady, after rootHandler exists.
 			AwaitHandler: true,
-			ServerFactory: func(e *engine.Engine, policy n4.Policy) *http3.Server {
+			ServerFactory: func(e *engine.Engine, policy peerhttp3.Policy) *http3.Server {
 				return directConn.NewHTTP3Server(e, lanTLS.HTTP3Config(), policy, rootHandler)
 			},
 		})
@@ -4365,6 +4368,10 @@ func main() {
 	if directConn != nil {
 		directConn.HandlerReady()
 	}
+	// This process observes the playback metrics below; export their series at
+	// 0 so the first observation after a start counts in rate() and increase().
+	playback.InitRouteEventMetrics()
+	noderouting.InitDecisionMetrics()
 	stopMetricsListener, err := startMetricsListener(true)
 	if err != nil {
 		log.Fatalf("metrics listener: %v", err)
@@ -4414,6 +4421,7 @@ func main() {
 				nil,
 			)
 			collectionHandler.ArtworkStore = deps.Blobs.Assets
+			collectionHandler.ArtworkReservations = catalog.NewArtworkReservations(deps.DB)
 			collectionHandler.ArtworkResolver = deps.ArtworkResolver
 			collectionHandler.FrontendFS = deps.FrontendFS
 			collectionHandler.SectionRepo = sectionRepo
@@ -4608,7 +4616,14 @@ func main() {
 			if deps.TrickplayReader != nil {
 				compatDeps.Trickplay = deps.TrickplayReader
 			}
-			compatDeps.PosterPresigner = jellycompat.NewResolverPosterPresigner(deps.ArtworkResolver)
+			compatDeps.LibraryArtwork = jellycompat.NewLibraryArtworkResolver(deps.ArtworkResolver)
+			// Stored artwork streams from the store where its links lead back to this
+			// server (a local store) or to a token endpoint; other S3 installs redirect.
+			compatDeps.StreamStoredArtwork = deps.ArtworkBackend == blobstore.BackendLocal ||
+				(deps.S3Public != nil && deps.S3Public.UsesTokenDelivery())
+			if deps.ArtworkRepair != nil {
+				compatDeps.ArtworkRepair = deps.ArtworkRepair
+			}
 
 			if deps.FileRepo != nil {
 				compatDeps.FileResolver = deps.FileRepo
@@ -4876,37 +4891,48 @@ func main() {
 	}); err != nil {
 		slog.Error("playback cleanup did not finish before shutdown deadline", "error", err)
 	}
-	if stopErr := streamTelemetryRegistry.Stop(shutdownCtx); stopErr != nil {
-		slog.Error("stream telemetry shutdown error", "error", stopErr)
-	}
+	// The cleanup steps below get their own deadline each: when a request
+	// never finishes, the HTTP drain above uses all of shutdownCtx, and they
+	// must still run (#5094).
+	cleanupSteps := []shutdownCleanupStep{{
+		run: streamTelemetryRegistry.Stop,
+		logErr: func(err error) {
+			slog.Error("stream telemetry shutdown error", "error", err)
+		},
+	}}
 
 	// 2. Clean up stale sessions.
 	if sessionCleaner != nil {
-		cleaned, cleanErr := sessionCleaner.CleanStale(shutdownCtx)
-		if cleanErr != nil {
-			slog.Error("stale session cleanup error", "error", cleanErr)
-		} else if cleaned > 0 {
-			slog.Info("cleaned stale sessions", "count", cleaned)
-		}
+		cleanupSteps = append(cleanupSteps, shutdownCleanupStep{
+			run: func(ctx context.Context) error {
+				cleaned, err := sessionCleaner.CleanStale(ctx)
+				if err == nil && cleaned > 0 {
+					slog.InfoContext(ctx, "cleaned stale sessions", "count", cleaned)
+				}
+				return err
+			},
+			logErr: func(err error) {
+				slog.Error("stale session cleanup error", "error", err)
+			},
+		})
 	}
 
 	// 2b. Remove this node's heartbeat and sessions from shared state, after
 	// saving the sessions' watch time for whichever server rebuilds or stops
 	// them next.
 	if reconciler != nil {
-		// Its own deadline: a slow drain above must not leave this save
-		// with an expired context.
-		saveCtx, saveCancel := context.WithTimeout(context.Background(), 5*time.Second)
-		if err := reconciler.SaveWatch(saveCtx); err != nil {
-			slog.Error("watch time save error", "error", err)
-		}
-		saveCancel()
+		cleanupSteps = append(cleanupSteps, shutdownCleanupStep{
+			run:    reconciler.SaveWatch,
+			logErr: func(err error) { slog.Error("watch time save error", "error", err) },
+		})
 	}
 	if heartbeatWriter != nil {
-		if err := heartbeatWriter.CleanupSelf(shutdownCtx); err != nil {
-			slog.Error("heartbeat cleanup error", "error", err)
-		}
+		cleanupSteps = append(cleanupSteps, shutdownCleanupStep{
+			run:    heartbeatWriter.CleanupSelf,
+			logErr: func(err error) { slog.Error("heartbeat cleanup error", "error", err) },
+		})
 	}
+	runShutdownCleanupSteps(shutdownCleanupStepTimeout, cleanupSteps)
 
 	// 3. Close user store provider.
 	if userStoreProvider != nil {
@@ -4951,6 +4977,28 @@ func runShutdownWorkWithTimeout(timeout time.Duration, work func(context.Context
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	return work(ctx)
+}
+
+// shutdownCleanupStepTimeout bounds each cleanup step that runs after the
+// HTTP servers stop.
+const shutdownCleanupStepTimeout = 5 * time.Second
+
+// shutdownCleanupStep is one step of the shutdown cleanup; logErr reports
+// its failure.
+type shutdownCleanupStep struct {
+	run    func(context.Context) error
+	logErr func(error)
+}
+
+// runShutdownCleanupSteps runs the steps in order, each with a fresh deadline
+// of its own, so a step is not handed a context the HTTP drain already
+// expired and a slow step does not use up the next one's time.
+func runShutdownCleanupSteps(timeout time.Duration, steps []shutdownCleanupStep) {
+	for _, step := range steps {
+		if err := runShutdownWorkWithTimeout(timeout, step.run); err != nil {
+			step.logErr(err)
+		}
+	}
 }
 
 // standaloneServerHooks lets a standalone mode run work that must bracket the
