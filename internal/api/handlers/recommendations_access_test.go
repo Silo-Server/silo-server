@@ -46,21 +46,27 @@ func (f *fakeRecsEngine) GetTasteProfileSummary(context.Context, int, string) (*
 	return nil, nil
 }
 
-// fakeAccessibleIDs admits every item outside hidden.
+// fakeAccessibleIDs admits every item outside hidden, and outside
+// aboveCeiling while the filter carries a playback-quality ceiling.
 type fakeAccessibleIDs struct {
-	hidden map[string]struct{}
-	err    error
+	hidden       map[string]struct{}
+	aboveCeiling map[string]struct{}
+	err          error
 }
 
-func (f fakeAccessibleIDs) FilterAccessibleItemIDs(_ context.Context, ids []string, _ catalog.AccessFilter) (map[string]struct{}, error) {
+func (f fakeAccessibleIDs) FilterAccessibleItemIDs(_ context.Context, ids []string, filter catalog.AccessFilter) (map[string]struct{}, error) {
 	if f.err != nil {
 		return nil, f.err
 	}
 	out := make(map[string]struct{}, len(ids))
 	for _, id := range ids {
-		if _, hidden := f.hidden[id]; !hidden {
-			out[id] = struct{}{}
+		if _, hidden := f.hidden[id]; hidden {
+			continue
 		}
+		if _, above := f.aboveCeiling[id]; above && filter.MaxPlaybackQuality != "" {
+			continue
+		}
+		out[id] = struct{}{}
 	}
 	return out, nil
 }
@@ -184,6 +190,28 @@ func TestAnchoredRecommendationsHonorTheViewerScope(t *testing.T) {
 	}
 	if got := engine.becauseWith; !slices.Equal(got.AllowedLibraryIDs, []int{4}) || got.UserID != 7 || got.ProfileID != "profile-1" {
 		t.Fatalf("engine filter = %+v, want the viewer's scope", got)
+	}
+}
+
+// A movie the ceiling rules out still opens by ID, so lists anchored on it
+// still answer; the ceiling keeps applying to what they suggest.
+func TestAnchoredRecommendationsAnswerForAnAnchorAboveTheCeiling(t *testing.T) {
+	filter := catalog.AccessFilter{UserID: 7, ProfileID: "profile-1", MaxPlaybackQuality: "1080p"}
+	engine := &fakeRecsEngine{items: scored("a", "b")}
+	h := NewRecommendationsHandler(engine, nil, nil, nil, nil, true)
+	h.accessibleIDs = fakeAccessibleIDs{aboveCeiling: map[string]struct{}{"uhd-anchor": {}}}
+
+	if _, err := h.SimilarItems(t.Context(), 7, "profile-1", "uhd-anchor", 10, filter, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.BecauseWatched(t.Context(), 7, "profile-1", "uhd-anchor", 10, filter); err != nil {
+		t.Fatal(err)
+	}
+	if engine.similarCalls != 1 || engine.becauseCalls != 1 {
+		t.Fatalf("engine ran %d similar and %d because-watched reads; want one each", engine.similarCalls, engine.becauseCalls)
+	}
+	if got := engine.becauseWith.MaxPlaybackQuality; got != "1080p" {
+		t.Fatalf("engine ceiling = %q, want the viewer's 1080p", got)
 	}
 }
 
