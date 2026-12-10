@@ -580,9 +580,11 @@ Caching and refresh:
   roots`) are requeued once, by the first image-cache drain that finds no live
   node still running code from before the replay. A node's heartbeat names its
   build (`node_heartbeats.build_revision`; `unknown` when the binary carries no
-  revision), and an empty value in a heartbeat from the last two minutes
+  revision), and an empty value in a heartbeat from the last fifteen minutes
   holds the replay back, so a worker running older code cannot park a
-  requeued job again. The replay runs in one transaction with the one-row
+  requeued job again. It is a heartbeat check, not proof that every older
+  worker has stopped: one whose beats failed for longer than that can still
+  park a requeued job. The replay runs in one transaction with the one-row
   `local_artwork_replay_state`, so two nodes cannot both run it, and it moves
   jobs in `queued`, `failed` and `running` status (a running row's lease is
   cleared, so its worker's late mark matches nothing) to `queued` with a fresh
@@ -784,10 +786,10 @@ stored row alone: no other column changes except `updated_at`, which moves with
 a changed slot, no row is created, and the series' state is not synced. A bounded number of targets run per check, in an order that
 changes every call (a hash of the content ID and a per-call seed), so a target
 that keeps failing does not hold the first places. A target whose files the
-node cannot reach is skipped and stays out of date, so convergence happens on
-the first scan of the library that runs on a node mounting it: with the default
-schedule, the daily scan at 02:00. Until then viewers see the art decided
-earlier, and a deleted library's art stays on its surviving shared titles until
+node cannot reach is skipped and stays out of date, so convergence starts with
+the first scan of the library that runs on a node mounting it (with the default
+schedule, the daily scan at 02:00) and takes one scan per 500 targets. Until
+then viewers see the art decided earlier, and a deleted library's art stays on its surviving shared titles until
 a surviving library's next scan on a mounting node.
 
 ### Admin image picker
@@ -978,7 +980,9 @@ unmatched (`match_ignored_at`) is not processed and takes none.
   one change once and never store a fingerprint newer than the item shows. A
   write that selects artwork between libraries reuses the lock its caller holds
   and otherwise takes it once, with the same wait; when it cannot, it fails busy
-  and stores nothing.
+  and stores nothing. A write that conflict recovery moved onto another row
+  first is the exception: the move has committed, so the busy result reports
+  the row the item moved to, with none of the write's artwork stored there.
   The rest of a scan's records are written in batches outside the lock: a
   first record only where none exists, any other only while the stored
   record still holds the fingerprint the scan read, so a batch never
