@@ -585,18 +585,23 @@ func TestExpiredSessionMarksAttemptStopped(t *testing.T) {
 }
 
 // An expiry records the play's last accepted position as the resume point
-// only when nothing has written the item's progress since the session's last
-// activity. A newer play that finished the item meanwhile keeps its result
-// (#6122); a session whose own last write is missing still gets it.
+// only when nothing has written the item's progress since the play's last
+// report. A newer play that finished the item meanwhile keeps its result
+// (#6122); a play whose own last write is missing still gets it. The rule
+// holds whoever finishes the expiry: this server's reaper, or a later
+// finalization of an expiry whose first finalizer died.
 func TestExpiryLeavesProgressWrittenAfterTheSessionWentIdle(t *testing.T) {
 	cases := []struct {
 		name          string
 		newerPlay     bool
+		retried       bool
 		wantPosition  float64
 		wantCompleted bool
 	}{
 		{name: "a newer play finished the item", newerPlay: true, wantPosition: 0, wantCompleted: true},
+		{name: "a retried expiry after a newer play finished the item", newerPlay: true, retried: true, wantPosition: 0, wantCompleted: true},
 		{name: "no write since the session went idle", wantPosition: 900},
+		{name: "a retried expiry with no write since", retried: true, wantPosition: 900},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -612,19 +617,30 @@ func TestExpiryLeavesProgressWrittenAfterTheSessionWentIdle(t *testing.T) {
 			if err := store.SetProgressAt(ctx, "profile-1", "movie-1", 600, 3600, false, time.Now().Add(-time.Hour)); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := f.handler.PlanStoreV3.(playback.ProgressStoreV3).ApplyProgress(ctx, f.session.ID,
-				playback.ProgressSampleV3{Sequence: 1, Position: 900}); err != nil {
+			progressStore := f.handler.PlanStoreV3.(playback.ProgressStoreV3)
+			if _, err := progressStore.ApplyProgress(ctx, f.session.ID, playback.ProgressSampleV3{Sequence: 1, Position: 900}); err != nil {
 				t.Fatal(err)
 			}
 			f.session.Position = 900
 			f.session.LastActivityAt = time.Now()
+			if tc.retried {
+				// The expiry stopped the attempt, and its finalizer died
+				// before recording the play.
+				if _, _, err := progressStore.StopAttempt(ctx, f.session.ID, expiredStopID(f.session.ID), nil); err != nil {
+					t.Fatal(err)
+				}
+			}
 			if tc.newerPlay {
 				if err := store.SetProgressAt(ctx, "profile-1", "movie-1", 0, 3600, true, time.Now().Add(time.Minute)); err != nil {
 					t.Fatal(err)
 				}
 			}
 
-			f.handler.expireSessionCopy(ctx, f.session)
+			if tc.retried {
+				f.handler.finishInterruptedNativeEnd(ctx, f.session.ID)
+			} else {
+				f.handler.expireSessionCopy(ctx, f.session)
+			}
 
 			record, err := f.handler.PlanStoreV3.GetAttempt(ctx, f.session.ID)
 			if err != nil || record.StoppedAt == nil || record.StopID != expiredStopID(f.session.ID) {

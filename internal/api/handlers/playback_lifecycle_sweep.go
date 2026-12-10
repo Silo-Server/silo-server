@@ -231,7 +231,7 @@ func (h *PlaybackHandler) expireIdleNativeSession(ctx context.Context, pool *pgx
 	// progress after the sweep looked keeps playing.
 	h.StreamDeny.Deny(ctx, c.sessionID)
 	slog.InfoContext(ctx, "expired a playback session no server holds", "component", "api", "session", c.sessionID, "playback_session_id", c.sessionID)
-	h.finishInterruptedNativeEnd(withExpiredPlayIdleSince(ctx, c.activity), c.sessionID)
+	h.finishInterruptedNativeEnd(ctx, c.sessionID)
 }
 
 // deliveryActivity reads when a node last delivered media for each session.

@@ -96,6 +96,11 @@ type StopReceiptV3 struct {
 	// effects (see ProgressStoreV3.ClaimStopFinalization). Zero when nobody
 	// holds the claim.
 	FinalizingUntil time.Time `json:"finalizing_until,omitempty"`
+	// LastActivityAt is when the attempt last changed before the stop: its
+	// last accepted progress sample or committed replan. An expiry keeps a
+	// resume point written since then (#6122). Zero on receipts written
+	// before it was recorded, which then write the resume point as before.
+	LastActivityAt time.Time `json:"last_activity_at,omitzero"`
 }
 
 // ProgressStoreV3 is the durable per-attempt progress and stop sequencing.
@@ -691,11 +696,11 @@ func (s *MemoryPlanStoreV3) StopAttempt(_ context.Context, sessionID, stopID str
 		record.LastSequence, record.LastSample = final.Sequence, &applied
 	}
 	now := time.Now()
+	receipt := StopReceiptV3{StopID: stopID, LastActivityAt: record.LastSampleAt}
 	record.StoppedAt = &now
 	record.StopID = stopID
 	record.LastSampleAt = now
 	s.attempts[attemptID] = *record
-	receipt := StopReceiptV3{StopID: stopID}
 	if record.LastSample != nil {
 		accepted := *record.LastSample
 		receipt.Accepted = &accepted

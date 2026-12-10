@@ -1148,32 +1148,30 @@ func (h *PlaybackHandler) persistProgress(ctx context.Context, session *playback
 	}
 }
 
-type nativeStopHistoryKey struct{}
+type nativeStopKey struct{}
+
+// nativeStop is what an arbitrated native stop's receipt fixes for its watch
+// state, whichever server finishes it.
+type nativeStop struct {
+	historyID string
+	// keepProgressSince is set for an expiry: a resume point written since
+	// the play's last activity stays (userstore.PlaybackStopWrite.KeepProgressWrittenSince).
+	keepProgressSince time.Time
+}
 
 var nativeStopHistoryNamespace = uuid.MustParse("fd1d7ea1-cd63-4ddd-98af-4b07fe0a5346")
 
-func withNativeStopHistory(ctx context.Context, sessionID, stopID string) context.Context {
-	id := uuid.NewSHA1(nativeStopHistoryNamespace, []byte(sessionID+":"+stopID))
-	return context.WithValue(ctx, nativeStopHistoryKey{}, id.String())
+func withNativeStop(ctx context.Context, sessionID string, receipt playback.StopReceiptV3) context.Context {
+	stop := nativeStop{historyID: uuid.NewSHA1(nativeStopHistoryNamespace, []byte(sessionID+":"+receipt.StopID)).String()}
+	if endReasonForStop(sessionID, receipt.StopID) == PlaybackEndExpired {
+		stop.keepProgressSince = receipt.LastActivityAt
+	}
+	return context.WithValue(ctx, nativeStopKey{}, stop)
 }
 
-func nativeStopHistoryID(ctx context.Context) string {
-	id, _ := ctx.Value(nativeStopHistoryKey{}).(string)
-	return id
-}
-
-type expiredPlayIdleSinceKey struct{}
-
-// withExpiredPlayIdleSince marks a stop as the expiry of a play last active
-// at idleSince, so it keeps a resume point written since
-// (userstore.PlaybackStopWrite.KeepProgressWrittenSince).
-func withExpiredPlayIdleSince(ctx context.Context, idleSince time.Time) context.Context {
-	return context.WithValue(ctx, expiredPlayIdleSinceKey{}, idleSince)
-}
-
-func expiredPlayIdleSince(ctx context.Context) time.Time {
-	idleSince, _ := ctx.Value(expiredPlayIdleSinceKey{}).(time.Time)
-	return idleSince
+func nativeStopFromContext(ctx context.Context) nativeStop {
+	stop, _ := ctx.Value(nativeStopKey{}).(nativeStop)
+	return stop
 }
 
 // persistStopAndHistory saves the final position and adds a watch history entry
@@ -1189,7 +1187,8 @@ func (h *PlaybackHandler) persistStopAndHistory(ctx context.Context, session *pl
 
 	file, err := h.loadFileByPreferredID(ctx, requestedMediaFileID(session), session.MediaFileID)
 	targetID := playbackProgressTarget(file)
-	historyID := nativeStopHistoryID(ctx)
+	nativeEnd := nativeStopFromContext(ctx)
+	historyID := nativeEnd.historyID
 	if err != nil || targetID == "" {
 		if historyID != "" && err != nil && !isPlaybackFileLookupMissing(err) {
 			return watchstate.PlaybackStopResult{WatchStateErr: err}
@@ -1222,7 +1221,7 @@ func (h *PlaybackHandler) persistStopAndHistory(ctx context.Context, session *pl
 			// Attempts expire within MaxTokenTTL. Keep the marker that
 			// long from the write, including a finalization near expiry.
 			replayUntil := stoppedAt.Add(playback.MaxTokenTTL)
-			result, err = watchSvc.RecordFinalPlaybackStop(ctx, session.UserID, session.ProfileID, targetID, duration, session.Position, stoppedAt, replayUntil, expiredPlayIdleSince(ctx), hints, thresholds, historyID, targets)
+			result, err = watchSvc.RecordFinalPlaybackStop(ctx, session.UserID, session.ProfileID, targetID, duration, session.Position, stoppedAt, replayUntil, nativeEnd.keepProgressSince, hints, thresholds, historyID, targets)
 		}
 	} else {
 		result, err = watchSvc.RecordPlaybackStop(ctx, session.UserID, session.ProfileID, targetID, duration, session.Position, stoppedAt, hints, thresholds)
@@ -1799,9 +1798,8 @@ func (h *PlaybackHandler) expireSessionCopy(ctx context.Context, session *playba
 	}
 	claim.applyAccepted(session)
 	if claim.leased() {
-		ctx = withNativeStopHistory(ctx, session.ID, claim.receipt.StopID)
+		ctx = withNativeStop(ctx, session.ID, claim.receipt)
 	}
-	ctx = withExpiredPlayIdleSince(ctx, session.LastActivityAt)
 	result := h.finalizeSessionStopWithResult(ctx, session, false, "", PlaybackEndExpired)
 	if result.WatchStateErr == nil {
 		claim.finish(ctx, session.ID, result.HistoryID)
