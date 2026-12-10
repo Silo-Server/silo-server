@@ -304,14 +304,26 @@ func TestFacetSnapshotsReloadKeepsLocalState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	share(manifest, false, library(1, "Action"), library(4, "Western"))
+	share(manifest, false, library(1, "Action"), library(4, "Western"), library(5, "Horror"))
 	server.Del(facetSnapshotLibraryPrefix + "1")
+	// A body that decodes but names an item type without values is unreadable
+	// too, rather than a nil type the load dereferences.
+	malformed, err := encodeFacetSnapshot(&facetSnapshotLibrary{LibraryID: 5, Types: map[string]*facetSnapshotType{"movie": nil}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := server.Set(facetSnapshotLibraryPrefix+"5", string(malformed)); err != nil {
+		t.Fatal(err)
+	}
 	reader.load(ctx)
 	if got := genres(BrowseFilters{LibraryID: 4}); !reflect.DeepEqual(got, []string{"Western"}) {
 		t.Fatalf("an unreadable library held back another: %q", got)
 	}
 	if got := genres(BrowseFilters{LibraryID: 1}); !reflect.DeepEqual(got, []string{"Drama"}) {
 		t.Fatalf("unreadable library: %q", got)
+	}
+	if _, ok := reader.columnValues("genres", BrowseFilters{LibraryID: 5}, mediaItemsBaseRelation, ""); ok {
+		t.Fatal("served a malformed library")
 	}
 
 	if !reader.fresh(ctx) {

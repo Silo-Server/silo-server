@@ -435,6 +435,13 @@ func (s *FacetSnapshots) buildPending(ctx context.Context) (built, busy bool, er
 	}
 	defer func() { _ = lock.Release(context.WithoutCancel(ctx)) }()
 	conn := lock.Conn()
+	if !s.detectOrder(ctx, conn) {
+		requeue(nil)
+		return false, false, errFacetOrderUnknown
+	}
+	// holdingFilesOf reads the held snapshots, so first load those another
+	// server shared since the last poll.
+	s.load(ctx)
 	var sharing []int
 	if len(libraryIDs) > 0 {
 		sharing, err = facetSnapshotSharingLibraryIDs(ctx, conn, libraryIDs)
@@ -647,7 +654,7 @@ func (s *FacetSnapshots) readLibrary(ctx context.Context, libraryID int) (*facet
 	if err != nil {
 		return nil, err
 	}
-	return decodeFacetSnapshot(encoded)
+	return decodeFacetSnapshot(encoded, libraryID)
 }
 
 func encodeFacetSnapshot(library *facetSnapshotLibrary) ([]byte, error) {
@@ -662,7 +669,11 @@ func encodeFacetSnapshot(library *facetSnapshotLibrary) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-func decodeFacetSnapshot(encoded []byte) (*facetSnapshotLibrary, error) {
+// decodeFacetSnapshot decodes the shared snapshot of libraryID. A body that
+// decodes but names another library or an item type without values is
+// rejected, so a malformed one fails its load rather than being served or
+// dereferenced.
+func decodeFacetSnapshot(encoded []byte, libraryID int) (*facetSnapshotLibrary, error) {
 	zr, err := gzip.NewReader(bytes.NewReader(encoded))
 	if err != nil {
 		return nil, err
@@ -674,6 +685,14 @@ func decodeFacetSnapshot(encoded []byte) (*facetSnapshotLibrary, error) {
 	var library facetSnapshotLibrary
 	if err := json.Unmarshal(raw, &library); err != nil {
 		return nil, err
+	}
+	if library.LibraryID != libraryID {
+		return nil, fmt.Errorf("facet snapshot of library %d names library %d", libraryID, library.LibraryID)
+	}
+	for itemType, t := range library.Types {
+		if t == nil {
+			return nil, fmt.Errorf("facet snapshot of library %d: item type %q has no values", libraryID, itemType)
+		}
 	}
 	return &library, nil
 }
