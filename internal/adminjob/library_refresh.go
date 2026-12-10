@@ -38,8 +38,8 @@ const (
 	// One flush covers every item that finished in the interval, so a large
 	// refresh sends one cache event per interval rather than one per item.
 	libraryRefreshFlushInterval = 5 * time.Second
-	// libraryRefreshPublishTimeout bounds a flush's publish once it no longer
-	// follows the job's cancellation.
+	// libraryRefreshPublishTimeout bounds the publishes that no longer follow
+	// the job's cancellation.
 	libraryRefreshPublishTimeout = 5 * time.Second
 )
 
@@ -381,9 +381,15 @@ func (e *LibraryRefreshExecutor) Execute(
 	result.ItemsWithoutIDs = len(withoutIDs)
 
 	changes := &libraryRefreshChanges{bus: e.eventBus, libraryID: req.LibraryID}
-	// Items refreshed before a failure or a cancel are committed, so their
-	// rails are evicted too.
-	defer changes.flush(ctx)
+	// This runs on every return, including a failure or a cancel after some
+	// items were committed. The rails go before the library-wide notice,
+	// because clients reload Home when they get it.
+	defer func() {
+		changes.flush(ctx)
+		if result.RefreshedOK > 0 || result.PipelineOK > 0 {
+			e.publishLibraryRefreshed(ctx, req.LibraryID)
+		}
+	}()
 
 	current := 0
 	advance := func(message string) {
@@ -402,18 +408,6 @@ func (e *LibraryRefreshExecutor) Execute(
 	if req.Mode == LibraryRefreshModeFull && len(withoutIDs) > 0 {
 		if err := e.refreshItemsWithoutIDs(ctx, req.LibraryID, withoutIDs, audiobooks, result, changes, advance); err != nil {
 			return nil, err
-		}
-	}
-
-	if result.RefreshedOK > 0 || result.PipelineOK > 0 {
-		// Clients reload Home on the notice below, so the rails go first.
-		changes.flush(ctx)
-		e.publish(cache.EventMetadataUpdated, strconv.Itoa(req.LibraryID))
-		if e.realtimeHub != nil {
-			_ = e.realtimeHub.PublishCatalogItemChanged(ctx, notifications.MetadataUpdateEvent{
-				LibraryID: req.LibraryID,
-				Change:    metadataUpdatedChange,
-			})
 		}
 	}
 
@@ -454,23 +448,16 @@ func (e *LibraryRefreshExecutor) refreshItemsWithIDs(
 		}()
 	}
 
-	// stop lets the started items finish and evicts the rails of those that
-	// succeeded, including results nobody has read yet. No library-wide
-	// notice follows an early return, so the rails go before the item
-	// notices that make clients reload.
+	// stop lets the started items finish and keeps the changes of those
+	// that succeeded, including results nobody has read yet.
 	stop := func() {
 		wg.Wait()
 		close(results)
-		var refreshed []string
 		for itemResult := range results {
 			if itemResult.err == nil {
-				refreshed = append(refreshed, itemResult.contentID)
+				result.RefreshedOK++
 				changes.add(itemResult.contentID)
 			}
-		}
-		changes.flush(ctx)
-		for _, contentID := range refreshed {
-			e.publishCatalogItemChanged(ctx, result.LibraryID, contentID)
 		}
 	}
 
@@ -629,6 +616,22 @@ func (e *LibraryRefreshExecutor) publish(eventType, payload string) {
 	_ = e.eventBus.Publish(context.Background(), cache.ChannelCatalog, cache.Event{
 		Type:    eventType,
 		Payload: payload,
+	})
+}
+
+// publishLibraryRefreshed tells the API nodes and clients that the library's
+// metadata changed. It must not depend on the job's context, which a cancel
+// has already ended.
+func (e *LibraryRefreshExecutor) publishLibraryRefreshed(ctx context.Context, libraryID int) {
+	e.publish(cache.EventMetadataUpdated, strconv.Itoa(libraryID))
+	if e.realtimeHub == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), libraryRefreshPublishTimeout)
+	defer cancel()
+	_ = e.realtimeHub.PublishCatalogItemChanged(ctx, notifications.MetadataUpdateEvent{
+		LibraryID: libraryID,
+		Change:    metadataUpdatedChange,
 	})
 }
 

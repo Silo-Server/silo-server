@@ -64,3 +64,55 @@ func TestLibraryRefreshPublishesChangedItemsForHomeRails(t *testing.T) {
 		t.Fatalf("catalog_item_changed events = %d naming %v, want one naming movie-tmdb-1 and movie-tmdb-2", changedEvents, changed)
 	}
 }
+
+type libraryRefreshCancelingRefresher struct {
+	cancelOn string
+	cancel   context.CancelFunc
+}
+
+func (r libraryRefreshCancelingRefresher) RefreshItem(ctx context.Context, contentID string) error {
+	return r.RefreshItemForLibrary(ctx, contentID, 0)
+}
+
+func (r libraryRefreshCancelingRefresher) RefreshItemForLibrary(ctx context.Context, contentID string, _ int) error {
+	if contentID == r.cancelOn {
+		r.cancel()
+		return ctx.Err()
+	}
+	return nil
+}
+
+// A refresh canceled partway has still committed the items it finished, so
+// their rails are evicted and clients are told to reload, in that order.
+func TestCanceledLibraryRefreshStillEvictsCommittedItems(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	eventBus := &libraryRefreshTestEventBus{}
+	executor := &LibraryRefreshExecutor{
+		eventBus: eventBus,
+		itemLister: &libraryRefreshTestLister{items: []LibraryRefreshItem{
+			{ContentID: "movie-tmdb-1", TmdbID: "1"},
+			{ContentID: "movie-tmdb-2", TmdbID: "2"},
+		}},
+		folderRepo: &itemRefreshTestFolderRepo{folder: &models.MediaFolder{ID: 9, Enabled: true}},
+		refresher:  libraryRefreshCancelingRefresher{cancelOn: "movie-tmdb-2", cancel: cancel},
+	}
+	// Execute returns nil instead when both results arrive before it sees
+	// the cancel; the events must be the same either way.
+	if _, err := executor.Execute(ctx, LibraryRefreshRequest{LibraryID: 9, Mode: LibraryRefreshModeQuick}, nil); err != nil && !errors.Is(err, context.Canceled) {
+		t.Fatalf("Execute() error = %v, want nil or context.Canceled", err)
+	}
+
+	var types []string
+	for _, event := range eventBus.events {
+		types = append(types, event.Type)
+		if event.Type == cache.EventCatalogItemChanged && event.Payload != "movie-tmdb-1" {
+			t.Fatalf("catalog_item_changed payload = %q, want movie-tmdb-1", event.Payload)
+		}
+	}
+	if !slices.Equal(types, []string{cache.EventCatalogItemChanged, cache.EventMetadataUpdated}) {
+		t.Fatalf("events = %v, want catalog_item_changed then metadata_updated", types)
+	}
+}
