@@ -7,12 +7,24 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Silo-Server/silo-server/internal/database"
 	"github.com/Silo-Server/silo-server/internal/pathscope"
 )
+
+// artworkRollbackTimeout bounds closing an observation write's transaction.
+const artworkRollbackTimeout = 5 * time.Second
+
+// rollbackArtworkTx rolls tx back even after the write's context ended, but
+// within its own deadline: a stalled connection must not hold the caller.
+func rollbackArtworkTx(ctx context.Context, tx pgx.Tx) {
+	rollbackCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), artworkRollbackTimeout)
+	defer cancel()
+	_ = tx.Rollback(rollbackCtx)
+}
 
 // localArtworkObservation is one library's stored view of one target: per slot,
 // the candidates the library offered when a write last read it cleanly (a slot
@@ -109,7 +121,7 @@ func (r *LocalSidecarRepository) CommitArtworkObservationBatch(ctx context.Conte
 	if err != nil {
 		return fmt.Errorf("storing artwork observations: %w", err)
 	}
-	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	defer rollbackArtworkTx(ctx, tx)
 	for _, commit := range commits {
 		if err := storeArtworkObservation(ctx, tx, commit); err != nil {
 			return err
@@ -186,7 +198,7 @@ func (r *LocalSidecarRepository) MarkArtworkObserved(ctx context.Context, folder
 	if err != nil {
 		return fmt.Errorf("recording that library %d read the %ss of %s: %w", folderID, targetType, itemID, err)
 	}
-	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	defer rollbackArtworkTx(ctx, tx)
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`
 		DELETE FROM local_artwork_observations o
 		WHERE o.content_id = ANY($1::text[]) AND o.target_type = $2
