@@ -17,9 +17,9 @@ design; it is never served.
 A collection without an assigned poster shows a collage of its members'
 posters. Each viewer sees the first four members it can access that have a poster, in
 collection order. Access uses the same predicates as the collection's member list
-(`itemAccessConditions`: library allow and deny lists, maturity limits, excluded media types,
-plus the playback-quality ceiling, which leaves out a movie with no file within it), so a
-collage never shows a title the viewer's member list leaves out. A smart collection lists
+(`itemAccessConditions`: library allow and deny lists, maturity limits, excluded media types),
+plus `ApplyMovieCeilingFilter`, which leaves out a movie with no file within the viewer's
+playback-quality ceiling, so a collage never shows a title the viewer's member list leaves out. A smart collection lists
 its members from its query, so its sources are the first matches the viewer's list of it shows
 (see [Smart collections](#smart-collections)). Only `collection_type` makes a collection live: a
 query definition on any other type is ignored, and its members are its stored items
