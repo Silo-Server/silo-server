@@ -38,8 +38,9 @@ function stubServer(states: Record<string, StateAnswer>, capability = "available
   const hangNext = new Set<string>();
   const hung: (() => void)[] = [];
   let settlePost: (outcome: PostOutcome) => void = () => {};
-  // The status the next follow or unfollow answers with, when not 2xx.
-  const follows = { fail: 0 };
+  // The status the next follow or unfollow answers with, when not 2xx; with
+  // hang, the next one waits until the hung reads are released.
+  const follows = { fail: 0, hang: false };
   vi.stubGlobal(
     "fetch",
     vi.fn<typeof fetch>(async (input, init) => {
@@ -69,18 +70,29 @@ function stubServer(states: Record<string, StateAnswer>, capability = "available
               : {}),
           });
         if (hangNext.delete(id)) {
-          return new Promise<Response>((resolve) => hung.push(() => resolve(reply())));
+          const answered = reply();
+          return new Promise<Response>((resolve) => hung.push(() => resolve(answered)));
         }
         return reply();
       }
       const follow = url.match(/\/api\/v2\/requests\/follows\/series\/(\d+)$/);
       if (follow && (method === "PUT" || method === "DELETE")) {
         calls.push(`${method} follow ${follow[1]}`);
-        if (follows.fail) return problem(follows.fail);
-        for (const [id, answer] of Object.entries(states)) {
-          if (answer === "others" && method === "PUT") states[id] = "following";
-          if (answer === "following" && method === "DELETE") states[id] = "others";
+        const answer = () => {
+          if (follows.fail) return problem(follows.fail);
+          for (const [id, answer] of Object.entries(states)) {
+            if (answer === "others" && method === "PUT") states[id] = "following";
+            if (answer === "following" && method === "DELETE") states[id] = "others";
+          }
+          return followed();
+        };
+        if (follows.hang) {
+          follows.hang = false;
+          return new Promise<Response>((resolve) => hung.push(() => resolve(answer())));
         }
+        return answer();
+      }
+      function followed() {
         return method === "PUT"
           ? json({
               status: "pending",
@@ -138,6 +150,7 @@ function stubServer(states: Record<string, StateAnswer>, capability = "available
     hangNext,
     follows,
     releaseHung: () => hung.splice(0).forEach((release) => release()),
+    releaseFirstHung: () => hung.shift()?.(),
     settlePost: (outcome: PostOutcome) => settlePost(outcome),
   };
 }
@@ -267,6 +280,50 @@ describe("useSeasonRequest", () => {
     click(result.current);
     await waitFor(() => expect(label(result.current)).toBe("request:false"));
     await mutationsSettled(queryClient);
+    queryClient.clear();
+  });
+
+  it("lets the viewer follow another series while a follow of the first is in flight", async () => {
+    const server = stubServer({ "season-2": "others", "season-5": "others" });
+    const queryClient = newClient();
+    const page = renderSeason(queryClient, 2);
+    await waitFor(() => expect(label(page.result.current)).toBe("follow:false:false"));
+    server.follows.hang = true;
+    click(page.result.current);
+    await waitFor(() => expect(server.count("PUT follow")).toBe(1));
+    // The page moves on to another series while that follow is in flight.
+    page.rerender({ n: 5, series: "series-5" });
+    await waitFor(() => expect(label(page.result.current)).toBe("follow:false:false"));
+    click(page.result.current);
+    await waitFor(() => expect(server.count("PUT follow")).toBe(2));
+    act(() => server.releaseHung());
+    await mutationsSettled(queryClient);
+    queryClient.clear();
+  });
+
+  it("does not let a season's first read, started before a follow failed, stand", async () => {
+    const states: Record<string, StateAnswer> = { "season-2": "others", "season-3": "others" };
+    const server = stubServer(states);
+    const queryClient = newClient();
+    const { result } = renderSeason(queryClient, 2);
+    await waitFor(() => expect(label(result.current)).toBe("follow:false:false"));
+    server.follows.hang = true;
+    click(result.current);
+    await waitFor(() => expect(server.count("PUT follow")).toBe(1));
+    server.hangNext.add("season-3");
+    const opened = renderSeason(queryClient, 3);
+    await waitFor(() => expect(server.count("GET season-3")).toBe(1));
+    // The request was withdrawn before the follow reached the server.
+    states["season-2"] = "none";
+    states["season-3"] = "none";
+    server.follows.fail = 409;
+    // The follow fails first; season 3's first read answers after it.
+    act(() => server.releaseFirstHung());
+    await waitFor(() => expect(server.count("GET season-3")).toBe(2));
+    act(() => server.releaseHung());
+    await mutationsSettled(queryClient);
+    await waitFor(() => expect(opened.result.current.kind).toBe("none"));
+    expect(server.count("GET season-3")).toBe(2);
     queryClient.clear();
   });
 
