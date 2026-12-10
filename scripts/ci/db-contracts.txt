@@ -1396,6 +1396,7 @@
 ./internal/playback/planstore TestAttemptDesiredTracksRoundTrip
 ./internal/playback/planstore TestAttemptPlanAttributionHistoryDB
 ./internal/playback/planstore TestProgressCommitsLifecycleStateDB
+./internal/playback/planstore TestProgressAcceptTimeFollowsTheLockHolderDB
 ./internal/playback/planstore TestExpirePausedAttemptDB
 ./internal/playback/planstore TestExpirePausedAttemptExemptionsDB
 ./internal/playback/planstore TestExpirePausedAttemptRechecksTheSelectionDB

@@ -517,14 +517,20 @@ func (s *Postgres) ApplyProgress(ctx context.Context, sessionID string, sample p
 	// the attempt's row lock, held to the commit, orders concurrent samples,
 	// and the lifecycle statement reads after it, so the announced state is
 	// always the latest accepted sample's. The stored sample carries its
-	// accept time (accepted_at), taken once the row lock is held, which a
-	// replan's updated_at does not move; a stop receipt copies it as
-	// accepted_sample_at (see storedSampleAcceptedAtSQL).
+	// accept time (accepted_at), which a replan's updated_at does not move;
+	// a stop receipt copies it as accepted_sample_at (see
+	// storedSampleAcceptedAtSQL). The row is locked before the UPDATE: an
+	// UPDATE computes its SET values before it waits on a FOR UPDATE holder
+	// (the previous sample's progress writer), and the stamp must follow
+	// that writer's commit.
 	tx, err := s.db.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
 		return playback.ProgressReceiptV3{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM playback_v3_attempts WHERE session_id = $1::uuid FOR UPDATE`, sessionID); err != nil {
+		return playback.ProgressReceiptV3{}, err
+	}
 	result, err := tx.Exec(ctx, `
 		UPDATE playback_v3_attempts
 		SET last_sequence = $2, last_sample = $3::jsonb || jsonb_build_object('accepted_at', clock_timestamp()), updated_at = NOW()

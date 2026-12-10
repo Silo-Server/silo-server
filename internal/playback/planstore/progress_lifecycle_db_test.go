@@ -215,6 +215,49 @@ func TestPlaybackStopCommitsResumeAndEpisodeSpanOnceDB(t *testing.T) {
 	assertHistoryCount(1)
 }
 
+// TestProgressAcceptTimeFollowsTheLockHolderDB pins that a sample's accept
+// time is taken after the attempt's lock is acquired. The previous sample's
+// progress writer holds that lock through its resume-point write, and an
+// expiry treats a resume point written after the accept time as newer than
+// the sample (#6122).
+func TestProgressAcceptTimeFollowsTheLockHolderDB(t *testing.T) {
+	ctx, pool, store, session := newLifecycleAttemptDB(t)
+	if _, err := store.ApplyProgress(ctx, session, playback.ProgressSampleV3{Sequence: 1, Position: 10}); err != nil {
+		t.Fatal(err)
+	}
+	writer, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = writer.Rollback(ctx) }()
+	if _, err := writer.Exec(ctx, `SELECT 1 FROM playback_v3_attempts WHERE session_id = $1::uuid FOR UPDATE`, session); err != nil {
+		t.Fatal(err)
+	}
+	applied := make(chan error, 1)
+	go func() {
+		_, err := store.ApplyProgress(ctx, session, playback.ProgressSampleV3{Sequence: 2, Position: 20})
+		applied <- err
+	}()
+	waitForLockWait(t, ctx, store, "%playback_v3_attempts%")
+	var released time.Time
+	if err := writer.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(&released); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-applied; err != nil {
+		t.Fatal(err)
+	}
+	var accepted time.Time
+	if err := pool.QueryRow(ctx, `SELECT (last_sample->>'accepted_at')::timestamptz FROM playback_v3_attempts WHERE session_id = $1::uuid`, session).Scan(&accepted); err != nil {
+		t.Fatal(err)
+	}
+	if !accepted.After(released) {
+		t.Fatalf("sample accepted at %v, before the lock holder released at %v", accepted, released)
+	}
+}
+
 // newLifecycleAttemptDB saves a live attempt and a playing native lifecycle
 // row for one session.
 func newLifecycleAttemptDB(t *testing.T) (context.Context, *pgxpool.Pool, *Postgres, string) {
