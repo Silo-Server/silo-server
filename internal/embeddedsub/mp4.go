@@ -678,6 +678,9 @@ type mp4Read struct {
 // readMP4Packets reads the samples that show in [from, to), merging
 // neighbors into one read.
 func readMP4Packets(ctx context.Context, r *fileReader, b *budget, t *Track, from, to time.Duration, concurrency int) (*Result, error) {
+	if r != nil && r.read == nil {
+		r.limitRead(packetReadLimit(b.left.Load()))
+	}
 	m := t.mp4
 	whole := from == WholeFrom && to == WholeTo
 	var sel []int
@@ -702,7 +705,7 @@ func readMP4Packets(ctx context.Context, r *fileReader, b *budget, t *Track, fro
 		}
 		reads = append(reads, mp4Read{start: s.offset, end: end, samples: []int{i}})
 	}
-	results, err := runJobs(ctx, len(reads), concurrency, func(j int) jobResult {
+	results, err := runPacketJobs(ctx, len(reads), concurrency, func(_ context.Context, j int) jobResult {
 		return m.readSamples(r, b, reads[j])
 	})
 	if err != nil {
