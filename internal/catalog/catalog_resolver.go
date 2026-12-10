@@ -1005,6 +1005,10 @@ func (r *CatalogResolver) resolveUserCollectionItems(
 }
 
 func (r *CatalogResolver) resolvePersonalSource(ctx context.Context, req CatalogRequest, access AccessFilter) (*CatalogResult, error) {
+	// Favorites, the watchlist and watch history are the profile's own
+	// records: a movie stays in them after a playback-quality ceiling rules
+	// out every version of it.
+	access.MaxPlaybackQuality = ""
 	if req.Source == CatalogSourceWatchlist && r.watchlistPromoter != nil && !req.SkipWatchlistPromotion {
 		r.watchlistPromoter.PromoteWatchlist(ctx, access)
 	}

@@ -630,3 +630,46 @@ func seedQualityCeilingMovies(t *testing.T, pool *pgxpool.Pool, prefix, word str
 
 	return hdLibrary, uhdLibrary
 }
+
+// TestPersonalSourcesKeepMoviesAboveQualityCeilingDB pins the boundary of
+// #6087: favorites, the watchlist and watch history are the profile's own
+// records, so a movie the playback-quality ceiling rules out stays in them.
+func TestPersonalSourcesKeepMoviesAboveQualityCeilingDB(t *testing.T) {
+	pool := newBatchEquivTestPool(t)
+	ctx := t.Context()
+	prefix := fmt.Sprintf("ceiling-personal-%d", time.Now().UnixNano())
+	movie := prefix + "-uhd-only"
+	seedQualityCeilingMovies(t, pool, prefix, "qceilpersonal")
+
+	var userID int
+	if err := pool.QueryRow(ctx, `INSERT INTO users (username, role) VALUES ($1, 'user') RETURNING id`, prefix).Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	profile := prefix + "-profile"
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, userID) })
+	batchEquivExec(t, pool, `INSERT INTO user_profiles (id, user_id, name) VALUES ($1, $2, 'viewer')`, profile, userID)
+	batchEquivExec(t, pool, `INSERT INTO user_favorites (user_id, profile_id, media_item_id, added_at) VALUES ($1, $2, $3, NOW())`, userID, profile, movie)
+	batchEquivExec(t, pool, `INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id, watched_at, completed) VALUES ($1, $2, $3, $4, NOW() - INTERVAL '1 hour', TRUE)`,
+		prefix+"-play", userID, profile, movie)
+
+	resolver := NewCatalogResolver(NewBrowseRepository(pool), NewItemRepository(pool)).
+		WithUserStoreProvider(postgresCatalogStateProvider{})
+	viewer := AccessFilter{MaxPlaybackQuality: "1080p", UserID: userID, ProfileID: profile}
+	// The watchlist shares the favorites path; this test's store stub cannot
+	// answer its watched-title setting.
+	for _, source := range []CatalogSource{CatalogSourceFavorites, CatalogSourceHistory} {
+		// The offset pager reads favorites and the watchlist through the user
+		// store, which this test stubs only for history's SQL path.
+		pagers := []bool{true}
+		if source == CatalogSourceHistory {
+			pagers = append(pagers, false)
+		}
+		for _, cursor := range pagers {
+			result, err := resolver.Resolve(ctx, CatalogRequest{Source: source, Limit: 20, CursorPaging: cursor, SkipWatchlistPromotion: true}, viewer)
+			if err != nil {
+				t.Fatalf("%s cursor=%v: %v", source, cursor, err)
+			}
+			assertContentIDs(t, fmt.Sprintf("%s cursor=%v", source, cursor), result.Items, result.Total, []string{movie})
+		}
+	}
+}

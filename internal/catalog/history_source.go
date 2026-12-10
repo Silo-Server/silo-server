@@ -207,11 +207,7 @@ func buildHistoryDisplayBaseQuery(access AccessFilter, snapshot *time.Time, epis
 		argIdx++
 	}
 
-	// History records what the profile watched: a movie stays listed after a
-	// playback-quality ceiling rules out every version of it.
-	watched := access
-	watched.MaxPlaybackQuality = ""
-	ApplySectionAccessFilter("mi", watched, &conditions, &args, &argIdx)
+	ApplySectionAccessFilter("mi", access, &conditions, &args, &argIdx)
 
 	// display_id resolves a history row (which may be an episode) to its shown
 	// item (the series, for episodes). For provider-anchored episode ids the

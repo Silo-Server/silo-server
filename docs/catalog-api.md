@@ -584,8 +584,9 @@ they can use. Library listings and search, their filter values and letter index,
 Home and library rows, and the Jellyfin compatibility browse, search and Latest
 leave such a movie out; it returns once a version within the ceiling arrives. Its
 files count from every library the viewer can use, so a movie listed in
-"Movies 4K" stays listed while its 1080p copy in "Movies" plays. Watch history
-keeps it, and a read by ID still answers with no playable version.
+"Movies 4K" stays listed while its 1080p copy in "Movies" plays. Favorites, the
+watchlist and watch history keep it, and a read by ID still answers with no
+playable version.
 
 A `Section` whose filter names exactly one library the viewer can open carries
 that library as `library_id` (`listHomeSections`, `getHomeLayout`'s `included_sections`,
