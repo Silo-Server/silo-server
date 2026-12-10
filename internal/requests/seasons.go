@@ -247,21 +247,20 @@ func (c *completionCheck) reported(ctx context.Context, s *Service, quality Qual
 	if reported != StatusCompleted || current == StatusCompleted {
 		return reported
 	}
-	if quality == Quality2160p {
-		stands, err := s.completionStandsAt(ctx, c.req, "")
-		if err != nil {
-			c.err = err
-		}
-		if err != nil || !stands {
-			return current
-		}
-		return reported
+	stands := c.known && c.stands // delivered under the ceiling is delivered at any quality
+	var err error
+	switch {
+	case stands:
+	case quality == Quality2160p:
+		stands, err = s.completionStandsAt(ctx, c.req, "")
+	case !c.known:
+		stands, err = s.pluginCompletionStands(ctx, c.req)
+		c.known, c.stands = true, stands
 	}
-	if !c.known {
-		c.stands, c.err = s.pluginCompletionStands(ctx, c.req)
-		c.known = true
+	if err != nil {
+		c.err = err
 	}
-	if c.err != nil || !c.stands {
+	if !stands {
 		return current
 	}
 	return reported
