@@ -187,6 +187,13 @@ func CanAccessLibraryCollection(collection *models.LibraryCollection, filter Acc
 
 func applyAccessFilter(alias string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
 	applyAccessFilterKeyed(alias, alias+".content_id", filter, conditions, args, argIdx)
+	ApplyMovieCeilingFilter(alias, filter, conditions, args, argIdx)
+}
+
+// ApplyMovieCeilingFilter leaves out of the media_items rows aliased alias a
+// movie with no present file within filter's playback-quality ceiling, for
+// readers that apply library and maturity access themselves.
+func ApplyMovieCeilingFilter(alias string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
 	if playable := moviePlayableUnderCeilingSQL(alias, filter, func(value any) int {
 		*args = append(*args, value)
 		*argIdx = *argIdx + 1
