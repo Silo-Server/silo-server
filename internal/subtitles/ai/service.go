@@ -825,6 +825,9 @@ func normalizeOptionalLanguageCode(value string) string {
 	if err != nil {
 		return ""
 	}
+	if code == "und" || strings.HasPrefix(code, "und-") {
+		return ""
+	}
 	return code
 }
 
