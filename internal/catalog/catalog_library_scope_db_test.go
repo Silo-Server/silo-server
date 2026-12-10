@@ -496,6 +496,15 @@ func TestCatalogHidesMoviesAboveQualityCeilingDB(t *testing.T) {
 	hdLibrary, uhdLibrary := seedQualityCeilingMovies(t, pool, prefix, word)
 
 	all := []string{id("both"), id("hd-elsewhere"), id("hd-missing"), id("uhd-only")}
+	// A hand-picked collection in the 4K library holding every movie.
+	stored := prefix + "-stored"
+	batchEquivExec(t, pool, `INSERT INTO library_collections (id, library_id, slug, title, collection_type) VALUES ($1, $2, $1, $1, 'manual')`, stored, uhdLibrary)
+	for _, member := range all {
+		batchEquivExec(t, pool, `INSERT INTO library_collection_items (collection_id, media_item_id) VALUES ($1, $2)`, stored, member)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM library_collections WHERE id = $1`, stored)
+	})
 	// hd-elsewhere lists through the 4K library while its 1080p copy sits in
 	// a library outside the viewer's allowlist.
 	viewerLibraries := []int{hdLibrary, uhdLibrary}
@@ -568,6 +577,20 @@ func TestCatalogHidesMoviesAboveQualityCeilingDB(t *testing.T) {
 				t.Fatalf("recently added across libraries: %v", err)
 			}
 			assertContentIDs(t, "recently added across libraries", latest.Items, len(latest.Items), tc.want)
+
+			// A stored collection's member page and its count list the same.
+			members, err := NewItemRepository(pool).GetListedByIDsWithAccess(ctx, all, tc.filter)
+			if err != nil {
+				t.Fatalf("stored collection members: %v", err)
+			}
+			assertContentIDs(t, "stored collection members", members, len(members), tc.want)
+			counts, err := NewLibraryCollectionRepository(pool).countVisibleStoredMembers(ctx, []string{stored}, tc.filter)
+			if err != nil {
+				t.Fatalf("stored collection count: %v", err)
+			}
+			if counts[stored] != len(tc.want) {
+				t.Errorf("stored collection count = %d, want %d", counts[stored], len(tc.want))
+			}
 		})
 	}
 }
@@ -632,8 +655,9 @@ func seedQualityCeilingMovies(t *testing.T, pool *pgxpool.Pool, prefix, word str
 }
 
 // TestPersonalSourcesKeepMoviesAboveQualityCeilingDB pins the boundary of
-// #6087: favorites, the watchlist and watch history are the profile's own
-// records, so a movie the playback-quality ceiling rules out stays in them.
+// #6087: favorites, the watchlist, watch history and personal collections are
+// the profile's own records, so a movie the playback-quality ceiling rules out
+// stays in them.
 func TestPersonalSourcesKeepMoviesAboveQualityCeilingDB(t *testing.T) {
 	pool := newBatchEquivTestPool(t)
 	ctx := t.Context()
@@ -696,6 +720,17 @@ func TestPersonalSourcesKeepMoviesAboveQualityCeilingDB(t *testing.T) {
 		t.Fatalf("records browse: %v", err)
 	}
 	assertContentIDs(t, "records browse", page.Items, page.Total, []string{movie})
+	// So does a hand-picked personal collection's member count.
+	personal := prefix + "-personal"
+	batchEquivExec(t, pool, `INSERT INTO user_personal_collections (id, user_id, profile_id, name) VALUES ($1, $2, $3, $1)`, personal, userID, profile)
+	batchEquivExec(t, pool, `INSERT INTO user_personal_collection_items (user_id, collection_id, media_item_id) VALUES ($1, $2, $3)`, userID, personal, movie)
+	counts, err := NewItemRepository(pool).CountVisiblePersonalCollectionMembers(ctx, userID, []string{personal}, viewer)
+	if err != nil {
+		t.Fatalf("personal collection count: %v", err)
+	}
+	if counts[personal] != 1 {
+		t.Fatalf("personal collection count = %d, want 1", counts[personal])
+	}
 
 	// The page's filter values and typeahead offer what the page lists: the
 	// movie carries its own content ID as its genre.
