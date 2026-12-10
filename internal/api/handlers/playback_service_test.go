@@ -597,12 +597,14 @@ func TestExpiryLeavesProgressWrittenAfterTheSessionWentIdle(t *testing.T) {
 		newerPlay     bool
 		retried       bool
 		finished      bool
+		unwatched     bool
 		wantPosition  float64
 		wantCompleted bool
 	}{
 		{name: "a newer play finished the item", newerPlay: true, wantPosition: 0, wantCompleted: true},
 		{name: "a retried expiry after a newer play finished the item", newerPlay: true, retried: true, wantPosition: 0, wantCompleted: true},
 		{name: "a newer play started over after the session finished", newerPlay: true, finished: true, wantPosition: 300, wantCompleted: true},
+		{name: "the item was marked unwatched after the session finished", newerPlay: true, finished: true, unwatched: true},
 		{name: "no write since the session went idle", wantPosition: 900},
 		{name: "a retried expiry with no write since", retried: true, wantPosition: 900},
 	}
@@ -639,7 +641,10 @@ func TestExpiryLeavesProgressWrittenAfterTheSessionWentIdle(t *testing.T) {
 			}
 			if tc.newerPlay {
 				position, completed := 0.0, true
-				if tc.finished {
+				switch {
+				case tc.unwatched:
+					position, completed = 0, false
+				case tc.finished:
 					position, completed = 300, false
 				}
 				if err := store.SetProgressAt(ctx, "profile-1", "movie-1", position, 3600, completed, time.Now().Add(time.Minute)); err != nil {

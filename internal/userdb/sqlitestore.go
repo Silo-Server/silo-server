@@ -113,7 +113,8 @@ func (s *SQLiteUserStore) CommitPlaybackStop(ctx context.Context, stop userstore
 
 // commitStopProgress writes the stop's resume point and version hints. When
 // the item's progress was written since stop.KeepProgressWrittenSince, it keeps
-// that newer row and only sets the watched latch of a play that reached the end.
+// that newer row and only sets the watched latch of a play that reached the end,
+// unless the item was marked unwatched since.
 func commitStopProgress(ctx context.Context, tx *sql.Tx, stop userstore.PlaybackStopWrite) error {
 	entry := stop.Entry
 	keep, err := progressWrittenSince(ctx, tx, entry.ProfileID, entry.MediaItemID, stop.KeepProgressWrittenSince)
@@ -122,7 +123,9 @@ func commitStopProgress(ctx context.Context, tx *sql.Tx, stop userstore.Playback
 	}
 	if keep {
 		if _, completed, _ := userstore.ResolveProgressState(stop.PositionSeconds, entry.DurationSeconds, stop.Thresholds); completed {
-			_, err := tx.ExecContext(ctx, `UPDATE watch_progress SET completed = 1 WHERE profile_id = ? AND media_item_id = ?`, entry.ProfileID, entry.MediaItemID)
+			// A row at 0 that is not watched was marked unwatched since.
+			_, err := tx.ExecContext(ctx, `UPDATE watch_progress SET completed = 1
+				WHERE profile_id = ? AND media_item_id = ? AND completed = 0 AND position_seconds > 0`, entry.ProfileID, entry.MediaItemID)
 			return err
 		}
 		return nil

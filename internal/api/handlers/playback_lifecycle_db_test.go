@@ -779,7 +779,7 @@ func TestLifecycleSweepExpiryKeepsANewerResumePointDB(t *testing.T) {
 	type play struct {
 		item, session                             string
 		newerPlay, retried, replanned, unreported bool
-		finished                                  bool
+		finished, unwatched                       bool
 		wantPosition                              float64
 		wantCompleted                             bool
 	}
@@ -789,6 +789,7 @@ func TestLifecycleSweepExpiryKeepsANewerResumePointDB(t *testing.T) {
 		{item: "newer-then-replanned", newerPlay: true, replanned: true, wantCompleted: true},
 		{item: "newer-unreported", newerPlay: true, unreported: true, wantCompleted: true},
 		{item: "finished-then-newer", newerPlay: true, finished: true, wantPosition: 300, wantCompleted: true},
+		{item: "finished-then-unwatched", newerPlay: true, finished: true, unwatched: true},
 		{item: "idle", wantPosition: 1095},
 	}
 	for _, p := range plays {
@@ -817,9 +818,13 @@ func TestLifecycleSweepExpiryKeepsANewerResumePointDB(t *testing.T) {
 		}
 		if p.newerPlay {
 			// Another device finished the item after the session's last
-			// report, or, after a finished session, started it over.
+			// report, or, after a finished session, started it over or
+			// marked it unwatched.
 			position, completed := 0.0, true
-			if p.finished {
+			switch {
+			case p.unwatched:
+				position, completed = 0, false
+			case p.finished:
 				position, completed = 300, false
 			}
 			if err := store.SetProgressAt(ctx, "p-1", p.item, position, 1384, completed, time.Now().Add(-8*time.Minute)); err != nil {
