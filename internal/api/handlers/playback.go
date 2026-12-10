@@ -1162,6 +1162,21 @@ func nativeStopHistoryID(ctx context.Context) string {
 	return id
 }
 
+type expiredPlayIdleSinceKey struct{}
+
+// withExpiredPlayIdleSince marks a stop as the expiry of a play last active
+// at idleSince. Its stop then leaves a resume point written since in place:
+// the play's own last report already wrote its position, and a newer play's
+// write (another device finishing the item) must not be moved back.
+func withExpiredPlayIdleSince(ctx context.Context, idleSince time.Time) context.Context {
+	return context.WithValue(ctx, expiredPlayIdleSinceKey{}, idleSince)
+}
+
+func expiredPlayIdleSince(ctx context.Context) time.Time {
+	idleSince, _ := ctx.Value(expiredPlayIdleSinceKey{}).(time.Time)
+	return idleSince
+}
+
 // persistStopAndHistory saves the final position and adds a watch history entry
 // when a playback session is stopped. Errors are logged but do not fail the
 // HTTP request.
@@ -1208,7 +1223,7 @@ func (h *PlaybackHandler) persistStopAndHistory(ctx context.Context, session *pl
 			// Attempts expire within MaxTokenTTL. Keep the marker that
 			// long from the write, including a finalization near expiry.
 			replayUntil := stoppedAt.Add(playback.MaxTokenTTL)
-			result, err = watchSvc.RecordFinalPlaybackStop(ctx, session.UserID, session.ProfileID, targetID, duration, session.Position, stoppedAt, replayUntil, hints, thresholds, historyID, targets)
+			result, err = watchSvc.RecordFinalPlaybackStop(ctx, session.UserID, session.ProfileID, targetID, duration, session.Position, stoppedAt, replayUntil, expiredPlayIdleSince(ctx), hints, thresholds, historyID, targets)
 		}
 	} else {
 		result, err = watchSvc.RecordPlaybackStop(ctx, session.UserID, session.ProfileID, targetID, duration, session.Position, stoppedAt, hints, thresholds)
@@ -1787,6 +1802,7 @@ func (h *PlaybackHandler) expireSessionCopy(ctx context.Context, session *playba
 	if claim.leased() {
 		ctx = withNativeStopHistory(ctx, session.ID, claim.receipt.StopID)
 	}
+	ctx = withExpiredPlayIdleSince(ctx, session.LastActivityAt)
 	result := h.finalizeSessionStopWithResult(ctx, session, false, "", PlaybackEndExpired)
 	if result.WatchStateErr == nil {
 		claim.finish(ctx, session.ID, result.HistoryID)

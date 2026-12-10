@@ -584,6 +584,68 @@ func TestExpiredSessionMarksAttemptStopped(t *testing.T) {
 	}
 }
 
+// An expiry records the play's last accepted position as the resume point
+// only when nothing has written the item's progress since the session's last
+// activity. A newer play that finished the item meanwhile keeps its result
+// (#6122); a session whose own last write is missing still gets it.
+func TestExpiryLeavesProgressWrittenAfterTheSessionWentIdle(t *testing.T) {
+	cases := []struct {
+		name          string
+		newerPlay     bool
+		wantPosition  float64
+		wantCompleted bool
+	}{
+		{name: "a newer play finished the item", newerPlay: true, wantPosition: 0, wantCompleted: true},
+		{name: "no write since the session went idle", wantPosition: 900},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			f := newPlaybackServiceFixture(t)
+			store := newPlaybackTestStore(t)
+			f.handler.StoreProvider = testUserStoreProvider{store: store}
+			f.handler.fileResolver = testPlaybackFileResolver{file: &models.MediaFile{
+				ID: 100, ContentID: "movie-1", Duration: 3600,
+			}}
+			// The play's earlier report is stored; its last sample (900 s)
+			// was accepted but its progress write never landed.
+			if err := store.SetProgressAt(ctx, "profile-1", "movie-1", 600, 3600, false, time.Now().Add(-time.Hour)); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.handler.PlanStoreV3.(playback.ProgressStoreV3).ApplyProgress(ctx, f.session.ID,
+				playback.ProgressSampleV3{Sequence: 1, Position: 900}); err != nil {
+				t.Fatal(err)
+			}
+			f.session.Position = 900
+			f.session.LastActivityAt = time.Now()
+			if tc.newerPlay {
+				if err := store.SetProgressAt(ctx, "profile-1", "movie-1", 0, 3600, true, time.Now().Add(time.Minute)); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			f.handler.expireSessionCopy(ctx, f.session)
+
+			record, err := f.handler.PlanStoreV3.GetAttempt(ctx, f.session.ID)
+			if err != nil || record.StoppedAt == nil || record.StopID != expiredStopID(f.session.ID) {
+				t.Fatalf("attempt not expired: %+v, %v", record, err)
+			}
+			progress, err := store.GetProgress(ctx, "profile-1", "movie-1")
+			if err != nil || progress == nil {
+				t.Fatalf("progress: %+v, %v", progress, err)
+			}
+			if progress.PositionSeconds != tc.wantPosition || progress.Completed != tc.wantCompleted {
+				t.Fatalf("progress = %v s completed=%t, want %v s completed=%t",
+					progress.PositionSeconds, progress.Completed, tc.wantPosition, tc.wantCompleted)
+			}
+			history, err := store.ListHistory(ctx, "profile-1", 10, 0)
+			if err != nil || len(history) != 1 || history[0].Completed {
+				t.Fatalf("the expired play's history row: %+v, %v", history, err)
+			}
+		})
+	}
+}
+
 // progressWriteInterceptor is a user store whose UpdateProgress runs a hook
 // before the first write of a given position lands, so a test can wedge
 // another replica's writes between this replica's row check and its write.

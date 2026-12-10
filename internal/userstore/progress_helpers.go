@@ -44,6 +44,12 @@ type PlaybackStopWrite struct {
 	Hints           VersionHints
 	SpannedTargets  []MarkWatchedTarget
 	SpannedHistory  []WatchHistoryEntry
+	// KeepProgressWrittenSince, when set, leaves the item's resume point and
+	// version hints alone if its progress was written at or after this time.
+	// An expiry sets it to when the play was last active: a later write is
+	// either the play's own last report, which already holds this position,
+	// or a newer play's, which this stale one must not move back.
+	KeepProgressWrittenSince time.Time
 }
 
 type PlaybackStopWriter interface {

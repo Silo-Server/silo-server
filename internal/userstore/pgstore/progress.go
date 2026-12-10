@@ -144,12 +144,18 @@ func (s *PostgresUserStore) CommitPlaybackStop(ctx context.Context, stop usersto
 	} else if err != nil {
 		return nil, false, err
 	}
-	position, completed, _ := userstore.ResolveProgressState(stop.PositionSeconds, entry.DurationSeconds, stop.Thresholds)
-	if err := s.updateProgress(ctx, tx.Exec, entry.ProfileID, entry.MediaItemID, position, entry.DurationSeconds, completed); err != nil {
+	keep, err := s.progressWrittenSince(ctx, tx, entry.ProfileID, entry.MediaItemID, stop.KeepProgressWrittenSince)
+	if err != nil {
 		return nil, false, err
 	}
-	if err := s.updateProgressHints(ctx, tx.Exec, entry.ProfileID, entry.MediaItemID, stop.Hints); err != nil {
-		return nil, false, err
+	if !keep {
+		position, completed, _ := userstore.ResolveProgressState(stop.PositionSeconds, entry.DurationSeconds, stop.Thresholds)
+		if err := s.updateProgress(ctx, tx.Exec, entry.ProfileID, entry.MediaItemID, position, entry.DurationSeconds, completed); err != nil {
+			return nil, false, err
+		}
+		if err := s.updateProgressHints(ctx, tx.Exec, entry.ProfileID, entry.MediaItemID, stop.Hints); err != nil {
+			return nil, false, err
+		}
 	}
 	spanned, err := s.markWatchedBatchTx(ctx, tx, entry.ProfileID, stop.SpannedTargets, stop.SpannedHistory)
 	if err != nil {
@@ -159,6 +165,24 @@ func (s *PostgresUserStore) CommitPlaybackStop(ctx context.Context, stop usersto
 		return nil, false, err
 	}
 	return spanned, false, nil
+}
+
+// progressWrittenSince reports whether the item's progress row was written at
+// or after since, locking the row so no write lands between the check and the
+// caller's own. A zero since reports false.
+func (s *PostgresUserStore) progressWrittenSince(ctx context.Context, tx pgx.Tx, profileID, mediaItemID string, since time.Time) (bool, error) {
+	if since.IsZero() {
+		return false, nil
+	}
+	var written bool
+	err := tx.QueryRow(ctx, `
+		SELECT updated_at >= $4 FROM user_watch_progress
+		WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3
+		FOR UPDATE`, s.userID, profileID, mediaItemID, since.UTC()).Scan(&written)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return written, err
 }
 
 func (s *PostgresUserStore) updateProgress(ctx context.Context, exec func(context.Context, string, ...any) (pgconn.CommandTag, error), profileID, mediaItemID string, position, duration float64, completed bool) error {

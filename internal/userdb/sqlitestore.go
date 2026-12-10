@@ -98,11 +98,17 @@ func (s *SQLiteUserStore) CommitPlaybackStop(ctx context.Context, stop userstore
 	} else if err != nil {
 		return nil, false, err
 	}
-	if err := setPlaybackProgress(tx, entry.ProfileID, entry.MediaItemID, stop.PositionSeconds, entry.DurationSeconds, stop.Thresholds); err != nil {
+	keep, err := progressWrittenSince(ctx, tx, entry.ProfileID, entry.MediaItemID, stop.KeepProgressWrittenSince)
+	if err != nil {
 		return nil, false, err
 	}
-	if _, err := updatePlaybackProgressHints(tx, entry.ProfileID, entry.MediaItemID, stop.Hints); err != nil {
-		return nil, false, err
+	if !keep {
+		if err := setPlaybackProgress(tx, entry.ProfileID, entry.MediaItemID, stop.PositionSeconds, entry.DurationSeconds, stop.Thresholds); err != nil {
+			return nil, false, err
+		}
+		if _, err := updatePlaybackProgressHints(tx, entry.ProfileID, entry.MediaItemID, stop.Hints); err != nil {
+			return nil, false, err
+		}
 	}
 	spanned, err := markWatchedBatchTx(ctx, tx, entry.ProfileID, stop.SpannedTargets, stop.SpannedHistory)
 	if err != nil {
@@ -112,6 +118,23 @@ func (s *SQLiteUserStore) CommitPlaybackStop(ctx context.Context, stop userstore
 		return nil, false, err
 	}
 	return spanned, false, nil
+}
+
+// progressWrittenSince reports whether the item's progress row was written at
+// or after since. Rows keep whole seconds, so a write in since's second counts.
+// A zero since reports false.
+func progressWrittenSince(ctx context.Context, tx *sql.Tx, profileID, mediaItemID string, since time.Time) (bool, error) {
+	if since.IsZero() {
+		return false, nil
+	}
+	var written bool
+	err := tx.QueryRowContext(ctx, `
+		SELECT updated_at >= ? FROM watch_progress WHERE profile_id = ? AND media_item_id = ?`,
+		since.UTC().Format(time.RFC3339), profileID, mediaItemID).Scan(&written)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return written, err
 }
 
 func (s *SQLiteUserStore) SetProgressAt(_ context.Context, profileID, mediaItemID string, position, duration float64, completed bool, updatedAt time.Time) error {
