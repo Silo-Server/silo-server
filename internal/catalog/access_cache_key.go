@@ -76,7 +76,7 @@ func (f AccessFilter) WriteAccessScopeCacheKey(b *strings.Builder) {
 	b.WriteString(hashOptionalStringsKey(f.AllowedContentIDs))
 
 	// The ceiling hides movies with no version within it
-	// (MoviePlayableUnderCeilingSQL), so it bounds rows too. Normalized, so
+	// (moviePlayableUnderCeilingSQL), so it bounds rows too. Normalized, so
 	// spellings of one ceiling share an entry.
 	b.WriteString("|quality=")
 	b.WriteString(access.NormalizePlaybackQuality(f.MaxPlaybackQuality))
