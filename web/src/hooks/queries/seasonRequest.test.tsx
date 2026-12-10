@@ -327,6 +327,36 @@ describe("useSeasonRequest", () => {
     queryClient.clear();
   });
 
+  it("restarts a season's read that was running when a follow failed", async () => {
+    const states: Record<string, StateAnswer> = { "season-2": "others", "season-3": "others" };
+    const server = stubServer(states);
+    const queryClient = newClient();
+    const { result } = renderSeason(queryClient, 2);
+    const other = renderSeason(queryClient, 3);
+    await waitFor(() => expect(label(result.current)).toBe("follow:false:false"));
+    await waitFor(() => expect(label(other.result.current)).toBe("follow:false:false"));
+    server.follows.hang = true;
+    click(result.current);
+    await waitFor(() => expect(server.count("PUT follow")).toBe(1));
+    // Season 3 reads again while the follow is out, before the request closes.
+    server.hangNext.add("season-3");
+    act(() => {
+      void queryClient.refetchQueries({
+        queryKey: requestKeys.seasonState("series-1", "season-3"),
+      });
+    });
+    await waitFor(() => expect(server.count("GET season-3")).toBe(2));
+    states["season-2"] = "none";
+    states["season-3"] = "none";
+    server.follows.fail = 409;
+    act(() => server.releaseFirstHung());
+    await waitFor(() => expect(server.count("GET season-3")).toBe(3));
+    act(() => server.releaseHung());
+    await mutationsSettled(queryClient);
+    await waitFor(() => expect(other.result.current.kind).toBe("none"));
+    queryClient.clear();
+  });
+
   it("sends one follow for a double click", async () => {
     const server = stubServer({ "season-2": "others" });
     const queryClient = newClient();
