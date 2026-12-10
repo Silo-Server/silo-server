@@ -97,9 +97,10 @@ export function useMarkerCapabilities(enabled = true) {
 
 /**
  * Hands one file's manually set or removed markers back to automatic
- * detection. The server then refreshes the item's markers in the background,
- * so the response is only a snapshot: drop the cached reads instead of
- * storing it, and the next read fetches whatever the refresh placed.
+ * sources. The server then asks the marker providers to fill that file again
+ * in the background, and local detection revisits it on its schedule, so the
+ * response is only a snapshot: drop the cached reads instead of storing it,
+ * and the next read fetches whatever they placed.
  */
 export function useResetFileMarkers(itemId: string) {
   const queryClient = useQueryClient();
@@ -109,7 +110,7 @@ export function useResetFileMarkers(itemId: string) {
       toast.success(t("web.common.toast.markers.reset"));
       // The item prefix covers the item read and every file read under it.
       // The editor is still open here, so refetching now would cache the same
-      // pre-refresh state as fresh; mark them stale and let the next open read.
+      // pre-fill state as fresh; mark them stale and let the next open read.
       void queryClient.invalidateQueries({
         queryKey: itemKeys.markers(itemId),
         refetchType: "none",

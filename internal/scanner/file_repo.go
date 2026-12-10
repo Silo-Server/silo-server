@@ -1637,12 +1637,19 @@ func (r *FileRepository) ResetManualMarkers(ctx context.Context, fileID int, seg
 	return changed.names(), nil
 }
 
-// resetManualSegments blanks each kind flags selects whose effective source
-// is manual, including a marker saved before per-kind provenance that carries
-// only the file's shared source, and reports which it blanked.
+// resetManualSegments blanks each kind flags selects whose source is manual,
+// and reports which it blanked. The file's shared source stands in for a kind
+// only on a row where no kind carries its own source, a marker saved before
+// per-kind provenance. Once any kind has its own source, a kind without one
+// has unknown provenance (a catalog import writes bounds alone), and a reset
+// keeps it: the shared source may be manual only because another kind is.
 func resetManualSegments(state *markerMutationState, flags markerSegmentFlags) markerSegmentFlags {
+	legacySource := state.existingSource
+	if state.intro.source != nil || state.credits.source != nil || state.recap.source != nil || state.preview.source != nil {
+		legacySource = nil
+	}
 	reset := func(selected bool, segment *segmentState) bool {
-		if !selected || existingSegmentPayload(*segment, state.existingSource).Source != models.MarkerSourceManual {
+		if !selected || existingSegmentPayload(*segment, legacySource).Source != models.MarkerSourceManual {
 			return false
 		}
 		return clearSegmentState(segment)

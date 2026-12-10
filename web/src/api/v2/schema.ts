@@ -23121,7 +23121,7 @@ export interface components {
        * @enum {string}
        */
       action: "set" | "clear" | "reset";
-      /** @description Absent when the marker was cleared. */
+      /** @description Absent when the marker was cleared or reset. */
       after?: components["schemas"]["MarkerSegment"];
       /**
        * @description Opaque identifier

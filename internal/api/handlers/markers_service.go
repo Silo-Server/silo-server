@@ -297,8 +297,9 @@ func (h *MarkersHandler) markerWriteError(ctx context.Context, fileID int, err e
 const markerResetFillTimeout = 2 * time.Minute
 
 // fillAfterReset asks the online marker providers, in the background, to fill
-// the kinds a reset returned to them on file alone. Providers answer from
-// their cached result unless the reset made them due, and the fill tells
+// the kinds a reset returned to them on file alone. The reset made the file's
+// settled provider lookups due, so each of those providers is asked again; a
+// provider backing off after failures keeps its backoff. The fill tells
 // active playback of what it writes. Nothing runs when online markers are
 // off; local detection revisits the file through markers_invalidated_at.
 func (h *MarkersHandler) fillAfterReset(file *models.MediaFile, kinds []string) {

@@ -346,7 +346,10 @@ tombstone is no marker to clients, as a manual clear is.
 
 Manual provenance, a manual marker or a manual clear, ends only with another
 manual write or a reset (`FileRepository.ResetManualMarkers`), which blanks the
-kind's bounds and provenance so every automatic writer may fill it again. A
+kind's bounds and provenance so every automatic writer may fill it again. The
+reset reads the file's shared source as a kind's only on a row where no kind
+has its own; otherwise a kind with bounds and no source has unknown
+provenance, such as a catalog import's, and the reset keeps it. A
 reset makes the file's settled (`hit` or `miss`) `marker_fetch_state` rows
 due, leaving error backoff and in-flight leases alone, and a reset of an intro,
 credits or preview (credits detection ends a candidate at the preview) also

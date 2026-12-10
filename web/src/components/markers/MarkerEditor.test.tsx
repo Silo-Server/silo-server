@@ -266,7 +266,7 @@ describe("MarkerEditor", () => {
     expect(toast.success).toHaveBeenCalled();
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
-    // The refresh after the reset places an intro at 1:30; the next opening
+    // The provider fill after the reset places an intro at 1:30; the next opening
     // shows it rather than the markers cached before the reset.
     v2Recorder.answer("GET /api/v2/markers/files/{file_id}", fileMarkers("2", 90));
     await userEvent.click(screen.getByRole("button", { name: "Reopen" }));

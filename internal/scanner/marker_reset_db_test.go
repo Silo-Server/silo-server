@@ -54,6 +54,11 @@ func TestResetManualMarkersReturnsKindsToAutomaticDB(t *testing.T) {
 	if wrote, err := repo.UpsertMarkers(ctx, fileID, detected(61, 121)); err != nil || wrote {
 		t.Fatalf("detection over a manual deletion wrote=%v err=%v, want it refused", wrote, err)
 	}
+	// A catalog import writes a preview's bounds with no source. The file's
+	// shared source is manual now, but only because of the other kinds.
+	if _, err := pool.Exec(ctx, `UPDATE media_files SET preview_start = 3300, preview_end = 3360 WHERE id = $1`, fileID); err != nil {
+		t.Fatalf("import preview: %v", err)
+	}
 
 	// One provider found markers and another found none recently, so sync
 	// would skip the file for a while. A third provider is backing off after
@@ -78,17 +83,7 @@ func TestResetManualMarkersReturnsKindsToAutomaticDB(t *testing.T) {
 		t.Fatalf("reset kinds = %v, want %v", reset, want)
 	}
 
-	file, err := repo.GetByID(ctx, fileID)
-	if err != nil {
-		t.Fatalf("GetByID: %v", err)
-	}
-	if file.IntroMarkersSource != nil || file.IntroStart != nil || file.CreditsMarkersSource != nil || file.CreditsStart != nil {
-		t.Fatalf("after reset intro source=%v start=%v credits source=%v start=%v, want both empty",
-			file.IntroMarkersSource, file.IntroStart, file.CreditsMarkersSource, file.CreditsStart)
-	}
-	if file.RecapStart == nil || *file.RecapStart != recapStart || file.RecapMarkersSource == nil || *file.RecapMarkersSource != models.MarkerSourceScanner {
-		t.Fatalf("recap = %v from %v, want the detected recap kept", file.RecapStart, file.RecapMarkersSource)
-	}
+	requireOnlyManualKindsReset(t, repo, fileID, recapStart)
 
 	// Neither detection nor provider sync may skip the file as settled.
 	if invalidatedAfter, fetchDue := readResetRevisitState(t, pool, fileID); invalidatedAfter == nil ||
@@ -162,6 +157,27 @@ func TestResetManualRecapKeepsDetectionSettledDB(t *testing.T) {
 	}
 	if (invalidatedAfter == nil) != (invalidatedBefore == nil) || (invalidatedAfter != nil && !invalidatedAfter.Equal(*invalidatedBefore)) {
 		t.Fatalf("markers_invalidated_at = %v after a recap reset, was %v; want it unchanged", invalidatedAfter, invalidatedBefore)
+	}
+}
+
+// requireOnlyManualKindsReset checks that the reset blanked the manual intro
+// deletion and the manual credits, and kept the detected recap and the
+// imported preview, whose provenance is unknown.
+func requireOnlyManualKindsReset(t *testing.T, repo *FileRepository, fileID int, recapStart float64) {
+	t.Helper()
+	file, err := repo.GetByID(context.Background(), fileID)
+	if err != nil {
+		t.Fatalf("GetByID: %v", err)
+	}
+	if file.IntroMarkersSource != nil || file.IntroStart != nil || file.CreditsMarkersSource != nil || file.CreditsStart != nil {
+		t.Fatalf("after reset intro source=%v start=%v credits source=%v start=%v, want both empty",
+			file.IntroMarkersSource, file.IntroStart, file.CreditsMarkersSource, file.CreditsStart)
+	}
+	if file.RecapStart == nil || *file.RecapStart != recapStart || file.RecapMarkersSource == nil || *file.RecapMarkersSource != models.MarkerSourceScanner {
+		t.Fatalf("recap = %v from %v, want the detected recap kept", file.RecapStart, file.RecapMarkersSource)
+	}
+	if file.PreviewStart == nil || *file.PreviewStart != 3300 {
+		t.Fatalf("preview start = %v, want the imported preview kept", file.PreviewStart)
 	}
 }
 
