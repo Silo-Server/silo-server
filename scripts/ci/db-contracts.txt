@@ -64,6 +64,7 @@
 ./internal/audiobooks TestABSLibraryAggregatesAndShelvesDB
 ./internal/audiobooks TestABSAuthorCountsRefreshOnOneConnectionPoolDB
 ./internal/audiobooks TestABSAuthorsLeaveOutABookJustAddedToADisabledLibraryDB
+./internal/audiobooks TestABSAuthorsEnforceAdvisoryAgeLimitDB
 ./internal/audiobooks TestABSSeriesListDB
 ./internal/audiobooks TestABSLibrarySearchDB
 ./internal/audiobooks TestABSCollectionStoreDB
