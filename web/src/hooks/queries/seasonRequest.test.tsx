@@ -526,6 +526,50 @@ describe("useSeasonRequest", () => {
     },
   );
 
+  it("offers a season again on return when its re-read answers as before", async () => {
+    const server = stubServer({ "season-2": "requestable", "season-3": "requestable" });
+    const queryClient = newClient();
+    const page = renderSeason(queryClient, 2);
+    await waitFor(() => expect(page.result.current.kind).toBe("requestable"));
+    page.rerender({ n: 3, series: "series-1" });
+    await waitFor(() => expect(page.result.current.kind).toBe("requestable"));
+    click(page.result.current);
+    await waitFor(() => expect(server.count("POST")).toBe(1));
+    act(() => server.settlePost(500));
+    await mutationsSettled(queryClient);
+    // Season 2 was marked stale by the title's re-read; back on it, its read
+    // answers exactly as before.
+    page.rerender({ n: 2, series: "series-1" });
+    await waitFor(() => expect(label(page.result.current)).toBe("request:false"));
+    queryClient.clear();
+  });
+
+  it("keeps every refused season unoffered after the page moves between seasons", async () => {
+    const server = stubServer({ "season-2": "requestable", "season-3": "requestable" });
+    const queryClient = newClient();
+    const page = renderSeason(queryClient, 2);
+    await waitFor(() => expect(page.result.current.kind).toBe("requestable"));
+    click(page.result.current);
+    await waitFor(() => expect(server.count("POST")).toBe(1));
+    act(() => server.settlePost(422));
+    await mutationsSettled(queryClient);
+    page.rerender({ n: 3, series: "series-1" });
+    await waitFor(() => expect(page.result.current.kind).toBe("requestable"));
+    click(page.result.current);
+    await waitFor(() => expect(server.count("POST")).toBe(2));
+    act(() => server.settlePost(403));
+    await mutationsSettled(queryClient);
+    page.rerender({ n: 2, series: "series-1" });
+    await waitFor(() => expect(server.count("GET season-2")).toBeGreaterThan(2));
+    await waitFor(() => {
+      const read = queryClient.getQueryState(requestKeys.seasonState("series-1", "season-2"));
+      expect(read?.fetchStatus).toBe("idle");
+      expect(read?.isInvalidated).toBe(false);
+    });
+    expect(page.result.current.kind).toBe("none");
+    queryClient.clear();
+  });
+
   it("lets a later read win over a request that succeeded", async () => {
     const states: Record<string, StateAnswer> = { "season-2": "requestable" };
     const server = stubServer(states);
