@@ -15,9 +15,8 @@ on:
         required: true
         type: string
       darwin_node_sha256:
-        required: false
+        required: true
         type: string
-        default: ''
 
 env:
   REGISTRY: ghcr.io
@@ -71,7 +70,6 @@ jobs:
 
       - name: Download signed darwin node
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: inputs.darwin_node_sha256 != ''
         with:
           name: darwin-node-${{ github.event.workflow_run.head_sha || github.sha }}
           path: darwin-node
@@ -83,28 +81,28 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           DARWIN_NODE_SHA256: ${{ inputs.darwin_node_sha256 }}
         run: |
+          if [[ ! "$DARWIN_NODE_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::darwin_node_sha256 must be a 64-character lowercase hex SHA-256."
+            exit 1
+          fi
           contexts=()
           if [[ "$EVENT_NAME" == "workflow_run" ]]; then
             contexts+=("frontend_dist=./web/dist")
           fi
-          if [[ -n "$DARWIN_NODE_SHA256" ]]; then
-            chmod 0755 darwin-node/silo-darwin-arm64
-            (
-              cd darwin-node
-              sha256sum -c silo-darwin-arm64.sha256
-            )
-            actual="$(sha256sum darwin-node/silo-darwin-arm64 | awk '{ print $1 }')"
-            if [[ "$actual" != "$DARWIN_NODE_SHA256" ]]; then
-              echo "::error::Signed darwin node SHA-256 mismatch: expected ${DARWIN_NODE_SHA256}, got ${actual}."
-              exit 1
-            fi
-            contexts+=("node_darwin_dist=./darwin-node")
+          chmod 0755 darwin-node/silo-darwin-arm64
+          (
+            cd darwin-node
+            sha256sum -c silo-darwin-arm64.sha256
+          )
+          actual="$(sha256sum darwin-node/silo-darwin-arm64 | awk '{ print $1 }')"
+          if [[ "$actual" != "$DARWIN_NODE_SHA256" ]]; then
+            echo "::error::Signed darwin node SHA-256 mismatch: expected ${DARWIN_NODE_SHA256}, got ${actual}."
+            exit 1
           fi
+          contexts+=("node_darwin_dist=./darwin-node")
           {
             echo "build_contexts<<EOF"
-            if ((${#contexts[@]} > 0)); then
-              printf '%s\n' "${contexts[@]}"
-            fi
+            printf '%s\n' "${contexts[@]}"
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
 

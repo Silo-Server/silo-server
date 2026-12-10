@@ -94,8 +94,21 @@ jobs:
         with:
           go-version: '>=1.27 <1.28'
           check-latest: true
-          cache: true
-          cache-dependency-path: go.sum
+          cache: false
+
+      # Build the binary before unlocking the signing keychain so no Go
+      # toolchain or module step executes while the Developer ID key is loaded.
+      - name: Build silo-darwin-arm64
+        shell: bash
+        env:
+          BUILD_REVISION: ${{ github.event.workflow_run.head_sha || github.sha }}
+          BUILD_DIRTY: "false"
+          BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
+          BUILD_DATE: ${{ needs.prepare.outputs.built_at }}
+          GOFLAGS: "-buildvcs=false"
+        run: |
+          mkdir -p dist/darwin-node
+          make build-node-darwin NODE_DARWIN_OUT=dist/darwin-node/silo-darwin-arm64
 
       - name: Set up ephemeral signing keychain and credentials
         shell: bash
@@ -134,7 +147,8 @@ jobs:
           security unlock-keychain -p "$keychain_password" "$keychain_path"
           security import "$p12_path" \
             -P "$DEVELOPER_ID_CERTIFICATE_PASSWORD" \
-            -A -t cert -f pkcs12 \
+            -T /usr/bin/codesign -T /usr/bin/security \
+            -t cert -f pkcs12 \
             -k "$keychain_path"
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain_path"
 
@@ -154,19 +168,17 @@ jobs:
             echo "APP_STORE_CONNECT_API_KEY_PATH=${asc_key_path}"
           } >> "$GITHUB_ENV"
 
-      - name: Build, sign, and notarize silo-darwin-arm64
+      - name: Sign and notarize silo-darwin-arm64
         id: sign
         shell: bash
         env:
-          BUILD_REVISION: ${{ github.event.workflow_run.head_sha || github.sha }}
-          BUILD_DIRTY: "false"
-          BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
-          BUILD_DATE: ${{ needs.prepare.outputs.built_at }}
           TEAM_ID: ${{ secrets.TEAM_ID }}
           APP_STORE_CONNECT_API_KEY_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_KEY_ID }}
           APP_STORE_CONNECT_API_KEY_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ISSUER_ID }}
         run: |
-          scripts/sign-darwin-node.sh --out dist/darwin-node/silo-darwin-arm64
+          scripts/sign-darwin-node.sh \
+            --binary dist/darwin-node/silo-darwin-arm64 \
+            --out dist/darwin-node/silo-darwin-arm64
           sha256="$(awk '{ print $1 }' dist/darwin-node/silo-darwin-arm64.sha256)"
           echo "sha256=${sha256}" >> "$GITHUB_OUTPUT"
 

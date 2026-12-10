@@ -22,7 +22,7 @@ Options:
   --binary PATH              Sign an existing darwin/arm64 binary instead of building
   --identity HASH_OR_NAME    Signing identity (default: Developer ID Application for --team-id)
   --team-id TEAM_ID          Apple Developer Team ID (default: $TEAM_ID)
-  --identifier ID            Code signature identifier (default: org.siloserver.silo)
+  --identifier ID            Code signature identifier (default: org.siloserver.node.agent)
   --keychain PATH            Keychain to pass to codesign and security
   --keychain-profile NAME    notarytool keychain profile (local alternative to ASC env vars)
   --skip-notarize            Sign and verify only; do not submit to Apple's notary service
@@ -35,7 +35,7 @@ out="${repo_root}/dist/silo-darwin-arm64"
 binary=""
 identity="${DEVELOPER_ID_IDENTITY:-}"
 team_id="${TEAM_ID:-}"
-identifier="${NODE_BUNDLE_IDENTIFIER:-org.siloserver.silo}"
+identifier="${NODE_BUNDLE_IDENTIFIER:-org.siloserver.node.agent}"
 keychain="${SIGNING_KEYCHAIN:-}"
 keychain_profile="${NOTARY_KEYCHAIN_PROFILE:-}"
 skip_notarize=0
@@ -43,31 +43,31 @@ skip_notarize=0
 while (($# > 0)); do
   case "$1" in
     --out)
-      out="$2"
+      out="${2:?--out needs a value}"
       shift 2
       ;;
     --binary)
-      binary="$2"
+      binary="${2:?--binary needs a value}"
       shift 2
       ;;
     --identity)
-      identity="$2"
+      identity="${2:?--identity needs a value}"
       shift 2
       ;;
     --team-id)
-      team_id="$2"
+      team_id="${2:?--team-id needs a value}"
       shift 2
       ;;
     --identifier)
-      identifier="$2"
+      identifier="${2:?--identifier needs a value}"
       shift 2
       ;;
     --keychain)
-      keychain="$2"
+      keychain="${2:?--keychain needs a value}"
       shift 2
       ;;
     --keychain-profile)
-      keychain_profile="$2"
+      keychain_profile="${2:?--keychain-profile needs a value}"
       shift 2
       ;;
     --skip-notarize)
@@ -106,6 +106,20 @@ if [[ ! "$identifier" =~ ^[A-Za-z0-9._-]+$ ]]; then
   exit 1
 fi
 
+# Resolve paths against the caller's working directory before any `make -C`.
+mkdir -p "$(dirname "$out")"
+out="$(cd "$(dirname "$out")" && pwd)/$(basename "$out")"
+if [[ -n "$binary" ]]; then
+  if [[ ! -f "$binary" ]]; then
+    echo "Binary not found at ${binary}." >&2
+    exit 1
+  fi
+  binary="$(cd "$(dirname "$binary")" && pwd)/$(basename "$binary")"
+fi
+if [[ -n "$keychain" && -f "$keychain" ]]; then
+  keychain="$(cd "$(dirname "$keychain")" && pwd)/$(basename "$keychain")"
+fi
+
 if [[ -z "$identity" ]]; then
   find_args=(-v -p codesigning)
   if [[ -n "$keychain" ]]; then
@@ -119,14 +133,15 @@ if [[ -z "$identity" ]]; then
   fi
 fi
 
-mkdir -p "$(dirname "$out")"
-
 if [[ -n "$binary" ]]; then
-  if [[ "$binary" != "$out" ]]; then
+  if [[ ! "$binary" -ef "$out" ]]; then
     cp "$binary" "$out"
   fi
 else
-  make -C "$repo_root" build-node-darwin NODE_DARWIN_OUT="$out"
+  # Disable Go VCS stamping so build metadata comes solely from BUILD_* ldflags,
+  # matching the Docker Linux build where .git is excluded by .dockerignore.
+  GOFLAGS="${GOFLAGS:+${GOFLAGS} }-buildvcs=false" \
+    make -C "$repo_root" build-node-darwin NODE_DARWIN_OUT="$out"
 fi
 
 chmod 0755 "$out"
@@ -196,17 +211,33 @@ if ((skip_notarize == 0)); then
   ditto -c -k --keepParent "$out" "$zip_path"
 
   result_json="${tmp_dir}/notary-result.json"
-  xcrun notarytool submit "$zip_path" "${notary_auth[@]}" --wait --output-format json > "$result_json"
+  notary_rc=0
+  xcrun notarytool submit "$zip_path" "${notary_auth[@]}" --wait --timeout 20m --output-format json > "$result_json" || notary_rc=$?
 
-  status="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get("status", ""))' "$result_json")"
-  submission_id="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get("id", ""))' "$result_json")"
-  echo "Notarization submission ${submission_id}: ${status}"
+  status=""
+  submission_id=""
+  if [[ -s "$result_json" ]]; then
+    status="$(python3 -c 'import json, sys
+try:
+    print(json.load(open(sys.argv[1])).get("status", ""))
+except Exception:
+    pass' "$result_json")"
+    submission_id="$(python3 -c 'import json, sys
+try:
+    print(json.load(open(sys.argv[1])).get("id", ""))
+except Exception:
+    pass' "$result_json")"
+  fi
+  echo "Notarization submission ${submission_id:-unknown}: ${status:-exit ${notary_rc}}"
 
-  if [[ "$status" != "Accepted" ]]; then
+  if ((notary_rc != 0)) || [[ "$status" != "Accepted" ]]; then
+    if [[ -s "$result_json" ]]; then
+      cat "$result_json" >&2
+    fi
     if [[ -n "$submission_id" ]]; then
       xcrun notarytool log "$submission_id" "${notary_auth[@]}" >&2 || true
     fi
-    echo "Notarization failed with status: ${status}" >&2
+    echo "Notarization failed (exit ${notary_rc}, status: ${status:-unknown})." >&2
     exit 1
   fi
 fi
