@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { ProfileRequestContextSnapshot } from "@/api/client";
 import type { AdminSession } from "@/api/types";
+import { estimateLivePlaybackPosition } from "@/hooks/admin/useLivePlaybackPosition";
 import { adminKeys } from "@/hooks/queries/keys";
 import { adminAuthorityScope } from "./adminAuthority";
 
@@ -30,18 +31,22 @@ function livePositionOf(value: unknown): LivePosition | undefined {
 /**
  * The row with a newer pause state. The row's position time predates a pause
  * or resume, and a resume extrapolated from it would count the pause as
- * playback, so a changed state takes the position that came with it, or holds
- * the position still until the next read brings a fresh time.
+ * playback, so a changed state takes a position that came with a fresh time.
+ * Without one, a pause stops where the row's estimate has reached and a
+ * resume holds the position still, until the next read brings a fresh time.
  */
 function withPauseState(
   row: AdminSession,
   isPaused: boolean,
   seq: AdminSession["lifecycle_seq"],
   position: LivePosition | undefined,
+  nowMs: number,
 ): AdminSession {
   const next = { ...row, is_paused: isPaused, lifecycle_seq: seq };
   if (isPaused === row.is_paused) return next;
-  return { ...next, ...(position ?? { position_updated_at: undefined }) };
+  if (position?.position_updated_at) return { ...next, ...position };
+  const seconds = isPaused ? estimateLivePlaybackPosition(row, nowMs) : row.position_seconds;
+  return { ...next, position_seconds: seconds, position_updated_at: undefined };
 }
 
 /**
@@ -62,7 +67,7 @@ export function applyAdminSessionPauseEvent(
   queryClient.setQueryData<AdminSession[]>(adminSessionsKey(context), (rows) =>
     rows?.map((row) =>
       row.session_id === id && newerPauseState(row, seq)
-        ? withPauseState(row, state === "paused", seq, position)
+        ? withPauseState(row, state === "paused", seq, position, Date.now())
         : row,
     ),
   );
@@ -87,7 +92,13 @@ export async function readAdminSessionsKeepingPauseEvents(
   return fetched.map((row) => {
     const previous = byID.get(row.session_id);
     return previous && newerPauseState(row, previous.lifecycle_seq)
-      ? withPauseState(row, previous.is_paused, previous.lifecycle_seq, livePositionOf(previous))
+      ? withPauseState(
+          row,
+          previous.is_paused,
+          previous.lifecycle_seq,
+          livePositionOf(previous),
+          Date.now(),
+        )
       : row;
   });
 }

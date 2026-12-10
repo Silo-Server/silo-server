@@ -81,6 +81,27 @@ describe("admin session pause state", () => {
     ]);
   });
 
+  it("stops a pause where the estimate had reached when the event brings no fresh time", () => {
+    const client = new QueryClient();
+    const tenSecondsAgo = new Date(Date.now() - 10_000).toISOString();
+    client.setQueryData(adminSessionsKey(authority), [
+      { ...row("a", false, 1), position_seconds: 100, position_updated_at: tenSecondsAgo },
+    ]);
+
+    // The event's session repeats the synced position with no time.
+    applyAdminSessionPauseEvent(client, authority, {
+      session_id: "a",
+      seq: 2,
+      state: "paused",
+      session: { position_seconds: 100 },
+    });
+
+    const paused = cached(client)?.[0];
+    expect(paused?.position_seconds).toBeGreaterThanOrEqual(110);
+    expect(paused?.position_seconds).toBeLessThan(112);
+    expect(paused?.position_updated_at).toBeUndefined();
+  });
+
   it("keeps an event's state over a list read that was in flight before it", async () => {
     const client = new QueryClient();
     client.setQueryData(adminSessionsKey(authority), [row("a", false, 4), row("b", false, 8)]);
