@@ -712,6 +712,42 @@ func TestEpisodeLiveRowNamesItAsHistoryDB(t *testing.T) {
 	}
 }
 
+// seedAbandonedNativePlay stores a native play that started at 900 s an hour
+// ago and went away. A reported one had its sample of 1095 s accepted through
+// the plan store ten minutes ago; an unreported one never sent a sample.
+func seedAbandonedNativePlay(t *testing.T, ctx context.Context, pool *pgxpool.Pool, plans *planstore.Postgres, account, file int, session string, reported bool) {
+	t.Helper()
+	facts, _ := json.Marshal(map[string]any{"session_id": session, "user_id": account, "profile_id": "p-1",
+		"media_file_id": file, "play_method": "direct_play", "position_seconds": 900})
+	if _, err := pool.Exec(ctx, `INSERT INTO playback_session_lifecycle
+		(session_id, frontend, state, seq, user_id, profile_id, media_file_id, requested_media_file_id, started_at, updated_at, start_facts)
+		VALUES ($1, 'native', 'playing', nextval('playback_session_lifecycle_seq'), $2, 'p-1', $3, $3, NOW() - interval '1 hour', NOW() - interval '10 minutes', $4::jsonb)`,
+		session, account, file, string(facts)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO playback_v3_attempts
+		(playback_attempt_id, session_id, user_id, profile_id, requested_media_file_id, effective_media_file_id,
+		 current_plan_id, current_plan, normalized_request, expires_at, created_at, updated_at)
+		VALUES ($1, $2::uuid, $3, 'p-1', $4, $4, 'plan-1', '{}', '{}', NOW() + interval '1 hour', NOW() - interval '1 hour', NOW() - interval '1 hour')`,
+		uuid.NewString(), session, account, file); err != nil {
+		t.Fatal(err)
+	}
+	if reported {
+		if _, err := plans.ApplyProgress(ctx, session, playback.ProgressSampleV3{Sequence: 75, Position: 1095}); err != nil {
+			t.Fatal(err)
+		}
+		// Age the accepted sample by ten minutes, its stamp included.
+		var stamped bool
+		if err := pool.QueryRow(ctx, `UPDATE playback_v3_attempts
+			SET updated_at = NOW() - interval '10 minutes',
+			    last_sample = jsonb_set(last_sample, '{accepted_at}', to_jsonb((last_sample->>'accepted_at')::timestamptz - interval '10 minutes'))
+			WHERE session_id = $1::uuid
+			RETURNING last_sample IS NOT NULL`, session).Scan(&stamped); err != nil || !stamped {
+			t.Fatalf("the accepted sample carries no accept time: stamped=%v err=%v", stamped, err)
+		}
+	}
+}
+
 // TestLifecycleSweepExpiryKeepsANewerResumePointDB pins issue #6122 on the
 // path that broke: a native session no server holds expires through the
 // sweep, on the first try and when the sweep finishes an expiry whose
@@ -738,15 +774,16 @@ func TestLifecycleSweepExpiryKeepsANewerResumePointDB(t *testing.T) {
 	plans := planstore.NewPostgres(pool)
 	files := map[int]*models.MediaFile{}
 	type play struct {
-		item, session                 string
-		newerPlay, retried, replanned bool
-		wantPosition                  float64
-		wantCompleted                 bool
+		item, session                             string
+		newerPlay, retried, replanned, unreported bool
+		wantPosition                              float64
+		wantCompleted                             bool
 	}
 	plays := []*play{
 		{item: "newer", newerPlay: true, wantCompleted: true},
 		{item: "newer-retried", newerPlay: true, retried: true, wantCompleted: true},
 		{item: "newer-then-replanned", newerPlay: true, replanned: true, wantCompleted: true},
+		{item: "newer-unreported", newerPlay: true, unreported: true, wantCompleted: true},
 		{item: "idle", wantPosition: 1095},
 	}
 	for _, p := range plays {
@@ -754,23 +791,9 @@ func TestLifecycleSweepExpiryKeepsANewerResumePointDB(t *testing.T) {
 		p.item = "episode:6122-" + p.item + "-" + uuid.NewString()
 		files[file] = &models.MediaFile{ID: file, ContentID: p.item, Duration: 1384}
 		p.session = uuid.NewString()
-		// The session reported 1095 s ten minutes ago and went away; its
-		// own last progress write is missing, an earlier one is stored.
-		if _, err := pool.Exec(ctx, `INSERT INTO playback_session_lifecycle
-			(session_id, frontend, state, seq, user_id, profile_id, media_file_id, requested_media_file_id, started_at, updated_at)
-			VALUES ($1, 'native', 'playing', nextval('playback_session_lifecycle_seq'), $2, 'p-1', $3, $3, NOW() - interval '1 hour', NOW() - interval '10 minutes')`,
-			p.session, account, file); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := pool.Exec(ctx, `INSERT INTO playback_v3_attempts
-			(playback_attempt_id, session_id, user_id, profile_id, requested_media_file_id, effective_media_file_id,
-			 current_plan_id, current_plan, normalized_request, expires_at, last_sequence, last_sample, updated_at)
-			VALUES ($1, $2::uuid, $3, 'p-1', $4, $4, 'plan-1', '{}', '{}', NOW() + interval '1 hour', 75,
-			 jsonb_build_object('sequence', 75, 'position', 1095, 'is_paused', false, 'accepted_at', NOW() - interval '10 minutes'),
-			 NOW() - interval '10 minutes')`,
-			uuid.NewString(), p.session, account, file); err != nil {
-			t.Fatal(err)
-		}
+		// The session's own last progress write is missing; an earlier one
+		// is stored.
+		seedAbandonedNativePlay(t, ctx, pool, plans, account, file, p.session, !p.unreported)
 		if err := store.SetProgressAt(ctx, "p-1", p.item, 600, 1384, false, time.Now().Add(-time.Hour)); err != nil {
 			t.Fatal(err)
 		}

@@ -124,7 +124,7 @@ catalog is recorded without the item and duration only the file gave.
 An expiry of a native session (idle or paused too long, ended by the sweep or by the
 server holding it) records the play in history but leaves the item's resume point alone
 when its progress was written at or after the attempt accepted its last progress
-sample. The session's own last report already stored that position, and a later write
+sample, or, for a session that never reported, after the attempt was created. The session's own last report already stored that position, and a later write
 is a newer play's, such as another device finishing the item, which the expired play
 must not move back. Only the sample's accept time counts: a replan or other change to
 the attempt does not move it. The stored sample carries that time (`accepted_at`) and

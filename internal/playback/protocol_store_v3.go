@@ -96,11 +96,11 @@ type StopReceiptV3 struct {
 	// effects (see ProgressStoreV3.ClaimStopFinalization). Zero when nobody
 	// holds the claim.
 	FinalizingUntil time.Time `json:"finalizing_until,omitempty"`
-	// AcceptedSampleAt is when the store accepted the Accepted sample. An
-	// expiry keeps a resume point written since then (#6122); a replan or
-	// other change to the attempt does not move it. Zero when the sample
-	// predates the stamp, and the expiry then writes the resume point as
-	// before.
+	// AcceptedSampleAt is when the store accepted the Accepted sample, or
+	// when the attempt was created if it accepted none. An expiry keeps a
+	// resume point written since then (#6122); a replan or other change to
+	// the attempt does not move it. Zero when the sample predates the stamp,
+	// and the expiry then writes the resume point as before.
 	AcceptedSampleAt time.Time `json:"accepted_sample_at,omitzero"`
 }
 
@@ -553,6 +553,7 @@ func (s *MemoryPlanStoreV3) CompleteReplan(_ context.Context, sessionID, request
 	entry.response = append(json.RawMessage(nil), response...)
 	s.replans[key] = entry
 	record.LastSequence, record.LastSample, record.StoppedAt, record.StopID = existing.LastSequence, existing.LastSample, existing.StoppedAt, existing.StopID
+	record.LastSampleAt = existing.LastSampleAt
 	record.PlanAttribution = AdvancePlanAttribution(existing.PlanAttribution, baseReplanRequestID, record.PlanAttribution)
 	s.attempts[attemptID] = record
 	return nil
@@ -694,6 +695,9 @@ func (s *MemoryPlanStoreV3) StopAttempt(_ context.Context, sessionID, stopID str
 	}
 	now := time.Now()
 	receipt := StopReceiptV3{StopID: stopID, AcceptedSampleAt: record.LastSampleAt}
+	if record.LastSample == nil {
+		receipt.AcceptedSampleAt = record.CreatedAt
+	}
 	if final != nil && final.Sequence > record.LastSequence {
 		applied := *final
 		record.LastSequence, record.LastSample = final.Sequence, &applied
