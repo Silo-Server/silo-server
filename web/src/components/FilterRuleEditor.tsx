@@ -218,8 +218,8 @@ const RULE_ROW_SIZES = {
     op: "w-36",
     value: "min-w-40 flex-1",
     // Two date inputs need about 18rem, so a narrow row puts them on their
-    // own line rather than beside the condition.
-    dateRange: "min-w-72 @xl/rule:min-w-40",
+    // own line rather than beside the condition, never wider than the row.
+    dateRange: "min-w-[min(100%,18rem)] @xl/rule:min-w-40",
     remove: "order-first @xl/rule:order-none",
   },
 };
