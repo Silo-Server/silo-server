@@ -21,17 +21,6 @@ func TestReadElementHeaderErrors(t *testing.T) {
 	}
 }
 
-// Only a Segment or a Cluster may have an unknown size, and neither is
-// walked from memory, so an unknown-size child is malformed: the walk stops
-// rather than read the next 127 bytes as its payload.
-func TestChildrenCompleteStopsAtAnUnknownSizeChild(t *testing.T) {
-	data := append([]byte{byte(IDVoid), 0xFF}, bytes.Repeat([]byte{0}, 200)...)
-	calls := 0
-	if ChildrenComplete(data, func(uint64, []byte) { calls++ }) || calls != 0 {
-		t.Fatalf("walk reported complete after %d children, want it stopped before any", calls)
-	}
-}
-
 type errReader struct{ err error }
 
 func (r errReader) ReadAt([]byte, int64) (int, error) { return 0, r.err }

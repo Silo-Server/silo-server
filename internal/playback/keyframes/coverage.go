@@ -200,9 +200,15 @@ func clusterKeyframes(ctx context.Context, r io.ReaderAt, off, segEnd int64, vid
 			break
 		}
 		data := at + headerLen
-		if size > end-data {
-			at = end
-			break
+		// A child that runs past the cluster, such as a cut-off file's last
+		// block, still has a readable header: count it, then stop.
+		overrun := size > end-data
+		if overrun {
+			if data >= end {
+				at = end
+				break
+			}
+			size = end - data
 		}
 		n++
 		extra, err := state.visitChild(ctx, r, id, data, size, maxChildren-n)
@@ -211,6 +217,9 @@ func clusterKeyframes(ctx context.Context, r io.ReaderAt, off, segEnd int64, vid
 			return nil, 0, n, err
 		}
 		at = data + size
+		if overrun {
+			break
+		}
 	}
 	if n >= maxChildren && at < end {
 		// Not every block was read, so the cluster can't vouch for the Cues.

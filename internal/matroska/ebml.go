@@ -112,7 +112,7 @@ func Children(data []byte, fn func(id uint64, payload []byte)) {
 }
 
 // ChildrenComplete is Children, reporting whether every child was well
-// formed: false when malformed or unknown-size data stopped the walk early.
+// formed: false when malformed data stopped the walk early.
 func ChildrenComplete(data []byte, fn func(id uint64, payload []byte)) bool {
 	for len(data) > 0 {
 		id, idLen, ok := ReadVint(data, true)
@@ -120,7 +120,7 @@ func ChildrenComplete(data []byte, fn func(id uint64, payload []byte)) bool {
 			return false
 		}
 		raw, sizeLen, ok := ReadVint(data[idLen:], false)
-		if !ok || raw == (uint64(1)<<(7*sizeLen))-1 {
+		if !ok {
 			return false
 		}
 		start := idLen + sizeLen

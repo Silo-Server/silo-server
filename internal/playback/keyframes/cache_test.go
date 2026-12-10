@@ -243,7 +243,9 @@ func TestLoadCancelsMidWalkWithoutCaching(t *testing.T) {
 		})
 		t.Cleanup(func() { fspath.RegisterRelayedSources(nil) })
 
-		const path = "test-cancel-walk://movie.mkv"
+		// A path of its own per run, so -count=N doesn't hit the index
+		// the retry below cached.
+		path := "test-cancel-walk://" + t.TempDir() + "/movie.mkv"
 		_, err := Load(ctx, path)
 		if !errors.Is(err, context.Canceled) {
 			t.Fatalf("err = %v (reads=%d), want context.Canceled", err, reads)
@@ -266,7 +268,7 @@ func TestLoadCancelsMidWalkWithoutCaching(t *testing.T) {
 		defer cancel()
 
 		// Cues sit at the end of file(layout{}); cancel as soon as their
-		// payload is read so cancellation hits the in-memory cuePoints walk.
+		// payload is read, so Load must stop at its next read.
 		cuesOff := int64(bytes.LastIndex(data, []byte{0x1C, 0x53, 0xBB, 0x6B}))
 		if cuesOff < 0 {
 			t.Fatal("fixture missing Cues")
@@ -293,7 +295,9 @@ func TestLoadCancelsMidWalkWithoutCaching(t *testing.T) {
 		})
 		t.Cleanup(func() { fspath.RegisterRelayedSources(nil) })
 
-		const path = "test-cancel-cues://movie.mkv"
+		// A path of its own per run, so -count=N doesn't hit the index
+		// the retry below cached.
+		path := "test-cancel-cues://" + t.TempDir() + "/movie.mkv"
 		_, err := Load(ctx, path)
 		if !errors.Is(err, context.Canceled) {
 			t.Fatalf("err = %v (reads=%d, atCancel=%d), want context.Canceled", err, reads, readsAtCancel)

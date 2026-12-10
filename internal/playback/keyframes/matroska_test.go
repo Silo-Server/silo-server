@@ -548,6 +548,12 @@ func TestFirstVideoTrackReportsATrackTimestampScale(t *testing.T) {
 	if _, _, scaled, found, _ := firstVideoTrack(entry(floatEl(idTrackTimestampScale, 2))); !found || !scaled {
 		t.Fatalf("scale 2: scaled=%v found=%v", scaled, found)
 	}
+	// An all-ones size reads as its value, as main reads it, so a crafted
+	// child can't hide the scale that follows it.
+	allOnes := append([]byte{byte(idVoid), 0xFF}, make([]byte, 127)...)
+	if _, _, scaled, found, _ := firstVideoTrack(entry(allOnes, floatEl(idTrackTimestampScale, 2))); !found || !scaled {
+		t.Fatalf("scale 2 after an all-ones size: scaled=%v found=%v", scaled, found)
+	}
 }
 
 // cuesLast builds the fixture file with Cues after the clusters, found
@@ -892,5 +898,32 @@ func TestReadMatroskaAcceptsLargeValidCueIndex(t *testing.T) {
 	}
 	if len(idx.Keyframes) != keyframeCount {
 		t.Fatalf("keyframes = %d, want %d", len(idx.Keyframes), keyframeCount)
+	}
+}
+
+// A cut-off file's last block runs past its cluster. Its header is still
+// there, so the keyframe it starts counts, as the reader always counted it.
+func TestClusterKeyframesCountsABlockThatRunsPastTheCluster(t *testing.T) {
+	cut := block(videoTrack, 40, true)
+	cut = cut[:len(cut)-10]
+	f := cluster(0, block(videoTrack, 0, true), cut)
+	keys, next, _, err := clusterKeyframes(t.Context(), bytes.NewReader(f), 0, int64(len(f)), videoTrack, nil, maxClusterChildren)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(keys, []uint64{0, 40}) || next != int64(len(f)) {
+		t.Fatalf("keys = %v, next = %d; want [0 40], %d", keys, next, len(f))
+	}
+
+	// A header that itself crosses the cluster's end leaves nothing to read.
+	straddling := block(videoTrack, 80, true)
+	c := cluster(0, block(videoTrack, 0, true), straddling[:4])
+	f = append(c, straddling[4:]...)
+	keys, next, _, err = clusterKeyframes(t.Context(), bytes.NewReader(f), 0, int64(len(f)), videoTrack, nil, maxClusterChildren)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(keys, []uint64{0}) || next != int64(len(c)) {
+		t.Fatalf("straddling header: keys = %v, next = %d; want [0], %d", keys, next, len(c))
 	}
 }
