@@ -184836,7 +184836,7 @@
                 }
               },
               "ETag": {
-                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
                 "schema": {
                   "type": "string"
                 }
@@ -184847,7 +184847,7 @@
             "description": "The representation named by If-None-Match is current; no body.",
             "headers": {
               "ETag": {
-                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
                 "schema": {
                   "type": "string"
                 }
@@ -184915,7 +184915,7 @@
             "description": "Precondition Failed",
             "headers": {
               "ETag": {
-                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
                 "schema": {
                   "type": "string"
                 }
