@@ -447,6 +447,18 @@ func TestCommandContextRestrictsLocalMediaInputs(t *testing.T) {
 			want:   []string{"-f", "concat", "-i", "pipe:0", "-f", "null", "-"},
 		},
 		{
+			name:   "custom wrapper binary with -i is still guarded",
+			binary: "/usr/local/bin/custom-transcoder",
+			args:   []string{"-v", "error", "-i", "/library/movie.mkv", "-f", "null", "-"},
+			want:   append(append([]string{"-v", "error"}, localGuard...), "-i", "/library/movie.mkv", "-f", "null", "-"),
+		},
+		{
+			name:   "custom wrapper binary with ffprobe flags is still guarded",
+			binary: "/usr/local/bin/custom-probe",
+			args:   []string{"-v", "error", "-print_format", "json", "-show_format", "/library/movie.mkv"},
+			want:   append(append([]string{"-v", "error", "-print_format", "json", "-show_format"}, localGuard...), "/library/movie.mkv"),
+		},
+		{
 			name:   "non-ffmpeg binary is untouched",
 			binary: "cat",
 			args:   []string{"/library/movie.mkv"},

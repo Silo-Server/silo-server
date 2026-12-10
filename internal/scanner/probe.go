@@ -276,10 +276,12 @@ func guessedContainerDemuxer(format ffprobeFormat, filePath string) string {
 // too, and FFmpeg detects the same format again when the file is played.
 //
 // A file that does not read may still be healthy under the wrong extension:
-// a bare stream at a high bitrate scores low because FFmpeg's default
-// look-ahead holds only a few of its frames. So ffprobe detects the format
-// once more over probeWideFormatBytes, and a confident reading of the same
-// format there keeps the guess as well. A confident reading of another
+// an admitted bare stream (such as m4v or mpegvideo) at a high bitrate scores
+// low because FFmpeg's default look-ahead holds only a few of its frames. So
+// ffprobe detects the format once more over probeWideFormatBytes, and a
+// confident reading of the same format there keeps the guess as well. Non-container
+// bare streams outside mediacontainer.Demuxers are refused up front by
+// -format_whitelist, matching relayed transcode nodes. A confident reading of another
 // format settles nothing: the guess is not stored, and the file is not
 // called damaged either, so the failure is one IsProbeRejection lets pass. Otherwise the file fails with the exit error of the
 // demuxer read, which IsProbeRejection classifies like any other refusal.
