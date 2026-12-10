@@ -418,7 +418,8 @@ func TestSubtitleDeliveryMarksLTRAuthoredText(t *testing.T) {
 // Infuse drops an external subtitle sent without Content-Length (#4486), and
 // net/http sends any body over its 2 KiB buffer chunked unless the handler
 // states the length. The server mounts the compat router's compressor, as
-// production does, and asks for gzip, as clients do.
+// production does, and asks for gzip, as clients do. The subtitle URL is
+// stable across play sessions, so a client revalidates it with its ETag.
 func TestSubtitleResponsesStateContentLength(t *testing.T) {
 	var srt, vtt, ass strings.Builder
 	vtt.WriteString("WEBVTT\n\n")
@@ -465,6 +466,15 @@ func TestSubtitleResponsesStateContentLength(t *testing.T) {
 			}
 			if resp.StatusCode != http.StatusOK || len(resp.TransferEncoding) != 0 || resp.ContentLength != int64(len(body)) {
 				t.Fatalf("status=%d Transfer-Encoding=%v Content-Length=%d, read %d bytes", resp.StatusCode, resp.TransferEncoding, resp.ContentLength, len(body))
+			}
+			req.Header.Set("If-None-Match", resp.Header.Get("ETag"))
+			reval, err := srv.Client().Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = reval.Body.Close()
+			if vary := reval.Header.Values("Vary"); reval.StatusCode != http.StatusNotModified || len(vary) != 1 || vary[0] != "Accept-Encoding" {
+				t.Fatalf("revalidation status=%d Vary=%q, want 304 with one Vary: Accept-Encoding", reval.StatusCode, vary)
 			}
 		})
 	}
