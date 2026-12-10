@@ -246,6 +246,36 @@ func TestPluginCompletionOfASeasonRequestFollowsTheRequesterCeiling(t *testing.T
 	}
 }
 
+// A router's word that a movie completed stands for a Standard requester only
+// once a version they may play is in, or while the library holds no copy at
+// all: a 4K copy already there says nothing about the HD one they asked for.
+func TestPluginCompletionOfAMovieFollowsTheRequesterCeiling(t *testing.T) {
+	inHD := &fakePresence{available: map[MediaType]map[int]bool{MediaTypeMovie: {603: true}}}
+	for _, tc := range []struct {
+		name     string
+		user     int
+		presence *fakePresence
+		want     bool
+	}{
+		{"standard requester, movie held only in 4K", standardUser, uhdOnlyMovie(), false},
+		{"standard requester, movie in HD", standardUser, inHD, true},
+		{"standard requester, movie not in the library", standardUser, &fakePresence{}, true},
+		{"unlimited requester, movie held only in 4K", unlimitedUser, uhdOnlyMovie(), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := qualityTestService(newFakeStore(), tc.presence, &fakeTMDBClient{})
+			stands, err := svc.pluginCompletionStands(context.Background(), Request{ID: "r1", MediaType: MediaTypeMovie, TMDBID: 603,
+				RequestedByUserID: tc.user, RequestedByProfileID: "profile-1"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if stands != tc.want {
+				t.Fatalf("completion stands = %v, want %v", stands, tc.want)
+			}
+		})
+	}
+}
+
 // A Standard requester's request for a season held only in 4K is sent to the
 // download server rather than left waiting on the 4K copy.
 func TestSeasonRequestHeldOnlyIn4KIsSentForAStandardRequester(t *testing.T) {

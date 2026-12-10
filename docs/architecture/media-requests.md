@@ -399,6 +399,10 @@ complete a season request by itself: a plugin may answer for the whole series
 (Seerr's AVAILABLE does), so the target keeps its status, with the plugin's raw
 status recorded, until every requested season is complete. A series the
 library does not have, or a library that cannot report seasons, keeps it open.
+For a movie or a whole-series request the report stands, except while the
+library holds the title only above the requester's playback-quality ceiling
+(a 4K copy for a Standard requester): that copy is not the version they asked
+for, so the target keeps its status until one they may play is in.
 Once a request is completed, a season also counts when any episode of it is
 present: an episode the server cannot find would otherwise hold its
 notification open for good. A season with no episode in the library never

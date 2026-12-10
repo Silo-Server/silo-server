@@ -2861,7 +2861,7 @@ func (s *Service) recordTargets(ctx context.Context, req Request, actor Viewer, 
 		}
 		// The plugin has already acted, so a completion that does not stand,
 		// or that could not be checked, is recorded as queued rather than
-		// dropped; reconcile completes it once the seasons are in.
+		// dropped; reconcile completes it once the library has what was asked for.
 		status = completion.reported(ctx, s, StatusQueued, status)
 		message := rt.Message
 		if status == StatusFailed {
@@ -3148,8 +3148,9 @@ func (s *Service) reconcileRequest(ctx context.Context, req Request, fc *fulfill
 // status back (its server was skipped or failed, or the call did) keeps it
 // until it goes stale; see settleUnansweredDownload. Both reconcile and the
 // download refresh pass apply statuses here. A completion the plugin reports
-// for a season request stands only once the requested seasons are in the
-// library (see completionCheck); until then the target keeps its status and
+// does not always stand: a season request waits for its seasons, and a title
+// held only above the requester's ceiling for a version they may play (see
+// completionCheck); until then the target keeps its status and
 // only the raw status is written. When the library cannot be read, the other
 // statuses are still applied and the error is returned afterwards.
 func (s *Service) applyTargetStatuses(ctx context.Context, check *completionCheck, targets []Target, statuses []RouterTargetStatus) (reconcileChange, error) {

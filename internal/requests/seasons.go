@@ -154,8 +154,11 @@ func seasonsDelivered(progress []SeasonProgress, completed bool) bool {
 }
 
 // pluginCompletionStands reports whether a request router's word that a
-// target completed is enough to complete it. It is for a movie or a
-// whole-series request. A season request completes only once every requested
+// target completed is enough to complete it. For a movie or a whole-series
+// request it is, unless the library already holds the title only in versions
+// above the requester's playback-quality ceiling: that copy is not the one
+// they asked for, so the request waits for one they may play (or for library
+// completion). A season request completes only once every requested
 // season is complete in the library: a router may answer for the whole series
 // (Seerr's AVAILABLE does), so its word says nothing about the seasons this
 // request asked for. The request is still in flight here, so the relaxed rule
@@ -163,12 +166,12 @@ func seasonsDelivered(progress []SeasonProgress, completed bool) bool {
 // not in the library, or a library that cannot report seasons, holds the
 // target open.
 func (s *Service) pluginCompletionStands(ctx context.Context, req Request) (bool, error) {
-	if !isSeasonRequest(req) {
-		return true, nil
-	}
 	quality, ok := s.requesterPresenceQuality(ctx, req)
 	if !ok {
 		return false, nil
+	}
+	if !isSeasonRequest(req) {
+		return s.titleCompletionStands(ctx, req, quality)
 	}
 	matches, err := s.lookupPresence(ctx, req.MediaType, []PresenceCandidate{requestPresenceCandidate(req)}, quality)
 	if err != nil {
@@ -179,6 +182,25 @@ func (s *Service) pluginCompletionStands(ctx context.Context, req Request) (bool
 		return false, err
 	}
 	return seasonsDelivered(seasonProgress(req.Seasons, counts), false), nil
+}
+
+// titleCompletionStands is pluginCompletionStands for a movie or a
+// whole-series request: the router's word stands unless the title is in the
+// library only above the requester's ceiling.
+func (s *Service) titleCompletionStands(ctx context.Context, req Request, quality string) (bool, error) {
+	if quality == "" {
+		return true, nil
+	}
+	candidates := []PresenceCandidate{requestPresenceCandidate(req)}
+	playable, err := s.lookupPresence(ctx, req.MediaType, candidates, quality)
+	if err != nil || playable[req.TMDBID].Available {
+		return err == nil, err
+	}
+	held, err := s.lookupPresence(ctx, req.MediaType, candidates, "")
+	if err != nil {
+		return false, err
+	}
+	return !held[req.TMDBID].Available, nil
 }
 
 // completionCheck answers pluginCompletionStands for one request while its
