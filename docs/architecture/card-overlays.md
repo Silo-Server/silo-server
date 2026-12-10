@@ -67,11 +67,14 @@ client draws such a badge on the `right-edge` rail and writes `right-edge` when 
 badge row stops short of the corner so a long badge never runs under the indicator.
 
 The indicator shows a check on a watched title and the number of episodes left on a started series
-or season, and nothing on anything else. It is not a setting: every poster card draws it, whether
-or not badges are on, and wide cards never do. "Started" means the profile has watched at least one
-episode and has not finished; the counts come from `user_state.watched_count` and
-`user_state.unplayed_count`, which the v2 catalog sends only for a series or season the profile has
-not finished. An untouched show shows nothing, so a library of new shows is not covered in numbers.
+or season, and nothing on anything else. Every poster card draws it, whether or not badges are on,
+and wide cards never do. "Started" means the profile has watched at least one episode and has not
+finished; the counts come from `user_state.watched_count` and `user_state.unplayed_count`, which the
+v2 catalog sends only for a series or season the profile has not finished. By default an untouched
+show shows nothing, so a library of new shows is not covered in numbers. A profile that turns on
+`ui.card_unstarted_episode_counts` (settings revision 33; only the web reads it so far) also sees
+the episode count on a series or season it has not started (`watched_count` 0). Only those posters
+read the setting, so it costs the other cards nothing.
 
 ## Uploaded images
 

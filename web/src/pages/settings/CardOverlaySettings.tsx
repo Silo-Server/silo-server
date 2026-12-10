@@ -25,6 +25,7 @@ import {
   useEffectiveSettings,
   useSettingsCapabilities,
 } from "@/hooks/queries/settingValues";
+import { toastSettingWriteError } from "@/hooks/queries/settingWriteOffline";
 import { useShownRatingSources } from "@/hooks/queries/ratingsCapability";
 import { useT, type MessageKey } from "@/i18n";
 import type { EnabledCardQuickActionMode } from "@/lib/cardQuickActions";
@@ -299,11 +300,7 @@ function UnstartedEpisodeCountsRow() {
   const t = useT();
   const capabilities = useSettingsCapabilities();
   const isSupported = settingsCapabilitiesSupportKey(capabilities.data, UNSTARTED_COUNTS_KEY);
-  const {
-    data: effective,
-    isPending,
-    isError,
-  } = useEffectiveSettings({
+  const { data: effective, isError } = useEffectiveSettings({
     keys: [UNSTARTED_COUNTS_KEY],
     enabled: isSupported,
   });
@@ -311,16 +308,17 @@ function UnstartedEpisodeCountsRow() {
   if (!isSupported) return null;
 
   const definition = SETTING_DEFINITIONS[UNSTARTED_COUNTS_KEY];
-  // No switch until the saved value is known: a pending or failed read must
-  // not show the default as if it were the profile's choice. The effective
+  // No switch until the saved value is known: a pending or failed first read
+  // must not show the default as if it were the profile's choice. A failed
+  // refetch keeps the value already read, so the switch stays. The effective
   // endpoint resolves an unset key to the contract default.
-  const value = isPending || isError ? undefined : effective?.[UNSTARTED_COUNTS_KEY]?.value;
+  const value = effective?.[UNSTARTED_COUNTS_KEY]?.value;
   const known = typeof value === "boolean";
   return (
     <SettingRow
       label={settingLabel(definition)}
       description={
-        isError
+        isError && !known
           ? t("web.settings.cardOverlay.unstartedCountsLoadFailed")
           : settingDescription(definition)
       }
@@ -331,8 +329,8 @@ function UnstartedEpisodeCountsRow() {
             checked={value}
             disabled={isSaving}
             onCheckedChange={(next) =>
-              save(UNSTARTED_COUNTS_KEY, next).catch(() =>
-                toast.error(t("web.settings.cardOverlay.saveFailed")),
+              save(UNSTARTED_COUNTS_KEY, next).catch((error: unknown) =>
+                toastSettingWriteError(error, t("web.settings.cardOverlay.saveFailed")),
               )
             }
           />
