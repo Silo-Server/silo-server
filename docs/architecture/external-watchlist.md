@@ -282,6 +282,8 @@ library item from the watchlist (`DELETE /api/v2/watchlist/{item_id}`, or a
 provider removal that sync applies) does the same for its title, before and
 again after the removal, since a library title can carry a watchlist request
 too (see below). An item that is not on the watchlist touches no request.
+Remove watched from watchlist takes a watched movie off without withdrawing:
+marking it watched says nothing about wanting the copy the request asks for.
 
 A request keeps the TMDB ID it was made under; repair never rewrites
 `media_requests`. So every request lookup for a title (the add, the card's

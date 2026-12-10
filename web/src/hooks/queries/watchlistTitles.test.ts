@@ -34,4 +34,13 @@ describe("watchlistAddToast", () => {
     );
     expect(toast.description).toBeDefined();
   });
+
+  it("says watchlist requests are off for a library title above the quality limit", () => {
+    const toast = watchlistAddToast(
+      { item_id: "movie:603", request: { requestable: true } },
+      { title: "The Matrix", request: { requestable: true } },
+      false,
+    );
+    expect(toast.description).toBe("It wasn't requested, because watchlist requests are off.");
+  });
 });

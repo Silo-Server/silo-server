@@ -95,7 +95,7 @@ export function watchlistAddToast(
   }
   // A playable library title needs no request; one above the limit gets the
   // same explanations as a title outside the library.
-  if (entry.item_id && (!after.reason || after.reason === "already_available")) {
+  if (entry.item_id && after.reason === "already_available") {
     return { title: added };
   }
   if (after.following && !before?.following) {
