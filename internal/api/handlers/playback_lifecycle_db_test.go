@@ -713,9 +713,10 @@ func TestEpisodeLiveRowNamesItAsHistoryDB(t *testing.T) {
 }
 
 // seedAbandonedNativePlay stores a native play that started at 900 s an hour
-// ago and went away. A reported one had its sample of 1095 s accepted through
-// the plan store ten minutes ago; an unreported one never sent a sample.
-func seedAbandonedNativePlay(t *testing.T, ctx context.Context, pool *pgxpool.Pool, plans *planstore.Postgres, account, file int, session string, reported bool) {
+// ago and went away. A reported one had its sample at lastPosition accepted
+// through the plan store ten minutes ago; an unreported one (lastPosition 0)
+// never sent a sample.
+func seedAbandonedNativePlay(t *testing.T, ctx context.Context, pool *pgxpool.Pool, plans *planstore.Postgres, account, file int, session string, lastPosition float64) {
 	t.Helper()
 	facts, _ := json.Marshal(map[string]any{"session_id": session, "user_id": account, "profile_id": "p-1",
 		"media_file_id": file, "play_method": "direct_play", "position_seconds": 900})
@@ -732,8 +733,8 @@ func seedAbandonedNativePlay(t *testing.T, ctx context.Context, pool *pgxpool.Po
 		uuid.NewString(), session, account, file); err != nil {
 		t.Fatal(err)
 	}
-	if reported {
-		if _, err := plans.ApplyProgress(ctx, session, playback.ProgressSampleV3{Sequence: 75, Position: 1095}); err != nil {
+	if lastPosition > 0 {
+		if _, err := plans.ApplyProgress(ctx, session, playback.ProgressSampleV3{Sequence: 75, Position: lastPosition}); err != nil {
 			t.Fatal(err)
 		}
 		// Age the accepted sample by ten minutes, its stamp included.
@@ -753,8 +754,10 @@ func seedAbandonedNativePlay(t *testing.T, ctx context.Context, pool *pgxpool.Po
 // sweep, on the first try and when the sweep finishes an expiry whose
 // finalizer died. A newer play's resume point written after the session's
 // last report stays, also when the session committed a replan after that
-// write without reporting again; with no write since, the expiry still records
-// the session's last position. Each play keeps its history row either way.
+// write without reporting again; a session that reached the end still marks
+// the item watched without moving that resume point. With no write since, the
+// expiry still records the session's last position. Each play keeps its
+// history row either way.
 func TestLifecycleSweepExpiryKeepsANewerResumePointDB(t *testing.T) {
 	ctx, pool, account := lifecycleTestDB(t)
 	provider := pgstore.NewPostgresProvider(pool)
@@ -776,6 +779,7 @@ func TestLifecycleSweepExpiryKeepsANewerResumePointDB(t *testing.T) {
 	type play struct {
 		item, session                             string
 		newerPlay, retried, replanned, unreported bool
+		finished                                  bool
 		wantPosition                              float64
 		wantCompleted                             bool
 	}
@@ -784,6 +788,7 @@ func TestLifecycleSweepExpiryKeepsANewerResumePointDB(t *testing.T) {
 		{item: "newer-retried", newerPlay: true, retried: true, wantCompleted: true},
 		{item: "newer-then-replanned", newerPlay: true, replanned: true, wantCompleted: true},
 		{item: "newer-unreported", newerPlay: true, unreported: true, wantCompleted: true},
+		{item: "finished-then-newer", newerPlay: true, finished: true, wantPosition: 300, wantCompleted: true},
 		{item: "idle", wantPosition: 1095},
 	}
 	for _, p := range plays {
@@ -793,7 +798,14 @@ func TestLifecycleSweepExpiryKeepsANewerResumePointDB(t *testing.T) {
 		p.session = uuid.NewString()
 		// The session's own last progress write is missing; an earlier one
 		// is stored.
-		seedAbandonedNativePlay(t, ctx, pool, plans, account, file, p.session, !p.unreported)
+		lastPosition := 1095.0
+		switch {
+		case p.unreported:
+			lastPosition = 0
+		case p.finished:
+			lastPosition = 1380
+		}
+		seedAbandonedNativePlay(t, ctx, pool, plans, account, file, p.session, lastPosition)
 		if err := store.SetProgressAt(ctx, "p-1", p.item, 600, 1384, false, time.Now().Add(-time.Hour)); err != nil {
 			t.Fatal(err)
 		}
@@ -804,8 +816,13 @@ func TestLifecycleSweepExpiryKeepsANewerResumePointDB(t *testing.T) {
 			}
 		}
 		if p.newerPlay {
-			// Another device finished the item after the session's last report.
-			if err := store.SetProgressAt(ctx, "p-1", p.item, 0, 1384, true, time.Now().Add(-8*time.Minute)); err != nil {
+			// Another device finished the item after the session's last
+			// report, or, after a finished session, started it over.
+			position, completed := 0.0, true
+			if p.finished {
+				position, completed = 300, false
+			}
+			if err := store.SetProgressAt(ctx, "p-1", p.item, position, 1384, completed, time.Now().Add(-8*time.Minute)); err != nil {
 				t.Fatal(err)
 			}
 		}

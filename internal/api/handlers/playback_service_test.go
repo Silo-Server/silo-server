@@ -587,7 +587,8 @@ func TestExpiredSessionMarksAttemptStopped(t *testing.T) {
 // An expiry records the play's last accepted position as the resume point
 // only when nothing has written the item's progress since the play's last
 // report. A newer play that finished the item meanwhile keeps its result
-// (#6122); a play whose own last write is missing still gets it. The rule
+// (#6122), and a play that reached the end still marks the item watched
+// without moving it; a play whose own last write is missing still gets it. The rule
 // holds whoever finishes the expiry: this server's reaper, or a later
 // finalization of an expiry whose first finalizer died.
 func TestExpiryLeavesProgressWrittenAfterTheSessionWentIdle(t *testing.T) {
@@ -595,11 +596,13 @@ func TestExpiryLeavesProgressWrittenAfterTheSessionWentIdle(t *testing.T) {
 		name          string
 		newerPlay     bool
 		retried       bool
+		finished      bool
 		wantPosition  float64
 		wantCompleted bool
 	}{
 		{name: "a newer play finished the item", newerPlay: true, wantPosition: 0, wantCompleted: true},
 		{name: "a retried expiry after a newer play finished the item", newerPlay: true, retried: true, wantPosition: 0, wantCompleted: true},
+		{name: "a newer play started over after the session finished", newerPlay: true, finished: true, wantPosition: 300, wantCompleted: true},
 		{name: "no write since the session went idle", wantPosition: 900},
 		{name: "a retried expiry with no write since", retried: true, wantPosition: 900},
 	}
@@ -617,11 +620,15 @@ func TestExpiryLeavesProgressWrittenAfterTheSessionWentIdle(t *testing.T) {
 			if err := store.SetProgressAt(ctx, "profile-1", "movie-1", 600, 3600, false, time.Now().Add(-time.Hour)); err != nil {
 				t.Fatal(err)
 			}
+			lastPosition := 900.0
+			if tc.finished {
+				lastPosition = 3500
+			}
 			progressStore := f.handler.PlanStoreV3.(playback.ProgressStoreV3)
-			if _, err := progressStore.ApplyProgress(ctx, f.session.ID, playback.ProgressSampleV3{Sequence: 1, Position: 900}); err != nil {
+			if _, err := progressStore.ApplyProgress(ctx, f.session.ID, playback.ProgressSampleV3{Sequence: 1, Position: lastPosition}); err != nil {
 				t.Fatal(err)
 			}
-			f.session.Position = 900
+			f.session.Position = lastPosition
 			f.session.LastActivityAt = time.Now()
 			if tc.retried {
 				// The expiry stopped the attempt, and its finalizer died
@@ -631,7 +638,11 @@ func TestExpiryLeavesProgressWrittenAfterTheSessionWentIdle(t *testing.T) {
 				}
 			}
 			if tc.newerPlay {
-				if err := store.SetProgressAt(ctx, "profile-1", "movie-1", 0, 3600, true, time.Now().Add(time.Minute)); err != nil {
+				position, completed := 0.0, true
+				if tc.finished {
+					position, completed = 300, false
+				}
+				if err := store.SetProgressAt(ctx, "profile-1", "movie-1", position, 3600, completed, time.Now().Add(time.Minute)); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -655,7 +666,7 @@ func TestExpiryLeavesProgressWrittenAfterTheSessionWentIdle(t *testing.T) {
 					progress.PositionSeconds, progress.Completed, tc.wantPosition, tc.wantCompleted)
 			}
 			history, err := store.ListHistory(ctx, "profile-1", 10, 0)
-			if err != nil || len(history) != 1 || history[0].Completed {
+			if err != nil || len(history) != 1 || history[0].Completed != tc.finished {
 				t.Fatalf("the expired play's history row: %+v, %v", history, err)
 			}
 		})

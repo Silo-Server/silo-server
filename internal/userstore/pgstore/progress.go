@@ -154,6 +154,12 @@ func (s *PostgresUserStore) CommitPlaybackStop(ctx context.Context, stop usersto
 		if err := s.updateProgressHints(ctx, tx.Exec, entry.ProfileID, entry.MediaItemID, stop.Hints); err != nil {
 			return nil, false, err
 		}
+	} else if completed {
+		// The kept resume point is newer, but this play reached the end.
+		if _, err := tx.Exec(ctx, `UPDATE user_watch_progress SET completed = TRUE
+			WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3`, s.userID, entry.ProfileID, entry.MediaItemID); err != nil {
+			return nil, false, err
+		}
 	}
 	spanned, err := s.markWatchedBatchTx(ctx, tx, entry.ProfileID, stop.SpannedTargets, stop.SpannedHistory)
 	if err != nil {

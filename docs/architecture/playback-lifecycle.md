@@ -131,7 +131,12 @@ must not move back. Only the sample's accept time counts: a replan or other chan
 the attempt does not move it. The stored sample carries that time (`accepted_at`) and
 the stop receipt copies it (`accepted_sample_at`), so whichever server finishes the
 expiry applies the same rule. A sample stored before the stamp existed has none, and
-its expiry writes the resume point as before.
+its expiry writes the resume point as before. An expired play that reached the end
+still marks the item watched when it keeps the newer resume point.
+
+The SQLite user store keeps whole seconds, so there a write in the same second as the
+accept time also counts as newer. That errs toward keeping: an earlier write in that
+second hides the expired play's position only when the play's own write of it failed.
 
 **Guarantee.** Every session announced by `session.started` (native or Jellyfin) gets
 an admin history row with an `end_reason` and `lifecycle_seq` within its idle grace
