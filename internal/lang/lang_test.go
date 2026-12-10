@@ -73,6 +73,15 @@ func TestTranslationTag(t *testing.T) {
 		}
 	}
 
+	// Suppress-scripts fold onto their base tag so en-Latn and en share one key.
+	for in, want := range map[string]string{
+		"en-Latn": "en", "en-Latn-US": "en-US", "ru-Cyrl": "ru", "de-Latn-DE": "de-DE",
+	} {
+		if got := TranslationTag(in); got != want {
+			t.Errorf("TranslationTag(%q) = %q, want %q", in, got, want)
+		}
+	}
+
 	rejected := []string{
 		"", "   ", "english", "not a language",
 		// Private-use tags and subtags.
@@ -84,10 +93,11 @@ func TestTranslationTag(t *testing.T) {
 		"en-1234", "en-aaaaa", "en-1996", "ca-ES-valencia", "en-GB-oxendict", "en-GB-oed", "i-klingon",
 		// Extlangs.
 		"en-aaa", "en-fra", "zh-cmn", "zh-yue",
-		// Unknown, private-use, or non-linguistic primary/script/region subtags.
+		// Unknown, private-use, or non-linguistic primary/script/region subtags, plus non-419 macro-regions.
 		"zz", "qq", "qaa", "qtz", "und", "und-US", "mul", "zxx", "mis", "root",
 		"en-Qaaa", "en-Abcd", "en-Zinh", "en-Zmth", "en-Zsye", "en-Zsym", "en-Zxxx", "en-Zyyy", "en-Zzzz",
 		"en-AA", "en-QM", "en-XA", "en-XB", "en-ZZ", "en-QO", "en-000", "en-999",
+		"en-001", "en-150", "en-EU", "en-UN",
 	}
 	for _, in := range rejected {
 		if got := TranslationTag(in); got != "" {

@@ -142,6 +142,9 @@ func TranslationTag(value string) string {
 	if region != (language.Region{}) && !isTranslatableRegion(region) {
 		return ""
 	}
+	if canonical, err := language.SuppressScript.Canonicalize(tag); err == nil {
+		tag = canonical
+	}
 	return tag.String()
 }
 
@@ -193,7 +196,10 @@ func isTranslatableRegion(region language.Region) bool {
 	if region == (language.Region{}) || region.IsPrivateUse() {
 		return false
 	}
-	return region.IsCountry() || region.IsGroup()
+	if region.String() == "419" {
+		return true
+	}
+	return region.IsCountry() && !region.IsGroup() && region.String() != "UN" && region.String() != "EZ"
 }
 
 // bibliographicCodes holds the ISO 639-2/B codes that differ from the 639-2/T

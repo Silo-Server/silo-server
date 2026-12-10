@@ -22,6 +22,54 @@ var languageNames = map[string]string{
 	"tr": "Turkish", "uk": "Ukrainian", "vi": "Vietnamese", "zh": "Chinese",
 	"pt-br": "Brazilian Portuguese", "pt-pt": "European Portuguese",
 	"zh-hant": "Traditional Chinese", "zh-hans": "Simplified Chinese",
+	"es-419":  "Latin American Spanish",
+	"sr-latn": "Serbian (Latin)", "sr-cyrl": "Serbian (Cyrillic)",
+}
+
+// CanonicalTargetTag validates value as a translation target language and folds
+// region or script subtags that produce the same translation prompt onto one
+// canonical tag (for example, en-US, en-AF, and en-Cyrl-AF all collapse to
+// "en", while distinct written/regional forms such as pt-BR, pt-PT, zh-Hans,
+// zh-Hant, es-419, sr-Latn, and sr-Cyrl remain separate). Returns "" for
+// invalid or non-linguistic tags.
+func CanonicalTargetTag(value string) string {
+	tag := serverlang.TranslationTag(value)
+	if tag == "" {
+		return ""
+	}
+	lower := strings.ToLower(tag)
+	primary, rest, hasSubtag := strings.Cut(lower, "-")
+	if !hasSubtag {
+		return tag
+	}
+	switch primary {
+	case "zh":
+		switch {
+		case strings.HasPrefix(rest, "hans") || rest == "cn" || rest == "sg":
+			return "zh-Hans"
+		case strings.HasPrefix(rest, "hant") || rest == "tw" || rest == "hk" || rest == "mo":
+			return "zh-Hant"
+		}
+	case "pt":
+		if rest == "br" {
+			return "pt-BR"
+		}
+		if rest == "pt" {
+			return "pt-PT"
+		}
+	case "es":
+		if rest == "419" {
+			return "es-419"
+		}
+	case "sr":
+		if strings.HasPrefix(rest, "latn") {
+			return "sr-Latn"
+		}
+		if strings.HasPrefix(rest, "cyrl") {
+			return "sr-Cyrl"
+		}
+	}
+	return primary
 }
 
 // LanguageCodeFromName maps an English language name back to its ISO 639-1

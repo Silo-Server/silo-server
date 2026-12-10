@@ -50,11 +50,19 @@ const transcribeQuotaCountSQL = `SELECT count(*) FROM subtitle_ai_jobs
 	AND kind IN ('transcribe', 'transcribe_translate')
 	AND NOT (status IN ('failed', 'cancelled') AND progress = 0)`
 
-// transcribeQuotaLockNamespace partitions advisory locks so the transcription
-// quota's per-user lock cannot collide with advisory locks held elsewhere in
-// the database (media requests use 139, autoscan 900173). The value is
-// arbitrary; what matters is that it is stable.
-const transcribeQuotaLockNamespace = 412
+const translateQuotaCountSQL = `SELECT count(*) FROM subtitle_ai_jobs
+	WHERE requested_by = $1 AND created_at >= $2
+	AND kind = 'translate'
+	AND NOT (status IN ('failed', 'cancelled') AND progress = 0)`
+
+// transcribeQuotaLockNamespace and translateQuotaLockNamespace partition
+// advisory locks so per-user job caps cannot collide with each other or with
+// advisory locks held elsewhere in the database (media requests use 139,
+// autoscan 900173).
+const (
+	transcribeQuotaLockNamespace = 412
+	translateQuotaLockNamespace  = 413
+)
 
 func (r *PgJobRepository) InsertJob(ctx context.Context, job *Job, quota *JobQuota) error {
 	if job.Engine == "" {
@@ -73,18 +81,25 @@ func (r *PgJobRepository) InsertJob(ctx context.Context, job *Job, quota *JobQuo
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck // no-op after commit
 
+	lockNS := transcribeQuotaLockNamespace
+	countSQL := transcribeQuotaCountSQL
+	if quota.Kind == JobKindTranslate {
+		lockNS = translateQuotaLockNamespace
+		countSQL = translateQuotaCountSQL
+	}
+
 	// Serialize check-and-insert per user so concurrent requests cannot race
 	// past the limit (same pattern as the media-request quota).
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1::int4, $2::int4)`,
-		transcribeQuotaLockNamespace, quota.UserID); err != nil {
-		return fmt.Errorf("acquire transcription quota lock: %w", err)
+		lockNS, quota.UserID); err != nil {
+		return fmt.Errorf("acquire subtitle ai quota lock: %w", err)
 	}
 	var used int
-	if err := tx.QueryRow(ctx, transcribeQuotaCountSQL, quota.UserID, quota.Since).Scan(&used); err != nil {
-		return fmt.Errorf("count transcribe jobs for quota: %w", err)
+	if err := tx.QueryRow(ctx, countSQL, quota.UserID, quota.Since).Scan(&used); err != nil {
+		return fmt.Errorf("count subtitle ai jobs for quota: %w", err)
 	}
 	if used >= quota.Limit {
-		return &QuotaExceededError{Limit: quota.Limit, Used: used, Period: quota.Period}
+		return &QuotaExceededError{Kind: quota.Kind, Limit: quota.Limit, Used: used, Period: quota.Period}
 	}
 	if err := r.insertJob(ctx, tx, job); err != nil {
 		return err

@@ -45,7 +45,7 @@ func (r *recordingRepo) InsertJob(_ context.Context, job *Job, quota *JobQuota) 
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if quota != nil && r.quotaUsed >= quota.Limit {
-		return &QuotaExceededError{Limit: quota.Limit, Used: r.quotaUsed, Period: quota.Period}
+		return &QuotaExceededError{Kind: quota.Kind, Limit: quota.Limit, Used: r.quotaUsed, Period: quota.Period}
 	}
 	if r.raceWin != nil {
 		r.active = r.raceWin
@@ -453,12 +453,16 @@ func TestEnqueueValidatesTranslationLanguageTags(t *testing.T) {
 		t.Fatalf("plain transcribe with empty target: job=%+v err=%v", job, err)
 	}
 
-	// Real BCP 47 targets succeed and normalize canonically; synthetic source hints drop to "".
+	// Real BCP 47 targets succeed and fold to the canonical translation target;
+	// synthetic source hints drop to "".
 	valid := map[string]string{
-		"en": "en", "eng": "en", "de": "de", "pt-BR": "pt-BR", "pt_br": "pt-BR",
-		"zh-Hans": "zh-Hans", "zh-Hant": "zh-Hant", "zh-CN": "zh-CN", "zh-TW": "zh-TW",
+		"en": "en", "eng": "en", "en-US": "en", "en-GB": "en", "en-AF": "en",
+		"en-Latn": "en", "en-Cyrl-AF": "en",
+		"de": "de", "fr": "fr", "fr-CA": "fr",
+		"pt-BR": "pt-BR", "pt_br": "pt-BR", "pt-PT": "pt-PT",
+		"zh-Hans": "zh-Hans", "zh-Hant": "zh-Hant", "zh-CN": "zh-Hans", "zh-TW": "zh-Hant",
 		"es-419": "es-419", "sr-Latn": "sr-Latn", "sr-Cyrl": "sr-Cyrl",
-		"nb": "nb", "nn": "nn", "en-US": "en-US", "en-GB": "en-GB", "fr-CA": "fr-CA",
+		"nb": "nb", "nn": "nn",
 	}
 	for in, want := range valid {
 		repo := &recordingRepo{}
@@ -480,5 +484,53 @@ func TestEnqueueValidatesTranslationLanguageTags(t *testing.T) {
 		if job.SourceLanguage != "" {
 			t.Errorf("Enqueue(translate, %q) synthetic source_language = %q, want empty", in, job.SourceLanguage)
 		}
+	}
+}
+
+func TestEnqueueCollapsesRegionVariantsAndEnforcesTranslateQuota(t *testing.T) {
+	// Cycling region/script variants of the same language collapses onto one job.
+	repo := &recordingRepo{}
+	svc := newReuseTestService(t, repo, reuseTestFile())
+	uid := 42
+	first, err := svc.Enqueue(context.Background(), JobRequest{
+		MediaFileID: 1, Kind: JobKindTranslate, SourceIndex: 0, TargetLanguage: "en-AF", RequestedBy: &uid,
+	})
+	if err != nil {
+		t.Fatalf("first Enqueue(en-AF): %v", err)
+	}
+	repo.active = first
+	for _, variant := range []string{"en", "en-ZW", "en-Latn", "en-Cyrl-AF"} {
+		reused, err := svc.Enqueue(context.Background(), JobRequest{
+			MediaFileID: 1, Kind: JobKindTranslate, SourceIndex: 0, TargetLanguage: variant, RequestedBy: &uid,
+		})
+		if err != nil {
+			t.Fatalf("Enqueue(%q): %v", variant, err)
+		}
+		if reused.ID != first.ID {
+			t.Errorf("Enqueue(%q) created job %d, want reused job %d", variant, reused.ID, first.ID)
+		}
+	}
+	if repo.inserts != 1 {
+		t.Fatalf("inserts = %d, want 1", repo.inserts)
+	}
+
+	// Once a non-exempt viewer reaches the hourly translate cap, new jobs are refused.
+	repo.active = nil
+	repo.quotaUsed = defaultTranslateQuotaJobs
+	_, err = svc.Enqueue(context.Background(), JobRequest{
+		MediaFileID: 1, Kind: JobKindTranslate, SourceIndex: 0, TargetLanguage: "de", RequestedBy: &uid,
+	})
+	if !errors.Is(err, ErrQuotaExceeded) {
+		t.Fatalf("Enqueue(de) at translate limit err = %v, want ErrQuotaExceeded", err)
+	}
+	var qe *QuotaExceededError
+	if !errors.As(err, &qe) || qe.Kind != JobKindTranslate || qe.Limit != defaultTranslateQuotaJobs || qe.Period != QuotaPeriodHour {
+		t.Fatalf("QuotaExceededError = %+v, want Kind=translate Limit=%d Period=hour", qe, defaultTranslateQuotaJobs)
+	}
+	// Exempt (admin) callers remain allowed.
+	if _, err := svc.Enqueue(context.Background(), JobRequest{
+		MediaFileID: 1, Kind: JobKindTranslate, SourceIndex: 0, TargetLanguage: "de", RequestedBy: &uid, QuotaExempt: true,
+	}); err != nil {
+		t.Fatalf("exempt Enqueue(de): %v", err)
 	}
 }
