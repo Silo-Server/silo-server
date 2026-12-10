@@ -525,24 +525,24 @@ export function useSeasonRequest(
   // may have closed since the read); the chip stays pending until they do.
   const follow = useMutation({
     retry: false,
-    mutationFn: ({ tmdbId, on }: { tmdbId: number; on: boolean }) =>
+    mutationFn: ({ tmdbId, on }: { seriesId: string; tmdbId: number; on: boolean }) =>
       on
         ? followRequestMediaV2("series", tmdbId).then(() => undefined)
         : unfollowRequestMediaV2("series", tmdbId),
-    onSuccess: async (_data, { on }) => {
+    onSuccess: async (_data, variables) => {
       toast.success(
-        on ? t("web.common.requests.toast.following") : t("web.common.requests.toast.unfollowed"),
+        variables.on
+          ? t("web.common.requests.toast.following")
+          : t("web.common.requests.toast.unfollowed"),
       );
       invalidateRequestSurfaces(queryClient);
-      // Joins the reads the invalidation just started rather than restarting them.
-      await queryClient.refetchQueries(
-        { queryKey: requestKeys.seasonStateTitle(seriesId), type: "active" },
-        { cancelRefetch: false },
-      );
+      await rereadTitle(queryClient, variables.seriesId);
     },
-    onError: async (err) => {
+    onError: async (err, variables) => {
       toast.error(err instanceof Error ? err.message : t("requests.error.follow"));
-      await queryClient.invalidateQueries({ queryKey: requestKeys.seasonStateTitle(seriesId) });
+      await queryClient.invalidateQueries({
+        queryKey: requestKeys.seasonStateTitle(variables.seriesId),
+      });
     },
   });
   const inFlight = useMutationState({
@@ -557,9 +557,10 @@ export function useSeasonRequest(
       : { kind: "requestable", pending: true, request: () => {} };
   }
   // A follow's own re-read does not hold its season: the chip stays pending instead.
+  const followPending = follow.isPending && follow.variables?.seriesId === seriesId;
   const held =
     inFlight.length > 0 ||
-    (!follow.isPending && queryClient.getQueryState(stateKey)?.isInvalidated === true);
+    (!followPending && queryClient.getQueryState(stateKey)?.isInvalidated === true);
   if (held || state.isError || !state.data) return NO_SEASON_REQUEST;
   const answer = state.data;
   if (answer.state === "requested") {
@@ -568,12 +569,12 @@ export function useSeasonRequest(
     return {
       kind: "followable",
       following: answer.following,
-      pending: follow.isPending,
+      pending: followPending,
       toggle: () => {
         if (following.current) return;
         following.current = true;
         follow.mutate(
-          { tmdbId, on: !answer.following },
+          { seriesId, tmdbId, on: !answer.following },
           { onSettled: () => (following.current = false) },
         );
       },
