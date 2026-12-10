@@ -35722,7 +35722,7 @@ export interface components {
       is_anime: boolean;
       /** @description Admins only, and left out of the admin request list for API keys with scopes: why the last submission to a download server failed. It can name servers and routing rules */
       last_error?: string;
-      /** @description The catalog item once the media is in the library in a version the requester may play */
+      /** @description The catalog item once the media is in the library in a version within the requester's playback quality limit */
       library_content_id?: string;
       /**
        * @description movie or series
@@ -39938,7 +39938,7 @@ export interface components {
     };
     RequestMediaDetail: {
       /**
-       * @description missing or available in this server's catalog, counting only versions the viewer's playback quality limit lets them play (a title held only in 4K is missing for a viewer limited to Standard)
+       * @description missing or available in this server's catalog: in any enabled library, whatever the viewer's library access, counting only versions within the viewer's playback quality limit (a title held only in 4K is missing for a viewer limited to Standard)
        * @example missing
        */
       availability: string;
@@ -39971,7 +39971,7 @@ export interface components {
        * @description Calendar date, YYYY-MM-DD
        */
       last_air_date?: string;
-      /** @description The catalog item when the media is available to the viewer */
+      /** @description The catalog item when the media is available */
       library_content_id?: string;
       /**
        * @description movie or series
@@ -40056,7 +40056,7 @@ export interface components {
     };
     RequestMediaResult: {
       /**
-       * @description missing or available in this server's catalog, counting only versions the viewer's playback quality limit lets them play (a title held only in 4K is missing for a viewer limited to Standard)
+       * @description missing or available in this server's catalog: in any enabled library, whatever the viewer's library access, counting only versions within the viewer's playback quality limit (a title held only in 4K is missing for a viewer limited to Standard)
        * @example missing
        */
       availability: string;
@@ -40068,7 +40068,7 @@ export interface components {
        */
       in_watchlist: boolean;
       /**
-       * @description The catalog item when the media is available to the viewer
+       * @description The catalog item when the media is available
        * @example movie:heat-1995
        */
       library_content_id?: string;
@@ -40116,7 +40116,7 @@ export interface components {
        */
       air_date?: string;
       /**
-       * @description Whether every aired episode is in the library in a version the viewer may play
+       * @description Whether every aired episode is in the library in a version within the viewer's playback quality limit
        * @example partial
        * @enum {string}
        */
@@ -40187,7 +40187,7 @@ export interface components {
       episodes_aired: number;
       /**
        * Format: int64
-       * @description Episodes with a file in an enabled library that the requester's playback quality limit lets them play
+       * @description Episodes with a file in an enabled library within the requester's playback quality limit
        * @example 4
        */
       episodes_available: number;

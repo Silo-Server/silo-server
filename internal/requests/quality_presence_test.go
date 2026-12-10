@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/metadata/tmdb"
@@ -425,5 +426,77 @@ func TestRequestOfADeletedProfileFollowsItsAccountCeiling(t *testing.T) {
 				t.Fatalf("status = %q, want completed=%v", store.requests["r1"].Status, tc.wantCompleted)
 			}
 		})
+	}
+}
+
+// Presence never retires a Standard requester's stalled download off a 4K
+// copy: the HD version it waits on has not arrived.
+func TestStalledTargetRetirementFollowsTheRequesterCeiling(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		user        int
+		wantRetired bool
+	}{
+		{"standard requester keeps the target", standardUser, false},
+		{"unlimited requester retires it", unlimitedUser, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
+			store := newFakeStore()
+			req := &Request{ID: "r1", MediaType: MediaTypeMovie, TMDBID: 603, Status: StatusQueued, Outcome: OutcomeActive,
+				RequestedByUserID: tc.user, RequestedByProfileID: "profile-1"}
+			store.requests["r1"] = req
+			store.candidates = []*Request{req}
+			if _, err := store.CreateTarget(context.Background(), Target{
+				RequestID: "r1", IntegrationID: "router-1", IntegrationKind: "radarr",
+				Quality: Quality1080p, Status: StatusQueued, ExternalID: "123", ExternalStatus: "queued",
+				UpdatedAt: now.Add(-48 * time.Hour),
+			}); err != nil {
+				t.Fatalf("seed target: %v", err)
+			}
+			service := qualityTestService(store, uhdOnlyMovie(), &fakeTMDBClient{})
+			service.Now = func() time.Time { return now }
+
+			if _, err := service.ReconcileRequests(context.Background(), 10); err != nil {
+				t.Fatalf("ReconcileRequests: %v", err)
+			}
+			targets, _ := store.ListTargets(context.Background(), "r1")
+			if retired := targets[0].Status == StatusCompleted; retired != tc.wantRetired {
+				t.Fatalf("target = %+v, want retired=%v", targets[0], tc.wantRetired)
+			}
+		})
+	}
+}
+
+// profileCeilings is an entitlement resolver with a ceiling per profile.
+type profileCeilings map[string]string
+
+func (c profileCeilings) MaxPlaybackQuality(_ context.Context, _ int, profileID string) (string, error) {
+	return c[profileID], nil
+}
+
+// Two profiles of one account each see presence by their own limit, within
+// one call as well: the parent's 4K copy is the kid profile's missing title.
+func TestProfilesOfOneAccountSeePresenceByTheirOwnCeiling(t *testing.T) {
+	client := &fakeTMDBClient{page: &tmdb.MediaPage{Page: 1, TotalPages: 1, TotalResults: 1,
+		Results: []tmdb.MediaResult{{ID: 603, MediaType: "movie", Title: "The Matrix", Year: 1999}}}}
+	service := qualityTestService(newFakeStore(), uhdOnlyMovie(), client)
+	service.SetEntitlementResolver(profileCeilings{"kid": "1080p"})
+	ctx := withPolicyCache(context.Background())
+
+	for _, tc := range []struct {
+		profile string
+		want    Availability
+	}{
+		{"parent", AvailabilityAvailable},
+		{"kid", AvailabilityMissing},
+	} {
+		page, err := service.Search(ctx, Viewer{UserID: unlimitedUser, ProfileID: tc.profile}, "matrix", MediaTypeMovie, 1)
+		if err != nil {
+			t.Fatalf("Search as %s: %v", tc.profile, err)
+		}
+		if got := page.Results[0].Availability; got != tc.want {
+			t.Fatalf("%s sees %q, want %q", tc.profile, got, tc.want)
+		}
 	}
 }

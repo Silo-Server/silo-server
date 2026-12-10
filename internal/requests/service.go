@@ -3432,8 +3432,7 @@ const ExternalStatusPresenceConfirmed = "presence_confirmed"
 // a status change. A downloading target can be stuck the same way (see
 // stalledDownloadHorizon), but it may also be a real download that presence,
 // which matches the title and not a target's quality, must not orphan, so it
-// is closed out only
-// when all of these hold (see downloadRetirable):
+// is closed out only when all of these hold (see downloadRetirable):
 //   - it has gone stalledDownloadHorizon without a status change;
 //   - it has no download progress on record, which only a plugin that
 //     reports progress keeps, and which an unanswered check clears;
