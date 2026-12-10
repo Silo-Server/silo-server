@@ -585,8 +585,11 @@ export function useSeasonRequest(
       : { kind: "requestable", pending: true, request: () => {} };
   }
   // A follow's own re-read does not hold its season: the chip stays pending
-  // instead. After a failed follow, the chip keeps its state until a read answers.
-  const keepsChip = followPending || state.dataUpdatedAt < (followFailedAt.get(seriesId) ?? 0);
+  // instead. After a failed follow, a follow chip keeps its state until a read
+  // answers; other chips hold as usual.
+  const followable = state.data?.state === "requested" && state.data.requested_by_viewer === false;
+  const keepsChip =
+    followPending || (followable && state.dataUpdatedAt < (followFailedAt.get(seriesId) ?? 0));
   const held =
     inFlight.length > 0 ||
     (!keepsChip && (state.isError || queryClient.getQueryState(stateKey)?.isInvalidated === true));
