@@ -35,18 +35,20 @@ fulfilled notification, season counts) is decided across every enabled
 library, matched on TMDB, TVDB or IMDb ID (`internal/requests/presence.go`).
 Library allowlists, tags and rating ceilings do not narrow it.
 
-The playback-quality limit does: only a present file the person may play
-under it (`access.QualityAllowed`) counts, so a title held only in 4K is
-missing for someone limited to Standard, who can request an HD copy. A
-viewer's reads use the viewer's limit. Everything about a stored request uses
-its requester's account and profile: it completes, and its downloads are
-retired by presence, only once a version the requester may play arrives, and
-request lists link the library item and count seasons the same way. A
-request whose profile was deleted follows its account's limit. Batches look up
-presence once per media type and limit. When a limit cannot be read, a
-viewer's read and a request list count every version, while completion,
-retirement, the fulfilled notification and a season request's submission wait
-for a later pass that reads it.
+The playback-quality limit does: only a present file the person may play under
+it (`access.QualityAllowed`) counts, so a title held only in 4K is missing for
+someone limited to Standard, who can request an HD copy, also by adding it to
+the watchlist in Silo (a watch-provider import of a title the library has is
+not requested). A viewer's reads use the viewer's limit. Everything about a
+stored request uses its requester's account and profile: it completes, and its
+downloads are retired by presence, only once a version the requester may play
+arrives, and request lists link the library item and count seasons the same
+way. Followers are told when the request is fulfilled, whatever their own
+limit. A request whose profile was deleted follows its account's limit.
+Batches look up presence once per media type and limit. When a limit cannot be
+read, a viewer's read, a new request's library check and a request list count
+every version, while completion, retirement, the fulfilled notification and a
+season request's submission wait for a later pass that reads it.
 
 ## Routing facts
 
@@ -536,11 +538,10 @@ guarded write as any other completion, and the requester is notified.
 
 Every five minutes the reconcile pass submits approved requests, asks the router
 for target status, and completes open and failed requests whose media is present
-in the library.
-Completing from the library skips an approved request while its submission lease
-is live, so it cannot race a router call that is creating targets. It also
-skips an approved request with a `completed` target, which is a Retry
-resending its failed tiers, and the pass submits that request instead.
+in the library. Completing from the library skips an approved request while its
+submission lease is live, so it cannot race a router call that is creating
+targets. It also skips an approved request with a `completed` target, which is a
+Retry resending its failed tiers, and the pass submits that request instead.
 Every API process runs the task manager, so an advisory lock lets one server run
 each pass. A pass has two rotations. In-flight requests (`approved`, `queued`,
 `downloading`) get router calls. Requests only the library can complete
@@ -548,20 +549,21 @@ each pass. A pass has two rotations. In-flight requests (`approved`, `queued`,
 else, so a backlog of them cannot slow the router polling. Each rotation takes
 candidates in `last_reconciled_at` order, stamps each one when checked, even if
 it errors, and looks presence up in one batch per media type and requester
-playback-quality limit. The 30-day bound keeps an upgrade from completing, and notifying, a backlog of old failures.
+playback-quality limit. The 30-day bound keeps an upgrade from completing, and
+notifying, a backlog of old failures.
 
 An in-flight request whose media is in the library still completes through its
 targets, so a download under way is not orphaned. The stalled-target backstop
-covers a router that never reports completion: once presence confirms the
-media, it completes a target with `external_status` `presence_confirmed` when
-the target has gone without a status change for 24 hours while `queued`, or
-72 hours while `downloading`. Seerr, for one, can leave a movie in PROCESSING
-for good after the file is imported. Because presence matches the title, not a
-target's quality, a `downloading` target is kept while it has download progress on record (only a
-plugin that reports progress keeps any, and an unanswered check clears it), on a
-whole-series request, and on a request that also has a target at another
-quality, unless that target failed or was itself completed by presence. As
-everywhere else, a season request counts as present only once every requested
+covers a router that never reports completion: once presence confirms the media,
+it completes a target with `external_status` `presence_confirmed` when the
+target has gone without a status change for 24 hours while `queued`, or 72 hours
+while `downloading`. Seerr, for one, can leave a movie in PROCESSING for good
+after the file is imported. Because presence matches the title, not a target's
+quality, a `downloading` target is kept while it has download progress on record
+(only a plugin that reports progress keeps any, and an unanswered check clears
+it), on a whole-series request, and on a request that also has a target at
+another quality, unless that target failed or was itself completed by presence.
+As everywhere else, a season request counts as present only once every requested
 season is complete.
 
 A second task, `refresh_request_downloads`, runs every minute between reconcile
