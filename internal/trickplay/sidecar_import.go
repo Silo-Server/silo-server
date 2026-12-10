@@ -78,10 +78,8 @@ func importTrickplayFolder(ctx context.Context, dir *sidecarDir, name string, vi
 	out := sidecarSheets{source: SourceTrickplay, width: geometry.tileW, height: geometry.tileH, columns: res.columns, rows: res.rows,
 		intervalMS: intervalMS, count: count}
 	// Sheets are stored as they are, so they may take no more than their
-	// pixels as raw RGB, which no JPEG of video frames reaches, and
-	// maxSidecarBytes in all.
-	budget := min(int64(maxSidecarBytes), int64(sheetCount)*int64(geometry.sheetW)*int64(geometry.sheetH)*3)
-	var total int64
+	// pixels as raw RGB, which no JPEG of video frames reaches.
+	upload = capUpload(upload, sub, min(maxSidecarBytes, int64(sheetCount)*int64(geometry.sheetW)*int64(geometry.sheetH)*3))
 	for i := range sheetCount {
 		if err := ctx.Err(); err != nil {
 			return sidecarSheets{}, err
@@ -99,15 +97,24 @@ func importTrickplayFolder(ctx context.Context, dir *sidecarDir, name string, vi
 				return sidecarSheets{}, invalidSidecar("%s is %dx%d where the last sheet is %dx%d", sheetName(i), g.sheetW, g.sheetH, geometry.sheetW, geometry.sheetH)
 			}
 		}
-		if total += int64(len(data)); total > budget {
-			return sidecarSheets{}, invalidSidecar("%s holds more than %d bytes of sheets", sub, budget)
-		}
 		if err := upload(i, data); err != nil {
 			return sidecarSheets{}, err
 		}
 		out.sheetBytes = append(out.sheetBytes, len(data))
 	}
 	return out, nil
+}
+
+// capUpload returns upload refusing, as an invalid sidecar named name, the
+// sheet that would take the sheets it stored past limit bytes.
+func capUpload(upload uploadFunc, name string, limit int64) uploadFunc {
+	var total int64
+	return func(index int, data []byte) error {
+		if total += int64(len(data)); total > limit {
+			return invalidSidecar("%s makes more than %d bytes of sheets", name, limit)
+		}
+		return upload(index, data)
+	}
 }
 
 // pickResolution picks the resolution folder of the Jellyfin folder name
@@ -303,6 +310,7 @@ func importBIF(ctx context.Context, dir *sidecarDir, name string, nameIntervalSe
 	out := sidecarSheets{source: SourceBIF, width: fw, height: fh, columns: columns, rows: rows, intervalMS: intervalMS, count: len(frames)}
 	canvas := image.NewRGBA(image.Rect(0, 0, columns*fw, rows*fh))
 	var encoded bytes.Buffer
+	upload = capUpload(upload, name, maxSidecarBytes)
 	for sheet := 0; sheet*perSheet < len(frames); sheet++ {
 		draw.Draw(canvas, canvas.Bounds(), image.Black, image.Point{}, draw.Src)
 		for cell := range perSheet {
