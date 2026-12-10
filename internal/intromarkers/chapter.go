@@ -149,7 +149,12 @@ func openingNamedGroups(candidates []Candidate) map[string]bool {
 	return named
 }
 
+// isExplicitOPChapterTitle reports whether a title, after any chapter number,
+// names the opening song OP: OP alone, followed by a number, or followed by a
+// space, colon or dash and more text (3. OP, OP2, OP: <song>). The match is
+// case-sensitive, so a scene titled "Op ..." or "op-ed" does not count.
 func isExplicitOPChapterTitle(title string) bool {
+	title = stripChapterNumber(title)
 	if !strings.HasPrefix(title, "OP") {
 		return false
 	}

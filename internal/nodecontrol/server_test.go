@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -72,12 +73,12 @@ func TestConfigServesTheNodesDocument(t *testing.T) {
 		Node:         NodeIdentity{ID: 7, Name: "gpu-7", URL: "http://gpu-7:8080"},
 		SourceAccess: nodesource.ModeLocal,
 		Playback: PlaybackConfig{FFmpegPath: "/opt/ffmpeg/bin/ffmpeg", HWAccel: "qsv", HWDevice: "/dev/dri/renderD128",
-			TranscodeDir: "/var/silo/transcode", SegmentRetentionSeconds: 900, TrickplayNodeCapacity: 4},
+			TranscodeDir: "/var/silo/transcode", SegmentRetentionSeconds: 900, TrickplayNodeCapacity: 4, TranscodePreset: "balanced"},
 		Download:  DownloadConfig{ArtifactDir: "/var/silo/artifacts", ArtifactMaxBytes: 1000},
 		Subtitles: SubtitlesConfig{SyncNodeCapacity: 3},
 		Logging:   LoggingConfig{Level: "debug", Format: "json", Quiet: "scanner", CaptureLevel: "warn"},
 	}
-	if doc.NodeConfigBody != want {
+	if !reflect.DeepEqual(doc.NodeConfigBody, want) {
 		t.Fatalf("document\n%+v\nwant\n%+v", doc.NodeConfigBody, want)
 	}
 	if bytes.Contains(f.serve(7, key, http.MethodGet, PathConfig, nil, nil).Body.Bytes(), []byte("must-never-reach-a-node")) {

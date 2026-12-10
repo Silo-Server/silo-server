@@ -150,7 +150,9 @@ export default function DeviceSettings() {
         </div>
       ) : null}
 
-      <div className="grid gap-5 xl:grid-cols-[minmax(230px,270px)_minmax(0,1fr)] xl:items-start">
+      {/* grid-cols-1 gives the single column below xl a minmax(0,1fr) track, so
+          a long device name truncates instead of widening the list past a phone. */}
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(230px,270px)_minmax(0,1fr)] xl:items-start">
         {isLoading ? (
           <Skeleton
             className={cn("h-64 rounded-[1.5rem]", showDetailOnMobile && "hidden xl:block")}
@@ -396,15 +398,18 @@ function DeviceDetail({
               />
             ) : (
               // Wraps rather than truncating: on a phone the name is the whole
-              // subject of the screen, and "Living Room Apple…" is not it.
-              <h3 className="text-lg leading-tight font-semibold tracking-tight">{displayName}</h3>
+              // subject of the screen, and "Living Room Apple…" is not it. A
+              // name with no spaces breaks mid-word instead of leaving the card.
+              <h3 className="text-lg leading-tight font-semibold tracking-tight break-words">
+                {displayName}
+              </h3>
             )}
             {device.custom_name &&
             device.device_name &&
             device.custom_name !== device.device_name ? (
               // The reported name still identifies the hardware, which is what
               // someone checks before forgetting a device.
-              <p className="text-muted-foreground mt-0.5 text-[0.8125rem] leading-snug">
+              <p className="text-muted-foreground mt-0.5 text-[0.8125rem] leading-snug break-words">
                 {t("web.settings.device.reportsItselfAs", { name: device.device_name })}
               </p>
             ) : null}
@@ -755,7 +760,7 @@ function Callout({
       >
         {icon}
       </span>
-      <p className="min-w-0">{children}</p>
+      <p className="min-w-0 break-words">{children}</p>
     </div>
   );
 }

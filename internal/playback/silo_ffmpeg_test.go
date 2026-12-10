@@ -273,18 +273,20 @@ func TestSiloFFmpegVideoToolboxGraphs(t *testing.T) {
 		}
 
 		for _, tc := range []struct {
-			name   string
-			mutate func(*TranscodeOpts)
+			name      string
+			wantBWDIF bool
+			mutate    func(*TranscodeOpts)
 		}{
-			{name: "interlaced", mutate: func(o *TranscodeOpts) { o.SourceVideoProgressive = false }},
-			{name: "10-bit", mutate: func(o *TranscodeOpts) { o.SourceVideoBitDepth = 10 }},
+			{name: "interlaced", wantBWDIF: true, mutate: func(o *TranscodeOpts) { o.SourceVideoProgressive = false }},
+			{name: "10-bit", wantBWDIF: false, mutate: func(o *TranscodeOpts) { o.SourceVideoBitDepth = 10 }},
 		} {
 			o := prog
 			tc.mutate(&o)
 			got := strings.Join(buildFFmpegArgs(o), " ")
 			if strings.Contains(got, "silo_subtitles_vt") || strings.Contains(got, "videotoolbox_vld") ||
-				!strings.Contains(got, cpuDeinterlaceFilter) || !strings.Contains(got, "subtitles=filename='/tmp/track.mks'") {
-				t.Fatalf("%s must stay on CPU bwdif + subtitles: %s", tc.name, got)
+				!strings.Contains(got, "subtitles=filename='/tmp/track.mks'") ||
+				strings.Contains(got, cpuDeinterlaceFilter) != tc.wantBWDIF {
+				t.Fatalf("%s unexpected CPU subtitle fallback (wantBWDIF=%v): %s", tc.name, tc.wantBWDIF, got)
 			}
 		}
 	})

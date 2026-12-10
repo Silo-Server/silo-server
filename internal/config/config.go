@@ -205,6 +205,7 @@ type PlaybackConfig struct {
 	// (playback.trickplay_node_capacity).
 	TrickplayNodeCapacity int                   `yaml:"-"`
 	TranscodeEnabled      bool                  `yaml:"transcode_enabled"`
+	TranscodePreset       string                `yaml:"transcode_preset"`
 	Routing               PlaybackRoutingPolicy `yaml:"-"`
 	// KeyframePlaylist is playback.copy_keyframe_playlist: copy-remux HLS
 	// from one complete keyframe-planned playlist (#1466).
@@ -640,6 +641,7 @@ func setDefaults() *configRaw {
 			SubtitleSyncNodeCapacity:     1,
 			TrickplayNodeCapacity:        1,
 			TranscodeEnabled:             true,
+			TranscodePreset:              DefaultPlaybackTranscodePreset,
 		},
 		RateLimit: RateLimitConfig{
 			Enabled: true,

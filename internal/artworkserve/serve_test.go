@@ -108,3 +108,32 @@ func TestServeQueuesRepairOnlyForCatalogKeys(t *testing.T) {
 		})
 	}
 }
+
+// A store without conditional reads leaves the range to ServeContent, which
+// answers bytes=-0 with an empty 206. Silo answers 416 as it does on S3, after
+// the preconditions.
+func TestServeLocalUnsatisfiableRangeAfterPreconditions(t *testing.T) {
+	store := blobstoretest.New()
+	key := "tmdb/movies/550/poster/w500." + hex64 + ".webp"
+	payload := []byte("RIFF....WEBPdata")
+	if err := store.Put(t.Context(), key, payload); err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct {
+		headers      map[string]string
+		status       int
+		contentRange string
+	}{
+		"empty suffix":            {map[string]string{"Range": "bytes=-0"}, http.StatusRequestedRangeNotSatisfiable, "bytes */16"},
+		"descending":              {map[string]string{"Range": "bytes=9-3"}, http.StatusRequestedRangeNotSatisfiable, "bytes */16"},
+		"matching If-None-Match":  {map[string]string{"Range": "bytes=-0", "If-None-Match": `"memory"`}, http.StatusNotModified, ""},
+		"If-Range of another tag": {map[string]string{"Range": "bytes=-0", "If-Range": `"other"`}, http.StatusOK, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rec := serveReq(store, nil, key, http.MethodGet, tc.headers)
+			if rec.Code != tc.status || rec.Header().Get("Content-Range") != tc.contentRange {
+				t.Fatalf("status=%d headers=%v, want %d with Content-Range %q", rec.Code, rec.Header(), tc.status, tc.contentRange)
+			}
+		})
+	}
+}
