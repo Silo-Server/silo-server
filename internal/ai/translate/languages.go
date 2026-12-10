@@ -27,11 +27,10 @@ var languageNames = map[string]string{
 }
 
 // CanonicalTargetTag validates value as a translation target language and folds
-// region or script subtags that produce the same translation prompt onto one
-// canonical tag (for example, en-US, en-AF, and en-Cyrl-AF all collapse to
-// "en", while distinct written/regional forms such as pt-BR, pt-PT, zh-Hans,
-// zh-Hant, es-419, sr-Latn, and sr-Cyrl remain separate). Returns "" for
-// invalid or non-linguistic tags.
+// region and script subtags onto the primary language except for the explicit
+// written and regional variants handled here (pt-BR, pt-PT, zh-Hans, zh-Hant,
+// es-419, sr-Latn, sr-Cyrl), so variant cycling collapses onto one job key.
+// Returns "" for invalid or non-linguistic tags.
 func CanonicalTargetTag(value string) string {
 	tag := serverlang.TranslationTag(value)
 	if tag == "" {

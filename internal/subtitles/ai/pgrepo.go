@@ -50,10 +50,15 @@ const transcribeQuotaCountSQL = `SELECT count(*) FROM subtitle_ai_jobs
 	AND kind IN ('transcribe', 'transcribe_translate')
 	AND NOT (status IN ('failed', 'cancelled') AND progress = 0)`
 
+// translateQuotaCountSQL counts a user's quota-consuming translate jobs.
+// Unlike transcription, user-canceled translate jobs still count even at
+// progress 0 so a caller cannot enqueue, wait for the first billed LLM batch
+// to start, cancel, and repeat without advancing the cap; only server-side
+// failures before any progress are excluded.
 const translateQuotaCountSQL = `SELECT count(*) FROM subtitle_ai_jobs
 	WHERE requested_by = $1 AND created_at >= $2
 	AND kind = 'translate'
-	AND NOT (status IN ('failed', 'cancelled') AND progress = 0)`
+	AND NOT (status = 'failed' AND progress = 0)`
 
 // transcribeQuotaLockNamespace and translateQuotaLockNamespace partition
 // advisory locks so per-user job caps cannot collide with each other or with

@@ -116,10 +116,10 @@ func RegisteredTag(value string) string {
 // TranslationTag validates and canonicalizes a BCP 47 tag for AI translation
 // targets. Unlike CanonicalTag (which preserves private-use subtags, extensions,
 // variants, and unregistered subtags for settings and media metadata), it
-// accepts only registered, non-private-use language[-script][-region] tags and
-// rejects undetermined or non-linguistic codes ("und", "mul", "zxx", "mis").
-// Every tag it accepts canonicalizes identically to CanonicalTag. Invalid
-// values return "".
+// accepts only registered, non-private-use language[-script][-region] tags
+// (countries plus region 419), folds suppress-scripts (for example en-Latn to
+// en), and rejects undetermined or non-linguistic codes ("und", "mul", "zxx",
+// "mis"). Invalid values return "".
 func TranslationTag(value string) string {
 	value = strings.ReplaceAll(strings.TrimSpace(value), "_", "-")
 	if !translationTagPattern.MatchString(value) {
