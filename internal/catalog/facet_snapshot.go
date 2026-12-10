@@ -30,7 +30,7 @@ import (
 //
 // A filter list (genres, studios, resolutions, audio and subtitle languages,
 // and the rest) over whole libraries reads every title or every present file
-// in them: seconds for a library of a million episode files. A FacetSnapshots
+// in them: seconds for a very large library. A FacetSnapshots
 // holds each library's lists, built in the background, and answers a list
 // whose scope is whole libraries and item types (facetSnapshotServe) from
 // memory. Every other list, and any library it has not built yet, runs the
@@ -234,8 +234,12 @@ func (s *FacetSnapshots) Run(ctx context.Context) {
 		return
 	}
 	// A server that only loads shared snapshots still merges them in the
-	// database's order.
-	s.detectOrder(ctx, s.pool)
+	// database's order, so it loads none until it has read that order.
+	loadShared := func() {
+		if s.detectOrder(ctx, s.pool) {
+			s.load(ctx)
+		}
+	}
 	announce := func() {
 		if s.redis == nil {
 			return
@@ -266,7 +270,7 @@ func (s *FacetSnapshots) Run(ctx context.Context) {
 			announce()
 		}
 	}
-	s.load(ctx)
+	loadShared()
 	backstop()
 
 	ticker := time.NewTicker(facetSnapshotPoll)
@@ -279,10 +283,10 @@ func (s *FacetSnapshots) Run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			s.load(ctx)
+			loadShared()
 			backstop()
 		case <-s.reload:
-			s.load(ctx)
+			loadShared()
 		case <-s.wake:
 			if due == nil {
 				due = time.After(facetSnapshotDelay)
@@ -324,12 +328,16 @@ func (s *FacetSnapshots) buildAllIfStale(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	defer func() { _ = lock.Release(context.WithoutCancel(ctx)) }()
+	conn := lock.Conn()
+	if !s.detectOrder(ctx, conn) {
+		return false, errFacetOrderUnknown
+	}
 	// That server may have finished between the check and the lock.
 	s.load(ctx)
 	if s.fresh(ctx) {
 		return false, nil
 	}
-	conn := lock.Conn()
+	began := time.Now()
 	startedAt := s.now(ctx)
 	libraryIDs, err := facetSnapshotLibraryIDs(ctx, conn)
 	if err != nil {
@@ -365,7 +373,7 @@ func (s *FacetSnapshots) buildAllIfStale(ctx context.Context) (bool, error) {
 		}
 	}
 	slog.InfoContext(ctx, "facet snapshots built", "component", "catalog",
-		"libraries", len(built), "duration", time.Since(startedAt).Round(time.Millisecond))
+		"libraries", len(built), "duration", time.Since(began).Round(time.Millisecond))
 	return true, nil
 }
 
@@ -474,8 +482,12 @@ func (s *FacetSnapshots) build(ctx context.Context, q rowQuerier, libraryID int)
 	buildCtx, cancel := context.WithTimeout(ctx, facetSnapshotBuildTimeout)
 	defer cancel()
 	startedAt := s.now(ctx)
-	s.detectOrder(ctx, q)
-	library, err := buildFacetSnapshotLibrary(buildCtx, q, s.facetOrder(), libraryID)
+	// A library's first values are kept in the database's order, so a
+	// build never guesses it.
+	if !s.detectOrder(ctx, q) {
+		return nil, fmt.Errorf("library %d: %w", libraryID, errFacetOrderUnknown)
+	}
+	library, err := buildFacetSnapshotLibrary(buildCtx, q, s.pool, s.facetOrder(), libraryID)
 	if err != nil {
 		return nil, fmt.Errorf("library %d: %w", libraryID, err)
 	}
@@ -675,17 +687,23 @@ func (s *FacetSnapshots) facetOrder() *facetOrder {
 	return defaultFacetOrder
 }
 
-// detectOrder reads the database's collation once.
-func (s *FacetSnapshots) detectOrder(ctx context.Context, q rowQuerier) {
+// errFacetOrderUnknown stops a build until detectOrder has read the
+// database's collation.
+var errFacetOrderUnknown = errors.New("the database collation is not known yet")
+
+// detectOrder reads the database's collation once, and reports whether it is
+// known.
+func (s *FacetSnapshots) detectOrder(ctx context.Context, q rowQuerier) bool {
 	if s.order.Load() != nil {
-		return
+		return true
 	}
 	order, err := detectFacetOrder(ctx, q)
 	if err != nil {
 		slog.WarnContext(ctx, "facet snapshots: reading the database collation failed", "component", "catalog", "err", err)
-		return
+		return false
 	}
 	s.order.Store(order)
+	return true
 }
 
 // holdingFilesOf lists the held libraries outside libraryIDs whose snapshots
@@ -798,8 +816,10 @@ var facetSnapshotColumnsSQL = `
 	  AND v.value <> ''
 	GROUP BY 1, 2, 3`
 
-// buildFacetSnapshotLibrary reads one library's facet values.
-func buildFacetSnapshotLibrary(ctx context.Context, q rowQuerier, order *facetOrder, libraryID int) (*facetSnapshotLibrary, error) {
+// buildFacetSnapshotLibrary reads one library's facet values. A full build
+// runs its queries once per library on one session, so, like the live facet
+// queries, they are planned for each library (facetPlanArgs on pool).
+func buildFacetSnapshotLibrary(ctx context.Context, q rowQuerier, pool *pgxpool.Pool, order *facetOrder, libraryID int) (*facetSnapshotLibrary, error) {
 	library := &facetSnapshotLibrary{LibraryID: libraryID, BuiltAt: time.Now(), Types: map[string]*facetSnapshotType{}}
 	typeOf := func(itemType string) *facetSnapshotType {
 		t := library.Types[itemType]
@@ -810,7 +830,7 @@ func buildFacetSnapshotLibrary(ctx context.Context, q rowQuerier, order *facetOr
 		return t
 	}
 
-	rows, err := q.Query(ctx, facetSnapshotFilesSQL, libraryID)
+	rows, err := q.Query(ctx, facetSnapshotFilesSQL, facetPlanArgs(pool, []any{libraryID})...)
 	if err != nil {
 		return nil, fmt.Errorf("reading file facets: %w", err)
 	}
@@ -828,7 +848,7 @@ func buildFacetSnapshotLibrary(ctx context.Context, q rowQuerier, order *facetOr
 		return nil, fmt.Errorf("reading file facets: %w", err)
 	}
 
-	rows, err = q.Query(ctx, facetSnapshotColumnsSQL, libraryID)
+	rows, err = q.Query(ctx, facetSnapshotColumnsSQL, facetPlanArgs(pool, []any{libraryID})...)
 	if err != nil {
 		return nil, fmt.Errorf("reading column facets: %w", err)
 	}
