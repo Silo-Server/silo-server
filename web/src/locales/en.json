@@ -118847,16 +118847,12 @@
   ],
   "web.detail.missing.stopNotifyHint": [
     {
-      "type": 0,
-      "value": "Stop notifying me when the request for "
-    },
-    {
       "type": 1,
       "value": "season"
     },
     {
       "type": 0,
-      "value": " is complete"
+      "value": " is already requested. Turn off notifications for the whole request"
     }
   ],
   "web.detail.missing.tag": [

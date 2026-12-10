@@ -124796,7 +124796,7 @@
   "web.detail.missing.stopNotifyHint": [
     {
       "type": 0,
-      "value": "\u200F\u202EStop notifying me when the request for \u202C"
+      "value": "\u200F"
     },
     {
       "type": 1,
@@ -124804,7 +124804,7 @@
     },
     {
       "type": 0,
-      "value": "\u202E is complete\u202C"
+      "value": "\u202E is already requested. Turn off notifications for the whole request\u202C"
     }
   ],
   "web.detail.missing.tag": [
