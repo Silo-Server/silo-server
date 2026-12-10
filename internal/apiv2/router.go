@@ -952,7 +952,7 @@ type ProfileService interface {
 	ListHouseholdSessions(ctx context.Context, q handlers.HouseholdSessionsQuery) ([]handlers.PlaybackSessionView, error)
 	VerifyPIN(ctx context.Context, cmd handlers.ProfileVerifyPINCommand) (handlers.ProfileVerification, error)
 	UploadAvatar(ctx context.Context, up handlers.ProfileAvatarUpload) (handlers.ProfileView, error)
-	DeleteAvatar(ctx context.Context, userID int, profileID string) (handlers.ProfileView, error)
+	DeleteAvatar(ctx context.Context, cmd handlers.ProfileAvatarDeleteCommand) (handlers.ProfileView, error)
 }
 
 // ProfileSectionService is the slice of *handlers.SectionHandler the

@@ -356,12 +356,12 @@ func (f *fakeProfiles) UploadAvatar(_ context.Context, up handlers.ProfileAvatar
 	return view, nil
 }
 
-func (f *fakeProfiles) DeleteAvatar(_ context.Context, _ int, profileID string) (handlers.ProfileView, error) {
-	f.lastAvatarDelete = profileID
+func (f *fakeProfiles) DeleteAvatar(_ context.Context, cmd handlers.ProfileAvatarDeleteCommand) (handlers.ProfileView, error) {
+	f.lastAvatarDelete = cmd.ProfileID
 	if f.err != nil {
 		return handlers.ProfileView{}, f.err
 	}
-	if profileID != f.view.ID {
+	if cmd.ProfileID != f.view.ID {
 		return handlers.ProfileView{}, &handlers.APIError{Status: http.StatusNotFound, Code: TypeNotFound.ID, Message: "Profile not found"}
 	}
 	return f.view, nil
