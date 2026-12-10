@@ -36,6 +36,26 @@ type fakeWatchlistTitles struct {
 	readdedConcurrently bool
 	// itemTitles holds each library item's media type and TMDB IDs.
 	itemTitles map[string]watchlist.TitleKey
+	// library is the library watchlist membership reads, when set.
+	library *fakePersonalLists
+}
+
+func (f *fakeWatchlistTitles) LibraryWatchlistTitles(_ context.Context, viewer handlers.PersonalListViewer, keys []watchlist.TitleKey) (map[watchlist.TitleKey]bool, error) {
+	out := map[watchlist.TitleKey]bool{}
+	if f.library == nil {
+		return out, nil
+	}
+	for item, key := range f.itemTitles {
+		if !slices.Contains(keys, key) {
+			continue
+		}
+		for _, e := range f.library.watchlist {
+			if e.ProfileID == viewer.ProfileID && e.MediaItemID == item {
+				out[key] = true
+			}
+		}
+	}
+	return out, nil
 }
 
 func (f *fakeWatchlistTitles) WatchlistItemTitle(_ context.Context, itemID string) (string, []int, error) {
@@ -96,14 +116,22 @@ func (f *fakeWatchlistTitles) WatchlistTitleOff(_ context.Context, _ handlers.Pe
 	return !f.onList[key], nil
 }
 
-func (f *fakeWatchlistTitles) WatchlistMembership(_ context.Context, _ handlers.PersonalListViewer, keys []watchlist.TitleKey, _ []string) (map[watchlist.TitleKey]bool, map[string]bool, error) {
+func (f *fakeWatchlistTitles) WatchlistMembership(_ context.Context, viewer handlers.PersonalListViewer, keys []watchlist.TitleKey, itemIDs []string) (map[watchlist.TitleKey]bool, map[string]bool, error) {
 	on := map[watchlist.TitleKey]bool{}
 	for _, k := range keys {
 		if f.known[k] != nil || f.onList[k] {
 			on[k] = true
 		}
 	}
-	return on, map[string]bool{}, nil
+	onItems := map[string]bool{}
+	if f.library != nil {
+		for _, e := range f.library.watchlist {
+			if e.ProfileID == viewer.ProfileID && slices.Contains(itemIDs, e.MediaItemID) {
+				onItems[e.MediaItemID] = true
+			}
+		}
+	}
+	return on, onItems, nil
 }
 
 // fakeWatchlistRequests is a WatchlistRequestService with a fixed ceiling
@@ -122,6 +150,11 @@ type fakeWatchlistRequests struct {
 	requested   []mediarequests.WatchlistTitle
 	withdrawn   []int
 	withdrawErr map[int]error
+	// open holds the TMDB IDs with an open watchlist request, which a
+	// withdrawal closes. requestAfterWithdraw opens one after the first
+	// withdrawal, as an add running alongside a delete would.
+	open                 map[int]bool
+	requestAfterWithdraw int
 }
 
 func (f *fakeWatchlistRequests) WatchlistCeiling(context.Context, mediarequests.Viewer) (string, error) {
@@ -146,6 +179,11 @@ func (f *fakeWatchlistRequests) RequestFromWatchlist(_ context.Context, _ mediar
 
 func (f *fakeWatchlistRequests) WithdrawWatchlistRequest(_ context.Context, _ mediarequests.Viewer, _ mediarequests.MediaType, tmdbID int) error {
 	f.withdrawn = append(f.withdrawn, tmdbID)
+	delete(f.open, tmdbID)
+	if f.requestAfterWithdraw == tmdbID {
+		f.requestAfterWithdraw = 0
+		f.open[tmdbID] = true
+	}
 	return f.withdrawErr[tmdbID]
 }
 
@@ -288,15 +326,20 @@ func TestDeleteWatchlistItemWithdrawsItsWatchlistRequest(t *testing.T) {
 	}}
 	reqs := &fakeWatchlistRequests{}
 	lists := &fakePersonalLists{watchlist: watchlistRows()}
+	titles.library = lists
 	deps := watchlistTitlesDeps(titles, reqs)
 	deps.PersonalLists = lists
 	h := newTestHandler(t, deps)
 
+	// An add running alongside requests after the first withdrawal; the
+	// delete still leaves no request behind.
+	reqs.open = map[int]bool{949: true}
+	reqs.requestAfterWithdraw = 949
 	if rec := do(t, h, http.MethodDelete, "/api/v2/watchlist/series:c", "", viewerHeaders()); rec.Code != http.StatusNoContent {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
 	}
-	if !slices.Contains(reqs.withdrawn, 949) {
-		t.Fatalf("withdrawn = %v, want 949", reqs.withdrawn)
+	if reqs.open[949] {
+		t.Fatalf("the watchlist request for 949 is still open (withdrawn = %v)", reqs.withdrawn)
 	}
 	if slices.ContainsFunc(lists.watchlist, func(e userstore.WatchlistEntry) bool { return e.MediaItemID == "series:c" && e.ProfileID == "p-owner" }) {
 		t.Fatal("series:c is still on the watchlist")
@@ -311,5 +354,33 @@ func TestDeleteWatchlistItemWithdrawsItsWatchlistRequest(t *testing.T) {
 	}
 	if len(reqs.withdrawn) != 0 {
 		t.Fatalf("withdrawn = %v, want none for items not on the watchlist", reqs.withdrawn)
+	}
+}
+
+// A result held only above the viewer's playback quality limit carries no
+// catalog item, yet reads as on the watchlist when its title's library item
+// is there.
+func TestRequestResultWithoutCatalogItemReadsItsLibraryWatchlistEntry(t *testing.T) {
+	lists := &fakePersonalLists{watchlist: []userstore.WatchlistEntry{{ProfileID: "p-owner", MediaItemID: "movie:heat", AddedAt: "2026-01-02T03:04:05Z"}}}
+	deps := requestDeps(fixtureRequests())
+	deps.PersonalLists = lists
+	deps.WatchlistTitles = &fakeWatchlistTitles{
+		itemTitles: map[string]watchlist.TitleKey{"movie:heat": {MediaType: "movie", TMDBID: 949}},
+		library:    lists,
+	}
+	h := newTestHandler(t, deps)
+	rec := do(t, h, http.MethodGet, "/api/v2/requests/search?q=heat", "", viewerHeaders())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("%d %s", rec.Code, rec.Body.String())
+	}
+	var page struct {
+		Results []struct {
+			TMDBID      int  `json:"tmdb_id"`
+			InWatchlist bool `json:"in_watchlist"`
+		} `json:"results"`
+	}
+	decodeBody(t, rec.Body, &page)
+	if len(page.Results) != 1 || !page.Results[0].InWatchlist {
+		t.Fatalf("results = %+v, want 949 in the watchlist", page.Results)
 	}
 }

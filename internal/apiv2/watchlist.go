@@ -2,7 +2,6 @@ package apiv2
 
 import (
 	"context"
-	"errors"
 	"net/http"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
@@ -166,8 +165,10 @@ func (reg *Registry) deleteWatchlistEntry(ctx context.Context, in *WatchlistItem
 	if p != nil {
 		return nil, p
 	}
-	if p := withdraw(); p != nil {
-		return nil, p
+	if withdraw != nil {
+		if p := withdraw(); p != nil {
+			return nil, p
+		}
 	}
 	if err := reg.deps.PersonalLists.RemoveFromWatchlist(ctx, viewer, itemID); err != nil {
 		return nil, serviceProblem(err)
@@ -175,9 +176,11 @@ func (reg *Registry) deleteWatchlistEntry(ctx context.Context, in *WatchlistItem
 	// An add of the same title can request between the first withdrawal and
 	// the removal; with the entry gone, withdrawing again leaves no request
 	// behind, as the title delete does.
-	if _, found, err := reg.deps.PersonalLists.GetWatchlistEntry(ctx, viewer, itemID); err == nil && !found {
-		if p := withdraw(); p != nil {
-			return nil, p
+	if withdraw != nil {
+		if on, err := reg.libraryWatchlistHas(ctx, viewer, itemID); err == nil && !on {
+			if p := withdraw(); p != nil {
+				return nil, p
+			}
 		}
 	}
 	return nil, nil
@@ -186,32 +189,26 @@ func (reg *Registry) deleteWatchlistEntry(ctx context.Context, in *WatchlistItem
 // watchlistItemWithdrawal returns what withdraws the request the watchlist
 // made for a library item's title, as removing the title does: a title held
 // only above the viewer's playback quality limit is on the library watchlist
-// with a request. It withdraws nothing for an item that is not on the
-// viewer's watchlist, so removing it stays a no-op. The removal runs the
-// withdrawal first so a failure leaves the entry for a retry.
+// with a request. It returns nil for an item that is not on the viewer's
+// watchlist, so removing it stays a no-op. The removal runs the withdrawal
+// first so a failure leaves the entry for a retry.
 func (reg *Registry) watchlistItemWithdrawal(ctx context.Context, viewer handlers.PersonalListViewer, itemID string) (func() *Problem, *Problem) {
-	none := func() *Problem { return nil }
 	if reg.deps.WatchlistTitles == nil || reg.deps.WatchlistRequests == nil {
-		return none, nil
+		return nil, nil
 	}
-	_, found, err := reg.deps.PersonalLists.GetWatchlistEntry(ctx, viewer, itemID)
-	var apiErr *handlers.APIError
-	if errors.As(err, &apiErr) && apiErr.Status == http.StatusNotFound {
-		// An item the viewer can no longer see still comes off the watchlist.
-		return none, nil
-	}
+	on, err := reg.libraryWatchlistHas(ctx, viewer, itemID)
 	if err != nil {
 		return nil, serviceProblem(err)
 	}
-	if !found {
-		return none, nil
+	if !on {
+		return nil, nil
 	}
 	mediaType, tmdbIDs, err := reg.deps.WatchlistTitles.WatchlistItemTitle(ctx, itemID)
 	if err != nil {
 		return nil, serviceProblem(err)
 	}
 	if len(tmdbIDs) == 0 {
-		return none, nil
+		return nil, nil
 	}
 	rv, p := lifecycleViewer(ctx)
 	if p != nil {
@@ -223,4 +220,12 @@ func (reg *Registry) watchlistItemWithdrawal(ctx context.Context, viewer handler
 		}
 		return nil
 	}, nil
+}
+
+// libraryWatchlistHas reports whether the item is on the viewer's library
+// watchlist. Unlike the entry read, it promotes nothing, so a delete never
+// adds first.
+func (reg *Registry) libraryWatchlistHas(ctx context.Context, viewer handlers.PersonalListViewer, itemID string) (bool, error) {
+	_, onItems, err := reg.deps.WatchlistTitles.WatchlistMembership(ctx, viewer, nil, []string{itemID})
+	return onItems[itemID], err
 }

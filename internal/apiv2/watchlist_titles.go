@@ -51,6 +51,9 @@ type WatchlistTitleService interface {
 	// watchlist both as an entry and, once the library has it, as a library
 	// watchlist item.
 	WatchlistTitleOff(ctx context.Context, viewer handlers.PersonalListViewer, snap watchlist.Snapshot) (bool, error)
+	// LibraryWatchlistTitles answers which titles have a library item the
+	// viewer may open on their library watchlist, by TMDB ID.
+	LibraryWatchlistTitles(ctx context.Context, viewer handlers.PersonalListViewer, keys []watchlist.TitleKey) (map[watchlist.TitleKey]bool, error)
 	// WatchlistItemTitle answers a library movie or series' media type and
 	// every TMDB ID it has carried; nothing for any other item.
 	WatchlistItemTitle(ctx context.Context, itemID string) (string, []int, error)
@@ -469,7 +472,27 @@ func (reg *Registry) markInWatchlist(ctx context.Context, marks []watchlistMark)
 		slog.WarnContext(ctx, "reading watchlist membership for request results failed", "component", "watchlist", "error", err)
 		return
 	}
+	// A result held only above the viewer's playback quality limit carries no
+	// catalog item; its title's library item may still be on the watchlist.
+	var fallback []watchlist.TitleKey
 	for _, m := range marks {
-		*m.in = onTitles[watchlist.TitleKey{MediaType: m.mediaType, TMDBID: m.tmdbID}] || (m.itemID != "" && onItems[m.itemID])
+		key := watchlist.TitleKey{MediaType: m.mediaType, TMDBID: m.tmdbID}
+		*m.in = onTitles[key] || (m.itemID != "" && onItems[m.itemID])
+		if !*m.in && m.itemID == "" && m.tmdbID > 0 {
+			fallback = append(fallback, key)
+		}
+	}
+	if len(fallback) == 0 {
+		return
+	}
+	onLibrary, err := reg.deps.WatchlistTitles.LibraryWatchlistTitles(ctx, viewer, fallback)
+	if err != nil {
+		slog.WarnContext(ctx, "reading library watchlist membership for request results failed", "component", "watchlist", "error", err)
+		return
+	}
+	for _, m := range marks {
+		if onLibrary[watchlist.TitleKey{MediaType: m.mediaType, TMDBID: m.tmdbID}] {
+			*m.in = true
+		}
 	}
 }

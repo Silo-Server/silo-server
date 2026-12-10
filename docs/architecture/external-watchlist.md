@@ -278,9 +278,10 @@ The entry is saved first and the request step runs after it, so a refused or
 failed request never loses the entry, and a repeated add is a no-op once either
 step has succeeded. Removing the title withdraws a request the watchlist made
 while it is still withdrawable and drops the profile's follows. Removing a
-library item from the watchlist (`DELETE /api/v2/watchlist/{item_id}`) does the
-same for its title first, since a library title can carry a watchlist request
-too (see below).
+library item from the watchlist (`DELETE /api/v2/watchlist/{item_id}`, or a
+provider removal that sync applies) does the same for its title, before and
+again after the removal, since a library title can carry a watchlist request
+too (see below). An item that is not on the watchlist touches no request.
 
 A request keeps the TMDB ID it was made under; repair never rewrites
 `media_requests`. So every request lookup for a title (the add, the card's

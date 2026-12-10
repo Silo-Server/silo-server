@@ -416,15 +416,10 @@ func (s *Service) listTitlesSince(ctx context.Context, conn Connection, b listBi
 func (s *Service) removeLocalListItem(ctx context.Context, store userstore.UserStore, conn Connection, b listBinding, state ListItemState) error {
 	title, ok := watchlistTitleFromListItemID(state.MediaItemID)
 	if !ok {
-		// A library item can carry a watchlist request too (a title held only
-		// above the viewer's playback quality limit); it goes first, as for a
-		// title, so a failure leaves the item for the next run.
-		if titles := s.watchlistTitles(b); titles != nil {
-			if err := titles.WithdrawLibraryItemRequest(ctx, conn.UserID, conn.ProfileID, state.MediaItemID); err != nil {
-				return err
-			}
+		if b.kind != ListKindWatchlist {
+			return b.localRemove(ctx, store, conn.ProfileID, state.MediaItemID)
 		}
-		return b.localRemove(ctx, store, conn.ProfileID, state.MediaItemID)
+		return s.removeLibraryWatchlistItem(ctx, store, conn, b, state.MediaItemID)
 	}
 	titles := s.watchlistTitles(b)
 	if titles == nil {
@@ -437,6 +432,36 @@ func (s *Service) removeLocalListItem(ctx context.Context, store userstore.UserS
 	// the run read it; the title leaves in that form too.
 	_, err := s.removePromotedListTitle(ctx, store, conn, b, titles, title, state)
 	return err
+}
+
+// removeLibraryWatchlistItem takes a library item off the watchlist after
+// withdrawing the request the watchlist made for its title: a title held only
+// above the viewer's playback quality limit sits on the library watchlist with
+// one. The withdrawal goes first, so a failure leaves the item for the next
+// run, and again once the item is gone, for a request an overlapping add made
+// in between, as removing the title does. An item already off the watchlist
+// touches no request.
+func (s *Service) removeLibraryWatchlistItem(ctx context.Context, store userstore.UserStore, conn Connection, b listBinding, itemID string) error {
+	titles := s.watchlistTitles(b)
+	if titles == nil {
+		return fmt.Errorf("watchlist titles are not available yet to remove %s", itemID)
+	}
+	listed, err := store.InWatchlist(ctx, conn.ProfileID, itemID)
+	if err != nil {
+		return err
+	}
+	if listed {
+		if err := titles.WithdrawLibraryItemRequest(ctx, conn.UserID, conn.ProfileID, itemID); err != nil {
+			return err
+		}
+	}
+	if err := b.localRemove(ctx, store, conn.ProfileID, itemID); err != nil || !listed {
+		return err
+	}
+	if still, err := store.InWatchlist(ctx, conn.ProfileID, itemID); err != nil || still {
+		return err
+	}
+	return titles.WithdrawLibraryItemRequest(ctx, conn.UserID, conn.ProfileID, itemID)
 }
 
 // removePromotedListTitle takes the one library item with the title's IDs off

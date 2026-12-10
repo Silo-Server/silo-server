@@ -77,7 +77,7 @@ export interface ToggleWatchlistTitleInput {
 }
 
 /** The toast after an add: whether the title was also requested, and why not. */
-function watchlistAddToast(
+export function watchlistAddToast(
   entry: Pick<WatchlistTitleEntry, "item_id" | "request">,
   input: Pick<ToggleWatchlistTitleInput, "title" | "request">,
   watchlistRequests: boolean | undefined,
@@ -85,14 +85,16 @@ function watchlistAddToast(
   const before = input.request;
   const after = entry.request;
   const added = t("web.common.toast.watchlist.added");
-  if (entry.item_id) {
-    return { title: added };
-  }
+  // A library title is requested too when every copy is above the viewer's
+  // playback quality limit.
   if (after.requested_by_viewer && !before?.requested_by_viewer) {
     return {
       title: t("web.common.toast.watchlist.addedAndRequested"),
       description: t("web.common.toast.watchlist.requestedNotice", { title: input.title }),
     };
+  }
+  if (entry.item_id) {
+    return { title: added };
   }
   if (after.following && !before?.following) {
     return {
