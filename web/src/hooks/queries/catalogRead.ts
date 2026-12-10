@@ -18,6 +18,7 @@ import {
   seasonFromV2,
 } from "@/api/v2/catalog";
 import { v2 } from "@/api/v2/request";
+import type { components } from "@/api/v2/schema";
 import { artworkQuery, type ArtworkSurface } from "@/lib/artworkWidths";
 import { catalogKeys } from "./keys";
 
@@ -214,12 +215,43 @@ export function useMangaSeriesFiles(id: string | undefined, enabled: boolean) {
   });
 }
 
-/** Whether the server lists a season's episodes that have no file (getUnavailableEpisodesCapability). */
-export async function fetchUnavailableEpisodesAvailable(options?: ReadOptions): Promise<boolean> {
+/** What getUnavailableEpisodesCapability reports. */
+export interface UnavailableEpisodesSupport {
+  /** The server lists a season's episodes that have no file and answers season request states. */
+  episodes: boolean;
+  /** It also lists a series' seasons that have no file (listCatalogItemUnavailableSeasons). */
+  seasons: boolean;
+}
+
+const NO_UNAVAILABLE_SUPPORT: UnavailableEpisodesSupport = { episodes: false, seasons: false };
+
+/** Whether the server lists a season's episodes, and a series' seasons, that have no file. */
+export async function fetchUnavailableEpisodesSupport(
+  options?: ReadOptions,
+): Promise<UnavailableEpisodesSupport> {
   const capability = await v2("GET /api/v2/capabilities/unavailable-episodes", {
     signal: signalOf(options),
   });
-  return capability.state === "available";
+  const episodes = capability.state === "available";
+  return { episodes, seasons: episodes && capability.unavailable_seasons === true };
+}
+
+/**
+ * What the server offers of the unavailable-episodes feature. Reads the
+ * capability only while enabled, and answers nothing while the last read
+ * failed.
+ */
+function useUnavailableEpisodesSupport(enabled: boolean): UnavailableEpisodesSupport {
+  const capability = useQuery({
+    queryKey: catalogKeys.unavailableEpisodesCapability(),
+    queryFn: ({ signal }) => fetchUnavailableEpisodesSupport({ signal }),
+    staleTime: 60 * 1000,
+    enabled,
+  });
+  // TanStack keeps the cached answer when a refresh fails; the server may
+  // have changed since, so a failed read counts as no.
+  if (!enabled || capability.isError || !capability.data) return NO_UNAVAILABLE_SUPPORT;
+  return capability.data;
 }
 
 /**
@@ -228,15 +260,45 @@ export async function fetchUnavailableEpisodesAvailable(options?: ReadOptions): 
  * last read failed.
  */
 export function useUnavailableEpisodesAvailable(enabled: boolean): boolean {
-  const capability = useQuery({
-    queryKey: catalogKeys.unavailableEpisodesCapability(),
-    queryFn: ({ signal }) => fetchUnavailableEpisodesAvailable({ signal }),
-    staleTime: 60 * 1000,
-    enabled,
+  return useUnavailableEpisodesSupport(enabled).episodes;
+}
+
+/** A season of a series that no library has a file for (listCatalogItemUnavailableSeasons). */
+export type UnavailableSeason = components["schemas"]["UnavailableSeason"];
+
+const NO_UNAVAILABLE_SEASONS: UnavailableSeason[] = [];
+
+/** The viewer's local calendar date, YYYY-MM-DD. */
+function localCalendarDate(now: Date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+/**
+ * A series' seasons the library has none of, missing or upcoming as of the
+ * viewer's local date. Empty when the server does not offer the list and when
+ * the list fails: the season row then shows only the seasons the library has.
+ */
+export function useCatalogSeriesUnavailableSeasons(
+  seriesId: string | undefined,
+  libraryId?: number,
+): UnavailableSeason[] {
+  const support = useUnavailableEpisodesSupport(!!seriesId);
+  const today = localCalendarDate();
+  const list = useQuery({
+    queryKey: catalogKeys.seriesUnavailableSeasons(seriesId!, today, libraryId),
+    queryFn: async ({ signal }) => {
+      const seasons = await v2("GET /api/v2/catalog/items/{id}/unavailable-seasons", {
+        path: { id: seriesId! },
+        query: { ...libraryQuery(libraryId), ...artworkQuery("seasons"), today },
+        signal,
+      });
+      return seasons.items;
+    },
+    enabled: !!seriesId && support.seasons,
   });
-  // TanStack keeps the cached answer when a refresh fails; the server may
-  // have changed since, so a failed read counts as no.
-  return enabled && !capability.isError && capability.data === true;
+  if (!support.seasons || list.isError) return NO_UNAVAILABLE_SEASONS;
+  return list.data ?? NO_UNAVAILABLE_SEASONS;
 }
 
 const NO_UNAVAILABLE_EPISODES: EpisodeListItem[] = [];

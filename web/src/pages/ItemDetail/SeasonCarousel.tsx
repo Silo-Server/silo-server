@@ -1,7 +1,7 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Check, ChevronLeft, ChevronRight } from "lucide-react";
 import type { Season } from "@/api/types";
-import { usePrefetchCatalogSeason } from "@/hooks/queries/catalogRead";
+import { usePrefetchCatalogSeason, type UnavailableSeason } from "@/hooks/queries/catalogRead";
 import { useCarouselEmbla } from "@/hooks/useCarouselEmbla";
 import { buildItemHref } from "@/lib/mediaNavigation";
 import { formatSeasonMeta, formatSeasonProgress, getSeasonDisplayTitle } from "./itemDetailLayout";
@@ -12,27 +12,98 @@ import { useOverlayPrefs } from "@/hooks/useOverlayPrefs";
 import { useAppLanguage, useT } from "@/i18n";
 import { overlayDataFromSeason } from "@/lib/overlays";
 import WatchProgressBar from "@/components/WatchProgressBar";
+import { buildSeasonPickerEntries } from "@/lib/upcomingSeasons";
+import {
+  MissingSeasonFoldSlide,
+  MissingSeasonRunSlide,
+  UnavailableSeasonSlide,
+} from "./components/UnavailableSeasonCards";
 
 interface SeasonCarouselProps {
   seasons: Season[];
   /** The series page's library scope, kept on each season link. */
   libraryId?: number;
+  /** Seasons the library has none of, shown among the others; consecutive missing ones fold. */
+  unavailable?: UnavailableSeason[];
+  /** Stands in for an unavailable season's missing poster. */
+  seriesPosterUrl?: string;
 }
 
-export default function SeasonCarousel({ seasons, libraryId }: SeasonCarouselProps) {
+const NO_UNAVAILABLE: UnavailableSeason[] = [];
+
+export default function SeasonCarousel({
+  seasons,
+  libraryId,
+  unavailable = NO_UNAVAILABLE,
+  seriesPosterUrl,
+}: SeasonCarouselProps) {
   useAppLanguage();
   const t = useT();
-  const sorted = seasons.slice().sort((a, b) => a.season_number - b.season_number);
   const prefetchSeason = usePrefetchCatalogSeason(libraryId);
   const { prefs: overlayPrefs } = useOverlayPrefs();
+  // Unfolded runs of missing seasons, keyed by their first season.
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
+  // The card that takes focus next because the one that had it is gone.
+  const [refocus, setRefocus] = useState<string | null>(null);
+  const entries = buildSeasonPickerEntries(seasons, unavailable);
 
-  if (sorted.length === 0) {
+  if (entries.length === 0) {
     return null;
   }
 
+  const setFolded = (key: string, open: boolean) => {
+    setRefocus(open ? `${key}:start` : key);
+    setUnfolded((prev) => {
+      const next = new Set(prev);
+      if (open) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+  };
+  const unavailableSlide = (season: UnavailableSeason) => (
+    <li key={season.content_id} className="embla__slide shrink-0">
+      <UnavailableSeasonSlide
+        season={season}
+        seriesPosterUrl={seriesPosterUrl}
+        href={buildItemHref({ contentId: season.content_id, libraryId })}
+        onPrefetch={() => prefetchSeason(season.content_id)}
+      />
+    </li>
+  );
+
   return (
-    <SeasonRail count={sorted.length}>
-      {sorted.map((season) => {
+    <SeasonRail count={seasons.length + unavailable.length}>
+      {entries.map((entry) => {
+        if (entry.kind === "unavailable") return unavailableSlide(entry.season);
+        if (entry.kind === "missingRun") {
+          const [first] = entry.seasons;
+          const last = entry.seasons[entry.seasons.length - 1] ?? first;
+          const key = `run:${first.content_id}`;
+          if (!unfolded.has(key)) {
+            return (
+              <li key={key} className="embla__slide shrink-0">
+                <MissingSeasonRunSlide
+                  seasons={entry.seasons}
+                  seriesPosterUrl={seriesPosterUrl}
+                  focusOnMount={refocus === key}
+                  onExpand={() => setFolded(key, true)}
+                />
+              </li>
+            );
+          }
+          const fold = (end: string) => (
+            <li key={`${key}:${end}`} className="embla__slide shrink-0">
+              <MissingSeasonFoldSlide
+                first={first.season_number}
+                last={last.season_number}
+                focusOnMount={refocus === `${key}:${end}`}
+                onFold={() => setFolded(key, false)}
+              />
+            </li>
+          );
+          return [fold("start"), ...entry.seasons.map(unavailableSlide), fold("end")];
+        }
+        const season = entry.season;
         const userData = season.user_data;
         const isCompleted = userData?.played === true;
         const hasProgress =

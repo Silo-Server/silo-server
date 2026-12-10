@@ -1,0 +1,287 @@
+import { CalendarClock, ChevronsLeftRight, ChevronsRightLeft, CircleAlert } from "lucide-react";
+import { useEffect, useRef, type ReactNode } from "react";
+import ViewTransitionLink from "@/components/ViewTransitionLink";
+import type { UnavailableSeason } from "@/hooks/queries/catalogRead";
+import { useT } from "@/i18n";
+import { formatDate } from "@/lib/datetime";
+import { seasonDisplayName } from "../itemDetailLayout";
+
+/*
+ * Season-row cards for seasons the library has none of, drawn like the
+ * episode gap cards (UnavailableEpisodeCards):
+ *   - missing (an episode aired): amber outline, faded grayscale poster, a
+ *     MISSING pill;
+ *   - upcoming (nothing aired yet): dashed, hatched, a pill with the first air date;
+ *   - a run of consecutive missing seasons folded into one card, and the Fold
+ *     cards at both ends of an unfolded run.
+ * Every card keeps the size of a season card, so the row's height is unchanged.
+ */
+
+const POSTER_FRAME = "media-card-image relative block aspect-[2/3] overflow-hidden rounded-xl";
+// group/season takes the season card's width, which detailLayout.css narrows on small screens.
+const SLIDE = "group/season w-[160px] sm:w-[170px] select-none";
+
+const MISSING_PILL =
+  "inline-flex max-w-[calc(100%-1rem)] items-center gap-1 rounded-full bg-amber-500 px-2.5 py-1 text-[0.6875rem] font-bold tracking-wider whitespace-nowrap text-black uppercase shadow-md";
+
+function seasonName(season: UnavailableSeason): string {
+  return seasonDisplayName(season.season_number, season.title);
+}
+
+/** The season poster, else the series poster, faded; a blank frame names the season instead. */
+function FadedPoster({
+  season,
+  seriesPosterUrl,
+  className,
+}: {
+  season: UnavailableSeason;
+  seriesPosterUrl?: string;
+  className: string;
+}) {
+  const url = season.poster_url || seriesPosterUrl;
+  if (!url) {
+    return (
+      <div className="text-muted-foreground bg-surface flex h-full items-center justify-center p-4 text-center text-sm font-medium">
+        {seasonName(season)}
+      </div>
+    );
+  }
+  return (
+    <img
+      src={url}
+      alt=""
+      className={`h-full w-full object-cover ${className}`}
+      loading="lazy"
+      decoding="async"
+    />
+  );
+}
+
+function Caption({
+  title,
+  children,
+  italic = false,
+}: {
+  title: string;
+  children: ReactNode;
+  italic?: boolean;
+}) {
+  return (
+    <div className="px-0.5 pt-2.5">
+      <div
+        dir="auto"
+        className={`bidi-text text-muted-foreground truncate text-[0.8125rem] font-semibold ${italic ? "italic" : ""}`}
+      >
+        {title}
+      </div>
+      <div className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-xs">
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** A season the library has none of: missing (an episode aired) or upcoming. */
+export function UnavailableSeasonSlide({
+  season,
+  seriesPosterUrl,
+  href,
+  onPrefetch,
+}: {
+  season: UnavailableSeason;
+  seriesPosterUrl?: string;
+  href: string;
+  onPrefetch: () => Promise<unknown>;
+}) {
+  const t = useT();
+  const name = seasonName(season);
+  if (season.state === "upcoming") {
+    const date = formatDate(season.first_air_date, "medium");
+    return (
+      <div className={SLIDE}>
+        <ViewTransitionLink
+          to={href}
+          prefetchOn="intent"
+          onPrefetch={onPrefetch}
+          aria-label={t("web.detail.seasons.upcomingLabel", { season: name, date })}
+          className={`${POSTER_FRAME} border-foreground/30 @container border-2 border-dashed`}
+        >
+          <FadedPoster
+            season={season}
+            seriesPosterUrl={seriesPosterUrl}
+            className="opacity-25 grayscale"
+          />
+          <div
+            aria-hidden
+            className="absolute inset-0"
+            style={{
+              backgroundImage:
+                "repeating-linear-gradient(135deg, rgb(255 255 255 / 0.06) 0 2px, transparent 2px 10px)",
+            }}
+          />
+          <div className="absolute inset-0 flex items-center justify-center px-2">
+            <span className="bg-primary text-primary-foreground inline-flex max-w-[calc(100%-0.5rem)] items-center gap-1 rounded-full px-2.5 py-1 text-[0.6875rem] font-semibold whitespace-nowrap shadow-md">
+              <CalendarClock className="h-3.5 w-3.5 shrink-0 @max-[8rem]:hidden" aria-hidden />
+              <span className="truncate">{date}</span>
+            </span>
+          </div>
+        </ViewTransitionLink>
+        <ViewTransitionLink
+          to={href}
+          onPrefetch={onPrefetch}
+          tabIndex={-1}
+          aria-hidden
+          className="block"
+        >
+          <Caption title={name} italic>
+            <span className="border-primary/60 text-primary rounded-sm border px-1.5 py-px text-[0.625rem] font-bold tracking-wider uppercase">
+              {t("web.detail.seasons.upcomingTag")}
+            </span>
+          </Caption>
+        </ViewTransitionLink>
+      </div>
+    );
+  }
+  const aired = t("web.detail.seasons.missingMeta", { count: season.aired_episode_count });
+  return (
+    <div className={SLIDE}>
+      <ViewTransitionLink
+        to={href}
+        prefetchOn="intent"
+        onPrefetch={onPrefetch}
+        aria-label={t("web.detail.seasons.missingLabel", {
+          season: name,
+          count: season.aired_episode_count,
+        })}
+        className={`${POSTER_FRAME} border-2 border-amber-500/60 transition-colors hover:border-amber-500`}
+      >
+        <FadedPoster
+          season={season}
+          seriesPosterUrl={seriesPosterUrl}
+          className="opacity-40 grayscale"
+        />
+        <div className="absolute inset-0 flex items-center justify-center">
+          <span className={MISSING_PILL}>
+            <CircleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden />
+            <span className="truncate">{t("web.detail.seasons.missingTag")}</span>
+          </span>
+        </div>
+      </ViewTransitionLink>
+      <ViewTransitionLink
+        to={href}
+        onPrefetch={onPrefetch}
+        tabIndex={-1}
+        aria-hidden
+        className="block"
+      >
+        <Caption title={name}>
+          <span className="truncate">{aired}</span>
+        </Caption>
+      </ViewTransitionLink>
+    </div>
+  );
+}
+
+/**
+ * Consecutive missing seasons folded into one card, so a long-running show
+ * the library holds one season of does not fill the row with gaps. Selecting
+ * it unfolds the seasons in place.
+ */
+export function MissingSeasonRunSlide({
+  seasons,
+  seriesPosterUrl,
+  focusOnMount = false,
+  onExpand,
+}: {
+  seasons: [UnavailableSeason, ...UnavailableSeason[]];
+  seriesPosterUrl?: string;
+  /** Take focus when it appears, after a Fold card folded the run back into it. */
+  focusOnMount?: boolean;
+  onExpand: () => void;
+}) {
+  const t = useT();
+  const ref = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (focusOnMount) ref.current?.focus();
+  }, [focusOnMount]);
+  const first = seasons[0];
+  const last = seasons[seasons.length - 1] ?? first;
+  const range = { first: String(first.season_number), last: String(last.season_number) };
+  return (
+    <button
+      ref={ref}
+      type="button"
+      onClick={onExpand}
+      aria-label={t("web.detail.seasons.missingRunLabel", { ...range, count: seasons.length })}
+      className={`group block cursor-pointer text-start focus-visible:outline-none ${SLIDE}`}
+    >
+      {/* Shorter than a season poster by the two edges under it, so the row keeps its height. */}
+      <div className="group-focus-visible:ring-ring relative aspect-[2/3] rounded-xl group-focus-visible:ring-2">
+        <div className="absolute inset-x-0 top-0 bottom-[6px] overflow-hidden rounded-xl border-2 border-amber-500/60 transition-colors group-hover:border-amber-500">
+          <FadedPoster
+            season={first}
+            seriesPosterUrl={seriesPosterUrl}
+            className="opacity-40 grayscale"
+          />
+          <div className="absolute inset-0 flex items-center justify-center">
+            <span className={MISSING_PILL}>
+              <CircleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden />
+              <span className="truncate">{t("web.detail.seasons.missingTag")}</span>
+            </span>
+          </div>
+        </div>
+        <div aria-hidden className="absolute inset-x-0 bottom-0">
+          <div className="mx-auto h-[3px] w-[92%] rounded-b-md border-x border-b border-amber-500/45 bg-amber-950/60" />
+          <div className="mx-auto h-[3px] w-[84%] rounded-b-md border-x border-b border-amber-500/25 bg-amber-950/40" />
+        </div>
+      </div>
+      <div className="px-0.5 pt-2.5">
+        <div className="text-muted-foreground truncate text-[0.8125rem] font-semibold">
+          {t("web.detail.seasons.missingRunTitle", range)}
+        </div>
+        <div className="text-muted-foreground group-hover:text-foreground flex min-w-0 items-center gap-1 text-xs">
+          <ChevronsLeftRight className="h-3.5 w-3.5 shrink-0" aria-hidden />
+          <span className="truncate">
+            {t("web.detail.seasons.missingRunCount", { count: seasons.length })}
+          </span>
+        </div>
+      </div>
+    </button>
+  );
+}
+
+/** Sits at each end of an unfolded run of missing seasons and folds it back. */
+export function MissingSeasonFoldSlide({
+  first,
+  last,
+  focusOnMount = false,
+  onFold,
+}: {
+  first: number;
+  last: number;
+  /** Take focus when shown: the run card that had it just unfolded. */
+  focusOnMount?: boolean;
+  onFold: () => void;
+}) {
+  const t = useT();
+  const ref = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (focusOnMount) ref.current?.focus();
+  }, [focusOnMount]);
+  return (
+    <div className={SLIDE}>
+      <button
+        ref={ref}
+        type="button"
+        onClick={onFold}
+        className="flex aspect-[2/3] w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-amber-500/50 px-3 text-center text-sm font-semibold text-amber-500 transition-colors hover:border-amber-500 hover:bg-amber-500/10"
+      >
+        <ChevronsRightLeft className="h-6 w-6" aria-hidden />
+        <span>{t("web.detail.seasons.missingRunFold")}</span>
+        <span className="text-xs font-medium text-amber-500/80">
+          {t("web.detail.seasons.missingRun", { first: String(first), last: String(last) })}
+        </span>
+      </button>
+    </div>
+  );
+}

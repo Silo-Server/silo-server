@@ -84,6 +84,8 @@ export const catalogKeys = {
   unavailableEpisodesCapability: () => ["unavailable-episodes", "capability"] as const,
   itemEpisodes: (id: string, libraryId?: number) =>
     ["catalog", "items", id, "episodes", libraryId ?? "default"] as const,
+  seriesUnavailableSeasons: (seriesId: string, today: string, libraryId?: number) =>
+    ["catalog", "series", seriesId, "unavailable-seasons", today, libraryId ?? "default"] as const,
   seriesSeasons: (seriesId: string, libraryId?: number) =>
     ["catalog", "series", seriesId, "seasons", libraryId ?? "default"] as const,
   seasonDetail: (seriesId: string, seasonNum: number, libraryId?: number) =>

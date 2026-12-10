@@ -6,6 +6,7 @@ import { useStartShuffle } from "@/hooks/queries/shuffles";
 import { useRefreshItemMetadata } from "@/hooks/queries/items";
 import { useSimilarItems } from "@/hooks/queries/recommendations";
 import { useItemEpisodes, useSeasons } from "@/hooks/queries/episodes";
+import { useCatalogSeriesUnavailableSeasons } from "@/hooks/queries/catalogRead";
 import { useLibraryCapabilities } from "@/hooks/queries/admin/libraries";
 import { useAmbientColor } from "@/hooks/useAmbientColor";
 import { useAuth } from "@/hooks/useAuth";
@@ -114,6 +115,8 @@ export default function SeriesContent({
   } = useSeasons(item.content_id, libraryId);
   const { data: similarData, isLoading: similarLoading } = useSimilarItems(item.content_id);
   const seasons = useMemo(() => seasonsData?.seasons ?? [], [seasonsData?.seasons]);
+  // Seasons the library has none of (missing or upcoming), for the season row.
+  const unavailableSeasons = useCatalogSeriesUnavailableSeasons(item.content_id, libraryId);
   const crewGroups = useMemo(() => buildCrewGroups(item.crew ?? [], "Creator"), [item.crew]);
 
   const title = item.title ?? "";
@@ -127,7 +130,10 @@ export default function SeriesContent({
 
   const firstNetwork = (item.networks ?? [])[0];
   const episodeCount = seasons.reduce((sum, s) => sum + s.episode_count, 0);
-  const singleSeason = seasons.length === 1 ? seasons[0] : undefined;
+  // With missing or upcoming seasons to show, even a one-season library lists
+  // its seasons in the row instead of the episodes in place.
+  const singleSeason =
+    seasons.length === 1 && unavailableSeasons.length === 0 ? seasons[0] : undefined;
 
   const primaryAction = resolveSeriesPrimaryAction(item);
   const singleSeasonEpisodesQuery = useItemEpisodes(singleSeason?.content_id, libraryId);
@@ -313,7 +319,12 @@ export default function SeriesContent({
                   />
                 </section>
               ) : (
-                <SeasonCarousel seasons={seasons} libraryId={libraryId} />
+                <SeasonCarousel
+                  seasons={seasons}
+                  libraryId={libraryId}
+                  unavailable={unavailableSeasons}
+                  seriesPosterUrl={item.poster_url}
+                />
               )}
               {canCurateMetadata && !seasonsLoading && (
                 <div className="mt-4">
