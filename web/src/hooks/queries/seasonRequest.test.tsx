@@ -312,6 +312,26 @@ describe("useSeasonRequest", () => {
     queryClient.clear();
   });
 
+  it("holds another season's Request while a follow's re-read is out", async () => {
+    const server = stubServer({ "season-2": "others", "season-3": "requestable" });
+    const queryClient = newClient();
+    const page = renderSeason(queryClient, 3);
+    await waitFor(() => expect(page.result.current.kind).toBe("requestable"));
+    page.rerender({ n: 2, series: "series-1" });
+    await waitFor(() => expect(label(page.result.current)).toBe("follow:false:false"));
+    server.hangNext.add("season-2");
+    server.hangNext.add("season-3");
+    click(page.result.current);
+    await waitFor(() => expect(server.count("GET season-2")).toBe(2));
+    // Back on season 3 while the follow's re-read is still out.
+    page.rerender({ n: 3, series: "series-1" });
+    await waitFor(() => expect(server.count("GET season-3")).toBe(2));
+    expect(page.result.current.kind).toBe("none");
+    act(() => server.releaseHung());
+    await mutationsSettled(queryClient);
+    queryClient.clear();
+  });
+
   it("holds the chip again once a later follow succeeds and its re-read fails", async () => {
     const states: Record<string, StateAnswer> = { "season-2": "following" };
     const server = stubServer(states);

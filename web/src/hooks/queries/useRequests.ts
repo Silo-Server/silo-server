@@ -505,7 +505,8 @@ export function useSeasonRequest(
   // The seasons the server refused a request from here for.
   const [refused, setRefused] = useState<ReadonlySet<string>>(() => new Set());
   // When a follow from here last failed, per series: until a read answers
-  // after it, the chip keeps the state it had.
+  // after it, a follow chip keeps the state it had; a later successful follow
+  // forgets it.
   const [followFailedAt, setFollowFailedAt] = useState<ReadonlyMap<string, number>>(
     () => new Map(),
   );
@@ -590,12 +591,12 @@ export function useSeasonRequest(
       ? SEASON_REQUESTED
       : { kind: "requestable", pending: true, request: () => {} };
   }
-  // A follow's own re-read does not hold its season: the chip stays pending
-  // instead. After a failed follow, a follow chip keeps its state until a read
-  // answers; other chips hold as usual.
+  // Only a follow chip outlasts a follow's re-read: it stays pending while the
+  // follow is out, and after a failed follow keeps its state until a read
+  // answers. Every other chip holds as usual.
   const followable = state.data?.state === "requested" && state.data.requested_by_viewer === false;
   const keepsChip =
-    followPending || (followable && state.dataUpdatedAt < (followFailedAt.get(seriesId) ?? 0));
+    followable && (followPending || state.dataUpdatedAt < (followFailedAt.get(seriesId) ?? 0));
   const held =
     inFlight.length > 0 ||
     (!keepsChip && (state.isError || queryClient.getQueryState(stateKey)?.isInvalidated === true));
