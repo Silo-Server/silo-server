@@ -1,0 +1,14 @@
+{
+  "type": "https://siloserver.org/docs/api/v2/problems/validation_failed",
+  "title": "Validation failed",
+  "status": 422,
+  "detail": "expected string to be RFC 3339 date",
+  "instance": "urn:silo:request:000000000000000000000357",
+  "errors": [
+    {
+      "location": "query.today",
+      "code": "invalid_type",
+      "detail": "expected string to be RFC 3339 date"
+    }
+  ]
+}

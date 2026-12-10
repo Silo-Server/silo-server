@@ -13,6 +13,7 @@ import (
 // answers a season's request state (getCatalogItemRequestState).
 type UnavailableEpisodesCapability struct {
 	Capability
+	UnavailableSeasons bool `json:"unavailable_seasons" doc:"The server also lists a series' seasons no library has a file for (listCatalogItemUnavailableSeasons). Absent on servers that predate it."`
 }
 
 // UnavailableEpisodesCapabilityOutput is the getUnavailableEpisodesCapability response.
@@ -37,7 +38,7 @@ func (reg *Registry) getUnavailableEpisodesCapability(ctx context.Context, _ *Ca
 	}
 	return &UnavailableEpisodesCapabilityOutput{
 		CacheControl: cacheControlPrivateNoCache,
-		Body:         UnavailableEpisodesCapability{Capability: Capability{State: StateAvailable}},
+		Body:         UnavailableEpisodesCapability{Capability: Capability{State: StateAvailable}, UnavailableSeasons: true},
 	}, nil
 }
 

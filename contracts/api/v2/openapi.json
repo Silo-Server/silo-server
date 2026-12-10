@@ -65157,12 +65157,127 @@
               "unsupported"
             ],
             "type": "string"
+          },
+          "unavailable_seasons": {
+            "description": "The server also lists a series' seasons no library has a file for (listCatalogItemUnavailableSeasons). Absent on servers that predate it.",
+            "type": "boolean"
           }
         },
         "required": [
+          "unavailable_seasons",
           "revision",
           "state",
           "allowed"
+        ],
+        "type": "object"
+      },
+      "UnavailableSeason": {
+        "additionalProperties": false,
+        "properties": {
+          "aired_episode_count": {
+            "description": "Dated episodes that aired before today",
+            "examples": [
+              9
+            ],
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "content_id": {
+            "description": "The season item's content id; the season's item, episode, unavailable-episodes and request-state reads accept it",
+            "examples": [
+              "season-tvdb-371980-2"
+            ],
+            "type": "string"
+          },
+          "first_air_date": {
+            "description": "Air date of the season's first dated episode, YYYY-MM-DD",
+            "examples": [
+              "2025-01-17"
+            ],
+            "format": "date",
+            "type": "string"
+          },
+          "last_air_date": {
+            "description": "Air date of the season's last dated episode, YYYY-MM-DD",
+            "examples": [
+              "2025-03-21"
+            ],
+            "format": "date",
+            "type": "string"
+          },
+          "poster_thumbhash": {
+            "type": "string"
+          },
+          "poster_url": {
+            "description": "Presigned, short-lived",
+            "format": "uri-reference",
+            "type": "string"
+          },
+          "season_number": {
+            "examples": [
+              2
+            ],
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "state": {
+            "description": "missing: at least one episode aired before today. upcoming: every dated episode airs today or later.",
+            "enum": [
+              "missing",
+              "upcoming"
+            ],
+            "examples": [
+              "missing"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "examples": [
+              "Season 2"
+            ],
+            "type": "string"
+          },
+          "upcoming_episode_count": {
+            "description": "Dated episodes airing today or later",
+            "examples": [
+              1
+            ],
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "content_id",
+          "season_number",
+          "title",
+          "state",
+          "first_air_date",
+          "last_air_date",
+          "aired_episode_count",
+          "upcoming_episode_count"
+        ],
+        "type": "object"
+      },
+      "UnavailableSeasonCollection": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "The page's items; empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/UnavailableSeason"
+            },
+            "type": "array"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo",
+            "description": "Cursor state; absent for bounded unpaginated collections"
+          }
+        },
+        "required": [
+          "items"
         ],
         "type": "object"
       },
@@ -190089,6 +190204,290 @@
           }
         ],
         "summary": "The episodes of a season item that no library has a file for, aired or not, in episode order: episodes still to air and aired ones still missing. Only episodes with an air_date are listed; a client compares it with its own local date to tell the two apart. still_is_episode_still tells an episode's own still from series artwork.",
+        "tags": [
+          "catalog"
+        ],
+        "x-silo-class": "profile_scoped",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/catalog/items/{id}/unavailable-seasons": {
+      "get": {
+        "operationId": "listCatalogItemUnavailableSeasons",
+        "parameters": [
+          {
+            "description": "The household profile acting for this request; it must belong to the authenticated account.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Series content id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Series content id",
+              "examples": [
+                "series:severance"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Artwork size for every image in the response; absent picks each surface's default",
+            "explode": false,
+            "in": "query",
+            "name": "image_size",
+            "schema": {
+              "description": "Artwork size for every image in the response; absent picks each surface's default",
+              "enum": [
+                "small",
+                "medium",
+                "large",
+                "original"
+              ],
+              "examples": [
+                "medium"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "explode": false,
+            "in": "query",
+            "name": "poster_width",
+            "schema": {
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "examples": [
+                352
+              ],
+              "format": "int64",
+              "maximum": 7680,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Width in device pixels the client draws backdrop_url and backdrop_urls at. Overrides image_size for backdrops",
+            "explode": false,
+            "in": "query",
+            "name": "backdrop_width",
+            "schema": {
+              "description": "Width in device pixels the client draws backdrop_url and backdrop_urls at. Overrides image_size for backdrops",
+              "examples": [
+                2688
+              ],
+              "format": "int64",
+              "maximum": 7680,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Width in device pixels the client draws logo_url at. Overrides image_size for logos",
+            "explode": false,
+            "in": "query",
+            "name": "logo_width",
+            "schema": {
+              "description": "Width in device pixels the client draws logo_url at. Overrides image_size for logos",
+              "examples": [
+                1760
+              ],
+              "format": "int64",
+              "maximum": 7680,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Width in device pixels the client draws an episode's or a local extra's still_url at. Overrides image_size for those stills",
+            "explode": false,
+            "in": "query",
+            "name": "still_width",
+            "schema": {
+              "description": "Width in device pixels the client draws an episode's or a local extra's still_url at. Overrides image_size for those stills",
+              "examples": [
+                720
+              ],
+              "format": "int64",
+              "maximum": 7680,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Width in device pixels the client draws a cast or crew photo_url at. Overrides image_size for headshots",
+            "explode": false,
+            "in": "query",
+            "name": "photo_width",
+            "schema": {
+              "description": "Width in device pixels the client draws a cast or crew photo_url at. Overrides image_size for headshots",
+              "examples": [
+                400
+              ],
+              "format": "int64",
+              "maximum": 7680,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The library the series is being viewed in; picks its presentation when the series is in several",
+            "explode": false,
+            "in": "query",
+            "name": "library_id",
+            "schema": {
+              "description": "The library the series is being viewed in; picks its presentation when the series is in several",
+              "examples": [
+                "1"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The viewer's local calendar date, YYYY-MM-DD. Episodes airing before it count as aired, the rest as upcoming. Defaults to the server's UTC date; send it so the list agrees with the season page's own split.",
+            "explode": false,
+            "in": "query",
+            "name": "today",
+            "schema": {
+              "description": "The viewer's local calendar date, YYYY-MM-DD. Episodes airing before it count as aired, the rest as upcoming. Defaults to the server's UTC date; send it so the list agrees with the season page's own split.",
+              "examples": [
+                "2027-01-06"
+              ],
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnavailableSeasonCollection"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "The seasons of a series that no library has a file for, in season order, so a season picker can show them beside the seasons the library has (listSeriesSeasons). Lists stored seasons other than specials with at least one dated episode: missing when an episode aired before today, upcoming when every dated episode airs today or later. Read from the server's own data only. Covered by the unavailable-episodes capability (unavailable_seasons).",
         "tags": [
           "catalog"
         ],

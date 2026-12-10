@@ -1,0 +1,25 @@
+{
+  "items": [
+    {
+      "content_id": "season-tvdb-371980-2",
+      "season_number": 2,
+      "title": "Season 2",
+      "poster_thumbhash": "3OcRJYB4d3h/iIeHeEh3eIhw+j2w",
+      "state": "missing",
+      "first_air_date": "2025-01-17",
+      "last_air_date": "2025-03-21",
+      "aired_episode_count": 9,
+      "upcoming_episode_count": 0
+    },
+    {
+      "content_id": "season-tvdb-371980-3",
+      "season_number": 3,
+      "title": "Season 3",
+      "state": "upcoming",
+      "first_air_date": "2027-01-16",
+      "last_air_date": "2027-03-20",
+      "aired_episode_count": 0,
+      "upcoming_episode_count": 10
+    }
+  ]
+}

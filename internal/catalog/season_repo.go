@@ -568,3 +568,52 @@ func (r *SeasonRepository) UpdateArtworkIfSourceMatches(ctx context.Context, con
 	}
 	return tag.RowsAffected() > 0, nil
 }
+
+// FilelessSeasonSummary is a listed season of a series with no file in any
+// library: the span and counts of its dated episodes, split at a date.
+type FilelessSeasonSummary struct {
+	SeasonNumber int
+	FirstAirDate time.Time
+	LastAirDate  time.Time
+	// Aired counts the dated episodes before the split date; Upcoming the ones
+	// on or after it.
+	Aired    int
+	Upcoming int
+}
+
+// ListFilelessSummaries returns, in season order, the series' stored seasons
+// other than specials that have at least one listed, dated episode and no
+// episode in any library, with their dated episodes split at today (a
+// calendar date). Episodes are counted as ListFilelessBySeasonID lists them.
+func (r *SeasonRepository) ListFilelessSummaries(ctx context.Context, seriesID string, today time.Time) ([]FilelessSeasonSummary, error) {
+	const query = `
+		SELECT s.season_number, MIN(e.air_date), MAX(e.air_date),
+		       COUNT(*) FILTER (WHERE e.air_date < $2::date),
+		       COUNT(*) FILTER (WHERE e.air_date >= $2::date)
+		FROM seasons s
+		JOIN episodes e ON e.season_id = s.content_id AND NOT e.unlisted AND e.air_date IS NOT NULL
+		WHERE s.series_id = $1
+		  AND s.season_number > 0
+		  AND NOT EXISTS (
+			SELECT 1
+			FROM episodes f
+			JOIN episode_libraries el ON el.episode_id = f.content_id
+			WHERE f.series_id = s.series_id AND f.season_number = s.season_number
+		  )
+		GROUP BY s.season_number
+		ORDER BY s.season_number ASC`
+	rows, err := r.pool.Query(ctx, query, seriesID, today.Format("2006-01-02"))
+	if err != nil {
+		return nil, fmt.Errorf("listing fileless seasons: %w", err)
+	}
+	defer rows.Close()
+	var out []FilelessSeasonSummary
+	for rows.Next() {
+		var s FilelessSeasonSummary
+		if err := rows.Scan(&s.SeasonNumber, &s.FirstAirDate, &s.LastAirDate, &s.Aired, &s.Upcoming); err != nil {
+			return nil, fmt.Errorf("scanning fileless season: %w", err)
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}

@@ -3,7 +3,7 @@
   "title": "Validation failed",
   "status": 422,
   "detail": "expected a positive integer identifier",
-  "instance": "urn:silo:request:000000000000000000000358",
+  "instance": "urn:silo:request:00000000000000000000035c",
   "errors": [
     {
       "location": "query.library_id",

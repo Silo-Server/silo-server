@@ -1,0 +1,79 @@
+package apiv2
+
+import (
+	"context"
+	"net/http"
+	"time"
+
+	"github.com/Silo-Server/silo-server/internal/api/handlers"
+)
+
+// CatalogItemUnavailableSeasonsInput names the series whose unavailable
+// seasons are listed.
+type CatalogItemUnavailableSeasonsInput struct {
+	ID string `path:"id" minLength:"1" doc:"Series content id" example:"series:severance"`
+	ArtworkQuery
+	LibraryID ID     `query:"library_id" doc:"The library the series is being viewed in; picks its presentation when the series is in several"`
+	Today     string `query:"today" format:"date" doc:"The viewer's local calendar date, YYYY-MM-DD. Episodes airing before it count as aired, the rest as upcoming. Defaults to the server's UTC date; send it so the list agrees with the season page's own split." example:"2027-01-06"`
+}
+
+// UnavailableSeason is a season of a series that no library has a file for.
+type UnavailableSeason struct {
+	ContentID            string `json:"content_id" doc:"The season item's content id; the season's item, episode, unavailable-episodes and request-state reads accept it" example:"season-tvdb-371980-2"`
+	SeasonNumber         int    `json:"season_number" minimum:"1" example:"2"`
+	Title                string `json:"title" example:"Season 2"`
+	PosterURL            string `json:"poster_url,omitempty" format:"uri-reference" doc:"Presigned, short-lived"`
+	PosterThumbhash      string `json:"poster_thumbhash,omitempty"`
+	State                string `json:"state" enum:"missing,upcoming" doc:"missing: at least one episode aired before today. upcoming: every dated episode airs today or later." example:"missing"`
+	FirstAirDate         string `json:"first_air_date" format:"date" doc:"Air date of the season's first dated episode, YYYY-MM-DD" example:"2025-01-17"`
+	LastAirDate          string `json:"last_air_date" format:"date" doc:"Air date of the season's last dated episode, YYYY-MM-DD" example:"2025-03-21"`
+	AiredEpisodeCount    int    `json:"aired_episode_count" minimum:"0" doc:"Dated episodes that aired before today" example:"9"`
+	UpcomingEpisodeCount int    `json:"upcoming_episode_count" minimum:"0" doc:"Dated episodes airing today or later" example:"1"`
+}
+
+// UnavailableSeasonCollection is the listCatalogItemUnavailableSeasons body.
+type UnavailableSeasonCollection struct {
+	Collection[UnavailableSeason]
+}
+
+// UnavailableSeasonCollectionOutput is the listCatalogItemUnavailableSeasons response.
+type UnavailableSeasonCollectionOutput struct {
+	Body UnavailableSeasonCollection
+}
+
+func registerCatalogItemUnavailableSeasons(reg *Registry) {
+	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/items/{id}/unavailable-seasons", "listCatalogItemUnavailableSeasons", "catalog",
+		"The seasons of a series that no library has a file for, in season order, so a season picker can show them beside the seasons the library has (listSeriesSeasons). Lists stored seasons other than specials with at least one dated episode: missing when an episode aired before today, upcoming when every dated episode airs today or later. Read from the server's own data only. Covered by the unavailable-episodes capability (unavailable_seasons).")), reg.listCatalogItemUnavailableSeasons)
+}
+
+func (reg *Registry) listCatalogItemUnavailableSeasons(ctx context.Context, in *CatalogItemUnavailableSeasonsInput) (*UnavailableSeasonCollectionOutput, error) {
+	svc, p := reg.catalogItems()
+	if p != nil {
+		return nil, p
+	}
+	today := time.Now().UTC()
+	if in.Today != "" {
+		parsed, err := time.Parse(time.DateOnly, in.Today)
+		if err != nil {
+			return nil, NewProblem(TypeValidationFailed, "today must be a date, YYYY-MM-DD.")
+		}
+		today = parsed
+	}
+	viewer, p := reg.itemViewer(ctx, in.Artwork(), in.LibraryID, "")
+	if p != nil {
+		return nil, p
+	}
+	seasons, err := readViewerWithLibraryFallback(viewer, func(v handlers.ItemViewer) ([]handlers.UnavailableSeasonView, error) {
+		return svc.SeriesUnavailableSeasons(ctx, v, in.ID, today)
+	})
+	if err != nil {
+		return nil, serviceProblem(err)
+	}
+	items := make([]UnavailableSeason, len(seasons))
+	for i, s := range seasons {
+		items[i] = UnavailableSeason{ContentID: s.ContentID, SeasonNumber: s.SeasonNumber, Title: s.Title, PosterURL: s.PosterURL,
+			PosterThumbhash: s.PosterThumbhash, State: s.State, FirstAirDate: s.FirstAirDate, LastAirDate: s.LastAirDate,
+			AiredEpisodeCount: s.AiredEpisodeCount, UpcomingEpisodeCount: s.UpcomingEpisodeCount}
+	}
+	return &UnavailableSeasonCollectionOutput{Body: UnavailableSeasonCollection{Collection: NewCollection(items)}}, nil
+}

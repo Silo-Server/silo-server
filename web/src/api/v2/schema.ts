@@ -9198,6 +9198,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/catalog/items/{id}/unavailable-seasons": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The seasons of a series that no library has a file for, in season order, so a season picker can show them beside the seasons the library has (listSeriesSeasons). Lists stored seasons other than specials with at least one dated episode: missing when an episode aired before today, upcoming when every dated episode airs today or later. Read from the server's own data only. Covered by the unavailable-episodes capability (unavailable_seasons). */
+    get: operations["listCatalogItemUnavailableSeasons"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/catalog/items/{id}/versions": {
     parameters: {
       query?: never;
@@ -42579,6 +42596,64 @@ export interface components {
        * @enum {string}
        */
       state: "available" | "disabled" | "not_configured" | "unsupported";
+      /** @description The server also lists a series' seasons no library has a file for (listCatalogItemUnavailableSeasons). Absent on servers that predate it. */
+      unavailable_seasons: boolean;
+    };
+    UnavailableSeason: {
+      /**
+       * Format: int64
+       * @description Dated episodes that aired before today
+       * @example 9
+       */
+      aired_episode_count: number;
+      /**
+       * @description The season item's content id; the season's item, episode, unavailable-episodes and request-state reads accept it
+       * @example season-tvdb-371980-2
+       */
+      content_id: string;
+      /**
+       * Format: date
+       * @description Air date of the season's first dated episode, YYYY-MM-DD
+       * @example 2025-01-17
+       */
+      first_air_date: string;
+      /**
+       * Format: date
+       * @description Air date of the season's last dated episode, YYYY-MM-DD
+       * @example 2025-03-21
+       */
+      last_air_date: string;
+      poster_thumbhash?: string;
+      /**
+       * Format: uri-reference
+       * @description Presigned, short-lived
+       */
+      poster_url?: string;
+      /**
+       * Format: int64
+       * @example 2
+       */
+      season_number: number;
+      /**
+       * @description missing: at least one episode aired before today. upcoming: every dated episode airs today or later.
+       * @example missing
+       * @enum {string}
+       */
+      state: "missing" | "upcoming";
+      /** @example Season 2 */
+      title: string;
+      /**
+       * Format: int64
+       * @description Dated episodes airing today or later
+       * @example 1
+       */
+      upcoming_episode_count: number;
+    };
+    UnavailableSeasonCollection: {
+      /** @description The page's items; empty, never null */
+      items: components["schemas"]["UnavailableSeason"][];
+      /** @description Cursor state; absent for bounded unpaginated collections */
+      page?: components["schemas"]["PageInfo"];
     };
     UnmatchedItem: {
       /** @example movie:heat-1995 */
@@ -124078,6 +124153,132 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["EpisodeCollection"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listCatalogItemUnavailableSeasons: {
+    parameters: {
+      query?: {
+        /** @description Width in device pixels the client draws backdrop_url and backdrop_urls at. Overrides image_size for backdrops */
+        backdrop_width?: number;
+        /** @description Artwork size for every image in the response; absent picks each surface's default */
+        image_size?: "small" | "medium" | "large" | "original";
+        /** @description The library the series is being viewed in; picks its presentation when the series is in several */
+        library_id?: string;
+        /** @description Width in device pixels the client draws logo_url at. Overrides image_size for logos */
+        logo_width?: number;
+        /** @description Width in device pixels the client draws a cast or crew photo_url at. Overrides image_size for headshots */
+        photo_width?: number;
+        /** @description Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original */
+        poster_width?: number;
+        /** @description Width in device pixels the client draws an episode's or a local extra's still_url at. Overrides image_size for those stills */
+        still_width?: number;
+        /** @description The viewer's local calendar date, YYYY-MM-DD. Episodes airing before it count as aired, the rest as upcoming. Defaults to the server's UTC date; send it so the list agrees with the season page's own split. */
+        today?: string;
+      };
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description Series content id */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UnavailableSeasonCollection"];
         };
       };
       /** @description Bad Request */

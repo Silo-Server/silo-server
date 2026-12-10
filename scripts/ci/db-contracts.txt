@@ -2187,3 +2187,4 @@
 # first; a newer id only breaks ties.
 ./internal/catalog TestClaimRefreshCandidatesRanksProminenceBeforeIDDB
 ./internal/api/handlers TestSyntheticSeasonReadsNeedTheSeasonsEpisodesDB
+./internal/api/handlers TestSeriesUnavailableSeasonsDB

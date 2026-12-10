@@ -824,6 +824,27 @@ season, so it keeps answering `404` for one they cannot. A client still holding 
 done before the handler still applies while the setting is off: an invalid artwork parameter such
 as `image_size` or `still_width` still gets a `422`.
 
+### Missing and upcoming seasons
+
+`GET /api/v2/catalog/items/{id}/unavailable-seasons` (`listCatalogItemUnavailableSeasons`) lists
+the seasons of a series item that no library has a file for, in season order, so a season picker
+can show them beside the seasons `listSeriesSeasons` returns (which leaves them out). A season is
+listed when it has a season row, a number above 0 (specials stay hidden), at least one listed
+episode with an `air_date`, and no episode of that season number in any library. Each entry
+carries `content_id`, `season_number`, `title`, `poster_url` and `poster_thumbhash`,
+`first_air_date` and `last_air_date` (the span of its dated episodes), and
+`aired_episode_count` and `upcoming_episode_count`. `state` is `missing` when an episode aired
+before today and `upcoming` when every dated episode airs today or later. The optional `today`
+query parameter (`YYYY-MM-DD`) is the viewer's local date and defaults to the server's UTC date;
+clients send it so the split matches the one season pages make for episodes. The list is read from
+the database only, and takes the series' visibility rules and `library_id`: a series the viewer
+cannot open answers 404.
+
+A listed season's `content_id` works with the season reads above: item detail, its episodes (an
+empty list), `unavailable-episodes` (its aired and upcoming episodes) and `request-state`. The
+capability's `unavailable_seasons: true` tells clients the list exists; servers that predate it
+leave the field out.
+
 ## External IDs on cards
 
 Movie and series cards carry `imdb_id`, `tmdb_id`, and `tvdb_id`, the same IDs
