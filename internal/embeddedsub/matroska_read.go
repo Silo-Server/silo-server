@@ -406,6 +406,11 @@ func (m *matroskaRead) readElement(at int64, first []byte) (_ blockElement, held
 	if size < 0 || size > maxBlockSize {
 		return blockElement{}, 0, corrupt("block at %d has unsupported size %d", at, size)
 	}
+	if m.t != nil {
+		if track, known := peekBlockTrack(id, first[hl:]); known && track != m.t.Number {
+			return blockElement{}, 0, corrupt("cue for track %d points at a block of track %d at %d", m.t.Number, track, at)
+		}
+	}
 	total := hl + int(size)
 	if total > len(first) {
 		if err := m.budget.take(total); err != nil {

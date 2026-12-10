@@ -840,7 +840,8 @@ func unknownClusterHeader(ticks uint64) []byte {
 }
 
 func TestCraftedCuesBoundSourceReads(t *testing.T) {
-	t.Run("oversized non-subtitle blocks via cues", testCraftedOversizedBlocks)
+	t.Run("oversized padded blocks via cues", testCraftedOversizedBlocks)
+	t.Run("wrong-track blocks skip full block read", testCraftedWrongTrackBlocksSkipFullRead)
 	t.Run("cluster scan without relative position", testCraftedClusterScan)
 	t.Run("overlapping clusters duplicating one large block", testCraftedOverlappingDuplicateBlock)
 	t.Run("stops remaining jobs after memory budget exhaustion", testCraftedStopsAfterBudgetExhausted)
@@ -850,12 +851,14 @@ func testCraftedOversizedBlocks(t *testing.T) {
 	const (
 		numCues   = 2000
 		stride    = int64(1 << 20)
-		blockBody = 512 << 10 // 16 concurrent workers hold 8 MiB < 14 MiB free memory
+		voidBytes = 512 << 10 // 16 concurrent workers hold 8 MiB < 14 MiB free memory
 	)
 	clusterHdr := unknownClusterHeader(0)
-	// SimpleBlock header for videoTrack (wrong track for textTrack cues).
-	blockHdr := matroska.AppendSize(matroska.AppendID(nil, matroska.IDSimpleBlock), blockBody)
-	blockHdr = append(blockHdr, 0x80|byte(videoTrack), 0, 0, 0x80)
+	// BlockGroup starting with a Void child so peekBlockTrack cannot skip it
+	// from the initial window; each read pulls 512 KiB before returning damage.
+	voidHdr := matroska.AppendSize(matroska.AppendID(nil, matroska.IDVoid), voidBytes)
+	groupHdr := matroska.AppendSize(matroska.AppendID(nil, matroska.IDBlockGroup), uint64(len(voidHdr)+voidBytes))
+	groupHdr = append(groupHdr, voidHdr...)
 	relPos := int64(len(clusterHdr) - 5) // after 5-byte Cluster header
 
 	src := &sparseReaderAt{
@@ -865,7 +868,7 @@ func testCraftedOversizedBlocks(t *testing.T) {
 			for k := off / stride; k < numCues && k*stride < off+int64(len(p)); k++ {
 				base := k * stride
 				copyRange(p, off, clusterHdr, base)
-				copyRange(p, off, blockHdr, base+int64(len(clusterHdr)))
+				copyRange(p, off, groupHdr, base+int64(len(clusterHdr)))
 			}
 		},
 	}
@@ -882,6 +885,45 @@ func testCraftedOversizedBlocks(t *testing.T) {
 	}
 	if got := src.bytes.Load(); got > 4*WindowMaxBytes+1 {
 		t.Fatalf("read %d bytes, want at most %d", got, 4*WindowMaxBytes+1)
+	}
+}
+
+func testCraftedWrongTrackBlocksSkipFullRead(t *testing.T) {
+	const (
+		numCues   = 64
+		stride    = int64(4 << 20)
+		blockBody = 2 << 20 // 2 MiB video blocks -> 128 MiB if read in full
+	)
+	clusterHdr := unknownClusterHeader(0)
+	blockHdr := matroska.AppendSize(matroska.AppendID(nil, matroska.IDSimpleBlock), blockBody)
+	blockHdr = append(blockHdr, 0x80|byte(videoTrack), 0, 0, 0x80)
+	relPos := int64(len(clusterHdr) - 5)
+
+	src := &sparseReaderAt{
+		size:       int64(numCues) * stride,
+		abortAfter: 64 << 20,
+		fill: func(p []byte, off int64) {
+			for k := off / stride; k < numCues && k*stride < off+int64(len(p)); k++ {
+				base := k * stride
+				copyRange(p, off, clusterHdr, base)
+				copyRange(p, off, blockHdr, base+int64(len(clusterHdr)))
+			}
+		},
+	}
+	cues := make([]Cue, numCues)
+	for i := range cues {
+		cues[i] = Cue{Time: ms(int64(i) * 1000), ClusterPosition: int64(i) * stride, RelativePosition: relPos}
+	}
+	idx := &Index{Container: ContainerMatroska, TimestampScale: 1_000_000, segmentEnd: src.size}
+	track := &Track{Number: textTrack, CodecID: "S_TEXT/UTF8", Cues: cues}
+	r := newFileReader(t.Context(), src, DefaultConcurrency)
+	_, err := readMatroskaPackets(t.Context(), r, newBudget(WindowMaxBytes), idx, track, WholeFrom, WholeTo, ReadOptions{MaxBytes: WindowMaxBytes}, DefaultConcurrency)
+	if !errors.Is(err, ErrDamaged) {
+		t.Fatalf("wrong-track cues: err = %v (read %d bytes), want ErrDamaged", err, src.bytes.Load())
+	}
+	// Each cue should only read the small initial probe window (~4 KiB), not the 2 MiB block.
+	if got := src.bytes.Load(); got > 1<<20 {
+		t.Fatalf("wrong-track cues read %d bytes, want < 1 MiB (probe windows only)", got)
 	}
 }
 
@@ -1013,8 +1055,8 @@ func testCraftedStopsAfterBudgetExhausted(t *testing.T) {
 }
 
 func TestCraftedCuesReleasePacketReadSlot(t *testing.T) {
-	// Twenty-four 256 KiB wrong-track blocks (~6 MiB on disk) pointed to by
-	// cues for textTrack exceed the 4 MiB raw-read limit for MaxBytes=1 MiB
+	// Twenty-four 256 KiB Void-padded textTrack BlockGroups (~6 MiB on disk,
+	// tiny decoded output) exceed the 4 MiB raw-read limit for MaxBytes=1 MiB
 	// while staying well under the 1 MiB peak-memory limit at Concurrency=1.
 	f := mkvFixture{
 		tracks: []fixtureTrack{
@@ -1022,25 +1064,18 @@ func TestCraftedCuesReleasePacketReadSlot(t *testing.T) {
 			{number: textTrack, uid: 0x33, codec: "S_TEXT/UTF8"},
 		},
 	}
-	payload := bytes.Repeat([]byte{0xAA}, 256<<10)
 	for i := range 24 {
+		b := textBlock(textTrack, 100, 500, "ok")
+		b.voidBytes = 256 << 10
 		f.clusters = append(f.clusters, fixtureCluster{
-			ticks: uint64(i) * 1000,
-			blocks: []fixtureBlock{
-				{track: videoTrack, rel: 0, simple: true, frames: [][]byte{payload}, cue: cueNone},
-				textBlock(textTrack, 100, 500, "ok"),
-			},
+			ticks:  uint64(i) * 1000,
+			blocks: []fixtureBlock{b},
 		})
 	}
 	path, idx := readFixture(t, f)
 	track, ok := idx.Track(textTrack)
 	if !ok || len(track.Cues) != 24 {
 		t.Fatalf("fixture text cues = %d, want 24", len(track.Cues))
-	}
-	// Repoint every subtitle cue at its cluster's 256 KiB video block.
-	videoRel := int64(len(uintEl(matroska.IDClusterTimestamp, 0)))
-	for i := range track.Cues {
-		track.Cues[i].RelativePosition = videoRel
 	}
 	if _, err := ReadPackets(t.Context(), path, idx, textTrack, WholeFrom, WholeTo, ReadOptions{MaxBytes: 1 << 20, Concurrency: 1}); !errors.Is(err, ErrTooLarge) {
 		t.Fatalf("crafted file read: err = %v, want ErrTooLarge", err)
