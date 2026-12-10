@@ -280,29 +280,43 @@ func TestPluginCompletionOfAMovieFollowsTheRequesterCeiling(t *testing.T) {
 // quality forced, the 4K target's completion stands, because the 4K copy is
 // what that target asked for.
 func TestPluginCompletionOfAForcedUHDTargetStands(t *testing.T) {
-	store := newFakeStore()
-	store.integrations = []Integration{routerInst("router-1")}
-	router := &fakeRouterProvider{targetsOverride: []RouterTarget{
-		{Quality: Quality1080p, ConnectionID: "router-1", ExternalID: "hd", Status: StatusCompleted},
-		{Quality: Quality2160p, ConnectionID: "router-1", ExternalID: "uhd", Status: StatusCompleted},
-	}}
-	svc := qualityTestService(store, uhdOnlyMovie(), &fakeTMDBClient{})
-	store.settings.ForceDualQuality = true
-	svc.SetRouterProvider(router)
-	req := Request{ID: "r1", MediaType: MediaTypeMovie, TMDBID: 603, Title: "The Matrix", Status: StatusApproved,
-		Outcome: OutcomeActive, RequestedByUserID: standardUser, RequestedByProfileID: "profile-1"}
-	store.requests["r1"] = &req
+	for _, tc := range []struct {
+		name string
+		req  Request
+		svc  func(*fakeStore) *Service
+	}{
+		{"movie held only in 4K", Request{MediaType: MediaTypeMovie, TMDBID: 603, Title: "The Matrix"},
+			func(store *fakeStore) *Service { return qualityTestService(store, uhdOnlyMovie(), &fakeTMDBClient{}) }},
+		{"season held only in 4K", Request{MediaType: MediaTypeSeries, TMDBID: 95396, Title: "Severance", Seasons: []int{1}},
+			seasonQualityService},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newFakeStore()
+			store.integrations = []Integration{routerInst("router-1")}
+			router := &fakeRouterProvider{seasonCapable: map[int]bool{1: true}, targetsOverride: []RouterTarget{
+				{Quality: Quality1080p, ConnectionID: "router-1", ExternalID: "hd", Status: StatusCompleted},
+				{Quality: Quality2160p, ConnectionID: "router-1", ExternalID: "uhd", Status: StatusCompleted},
+			}}
+			svc := tc.svc(store)
+			store.settings.ForceDualQuality = true
+			svc.SetRouterProvider(router)
+			req := tc.req
+			req.ID, req.Status, req.Outcome = "r1", StatusApproved, OutcomeActive
+			req.RequestedByUserID, req.RequestedByProfileID = standardUser, "profile-1"
+			store.requests["r1"] = &req
 
-	if _, err := svc.submitApprovedRequest(context.Background(), req, Viewer{UserID: unlimitedUser, IsAdmin: true}, nil); err != nil {
-		t.Fatal(err)
-	}
-	targets, _ := store.ListTargets(context.Background(), "r1")
-	got := map[Quality]Status{}
-	for _, target := range targets {
-		got[target.Quality] = target.Status
-	}
-	if got[Quality1080p] != StatusQueued || got[Quality2160p] != StatusCompleted {
-		t.Fatalf("target statuses = %v, want HD queued and 4K completed", got)
+			if _, err := svc.submitApprovedRequest(context.Background(), req, Viewer{UserID: unlimitedUser, IsAdmin: true}, nil); err != nil {
+				t.Fatal(err)
+			}
+			targets, _ := store.ListTargets(context.Background(), "r1")
+			got := map[Quality]Status{}
+			for _, target := range targets {
+				got[target.Quality] = target.Status
+			}
+			if got[Quality1080p] != StatusQueued || got[Quality2160p] != StatusCompleted {
+				t.Fatalf("target statuses = %v, want HD queued and 4K completed", got)
+			}
+		})
 	}
 }
 

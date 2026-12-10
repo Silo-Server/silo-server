@@ -170,6 +170,12 @@ func (s *Service) pluginCompletionStands(ctx context.Context, req Request) (bool
 	if !ok {
 		return false, nil
 	}
+	return s.completionStandsAt(ctx, req, quality)
+}
+
+// completionStandsAt is pluginCompletionStands judged under the playback
+// quality ceiling quality ("" counts every version).
+func (s *Service) completionStandsAt(ctx context.Context, req Request, quality string) (bool, error) {
 	if !isSeasonRequest(req) {
 		return s.titleCompletionStands(ctx, req, quality)
 	}
@@ -233,14 +239,22 @@ func newCompletionCheck(req Request, present *bool) *completionCheck {
 // reported returns the status a router's report moves a target to: the one
 // reported, except that a completion that does not stand, or that could not be
 // checked, keeps the target's status. The check's error is kept for the caller.
-// A movie or whole-series 4K target's completion always stands: the 4K copy is
-// what it asked for, so the hold on a title held only above the requester's
-// ceiling applies to its HD target alone.
+// A 4K target asked for the 4K copy, so its completion is judged with every
+// version counting: it stands for a movie or whole series, and for a season
+// request once the seasons are in at any quality. The requester's ceiling
+// holds only the HD target.
 func (c *completionCheck) reported(ctx context.Context, s *Service, quality Quality, current, reported Status) Status {
 	if reported != StatusCompleted || current == StatusCompleted {
 		return reported
 	}
-	if quality == Quality2160p && !isSeasonRequest(c.req) {
+	if quality == Quality2160p {
+		stands, err := s.completionStandsAt(ctx, c.req, "")
+		if err != nil {
+			c.err = err
+		}
+		if err != nil || !stands {
+			return current
+		}
 		return reported
 	}
 	if !c.known {

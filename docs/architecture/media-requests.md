@@ -403,9 +403,11 @@ For a movie or a whole-series request the report stands, except while the
 library holds the title only above the requester's playback-quality ceiling
 (a 4K copy for a Standard requester): that copy is not the version they asked
 for, so the HD target keeps its status until one they may play is in. A 4K
-target's report stands (with dual quality forced, the 4K copy is what it asked
-for). While the requester's ceiling cannot be read, any completion is held
-until the next pass.
+target (with dual quality forced) asked for the 4K copy, so its report is
+judged with every version counting: it stands for a movie or whole series, and
+for a season request once the seasons are in at any quality. While the
+requester's ceiling cannot be read, an HD target's completion is held until
+the next pass.
 Once a request is completed, a season also counts when any episode of it is
 present: an episode the server cannot find would otherwise hold its
 notification open for good. A season with no episode in the library never
