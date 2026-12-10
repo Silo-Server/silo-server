@@ -1193,6 +1193,30 @@
       "value": "新作"
     }
   ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "誰かがリクエストして、現在ライブラリにある作品。"
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "最近のリクエスト"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "自分がリクエストして、現在ライブラリにある作品。"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "自分のリクエスト"
+    }
+  ],
   "home.recipe.returningShowsDefault.description": [
     {
       "type": 0,
@@ -94260,6 +94284,12 @@
       "value": "ウォッチリスト内"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "キーワード"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -112557,6 +112587,12 @@
       "value": "視聴履歴から選んだもの"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "自分がリクエストして、現在ライブラリにある作品"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -112696,6 +112732,12 @@
       "value": "公開日が新しい順"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "全員のリクエストのうち、現在ライブラリにある作品"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -112710,6 +112752,12 @@
     {
       "type": 0,
       "value": "から名前を変更"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "各視聴者がリクエストして、現在ライブラリにある作品"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -113969,10 +114017,22 @@
       "value": "公開日の新しい順に並べた作品。"
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "全員のリクエストのうち、現在ライブラリにある作品。"
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "各視聴者の視聴履歴から選んだ作品。"
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "各視聴者がリクエストして、現在ライブラリにある作品。"
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -114179,10 +114239,22 @@
       "value": "新作"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "最近のリクエスト"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "おすすめ作品"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "自分のリクエスト"
     }
   ],
   "web.home.rows.kinds.retiredAward": [

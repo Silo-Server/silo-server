@@ -1193,6 +1193,30 @@
       "value": "ออกใหม่"
     }
   ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "เรื่องที่ผู้ใช้คนใดก็ตามขอไว้ซึ่งตอนนี้มีในคลังแล้ว"
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "คำขอล่าสุด"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "เรื่องที่คุณขอไว้ซึ่งตอนนี้มีในคลังแล้ว"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "คำขอของคุณ"
+    }
+  ],
   "home.recipe.returningShowsDefault.description": [
     {
       "type": 0,
@@ -95472,6 +95496,12 @@
       "value": "อยู่ในรายการที่อยากดู"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "คำสำคัญ"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -114225,6 +114255,12 @@
       "value": "คัดสรรจากประวัติการดูของคุณ"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "สิ่งที่คุณขอไว้ซึ่งตอนนี้มีในคลังแล้ว"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -114368,6 +114404,12 @@
       "value": "ใหม่ล่าสุดตามวันที่ออกฉาย"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "คำขอจากทุกคนที่ตอนนี้มีในคลังแล้ว"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -114382,6 +114424,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "คำขอของผู้ชมแต่ละคนที่ตอนนี้มีในคลังแล้ว"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -115657,10 +115705,22 @@
       "value": "เรื่องเรียงตามวันที่ออกฉาย ใหม่สุดก่อน"
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "คำขอจากทุกคนที่ตอนนี้มีในคลังแล้ว"
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "คัดจากประวัติการดูของผู้ชมแต่ละคน"
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "คำขอของผู้ชมแต่ละคนที่ตอนนี้มีในคลังแล้ว"
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -115867,10 +115927,22 @@
       "value": "ออกใหม่"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "คำขอล่าสุด"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "แนะนำสำหรับคุณ"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "คำขอของคุณ"
     }
   ],
   "web.home.rows.kinds.retiredAward": [
