@@ -629,11 +629,10 @@ type libraryRefreshChanges struct {
 	evict  []string
 	notify []string
 
-	// flushing serializes flushes, so the last one finishes before stop
-	// returns.
-	flushing sync.Mutex
-	done     chan struct{}
-	stopped  chan struct{}
+	// Only the timer goroutine flushes until stop, which waits for it to
+	// exit before the final flush, so flushes never overlap.
+	done    chan struct{}
+	stopped chan struct{}
 }
 
 // startLibraryRefreshChanges starts the timer that flushes the held changes
@@ -692,9 +691,6 @@ func (c *libraryRefreshChanges) stop(ctx context.Context) {
 // reaches no subscriber. Clients hear about each item only after that, since
 // they reload Home when they do.
 func (c *libraryRefreshChanges) flush(ctx context.Context) {
-	c.flushing.Lock()
-	defer c.flushing.Unlock()
-
 	c.mu.Lock()
 	evict, notify := c.evict, c.notify
 	c.evict, c.notify = nil, nil
