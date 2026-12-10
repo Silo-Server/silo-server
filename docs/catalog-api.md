@@ -1021,8 +1021,8 @@ reads the profile's whole watch history. Such a query has the `watched is true`
 rule in a group every row must match and no `last_watched` rule, and it is not
 grouped by work. A personal smart collection whose rules have that shape pages
 the same way when nothing changes the collection's own query: no search, title
-prefix, rules, library, type, limit, or sort from the request or a saved sort,
-and no display filter. Searches, manual and library collections, a
+prefix, rules, library, type, `query_limit`, or sort from the request, a saved
+sort, or the collection's default sort, and no display filter. Searches, manual and library collections, a
 person's titles, personal lists, a section's own See All order, and every other
 query count as described above. Its `total` is an estimate: the result position
 after this page (the rows before it, which a `seek` sets, plus the rows it
