@@ -284,37 +284,44 @@ export function MissingStackCard({
   const range = { first: episodeCode(first), last: episodeCode(last) };
   return (
     <div className="group select-none">
-      {/* The front card is a full-size card, aligned with its neighbours; two
-          edges peek out under it, like a stack of notifications, in the space
-          the caption gap would otherwise take. */}
-      <div
-        className={`@container relative aspect-video overflow-hidden border-2 border-amber-500/60 transition-colors group-hover:border-amber-500 ${CARD_FRAME}`}
-      >
-        <UnavailableArt art={art} className="opacity-40 grayscale" />
-        <button
-          ref={expandRef}
-          type="button"
-          onClick={onExpand}
-          aria-label={t("web.detail.missing.stackLabel", { count: episodes.length, ...range })}
-          className={`focus-visible:ring-ring absolute inset-0 flex cursor-pointer flex-col items-center justify-center gap-1.5 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset @max-[14rem]:justify-start @max-[14rem]:pt-2 ${CARD_FRAME}`}
+      {/* The front card is a full-size card, aligned with its neighbours. Two
+          narrower cards sit behind it and show only their rounded bottoms,
+          like a stack of notifications, in the space the caption gap would
+          otherwise take. */}
+      <div className="relative pb-2">
+        <div
+          aria-hidden
+          className={`absolute inset-x-[8%] top-3 bottom-0 border border-amber-500/25 bg-amber-950/40 ${CARD_FRAME}`}
+        />
+        <div
+          aria-hidden
+          className={`absolute inset-x-[4%] top-1.5 bottom-1 border border-amber-500/45 bg-amber-950/60 ${CARD_FRAME}`}
+        />
+        <div
+          className={`bg-background @container relative aspect-video overflow-hidden border-2 border-amber-500/60 transition-colors group-hover:border-amber-500 ${CARD_FRAME}`}
         >
-          <span className={MISSING_PILL}>
-            <CircleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden />
-            <span className="truncate">
-              {t("web.detail.missing.stackCount", { count: episodes.length })}
+          <UnavailableArt art={art} className="opacity-40 grayscale" />
+          <button
+            ref={expandRef}
+            type="button"
+            onClick={onExpand}
+            aria-label={t("web.detail.missing.stackLabel", { count: episodes.length, ...range })}
+            className={`focus-visible:ring-ring absolute inset-0 flex cursor-pointer flex-col items-center justify-center gap-1.5 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset @max-[14rem]:justify-start @max-[14rem]:pt-2 ${CARD_FRAME}`}
+          >
+            <span className={MISSING_PILL}>
+              <CircleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden />
+              <span className="truncate">
+                {t("web.detail.missing.stackCount", { count: episodes.length })}
+              </span>
             </span>
-          </span>
-          <span className="bg-background/80 text-foreground hidden rounded-full px-2 py-0.5 text-[0.6875rem] font-medium backdrop-blur-sm @[14rem]:inline">
-            {t("web.detail.missing.stackAired", { first: airDate(first), last: airDate(last) })}
-          </span>
-        </button>
-        <MissingRequestChip request={request} />
+            <span className="bg-background/80 text-foreground hidden rounded-full px-2 py-0.5 text-[0.6875rem] font-medium backdrop-blur-sm @[14rem]:inline">
+              {t("web.detail.missing.stackAired", { first: airDate(first), last: airDate(last) })}
+            </span>
+          </button>
+          <MissingRequestChip request={request} />
+        </div>
       </div>
-      <div aria-hidden>
-        <div className="mx-auto h-[3px] w-[92%] rounded-b-md border-x border-b border-amber-500/45 bg-amber-950/60" />
-        <div className="mx-auto h-[3px] w-[84%] rounded-b-md border-x border-b border-amber-500/25 bg-amber-950/40" />
-      </div>
-      <div className="mt-0.5 space-y-1">
+      <div className="space-y-1">
         <p className="text-muted-foreground truncate text-sm font-semibold">
           {formatEpisodeRangeCode(first.season_number, {
             episode_number: first.episode_number,
