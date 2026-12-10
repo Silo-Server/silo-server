@@ -539,6 +539,12 @@
       "value": "Deze node is ingesteld door de implementatieconfiguratie van de server. Verwijder hem daar en herstart de API-servers om hem hier te beheren."
     }
   ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "Deze koppeling is verlopen, geannuleerd of al gebruikt. Begin opnieuw met “Een Mac toevoegen” in Beheer."
+    }
+  ],
   "error.not_acceptable": [
     {
       "type": 0,
@@ -3375,6 +3381,18 @@
     {
       "type": 0,
       "value": "Snelle acties op kaarten ingeschakeld"
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "Toon op de poster van een serie of seizoen hoeveel afleveringen die heeft voordat je begint met kijken."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "Aantal afleveringen bij niet-begonnen series"
     }
   ],
   "settingsManifest.ui.custom_css.description": [
@@ -55331,6 +55349,232 @@
       "value": "Niet gematcht"
     }
   ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "Open de app Silo Node op de Mac en plak deze tekst erin. Dit werkt één keer, binnen een uur."
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "Silo Node-app"
+    }
+  ],
+  "web.admin.nodes.addMac.button": [
+    {
+      "type": 0,
+      "value": "Een Mac toevoegen"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "Koppeling annuleren"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "Aangepaste adressen"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "Typ beide adressen zelf, bijvoorbeeld achter een reverse proxy."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "Lokaal netwerk"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "De server en de Mac zitten op hetzelfde netwerk."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "Tailscale"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "Beide zitten op hetzelfde tailnet. Tailscale moet op de machine van de server zelf draaien, niet alleen in de Silo Tailscale-plug-in."
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "Hoe de server en de Mac elkaar bereiken"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Kan de adressen van deze server niet laden, dus je kunt nog geen koppeling maken."
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "Gekopieerd"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "Kopiëren"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "Koppeling maken"
+    }
+  ],
+  "web.admin.nodes.addMac.description": [
+    {
+      "type": 0,
+      "value": "Gebruik een Mac met Apple silicon als transcodeernode. Hij converteert video met zijn eigen hardware."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "De Mac meldde een adres buiten je netwerk of Tailscale. Gebruik aangepaste adressen."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "Een andere node gebruikt het adres van de Mac al."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "De server heeft de Mac bereikt, maar kan niet lezen wat hij kan."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "De FFmpeg van de Mac is niet door de VideoToolbox-controle gekomen. Bekijk de log van de node op de Mac."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "Er antwoordt iets anders op het adres van de Mac. Controleer de poort of gebruik aangepaste adressen."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "De server kan de Mac niet bereiken. Als de firewall van de Mac aan staat, sta dan inkomende verbindingen voor de Silo-node toe, of gebruik aangepaste adressen."
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "Adres dat de server voor de Mac gebruikt"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "Naam"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "Dit lijkt een openbaar adres, dus de video van de node zou je netwerk verlaten. Gebruik zo mogelijk een lokaal of Tailscale-adres."
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "De Mac heeft Apple silicon nodig en een gebruiker die ingelogd blijft. Zet op een Mac mini zonder beeldscherm automatisch inloggen aan en voorkom dat hij in de sluimerstand gaat."
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "Adres dat de Mac voor deze server gebruikt"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "De installatie op de Mac loopt. De server controleert of hij de Mac kan bereiken…"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " is klaar en converteert video met VideoToolbox."
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "Deze koppeling is verlopen. Begin opnieuw."
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "De Mac blijft het proberen tot deze koppeling verloopt."
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "Deze koppeling is geannuleerd."
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "Wachten op de Mac…"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "Open Terminal op de Mac, plak deze opdracht en druk op Return. Dit werkt één keer, binnen een uur."
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "Terminal"
+    }
+  ],
+  "web.admin.nodes.addMac.title": [
+    {
+      "type": 0,
+      "value": "Een Mac toevoegen"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "Deze verbinding is niet versleuteld. Gebruik hem alleen op een netwerk dat je vertrouwt."
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -55701,6 +55945,41 @@
     {
       "type": 0,
       "value": "Node verwijderen"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Bibliotheekmap die deze node niet mag lezen:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bibliotheekmappen die deze node niet mag lezen:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "De node ziet deze mappen, maar mag ze niet lezen. Herstel de maprechten, of sta de node op een Mac toe in Systeeminstellingen › Privacy en beveiliging › Bestanden en mappen. Tot die tijd draaien jobs voor bestanden in deze mappen op een andere node of op de server."
     }
   ],
   "web.admin.nodes.devicePicker.balanced": [
@@ -56223,6 +56502,68 @@
     {
       "type": 0,
       "value": "Transcodeernode 1"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "Map toevoegen"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "De node mag deze map niet lezen. Herstel de rechten ervan, of sta de node op een Mac toe in Systeeminstellingen › Privacy en beveiliging › Bestanden en mappen."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "Bibliotheekmappen op deze node"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "Alleen nodig als deze node de bibliotheek op andere paden aankoppelt dan de server, zoals een Mac die een SMB-share onder /Volumes aankoppelt. Mappen die je niet opgeeft, worden gelezen via het pad van de server."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "Vul beide mappen in als volledige paden die met / beginnen."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "De node kan deze map niet zien. Controleer of de share erop is aangekoppeld."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "Dezelfde map op deze node"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 0,
+      "value": "Map "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": " verwijderen"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "Map op de server"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -57157,6 +57498,41 @@
     {
       "type": 0,
       "value": "Net"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Bibliotheekmap ontbreekt op deze node:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bibliotheekmappen ontbreken op deze node:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Jobs voor bestanden in een ontbrekende map draaien op een andere node of op de server tot de map weer op deze node beschikbaar is."
     }
   ],
   "web.admin.nodes.network.detail": [
@@ -74524,6 +74900,36 @@
     {
       "type": 0,
       "value": "Transcodeert vanaf de 1080p-versie in plaats van het 4K-bestand als beide bestaan."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Voorinstelling voor transcoderen"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Gebalanceerd"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Weegt coderingssnelheid en streamcapaciteit af tegen beeldkwaliteit bij getranscodeerd afspelen."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Kwaliteit"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Snelheid"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
@@ -142795,6 +143201,12 @@
       "value": "Kan snelknoppen niet resetten"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "Kan deze instelling niet opslaan"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -142885,6 +143297,12 @@
     {
       "type": 0,
       "value": " aan staat."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "Kan deze instelling niet laden. Vernieuw de pagina om het opnieuw te proberen."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [

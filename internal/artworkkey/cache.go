@@ -37,7 +37,7 @@ const (
 	// thumbnails and trickplay sheets.
 	CacheMonth = "public, max-age=2592000, immutable"
 	// CacheWeek is the header of art only the requesting client may keep: new
-	// personal collection uploads.
+	// personal collection uploads and versioned profile avatars.
 	CacheWeek = "private, max-age=604800, immutable"
 )
 
@@ -86,7 +86,11 @@ var (
 func CacheControl(key string) string {
 	switch {
 	case strings.HasPrefix(key, AvatarPrefix):
-		// An avatar is overwritten at one name and gets no long header.
+		// A versioned avatar's name carries the hash of its bytes. A legacy
+		// avatar is overwritten at one name and gets no long header.
+		if isVersionedAvatarKey(key) {
+			return CacheWeek
+		}
 		return ""
 	case strings.HasPrefix(key, ChapterImagePrefix):
 		if _, digest, ok := ChapterImageKey(key); ok && digest {
@@ -126,13 +130,13 @@ func CacheControl(key string) string {
 
 // URLWindow returns how long a URL for key stays the same: Window for a key
 // whose bytes never change at that name (see Immutable), 0 for any other key
-// under library-posters/, which a writer overwrites at one key, and Short for
-// every other key.
+// under library-posters/ or profile-avatars/, which a writer overwrites at one
+// key, and Short for every other key.
 func URLWindow(key string) time.Duration {
 	switch {
 	case Immutable(key):
 		return Window
-	case strings.HasPrefix(key, LibraryPosterPrefix):
+	case strings.HasPrefix(key, LibraryPosterPrefix), strings.HasPrefix(key, AvatarPrefix):
 		return 0
 	}
 	return Short
@@ -144,9 +148,11 @@ func URLWindow(key string) time.Duration {
 //
 //  1. A key with a scheme is a provider URL, never an object of ours.
 //  2. A key under library-posters/ is immutable only in the versioned shape
-//     (IsLibraryPosterKey). That namespace is decided before the revision test
-//     because Revision returns any text after the first dot of a file name, which
-//     a legacy library key or a stray name under the directory could carry.
+//     (IsLibraryPosterKey), and a key under profile-avatars/ only in the
+//     versioned shape (isVersionedAvatarKey). Those namespaces are decided
+//     before the revision test because Revision returns any text after the
+//     first dot of a file name, which a legacy key or a stray name under the
+//     directory could carry.
 //  3. A dotted revision names its content.
 //  4. A chapter or marker digest directory names its content.
 func Immutable(key string) bool {
@@ -155,6 +161,9 @@ func Immutable(key string) bool {
 	}
 	if strings.HasPrefix(key, LibraryPosterPrefix) {
 		return IsLibraryPosterKey(key)
+	}
+	if strings.HasPrefix(key, AvatarPrefix) {
+		return isVersionedAvatarKey(key)
 	}
 	if Revision(key) != "" {
 		return true
@@ -167,6 +176,8 @@ func Immutable(key string) bool {
 // bytes come from the object at key, for every route that serves artwork:
 //
 //   - a key CacheControl classifies gets its class header;
+//   - any key under profile-avatars/ that is not a versioned avatar key must be
+//     revalidated, whatever its name looks like;
 //   - any other revisioned key never changes content, so the response may be
 //     kept for the rest of the link that was issued for it, in whole seconds
 //     (Unix-second differences, as the clock reads them);
@@ -176,6 +187,9 @@ func Immutable(key string) bool {
 func ResponseCacheControl(key string, linkExpiresAt, now time.Time) string {
 	if cacheControl := CacheControl(key); cacheControl != "" {
 		return cacheControl
+	}
+	if strings.HasPrefix(key, AvatarPrefix) {
+		return "private, no-cache"
 	}
 	if Revision(key) != "" && !linkExpiresAt.IsZero() {
 		seconds := max(linkExpiresAt.Unix()-now.Unix(), 0)
@@ -208,18 +222,18 @@ func Repairable(key string) bool {
 	return true
 }
 
-// libraryPosterExtensions are the file extensions of an uploaded library
-// poster, one per accepted image type.
+// libraryPosterExtensions are the file extensions of a stored library poster,
+// one per format it is stored in.
 var libraryPosterExtensions = []string{".jpg", ".png", ".webp"}
 
 // LibraryPosterKey returns the key of a library poster upload:
 // library-posters/{id}/poster/original.{sum}{ext}, where sum is the lowercase
-// hex SHA-256 of the uploaded bytes and ext is one of .jpg, .png and .webp.
+// hex SHA-256 of the stored bytes and ext is one of libraryPosterExtensions.
 func LibraryPosterKey(libraryID int, sum, ext string) string {
 	return Original(LibraryPosterPrefix+strconv.Itoa(libraryID)+"/"+ImagePoster, sum, ext)
 }
 
-// LibraryPosterKeyFor returns the LibraryPosterKey of an upload's bytes.
+// LibraryPosterKeyFor returns the LibraryPosterKey of a poster's stored bytes.
 func LibraryPosterKeyFor(libraryID int, data []byte, ext string) string {
 	sum := sha256.Sum256(data)
 	return LibraryPosterKey(libraryID, hex.EncodeToString(sum[:]), ext)
@@ -265,6 +279,79 @@ func IsLibraryPosterKey(key string) bool {
 		}
 	}
 	return false
+}
+
+// The two variants of an uploaded profile avatar: the re-encoded original and
+// the 256 px display image.
+const (
+	avatarOriginalVariant = OriginalVariant
+	avatarDisplayVariant  = "w256"
+)
+
+// AvatarKey returns the key of one variant of an uploaded profile avatar:
+// profile-avatars/{user}/{profile}/{revision}/{variant}.webp. The revision is
+// the 64-character lowercase hex hash of the encoded variants, and variant is
+// "original" or "w256".
+func AvatarKey(userID int, profileID, revision, variant string) string {
+	return AvatarPrefix + strconv.Itoa(userID) + "/" + profileID + "/" + revision + "/" + variant + ".webp"
+}
+
+// AvatarKeyParts is a parsed avatar image key.
+type AvatarKeyParts struct {
+	UserID    int
+	ProfileID string
+	// Revision is empty for a legacy flat key.
+	Revision string
+	// Variant is "original" or "w256".
+	Variant string
+}
+
+// ParseAvatarKey reads an avatar image key in either shape:
+// profile-avatars/{user}/{profile}/{revision}/{variant}.webp (versioned) and
+// profile-avatars/{user}/{profile}/{variant}.webp (legacy, empty revision).
+// The user is a canonical decimal that fits an int, the profile is a non-empty
+// name that is neither "." nor ".." and has no leading or trailing space, the
+// revision is a 64-character lowercase hex digest, and the variant is
+// "original" or "w256". Any other key under profile-avatars/ is not an avatar
+// image: a dotted name, a short digest, another width, an extra directory, a
+// retention marker.
+func ParseAvatarKey(key string) (AvatarKeyParts, bool) {
+	rest, ok := strings.CutPrefix(key, AvatarPrefix)
+	if !ok {
+		return AvatarKeyParts{}, false
+	}
+	segments := strings.Split(rest, "/")
+	if len(segments) != 3 && len(segments) != 4 {
+		return AvatarKeyParts{}, false
+	}
+	userID, err := strconv.Atoi(segments[0])
+	if err != nil || userID <= 0 || strconv.Itoa(userID) != segments[0] {
+		return AvatarKeyParts{}, false
+	}
+	profileID := segments[1]
+	if profileID == "" || profileID == "." || profileID == ".." || strings.TrimSpace(profileID) != profileID {
+		return AvatarKeyParts{}, false
+	}
+	parts := AvatarKeyParts{UserID: userID, ProfileID: profileID}
+	if len(segments) == 4 {
+		if !lowerHexDigest(segments[2]) {
+			return AvatarKeyParts{}, false
+		}
+		parts.Revision = segments[2]
+	}
+	variant, ok := strings.CutSuffix(segments[len(segments)-1], ".webp")
+	if !ok || (variant != avatarOriginalVariant && variant != avatarDisplayVariant) {
+		return AvatarKeyParts{}, false
+	}
+	parts.Variant = variant
+	return parts, true
+}
+
+// isVersionedAvatarKey reports whether key is an avatar image key whose
+// directory names the hash of its bytes.
+func isVersionedAvatarKey(key string) bool {
+	parts, ok := ParseAvatarKey(key)
+	return ok && parts.Revision != ""
 }
 
 // collageDirectory is the image-type directory of a collection's generated

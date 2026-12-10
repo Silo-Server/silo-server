@@ -61,26 +61,24 @@ func defaultHardwareDeinterlaceFilterForTest(_ context.Context, _, hwAccel, _ st
 
 // needsHardwareDeinterlaceProbe reports whether opts will run a GPU-side
 // deinterlace filter on hardware-decoded frames.
-//   - Copy video, tone-mapped graphs, CPU-decoded graphs, and SDR VideoToolbox
-//     (which lands decoded frames in system memory) never use one.
+//   - Copy video, tone-mapped graphs, CPU-decoded graphs, progressive sources,
+//     and SDR VideoToolbox never use one.
 //   - NVENC subtitle burn-in that downloads frames to CPU for libass or the
 //     CPU overlay deinterlaces with CPU bwdif after hwdownload rather than
 //     before it (see appendSDRDeinterlaceFilter). Bitmap burn-in composited
 //     on CUDA with overlay_cuda keeps frames on the GPU and uses the CUDA
 //     deinterlacer like any other GPU-only graph.
-//   - VAAPI and QSV skip a source marked SourceVideoProgressive, because
-//     deinterlace_vaapi is not free on progressive frames. The CUDA filters
-//     are, so NVENC keeps them for sources whose field order the probe could
-//     not read.
+//   - Progressive sources skip hardware deinterlacing on all backends; interlaced
+//     and unprobed sources (SourceVideoProgressive == false) keep it.
 func needsHardwareDeinterlaceProbe(opts TranscodeOpts) bool {
-	if strings.EqualFold(opts.TargetCodecVideo, "copy") || opts.ToneMapMode != "" || opts.SoftwareVideoDecode {
+	if strings.EqualFold(opts.TargetCodecVideo, "copy") || opts.ToneMapMode != "" || opts.SoftwareVideoDecode || opts.SourceVideoProgressive {
 		return false
 	}
 	switch opts.HWAccel {
 	case transcodeHWNVENC:
 		return !opts.SubtitleBurnIn || opts.SubtitleTrackIndex < 0 || nvencGPUOverlayActive(opts) || nvencGPUTextSubtitleActive(opts)
 	case transcodeHWVAAPI, transcodeHWQSV:
-		return !opts.SourceVideoProgressive
+		return true
 	default:
 		return false
 	}
@@ -270,12 +268,16 @@ func vaapiDeinterlaceSmokeArgs(device, pixFmt string) []string {
 }
 
 // appendSDRDeinterlaceFilter inserts the appropriate deinterlace filter into
-// the SDR graph appended at args[start:].
+// the SDR graph appended at args[start:]. Progressive sources bypass
+// deinterlacing across all backends; interlaced and unknown sources keep it.
 func appendSDRDeinterlaceFilter(args []string, start int, opts TranscodeOpts) []string {
-	// Progressive 8-bit SDR VideoToolbox with silo_subtitles_vt keeps frames as
-	// hardware IOSurfaces (never interlaced, verified by vtGPUTextSubtitleEligible),
-	// so CPU bwdif must not be prepended.
-	if opts.HWAccel == transcodeHWVideoToolbox && vtGPUTextSubtitleActive(opts) {
+	if opts.SourceVideoProgressive {
+		return args
+	}
+
+	// Hardware-surface VideoToolbox graphs keep frames as IOSurfaces, so CPU
+	// bwdif must never be prepended onto them.
+	if opts.HWAccel == transcodeHWVideoToolbox && videoToolboxUsesHardwareSurface(opts) {
 		return args
 	}
 

@@ -48,12 +48,24 @@ library, and server IDs keep the dashed form.
 The user DTO carries `PrimaryImageTag` when the profile has an uploaded avatar
 and the caller signed in (a session for an `sa_` API key is never stored, so
 its avatar could not be served).
-The tag changes whenever the profile row changes, so a new upload busts client
-caches. Preset avatars are SVGs that most Jellyfin clients cannot draw, so they
-get no tag. `GET`/`HEAD /UserImage?userId=` and `/Users/{id}/Images/Primary`
-are anonymous, as in Jellyfin. They resolve the ID through the stored compat
-sessions, so any replica answers. They return the 256px WebP with
-`Last-Modified`, or `404` for a user with no uploaded avatar, an unknown ID, or
+The tag of an avatar stored in a version directory
+(`profile-avatars/{user}/{profile}/{revision}/original.webp`) is derived from
+that key alone, so it changes with each new picture and not when the profile is
+renamed or edited. The tag of an avatar an older build stored as a flat pair
+(`profile-avatars/{user}/{profile}/original.webp`) also changes whenever the
+profile row changes, because that pair can be overwritten in place. Either way a
+new upload busts client caches. Preset avatars are SVGs that most Jellyfin
+clients cannot draw, so they get no tag. `GET`/`HEAD /UserImage?userId=` and
+`/Users/{id}/Images/Primary` are anonymous, as in Jellyfin. They resolve the ID
+through the stored compat sessions, so any replica answers. They return the
+256px WebP with `Last-Modified`, a strong `ETag` (a versioned avatar's
+revision, which names its bytes, or a quoted digest of a legacy avatar's bytes),
+and `Cache-Control`: `private, max-age=604800, immutable` for a versioned avatar
+requested with its current tag, and `private, no-cache` for every other request
+(a legacy avatar, no tag, or a stale tag), which a client revalidates with
+`If-None-Match` and gets `304` when the bytes are unchanged. A versioned avatar's
+`304` is answered without reading the image from storage.
+They answer `404` for a user with no uploaded avatar, an unknown ID, or
 no live session. A compat session whose login session was signed out or
 expired does not count as live. Seerr falls back to its default avatar on that
 `404`. Unlike item artwork, these routes spend the per-IP rate-limit budget,
@@ -343,13 +355,40 @@ can show quality across a library without fetching each item. `IsHD` means
 720 lines and up, on lists and detail alike, as in Jellyfin; series and seasons
 carry none of the three. Similar and Suggestions ignore `Fields`.
 
+As in Jellyfin, a list sends an optional field only when `Fields` names it,
+including a list that maps item details, such as `/Items?Ids=` or a library
+list with `Fields=MediaSources`: `Overview`, `Genres`, `Studios`, `Taglines`,
+`ProductionLocations`, `ProviderIds`, `RemoteTrailers`, `OriginalTitle`,
+`SortName`, `Path`, `DateCreated`, `People`, `MediaSources`, `MediaStreams`,
+`Chapters` and `EnableMediaSourceDisplay`. An `/Items?Ids=` request without
+`Fields` gets none of them, on its BoxSet and Collections rows too.
+`SortBy=SortName` still orders by each item's sort title when the response
+leaves `SortName` out. `HasSubtitles` counts downloaded and uploaded subtitles
+whatever `Fields` asks for. Episodes on `/Shows/{id}/Episodes` and
+`/Shows/Upcoming` carry `Overview` and `ProviderIds` only on request.
+`/Persons` sends a person's biography as `Overview` only for `Fields=Overview`,
+and a `Primary` image tag only when `EnableImages`, `ImageTypeLimit` and
+`EnableImageTypes` allow one. Item detail and `/Persons/{name}` send every
+field, and `/Persons/{name}` ignores the image options.
+
 Item list fields such as `Genres`, `GenreItems`, `Studios`, `Tags`,
 `Taglines`, `People`, `MediaSources` and `MediaStreams` follow Jellyfin, which
 leaves out null fields but sends empty arrays: a list field the response fills
 is `[]` when the item has none, and an empty one that `Fields` didn't request is
-left out, including on `/Items?Ids=` without `Fields`. Item detail fills every
-list field. Roku (BrightScript) clients index some of these arrays without
-checking that they exist.
+left out. Item detail fills every list field. Roku (BrightScript) clients index
+some of these arrays without checking that they exist.
+
+Item, list, filter, genre, studio, person, recommendation and public system
+JSON replies of up to 256 KiB, and `/web` index pages, carry a weak `ETag`
+(the first 128 bits of the body's SHA-256) and `Cache-Control: private,
+no-cache`. A `GET` or `HEAD` whose `If-None-Match` names that tag gets `304`
+with `Vary: Accept-Encoding`, after authentication and access checks. A longer
+reply, such as a large `Limit` page with `MediaSources`, has no `ETag` and is
+not hashed. The compatibility router compresses the media types on the shared
+compressor's default list except WebVTT, such as JSON, HTML, CSS, JavaScript
+and SVG. It leaves media, raster images, WebVTT, ASS and SRT subtitles and
+font attachments uncompressed, so every subtitle track states its
+`Content-Length`.
 
 The Resume lists honor `ParentId`: a library limits them to that library, and
 a series or season to its episodes. A series or season is answered from the
@@ -645,7 +684,8 @@ id, then by width as a string, with `Interval` in milliseconds; a version
 without previews is absent. `GET /Videos/{itemId}/Trickplay/{width}/{index}.jpg`
 proxies a sheet (Roku does not follow image redirects) with an `ETag` and
 `private, no-cache`, requiring revalidation after a source switch or
-regeneration, and `…/tiles.m3u8` writes Jellyfin's HLS image playlist.
+regeneration; `HEAD` answers with the same headers and no body.
+`…/tiles.m3u8` writes Jellyfin's HLS image playlist.
 Where Jellyfin puts the caller's token on each sheet URL, Silo puts the
 `PlaySessionId` of a live play of the caller that covers that item and
 source: the one the playlist request names, else the most recent. With no
@@ -876,7 +916,10 @@ their own playback grants until they start or expire.
 Subtitle inventory preserves text and bitmap tracks. Selected embedded text or
 bitmap subtitles can burn through the existing local or remote full-encode
 path when that output is supported. Unsupported output combinations are not
-advertised as playable.
+advertised as playable. A selected subtitle that a remux or HLS copy cannot
+carry, such as a bitmap track, rules out those routes, but a source that still
+direct plays keeps any `SupportsDirectStream` it was offered, with its static
+`DirectStreamUrl`, because the original file carries the track.
 
 Playback negotiation reads `DeviceProfile.SubtitleProfiles`. For a text track
 delivered separately from the video, it prefers a matching external format and
@@ -892,9 +935,9 @@ the same delivery URL.
 
 | Routes | Behavior |
 |---|---|
-| `GET /Videos/{itemId}/{mediaSourceId}/Subtitles/{index}/stream.{format}` | VTT/SRT conversion, Jellyfin `.js` track-event JSON, and requested timing windows; raw ASS when compatible with the request. Subtitle bytes are sent with `Content-Length`, which Infuse needs to load an external subtitle. |
+| `GET /Videos/{itemId}/{mediaSourceId}/Subtitles/{index}/stream.{format}` | VTT/SRT conversion, Jellyfin `.js` track-event JSON, and requested timing windows; raw ASS when compatible with the request. Subtitle bytes are sent with `Content-Length`, which Infuse needs to load an external subtitle, a weak `ETag` and `Cache-Control: private, no-cache`; `If-None-Match` naming the tag gets `304`. |
 | `GET /Videos/{itemId}/{mediaSourceId}/Subtitles/{index}/{startPositionTicks}/stream.{format}` | Path start position, with query `StartPositionTicks` taking precedence. |
-| `GET /Videos/{itemId}/{mediaSourceId}/Attachments/{index}` | Actual embedded font bytes by original container stream index, with item/source access checks. |
+| `GET /Videos/{itemId}/{mediaSourceId}/Attachments/{index}` | Actual embedded font bytes by original container stream index, with item/source access checks, a weak `ETag` and `Cache-Control: private, no-cache`; `If-None-Match` naming the tag gets `304`. |
 | `GET /Playback/BitrateTest` | Returns `Size` random bytes, 1 to 100,000,000; default 102,400. Random bytes keep a compressing proxy from shrinking the probe and inflating the measured bandwidth. |
 
 Text subtitles support `EndPositionTicks`, `CopyTimestamps`, and
@@ -1019,7 +1062,10 @@ apply to the returned list. Each entry's `Id` is 32 lowercase hex characters
 that stay the same for the life of the play; it is derived from the
 `PlaySessionId`, is not accepted in its place, and authorizes nothing. Current native play state is included when locally
 available and its account/profile ownership matches; unavailable remote state
-is omitted.
+is omitted. `NowPlayingItem` carries the fields Jellyfin's session list keeps,
+such as `Overview`, `Genres`, `Studios`, `ProviderIds`, `Path` and `Chapters`,
+without `People`, `MediaSources`, `SortName`, `CanDownload` or
+`MediaSourceCount`; its `MediaStreams` are the playing version's.
 
 Direct players such as webOS may send an empty `PlaySessionId` on
 `/Sessions/Playing`, `/Sessions/Playing/Progress`, and `/Sessions/Playing/Stopped`.

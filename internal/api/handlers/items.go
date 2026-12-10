@@ -318,7 +318,6 @@ type itemListResponse struct {
 	Year          int      `json:"year,omitempty"`
 	Runtime       int      `json:"runtime,omitempty"`
 	Genres        []string `json:"genres"`
-	Keywords      []string `json:"keywords"`
 	Studios       []string `json:"studios,omitempty"`
 	Networks      []string `json:"networks,omitempty"`
 	ContentRating string   `json:"content_rating,omitempty"`
@@ -692,7 +691,6 @@ func itemListResponseShell(item *models.MediaItem, overlaySummary *models.Overla
 		Year:              item.Year,
 		Runtime:           item.Runtime,
 		Genres:            item.Genres,
-		Keywords:          item.Keywords,
 		Studios:           item.Studios,
 		Networks:          item.Networks,
 		ContentRating:     item.ContentRating,
@@ -723,9 +721,6 @@ func itemListResponseShell(item *models.MediaItem, overlaySummary *models.Overla
 	resp.EpisodeLabels = item.EpisodeLabels
 	if resp.Genres == nil {
 		resp.Genres = []string{}
-	}
-	if resp.Keywords == nil {
-		resp.Keywords = []string{}
 	}
 
 	return resp

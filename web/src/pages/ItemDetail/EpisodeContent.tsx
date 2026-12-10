@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useMemo, useState } from "react";
 import { episodeAirDateLabel, episodeSubtitle } from "@/lib/episodeCardLabels";
 import { useLocation, useNavigate } from "react-router";
 import { leafUserData, type FileVersion, type ItemDetail } from "@/api/types";
@@ -21,7 +21,6 @@ import { useAdminMarkerCapabilities } from "@/hooks/queries/admin/markers";
 import { useLibraryCapabilities } from "@/hooks/queries/admin/libraries";
 import CastCarousel from "@/components/CastCarousel";
 import CrewList from "@/components/CrewList";
-import DownloadVersionPicker from "@/components/DownloadVersionPicker";
 import MediaLocations from "@/components/MediaLocations";
 import PageBack from "@/components/PageBack";
 import EpisodeCarousel from "./components/EpisodeCarousel";
@@ -41,9 +40,7 @@ import QualityBadges from "./components/QualityBadges";
 import ScoreRow from "./components/ScoreRow";
 import HeroCrewLine from "./components/HeroCrewLine";
 import WatchedActionBar from "./components/WatchedActionBar";
-import DetailBreadcrumb from "./components/DetailBreadcrumb";
-import MediaInfoDialog from "./components/MediaInfoDialog";
-import SubtitleSearchDialog from "./components/SubtitleSearchDialog";
+import DetailBreadcrumb, { type BreadcrumbSegment } from "./components/DetailBreadcrumb";
 import {
   selectDefaultPlaybackVariantVersion,
   selectedDownloadVersions,
@@ -68,7 +65,12 @@ import { formatRuntimeMinutes } from "@/lib/mediaFormat";
 import { useQualityPreferenceState } from "@/hooks/queries/qualityPreference";
 import { hasMachineTranslation } from "./components/machineTranslation";
 import { useT } from "@/i18n";
+import { useOpenedOnce } from "@/hooks/useOpenedOnce";
 import { ItemMetadataDialogLoader } from "@/components/admin/libraries/metadata/ItemMetadataDialogLoader";
+
+const DownloadVersionPicker = lazy(() => import("@/components/DownloadVersionPicker"));
+const MediaInfoDialog = lazy(() => import("./components/MediaInfoDialog"));
+const SubtitleSearchDialog = lazy(() => import("./components/SubtitleSearchDialog"));
 
 export default function EpisodeContent({
   item,
@@ -101,6 +103,10 @@ export default function EpisodeContent({
   const [downloadOpen, setDownloadOpen] = useState(false);
   const [subtitleSearchOpen, setSubtitleSearchOpen] = useState(false);
   const [mediaInfoOpen, setMediaInfoOpen] = useState(false);
+  // Lazy dialogs mount on first open and stay mounted (see useOpenedOnce).
+  const downloadMounted = useOpenedOnce(downloadOpen);
+  const subtitleSearchMounted = useOpenedOnce(subtitleSearchOpen);
+  const mediaInfoMounted = useOpenedOnce(mediaInfoOpen);
   const [mediaInfoFileId, setMediaInfoFileId] = useState<number | null>(null);
   const refreshMetadataMutation = useRefreshItemMetadata();
   const redetectMarkersMutation = useRedetectItemMarkers({ introFallback: true });
@@ -321,10 +327,11 @@ export default function EpisodeContent({
     {
       label: seriesTitle,
       href: seriesId ? buildItemHref({ contentId: seriesId, libraryId }) : "/",
+      itemType: "series",
     },
-  ] as Array<{ label: string; href?: string }>;
+  ] as BreadcrumbSegment[];
   if (seasonNum != null) {
-    breadcrumbSegments.push({ label: seasonLabel, href: seasonHref });
+    breadcrumbSegments.push({ label: seasonLabel, href: seasonHref, itemType: "season" });
   }
   if (episodeNum != null) {
     const rangeEnd = rangeRow && episodeRangeEnd(rangeRow);
@@ -348,6 +355,7 @@ export default function EpisodeContent({
               <ViewTransitionLink
                 to={buildItemHref({ contentId: containingRow.content_id, libraryId })}
                 state={episodeLinkState}
+                itemType="episode"
                 className="hover:text-foreground inline-flex items-center gap-2 underline-offset-4 hover:underline"
               >
                 <EpisodeRangeBadge episode={containingRow} />
@@ -551,26 +559,39 @@ export default function EpisodeContent({
       {canCurateMetadata && editOpen && (
         <ItemMetadataDialogLoader item={item} onClose={() => setEditOpen(false)} />
       )}
-      <DownloadVersionPicker
-        open={downloadOpen}
-        onOpenChange={setDownloadOpen}
-        versions={downloadVersions}
-        partsInOrder
-        title={title}
-      />
-      <SubtitleSearchDialog
-        open={subtitleSearchOpen}
-        onOpenChange={setSubtitleSearchOpen}
-        version={selectedVersion}
-        title={title}
-      />
-      <MediaInfoDialog
-        open={mediaInfoOpen}
-        onOpenChange={setMediaInfoOpen}
-        versions={item.versions ?? []}
-        title={title}
-        initialFileId={mediaInfoFileId}
-      />
+      {downloadMounted && (
+        <Suspense fallback={null}>
+          <DownloadVersionPicker
+            open={downloadOpen}
+            onOpenChange={setDownloadOpen}
+            versions={downloadVersions}
+            partsInOrder
+            title={title}
+          />
+        </Suspense>
+      )}
+      {subtitleSearchMounted && (
+        <Suspense fallback={null}>
+          <SubtitleSearchDialog
+            open={subtitleSearchOpen}
+            onOpenChange={setSubtitleSearchOpen}
+            version={selectedVersion}
+            title={title}
+            preferredLanguage={item.effective_subtitle_language}
+          />
+        </Suspense>
+      )}
+      {mediaInfoMounted && (
+        <Suspense fallback={null}>
+          <MediaInfoDialog
+            open={mediaInfoOpen}
+            onOpenChange={setMediaInfoOpen}
+            versions={item.versions ?? []}
+            title={title}
+            initialFileId={mediaInfoFileId}
+          />
+        </Suspense>
+      )}
       {watchTogether.sheet}
     </div>
   );

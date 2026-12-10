@@ -1564,7 +1564,18 @@ profiles, and their chosen data commit together. Avatars and personal
 collection posters are written under keys for the new ids
 (`profile-avatars/<account>/<profile>/`, `user-collection-images/<id>/`)
 with the exclusive create of [Blobs a restore writes](#blobs-a-restore-writes)
-before the rows that reference them. The report lists each account with
+before the rows that reference them. An avatar the backup stores in a version
+directory (`profile-avatars/<account>/<profile>/<revision>/`) keeps its
+directory name under the new ids, and the restore writes nothing for it until it
+has read and checked both files. Each file meets the checks of an upload, both
+are WebP, `w256.webp` is 256 px square and at most 2 MiB, and the hash of the
+two files equals the directory name. A pair that fails the format, size, or hash
+check is dropped with the note that its avatar was missing from the backup; a
+file the upload checks refuse fails the account item. An avatar stored as a flat
+pair is copied flat, as before. Creating a profile in an account that existed
+before the restore first locks the account's row (`FOR KEY SHARE`), so an
+account delete either waits for the restore's commit, or commits first and the
+account's item fails with no avatar file written. The report lists each account with
 `created`, its local id, the titles that did not match, and per profile the
 outcome and what each data type added, updated, left unchanged, and left out.
 A restore publishes no per-item realtime events for user data; clients read

@@ -833,7 +833,7 @@ func (f *Fetcher) fetchContinueProgressItems(ctx context.Context, store userstor
 		return nil, nil, err
 	}
 
-	episodeItems, episodeMeta, err := f.fetchEpisodeTargetsByContentIDs(ctx, contentIDs, libraryID, libraryIDs, filter)
+	episodeItems, episodeMeta, err := f.fetchPresentEpisodeTargets(ctx, contentIDs, libraryID, libraryIDs, filter)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -3207,30 +3207,76 @@ func episodeAirDate(airDate *time.Time) *string {
 }
 
 func (f *Fetcher) fetchEpisodeTargetsByContentIDs(ctx context.Context, contentIDs []string, libraryID *int, libraryIDs []int, filter catalog.AccessFilter) ([]*models.MediaItem, map[string]SectionItemMeta, error) {
+	return f.fetchEpisodeTargets(ctx, contentIDs, libraryID, libraryIDs, filter, false)
+}
+
+// fetchPresentEpisodeTargets is fetchEpisodeTargetsByContentIDs for cards that
+// resume playback: it also leaves out episodes with no present file in the
+// row's libraries.
+func (f *Fetcher) fetchPresentEpisodeTargets(ctx context.Context, contentIDs []string, libraryID *int, libraryIDs []int, filter catalog.AccessFilter) ([]*models.MediaItem, map[string]SectionItemMeta, error) {
+	return f.fetchEpisodeTargets(ctx, contentIDs, libraryID, libraryIDs, filter, true)
+}
+
+// episodeTargetConditions builds the WHERE conditions and arguments of an
+// episode-target read of contentIDs, which it binds as $1. ok is false when the
+// library scope allows nothing.
+func episodeTargetConditions(contentIDs []string, libraryID *int, libraryIDs []int, filter catalog.AccessFilter, requirePresentFile bool) (conditions []string, args []any, ok bool) {
+	// One array parameter for every list size, as fetchItemsByContentIDsFiltered.
+	conditions = []string{"e.content_id = ANY($1::text[])"}
+	args = []any{contentIDs}
+	argIdx := 2
+	if !applyEpisodeTargetLibraryAccess(filter, libraryID, libraryIDs, &conditions, &args, &argIdx) {
+		return nil, nil, false
+	}
+
+	catalog.ApplySectionAccessFilter("si", filter, &conditions, &args, &argIdx)
+	bind := func(value any) int {
+		args = append(args, value)
+		return len(args)
+	}
+	fileFilter := filter
+	if requirePresentFile {
+		// The section's libraries, but only those the viewer may open: a row
+		// configured with a library the viewer can't see must not count its file.
+		fileFilter = collectionRailQueryAccess(filter, libraryID, libraryIDs)
+		fileFilter.AllowedLibraryIDs = narrowLibraryScope(fileFilter.AllowedLibraryIDs, filter.AllowedLibraryIDs)
+		conditions = append(conditions, episodeHasPresentFileInLibrariesSQL(fileFilter, bind))
+	}
+	// An episode with no version within the viewer's playback-quality ceiling
+	// cannot start, so it makes no card.
+	if playable := catalog.EpisodePlayableUnderCeilingSQL("e.content_id", fileFilter, bind); playable != "" {
+		conditions = append(conditions, playable)
+	}
+	return conditions, args, true
+}
+
+// episodeHasPresentFileInLibrariesSQL requires episode e to belong to a library filter
+// allows, with a present file, linked or spanning, serving it there. A scan
+// keeps an episode whose last file is deleted but drops that membership; a
+// playback that finds the file gone only marks it missing, so the membership
+// stays until the next scan and the file check covers the gap. The check runs
+// only for memberships in scope, against their own folder.
+func episodeHasPresentFileInLibrariesSQL(filter catalog.AccessFilter, bind func(any) int) string {
+	conditions := []string{"el.episode_id = e.content_id", "NOT (" + catalog.NoServingEpisodeFileSQL + ")"}
+	if filter.AllowedLibraryIDs != nil {
+		conditions = append(conditions, fmt.Sprintf("el.media_folder_id = ANY($%d)", bind(filter.AllowedLibraryIDs)))
+	}
+	if len(filter.DisabledLibraryIDs) > 0 {
+		conditions = append(conditions, fmt.Sprintf("NOT (el.media_folder_id = ANY($%d))", bind(filter.DisabledLibraryIDs)))
+	}
+	return "EXISTS (SELECT 1 FROM episode_libraries el WHERE " + strings.Join(conditions, " AND ") + ")"
+}
+
+func (f *Fetcher) fetchEpisodeTargets(ctx context.Context, contentIDs []string, libraryID *int, libraryIDs []int, filter catalog.AccessFilter, requirePresentFile bool) ([]*models.MediaItem, map[string]SectionItemMeta, error) {
 	if len(contentIDs) == 0 {
 		return []*models.MediaItem{}, map[string]SectionItemMeta{}, nil
 	}
 
-	// One array parameter for every list size, as fetchItemsByContentIDsFiltered.
-	conditions := []string{"e.content_id = ANY($1::text[])"}
-	args := []any{contentIDs}
-	argIdx := 2
-
-	fromClause := "episodes e JOIN media_items si ON e.series_id = si.content_id LEFT JOIN seasons s ON s.content_id = e.season_id"
-	if !applyEpisodeTargetLibraryAccess(filter, libraryID, libraryIDs, &conditions, &args, &argIdx) {
+	conditions, args, ok := episodeTargetConditions(contentIDs, libraryID, libraryIDs, filter, requirePresentFile)
+	if !ok {
 		return []*models.MediaItem{}, map[string]SectionItemMeta{}, nil
 	}
-
-	catalog.ApplySectionAccessFilter("si", filter, &conditions, &args, &argIdx)
-	// An episode with no version within the viewer's playback-quality ceiling
-	// cannot start, so it makes no card.
-	if playable := catalog.EpisodePlayableUnderCeilingSQL("e.content_id", filter, func(value any) int {
-		args = append(args, value)
-		argIdx = len(args) + 1
-		return len(args)
-	}); playable != "" {
-		conditions = append(conditions, playable)
-	}
+	fromClause := "episodes e JOIN media_items si ON e.series_id = si.content_id LEFT JOIN seasons s ON s.content_id = e.season_id"
 
 	query := fmt.Sprintf(`
 		SELECT
@@ -3272,7 +3318,12 @@ func (f *Fetcher) fetchEpisodeTargetsByContentIDs(ctx context.Context, contentID
 		return nil, nil, err
 	}
 	defer rows.Close()
+	return scanEpisodeTargets(rows)
+}
 
+// scanEpisodeTargets reads the rows of fetchEpisodeTargets' query into episode
+// cards and their section metadata.
+func scanEpisodeTargets(rows pgx.Rows) ([]*models.MediaItem, map[string]SectionItemMeta, error) {
 	items := []*models.MediaItem{}
 	itemMeta := map[string]SectionItemMeta{}
 	for rows.Next() {

@@ -3,6 +3,7 @@ package blobstore
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/url"
 	"strings"
@@ -37,6 +38,15 @@ func (s *S3) Put(ctx context.Context, key string, data []byte) error {
 	}
 	return s.client.PutObjectWith(ctx, s.client.Bucket(), key, data, putOptionsFor(key))
 }
+
+// PutChecked writes data as Put does, running check once after the client's
+// mutation semaphore is taken, before the request is sent.
+func (s *S3) PutChecked(ctx context.Context, key string, data []byte, check func(context.Context) error) error {
+	if err := ValidateKey(key); err != nil {
+		return err
+	}
+	return s.client.PutObjectChecked(ctx, s.client.Bucket(), key, data, putOptionsFor(key), check)
+}
 func (s *S3) PutStream(ctx context.Context, key string, r io.Reader, contentType string) error {
 	if err := ValidateKey(key); err != nil {
 		return err
@@ -66,6 +76,39 @@ func (s *S3) Get(ctx context.Context, key string) (io.ReadCloser, ObjectInfo, er
 	}
 	return r, fromS3ObjectInfo(info), nil
 }
+
+// GetWith forwards HTTP preconditions and single byte ranges directly to S3
+// GetObject so 304 cache hits transfer 0 body bytes and Range reads pull only
+// the requested slice.
+func (s *S3) GetWith(ctx context.Context, key string, opts GetOptions) (io.ReadCloser, GetResult, error) {
+	if err := ValidateKey(key); err != nil {
+		return nil, GetResult{}, err
+	}
+	r, res, err := s.client.GetObjectStreamWith(ctx, s.client.Bucket(), key, s3client.GetOptions{
+		IfNoneMatch:     opts.IfNoneMatch,
+		IfModifiedSince: opts.IfModifiedSince,
+		Range:           opts.Range,
+	})
+	out := GetResult{
+		Info:         fromS3ObjectInfo(res.Info),
+		Partial:      res.Partial,
+		ContentRange: res.ContentRange,
+		RangeLength:  res.RangeLength,
+	}
+	switch {
+	case errors.Is(err, s3client.ErrNotFound):
+		return nil, GetResult{}, ErrNotFound
+	case errors.Is(err, s3client.ErrNotModified):
+		return nil, out, ErrNotModified
+	case errors.Is(err, s3client.ErrRangeNotSatisfiable):
+		return nil, out, ErrRangeNotSatisfiable
+	case errors.Is(err, s3client.ErrOptionsRejected):
+		return nil, GetResult{}, fmt.Errorf("%w: %w", ErrOptionsRejected, err)
+	case err != nil:
+		return nil, GetResult{}, err
+	}
+	return r, out, nil
+}
 func (s *S3) Stat(ctx context.Context, key string) (ObjectInfo, error) {
 	if err := ValidateKey(key); err != nil {
 		return ObjectInfo{}, err
@@ -86,6 +129,17 @@ func (s *S3) Delete(ctx context.Context, keys []string) (int, error) {
 		}
 	}
 	return s.client.DeleteObjects(ctx, s.client.Bucket(), keys)
+}
+
+// DeleteChecked deletes keys as Delete does, running check before each batch
+// request the client sends.
+func (s *S3) DeleteChecked(ctx context.Context, keys []string, check func(context.Context) error) (int, error) {
+	for _, key := range keys {
+		if err := ValidateKey(key); err != nil {
+			return 0, err
+		}
+	}
+	return s.client.DeleteObjectsChecked(ctx, s.client.Bucket(), keys, check)
 }
 func (s *S3) DeletePrefix(ctx context.Context, prefix string) (int, error) {
 	prefix = strings.TrimSuffix(prefix, "/")
@@ -174,6 +228,7 @@ func normalizeEndpoint(raw string) string {
 
 var _ Store = (*S3)(nil)
 var _ DirectURLer = (*S3)(nil)
+var _ ConditionalGetter = (*S3)(nil)
 
 func fromS3ObjectInfo(info s3client.ObjectInfo) ObjectInfo {
 	out := ObjectInfo{Key: info.Key, Size: info.SizeBytes, ETag: info.ETag}

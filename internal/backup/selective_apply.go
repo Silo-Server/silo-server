@@ -568,22 +568,13 @@ func (a *applier) writeBlobTo(ctx context.Context, storeName, from, to string) e
 // bytes the checks below cover and the write stores. It returns the key
 // written.
 func (a *applier) writeBlobNamed(ctx context.Context, storeName, from, to string, name func(data []byte) string) (string, error) {
-	store := a.s.stores[storeName]
-	if store == nil {
-		return "", fmt.Errorf("this server has no %s storage", storeName)
-	}
-	f, size, err := a.rs.openBlob(from)
+	store, err := a.blobStore(storeName)
 	if err != nil {
 		return "", err
 	}
-	defer func() { _ = f.Close() }()
-	// A restored file meets the checks an upload of it would.
-	if size > maxRestoredFile {
-		return "", fmt.Errorf("%w: %s is %s, over the %s any upload may be", ErrRestoredFileRefused, to, formatBytes(uint64(size)), formatBytes(maxRestoredFile))
-	}
-	data, err := io.ReadAll(f)
+	data, err := a.readBlob(from, to)
 	if err != nil {
-		return "", fmt.Errorf("reading %s: %w", from, err)
+		return "", err
 	}
 	if name != nil {
 		to = name(data)
@@ -591,47 +582,80 @@ func (a *applier) writeBlobNamed(ctx context.Context, storeName, from, to string
 	if err := checkRestoredBlob(to, data); err != nil {
 		return "", err
 	}
-	err = blobstore.CreateExclusive(ctx, store, to, bytes.NewReader(data), blobstore.MediaType(to))
-	switch {
-	case err == nil:
-		return to, nil
-	case errors.Is(err, blobstore.ErrExclusiveUnsupported):
-		return "", ErrBlobNotExclusive
-	case !errors.Is(err, blobstore.ErrExists):
-		return "", fmt.Errorf("writing %s: %w", to, err)
-	}
-	same, err := sameObject(ctx, store, to, f, size)
-	if err != nil {
+	if err := createBlob(ctx, store, to, data); err != nil {
 		return "", err
-	}
-	if !same {
-		return "", fmt.Errorf("%s: %w", to, ErrBlobConflict)
 	}
 	return to, nil
 }
 
-// sameObject compares a stored object with an extracted file by size and
+// blobStore is the named store, or an error when this server has none.
+func (a *applier) blobStore(storeName string) (blobstore.Store, error) {
+	store := a.s.stores[storeName]
+	if store == nil {
+		return nil, fmt.Errorf("this server has no %s storage", storeName)
+	}
+	return store, nil
+}
+
+// readBlob reads an archive member into memory within the bound a restored
+// file may have (a restored file meets the checks an upload of it would). to
+// names the destination in messages.
+func (a *applier) readBlob(from, to string) ([]byte, error) {
+	f, size, err := a.rs.openBlob(from)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	if size > maxRestoredFile {
+		return nil, fmt.Errorf("%w: %s is %s, over the %s any upload may be", ErrRestoredFileRefused, to, formatBytes(uint64(size)), formatBytes(maxRestoredFile))
+	}
+	data, err := io.ReadAll(f)
+	if err != nil {
+		return nil, fmt.Errorf("reading %s: %w", from, err)
+	}
+	return data, nil
+}
+
+// createBlob writes data under to exclusively (see writeBlob): an object with
+// the same bytes is left as it is, one with other bytes is ErrBlobConflict,
+// and a store that cannot create exclusively is ErrBlobNotExclusive.
+func createBlob(ctx context.Context, store blobstore.Store, to string, data []byte) error {
+	err := blobstore.CreateExclusive(ctx, store, to, bytes.NewReader(data), blobstore.MediaType(to))
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, blobstore.ErrExclusiveUnsupported):
+		return ErrBlobNotExclusive
+	case !errors.Is(err, blobstore.ErrExists):
+		return fmt.Errorf("writing %s: %w", to, err)
+	}
+	same, err := sameObject(ctx, store, to, data)
+	if err != nil {
+		return err
+	}
+	if !same {
+		return fmt.Errorf("%s: %w", to, ErrBlobConflict)
+	}
+	return nil
+}
+
+// sameObject compares a stored object with the bytes in hand by size and
 // SHA-256.
-func sameObject(ctx context.Context, store blobstore.Store, key string, f *os.File, size int64) (bool, error) {
+func sameObject(ctx context.Context, store blobstore.Store, key string, data []byte) (bool, error) {
 	body, info, err := store.Get(ctx, key)
 	if err != nil {
 		return false, fmt.Errorf("reading %s: %w", key, err)
 	}
 	defer func() { _ = body.Close() }()
-	if info.Size != size {
+	if info.Size != int64(len(data)) {
 		return false, nil
 	}
-	stored, local := sha256.New(), sha256.New()
+	stored := sha256.New()
 	if _, err := io.Copy(stored, body); err != nil {
 		return false, fmt.Errorf("reading %s: %w", key, err)
 	}
-	if _, err := f.Seek(0, io.SeekStart); err != nil {
-		return false, err
-	}
-	if _, err := io.Copy(local, f); err != nil {
-		return false, err
-	}
-	return bytes.Equal(stored.Sum(nil), local.Sum(nil)), nil
+	local := sha256.Sum256(data)
+	return bytes.Equal(stored.Sum(nil), local[:]), nil
 }
 
 // ---- Libraries ----

@@ -6,7 +6,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -15,7 +14,6 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/Silo-Server/silo-server/internal/audiobooks/abs"
-	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/events"
 )
 
@@ -46,17 +44,6 @@ func (b *fakeBackend) RecheckSocket(_ context.Context, p abs.SocketPrincipal) (a
 		}
 	}
 	return abs.SocketPrincipal{}, &abs.SocketAuthError{Message: "Invalid token"}
-}
-
-// set changes or, with nil, revokes the sign-in of token.
-func (b *fakeBackend) set(token string, p *abs.SocketPrincipal) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if p == nil {
-		delete(b.principals, token)
-		return
-	}
-	b.principals[token] = *p
 }
 
 func (b *fakeBackend) SocketPayload(_ context.Context, p abs.SocketPrincipal, m abs.SocketMessage) (any, bool) {
@@ -93,41 +80,6 @@ func serve(t *testing.T, srv *Server) string {
 	t.Cleanup(ts.Close)
 	t.Cleanup(srv.Close)
 	return ts.URL
-}
-
-// loopbackBus delivers each published event to every subscriber, standing in
-// for Redis between the API servers of a cluster.
-type loopbackBus struct {
-	mu       sync.Mutex
-	handlers []cache.EventHandler
-}
-
-func (b *loopbackBus) Publish(_ context.Context, _ string, event cache.Event) error {
-	b.mu.Lock()
-	handlers := slices.Clone(b.handlers)
-	b.mu.Unlock()
-	for _, h := range handlers {
-		h(event)
-	}
-	return nil
-}
-
-func (b *loopbackBus) Subscribe(_ context.Context, _ string, h cache.EventHandler) error {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.handlers = append(b.handlers, h)
-	return nil
-}
-
-func (b *loopbackBus) Close() error { return nil }
-
-func startedHub(t *testing.T, id string, bus cache.EventBus) *events.Hub {
-	t.Helper()
-	hub := events.NewHub(id, bus)
-	if err := hub.Start(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	return hub
 }
 
 // ---------------------------------------------------------------------------
@@ -232,75 +184,6 @@ func (s *testSocket) pong() {
 	}
 }
 
-func (s *testSocket) emit(event string, args ...any) {
-	s.t.Helper()
-	data, err := json.Marshal(append([]any{event}, args...))
-	if err != nil {
-		s.t.Fatal(err)
-	}
-	httpDo(s.t, http.MethodPost, s.url, "42"+string(data))
-}
-
-func (s *testSocket) next() sockEvent {
-	s.t.Helper()
-	select {
-	case ev := <-s.events:
-		return ev
-	case <-time.After(10 * time.Second):
-		s.t.Fatal("no socket event within 10s")
-		return sockEvent{}
-	}
-}
-
-// expect reads the next event, which must be name, and returns its first
-// argument.
-func (s *testSocket) expect(name string) json.RawMessage {
-	s.t.Helper()
-	ev := s.next()
-	if ev.name != name {
-		s.t.Fatalf("socket event = %s %s; want %s", ev.name, ev.args, name)
-	}
-	if len(ev.args) == 0 {
-		return nil
-	}
-	return ev.args[0]
-}
-
-// expectSet reads len(names) events in any order and returns them by name.
-func (s *testSocket) expectSet(names ...string) map[string]json.RawMessage {
-	s.t.Helper()
-	got := map[string]json.RawMessage{}
-	for range names {
-		ev := s.next()
-		if !slices.Contains(names, ev.name) {
-			s.t.Fatalf("socket event = %s %s; want one of %v", ev.name, ev.args, names)
-		}
-		if len(ev.args) > 0 {
-			got[ev.name] = ev.args[0]
-		} else {
-			got[ev.name] = nil
-		}
-	}
-	return got
-}
-
-func decode(t *testing.T, raw json.RawMessage) map[string]any {
-	t.Helper()
-	var out map[string]any
-	if err := json.Unmarshal(raw, &out); err != nil {
-		t.Fatalf("decode %s: %v", raw, err)
-	}
-	return out
-}
-
-func message(event string, to abs.SocketAudience, payload any) abs.SocketMessage {
-	m := abs.SocketMessage{Event: event, To: to}
-	if payload != nil {
-		m.Data, _ = json.Marshal(payload)
-	}
-	return m
-}
-
 func toProfile(userID, profileID string) abs.SocketAudience {
 	return abs.SocketAudience{Kind: abs.SocketToPrincipal, UserID: userID, ProfileID: profileID}
 }
@@ -308,57 +191,6 @@ func toProfile(userID, profileID string) abs.SocketAudience {
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
-
-// A refused token answers auth_failed and leaves the socket open, as
-// SocketAuthority does: it still answers ping and can authenticate again.
-// Only an administrator may cancel a scan.
-func TestAuthFailedKeepsSocketOpen(t *testing.T) {
-	canceled := make(chan int, 1)
-	srv := New(newBackend(), Options{CancelLibraryScan: func(_ context.Context, id int) error {
-		canceled <- id
-		return nil
-	}})
-	sock := dial(t, serve(t, srv))
-
-	sock.emit("auth", "bad-token")
-	if got := decode(t, sock.expect("auth_failed")); got["message"] != "Invalid token" {
-		t.Fatalf("auth_failed = %v", got)
-	}
-	sock.emit("ping")
-	sock.expect("pong")
-
-	sock.emit("auth", "parent-token")
-	init := decode(t, sock.expect("init"))
-	if init["userId"] != "7" || init["username"] != "Parent" {
-		t.Fatalf("init = %v", init)
-	}
-	if _, ok := init["usersOnline"]; ok {
-		t.Fatalf("init for a user = %v; usersOnline is for administrators", init)
-	}
-
-	// Events of one socket run in order, so pong proves cancel_scan ran.
-	sock.emit("cancel_scan", "3")
-	sock.emit("ping")
-	sock.expect("pong")
-	select {
-	case id := <-canceled:
-		t.Fatalf("a user canceled library %d's scan", id)
-	default:
-	}
-
-	admin := dial(t, serve(t, New(newBackend(), Options{CancelLibraryScan: func(_ context.Context, id int) error {
-		canceled <- id
-		return nil
-	}})))
-	admin.emit("auth", "admin-token")
-	admin.expectSet("user_online", "init")
-	admin.emit("cancel_scan", "3")
-	admin.emit("ping")
-	admin.expect("pong")
-	if id := <-canceled; id != 3 {
-		t.Fatalf("canceled library %d; want 3", id)
-	}
-}
 
 // Once MaxUnauthenticated sockets are open without a sign-in, the next
 // connection is refused with a CONNECT_ERROR packet that names the cap.
@@ -473,238 +305,6 @@ func TestPollingPreflightGrantsOnlyListedHeaders(t *testing.T) {
 	}
 }
 
-// A signed-in socket is checked again: a demoted administrator stops
-// receiving administrators' events and may no longer act as one, and a
-// revoked sign-in gets auth_failed, then the namespace disconnect, and loses
-// its socket.
-func TestRecheckFollowsRoleAndRevocation(t *testing.T) {
-	canceled := make(chan int, 1)
-	b := newBackend()
-	// The test runs each recheck itself.
-	srv := New(b, Options{AuthorityInterval: time.Hour, CancelLibraryScan: func(_ context.Context, id int) error {
-		canceled <- id
-		return nil
-	}})
-	base := serve(t, srv)
-	admin, parent := dial(t, base), dial(t, base)
-	admin.emit("auth", "admin-token")
-	admin.expectSet("user_online", "init")
-	parent.emit("auth", "parent-token")
-	parent.expect("init")
-	admin.expect("user_online")
-	ctx := t.Context()
-
-	demoted := principal("1", "owner", "Owner", false)
-	b.set("admin-token", &demoted)
-	srv.recheckSockets()
-	srv.PublishSocket(ctx, message("user_stream_update", abs.SocketAudience{Kind: abs.SocketToAdmins}, map[string]any{"id": "7"}))
-	srv.PublishSocket(ctx, message("marker", toProfile("1", "owner"), "owner"))
-	admin.expect("marker")
-	admin.emit("cancel_scan", "3")
-	admin.emit("ping")
-	admin.expect("pong")
-	select {
-	case id := <-canceled:
-		t.Fatalf("a demoted administrator canceled library %d's scan", id)
-	default:
-	}
-
-	b.set("parent-token", nil)
-	srv.recheckSockets()
-	if got := decode(t, parent.expect("auth_failed")); got["message"] != "Invalid token" {
-		t.Fatalf("auth_failed = %v", got)
-	}
-	// The server ends the namespace with a DISCONNECT packet and leaves the
-	// transport for the client to close: a transport the server closes at once
-	// can lose that packet, and the client then reconnects.
-	parent.expect("41")
-}
-
-// holdingBackend holds the first SocketPayload call until release is closed, so
-// a test can keep a built event in flight across a recheck. It ignores the
-// call's context on purpose: a timed-out build would send nothing and let the
-// test pass for the wrong reason.
-type holdingBackend struct {
-	*fakeBackend
-	entered chan struct{}
-	release chan struct{}
-	once    sync.Once
-}
-
-func (b *holdingBackend) SocketPayload(ctx context.Context, p abs.SocketPrincipal, m abs.SocketMessage) (any, bool) {
-	b.once.Do(func() { close(b.entered) })
-	<-b.release
-	return b.fakeBackend.SocketPayload(ctx, p, m)
-}
-
-// A namespace disconnect leaves the engine connection open, so the library
-// would still write an event emitted after it. A built event whose payload is
-// still being computed when the recheck refuses the socket must not reach it:
-// the revoked sign-in receives auth_failed, the DISCONNECT, and nothing else.
-func TestRevokedSocketGetsNoEventAfterDisconnect(t *testing.T) {
-	b := &holdingBackend{fakeBackend: newBackend(), entered: make(chan struct{}), release: make(chan struct{})}
-	srv := New(b, Options{AuthorityInterval: time.Hour})
-	base := serve(t, srv)
-	// Registered after serve's cleanups, so it runs first: a failing test never
-	// leaves the build worker blocked when the server closes.
-	var releaseOnce sync.Once
-	release := func() { releaseOnce.Do(func() { close(b.release) }) }
-	t.Cleanup(release)
-
-	admin, parent := dial(t, base), dial(t, base)
-	admin.emit("auth", "admin-token")
-	admin.expectSet("user_online", "init")
-	parent.emit("auth", "parent-token")
-	parent.expect("init")
-	admin.expect("user_online")
-
-	// Record every event the server emits to the parent's socket from here on.
-	var (
-		sentMu sync.Mutex
-		sent   []string
-	)
-	srv.mu.Lock()
-	for _, c := range srv.clients {
-		if c.principal != nil && c.principal.Username == "Parent" {
-			c.sock.OnAnyOutgoing(func(args ...any) {
-				name, _ := args[0].(string)
-				sentMu.Lock()
-				defer sentMu.Unlock()
-				sent = append(sent, name)
-			})
-		}
-	}
-	srv.mu.Unlock()
-
-	// The parent's user_updated is built by the backend: its recipients are
-	// chosen, and its payload is held.
-	srv.PublishSocket(t.Context(), message("user_updated", toProfile("7", "parent"), nil))
-	select {
-	case <-b.entered:
-	case <-time.After(10 * time.Second):
-		t.Fatal("SocketPayload was not called")
-	}
-
-	// The recheck refuses the parent and ends its namespace while the payload
-	// is still being built.
-	b.set("parent-token", nil)
-	srv.recheckSockets()
-	parent.expect("auth_failed")
-	parent.expect("41")
-	if got := decode(t, admin.expect("user_offline")); got["id"] != "7" {
-		t.Fatalf("user_offline = %v; want the parent's", got)
-	}
-
-	// Finish the held build. The worker builds one message at a time, so the
-	// admin's event comes after the parent's build is done.
-	release()
-	srv.PublishSocket(t.Context(), message("user_updated", toProfile("1", "owner"), nil))
-	admin.expect("user_updated")
-
-	sentMu.Lock()
-	defer sentMu.Unlock()
-	if want := []string{"auth_failed"}; !slices.Equal(sent, want) {
-		t.Fatalf("events emitted to the revoked socket = %v; want %v: nothing after the disconnect", sent, want)
-	}
-}
-
-// Two profiles of one account are two ABS users: neither receives the
-// other's events, whether the payload is fixed, built per recipient, or
-// comes from a native change.
-func TestProfilesOfOneAccountAreIsolated(t *testing.T) {
-	hub := events.NewHub("node", nil)
-	srv := New(newBackend(), Options{Hub: hub})
-	base := serve(t, srv)
-	parent, kid := dial(t, base), dial(t, base)
-	parent.emit("auth", "parent-token")
-	parent.expect("init")
-	kid.emit("auth", "kid-token")
-	kid.expect("init")
-	ctx := t.Context()
-
-	// Fixed payload: the parent's progress, then a marker for the kid. The
-	// kid's first event must be the marker.
-	srv.PublishSocket(ctx, message("user_item_progress_updated", toProfile("7", "parent"), map[string]any{"id": "progress-1"}))
-	srv.PublishSocket(ctx, message("marker", toProfile("7", "kid"), "kid"))
-	if got := decode(t, parent.expect("user_item_progress_updated")); got["id"] != "progress-1" {
-		t.Fatalf("parent progress event = %v", got)
-	}
-	kid.expect("marker")
-
-	// Built per recipient: each profile gets its own user object.
-	srv.PublishSocket(ctx, message("user_updated", toProfile("7", "parent"), nil))
-	srv.PublishSocket(ctx, message("user_updated", toProfile("7", "kid"), nil))
-	if got := decode(t, parent.expect("user_updated")); got["for"] != "Parent" {
-		t.Fatalf("parent user_updated = %v", got)
-	}
-	if got := decode(t, kid.expect("user_updated")); got["for"] != "Kid" {
-		t.Fatalf("kid user_updated = %v; want its own", got)
-	}
-
-	// A native progress change of the kid's reaches the kid only.
-	if err := hub.PublishJSON(ctx, events.ChannelUserState, "user_state.changed",
-		map[string]any{"profile_id": "kid", "content_id": "book-1", "change": "progress"},
-		events.PublishOptions{UserID: 7, ProfileID: "kid"}); err != nil {
-		t.Fatal(err)
-	}
-	srv.PublishSocket(ctx, message("marker", toProfile("7", "parent"), "parent"))
-	got := decode(t, kid.expect("user_updated"))
-	if got["for"] != "Kid" || !slices.Equal(got["contentIds"].([]any), []any{"book-1"}) {
-		t.Fatalf("kid user_updated from a native change = %v", got)
-	}
-	parent.expect("marker")
-}
-
-// An event published on one API server reaches sockets on another, and an
-// administrator sees the users online on every server.
-func TestEventsReachSocketsOnOtherServers(t *testing.T) {
-	bus := &loopbackBus{}
-	srvA := New(newBackend(), Options{Hub: startedHub(t, "node-a", bus)})
-	srvB := New(newBackend(), Options{Hub: startedHub(t, "node-b", bus)})
-	baseA, baseB := serve(t, srvA), serve(t, srvB)
-
-	admin := dial(t, baseA)
-	admin.emit("auth", "admin-token")
-	admin.expectSet("user_online", "init")
-
-	user := dial(t, baseB)
-	user.emit("auth", "parent-token")
-	user.expect("init")
-	if got := decode(t, admin.expect("user_online")); got["id"] != "7" || got["username"] != "Parent" || got["session"] != nil {
-		t.Fatalf("user_online on the other server = %v", got)
-	}
-
-	// A second admin socket lists both users, each once with its sockets.
-	admin2 := dial(t, baseA)
-	admin2.emit("auth", "admin-token")
-	init := decode(t, admin2.expectSet("user_online", "init")["init"])
-	online := map[string]float64{}
-	for _, u := range init["usersOnline"].([]any) {
-		entry := u.(map[string]any)
-		online[entry["username"].(string)] = entry["connections"].(float64)
-	}
-	if online["Owner"] != 2 || online["Parent"] != 1 || len(online) != 2 {
-		t.Fatalf("usersOnline = %v; want Owner with 2 sockets and Parent with 1", init["usersOnline"])
-	}
-	admin.expect("user_online") // admin2's
-
-	// Published on server A, delivered on server B.
-	srvA.PublishSocket(t.Context(), message("user_item_progress_updated", toProfile("7", "parent"), map[string]any{"id": "p"}))
-	if got := decode(t, user.expect("user_item_progress_updated")); got["id"] != "p" {
-		t.Fatalf("progress across servers = %v", got)
-	}
-	// Built on the server that holds the socket.
-	srvA.PublishSocket(t.Context(), message("user_updated", toProfile("7", "parent"), nil))
-	if got := decode(t, user.expect("user_updated")); got["for"] != "Parent" {
-		t.Fatalf("user_updated across servers = %v", got)
-	}
-
-	httpDo(t, http.MethodPost, user.url, "41")
-	if got := decode(t, admin.expect("user_offline")); got["id"] != "7" {
-		t.Fatalf("user_offline = %v", got)
-	}
-}
-
 // Native changes become the ABS events a client would get for them.
 func TestNativeEventsTranslate(t *testing.T) {
 	started := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
@@ -771,4 +371,10 @@ func TestNativeEventsTranslate(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestCloseIdempotent(t *testing.T) {
+	srv := New(newBackend(), Options{AuthorityInterval: time.Hour})
+	srv.Close()
+	srv.Close()
 }

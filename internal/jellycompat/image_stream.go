@@ -123,28 +123,43 @@ type budgetStore struct {
 	deadline time.Time
 }
 
+func (s budgetStore) Stat(ctx context.Context, key string) (blobstore.ObjectInfo, error) {
+	ctx, cancel := context.WithDeadline(ctx, s.deadline)
+	defer cancel()
+	return s.Store.Stat(ctx, key)
+}
+
+func (s budgetStore) SupportsConditionalGet() bool {
+	return blobstore.SupportsConditionalGet(s.Store)
+}
+
 func (s budgetStore) Get(ctx context.Context, key string) (io.ReadCloser, blobstore.ObjectInfo, error) {
+	reader, res, err := s.GetWith(ctx, key, blobstore.GetOptions{})
+	return reader, res.Info, err
+}
+
+func (s budgetStore) GetWith(ctx context.Context, key string, opts blobstore.GetOptions) (io.ReadCloser, blobstore.GetResult, error) {
 	// The reader is bound to its Get's context, so the context can only end when
 	// the reader is closed, or when the deadline passes first.
 	ctx, cancel := context.WithCancel(ctx)
 	timer := time.AfterFunc(time.Until(s.deadline), cancel)
-	reader, info, err := s.Store.Get(ctx, key)
+	reader, res, err := blobstore.GetWith(ctx, s.Store, key, opts)
 	if !timer.Stop() {
 		cancel()
 		if reader != nil {
 			_ = reader.Close()
 		}
-		return nil, blobstore.ObjectInfo{}, fmt.Errorf("reading %q: no answer within %v: %w", key, compatStoredImageBudget, context.DeadlineExceeded)
+		return nil, blobstore.GetResult{}, fmt.Errorf("reading %q: no answer within %v: %w", key, compatStoredImageBudget, context.DeadlineExceeded)
 	}
 	if err != nil {
 		cancel()
-		return nil, info, err
+		return nil, res, err
 	}
 	closer := cancelOnClose{ReadCloser: reader, cancel: cancel}
 	if seeker, ok := reader.(io.Seeker); ok {
-		return seekableCancelOnClose{cancelOnClose: closer, Seeker: seeker}, info, nil
+		return seekableCancelOnClose{cancelOnClose: closer, Seeker: seeker}, res, nil
 	}
-	return closer, info, nil
+	return closer, res, nil
 }
 
 // cancelOnClose releases a read's context when the reader closes.
