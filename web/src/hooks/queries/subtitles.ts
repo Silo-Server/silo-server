@@ -224,7 +224,9 @@ export function useSetSubtitlePreference() {
           path: { series_id: prefId },
           profileContext,
           body: {
-            subtitle_language: selection?.language ?? "",
+            // Only a language tag is a subtitle language: a track with none
+            // (the picker's "unknown") saves no language preference.
+            subtitle_language: canonicalLanguageWireValue(selection?.language) ?? "",
             // -1 is the "no track" sentinel the contract admits for "off".
             subtitle_track_index: selection?.track_index ?? -1,
             subtitle_mode: derivePersistedSubtitleMode(

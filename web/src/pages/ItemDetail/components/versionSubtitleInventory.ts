@@ -5,7 +5,6 @@ export interface VersionSubtitleInventoryRow {
   key: string;
   source: "embedded" | "external" | "downloaded";
   index?: number;
-  /** The track's language tag, empty when it has none. */
   language: string;
   languageLabel: string;
   title?: string;
@@ -58,7 +57,7 @@ function normalizeBuiltInTrack(
   index: number,
 ): VersionSubtitleInventoryRow {
   const source = track.external ? "external" : "embedded";
-  const language = track.language?.trim() ?? "";
+  const language = track.language?.trim() || "unknown";
   const title = track.title?.trim() || track.embedded_title?.trim() || track.file_name?.trim();
 
   return {
@@ -76,7 +75,7 @@ function normalizeBuiltInTrack(
 }
 
 function normalizeDownloadedSubtitle(subtitle: DownloadedSubtitle): VersionSubtitleInventoryRow {
-  const language = subtitle.language?.trim() ?? "";
+  const language = subtitle.language?.trim() || "unknown";
 
   return {
     key: `downloaded:${subtitle.id}`,
