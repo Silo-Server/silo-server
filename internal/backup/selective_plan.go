@@ -521,7 +521,7 @@ func (p *planner) planCollection(ctx context.Context, c CollectionEntry, libMap 
 		return plan, nil
 	}
 	plan.item.Collection.LibraryIDs = plan.scope
-	known, err := existingItems(ctx, p.q, c.Items)
+	known, err := existingCollectionMembers(ctx, p.q, c.Items)
 	if err != nil {
 		return plan, err
 	}
@@ -601,24 +601,21 @@ func ungroupedMemberships(ctx context.Context, q queryer, collectionID string, c
 	return n, nil
 }
 
-func existingItems(ctx context.Context, q queryer, ids []string) (map[string]bool, error) {
+// existingCollectionMembers reports which of ids name a title, episode or
+// season on this server, the members a library collection can hold.
+func existingCollectionMembers(ctx context.Context, q queryer, ids []string) (map[string]bool, error) {
 	out := map[string]bool{}
 	if len(ids) == 0 {
 		return out, nil
 	}
-	rows, err := q.Query(ctx, `SELECT content_id FROM media_items WHERE content_id = ANY($1)`, ids)
-	if err != nil {
-		return nil, fmt.Errorf("reading catalog items: %w", err)
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
+	found, err := collectStringsArgs(ctx, q, `
+		SELECT content_id FROM media_items WHERE content_id = ANY($1)
+		UNION ALL SELECT content_id FROM episodes WHERE content_id = ANY($1)
+		UNION ALL SELECT content_id FROM seasons WHERE content_id = ANY($1)`, ids)
+	for _, id := range found {
 		out[id] = true
 	}
-	return out, rows.Err()
+	return out, err
 }
 
 func collectionsNamed(ctx context.Context, q queryer, libraryID int, title string) ([]string, error) {
@@ -629,7 +626,7 @@ func collectionsNamed(ctx context.Context, q queryer, libraryID int, title strin
 }
 
 func collectionItems(ctx context.Context, q queryer, collectionID string) (map[string]bool, error) {
-	ids, err := collectStringsArgs(ctx, q, `SELECT media_item_id FROM library_collection_items WHERE collection_id = $1`, collectionID)
+	ids, err := collectStringsArgs(ctx, q, `SELECT member_id FROM library_collection_items WHERE collection_id = $1`, collectionID)
 	out := map[string]bool{}
 	for _, id := range ids {
 		out[id] = true

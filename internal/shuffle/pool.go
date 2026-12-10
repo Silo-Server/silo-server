@@ -26,10 +26,11 @@ type pool struct {
 	seriesID     string
 	seasonNumber int
 	hasSeason    bool
-	// Collection members: movies play as themselves, a series plays its
-	// episodes, an episode plays itself.
+	// Collection members: movies play as themselves, a series or season
+	// plays its episodes, an episode plays itself.
 	movieIDs   []string
 	seriesIDs  []string
+	seasonIDs  []string
 	episodeIDs []string
 }
 
@@ -172,12 +173,14 @@ func (s *Service) resolveCollection(ctx context.Context, scope Scope, access cat
 			p.movieIDs = append(p.movieIDs, item.ContentID)
 		case itemTypeSeries:
 			p.seriesIDs = append(p.seriesIDs, item.ContentID)
+		case itemTypeSeason:
+			p.seasonIDs = append(p.seasonIDs, item.ContentID)
 		case itemTypeEpisode:
 			p.episodeIDs = append(p.episodeIDs, item.ContentID)
 		}
 	}
 	p.movies = len(p.movieIDs) > 0
-	p.episodes = len(p.seriesIDs) > 0 || len(p.episodeIDs) > 0
+	p.episodes = len(p.seriesIDs) > 0 || len(p.seasonIDs) > 0 || len(p.episodeIDs) > 0
 	return scopeInfo{pool: p, title: title}, nil
 }
 
@@ -345,10 +348,13 @@ func episodeCandidates(p pool, access catalog.AccessFilter, sampled bool, args *
 			fmt.Sprintf("e.season_number = %s", bind(args, p.seasonNumber)))
 	case p.seriesID != "":
 		conditions = append(conditions, fmt.Sprintf("e.series_id = %s", bind(args, p.seriesID)))
-	case len(p.seriesIDs) > 0 || len(p.episodeIDs) > 0:
+	case len(p.seriesIDs) > 0 || len(p.seasonIDs) > 0 || len(p.episodeIDs) > 0:
 		var members []string
 		if len(p.seriesIDs) > 0 {
 			members = append(members, fmt.Sprintf("e.series_id = ANY(%s)", bind(args, p.seriesIDs)))
+		}
+		if len(p.seasonIDs) > 0 {
+			members = append(members, fmt.Sprintf("e.season_id = ANY(%s)", bind(args, p.seasonIDs)))
 		}
 		if len(p.episodeIDs) > 0 {
 			members = append(members, fmt.Sprintf("e.content_id = ANY(%s)", bind(args, p.episodeIDs)))
@@ -365,6 +371,7 @@ func episodeCandidates(p pool, access catalog.AccessFilter, sampled bool, args *
 const (
 	itemTypeMovie   = "movie"
 	itemTypeSeries  = "series"
+	itemTypeSeason  = "season"
 	itemTypeEpisode = "episode"
 )
 

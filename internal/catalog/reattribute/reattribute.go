@@ -26,6 +26,8 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
 )
 
 // HistoryMode selects how user_watch_history rows without decisive per-file
@@ -164,6 +166,7 @@ const pairsCTE = `(SELECT unnest($1::text[]) AS from_id, unnest($2::text[]) AS t
 const (
 	colMediaItemID = "media_item_id"
 	colSeriesID    = "series_id"
+	colEpisodeID   = "episode_id"
 	colUserID      = "user_id"
 	colProfileID   = "profile_id"
 )
@@ -180,6 +183,9 @@ var intentTables = []struct {
 	{"profile_title_allowances", "content_id", []string{colUserID, colProfileID}},
 	{"user_personal_collection_items", colMediaItemID, []string{colUserID, "collection_id", "sub_item_id"}},
 	{"library_collection_items", colMediaItemID, []string{"collection_id"}},
+	// An MDBList collection can hold episodes, so an episode merge moves
+	// them too.
+	{"library_collection_items", colEpisodeID, []string{"collection_id"}},
 	{"user_home_item_dismissals", colMediaItemID, []string{colUserID, colProfileID, "surface"}},
 	{historyCutoffTable, colMediaItemID, []string{colUserID, colProfileID}},
 	{"user_audio_preferences", colSeriesID, []string{colUserID, colProfileID}},
@@ -194,7 +200,7 @@ var itemStateColumns = [][2]string{
 	{"admin_playback_history", colMediaItemID},
 	{"user_downloads", colMediaItemID},
 	{"downloads", "content_id"},
-	{"downloads", "episode_id"},
+	{"downloads", colEpisodeID},
 	{"user_watch_history", colMediaItemID},
 	{"user_watch_progress", colMediaItemID},
 	{"watch_provider_rating_items", colMediaItemID},
@@ -208,7 +214,9 @@ var itemStateColumns = [][2]string{
 func HasUserStateSQL(idExpr string) string {
 	refs := slices.Clone(itemStateColumns)
 	for _, intent := range intentTables {
-		if intent.idColumn != colSeriesID {
+		// A library collection's members are foreign keys that cascade, and
+		// a synced list rebuilds them, so they hold no row in place.
+		if intent.idColumn != colSeriesID && intent.table != "library_collection_items" {
 			refs = append(refs, [2]string{intent.table, intent.idColumn})
 		}
 	}
@@ -463,9 +471,22 @@ func moveIntentPairs(ctx context.Context, tx pgx.Tx, table, idColumn string, key
 			return 0, err
 		}
 	}
+	if table == "library_collection_items" {
+		if err := catalog.AllowCollectionMemberDeletes(ctx, tx); err != nil {
+			return 0, err
+		}
+	}
 	join := ""
 	for _, col := range keyCols {
 		join += fmt.Sprintf(" AND dest.%s = src.%s", col, col)
+	}
+	// A collection's episode member references a real episode, so a pair
+	// onto an ID the target series has not created yet leaves the member
+	// where it is: it goes with the source episode, and the list's next sync
+	// adds the target's episode once it exists.
+	existingTarget := ""
+	if table == "library_collection_items" && idColumn == colEpisodeID {
+		existingTarget = "\n\t\t  AND EXISTS (SELECT 1 FROM episodes e WHERE e.content_id = p.to_id)"
 	}
 	if _, err := tx.Exec(ctx, `
 		DELETE FROM `+table+` src
@@ -477,7 +498,7 @@ func moveIntentPairs(ctx context.Context, tx pgx.Tx, table, idColumn string, key
 	}
 	tag, err := tx.Exec(ctx, `
 		UPDATE `+table+` t SET `+idColumn+` = p.to_id
-		FROM `+pairsCTE+` WHERE t.`+idColumn+` = p.from_id
+		FROM `+pairsCTE+` WHERE t.`+idColumn+` = p.from_id`+existingTarget+`
 	`, fromIDs, toIDs)
 	if err != nil {
 		return 0, fmt.Errorf("reattribute: %s move: %w", table, err)

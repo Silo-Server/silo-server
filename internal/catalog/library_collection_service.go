@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -14,7 +15,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/collage"
 	"github.com/Silo-Server/silo-server/internal/collectionutil"
 	"github.com/Silo-Server/silo-server/internal/logredact"
-	"github.com/Silo-Server/silo-server/internal/mdblist"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/ratingsources"
 )
@@ -109,7 +109,11 @@ type LibraryCollectionService struct {
 	collections  *LibraryCollectionRepository
 	items        *ItemRepository
 	libraryItems *LibraryItemRepository
-	httpClient   *http.Client
+	// episodes and seasons match the episodes and seasons of an MDBList
+	// list.
+	episodes   *EpisodeRepository
+	seasons    *SeasonRepository
+	httpClient *http.Client
 
 	// TMDBCollections is nil when TMDB is not configured.
 	TMDBCollections TMDBCollectionFetcher
@@ -151,12 +155,17 @@ func NewLibraryCollectionService(
 ) *LibraryCollectionService {
 	httpClient = collectionutil.MDBListHTTPClient(httpClient)
 
-	return &LibraryCollectionService{
+	svc := &LibraryCollectionService{
 		collections:  collections,
 		items:        items,
 		libraryItems: libraryItems,
 		httpClient:   httpClient,
 	}
+	if items != nil {
+		svc.episodes = NewEpisodeRepository(items.pool)
+		svc.seasons = NewSeasonRepository(items.pool)
+	}
+	return svc
 }
 
 // CollectionBuilders holds per-builder item limits for synced collections.
@@ -296,6 +305,9 @@ func (s *LibraryCollectionService) syncMDBListCollection(ctx context.Context, co
 	entries, err := collectionutil.FetchMDBListEntries(ctx, s.httpClient, listURLs, fetchLimit, func(ref collectionutil.MDBListRef, feedErr *collectionutil.MDBListFeedError) ([]collectionutil.MDBListEntry, error) {
 		return s.readMDBListWithServerKey(ctx, ref, fetchLimit, feedErr)
 	})
+	if errors.Is(err, errMDBListEmptyFeedNeedsKey) {
+		return s.recordCollectionSyncOutcome(ctx, collection.ID, "warning", startedAt, err.Error())
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -334,6 +346,10 @@ func (s *LibraryCollectionService) syncMDBListCollection(ctx context.Context, co
 	if err != nil {
 		return nil, err
 	}
+	parts, err := s.matchMDBListEpisodesAndSeasons(ctx, entries)
+	if err != nil {
+		return nil, err
+	}
 
 	// First pass: collect ALL candidate content_ids per entry in priority
 	// order. The legacy resolveMDBListEntry walked every external-ID hit and
@@ -343,6 +359,9 @@ func (s *LibraryCollectionService) syncMDBListCollection(ctx context.Context, co
 	type resolvedEntry struct {
 		entryIndex int
 		candidates []string
+		// kind is the member kind of every candidate: an entry names
+		// titles, or one episode or season.
+		kind       string
 		sourceRank int
 	}
 	resolved := make([]resolvedEntry, 0, len(entries))
@@ -360,6 +379,10 @@ func (s *LibraryCollectionService) syncMDBListCollection(ctx context.Context, co
 			lookup = seriesLookup
 		}
 		candidates := pickCandidatesByPriority(lookup, entry, itemType)
+		var kind string
+		if part, ok := parts[index]; ok {
+			candidates, kind = []string{part.id}, part.kind
+		}
 		if len(candidates) == 0 {
 			continue
 		}
@@ -367,7 +390,7 @@ func (s *LibraryCollectionService) syncMDBListCollection(ctx context.Context, co
 		if sourceRank <= 0 {
 			sourceRank = index + 1
 		}
-		resolved = append(resolved, resolvedEntry{entryIndex: index, candidates: candidates, sourceRank: sourceRank})
+		resolved = append(resolved, resolvedEntry{entryIndex: index, candidates: candidates, kind: kind, sourceRank: sourceRank})
 		for _, candidate := range candidates {
 			if _, exists := candidateSet[candidate]; !exists {
 				candidateSet[candidate] = struct{}{}
@@ -409,6 +432,7 @@ func (s *LibraryCollectionService) syncMDBListCollection(ctx context.Context, co
 		}
 		matchedItems = append(matchedItems, LibraryCollectionItemInput{
 			MediaItemID: chosen,
+			Kind:        r.kind,
 			Position:    len(matchedItems),
 			SourceRank:  r.sourceRank,
 		})
@@ -801,13 +825,19 @@ func (s *LibraryCollectionService) recordTMDBEntrySync(ctx context.Context, coll
 }
 
 func (s *LibraryCollectionService) recordFailedCollectionSync(ctx context.Context, collectionID string, startedAt time.Time, message string) (*models.LibraryCollectionSyncRun, error) {
+	return s.recordCollectionSyncOutcome(ctx, collectionID, "failed", startedAt, message)
+}
+
+// recordCollectionSyncOutcome records a sync run that matched nothing and left
+// the members as they were, with message as its one warning.
+func (s *LibraryCollectionService) recordCollectionSyncOutcome(ctx context.Context, collectionID, status string, startedAt time.Time, message string) (*models.LibraryCollectionSyncRun, error) {
 	warningsJSON, err := json.Marshal([]string{message})
 	if err != nil {
 		return nil, fmt.Errorf("marshaling sync warnings: %w", err)
 	}
 	return s.collections.RecordSyncRun(ctx, RecordLibraryCollectionSyncRunInput{
 		CollectionID: collectionID,
-		Status:       "failed",
+		Status:       status,
 		Message:      message,
 		Warnings:     warningsJSON,
 		StartedAt:    startedAt,
@@ -839,38 +869,6 @@ func (s *LibraryCollectionService) matchTMDBEntriesInLibraries(ctx context.Conte
 		}
 	}
 	return contentIDs, nil
-}
-
-// readMDBListWithServerKey reads a list the public feed refused through the
-// MDBList API with the server's key, so an admin's private list can sync.
-// Its errors are the messages the sync stores, which say what to change.
-func (s *LibraryCollectionService) readMDBListWithServerKey(ctx context.Context, ref collectionutil.MDBListRef, maxEntries int, feedErr *collectionutil.MDBListFeedError) ([]collectionutil.MDBListEntry, error) {
-	noKey := func() error {
-		return fmt.Errorf("%w. To sync a private list, add an MDBList API key from the account that owns it in Settings › Providers", feedErr)
-	}
-	if s.MDBList == nil || !s.MDBList.Configured() {
-		return nil, noKey()
-	}
-	entries, err := s.MDBList.ListItems(ctx, ref, maxEntries)
-	if err == nil {
-		return entries, nil
-	}
-	// The key can be cleared between the check above and the read.
-	if errors.Is(err, mdblist.ErrNotConfigured) {
-		return nil, noKey()
-	}
-	var readErr *collectionutil.MDBListReadError
-	if !errors.As(err, &readErr) {
-		return nil, err
-	}
-	switch readErr.Kind {
-	case collectionutil.MDBListKeyRejected:
-		return nil, errors.New("MDBList rejected the server's MDBList API key. Check it in Settings › Providers")
-	case collectionutil.MDBListRateLimited:
-		return nil, errors.New("the server's MDBList API key has used up its daily MDBList limit. The next sync tries again")
-	default:
-		return nil, fmt.Errorf("%w. The server's MDBList API key can't read this list; if it is private, use a key from the account that owns it in Settings › Providers", readErr)
-	}
 }
 
 // pickCandidatesByPriority returns all matching content_ids in priority order
@@ -963,4 +961,12 @@ func (s *LibraryCollectionService) MaybeGenerateCollage(ctx context.Context, col
 
 func syncTimestamp() time.Time {
 	return time.Now().UTC().Truncate(time.Microsecond)
+}
+
+// positiveIDString is id in decimal, or "" for none.
+func positiveIDString(id int) string {
+	if id <= 0 {
+		return ""
+	}
+	return strconv.Itoa(id)
 }

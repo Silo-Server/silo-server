@@ -111647,6 +111647,12 @@
       "value": "\u202E)\u202C"
     }
   ],
+  "web.collections.copy.needsMDBListKey": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMDBList shares this list only through its API. Add an MDBList API key in Settings › Providers, then sync again.\u202C"
+    }
+  ],
   "web.collections.copy.newCollection": [
     {
       "type": 0,
@@ -117720,7 +117726,7 @@
   "web.collections.syncedList.listOrderHelp": [
     {
       "type": 0,
-      "value": "\u200F\u202ECustom order follows the order set by hand with Custom Order on the list's MDBList page. Keep MDBList ranking for lists nobody reordered. Private lists always come in MDBList ranking. To show titles in this order, keep Order set to List order.\u202C"
+      "value": "\u200F\u202ECustom order follows the order set by hand with Custom Order on the list's MDBList page. Keep MDBList ranking for lists nobody reordered. Private lists and lists of episodes or seasons always come in MDBList ranking. To show titles in this order, keep Order set to List order.\u202C"
     }
   ],
   "web.collections.syncedList.listOrderRank": [
@@ -117875,6 +117881,26 @@
           "value": "help"
         }
       ]
+    }
+  ],
+  "web.collections.templateGallery.linkNeedsKey": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMDBList shares this list only through its API, so it syncs only after you add an MDBList API key in \u202C"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "\u202ESettings › Providers\u202C"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
     }
   ],
   "web.collections.templateGallery.listKind": [

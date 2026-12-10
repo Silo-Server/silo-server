@@ -6931,6 +6931,13 @@
           "last_sync_message": {
             "type": "string"
           },
+          "last_sync_reason": {
+            "description": "Why the last sync read nothing, for clients to say in their own words; absent when it gives none. mdblist_api_key_required: the list syncs only with an MDBList API key the server lacks (a private list, or a list of episodes or seasons)",
+            "enum": [
+              "mdblist_api_key_required"
+            ],
+            "type": "string"
+          },
           "last_sync_status": {
             "type": "string"
           },
@@ -7128,6 +7135,13 @@
             ],
             "type": "boolean"
           },
+          "mdblist_link_check": {
+            "description": "checkAdminMDBListLink reports whether an MDBList link syncs only with an MDBList API key the server lacks",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          },
           "mdblist_search": {
             "description": "searchMDBListLists and listTopMDBListLists return lists; false when the server has no MDBList API key",
             "examples": [
@@ -7175,6 +7189,7 @@
           "item_reorder",
           "template_summaries",
           "mdblist_search",
+          "mdblist_link_check",
           "mdblist_account_lists",
           "schedule_time_zone",
           "section_references",
@@ -7693,6 +7708,13 @@
             "type": "integer"
           },
           "message": {
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why the sync read nothing, as last_sync_reason on the collection; absent when it gives none",
+            "enum": [
+              "mdblist_api_key_required"
+            ],
             "type": "string"
           },
           "started_at": {
@@ -18183,6 +18205,22 @@
         "required": [
           "title",
           "url"
+        ],
+        "type": "object"
+      },
+      "AdminMDBListLinkOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "needs_api_key": {
+            "description": "A server collection following the link syncs only with an MDBList API key the server lacks: MDBList's public feed refuses the list (a private list) or lists nothing (a list of episodes or seasons). False whenever the server has a key",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "needs_api_key"
         ],
         "type": "object"
       },
@@ -62011,7 +62049,7 @@
             "type": "string"
           },
           "kind": {
-            "description": "library plays the movies and episodes of one library; series plays a series' episodes; season plays one season's episodes; library_collection and user_collection play a collection's movies and its series' episodes. Specials play like any other episode",
+            "description": "library plays the movies and episodes of one library; series plays a series' episodes; season plays one season's episodes; library_collection and user_collection play a collection's movies, its episodes, and the episodes of its series and seasons. Specials play like any other episode",
             "enum": [
               "library",
               "series",
@@ -86758,6 +86796,164 @@
         "x-silo-class": "acting_admin",
         "x-silo-demo-restricted": true,
         "x-silo-retry-safety": "non_retryable",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/admin/collections/mdblist/link": {
+      "get": {
+        "operationId": "checkAdminMDBListLink",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The MDBList list link an administrator pasted",
+            "explode": false,
+            "in": "query",
+            "name": "url",
+            "required": true,
+            "schema": {
+              "description": "The MDBList list link an administrator pasted",
+              "examples": [
+                "https://mdblist.com/lists/alice/holiday-episodes"
+              ],
+              "format": "uri",
+              "maxLength": 2048,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminMDBListLinkOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Report whether a server collection following an MDBList link syncs only with an MDBList API key the server lacks. Reads the list's public feed once when the server has no key.",
+        "tags": [
+          "admin-collections"
+        ],
+        "x-silo-class": "acting_admin",
         "x-silo-service-backed": true
       }
     },

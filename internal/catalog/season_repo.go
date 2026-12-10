@@ -49,6 +49,95 @@ func NewSeasonRepository(pool *pgxpool.Pool) *SeasonRepository {
 	return &SeasonRepository{pool: pool}
 }
 
+// SeasonCardContext is what a season's card names besides the season: its
+// series and its number.
+type SeasonCardContext struct {
+	SeriesID     string
+	SeriesTitle  string
+	SeasonNumber int
+}
+
+// ListCardContexts returns the card context of each season in contentIDs
+// that exists, in one query.
+func (r *SeasonRepository) ListCardContexts(ctx context.Context, contentIDs []string) (map[string]SeasonCardContext, error) {
+	result := make(map[string]SeasonCardContext, len(contentIDs))
+	if len(contentIDs) == 0 {
+		return result, nil
+	}
+	rows, err := r.pool.Query(ctx, `
+		SELECT s.content_id, s.series_id, COALESCE(si.title, ''), s.season_number
+		FROM seasons s
+		LEFT JOIN media_items si ON si.content_id = s.series_id
+		WHERE s.content_id = ANY($1)`, contentIDs)
+	if err != nil {
+		return nil, fmt.Errorf("listing season card contexts: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var c SeasonCardContext
+		if err := rows.Scan(&id, &c.SeriesID, &c.SeriesTitle, &c.SeasonNumber); err != nil {
+			return nil, fmt.Errorf("scanning season card context: %w", err)
+		}
+		result[id] = c
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating season card contexts: %w", err)
+	}
+	return result, nil
+}
+
+// SeasonNumber names a season by its series and its season number.
+type SeasonNumber struct {
+	SeriesID string
+	Season   int
+	// TMDBID, when set, names the season by its TMDB ID, which holds when
+	// the series is numbered differently from TMDB.
+	TMDBID string
+}
+
+// ListIDsByNumbers maps each ref that names a season to that season's
+// content ID, and leaves the others out: the season of the series with the
+// ref's TMDB ID, else the one with its number unless that season has another
+// TMDB ID.
+func (r *SeasonRepository) ListIDsByNumbers(ctx context.Context, refs []SeasonNumber) (map[SeasonNumber]string, error) {
+	result := make(map[SeasonNumber]string, len(refs))
+	if len(refs) == 0 {
+		return result, nil
+	}
+	seriesIDs := make([]string, len(refs))
+	seasons := make([]int, len(refs))
+	tmdbIDs := make([]string, len(refs))
+	for i, ref := range refs {
+		seriesIDs[i], seasons[i], tmdbIDs[i] = ref.SeriesID, ref.Season, ref.TMDBID
+	}
+	rows, err := r.pool.Query(ctx, `
+		SELECT DISTINCT ON (req.series_id, req.season, req.tmdb_id)
+		       req.series_id, req.season, req.tmdb_id, s.content_id
+		FROM unnest($1::text[], $2::bigint[], $3::text[]) AS req(series_id, season, tmdb_id)
+		JOIN seasons s ON s.series_id = req.series_id
+		 AND ((req.tmdb_id <> '' AND s.tmdb_id = req.tmdb_id)
+		      OR (s.season_number = req.season AND (req.tmdb_id = '' OR COALESCE(s.tmdb_id, '') IN ('', req.tmdb_id))))
+		ORDER BY req.series_id, req.season, req.tmdb_id, (req.tmdb_id <> '' AND s.tmdb_id = req.tmdb_id) DESC`,
+		seriesIDs, seasons, tmdbIDs)
+	if err != nil {
+		return nil, fmt.Errorf("listing seasons by number: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var ref SeasonNumber
+		var contentID string
+		if err := rows.Scan(&ref.SeriesID, &ref.Season, &ref.TMDBID, &contentID); err != nil {
+			return nil, fmt.Errorf("scanning season by number: %w", err)
+		}
+		result[ref] = contentID
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating seasons by number: %w", err)
+	}
+	return result, nil
+}
+
 // seasonColumns is the list of columns returned by all SELECT queries on seasons.
 const seasonColumns = `content_id, series_id, season_number, title, default_metadata_language, overview,
 	air_date, poster_path, poster_source_path, poster_thumbhash,
@@ -425,6 +514,19 @@ func (r *SeasonRepository) GetByID(ctx context.Context, contentID string) (*mode
 		FROM seasons
 		WHERE content_id = $1`
 	return scanSeason(r.pool.QueryRow(ctx, query, contentID))
+}
+
+// GetByIDs returns the seasons among contentIDs, in no particular order.
+func (r *SeasonRepository) GetByIDs(ctx context.Context, contentIDs []string) ([]*models.Season, error) {
+	if len(contentIDs) == 0 {
+		return nil, nil
+	}
+	rows, err := r.pool.Query(ctx, `SELECT `+seasonColumns+` FROM seasons WHERE content_id = ANY($1)`, contentIDs)
+	if err != nil {
+		return nil, fmt.Errorf("getting seasons by ids: %w", err)
+	}
+	defer rows.Close()
+	return scanSeasons(rows)
 }
 
 // ListBySeries returns all seasons for a given series, ordered by season number.

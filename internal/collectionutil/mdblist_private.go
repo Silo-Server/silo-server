@@ -22,11 +22,38 @@ type MDBListEntry struct {
 	MediaType   string `json:"mediatype"`
 	Title       string `json:"title"`
 	ReleaseYear int    `json:"release_year"`
+	// Episode is set on an episode entry and Season on a season entry,
+	// which only the MDBList API returns: the public feed leaves them out.
+	Episode *MDBListEpisode `json:"-"`
+	Season  *MDBListSeason  `json:"-"`
 }
 
-// ItemType maps the entry's media type onto Silo's "movie" and "series" item
-// types.
+// MDBListEpisode names an episode the way MDBList does: by its own TMDB ID,
+// and by its show's TMDB ID and its TMDB season and episode numbers.
+type MDBListEpisode struct {
+	TMDBID     int
+	ShowTMDBID int
+	Season     int
+	Episode    int
+}
+
+// MDBListSeason names a season the way MDBList does: by its own TMDB ID,
+// and by its show's TMDB ID and its TMDB season number.
+type MDBListSeason struct {
+	TMDBID     int
+	ShowTMDBID int
+	Season     int
+}
+
+// ItemType maps the entry's media type onto Silo's "movie", "series",
+// "season" and "episode" item types.
 func (e MDBListEntry) ItemType() string {
+	switch {
+	case e.Episode != nil:
+		return "episode"
+	case e.Season != nil:
+		return "season"
+	}
 	switch strings.ToLower(e.MediaType) {
 	case "show", "tv", "series":
 		return "series"
@@ -156,9 +183,11 @@ func MDBListBoundedReason(body []byte) string {
 	return mdblistFeedError(body)
 }
 
-// MDBListPrivateRead reads a list the public feed refused. feedErr is the
-// feed's refusal, for the message to show when the list can't be read
-// another way. It returns the entries, or the error the sync stores.
+// MDBListPrivateRead reads a list the public feed refused or answered empty.
+// feedErr is the feed's refusal, for the message to show when the list can't
+// be read another way, and nil for an empty answer: the feed leaves episodes
+// out, so a list of episodes reads empty there. It returns the entries, or
+// the error the sync stores.
 type MDBListPrivateRead func(ref MDBListRef, feedErr *MDBListFeedError) ([]MDBListEntry, error)
 
 // FetchMDBListEntries reads a list's public feed, trying each candidate URL
@@ -166,7 +195,9 @@ type MDBListPrivateRead func(ref MDBListRef, feedErr *MDBListFeedError) ([]MDBLi
 // the feed refused one of them with its error object (as it does for a
 // private list), it reads that candidate's list with private instead and
 // returns that answer. A nil private, or a refused candidate that names no
-// list, keeps the last candidate's error. Transport and HTTP failures never
+// list, keeps the last candidate's error. A candidate the feed answers empty
+// is read with private too, with a nil feedErr, since that is all the feed
+// gives for a list of episodes. Transport and HTTP failures never
 // reach private: the API would fail the same way, at a cost to the key's
 // daily quota.
 func FetchMDBListEntries(ctx context.Context, client *http.Client, urls []string, maxEntries int, private MDBListPrivateRead) ([]MDBListEntry, error) {
@@ -178,6 +209,11 @@ func FetchMDBListEntries(ctx context.Context, client *http.Client, urls []string
 	for _, listURL := range urls {
 		entries, err := FetchMDBListJSON[MDBListEntry](ctx, client, listURL, maxEntries)
 		if err == nil {
+			if len(entries) == 0 && private != nil {
+				if parsed, ok := ParseMDBListRef(listURL); ok {
+					return private(parsed, nil)
+				}
+			}
 			return entries, nil
 		}
 		lastErr = err

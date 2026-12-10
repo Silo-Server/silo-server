@@ -394,6 +394,26 @@ accepts `sync_schedule`; see [Personal sync schedules](#personal-sync-schedules)
 `listAdminCollectionSections` is available and `listAdminCollections` items carry row counts; see
 [Rows that show a server collection](#rows-that-show-a-server-collection).
 
+## MDBList lists that need a key
+
+A private list, and a list of episodes or seasons, sync only with the server's MDBList API key:
+MDBList's public feed refuses the first and lists nothing for the second. The API read keeps
+MDBList's rank order and caps the list by rank. It ignores the `sort` on the link, which only
+the public feed follows.
+
+- **Before creating.** `checkAdminMDBListLink` (`GET /api/v2/admin/collections/mdblist/link?url=`)
+  answers `needs_api_key: true` when a server collection following the link would sync only
+  with a key the server lacks. With a key it answers `false` without a request; without one it
+  reads one entry of the list's public feed. A link that is not an MDBList list page is
+  `malformed_request`; a feed that can't be read is `dependency_unavailable`.
+  `mdblist_link_check` in `getAdminCollectionCapabilities` reports the operation.
+- **After a sync.** An admin collection's `last_sync_reason` is `mdblist_api_key_required`
+  when its last sync read nothing for want of that key. For an empty feed the sync answers a
+  `warning` run whose `reason` carries the same code, and keeps the members a key synced
+  before. For a refused feed the sync answers an error and records a `failed` run, so the code
+  shows only in `last_sync_reason`. Clients show the reason in their own words;
+  `last_sync_message` stays generic.
+
 ## Private MDBList lists
 
 A server collection can follow a private MDBList list that the server's MDBList API key can
@@ -1106,7 +1126,7 @@ keeps its members; the web editor only stops offering those fields.
 
 The personalized `last_watched` field also takes `not_in_last`. It counts only
 finished plays: a title the profile never finished counts as finished long ago,
-and a show's last watched date is its most recently finished episode.
+and a show's or a season's last watched date is its most recently finished episode.
 
 `GET /api/v2/catalog/search/capabilities` advertises `extended_query_rules: true`
 when the server accepts `title`, `decade`, `runtime`, the TMDB and Rotten
@@ -1460,6 +1480,22 @@ fall back to the ID when the title is absent. Personal membership pages hydrate
 titles through the existing viewer access filter; admin pages require acting
 administrator access. Membership identity, ordering and cursor revision checks
 are unchanged.
+
+## Episode and season members
+
+A synced MDBList collection can hold episodes and seasons as well as titles. Its pages (the
+catalog `library_collection` source and the library collection items page), home rows and Jellyfin
+BoxSet children return them as items of type `episode` and `season`, in member order unless a sort
+is set, with their series and numbers set as on any other episode or season card, and
+`item_count` counts them. Shuffle and Play all play a season member as its episodes. A BoxSet
+request with a sort keeps such a collection's curated order, and one with an item-type or member
+filter lists its titles only. A viewer sees one when they can see its series and it has a file
+in a library they may open; an episode that is also in a library hidden from them is hidden, as
+everywhere else. File rules and file sorts judge an episode member by its own files and a season
+member by the files of its episodes the viewer can play, in the libraries the request covers.
+Clients that render a collection should
+handle both types and open an episode or season the way they open one elsewhere. See
+[collection members](architecture/collection-members.md).
 
 ## Server smart collection libraries
 

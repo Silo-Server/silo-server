@@ -1700,6 +1700,8 @@ export interface LibraryCollection {
   management_key?: string;
   last_sync_status: "idle" | "running" | "success" | "failed" | "warning";
   last_sync_message: string;
+  /** Admin only: why the last sync read nothing, for the client to word (`mdblist_api_key_required`). */
+  last_sync_reason?: string;
   last_sync_at?: string;
   sync_schedule?: string;
   next_sync_at?: string;

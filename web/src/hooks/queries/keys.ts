@@ -152,6 +152,8 @@ export const collectionKeys = {
   /** The lists of the MDBList account behind a scope's key. */
   mdblistAccountLists: (scope: "server" | "personal") =>
     ["collections", "mdblist", "account-lists", scope] as const,
+  /** Whether a server collection following an MDBList link needs the server's API key. */
+  mdblistLinkCheck: (link: string) => ["collections", "mdblist", "link-check", link] as const,
 };
 
 export const requestKeys = {

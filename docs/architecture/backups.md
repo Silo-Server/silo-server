@@ -710,7 +710,7 @@ users/<account id>.json           version 2 and later
 blobs/<object key>
 ```
 
-`restore-set.json` has `format: "silo-restore-set"`, `version` (8: version 2
+`restore-set.json` has `format: "silo-restore-set"`, `version` (9: version 2
 added the users section; version 3 the home sections section, template
 collections in `collections.json`, and an omitted item's `cause` and
 `error`; version 4 a home section's `web_only`; version 5 no new field, but a
@@ -720,7 +720,9 @@ libraries; version 6 a home section's `title_key` and `title_args`; version 7
 a rating's `score`, 1 to 10, in place of its whole stars; version 8 a
 library's `episode_order_provider`, and an episode reference's `season` and
 `episode` in its provider's default order, which restore matches by, rather
-than the numbers a series shown in another order shows), the source
+than the numbers a series shown in another order shows; version 9 no new
+field, but a collection's items may name episodes and seasons as well as
+titles, so an older reader would drop them as unknown titles), the source
 server id and name, Silo version, creation time, `SECRET_KEY` check value, and
 a section index: for each section its item count, each of its files with
 size and SHA-256, and the blob keys its documents reference. Plugin archive
@@ -751,7 +753,7 @@ section. A restore never takes a key away: replacing a section with a title
 that has no key leaves the key the section already has when the title is the
 same text, because the two then show the same English, and a set written
 before version 6 cannot say whether its title was typed. The restore preview
-reports a section that differs only by its key as changed. Readers accept versions 1 to 8; version 8 is always written.
+reports a section that differs only by its key as changed. Readers accept versions 1 to 9; version 9 is always written.
 
 | Section | Holds | Blob prefixes |
 |---|---|---|

@@ -483,6 +483,67 @@ func (h *ItemsHandler) fetchCompatEpisodeTargetsByContentIDsFallback(ctx context
 	return result, nil
 }
 
+// fetchCompatSeasonListItems loads the seasons among contentIDs that the
+// session can see, as season list items keyed by content ID: a season of a
+// series the viewer can see, with an episode on disk, as the native
+// collection page lists them. A season advertises only its own poster, the
+// one the image endpoint serves. Without a database pool it finds none.
+func (h *ItemsHandler) fetchCompatSeasonListItems(ctx context.Context, session *Session, contentIDs []string) (map[string]upstreamListItem, error) {
+	normalized := normalizeContentIDs(contentIDs)
+	pool := h.compatPool()
+	if len(normalized) == 0 || pool == nil {
+		return map[string]upstreamListItem{}, nil
+	}
+	access := h.resolveAccessFilter(ctx, session)
+	conditions := []string{"se.content_id = ANY($1)", "si.type = 'series'"}
+	args := []any{normalized}
+	argIdx := 2
+	if !applyCompatLibraryAccess(&access, nil, "si.content_id", &conditions, &args, &argIdx) {
+		return map[string]upstreamListItem{}, nil
+	}
+	// A series can span libraries, so the season needs an episode file in
+	// one the viewer may open, and counts only those episodes.
+	onDisk := "EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id = e.content_id"
+	if file := catalog.EpisodeFileLibraryAccessSQL("el", access, &args, &argIdx); file != "" {
+		onDisk += " AND " + file
+	}
+	onDisk += ")"
+	conditions = append(conditions, "EXISTS (SELECT 1 FROM episodes e WHERE e.season_id = se.content_id AND "+onDisk+")")
+	conditions = append(conditions, catalog.InSomeLibraryWhere("si.content_id"))
+	catalog.ApplySectionAccessFilter("si", access, &conditions, &args, &argIdx)
+	rows, err := pool.Query(ctx, `
+		SELECT
+			se.content_id,
+			`+catalog.SeasonTitleSQL("se")+`,
+			se.season_number,
+			COALESCE(se.poster_path, ''),
+			(SELECT COUNT(*) FROM episodes e WHERE e.season_id = se.content_id AND `+onDisk+`)::int,
+			si.content_id,
+			si.title
+		FROM seasons se
+		JOIN media_items si ON si.content_id = se.series_id
+		WHERE `+strings.Join(conditions, " AND "), args...)
+	if err != nil {
+		return nil, fmt.Errorf("loading collection seasons: %w", err)
+	}
+	defer rows.Close()
+	result := make(map[string]upstreamListItem, len(normalized))
+	for rows.Next() {
+		item := upstreamListItem{Type: compatCatalogTypeSeason}
+		var seasonNumber, episodeCount int
+		if err := rows.Scan(&item.ContentID, &item.Title, &seasonNumber, &item.PosterPath,
+			&episodeCount, &item.SeriesID, &item.SeriesTitle); err != nil {
+			return nil, fmt.Errorf("scanning collection season: %w", err)
+		}
+		item.SeasonNumber, item.EpisodeCount = &seasonNumber, &episodeCount
+		if item.PosterPath != "" {
+			item.PosterURL = compatPresignImage(h.detailSvc, ctx, item.PosterPath, "poster", compatCardImageSize)
+		}
+		result[item.ContentID] = item
+	}
+	return result, rows.Err()
+}
+
 func (h *ItemsHandler) compatPool() *pgxpool.Pool {
 	if h.browseRepo == nil {
 		return nil

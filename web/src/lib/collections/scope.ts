@@ -182,7 +182,16 @@ export interface CollectionView<Raw extends WireCollection = WireCollection> {
   libraryIds: number[];
   /** Personal: the profile that created it, the only one that may change it. */
   ownerProfileId?: string;
-  sync?: { status: string; message: string; lastAt?: string; nextAt?: string; schedule: string };
+  sync?: {
+    status: string;
+    /** The server's message, or its reason in the viewer's words. */
+    message: string;
+    /** Why the last sync read nothing, when the server names it (`mdblist_api_key_required`). */
+    reason?: string;
+    lastAt?: string;
+    nextAt?: string;
+    schedule: string;
+  };
   server?: { visibility: "visible" | "hidden"; pinFirst: boolean; managementKey?: string };
   personal?: { shared: boolean; inLibraryTabs: boolean };
   raw: Raw;
@@ -207,7 +216,10 @@ export interface SaveOutcome {
 
 export interface SyncOutcome {
   status: string;
+  /** The server's message, or its reason in the viewer's words. */
   message: string;
+  /** Why the sync read nothing, when the server names it. */
+  reason?: string;
   itemsMatched: number;
   /** Titles on the list found in none of its libraries, so skipped. */
   itemsUnmatched: number;
@@ -333,9 +345,11 @@ function serverLibraryIds(collection: LibraryCollection): number[] {
 
 function syncView(collection: WireCollection): CollectionView["sync"] {
   if (collectionKindOf(collection.collection_type) !== "synced") return undefined;
+  const reason = "last_sync_reason" in collection ? collection.last_sync_reason : undefined;
   return {
     status: collection.last_sync_status ?? "",
     message: collection.last_sync_message ?? "",
+    reason,
     lastAt: collection.last_sync_at || undefined,
     nextAt: collection.next_sync_at || undefined,
     schedule: collection.sync_schedule ?? "",
@@ -389,12 +403,14 @@ function chartFields(chart: TMDBChart) {
 function syncOutcome(run: {
   status: string;
   message: string;
+  reason?: string;
   items_matched: number;
   items_unmatched: number;
 }): SyncOutcome {
   return {
     status: run.status,
     message: run.message,
+    reason: run.reason,
     itemsMatched: run.items_matched,
     itemsUnmatched: run.items_unmatched,
   };

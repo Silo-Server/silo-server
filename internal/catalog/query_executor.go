@@ -43,6 +43,16 @@ type QueryExecutor struct {
 	// BaseRelationSQL, when set, replaces the default "media_items mi" source.
 	// The relation must already be aliased as "mi".
 	BaseRelationSQL string
+	// BaseRelationArgs bind BaseRelationSQL's parameters, numbered from $1;
+	// the executor binds them before every other argument.
+	BaseRelationArgs []any
+	// CollectionMembers marks BaseRelationSQL as a stored collection's
+	// titles, episodes and seasons, whose file rules and sorts read each
+	// row's files by its type, in MemberFileLibraryIDs (nil: any library),
+	// leaving out a season's episodes in MemberDisabledLibraryIDs.
+	CollectionMembers        bool
+	MemberFileLibraryIDs     []int
+	MemberDisabledLibraryIDs []int
 	// SnapshotAt, when set, restricts results to items created at or before
 	// this timestamp.  This prevents offset-based pagination drift when new
 	// items are inserted between page fetches (e.g. during a scan).
@@ -444,7 +454,7 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 	}
 
 	baseRelation := e.BaseRelationSQL
-	baseArgs := []any(nil)
+	baseArgs := e.BaseRelationArgs
 	libraryScopeHandledInBaseRelation := false
 	if isEpisodeCatalogScope(effectiveScope) {
 		var handled bool
@@ -466,6 +476,9 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		WithLibraryScope(libraryIDs)
 	if baseRelation == mediaItemsBaseRelation {
 		builder.WithMediaItemsRelation()
+	}
+	if e.CollectionMembers {
+		builder.WithCollectionMemberFiles(e.MemberFileLibraryIDs, e.MemberDisabledLibraryIDs)
 	}
 	filterWhere, filterArgs, err := builder.Build(def)
 	if err != nil {

@@ -6779,7 +6779,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"1a53e61b4c2f6dac9f73962dd3d6a0cd1692be25ca0656446cbc0c6312cd6d0f\""
+        "ETag": "W/\"9c3a0bf850b85f3c5e3ebc6e8ffa334d0ac607c447add0f71d04baddf1725cd0\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminCollectionCapabilityOutputBody",

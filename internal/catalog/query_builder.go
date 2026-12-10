@@ -28,6 +28,13 @@ type QueryBuilder struct {
 	profileID   string
 	libraryIDs  []int
 	mediaScope  string
+	// collectionMembers records that alias mixes a stored collection's
+	// titles, episodes and seasons, so file rules and sorts reach each row's
+	// files by its type, in memberFileLibraryIDs (nil: every library), leaving
+	// out a season's episodes in memberDisabledLibraryIDs.
+	collectionMembers        bool
+	memberFileLibraryIDs     []int
+	memberDisabledLibraryIDs []int
 	// titleNotNull records that the relation behind alias is media_items,
 	// whose title and sort_title are NOT NULL, so its title key never is;
 	// nor is its created_at, so an added_at continuation without a join reads
@@ -60,6 +67,28 @@ func (qb *QueryBuilder) WithUserScope(userID int, profileID string) *QueryBuilde
 func (qb *QueryBuilder) WithLibraryScope(libraryIDs []int) *QueryBuilder {
 	qb.libraryIDs = append([]int(nil), libraryIDs...)
 	return qb
+}
+
+// WithCollectionMemberFiles declares that alias is a stored collection's
+// members relation (useLibraryCollectionMembersRelation), whose rows are
+// titles, episodes and seasons. File rules and sorts then read a title's
+// files, an episode's own files and the files of a season's episodes the
+// viewer may play, limited to fileLibraryIDs, the libraries the relation was
+// scoped to (nil: any). An episode in one of disabledLibraryIDs is hidden
+// everywhere, so its files don't speak for its season.
+func (qb *QueryBuilder) WithCollectionMemberFiles(fileLibraryIDs, disabledLibraryIDs []int) *QueryBuilder {
+	qb.collectionMembers = true
+	qb.memberFileLibraryIDs = append([]int(nil), fileLibraryIDs...)
+	qb.memberDisabledLibraryIDs = append([]int(nil), disabledLibraryIDs...)
+	return qb
+}
+
+// fileLibraryIDs are the libraries whose files file rules and sorts read.
+func (qb *QueryBuilder) fileLibraryIDs() []int {
+	if qb.collectionMembers {
+		return qb.memberFileLibraryIDs
+	}
+	return qb.libraryIDs
 }
 
 // WithMediaItemsRelation declares that alias is media_items itself rather than
@@ -196,9 +225,11 @@ func (qb *QueryBuilder) UserHistoryCTEArgs() []any {
 // 2026-05-01 §3.1 Pattern B).
 //
 // Watch history is recorded against episodes, so each episode row also counts
-// for its series: a show's last_watched is its most recently finished
-// episode. The hidden-item check runs on the episode itself, before the
-// rollup, because that is the item a history removal names.
+// for its series and its season: a show's or a season's last_watched is its
+// most recently finished episode (a season stands as an item in a collection
+// synced from an MDBList list of seasons). The hidden-item check runs on the
+// episode itself, before the rollup, because that is the item a history
+// removal names.
 //
 // NULL handling: each UNION ALL branch sets exactly one of (uwh_at, uwp_at);
 // the other column is NULL. Postgres GREATEST and LEAST IGNORE NULL inputs
@@ -229,7 +260,7 @@ func UserHistoryCTESQL(argIdx int) string {
 		WHERE erp.user_id = $%d AND erp.profile_id = $%d AND erp.progress >= %s
 	) src
 	LEFT JOIN episodes ep ON ep.content_id = src.media_item_id
-	CROSS JOIN LATERAL (VALUES (src.media_item_id), (ep.series_id)) AS watched(media_item_id)
+	CROSS JOIN LATERAL (VALUES (src.media_item_id), (ep.series_id), (ep.season_id)) AS watched(media_item_id)
 	WHERE watched.media_item_id IS NOT NULL
 	  AND NOT EXISTS (
 		SELECT 1 FROM user_history_hidden_items hhi
@@ -616,12 +647,12 @@ func (qb *QueryBuilder) buildResolutionClause(rule QueryRule) (string, error) {
 	qb.args = append(qb.args, normalizeResolutionValue(value))
 	clause := fmt.Sprintf(`EXISTS (
 		SELECT 1
-		FROM media_files mf
+		FROM %s
 		WHERE %s
 		  AND mf.missing_since IS NULL
 		  AND %s
 		  AND %s = $%d
-	)`, qb.mediaFileJoinCondition("mf"), scopeClause, normalizedResolutionExpr("mf.resolution"), qb.argIdx)
+	)`, qb.mediaFilesFrom("mf"), qb.mediaFileJoinCondition("mf"), scopeClause, normalizedResolutionExpr("mf.resolution"), qb.argIdx)
 	qb.argIdx++
 	if rule.Op == "is_not" {
 		return "NOT (" + clause + ")", nil
@@ -634,12 +665,12 @@ func (qb *QueryBuilder) buildMediaFileEqualityClause(column string, rule QueryRu
 	qb.args = append(qb.args, rule.Value)
 	clause := fmt.Sprintf(`EXISTS (
 		SELECT 1
-		FROM media_files mf
+		FROM %s
 		WHERE %s
 		  AND mf.missing_since IS NULL
 		  AND %s
 		  AND %s = $%d
-	)`, qb.mediaFileJoinCondition("mf"), scopeClause, column, qb.argIdx)
+	)`, qb.mediaFilesFrom("mf"), qb.mediaFileJoinCondition("mf"), scopeClause, column, qb.argIdx)
 	qb.argIdx++
 	if rule.Op == "is_not" {
 		return "NOT (" + clause + ")", nil
@@ -655,12 +686,12 @@ func (qb *QueryBuilder) buildMediaFileComparisonClause(column string, rule Query
 		qb.args = append(qb.args, rule.Value)
 		clause := fmt.Sprintf(`EXISTS (
 			SELECT 1
-			FROM media_files mf
+			FROM %s
 			WHERE %s
 			  AND mf.missing_since IS NULL
 			  AND %s
 			  AND %s %s $%d
-		)`, qb.mediaFileJoinCondition("mf"), scopeClause, column, operator, qb.argIdx)
+		)`, qb.mediaFilesFrom("mf"), qb.mediaFileJoinCondition("mf"), scopeClause, column, operator, qb.argIdx)
 		qb.argIdx++
 		return clause, nil
 	case "between":
@@ -671,13 +702,13 @@ func (qb *QueryBuilder) buildMediaFileComparisonClause(column string, rule Query
 		qb.args = append(qb.args, values[0], values[1])
 		clause := fmt.Sprintf(`EXISTS (
 			SELECT 1
-			FROM media_files mf
+			FROM %s
 			WHERE %s
 			  AND mf.missing_since IS NULL
 			  AND %s
 			  AND %s >= $%d
 			  AND %s <= $%d
-		)`, qb.mediaFileJoinCondition("mf"), scopeClause, column, qb.argIdx, column, qb.argIdx+1)
+		)`, qb.mediaFilesFrom("mf"), qb.mediaFileJoinCondition("mf"), scopeClause, column, qb.argIdx, column, qb.argIdx+1)
 		qb.argIdx += 2
 		return clause, nil
 	default:
@@ -703,12 +734,12 @@ func (qb *QueryBuilder) buildDolbyVisionClause(rule QueryRule) (string, error) {
 
 	return fmt.Sprintf(`EXISTS (
 		SELECT 1
-		FROM media_files mf
+		FROM %s
 		WHERE %s
 		  AND mf.missing_since IS NULL
 		  AND %s
 		  AND %s
-	)`, qb.mediaFileJoinCondition("mf"), scopeClause, inner), nil
+	)`, qb.mediaFilesFrom("mf"), qb.mediaFileJoinCondition("mf"), scopeClause, inner), nil
 }
 
 func (qb *QueryBuilder) buildAudioLanguageClause(rule QueryRule) (string, error) {
@@ -724,12 +755,12 @@ func (qb *QueryBuilder) buildAudioLanguageClause(rule QueryRule) (string, error)
 	qb.args = append(qb.args, strings.ToLower(value))
 	clause := fmt.Sprintf(`EXISTS (
 		SELECT 1
-		FROM media_files mf
+		FROM %s
 		WHERE %s
 		  AND mf.missing_since IS NULL
 		  AND %s
 		  AND mf.audio_language_codes @> ARRAY[$%d]::text[]
-	)`, qb.mediaFileJoinCondition("mf"), scopeClause, qb.argIdx)
+	)`, qb.mediaFilesFrom("mf"), qb.mediaFileJoinCondition("mf"), scopeClause, qb.argIdx)
 	qb.argIdx++
 	if rule.Op == "is_not" {
 		return "NOT (" + clause + ")", nil
@@ -749,7 +780,7 @@ func (qb *QueryBuilder) buildSubtitleLanguageClause(rule QueryRule) (string, err
 	qb.args = append(qb.args, strings.ToLower(value))
 	clause := fmt.Sprintf(`EXISTS (
 		SELECT 1
-		FROM media_files mf
+		FROM %s
 		WHERE %s
 		  AND mf.missing_since IS NULL
 		  AND %s
@@ -761,7 +792,7 @@ func (qb *QueryBuilder) buildSubtitleLanguageClause(rule QueryRule) (string, err
 				WHERE LOWER(COALESCE(track->>'language', '')) = $%d
 			)
 		  )
-	)`, qb.mediaFileJoinCondition("mf"), scopeClause, qb.argIdx, qb.argIdx)
+	)`, qb.mediaFilesFrom("mf"), qb.mediaFileJoinCondition("mf"), scopeClause, qb.argIdx, qb.argIdx)
 	qb.argIdx++
 	if rule.Op == "is_not" {
 		return "NOT (" + clause + ")", nil
@@ -803,8 +834,8 @@ func (qb *QueryBuilder) buildSameFileTechnicalClause(group QueryGroup) (string, 
 		qb.mediaFileJoinCondition("mf"),
 		"mf.missing_since IS NULL",
 	}
-	if len(qb.libraryIDs) > 0 {
-		placeholders, args := qb.consumeIntArgs(qb.libraryIDs)
+	if libraryIDs := qb.fileLibraryIDs(); len(libraryIDs) > 0 {
+		placeholders, args := qb.consumeIntArgs(libraryIDs)
 		qb.args = append(qb.args, args...)
 		whereParts = append(whereParts, fmt.Sprintf("mf.media_folder_id IN (%s)", strings.Join(placeholders, ", ")))
 	}
@@ -812,9 +843,9 @@ func (qb *QueryBuilder) buildSameFileTechnicalClause(group QueryGroup) (string, 
 
 	return fmt.Sprintf(`EXISTS (
 		SELECT 1
-		FROM media_files mf
+		FROM %s
 		WHERE %s
-	)`, strings.Join(whereParts, "\n\t\t  AND ")), consumed, nil
+	)`, qb.mediaFilesFrom("mf"), strings.Join(whereParts, "\n\t\t  AND ")), consumed, nil
 }
 
 func (qb *QueryBuilder) buildTechnicalMediaFilePredicate(rule QueryRule, alias string) (string, error) {
@@ -924,16 +955,72 @@ func isSameFileTechnicalRule(rule QueryRule) bool {
 }
 
 func (qb *QueryBuilder) mediaFileLibraryScopeClause(alias string) string {
-	if len(qb.libraryIDs) == 0 {
+	libraryIDs := qb.fileLibraryIDs()
+	if len(libraryIDs) == 0 {
 		return "TRUE"
 	}
-	placeholders, args := qb.consumeIntArgs(qb.libraryIDs)
+	placeholders, args := qb.consumeIntArgs(libraryIDs)
 	qb.args = append(qb.args, args...)
 	return fmt.Sprintf("%s.media_folder_id IN (%s)", alias, strings.Join(placeholders, ", "))
 }
 
 func (qb *QueryBuilder) mediaFileJoinCondition(mediaFileAlias string) string {
+	if qb.collectionMembers {
+		// mediaFilesFrom already reads only the row's own files.
+		return "TRUE"
+	}
 	return catalogMediaFileJoinConditionForScope(qb.mediaScope, mediaFileAlias, qb.alias)
+}
+
+// mediaFilesFrom is the relation file rules and sorts read the row's files
+// from, aliased mediaFileAlias. For collection members it is one branch per
+// member type, each an indexed lookup that only the row's own type runs: a
+// title's files by content_id, an episode's by episode_id or a multi-episode
+// file spanning it, a season's through its episodes, spans included.
+func (qb *QueryBuilder) mediaFilesFrom(mediaFileAlias string) string {
+	if !qb.collectionMembers {
+		return "media_files " + mediaFileAlias
+	}
+	// hidden(episode) leaves out a file serving an episode that is also in a
+	// library the viewer turned off, as the season's episode count does.
+	// elsewhere is when a season reads a multi-episode file through an
+	// episode it spans: the file is linked from another season, or from an
+	// episode hidden leaves out, so the season's own-episode branch didn't.
+	hidden := func(string) string { return "" }
+	elsewhere := "first.season_id IS DISTINCT FROM covered.season_id"
+	if len(qb.memberDisabledLibraryIDs) > 0 {
+		ids := make([]string, len(qb.memberDisabledLibraryIDs))
+		for i, id := range qb.memberDisabledLibraryIDs {
+			ids[i] = strconv.Itoa(id)
+		}
+		inDisabled := func(episode string) string {
+			return fmt.Sprintf(`EXISTS (SELECT 1 FROM episode_libraries hel
+				WHERE hel.episode_id = %s AND hel.media_folder_id IN (%s))`, episode, strings.Join(ids, ", "))
+		}
+		hidden = func(episode string) string { return "\n\t\t\t  AND NOT " + inDisabled(episode) }
+		elsewhere = "(" + elsewhere + " OR " + inDisabled("first.content_id") + ")"
+	}
+	// A season also reads the multi-episode files serving its episodes from
+	// an episode in another season, as an alternate order can show them; a
+	// file linked within the season already comes through its own episode,
+	// unless that episode is hidden.
+	return fmt.Sprintf(`(
+			SELECT tf.* FROM media_files tf
+			WHERE %[1]s.type NOT IN ('episode', 'season') AND tf.content_id = %[1]s.content_id
+			UNION ALL
+			SELECT ef.* FROM media_files ef
+			WHERE %[1]s.type = 'episode' AND ef.episode_id = %[1]s.content_id
+			UNION ALL
+			SELECT mf.* FROM episodes covered%[4]s
+			WHERE %[1]s.type = 'episode' AND covered.content_id = %[1]s.content_id
+			UNION ALL
+			SELECT sf.* FROM episodes se JOIN media_files sf ON sf.episode_id = se.content_id
+			WHERE %[1]s.type = 'season' AND se.season_id = %[1]s.content_id%[2]s
+			UNION ALL
+			SELECT mf.* FROM episodes covered%[4]s
+			WHERE %[1]s.type = 'season' AND covered.season_id = %[1]s.content_id
+			  AND %[6]s%[5]s
+		) %[3]s`, qb.alias, hidden("sf.episode_id"), mediaFileAlias, spannedEpisodeJoinSQL, hidden("covered.content_id"), elsewhere)
 }
 
 func (qb *QueryBuilder) mediaFileGroupExpr(mediaFileAlias string) string {
@@ -1118,6 +1205,11 @@ func (qb *QueryBuilder) buildReleaseDateClause(rule QueryRule) (string, error) {
 		return strings.ReplaceAll(clause, column, qb.alias+".episode_air_date"), nil
 	}
 	releaseDate := qb.alias + ".release_date"
+	if qb.collectionMembers {
+		// The member relation projects release_date as text from date
+		// columns (a title's release date, an episode's or season's air date).
+		releaseDate = "(" + releaseDate + ")::date"
+	}
 	firstAirDate := textDateSQL(fmt.Sprintf("NULLIF(BTRIM(%s.first_air_date), '')", qb.alias))
 	return fmt.Sprintf("((%[1]s IS NOT NULL AND %[2]s) OR (%[1]s IS NULL AND %[3]s))",
 		releaseDate,
@@ -1639,10 +1731,20 @@ func (qb *QueryBuilder) resolutionRankExpr() string {
 func (qb *QueryBuilder) mediaFileSortJoin(columnAlias, aggregateExpr string) (string, []any) {
 	whereParts := []string{"mf.missing_since IS NULL"}
 	var args []any
-	if len(qb.libraryIDs) > 0 {
-		placeholders, scopeArgs := qb.consumeIntArgs(qb.libraryIDs)
+	if libraryIDs := qb.fileLibraryIDs(); len(libraryIDs) > 0 {
+		placeholders, scopeArgs := qb.consumeIntArgs(libraryIDs)
 		whereParts = append(whereParts, fmt.Sprintf("mf.media_folder_id IN (%s)", strings.Join(placeholders, ", ")))
 		args = append(args, scopeArgs...)
+	}
+	if qb.collectionMembers {
+		// A member's files are found by its type, so each row aggregates its
+		// own rather than joining one grouped by a single file column.
+		return fmt.Sprintf(`LEFT JOIN LATERAL (
+			SELECT %s AS %s
+			FROM %s
+			WHERE %s
+		) sort_files ON TRUE`,
+			aggregateExpr, columnAlias, qb.mediaFilesFrom("mf"), strings.Join(whereParts, " AND ")), args
 	}
 	groupExpr := qb.mediaFileGroupExpr("mf")
 

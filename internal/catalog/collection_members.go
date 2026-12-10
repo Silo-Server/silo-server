@@ -1,0 +1,333 @@
+package catalog
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/models"
+)
+
+// AllowCollectionMemberDeletes lets tx delete episode and season members of a
+// library collection. The schema refuses a direct delete of one otherwise, so
+// that a server of the release before them, which would delete them while
+// syncing a list, fails instead (see docs/architecture/collection-members.md).
+// Every statement that can directly delete an episode or season member,
+// rather than through a cascade, calls it first in the same transaction.
+func AllowCollectionMemberDeletes(ctx context.Context, tx pgx.Tx) error {
+	if _, err := tx.Exec(ctx, `SELECT set_config('silo.collection_member_writes', 'on', true)`); err != nil {
+		return fmt.Errorf("allowing collection member deletes: %w", err)
+	}
+	return nil
+}
+
+// seasonCatalogColumnOverrides are the season relation's own values for the
+// item columns; every other column carries the season's series' value, as
+// the episode relation's do.
+//
+//nolint:goconst // The keys are column names, listed as the relation's data.
+var seasonCatalogColumnOverrides = map[string]string{
+	"content_id":           "s.content_id",
+	"type":                 "'season'::text",
+	"title":                seasonTitleSQL,
+	"sort_title":           seasonTitleSQL,
+	"original_title":       "COALESCE(s.original_title, '')",
+	"year":                 "COALESCE(EXTRACT(YEAR FROM s.air_date)::integer, si.year)",
+	"runtime":              "0",
+	"overview":             "COALESCE(s.overview, '')",
+	"tagline":              "COALESCE(s.tagline, '')",
+	"rating_imdb":          "NULL::double precision",
+	"rating_tmdb":          "NULL::double precision",
+	"imdb_id":              "COALESCE(s.imdb_id, '')",
+	"tmdb_id":              "COALESCE(s.tmdb_id, '')",
+	"tvdb_id":              "COALESCE(s.tvdb_id, '')",
+	"poster_path":          "COALESCE(NULLIF(s.poster_path, ''), si.poster_path)",
+	"poster_source_path":   "CASE WHEN COALESCE(s.poster_path, '') <> '' THEN s.poster_source_path ELSE si.poster_source_path END",
+	"poster_thumbhash":     "CASE WHEN COALESCE(s.poster_path, '') <> '' THEN s.poster_thumbhash ELSE si.poster_thumbhash END",
+	"backdrop_source_path": "CASE WHEN COALESCE(s.backdrop_path, '') <> '' THEN s.backdrop_source_path ELSE si.backdrop_source_path END",
+	"backdrop_path":        "COALESCE(NULLIF(s.backdrop_path, ''), si.backdrop_path)",
+	"backdrop_thumbhash":   "CASE WHEN COALESCE(s.backdrop_path, '') <> '' THEN s.backdrop_thumbhash ELSE si.backdrop_thumbhash END",
+	"metadata_s3_path":     "s.metadata_s3_path",
+	"metadata_etag":        "s.metadata_etag",
+	"season_count":         "NULL::integer",
+	"release_date":         "s.air_date",
+	"created_at":           "s.created_at",
+	"updated_at":           "s.updated_at",
+}
+
+var seasonTitleSQL = SeasonTitleSQL("s")
+
+// SeasonTitleSQL is the title a season row aliased alias shows: its own, or
+// the default a season without one gets.
+func SeasonTitleSQL(alias string) string {
+	return "COALESCE(NULLIF(BTRIM(" + alias + ".title), ''), " + defaultSeasonTitleSQL(alias+".season_number") + ")"
+}
+
+// seasonCatalogBaseRelation presents seasons in the item columns' shape,
+// aliased mi like episodeCatalogBaseRelation, with the series in
+// season_series_id. Only seasons of a TV series, for the reason the episode
+// relation gives, with an episode on disk, as that relation's episodes are.
+var seasonCatalogBaseRelation = func() string {
+	exprs := make([]string, 0, len(itemColumnNames)+1)
+	for _, column := range itemColumnNames {
+		name, _, _ := strings.Cut(column, "::")
+		expr, ok := seasonCatalogColumnOverrides[name]
+		if !ok {
+			expr = "si." + name
+		}
+		exprs = append(exprs, expr+" AS "+name)
+	}
+	// The columns the catalog executor reads beyond the item's, as the
+	// episode relation projects them.
+	exprs = append(exprs, "s.series_id AS season_series_id", "si.content_rating_age",
+		"s.air_date AS last_air_date_at", "s.air_date AS "+latestAvailableAirDateColumn,
+		"NULL::timestamptz AS "+latestEpisodeAddedColumn)
+	return `(SELECT ` + strings.Join(exprs, ", ") + `
+	FROM seasons s
+	JOIN media_items si ON si.content_id = s.series_id AND si.type = 'series'
+	WHERE EXISTS (
+		SELECT 1 FROM episodes se
+		JOIN episode_libraries sel ON sel.episode_id = se.content_id
+		WHERE se.season_id = s.content_id)) mi`
+}()
+
+// collectionMemberRelation is where a stored collection's episode or season
+// members are read: the relation presenting them as items, the
+// library_collection_items column that holds them, and the relation's
+// column naming their series. onDiskIn tests whether a member has an
+// episode_libraries row fl that meets a given condition on fl.
+type collectionMemberRelation struct {
+	from, memberColumn, seriesColumn, onDiskIn string
+}
+
+//nolint:goconst // The columns are library_collection_items names, listed as data.
+var collectionMemberRelations = []collectionMemberRelation{
+	{episodeCatalogBaseRelation, "episode_id", "mi.episode_series_id",
+		"EXISTS (SELECT 1 FROM episode_libraries fl WHERE fl.episode_id = mi.content_id AND %s)"},
+	{seasonCatalogBaseRelation, "season_id", "mi.season_series_id",
+		"EXISTS (SELECT 1 FROM episodes fe JOIN episode_libraries fl ON fl.episode_id = fe.content_id WHERE fe.season_id = mi.content_id AND %s)"},
+}
+
+// accessConditions returns the conditions under which the viewer sees one of
+// the relation's members: they can see its series, as detail and playback
+// decide, and it has an episode file in a library they may open, as playback
+// needs. A series can span libraries with different access.
+func (rel collectionMemberRelation) accessConditions(access AccessFilter, args *[]any, argIdx *int) []string {
+	var conditions []string
+	appendListedLibraryAccessConditions(rel.seriesColumn, access, &conditions, args, argIdx)
+	if file := EpisodeFileLibraryAccessSQL("fl", access, args, argIdx); file != "" {
+		conditions = append(conditions, fmt.Sprintf(rel.onDiskIn, file))
+	}
+	// Maturity limits and excluded types judge the series row, which carries
+	// the rating ages the relations don't.
+	var series []string
+	applyAccessFilterKeyed("ser", "ser.content_id", AccessFilter{MaturityLimits: access.MaturityLimits, ExcludedMediaTypes: access.ExcludedMediaTypes}, &series, args, argIdx)
+	if len(series) > 0 {
+		conditions = append(conditions, "EXISTS (SELECT 1 FROM media_items ser WHERE ser.content_id = "+
+			rel.seriesColumn+" AND "+strings.Join(series, " AND ")+")")
+	}
+	return conditions
+}
+
+// EpisodeFileLibraryAccessSQL returns the condition, on alias naming an
+// episode_libraries row, under which the viewer may open that episode file:
+// its library is one they may open, and the episode is in no library hidden
+// from them, since membership in a disabled library hides an episode
+// everywhere. It returns "" when access limits no library.
+func EpisodeFileLibraryAccessSQL(alias string, access AccessFilter, args *[]any, argIdx *int) string {
+	var file []string
+	if access.AllowedLibraryIDs != nil {
+		*args = append(*args, access.AllowedLibraryIDs)
+		file = append(file, fmt.Sprintf("%s.media_folder_id = ANY($%d)", alias, *argIdx))
+		*argIdx++
+	}
+	if len(access.DisabledLibraryIDs) > 0 {
+		*args = append(*args, access.DisabledLibraryIDs)
+		file = append(file, fmt.Sprintf(
+			"NOT EXISTS (SELECT 1 FROM episode_libraries hidden_el WHERE hidden_el.episode_id = %s.episode_id AND hidden_el.media_folder_id = ANY($%d))",
+			alias, *argIdx))
+		*argIdx++
+	}
+	return strings.Join(file, " AND ")
+}
+
+// LibraryCollectionHoldsEpisodesOrSeasons reports whether a stored
+// collection has an episode or season member, which readers of its titles
+// alone would leave out.
+func LibraryCollectionHoldsEpisodesOrSeasons(ctx context.Context, pool *pgxpool.Pool, collectionID string) (bool, error) {
+	var holds bool
+	if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM library_collection_items
+		WHERE collection_id = $1 AND media_item_id IS NULL)`, collectionID).Scan(&holds); err != nil {
+		return false, fmt.Errorf("checking collection episode members: %w", err)
+	}
+	return holds, nil
+}
+
+// readLibraryCollectionMembers points executor at a stored collection's
+// members through useLibraryCollectionMembersRelation when the collection has
+// an episode or season member and def lists titles, and returns the
+// definition and access to apply. A titles-only collection, or an episode
+// scope, keeps the executor's plain title query.
+func readLibraryCollectionMembers(ctx context.Context, pool *pgxpool.Pool, executor *QueryExecutor, collectionID string, def QueryDefinition, access AccessFilter) (QueryDefinition, AccessFilter, error) {
+	if isEpisodeCatalogScope(def.MediaScope) {
+		return def, access, nil
+	}
+	holds, err := LibraryCollectionHoldsEpisodesOrSeasons(ctx, pool, collectionID)
+	if err != nil {
+		return def, access, err
+	}
+	if holds {
+		def, access = useLibraryCollectionMembersRelation(executor, collectionID, def, access)
+	}
+	return def, access, nil
+}
+
+// useLibraryCollectionMembersRelation points executor at a stored
+// collection's members that the viewer can see: its titles, episodes and
+// seasons in one relation, as searchCandidatesExecutor mixes titles and
+// episodes. Each branch applies the collection's membership, def's library
+// and media scopes and the viewer's access itself, since the executor's own library
+// and rating filters read media_items and would drop episodes and seasons.
+// It returns the definition and access the executor applies over the
+// relation, without what the branches already applied.
+func useLibraryCollectionMembersRelation(executor *QueryExecutor, collectionID string, def QueryDefinition, access AccessFilter) (QueryDefinition, AccessFilter) {
+	branchAccess := access
+	if libraryIDs, none := access.LibraryScope(def.LibraryIDs); none {
+		branchAccess.AllowedLibraryIDs = []int{}
+	} else if libraryIDs != nil {
+		branchAccess.AllowedLibraryIDs = libraryIDs
+	}
+	columns := qualifiedItemColumns("mi") + ", mi.last_air_date_at, mi." + latestAvailableAirDateColumn +
+		", mi." + latestEpisodeAddedColumn + ", mi.content_rating_age"
+	args := []any{collectionID}
+	argIdx := 2
+	var relation strings.Builder
+	relation.WriteString("(SELECT " + columns + `
+	FROM library_collection_items lci
+	JOIN media_items mi ON mi.content_id = lci.media_item_id
+	WHERE lci.collection_id = $1`)
+	if branchAccess.AllowedLibraryIDs != nil && len(branchAccess.AllowedLibraryIDs) == 0 {
+		relation.WriteString(" AND FALSE")
+	}
+	for _, condition := range listedItemAccessConditions(branchAccess, &args, &argIdx) {
+		relation.WriteString("\n\t  AND " + condition)
+	}
+	// A media scope picks title types, and an episode or season stands in a
+	// series' place: a library's Series category keeps them, its Movies
+	// category leaves them out.
+	scopeTypes := MediaScopeItemTypes(def.MediaScope)
+	if len(scopeTypes) > 0 {
+		args = append(args, scopeTypes)
+		fmt.Fprintf(&relation, "\n\t  AND mi.type = ANY($%d)", argIdx)
+		argIdx++
+	}
+	if len(scopeTypes) == 0 || slices.Contains(scopeTypes, "series") {
+		relation.WriteString(CollectionEpisodeAndSeasonMembersSQL(columns, "lci.collection_id = $1", branchAccess, &args, &argIdx))
+	}
+	relation.WriteString(") mi")
+	executor.BaseRelationSQL = relation.String()
+	executor.BaseRelationArgs = args
+	// File rules keep the library scope the executor's own filters lose.
+	executor.CollectionMembers = true
+	executor.MemberFileLibraryIDs = branchAccess.AllowedLibraryIDs
+	executor.MemberDisabledLibraryIDs = branchAccess.DisabledLibraryIDs
+	// The relation applied the scope; left on the executor it would judge
+	// every row as a title of that type, watch state included.
+	executor.Scope = ""
+
+	def.LibraryIDs = nil
+	def.MediaScope = ""
+	access.AllowedLibraryIDs = nil
+	access.DisabledLibraryIDs = nil
+	access.MaturityLimits = AccessFilter{}.MaturityLimits
+	access.ExcludedMediaTypes = nil
+	return def, access
+}
+
+// CollectionEpisodeAndSeasonMembersSQL returns UNION ALL branches that
+// select selectList (over lci, library_collection_items, and mi, the member
+// in an item's shape) for each stored episode and season member matching
+// collectionMatch, a condition on lci, that the viewer sees. The branches
+// read only non-title rows, through their partial index. Appended to a
+// select of a collection's title members in the same columns, it lists every
+// member the collection's page shows.
+func CollectionEpisodeAndSeasonMembersSQL(selectList, collectionMatch string, access AccessFilter, args *[]any, argIdx *int) string {
+	var sql strings.Builder
+	for _, rel := range collectionMemberRelations {
+		sql.WriteString("\nUNION ALL\nSELECT " + selectList + "\nFROM library_collection_items lci\nJOIN " +
+			rel.from + " ON mi.content_id = lci." + rel.memberColumn +
+			"\nWHERE lci.media_item_id IS NULL AND " + collectionMatch)
+		for _, condition := range rel.accessConditions(access, args, argIdx) {
+			sql.WriteString("\n  AND " + condition)
+		}
+	}
+	return sql.String()
+}
+
+// GetListedMembersByIDsWithAccess is GetListedByIDsWithAccess for a stored
+// collection's members, which can be titles, episodes, or seasons. An
+// episode or season comes back in an item's shape with its own type, and
+// the viewer sees it when they can see its series, as detail and playback
+// decide. An episode needs a file in some library, and a season an episode
+// that has one.
+func (r *ItemRepository) GetListedMembersByIDsWithAccess(ctx context.Context, contentIDs []string, access AccessFilter) ([]*models.MediaItem, error) {
+	items, err := r.GetListedByIDsWithAccess(ctx, contentIDs, access)
+	if err != nil {
+		return nil, err
+	}
+	found := make(map[string]bool, len(items))
+	for _, item := range items {
+		found[item.ContentID] = true
+	}
+	rest := make([]string, 0, len(contentIDs)-len(items))
+	for _, id := range contentIDs {
+		if !found[id] {
+			rest = append(rest, id)
+		}
+	}
+	if len(rest) == 0 || (access.AllowedLibraryIDs != nil && len(access.AllowedLibraryIDs) == 0) {
+		return items, nil
+	}
+	for _, relation := range collectionMemberRelations {
+		args := []any{rest}
+		argIdx := 2
+		conditions := relation.accessConditions(access, &args, &argIdx)
+		sql := `SELECT ` + itemColumns + ` FROM ` + relation.from + ` WHERE ` +
+			strings.Join(append([]string{"mi.content_id = ANY($1)"}, conditions...), " AND ")
+		rows, err := r.pool.Query(ctx, sql, args...)
+		if err != nil {
+			return nil, fmt.Errorf("fetching collection episode and season members: %w", err)
+		}
+		more, err := scanItems(rows)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, more...)
+	}
+	return items, nil
+}
+
+// PreviewLibraryCollectionMembers lists up to limit of a stored collection's
+// members that the viewer can see in def's libraries, titles, episodes and
+// seasons alike: in curated order when def.Sort names no field, otherwise by
+// it, as the collection's catalog page lists them. With includeTotal it also
+// counts them. It is for a reader of a collection that holds episodes or
+// seasons.
+func PreviewLibraryCollectionMembers(ctx context.Context, pool *pgxpool.Pool, collectionID string, def QueryDefinition, access AccessFilter, limit int, includeTotal bool) ([]*models.MediaItem, int, error) {
+	executor := &QueryExecutor{Pool: pool, SourceArgs: []any{collectionID}}
+	if def.Sort.Field == "" {
+		applyCollectionPositionOrder(executor, libraryMembershipOrderJoin, "member_id")
+	} else {
+		executor.SourceWhere = libraryMembershipSourceWhere
+	}
+	def, access = useLibraryCollectionMembersRelation(executor, collectionID, QueryDefinition{Sort: def.Sort, LibraryIDs: def.LibraryIDs}, access)
+	items, total, _, err := executor.PreviewPage(ctx, def.Normalize(), access, limit, 0, includeTotal)
+	if err != nil {
+		return nil, 0, fmt.Errorf("listing collection members: %w", err)
+	}
+	return items, total, nil
+}

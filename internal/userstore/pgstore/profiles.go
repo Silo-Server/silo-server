@@ -208,7 +208,7 @@ func ProfileAllowedTitleIDsSQLWithServer(userIDExpr, profileIDExpr string, inclu
 	               UNION ALL
 	               SELECT lci.media_item_id FROM live_server
 	               JOIN library_collection_items lci ON lci.collection_id = live_server.id
-	               WHERE live_server.collection_type <> 'smart'
+	               WHERE live_server.collection_type <> 'smart' AND lci.media_item_id IS NOT NULL
 	               UNION ALL
 	               SELECT sm.media_item_id FROM live_server
 	               JOIN library_collection_smart_members sm
