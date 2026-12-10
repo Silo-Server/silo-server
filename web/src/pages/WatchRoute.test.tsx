@@ -370,6 +370,8 @@ describe("initial subtitle track", () => {
     expect(props.initialSubtitleTrackIndexByFileId).toEqual({ 7: 1 });
   });
 
+  // The picked track's index belongs to the file the item page described; on
+  // another file with the same tracks the first match plays.
   it("starts on the picked one of two tracks with nothing to tell them apart", () => {
     const untitled = { codec: "subrip", external: false };
     const version = {
@@ -387,22 +389,24 @@ describe("initial subtitle track", () => {
         { ...untitled, index: 3 },
       ],
     } satisfies FileVersion;
+    const otherVersion = { ...version, file_id: 8 };
     const props = buildWatchPageProps({
       request: createWatchRouteRequest({
         contentId: "movie-1",
+        fileId: 7,
         prePlaySubtitleMode: "explicit",
         prePlaySubtitleSelection: {
           source: "embedded",
-          language: "",
+          language: "unknown",
           codec: "subrip",
           label: "",
           track_index: 3,
         },
       }),
-      item: makeWatchDetail({ versions: [version] }),
+      item: makeWatchDetail({ versions: [version, otherVersion] }),
       currentProfile: profile,
     });
 
-    expect(props.initialSubtitleTrackIndexByFileId).toEqual({ 7: 1 });
+    expect(props.initialSubtitleTrackIndexByFileId).toEqual({ 7: 1, 8: 0 });
   });
 });

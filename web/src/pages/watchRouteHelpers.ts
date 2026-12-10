@@ -199,7 +199,7 @@ function buildInitialSubtitleTrackIndexes({
   subtitleMode,
   preferredSubtitleLanguage,
   preferredSubtitleTrackSignature,
-  pickedSubtitleTrackIndex,
+  pickedSubtitleTrack,
   showForcedSubtitles,
 }: {
   item: WatchDetail;
@@ -207,8 +207,8 @@ function buildInitialSubtitleTrackIndexes({
   subtitleMode: SubtitleMode;
   preferredSubtitleLanguage: string | null;
   preferredSubtitleTrackSignature: PlayerSubtitleTrackSignature | null;
-  /** Catalog index of the track picked on the item page, if any. */
-  pickedSubtitleTrackIndex?: number;
+  /** The track picked on the item page: its file and catalog index. */
+  pickedSubtitleTrack?: { fileId?: number; index?: number };
   showForcedSubtitles: boolean;
 }): {
   start: Record<number, number>;
@@ -221,6 +221,13 @@ function buildInitialSubtitleTrackIndexes({
   if (preferredSubtitleTrackSignature?.source === "downloaded") {
     return { start, bitmap };
   }
+
+  // A catalog index names a track of the file the item page described only.
+  const pickedOn = (fileId: number) =>
+    pickedSubtitleTrack?.index !== undefined &&
+    (pickedSubtitleTrack.fileId === undefined
+      ? item.versions.length === 1
+      : pickedSubtitleTrack.fileId === fileId);
 
   for (const version of item.versions) {
     // Playback v3 assigns dense combined ordinals with sidecars first and
@@ -242,8 +249,8 @@ function buildInitialSubtitleTrackIndexes({
         track.embedded_title?.trim() ||
         track.file_name?.trim() ||
         track.language?.trim() ||
-        // Matched against track signatures saved before untitled picks stored
-        // no label. They hold it in English, so it is not translated (D44).
+        // Track signatures from other clients may hold this English label,
+        // so it is data and is not translated (D44).
         `Subtitle ${index + 1}`,
       source: track.external ? "external" : "embedded",
       forced: track.forced,
@@ -259,11 +266,13 @@ function buildInitialSubtitleTrackIndexes({
       tracks,
       preferredLanguage: preferredSubtitleLanguage,
       preferredTrackSignature: preferredSubtitleTrackSignature,
-      currentTrackIndex: tracks.find(
-        (track, ordinal) =>
-          track.source === preferredSubtitleTrackSignature?.source &&
-          orderedTracks[ordinal]?.index === pickedSubtitleTrackIndex,
-      )?.index,
+      currentTrackIndex: pickedOn(version.file_id)
+        ? tracks.find(
+            (track, ordinal) =>
+              track.source === preferredSubtitleTrackSignature?.source &&
+              orderedTracks[ordinal]?.index === pickedSubtitleTrack?.index,
+          )?.index
+        : undefined,
       audioLanguage: resolveVersionAudioLanguage(version, selectedAudioTrackIndex),
       showForcedSubtitles,
     });
@@ -374,9 +383,9 @@ export function buildWatchPageProps({
     subtitleMode,
     preferredSubtitleLanguage,
     preferredSubtitleTrackSignature: effectivePreferredSubtitleTrackSignature,
-    pickedSubtitleTrackIndex:
+    pickedSubtitleTrack:
       request.prePlaySubtitleMode === "explicit"
-        ? requestSubtitleSelection?.track_index
+        ? { fileId: request.fileId, index: requestSubtitleSelection?.track_index }
         : undefined,
     showForcedSubtitles,
   });
