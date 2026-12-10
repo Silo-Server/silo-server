@@ -1,10 +1,20 @@
-import { useId, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { RadioGroup as RadioGroupPrimitive } from "radix-ui";
 
 import { RadioDot } from "@/components/ui/radio-group";
 import { mediaKindLabel, type CollectionTemplate } from "@/lib/collectionTemplates";
 import { useT, type Translate } from "@/i18n";
 import { formatLocale } from "@/lib/appLocale";
+
+const BUNDLED_TEMPLATE_POSTER_RE = /^(\/images\/collection-templates\/)([^/]+)\.jpg$/;
+
+/**
+ * Maps a bundled collection-template poster path to its 120×180 WebP gallery
+ * thumbnail. External URLs and non-bundled paths are returned unchanged.
+ */
+function collectionTemplateThumbSrc(posterPath: string): string {
+  return posterPath.replace(BUNDLED_TEMPLATE_POSTER_RE, "$1thumbs/$2.webp");
+}
 
 const SOURCE_TAG: Partial<Record<CollectionTemplate["source"], string>> = {
   mdblist: "MDBList",
@@ -84,6 +94,28 @@ export function PickRow({
   );
 }
 
+function TemplateRowPoster({ posterPath }: { posterPath: string }) {
+  const thumbSrc = collectionTemplateThumbSrc(posterPath);
+  const [fallbackPath, setFallbackPath] = useState<string | null>(null);
+  const src = fallbackPath === posterPath ? posterPath : thumbSrc;
+  return (
+    <img
+      src={src}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      onError={
+        src !== posterPath
+          ? () => {
+              setFallbackPath(posterPath);
+            }
+          : undefined
+      }
+      className="size-full object-cover"
+    />
+  );
+}
+
 /** A ready-made pick: a template that names its list. */
 export function CollectionTemplateCard({ template }: { template: CollectionTemplate }) {
   const t = useT();
@@ -107,12 +139,7 @@ export function CollectionTemplateCard({ template }: { template: CollectionTempl
       meta={meta}
       poster={
         template.poster_path ? (
-          <img
-            src={template.poster_path}
-            alt=""
-            loading="lazy"
-            className="size-full object-cover"
-          />
+          <TemplateRowPoster posterPath={template.poster_path} />
         ) : (
           template.icon
         )

@@ -1316,6 +1316,7 @@ func (s *Server) proxyToTranscodeNode(w http.ResponseWriter, r *http.Request, cl
 	isSegmentRoute := strings.Contains(path, "/segment/")
 	_, segmentParseErr := playback.ParseSegmentNumber(filepath.Base(path))
 	isMediaSegment := segmentParseErr == nil
+	isPlaylist := !isSegmentRoute && strings.HasSuffix(path, ".m3u8")
 	// The node serves the playlist on GET only. A HEAD (a DLNA controller
 	// checking the URL) asks it with GET and answers with the node's status
 	// and headers, Content-Length included, without its body.
@@ -1337,7 +1338,7 @@ func (s *Server) proxyToTranscodeNode(w http.ResponseWriter, r *http.Request, cl
 		}
 		if isSegmentRoute {
 			transcodeproxy.PrepareRequest(req, r)
-		} else if strings.HasSuffix(path, ".m3u8") {
+		} else if isPlaylist {
 			req.Header.Set("Accept-Encoding", playback.ManifestRelayAcceptEncoding(r))
 		}
 		// Forward the verified stream token so the transcode node can self-reconstruct
@@ -1402,6 +1403,22 @@ func (s *Server) proxyToTranscodeNode(w http.ResponseWriter, r *http.Request, cl
 		transcodeproxy.WarnNodeRefusedRelay(r.Context(), "proxy", nodeURL, resp.StatusCode, s.nodeKeys)
 		http.Error(w, "transcode node unavailable", http.StatusBadGateway)
 		return
+	}
+
+	if isPlaylist && method == http.MethodGet && resp.StatusCode == http.StatusOK {
+		// A node answer the client refuses is encoded again, for a HEAD
+		// asked as GET too, so its headers state the length a GET gets.
+		playlist, recode, err := playback.RecodeRelayedManifest(r, resp)
+		if err != nil {
+			slog.Log(r.Context(), ctxerr.LogLevel(r.Context(), err, slog.LevelError), "read transcode node manifest", "component", "proxy", "error", err, "node", logredact.SanitizeURL(nodeURL), "playback_session_id", claims.SessionID)
+			http.Error(w, "transcode node unavailable", http.StatusBadGateway)
+			return
+		}
+		if recode {
+			transcodeproxy.CopyResponseHeaders(w.Header(), resp.Header)
+			playback.WriteHLSManifest(w, r, playlist)
+			return
+		}
 	}
 
 	generation := resp.Header.Get(transcodeproxy.GenerationHeader)
