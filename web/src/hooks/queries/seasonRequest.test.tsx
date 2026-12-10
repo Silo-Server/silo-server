@@ -357,6 +357,29 @@ describe("useSeasonRequest", () => {
     queryClient.clear();
   });
 
+  it("keeps a series' follow pending after following another series and coming back", async () => {
+    const server = stubServer({ "season-2": "others", "season-5": "others" });
+    const queryClient = newClient();
+    const page = renderSeason(queryClient, 2);
+    await waitFor(() => expect(label(page.result.current)).toBe("follow:false:false"));
+    server.follows.hang = true;
+    click(page.result.current);
+    await waitFor(() => expect(server.count("PUT follow")).toBe(1));
+    page.rerender({ n: 5, series: "series-5" });
+    await waitFor(() => expect(label(page.result.current)).toBe("follow:false:false"));
+    server.follows.hang = true;
+    click(page.result.current);
+    await waitFor(() => expect(server.count("PUT follow")).toBe(2));
+    // Back on the first series while its follow is still out.
+    page.rerender({ n: 2, series: "series-1" });
+    await waitFor(() => expect(label(page.result.current)).toBe("follow:false:true"));
+    click(page.result.current);
+    expect(server.count("PUT follow")).toBe(2);
+    act(() => server.releaseHung());
+    await mutationsSettled(queryClient);
+    queryClient.clear();
+  });
+
   it("sends one follow for a double click", async () => {
     const server = stubServer({ "season-2": "others" });
     const queryClient = newClient();
