@@ -12,20 +12,23 @@ import (
 // imports, and recording what a scan saw (see Service.CheckSidecars).
 
 // SidecarCheck is what an attempt found beside its file: the sidecar
-// fingerprint it read and why no sidecar was usable (empty when one was).
-// Observed is the scan's fingerprint as the claim read it. The attempt's own
-// reading replaces it, unless a scan recorded another during the attempt, so
-// a file whose sidecar changed since the scan is not requeued again and again
-// until the next scan, and a change a scan saw mid-attempt still requeues it.
+// fingerprint it read, why no sidecar was usable (empty when one was), and
+// the recipe it read them under, since a sidecar refused under one recipe
+// may fit another. Observed is the scan's fingerprint as the claim read it.
+// The attempt's own reading replaces it, unless a scan recorded another
+// during the attempt, so a file whose sidecar changed since the scan is not
+// requeued again and again until the next scan, and a change a scan saw
+// mid-attempt still requeues it.
 type SidecarCheck struct {
 	Fingerprint string
 	Status      string
+	Recipe      string
 	Observed    *string
 }
 
 // recordCheckSQL is the SET clause that records a SidecarCheck from
-// parameters $2 (fingerprint), $3 (status), and $4 (observed).
-const recordCheckSQL = `evaluated_sidecar_fp = $2, sidecar_status = NULLIF($3, ''),
+// parameters $2 (fingerprint), $3 (status), $4 (observed), and $5 (recipe).
+const recordCheckSQL = `evaluated_sidecar_fp = $2, sidecar_status = NULLIF($3, ''), sidecar_recipe = NULLIF($5, ''),
 	observed_sidecar_fp = CASE WHEN observed_sidecar_fp IS NOT DISTINCT FROM $4::text THEN $2 ELSE observed_sidecar_fp END`
 
 // RecordSidecarCheck records the sidecar fingerprint an attempt read and why
@@ -35,7 +38,7 @@ func (r *Repository) RecordSidecarCheck(ctx context.Context, fileID int, leaseTo
 	return r.fenced(ctx, fileID, leaseToken, func(tx pgx.Tx, _ fencedRow) (bool, error) {
 		_, err := tx.Exec(ctx, `
 			UPDATE public.media_file_trickplay SET `+recordCheckSQL+`, updated_at = now()
-			WHERE media_file_id = $1`, fileID, check.Fingerprint, check.Status, check.Observed)
+			WHERE media_file_id = $1`, fileID, check.Fingerprint, check.Status, check.Observed, check.Recipe)
 		if err != nil {
 			return false, fmt.Errorf("record trickplay sidecar check: %w", err)
 		}
@@ -80,7 +83,7 @@ func (r *Repository) Park(ctx context.Context, fileID int, leaseToken, storeIden
 				SET state = 'ready', lease_owner = NULL, lease_expires_at = NULL, work_revision = NULL,
 				    failure_count = 0, damaged_failures = 0, last_error = '',
 				    `+recordCheckSQL+`, updated_at = now()
-				WHERE media_file_id = $1`, fileID, check.Fingerprint, check.Status, check.Observed)
+				WHERE media_file_id = $1`, fileID, check.Fingerprint, check.Status, check.Observed, check.Recipe)
 			if err != nil {
 				return false, fmt.Errorf("park trickplay work: %w", err)
 			}
@@ -97,7 +100,7 @@ func (r *Repository) Park(ctx context.Context, fileID int, leaseToken, storeIden
 			    revision = NULL, published_recipe = NULL, published_expires_at = NULL,
 			    failure_count = 0, damaged_failures = 0, last_error = '', available_at = 'infinity',
 			    `+recordCheckSQL+`, updated_at = now()
-			WHERE media_file_id = $1`, fileID, check.Fingerprint, check.Status, check.Observed)
+			WHERE media_file_id = $1`, fileID, check.Fingerprint, check.Status, check.Observed, check.Recipe)
 		if err != nil {
 			return false, fmt.Errorf("park trickplay work: %w", err)
 		}

@@ -21,7 +21,7 @@ var errParked = errors.New("trickplay row parked until a sidecar arrives")
 // beside the file and publishes it, reporting done. Otherwise it records what
 // it found and leaves the file to FFmpeg, or parks it in a library that only
 // imports. A sidecar the last attempt refused is not read again until it
-// changes or a requeue forgets the verdict.
+// changes, the recipe changes, or a requeue forgets the verdict.
 func (s *Service) importSidecar(ctx context.Context, job *Job, recipe Recipe) (Published, bool, error) {
 	dirPath, base := filepath.Dir(job.FilePath), filepath.Base(job.FilePath)
 	var entries []fs.DirEntry
@@ -72,7 +72,7 @@ func (s *Service) importSidecar(ctx context.Context, job *Job, recipe Recipe) (P
 		default:
 			// A retry waits out its backoff: recording what was read keeps a
 			// scan's observation of the same sidecar from waking it early.
-			check := SidecarCheck{Fingerprint: fingerprint, Status: job.SidecarStatus, Observed: job.ObservedSidecarFP}
+			check := SidecarCheck{Fingerprint: fingerprint, Status: job.SidecarStatus, Recipe: recipe.String(), Observed: job.ObservedSidecarFP}
 			if _, rerr := s.queue.RecordSidecarCheck(ctx, job.FileID, job.LeaseToken, check); rerr != nil && ctx.Err() == nil {
 				s.logger.WarnContext(ctx, "record trickplay sidecar check failed", "file_id", job.FileID, "error", rerr)
 			}
@@ -80,7 +80,7 @@ func (s *Service) importSidecar(ctx context.Context, job *Job, recipe Recipe) (P
 		}
 	}
 
-	check := SidecarCheck{Fingerprint: fingerprint, Status: status, Observed: job.ObservedSidecarFP}
+	check := SidecarCheck{Fingerprint: fingerprint, Status: status, Recipe: recipe.String(), Observed: job.ObservedSidecarFP}
 	if job.ImportOnly {
 		ok, err := s.queue.Park(ctx, job.FileID, job.LeaseToken, s.store.Identity(), check)
 		if err != nil {

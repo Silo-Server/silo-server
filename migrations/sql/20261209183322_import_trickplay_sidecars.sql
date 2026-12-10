@@ -9,11 +9,14 @@ ALTER TABLE public.media_folders
 -- observed_sidecar_fp is the sidecar fingerprint the last scan saw beside the
 -- file (NULL until a scan has looked, '' when it saw none), and
 -- evaluated_sidecar_fp the one the last worker attempt acted on. A difference
--- requeues the row. sidecar_status says why a row has no sidecar previews.
+-- requeues the row. sidecar_status says why a row has no sidecar previews,
+-- and sidecar_recipe the preview settings the attempt read the sidecar under:
+-- a sidecar refused under other settings is read again.
 ALTER TABLE public.media_file_trickplay
     ADD COLUMN observed_sidecar_fp text,
     ADD COLUMN evaluated_sidecar_fp text NOT NULL DEFAULT '',
     ADD COLUMN sidecar_status text,
+    ADD COLUMN sidecar_recipe text,
     ADD CONSTRAINT media_file_trickplay_sidecar_status_check
         CHECK (sidecar_status IS NULL OR sidecar_status IN ('awaiting_sidecar', 'sidecar_stale', 'sidecar_invalid'));
 
@@ -28,6 +31,7 @@ WHERE recipe_version > 1;
 
 ALTER TABLE public.media_file_trickplay
     DROP CONSTRAINT IF EXISTS media_file_trickplay_sidecar_status_check,
+    DROP COLUMN IF EXISTS sidecar_recipe,
     DROP COLUMN IF EXISTS sidecar_status,
     DROP COLUMN IF EXISTS evaluated_sidecar_fp,
     DROP COLUMN IF EXISTS observed_sidecar_fp;

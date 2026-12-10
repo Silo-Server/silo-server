@@ -764,7 +764,8 @@ const removeSQL = `
 // no longer fit: made by an older algorithm, with other settings (FFmpeg
 // sheets a library that stopped generating keeps excepted), for a file that
 // has changed, or in another store; a scan saw the sidecars beside the file
-// change (observed_sidecar_fp); or a parked row's library generates again.
+// change (observed_sidecar_fp); a sidecar was refused under another recipe;
+// or a parked row's library generates again.
 // A row backing off after failures is woken by a sidecar or file change too,
 // so a sidecar that appears does not wait out a long backoff. A row a newer
 // algorithm touched is left to newer servers. A file's identity is its size,
@@ -803,6 +804,7 @@ const staleSQL = `
 				OR t2.published_size IS DISTINCT FROM mf2.file_size
 				OR (t2.published_hash IS NOT NULL AND mf2.file_hash IS NOT NULL AND t2.published_hash <> mf2.file_hash)
 				OR abs(COALESCE(t2.published_duration, 0) - COALESCE(mf2.duration, 0)) > 2))
+			OR (t2.sidecar_status = 'sidecar_invalid' AND t2.sidecar_recipe IS DISTINCT FROM $2)
 			OR (t2.state = 'pending' AND t2.available_at = 'infinity' AND f2.trickplay_generate)
 			OR (t2.state <> 'ready' AND (t2.source_size IS DISTINCT FROM mf2.file_size
 				OR (t2.source_hash IS NOT NULL AND mf2.file_hash IS NOT NULL AND t2.source_hash <> mf2.file_hash)

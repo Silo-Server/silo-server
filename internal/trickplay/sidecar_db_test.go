@@ -181,3 +181,32 @@ func TestSidecarChangeWakesBackoffDB(t *testing.T) {
 		t.Fatal("a sidecar change did not wake only its backed-off file")
 	}
 }
+
+// TestRefusedSidecarRecipeChangeDB checks that a sidecar refused under one
+// recipe, parked in a library that only imports, is read again once the
+// recipe changes, such as a .trickplay folder made at an interval Silo is
+// then set to.
+func TestRefusedSidecarRecipeChangeDB(t *testing.T) {
+	f := newFixture(t)
+	library := f.library(t, "movies", true)
+	f.exec(t, `UPDATE public.media_folders SET trickplay_generate = false WHERE id = $1`, library)
+	refused := f.file(t, library, "refused")
+	f.reconcile(t)
+	job := f.claimFile(t, refused)
+	check := SidecarCheck{Fingerprint: "fp-1", Status: SidecarInvalid, Recipe: testRecipe.String(), Observed: job.ObservedSidecarFP}
+	if ok, err := f.repo.Park(t.Context(), refused, job.LeaseToken, testStore, check); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	f.reconcile(t)
+	if f.due(t, refused) {
+		t.Fatal("a refused sidecar was read again under the same recipe")
+	}
+	other := testRecipe
+	other.IntervalMS = 5000
+	if _, err := f.repo.Reconcile(t.Context(), other, testStore, 100_000); err != nil {
+		t.Fatal(err)
+	}
+	if !f.due(t, refused) {
+		t.Fatal("a refused sidecar was not read again under another recipe")
+	}
+}

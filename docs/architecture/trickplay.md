@@ -329,7 +329,9 @@ reads them again.
   row, keeping published FFmpeg sheets of the file as it is now and queuing
   any others for deletion. A sidecar refused partway gives up the revision it
   started uploading. A sidecar already refused and unchanged since is not read
-  again until a requeue or a regenerate forgets the verdict.
+  again until a requeue or a regenerate forgets the verdict; a reconcile pass
+  requeues one refused under other preview settings (`sidecar_recipe`), such
+  as a `.trickplay` folder made at an interval Silo has since been set to.
 - A sidecar that vanished or changed while it was read returns the row for a
   minute. A sidecar this server may not read, such as one another media
   server wrote under its own user, is invalid, as is a file where a folder
