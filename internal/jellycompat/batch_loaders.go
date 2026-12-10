@@ -147,7 +147,7 @@ func narrowAccessToLibrary(access *catalog.AccessFilter, libraryID int) bool {
 	if none {
 		return false
 	}
-	access.AllowedLibraryIDs = scoped
+	*access = access.WithLibraryScope(scoped)
 	return true
 }
 

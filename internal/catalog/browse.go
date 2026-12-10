@@ -80,6 +80,9 @@ type BrowseFilters struct {
 	// files the viewer may play (library lists and MaxPlaybackQuality), as the
 	// Jellyfin-compat Filters2 languages must agree with its language filters.
 	ScopeFacetFilesToAccess bool
+	// playableFiles is the viewer's own library access when LibraryIDs holds
+	// a narrower listing scope; see AccessFilter.playableFiles.
+	playableFiles *libraryAccess
 	// Internal source scope stays in SQL instead of materializing an ID allowlist.
 	contentSourceSQL  string
 	contentSourceArgs []any
@@ -286,6 +289,8 @@ func (r *BrowseRepository) BrowseRecentlyAddedAcrossLibraries(ctx context.Contex
 
 func recentlyAddedLibraryBrowseFilters(base BrowseFilters, libraryID, limit int) BrowseFilters {
 	base.LibraryID = libraryID
+	// The viewer still plays files from every library they can use.
+	base.playableFiles = compatMediaFileAccess(base).viewerLibraries()
 	// Clear the multi-library allowlist to select the direct single-library
 	// index path. Keep the global deny list: an item also linked to a disabled
 	// library must remain hidden even while this subquery walks an enabled one.
@@ -1881,7 +1886,8 @@ func compatMediaFileAccess(filters BrowseFilters) AccessFilter {
 		AllowedLibraryIDs:  filters.LibraryIDs,
 		DisabledLibraryIDs: filters.DisabledLibraryIDs,
 		MaxPlaybackQuality: filters.MaxPlaybackQuality,
-	}
+		playableFiles:      filters.playableFiles,
+	}.playableFileAccess()
 }
 
 // facetFileAccessSQL returns " AND ..." conditions restricting a facet

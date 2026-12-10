@@ -1197,6 +1197,8 @@ func (s *directContentService) ListItemFilters(ctx context.Context, session *Ses
 		LibraryIDs:         filter.AllowedLibraryIDs,
 		DisabledLibraryIDs: filter.DisabledLibraryIDs,
 		MaturityLimits:     clampMaturityLimits(filter.MaturityLimits, params.Get("max_content_rating")),
+		// Offer only values of titles the browse can return.
+		MaxPlaybackQuality: filter.MaxPlaybackQuality,
 	}
 
 	genres, err := s.browseRepo.ListGenres(ctx, filters)
@@ -1226,7 +1228,6 @@ func (s *directContentService) ListItemFilters(ctx context.Context, session *Ses
 		}); ok {
 			languageFilters := filters
 			languageFilters.Type = languageTypes
-			languageFilters.MaxPlaybackQuality = filter.MaxPlaybackQuality
 			languageFilters.ScopeFacetFilesToAccess = true
 			if result.AudioLanguages, err = facets.ListAudioLanguages(ctx, languageFilters); err != nil {
 				return nil, err

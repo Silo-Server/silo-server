@@ -1369,6 +1369,9 @@ func authorCountsViewAllows(libraryID int64, access catalog.AccessFilter) bool {
 	if slices.Contains(access.DisabledLibraryIDs, int(libraryID)) {
 		return false
 	}
+	// The playback-quality ceiling only hides movies, so it never changes
+	// which books the view counts.
+	access.MaxPlaybackQuality = ""
 	var conditions []string
 	var args []any
 	argIdx := 1

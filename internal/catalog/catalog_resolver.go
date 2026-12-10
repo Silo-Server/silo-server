@@ -2680,14 +2680,15 @@ func catalogSearchAccess(req CatalogRequest, access AccessFilter) (AccessFilter,
 	// rules (plays, date viewed, watched) resolve against that profile's
 	// history, as the request was validated for in Resolve.
 	searchAccess := AccessFilter{
-		AllowedLibraryIDs:  allowedLibraryIDs,
+		AllowedLibraryIDs:  access.AllowedLibraryIDs,
 		DisabledLibraryIDs: slices.Clone(access.DisabledLibraryIDs),
 		MaturityLimits:     access.MaturityLimits,
 		// A movie with no version within the ceiling is left out of results.
 		MaxPlaybackQuality: access.MaxPlaybackQuality,
 		UserID:             access.UserID,
 		ProfileID:          access.ProfileID,
-	}
+		playableFiles:      access.playableFiles,
+	}.WithLibraryScope(allowedLibraryIDs)
 
 	scope := req.Query.MediaScope
 	if req.SearchMediaScope != "" {
@@ -2712,6 +2713,11 @@ func catalogBrowseFilters(req CatalogRequest, access AccessFilter) (BrowseFilter
 		// carrying the string without the flag silently ignores
 		// access.unrated_content on every browse, facet and filter read.
 		MaturityLimits: access.MaturityLimits,
+		// Filter values and pages built from these filters leave out a movie
+		// with no version within the ceiling, as the listing does. Its files
+		// count from every library the viewer can use, not only the listed ones.
+		MaxPlaybackQuality: access.MaxPlaybackQuality,
+		playableFiles:      access.viewerLibraries(),
 	}
 	applyCatalogBrowseOverlayRules(&filters, req.Query)
 
