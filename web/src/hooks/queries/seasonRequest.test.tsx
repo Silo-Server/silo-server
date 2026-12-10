@@ -312,6 +312,27 @@ describe("useSeasonRequest", () => {
     queryClient.clear();
   });
 
+  it("keeps no other season's Request offered after a failed follow when its own re-read fails", async () => {
+    const states: Record<string, StateAnswer> = { "season-2": "others", "season-3": "requestable" };
+    const server = stubServer(states);
+    const queryClient = newClient();
+    const page = renderSeason(queryClient, 3);
+    await waitFor(() => expect(page.result.current.kind).toBe("requestable"));
+    page.rerender({ n: 2, series: "series-1" });
+    await waitFor(() => expect(label(page.result.current)).toBe("follow:false:false"));
+    // The connection drops: the follow fails, and so does every read after it.
+    states["season-2"] = "fail";
+    states["season-3"] = "fail";
+    server.follows.fail = 500;
+    click(page.result.current);
+    await mutationsSettled(queryClient);
+    page.rerender({ n: 3, series: "series-1" });
+    const read = () => queryClient.getQueryState(requestKeys.seasonState("series-1", "season-3"));
+    await waitFor(() => expect(read()?.status === "error" && read()?.fetchStatus).toBe("idle"));
+    expect(page.result.current.kind).toBe("none");
+    queryClient.clear();
+  });
+
   it("lets the viewer follow another series while a follow of the first is in flight", async () => {
     const server = stubServer({ "season-2": "others", "season-5": "others" });
     const queryClient = newClient();
