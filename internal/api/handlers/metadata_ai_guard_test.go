@@ -434,3 +434,19 @@ func TestTranslateOnViewRefusesWhilePreferencesAreDegraded(t *testing.T) {
 		t.Fatalf("limiter calls = %d, want none", limiter.calls)
 	}
 }
+
+func TestTranslateOnViewRejectsSyntheticLanguageTags(t *testing.T) {
+	userID := 7
+	for _, tag := range []string{"en-x-1", "en-x-2", "x-foo", "en-u-co-phonebk"} {
+		jobs := &guardJobs{}
+		h := newGuardHandlerWith(guardConfig, jobs, tag, nil)
+		_, err := h.TranslateOnView(context.Background(), catalog.AccessFilter{}, "item1", tag, &userID)
+		var apiErr *APIError
+		if !errors.As(err, &apiErr) || apiErr.Status != http.StatusBadRequest {
+			t.Errorf("TranslateOnView(%q) err = %v, want 400 APIError", tag, err)
+		}
+		if jobs.reached != 0 {
+			t.Errorf("TranslateOnView(%q) reached job repo (%d calls)", tag, jobs.reached)
+		}
+	}
+}
