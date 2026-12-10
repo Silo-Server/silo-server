@@ -1193,6 +1193,30 @@
       "value": "Novinky"
     }
   ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "Tituly, ktoré si ktokoľvek vyžiadal a ktoré sú už v knižnici."
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "Nedávno vyžiadané"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "Tituly, ktoré ste si vyžiadali a ktoré sú už v knižnici."
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "Vaše žiadosti"
+    }
+  ],
   "home.recipe.returningShowsDefault.description": [
     {
       "type": 0,
@@ -120957,6 +120981,12 @@
       "value": "V zozname na pozretie"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "Kľúčové slovo"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -146578,6 +146608,12 @@
       "value": "Vybrané podľa vašej histórie pozerania"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "Čo ste si vyžiadali a je už v knižnici"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -146754,6 +146790,12 @@
       "value": "Najnovšie podľa dátumu vydania"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Žiadosti od všetkých, už v knižnici"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -146768,6 +146810,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Čo si každý divák vyžiadal a je už v knižnici"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -148224,10 +148272,22 @@
       "value": "Tituly podľa dátumu vydania, od najnovších."
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Čo si ktokoľvek na serveri vyžiadal a je už v knižnici."
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "Vybrané podľa vlastnej histórie sledovania každého diváka."
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Čo si každý divák vyžiadal a je už v knižnici."
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -148434,10 +148494,22 @@
       "value": "Nové vydania"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Nedávno vyžiadané"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "Odporúčané pre vás"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Vaše žiadosti"
     }
   ],
   "web.home.rows.kinds.retiredAward": [

@@ -1193,6 +1193,30 @@
       "value": "Nova izdanja"
     }
   ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "Naslovi koje je bilo tko zatražio, a sada su u medijateci."
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "Nedavno zatraženo"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "Naslovi koje ste zatražili, a sada su u medijateci."
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "Vaši zahtjevi"
+    }
+  ],
   "home.recipe.returningShowsDefault.description": [
     {
       "type": 0,
@@ -111879,6 +111903,12 @@
       "value": "Na popisu za gledanje"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "Ključna riječ"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -135028,6 +135058,12 @@
       "value": "Odabrano iz vaše povijesti gledanja"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "Ono što ste zatražili, a sada je u medijateci"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -135193,6 +135229,12 @@
       "value": "Najnovije po datumu izlaska"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Zahtjevi svih, sada u medijateci"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -135207,6 +135249,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Vlastiti zahtjevi svakog gledatelja, sada u medijateci"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -136600,10 +136648,22 @@
       "value": "Naslovi po datumu izlaska, najnoviji prvi."
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Zahtjevi svih, sada u medijateci."
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "Odabrano iz povijesti gledanja svakog gledatelja."
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Vlastiti zahtjevi svakog gledatelja, sada u medijateci."
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -136810,10 +136870,22 @@
       "value": "Nova izdanja"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Nedavno zatraženo"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "Preporučeno za vas"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Vaši zahtjevi"
     }
   ],
   "web.home.rows.kinds.retiredAward": [

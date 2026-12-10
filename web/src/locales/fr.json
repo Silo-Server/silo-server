@@ -1193,6 +1193,30 @@
       "value": "Nouvelles sorties"
     }
   ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "Titres demandés par n’importe qui, désormais dans la bibliothèque."
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "Demandés récemment"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "Titres que vous avez demandés, désormais dans la bibliothèque."
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "Vos demandes"
+    }
+  ],
   "home.recipe.returningShowsDefault.description": [
     {
       "type": 0,
@@ -111428,6 +111452,12 @@
       "value": "Dans la liste à voir"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "Mot-clé"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -134331,6 +134361,12 @@
       "value": "Choisis d’après votre historique de visionnage"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "Ce que vous avez demandé et qui est désormais dans la bibliothèque"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -134496,6 +134532,12 @@
       "value": "Les plus récents par date de sortie"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Les demandes de tout le monde, désormais dans la bibliothèque"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -134510,6 +134552,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Les demandes propres à chaque personne, désormais dans la bibliothèque"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -135879,10 +135927,22 @@
       "value": "Les titres par date de sortie, du plus récent au plus ancien."
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Les demandes de tout le monde, désormais dans la bibliothèque."
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "Choisis selon l’historique de visionnage de chaque personne."
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Les demandes propres à chaque personne, désormais dans la bibliothèque."
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -136089,10 +136149,22 @@
       "value": "Nouvelles sorties"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Demandés récemment"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "Recommandés pour vous"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Vos demandes"
     }
   ],
   "web.home.rows.kinds.retiredAward": [
