@@ -271,7 +271,7 @@ func (reg *Registry) addWatchlistTitle(ctx context.Context, in *WatchlistTitleIn
 	title := requestTitleOf(snap)
 	var state mediarequests.RequestState
 	if added.ItemID != "" {
-		if state, err = reg.watchlistTitleState(ctx, rv, title); err != nil {
+		if state, err = reg.libraryTitleState(ctx, rv, title, added.ItemID); err != nil {
 			return nil, requestProblem(err)
 		}
 	}
@@ -297,6 +297,40 @@ func (reg *Registry) watchlistTitleState(ctx context.Context, rv mediarequests.V
 		return mediarequests.RequestState{}, err
 	}
 	return states[mediarequests.WatchlistKey{MediaType: title.MediaType, TMDBID: title.TMDBID}], nil
+}
+
+// libraryTitleState is the viewer's request state for a title the add put on
+// the library watchlist. The item can carry a TMDB ID the title has since
+// moved from, which presence under the title's own ID misses, so a version
+// the viewer may play under any of the item's IDs makes it already available.
+func (reg *Registry) libraryTitleState(ctx context.Context, rv mediarequests.Viewer, title mediarequests.WatchlistTitle, itemID string) (mediarequests.RequestState, error) {
+	state, err := reg.watchlistTitleState(ctx, rv, title)
+	if err != nil || !state.Requestable {
+		return state, err
+	}
+	mediaType, tmdbIDs, err := reg.deps.WatchlistTitles.WatchlistItemTitle(ctx, itemID)
+	if err != nil {
+		return state, err
+	}
+	var own []mediarequests.WatchlistTitle
+	for _, id := range tmdbIDs {
+		if id != title.TMDBID {
+			own = append(own, mediarequests.WatchlistTitle{MediaType: mediarequests.MediaType(mediaType), TMDBID: id})
+		}
+	}
+	if len(own) == 0 {
+		return state, nil
+	}
+	states, err := reg.deps.WatchlistRequests.WatchlistRequestStates(ctx, rv, own)
+	if err != nil {
+		return state, err
+	}
+	for _, s := range states {
+		if s.Reason == "already_available" {
+			return s, nil
+		}
+	}
+	return state, nil
 }
 
 // requestWatchlistTitle applies watchlist requests to a title just saved to

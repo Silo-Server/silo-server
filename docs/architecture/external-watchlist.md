@@ -315,8 +315,10 @@ kept. Promotion on library reads does not depend on that gate.
   while it has no open request: the request state reports an open request
   before availability, so the add cannot tell a title the viewer may play
   from one they may not, and follows neither (see
-  [Media requests](media-requests.md#in-the-library)). Request cards report
-  such a title as in the watchlist through its library item's entry.
+  [Media requests](media-requests.md#in-the-library)). A copy counts under
+  any TMDB ID the item carries, so an item still under a title's former ID is
+  not requested again. Request cards report such a title as in the watchlist
+  through its library item's entry.
 - `DELETE /api/v2/watchlist/titles/{media_type}/{tmdb_id}`
   (`deleteWatchlistTitle`): finds the title by a current or former TMDB ID and
   first withdraws the watchlist's request under every TMDB ID the title has

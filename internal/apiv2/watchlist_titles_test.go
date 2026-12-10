@@ -295,15 +295,26 @@ func TestAddWatchlistTitleInLibraryRequestsOnlyWhenNotAvailableToTheViewer(t *te
 		name      string
 		available bool
 		open      bool
+		// itemTMDB is the TMDB ID the library item carries, 949 when unset.
+		itemTMDB  int
+		itemAvail bool
 		want      int
 	}{
-		{"available to the viewer", true, false, 0},
-		{"available to the viewer with another's open request", true, true, 0},
-		{"held only above the viewer's limit", false, false, 1},
+		{name: "available to the viewer", available: true, want: 0},
+		{name: "available to the viewer with another's open request", available: true, open: true, want: 0},
+		{name: "held only above the viewer's limit", want: 1},
+		// TMDB moved the title to 949 while the library copy still carries
+		// its former ID: the copy the viewer may play is found by the item.
+		{name: "library copy under a former TMDB ID the viewer may play", itemTMDB: 100, itemAvail: true, want: 0},
+		{name: "library copy under a former TMDB ID held above the limit", itemTMDB: 100, want: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			titles := &fakeWatchlistTitles{itemID: "item-heat"}
-			reqs := &fakeWatchlistRequests{details: heat, available: map[int]bool{949: tc.available}, openRequest: map[int]bool{949: tc.open}}
+			itemTMDB := tc.itemTMDB
+			if itemTMDB == 0 {
+				itemTMDB = 949
+			}
+			titles := &fakeWatchlistTitles{itemID: "item-heat", itemTitles: map[string]watchlist.TitleKey{"item-heat": {MediaType: "movie", TMDBID: itemTMDB}}}
+			reqs := &fakeWatchlistRequests{details: heat, available: map[int]bool{949: tc.available, 100: tc.itemAvail}, openRequest: map[int]bool{949: tc.open}}
 			h := newTestHandler(t, watchlistTitlesDeps(titles, reqs))
 			rec := do(t, h, http.MethodPut, "/api/v2/watchlist/titles/movie/949", "", viewerHeaders())
 			if rec.Code != http.StatusOK {
