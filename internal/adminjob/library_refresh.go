@@ -38,8 +38,8 @@ const (
 	// item that finished in the interval, so a large refresh sends one cache
 	// event per interval rather than one per item.
 	libraryRefreshFlushInterval = 5 * time.Second
-	// libraryRefreshPublishTimeout bounds each flush's publishes and the
-	// library-wide notice, which no longer follow the job's cancellation.
+	// libraryRefreshPublishTimeout bounds each publish that no longer follows
+	// the job's cancellation.
 	libraryRefreshPublishTimeout = 5 * time.Second
 )
 
@@ -380,7 +380,7 @@ func (e *LibraryRefreshExecutor) Execute(
 	result.ItemsWithIDs = len(withIDs)
 	result.ItemsWithoutIDs = len(withoutIDs)
 
-	changes := startLibraryRefreshChanges(ctx, e.eventBus, e.realtimeHub, req.LibraryID)
+	changes := startLibraryRefreshChanges(ctx, e.eventBus, req.LibraryID)
 	// This runs on every return, including a failure or a cancel after some
 	// items were committed. The rails go before the library-wide notice,
 	// because clients reload Home when they get it.
@@ -436,10 +436,12 @@ func (e *LibraryRefreshExecutor) refreshItemsWithIDs(
 			defer wg.Done()
 			for contentID := range jobs {
 				err := e.refresher.RefreshItemForLibrary(ctx, contentID, result.LibraryID)
+				// The next flush covers the item however long the job
+				// takes to read this result. A failed refresh can have
+				// committed part of its changes, so it is evicted too.
+				changes.add(contentID)
 				if err == nil {
-					// The next flush covers it however long the job
-					// takes to read this result.
-					changes.add(contentID)
+					e.publishItemRefreshed(ctx, result.LibraryID, contentID)
 				}
 				results <- err
 			}
@@ -520,11 +522,13 @@ func (e *LibraryRefreshExecutor) refreshItemsWithoutIDs(
 			slog.WarnContext(ctx, "library refresh: item refresh failed", "component", "adminjob",
 				"library_id", libraryID, "content_id", contentID, "error", err)
 			result.PipelineFailed++
+			changes.add(contentID)
 		} else {
 			result.PipelineOK++
 			// A cached rail still holds the listed ID when the refresh
 			// resolved another one.
 			changes.add(refreshedID, contentID)
+			e.publishItemRefreshed(ctx, libraryID, refreshedID)
 		}
 		askedProvider = askedProvider || !audiobooks[contentID]
 		advance("Refreshing unmatched items")
@@ -615,19 +619,33 @@ func (e *LibraryRefreshExecutor) publishLibraryRefreshed(ctx context.Context, li
 	}
 }
 
-// libraryRefreshChanges holds the items one library refresh changed until the
-// next flush, which runs every libraryRefreshFlushInterval while the refresh
-// works and once more when it stops.
+// publishItemRefreshed tells clients about one refreshed item as soon as it
+// commits, so a large refresh spreads these notices out rather than sending
+// a burst that can overflow a subscriber's queue. It must not depend on the
+// job's context, which a cancel can end while the item is still refreshing.
+func (e *LibraryRefreshExecutor) publishItemRefreshed(ctx context.Context, libraryID int, contentID string) {
+	if e.realtimeHub == nil || contentID == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), libraryRefreshPublishTimeout)
+	defer cancel()
+	_ = e.realtimeHub.PublishCatalogItemChanged(ctx, notifications.MetadataUpdateEvent{
+		LibraryID: libraryID,
+		ContentID: contentID,
+		Change:    metadataUpdatedChange,
+	})
+}
+
+// libraryRefreshChanges holds the content IDs of the items one library
+// refresh touched until the next flush, which runs every
+// libraryRefreshFlushInterval while the refresh works and once more when it
+// stops.
 type libraryRefreshChanges struct {
 	bus       cache.EventBus
-	realtime  *notifications.Hub
 	libraryID int
 
-	mu sync.Mutex
-	// evict lists the content IDs whose cached rails go; notify lists the
-	// items clients hear about.
-	evict  []string
-	notify []string
+	mu  sync.Mutex
+	ids []string
 
 	// Only the timer goroutine flushes until stop, which waits for it to
 	// exit before the final flush, so flushes never overlap.
@@ -637,10 +655,9 @@ type libraryRefreshChanges struct {
 
 // startLibraryRefreshChanges starts the timer that flushes the held changes
 // while the refresh runs. The caller must call stop.
-func startLibraryRefreshChanges(ctx context.Context, bus cache.EventBus, realtime *notifications.Hub, libraryID int) *libraryRefreshChanges {
+func startLibraryRefreshChanges(ctx context.Context, bus cache.EventBus, libraryID int) *libraryRefreshChanges {
 	c := &libraryRefreshChanges{
 		bus:       bus,
-		realtime:  realtime,
 		libraryID: libraryID,
 		done:      make(chan struct{}),
 		stopped:   make(chan struct{}),
@@ -661,19 +678,13 @@ func startLibraryRefreshChanges(ctx context.Context, bus cache.EventBus, realtim
 	return c
 }
 
-// add holds a refreshed item for the next flush. Clients hear about
-// refreshedID; alsoEvict names IDs a cached rail can still list it under.
-func (c *libraryRefreshChanges) add(refreshedID string, alsoEvict ...string) {
-	if refreshedID == "" {
-		return
-	}
+// add holds an item's content IDs for the next flush.
+func (c *libraryRefreshChanges) add(contentIDs ...string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.notify = append(c.notify, refreshedID)
-	c.evict = append(c.evict, refreshedID)
-	for _, id := range alsoEvict {
-		if id != "" && id != refreshedID {
-			c.evict = append(c.evict, id)
+	for i, id := range contentIDs {
+		if id != "" && !slices.Contains(contentIDs[:i], id) {
+			c.ids = append(c.ids, id)
 		}
 	}
 }
@@ -688,36 +699,26 @@ func (c *libraryRefreshChanges) stop(ctx context.Context) {
 // flush evicts this node's cached home rails that list the held items and
 // publishes one catalog_item_changed naming all of them, so the other API
 // nodes do the same. This node evicts directly because without Redis the bus
-// reaches no subscriber. Clients hear about each item only after that, since
-// they reload Home when they do.
+// reaches no subscriber.
 func (c *libraryRefreshChanges) flush(ctx context.Context) {
 	c.mu.Lock()
-	evict, notify := c.evict, c.notify
-	c.evict, c.notify = nil, nil
+	ids := c.ids
+	c.ids = nil
 	c.mu.Unlock()
-	if len(evict) == 0 {
+	if len(ids) == 0 {
 		return
 	}
 
-	sections.EvictResolvedListItems(evict...)
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), libraryRefreshPublishTimeout)
-	defer cancel()
-	if c.bus != nil {
-		event := cache.Event{Type: cache.EventCatalogItemChanged, Payload: strings.Join(evict, " ")}
-		if err := c.bus.Publish(ctx, cache.ChannelCatalog, event); err != nil {
-			slog.WarnContext(ctx, "library refresh: failed to publish catalog item changes", "component", "adminjob",
-				"library_id", c.libraryID, "items", len(evict), "error", err)
-		}
-	}
-	if c.realtime == nil {
+	sections.EvictResolvedListItems(ids...)
+	if c.bus == nil {
 		return
 	}
-	for _, contentID := range notify {
-		_ = c.realtime.PublishCatalogItemChanged(ctx, notifications.MetadataUpdateEvent{
-			LibraryID: c.libraryID,
-			ContentID: contentID,
-			Change:    metadataUpdatedChange,
-		})
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), libraryRefreshPublishTimeout)
+	defer cancel()
+	event := cache.Event{Type: cache.EventCatalogItemChanged, Payload: strings.Join(ids, " ")}
+	if err := c.bus.Publish(ctx, cache.ChannelCatalog, event); err != nil {
+		slog.WarnContext(ctx, "library refresh: failed to publish catalog item changes", "component", "adminjob",
+			"library_id", c.libraryID, "items", len(ids), "error", err)
 	}
 }
 

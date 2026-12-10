@@ -25,10 +25,11 @@ func (r libraryRefreshFailingRefresher) RefreshItemForLibrary(_ context.Context,
 	return nil
 }
 
-// A library refresh tells every API node which items it changed, so the home
+// A library refresh tells every API node which items it refreshed, so the home
 // rails that list them are evicted rather than served with the old titles
-// until they expire. One event names the whole batch, and it goes out before
-// the library-wide notice that makes clients reload.
+// until they expire. A failed item counts too, since its refresh can have
+// committed part of its changes. One event names the whole batch, and it goes
+// out before the library-wide notice that makes clients reload.
 func TestLibraryRefreshPublishesChangedItemsForHomeRails(t *testing.T) {
 	t.Parallel()
 
@@ -61,8 +62,8 @@ func TestLibraryRefreshPublishesChangedItemsForHomeRails(t *testing.T) {
 		}
 	}
 	slices.Sort(changed)
-	if changedEvents != 1 || !slices.Equal(changed, []string{"movie-tmdb-1", "movie-tmdb-2"}) {
-		t.Fatalf("catalog_item_changed events = %d naming %v, want one naming movie-tmdb-1 and movie-tmdb-2", changedEvents, changed)
+	if changedEvents != 1 || !slices.Equal(changed, []string{"movie-tmdb-1", "movie-tmdb-2", "movie-tmdb-3"}) {
+		t.Fatalf("catalog_item_changed events = %d naming %v, want one naming all three items", changedEvents, changed)
 	}
 }
 
@@ -97,8 +98,8 @@ func (b *libraryRefreshLiveContextBus) Publish(ctx context.Context, channel stri
 }
 
 // A refresh canceled partway has still committed the items it finished, so
-// their rails are evicted, then clients hear about each item and the library,
-// even though the job's context is gone.
+// clients hear about each one, its rails are evicted, and then clients hear
+// about the library, even though the job's context is gone.
 func TestCanceledLibraryRefreshStillEvictsCommittedItems(t *testing.T) {
 	t.Parallel()
 
@@ -136,15 +137,15 @@ func TestCanceledLibraryRefreshStillEvictsCommittedItems(t *testing.T) {
 	// bus as a catalog_item_changed envelope followed by a metadata_updated
 	// one.
 	want := []string{
-		cache.EventCatalogItemChanged,
 		cache.EventEventsNotification, cache.EventEventsNotification,
+		cache.EventCatalogItemChanged,
 		cache.EventMetadataUpdated,
 		cache.EventEventsNotification, cache.EventEventsNotification,
 	}
 	if !slices.Equal(types, want) {
 		t.Fatalf("events = %v, want %v", types, want)
 	}
-	if !strings.Contains(eventBus.events[1].Payload, "movie-tmdb-1") {
-		t.Fatalf("item notice = %q, want one naming movie-tmdb-1", eventBus.events[1].Payload)
+	if !strings.Contains(eventBus.events[0].Payload, "movie-tmdb-1") {
+		t.Fatalf("item notice = %q, want one naming movie-tmdb-1", eventBus.events[0].Payload)
 	}
 }
