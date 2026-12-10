@@ -41,9 +41,10 @@ missing for someone limited to Standard, who can request an HD copy. A
 viewer's reads use the viewer's limit. Everything about a stored request uses
 its requester's account and profile: it completes, and its downloads are
 retired by presence, only once a version the requester may play arrives, and
-request lists link the library item and count seasons the same way. Batches
-look up presence once per media type and limit. When a limit cannot be read,
-a viewer's read and a request list count every version, while completion,
+request lists link the library item and count seasons the same way. A
+request whose profile was deleted follows its account's limit. Batches look up
+presence once per media type and limit. When a limit cannot be read, a
+viewer's read and a request list count every version, while completion,
 retirement, the fulfilled notification and a season request's submission wait
 for a later pass that reads it.
 

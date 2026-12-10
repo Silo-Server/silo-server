@@ -2008,7 +2008,8 @@ func (s *Service) lookupPresence(ctx context.Context, mediaType MediaType, candi
 // presenceQuality is the playback-quality ceiling presence is judged under for
 // a person: a title is in the library for them only with a version they may
 // play, so one held only in 4K is missing for a Standard account or profile.
-// ok is false, with a warning logged, when the ceiling could not be read; each
+// A profile that no longer exists is judged by its account's ceiling. ok is
+// false, with a warning logged, when the ceiling could not be read; each
 // caller decides what that means. A ctx from withPolicyCache reads each
 // person's ceiling once per call.
 func (s *Service) presenceQuality(ctx context.Context, userID int, profileID string) (quality string, ok bool) {
@@ -2021,12 +2022,21 @@ func (s *Service) presenceQuality(ctx context.Context, userID int, profileID str
 			return known.quality, known.ok
 		}
 	}
-	ceiling, ok := s.requesterCeiling(ctx, userID, profileID)
-	if ok {
-		quality = access.NormalizePlaybackQuality(ceiling)
-	} else {
-		slog.WarnContext(ctx, "requests: playback quality lookup failed", "component", "requests",
-			"user_id", userID, "profile_id", profileID)
+	ok = true
+	if s.entitlements != nil {
+		ceiling, err := s.entitlements.MaxPlaybackQuality(ctx, userID, profileID)
+		if errors.Is(err, access.ErrProfileNotFound) && profileID != "" {
+			// A deleted profile's requests outlive it; its account's limit
+			// judges them from then on.
+			ceiling, err = s.entitlements.MaxPlaybackQuality(ctx, userID, "")
+		}
+		if err != nil {
+			ok = false
+			slog.WarnContext(ctx, "requests: playback quality lookup failed", "component", "requests",
+				"user_id", userID, "profile_id", profileID, "err", err)
+		} else {
+			quality = access.NormalizePlaybackQuality(ceiling)
+		}
 	}
 	if cache != nil {
 		cache.qualities[key] = knownQuality{quality: quality, ok: ok}

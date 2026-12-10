@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/metadata/tmdb"
 )
 
@@ -383,5 +384,46 @@ func TestLibraryCompletionUsesEveryRequestsProviderIDs(t *testing.T) {
 		if store.requests[id].Status != StatusCompleted {
 			t.Fatalf("%s status = %q, want completed", id, store.requests[id].Status)
 		}
+	}
+}
+
+// deletedProfileCeilings resolves account ceilings and reports the profile
+// "deleted" as gone, as the access resolver does after a household deletes it.
+type deletedProfileCeilings map[int]string
+
+func (c deletedProfileCeilings) MaxPlaybackQuality(_ context.Context, userID int, profileID string) (string, error) {
+	if profileID == "deleted" {
+		return "", access.ErrProfileNotFound
+	}
+	return c[userID], nil
+}
+
+// A request outlives a deleted profile: it is judged by its account's
+// playback-quality limit, so it still completes, rather than waiting forever.
+func TestRequestOfADeletedProfileFollowsItsAccountCeiling(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		user          int
+		wantCompleted bool
+	}{
+		{"standard account keeps waiting for a version it may play", standardUser, false},
+		{"unlimited account completes", unlimitedUser, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newFakeStore()
+			req := &Request{ID: "r1", MediaType: MediaTypeMovie, TMDBID: 603, Status: StatusPending, Outcome: OutcomeActive,
+				RequestedByUserID: tc.user, RequestedByProfileID: "deleted"}
+			store.requests["r1"] = req
+			store.waiting = []*Request{req}
+			service := qualityTestService(store, uhdOnlyMovie(), &fakeTMDBClient{})
+			service.SetEntitlementResolver(deletedProfileCeilings{standardUser: "1080p"})
+
+			if _, err := service.ReconcileRequests(context.Background(), 10); err != nil {
+				t.Fatalf("ReconcileRequests: %v", err)
+			}
+			if got := store.requests["r1"].Status == StatusCompleted; got != tc.wantCompleted {
+				t.Fatalf("status = %q, want completed=%v", store.requests["r1"].Status, tc.wantCompleted)
+			}
+		})
 	}
 }
