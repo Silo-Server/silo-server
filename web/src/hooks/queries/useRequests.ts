@@ -433,10 +433,11 @@ function isRequestRefusal(err: unknown): boolean {
 }
 
 /**
- * Re-reads the title's request states after a post settles. Every read on
- * screen was restarted when the post answered (invalidateRequestSurfaces on success, a
- * title invalidation on failure), so
- * this joins those fresh reads rather than starting more. Two kinds of read
+ * Re-reads the title's request states after a post or follow settles. The
+ * caller has usually restarted every read on screen already
+ * (invalidateRequestSurfaces on success, a title invalidation after a failed
+ * request), so this joins those fresh reads rather than starting more; with
+ * restart (a failed follow, which restarts nothing) it restarts them. Two kinds of read
  * still in flight started before the post answered and are cancelled, so
  * their answer cannot release the hold: a season off screen, and a season's
  * first read (an invalidation restarts only a read that already has an
@@ -444,14 +445,19 @@ function isRequestRefusal(err: unknown): boolean {
  * nothing until a read answers, so a season off screen reads again when it is
  * next shown.
  */
-async function rereadTitle(queryClient: ReturnType<typeof useQueryClient>, seriesId: string) {
+async function rereadTitle(
+  queryClient: ReturnType<typeof useQueryClient>,
+  seriesId: string,
+  // Restart reads on screen as well, for callers that did not restart them.
+  restart = false,
+) {
   const queryKey = requestKeys.seasonStateTitle(seriesId);
   await queryClient.cancelQueries({
     queryKey,
     predicate: (query) => !query.isActive() || query.state.data === undefined,
   });
   void queryClient.invalidateQueries({ queryKey, refetchType: "none" });
-  return queryClient.refetchQueries({ queryKey, type: "active" }, { cancelRefetch: false });
+  return queryClient.refetchQueries({ queryKey, type: "active" }, { cancelRefetch: restart });
 }
 
 /**
@@ -541,7 +547,7 @@ export function useSeasonRequest(
     },
     onError: async (err, variables) => {
       toast.error(err instanceof Error ? err.message : t("requests.error.follow"));
-      await rereadTitle(queryClient, variables.seriesId);
+      await rereadTitle(queryClient, variables.seriesId, true);
     },
   });
   const inFlight = useMutationState({
