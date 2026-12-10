@@ -3444,21 +3444,19 @@ func applyEpisodeTargetLibraryAccess(
 // collectionRailQueryAccess expresses the section's explicit library scope as
 // an AccessFilter for collection queries routed through QueryExecutor.
 func collectionRailQueryAccess(filter catalog.AccessFilter, libraryID *int, libraryIDs []int) catalog.AccessFilter {
-	result := filter
 	effectiveLibraryIDs := effectiveFetchLibraryIDs(libraryIDs, filter)
 	if libraryID == nil {
 		// Clone keeps an empty scope non-nil, so it still denies everything.
-		result.AllowedLibraryIDs = slices.Clone(effectiveLibraryIDs)
-		return result
+		return filter.WithLibraryScope(slices.Clone(effectiveLibraryIDs))
 	}
 
+	result := filter
 	result.AllowedLibraryIDs = effectiveLibraryIDs
 	scoped, none := result.LibraryScope([]int{*libraryID})
 	if none {
 		scoped = []int{}
 	}
-	result.AllowedLibraryIDs = scoped
-	return result
+	return filter.WithLibraryScope(scoped)
 }
 
 func recentSeasonPremiereBadges(seasonNumber, episodeNumber int, airDate *time.Time) []string {
