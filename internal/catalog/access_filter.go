@@ -158,6 +158,13 @@ func applyAccessFilterKeyed(alias, allowedKey string, filter AccessFilter, condi
 		*args = append(*args, filter.ExcludedMediaTypes)
 		*argIdx = *argIdx + 1
 	}
+	if playable := MoviePlayableUnderCeilingSQL(alias, filter, func(value any) int {
+		*args = append(*args, value)
+		*argIdx = *argIdx + 1
+		return *argIdx - 1
+	}); playable != "" {
+		*conditions = append(*conditions, playable)
+	}
 }
 
 // contentRatingCeilingSQL renders a maturity ceiling as a SQL condition over
@@ -473,6 +480,26 @@ func EpisodePlayableUnderCeilingSQL(episodeExpr string, filter AccessFilter, bin
 		  AND mf.missing_since IS NULL
 		  AND ` + fileAccess + `
 	) OR ` + SpanningEpisodeFileExistsSQL(episodeExpr, fileAccess) + `)`
+}
+
+// MoviePlayableUnderCeilingSQL renders, for the media_items row alias, the
+// condition that it is not a movie or has a present file that passes
+// FileAllowedByAccess, or "" when the filter sets no playback-quality ceiling.
+// It is the movie counterpart of EpisodePlayableUnderCeilingSQL: a movie whose
+// every file exceeds the ceiling has no version the viewer may play, so
+// listings leave it out rather than offer a title that cannot start. bind
+// records a value and returns its placeholder position.
+func MoviePlayableUnderCeilingSQL(alias string, filter AccessFilter, bind func(any) int) string {
+	if MediaFileQualityCeilingSQL("mf", filter.MaxPlaybackQuality) == "" {
+		return ""
+	}
+	fileAccess := strings.Join(mediaFileAccessConditions("mf", filter, bind), " AND ")
+	return `(` + alias + `.type <> 'movie' OR EXISTS (
+		SELECT 1 FROM media_files mf
+		WHERE mf.content_id = ` + alias + `.content_id
+		  AND mf.missing_since IS NULL
+		  AND ` + fileAccess + `
+	))`
 }
 
 // MediaFileAccessSQL renders FileAllowedByAccess as SQL conditions over the

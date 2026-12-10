@@ -2683,6 +2683,8 @@ func catalogSearchAccess(req CatalogRequest, access AccessFilter) (AccessFilter,
 		AllowedLibraryIDs:  allowedLibraryIDs,
 		DisabledLibraryIDs: slices.Clone(access.DisabledLibraryIDs),
 		MaturityLimits:     access.MaturityLimits,
+		// A movie with no version within the ceiling is left out of results.
+		MaxPlaybackQuality: access.MaxPlaybackQuality,
 		UserID:             access.UserID,
 		ProfileID:          access.ProfileID,
 	}

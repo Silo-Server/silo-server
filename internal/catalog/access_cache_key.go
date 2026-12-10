@@ -22,7 +22,7 @@ import (
 // (MaxContentRating, AllowUnratedContent, MaxAdvisoryAge, RequireAdvisoryAge,
 // AllowedTitleIDs),
 // ExcludedMediaTypes,
-// NamePrefix, AllowedContentIDs. AllowedLibraryIDs and
+// NamePrefix, AllowedContentIDs, MaxPlaybackQuality. AllowedLibraryIDs and
 // AllowedContentIDs preserve the nil (unrestricted) vs empty (restrict to
 // nothing) distinction the access layer branches on; AllowedContentIDs is
 // hashed because the allow-list can be large.
@@ -30,7 +30,7 @@ import (
 // Deliberately excluded: UserID/ProfileID (identity, not scope — callers that
 // key per-viewer entries add them separately), presentation/language fields
 // (they change how rows are rendered, not which rows are visible), and
-// playback-quality/file fields (file-level, not row-level). A cache whose
+// SelectedFileID (file-level, not row-level). A cache whose
 // stored value embeds rendered or per-profile state must add those fields
 // itself on top of this scope component.
 func (f AccessFilter) WriteAccessScopeCacheKey(b *strings.Builder) {
@@ -74,6 +74,12 @@ func (f AccessFilter) WriteAccessScopeCacheKey(b *strings.Builder) {
 
 	b.WriteString("|allowedcontent=")
 	b.WriteString(hashOptionalStringsKey(f.AllowedContentIDs))
+
+	// The ceiling hides movies with no version within it
+	// (MoviePlayableUnderCeilingSQL), so it bounds rows too. Normalized, so
+	// spellings of one ceiling share an entry.
+	b.WriteString("|quality=")
+	b.WriteString(access.NormalizePlaybackQuality(f.MaxPlaybackQuality))
 }
 
 // contentRatingCeilingCacheKey reduces a maturity ceiling to the three states

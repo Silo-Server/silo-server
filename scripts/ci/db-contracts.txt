@@ -12,6 +12,7 @@
 ./internal/apiv2 TestItemReadsIgnoreLibraryWithoutTheItemDB
 ./internal/api/handlers TestListProfileLibrariesAppliesHiddenLibrariesDB
 ./internal/catalog TestCatalogQueryRequestedLibraryOutsideAccessDB
+./internal/catalog TestCatalogHidesMoviesAboveQualityCeilingDB
 ./internal/catalog TestBrowseLibraryAllowanceListsEachTitleOnceDB
 ./internal/catalog TestCatalogSearchSortsByProfilePlaysDB
 ./internal/catalog TestCatalogQuerySortsDateViewedUnwatchedLastDB

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -468,5 +469,114 @@ func TestListResolutionsOrdersHighestFirstDB(t *testing.T) {
 	want := []string{"4320p", "2160p", "4k", "1080p", "720p", "480p", "mystery"}
 	if !slices.Equal(filters.Resolutions, want) {
 		t.Fatalf("resolutions = %v, want %v", filters.Resolutions, want)
+	}
+}
+
+// TestCatalogHidesMoviesAboveQualityCeilingDB covers issue #6087: a viewer
+// with a playback-quality ceiling is not offered a movie with no present file
+// within that ceiling, in library listings (offset and cursor pagers) or in
+// search. A movie with a permitted version still lists, and so does every
+// movie for a viewer without a ceiling. A permitted version in a library the
+// viewer cannot use does not count, the rule FileAllowedByAccess sets.
+func TestCatalogHidesMoviesAboveQualityCeilingDB(t *testing.T) {
+	pool := newBatchEquivTestPool(t)
+	ctx := t.Context()
+	nanos := time.Now().UnixNano()
+	prefix := fmt.Sprintf("ceiling-movies-%d", nanos)
+	// A letters-only word, so the search tokenizer keeps it whole.
+	word := "qceil" + strings.Map(func(r rune) rune { return 'a' + (r - '0') }, strconv.FormatInt(nanos, 10))
+	id := func(name string) string { return prefix + "-" + name }
+
+	var hdLibrary, uhdLibrary, otherLibrary int
+	for _, lib := range []*int{&hdLibrary, &uhdLibrary, &otherLibrary} {
+		if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('movies', $1, true) RETURNING id`, prefix).Scan(lib); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_files WHERE content_id LIKE $1`, prefix+"%")
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id LIKE $1`, prefix+"%")
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = ANY($1)`, []int{hdLibrary, uhdLibrary, otherLibrary})
+	})
+	type file struct {
+		library    int
+		resolution string
+		missing    bool
+	}
+	movies := []struct {
+		name  string
+		files []file
+	}{
+		{"both", []file{{hdLibrary, "1080p", false}, {uhdLibrary, "2160p", false}}},
+		{"uhd-only", []file{{uhdLibrary, "2160p", false}}},
+		{"hd-missing", []file{{hdLibrary, "1080p", true}, {uhdLibrary, "2160p", false}}},
+		{"hd-elsewhere", []file{{otherLibrary, "1080p", false}, {uhdLibrary, "2160p", false}}},
+	}
+	for _, movie := range movies {
+		batchEquivExec(t, pool, `INSERT INTO media_items (content_id, type, title, status, genres) VALUES ($1, 'movie', $2, 'released', '{}')`, id(movie.name), word+" "+movie.name)
+		for i, f := range movie.files {
+			batchEquivExec(t, pool, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, id(movie.name), f.library)
+			batchEquivExec(t, pool, `INSERT INTO media_files (content_id, media_folder_id, file_path, resolution, missing_since) VALUES ($1, $2, $3, $4, CASE WHEN $5 THEN now() END)`,
+				id(movie.name), f.library, fmt.Sprintf("/%s/%s-%d.mkv", prefix, movie.name, i), f.resolution, f.missing)
+		}
+	}
+
+	all := []string{id("both"), id("hd-elsewhere"), id("hd-missing"), id("uhd-only")}
+	// hd-elsewhere lists through the 4K library while its 1080p copy sits in
+	// a library outside the viewer's allowlist.
+	viewerLibraries := []int{hdLibrary, uhdLibrary}
+	resolver := NewCatalogResolver(NewBrowseRepository(pool), NewItemRepository(pool))
+	for _, tc := range []struct {
+		name   string
+		filter AccessFilter
+		want   []string
+	}{
+		{"no ceiling", AccessFilter{AllowedLibraryIDs: viewerLibraries}, all},
+		{"4k ceiling", AccessFilter{MaxPlaybackQuality: "4k", AllowedLibraryIDs: viewerLibraries}, all},
+		{"1080p ceiling", AccessFilter{MaxPlaybackQuality: "1080p", AllowedLibraryIDs: viewerLibraries}, []string{id("both")}},
+		{"1080p ceiling with every library", AccessFilter{MaxPlaybackQuality: "1080p"}, []string{id("both"), id("hd-elsewhere")}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			requests := map[string]CatalogRequest{
+				"library":        {Source: CatalogSourceQuery, Query: QueryDefinition{MediaScope: "movie", LibraryIDs: []int{hdLibrary, uhdLibrary}}, NamePrefix: word},
+				"search":         {Source: CatalogSourceQuery, SearchQuery: word},
+				"search (movie)": {Source: CatalogSourceQuery, SearchQuery: word, SearchMediaScope: "movie"},
+			}
+			for name, req := range requests {
+				for _, cursor := range []bool{false, true} {
+					req.Limit, req.CursorPaging = 50, cursor
+					result, err := resolver.Resolve(ctx, req, tc.filter)
+					if err != nil {
+						t.Fatalf("%s cursor=%v: resolve: %v", name, cursor, err)
+					}
+					got := make([]string, 0, len(result.Items))
+					for _, item := range result.Items {
+						got = append(got, item.ContentID)
+					}
+					slices.Sort(got)
+					if !slices.Equal(got, tc.want) || result.Total != len(tc.want) {
+						t.Errorf("%s cursor=%v = %v (total %d), want %v", name, cursor, got, result.Total, tc.want)
+					}
+				}
+			}
+
+			// The browse Jellyfin clients page through carries the same
+			// access on BrowseFilters.
+			browsed, err := NewBrowseRepository(pool).Browse(ctx, BrowseFilters{
+				Type: "movie", NamePrefix: word, Limit: 50,
+				LibraryIDs: tc.filter.AllowedLibraryIDs, MaxPlaybackQuality: tc.filter.MaxPlaybackQuality,
+			})
+			if err != nil {
+				t.Fatalf("browse: %v", err)
+			}
+			got := make([]string, 0, len(browsed.Items))
+			for _, item := range browsed.Items {
+				got = append(got, item.ContentID)
+			}
+			slices.Sort(got)
+			if !slices.Equal(got, tc.want) || browsed.Total != len(tc.want) {
+				t.Errorf("browse = %v (total %d), want %v", got, browsed.Total, tc.want)
+			}
+		})
 	}
 }

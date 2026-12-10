@@ -63,7 +63,7 @@ type BrowseFilters struct {
 	RequireBackdrop    bool       // only return items with a non-empty backdrop_path (Jellyfin ImageTypes=Backdrop filter)
 	AudioLanguages     []string   // any accessible file has an audio track in one of these languages
 	SubtitleLanguages  []string   // any accessible file has an embedded or external subtitle in one of these languages
-	MaxPlaybackQuality string     // viewer quality ceiling for file-level language predicates and facets
+	MaxPlaybackQuality string     // viewer quality ceiling: hides movies with no version within it, and bounds file-level language predicates and facets
 	// Jellyfin-compat predicates, applied by appendCompatBrowsePredicates.
 	// NameLessThan and NameStartsWithOrGreater compare the sort_title order key
 	// so a count of the preceding rows is a grid position (letter jump).
@@ -610,7 +610,7 @@ func (r *BrowseRepository) buildBrowsePlan(filters BrowseFilters) (browseQueryPl
 		argIdx++
 	}
 
-	applyAccessFilter("mi", AccessFilter{MaturityLimits: filters.MaturityLimits}, &conditions, &args, &argIdx)
+	applyAccessFilter("mi", browseRowAccess(filters), &conditions, &args, &argIdx)
 
 	// Manga chapters (type='ebook' rows linked into a manga series) are internal
 	// sub-units and must never surface as standalone catalog items.
@@ -824,7 +824,7 @@ func filterWhereClauseForSource(filters BrowseFilters, baseRelation string, medi
 		appendEpisodeParentLibraryAccessByEpisodeID(libraryContentExpr, parentAccess, &conditions, &args, &argIdx)
 		applyEpisodeRelationAccessFilter("mi", AccessFilter{MaturityLimits: filters.MaturityLimits}, &conditions, &args, &argIdx)
 	} else {
-		applyAccessFilter("mi", AccessFilter{MaturityLimits: filters.MaturityLimits}, &conditions, &args, &argIdx)
+		applyAccessFilter("mi", browseRowAccess(filters), &conditions, &args, &argIdx)
 	}
 
 	fromClause = baseRelation
@@ -1863,6 +1863,15 @@ func appendCompatBrowsePredicates(filters BrowseFilters, conditions *[]string, a
 	if filters.IsResumable {
 		*conditions = append(*conditions, fmt.Sprintf(`EXISTS (SELECT 1 FROM user_watch_progress uwp WHERE uwp.user_id = $%d AND uwp.profile_id = $%d AND uwp.media_item_id = mi.content_id AND uwp.position_seconds > 0 AND NOT uwp.completed AND NOT EXISTS (SELECT 1 FROM user_history_hidden_items hhi WHERE hhi.user_id = uwp.user_id AND hhi.profile_id = uwp.profile_id AND hhi.media_item_id = uwp.media_item_id AND uwp.updated_at <= hhi.hidden_before))`, userArg, profileArg))
 	}
+}
+
+// browseRowAccess is the row-level access a browse applies to media items: the
+// maturity limits, and through the file-level access the playback-quality
+// ceiling, which leaves out a movie with no version the viewer may play.
+func browseRowAccess(filters BrowseFilters) AccessFilter {
+	rowAccess := compatMediaFileAccess(filters)
+	rowAccess.MaturityLimits = filters.MaturityLimits
+	return rowAccess
 }
 
 // compatMediaFileAccess is the file-level part of the viewer's access carried
