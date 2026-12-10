@@ -106,6 +106,11 @@ func scopeDigest(scope access.Scope) string {
 	if len(scope.AllowedTitleIDs) > 0 {
 		parts = append(parts, "allowed="+strings.Join(scope.AllowedTitleIDs, ","))
 	}
+	// Same rule: the playback-quality ceiling hides movies with no version
+	// within it, and a profile can change it without a policy revision.
+	if quality := access.NormalizePlaybackQuality(scope.MaxPlaybackQuality); quality != "" {
+		parts = append(parts, "quality="+quality)
+	}
 	canonical := strings.Join(parts, "\x00")
 	sum := sha256.Sum256([]byte(canonical))
 	return hex.EncodeToString(sum[:8])
