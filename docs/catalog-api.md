@@ -771,7 +771,12 @@ page.
 missing card offers for a season item: `state` is `requestable`, `requested` (the title's active
 request covers the season), or `none`, with `season_number`. A `requestable` answer carries
 `request`, a `MediaRequestCreate` body naming only that season, which the client posts to
-`createRequest` unchanged. It is read from the database alone: no TMDB call and no watchlist
+`createRequest` unchanged. A `requested` answer also carries `requested_by_viewer` (the viewing
+profile made the active request), `following` (it will be notified when the title arrives, because
+it made the request or follows it) and the series' `tmdb_id`. When someone else made the request,
+the card offers following it with `followRequestMedia` (`PUT /api/v2/requests/follows/series/{tmdb_id}`)
+and stops following with `unfollowRequestMedia`; a follow covers the title's active request, not
+one season. It is read from the database alone: no TMDB call and no watchlist
 update, so a season page can read it on every view. `requestable` promises that the series is in
 the library, the season is not complete there and no active request covers it, and the profile
 may request it now, as the series request page decides it. One exception: the read does not know

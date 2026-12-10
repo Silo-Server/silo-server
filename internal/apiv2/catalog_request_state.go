@@ -20,6 +20,11 @@ type CatalogItemRequestState struct {
 	State        string              `json:"state" enum:"requestable,requested,none" doc:"requestable: the series is in the library, the season is not complete and no active request covers it, and the profile may request it now, by POSTing request to createRequest. The read does not know TMDB's season list, so createRequest can still refuse a season TMDB does not list. requested: the title's active request covers the season. none: nothing to offer (requests off or not allowed for this profile, the profile has an age-rating limit, missing seasons not requestable, the season complete, another season of the title already requested, or the series has no TMDB ID)." example:"requestable"`
 	SeasonNumber int                 `json:"season_number" doc:"The season's number" example:"2"`
 	Request      *MediaRequestCreate `json:"request,omitempty" doc:"Present only when state is requestable: the createRequest body that requests exactly this season (seasons holds its number)"`
+	// The follow fields let a missing card offer following someone else's
+	// request instead of a bare Requested.
+	RequestedByViewer bool `json:"requested_by_viewer" doc:"When state is requested: whether the viewing profile made the active request. False otherwise." example:"false"`
+	Following         bool `json:"following" doc:"When state is requested: whether the viewing profile will be notified when the title becomes available, because it made the request or follows it (followRequestMedia). False otherwise." example:"false"`
+	TMDBID            int  `json:"tmdb_id,omitempty" doc:"Present when state is requested: the series' TMDB ID, which followRequestMedia and unfollowRequestMedia take with media_type series" example:"95396"`
 }
 
 // CatalogItemRequestStateOutput is the getCatalogItemRequestState response.
@@ -60,6 +65,7 @@ func (reg *Registry) getCatalogItemRequestState(ctx context.Context, in *Catalog
 		return nil, requestProblem(err)
 	}
 	out.Body.State = string(state.State)
+	out.Body.RequestedByViewer, out.Body.Following, out.Body.TMDBID = state.RequestedByViewer, state.Following, state.TMDBID
 	if req := state.Request; req != nil {
 		out.Body.Request = &MediaRequestCreate{MediaType: string(req.MediaType), TMDBID: req.TMDBID, TVDBID: req.TVDBID, IMDbID: req.IMDbID,
 			Title: req.Title, Year: req.Year, Seasons: req.Seasons}

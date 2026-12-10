@@ -7448,7 +7448,7 @@
     {
       "name": "get_catalog_item_request_state_requested",
       "operation_id": "getCatalogItemRequestState",
-      "scenario": "A season the title's active request already covers.",
+      "scenario": "A season someone else's active request already covers: the viewer did not make it and does not follow it yet, so the card can offer following it by tmdb_id.",
       "request": {
         "method": "GET",
         "path": "/api/v2/catalog/items/series:severance-S02/request-state",

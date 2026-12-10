@@ -146,3 +146,45 @@ func TestSeasonRequestStateOffersNothingUnderAnAgeRatingLimit(t *testing.T) {
 		t.Fatalf("no limit: state = %q, err = %v; want requestable", got.State, err)
 	}
 }
+
+// A requested season says, as the series request page does, whether the
+// viewer made the request and whether they follow it, so a season page can
+// offer following someone else's request.
+func TestSeasonRequestStateSaysWhoRequestedAndWhoFollows(t *testing.T) {
+	requester, other := testViewer(2), testViewer(1)
+	cases := []struct {
+		name          string
+		viewer        Viewer
+		follow        bool
+		wantRequester bool
+		wantFollowing bool
+	}{
+		{name: "the requester", viewer: requester, wantRequester: true, wantFollowing: true},
+		{name: "another profile", viewer: other},
+		{name: "another profile that follows", viewer: other, follow: true, wantFollowing: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newFakeStore()
+			store.active[MediaTypeSeries][95396] = &Request{ID: "r1", MediaType: MediaTypeSeries, TMDBID: 95396, Title: "Severance", Seasons: []int{2}, Status: StatusPending, RequestedByUserID: 2, RequestedByProfileID: "profile-1"}
+			if tc.follow {
+				store.seedFollow(MediaTypeSeries, 95396, tc.viewer)
+			}
+			svc := seasonService(store, severanceInLibrary())
+			got, err := svc.SeasonRequestState(context.Background(), tc.viewer, severanceSeasonTitle(2))
+			if err != nil {
+				t.Fatalf("SeasonRequestState: %v", err)
+			}
+			if got.State != SeasonRequestRequested || got.RequestedByViewer != tc.wantRequester || got.Following != tc.wantFollowing || got.TMDBID != 95396 {
+				t.Fatalf("got %+v; want requested, requested_by_viewer=%v, following=%v, tmdb 95396", got, tc.wantRequester, tc.wantFollowing)
+			}
+			detail, err := svc.GetDetail(context.Background(), tc.viewer, MediaTypeSeries, 95396)
+			if err != nil {
+				t.Fatalf("GetDetail: %v", err)
+			}
+			if detail.Request.RequestedByViewer != got.RequestedByViewer || detail.Request.Following != got.Following {
+				t.Fatalf("request page says requested_by_viewer=%v following=%v; season read %+v", detail.Request.RequestedByViewer, detail.Request.Following, got)
+			}
+		})
+	}
+}

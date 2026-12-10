@@ -35188,9 +35188,23 @@
       "CatalogItemRequestState": {
         "additionalProperties": false,
         "properties": {
+          "following": {
+            "description": "When state is requested: whether the viewing profile will be notified when the title becomes available, because it made the request or follows it (followRequestMedia). False otherwise.",
+            "examples": [
+              false
+            ],
+            "type": "boolean"
+          },
           "request": {
             "$ref": "#/components/schemas/MediaRequestCreate",
             "description": "Present only when state is requestable: the createRequest body that requests exactly this season (seasons holds its number)"
+          },
+          "requested_by_viewer": {
+            "description": "When state is requested: whether the viewing profile made the active request. False otherwise.",
+            "examples": [
+              false
+            ],
+            "type": "boolean"
           },
           "season_number": {
             "description": "The season's number",
@@ -35211,11 +35225,21 @@
               "requestable"
             ],
             "type": "string"
+          },
+          "tmdb_id": {
+            "description": "Present when state is requested: the series' TMDB ID, which followRequestMedia and unfollowRequestMedia take with media_type series",
+            "examples": [
+              95396
+            ],
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
           "state",
-          "season_number"
+          "season_number",
+          "requested_by_viewer",
+          "following"
         ],
         "type": "object"
       },
