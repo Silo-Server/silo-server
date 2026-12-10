@@ -496,16 +496,19 @@ export function useSeasonRequest(
     // A failed or held state reads again when the window regains focus, so a
     // title held by a failed re-read is released without a reload.
     refetchOnWindowFocus: (query) => query.state.status === "error" || query.state.isInvalidated,
+    // The hold below reads isInvalidated from the cache, which renders nothing;
+    // a finished read must render the hook even when it answers as before.
+    notifyOnChangeProps: ["data", "error", "isError", "isFetching"],
   });
   // The season a request from here succeeded for, until its re-read settles.
   const [sentFor, setSentFor] = useState<string | null>(null);
-  // The season the server refused a request from here for.
-  const [refusedFor, setRefusedFor] = useState<string | null>(null);
+  // The seasons the server refused a request from here for.
+  const [refused, setRefused] = useState<ReadonlySet<string>>(() => new Set());
   // isPending only turns true on the next render, so a double click would
   // otherwise send the request twice.
   const sendingFor = useRef<string | null>(null);
-  // The series follows from here are in flight for, until the render that
-  // sees them pending (one click per series).
+  // The series a follow from here is in flight for, cleared when it settles
+  // (one click per series, even before a render sees it pending).
   const followingFor = useRef(new Set<string>());
   const { onSuccess, onError } = mediaRequestCreateCallbacks(queryClient);
   const create = useMutation({
@@ -517,7 +520,9 @@ export function useSeasonRequest(
       onSuccess();
     },
     onError: (err, variables) => {
-      if (isRequestRefusal(err)) setRefusedFor(variables.seasonId);
+      if (isRequestRefusal(err)) {
+        setRefused((seasons) => new Set(seasons).add(variables.seasonId));
+      }
       // Restart the title's reads on screen, as a success does through
       // invalidateRequestSurfaces: a read that started before the post
       // answered must not release the hold.
@@ -593,7 +598,7 @@ export function useSeasonRequest(
       },
     };
   }
-  if (answer.state !== "requestable" || !answer.request || refusedFor === seasonId) {
+  if (answer.state !== "requestable" || !answer.request || refused.has(seasonId)) {
     return NO_SEASON_REQUEST;
   }
   const body = answer.request;
