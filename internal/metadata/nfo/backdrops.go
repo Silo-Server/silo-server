@@ -46,6 +46,10 @@ func (f *sidecarFinder) findBackdropHits(contentType string, searchDirs, mediaFi
 		return true
 	}
 
+	// A full list takes no more names: a file that could not join it could
+	// only add a fault that leaves the slot unknown.
+	full := func() bool { return len(hits) >= metadata.MaxItemBackdrops }
+
 	suffixes, names := itemArtworkNames(contentType, metadata.ImageBackdrop)
 	extraTier := len(suffixes) + len(names)
 	for tier, suffix := range suffixes {
@@ -55,6 +59,9 @@ func (f *sidecarFinder) findBackdropHits(contentType string, searchDirs, mediaFi
 	}
 	for index, name := range names {
 		for _, dir := range searchDirs {
+			if full() {
+				return hits
+			}
 			add(f.find(dir, name), len(suffixes)+index)
 		}
 	}
@@ -62,6 +69,9 @@ func (f *sidecarFinder) findBackdropHits(contentType string, searchDirs, mediaFi
 		for _, family := range numberedBackdropFamilies {
 			missing := 0
 			for n := 1; n <= maxNumberedBackdrop && missing < maxBackdropGap; n++ {
+				if full() {
+					return hits
+				}
 				found := false
 				for _, pattern := range family {
 					if add(f.find(dir, fmt.Sprintf(pattern, n)), extraTier) {
