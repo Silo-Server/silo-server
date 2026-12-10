@@ -40,11 +40,58 @@ import (
 // files (the builtin NFO provider). Each method returns the files that the
 // provider's GetMetadata and GetImages, GetSeasons, or GetEpisodes apply for
 // the same request.
+//
+// The three artwork view methods run the walk that GetImages, GetSeasons and
+// GetEpisodes run, and return what the walk saw per slot: the candidates in the
+// order the provider applies them, each with its name tier and origin, and
+// whether the slot was read cleanly. The first candidate of a slot is the one
+// the provider's own method returns.
 type LocalSidecarProvider interface {
 	ItemSidecarPaths(ctx context.Context, req MetadataRequest) LocalSidecars
 	SeasonSidecarPaths(ctx context.Context, req SeasonsRequest) map[int]LocalSidecars
 	EpisodeSidecarPaths(ctx context.Context, req EpisodesRequest) map[int]LocalSidecars
+	ItemArtworkView(ctx context.Context, req ImageRequest) LocalArtworkView
+	SeasonArtworkViews(ctx context.Context, req SeasonsRequest) map[int]LocalArtworkView
+	EpisodeArtworkViews(ctx context.Context, req EpisodesRequest) map[int]LocalArtworkView
 }
+
+// ArtworkSlot names one image slot of an item, season or episode as the
+// artwork observations store it.
+type ArtworkSlot string
+
+const (
+	ArtworkSlotPoster   ArtworkSlot = "poster"
+	ArtworkSlotLogo     ArtworkSlot = "logo"
+	ArtworkSlotBanner   ArtworkSlot = "banner"
+	ArtworkSlotThumb    ArtworkSlot = "thumb"
+	ArtworkSlotClearArt ArtworkSlot = "clearart"
+	ArtworkSlotDisc     ArtworkSlot = "disc"
+	ArtworkSlotBackdrop ArtworkSlot = "backdrop"
+	ArtworkSlotStill    ArtworkSlot = "still"
+)
+
+// LocalArtworkCandidate is one local image a library offers for a slot. Tier
+// is the name tier alone (which sidecar name matched, never which media file or
+// folder held it), so a library with more versions does not rank lower. Origin
+// is the file that supplied the image: the sidecar, or the NFO that names it.
+type LocalArtworkCandidate struct {
+	Source string `json:"source"`
+	Tier   int    `json:"tier"`
+	Origin string `json:"origin"`
+}
+
+// LocalArtworkSlot is what one walk saw for one slot. Known is false when the
+// walk could not tell whether the slot holds art: a file, folder or NFO it
+// needed could not be read. An empty Candidates with Known true means the
+// library holds no art for the slot.
+type LocalArtworkSlot struct {
+	Known      bool
+	Candidates []LocalArtworkCandidate
+}
+
+// LocalArtworkView maps each slot a walk covered to what it saw. A slot the
+// walk did not cover is absent, which reads as unknown.
+type LocalArtworkView map[ArtworkSlot]LocalArtworkSlot
 
 // LocalSidecars are the sidecar files a local provider applies to one target.
 type LocalSidecars struct {
@@ -75,6 +122,34 @@ var emptySidecarFingerprint = hashSidecarEntries(nil)
 // held an item's lock for longer than LockItem waits. Nothing is stored for
 // the item; the next check looks again.
 var errLocalSidecarBusy = errors.New("another check is applying this item's local metadata")
+
+// localSidecarFaultError is a busy result whose cause is a failure, not another
+// holder of the lock: the state a fenced write needs could not be read, or the
+// lock could not be asked for. It retries like busy, but its cause is logged
+// at warn level, since a fault that persists retries on every check.
+type localSidecarFaultError struct {
+	doing string
+	err   error
+}
+
+func (e *localSidecarFaultError) Error() string {
+	return errLocalSidecarBusy.Error() + ": " + e.doing + ": " + e.err.Error()
+}
+
+func (e *localSidecarFaultError) Unwrap() []error { return []error{errLocalSidecarBusy, e.err} }
+
+// localSidecarFaultOf wraps a failure met while doing something a fenced write
+// needs.
+func localSidecarFaultOf(doing string, err error) error {
+	return &localSidecarFaultError{doing: doing, err: err}
+}
+
+// localSidecarOnlyBusy reports a busy result that another check's lock caused,
+// with no failure behind it.
+func localSidecarOnlyBusy(err error) bool {
+	var fault *localSidecarFaultError
+	return errors.Is(err, errLocalSidecarBusy) && !errors.As(err, &fault)
+}
 
 // SetLocalSidecarStore enables local sidecar change detection.
 func (s *MetadataService) SetLocalSidecarStore(store *LocalSidecarRepository) {
@@ -142,7 +217,7 @@ func (s *MetadataService) CheckLocalSidecars(ctx context.Context, folderID int, 
 			digest = check.diskFolderDigest(content.Dirs)
 		}
 		lookedUp++
-		if err := check.content(ctx, content, digest, previous, inScope); errors.Is(err, errLocalSidecarBusy) {
+		if err := check.content(ctx, content, digest, previous, inScope); localSidecarOnlyBusy(err) {
 			slog.DebugContext(ctx, "metadata: local sidecar check skipped an item another check is applying", "component", "metadata",
 				"folder_id", folderID, "content_id", content.ContentID)
 		} else if err != nil {
@@ -157,6 +232,12 @@ func (s *MetadataService) CheckLocalSidecars(ctx context.Context, folderID int, 
 	}
 	if err := check.flush(ctx); err != nil {
 		return check.reapplied, err
+	}
+	// Targets whose stored observations are out of date, for a library that
+	// mounts them (a title another library joined or left).
+	if err := s.reconcileLocalArtwork(ctx, folderID, scopePath, contents); err != nil {
+		slog.WarnContext(ctx, "metadata: local artwork reconcile failed", "component", "metadata",
+			"folder_id", folderID, "scope", scopePath, "error", err)
 	}
 	if lookedUp > 0 {
 		slog.DebugContext(ctx, "metadata: checked local sidecars", "component", "metadata",
@@ -215,6 +296,10 @@ func (s *MetadataService) CheckLocalSidecarTarget(ctx context.Context, targetTyp
 			// The refresh kept the content ID; the other libraries' files
 			// are checked as usual.
 		case errors.Is(err, errLocalSidecarBusy):
+			if !localSidecarOnlyBusy(err) {
+				slog.WarnContext(ctx, "metadata: local sidecar check failed; the next check retries", "component", "metadata",
+					"folder_id", content.FolderID, "content_id", contentID, "error", err)
+			}
 			exists, err := s.itemExists(ctx, contentID)
 			if err != nil {
 				return currentID, err
@@ -470,7 +555,7 @@ func (s *MetadataService) reapplyChangedLocalItem(
 	imageReq ImageRequest,
 	record localSidecarRecord,
 ) (localSidecarRecord, localReapplyOutcome, error) {
-	unlock, locked, err := s.localSidecars.LockItem(ctx, record.FolderID, item.ContentID)
+	unlock, locked, err := s.localSidecars.LockItem(ctx, item.ContentID)
 	if err != nil {
 		return record, localReapplyNone, err
 	}
@@ -478,6 +563,8 @@ func (s *MetadataService) reapplyChangedLocalItem(
 		return record, localReapplyNone, errLocalSidecarBusy
 	}
 	defer unlock()
+	// The write below reuses this lock as its artwork fence.
+	ctx = withHeldArtworkFence(ctx, item.ContentID)
 	stored, err := s.localSidecars.Get(ctx, record.FolderID, RefreshTargetItem, []string{item.ContentID})
 	if err != nil {
 		return record, localReapplyNone, err
@@ -611,7 +698,7 @@ func (s *MetadataService) checkLocalSeriesChildSidecars(
 	// Re-apply and store under the series' lock, after reading the records
 	// and fingerprinting the changed children again, as for an item: another
 	// scan or node may have applied the same or a newer change meanwhile.
-	unlock, locked, err := s.localSidecars.LockItem(ctx, folderID, series.ContentID)
+	unlock, locked, err := s.localSidecars.LockItem(ctx, series.ContentID)
 	if err != nil {
 		return unchanged, 0, err
 	}
@@ -619,6 +706,7 @@ func (s *MetadataService) checkLocalSeriesChildSidecars(
 		return unchanged, 0, errLocalSidecarBusy
 	}
 	defer unlock()
+	ctx = withHeldArtworkFence(ctx, series.ContentID)
 	exists, err := s.itemExists(ctx, series.ContentID)
 	if err != nil {
 		return unchanged, 0, err

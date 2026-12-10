@@ -17,6 +17,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/libraryingest"
 	"github.com/Silo-Server/silo-server/internal/librarykind"
+	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/naming"
 	"github.com/Silo-Server/silo-server/internal/notifications"
@@ -560,9 +561,13 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 	// A job queued before complete refreshes of audiobooks and ebooks became
 	// resets still names complete.
 	req.Mode = bookRefreshMode(req.RequestedType, req.Mode)
-	refreshCtx := ctx
+	// An admin's refresh, reset or complete refresh reads the item's local
+	// artwork files again, including a copy a background worker already
+	// started. The scan above and the scheduled and library refreshes never
+	// carry this mark.
+	refreshCtx := metadata.WithExplicitReread(ctx)
 	if req.CurationScope != nil {
-		refreshCtx = access.WithMetadataCurationAuthorizer(ctx, req.CurationScope.Authorizer())
+		refreshCtx = access.WithMetadataCurationAuthorizer(refreshCtx, req.CurationScope.Authorizer())
 	}
 	// An audiobook is claimed before its scan, so the enrichment sweep leaves
 	// it alone from its tag read until the provider step below has finished.
