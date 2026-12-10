@@ -271,7 +271,8 @@ func (reg *Registry) addWatchlistTitle(ctx context.Context, in *WatchlistTitleIn
 	}
 	// A library item the viewer can open may still be held only above their
 	// playback quality limit, and then it is requested like any other title.
-	if added.ItemID == "" || state.Reason != "already_available" {
+	// An open request hides whether it is, so the add leaves that title alone.
+	if added.ItemID == "" || state.Requestable {
 		var p *Problem
 		if state, p = reg.requestWatchlistTitle(ctx, viewer, rv, snap, title); p != nil {
 			return nil, p

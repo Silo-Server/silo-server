@@ -105,6 +105,8 @@ type fakeWatchlistRequests struct {
 	// available holds the TMDB IDs the library has in a version the
 	// viewer may play.
 	available map[int]bool
+	// openRequest holds the TMDB IDs someone else has an open request for.
+	openRequest map[int]bool
 
 	requested   []mediarequests.WatchlistTitle
 	withdrawn   []int
@@ -142,6 +144,10 @@ func (f *fakeWatchlistRequests) WatchlistRequestStates(_ context.Context, _ medi
 		state := mediarequests.RequestState{Requestable: true}
 		if f.available[t.TMDBID] {
 			state = mediarequests.RequestState{Reason: "already_available"}
+		}
+		// As the service does, an open request is reported before availability.
+		if f.openRequest[t.TMDBID] {
+			state = mediarequests.RequestState{Status: mediarequests.StatusPending, Reason: "already_requested"}
 		}
 		out[mediarequests.WatchlistKey{MediaType: t.MediaType, TMDBID: t.TMDBID}] = state
 	}
@@ -238,14 +244,16 @@ func TestAddWatchlistTitleInLibraryRequestsOnlyWhenNotAvailableToTheViewer(t *te
 	for _, tc := range []struct {
 		name      string
 		available bool
+		open      bool
 		want      int
 	}{
-		{"available to the viewer", true, 0},
-		{"held only above the viewer's limit", false, 1},
+		{"available to the viewer", true, false, 0},
+		{"available to the viewer with another's open request", true, true, 0},
+		{"held only above the viewer's limit", false, false, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			titles := &fakeWatchlistTitles{itemID: "item-heat"}
-			reqs := &fakeWatchlistRequests{details: heat, available: map[int]bool{949: tc.available}}
+			reqs := &fakeWatchlistRequests{details: heat, available: map[int]bool{949: tc.available}, openRequest: map[int]bool{949: tc.open}}
 			h := newTestHandler(t, watchlistTitlesDeps(titles, reqs))
 			rec := do(t, h, http.MethodPut, "/api/v2/watchlist/titles/movie/949", "", viewerHeaders())
 			if rec.Code != http.StatusOK {
