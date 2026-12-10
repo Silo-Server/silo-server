@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
 
 // TestCatalogQueryRequestedLibraryOutsideAccessDB pins the catalog query
@@ -754,7 +755,7 @@ func TestPersonalSourcesKeepMoviesAboveQualityCeilingDB(t *testing.T) {
 	assertContentIDs(t, "records browse", page.Items, page.Total, []string{movie})
 	// So does a hand-picked personal collection's member count.
 	personal := prefix + "-personal"
-	batchEquivExec(t, pool, `INSERT INTO user_personal_collections (id, user_id, profile_id, name) VALUES ($1, $2, $3, $1)`, personal, userID, profile)
+	batchEquivExec(t, pool, `INSERT INTO user_personal_collections (id, user_id, profile_id, creator_profile_id, name, native) VALUES ($1, $2, $3, $3, $1, TRUE)`, personal, userID, profile)
 	batchEquivExec(t, pool, `INSERT INTO user_personal_collection_items (user_id, collection_id, media_item_id) VALUES ($1, $2, $3)`, userID, personal, movie)
 	counts, err := NewItemRepository(pool).CountVisiblePersonalCollectionMembers(ctx, userID, []string{personal}, viewer)
 	if err != nil {
@@ -763,6 +764,8 @@ func TestPersonalSourcesKeepMoviesAboveQualityCeilingDB(t *testing.T) {
 	if counts[personal] != 1 {
 		t.Fatalf("personal collection count = %d, want 1", counts[personal])
 	}
+	// Every catalog read of that collection keeps it too.
+	assertCollectionReadsKeepRuledOutMovie(t, pool, prefix, movie, personal, viewer)
 
 	// The page's filter values and typeahead offer what the page lists: the
 	// movie carries its own content ID as its genre.
@@ -780,5 +783,53 @@ func TestPersonalSourcesKeepMoviesAboveQualityCeilingDB(t *testing.T) {
 	}
 	if !slices.Contains(facet.Matches, movie) {
 		t.Fatalf("history genre typeahead = %v, want %s", facet.Matches, movie)
+	}
+}
+
+// assertCollectionReadsKeepRuledOutMovie checks that catalog reads of the
+// hand-picked personal collection personal, holding movie, keep it for viewer
+// (pages, filter values and typeahead), while a library collection holding the
+// same movie leaves it out.
+func assertCollectionReadsKeepRuledOutMovie(t *testing.T, pool *pgxpool.Pool, prefix, movie, personal string, viewer AccessFilter) {
+	t.Helper()
+	ctx := t.Context()
+	library := prefix + "-library"
+	batchEquivExec(t, pool, `INSERT INTO library_collections (id, library_id, slug, title, collection_type) VALUES ($1, (SELECT media_folder_id FROM media_item_libraries WHERE content_id = $2), $1, $1, 'manual')`, library, movie)
+	batchEquivExec(t, pool, `INSERT INTO library_collection_items (collection_id, media_item_id) VALUES ($1, $2)`, library, movie)
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM library_collections WHERE id = $1`, library)
+	})
+	collectionResolver := NewCatalogResolver(NewBrowseRepository(pool), NewItemRepository(pool)).
+		WithUserStoreProvider(pgstore.NewPostgresProvider(pool))
+	for _, tc := range []struct {
+		req  CatalogRequest
+		want []string
+	}{
+		{CatalogRequest{Source: CatalogSourceUserCollection, CollectionID: personal}, []string{movie}},
+		{CatalogRequest{Source: CatalogSourceLibraryCollection, CollectionID: library}, nil},
+	} {
+		for _, cursor := range []bool{false, true} {
+			req := tc.req
+			req.Limit, req.CursorPaging, req.UseSourceOrder = 20, cursor, true
+			result, err := collectionResolver.Resolve(ctx, req, viewer)
+			if err != nil {
+				t.Fatalf("%s cursor=%v: %v", req.Source, cursor, err)
+			}
+			assertContentIDs(t, fmt.Sprintf("%s cursor=%v", req.Source, cursor), result.Items, result.Total, tc.want)
+		}
+		filters, err := collectionResolver.ListFilters(ctx, tc.req, viewer)
+		if err != nil {
+			t.Fatalf("%s filters: %v", tc.req.Source, err)
+		}
+		if got := slices.Contains(filters.Genres, movie); got != (tc.want != nil) {
+			t.Errorf("%s filter genres = %v, want movie listed %v", tc.req.Source, filters.Genres, tc.want != nil)
+		}
+		facet, err := collectionResolver.SearchFacet(ctx, tc.req, viewer, "genre", prefix, 10)
+		if err != nil {
+			t.Fatalf("%s genre typeahead: %v", tc.req.Source, err)
+		}
+		if got := slices.Contains(facet.Matches, movie); got != (tc.want != nil) {
+			t.Errorf("%s genre typeahead = %v, want movie listed %v", tc.req.Source, facet.Matches, tc.want != nil)
+		}
 	}
 }

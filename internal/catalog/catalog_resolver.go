@@ -285,9 +285,14 @@ func (r *CatalogResolver) WithPersonalCollectionAccess(owners PersonalCollection
 
 // userCollectionAccess is the filter a user_collection read of collection
 // uses: the viewer's, limited to the owner's access when another profile
-// owns it.
+// owns it. A hand-picked collection is a profile's own record, so it keeps a
+// movie the playback-quality ceiling rules out; a smart one does not.
 func (r *CatalogResolver) userCollectionAccess(ctx context.Context, viewer AccessFilter, collection *userstore.Collection) (AccessFilter, error) {
-	return PersonalCollectionFilter(ctx, r.collectionOwners, viewer, viewer.UserID, viewer.ProfileID, collection.CreatorProfileID)
+	access, err := PersonalCollectionFilter(ctx, r.collectionOwners, viewer, viewer.UserID, viewer.ProfileID, collection.CreatorProfileID)
+	if err != nil || IsLiveQueryType(collection.CollectionType) {
+		return access, err
+	}
+	return access.ForPersonalRecords(), nil
 }
 
 func (r *CatalogResolver) WithEpisodeRepository(repo *EpisodeRepository) *CatalogResolver {
@@ -1375,6 +1380,8 @@ func (r *CatalogResolver) ListFiltersWithOptions(ctx context.Context, req Catalo
 			return nil, err
 		}
 		filters.ContentIDs = contentIDs
+		// The members already passed the collection's own access.
+		filters.KeepRuledOutMovies = req.Source == CatalogSourceUserCollection
 	default:
 		return nil, fmt.Errorf("%w: source %q is not supported", ErrInvalidCatalogRequest, req.Source)
 	}
@@ -1558,6 +1565,8 @@ func (r *CatalogResolver) facetSearchScope(ctx context.Context, req CatalogReque
 			return facetScope{}, err
 		}
 		filters.ContentIDs = contentIDs
+		// The members already passed the collection's own access.
+		filters.KeepRuledOutMovies = req.Source == CatalogSourceUserCollection
 	default:
 		return facetScope{}, fmt.Errorf("%w: source %q is not supported", ErrInvalidCatalogRequest, req.Source)
 	}

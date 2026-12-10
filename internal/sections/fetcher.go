@@ -1595,6 +1595,10 @@ func (f *Fetcher) fetchUserCollection(ctx context.Context, s ResolvedSection, li
 		return items, total, nil
 	}
 
+	// A hand-picked collection is the profile's own record: it keeps a movie
+	// the playback-quality ceiling rules out, as its page does.
+	filter = filter.ForPersonalRecords()
+
 	// Exact collection: fetch stored items. The lookups below prefer the
 	// section's library scope over filter.AllowedLibraryIDs, so limit that
 	// scope to the owner-narrowed filter first.
