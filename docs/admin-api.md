@@ -2927,9 +2927,9 @@ client that shows a moving position extrapolates between reads: while
 `position_updated_at`. The web admin caps that at 60 seconds past the
 observation and at the file's duration, so a stalled or vanished player stops
 advancing. The field is absent when the server has no observation time: for a
-session listed from its lifecycle row, and for a row whose `is_paused` comes from
-a pause or resume the live sync has not caught up with yet, since its position
-predates that change. A client then shows `position_seconds` as is. A client
+session listed from its lifecycle row, and for a row whose position was observed
+before the session's last pause or resume, which the live sync has not caught up
+with yet. A client then shows `position_seconds` as is. A client
 that applies a `session.paused` or `session.resumed` event to a row it already
 holds takes the position and `position_updated_at` from the event's `session`
 when the event has a time. Otherwise it drops `position_updated_at` until its

@@ -482,10 +482,13 @@ func liveSessionProjection(lifecycle bool) liveSessionSQL {
 		seq:    "lc.seq",
 		join:   " LEFT JOIN playback_session_lifecycle lc ON lc.session_id::text = s.session_id",
 		paused: "CASE WHEN lc.state IN ('playing', 'paused') THEN lc.state = 'paused' ELSE COALESCE(s.is_paused, FALSE) END",
-		// A pause or resume reaches the lifecycle row before the next sync
-		// rewrites the position, so until then the position's time predates
-		// the reported state. Extrapolating a resume from it would count the
-		// pause as playback.
-		positionUpdatedAt: "CASE WHEN lc.state IN ('playing', 'paused') AND (lc.state = 'paused') IS DISTINCT FROM COALESCE(s.is_paused, FALSE) THEN NULL ELSE s.position_updated_at END",
+		// A pause or resume reaches the lifecycle row (stamping its
+		// updated_at) before the next sync rewrites the position, so until
+		// then the position's time predates the reported state, even when a
+		// pause and a resume both land between two syncs. Extrapolating a
+		// resume from it would count the pause as playback.
+		positionUpdatedAt: `CASE WHEN lc.state IN ('playing', 'paused') AND (
+			(lc.state = 'paused') IS DISTINCT FROM COALESCE(s.is_paused, FALSE) OR s.position_updated_at < lc.updated_at)
+			THEN NULL ELSE s.position_updated_at END`,
 	}
 }
