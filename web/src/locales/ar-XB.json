@@ -124626,7 +124626,7 @@
     },
     {
       "type": 0,
-      "value": "\u202E is already requested. Get notified when it’s available\u202C"
+      "value": "\u202E is already requested. Get notified when the request is complete\u202C"
     }
   ],
   "web.detail.missing.notifyMe": [
@@ -124796,7 +124796,7 @@
   "web.detail.missing.stopNotifyHint": [
     {
       "type": 0,
-      "value": "\u200F\u202EStop notifying me when \u202C"
+      "value": "\u200F\u202EStop notifying me when the request for \u202C"
     },
     {
       "type": 1,
@@ -124804,7 +124804,7 @@
     },
     {
       "type": 0,
-      "value": "\u202E is available\u202C"
+      "value": "\u202E is complete\u202C"
     }
   ],
   "web.detail.missing.tag": [

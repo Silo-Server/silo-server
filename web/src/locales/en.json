@@ -118690,7 +118690,7 @@
     },
     {
       "type": 0,
-      "value": " is already requested. Get notified when it’s available"
+      "value": " is already requested. Get notified when the request is complete"
     }
   ],
   "web.detail.missing.notifyMe": [
@@ -118848,7 +118848,7 @@
   "web.detail.missing.stopNotifyHint": [
     {
       "type": 0,
-      "value": "Stop notifying me when "
+      "value": "Stop notifying me when the request for "
     },
     {
       "type": 1,
@@ -118856,7 +118856,7 @@
     },
     {
       "type": 0,
-      "value": " is available"
+      "value": " is complete"
     }
   ],
   "web.detail.missing.tag": [
