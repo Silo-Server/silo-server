@@ -214,7 +214,9 @@ var itemStateColumns = [][2]string{
 func HasUserStateSQL(idExpr string) string {
 	refs := slices.Clone(itemStateColumns)
 	for _, intent := range intentTables {
-		if intent.idColumn != colSeriesID {
+		// A library collection's members are foreign keys that cascade, and
+		// a synced list rebuilds them, so they hold no row in place.
+		if intent.idColumn != colSeriesID && intent.table != "library_collection_items" {
 			refs = append(refs, [2]string{intent.table, intent.idColumn})
 		}
 	}
