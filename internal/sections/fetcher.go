@@ -3091,6 +3091,7 @@ func (f *Fetcher) fetchRandom(ctx context.Context, s ResolvedSection, libraryID 
 // the row's scope. An episode scope reads the listed episodes from the
 // episode catalog, as the row's See All page does.
 func (f *Fetcher) fetchPersonalListItems(ctx context.Context, contentIDs []string, libraryID *int, libraryIDs []int, cfgFilters SectionConfigFilters, filter catalog.AccessFilter) ([]*models.MediaItem, error) {
+	filter = filter.ForPersonalRecords()
 	if cfgFilters.MediaScope != mediaScopeEpisode {
 		return f.fetchItemsByContentIDsFiltered(ctx, contentIDs, libraryID, libraryIDs, cfgFilters, filter)
 	}

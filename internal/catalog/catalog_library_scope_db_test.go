@@ -672,4 +672,21 @@ func TestPersonalSourcesKeepMoviesAboveQualityCeilingDB(t *testing.T) {
 			assertContentIDs(t, fmt.Sprintf("%s cursor=%v", source, cursor), result.Items, result.Total, []string{movie})
 		}
 	}
+	// The page's filter values and typeahead offer what the page lists: the
+	// movie carries its own content ID as its genre.
+	history := CatalogRequest{Source: CatalogSourceHistory}
+	filters, err := resolver.ListFilters(ctx, history, viewer)
+	if err != nil {
+		t.Fatalf("history filters: %v", err)
+	}
+	if !slices.Contains(filters.Genres, movie) {
+		t.Fatalf("history filter genres = %v, want %s", filters.Genres, movie)
+	}
+	facet, err := resolver.SearchFacet(ctx, history, viewer, "genre", prefix, 10)
+	if err != nil {
+		t.Fatalf("history genre typeahead: %v", err)
+	}
+	if !slices.Contains(facet.Matches, movie) {
+		t.Fatalf("history genre typeahead = %v, want %s", facet.Matches, movie)
+	}
 }

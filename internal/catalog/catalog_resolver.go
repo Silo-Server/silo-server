@@ -1005,10 +1005,7 @@ func (r *CatalogResolver) resolveUserCollectionItems(
 }
 
 func (r *CatalogResolver) resolvePersonalSource(ctx context.Context, req CatalogRequest, access AccessFilter) (*CatalogResult, error) {
-	// Favorites, the watchlist and watch history are the profile's own
-	// records: a movie stays in them after a playback-quality ceiling rules
-	// out every version of it.
-	access.MaxPlaybackQuality = ""
+	access = access.ForPersonalRecords()
 	if req.Source == CatalogSourceWatchlist && r.watchlistPromoter != nil && !req.SkipWatchlistPromotion {
 		r.watchlistPromoter.PromoteWatchlist(ctx, access)
 	}
@@ -1339,6 +1336,7 @@ func (r *CatalogResolver) ListFiltersWithOptions(ctx context.Context, req Catalo
 		if access.UserID <= 0 || strings.TrimSpace(access.ProfileID) == "" {
 			return nil, fmt.Errorf("%w: source %q requires active user scope", ErrInvalidCatalogRequest, "personal")
 		}
+		access = access.ForPersonalRecords()
 		filters, earlyEmpty, err = catalogBrowseFilters(req, access)
 		if err != nil {
 			return nil, err
@@ -1521,6 +1519,7 @@ func (r *CatalogResolver) facetSearchScope(ctx context.Context, req CatalogReque
 		if access.UserID <= 0 || strings.TrimSpace(access.ProfileID) == "" {
 			return facetScope{}, fmt.Errorf("%w: source %q requires active user scope", ErrInvalidCatalogRequest, "personal")
 		}
+		access = access.ForPersonalRecords()
 		filters, earlyEmpty, err = catalogBrowseFilters(req, access)
 		if err != nil {
 			return facetScope{}, err
