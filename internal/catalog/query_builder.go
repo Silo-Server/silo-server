@@ -1357,11 +1357,14 @@ func (qb *QueryBuilder) userStateCompletionClause() string {
 //
 // The progress probe says completed IS TRUE (the column is NOT NULL, so the
 // rows match) because completed = TRUE matches the partial index
-// idx_uwp_profile_completed_cursor. Once a cached statement switches to its
-// generic plan, PostgreSQL probes that index for each row and reads the
-// profile's whole finished progress every time, instead of one primary-key
-// lookup. The history probe keeps = TRUE: its partial index is keyed by
-// profile and then item, so it serves this lookup.
+// idx_uwp_profile_completed_cursor. pgx caches statements, and from the sixth
+// execution PostgreSQL may run a generic plan. The slow generic plans seen for
+// the series watched count and for a name-prefix movie browse probed that index
+// for each row, reading the profile's whole finished progress every time,
+// instead of one primary-key lookup. A plan that hashes the profile's finished
+// progress once loses an index-only scan with IS TRUE, which costs far less.
+// The history probe keeps = TRUE: its partial index is keyed by profile and
+// then item, so it serves this lookup.
 func (qb *QueryBuilder) videoLeafCompletionSQL(contentExpr string, base int) string {
 	return fmt.Sprintf(`(
 		EXISTS (
