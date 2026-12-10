@@ -53,7 +53,7 @@ func TestLibraryRefreshWithholdsScanCompleteWhenMetadataFails(t *testing.T) {
 		eventBus:  eventBus,
 	}
 
-	err := executor.refreshUnmatchedItem(context.Background(), 9, "series-1", false)
+	_, err := executor.refreshUnmatchedItem(context.Background(), 9, "series-1", false)
 	if err == nil || !strings.Contains(err.Error(), "metadata failed") {
 		t.Fatalf("refreshUnmatchedItem() error = %v, want metadata failure", err)
 	}

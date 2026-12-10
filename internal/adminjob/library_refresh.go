@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/notifications"
 	"github.com/Silo-Server/silo-server/internal/scanner"
+	"github.com/Silo-Server/silo-server/internal/sections"
 )
 
 const (
@@ -30,6 +32,15 @@ const (
 
 	defaultUnmatchedRefreshDelay = 2 * time.Second
 	libraryRefreshWorkerCount    = 4
+
+	// libraryRefreshFlushInterval is how long a library refresh holds the
+	// items it changed before it evicts the cached home rails that list them.
+	// One flush covers every item that finished in the interval, so a large
+	// refresh sends one cache event per interval rather than one per item.
+	libraryRefreshFlushInterval = 5 * time.Second
+	// libraryRefreshPublishTimeout bounds a flush's publish once it no longer
+	// follows the job's cancellation.
+	libraryRefreshPublishTimeout = 5 * time.Second
 )
 
 type LibraryRefreshMode string
@@ -369,6 +380,11 @@ func (e *LibraryRefreshExecutor) Execute(
 	result.ItemsWithIDs = len(withIDs)
 	result.ItemsWithoutIDs = len(withoutIDs)
 
+	changes := &libraryRefreshChanges{bus: e.eventBus, libraryID: req.LibraryID}
+	// Items refreshed before a failure or a cancel are committed, so their
+	// rails are evicted too.
+	defer changes.flush(ctx)
+
 	current := 0
 	advance := func(message string) {
 		current++
@@ -378,18 +394,20 @@ func (e *LibraryRefreshExecutor) Execute(
 	}
 
 	if len(withIDs) > 0 {
-		if err := e.refreshItemsWithIDs(ctx, withIDs, result, advance); err != nil {
+		if err := e.refreshItemsWithIDs(ctx, withIDs, result, changes, advance); err != nil {
 			return nil, err
 		}
 	}
 
 	if req.Mode == LibraryRefreshModeFull && len(withoutIDs) > 0 {
-		if err := e.refreshItemsWithoutIDs(ctx, req.LibraryID, withoutIDs, audiobooks, result, advance); err != nil {
+		if err := e.refreshItemsWithoutIDs(ctx, req.LibraryID, withoutIDs, audiobooks, result, changes, advance); err != nil {
 			return nil, err
 		}
 	}
 
 	if result.RefreshedOK > 0 || result.PipelineOK > 0 {
+		// Clients reload Home on the notice below, so the rails go first.
+		changes.flush(ctx)
 		e.publish(cache.EventMetadataUpdated, strconv.Itoa(req.LibraryID))
 		if e.realtimeHub != nil {
 			_ = e.realtimeHub.PublishCatalogItemChanged(ctx, notifications.MetadataUpdateEvent{
@@ -406,6 +424,7 @@ func (e *LibraryRefreshExecutor) refreshItemsWithIDs(
 	ctx context.Context,
 	contentIDs []string,
 	result *LibraryRefreshResult,
+	changes *libraryRefreshChanges,
 	advance func(message string),
 ) error {
 	workerCount := libraryRefreshWorkerCount
@@ -435,17 +454,30 @@ func (e *LibraryRefreshExecutor) refreshItemsWithIDs(
 		}()
 	}
 
+	// stop lets the started items finish and keeps the changes of those
+	// that succeeded, including results nobody has read yet.
+	stop := func() {
+		wg.Wait()
+		close(results)
+		for itemResult := range results {
+			if itemResult.err == nil {
+				changes.add(itemResult.contentID)
+				e.publishCatalogItemChanged(ctx, result.LibraryID, itemResult.contentID)
+			}
+		}
+	}
+
 	scheduled := 0
 	for _, contentID := range contentIDs {
 		if err := e.ensureLibraryEnabled(ctx, result.LibraryID); err != nil {
 			close(jobs)
-			wg.Wait()
+			stop()
 			return err
 		}
 		select {
 		case <-ctx.Done():
 			close(jobs)
-			wg.Wait()
+			stop()
 			return ctx.Err()
 		case jobs <- contentID:
 			scheduled++
@@ -453,16 +485,22 @@ func (e *LibraryRefreshExecutor) refreshItemsWithIDs(
 	}
 	close(jobs)
 
-	for i := 0; i < scheduled; i++ {
+	flushTicker := time.NewTicker(libraryRefreshFlushInterval)
+	defer flushTicker.Stop()
+	for received := 0; received < scheduled; {
 		select {
 		case <-ctx.Done():
-			wg.Wait()
+			stop()
 			return ctx.Err()
+		case <-flushTicker.C:
+			changes.flush(ctx)
 		case itemResult := <-results:
+			received++
 			if itemResult.err != nil {
 				result.RefreshedFailed++
 			} else {
 				result.RefreshedOK++
+				changes.add(itemResult.contentID)
 				e.publishCatalogItemChanged(ctx, result.LibraryID, itemResult.contentID)
 			}
 			advance("Refreshing items with external IDs")
@@ -479,6 +517,7 @@ func (e *LibraryRefreshExecutor) refreshItemsWithoutIDs(
 	contentIDs []string,
 	audiobooks map[string]bool,
 	result *LibraryRefreshResult,
+	changes *libraryRefreshChanges,
 	advance func(message string),
 ) error {
 	fullPipelineAvailable := e.resolver != nil && e.ingester != nil && e.scanRuns != nil
@@ -500,12 +539,17 @@ func (e *LibraryRefreshExecutor) refreshItemsWithoutIDs(
 			continue
 		}
 
-		if err := e.refreshUnmatchedItem(ctx, libraryID, contentID, audiobooks[contentID]); err != nil {
+		if refreshedID, err := e.refreshUnmatchedItem(ctx, libraryID, contentID, audiobooks[contentID]); err != nil {
 			slog.WarnContext(ctx, "library refresh: item refresh failed", "component", "adminjob",
 				"library_id", libraryID, "content_id", contentID, "error", err)
 			result.PipelineFailed++
 		} else {
 			result.PipelineOK++
+			// A cached rail still holds the listed ID when the refresh
+			// resolved another one.
+			changes.add(refreshedID, contentID)
+			e.publishCatalogItemChanged(ctx, libraryID, refreshedID)
+			changes.flushIfDue(ctx)
 		}
 		askedProvider = askedProvider || !audiobooks[contentID]
 		advance("Refreshing unmatched items")
@@ -513,29 +557,30 @@ func (e *LibraryRefreshExecutor) refreshItemsWithoutIDs(
 	return nil
 }
 
-// refreshUnmatchedItem scans the item's folder and refreshes its metadata.
-// An audiobook gets no general metadata refresh: after its tags are read
-// again, an unmatched one is made due for the audiobook enricher's next sweep,
-// and a matched or ignored one keeps its state.
-func (e *LibraryRefreshExecutor) refreshUnmatchedItem(ctx context.Context, libraryID int, contentID string, audiobook bool) error {
+// refreshUnmatchedItem scans the item's folder and refreshes its metadata,
+// returning the content ID it refreshed. An audiobook gets no general metadata
+// refresh: after its tags are read again, an unmatched one is made due for the
+// audiobook enricher's next sweep, and a matched or ignored one keeps its
+// state.
+func (e *LibraryRefreshExecutor) refreshUnmatchedItem(ctx context.Context, libraryID int, contentID string, audiobook bool) (string, error) {
 	req, err := e.resolver.ResolveForLibrary(ctx, contentID, libraryID)
 	if err != nil {
-		return fmt.Errorf("resolve scope: %w", err)
+		return "", fmt.Errorf("resolve scope: %w", err)
 	}
 	if req.ScanFolderID != libraryID {
-		return fmt.Errorf("resolved scan folder %d does not match requested library %d", req.ScanFolderID, libraryID)
+		return "", fmt.Errorf("resolved scan folder %d does not match requested library %d", req.ScanFolderID, libraryID)
 	}
 
 	folder, err := e.folderRepo.GetByID(ctx, req.ScanFolderID)
 	if err != nil {
-		return fmt.Errorf("load folder %d: %w", req.ScanFolderID, err)
+		return "", fmt.Errorf("load folder %d: %w", req.ScanFolderID, err)
 	}
 	if !folder.Enabled {
-		return fmt.Errorf("load folder %d: library is disabled", req.ScanFolderID)
+		return "", fmt.Errorf("load folder %d: library is disabled", req.ScanFolderID)
 	}
 	scanCtx, scanRun, err := beginDirectSubtreeScan(ctx, e.scanRuns, req.ScanFolderID, req.ScanPath, libraryRefreshScanTrigger)
 	if err != nil {
-		return fmt.Errorf("ingest subtree: %w", err)
+		return "", fmt.Errorf("ingest subtree: %w", err)
 	}
 	stopScanHeartbeat := startDirectScanHeartbeat(e.scanRuns, scanRun, directScanHeartbeatEvery)
 	// A full refresh is an explicit admin action, so the item, when it is an
@@ -543,27 +588,26 @@ func (e *LibraryRefreshExecutor) refreshUnmatchedItem(ctx context.Context, libra
 	ingestResult, err := e.ingester.IngestSubtree(scanner.WithAudiobookTagReread(scanCtx, req.RefreshContentID), folder, req.ScanPath)
 	stopScanHeartbeat()
 	if err != nil {
-		return fmt.Errorf("ingest subtree: %w", failDirectScan(ctx, e.scanRuns, scanRun, err))
+		return "", fmt.Errorf("ingest subtree: %w", failDirectScan(ctx, e.scanRuns, scanRun, err))
 	}
 	if err := completeDirectScan(ctx, e.scanRuns, scanRun, ingestResult); err != nil {
-		return fmt.Errorf("ingest subtree: %w", err)
+		return "", fmt.Errorf("ingest subtree: %w", err)
 	}
 	switch {
 	case audiobook && e.audiobooks != nil:
 		if _, err := e.audiobooks.RequeueUnmatched(ctx, req.RefreshContentID); err != nil {
-			return fmt.Errorf("queue audiobook for matching: %w", err)
+			return "", fmt.Errorf("queue audiobook for matching: %w", err)
 		}
 	case !audiobook:
 		if err := e.refresher.RefreshItemForLibrary(ctx, req.RefreshContentID, req.ScanFolderID); err != nil {
-			return fmt.Errorf("refresh metadata: %w", err)
+			return "", fmt.Errorf("refresh metadata: %w", err)
 		}
 	}
 	// Publish only after the metadata refresh: scan_complete advances the resolved
 	// list-cache generation, so emitting it earlier lets a rail rebuild from
 	// pre-refresh titles/posters and serve them for the whole cache TTL.
 	e.publish(cache.EventScanComplete, strconv.Itoa(req.ScanFolderID))
-	e.publishCatalogItemChanged(ctx, libraryID, req.RefreshContentID)
-	return nil
+	return req.RefreshContentID, nil
 }
 
 func (e *LibraryRefreshExecutor) publish(eventType, payload string) {
@@ -585,6 +629,60 @@ func (e *LibraryRefreshExecutor) publishCatalogItemChanged(ctx context.Context, 
 		ContentID: contentID,
 		Change:    metadataUpdatedChange,
 	})
+}
+
+// libraryRefreshChanges holds the content IDs of the items one library refresh
+// changed until the next flush. Only one goroutine uses it at a time.
+type libraryRefreshChanges struct {
+	bus       cache.EventBus
+	libraryID int
+	ids       []string
+	// pendingSince is when the first held ID was added.
+	pendingSince time.Time
+}
+
+// add holds an item's content IDs for the next flush.
+func (c *libraryRefreshChanges) add(contentIDs ...string) {
+	for i, id := range contentIDs {
+		if id == "" || slices.Contains(contentIDs[:i], id) {
+			continue
+		}
+		if len(c.ids) == 0 {
+			c.pendingSince = time.Now()
+		}
+		c.ids = append(c.ids, id)
+	}
+}
+
+// flushIfDue flushes once the oldest held ID has waited a flush interval.
+func (c *libraryRefreshChanges) flushIfDue(ctx context.Context) {
+	if len(c.ids) > 0 && time.Since(c.pendingSince) >= libraryRefreshFlushInterval {
+		c.flush(ctx)
+	}
+}
+
+// flush evicts this node's cached home rails that list the held items and
+// publishes one catalog_item_changed naming all of them, so the other API
+// nodes do the same. This node evicts directly because without Redis the bus
+// reaches no subscriber.
+func (c *libraryRefreshChanges) flush(ctx context.Context) {
+	if len(c.ids) == 0 {
+		return
+	}
+	ids := c.ids
+	c.ids = nil
+
+	sections.EvictResolvedListItems(ids...)
+	if c.bus == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), libraryRefreshPublishTimeout)
+	defer cancel()
+	event := cache.Event{Type: cache.EventCatalogItemChanged, Payload: strings.Join(ids, " ")}
+	if err := c.bus.Publish(ctx, cache.ChannelCatalog, event); err != nil {
+		slog.WarnContext(ctx, "library refresh: failed to publish catalog item changes", "component", "adminjob",
+			"library_id", c.libraryID, "items", len(ids), "error", err)
+	}
 }
 
 func decodeLibraryRefreshRequest(data json.RawMessage) (LibraryRefreshRequest, error) {
