@@ -432,8 +432,7 @@ func CheckEventBusChannels(ctx context.Context, client *redis.Client) error {
 // with their whole run's context, which has no deadline or one hours away.
 // With the default Redis timeouts, go-redis's retries already take about this
 // long to give up on a server that stopped answering, so a shorter limit would
-// drop events, such as user_sessions_revoked, that a brief stall used to
-// delay.
+// drop events that a brief stall used to delay.
 const eventPublishTimeout = 20 * time.Second
 
 // Publish serializes the event as JSON and publishes it on the given

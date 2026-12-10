@@ -86,8 +86,10 @@ server to move to.
   caps the rest. Without that, a Redis that stops answering holds a publish for
   the read timeout in `redis.url`, and a background job publishing with its
   whole run's context waits that long. The cap matches how long go-redis's
-  retries already took to fail with the default timeouts. A shorter one drops
-  events that a brief stall only delayed, including the two above.
+  retries already took to fail with the default timeouts, so a brief stall
+  still delays an event instead of dropping it. A new `rediss://` connection
+  can overrun the limit by up to the URL's `dial_timeout`: go-redis's TLS
+  handshake ignores the context.
 - Keep every Redis channel name under `silo:`. A Redis ACL user can be granted
   channels by pattern (`&silo:*`), and a node that is refused a subscription
   exits at startup.
