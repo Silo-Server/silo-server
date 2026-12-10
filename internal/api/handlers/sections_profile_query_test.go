@@ -45,6 +45,12 @@ func TestSaveProfileOverridesParsesTheRowsQueryDefinition(t *testing.T) {
 	}
 	requireInvalidConfig(t, save(row("k1", "custom_filter", valid), row("k2", "custom_filter", blank)), "new custom row")
 	requireInvalidConfig(t, save(row("k2", "genre", blank)), "new legacy genre row")
+	// Only the query definition is parsed: a Continue Reading row in its
+	// legacy filter_type spelling, which the row still reads, saves as a new
+	// row, as a layout import sends it.
+	if err := save(row("k1", "custom_filter", valid), row("k4", "continue_watching", json.RawMessage(`{"filter_type":"ebook"}`))); err != nil {
+		t.Fatalf("saving a legacy Continue Reading row: %v, want accepted", err)
+	}
 
 	// A row saved before the check, resent unchanged, still saves; an edit
 	// to it, or a copy under another id, is checked.

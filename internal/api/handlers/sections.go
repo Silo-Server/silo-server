@@ -266,10 +266,8 @@ func validateSectionConfigFor(sectionType sections.SectionType, config json.RawM
 	}
 	// A recipe-param row, such as format_showcase's {"sort":"recent"}, has no
 	// query definition to parse; its recipe checks the config.
-	if sections.ReadsQueryDefinition(sectionType) {
-		if _, err := sections.ParseQueryDefinition(config); err != nil {
-			return err.Error(), false
-		}
+	if err := parseRowQueryDefinition(string(sectionType), config); err != nil {
+		return err.Error(), false
 	}
 	return "", true
 }
@@ -743,10 +741,20 @@ func userAddedConfig(o userstore.SectionOverride) json.RawMessage {
 	return json.RawMessage(o.Config)
 }
 
+// parseRowQueryDefinition parses the config of a row whose type reads one as
+// a query definition, the check validateSectionConfigFor runs last.
+func parseRowQueryDefinition(sectionType string, config json.RawMessage) error {
+	if !sections.ReadsQueryDefinition(sections.SectionType(sectionType)) {
+		return nil
+	}
+	_, err := sections.ParseQueryDefinition(config)
+	return err
+}
+
 // SaveProfileOverrides replaces the profile's override set for one page:
 // the recipe gate on user-added sections (registered recipe; config
-// validated by the recipe and by the checks the profile row preview runs,
-// which a saved row resent unchanged may skip; and a profile that is not the
+// validated by the recipe, and its query definition parsed for a row that
+// reads one, which a saved row resent unchanged may skip; and a profile that is not the
 // acting admin may keep but not add a section of an admin-only recipe), then
 // the store write.
 // It does not check the collections rows name (SaveAccountProfileOverrides
@@ -784,8 +792,7 @@ func (h *SectionHandler) saveProfileOverrides(ctx context.Context, q SectionOver
 		refusal    error
 	}
 	keptRefused := make(map[string]keptRow)
-	// ID -> the profile-built rows whose config validateSectionConfigFor
-	// refuses; each must already be saved on this page with the same recipe
+	// ID -> the profile-built rows whose query definition does not parse; each must already be saved on this page with the same recipe
 	// and config.
 	type keptConfig struct {
 		recipeType string
@@ -890,11 +897,13 @@ func (h *SectionHandler) saveProfileOverrides(ctx context.Context, q SectionOver
 		if err := rec.Validate(cfg); err != nil {
 			return apiError(http.StatusBadRequest, "invalid_config", err.Error())
 		}
-		// The checks the profile row preview runs, such as parsing a custom
-		// row's rules. A saved row resent unchanged may keep a config stored
-		// before them, so it does not block every later save of the page.
-		if msg, ok := validateSectionConfigFor(sections.SectionType(recipeType), cfg, true); !ok {
-			refusal := apiError(http.StatusBadRequest, "invalid_config", msg)
+		// A row that reads its config as a query definition, such as a custom
+		// row's rules, must parse as one, as the admin save and the row
+		// preview require. A saved row resent unchanged may keep a config
+		// stored before this check, so it does not block every later save of
+		// the page.
+		if err := parseRowQueryDefinition(recipeType, cfg); err != nil {
+			refusal := apiError(http.StatusBadRequest, "invalid_config", err.Error())
 			if o.ID == "" {
 				return refusal
 			}
