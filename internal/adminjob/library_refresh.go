@@ -33,10 +33,11 @@ const (
 	defaultUnmatchedRefreshDelay = 2 * time.Second
 	libraryRefreshWorkerCount    = 4
 
-	// libraryRefreshFlushInterval is how often a library refresh evicts the
-	// cached home rails that list the items it changed. One flush covers every
-	// item that finished in the interval, so a large refresh sends one cache
-	// event per interval rather than one per item.
+	// libraryRefreshFlushInterval is how often a library refresh tells the
+	// other API nodes which items it changed, so they evict the cached home
+	// rails that list them. One flush covers every item that finished in the
+	// interval, so a large refresh sends one cache event per interval rather
+	// than one per item.
 	libraryRefreshFlushInterval = 5 * time.Second
 	// libraryRefreshPublishTimeout bounds each publish that no longer follows
 	// the job's cancellation.
@@ -436,9 +437,10 @@ func (e *LibraryRefreshExecutor) refreshItemsWithIDs(
 			defer wg.Done()
 			for contentID := range jobs {
 				err := e.refresher.RefreshItemForLibrary(ctx, contentID, result.LibraryID)
-				// The next flush covers the item however long the job
-				// takes to read this result. A failed refresh can have
-				// committed part of its changes, so it is evicted too.
+				// This node's rails are evicted before the item's notice
+				// goes out, so a client that reloads on it reads the new
+				// values. A failed refresh can have committed part of its
+				// changes, so it is evicted too.
 				changes.add(contentID)
 				if err == nil {
 					e.publishItemRefreshed(ctx, result.LibraryID, contentID)
@@ -638,8 +640,9 @@ func (e *LibraryRefreshExecutor) publishItemRefreshed(ctx context.Context, libra
 	})
 }
 
-// libraryRefreshChanges holds the content IDs of the items one library
-// refresh touched until the next flush, which runs every
+// libraryRefreshChanges evicts this node's cached home rails for each item a
+// library refresh touches as the item finishes, and holds the item's content
+// IDs for the next flush, which tells the other API nodes. A flush runs every
 // libraryRefreshFlushInterval while the refresh works and once more when it
 // stops.
 type libraryRefreshChanges struct {
@@ -680,8 +683,15 @@ func startLibraryRefreshChanges(ctx context.Context, bus cache.EventBus, library
 	return c
 }
 
-// add holds an item's content IDs for the next flush.
+// add evicts this node's cached home rails that list an item's content IDs
+// and holds the IDs for the next flush. An eviction scans every cached rail
+// under the cache lock; on a large catalog with several access scopes it took
+// well under a millisecond, so it runs per item rather than per flush.
 func (c *libraryRefreshChanges) add(contentIDs ...string) {
+	sections.EvictResolvedListItems(contentIDs...)
+	if c.bus == nil {
+		return
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for i, id := range contentIDs {
@@ -698,10 +708,10 @@ func (c *libraryRefreshChanges) stop(ctx context.Context) {
 	c.flush(ctx)
 }
 
-// flush evicts this node's cached home rails that list the held items and
-// publishes one catalog_item_changed naming all of them, so the other API
-// nodes do the same. This node evicts directly because without Redis the bus
-// reaches no subscriber.
+// flush publishes one catalog_item_changed naming every held item, so the
+// other API nodes evict their cached home rails that list them. add already
+// evicted this node's, which matters without Redis, where the bus reaches no
+// subscriber.
 func (c *libraryRefreshChanges) flush(ctx context.Context) {
 	c.mu.Lock()
 	ids := c.ids
@@ -711,10 +721,6 @@ func (c *libraryRefreshChanges) flush(ctx context.Context) {
 		return
 	}
 
-	sections.EvictResolvedListItems(ids...)
-	if c.bus == nil {
-		return
-	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), libraryRefreshPublishTimeout)
 	defer cancel()
 	event := cache.Event{Type: cache.EventCatalogItemChanged, Payload: strings.Join(ids, " ")}
