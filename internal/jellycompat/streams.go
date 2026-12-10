@@ -2,6 +2,7 @@ package jellycompat
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -1001,10 +1002,7 @@ func (h *PlaybackHandler) HandleMasterManifest(w http.ResponseWriter, r *http.Re
 					return
 				}
 				if compatHLSCopiesVideo(*source) {
-					w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
-					w.Header().Set("Cache-Control", "no-store, max-age=0")
-					w.WriteHeader(http.StatusOK)
-					_, _ = w.Write(generateCompatCopyVideoMasterManifestForVariant(*source, redirectURL))
+					playback.WriteHLSManifest(w, r, generateCompatCopyVideoMasterManifestForVariant(*source, redirectURL))
 					return
 				}
 				http.Redirect(w, r, redirectURL, http.StatusTemporaryRedirect)
@@ -1033,7 +1031,7 @@ func (h *PlaybackHandler) HandleMasterManifest(w http.ResponseWriter, r *http.Re
 			writeError(w, http.StatusInternalServerError, "ServerError", "Failed to bind playback route")
 			return
 		}
-		writeCompatMasterManifest(w, manifest, playSession, *source, h.compatSegmentDuration())
+		writeCompatMasterManifest(w, r, manifest, playSession, *source, h.compatSegmentDuration())
 		return
 	}
 	if !localRouteSelected {
@@ -1067,7 +1065,7 @@ func (h *PlaybackHandler) HandleMasterManifest(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	writeCompatMasterManifest(w, manifest, playSession, *source, h.compatSegmentDuration())
+	writeCompatMasterManifest(w, r, manifest, playSession, *source, h.compatSegmentDuration())
 }
 
 func writeCompatTranscodeError(w http.ResponseWriter, err error) {
@@ -1162,7 +1160,7 @@ func (h *PlaybackHandler) HandleHLSManifest(w http.ResponseWriter, r *http.Reque
 			return
 		}
 		if !local {
-			writeCompatManifest(w, manifest, playSession, *source, h.compatSegmentDuration())
+			writeCompatManifest(w, r, manifest, playSession, *source, h.compatSegmentDuration())
 			return
 		}
 		// The transcode moved to this process; serve it locally below.
@@ -1183,7 +1181,7 @@ func (h *PlaybackHandler) HandleHLSManifest(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	writeCompatManifest(w, manifest, playSession, *source, h.compatSegmentDuration())
+	writeCompatManifest(w, r, manifest, playSession, *source, h.compatSegmentDuration())
 }
 
 // HandleHLSSegment proxies HLS segment requests through compat-owned routes.
@@ -1337,7 +1335,7 @@ func (h *PlaybackHandler) HandleHLSSegment(w http.ResponseWriter, r *http.Reques
 	}
 }
 
-func writeCompatMasterManifest(w http.ResponseWriter, manifest []byte, playSession *PlaybackSession, source PlaybackMediaSource, segmentDuration int) {
+func writeCompatMasterManifest(w http.ResponseWriter, r *http.Request, manifest []byte, playSession *PlaybackSession, source PlaybackMediaSource, segmentDuration int) {
 	if compatHLSCopiesVideo(source) {
 		manifest = generateCompatCopyVideoMasterManifest(
 			source,
@@ -1346,17 +1344,14 @@ func writeCompatMasterManifest(w http.ResponseWriter, manifest []byte, playSessi
 			compatHLSRoutePathSegment(source),
 		)
 	}
-	writeCompatManifest(w, manifest, playSession, source, segmentDuration)
+	writeCompatManifest(w, r, manifest, playSession, source, segmentDuration)
 }
 
-func writeCompatManifest(w http.ResponseWriter, manifest []byte, playSession *PlaybackSession, source PlaybackMediaSource, segmentDuration int) {
+func writeCompatManifest(w http.ResponseWriter, r *http.Request, manifest []byte, playSession *PlaybackSession, source PlaybackMediaSource, segmentDuration int) {
 	if manifest == nil {
 		manifest = generateFullManifest(source.Version.Duration, segmentDuration, compatHLSUsesFMP4(source), playSession.InitialSeekSeconds)
 	}
-	w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
-	w.Header().Set("Cache-Control", "no-store, max-age=0")
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(rewriteManifest(manifest, playSession.RouteItemID, playSession.ID, source.ID, compatHLSRoutePathSegment(source)))
+	playback.WriteHLSManifest(w, r, rewriteManifest(manifest, playSession.RouteItemID, playSession.ID, source.ID, compatHLSRoutePathSegment(source)))
 }
 
 // remoteCompatDenied reports whether the deny marker revokes the remote
@@ -1383,7 +1378,9 @@ func (h *PlaybackHandler) remoteCompatDenied(ctx context.Context, playSession *P
 // headMasterManifest answers a HEAD on a master playlist without starting
 // playback: 410 when the play's upstream session was denied, 404 for a missing
 // file, a retryable 503 when the file lookup fails, and otherwise the
-// playlist's headers with no body.
+// playlist's headers with no body. Those omit Content-Encoding and
+// Content-Length: the playlist exists only once a GET starts the transcode,
+// which a HEAD must not do.
 func (h *PlaybackHandler) headMasterManifest(w http.ResponseWriter, r *http.Request, playSession *PlaybackSession, fileID int) {
 	if h.remoteCompatDenied(r.Context(), playSession) {
 		writeCompatSessionEnded(w)
@@ -1397,8 +1394,7 @@ func (h *PlaybackHandler) headMasterManifest(w http.ResponseWriter, r *http.Requ
 		writeCompatFileLookupError(w, r, fileID, err)
 		return
 	}
-	w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
-	w.Header().Set("Cache-Control", "no-store, max-age=0")
+	playback.SetHLSManifestHeaders(w.Header())
 	w.WriteHeader(http.StatusOK)
 }
 
@@ -1912,31 +1908,27 @@ type jellyfinSubtitleTrackEvent struct {
 	EndPositionTicks   int64  `json:"EndPositionTicks"`
 }
 
-func writeJellyfinJSONSubtitleResponse(w http.ResponseWriter, data []byte) error {
-	cues, err := subtitles.ParseCues(data)
-	if err != nil {
-		return err
+// jellyfinJSONSubtitle encodes WebVTT cues as Jellyfin's JSON subtitle
+// document (TrackEvents).
+func jellyfinJSONSubtitle(data []byte) ([]byte, error) {
+	events := []jellyfinSubtitleTrackEvent{}
+	if bytes.Contains(data, []byte(" --> ")) {
+		cues, err := subtitles.ParseCues(data)
+		if err != nil {
+			return nil, err
+		}
+		for i, cue := range cues {
+			events = append(events, jellyfinSubtitleTrackEvent{
+				ID:                 strconv.Itoa(i + 1),
+				Text:               strings.Join(cue.Lines, "\n"),
+				StartPositionTicks: int64(cue.Start / (100 * time.Nanosecond)),
+				EndPositionTicks:   int64(cue.End / (100 * time.Nanosecond)),
+			})
+		}
 	}
-	events := make([]jellyfinSubtitleTrackEvent, 0, len(cues))
-	for i, cue := range cues {
-		events = append(events, jellyfinSubtitleTrackEvent{
-			ID:                 strconv.Itoa(i + 1),
-			Text:               strings.Join(cue.Lines, "\n"),
-			StartPositionTicks: int64(cue.Start / (100 * time.Nanosecond)),
-			EndPositionTicks:   int64(cue.End / (100 * time.Nanosecond)),
-		})
-	}
-	payload, err := json.Marshal(struct {
+	return json.Marshal(struct {
 		TrackEvents []jellyfinSubtitleTrackEvent `json:"TrackEvents"`
 	}{TrackEvents: events})
-	if err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Content-Length", strconv.Itoa(len(payload)))
-	w.WriteHeader(http.StatusOK)
-	_, err = w.Write(payload)
-	return err
 }
 
 // HandleSessionPlaying handles POST /Sessions/Playing.
@@ -3371,6 +3363,7 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 		SourceVideoProgressive: playback.SourceVideoProgressive(file),
 		SourceVideoWidth:       sourceVideoWidth,
 		SourceVideoHeight:      sourceVideoHeight,
+		SourceFrameRate:        playback.FileFrameRate(file),
 		OutputDir:              filepath.Join(h.TranscodeDir, upstreamSessionID),
 		SeekSeconds:            initialSeekSeconds,
 		StreamOriginSeconds:    streamOriginSeconds,
@@ -3388,6 +3381,7 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 		FFmpegPath:             h.FFmpegPath,
 		HWAccel:                h.HWAccel,
 		HWDevice:               h.localHWDevice(),
+		TranscodePreset:        h.transcodePreset(ctx),
 		AudioTrackIndex:        audioTrackIndex,
 		RequireAudioTrack:      compatRequiresAudioTrack(source),
 		SourceAudioChannels:    sourceAudioChannels,

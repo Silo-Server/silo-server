@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type JASSUB from "jassub";
+import { subtitleBrightnessFilter } from "@/lib/subtitleBrightness";
 import type { PlayerSubtitleInfo, VideoFitMode } from "../types";
 import { isASSCodec } from "../utils/subtitleCodecs";
 import {
@@ -145,6 +146,7 @@ export function useASSSubtitles(
   // re-arms requestVideoFrameCallback only from inside its own callback, and
   // callbacks registered on an engine end with it, so the renderer rebuilds.
   transportRevision = 0,
+  brightness = 100,
 ): { isActive: boolean } {
   const onLoadStateRef = useRef(onLoadState);
   onLoadStateRef.current = onLoadState;
@@ -152,6 +154,8 @@ export function useASSSubtitles(
   videoFitRef.current = videoFit;
   const coverCropRef = useRef(coverCrop);
   coverCropRef.current = coverCrop;
+  const brightnessRef = useRef(brightness);
+  brightnessRef.current = brightness;
   const jassubRef = useRef<JASSUB | null>(null);
   const fillRef = useRef<ASSFillState | null>(null);
   const syncedFitRef = useRef(videoFit);
@@ -325,6 +329,7 @@ export function useASSSubtitles(
       }
 
       jassubRef.current = instance;
+      instance._canvas.style.filter = subtitleBrightnessFilter(brightnessRef.current) ?? "";
       // Resizes skipped while a stream reload emptied the video happen here,
       // once the next stream has a frame size. Some browsers report that size
       // after loadedmetadata, with a resize event.
@@ -464,6 +469,11 @@ export function useASSSubtitles(
     })();
     return () => controller.abort();
   }, [activeUrl, cueRevision]);
+
+  useEffect(() => {
+    const instance = jassubRef.current;
+    if (instance) instance._canvas.style.filter = subtitleBrightnessFilter(brightness) ?? "";
+  }, [brightness]);
 
   // Update JASSUB's time offset when either the media timeline remaps or
   // the user nudges subtitle sync. Avoids destroying and recreating the

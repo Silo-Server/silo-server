@@ -539,6 +539,12 @@
       "value": "Este nó é definido pela configuração de implementação do servidor. Remova-o aí e reinicie os servidores da API para o gerir aqui."
     }
   ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "Este emparelhamento expirou, foi cancelado ou já foi usado. Volte a usar Adicionar um Mac na administração."
+    }
+  ],
   "error.not_acceptable": [
     {
       "type": 0,
@@ -2250,6 +2256,12 @@
       "value": "Desativado"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "O brilho é guardado apenas neste dispositivo. Os outros dispositivos usam as definições do perfil."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2770,6 +2782,18 @@
     {
       "type": 0,
       "value": "Aspeto das legendas"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "Defina um brilho das legendas diferente para a reprodução em SDR, HDR e Dolby Vision."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "Brilho das legendas"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -40604,6 +40628,12 @@
       "value": " para ir para outra página de administração."
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "Brilho das legendas"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -62010,6 +62040,236 @@
       "value": "Sem correspondência"
     }
   ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "Abra a app Silo Node no Mac e cole este texto na app. Funciona uma vez, no prazo de uma hora."
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "App Silo Node"
+    }
+  ],
+  "web.admin.nodes.addMac.button": [
+    {
+      "type": 0,
+      "value": "Adicionar um Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "Cancelar emparelhamento"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "Endereços personalizados"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "Escreva os dois endereços manualmente, por exemplo atrás de um proxy inverso."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "Rede local"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "O servidor e o Mac estão na mesma rede."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "Tailscale"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "Ambos estão na mesma tailnet. O Tailscale tem de ser executado na própria máquina do servidor, e não apenas no plugin Tailscale do Silo."
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "Como o servidor e o Mac comunicam entre si"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Não foi possível carregar os endereços deste servidor, pelo que ainda não é possível criar um emparelhamento."
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "Copiado"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "Copiar"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "Criar emparelhamento"
+    }
+  ],
+  "web.admin.nodes.addMac.description": [
+    {
+      "type": 0,
+      "value": "Use um Mac com Apple silicon como nó de transcodificação. Converte vídeo com o seu próprio hardware."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "O Mac comunicou um endereço fora da sua rede ou do Tailscale. Use endereços personalizados."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "Outro nó já usa o endereço do Mac."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "O servidor chegou ao Mac, mas não foi possível ler as capacidades do Mac."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "O FFmpeg do Mac não passou na verificação do VideoToolbox. Consulte o registo do nó no Mac."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "Outro serviço responde no endereço do Mac. Verifique a porta ou use endereços personalizados."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "O servidor não consegue chegar ao Mac. Se a firewall do Mac estiver ativada, permita ligações de entrada para o nó do Silo ou use endereços personalizados."
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "Endereço que o servidor usa para o Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "Nome"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "Parece ser um endereço público, pelo que o vídeo do nó sairia da sua rede. Se possível, use um endereço local ou do Tailscale."
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "O Mac precisa de Apple silicon e de um utilizador que mantenha a sessão iniciada. Num Mac mini sem ecrã, ative o início de sessão automático e impeça que entre em repouso."
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "Endereço que o Mac usa para este servidor"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "O Mac está a instalar. O servidor está a verificar se consegue chegar ao Mac…"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 0,
+      "value": "O Mac "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " está pronto e converte vídeo com o VideoToolbox."
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "Este emparelhamento expirou. Comece novamente."
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "O Mac continua a tentar até este emparelhamento expirar."
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "Este emparelhamento foi cancelado."
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "A aguardar pelo Mac…"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "Abra o Terminal no Mac, cole este comando e prima Return. Funciona uma vez, no prazo de uma hora."
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "Terminal"
+    }
+  ],
+  "web.admin.nodes.addMac.title": [
+    {
+      "type": 0,
+      "value": "Adicionar um Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "Esta ligação não está encriptada. Use-a apenas numa rede em que confie."
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -62452,6 +62712,52 @@
     {
       "type": 0,
       "value": "Eliminar nó"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pasta de biblioteca que este nó não pode ler:"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de pastas de biblioteca que este nó não pode ler:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " pastas de biblioteca que este nó não pode ler:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "O nó vê estas pastas, mas não as pode ler. Corrija as permissões das pastas ou, num Mac, permita o nó em Definições do Sistema › Privacidade e segurança › Ficheiros e pastas. Até lá, os trabalhos para ficheiros nessas pastas são executados noutro nó ou no servidor."
     }
   ],
   "web.admin.nodes.devicePicker.balanced": [
@@ -62990,6 +63296,64 @@
     {
       "type": 0,
       "value": "Nó de transcodificação 1"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "Adicionar pasta"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "O nó não pode ler esta pasta. Corrija as permissões da pasta ou, num Mac, permita o nó em Definições do Sistema › Privacidade e segurança › Ficheiros e pastas."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "Pastas de biblioteca neste nó"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "Só é necessário quando este nó monta a biblioteca em caminhos diferentes dos do servidor, como um Mac que monta uma partilha SMB em /Volumes. As pastas que não indicar são lidas no caminho do servidor."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "Preencha as duas pastas com caminhos completos que comecem por /."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "O nó não consegue ver esta pasta. Verifique se a partilha está montada no nó."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "Mesma pasta neste nó"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 0,
+      "value": "Remover pasta "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "Pasta no servidor"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -64002,6 +64366,52 @@
     {
       "type": 0,
       "value": "Rede"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pasta de biblioteca em falta neste nó:"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de pastas de biblioteca em falta neste nó:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " pastas de biblioteca em falta neste nó:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Os trabalhos para ficheiros numa pasta em falta são executados noutro nó ou no servidor até a pasta voltar a estar disponível neste nó."
     }
   ],
   "web.admin.nodes.network.detail": [
@@ -82498,6 +82908,36 @@
     {
       "type": 0,
       "value": "Transcodificar a partir da versão 1080p em vez do ficheiro 4K quando existirem ambos."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Predefinição de transcodificação"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Equilibrada"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Equilibra a velocidade de codificação e a capacidade de transmissões com a qualidade de imagem na reprodução transcodificada."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Qualidade"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Velocidade"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
@@ -156705,6 +157145,12 @@
       "value": "Não foi possível verificar a compatibilidade das definições"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "Alterar brilho"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -164572,6 +165018,60 @@
       "value": "Fundo e posição"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "Defina um brilho das legendas diferente para a reprodução em SDR, HDR e Dolby Vision. Escurece legendas de texto, ASS e PGS sem transparência."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Brilho para a reprodução em Dolby Vision."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Brilho em Dolby Vision"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "Brilho para a reprodução em HDR10, HDR10+ e HLG."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "Brilho em HDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "Gama dinâmica da pré-visualização"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "Brilho para a reprodução em gama dinâmica padrão."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "Brilho em SDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "Brilho"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -165052,6 +165552,46 @@
     {
       "type": 0,
       "value": "Opacidade do fundo"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "Brilho"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "A reproduzir em "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "Escurece legendas de texto, ASS e PGS sem as tornar transparentes."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

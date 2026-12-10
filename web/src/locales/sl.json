@@ -539,6 +539,12 @@
       "value": "To vozlišče je nastavljeno v konfiguraciji namestitve strežnika. Odstranite ga tam in znova zaženite strežnike API, da ga boste lahko upravljali tukaj."
     }
   ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "To seznanjanje je poteklo, je bilo preklicano ali je bilo že uporabljeno. V skrbniškem vmesniku znova začnite „Dodaj Mac“."
+    }
+  ],
   "error.not_acceptable": [
     {
       "type": 0,
@@ -2283,6 +2289,12 @@
       "value": "Izklopljeno"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Svetlost je shranjena samo v tej napravi. Druge naprave uporabljajo nastavitve profila."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2803,6 +2815,18 @@
     {
       "type": 0,
       "value": "Videz podnapisov"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "Nastavite ločeno svetlost podnapisov za predvajanje SDR, HDR in Dolby Vision."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "Svetlost podnapisov"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -44212,6 +44236,12 @@
       "value": " za skok na drugo skrbniško stran."
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "Svetlost podnapisov"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -68040,6 +68070,236 @@
       "value": "Brez ujemanja"
     }
   ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "Na računalniku Mac odprite aplikacijo Silo Node in vanjo prilepite to besedilo. Deluje enkrat, v roku ene ure."
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "Aplikacija Silo Node"
+    }
+  ],
+  "web.admin.nodes.addMac.button": [
+    {
+      "type": 0,
+      "value": "Dodaj Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "Prekliči seznanjanje"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "Naslovi po meri"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "Oba naslova vnesite sami, na primer za obratnim posredniškim strežnikom."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "Lokalno omrežje"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "Strežnik in Mac sta v istem omrežju."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "Tailscale"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "Oba sta v istem omrežju tailnet. Tailscale se mora izvajati na samem računalniku strežnika, ne le v vtičniku Silo Tailscale."
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "Kako se strežnik in Mac povežeta med seboj"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Ni bilo mogoče naložiti naslovov tega strežnika, zato seznanjanja še ni mogoče ustvariti."
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "Kopirano"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "Kopiraj"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "Ustvari seznanjanje"
+    }
+  ],
+  "web.admin.nodes.addMac.description": [
+    {
+      "type": 0,
+      "value": "Uporabite Mac s čipom Apple silicon kot vozlišče za prekodiranje. Video pretvarja z lastno strojno opremo."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "Mac je sporočil naslov zunaj vašega omrežja ali omrežja Tailscale. Uporabite naslove po meri."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "Naslov računalnika Mac že uporablja drugo vozlišče."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "Strežnik je dosegel računalnik Mac, vendar ni mogel prebrati njegovih zmožnosti."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "FFmpeg na računalniku Mac ni prestal preverjanja VideoToolbox. Oglejte si dnevnik vozlišča na računalniku Mac."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "Na naslovu računalnika Mac se odziva nekaj drugega. Preverite vrata ali uporabite naslove po meri."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "Strežnik ne more doseči računalnika Mac. Če je požarni zid na računalniku Mac vklopljen, dovolite dohodne povezave za vozlišče Silo ali uporabite naslove po meri."
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "Naslov, ki ga strežnik uporablja za Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "Ime"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "To je videti kot javni naslov, zato bi video vozlišča zapustil vaše omrežje. Če je mogoče, uporabite lokalni naslov ali naslov Tailscale."
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "Mac potrebuje čip Apple silicon in uporabnika, ki ostane prijavljen. Na računalniku Mac mini brez zaslona vklopite samodejno prijavo in preprečite, da bi prešel v stanje spanja."
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "Naslov, ki ga Mac uporablja za ta strežnik"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "Namestitev na računalniku Mac poteka. Strežnik preverja, ali ga lahko doseže …"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 0,
+      "value": "Vozlišče "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " je pripravljeno in pretvarja video s tehnologijo VideoToolbox."
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "To seznanjanje je poteklo. Začnite znova."
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "Mac bo poskušal znova, dokler to seznanjanje ne poteče."
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "To seznanjanje je bilo preklicano."
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "Čakanje na Mac …"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "Na računalniku Mac odprite Terminal, prilepite ta ukaz in pritisnite Return. Deluje enkrat, v roku ene ure."
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "Terminal"
+    }
+  ],
+  "web.admin.nodes.addMac.title": [
+    {
+      "type": 0,
+      "value": "Dodaj Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "Ta povezava ni šifrirana. Uporabljajte jo samo v omrežju, ki mu zaupate."
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -68590,6 +68850,66 @@
     {
       "type": 0,
       "value": "Izbriši vozlišče"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mapa knjižnice, ki je to vozlišče ne sme brati:"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mapi knjižnice, ki ju to vozlišče ne sme brati:"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mape knjižnice, ki jih to vozlišče ne sme brati:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " map knjižnice, ki jih to vozlišče ne sme brati:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Vozlišče vidi te mape, vendar jih ne sme brati. Popravite dovoljenja map ali na računalniku Mac dovolite vozlišče v razdelku Sistemske nastavitve › Zasebnost in varnost › Datoteke in mape. Do takrat se posli za datoteke v njih izvajajo v drugem vozlišču ali na strežniku."
     }
   ],
   "web.admin.nodes.devicePicker.balanced": [
@@ -69144,6 +69464,64 @@
     {
       "type": 0,
       "value": "Vozlišče za prekodiranje 1"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "Dodaj mapo"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "Vozlišče ne sme brati te mape. Popravite njena dovoljenja ali na računalniku Mac dovolite vozlišče v razdelku Sistemske nastavitve › Zasebnost in varnost › Datoteke in mape."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "Mape knjižnice v tem vozlišču"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "Potrebno le, če to vozlišče knjižnico priklopi na drugih poteh kot strežnik, na primer Mac, ki skupno rabo SMB priklopi pod /Volumes. Mape, ki jih ne navedete, se berejo na poti strežnika."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "Obe mapi vnesite kot polni poti, ki se začneta z /."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "Vozlišče ne vidi te mape. Preverite, ali je skupna raba v njem priklopljena."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "Ista mapa v tem vozlišču"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 0,
+      "value": "Odstrani mapo "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "Mapa na strežniku"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -70222,6 +70600,66 @@
     {
       "type": 0,
       "value": "Omrežje"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mapa knjižnice manjka v tem vozlišču:"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mapi knjižnice manjkata v tem vozlišču:"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mape knjižnice manjkajo v tem vozlišču:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " map knjižnice manjka v tem vozlišču:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Posli za datoteke v manjkajoči mapi se izvajajo v drugem vozlišču ali na strežniku, dokler mapa ni spet na voljo v tem vozlišču."
     }
   ],
   "web.admin.nodes.network.detail": [
@@ -89739,6 +90177,36 @@
     {
       "type": 0,
       "value": "Prekodiraj iz različice 1080p namesto iz datoteke 4K, če obstajata obe."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Prednastavitev prekodiranja"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Uravnoteženo"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Pri predvajanju s prekodiranjem uravnava hitrost kodiranja in zmogljivost pretokov v primerjavi s kakovostjo slike."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Kakovost"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Hitrost"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
@@ -168964,6 +169432,12 @@
       "value": "Združljivosti nastavitev ni bilo mogoče preveriti"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "Spremeni svetlost"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -177276,6 +177750,60 @@
       "value": "Ozadje in položaj"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "Nastavite ločeno svetlost podnapisov za predvajanje SDR, HDR in Dolby Vision. Zatemni besedilne podnapise ter podnapise ASS in PGS brez prosojnosti."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Svetlost za predvajanje Dolby Vision."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Svetlost za Dolby Vision"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "Svetlost za predvajanje HDR10, HDR10+ in HLG."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "Svetlost za HDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "Razpon predogleda"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "Svetlost za predvajanje s standardnim dinamičnim razponom."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "Svetlost za SDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "Svetlost"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -177756,6 +178284,46 @@
     {
       "type": 0,
       "value": "Prekrivnost ozadja"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "Svetlost"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "Predvajanje v načinu "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "Zatemni besedilne podnapise ter podnapise ASS in PGS, ne da bi postali prosojni."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

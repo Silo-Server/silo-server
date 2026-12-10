@@ -539,6 +539,12 @@
       "value": "Ezt a csomópontot a szerver telepítési konfigurációja állítja be. Távolítsa el onnan, és indítsa újra az API-szervereket, hogy itt kezelhesse."
     }
   ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "Ez a párosítás lejárt, megszakították, vagy már felhasználták. Kezdje újra a „Mac hozzáadása” lépést az adminisztrációs felületen."
+    }
+  ],
   "error.not_acceptable": [
     {
       "type": 0,
@@ -2217,6 +2223,12 @@
       "value": "Ki"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "A fényerő csak ezen az eszközön van mentve. A többi eszköz a profil beállításait használja."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2737,6 +2749,18 @@
     {
       "type": 0,
       "value": "Felirat megjelenése"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "Külön feliratfényerő beállítása SDR-, HDR- és Dolby Vision-lejátszáshoz."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "Feliratfényerő"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -36448,6 +36472,12 @@
       "value": "."
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "Feliratfényerő"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -55383,6 +55413,232 @@
       "value": "Nem egyeztetett"
     }
   ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "Nyissa meg a Silo Node alkalmazást a Macen, és illessze be ezt a szöveget. Egyszer használható, egy órán belül."
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "Silo Node alkalmazás"
+    }
+  ],
+  "web.admin.nodes.addMac.button": [
+    {
+      "type": 0,
+      "value": "Mac hozzáadása"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "Párosítás megszakítása"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "Egyéni címek"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "Mindkét címet saját maga adja meg, például fordított proxy mögött."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "Helyi hálózat"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "A szerver és a Mac ugyanazon a hálózaton van."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "Tailscale"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "Mindkettő ugyanazon a tailneten van. A Tailscale-nek magán a szervert futtató gépen kell futnia, nem csak a Silo Tailscale bővítményben."
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "Hogyan éri el egymást a szerver és a Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült betölteni a szerver címeit, ezért még nem hozható létre párosítás."
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "Másolva"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "Másolás"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "Párosítás létrehozása"
+    }
+  ],
+  "web.admin.nodes.addMac.description": [
+    {
+      "type": 0,
+      "value": "Apple chipes Mac használata átkódolási csomópontként. A videót a saját hardverével alakítja át."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "A Mac olyan címet jelentett, amely kívül esik a hálózatán vagy a Tailscale-en. Használjon egyéni címeket."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "A Mac címét már egy másik csomópont használja."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "A szerver elérte a Macet, de nem sikerült beolvasni a képességeit."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "A Mac FFmpeg-je nem ment át a VideoToolbox-ellenőrzésen. Nézze meg a csomópont naplóját a Macen."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "A Mac címén valami más válaszol. Ellenőrizze a portot, vagy használjon egyéni címeket."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "A szerver nem éri el a Macet. Ha a Mac tűzfala be van kapcsolva, engedélyezze a bejövő kapcsolatokat a Silo csomópont számára, vagy használjon egyéni címeket."
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "A Mac címe, amelyet a szerver használ"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "Név"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "Ez nyilvános címnek tűnik, így a csomópont videója elhagyná a hálózatát. Ha lehet, használjon helyi vagy Tailscale-címet."
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "A Machez Apple chip és egy bejelentkezve maradó felhasználó szükséges. Kijelző nélküli Mac minin kapcsolja be az automatikus bejelentkezést, és akadályozza meg, hogy alvó állapotba lépjen."
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "A szerver címe, amelyet a Mac használ"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "A Mac telepítése folyamatban. A szerver ellenőrzi, hogy eléri-e…"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " készen áll, és a VideoToolbox segítségével alakítja át a videót."
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "Ez a párosítás lejárt. Kezdje újra."
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "A Mac addig próbálkozik, amíg ez a párosítás le nem jár."
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "Ez a párosítás meg lett szakítva."
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "Várakozás a Macre…"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "Nyissa meg a Terminált a Macen, illessze be ezt a parancsot, és nyomja meg a Return billentyűt. Egyszer használható, egy órán belül."
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "Terminál"
+    }
+  ],
+  "web.admin.nodes.addMac.title": [
+    {
+      "type": 0,
+      "value": "Mac hozzáadása"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "Ez a kapcsolat nem titkosított. Csak megbízható hálózaton használja."
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -55761,6 +56017,41 @@
     {
       "type": 0,
       "value": "Csomópont törlése"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Könyvtármappa, amelyet ez a csomópont nem olvashat:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " könyvtármappa, amelyet ez a csomópont nem olvashat:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "A csomópont látja ezeket a mappákat, de nem olvashatja őket. Javítsa a mappák jogosultságait, vagy Macen engedélyezze a csomópontot a Rendszerbeállítások › Adatvédelem és biztonság › Fájlok és mappák helyen. Addig a bennük lévő fájlokhoz tartozó műveletek egy másik csomóponton vagy a szerveren futnak."
     }
   ],
   "web.admin.nodes.devicePicker.balanced": [
@@ -56287,6 +56578,64 @@
     {
       "type": 0,
       "value": "Átkódoló csomópont 1"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "Mappa hozzáadása"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "A csomópont nem olvashatja ezt a mappát. Javítsa a jogosultságait, vagy Macen engedélyezze a csomópontot a Rendszerbeállítások › Adatvédelem és biztonság › Fájlok és mappák helyen."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "Könyvtármappák ezen a csomóponton"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "Csak akkor szükséges, ha ez a csomópont más elérési úton csatolja a könyvtárat, mint a szerver, például egy Mac, amely egy SMB-megosztást a /Volumes alá csatol. A fel nem sorolt mappák a szerver elérési útján lesznek olvasva."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "Mindkét mappát teljes, /-rel kezdődő elérési útként adja meg."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "A csomópont nem látja ezt a mappát. Ellenőrizze, hogy a megosztás csatolva van-e rajta."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "Ugyanez a mappa ezen a csomóponton"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 0,
+      "value": "Mappa eltávolítása: "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "Mappa a szerveren"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -57233,6 +57582,41 @@
     {
       "type": 0,
       "value": "Hálózat"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Hiányzó könyvtármappa ezen a csomóponton:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " hiányzó könyvtármappa ezen a csomóponton:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "A hiányzó mappában lévő fájlokhoz tartozó műveletek egy másik csomóponton vagy a szerveren futnak, amíg a mappa újra elérhető nem lesz ezen a csomóponton."
     }
   ],
   "web.admin.nodes.network.detail": [
@@ -74616,6 +75000,36 @@
     {
       "type": 0,
       "value": "Átkódolás az 1080p-s verzióból a 4K-s fájl helyett, ha mindkettő létezik."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Átkódolási profil"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Kiegyensúlyozott"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Átkódolt lejátszásnál a kódolási sebességet és a streamkapacitást állítja szembe a képminőséggel."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Minőség"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Sebesség"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
@@ -143871,6 +144285,12 @@
       "value": "Nem sikerült ellenőrizni a beállítások kompatibilitását"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "Fényerő módosítása"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -151249,6 +151669,60 @@
       "value": "Háttér és helyzet"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "Külön feliratfényerő beállítása SDR-, HDR- és Dolby Vision-lejátszáshoz. Átlátszóság nélkül halványítja el a szöveges, ASS- és PGS-feliratokat."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Fényerő Dolby Vision-lejátszáshoz."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Dolby Vision-fényerő"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "Fényerő HDR10, HDR10+ és HLG formátumú lejátszáshoz."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "HDR-fényerő"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "Előnézeti tartomány"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "Fényerő normál dinamikatartományú lejátszáshoz."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "SDR-fényerő"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "Fényerő"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -151729,6 +152203,46 @@
     {
       "type": 0,
       "value": "Háttér átlátszatlansága"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "Fényerő"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "Lejátszás: "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "Elhalványítja a szöveges, ASS- és PGS-feliratokat anélkül, hogy átlátszóvá tenné őket."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

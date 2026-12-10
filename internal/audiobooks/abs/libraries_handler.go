@@ -64,7 +64,7 @@ func (h *Handler) handleLibraries(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, m)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"libraries": out})
+	writeJSONTagged(w, r, map[string]any{"libraries": out})
 }
 
 // handleLibraryDetail — GET /abs/api/libraries/{libraryId}
@@ -80,7 +80,7 @@ func (h *Handler) handleLibraryDetail(w http.ResponseWriter, r *http.Request) {
 	// wrapped shape unconditionally breaks clients that read library fields
 	// off the top level.
 	if !includeHas(r.URL.Query().Get("include"), "filterdata") {
-		writeJSON(w, http.StatusOK, library)
+		writeJSONTagged(w, r, library)
 		return
 	}
 	fd, err := h.libraryFilterData(r, lib, access)
@@ -175,7 +175,7 @@ func (h *Handler) handleLibraryItems(w http.ResponseWriter, r *http.Request) {
 	}
 	h.annotateListedItems(r.Context(), a, q.Get("include"), results)
 	envelope.Results, envelope.Total = results, total
-	writeJSON(w, http.StatusOK, envelope)
+	writeSortedJSON(w, r, query.Sort, envelope)
 }
 
 func (h *Handler) fetchLibraryItemsPage(ctx context.Context, lib AudiobookLibrary, limit, page int, collapse, inSeries bool, access catalog.AccessFilter, query ItemsQuery, baseURL string) ([]MinifiedLibraryItem, int, error) {

@@ -32,11 +32,25 @@ func TestDiscoverAndResolveFFmpegPathPrefersSiloFFmpeg(t *testing.T) {
 		}
 		return "", errors.New("not found")
 	}
-	if got := discoverFFmpegPath("linux", hasBoth); got != siloFFmpegPath {
+	if got := discoverFFmpegPath("linux", "", hasBoth); got != siloFFmpegPath {
 		t.Fatalf("linux discoverFFmpegPath() = %q, want %q", got, siloFFmpegPath)
 	}
-	if got := discoverFFmpegPath(darwinGOOS, hasBoth); got != siloFFmpegPath {
+	if got := discoverFFmpegPath(darwinGOOS, "", hasBoth); got != siloFFmpegPath {
 		t.Fatalf("darwin discoverFFmpegPath() = %q, want %q", got, siloFFmpegPath)
+	}
+	// A Mac node's own Silo FFmpeg wins over anything installed on the Mac.
+	bundled := "/node/ffmpeg-test/bin/ffmpeg"
+	hasBundled := func(p string) (string, error) {
+		if p == bundled {
+			return p, nil
+		}
+		return hasBoth(p)
+	}
+	if got := discoverFFmpegPath(darwinGOOS, bundled, hasBundled); got != bundled {
+		t.Fatalf("darwin discoverFFmpegPath() with a bundled build = %q, want %q", got, bundled)
+	}
+	if got := discoverFFmpegPath("linux", bundled, hasBundled); got != siloFFmpegPath {
+		t.Fatalf("linux discoverFFmpegPath() with a bundled path = %q, want %q", got, siloFFmpegPath)
 	}
 
 	onlyJellyfin := func(p string) (string, error) {
@@ -45,7 +59,7 @@ func TestDiscoverAndResolveFFmpegPathPrefersSiloFFmpeg(t *testing.T) {
 		}
 		return "", errors.New("not found")
 	}
-	if got := discoverFFmpegPath("linux", onlyJellyfin); got != jellyfinFFmpegPath {
+	if got := discoverFFmpegPath("linux", "", onlyJellyfin); got != jellyfinFFmpegPath {
 		t.Fatalf("fallback discoverFFmpegPath() = %q, want %q", got, jellyfinFFmpegPath)
 	}
 
@@ -259,18 +273,20 @@ func TestSiloFFmpegVideoToolboxGraphs(t *testing.T) {
 		}
 
 		for _, tc := range []struct {
-			name   string
-			mutate func(*TranscodeOpts)
+			name      string
+			wantBWDIF bool
+			mutate    func(*TranscodeOpts)
 		}{
-			{name: "interlaced", mutate: func(o *TranscodeOpts) { o.SourceVideoProgressive = false }},
-			{name: "10-bit", mutate: func(o *TranscodeOpts) { o.SourceVideoBitDepth = 10 }},
+			{name: "interlaced", wantBWDIF: true, mutate: func(o *TranscodeOpts) { o.SourceVideoProgressive = false }},
+			{name: "10-bit", wantBWDIF: false, mutate: func(o *TranscodeOpts) { o.SourceVideoBitDepth = 10 }},
 		} {
 			o := prog
 			tc.mutate(&o)
 			got := strings.Join(buildFFmpegArgs(o), " ")
 			if strings.Contains(got, "silo_subtitles_vt") || strings.Contains(got, "videotoolbox_vld") ||
-				!strings.Contains(got, cpuDeinterlaceFilter) || !strings.Contains(got, "subtitles=filename='/tmp/track.mks'") {
-				t.Fatalf("%s must stay on CPU bwdif + subtitles: %s", tc.name, got)
+				!strings.Contains(got, "subtitles=filename='/tmp/track.mks'") ||
+				strings.Contains(got, cpuDeinterlaceFilter) != tc.wantBWDIF {
+				t.Fatalf("%s unexpected CPU subtitle fallback (wantBWDIF=%v): %s", tc.name, tc.wantBWDIF, got)
 			}
 		}
 	})

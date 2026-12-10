@@ -48,12 +48,24 @@ library, and server IDs keep the dashed form.
 The user DTO carries `PrimaryImageTag` when the profile has an uploaded avatar
 and the caller signed in (a session for an `sa_` API key is never stored, so
 its avatar could not be served).
-The tag changes whenever the profile row changes, so a new upload busts client
-caches. Preset avatars are SVGs that most Jellyfin clients cannot draw, so they
-get no tag. `GET`/`HEAD /UserImage?userId=` and `/Users/{id}/Images/Primary`
-are anonymous, as in Jellyfin. They resolve the ID through the stored compat
-sessions, so any replica answers. They return the 256px WebP with
-`Last-Modified`, or `404` for a user with no uploaded avatar, an unknown ID, or
+The tag of an avatar stored in a version directory
+(`profile-avatars/{user}/{profile}/{revision}/original.webp`) is derived from
+that key alone, so it changes with each new picture and not when the profile is
+renamed or edited. The tag of an avatar an older build stored as a flat pair
+(`profile-avatars/{user}/{profile}/original.webp`) also changes whenever the
+profile row changes, because that pair can be overwritten in place. Either way a
+new upload busts client caches. Preset avatars are SVGs that most Jellyfin
+clients cannot draw, so they get no tag. `GET`/`HEAD /UserImage?userId=` and
+`/Users/{id}/Images/Primary` are anonymous, as in Jellyfin. They resolve the ID
+through the stored compat sessions, so any replica answers. They return the
+256px WebP with `Last-Modified`, a strong `ETag` (a versioned avatar's
+revision, which names its bytes, or a quoted digest of a legacy avatar's bytes),
+and `Cache-Control`: `private, max-age=604800, immutable` for a versioned avatar
+requested with its current tag, and `private, no-cache` for every other request
+(a legacy avatar, no tag, or a stale tag), which a client revalidates with
+`If-None-Match` and gets `304` when the bytes are unchanged. A versioned avatar's
+`304` is answered without reading the image from storage.
+They answer `404` for a user with no uploaded avatar, an unknown ID, or
 no live session. A compat session whose login session was signed out or
 expired does not count as live. Seerr falls back to its default avatar on that
 `404`. Unlike item artwork, these routes spend the per-IP rate-limit budget,
@@ -343,13 +355,40 @@ can show quality across a library without fetching each item. `IsHD` means
 720 lines and up, on lists and detail alike, as in Jellyfin; series and seasons
 carry none of the three. Similar and Suggestions ignore `Fields`.
 
+As in Jellyfin, a list sends an optional field only when `Fields` names it,
+including a list that maps item details, such as `/Items?Ids=` or a library
+list with `Fields=MediaSources`: `Overview`, `Genres`, `Studios`, `Taglines`,
+`ProductionLocations`, `ProviderIds`, `RemoteTrailers`, `OriginalTitle`,
+`SortName`, `Path`, `DateCreated`, `People`, `MediaSources`, `MediaStreams`,
+`Chapters` and `EnableMediaSourceDisplay`. An `/Items?Ids=` request without
+`Fields` gets none of them, on its BoxSet and Collections rows too.
+`SortBy=SortName` still orders by each item's sort title when the response
+leaves `SortName` out. `HasSubtitles` counts downloaded and uploaded subtitles
+whatever `Fields` asks for. Episodes on `/Shows/{id}/Episodes` and
+`/Shows/Upcoming` carry `Overview` and `ProviderIds` only on request.
+`/Persons` sends a person's biography as `Overview` only for `Fields=Overview`,
+and a `Primary` image tag only when `EnableImages`, `ImageTypeLimit` and
+`EnableImageTypes` allow one. Item detail and `/Persons/{name}` send every
+field, and `/Persons/{name}` ignores the image options.
+
 Item list fields such as `Genres`, `GenreItems`, `Studios`, `Tags`,
 `Taglines`, `People`, `MediaSources` and `MediaStreams` follow Jellyfin, which
 leaves out null fields but sends empty arrays: a list field the response fills
 is `[]` when the item has none, and an empty one that `Fields` didn't request is
-left out, including on `/Items?Ids=` without `Fields`. Item detail fills every
-list field. Roku (BrightScript) clients index some of these arrays without
-checking that they exist.
+left out. Item detail fills every list field. Roku (BrightScript) clients index
+some of these arrays without checking that they exist.
+
+Item, list, filter, genre, studio, person, recommendation and public system
+JSON replies of up to 256 KiB, and `/web` index pages, carry a weak `ETag`
+(the first 128 bits of the body's SHA-256) and `Cache-Control: private,
+no-cache`. A `GET` or `HEAD` whose `If-None-Match` names that tag gets `304`
+with `Vary: Accept-Encoding`, after authentication and access checks. A longer
+reply, such as a large `Limit` page with `MediaSources`, has no `ETag` and is
+not hashed. The compatibility router compresses the media types on the shared
+compressor's default list except WebVTT, such as JSON, HTML, CSS, JavaScript
+and SVG. It leaves media, raster images, WebVTT, ASS and SRT subtitles and
+font attachments uncompressed, so every subtitle track states its
+`Content-Length`.
 
 The Resume lists honor `ParentId`: a library limits them to that library, and
 a series or season to its episodes. A series or season is answered from the
@@ -407,10 +446,11 @@ the primary first, and is empty when the item has no primary backdrop.
 | `GET /Items/{id}/Images/Disc` | The disc art; 404 without one. |
 | `GET /Items/{id}/Images/Backdrop/{index}` | Index 0 (or no index) is the primary backdrop; index `i` is the item's `i`-th backdrop after it, 404 past the last. Other image types ignore the index. |
 | `GET /Items/{id}/Images` | Jellyfin's image list: one entry per type in `ImageTags` and one `Backdrop` entry per backdrop tag, with its `ImageIndex`. `Width` and `Height` are omitted because Silo does not record artwork dimensions. |
-| `HEAD /Items/{id}/Images/{type}[/{index}]` | `200` with no body when the GET would serve the image, without redirecting or proxying it; Roku checks for a logo this way. |
+| `HEAD /Items/{id}/Images/{type}[/{index}]` | `200` with no body when the GET would serve the image, without redirecting or proxying it; Roku checks for a logo this way. Where the server streams stored artwork it asks the store, and answers `404` when the object is missing (see [Image delivery](#image-delivery)). |
 
-An episode's `ParentThumbImageTag` still names its series' backdrop; the series'
-`Thumb` route serves its landscape thumb when it has one.
+An episode's `ParentThumbImageTag` names its series' thumb, or its backdrop
+when the series has no thumb, which is the image the series' `Thumb` route
+serves.
 
 | Routes | Behavior |
 |---|---|
@@ -443,6 +483,77 @@ and the `Tags` and `HasSubtitles` item filters remain outside this subset.
 names a studio, it returns no items. Episode listings filter by the parent
 series' studios, except the `AdjacentTo` window of `/Shows/{id}/Episodes`.
 Season listings do not filter by studio.
+
+### Image Delivery
+
+An image tag is a signature over the item, the image type and the stored path
+of the image. It changes when the item gets a different image, and rotating
+`auth.jwt_secret` rotates every tag. The routes under `/Items/{id}/Images`
+answer as follows.
+
+- **Selection.** A tag that names the image the route shows selects it. A tag
+  that names the same slot in another stored language (a French poster, for
+  example) selects that image. A missing, stale or unmatched tag gets the image
+  the route shows now. A tag for another language selects its image also when
+  the item shows no image of its own in that slot. A non-empty tag that names no
+  image the route shows makes the route read the item's stored languages, except
+  for a local extra and for `Backdrop/{n}` above 0, which have no other
+  languages; if that read fails, the route answers `503` instead of an image.
+- **Exact responses.** A response is exact when its tag selected the image, the
+  store returned the rung the request asked for, and the stored key never
+  changes its bytes. An exact response carries the long header its key earns:
+  `public, max-age=2592000, immutable` for catalog art, admin collection
+  uploads and versioned library posters, with `public` replaced by `private`
+  when a session, not the tag, authorized the request. A personal collection
+  upload earns `private, max-age=604800, immutable`. Where the server streams
+  the image, any other revisioned key with a known link expiry earns
+  `private, max-age=<seconds left>, immutable`, for the rest of that link's
+  life. Every other response is revalidated: `private, no-cache` where the
+  server streams the image, and the `no-store` set where it redirects.
+- **Streaming and redirects.** The server streams the stored bytes, with an
+  `ETag`, `Range` and `If-None-Match` support, on a local store and on S3
+  installs with token delivery. A client that cannot follow redirects, such as
+  Infuse, gets the bytes on every install. Other S3 installs answer `302`. An
+  exact redirect carries `Cache-Control: private, max-age=N`, where `N` is the
+  link's remaining life less a margin of five minutes or half the remaining
+  life, whichever is smaller; with under two seconds left, or with no known
+  expiry, it carries the `no-store` set. Provider URLs and plugin images are
+  proxied or redirected with the `no-store` set.
+- **Vary.** Every image response, errors and `304` included, names
+  `Authorization`, `X-Emby-Authorization`, `X-Emby-Token` and
+  `X-Mediabrowser-Token`, and also `User-Agent` on installs that redirect,
+  because the client decides there between a redirect and bytes. These join the
+  fields the CORS middleware names, such as `Origin`.
+- **HEAD.** Where the server streams, a `HEAD` asks the store: `200` with the
+  headers its `GET` carries when the object exists, `404` when it is missing and
+  `503` when the store fails. A
+  request that redirects (not an Infuse-style or proxied request) answers
+  `HEAD` with `200` and no storage read. A key under a namespace the artwork
+  routes never serve (backups, diagnostics and catalog seeds, in any letter
+  case) answers `404` to every method on every install.
+- **Store budget.** A stored image read, `HEAD` or `GET`, that the store has not
+  answered within 30 seconds answers `503` before any byte is sent. A BoxSet
+  rendition and the original it falls back on share those 30 seconds. They
+  cover the store's answer only: once it answers, the body streams for as long
+  as it takes.
+- **Library posters.** A library's poster is selected by its verified tag. A
+  stale or missing tag gets the current poster from a session that sees the
+  library (as `private, no-cache` where the server streams, and as a `302`
+  with the `no-store` set where it redirects), and `404` from any other request. A
+  versioned poster stays in storage for 76 hours after it is replaced or
+  cleared, at the default link grace; deleting a whole library is outside that
+  promise.
+- **BoxSets.** Where the server streams, a BoxSet's uploaded or collage image
+  is served as the narrowest stored rendition that is at least four fifths of
+  the requested width, and as the original when none is. A rendition the store
+  does not hold (a BoxSet restored from a backup may keep only its original) is
+  answered with the original as `private, no-cache`. Where the install
+  redirects, the client is sent the original. With no size parameters that
+  width is the card's for a poster and the medium rung for a backdrop. A generated or bundled
+  poster is `private, no-cache` with an `ETag`, and answers `304` to a matching
+  `If-None-Match`. The Collections tile keeps `public, max-age=86400`.
+
+User avatars follow [Users and avatars](#users-and-avatars).
 
 ## Playback negotiation and media
 
@@ -573,7 +684,8 @@ id, then by width as a string, with `Interval` in milliseconds; a version
 without previews is absent. `GET /Videos/{itemId}/Trickplay/{width}/{index}.jpg`
 proxies a sheet (Roku does not follow image redirects) with an `ETag` and
 `private, no-cache`, requiring revalidation after a source switch or
-regeneration, and `…/tiles.m3u8` writes Jellyfin's HLS image playlist.
+regeneration; `HEAD` answers with the same headers and no body.
+`…/tiles.m3u8` writes Jellyfin's HLS image playlist.
 Where Jellyfin puts the caller's token on each sheet URL, Silo puts the
 `PlaySessionId` of a live play of the caller that covers that item and
 source: the one the playlist request names, else the most recent. With no
@@ -804,7 +916,10 @@ their own playback grants until they start or expire.
 Subtitle inventory preserves text and bitmap tracks. Selected embedded text or
 bitmap subtitles can burn through the existing local or remote full-encode
 path when that output is supported. Unsupported output combinations are not
-advertised as playable.
+advertised as playable. A selected subtitle that a remux or HLS copy cannot
+carry, such as a bitmap track, rules out those routes, but a source that still
+direct plays keeps any `SupportsDirectStream` it was offered, with its static
+`DirectStreamUrl`, because the original file carries the track.
 
 Playback negotiation reads `DeviceProfile.SubtitleProfiles`. For a text track
 delivered separately from the video, it prefers a matching external format and
@@ -820,9 +935,9 @@ the same delivery URL.
 
 | Routes | Behavior |
 |---|---|
-| `GET /Videos/{itemId}/{mediaSourceId}/Subtitles/{index}/stream.{format}` | VTT/SRT conversion, Jellyfin `.js` track-event JSON, and requested timing windows; raw ASS when compatible with the request. Subtitle bytes are sent with `Content-Length`, which Infuse needs to load an external subtitle. |
+| `GET /Videos/{itemId}/{mediaSourceId}/Subtitles/{index}/stream.{format}` | VTT/SRT conversion, Jellyfin `.js` track-event JSON, and requested timing windows; raw ASS when compatible with the request. Subtitle bytes are sent with `Content-Length`, which Infuse needs to load an external subtitle, a weak `ETag` and `Cache-Control: private, no-cache`; `If-None-Match` naming the tag gets `304`. |
 | `GET /Videos/{itemId}/{mediaSourceId}/Subtitles/{index}/{startPositionTicks}/stream.{format}` | Path start position, with query `StartPositionTicks` taking precedence. |
-| `GET /Videos/{itemId}/{mediaSourceId}/Attachments/{index}` | Actual embedded font bytes by original container stream index, with item/source access checks. |
+| `GET /Videos/{itemId}/{mediaSourceId}/Attachments/{index}` | Actual embedded font bytes by original container stream index, with item/source access checks, a weak `ETag` and `Cache-Control: private, no-cache`; `If-None-Match` naming the tag gets `304`. |
 | `GET /Playback/BitrateTest` | Returns `Size` random bytes, 1 to 100,000,000; default 102,400. Random bytes keep a compressing proxy from shrinking the probe and inflating the measured bandwidth. |
 
 Text subtitles support `EndPositionTicks`, `CopyTimestamps`, and
@@ -947,7 +1062,10 @@ apply to the returned list. Each entry's `Id` is 32 lowercase hex characters
 that stay the same for the life of the play; it is derived from the
 `PlaySessionId`, is not accepted in its place, and authorizes nothing. Current native play state is included when locally
 available and its account/profile ownership matches; unavailable remote state
-is omitted.
+is omitted. `NowPlayingItem` carries the fields Jellyfin's session list keeps,
+such as `Overview`, `Genres`, `Studios`, `ProviderIds`, `Path` and `Chapters`,
+without `People`, `MediaSources`, `SortName`, `CanDownload` or
+`MediaSourceCount`; its `MediaStreams` are the playing version's.
 
 Direct players such as webOS may send an empty `PlaySessionId` on
 `/Sessions/Playing`, `/Sessions/Playing/Progress`, and `/Sessions/Playing/Stopped`.

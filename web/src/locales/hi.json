@@ -539,6 +539,12 @@
       "value": "यह नोड सर्वर के डिप्लॉयमेंट कॉन्फ़िगरेशन में सेट है। इसे यहाँ मैनेज करने के लिए इसे वहाँ से हटाएँ और API सर्वर रीस्टार्ट करें।"
     }
   ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "इस पेयरिंग की समय-सीमा खत्म हो गई है, इसे रद्द कर दिया गया है या इसका पहले ही इस्तेमाल हो चुका है। एडमिन में “Mac जोड़ें” फिर से शुरू करें।"
+    }
+  ],
   "error.not_acceptable": [
     {
       "type": 0,
@@ -2237,6 +2243,12 @@
       "value": "बंद"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "ब्राइटनेस सिर्फ़ इस डिवाइस पर सेव की जाती है। दूसरे डिवाइस प्रोफ़ाइल की सेटिंग इस्तेमाल करते हैं।"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2757,6 +2769,18 @@
     {
       "type": 0,
       "value": "सबटाइटल का रूप"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "SDR, HDR और Dolby Vision प्लेबैक के लिए सबटाइटल की ब्राइटनेस अलग-अलग सेट करें।"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "सबटाइटल की ब्राइटनेस"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -36372,6 +36396,12 @@
       "value": " दबाएँ।"
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "सबटाइटल की ब्राइटनेस"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -55187,6 +55217,236 @@
       "value": "मैच नहीं हुआ"
     }
   ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "Mac पर Silo Node ऐप खोलें और यह टेक्स्ट उसमें पेस्ट करें। यह एक घंटे के भीतर, सिर्फ़ एक बार काम करता है।"
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "Silo Node ऐप"
+    }
+  ],
+  "web.admin.nodes.addMac.button": [
+    {
+      "type": 0,
+      "value": "Mac जोड़ें"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "पेयरिंग रद्द करें"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "कस्टम पते"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "दोनों पते खुद टाइप करें, जैसे रिवर्स प्रॉक्सी के पीछे होने पर।"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "लोकल नेटवर्क"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "सर्वर और Mac एक ही नेटवर्क पर हैं।"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "Tailscale"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "दोनों एक ही tailnet पर हैं। Tailscale को सर्वर की मशीन पर ही चलना होगा, सिर्फ़ Silo के Tailscale प्लगइन में नहीं।"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "सर्वर और Mac एक-दूसरे तक कैसे पहुँचते हैं"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "इस सर्वर के पते लोड नहीं किए जा सके, इसलिए अभी पेयरिंग नहीं बनाई जा सकती।"
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "कॉपी हो गया"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "कॉपी करें"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "पेयरिंग बनाएँ"
+    }
+  ],
+  "web.admin.nodes.addMac.description": [
+    {
+      "type": 0,
+      "value": "Apple silicon वाले Mac को ट्रांसकोड नोड के रूप में इस्तेमाल करें। यह अपने खुद के हार्डवेयर से वीडियो कन्वर्ट करता है।"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "Mac ने ऐसा पता रिपोर्ट किया जो आपके नेटवर्क या Tailscale से बाहर है। कस्टम पते इस्तेमाल करें।"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "Mac का पता पहले से कोई दूसरा नोड इस्तेमाल कर रहा है।"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "सर्वर Mac तक पहुँच गया, लेकिन यह नहीं पढ़ सका कि Mac क्या-क्या कर सकता है।"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "Mac का FFmpeg, VideoToolbox जाँच में पास नहीं हुआ। Mac पर नोड का लॉग देखें।"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "Mac के पते पर कोई और चीज़ जवाब दे रही है। पोर्ट जाँचें या कस्टम पते इस्तेमाल करें।"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "सर्वर Mac तक नहीं पहुँच पा रहा है। अगर Mac का फ़ायरवॉल चालू है, तो Silo नोड के लिए इनकमिंग कनेक्शन की अनुमति दें, या कस्टम पते इस्तेमाल करें।"
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "Mac के लिए सर्वर जो पता इस्तेमाल करता है"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "नाम"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "यह सार्वजनिक पता लगता है, इसलिए नोड का वीडियो आपके नेटवर्क से बाहर जाएगा। हो सके तो लोकल या Tailscale पता इस्तेमाल करें।"
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "Mac में Apple silicon और ऐसा उपयोगकर्ता होना ज़रूरी है जो साइन इन रहे। बिना डिस्प्ले वाले Mac mini पर ऑटोमैटिक लॉगिन चालू करें और उसे स्लीप में जाने से रोकें।"
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "इस सर्वर के लिए Mac जो पता इस्तेमाल करता है"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "Mac पर इंस्टॉल हो रहा है। सर्वर जाँच रहा है कि वह Mac तक पहुँच सकता है या नहीं…"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 0,
+      "value": "नोड "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " तैयार है और VideoToolbox से वीडियो कन्वर्ट करता है।"
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "इस पेयरिंग की समय-सीमा खत्म हो गई है। फिर से शुरू करें।"
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "Mac तब तक कोशिश करता रहता है, जब तक इस पेयरिंग की समय-सीमा खत्म नहीं हो जाती।"
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "यह पेयरिंग रद्द कर दी गई।"
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "Mac का इंतज़ार हो रहा है…"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "Mac पर टर्मिनल खोलें, यह कमांड पेस्ट करें और Return दबाएँ। यह एक घंटे के भीतर, सिर्फ़ एक बार काम करती है।"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "टर्मिनल"
+    }
+  ],
+  "web.admin.nodes.addMac.title": [
+    {
+      "type": 0,
+      "value": "Mac जोड़ें"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "यह कनेक्शन एन्क्रिप्ट नहीं किया गया है। इसका इस्तेमाल सिर्फ़ भरोसेमंद नेटवर्क पर करें।"
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -55569,6 +55829,41 @@
     {
       "type": 0,
       "value": "नोड मिटाएँ"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "लाइब्रेरी फ़ोल्डर, जिसे पढ़ने की इस नोड को अनुमति नहीं है:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " लाइब्रेरी फ़ोल्डर, जिन्हें पढ़ने की इस नोड को अनुमति नहीं है:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "नोड को ये फ़ोल्डर दिखते हैं, लेकिन उसे इन्हें पढ़ने की अनुमति नहीं है। फ़ोल्डर की अनुमतियाँ ठीक करें, या Mac पर सिस्टम सेटिंग्ज़ › गोपनीयता और सुरक्षा › फ़ाइलें और फ़ोल्डर में नोड को अनुमति दें। तब तक, इनमें मौजूद फ़ाइलों के जॉब किसी दूसरे नोड या सर्वर पर चलते हैं।"
     }
   ],
   "web.admin.nodes.devicePicker.balanced": [
@@ -56095,6 +56390,68 @@
     {
       "type": 0,
       "value": "ट्रांसकोड नोड 1"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "फ़ोल्डर जोड़ें"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "नोड को यह फ़ोल्डर पढ़ने की अनुमति नहीं है। इसकी अनुमतियाँ ठीक करें, या Mac पर सिस्टम सेटिंग्ज़ › गोपनीयता और सुरक्षा › फ़ाइलें और फ़ोल्डर में नोड को अनुमति दें।"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "इस नोड पर लाइब्रेरी फ़ोल्डर"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "सिर्फ़ तब ज़रूरी है जब यह नोड लाइब्रेरी को सर्वर से अलग पाथ पर माउंट करता हो, जैसे कोई Mac जो SMB शेयर को /Volumes के अंदर माउंट करता है। जो फ़ोल्डर आप सूची में नहीं जोड़ते, उन्हें सर्वर के पाथ पर पढ़ा जाता है।"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "दोनों फ़ोल्डर / से शुरू होने वाले पूरे पाथ के रूप में भरें।"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "नोड को यह फ़ोल्डर नहीं दिखता। जाँचें कि शेयर उस पर माउंट है या नहीं।"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "इस नोड पर वही फ़ोल्डर"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 0,
+      "value": "फ़ोल्डर "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": " हटाएँ"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "सर्वर पर फ़ोल्डर"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -57033,6 +57390,45 @@
     {
       "type": 0,
       "value": "नेट"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "इस नोड पर लाइब्रेरी फ़ोल्डर मौजूद नहीं है:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "इस नोड पर "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " लाइब्रेरी फ़ोल्डर मौजूद नहीं हैं:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "जब तक फ़ोल्डर इस नोड पर वापस नहीं आ जाता, तब तक उसमें मौजूद फ़ाइलों के जॉब किसी दूसरे नोड या सर्वर पर चलते हैं।"
     }
   ],
   "web.admin.nodes.network.detail": [
@@ -74480,6 +74876,36 @@
     {
       "type": 0,
       "value": "दोनों मौजूद होने पर 4K फ़ाइल की जगह 1080p वर्शन से ट्रांसकोड करें।"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "ट्रांसकोड प्रीसेट"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "संतुलित"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "ट्रांसकोड किए गए प्लेबैक के लिए, एन्कोडिंग की स्पीड और स्ट्रीम क्षमता को तस्वीर की क्वालिटी के मुकाबले संतुलित करता है।"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "क्वालिटी"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "स्पीड"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
@@ -143493,6 +143919,12 @@
       "value": "सेटिंग की संगतता जाँची नहीं जा सकी"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "ब्राइटनेस बदलें"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -150839,6 +151271,60 @@
       "value": "बैकग्राउंड और जगह"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "SDR, HDR और Dolby Vision प्लेबैक के लिए सबटाइटल की ब्राइटनेस अलग-अलग सेट करें। टेक्स्ट, ASS और PGS सबटाइटल को पारदर्शी बनाए बिना उनकी ब्राइटनेस कम करता है।"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Dolby Vision प्लेबैक के लिए ब्राइटनेस।"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Dolby Vision ब्राइटनेस"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "HDR10, HDR10+ और HLG प्लेबैक के लिए ब्राइटनेस।"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "HDR ब्राइटनेस"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "प्रीव्यू रेंज"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "स्टैंडर्ड डायनैमिक रेंज प्लेबैक के लिए ब्राइटनेस।"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "SDR ब्राइटनेस"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "ब्राइटनेस"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -151319,6 +151805,46 @@
     {
       "type": 0,
       "value": "बैकग्राउंड की अपारदर्शिता"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "ब्राइटनेस"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 1,
+      "value": "range"
+    },
+    {
+      "type": 0,
+      "value": " में चल रहा है"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "टेक्स्ट, ASS और PGS सबटाइटल को पारदर्शी बनाए बिना उनकी ब्राइटनेस कम करता है।"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

@@ -539,6 +539,12 @@
       "value": "Bu düğüm, sunucunun dağıtım yapılandırması tarafından ayarlanır. Düğümü burada yönetmek için oradan kaldırıp API sunucularını yeniden başlatın."
     }
   ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "Bu eşlemenin süresi doldu, eşleme iptal edildi ya da zaten kullanıldı. Yönetim panelinde “Mac ekle” işlemini yeniden başlatın."
+    }
+  ],
   "error.not_acceptable": [
     {
       "type": 0,
@@ -2237,6 +2243,12 @@
       "value": "Kapalı"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Parlaklık yalnızca bu cihazda kaydedilir. Diğer cihazlar profilin ayarlarını kullanır."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2757,6 +2769,18 @@
     {
       "type": 0,
       "value": "Altyazı görünümü"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "SDR, HDR ve Dolby Vision oynatma için ayrı altyazı parlaklığı ayarlayın."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "Altyazı parlaklığı"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -36212,6 +36236,12 @@
       "value": " tuşlarına basın."
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "Altyazı parlaklığı"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -55027,6 +55057,232 @@
       "value": "Eşleşmedi"
     }
   ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "Mac’te Silo Node uygulamasını açın ve bu metni uygulamaya yapıştırın. Bir saat içinde, yalnızca bir kez çalışır."
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "Silo Node uygulaması"
+    }
+  ],
+  "web.admin.nodes.addMac.button": [
+    {
+      "type": 0,
+      "value": "Mac ekle"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "Eşlemeyi iptal et"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "Özel adresler"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "Her iki adresi de kendiniz yazın; örneğin ters proxy arkasındaysanız."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "Yerel ağ"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "Sunucu ve Mac aynı ağda."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "Tailscale"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "İkisi de aynı tailnet’te. Tailscale yalnızca Silo Tailscale eklentisinde değil, doğrudan sunucunun çalıştığı makinede de çalışmalıdır."
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "Sunucu ve Mac’in birbirine nasıl ulaşacağı"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Bu sunucunun adresleri yüklenemedi, bu nedenle henüz eşleme oluşturulamıyor."
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "Kopyalandı"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "Kopyala"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "Eşleme oluştur"
+    }
+  ],
+  "web.admin.nodes.addMac.description": [
+    {
+      "type": 0,
+      "value": "Apple silicon işlemcili bir Mac’i kod dönüştürme düğümü olarak kullanın. Mac, videoyu kendi donanımıyla dönüştürür."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "Mac, ağınızın veya Tailscale’in dışında bir adres bildirdi. Özel adresler kullanın."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "Mac’in adresini zaten başka bir düğüm kullanıyor."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "Sunucu Mac’e ulaştı, ancak Mac’in yeteneklerini okuyamadı."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "Mac’teki FFmpeg, VideoToolbox denetiminden geçemedi. Mac’te düğümün günlüğüne bakın."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "Mac’in adresinde başka bir şey yanıt veriyor. Bağlantı noktasını kontrol edin veya özel adresler kullanın."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "Sunucu Mac’e ulaşamıyor. Mac’in güvenlik duvarı açıksa Silo düğümü için gelen bağlantılara izin verin veya özel adresler kullanın."
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "Sunucunun Mac için kullandığı adres"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "Ad"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "Bu, genel bir adres gibi görünüyor; bu nedenle düğümün videosu ağınızın dışına çıkar. Mümkünse yerel veya Tailscale adresi kullanın."
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "Mac’te Apple silicon ve oturumu açık kalan bir kullanıcı olmalıdır. Ekransız bir Mac mini’de otomatik oturum açmayı etkinleştirin ve uyku moduna geçmesini engelleyin."
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "Mac’in bu sunucu için kullandığı adres"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "Mac kuruluyor. Sunucu, Mac’e ulaşıp ulaşamadığını denetliyor…"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " hazır ve videoyu VideoToolbox ile dönüştürüyor."
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "Bu eşlemenin süresi doldu. Baştan başlayın."
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "Mac, bu eşlemenin süresi dolana kadar denemeye devam eder."
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "Bu eşleme iptal edildi."
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "Mac bekleniyor…"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "Mac’te Terminal’i açın, bu komutu yapıştırın ve Return tuşuna basın. Bir saat içinde, yalnızca bir kez çalışır."
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "Terminal"
+    }
+  ],
+  "web.admin.nodes.addMac.title": [
+    {
+      "type": 0,
+      "value": "Mac ekle"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "Bu bağlantı şifrelenmemiş. Yalnızca güvendiğiniz bir ağda kullanın."
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -55425,6 +55681,45 @@
     {
       "type": 0,
       "value": "Düğümü sil"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Bu düğümün okuma izni olmayan kitaplık klasörü:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Bu düğümün okuma izni olmayan "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kitaplık klasörü:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Düğüm bu klasörleri görüyor ancak okuma izni yok. Klasör izinlerini düzeltin veya Mac’te Sistem Ayarları › Gizlilik ve Güvenlik › Dosyalar ve Klasörler yolundan düğüme izin verin. O zamana kadar bu klasörlerdeki dosyalar için işler başka bir düğümde veya sunucuda çalışır."
     }
   ],
   "web.admin.nodes.devicePicker.balanced": [
@@ -55947,6 +56242,64 @@
     {
       "type": 0,
       "value": "Dönüştürme düğümü 1"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "Klasör ekle"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "Düğümün bu klasörü okuma izni yok. Klasörün izinlerini düzeltin veya Mac’te Sistem Ayarları › Gizlilik ve Güvenlik › Dosyalar ve Klasörler yolundan düğüme izin verin."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "Bu düğümdeki kitaplık klasörleri"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "Yalnızca bu düğüm kitaplığı sunucudan farklı yollara bağlıyorsa gereklidir; örneğin bir SMB paylaşımını /Volumes altına bağlayan bir Mac. Listelemediğiniz klasörler sunucunun yolundan okunur."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "Her iki klasörü de / ile başlayan tam yollar olarak doldurun."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "Düğüm bu klasörü göremiyor. Paylaşımın düğüme bağlı olduğunu kontrol edin."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "Bu düğümdeki aynı klasör"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": ". klasörü kaldır"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "Sunucudaki klasör"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -56849,6 +57202,45 @@
     {
       "type": 0,
       "value": "Ağ"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Bu düğümde eksik kitaplık klasörü:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Bu düğümde eksik "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kitaplık klasörü:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Eksik bir klasördeki dosyalar için işler, klasör bu düğümde yeniden kullanılabilir olana kadar başka bir düğümde veya sunucuda çalışır."
     }
   ],
   "web.admin.nodes.network.detail": [
@@ -74224,6 +74616,36 @@
     {
       "type": 0,
       "value": "Her ikisi de varsa 4K dosyası yerine 1080p sürümünden kod dönüştürme yapılır."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Dönüştürme ön ayarı"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Dengeli"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Dönüştürülen oynatmada kodlama hızı ve akış kapasitesi ile görüntü kalitesi arasında denge kurar."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Kalite"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Hız"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
@@ -142679,6 +143101,12 @@
       "value": "Ayar uyumluluğu denetlenemedi"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "Parlaklığı değiştir"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -150001,6 +150429,60 @@
       "value": "Arka plan ve konum"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "SDR, HDR ve Dolby Vision oynatma için ayrı altyazı parlaklığı ayarlayın. Metin, ASS ve PGS altyazılarını saydamlaştırmadan karartır."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Dolby Vision oynatma için parlaklık."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Dolby Vision parlaklığı"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "HDR10, HDR10+ ve HLG oynatma için parlaklık."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "HDR parlaklığı"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "Önizleme aralığı"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "Standart dinamik aralıkta oynatma için parlaklık."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "SDR parlaklığı"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "Parlaklık"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -150481,6 +150963,46 @@
     {
       "type": 0,
       "value": "Arka plan opaklığı"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "Parlaklık"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "Oynatılan aralık: "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "Metin, ASS ve PGS altyazılarını saydamlaştırmadan karartır."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

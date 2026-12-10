@@ -1,11 +1,7 @@
 package apiv2
 
 import (
-	"context"
-	"errors"
-	"io"
 	"net/http"
-	"path"
 	"strconv"
 	"strings"
 	"time"
@@ -13,6 +9,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/Silo-Server/silo-server/internal/artworkkey"
+	"github.com/Silo-Server/silo-server/internal/artworkserve"
 	"github.com/Silo-Server/silo-server/internal/artworkurl"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 )
@@ -29,8 +26,18 @@ const (
 	artworkImageMediaType = "image/*"
 )
 
-type ArtworkRepairService interface {
-	EnqueueArtworkRepair(context.Context, []string, int) (int, error)
+// ArtworkRepairService queues the repair of missing artwork revisions. It is
+// the repair seam every artwork route shares (artworkserve.Repairer).
+type ArtworkRepairService = artworkserve.Repairer
+
+// artworkErrors renders the serving package's refusals as problems.
+var artworkErrors = artworkserve.Errors{
+	NotFound: func(w http.ResponseWriter, r *http.Request) {
+		writeProblem(w, r, NewProblem(TypeNotFound, "Artwork not found."))
+	},
+	Unavailable: func(w http.ResponseWriter, r *http.Request) {
+		writeProblem(w, r, unavailable("artwork storage"))
+	},
 }
 
 // NewArtworkHandler shares the signed asset protocol with secondary listeners.
@@ -70,12 +77,6 @@ func (reg *Registry) serveArtwork(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, r, NewProblem(TypeNotFound, "Artwork not found."))
 		return
 	}
-	// Backups, diagnostic bundles, and job artifacts can share a root with
-	// artwork; this route never serves them, whatever signs their key.
-	if err := blobstore.ValidateKey(key); err != nil || blobstore.Unserved(key) {
-		writeProblem(w, r, NewProblem(TypeNotFound, "Artwork not found."))
-		return
-	}
 	exp, err := strconv.ParseInt(r.URL.Query().Get("exp"), 10, 64)
 	if err != nil {
 		writeProblem(w, r, NewProblem(TypeNotFound, "Artwork not found."))
@@ -85,106 +86,9 @@ func (reg *Registry) serveArtwork(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, r, NewProblem(TypeNotFound, "Artwork not found."))
 		return
 	}
-	serveStoredArtwork(w, r, reg.deps.ArtworkStore, reg.deps.ArtworkRepair, key, func() string {
-		// A revisioned key never changes content, so it may be cached for the
-		// URL's remaining lifetime. A mutable key (an avatar, library poster,
-		// or collection image replaced in place) keeps its URL within the
-		// issuance bucket, so clients must revalidate; the ETag turns that
-		// into a 304.
-		if artworkkey.Revision(key) == "" {
-			return cacheControlPrivateNoCache
-		}
-		seconds := max(exp-time.Now().Unix(), 0)
-		return "private, max-age=" + strconv.FormatInt(seconds, 10) + ", immutable"
-	})
-}
-
-// serveStoredArtwork streams the stored object key from store with the
-// artwork route's headers. cacheControl gives the Cache-Control value once the
-// object has been read, so a lifetime it derives from the clock is not stale
-// after a slow read. A missing revisioned key queues a repair of its revision
-// and answers 404. The caller has validated key and checked that the route
-// may serve it.
-func serveStoredArtwork(w http.ResponseWriter, r *http.Request, store blobstore.Store, repair ArtworkRepairService, key string, cacheControl func() string) {
-	reader, info, err := store.Get(r.Context(), key)
-	if err != nil {
-		if errors.Is(err, blobstore.ErrNotFound) {
-			if artworkkey.Revision(key) != "" && repair != nil {
-				_, _ = repair.EnqueueArtworkRepair(r.Context(), []string{artworkkey.OriginalOf(key)}, 1)
-			}
-			writeProblem(w, r, NewProblem(TypeNotFound, "Artwork not found."))
-			return
-		}
-		writeProblem(w, r, unavailable("artwork storage"))
-		return
-	}
-	defer func() { _ = reader.Close() }()
-
-	w.Header().Set("Content-Type", blobstore.MediaType(key))
-	if info.ETag != "" {
-		w.Header().Set("ETag", info.ETag)
-	}
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
-	w.Header().Set("Cache-Control", cacheControl())
-	if r.Header.Get(ifNoneMatchField) != "" && r.Header.Get(ifNoneMatchField) == info.ETag {
-		w.WriteHeader(http.StatusNotModified)
-		return
-	}
-	content, ok := reader.(io.ReadSeeker)
-	if !ok {
-		// Object storage streams are forward-only. ServeContent only needs the
-		// size and a forward seek to a single range start, so wrap the stream
-		// rather than buffer the object. A multi-range request would seek
-		// backwards; answer it with the whole object, which HTTP permits.
-		if strings.Contains(r.Header.Get(artworkRangeHeader), ",") {
-			r.Header.Del(artworkRangeHeader)
-		}
-		content = &forwardSeeker{reader: reader, size: info.Size}
-	}
-	http.ServeContent(w, r, path.Base(key), info.ModTime, content)
-}
-
-// forwardSeeker adapts a forward-only stream of known size to io.ReadSeeker
-// for http.ServeContent, which seeks to the end for the size and then forward
-// to the requested offset. Skipped bytes are read and discarded.
-type forwardSeeker struct {
-	reader io.Reader
-	size   int64
-	pos    int64
-}
-
-func (f *forwardSeeker) Read(p []byte) (int, error) {
-	n, err := f.reader.Read(p)
-	f.pos += int64(n)
-	return n, err
-}
-
-func (f *forwardSeeker) Seek(offset int64, whence int) (int64, error) {
-	var target int64
-	switch whence {
-	case io.SeekStart:
-		target = offset
-	case io.SeekCurrent:
-		target = f.pos + offset
-	case io.SeekEnd:
-		target = f.size + offset
-	default:
-		return 0, errors.New("artwork: invalid seek")
-	}
-	if target < 0 {
-		return 0, errors.New("artwork: negative seek")
-	}
-	if target == f.size {
-		// ServeContent reads the size this way; nothing has to be consumed.
-		return target, nil
-	}
-	if target < f.pos {
-		return 0, errors.New("artwork: backward seek on a stream")
-	}
-	if _, err := io.CopyN(io.Discard, f.reader, target-f.pos); err != nil {
-		return 0, err
-	}
-	f.pos = target
-	return target, nil
+	// Backups, diagnostic bundles, and job artifacts can share a root with
+	// artwork; Serve never serves them, whatever signs their key.
+	artworkserve.Serve(w, r, reg.deps.ArtworkStore, reg.deps.ArtworkRepair, key, func() string {
+		return artworkkey.ResponseCacheControl(key, time.Unix(exp, 0), time.Now())
+	}, artworkErrors)
 }

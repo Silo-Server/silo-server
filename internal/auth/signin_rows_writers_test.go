@@ -58,7 +58,7 @@ var signInRowWriters = map[string]string{
 	// then device sign-in requests and sessions (SET NULL).
 	"internal/plugins/installation.go:deleteOnce": "the uninstall",
 
-	"internal/auth/admin_users.go:MutateAdminAccount":                          identitiesFirst,
+	"internal/auth/admin_users.go:MutateAdminAccountIn":                        identitiesFirst,
 	"internal/auth/password_reset.go:revokeSignInsInTransaction":               identitiesFirst,
 	"internal/auth/device_login.go:withdrawDeviceSignInApprovalsInTransaction": identitiesFirst,
 	"internal/auth/session.go:RevokeAsAdmin":                                   identitiesFirst,

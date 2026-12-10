@@ -2,6 +2,7 @@ package apiv2
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"reflect"
@@ -65,10 +66,13 @@ const (
 	metaDeprecation     = "silo.deprecation"
 	metaBlankBodyAbsent = "silo.blank_body_absent"
 	metaBodyNoMediaType = "silo.body_no_media_type"
-	// metaIdentityOnly marks an operation whose output declares an ETag: its
-	// responses are served identity-encoded (IdentityEncoded), so a request
-	// that forbids identity is refused up front (encodingGuard).
+	// metaIdentityOnly marks an operation whose output declares a strong ETag:
+	// its responses are served identity-encoded (IdentityEncoded), so a
+	// request that forbids identity is refused up front (encodingGuard).
 	metaIdentityOnly = "silo.identity_only"
+	// metaWeakValidator marks a WeakValidator read, whose 304 encodingGuard
+	// gives the Vary its compressed 200 carries.
+	metaWeakValidator = "silo.weak_validator"
 	// metaFormSchema names the multipart form type of an operation whose
 	// RawBody is a huma.MultipartFormFiles[T]; the document hook registers
 	// the form under that name so the request schema is not anonymous.
@@ -217,6 +221,12 @@ type Operation struct {
 	// binds `header:"If-None-Match"`, the output carries `header:"ETag"` and
 	// an int Status so the handler can answer 304 through NotModified.
 	Conditional bool
+	// WeakValidator marks a Conditional read whose ETag is weak (`W/"..."`).
+	// A weak tag names the representation in every content coding (RFC 9110
+	// 8.8.1), so the response compresses instead of going out
+	// identity-encoded. If-Match is still evaluated first, and its strong
+	// comparison never passes a weak tag, so only `If-Match: *` gets past it.
+	WeakValidator bool
 	// CreateOnly marks a PUT with a client-selected resource ID that honors
 	// `If-None-Match: *` as a create-only request: the input binds
 	// `header:"If-None-Match"` as a string, the output carries
@@ -342,7 +352,8 @@ func Register[I, O any](reg *Registry, op Operation, handler func(context.Contex
 	if op.Deprecation != nil {
 		op.Metadata[metaDeprecation] = op.Deprecation
 	}
-	op.Metadata[metaIdentityOnly] = op.GuardedReceipt || declaresHeader(outType, etagField)
+	op.Metadata[metaIdentityOnly] = op.GuardedReceipt || (declaresHeader(outType, etagField) && !op.WeakValidator)
+	op.Metadata[metaWeakValidator] = op.WeakValidator
 	documentDeclaration(&op, inType)
 	limit := op.MaxBodyBytes
 	if limit == 0 {
@@ -492,6 +503,9 @@ func checkOperation(op Operation) error {
 	}
 	if op.Conditional && op.Method != http.MethodGet && op.Method != http.MethodHead {
 		return fmt.Errorf("conditional is for GET and HEAD; %s has no If-None-Match read to answer 304", op.Method)
+	}
+	if op.WeakValidator && !op.Conditional {
+		return errors.New("weak validator is for conditional reads; guarded and create-only writes need a strong ETag")
 	}
 	if op.CreateOnly && op.Method != http.MethodPut {
 		return fmt.Errorf("create-only is for PUT with a client-selected id; %s has no If-None-Match: * create to refuse", op.Method)
