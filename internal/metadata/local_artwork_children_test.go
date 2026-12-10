@@ -115,3 +115,29 @@ func TestChildArtworkPlanKeepsTheScopedLibrarysFreshView(t *testing.T) {
 		t.Fatalf("action = %+v, want the scoped library's fresh poster applied and the conflicting library's left out", action)
 	}
 }
+
+// The scoped library's exception covers only a slot this write read cleanly:
+// where its read faulted, its stored view, from the files that conflicted,
+// would stand in, so it stays out.
+func TestChildArtworkPlanLeavesOutAConflictingScopeItCouldNotRead(t *testing.T) {
+	key := childArtworkKey{targetType: RefreshTargetSeason, contentID: "season-1"}
+	stale, theirs := artworkCandidate(0, "/a/Show/Season 1/poster.jpg"), artworkCandidate(1, "/b/Show/Season 1/poster.jpg")
+	plan := &childArtworkPlan{
+		scope: 1,
+		state: map[childArtworkKey][]int{key: {1, 2}},
+		stored: map[childArtworkKey]map[int]LocalArtworkView{key: {
+			1: {ArtworkSlotPoster: knownSlot(stale)},
+			2: {ArtworkSlotPoster: knownSlot(theirs)},
+		}},
+		folders: map[int]childArtworkFolder{
+			1: {conflicts: true, takesLocal: map[string]bool{ImageCacheTargetSeason: true}},
+			2: {takesLocal: map[string]bool{ImageCacheTargetSeason: true}},
+		},
+		decided: make(map[string]*childDecision),
+	}
+	fresh := LocalArtworkView{ArtworkSlotPoster: {Known: false}}
+	action := plan.decide(key, ImageCacheTargetSeason, ArtworkSlotPoster, "", false, false, fresh)
+	if action.kind != actionApply || action.winner != theirs {
+		t.Fatalf("action = %+v, want the other library's poster: the scoped library's read faulted", action)
+	}
+}

@@ -360,8 +360,11 @@ func (p *childArtworkPlan) decide(key childArtworkKey, level string, slot Artwor
 		scoped := folderID == p.scope && fresh != nil
 		// A library's recorded identity can predate this write: the write
 		// that carries the library's fresh view checked its files itself,
-		// and a library whose files name another title carries none.
-		if (folder.conflicts && !scoped) || !folder.takesLocal[level] {
+		// and a library whose files name another title carries none. Only a
+		// slot it read cleanly counts, though: elsewhere its stored view, from
+		// the files that conflicted, would stand in.
+		readCleanly := scoped && fresh[slot].Known
+		if (folder.conflicts && !readCleanly) || !folder.takesLocal[level] {
 			continue
 		}
 		if scoped {
