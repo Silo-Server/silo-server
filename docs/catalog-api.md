@@ -776,7 +776,8 @@ profile made the active request), `following` (it will be notified when the titl
 it made the request or follows it) and the series' `tmdb_id`. When someone else made the request,
 the card offers following it with `followRequestMedia` (`PUT /api/v2/requests/follows/series/{tmdb_id}`)
 and stops following with `unfollowRequestMedia`; a follow covers the title's active request, not
-one season. It is read from the database alone: no TMDB call and no watchlist
+one season, and stopping removes every follow the profile has on the title, including one on an
+earlier request still waiting for its episodes. It is read from the database alone: no TMDB call and no watchlist
 update, so a season page can read it on every view. `requestable` promises that the series is in
 the library, the season is not complete there and no active request covers it, and the profile
 may request it now, as the series request page decides it. One exception: the read does not know
