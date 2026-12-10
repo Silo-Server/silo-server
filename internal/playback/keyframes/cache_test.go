@@ -79,14 +79,14 @@ func TestACutReadIsNotAShortFile(t *testing.T) {
 	cut := readerAtFunc(func([]byte, int64) (int, error) {
 		return 0, &fs.PathError{Op: "read", Path: "source", Err: io.ErrUnexpectedEOF}
 	})
-	if _, err := readPlanIndex(cut, 1<<20); err == nil || !transient(err) {
+	if _, err := readPlanIndex(t.Context(), cut, 1<<20); err == nil || !transient(err) {
 		t.Fatalf("err = %v, want the read error", err)
 	}
 	// The same for a read that delivered part of a header before it failed.
 	partial := readerAtFunc(func(p []byte, _ int64) (int, error) {
 		return copy(p, []byte{0x1A, 0x45}), &fs.PathError{Op: "read", Path: "source", Err: io.EOF}
 	})
-	if _, err := readPlanIndex(partial, 1<<20); err == nil || !transient(err) {
+	if _, err := readPlanIndex(t.Context(), partial, 1<<20); err == nil || !transient(err) {
 		t.Fatalf("partial read err = %v, want the read error", err)
 	}
 	// And for a read that fails inside the segment, after both headers.
@@ -98,7 +98,7 @@ func TestACutReadIsNotAShortFile(t *testing.T) {
 		}
 		return bytes.NewReader(data).ReadAt(p, off)
 	})
-	if _, err := readPlanIndex(inSegment, int64(len(data))); err == nil || !transient(err) {
+	if _, err := readPlanIndex(t.Context(), inSegment, int64(len(data))); err == nil || !transient(err) {
 		t.Fatalf("segment read err = %v, want the read error", err)
 	}
 }
@@ -386,7 +386,7 @@ func TestHEVCKeyframeIsIDRRejectsPaddedBlockGroup(t *testing.T) {
 	}
 
 	reads, maxReads = 0, 250
-	if _, err := idx.HEVCKeyframeIsIDR(2); !errors.Is(err, ErrNoHEVCBlock) {
+	if _, err := idx.HEVCKeyframeIsIDR(t.Context(), 2); !errors.Is(err, ErrNoHEVCBlock) {
 		t.Fatalf("HEVCKeyframeIsIDR(2) err = %v (reads=%d), want ErrNoHEVCBlock", err, reads)
 	}
 	if reads > 150 {

@@ -57,9 +57,6 @@ var indexCache = struct {
 // HTTP to the core, end when ctx does, and its version is the granted
 // revision.
 func Load(ctx context.Context, path string) (Index, error) {
-	if ctx == nil {
-		ctx = context.Background()
-	}
 	f, err := fspath.OpenReader(ctx, path)
 	if err != nil {
 		return Index{}, err
@@ -74,7 +71,7 @@ func Load(ctx context.Context, path string) (Index, error) {
 		return idx, err
 	}
 
-	idx, err := readPlanIndexContext(ctx, f, info.Size())
+	idx, err := readPlanIndex(ctx, f, info.Size())
 	if err != nil && transient(err) {
 		return Index{}, err
 	}

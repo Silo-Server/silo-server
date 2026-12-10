@@ -2,6 +2,7 @@ package keyframes
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"errors"
 	"io"
@@ -157,7 +158,7 @@ func cuesFor(l layout, posA, posB uint64) []byte {
 func ptr[T any](v T) *T { return &v }
 
 func read(f []byte) (Index, error) {
-	return readPlanIndex(bytes.NewReader(f), int64(len(f)))
+	return readPlanIndex(context.Background(), bytes.NewReader(f), int64(len(f)))
 }
 
 func wantIndex(t *testing.T, got Index, err error) {
@@ -448,7 +449,7 @@ func TestReadMatroskaRejectsCuesThatStopEarly(t *testing.T) {
 	pos := uint64(len(head) + len(cuesFor(0)))
 	f := slices.Concat(ebmlHeader, el(idSegment, slices.Concat(head, cuesFor(pos), slices.Concat(clusters...))))
 	r := &readCounter{r: bytes.NewReader(f)}
-	if _, err := readPlanIndex(r, int64(len(f))); !errors.Is(err, ErrIncompleteIndex) {
+	if _, err := readPlanIndex(t.Context(), r, int64(len(f))); !errors.Is(err, ErrIncompleteIndex) {
 		t.Fatalf("err = %v, want ErrIncompleteIndex", err)
 	}
 	// The header and metadata, the sampled clusters, and one read per tail
@@ -458,7 +459,7 @@ func TestReadMatroskaRejectsCuesThatStopEarly(t *testing.T) {
 	}
 	// ReadMatroska, trickplay's keyframe lookup, doesn't need the video's
 	// end, so the tail doesn't cost it the keyframes the Cues give.
-	if idx, err := ReadMatroska(bytes.NewReader(f), int64(len(f))); err != nil || len(idx.Keyframes) != 1 {
+	if idx, err := ReadMatroska(t.Context(), bytes.NewReader(f), int64(len(f))); err != nil || len(idx.Keyframes) != 1 {
 		t.Fatalf("ReadMatroska = %v, %v; want the cued keyframe", idx.Keyframes, err)
 	}
 }
@@ -667,7 +668,7 @@ func TestReadMatroskaPreservesHeaderReadErrors(t *testing.T) {
 	} {
 		for _, count := range []int{1, 12} {
 			reader := headerErrorReader{ReaderAt: bytes.NewReader(c.data), offset: c.offset, bytes: count, err: failure}
-			if _, err := ReadMatroska(reader, int64(len(c.data))); !errors.Is(err, failure) {
+			if _, err := ReadMatroska(t.Context(), reader, int64(len(c.data))); !errors.Is(err, failure) {
 				t.Errorf("%s, read %d bytes: err = %v, want storage error", name, count, err)
 			}
 		}
@@ -727,8 +728,10 @@ func (r *voidPaddingReader) ReadAt(p []byte, off int64) (int, error) {
 	return written, nil
 }
 
-// An MKV padded with tiny Void elements at top-level, in metadata elements,
-// or inside clusters and block groups must fail fast instead of stalling.
+// An MKV padded with tiny Void elements at top-level or inside clusters and
+// block groups, which cost a read per element, must fail fast instead of
+// stalling. Padding inside metadata elements, already in memory, costs no
+// reads, so those files index as usual.
 func TestReadMatroskaRejectsTinyElementPadding(t *testing.T) {
 	voids := func(n int) []byte { return bytes.Repeat([]byte{byte(idVoid), 0x80}, n) }
 
@@ -742,7 +745,7 @@ func TestReadMatroskaRejectsTinyElementPadding(t *testing.T) {
 		suffix := slices.Concat(head, cuesFor(layout{cuesFirst: true}, posA, posB), clusterA, clusterB)
 
 		r := &voidPaddingReader{prefix: prefix, voidCount: 1_000_000, suffix: suffix, maxReads: 500}
-		if _, err := ReadMatroska(r, r.size()); !errors.Is(err, ErrNoIndex) {
+		if _, err := ReadMatroska(t.Context(), r, r.size()); !errors.Is(err, ErrNoIndex) {
 			t.Fatalf("err = %v (reads=%d), want ErrNoIndex", err, r.reads)
 		}
 		if r.reads > 100 {
@@ -752,8 +755,8 @@ func TestReadMatroskaRejectsTinyElementPadding(t *testing.T) {
 
 	for name, f := range paddedMetadataFixtures(voids) {
 		t.Run(name, func(t *testing.T) {
-			if _, err := ReadMatroska(bytes.NewReader(f), int64(len(f))); !errors.Is(err, ErrNoIndex) {
-				t.Fatalf("err = %v, want ErrNoIndex", err)
+			if _, err := ReadMatroska(t.Context(), bytes.NewReader(f), int64(len(f))); err != nil {
+				t.Fatalf("err = %v, want the padded metadata indexed", err)
 			}
 		})
 	}
@@ -776,7 +779,7 @@ func TestReadMatroskaRejectsTinyElementPadding(t *testing.T) {
 	for name, f := range clusterCases {
 		t.Run(name, func(t *testing.T) {
 			r := &voidPaddingReader{prefix: f, maxReads: 250}
-			if _, err := ReadMatroska(r, r.size()); !errors.Is(err, ErrIncompleteIndex) {
+			if _, err := ReadMatroska(t.Context(), r, r.size()); !errors.Is(err, ErrIncompleteIndex) {
 				t.Fatalf("err = %v (reads=%d), want ErrIncompleteIndex", err, r.reads)
 			}
 			if r.reads > 150 {
@@ -794,7 +797,7 @@ func TestReadMatroskaRejectsTinyElementPadding(t *testing.T) {
 		bg := el(idBlockGroup, refPrio, blk)
 		cl := singleClusterFile(cluster(0, bytes.Repeat(bg, 400)))
 		r := &voidPaddingReader{prefix: cl, maxReads: maxClusterChildren + 500}
-		if _, err := ReadMatroska(r, r.size()); !errors.Is(err, ErrIncompleteIndex) {
+		if _, err := ReadMatroska(t.Context(), r, r.size()); !errors.Is(err, ErrIncompleteIndex) {
 			t.Fatalf("err = %v (reads=%d), want ErrIncompleteIndex", err, r.reads)
 		}
 	})
@@ -806,7 +809,7 @@ func TestReadMatroskaRejectsTinyElementPadding(t *testing.T) {
 		blk := el(idBlock, []byte{0x80 | byte(videoTrack)}, ts[:], []byte{0}, []byte{0x01})
 		bg := el(idBlockGroup, el(matroska.IDCRC32, []byte{0, 0, 0, 0}), el(matroska.IDSlices), blk)
 		f := singleClusterFile(cluster(0, bytes.Repeat(bg, 2*maxClusterNonBlockChildren)))
-		if _, err := ReadMatroska(bytes.NewReader(f), int64(len(f))); err != nil {
+		if _, err := ReadMatroska(t.Context(), bytes.NewReader(f), int64(len(f))); err != nil {
 			t.Fatalf("err = %v, want the cluster indexed", err)
 		}
 	})
@@ -883,7 +886,7 @@ func TestReadMatroskaAcceptsLargeValidCueIndex(t *testing.T) {
 	cuesPos := clusterPos + uint64(len(cl))
 	f := slices.Concat(ebmlHeader, el(idSegment, seekHead(cuesPos), void, info, multiTracks, cl, buildCues(clusterPos)))
 
-	idx, err := ReadMatroska(bytes.NewReader(f), int64(len(f)))
+	idx, err := ReadMatroska(t.Context(), bytes.NewReader(f), int64(len(f)))
 	if err != nil {
 		t.Fatalf("ReadMatroska: %v", err)
 	}

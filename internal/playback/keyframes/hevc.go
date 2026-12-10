@@ -54,32 +54,22 @@ type cueBlock struct{ cluster, relative int64 }
 
 // newHEVCLayout returns the layout of the video track in entry, or nil when
 // it isn't HEVC or its frames are stored with a ContentEncoding.
-func newHEVCLayout(ctx context.Context, entry, cues []byte, video uint64, ticks []uint64, segStart int64) (*hevcLayout, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
+func newHEVCLayout(entry, cues []byte, video uint64, ticks []uint64, segStart int64) *hevcLayout {
 	track := matroska.ParseTrackEntry(entry)
 	// CodecPrivate must be an hvcC configuration record (version 1), whose
 	// lengthSizeMinusOne gives the NAL unit length prefix.
-	if track.CodecID != "V_MPEGH/ISO/HEVC" || track.Truncated || len(track.Encodings) > 0 || len(track.CodecPrivate) < 23 || track.CodecPrivate[0] != 1 {
-		return nil, nil
+	if track.CodecID != "V_MPEGH/ISO/HEVC" || len(track.Encodings) > 0 || len(track.CodecPrivate) < 23 || track.CodecPrivate[0] != 1 {
+		return nil
 	}
 	positions := make(map[uint64]cueBlock, len(ticks))
-	_, err := matroska.WalkCuePointsContext(ctx, cues, func(t uint64, hasTime bool, pos matroska.CueTrackPosition) bool {
+	matroska.WalkCuePoints(cues, func(t uint64, hasTime bool, pos matroska.CueTrackPosition) {
 		if !hasTime || pos.Track != video || pos.ClusterPosition < 0 || pos.RelativePosition <= 0 {
-			return true
+			return
 		}
 		if _, seen := positions[t]; !seen {
 			positions[t] = cueBlock{cluster: pos.ClusterPosition, relative: pos.RelativePosition}
 		}
-		return true
 	})
-	if err != nil {
-		if errors.Is(err, matroska.ErrTooManyElements) {
-			return nil, fmt.Errorf("%w: cues: %w", ErrNoIndex, err)
-		}
-		return nil, err
-	}
 	blocks := make([]cueBlock, len(ticks))
 	for i, t := range ticks {
 		block, ok := positions[t]
@@ -91,7 +81,7 @@ func newHEVCLayout(ctx context.Context, entry, cues []byte, video uint64, ticks 
 	return &hevcLayout{
 		segStart: segStart, video: video, nalLength: int(track.CodecPrivate[21]&3) + 1,
 		blocks: blocks, ticks: ticks,
-	}, nil
+	}
 }
 
 // HEVCKeyframeIsIDR reports whether the first slice of the HEVC keyframe at
@@ -99,15 +89,7 @@ func newHEVCLayout(ctx context.Context, entry, cues []byte, video uint64, ticks 
 // block's headers from the file version Load read the index from, a few
 // small reads, and fails with ErrNoHEVCBlock when it can't tell. A relayed
 // input is read through the relay, as Load reads it.
-func (idx Index) HEVCKeyframeIsIDR(k int) (bool, error) {
-	return idx.HEVCKeyframeIsIDRContext(context.Background(), k)
-}
-
-// HEVCKeyframeIsIDRContext is HEVCKeyframeIsIDR bounded by ctx.
-func (idx Index) HEVCKeyframeIsIDRContext(ctx context.Context, k int) (bool, error) {
-	if ctx == nil {
-		ctx = context.Background()
-	}
+func (idx Index) HEVCKeyframeIsIDR(ctx context.Context, k int) (bool, error) {
 	l := idx.hevc
 	if l == nil || k < 0 || k >= len(l.blocks) || l.blocks[k].cluster < 0 || idx.File.Path == "" {
 		return false, ErrNoHEVCBlock

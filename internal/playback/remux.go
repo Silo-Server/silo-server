@@ -428,10 +428,10 @@ func findRemuxIDRPrimer(ctx context.Context, filePath string, origin float64) *r
 	if !near(k, tolerance) || near(k-1, 2*tolerance) || near(k+1, 2*tolerance) {
 		return nil
 	}
-	if firstIDR, err := idx.HEVCKeyframeIsIDRContext(ctx, 0); err != nil || !firstIDR {
+	if firstIDR, err := idx.HEVCKeyframeIsIDR(ctx, 0); err != nil || !firstIDR {
 		return nil
 	}
-	if anchorIDR, err := idx.HEVCKeyframeIsIDRContext(ctx, k); err != nil || anchorIDR {
+	if anchorIDR, err := idx.HEVCKeyframeIsIDR(ctx, k); err != nil || anchorIDR {
 		return nil
 	}
 	return &remuxIDRPrimer{fileURL: fileURL, firstPTS: cues[0], anchorPTS: cues[k], anchorSeconds: origin}

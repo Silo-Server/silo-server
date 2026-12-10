@@ -495,10 +495,6 @@ func newTrack(e matroska.TrackEntry, privateBudget *budget) (Track, error) {
 	if e.CodecDelay != 0 {
 		t.Unsupported = "CodecDelay"
 	}
-	if e.Truncated {
-		t.Unsupported = "truncated track entry"
-		return t, nil
-	}
 	// FFmpeg applies a single ContentEncoding and ignores a chain of them.
 	switch len(e.Encodings) {
 	case 0:

@@ -105,10 +105,6 @@ func ReadElementData(r io.ReaderAt, off, size, limit int64) ([]byte, error) {
 	return data, nil
 }
 
-// ErrTooManyElements reports a master element that holds more children than
-// the parser's bound allows, as a file padded with tiny elements does.
-var ErrTooManyElements = errors.New("matroska: too many elements")
-
 // Children calls fn for each child element in a master element's data. It
 // stops at the first malformed or unknown-size child.
 func Children(data []byte, fn func(id uint64, payload []byte)) {
@@ -116,18 +112,8 @@ func Children(data []byte, fn func(id uint64, payload []byte)) {
 }
 
 // ChildrenComplete is Children, reporting whether every child was well
-// formed: false when malformed data stopped the walk early.
+// formed: false when malformed or unknown-size data stopped the walk early.
 func ChildrenComplete(data []byte, fn func(id uint64, payload []byte)) bool {
-	return WalkChildren(data, func(id uint64, payload []byte) bool {
-		fn(id, payload)
-		return true
-	})
-}
-
-// WalkChildren calls fn for each child element in a master element's data,
-// stopping early when fn returns false. It reports false when malformed or
-// unknown-size data stopped the walk before fn did.
-func WalkChildren(data []byte, fn func(id uint64, payload []byte) bool) bool {
 	for len(data) > 0 {
 		id, idLen, ok := ReadVint(data, true)
 		if !ok {
@@ -142,9 +128,7 @@ func WalkChildren(data []byte, fn func(id uint64, payload []byte) bool) bool {
 			return false
 		}
 		end := start + int(raw) //nolint:gosec // G115: raw is at most len(data)
-		if !fn(id, data[start:end]) {
-			return true
-		}
+		fn(id, data[start:end])
 		data = data[end:]
 	}
 	return true
