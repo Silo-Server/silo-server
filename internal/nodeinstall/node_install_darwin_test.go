@@ -661,3 +661,21 @@ func TestPairingFileKeepsEarlierPairings(t *testing.T) {
 		t.Fatalf("records = %+v; want both pairings' install IDs", got)
 	}
 }
+
+// The pairing command and the Silo Node app both remove their temporary
+// downloaded binary as soon as the run exits, so refusing to overwrite an
+// existing node must point Terminal at the installed binary (with its space in
+// Application Support quoted apart from the arguments) and the app at its own
+// Remove action.
+func TestExistingInstallErrorGuidesUninstall(t *testing.T) {
+	installed := "/Users/example/Library/Application Support/Silo/node/silo"
+	cli := existingInstallError("http://192.0.2.10:8090", "it is working", installed, false).Error()
+	wantCLI := `run "` + installed + `" node uninstall`
+	if !strings.Contains(cli, wantCLI) {
+		t.Fatalf("cli error = %q; want %q", cli, wantCLI)
+	}
+	app := existingInstallError("http://192.0.2.10:8090", "it is working", installed, true).Error()
+	if strings.Contains(app, installed) || !strings.Contains(app, "Remove Node from This Mac") {
+		t.Fatalf("app error = %q; want Remove Node from This Mac without a shell path", app)
+	}
+}

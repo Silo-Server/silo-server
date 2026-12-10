@@ -212,7 +212,7 @@ func installPairedNode(given nodeInstallSettings, out io.Writer) error {
 	}
 	if stored.server != "" && !ownInstall {
 		if reason := replaceableInstall(ctx, stored); reason != "" {
-			return fmt.Errorf("this Mac already runs a Silo node for %s (%s). To add it again, run \"%s node uninstall\" and paste the command again", stored.server, reason, os.Args[0])
+			return existingInstallError(stored.server, reason, n.paths.binary, given.json)
 		}
 	}
 	progress.step("server", "Checking the Silo server at "+pairing.Core+"…")
@@ -268,6 +268,18 @@ func installPairedNode(given nodeInstallSettings, out io.Writer) error {
 	_ = os.Remove(n.paths.pairing())
 	progress.step("done", "This Mac is now a Silo transcode node. Admin > Nodes shows it with VideoToolbox.")
 	return nil
+}
+
+// existingInstallError tells the caller how to clear an existing node before
+// pairing again. The binary running a pairing is a temporary download that is
+// removed when the command or app step exits, so Terminal gets the installed
+// node's path (quoted separately from its arguments, because Application
+// Support has a space) and the Silo Node app gets its own Remove action.
+func existingInstallError(server, reason, installedBinary string, jsonProgress bool) error {
+	if jsonProgress {
+		return fmt.Errorf("this Mac already runs a Silo node for %s (%s). Remove it first with Remove Node from This Mac, then try again", server, reason)
+	}
+	return fmt.Errorf("this Mac already runs a Silo node for %s (%s). To add it again, run %q node uninstall and paste the command again", server, reason, installedBinary)
 }
 
 // replaceableInstall reports why an existing install cannot be replaced by a
