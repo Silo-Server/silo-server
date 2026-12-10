@@ -673,3 +673,195 @@ func TestReadMatroskaPreservesHeaderReadErrors(t *testing.T) {
 		}
 	}
 }
+
+// voidPaddingReader serves prefix + voidCount 2-byte Void elements + suffix
+// without allocating the padding bytes, failing reads once maxReads is
+// exceeded so an unbounded walk aborts quickly in tests.
+type voidPaddingReader struct {
+	prefix    []byte
+	voidCount int64
+	suffix    []byte
+	reads     int
+	maxReads  int
+}
+
+var errReadLimitExceeded = errors.New("test read limit exceeded")
+
+func (r *voidPaddingReader) size() int64 {
+	return int64(len(r.prefix)) + r.voidCount*2 + int64(len(r.suffix))
+}
+
+func (r *voidPaddingReader) ReadAt(p []byte, off int64) (int, error) {
+	r.reads++
+	if r.maxReads > 0 && r.reads > r.maxReads {
+		return 0, errReadLimitExceeded
+	}
+	total := r.size()
+	if off < 0 || off >= total {
+		return 0, io.EOF
+	}
+	prefixEnd := int64(len(r.prefix))
+	padEnd := prefixEnd + r.voidCount*2
+	written := 0
+	for written < len(p) && off+int64(written) < total {
+		pos := off + int64(written)
+		switch {
+		case pos < prefixEnd:
+			n := copy(p[written:], r.prefix[pos:])
+			written += n
+		case pos < padEnd:
+			if (pos-prefixEnd)%2 == 0 {
+				p[written] = byte(idVoid)
+			} else {
+				p[written] = 0x80
+			}
+			written++
+		default:
+			n := copy(p[written:], r.suffix[pos-padEnd:])
+			written += n
+		}
+	}
+	if written < len(p) {
+		return written, io.EOF
+	}
+	return written, nil
+}
+
+// An MKV padded with tiny Void elements at top-level, in metadata elements,
+// or inside clusters and block groups must fail fast instead of stalling.
+func TestReadMatroskaRejectsTinyElementPadding(t *testing.T) {
+	voids := func(n int) []byte { return bytes.Repeat([]byte{byte(idVoid), 0x80}, n) }
+
+	t.Run("segment top-level", func(t *testing.T) {
+		segHeader := []byte{0x18, 0x53, 0x80, 0x67, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}
+		prefix := slices.Concat(ebmlHeader, segHeader)
+		head := slices.Concat(info, tracks)
+		cuesLen := len(cuesFor(layout{cuesFirst: true}, 0, 0))
+		posA := uint64(1_000_000*2 + len(head) + cuesLen)
+		posB := posA + uint64(len(clusterA))
+		suffix := slices.Concat(head, cuesFor(layout{cuesFirst: true}, posA, posB), clusterA, clusterB)
+
+		r := &voidPaddingReader{prefix: prefix, voidCount: 1_000_000, suffix: suffix, maxReads: 500}
+		if _, err := ReadMatroska(r, r.size()); !errors.Is(err, ErrNoIndex) {
+			t.Fatalf("err = %v (reads=%d), want ErrNoIndex", err, r.reads)
+		}
+		if r.reads > 100 {
+			t.Fatalf("reads = %d, want bounded top-level scan", r.reads)
+		}
+	})
+
+	for name, f := range paddedMetadataFixtures(voids) {
+		t.Run(name, func(t *testing.T) {
+			if _, err := ReadMatroska(bytes.NewReader(f), int64(len(f))); !errors.Is(err, ErrNoIndex) {
+				t.Fatalf("err = %v, want ErrNoIndex", err)
+			}
+		})
+	}
+
+	singleClusterFile := func(cl []byte) []byte {
+		head := slices.Concat(info, tracks)
+		sample := el(idCues, el(idCuePoint, uintEl(idCueTime, 0),
+			el(idCueTrackPos, uintEl(idCueTrack, videoTrack), uintEl(idCueClusterPosition, 0))))
+		pos := uint64(len(head) + len(sample))
+		cues := el(idCues, el(idCuePoint, uintEl(idCueTime, 0),
+			el(idCueTrackPos, uintEl(idCueTrack, videoTrack), uintEl(idCueClusterPosition, pos))))
+		return slices.Concat(ebmlHeader, el(idSegment, head, cues, cl))
+	}
+	var ts [2]byte
+	clusterCases := map[string][]byte{
+		"cluster": singleClusterFile(el(idCluster, voids(500), uintEl(idClusterTimestamp, 0), block(videoTrack, 0, true))),
+		"block group": singleClusterFile(cluster(0, el(idBlockGroup, voids(500),
+			el(idBlock, []byte{0x80 | byte(videoTrack)}, ts[:], []byte{0}, bytes.Repeat([]byte{0xBB}, 16))))),
+	}
+	for name, f := range clusterCases {
+		t.Run(name, func(t *testing.T) {
+			r := &voidPaddingReader{prefix: f, maxReads: 250}
+			if _, err := ReadMatroska(r, r.size()); !errors.Is(err, ErrIncompleteIndex) {
+				t.Fatalf("err = %v (reads=%d), want ErrIncompleteIndex", err, r.reads)
+			}
+			if r.reads > 150 {
+				t.Fatalf("reads = %d, want bounded scan", r.reads)
+			}
+		})
+	}
+}
+
+func paddedMetadataFixtures(voids func(int) []byte) map[string][]byte {
+	paddedSeekHead := func(pos uint64) []byte {
+		return el(idSeekHead, voids(5000), el(idSeek, uintEl(idSeekID, idCues), uintEl(idSeekPosition, pos)))
+	}
+	shPosA := uint64(len(paddedSeekHead(0)) + len(info) + len(tracks))
+	shPosB := shPosA + uint64(len(clusterA))
+	seekHeadFile := slices.Concat(ebmlHeader, el(idSegment,
+		paddedSeekHead(shPosB+uint64(len(clusterB))), info, tracks, clusterA, clusterB, cuesFor(layout{}, shPosA, shPosB)))
+
+	paddedTracks := el(idTracks, voids(5000),
+		el(idTrackEntry, uintEl(idTrackNumber, videoTrack), uintEl(idTrackType, trackTypeVideo)))
+	trPosA := uint64(len(info) + len(paddedTracks) + len(cuesFor(layout{cuesFirst: true}, 0, 0)))
+	tracksFile := slices.Concat(ebmlHeader, el(idSegment,
+		info, paddedTracks, cuesFor(layout{cuesFirst: true}, trPosA, trPosA+uint64(len(clusterA))), clusterA, clusterB))
+
+	seekHeadLen := len(el(idSeekHead, el(idSeek, uintEl(idSeekID, idCues), uintEl(idSeekPosition, 0))))
+	cpPosA := uint64(seekHeadLen + len(info) + len(tracks))
+	paddedPoint := el(idCuePoint, voids(500), uintEl(idCueTime, 0),
+		el(idCueTrackPos, uintEl(idCueTrack, videoTrack), uintEl(idCueClusterPosition, cpPosA)))
+
+	return map[string][]byte{
+		"seek head": seekHeadFile,
+		"info":      cuesLast(el(idInfo, voids(5000), uintEl(idTimestampScale, 1_000_000), floatEl(idDuration, 12_500))),
+		"tracks":    tracksFile,
+		"cues":      cuesLast(info, voids(5000)),
+		"cue point": cuesLast(info, paddedPoint),
+	}
+}
+
+// A large legitimate MKV with 10,000+ video cue points, multiple tracks, and
+// normal Void padding stays well below every element bound.
+func TestReadMatroskaAcceptsLargeValidCueIndex(t *testing.T) {
+	const keyframeCount = 10_000
+	void := []byte{byte(idVoid), 0x80}
+	multiTracks := el(idTracks, void,
+		el(idTrackEntry, uintEl(idTrackNumber, 1), uintEl(idTrackType, 2)),
+		el(idTrackEntry, uintEl(idTrackNumber, videoTrack), uintEl(idTrackType, trackTypeVideo)),
+		el(idTrackEntry, uintEl(idTrackNumber, 3), uintEl(idTrackType, 17)),
+	)
+	cl := cluster(0, void, block(videoTrack, 0, true), block(audioTrack, 10, true))
+	var cueBuf bytes.Buffer
+	cueBuf.Write(void)
+	// First point at cluster 0; remaining points reference the same cluster
+	// (distinct timestamps) so the fixture stays small in memory.
+	// Build once with placeholder pos=0 to measure length, then patch.
+	buildCues := func(clusterPos uint64) []byte {
+		cueBuf.Reset()
+		cueBuf.Write(void)
+		for i := range keyframeCount {
+			var tBytes [3]byte
+			tBytes[0], tBytes[1], tBytes[2] = byte(i>>16), byte(i>>8), byte(i)
+			var pBytes [3]byte
+			pBytes[0], pBytes[1], pBytes[2] = byte(clusterPos>>16), byte(clusterPos>>8), byte(clusterPos)
+			cueBuf.Write([]byte{
+				byte(idCuePoint), 0x8F,
+				byte(idCueTime), 0x83, tBytes[0], tBytes[1], tBytes[2],
+				byte(idCueTrackPos), 0x88,
+				byte(idCueTrack), 0x81, videoTrack,
+				byte(idCueClusterPosition), 0x83, pBytes[0], pBytes[1], pBytes[2],
+			})
+		}
+		return el(idCues, cueBuf.Bytes())
+	}
+	seekHead := func(cuesPos uint64) []byte {
+		return el(idSeekHead, void, el(idSeek, uintEl(idSeekID, idCues), uintEl(idSeekPosition, cuesPos)))
+	}
+	head := slices.Concat(seekHead(0), void, info, multiTracks)
+	clusterPos := uint64(len(head))
+	cuesPos := clusterPos + uint64(len(cl))
+	f := slices.Concat(ebmlHeader, el(idSegment, seekHead(cuesPos), void, info, multiTracks, cl, buildCues(clusterPos)))
+
+	idx, err := ReadMatroska(bytes.NewReader(f), int64(len(f)))
+	if err != nil {
+		t.Fatalf("ReadMatroska: %v", err)
+	}
+	if len(idx.Keyframes) != keyframeCount {
+		t.Fatalf("keyframes = %d, want %d", len(idx.Keyframes), keyframeCount)
+	}
+}

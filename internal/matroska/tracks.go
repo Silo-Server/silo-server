@@ -69,10 +69,22 @@ type TrackEntry struct {
 	Encodings []ContentEncoding
 }
 
+// Bounds on TrackEntry child walks, keeping crafted entries padded with tiny
+// Void elements from spinning the CPU.
+const (
+	maxTrackEntryChildren      = 256
+	maxContentEncodingChildren = 64
+)
+
 // ParseTrackEntry decodes a TrackEntry's data.
 func ParseTrackEntry(entry []byte) TrackEntry {
 	t := TrackEntry{Language: "eng", Enabled: true, Default: true, TimestampScale: 1}
-	Children(entry, func(id uint64, v []byte) {
+	children := 0
+	WalkChildren(entry, func(id uint64, v []byte) bool {
+		children++
+		if children > maxTrackEntryChildren {
+			return false
+		}
 		switch id {
 		case IDTrackNumber:
 			t.Number = Uint(v)
@@ -105,19 +117,31 @@ func ParseTrackEntry(entry []byte) TrackEntry {
 		case IDTrackTimestampScale:
 			t.TimestampScale = Float(v)
 		case IDContentEncodings:
-			Children(v, func(id uint64, v []byte) {
-				if id == IDContentEncoding && len(t.Encodings) < MaxContentEncodings {
+			encChildren := 0
+			WalkChildren(v, func(id uint64, v []byte) bool {
+				encChildren++
+				if encChildren > maxContentEncodingChildren || len(t.Encodings) >= MaxContentEncodings {
+					return false
+				}
+				if id == IDContentEncoding {
 					t.Encodings = append(t.Encodings, parseContentEncoding(v))
 				}
+				return true
 			})
 		}
+		return true
 	})
 	return t
 }
 
 func parseContentEncoding(data []byte) ContentEncoding {
 	enc := ContentEncoding{Scope: ScopeFrames}
-	Children(data, func(id uint64, v []byte) {
+	children := 0
+	WalkChildren(data, func(id uint64, v []byte) bool {
+		children++
+		if children > maxContentEncodingChildren {
+			return false
+		}
 		switch id {
 		case IDContentEncodingOrder:
 			enc.Order = Uint(v)
@@ -126,15 +150,22 @@ func parseContentEncoding(data []byte) ContentEncoding {
 		case IDContentEncodingType:
 			enc.Type = Uint(v)
 		case IDContentCompression:
-			Children(v, func(id uint64, v []byte) {
+			compChildren := 0
+			WalkChildren(v, func(id uint64, v []byte) bool {
+				compChildren++
+				if compChildren > maxContentEncodingChildren {
+					return false
+				}
 				switch id {
 				case IDContentCompAlgo:
 					enc.CompAlgo = Uint(v)
 				case IDContentCompSettings:
 					enc.CompSettings = v
 				}
+				return true
 			})
 		}
+		return true
 	})
 	return enc
 }

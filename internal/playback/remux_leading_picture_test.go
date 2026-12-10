@@ -210,3 +210,26 @@ func TestRemuxLeadingPictureDropSurvivesTokenAndRecipeRoundTrips(t *testing.T) {
 		t.Fatal("a seek reanchor from the frozen recipe lost the leading-picture drop")
 	}
 }
+
+func TestResolveRemuxIDRPrimerPropagatesCancellation(t *testing.T) {
+	entered := make(chan struct{})
+	exited := make(chan struct{})
+	prev := lookupRemuxIDRPrimer
+	lookupRemuxIDRPrimer = func(ctx context.Context, _ string, _ float64) *remuxIDRPrimer {
+		defer close(exited)
+		close(entered)
+		<-ctx.Done()
+		return nil
+	}
+	t.Cleanup(func() { lookupRemuxIDRPrimer = prev })
+
+	ctx, cancel := context.WithCancel(t.Context())
+	go func() {
+		<-entered
+		cancel()
+	}()
+	if got := resolveRemuxIDRPrimer(ctx, "/media/movie.mkv", 4); got != nil {
+		t.Fatalf("resolveRemuxIDRPrimer = %+v, want nil on cancel", got)
+	}
+	<-exited
+}
