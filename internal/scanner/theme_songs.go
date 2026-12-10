@@ -20,7 +20,7 @@ func (s *Scanner) scanThemeSongs(ctx context.Context, folder *models.MediaFolder
 	if !supportsThemeSongs(folder.Type) {
 		return nil
 	}
-	discovery := themeDiscovery{roots: compactScanRoots(folder.Paths), ffprobe: s.ffprobePath, ancestors: make(map[themeIgnoreKey]themeIgnoreState), readDir: fspath.ReadDir}
+	discovery := themeDiscovery{roots: compactScanRoots(folder.Paths), ffprobe: s.ffprobePath, ancestors: make(map[themeIgnoreKey]themeIgnoreState), readDir: fspath.ReadDir, probe: ProbeFile}
 	return discovery.scan(ctx, themesongs.NewRepository(s.fileRepo.Pool()), folder.ID, scope, exact)
 }
 
@@ -109,6 +109,9 @@ type themeDiscovery struct {
 	ffprobe   string
 	ancestors map[themeIgnoreKey]themeIgnoreState
 	readDir   func(string) ([]os.DirEntry, error)
+	// probe is ProbeFile; a test replaces it to act inside the window between
+	// the listing and the check that follows the probe.
+	probe func(ctx context.Context, ffprobePath, filePath string) (*ProbeData, error)
 }
 
 // ancestorRules reads each ancestor once per pass. Retaining only the rules
@@ -143,7 +146,7 @@ func (d *themeDiscovery) ancestorRules(directory, root string) themeIgnoreState 
 // discoverThemeSongs follows the local conventions theme.<audio-extension> and
 // theme-music/<audio-file>. It never imports these files into media_files.
 func discoverThemeSongs(ctx context.Context, directory string, roots []string, ffprobe string, cached map[string]themesongs.File) ([]themesongs.File, error) {
-	d := themeDiscovery{roots: compactScanRoots(roots), ffprobe: ffprobe, ancestors: make(map[themeIgnoreKey]themeIgnoreState), readDir: fspath.ReadDir}
+	d := themeDiscovery{roots: compactScanRoots(roots), ffprobe: ffprobe, ancestors: make(map[themeIgnoreKey]themeIgnoreState), readDir: fspath.ReadDir, probe: ProbeFile}
 	return d.discover(ctx, directory, cached)
 }
 
@@ -198,7 +201,7 @@ func (d *themeDiscovery) discover(ctx context.Context, directory string, cached 
 			files = append(files, prior)
 			return nil
 		}
-		probe, err := ProbeFile(ctx, d.ffprobe, path)
+		probe, err := d.probe(ctx, d.ffprobe, path)
 		if err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
@@ -214,11 +217,14 @@ func (d *themeDiscovery) discover(ctx context.Context, directory string, cached 
 		if len(probe.AudioTracks) == 0 || len(probe.VideoTracks) > 0 {
 			return nil
 		}
-		after, err := fspath.Stat(path)
+		// Never compare inode numbers: a network file system can renumber a file
+		// between two calls while nothing changed. Lstat reports a swapped-in link
+		// as a link, which is not a regular file.
+		after, err := fspath.Lstat(path)
 		if err != nil {
 			return err
 		}
-		if !fspath.SameFile(info, after) || info.Size() != after.Size() || !info.ModTime().Equal(after.ModTime()) {
+		if !after.Mode().IsRegular() || info.Size() != after.Size() || !info.ModTime().Equal(after.ModTime()) {
 			return themesongs.ErrUnavailable
 		}
 		title := fspath.Display(strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)))

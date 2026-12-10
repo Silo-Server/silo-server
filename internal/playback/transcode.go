@@ -1755,8 +1755,16 @@ func appendToneMapSegmentBoundaryArgs(args []string, opts TranscodeOpts, expr st
 		gopSize := strconv.Itoa(opts.SegmentDuration * 30)
 		args = append(args, "-g", gopSize, "-keyint_min", gopSize)
 	}
-	if opts.HWAccel == transcodeHWQSV {
+	// As in appendSegmentBoundaryArgs, promote forced keyframes to IDRs on QSV
+	// and NVENC. Both otherwise encode them as non-IDR intra frames, which
+	// FFmpeg does not flag as key packets, so the HLS muxer cuts on the GOP
+	// instead of the fixed-duration grid the VOD playlist lists (#5971).
+	switch opts.HWAccel {
+	case transcodeHWQSV:
 		args = append(args, "-forced_idr", "1")
+	case transcodeHWNVENC:
+		// NVENC spells the same option with a hyphen.
+		args = append(args, "-forced-idr", "1")
 	}
 	return args
 }

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -56,8 +57,9 @@ func (s *MetadataService) reapplyLocalItem(
 	accumulator := &MetadataResult{}
 	declared := map[string]string{}
 	var images []RemoteImage
+	var viewSource localSidecarSource
 	for _, provider := range sources {
-		if mp, ok := provider.(MetadataProvider); ok {
+		if mp, ok := provider.(MetadataProvider); ok && !artworkOnlyOf(ctx) {
 			result, err := mp.GetMetadata(ctx, req)
 			if err != nil {
 				return localReapplyNone, nil, fmt.Errorf("%s: %w", provider.Slug(), err)
@@ -73,12 +75,18 @@ func (s *MetadataService) reapplyLocalItem(
 			if err != nil {
 				return localReapplyNone, nil, fmt.Errorf("%s images: %w", provider.Slug(), err)
 			}
+			viewSource = provider
 			for _, image := range found {
 				if isLocalImageSourcePath(image.URL) {
 					images = append(images, image)
 				}
 			}
 		}
+	}
+	if viewSource != nil {
+		// The write below reads this library's view when the title is held by
+		// more than one library.
+		ctx = withLocalItemArtworkView(ctx, folderID, viewSource, imageReq)
 	}
 
 	if len(declared) > 0 {
@@ -221,6 +229,10 @@ func (s *MetadataService) reapplyLocalSeriesChildren(
 		return err
 	}
 	showFiles := showFilePaths(childCtx.episodeFilePaths)
+	// The children's art is selected when a library shares them; the walks this
+	// call runs are the views the write reads.
+	ctx = withChildArtworkViews(ctx, folderID)
+	views := childArtworkViewsOf(ctx)
 	seasonResults := make(map[int]*SeasonResult)
 	if len(changedSeasons) > 0 {
 		seasonDirs := make(map[int][]string, len(changedSeasons))
@@ -232,13 +244,15 @@ func (s *MetadataService) reapplyLocalSeriesChildren(
 			if !ok {
 				continue
 			}
-			seasons, err := ep.GetSeasons(ctx, SeasonsRequest{
+			seasonsReq := SeasonsRequest{
 				ContentType:          matchContentTypeSeries,
 				Language:             language,
 				SeriesRootPaths:      childCtx.seriesRootPaths,
 				SeasonDirectoryPaths: seasonDirs,
 				ShowFilePaths:        showFiles,
-			})
+			}
+			views.addSeasons(ctx, provider, seasonsReq)
+			seasons, err := ep.GetSeasons(ctx, seasonsReq)
 			if err != nil {
 				return fmt.Errorf("%s seasons: %w", provider.Slug(), err)
 			}
@@ -267,13 +281,15 @@ func (s *MetadataService) reapplyLocalSeriesChildren(
 			if !ok {
 				continue
 			}
-			episodes, err := ep.GetEpisodes(ctx, EpisodesRequest{
+			episodesReq := EpisodesRequest{
 				SeasonNumber:     seasonNumber,
 				Language:         language,
 				SeriesRootPaths:  childCtx.seriesRootPaths,
 				EpisodeFilePaths: episodeFiles,
 				ShowFilePaths:    showFiles,
-			})
+			}
+			views.addEpisodes(ctx, provider, episodesReq)
+			episodes, err := ep.GetEpisodes(ctx, episodesReq)
 			if err != nil {
 				return fmt.Errorf("%s episodes: %w", provider.Slug(), err)
 			}
@@ -291,16 +307,40 @@ func (s *MetadataService) reapplyLocalSeriesChildren(
 
 	seasons := flattenSeasonResults(seasonResults)
 	episodes := flattenEpisodeResults(episodeResults)
+	if artworkOnlyOf(ctx) {
+		// A reconcile writes the art the libraries now offer and nothing else:
+		// every child it was asked about is written, with no text to merge.
+		seasons = artworkOnlySeasons(changedSeasons, seasonResults)
+		episodes = artworkOnlyEpisodes(changedEpisodes, episodeResults)
+	} else if seasons, episodes, err = s.withUnansweredChildren(ctx, series.ContentID, seasons, episodes, changedSeasons, changedEpisodes); err != nil {
+		return err
+	}
 	if len(seasons) == 0 && len(episodes) == 0 {
 		// The files that changed supply nothing now, and removing a sidecar
-		// leaves the stored values in place.
+		// leaves the stored values in place, unless two libraries share the
+		// child (withUnansweredChildren).
 		return nil
 	}
 	providerIDs := canonicalIdentityProviderIDs(storedIdentityProviderIDs(series))
-	if written, _ := s.persistSeasonAndEpisodeRows(ctx, series, providerIDs, language, language, seasons, episodes, MergeReplaceUnlocked); written {
+	written, err := s.persistSeasonAndEpisodeRows(ctx, series, providerIDs, language, language, seasons, episodes, MergeReplaceUnlocked)
+	if written && hasProviderChildRows(seasons, episodes) {
+		// Only rows a provider answered for change what the series-wide passes
+		// read: an artwork-only write sets a slot and nothing they look at.
 		s.syncSeriesEpisodeStateOrDefer(ctx, series.ContentID)
+	}
+	if err != nil {
+		// The children were not all written: the caller must not advance their
+		// fingerprints, so the next check applies them again.
+		return fmt.Errorf("writing seasons and episodes: %w", err)
 	}
 	slog.InfoContext(ctx, "metadata: re-applied changed local season and episode metadata", "component", "metadata",
 		"series_id", series.ContentID, "seasons", len(seasons), "episodes", len(episodes))
 	return nil
+}
+
+// hasProviderChildRows reports whether any result is a row a provider answered
+// for, as opposed to an artwork-only one.
+func hasProviderChildRows(seasons []SeasonResult, episodes []EpisodeResult) bool {
+	return slices.ContainsFunc(seasons, func(r SeasonResult) bool { return !r.artworkOnly }) ||
+		slices.ContainsFunc(episodes, func(r EpisodeResult) bool { return !r.artworkOnly })
 }

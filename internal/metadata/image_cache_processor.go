@@ -100,6 +100,13 @@ type imageCacheLadderBackfiller interface {
 	HasLadderBackfillRemaining(ctx context.Context) (bool, error)
 }
 
+// localArtworkReplayer is optional so lightweight stores and processor fakes
+// have no replay. ReplayRefusedLocalArtwork reports done once the replay has
+// run, here or on another node.
+type localArtworkReplayer interface {
+	ReplayRefusedLocalArtwork(ctx context.Context) (done bool, err error)
+}
+
 type targetImageCacheJobStore interface {
 	retryTargetNow(ctx context.Context, targetContentID string) error
 	claimDueForTarget(ctx context.Context, workerID, targetContentID string, limit int) ([]*models.MetadataImageCacheJob, error)
@@ -190,6 +197,10 @@ type ImageCacheProcessor struct {
 	// idleWaitTimeout bounds how long CacheTargetArtwork waits on jobs held by
 	// a background worker. Zero means immediateImageCacheIdleTimeout.
 	idleWaitTimeout time.Duration
+
+	// localReplayDone remembers that the one-time requeue of refused local
+	// artwork has run, so a drain stops asking the database.
+	localReplayDone atomic.Bool
 
 	// runGate serializes the scheduled queue drain and explicit full backfill.
 	// They are separate TaskManager tasks, so TaskManager's per-key guard cannot
@@ -576,7 +587,31 @@ loop:
 // an idle server stays idle instead of turning every scheduler tick into a
 // library-wide backfill.
 func (p *ImageCacheProcessor) DrainUntilIdle(ctx context.Context, workerID string, claimLimit int, concurrency int, maxRuntime time.Duration, reportProgress ImageCacheRunProgressReporter) (ImageCacheRunStats, error) {
+	p.replayRefusedLocalArtwork(ctx)
 	return p.runUntilIdle(ctx, workerID, claimLimit, concurrency, maxRuntime, false, reportProgress)
+}
+
+// replayRefusedLocalArtwork asks the store to requeue the local artwork jobs
+// that older builds refused for an identity check the current build no longer
+// makes. The store decides when that is safe (once no older build is live), so
+// a drain asks until it reports done. A failure is logged and the drain goes
+// on: the replay is a repair, and the next drain asks again.
+func (p *ImageCacheProcessor) replayRefusedLocalArtwork(ctx context.Context) {
+	if p == nil || p.localReplayDone.Load() {
+		return
+	}
+	replayer, ok := p.jobs.(localArtworkReplayer)
+	if !ok {
+		return
+	}
+	done, err := replayer.ReplayRefusedLocalArtwork(ctx)
+	if err != nil {
+		p.logger.WarnContext(ctx, "metadata image cache: replaying refused local artwork failed", "error", err)
+		return
+	}
+	if done {
+		p.localReplayDone.Store(true)
+	}
 }
 
 // RunUntilIdle drains the queue and explicitly discovers uncached provider
@@ -1143,6 +1178,9 @@ func readConfinedLocalImage(localPath string, roots []string) ([]byte, error) {
 		// A root that could not be opened or stat'ed is a read failure, not a
 		// path outside the library: keep it off the stable-failure texts so a
 		// transient error (EMFILE, EIO, a mount hiccup) is retried normally.
+		if errors.Is(err, errLocalImageRootChanged) {
+			return nil, err
+		}
 		if errors.Is(err, fs.ErrPermission) {
 			return nil, fmt.Errorf("local image forbidden: %s", localPath)
 		}
@@ -1200,8 +1238,10 @@ func readLocalImageOfTitle(ctx context.Context, resolver LibraryRootResolver, co
 // folder is opened as a root, the cataloged file must be the same file
 // reached through it, and the image is read through it with the usual leaf
 // checks. Anything else keeps the outside-roots failure, escaped, unless
-// checking ran into an I/O error, which is reported as a read failure so the
-// job is retried as usual rather than parked.
+// checking ran into an I/O error, or a cataloged file that differed from its
+// cataloged self only by identity (errLocalImageCatalogedChanged); either is
+// reported as a read failure so the job is retried as usual rather than
+// parked.
 func readCatalogedLocalImage(ctx context.Context, lister catalogedFileLister, contentID, localPath string, roots []string, escaped error) ([]byte, error) {
 	libraryRoot := ""
 	for _, root := range roots {
@@ -1215,17 +1255,22 @@ func readCatalogedLocalImage(ctx context.Context, lister catalogedFileLister, co
 	}
 	// ioErr is the first failure that says nothing about where the image is,
 	// such as a mount that stopped answering.
-	var ioErr error
+	var ioErr, changed error
 	noteIOErr := func(err error) {
 		if localFileIOError(err) {
 			ioErr = cmp.Or(ioErr, err)
+		}
+		if errors.Is(err, errLocalImageCatalogedChanged) {
+			changed = err
 		}
 	}
 	untrusted := func() error {
 		if ioErr != nil {
 			return fmt.Errorf("local image read failed: checking cataloged files: %w", ioErr)
 		}
-		return escaped
+		// A file that differed only by identity may be vouched for by a
+		// later page or folder, so it is told only when none was.
+		return cmp.Or(changed, escaped)
 	}
 	resolvedImageDir, err := fspath.EvalSymlinks(filepath.Dir(localPath))
 	if err != nil {
@@ -1292,7 +1337,8 @@ func localFileIOError(err error) bool {
 // path, as in readConfinedLocalImage, so a link inside the folder that stays
 // in it, absolute or not, doesn't stop the read. trusted reports whether a
 // file vouched for the folder; when none did, err is a storage failure met
-// while checking.
+// while checking, or errLocalImageCatalogedChanged when a file differed from
+// its cataloged self only by identity.
 func readLocalImageBesideCatalogedFile(localPath, dir, resolvedDir, resolvedImageDir string, files []string) (data []byte, trusted bool, err error) {
 	imageRel, err := filepath.Rel(resolvedDir, filepath.Join(resolvedImageDir, filepath.Base(localPath)))
 	if err != nil || !filepath.IsLocal(imageRel) {
@@ -1303,7 +1349,7 @@ func readLocalImageBesideCatalogedFile(localPath, dir, resolvedDir, resolvedImag
 		return nil, false, err
 	}
 	defer func() { _ = root.Close() }()
-	var ioErr error
+	var ioErr, changed error
 	noteIOErr := func(err error) {
 		if localFileIOError(err) {
 			ioErr = cmp.Or(ioErr, err)
@@ -1331,13 +1377,21 @@ func readLocalImageBesideCatalogedFile(localPath, dir, resolvedDir, resolvedImag
 			noteIOErr(err)
 			continue
 		}
-		if !fspath.SameFile(inside, cataloged) {
+		if !sameLocalFolder(inside, cataloged) {
+			// Two regular files of one size and time that differ only by
+			// identity are one file the file system numbered twice, or one
+			// replaced under the check. Either way it is not an answer about
+			// the path, so it is not an escape.
+			if inside.Mode().IsRegular() && cataloged.Mode().IsRegular() &&
+				inside.Size() == cataloged.Size() && inside.ModTime().Equal(cataloged.ModTime()) {
+				changed = errLocalImageCatalogedChanged
+			}
 			continue
 		}
 		data, err := readLocalImageFile(localPath, root, imageRel)
 		return data, true, err
 	}
-	return nil, false, ioErr
+	return nil, false, cmp.Or(ioErr, changed)
 }
 
 // maxFolderLinks bounds how many symlinks pathInsideFolder follows, so a
@@ -1445,6 +1499,12 @@ func closeLibraryRoots(opened []openedLibraryRoot) {
 // directory, which means the path left the library. An error means the
 // matching root failed to open, or a directory could not be stat'ed, so
 // nothing is known about confinement.
+//
+// A root that was opened but is not the directory at resolvedRoot, though its
+// own path still resolves there, has changed under the read: the error is
+// errLocalImageRootChanged, which a retry outlives. A file system that
+// renumbers inodes looks like that, and so does a real swap, which the retry
+// tells apart.
 func openedLibraryRootFor(opened []openedLibraryRoot, resolvedRoot string) (*os.Root, error) {
 	current, err := fspath.Stat(resolvedRoot)
 	if err != nil {
@@ -1453,7 +1513,7 @@ func openedLibraryRootFor(opened []openedLibraryRoot, resolvedRoot string) (*os.
 	var failure error
 	for _, root := range opened {
 		if root.handle == nil {
-			if info, err := fspath.Stat(root.path); err == nil && fspath.SameFile(info, current) && failure == nil {
+			if info, err := fspath.Stat(root.path); err == nil && sameLocalFolder(info, current) && failure == nil {
 				failure = root.err
 			}
 			continue
@@ -1463,12 +1523,36 @@ func openedLibraryRootFor(opened []openedLibraryRoot, resolvedRoot string) (*os.
 			failure = cmp.Or(failure, err)
 			continue
 		}
-		if fspath.SameFile(info, current) {
+		if sameLocalFolder(info, current) {
 			return root.handle, nil
 		}
 	}
-	return nil, failure
+	if failure != nil {
+		return nil, failure
+	}
+	for _, root := range opened {
+		if root.handle == nil {
+			continue
+		}
+		if resolved, err := fspath.EvalSymlinks(root.path); err == nil && resolved == resolvedRoot {
+			return nil, errLocalImageRootChanged
+		}
+	}
+	return nil, nil
 }
+
+// sameLocalFolder is fspath.SameFile; a test replaces it to stand in for a file
+// system that renumbers inodes, which no local file system does on demand.
+var sameLocalFolder = fspath.SameFile
+
+var (
+	// errLocalImageRootChanged and errLocalImageCatalogedChanged are the
+	// transient failures of the two folder checks when a directory or file
+	// differs from the one opened or cataloged only by its identity. Neither
+	// text is one isStableProviderImageFailure parks.
+	errLocalImageRootChanged      = errors.New("local image read failed: library root changed while it was opened")
+	errLocalImageCatalogedChanged = errors.New("local image read failed: cataloged file changed while it was checked")
+)
 
 // errLocalImageOutsideRoots is returned by localImagePathResolvedWithinRoots
 // when a fully symlink-resolved path escapes every resolved library root.
@@ -1529,12 +1613,27 @@ func localImagePathWithinRoots(path string, roots []string) bool {
 	return false
 }
 
+// testHookBeforeLocalImageOpen lets a test change a file between readLocalImageFile's
+// Lstat and its open. It is nil outside tests.
+var testHookBeforeLocalImageOpen func(path string)
+
+// errLocalImageChanged is the transient failure for a leaf whose type, size or
+// modification time is not what Lstat saw: it is not one of the texts
+// isStableProviderImageFailure parks, so the job retries.
+func errLocalImageChanged(path string) error {
+	return fmt.Errorf("local image read failed: file changed while it was opened: %s", path)
+}
+
 // readLocalImageFile reads rel inside root with the same guards as discovery.
 // path is the logical path, used for the leaf check and in error texts: Lstat
 // on it rejects symlinked leaves and non-regular files, the handle opened
-// through root is fstat-re-checked against it, and reads cap at
-// MaxArtworkSourceBytes. ENOENT/EPERM map to the stable-failure texts
-// matched by isStableProviderImageFailure.
+// through root must be a regular file of the same size and modification time,
+// and reads cap at MaxArtworkSourceBytes. ENOENT/EPERM map to the
+// stable-failure texts matched by isStableProviderImageFailure.
+//
+// Inode numbers are not compared: a network file system can renumber a file
+// between the Lstat and the open while nothing changed. The open does not
+// block, so a FIFO swapped in after the Lstat is refused, not waited on.
 func readLocalImageFile(path string, root *os.Root, rel string) ([]byte, error) {
 	classify := func(err error) error {
 		switch {
@@ -1559,7 +1658,10 @@ func readLocalImageFile(path string, root *os.Root, rel string) ([]byte, error) 
 	// Open through the root handle: it refuses any path that leaves the root,
 	// including through a directory swapped for a symlink after resolution,
 	// so confinement holds at the open itself.
-	file, err := root.Open(fspath.Decode(rel))
+	if testHookBeforeLocalImageOpen != nil {
+		testHookBeforeLocalImageOpen(path)
+	}
+	file, err := root.OpenFile(fspath.Decode(rel), os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, classify(err)
 	}
@@ -1568,13 +1670,13 @@ func readLocalImageFile(path string, root *os.Root, rel string) ([]byte, error) 
 	if err != nil {
 		return nil, classify(err)
 	}
-	// Reject unless the opened handle is the exact file the Lstat above
-	// inspected, so a leaf swapped between the two cannot be read instead.
-	if !fspath.SameFile(info, stat) {
-		return nil, fmt.Errorf("local image is not a regular file: %s", path)
-	}
-	if !stat.Mode().IsRegular() {
-		return nil, fmt.Errorf("local image is not a regular file: %s", path)
+	// Reject unless the opened handle is a regular file of the size and time
+	// the Lstat above saw. That detects a change of file type, size or
+	// modification time between the two; it does not prove the handle is the
+	// file Lstat saw, and a replacement of the same size and time passes. The
+	// Lstat said regular, so any other handle means the leaf changed.
+	if !stat.Mode().IsRegular() || stat.Size() != info.Size() || !stat.ModTime().Equal(info.ModTime()) {
+		return nil, errLocalImageChanged(path)
 	}
 	if stat.Size() > MaxArtworkSourceBytes {
 		return nil, fmt.Errorf("local image exceeds %d byte limit: %s", MaxArtworkSourceBytes, path)
