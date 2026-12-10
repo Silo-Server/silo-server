@@ -167,11 +167,13 @@ var artworkMemberFolders = map[string]string{
 
 // MarkArtworkObserved settles targets of one type for a library that read
 // them and offers them nothing the selector can use, as when its files name
-// another title. It drops the rows of libraries that no longer hold a target,
-// and stores a row with no slot for the library where two or more libraries
-// hold the target and the library has no row. The reconcile then stops
-// picking the targets, for a missing row or a departed library's. A row the
-// library already has is kept.
+// another title. Where two or more libraries hold a target it stores a row
+// with no slot for the library, when the library has none, so the reconcile
+// stops picking the target for a missing row. A departed library's row stays
+// there: another holder's scan reconciles the art it may still show, and
+// removes the row then. Where at most one library holds a target, no library
+// can reconcile it, so every row of the target goes, as a write of a title
+// one library holds leaves none.
 func (r *LocalSidecarRepository) MarkArtworkObserved(ctx context.Context, folderID int, itemID, targetType string, contentIDs []string) error {
 	members, ok := artworkMemberFolders[targetType]
 	if !ok {
@@ -188,9 +190,9 @@ func (r *LocalSidecarRepository) MarkArtworkObserved(ctx context.Context, folder
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`
 		DELETE FROM local_artwork_observations o
 		WHERE o.content_id = ANY($1::text[]) AND o.target_type = $2
-		  AND NOT EXISTS (SELECT 1 FROM (`+members+`) h WHERE h.media_folder_id = o.media_folder_id)`, "o.content_id"),
+		  AND (SELECT count(DISTINCT h.media_folder_id) FROM (`+members+`) h) <= 1`, "o.content_id"),
 		contentIDs, targetType); err != nil {
-		return fmt.Errorf("deleting departed artwork observations of the %ss of %s: %w", targetType, itemID, err)
+		return fmt.Errorf("deleting artwork observations of the %ss of %s: %w", targetType, itemID, err)
 	}
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`
 		INSERT INTO local_artwork_observations (content_id, target_type, item_id, media_folder_id, candidates)

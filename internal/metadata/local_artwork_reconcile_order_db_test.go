@@ -112,9 +112,11 @@ func selectionDepartedWithSurvivors(t *testing.T) {
 }
 
 // A library whose files name another title offers it nothing, so the reconcile
-// records an observation with no slot for it and drops a departed library's
-// row, and later checks stop picking the title. A row the library already has
-// is kept.
+// records an observation with no slot for it, and later checks stop picking the
+// title for a missing row. A row the library already has is kept. A departed
+// library's row stays while another library holds the title, since that
+// library's scan reconciles the art the departed one may still show; once the
+// conflicting library holds the title alone, every row goes.
 func selectionConflictMarkerStopsReconcile(t *testing.T) {
 	f := newSelectionFixture(t)
 	ctx := context.Background()
@@ -137,6 +139,43 @@ func selectionConflictMarkerStopsReconcile(t *testing.T) {
 		}
 		return got
 	}
+	mark := func(library *selectionLibrary) {
+		t.Helper()
+		if err := f.repo.MarkArtworkObserved(ctx, library.id, f.id, RefreshTargetItem, []string{f.id}); err != nil {
+			t.Fatalf("mark library %d's read: %v", library.id, err)
+		}
+	}
+	folders := func() []int {
+		t.Helper()
+		rows, err := f.repo.ArtworkObservations(ctx, RefreshTargetItem, f.id)
+		if err != nil {
+			t.Fatalf("read the observations: %v", err)
+		}
+		var ids []int
+		for _, row := range rows {
+			ids = append(ids, row.FolderID)
+		}
+		return ids
+	}
+
+	if got := targets(); len(got) != 1 || got[0].ContentID != f.id {
+		t.Fatalf("targets before the mark = %+v, want the shared title", got)
+	}
+	mark(f.a)
+	if got := targets(); len(got) != 0 {
+		t.Fatalf("targets after the mark = %+v, want none", got)
+	}
+	if got := f.observed(f.id, f.a); got == nil || len(got) != 0 {
+		t.Fatalf("A's row = %+v, want a row with no slot", got)
+	}
+
+	poster := LocalArtworkView{ArtworkSlotPoster: knownSlot(artworkCandidate(0, f.b.file("poster.jpg")))}
+	f.storeObservation(f.id, f.b, poster)
+	mark(f.b)
+	if got := f.observed(f.id, f.b); firstOrigin(got, ArtworkSlotPoster) != f.b.file("poster.jpg") {
+		t.Fatalf("B's row = %+v, want the row it had kept", got)
+	}
+
 	// A library that has left the title still has a row. The observation
 	// table holds no foreign key to the library, so it needs only an ID.
 	departed := f.b.id + 1_000_000
@@ -146,34 +185,23 @@ func selectionConflictMarkerStopsReconcile(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("store the departed library's row: %v", err)
 	}
-	if got := targets(); len(got) != 1 || got[0].ContentID != f.id {
-		t.Fatalf("targets before the mark = %+v, want the shared title", got)
+	mark(f.a)
+	if got := folders(); !slices.Contains(got, departed) {
+		t.Fatalf("libraries with a row = %v after the mark, want the departed library's kept for B's scan", got)
 	}
-	if err := f.repo.MarkArtworkObserved(ctx, f.a.id, f.id, RefreshTargetItem, []string{f.id}); err != nil {
-		t.Fatalf("mark library A's read: %v", err)
+
+	// B leaves too: A, whose files name another title, holds it alone.
+	if _, err := f.pool.Exec(ctx, `DELETE FROM media_item_libraries WHERE content_id = $1 AND media_folder_id = $2`, f.id, f.b.id); err != nil {
+		t.Fatalf("take the title out of library B: %v", err)
+	}
+	if got := targets(); len(got) != 1 {
+		t.Fatalf("targets with departed rows = %+v, want the title", got)
+	}
+	mark(f.a)
+	if got := folders(); len(got) != 0 {
+		t.Fatalf("libraries with a row = %v, want none once one library holds the title", got)
 	}
 	if got := targets(); len(got) != 0 {
 		t.Fatalf("targets after the mark = %+v, want none", got)
-	}
-	if got := f.observed(f.id, f.a); got == nil || len(got) != 0 {
-		t.Fatalf("A's row = %+v, want a row with no slot", got)
-	}
-	rows, err := f.repo.ArtworkObservations(ctx, RefreshTargetItem, f.id)
-	if err != nil {
-		t.Fatalf("read the observations: %v", err)
-	}
-	for _, row := range rows {
-		if row.FolderID == departed {
-			t.Fatal("the departed library's row stayed")
-		}
-	}
-
-	poster := LocalArtworkView{ArtworkSlotPoster: knownSlot(artworkCandidate(0, f.b.file("poster.jpg")))}
-	f.storeObservation(f.id, f.b, poster)
-	if err := f.repo.MarkArtworkObserved(ctx, f.b.id, f.id, RefreshTargetItem, []string{f.id}); err != nil {
-		t.Fatalf("mark library B's read: %v", err)
-	}
-	if got := f.observed(f.id, f.b); firstOrigin(got, ArtworkSlotPoster) != f.b.file("poster.jpg") {
-		t.Fatalf("B's row = %+v, want the row it had kept", got)
 	}
 }
