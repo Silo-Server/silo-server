@@ -9,7 +9,7 @@
  */
 
 export const SETTINGS_API_VERSION = 1;
-export const SETTINGS_REVISION = 32;
+export const SETTINGS_REVISION = 33;
 
 export interface SettingSuggestedOption {
   value: string;
@@ -835,9 +835,9 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     type: "boolean",
     nullable: false,
     persistence: "remote",
-    introducedIn: 32,
+    introducedIn: 33,
     scopes: ["profile", "profile_device"],
-    scopeIntroducedIn: [32, 32],
+    scopeIntroducedIn: [33, 33],
     resolutionOrder: ["profile_device", "profile", "default"],
     defaultValue: true,
     label: "Show Next Up",

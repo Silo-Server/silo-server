@@ -1,6 +1,6 @@
 {
   "api_version": 1,
-  "revision": 32,
+  "revision": 33,
   "option_sets": {
     "playback_audio_languages": {
       "type": "language_tag",
@@ -759,7 +759,7 @@
     },
     {
       "key": "playback.next_up_enabled",
-      "introduced_in": 32,
+      "introduced_in": 33,
       "persistence": "remote",
       "allowed_scopes": ["profile", "profile_device"],
       "resolution_order": ["profile_device", "profile", "default"],
