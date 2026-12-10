@@ -193,7 +193,7 @@ func (s *MetadataService) reconcileLocalItem(ctx context.Context, folderID int, 
 		return err
 	}
 	if conflicts {
-		return s.localSidecars.MarkArtworkObserved(ctx, folderID, item.ContentID, RefreshTargetItem, []string{item.ContentID})
+		return s.markConflictingLibrary(ctx, folderID, item.ContentID, map[string][]string{RefreshTargetItem: {item.ContentID}})
 	}
 	// The reconcile is best effort: a title another write holds is skipped
 	// and stays a target for the next check, so it waits for no lock.
@@ -208,6 +208,28 @@ func (s *MetadataService) reconcileLocalItem(ctx context.Context, folderID int, 
 	ctx = withHeldArtworkFence(withArtworkOnly(ctx), item.ContentID)
 	_, _, err = s.reapplyLocalItem(ctx, folderID, item, sources, req, imageReq, nil)
 	return err
+}
+
+// markConflictingLibrary records that a library whose files name another title
+// read the targets of itemID, by type (MarkArtworkObserved). It takes the
+// title's lock, as every write of the title's observations does, and like the
+// rest of the reconcile it tries once: a title another write holds stays a
+// target for the next check.
+func (s *MetadataService) markConflictingLibrary(ctx context.Context, folderID int, itemID string, targets map[string][]string) error {
+	unlock, locked, err := s.localSidecars.TryLockItem(ctx, itemID)
+	if err != nil {
+		return err
+	}
+	if !locked {
+		return errLocalSidecarBusy
+	}
+	defer unlock()
+	for _, targetType := range []string{RefreshTargetItem, RefreshTargetSeason, RefreshTargetEpisode} {
+		if err := s.localSidecars.MarkArtworkObserved(ctx, folderID, itemID, targetType, targets[targetType]); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // childReconcile holds the seasons and episodes of one series to reconcile.
@@ -261,10 +283,9 @@ func (s *MetadataService) reconcileLocalChildren(ctx context.Context, folderID i
 	}
 	if conflicts {
 		// As for an item: the library's children describe another show.
-		if err := s.localSidecars.MarkArtworkObserved(ctx, folderID, seriesID, RefreshTargetSeason, group.seasons); err != nil {
-			return err
-		}
-		return s.localSidecars.MarkArtworkObserved(ctx, folderID, seriesID, RefreshTargetEpisode, group.episodes)
+		return s.markConflictingLibrary(ctx, folderID, seriesID, map[string][]string{
+			RefreshTargetSeason: group.seasons, RefreshTargetEpisode: group.episodes,
+		})
 	}
 	childCtx, err := s.loadSeriesChildLocalContext(ctx, seriesID, folderID)
 	if err != nil {
