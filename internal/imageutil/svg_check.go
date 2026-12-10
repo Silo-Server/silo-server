@@ -174,21 +174,15 @@ func checkSVGHref(elemLocal, raw string) error {
 
 // checkSVGCSS rejects CSS that can load an external or embedded resource: any
 // url(...) whose decoded target is not an internal #fragment, and (when
-// forbidAtImport is true) any @import rule. Comments and CSS escape sequences
-// are decoded per CSS Syntax Level 3 so obfuscated forms cannot slip past.
+// forbidAtImport is true) any @import rule. Comments and quoted strings are
+// NOT skipped at the top level so XML attribute-value normalization differences
+// between Go's encoding/xml and libxml2 (such as literal LF/CR or '/*' inside
+// strings) cannot hide a url() or @import token behind a parser differential.
+// CSS escape sequences are decoded per CSS Syntax Level 3 so obfuscated forms
+// cannot slip past.
 func checkSVGCSS(s string, forbidAtImport bool) error {
 	for i := 0; i < len(s); {
-		switch s[i] {
-		case '/':
-			if i+1 < len(s) && s[i+1] == '*' {
-				i = skipCSSComment(s, i)
-				continue
-			}
-			i++
-		case '"', '\'':
-			_, next, _ := readCSSString(s, i)
-			i = next
-		case '@':
+		if s[i] == '@' {
 			i++
 			if !forbidAtImport || !isCSSIdentStart(s, i) {
 				continue
@@ -198,22 +192,22 @@ func checkSVGCSS(s string, forbidAtImport bool) error {
 				return fmt.Errorf("%w: SVG CSS @import is not accepted", ErrInvalidImage)
 			}
 			i = next
-		default:
-			if !isCSSIdentStart(s, i) {
-				i++
-				continue
-			}
-			ident, next := readCSSIdent(s, i)
-			if next < len(s) && s[next] == '(' && strings.EqualFold(ident, "url") {
-				after, ok := scanCSSFragmentURL(s, next+1)
-				if !ok {
-					return fmt.Errorf("%w: SVG CSS url() must reference an internal fragment", ErrInvalidImage)
-				}
-				i = after
-				continue
-			}
-			i = next
+			continue
 		}
+		if !isCSSIdentStart(s, i) {
+			i++
+			continue
+		}
+		ident, next := readCSSIdent(s, i)
+		if next < len(s) && s[next] == '(' && strings.EqualFold(ident, "url") {
+			after, ok := scanCSSFragmentURL(s, next+1)
+			if !ok {
+				return fmt.Errorf("%w: SVG CSS url() must reference an internal fragment", ErrInvalidImage)
+			}
+			i = after
+			continue
+		}
+		i = next
 	}
 	return nil
 }
@@ -361,43 +355,46 @@ func readCSSString(s string, i int) (string, int, bool) {
 	return b.String(), len(s), false
 }
 
-func skipCSSComment(s string, i int) int {
-	end := strings.Index(s[i+2:], "*/")
-	if end < 0 {
-		return len(s)
-	}
-	return i + 2 + end + 2
-}
-
-func skipCSSSpaceAndComments(s string, i int) int {
-	for i < len(s) {
-		if isCSSWhitespace(s[i]) {
-			i++
-			continue
-		}
-		if s[i] == '/' && i+1 < len(s) && s[i+1] == '*' {
-			i = skipCSSComment(s, i)
-			continue
-		}
-		break
+func skipCSSSpace(s string, i int) int {
+	for i < len(s) && isCSSWhitespace(s[i]) {
+		i++
 	}
 	return i
 }
 
+// isSafeSVGFragment reports whether val is a clean internal "#id" reference
+// containing only SVG/XML fragment identifier characters (no whitespace,
+// quotes, parens, semicolons, or slashes that could span across CSS tokens).
+func isSafeSVGFragment(val string) bool {
+	if len(val) < 2 || val[0] != '#' {
+		return false
+	}
+	for _, r := range val[1:] {
+		switch {
+		case (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9'):
+		case r == '-' || r == '_' || r == '.' || r == ':':
+		case r >= 0x80 && r != utf8.RuneError:
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 // scanCSSFragmentURL consumes the body and closing ')' of a CSS url(...)
 // function starting right after '('. It reports true only when the decoded URL
-// is an internal #fragment reference and the url(...) closes cleanly.
+// is a clean internal #fragment reference and the url(...) closes cleanly.
 func scanCSSFragmentURL(s string, i int) (int, bool) {
-	i = skipCSSSpaceAndComments(s, i)
+	i = skipCSSSpace(s, i)
 	if i >= len(s) {
 		return 0, false
 	}
 	if s[i] == '"' || s[i] == '\'' {
 		val, next, closed := readCSSString(s, i)
-		if !closed || !strings.HasPrefix(strings.Trim(val, cssWhitespace), "#") {
+		if !closed || !isSafeSVGFragment(strings.Trim(val, cssWhitespace)) {
 			return 0, false
 		}
-		next = skipCSSSpaceAndComments(s, next)
+		next = skipCSSSpace(s, next)
 		if next >= len(s) || s[next] != ')' {
 			return 0, false
 		}
@@ -408,7 +405,7 @@ func scanCSSFragmentURL(s string, i int) (int, bool) {
 	for i < len(s) {
 		c := s[i]
 		if c == ')' {
-			return i + 1, strings.HasPrefix(strings.Trim(b.String(), cssWhitespace), "#")
+			return i + 1, isSafeSVGFragment(strings.Trim(b.String(), cssWhitespace))
 		}
 		if c == '"' || c == '\'' || c == '(' {
 			return 0, false

@@ -218,6 +218,16 @@ func TestRasterizeWithinRejectsSVGDecodeBombs(t *testing.T) {
 			`<?xml-stylesheet type="text/css" href="data:text/css,rect{fill:url(data:image/svg+xml;base64,%s#p)}"?><svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><rect width="1" height="1"/></svg>`, nestedPatternSVG),
 		"XInclude data URI": fmt.Sprintf(
 			`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xi="http://www.w3.org/2001/XInclude" width="1" height="1"><xi:include href="data:image/svg+xml;base64,%s"/></svg>`, nestedImageSVG),
+		"style attribute literal LF in CSS string": fmt.Sprintf(
+			"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"><rect width=\"1\" height=\"1\" style=\"x:'A\n' ; fill: url(data:image/svg+xml;base64,%s#p) ; y:'\"/></svg>", nestedPatternSVG),
+		"style attribute literal CR in CSS string": fmt.Sprintf(
+			"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"><rect width=\"1\" height=\"1\" style=\"x:'A\r' ; fill: url(data:image/svg+xml;base64,%s#p) ; y:'\"/></svg>", nestedPatternSVG),
+		"style attribute entity newline in CSS string": fmt.Sprintf(
+			`<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><rect width="1" height="1" style="x:'A&#10; ; fill: url(data:image/svg+xml;base64,%s#p) ; y:'"/></svg>`, nestedPatternSVG),
+		"style attribute comment opener in CSS string": fmt.Sprintf(
+			`<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><rect width="1" height="1" style="x:'/*' ; fill: url(data:image/svg+xml;base64,%s#p) ; y:'*/'"/></svg>`, nestedPatternSVG),
+		"style attribute fake quoted url spanning fill": fmt.Sprintf(
+			`<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><rect width="1" height="1" style='x:"url(&#39;#a" ; fill: url(data:image/svg+xml;base64,%s#p) ; y:"&#39;)"'/></svg>`, nestedPatternSVG),
 	}
 	for name, svg := range cases {
 		t.Run(name, func(t *testing.T) {
