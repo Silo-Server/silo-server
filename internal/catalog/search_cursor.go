@@ -640,6 +640,8 @@ func (r *ItemRepository) searchCandidatesExecutor(def QueryDefinition, access Ac
 	// references them as well. No additional filter args may precede them.
 	outer := QueryDefinition{Sort: def.Sort, Limit: def.Limit}
 	outerAccess := access
+	// The ceiling check still counts only files the viewer can open.
+	outerAccess.playableFiles = access.viewerLibraries()
 	outerAccess.AllowedLibraryIDs = nil
 	outerAccess.DisabledLibraryIDs = nil
 	outerAccess.AllowedContentIDs = nil
