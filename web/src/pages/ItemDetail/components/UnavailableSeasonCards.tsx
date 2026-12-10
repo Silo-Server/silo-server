@@ -7,7 +7,8 @@ import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 import { useT } from "@/i18n";
 import { formatDate } from "@/lib/datetime";
 import { seasonDisplayName } from "../itemDetailLayout";
-import { MissingRequestChip, type MissingRequestState } from "./UnavailableEpisodeCards";
+import { missingRequestState } from "../missingRequestState";
+import { MissingRequestChip } from "./UnavailableEpisodeCards";
 
 /*
  * Season-row cards for seasons the library has none of, drawn like the
@@ -110,15 +111,7 @@ export function UnavailableSeasonSlide({
     libraryId,
     Boolean(profile?.id) && Boolean(seriesId) && season.state === "missing",
   );
-  const request: MissingRequestState =
-    seasonRequest.kind === "requestable"
-      ? {
-          kind: "requestable",
-          seasonLabel: name,
-          pending: seasonRequest.pending,
-          onRequest: seasonRequest.request,
-        }
-      : seasonRequest;
+  const request = missingRequestState(seasonRequest, name);
   if (season.state === "upcoming") {
     const date = formatDate(season.first_air_date, "medium");
     return (

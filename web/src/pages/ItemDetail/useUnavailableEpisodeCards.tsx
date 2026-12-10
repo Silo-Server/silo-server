@@ -16,11 +16,11 @@ import {
 import {
   MissingEpisodeCard,
   MissingFoldCard,
-  type MissingRequestState,
   MissingStackCard,
   UpcomingEpisodeCard,
 } from "./components/UnavailableEpisodeCards";
 import type { EpisodeGridExtra } from "./components/SeasonEpisodeGrid";
+import { missingRequestState } from "./missingRequestState";
 
 /** The season whose episodes the grid lists: a season page's item, or a single-season show's only season. */
 export interface UnavailableEpisodesSeason {
@@ -92,23 +92,7 @@ export function useUnavailableEpisodeCards(
   );
   // The server never offers season 0 (specials), so the season is numbered.
   const seasonLabel = t("web.detail.seasons.numbered", { season: item.season_number ?? 0 });
-  const request: MissingRequestState =
-    seasonRequest.kind === "requestable"
-      ? {
-          kind: "requestable",
-          seasonLabel,
-          pending: seasonRequest.pending,
-          onRequest: seasonRequest.request,
-        }
-      : seasonRequest.kind === "followable"
-        ? {
-            kind: "followable",
-            seasonLabel,
-            following: seasonRequest.following,
-            pending: seasonRequest.pending,
-            onToggle: seasonRequest.toggle,
-          }
-        : seasonRequest;
+  const request = missingRequestState(seasonRequest, seasonLabel);
 
   const setFolded = (key: string, open: boolean) => {
     setRefocus(open ? `${key}:start` : key);

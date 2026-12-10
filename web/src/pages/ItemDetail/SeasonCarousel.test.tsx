@@ -6,8 +6,9 @@ import type { UnavailableSeason } from "@/hooks/queries/catalogRead";
 import SeasonCarousel from "./SeasonCarousel";
 
 const mocks = vi.hoisted(() => ({
-  state: "requestable" as "none" | "requested" | "requestable",
+  state: "requestable" as "none" | "requested" | "requestable" | "followable",
   request: vi.fn(),
+  toggle: vi.fn(),
   calls: [] as { seasonId: string; seriesId?: string | null; enabled: boolean }[],
 }));
 
@@ -21,6 +22,9 @@ vi.mock("@/hooks/queries/useRequests", () => ({
     enabled: boolean,
   ) => {
     mocks.calls.push({ seasonId: season.content_id, seriesId: season.series_id, enabled });
+    if (mocks.state === "followable") {
+      return { kind: "followable", following: false, pending: false, toggle: mocks.toggle };
+    }
     return mocks.state === "requestable"
       ? { kind: "requestable", pending: false, request: mocks.request }
       : { kind: mocks.state };
@@ -73,6 +77,7 @@ afterEach(() => {
   cleanup();
   mocks.state = "requestable";
   mocks.request.mockReset();
+  mocks.toggle.mockReset();
   mocks.calls = [];
 });
 
@@ -101,5 +106,12 @@ describe("SeasonCarousel with missing and upcoming seasons", () => {
     renderRow([unavailable(2, "missing")]);
     expect(screen.getByText(/requested/i)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /request/i })).toBeNull();
+  });
+
+  it("offers Notify me on a missing season someone else requested", () => {
+    mocks.state = "followable";
+    renderRow([unavailable(2, "missing")]);
+    fireEvent.click(screen.getByRole("button", { name: "Notify me" }));
+    expect(mocks.toggle).toHaveBeenCalledTimes(1);
   });
 });
