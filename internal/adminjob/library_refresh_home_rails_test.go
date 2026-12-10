@@ -97,8 +97,8 @@ func (b *libraryRefreshLiveContextBus) Publish(ctx context.Context, channel stri
 }
 
 // A refresh canceled partway has still committed the items it finished, so
-// their rails are evicted and API nodes and clients are told to reload, in
-// that order, even though the job's context is gone.
+// their rails are evicted, then clients hear about each item and the library,
+// even though the job's context is gone.
 func TestCanceledLibraryRefreshStillEvictsCommittedItems(t *testing.T) {
 	t.Parallel()
 
@@ -132,10 +132,19 @@ func TestCanceledLibraryRefreshStillEvictsCommittedItems(t *testing.T) {
 			t.Fatalf("catalog_item_changed payload = %q, want movie-tmdb-1", event.Payload)
 		}
 	}
-	// The realtime library notice reaches the bus as a catalog_item_changed
-	// envelope followed by a metadata_updated one.
-	want := []string{cache.EventCatalogItemChanged, cache.EventMetadataUpdated, cache.EventEventsNotification, cache.EventEventsNotification}
+	// Each realtime notice, the item's and then the library's, reaches the
+	// bus as a catalog_item_changed envelope followed by a metadata_updated
+	// one.
+	want := []string{
+		cache.EventCatalogItemChanged,
+		cache.EventEventsNotification, cache.EventEventsNotification,
+		cache.EventMetadataUpdated,
+		cache.EventEventsNotification, cache.EventEventsNotification,
+	}
 	if !slices.Equal(types, want) {
 		t.Fatalf("events = %v, want %v", types, want)
+	}
+	if !strings.Contains(eventBus.events[1].Payload, "movie-tmdb-1") {
+		t.Fatalf("item notice = %q, want one naming movie-tmdb-1", eventBus.events[1].Payload)
 	}
 }
