@@ -521,7 +521,8 @@ export function useSeasonRequest(
     onSettled: (_data, _err, variables) => rereadTitle(queryClient, variables.seriesId),
   });
   // Following covers the title's active request, so every season of the
-  // title reads again once it changes; the chip stays pending until they do.
+  // title reads again once it changes, or once a follow fails (the request
+  // may have closed since the read); the chip stays pending until they do.
   const follow = useMutation({
     retry: false,
     mutationFn: ({ tmdbId, on }: { tmdbId: number; on: boolean }) =>
@@ -533,13 +534,15 @@ export function useSeasonRequest(
         on ? t("web.common.requests.toast.following") : t("web.common.requests.toast.unfollowed"),
       );
       invalidateRequestSurfaces(queryClient);
-      await queryClient.refetchQueries({
-        queryKey: requestKeys.seasonStateTitle(seriesId),
-        type: "active",
-      });
+      // Joins the reads the invalidation just started rather than restarting them.
+      await queryClient.refetchQueries(
+        { queryKey: requestKeys.seasonStateTitle(seriesId), type: "active" },
+        { cancelRefetch: false },
+      );
     },
-    onError: (err) => {
+    onError: async (err) => {
       toast.error(err instanceof Error ? err.message : t("requests.error.follow"));
+      await queryClient.invalidateQueries({ queryKey: requestKeys.seasonStateTitle(seriesId) });
     },
   });
   const inFlight = useMutationState({
@@ -553,7 +556,10 @@ export function useSeasonRequest(
       ? SEASON_REQUESTED
       : { kind: "requestable", pending: true, request: () => {} };
   }
-  const held = inFlight.length > 0 || queryClient.getQueryState(stateKey)?.isInvalidated === true;
+  // A follow's own re-read does not hold its season: the chip stays pending instead.
+  const held =
+    inFlight.length > 0 ||
+    (!follow.isPending && queryClient.getQueryState(stateKey)?.isInvalidated === true);
   if (held || state.isError || !state.data) return NO_SEASON_REQUEST;
   const answer = state.data;
   if (answer.state === "requested") {

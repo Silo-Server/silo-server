@@ -38,6 +38,8 @@ function stubServer(states: Record<string, StateAnswer>, capability = "available
   const hangNext = new Set<string>();
   const hung: (() => void)[] = [];
   let settlePost: (outcome: PostOutcome) => void = () => {};
+  // The status the next follow or unfollow answers with, when not 2xx.
+  const follows = { fail: 0 };
   vi.stubGlobal(
     "fetch",
     vi.fn<typeof fetch>(async (input, init) => {
@@ -74,6 +76,7 @@ function stubServer(states: Record<string, StateAnswer>, capability = "available
       const follow = url.match(/\/api\/v2\/requests\/follows\/series\/(\d+)$/);
       if (follow && (method === "PUT" || method === "DELETE")) {
         calls.push(`${method} follow ${follow[1]}`);
+        if (follows.fail) return problem(follows.fail);
         for (const [id, answer] of Object.entries(states)) {
           if (answer === "others" && method === "PUT") states[id] = "following";
           if (answer === "following" && method === "DELETE") states[id] = "others";
@@ -133,6 +136,7 @@ function stubServer(states: Record<string, StateAnswer>, capability = "available
     calls,
     count,
     hangNext,
+    follows,
     releaseHung: () => hung.splice(0).forEach((release) => release()),
     settlePost: (outcome: PostOutcome) => settlePost(outcome),
   };
@@ -212,6 +216,36 @@ describe("useSeasonRequest", () => {
     click(result.current);
     await waitFor(() => expect(label(result.current)).toBe("follow:false:false"));
     expect(server.calls).toContain("DELETE follow 1416");
+    await mutationsSettled(queryClient);
+    queryClient.clear();
+  });
+
+  it("keeps the chip pending while a follow's re-read runs, reading each season once", async () => {
+    const server = stubServer({ "season-2": "others" });
+    const queryClient = newClient();
+    const { result, rendered } = renderSeason(queryClient, 2);
+    await waitFor(() => expect(label(result.current)).toBe("follow:false:false"));
+    const reads = server.count("GET season-2");
+    const clicked = rendered.length;
+    click(result.current);
+    await waitFor(() => expect(label(result.current)).toBe("follow:true:false"));
+    await mutationsSettled(queryClient);
+    expect(rendered.slice(clicked)).not.toContain("none");
+    expect(server.count("GET season-2")).toBe(reads + 1);
+    queryClient.clear();
+  });
+
+  it("reads the season again after a follow fails, and offers what the server says now", async () => {
+    const states: Record<string, StateAnswer> = { "season-2": "others" };
+    const server = stubServer(states);
+    const queryClient = newClient();
+    const { result } = renderSeason(queryClient, 2);
+    await waitFor(() => expect(label(result.current)).toBe("follow:false:false"));
+    // The other viewer's request closed since the page read it.
+    states["season-2"] = "requestable";
+    server.follows.fail = 409;
+    click(result.current);
+    await waitFor(() => expect(label(result.current)).toBe("request:false"));
     await mutationsSettled(queryClient);
     queryClient.clear();
   });
