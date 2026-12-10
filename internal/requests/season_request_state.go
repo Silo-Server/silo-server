@@ -99,6 +99,11 @@ func (s *Service) SeasonRequestState(ctx context.Context, viewer Viewer, title S
 		return SeasonRequestState{State: SeasonRequestRequested, RequestedByViewer: request.requestedBy(viewer),
 			Following: following[title.TMDBID], TMDBID: title.TMDBID}, nil
 	}
+	// An active request for other seasons rules out requesting this one (one
+	// active request per title), so the counts below are not needed.
+	if request != nil {
+		return none, nil
+	}
 	// Counted only now: they cover every season of the series, and an active
 	// request already settled the answer above. The series is the library item
 	// the season belongs to, so its counts are read by content ID. The presence
@@ -118,7 +123,7 @@ func (s *Service) SeasonRequestState(ctx context.Context, viewer Viewer, title S
 	// The series is in the library but lacks this season, and missing seasons
 	// are requestable (checked above), so the title counts as not available,
 	// as GetDetail decides it.
-	if !requestStateFor(viewer, policy, false, request).Requestable {
+	if !requestStateFor(viewer, policy, false, nil).Requestable {
 		return none, nil
 	}
 	return SeasonRequestState{State: SeasonRequestRequestable, Request: &CreateRequestInput{
