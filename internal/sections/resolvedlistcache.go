@@ -243,14 +243,18 @@ func NoteResolvedListCatalogChange() {
 // match worker commits, a membership or file change from the item change
 // outbox (including one from a job that later fails), and each item of a
 // library metadata refresh. It subscribes before returning and stops when ctx
-// ends. The hub drops an envelope when the buffer is full, but the envelopes
-// ahead of it are read after it was published, so the revision still moves
-// past the change.
+// ends.
+//
+// The hub drops an envelope for a subscriber whose buffer is full and counts
+// the drop per channel. A full buffer still holds envelopes published before
+// the drop, so a catalog drop count that moved since the last read also
+// advances the revision.
 func WatchCatalogEvents(ctx context.Context, hub *evt.Hub) {
 	if hub == nil {
 		return
 	}
 	events, unsubscribe := hub.Subscribe()
+	dropped := hub.Dropped(evt.ChannelCatalog)
 	go func() {
 		defer unsubscribe()
 		for {
@@ -261,9 +265,11 @@ func WatchCatalogEvents(ctx context.Context, hub *evt.Hub) {
 				if !ok {
 					return
 				}
-				if env.Channel == evt.ChannelCatalog {
+				droppedNow := hub.Dropped(evt.ChannelCatalog)
+				if env.Channel == evt.ChannelCatalog || droppedNow != dropped {
 					NoteResolvedListCatalogChange()
 				}
+				dropped = droppedNow
 			}
 		}
 	}()
