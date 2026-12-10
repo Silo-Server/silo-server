@@ -14,11 +14,12 @@ works; the client contract is in
   the order and continuation indexes use `member_id`. A partial index on
   `collection_id` where `media_item_id IS NULL` finds a collection's episode
   and season members, so readers of a titles-only collection skip them cheaply.
-- Each column has its own foreign key with `ON UPDATE CASCADE ON DELETE
-  CASCADE`, so a content-ID rekey or a delete of the episode, season, or title
-  moves or removes the member. The provider-ID merge conflicts on
-  `(collection_id, member_id)`; `reattribute` moves title and episode members
-  per column (`media_item_id`, `episode_id`).
+- Each column has its own foreign key. `episode_id` and `season_id` cascade
+  updates and deletes, so a content-ID rekey or a delete of the episode or
+  season moves or removes the member. `media_item_id` cascades deletes only;
+  a title changes ID through the provider-ID merge, which conflicts on
+  `(collection_id, member_id)`, or `reattribute`, which moves title and
+  episode members per column (`media_item_id`, `episode_id`).
 - A unique index on `(collection_id, media_item_id)` stays beside the primary
   key for servers of the previous release during a rolling upgrade: their
   title writes use `ON CONFLICT (collection_id, media_item_id)`, which needs
