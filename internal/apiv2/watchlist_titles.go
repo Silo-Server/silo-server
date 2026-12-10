@@ -301,8 +301,9 @@ func (reg *Registry) watchlistTitleState(ctx context.Context, rv mediarequests.V
 
 // libraryTitleState is the viewer's request state for a title the add put on
 // the library watchlist. The item can carry a TMDB ID the title has since
-// moved from, which presence under the title's own ID misses, so a version
-// the viewer may play under any of the item's IDs makes it already available.
+// moved from, which the title's own ID misses, so a version the viewer may
+// play or an open request under any of the item's IDs makes it
+// unrequestable, a playable version first.
 func (reg *Registry) libraryTitleState(ctx context.Context, rv mediarequests.Viewer, title mediarequests.WatchlistTitle, itemID string) (mediarequests.RequestState, error) {
 	state, err := reg.watchlistTitleState(ctx, rv, title)
 	if err != nil || !state.Requestable {
@@ -326,9 +327,13 @@ func (reg *Registry) libraryTitleState(ctx context.Context, rv mediarequests.Vie
 		return state, err
 	}
 	for _, s := range states {
-		if s.Reason == "already_available" {
+		if s.Requestable {
+			continue
+		}
+		if s.Status == "" {
 			return s, nil
 		}
+		state = s
 	}
 	return state, nil
 }
