@@ -296,44 +296,38 @@ func (r *responder) allow(ifIndex int, viaIPv6 bool, answers []dns.RR) []dns.RR 
 	return out
 }
 
+// interfaceAddrs lists this machine's addresses; tests replace it.
+var interfaceAddrs = net.InterfaceAddrs
+
 // localAddressChecker returns a predicate reporting whether ip belongs to this
 // machine, so our own address records, looped back or heard on a second
-// interface, are not mistaken for another host's. It lists interface addresses
-// at most once, on the first call, so a message carrying many address records
-// for our host name does not re-enumerate interfaces per record.
+// interface, are not mistaken for another host's. Use one checker per message:
+// it lists addresses at most once, on the first call, so a message carrying
+// many address records for our host name does not list them per record.
 func localAddressChecker() func(net.IP) bool {
-	var (
-		loaded  bool
-		unknown bool
-		local   map[netip.Addr]struct{}
-	)
-	return func(ip net.IP) bool {
-		if !loaded {
-			loaded = true
-			addrs, err := net.InterfaceAddrs()
-			if err != nil {
-				unknown = true
-				return true // cannot tell; do not start a rename on a guess
-			}
-			local = make(map[netip.Addr]struct{}, len(addrs))
-			for _, a := range addrs {
-				ipnet, ok := a.(*net.IPNet)
-				if !ok {
-					continue
-				}
-				if addr, ok := netip.AddrFromSlice(ipnet.IP); ok {
-					local[addr.Unmap()] = struct{}{}
-				}
+	local := sync.OnceValue(func() map[netip.Addr]struct{} {
+		addrs, err := interfaceAddrs()
+		if err != nil {
+			return nil
+		}
+		set := make(map[netip.Addr]struct{}, len(addrs))
+		for _, ip := range ipsOf(addrs) {
+			if addr, ok := netip.AddrFromSlice(ip); ok {
+				set[addr.Unmap()] = struct{}{}
 			}
 		}
-		if unknown {
-			return true
+		return set
+	})
+	return func(ip net.IP) bool {
+		set := local()
+		if set == nil {
+			return true // cannot tell; do not start a rename on a guess
 		}
 		addr, ok := netip.AddrFromSlice(ip)
 		if !ok {
 			return false
 		}
-		_, ok = local[addr.Unmap()]
+		_, ok = set[addr.Unmap()]
 		return ok
 	}
 }
@@ -586,7 +580,6 @@ func (r *responder) probe(ctx context.Context, svc service) (probeResult, error)
 	var result probeResult
 	for i := 0; i < probeCount; i++ {
 		r.sendAll(svc.probe)
-		isLocal := localAddressChecker()
 		timer := time.NewTimer(probeInterval)
 	wait:
 		for {
@@ -595,7 +588,7 @@ func (r *responder) probe(ctx context.Context, svc service) (probeResult, error)
 				timer.Stop()
 				return probeResult{}, ctx.Err()
 			case msg := <-responses:
-				inst, host := svc.conflicts(msg, isLocal)
+				inst, host := svc.conflicts(msg, localAddressChecker())
 				if msg.Response {
 					result.instanceTaken = result.instanceTaken || inst
 				} else {

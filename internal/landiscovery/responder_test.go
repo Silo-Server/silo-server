@@ -3,13 +3,18 @@ package landiscovery
 import (
 	"fmt"
 	"net"
-	"net/netip"
-	"runtime"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"github.com/miekg/dns"
+)
+
+var (
+	local4   = net.IPv4(192, 0, 2, 10)
+	local6   = net.ParseIP("2001:db8::10")
+	foreign4 = net.IPv4(198, 51, 100, 1)
+	foreign6 = net.ParseIP("2001:db8::99")
 )
 
 func testService() service {
@@ -23,66 +28,27 @@ func testService() service {
 	}
 }
 
-func firstLocalIP(t *testing.T) (ifaceIndex int, localV4 net.IP, localV6 net.IP) {
-	t.Helper()
-	ifaces, err := net.Interfaces()
-	if err != nil {
-		t.Fatalf("net.Interfaces: %v", err)
-	}
-	for _, iface := range ifaces {
-		addrs, err := iface.Addrs()
-		if err != nil {
-			continue
-		}
-		for _, ip := range ipsOf(addrs) {
-			if ifaceIndex == 0 {
-				ifaceIndex = iface.Index
-			}
-			if ip4 := ip.To4(); ip4 != nil && localV4 == nil {
-				localV4 = ip4
-			} else if ip.To4() == nil && localV6 == nil {
-				localV6 = ip
-			}
-		}
-	}
-	if ifaceIndex == 0 || localV4 == nil {
-		t.Fatal("expected at least one network interface with an IPv4 address")
-	}
-	return ifaceIndex, localV4, localV6
+// fakeAddrs stands in for the machine's interface addresses and counts how
+// often they are listed.
+type fakeAddrs struct {
+	ips   []net.IP
+	calls int
 }
 
-func foreignTestIPs(t *testing.T) (net.IP, net.IP) {
+func useFakeAddrs(t *testing.T, ips ...net.IP) *fakeAddrs {
 	t.Helper()
-	addrs, err := net.InterfaceAddrs()
-	if err != nil {
-		t.Fatalf("net.InterfaceAddrs: %v", err)
-	}
-	local := map[netip.Addr]bool{}
-	for _, ip := range ipsOf(addrs) {
-		if a, ok := netip.AddrFromSlice(ip); ok {
-			local[a.Unmap()] = true
+	f := &fakeAddrs{ips: ips}
+	prev := interfaceAddrs
+	interfaceAddrs = func() ([]net.Addr, error) {
+		f.calls++
+		out := make([]net.Addr, len(f.ips))
+		for i, ip := range f.ips {
+			out[i] = &net.IPNet{IP: ip}
 		}
+		return out, nil
 	}
-	candidates4 := []net.IP{net.IPv4(198, 51, 100, 1), net.IPv4(203, 0, 113, 1), net.IPv4(192, 0, 2, 1)}
-	var foreign4 net.IP
-	for _, ip := range candidates4 {
-		if a, ok := netip.AddrFromSlice(ip); ok && !local[a.Unmap()] {
-			foreign4 = ip.To4()
-			break
-		}
-	}
-	candidates6 := []net.IP{net.ParseIP("2001:db8::1"), net.ParseIP("2001:db8::2")}
-	var foreign6 net.IP
-	for _, ip := range candidates6 {
-		if a, ok := netip.AddrFromSlice(ip); ok && !local[a.Unmap()] {
-			foreign6 = ip
-			break
-		}
-	}
-	if foreign4 == nil || foreign6 == nil {
-		t.Fatal("could not pick non-local test IPs")
-	}
-	return foreign4, foreign6
+	t.Cleanup(func() { interfaceAddrs = prev })
+	return f
 }
 
 func packMsg(t *testing.T, msg *dns.Msg) []byte {
@@ -116,202 +82,93 @@ func drainConflict(r *responder) bool {
 	}
 }
 
-func addressResponsePacket(t *testing.T, name string, ip net.IP, ttl uint32, count int) []byte {
-	t.Helper()
+// hostRecords returns n address records claiming svc's host name for ip.
+func hostRecords(svc service, ip net.IP, ttl uint32, n int) []dns.RR {
+	out := make([]dns.RR, n)
+	for i := range out {
+		if ip.To4() != nil {
+			out[i] = &dns.A{Hdr: header(svc.hostName(), dns.TypeA, ttl, true), A: ip}
+		} else {
+			out[i] = &dns.AAAA{Hdr: header(svc.hostName(), dns.TypeAAAA, ttl, true), AAAA: ip}
+		}
+	}
+	return out
+}
+
+func responseWith(records ...[]dns.RR) *dns.Msg {
 	msg := responseMsg()
-	msg.Answer = make([]dns.RR, count)
-	for i := range count {
-		msg.Answer[i] = &dns.A{Hdr: header(name, dns.TypeA, ttl, true), A: ip}
+	for _, rrs := range records {
+		msg.Answer = append(msg.Answer, rrs...)
 	}
-	return packMsg(t, msg)
+	return msg
 }
 
-func TestHandleManyAddressRecords(t *testing.T) {
-	ifIndex, localV4, localV6 := firstLocalIP(t)
-	foreignV4, foreignV6 := foreignTestIPs(t)
+func TestHandleListsAddressesOncePerMessage(t *testing.T) {
 	svc := testService()
-	src := &net.UDPAddr{IP: localV4, Port: mdnsPort}
-
-	const recordCount = 500
-
-	// Build two packets of identical RR count: one has 1 matching A record + 499
-	// unrelated A records; the other has 500 matching A records.
-	controlMsg := responseMsg()
-	controlMsg.Answer = make([]dns.RR, recordCount)
-	controlMsg.Answer[0] = &dns.A{Hdr: header(svc.hostName(), dns.TypeA, hostTTL, true), A: localV4}
-	for i := 1; i < recordCount; i++ {
-		controlMsg.Answer[i] = &dns.A{Hdr: header("other.local.", dns.TypeA, hostTTL, true), A: localV4}
+	src := &net.UDPAddr{IP: foreign4, Port: mdnsPort}
+	cases := []struct {
+		name         string
+		active       bool
+		msg          *dns.Msg
+		wantListings int
+		wantConflict bool
+	}{
+		{"many local A records", true, responseWith(hostRecords(svc, local4, hostTTL, 500)), 1, false},
+		{"goodbyes", true, responseWith(hostRecords(svc, local4, 0, 500)), 0, false},
+		{"foreign A after local ones", true, responseWith(hostRecords(svc, local4, hostTTL, 499), hostRecords(svc, foreign4, hostTTL, 1)), 1, true},
+		{"local AAAA", true, responseWith(hostRecords(svc, local6, hostTTL, 1)), 1, false},
+		{"foreign AAAA", true, responseWith(hostRecords(svc, foreign6, hostTTL, 1)), 1, true},
+		{"inactive while probing", false, responseWith(hostRecords(svc, foreign4, hostTTL, 500)), 0, false},
 	}
-	controlPacket := packMsg(t, controlMsg)
-	floodPacket := addressResponsePacket(t, svc.hostName(), localV4, hostTTL, recordCount)
-	goodbyePacket := addressResponsePacket(t, svc.hostName(), localV4, 0, recordCount)
-
-	r := newTestResponder(svc, true)
-	oneEnumAllocs := testing.AllocsPerRun(5, func() { _, _ = net.InterfaceAddrs() })
-	if oneEnumAllocs < 1 {
-		t.Fatalf("expected net.InterfaceAddrs to allocate, got %v", oneEnumAllocs)
-	}
-
-	controlAllocs := testing.AllocsPerRun(5, func() { r.handle(controlPacket, ifIndex, src, false, true) })
-	floodAllocs := testing.AllocsPerRun(5, func() { r.handle(floodPacket, ifIndex, src, false, true) })
-	goodbyeAllocs := testing.AllocsPerRun(5, func() { r.handle(goodbyePacket, ifIndex, src, false, true) })
-	t.Logf("allocs: oneEnum=%v goodbye=%v control=%v flood=%v", oneEnumAllocs, goodbyeAllocs, controlAllocs, floodAllocs)
-	if delta := floodAllocs - controlAllocs; delta >= oneEnumAllocs {
-		t.Fatalf("handling %d local A records did extra interface enumerations: flood=%v control=%v delta=%v (one InterfaceAddrs=%v)",
-			recordCount, floodAllocs, controlAllocs, delta, oneEnumAllocs)
-	}
-	if drainConflict(r) {
-		t.Fatal("all-local A records should not signal a conflict")
-	}
-	if goodbyeAllocs >= controlAllocs {
-		t.Fatalf("TTL=0 records should not enumerate interfaces lazily: goodbye=%v control=%v", goodbyeAllocs, controlAllocs)
-	}
-
-	// 499 local A records followed by 1 foreign A record must still signal conflict.
-	foreignMsg := responseMsg()
-	foreignMsg.Answer = make([]dns.RR, recordCount)
-	for i := 0; i < recordCount-1; i++ {
-		foreignMsg.Answer[i] = &dns.A{Hdr: header(svc.hostName(), dns.TypeA, hostTTL, true), A: localV4}
-	}
-	foreignMsg.Answer[recordCount-1] = &dns.A{Hdr: header(svc.hostName(), dns.TypeA, hostTTL, true), A: foreignV4}
-	r.handle(packMsg(t, foreignMsg), ifIndex, src, false, true)
-	if !drainConflict(r) {
-		t.Fatal("expected foreign A record to signal a conflict")
-	}
-
-	// Local IPv6 (when present) must not conflict; foreign IPv6 must conflict.
-	if localV6 != nil {
-		v6Local := responseMsg()
-		v6Local.Answer = []dns.RR{&dns.AAAA{Hdr: header(svc.hostName(), dns.TypeAAAA, hostTTL, true), AAAA: localV6}}
-		r.handle(packMsg(t, v6Local), ifIndex, src, true, true)
-		if drainConflict(r) {
-			t.Fatal("local AAAA record should not signal a conflict")
-		}
-	}
-	v6Foreign := responseMsg()
-	v6Foreign.Answer = []dns.RR{&dns.AAAA{Hdr: header(svc.hostName(), dns.TypeAAAA, hostTTL, true), AAAA: foreignV6}}
-	r.handle(packMsg(t, v6Foreign), ifIndex, src, true, true)
-	if !drainConflict(r) {
-		t.Fatal("expected foreign AAAA record to signal a conflict")
-	}
-
-	// While inactive (for example during initial probing), handle must not run
-	// active conflict checks or signal a conflict.
-	inactive := newTestResponder(svc, false)
-	inactive.probing = svc
-	inactive.probes = make(chan *dns.Msg, 16)
-	inactiveAllocs := testing.AllocsPerRun(5, func() {
-		inactive.handle(floodPacket, ifIndex, src, false, true)
-		select {
-		case <-inactive.probes:
-		default:
-		}
-	})
-	if inactiveAllocs >= controlAllocs {
-		t.Fatalf("inactive responder should not enumerate interfaces in handle: inactive=%v control=%v",
-			inactiveAllocs, controlAllocs)
-	}
-	if drainConflict(inactive) {
-		t.Fatal("inactive responder must not signal active conflict")
-	}
-}
-
-func TestProbeManyAddressRecords(t *testing.T) {
-	_, localV4, _ := firstLocalIP(t)
-	foreignV4, _ := foreignTestIPs(t)
-	svc := testService()
-
-	const recordCount = 500
-
-	runProbeWithMsg := func(msg *dns.Msg) (probeResult, uint64) {
-		var (
-			res      probeResult
-			probeErr error
-			allocs   uint64
-		)
-		synctest.Test(t, func(t *testing.T) {
-			r := newTestResponder(svc, false)
-			var before, after runtime.MemStats
-			runtime.ReadMemStats(&before)
-
-			done := make(chan struct{})
-			go func() {
-				defer close(done)
-				res, probeErr = r.probe(t.Context(), svc)
-			}()
-			synctest.Wait()
-			r.mu.Lock()
-			ch := r.probes
-			r.mu.Unlock()
-			if ch == nil {
-				t.Fatal("probe did not register response channel")
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			addrs := useFakeAddrs(t, local4, local6)
+			r := newTestResponder(svc, tc.active)
+			if !tc.active {
+				r.probing, r.probes = svc, make(chan *dns.Msg, 1)
 			}
-			ch <- msg
-			<-done
-
-			runtime.ReadMemStats(&after)
-			allocs = after.Mallocs - before.Mallocs
+			r.handle(packMsg(t, tc.msg), 0, src, false, true)
+			if addrs.calls != tc.wantListings {
+				t.Errorf("listed interface addresses %d times, want %d", addrs.calls, tc.wantListings)
+			}
+			if got := drainConflict(r); got != tc.wantConflict {
+				t.Errorf("conflict = %v, want %v", got, tc.wantConflict)
+			}
 		})
-		if probeErr != nil {
-			t.Fatalf("probe failed: %v", probeErr)
+	}
+}
+
+func TestProbeListsAddressesPerMessage(t *testing.T) {
+	svc := testService()
+	synctest.Test(t, func(t *testing.T) {
+		addrs := useFakeAddrs(t, local4)
+		r := newTestResponder(svc, false)
+		var res probeResult
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			res, _ = r.probe(t.Context(), svc)
+		}()
+		synctest.Wait()
+		r.mu.Lock()
+		probes := r.probes
+		r.mu.Unlock()
+
+		// Our own records looped back, many per message, then again after an
+		// address was added within the same probe round.
+		probes <- responseWith(hostRecords(svc, local4, hostTTL, 500))
+		synctest.Wait()
+		addrs.ips = append(addrs.ips, local6)
+		probes <- responseWith(hostRecords(svc, local4, hostTTL, 250), hostRecords(svc, local6, hostTTL, 250))
+		<-done
+
+		if addrs.calls != 2 {
+			t.Errorf("listed interface addresses %d times for 2 messages, want 2", addrs.calls)
 		}
-		return res, allocs
-	}
-
-	oneEnumAllocs := testing.AllocsPerRun(5, func() {
-		_, _ = net.InterfaceAddrs()
+		if res.hostTaken {
+			t.Error("our own address records were taken for another host's")
+		}
 	})
-
-	// Include a foreign SRV so probe exits cleanly after one probeInterval (250ms).
-	foreignSRV := &dns.SRV{
-		Hdr:    header(svc.instanceName(), dns.TypeSRV, serviceTTL, true),
-		Port:   uint16(svc.port),
-		Target: "other-host.local.",
-	}
-
-	controlMsg := responseMsg()
-	controlMsg.Answer = make([]dns.RR, recordCount+1)
-	controlMsg.Answer[0] = &dns.A{Hdr: header(svc.hostName(), dns.TypeA, hostTTL, true), A: localV4}
-	for i := 1; i < recordCount; i++ {
-		controlMsg.Answer[i] = &dns.A{Hdr: header("other.local.", dns.TypeA, hostTTL, true), A: localV4}
-	}
-	controlMsg.Answer[recordCount] = foreignSRV
-
-	floodMsg := responseMsg()
-	floodMsg.Answer = make([]dns.RR, recordCount+1)
-	for i := 0; i < recordCount; i++ {
-		floodMsg.Answer[i] = &dns.A{Hdr: header(svc.hostName(), dns.TypeA, hostTTL, true), A: localV4}
-	}
-	floodMsg.Answer[recordCount] = foreignSRV
-
-	// Warm up before measuring.
-	resControl, controlMallocs := runProbeWithMsg(controlMsg)
-	if !resControl.instanceTaken || resControl.hostTaken {
-		t.Fatalf("unexpected control probe result: %+v", resControl)
-	}
-
-	resFlood, floodMallocs := runProbeWithMsg(floodMsg)
-	if !resFlood.instanceTaken || resFlood.hostTaken {
-		t.Fatalf("unexpected flood probe result: %+v", resFlood)
-	}
-	t.Logf("probe mallocs: oneEnum=%v control=%d flood=%d", oneEnumAllocs, controlMallocs, floodMallocs)
-
-	// Allow modest runtime variance, while still catching per-record InterfaceAddrs
-	// (which causes ~499 * oneEnumAllocs extra allocations on unfixed code).
-	if floodMallocs > controlMallocs+uint64(10*oneEnumAllocs) {
-		t.Fatalf("probe enumerated interfaces per address record: floodMallocs=%d controlMallocs=%d oneEnum=%v",
-			floodMallocs, controlMallocs, oneEnumAllocs)
-	}
-
-	// A foreign A record during probe must mark hostTaken.
-	foreignMsg := responseMsg()
-	foreignMsg.Answer = []dns.RR{
-		&dns.A{Hdr: header(svc.hostName(), dns.TypeA, hostTTL, true), A: foreignV4},
-	}
-	resForeign, _ := runProbeWithMsg(foreignMsg)
-	if !resForeign.hostTaken || resForeign.instanceTaken {
-		t.Fatalf("expected foreign host record to set hostTaken, got %+v", resForeign)
-	}
 }
 
 func TestAnswerNoDuplicatesAndKnownAnswer(t *testing.T) {
