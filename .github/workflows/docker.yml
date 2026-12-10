@@ -69,8 +69,129 @@ jobs:
             echo "image_version=${image_version}"
           } >> "$GITHUB_OUTPUT"
 
-  build:
+  darwin-node:
+    name: Build and sign darwin node
     needs: [prepare]
+    if: >-
+      !cancelled() && needs.prepare.result == 'success' &&
+      github.repository == 'Silo-Server/silo-server'
+    runs-on: macos-15
+    timeout-minutes: 30
+    environment: apple-signing
+    permissions:
+      contents: read
+    outputs:
+      sha256: ${{ steps.sign.outputs.sha256 }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: '>=1.27 <1.28'
+          check-latest: true
+          cache: true
+          cache-dependency-path: go.sum
+
+      - name: Set up ephemeral signing keychain and credentials
+        shell: bash
+        env:
+          TEAM_ID: ${{ secrets.TEAM_ID }}
+          DEVELOPER_ID_CERTIFICATE_P12_BASE64: ${{ secrets.DEVELOPER_ID_CERTIFICATE_P12_BASE64 }}
+          DEVELOPER_ID_CERTIFICATE_PASSWORD: ${{ secrets.DEVELOPER_ID_CERTIFICATE_PASSWORD }}
+          APP_STORE_CONNECT_API_KEY_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_KEY_ID }}
+          APP_STORE_CONNECT_API_KEY_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ISSUER_ID }}
+          APP_STORE_CONNECT_API_KEY_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY_KEY }}
+        run: |
+          missing=()
+          for var in TEAM_ID DEVELOPER_ID_CERTIFICATE_P12_BASE64 DEVELOPER_ID_CERTIFICATE_PASSWORD \
+                     APP_STORE_CONNECT_API_KEY_KEY_ID APP_STORE_CONNECT_API_KEY_ISSUER_ID APP_STORE_CONNECT_API_KEY_KEY; do
+            if [[ -z "${!var}" ]]; then
+              missing+=("$var")
+            fi
+          done
+          if ((${#missing[@]} > 0)); then
+            echo "::error::Missing required apple-signing environment secrets: ${missing[*]}"
+            exit 1
+          fi
+
+          umask 077
+          keychain_path="${RUNNER_TEMP}/apple-signing.keychain-db"
+          keychain_password="$(openssl rand -base64 32)"
+          printf '::add-mask::%s\n' "$keychain_password"
+
+          p12_path="${RUNNER_TEMP}/developer-id.p12"
+          asc_key_path="${RUNNER_TEMP}/asc-key.p8"
+          printf '%s' "$DEVELOPER_ID_CERTIFICATE_P12_BASE64" | tr -d '[:space:]' | base64 --decode > "$p12_path"
+          printf '%s' "$APP_STORE_CONNECT_API_KEY_KEY" | tr -d '[:space:]' | base64 --decode > "$asc_key_path"
+
+          security create-keychain -p "$keychain_password" "$keychain_path"
+          security set-keychain-settings -lut 21600 "$keychain_path"
+          security unlock-keychain -p "$keychain_password" "$keychain_path"
+          security import "$p12_path" \
+            -P "$DEVELOPER_ID_CERTIFICATE_PASSWORD" \
+            -A -t cert -f pkcs12 \
+            -k "$keychain_path"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain_path"
+
+          existing_keychains=()
+          while IFS= read -r line; do
+            cleaned="${line#*\"}"
+            cleaned="${cleaned%\"*}"
+            if [[ -n "$cleaned" ]]; then
+              existing_keychains+=("$cleaned")
+            fi
+          done < <(security list-keychains -d user)
+          security list-keychains -d user -s "$keychain_path" "${existing_keychains[@]}"
+          rm -f "$p12_path"
+
+          {
+            echo "SIGNING_KEYCHAIN=${keychain_path}"
+            echo "APP_STORE_CONNECT_API_KEY_PATH=${asc_key_path}"
+          } >> "$GITHUB_ENV"
+
+      - name: Build, sign, and notarize silo-darwin-arm64
+        id: sign
+        shell: bash
+        env:
+          BUILD_REVISION: ${{ github.event.workflow_run.head_sha || github.sha }}
+          BUILD_DIRTY: "false"
+          BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
+          BUILD_DATE: ${{ needs.prepare.outputs.built_at }}
+          TEAM_ID: ${{ secrets.TEAM_ID }}
+          APP_STORE_CONNECT_API_KEY_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_KEY_ID }}
+          APP_STORE_CONNECT_API_KEY_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ISSUER_ID }}
+        run: |
+          scripts/sign-darwin-node.sh --out dist/darwin-node/silo-darwin-arm64
+          sha256="$(awk '{ print $1 }' dist/darwin-node/silo-darwin-arm64.sha256)"
+          echo "sha256=${sha256}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload signed darwin node
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: darwin-node-${{ github.event.workflow_run.head_sha || github.sha }}
+          path: |
+            dist/darwin-node/silo-darwin-arm64
+            dist/darwin-node/silo-darwin-arm64.sha256
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Clean up signing keychain and credentials
+        if: always()
+        shell: bash
+        run: |
+          rm -f "${RUNNER_TEMP}/developer-id.p12" "${RUNNER_TEMP}/asc-key.p8"
+          if [[ -n "${SIGNING_KEYCHAIN:-}" && -f "${SIGNING_KEYCHAIN}" ]]; then
+            security delete-keychain "${SIGNING_KEYCHAIN}" || rm -f "${SIGNING_KEYCHAIN}"
+          fi
+
+  build:
+    needs: [prepare, darwin-node]
+    if: "!cancelled() && needs.prepare.result == 'success' && needs.darwin-node.result == 'success'"
     strategy:
       fail-fast: false
       matrix:
@@ -85,6 +206,7 @@ jobs:
       build_number: ${{ needs.prepare.outputs.build_number }}
       built_at: ${{ needs.prepare.outputs.built_at }}
       image_version: ${{ needs.prepare.outputs.image_version }}
+      darwin_node_sha256: ${{ needs.darwin-node.outputs.sha256 }}
 
   merge:
     runs-on: ubuntu-24.04

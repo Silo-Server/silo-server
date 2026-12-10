@@ -560,13 +560,19 @@ placed.
 Docker on a Mac runs Linux in a VM with no VideoToolbox, so a Mac transcodes
 with a native node beside a server in Docker. The base image (and the omnibus
 image built on it) carries that node at
-`/usr/share/silo/nodes/silo-darwin-arm64`, from the `node_darwin` stage of the
-root `Dockerfile`: `CGO_ENABLED=0 GOOS=darwin GOARCH=arm64` with
-`-tags silo_node`, cross-compiled on the build host and signed ad hoc by the Go
-linker. The binary is the image's own revision, so a node copied from an image
-matches the server that runs it. `make build-node-darwin` runs the same build;
-the Go vet CI job runs it and vets the node build for darwin, which no Linux
-build compiles.
+`/usr/share/silo/nodes/silo-darwin-arm64`. Published images get a binary built
+on macOS (`scripts/sign-darwin-node.sh` in the `docker.yml` `darwin-node` job,
+running in the protected `apple-signing` environment), signed with Silo's
+Developer ID (`org.siloserver.silo`, hardened runtime, secure timestamp), and
+notarized with Apple before being injected through the `node_darwin_dist`
+Docker build context, so both Linux image architectures carry the exact same
+signed binary. Local Docker builds without `node_darwin_dist` fall back to the
+`node_darwin` stage of the root `Dockerfile` (`CGO_ENABLED=0 GOOS=darwin
+GOARCH=arm64` with `-tags silo_node`, ad hoc signed by the Go linker). The
+binary is the image's own revision, so a node copied from an image matches the
+server that runs it. `make build-node-darwin` runs the same build; the Go vet
+CI job runs it and vets the node build for darwin, which no Linux build
+compiles.
 
 - **The `silo_node` tag** leaves libvips and the web app out.
   `internal/imageutil` keeps the declarations both builds share in
@@ -1251,9 +1257,10 @@ mappings, so leaves no report rather than one whose positions name other
 folders, and the save itself drops the stored one. Admin names the folders
 from the node's own list, and the Silo Node app counts them on the Mac.
 
-A macOS grant belongs to the program that asked. The node binary the server
-serves is ad hoc signed, so macOS asks again after every node update; a node
-signed with a Developer ID and a stable identifier keeps the grant.
+A macOS grant belongs to the program that asked. Published server images sign
+`silo-darwin-arm64` with Silo's Developer ID and the stable identifier
+`org.siloserver.silo`, so macOS keeps the Network Volumes grant across node
+updates; local ad-hoc builds still re-prompt after every update.
 
 ### Source bytes route
 
