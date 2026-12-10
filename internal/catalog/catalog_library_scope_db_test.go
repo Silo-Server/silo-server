@@ -501,6 +501,7 @@ func TestCatalogHidesMoviesAboveQualityCeilingDB(t *testing.T) {
 	batchEquivExec(t, pool, `INSERT INTO library_collections (id, library_id, slug, title, collection_type) VALUES ($1, $2, $1, $1, 'manual')`, stored, uhdLibrary)
 	for _, member := range all {
 		batchEquivExec(t, pool, `INSERT INTO library_collection_items (collection_id, media_item_id) VALUES ($1, $2)`, stored, member)
+		batchEquivExec(t, pool, `UPDATE media_items SET poster_path = '/' || content_id || '.jpg' WHERE content_id = $1`, member)
 	}
 	t.Cleanup(func() {
 		_, _ = pool.Exec(context.Background(), `DELETE FROM library_collections WHERE id = $1`, stored)
@@ -584,12 +585,35 @@ func TestCatalogHidesMoviesAboveQualityCeilingDB(t *testing.T) {
 				t.Fatalf("stored collection members: %v", err)
 			}
 			assertContentIDs(t, "stored collection members", members, len(members), tc.want)
-			counts, err := NewLibraryCollectionRepository(pool).countVisibleStoredMembers(ctx, []string{stored}, tc.filter)
+			collections := NewLibraryCollectionRepository(pool)
+			collection, err := collections.GetByID(ctx, stored)
+			if err != nil {
+				t.Fatalf("stored collection: %v", err)
+			}
+			counts, err := collections.ViewerCollectionCounts(ctx, []*models.LibraryCollection{collection}, tc.filter)
 			if err != nil {
 				t.Fatalf("stored collection count: %v", err)
 			}
-			if counts[stored] != len(tc.want) {
-				t.Errorf("stored collection count = %d, want %d", counts[stored], len(tc.want))
+			// nil counts mean the viewer sees the collection's stored count.
+			count := collection.ItemCount
+			if counts != nil {
+				count = counts[stored].Count
+			}
+			if count != len(tc.want) {
+				t.Errorf("stored collection count = %d, want %d", count, len(tc.want))
+			}
+			// Its generated poster uses only the posters of members it lists.
+			sources, err := collections.ListCollectionCollageSources(ctx, []string{stored}, tc.filter)
+			if err != nil {
+				t.Fatalf("stored collection collage sources: %v", err)
+			}
+			var posters []string
+			for _, member := range tc.want {
+				posters = append(posters, "/"+member+".jpg")
+			}
+			got := slices.Sorted(slices.Values(sources[stored]))
+			if !slices.Equal(got, posters) {
+				t.Errorf("stored collection collage sources = %v, want %v", got, posters)
 			}
 		})
 	}
