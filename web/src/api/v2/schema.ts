@@ -29955,8 +29955,18 @@ export interface components {
       video_codec?: string;
     };
     CatalogItemRequestState: {
+      /**
+       * @description When state is requested: whether the viewing profile will be notified when the title becomes available, because it made the request or follows it (followRequestMedia). False otherwise.
+       * @example false
+       */
+      following: boolean;
       /** @description Present only when state is requestable: the createRequest body that requests exactly this season (seasons holds its number) */
       request?: components["schemas"]["MediaRequestCreate"];
+      /**
+       * @description When state is requested: whether the viewing profile made the active request. False otherwise.
+       * @example false
+       */
+      requested_by_viewer: boolean;
       /**
        * Format: int64
        * @description The season's number
@@ -29969,6 +29979,12 @@ export interface components {
        * @enum {string}
        */
       state: "requestable" | "requested" | "none";
+      /**
+       * Format: int64
+       * @description Present when state is requested: the series' TMDB ID, which followRequestMedia and unfollowRequestMedia take with media_type series
+       * @example 95396
+       */
+      tmdb_id?: number;
     };
     CatalogItemSortMetrics: {
       author?: string;
