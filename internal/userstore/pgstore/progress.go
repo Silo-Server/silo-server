@@ -63,7 +63,8 @@ func (s *PostgresUserStore) UpdateProgress(ctx context.Context, profileID, media
 	if skip {
 		return nil
 	}
-	return s.updateProgress(ctx, s.pool.Exec, profileID, mediaItemID, position, duration, completed)
+	_, err := s.updateProgress(ctx, s.pool.Exec, profileID, mediaItemID, position, duration, completed, time.Time{})
+	return err
 }
 
 // WriteSequencedPlaybackProgress holds the attempt row through the watch-state
@@ -104,7 +105,7 @@ func (s *PostgresUserStore) WriteSequencedPlaybackProgress(
 			return false, false, err
 		}
 	}
-	if err := s.updateProgress(ctx, tx.Exec, profileID, mediaItemID, position, duration, completed); err != nil {
+	if _, err := s.updateProgress(ctx, tx.Exec, profileID, mediaItemID, position, duration, completed, time.Time{}); err != nil {
 		return false, false, err
 	}
 	if err := s.updateProgressHints(ctx, tx.Exec, profileID, mediaItemID, hints); err != nil {
@@ -144,15 +145,12 @@ func (s *PostgresUserStore) CommitPlaybackStop(ctx context.Context, stop usersto
 	} else if err != nil {
 		return nil, false, err
 	}
-	keep, err := s.progressWrittenSince(ctx, tx, entry.ProfileID, entry.MediaItemID, stop.KeepProgressWrittenSince)
+	position, completed, _ := userstore.ResolveProgressState(stop.PositionSeconds, entry.DurationSeconds, stop.Thresholds)
+	written, err := s.updateProgress(ctx, tx.Exec, entry.ProfileID, entry.MediaItemID, position, entry.DurationSeconds, completed, stop.KeepProgressWrittenSince)
 	if err != nil {
 		return nil, false, err
 	}
-	if !keep {
-		position, completed, _ := userstore.ResolveProgressState(stop.PositionSeconds, entry.DurationSeconds, stop.Thresholds)
-		if err := s.updateProgress(ctx, tx.Exec, entry.ProfileID, entry.MediaItemID, position, entry.DurationSeconds, completed); err != nil {
-			return nil, false, err
-		}
+	if written {
 		if err := s.updateProgressHints(ctx, tx.Exec, entry.ProfileID, entry.MediaItemID, stop.Hints); err != nil {
 			return nil, false, err
 		}
@@ -167,26 +165,15 @@ func (s *PostgresUserStore) CommitPlaybackStop(ctx context.Context, stop usersto
 	return spanned, false, nil
 }
 
-// progressWrittenSince reports whether the item's progress row was written at
-// or after since, locking the row so no write lands between the check and the
-// caller's own. A zero since reports false.
-func (s *PostgresUserStore) progressWrittenSince(ctx context.Context, tx pgx.Tx, profileID, mediaItemID string, since time.Time) (bool, error) {
-	if since.IsZero() {
-		return false, nil
-	}
-	var written bool
-	err := tx.QueryRow(ctx, `
-		SELECT updated_at >= $4 FROM user_watch_progress
-		WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3
-		FOR UPDATE`, s.userID, profileID, mediaItemID, since.UTC()).Scan(&written)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return false, nil
-	}
-	return written, err
-}
-
-func (s *PostgresUserStore) updateProgress(ctx context.Context, exec func(context.Context, string, ...any) (pgconn.CommandTag, error), profileID, mediaItemID string, position, duration float64, completed bool) error {
+// updateProgress writes the item's progress and reports whether it did. A
+// non-zero keepSince leaves a row written at or after it unchanged.
+func (s *PostgresUserStore) updateProgress(ctx context.Context, exec func(context.Context, string, ...any) (pgconn.CommandTag, error), profileID, mediaItemID string, position, duration float64, completed bool, keepSince time.Time) (bool, error) {
 	now := time.Now().UTC()
+	var keep *time.Time
+	if !keepSince.IsZero() {
+		keepUTC := keepSince.UTC()
+		keep = &keepUTC
+	}
 	// `completed` is a one-way watched latch; position resets to 0 on
 	// completion so `position_seconds > 0` means "has a resume point".
 	// Position itself is last-write-wins: a deliberate backward seek is a
@@ -194,7 +181,7 @@ func (s *PostgresUserStore) updateProgress(ctx context.Context, exec func(contex
 	// resume at the stale, later position on every client). Rewatching a
 	// completed row still re-enters Continue Watching (stored position is 0,
 	// any heartbeat replaces it) while the watched flag survives.
-	_, err := exec(ctx, `
+	tag, err := exec(ctx, `
 		WITH visible AS (
 			SELECT
 				CASE
@@ -218,13 +205,14 @@ func (s *PostgresUserStore) updateProgress(ctx context.Context, exec func(contex
 			completed = CASE WHEN excluded.completed
 				THEN TRUE ELSE user_watch_progress.completed END,
 			updated_at = excluded.updated_at,
-			event_at = excluded.updated_at`,
-		s.userID, profileID, mediaItemID, position, duration, completed, now,
+			event_at = excluded.updated_at
+		WHERE $8::timestamptz IS NULL OR user_watch_progress.updated_at < $8`,
+		s.userID, profileID, mediaItemID, position, duration, completed, now, keep,
 	)
 	if err != nil {
-		return fmt.Errorf("updating progress: %w", err)
+		return false, fmt.Errorf("updating progress: %w", err)
 	}
-	return nil
+	return tag.RowsAffected() > 0, nil
 }
 
 // SetProgress bypasses the forward-only guard after the min-resume threshold.
