@@ -65,7 +65,7 @@ func registerWatchlist(reg *Registry) {
 		"Add the item to the acting profile's watchlist. Adding an item already there succeeds and changes nothing, so a retry repeats no change or notification; it cannot resend notifications an interrupted earlier call never sent.")),
 		reg.addToWatchlist)
 	Register(reg, viewerNoContentMutation(humaOp(http.MethodDelete, Prefix+"/watchlist/{item_id}", "deleteWatchlistEntry", "watchlist",
-		"Remove the item from the acting profile's watchlist. An absent entry succeeds and changes nothing, so a retry repeats no change or notification; it cannot resend notifications an interrupted earlier call never sent.")),
+		"Remove the item from the acting profile's watchlist, withdrawing a request the watchlist made for its title while nothing has been sent for it. An absent entry succeeds and changes nothing, so a retry repeats no change or notification; it cannot resend notifications an interrupted earlier call never sent.")),
 		reg.deleteWatchlistEntry)
 }
 
@@ -159,8 +159,37 @@ func (reg *Registry) deleteWatchlistEntry(ctx context.Context, in *WatchlistItem
 	if p != nil {
 		return nil, p
 	}
+	if p := reg.withdrawWatchlistItemRequests(ctx, string(in.ItemID)); p != nil {
+		return nil, p
+	}
 	if err := reg.deps.PersonalLists.RemoveFromWatchlist(ctx, viewer, string(in.ItemID)); err != nil {
 		return nil, serviceProblem(err)
 	}
 	return nil, nil
+}
+
+// withdrawWatchlistItemRequests withdraws the request the watchlist made for
+// a library item's title before the item leaves the watchlist, as removing
+// the title does: a title held only above the viewer's playback quality limit
+// is on the library watchlist with a request. It goes first so a failure
+// leaves the entry for a retry.
+func (reg *Registry) withdrawWatchlistItemRequests(ctx context.Context, itemID string) *Problem {
+	if reg.deps.WatchlistTitles == nil || reg.deps.WatchlistRequests == nil {
+		return nil
+	}
+	mediaType, tmdbIDs, err := reg.deps.WatchlistTitles.WatchlistItemTitle(ctx, itemID)
+	if err != nil {
+		return serviceProblem(err)
+	}
+	if len(tmdbIDs) == 0 {
+		return nil
+	}
+	rv, p := lifecycleViewer(ctx)
+	if p != nil {
+		return p
+	}
+	if err := reg.withdrawWatchlistRequests(ctx, rv, mediaType, tmdbIDs); err != nil {
+		return requestProblem(err)
+	}
+	return nil
 }

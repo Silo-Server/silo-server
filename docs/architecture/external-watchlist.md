@@ -277,7 +277,10 @@ not request.
 The entry is saved first and the request step runs after it, so a refused or
 failed request never loses the entry, and a repeated add is a no-op once either
 step has succeeded. Removing the title withdraws a request the watchlist made
-while it is still withdrawable and drops the profile's follows.
+while it is still withdrawable and drops the profile's follows. Removing a
+library item from the watchlist (`DELETE /api/v2/watchlist/{item_id}`) does the
+same for its title first, since a library title can carry a watchlist request
+too (see below).
 
 A request keeps the TMDB ID it was made under; repair never rewrites
 `media_requests`. So every request lookup for a title (the add, the card's
@@ -303,8 +306,12 @@ kept. Promotion on library reads does not depend on that gate.
   snapshot; otherwise the server reads the TMDB detail and answers 404 when TMDB
   has no such title or it is above the ceiling. If exactly one library item the
   viewer can see has the title, it goes onto the library watchlist through the
-  normal add and the response carries `item_id`. Otherwise the entry is saved
-  and watchlist requests apply.
+  normal add and the response carries `item_id`. Otherwise the entry is saved.
+  Watchlist requests apply to a saved entry, and to a library title that is
+  still requestable for the viewer because every copy is above their playback
+  quality limit (see
+  [Media requests](media-requests.md#in-the-library)). Request cards report
+  such a title as in the watchlist through its library item's entry.
 - `DELETE /api/v2/watchlist/titles/{media_type}/{tmdb_id}`
   (`deleteWatchlistTitle`): finds the title by a current or former TMDB ID and
   first withdraws the watchlist's request under every TMDB ID the title has

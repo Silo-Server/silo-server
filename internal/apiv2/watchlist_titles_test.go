@@ -33,6 +33,16 @@ type fakeWatchlistTitles struct {
 	// readdedConcurrently makes a delete see the title back on the
 	// watchlist after its removal, as an add running alongside it would.
 	readdedConcurrently bool
+	// itemTitles holds each library item's media type and TMDB IDs.
+	itemTitles map[string]watchlist.TitleKey
+}
+
+func (f *fakeWatchlistTitles) WatchlistItemTitle(_ context.Context, itemID string) (string, []int, error) {
+	k, ok := f.itemTitles[itemID]
+	if !ok {
+		return "", nil, nil
+	}
+	return k.MediaType, []int{k.TMDBID}, nil
 }
 
 func (f *fakeWatchlistTitles) ListWatchlistTitlesPage(_ context.Context, viewer handlers.PersonalListViewer, after *watchlist.PageKey, limit int) ([]watchlist.Entry, error) {
@@ -263,5 +273,30 @@ func TestAddWatchlistTitleInLibraryRequestsOnlyWhenNotAvailableToTheViewer(t *te
 				t.Fatalf("requested = %v withdrawn = %v; want %d requests and none withdrawn", reqs.requested, reqs.withdrawn, tc.want)
 			}
 		})
+	}
+}
+
+// Removing a library item from the watchlist withdraws the request the
+// watchlist made for its title, as removing the title does: a title held only
+// above the viewer's playback quality limit sits on the library watchlist
+// with a request.
+func TestDeleteWatchlistItemWithdrawsItsWatchlistRequest(t *testing.T) {
+	titles := &fakeWatchlistTitles{itemTitles: map[string]watchlist.TitleKey{"movie:heat": {MediaType: "movie", TMDBID: 949}}}
+	reqs := &fakeWatchlistRequests{}
+	h := newTestHandler(t, watchlistTitlesDeps(titles, reqs))
+	if rec := do(t, h, http.MethodDelete, "/api/v2/watchlist/movie:heat", "", viewerHeaders()); rec.Code != http.StatusNoContent {
+		t.Fatalf("%d %s", rec.Code, rec.Body.String())
+	}
+	if !slices.Equal(reqs.withdrawn, []int{949}) {
+		t.Fatalf("withdrawn = %v, want [949]", reqs.withdrawn)
+	}
+
+	// An item that is no movie or series has no request to withdraw.
+	reqs.withdrawn = nil
+	if rec := do(t, h, http.MethodDelete, "/api/v2/watchlist/book:dune", "", viewerHeaders()); rec.Code != http.StatusNoContent {
+		t.Fatalf("%d %s", rec.Code, rec.Body.String())
+	}
+	if len(reqs.withdrawn) != 0 {
+		t.Fatalf("withdrawn = %v, want none", reqs.withdrawn)
 	}
 }

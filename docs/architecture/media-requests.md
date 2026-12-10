@@ -38,17 +38,18 @@ Library allowlists, tags and rating ceilings do not narrow it.
 The playback-quality limit does: only a present file the person may play under
 it (`access.QualityAllowed`) counts, so a title held only in 4K is missing for
 someone limited to Standard, who can request an HD copy, also by adding it to
-the watchlist in Silo (a watch-provider import of a title the library has is
-not requested). A viewer's reads use the viewer's limit. Everything about a
-stored request uses its requester's account and profile: it completes, and its
-downloads are retired by presence, only once a version the requester may play
-arrives, and request lists link the library item and count seasons the same
-way. Followers are told when the request is fulfilled, whatever their own
-limit. A request whose profile was deleted follows its account's limit.
-Batches look up presence once per media type and limit. When a limit cannot be
-read, a viewer's read, a new request's library check and a request list count
-every version, while completion, retirement, the fulfilled notification and a
-season request's submission wait for a later pass that reads it.
+the watchlist in Silo from a request card (adding the library item itself, or
+a watch-provider import of a title the library has, does not request). A
+viewer's reads use the viewer's limit. Everything about a stored request uses
+its requester's account and profile: it completes, and its downloads are
+retired by presence, only once a version the requester may play arrives, and
+request lists link the library item and count seasons the same way. Followers
+are told when the request is fulfilled, whatever their own limit. A request
+whose profile was deleted follows its account's limit. Batches look up
+presence once per media type and limit. When a limit cannot be read, a
+viewer's read, a new request's library check and a request list count every
+version, while completion, retirement, the fulfilled notification and a season
+request's submission wait for a later pass that reads it.
 
 ## Routing facts
 

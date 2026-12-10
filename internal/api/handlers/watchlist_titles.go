@@ -255,6 +255,20 @@ func (h *PersonalDataHandler) accessibleLibraryItem(ctx context.Context, viewer 
 	return visible[0], nil
 }
 
+// WatchlistItemTitle returns a library movie or series' media type and every
+// TMDB ID it has carried, so removing the item can withdraw its title's
+// watchlist request. Any other item, or no watchlist titles, returns nothing.
+func (h *PersonalDataHandler) WatchlistItemTitle(ctx context.Context, itemID string) (string, []int, error) {
+	if h.watchlistTitles == nil {
+		return "", nil, nil
+	}
+	mediaType, tmdbIDs, err := h.watchlistTitles.ItemTMDBIDs(ctx, itemID)
+	if err != nil {
+		return "", nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to read the item's provider IDs")
+	}
+	return mediaType, tmdbIDs, nil
+}
+
 // WatchlistTitleOff reports whether the title is off the viewer's watchlist
 // in both forms: no entry for it outside the library, and no library
 // watchlist entry for the one library item the viewer may see that has it.
@@ -290,8 +304,9 @@ func (h *PersonalDataHandler) WatchlistTitleOff(ctx context.Context, viewer Pers
 }
 
 // WatchlistMembership reports which titles and which library items are on
-// the viewer's watchlist: titles by any TMDB ID their entry has held, items
-// through the library watchlist. It makes two reads whatever the page size.
+// the viewer's watchlist: titles by any TMDB ID their entry has held or by a
+// library item of theirs on the library watchlist, items through the library
+// watchlist. It makes four reads whatever the page size.
 func (h *PersonalDataHandler) WatchlistMembership(ctx context.Context, viewer PersonalListViewer, keys []watchlist.TitleKey, itemIDs []string) (map[watchlist.TitleKey]bool, map[string]bool, error) {
 	titles, err := h.titlesOrError()
 	if err != nil {
@@ -301,6 +316,16 @@ func (h *PersonalDataHandler) WatchlistMembership(ctx context.Context, viewer Pe
 	if len(keys) > 0 {
 		if onTitles, err = titles.OnWatchlist(ctx, viewer.watchlistViewer(), keys); err != nil {
 			return nil, nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to check watchlist titles")
+		}
+		// A title held only above the viewer's playback quality limit reads
+		// as missing, so its card carries no library item to check.
+		rest := slices.DeleteFunc(slices.Clone(keys), func(k watchlist.TitleKey) bool { return onTitles[k] })
+		onLibrary, err := titles.OnLibraryWatchlist(ctx, viewer.watchlistViewer(), rest)
+		if err != nil {
+			return nil, nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to check watchlist")
+		}
+		for k := range onLibrary {
+			onTitles[k] = true
 		}
 	}
 	onItems := map[string]bool{}

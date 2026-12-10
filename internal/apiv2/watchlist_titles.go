@@ -51,6 +51,9 @@ type WatchlistTitleService interface {
 	// watchlist both as an entry and, once the library has it, as a library
 	// watchlist item.
 	WatchlistTitleOff(ctx context.Context, viewer handlers.PersonalListViewer, snap watchlist.Snapshot) (bool, error)
+	// WatchlistItemTitle answers a library movie or series' media type and
+	// every TMDB ID it has carried; nothing for any other item.
+	WatchlistItemTitle(ctx context.Context, itemID string) (string, []int, error)
 }
 
 // WatchlistRequestService is the slice of *requests.Service the watchlist
@@ -140,7 +143,7 @@ func registerWatchlistTitles(reg *Registry) {
 	})
 
 	add := humaOp(http.MethodPut, Prefix+"/watchlist/titles/{media_type}/{tmdb_id}", opAddWatchlistTitle, "watchlist",
-		"Add a title to the acting profile's watchlist. A title the library has goes onto the library watchlist; otherwise it is kept by TMDB ID and, when watchlist requests apply, requested or followed. Automatic retries are unsafe because provider, refresh and request effects are not change-gated.")
+		"Add a title to the acting profile's watchlist. A title the library has goes onto the library watchlist; otherwise it is kept by TMDB ID. When watchlist requests apply, a title still requestable for the viewer is requested or followed: one outside the library, or one held only above the viewer's playback quality limit. Automatic retries are unsafe because provider, refresh and request effects are not change-gated.")
 	add.Errors = []int{http.StatusNotFound, http.StatusConflict}
 	Register(reg, Operation{Operation: add, Class: ClassProfileScoped, ServiceBacked: true, DemoRestricted: true, RetrySafety: RetrySafetyNonRetryable}, reg.addWatchlistTitle)
 
