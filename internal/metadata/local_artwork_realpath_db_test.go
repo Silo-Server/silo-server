@@ -354,12 +354,17 @@ func realPathRefreshWithOneRootUnmounted(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read the observations: %v", err)
 	}
+	found := false
 	for _, row := range rows {
 		if row.FolderID != f.a.id {
 			continue
 		}
+		found = true
 		if candidates := row.Slots[metadata.ArtworkSlotBanner].Candidates; len(candidates) == 0 || fileOf(candidates[0].Source) != banner {
 			t.Errorf("A's observation of the banner = %+v, want A's banner still listed", row.Slots[metadata.ArtworkSlotBanner])
 		}
+	}
+	if !found {
+		t.Error("A's observation is gone, want it kept with A's banner")
 	}
 }

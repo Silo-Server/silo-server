@@ -98,14 +98,29 @@ func (p *Provider) GetImages(ctx context.Context, req metadata.ImageRequest) ([]
 // sidecars say nothing about the item, as for its NFO (findItemNFO) and its
 // seasons' and episodes' views.
 func (p *Provider) ItemArtworkView(ctx context.Context, req metadata.ImageRequest) metadata.LocalArtworkView {
+	if !p.itemMediaThere(ctx, req) {
+		return nil
+	}
+	_, view := p.discoverItemArt(ctx, req)
+	// A share that dropped while the walk ran showed it the empty mountpoint,
+	// so the media is checked again, from the filesystem, as findItemNFO does
+	// after a lookup (confirmMounted).
+	if !p.itemMediaThere(ctx, req) {
+		return nil
+	}
+	return view
+}
+
+// itemMediaThere reports whether the item's media still vouches for its
+// folders, reading the filesystem afresh on each call.
+func (p *Provider) itemMediaThere(ctx context.Context, req metadata.ImageRequest) bool {
 	searchDirs, groupFiles, _ := itemArtPaths(req)
 	if err := p.newLookup(ctx).itemMediaMissing(req.ContentType, groupFiles, searchDirs); err != nil {
 		slog.DebugContext(ctx, "nfo: item media is not there; its artwork view is unknown", "component", "metadata",
 			"error", err)
-		return nil
+		return false
 	}
-	_, view := p.discoverItemArt(ctx, req)
-	return view
+	return true
 }
 
 // itemArtPaths returns the folders an item's art walk searches, every file of
