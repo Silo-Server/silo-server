@@ -1,5 +1,5 @@
 import { CalendarClock, ChevronsLeftRight, ChevronsRightLeft, CircleAlert } from "lucide-react";
-import { useEffect, useRef, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
 import type { UnavailableSeason } from "@/hooks/queries/catalogRead";
 import { useSeasonRequest } from "@/hooks/queries/useRequests";
@@ -8,6 +8,7 @@ import { useT } from "@/i18n";
 import { formatDate } from "@/lib/datetime";
 import { seasonDisplayName } from "../itemDetailLayout";
 import { missingRequestState } from "../missingRequestState";
+import { useFocusOnMount } from "../useFoldedRuns";
 import { MissingRequestChip } from "./UnavailableEpisodeCards";
 
 /*
@@ -221,10 +222,7 @@ export function MissingSeasonRunSlide({
   onExpand: () => void;
 }) {
   const t = useT();
-  const ref = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (focusOnMount) ref.current?.focus();
-  }, [focusOnMount]);
+  const ref = useFocusOnMount<HTMLButtonElement>(focusOnMount);
   const first = seasons[0];
   const last = seasons[seasons.length - 1] ?? first;
   const range = { first: String(first.season_number), last: String(last.season_number) };
@@ -291,10 +289,7 @@ export function MissingSeasonFoldSlide({
   onFold: () => void;
 }) {
   const t = useT();
-  const ref = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (focusOnMount) ref.current?.focus();
-  }, [focusOnMount]);
+  const ref = useFocusOnMount<HTMLButtonElement>(focusOnMount);
   return (
     <div className={SLIDE}>
       <button

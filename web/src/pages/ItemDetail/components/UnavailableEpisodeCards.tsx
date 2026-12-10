@@ -9,13 +9,14 @@ import {
   Loader2,
   Plus,
 } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import type { EpisodeListItem } from "@/api/types";
 import { useT } from "@/i18n";
 import { formatDate, parseCalendarDate } from "@/lib/datetime";
 import { formatEpisodeLabel, labelsEpisodesByAirDate } from "@/lib/episodeCardLabels";
 import { formatEpisodeRangeCode } from "@/lib/episodeRange";
 import type { UnavailableArtwork } from "@/lib/upcomingEpisodes";
+import { useFocusOnMount } from "../useFoldedRuns";
 import { EpisodeTitleText } from "./EpisodeCardCaption";
 import { episodeCardTitleParts } from "./episodeCardText";
 
@@ -347,10 +348,7 @@ export function MissingStackCard({
   onExpand: () => void;
 }) {
   const t = useT();
-  const expandRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (focusOnMount) expandRef.current?.focus();
-  }, [focusOnMount]);
+  const expandRef = useFocusOnMount<HTMLButtonElement>(focusOnMount);
   const first = episodes[0];
   const last = episodes[episodes.length - 1] ?? first;
   const byAirDate = labelsEpisodesByAirDate(episodeLabels);
@@ -463,12 +461,9 @@ export function MissingFoldCard({
   onFold: () => void;
 }) {
   const t = useT();
-  const foldRef = useRef<HTMLButtonElement>(null);
+  const foldRef = useFocusOnMount<HTMLButtonElement>(focusOnMount);
   const titleId = useId();
   const countId = useId();
-  useEffect(() => {
-    if (focusOnMount) foldRef.current?.focus();
-  }, [focusOnMount]);
   return (
     <button
       ref={foldRef}

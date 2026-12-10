@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { Check, ChevronLeft, ChevronRight } from "lucide-react";
 import type { Season } from "@/api/types";
 import { usePrefetchCatalogSeason, type UnavailableSeason } from "@/hooks/queries/catalogRead";
@@ -13,6 +13,7 @@ import { useAppLanguage, useT } from "@/i18n";
 import { overlayDataFromSeason } from "@/lib/overlays";
 import WatchProgressBar from "@/components/WatchProgressBar";
 import { buildSeasonPickerEntries } from "@/lib/upcomingSeasons";
+import { useFoldedRuns } from "./useFoldedRuns";
 import {
   MissingSeasonFoldSlide,
   MissingSeasonRunSlide,
@@ -44,25 +45,17 @@ export default function SeasonCarousel({
   const t = useT();
   const prefetchSeason = usePrefetchCatalogSeason(libraryId);
   const { prefs: overlayPrefs } = useOverlayPrefs();
-  // Unfolded runs of missing seasons, keyed by their first season.
-  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
-  // The card that takes focus next because the one that had it is gone.
-  const [refocus, setRefocus] = useState<string | null>(null);
-  const entries = buildSeasonPickerEntries(seasons, unavailable);
+  // Runs of missing seasons, keyed by their first season.
+  const { isUnfolded, setFolded, refocus } = useFoldedRuns();
+  const entries = useMemo(
+    () => buildSeasonPickerEntries(seasons, unavailable),
+    [seasons, unavailable],
+  );
 
   if (entries.length === 0) {
     return null;
   }
 
-  const setFolded = (key: string, open: boolean) => {
-    setRefocus(open ? `${key}:start` : key);
-    setUnfolded((prev) => {
-      const next = new Set(prev);
-      if (open) next.add(key);
-      else next.delete(key);
-      return next;
-    });
-  };
   const unavailableSlide = (season: UnavailableSeason) => (
     <li key={season.content_id} className="embla__slide shrink-0">
       <UnavailableSeasonSlide
@@ -85,7 +78,7 @@ export default function SeasonCarousel({
           const [first] = entry.seasons;
           const last = entry.seasons[entry.seasons.length - 1] ?? first;
           const key = `run:${first.content_id}`;
-          if (!unfolded.has(key)) {
+          if (!isUnfolded(key)) {
             return (
               <li key={key} className="embla__slide shrink-0">
                 <MissingSeasonRunSlide

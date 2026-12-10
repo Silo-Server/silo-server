@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useFoldedRuns } from "./useFoldedRuns";
 import type { EpisodeListItem } from "@/api/types";
 import {
   useCatalogItemDetail,
@@ -65,18 +66,9 @@ export function useUnavailableEpisodeCards(
     libraryId,
   );
   const spoilerPrefs = useEpisodeSpoilerPrefs();
-  // Unfolded stacks, keyed by their first episode.
-  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
-  // The card that takes focus next, because the one that had it is gone: a
-  // stack's leading Fold card when it unfolds, the stack when it folds back.
-  const [refocus, setRefocus] = useState<string | null>(null);
-  // The page can move to another season without remounting: start it folded.
-  const [stateSeason, setStateSeason] = useState(item.content_id);
-  if (stateSeason !== item.content_id) {
-    setStateSeason(item.content_id);
-    setUnfolded(new Set());
-    setRefocus(null);
-  }
+  // Stacks keyed by their first episode. The page can move to another season
+  // without remounting: start it folded.
+  const { isUnfolded, setFolded, refocus } = useFoldedRuns(item.content_id);
 
   const artFor = (episode: EpisodeListItem) =>
     unavailableArtwork(episode, item.poster_url, seriesDetail?.poster_url, {
@@ -94,15 +86,6 @@ export function useUnavailableEpisodeCards(
   const seasonLabel = t("web.detail.seasons.numbered", { season: item.season_number ?? 0 });
   const request = missingRequestState(seasonRequest, seasonLabel);
 
-  const setFolded = (key: string, open: boolean) => {
-    setRefocus(open ? `${key}:start` : key);
-    setUnfolded((prev) => {
-      const next = new Set(prev);
-      if (open) next.add(key);
-      else next.delete(key);
-      return next;
-    });
-  };
   const missingCard = (episode: EpisodeListItem): EpisodeGridExtra => ({
     key: episode.content_id,
     episodeNumber: episode.episode_number,
@@ -125,7 +108,7 @@ export function useUnavailableEpisodeCards(
     const [first] = group.episodes;
     const last = group.episodes[group.episodes.length - 1] ?? first;
     const key = `stack:${first.content_id}`;
-    if (!unfolded.has(key)) {
+    if (!isUnfolded(key)) {
       return [
         {
           key,
