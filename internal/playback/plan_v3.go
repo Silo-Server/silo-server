@@ -128,6 +128,7 @@ type SourceExecutionMetadataV3 struct {
 	VideoProgressive           bool
 	VideoWidth                 int
 	VideoHeight                int
+	VideoFrameRate             float64
 	SoftwareVideoDecode        bool
 	DurationSeconds            float64
 	ToneMapSourceKind          tonemap.SourceKind
@@ -200,10 +201,13 @@ type PlannerResultV3 struct {
 	SourceAudioChannels int
 	// TargetAudioChannels caps the transcode's re-encoded channel count;
 	// 0 keeps the historical stereo downmix.
-	TargetAudioChannels         int
-	TargetAudioBitrateKbps      int
-	TargetResolution            string
-	TargetBitrateKbps           int
+	TargetAudioChannels    int
+	TargetAudioBitrateKbps int
+	TargetResolution       string
+	TargetBitrateKbps      int
+	// TranscodePreset carries the frozen live SDR transcode preset when a
+	// durable recipe is thawed for a seek reanchor (or captured at start).
+	TranscodePreset             string
 	SubtitleTrackIndex          int
 	SubtitleTransportTrackIndex int
 	SubtitleBurnIn              bool

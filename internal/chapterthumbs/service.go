@@ -182,6 +182,7 @@ type Service struct {
 	transcodePool      *nodepool.TranscodePool
 	remoteReservations *nodepool.Reservations
 	remoteExtractor    remoteFrameExtractor
+	mountRefusals      mountRefusals
 	// nodeKeys signs remote extraction requests; nil keeps extraction local.
 	nodeKeys nodeauth.Keyring
 	// sourceGrants grants a node each extraction's source; nil sends none.
@@ -810,10 +811,15 @@ func (s *Service) extractFrameAtWidth(
 		return s.extractFrameLocal(ctx, file.FilePath, seekSeconds, toneMap, toneMapSource, allowSoftwareToneMap, width, bitDepth)
 	}
 
-	node, release, nodeReason := s.reserveRemoteNode(ctx)
+	node, release, nodeReason := s.reserveRemoteNode(ctx, file.FilePath, mode == chapterThumbnailExecutionPreferTranscode)
 	if node == nil {
 		if mode == chapterThumbnailExecutionPreferTranscode {
-			slog.InfoContext(ctx,
+			// A refusal already logged its warning for this file.
+			level := slog.LevelInfo
+			if nodeReason == chapterThumbnailNodeMountRefusedReason {
+				level = slog.LevelDebug
+			}
+			slog.Log(ctx, level,
 				"chapter thumbnail remote execution unavailable; falling back to local", "component", "chapterthumbs",
 				"file_path",
 				file.FilePath,
@@ -829,6 +835,9 @@ func (s *Service) extractFrameAtWidth(
 	data, reason, err := s.extractFrameRemote(ctx, node, file, seekSeconds, toneMap, toneMapSource, allowSoftwareToneMap, width, bitDepth)
 	if err == nil {
 		return data, "", nil
+	}
+	if mode == chapterThumbnailExecutionPreferTranscode && isMountRefusal(err) {
+		s.mountRefusals.note(node, file.FilePath, s.now())
 	}
 
 	if mode == chapterThumbnailExecutionPreferTranscode && IsInfrastructureRemoteFailure(reason) {
@@ -1034,7 +1043,13 @@ func (s *Service) chapterThumbnailNodeCapacity(ctx context.Context) int {
 	return capacity
 }
 
-func (s *Service) reserveRemoteNode(ctx context.Context) (*nodepool.Node, func(), string) {
+// reserveRemoteNode reserves a node for a frame of the file at path. With
+// skipRefused, it leaves out the nodes whose mount refused the file
+// (mountRefusals): the caller extracts the frame locally when none is left.
+// Without a local fallback a refused node is still asked, so the frame fails
+// with that node's answer for this file alone, and a mount fixed meanwhile
+// is used at once.
+func (s *Service) reserveRemoteNode(ctx context.Context, path string, skipRefused bool) (*nodepool.Node, func(), string) {
 	if s == nil || s.transcodePool == nil || s.remoteExtractor == nil {
 		return nil, func() {}, chapterThumbnailNodeUnavailableReason
 	}
@@ -1042,13 +1057,20 @@ func (s *Service) reserveRemoteNode(ctx context.Context) (*nodepool.Node, func()
 		return nil, func() {}, chapterThumbnailNodeUnavailableReason
 	}
 
-	node, release, outcome := s.remoteReservations.Reserve(s.transcodePool.KeyedNodes(), s.chapterThumbnailNodeCapacity(ctx))
+	nodes, refused := s.transcodePool.KeyedNodes(), false
+	if skipRefused {
+		nodes, refused = s.mountRefusals.without(nodes, path, s.now())
+	}
+	node, release, outcome := s.remoteReservations.Reserve(nodes, s.chapterThumbnailNodeCapacity(ctx))
 	switch outcome {
 	case nodepool.Reserved:
 		return node, release, ""
 	case nodepool.CapacityExhausted:
 		return nil, release, chapterThumbnailNodeCapacityExhaustedReason
 	default:
+		if refused {
+			return nil, release, chapterThumbnailNodeMountRefusedReason
+		}
 		return nil, release, chapterThumbnailNodeUnavailableReason
 	}
 }

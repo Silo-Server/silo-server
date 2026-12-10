@@ -108,8 +108,7 @@ func (h *ItemsHandler) collectionsView() baseItemDTO {
 	// Advertise a Primary image tag so clients fetch the generated "Collections"
 	// gradient tile; the seed matches serveCollectionsViewImage.
 	primaryTag := h.mapper.imageTagSigner.Tag(
-		imageTagSeed(collectionsViewID, "Primary", compatCardImageSize, generatedPosterSeed(collectionsViewCaption), "", time.Time{}),
-		generatedPosterSeed(collectionsViewCaption),
+		imageTagSeed(collectionsViewID, "Primary", generatedPosterSeed(collectionsViewCaption)),
 	)
 	posterAspect := 2.0 / 3.0 // portrait tile; match the generated poster so clients don't square-crop
 	return baseItemDTO{
@@ -280,23 +279,17 @@ func (h *ItemsHandler) boxSetFromCollection(ctx context.Context, c *models.Libra
 	posterURL := h.presignCollectionPoster(ctx, poster.Path)
 	switch {
 	case posterURL != "" && poster.CollageKey != "":
-		// Not seeded into the shared image cache: the collage is this viewer's.
 		imgTags["Primary"] = collageImageTag(h.mapper.imageTagSigner, routeID, poster.CollageKey)
 	case posterURL != "":
-		if h.images != nil {
-			h.images.RememberSized(routeID, "Primary", posterURL, compatCardImageSize)
-		}
 		imgTags["Primary"] = h.mapper.imageTagSigner.Tag(
-			imageTagSeed(routeID, "Primary", compatCardImageSize, poster.Path, "", time.Time{}),
-			posterURL,
+			imageTagSeed(routeID, "Primary", poster.Path),
 		)
 	default:
 		// No stored poster: advertise a Primary tag anyway so clients request the
 		// generated gradient fallback instead of showing a blank card. The seed
 		// matches collectionImageTagSeed's generated branch.
 		imgTags["Primary"] = h.mapper.imageTagSigner.Tag(
-			imageTagSeed(routeID, "Primary", compatCardImageSize, generatedPosterSeed(c.Title), "", time.Time{}),
-			generatedPosterSeed(c.Title),
+			imageTagSeed(routeID, "Primary", generatedPosterSeed(c.Title)),
 		)
 	}
 	posterAspect := 2.0 / 3.0 // portrait poster; without it clients square-crop the card
@@ -318,12 +311,8 @@ func (h *ItemsHandler) boxSetFromCollection(ctx context.Context, c *models.Libra
 		},
 	}
 	if backdropURL := h.presignCollectionPoster(ctx, c.BackdropURL); backdropURL != "" {
-		if h.images != nil {
-			h.images.RememberSized(routeID, "Backdrop", backdropURL, compatCardImageSize)
-		}
 		dto.BackdropImageTags = []string{h.mapper.imageTagSigner.Tag(
-			imageTagSeed(routeID, "Backdrop", compatCardImageSize, c.BackdropURL, "", time.Time{}),
-			backdropURL,
+			imageTagSeed(routeID, "Backdrop", c.BackdropURL),
 		)}
 	}
 	return dto
@@ -342,18 +331,10 @@ func (h *ItemsHandler) presignCollectionPoster(ctx context.Context, path string)
 	if strings.HasPrefix(path, "http://") || strings.HasPrefix(path, "https://") || strings.HasPrefix(path, "/") {
 		return path
 	}
-	if h.posterPresigner == nil {
+	if h.libraryArtwork == nil {
 		return ""
 	}
-	ttl := h.presignTTL
-	if ttl <= 0 {
-		ttl = 4 * time.Hour
-	}
-	url, err := h.posterPresigner.PresignGetURL(ctx, h.posterPresigner.Bucket(), path, ttl)
-	if err != nil {
-		return ""
-	}
-	return url
+	return h.libraryArtwork.ResolveLibraryArtwork(ctx, path).URL
 }
 
 // boxSetsByIDs maps the given collection IDs to BoxSet DTOs, skipping any the
@@ -382,7 +363,7 @@ func (h *ItemsHandler) boxSetsByIDs(ctx context.Context, session *Session, colle
 // DTOs (with artwork presigning) are built only for the returned page.
 func (h *ItemsHandler) handleBoxSetsList(w http.ResponseWriter, r *http.Request, session *Session, query itemsQuery) {
 	if h.collections == nil {
-		writeJSON(w, http.StatusOK, emptyQueryResult(query.startIndex))
+		writeJSONWithETag(w, r, emptyQueryResult(query.startIndex))
 		return
 	}
 
@@ -390,7 +371,7 @@ func (h *ItemsHandler) handleBoxSetsList(w http.ResponseWriter, r *http.Request,
 	// (not the Meilisearch-backed /Items media search), so short type-ahead
 	// terms are gated before any rows are loaded.
 	if auxSearchTermTooShort(query.searchTerm) {
-		writeJSON(w, http.StatusOK, emptyQueryResult(query.startIndex))
+		writeJSONWithETag(w, r, emptyQueryResult(query.startIndex))
 		return
 	}
 
@@ -403,7 +384,7 @@ func (h *ItemsHandler) handleBoxSetsList(w http.ResponseWriter, r *http.Request,
 	var libFilter *int
 	if query.parentLibraryID > 0 {
 		if _, ok := visible[query.parentLibraryID]; !ok {
-			writeJSON(w, http.StatusOK, emptyQueryResult(query.startIndex))
+			writeJSONWithETag(w, r, emptyQueryResult(query.startIndex))
 			return
 		}
 		libFilter = &query.parentLibraryID
@@ -455,7 +436,7 @@ func (h *ItemsHandler) handleBoxSetsList(w http.ResponseWriter, r *http.Request,
 		page = nil
 	}
 	items := h.boxSetsFromCollections(r.Context(), session, page)
-	writeJSON(w, http.StatusOK, queryResultDTO{
+	writeJSONWithETag(w, r, queryResultDTO{
 		Items:            items,
 		TotalRecordCount: len(matched),
 		StartIndex:       query.startIndex,
@@ -504,7 +485,7 @@ func (h *ItemsHandler) handleBoxSetItem(w http.ResponseWriter, r *http.Request, 
 		writeError(w, http.StatusNotFound, "NotFound", "Item not found")
 		return
 	}
-	writeJSON(w, http.StatusOK, h.boxSetsFromCollections(r.Context(), session, shown)[0])
+	writeJSONWithETag(w, r, h.boxSetsFromCollections(r.Context(), session, shown)[0])
 }
 
 // HandleItemCollections serves GET /Items/{id}/Collections (Jellyfin 12.0+,
@@ -610,7 +591,7 @@ func (h *ItemsHandler) handleBoxSetChildren(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	if collection == nil {
-		writeJSON(w, http.StatusOK, emptyQueryResult(query.startIndex))
+		writeJSONWithETag(w, r, emptyQueryResult(query.startIndex))
 		return
 	}
 	// Limit=0 asks only for TotalRecordCount. The paths below read a zero
@@ -634,7 +615,7 @@ func (h *ItemsHandler) handleBoxSetChildren(w http.ResponseWriter, r *http.Reque
 			return
 		}
 		if !query.allowsItemType(leafType) || !query.allowsVideo() {
-			writeJSON(w, http.StatusOK, emptyQueryResult(query.startIndex))
+			writeJSONWithETag(w, r, emptyQueryResult(query.startIndex))
 			return
 		}
 		if order != nil && h.writeResolvedCollectionPage(w, r, session, query, collection, order) {
@@ -687,7 +668,7 @@ func (h *ItemsHandler) handleBoxSetChildren(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	if len(contentIDs) == 0 {
-		writeJSON(w, http.StatusOK, emptyQueryResult(query.startIndex))
+		writeJSONWithETag(w, r, emptyQueryResult(query.startIndex))
 		return
 	}
 
@@ -697,7 +678,7 @@ func (h *ItemsHandler) handleBoxSetChildren(w http.ResponseWriter, r *http.Reque
 		// filters still need the browse path.
 		if leafType == compatEpisodeType && !query.hasMemberFilters() {
 			if !query.allowsItemType(leafType) || !query.allowsVideo() {
-				writeJSON(w, http.StatusOK, emptyQueryResult(query.startIndex))
+				writeJSONWithETag(w, r, emptyQueryResult(query.startIndex))
 				return
 			}
 			sorted := contentIDs
@@ -758,7 +739,7 @@ func (h *ItemsHandler) writeStoredCollectionPage(w http.ResponseWriter, r *http.
 	if len(pageIDs) == 0 {
 		result := emptyQueryResult(query.startIndex)
 		result.TotalRecordCount = total
-		writeJSON(w, http.StatusOK, result)
+		writeJSONWithETag(w, r, result)
 		return
 	}
 	// Stored members only reference media_items, so no episode lookup.
@@ -818,7 +799,7 @@ func (h *ItemsHandler) writeSmartCollectionPage(w http.ResponseWriter, r *http.R
 		return
 	}
 	if !ok {
-		writeJSON(w, http.StatusOK, emptyQueryResult(query.startIndex))
+		writeJSONWithETag(w, r, emptyQueryResult(query.startIndex))
 		return
 	}
 	if len(pageIDs) == 0 {
@@ -826,7 +807,7 @@ func (h *ItemsHandler) writeSmartCollectionPage(w http.ResponseWriter, r *http.R
 		// so clients that paged beyond the last item still see the size.
 		result := emptyQueryResult(query.startIndex)
 		result.TotalRecordCount = total
-		writeJSON(w, http.StatusOK, result)
+		writeJSONWithETag(w, r, result)
 		return
 	}
 	ordered, episodeTargets, err := h.hydrateCollectionMembers(r.Context(), session, pageIDs, true)
@@ -933,7 +914,7 @@ func (h *ItemsHandler) writeResolvedCollectionPage(w http.ResponseWriter, r *htt
 		// client that paged beyond the last item still sees the size.
 		result := emptyQueryResult(query.startIndex)
 		result.TotalRecordCount = total
-		writeJSON(w, http.StatusOK, result)
+		writeJSONWithETag(w, r, result)
 		return true
 	}
 	ordered, episodeTargets, err := h.hydrateCollectionMembers(ctx, session, pageIDs, catalog.IsLiveQueryType(collection.CollectionType))
@@ -1328,10 +1309,9 @@ func (h *ItemsHandler) hydrateCollectionMembers(ctx context.Context, session *Se
 // only the total.
 func (h *ItemsHandler) writeListItemsPage(w http.ResponseWriter, r *http.Request, session *Session, query itemsQuery, routeID string, listItems []upstreamListItem, episodeTargets map[string]compatEpisodeTarget, total int) {
 	if query.countOnly {
-		writeJSON(w, http.StatusOK, queryResultDTO{Items: []baseItemDTO{}, TotalRecordCount: total, StartIndex: query.startIndex})
+		writeJSONWithETag(w, r, queryResultDTO{Items: []baseItemDTO{}, TotalRecordCount: total, StartIndex: query.startIndex})
 		return
 	}
-	h.rememberListImages(listItems)
 	contentIDs := contentIDsFromListItems(listItems)
 	favorites, progress, err := resolveUserStateForContentIDs(r.Context(), session, h.userData, contentIDs)
 	if err != nil {
@@ -1347,7 +1327,6 @@ func (h *ItemsHandler) writeListItemsPage(w http.ResponseWriter, r *http.Request
 	for _, item := range listItems {
 		var dto baseItemDTO
 		if detail, ok := detailsByID[item.ContentID]; ok && detail != nil {
-			h.rememberDetailImages(*detail)
 			dto = h.mapper.itemFromDetailWithFields(*detail, favorites[item.ContentID], progress[item.ContentID], query.requestedFields)
 		} else {
 			dto = h.mapper.itemFromList(item, favorites[item.ContentID], progress[item.ContentID], query.requestedFields)
@@ -1362,7 +1341,7 @@ func (h *ItemsHandler) writeListItemsPage(w http.ResponseWriter, r *http.Request
 	}
 	h.applyListFileFields(r.Context(), session, items, query)
 	applyItemsResponseOptions(items, query)
-	writeJSON(w, http.StatusOK, queryResultDTO{
+	writeJSONWithETag(w, r, queryResultDTO{
 		Items:            items,
 		TotalRecordCount: total,
 		StartIndex:       query.startIndex,

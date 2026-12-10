@@ -214,7 +214,7 @@ func (c *watchTogetherRoomConn) writeLoop() {
 		} else {
 			err = c.conn.SetWriteDeadline(time.Now().Add(writeTimeout))
 			if err == nil {
-				err = c.conn.WriteMessage(websocket.TextMessage, frame.data)
+				err = wsconn.WriteMessage(c.conn, websocket.TextMessage, frame.data)
 			}
 		}
 		if err != nil || terminal {

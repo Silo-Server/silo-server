@@ -34,6 +34,8 @@ export interface UserSettingsNavItem {
   primaryOrAdmin?: boolean;
   /** Listed only while the server has requests turned on. */
   requiresRequests?: boolean;
+  /** Listed only while the profile can create API keys or still holds some. */
+  requiresApiKeys?: boolean;
 }
 
 export interface UserSettingsNavGroup {
@@ -53,6 +55,7 @@ interface UserSettingsNavSource {
   settings?: readonly MessageKey[];
   primaryOrAdmin?: boolean;
   requiresRequests?: boolean;
+  requiresApiKeys?: boolean;
 }
 
 interface UserSettingsNavGroupSource {
@@ -90,6 +93,7 @@ function navItem(group: MessageKey, source: UserSettingsNavSource): UserSettings
     }),
     primaryOrAdmin: source.primaryOrAdmin,
     requiresRequests: source.requiresRequests,
+    requiresApiKeys: source.requiresApiKeys,
   };
 }
 
@@ -167,6 +171,9 @@ const USER_SETTINGS_GROUPS: UserSettingsNavGroupSource[] = [
           "font color",
           "background",
           "position",
+          "brightness",
+          "hdr",
+          "dolby vision",
           "timing",
           "subtitle delay",
         ],
@@ -190,6 +197,9 @@ const USER_SETTINGS_GROUPS: UserSettingsNavGroupSource[] = [
           "web.settings.subtitleAppearance.background.opacity",
           "web.settings.subtitleAppearance.background.color",
           "web.settings.subtitleAppearance.background.position",
+          "web.settings.subtitleAppearance.brightness.sdrLabel",
+          "web.settings.subtitleAppearance.brightness.hdrLabel",
+          "web.settings.subtitleAppearance.brightness.dolbyVisionLabel",
           "web.settings.subtitleAppearance.timing.offset",
         ],
       },
@@ -236,6 +246,7 @@ const USER_SETTINGS_GROUPS: UserSettingsNavGroupSource[] = [
           "settingsManifest.player.playback_speed.label",
           "settingsManifest.playback.subtitle_language.label",
           "settingsManifest.playback.subtitle_appearance.label",
+          "settingsManifest.playback.subtitle_brightness.label",
           "settingsManifest.player.subtitle_sync_ms.label",
           "settingsManifest.playback.intro_skip_mode.label",
           "settingsManifest.playback.auto_play_next.label",
@@ -477,6 +488,7 @@ const USER_SETTINGS_GROUPS: UserSettingsNavGroupSource[] = [
         description: "web.settings.nav.apiKeys.description",
         keywords: ["api", "key", "token", "script", "automation", "export", "sync", "websocket"],
         settings: ["web.settings.apiKeys.createKey"],
+        requiresApiKeys: true,
       },
       {
         path: "watch-providers",
@@ -664,6 +676,16 @@ export interface UserSettingsNavAccess {
   canManageProfiles: boolean;
   /** Whether the server has requests turned on. */
   requestsEnabled: boolean;
+  apiKeys: {
+    /**
+     * The server setting that lets every account and profile create keys on
+     * this page. Admins create other keys on the admin API Keys page, so an
+     * admin profile follows the same rule here.
+     */
+    userKeysEnabled: boolean;
+    /** Keys made before the setting was turned off keep working until revoked. */
+    holdsKeys: boolean;
+  };
 }
 
 /**
@@ -673,14 +695,17 @@ export interface UserSettingsNavAccess {
 export function visibleUserSettingsGroups({
   canManageProfiles,
   requestsEnabled,
+  apiKeys,
 }: UserSettingsNavAccess): UserSettingsNavGroup[] {
+  const apiKeysListed = apiKeys.userKeysEnabled || apiKeys.holdsKeys;
   return USER_SETTINGS_GROUPS.map((group) => ({
     label: t(group.label),
     items: group.items
       .filter(
         (item) =>
           (!item.primaryOrAdmin || canManageProfiles) &&
-          (!item.requiresRequests || requestsEnabled),
+          (!item.requiresRequests || requestsEnabled) &&
+          (!item.requiresApiKeys || apiKeysListed),
       )
       .map((item) => navItem(group.label, item)),
   })).filter((group) => group.items.length > 0);

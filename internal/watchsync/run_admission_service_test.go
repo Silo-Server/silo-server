@@ -22,39 +22,6 @@ func TestServiceManualSyncPreservesMissingConnectionError(t *testing.T) {
 	}
 }
 
-type admissionOrderRepo struct {
-	*serviceFakeRepo
-	scheduledEntered  chan struct{}
-	releaseScheduled  chan struct{}
-	completionEntered chan struct{}
-	releaseCompletion chan struct{}
-	completed         chan struct{}
-}
-
-func (r *admissionOrderRepo) AdmitSyncRun(ctx context.Context, conn Connection, run SyncRun) (syncRunAdmission, error) {
-	if run.Trigger == "scheduled" {
-		close(r.scheduledEntered)
-		select {
-		case <-r.releaseScheduled:
-		case <-ctx.Done():
-			return syncRunAdmission{}, ctx.Err()
-		}
-	}
-	return r.serviceFakeRepo.AdmitSyncRun(ctx, conn, run)
-}
-
-func (r *admissionOrderRepo) CompleteSyncRun(ctx context.Context, run SyncRun) (SyncRun, error) {
-	close(r.completionEntered)
-	select {
-	case <-r.releaseCompletion:
-	case <-ctx.Done():
-		return SyncRun{}, ctx.Err()
-	}
-	completed, err := r.serviceFakeRepo.CompleteSyncRun(ctx, run)
-	close(r.completed)
-	return completed, err
-}
-
 type terminalContextRepo struct {
 	Repository
 	contextErr error

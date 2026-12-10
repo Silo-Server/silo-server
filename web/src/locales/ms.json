@@ -305,6 +305,12 @@
       "value": "Alamat e-mel itu sudah digunakan."
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "Hanya koleksi manual yang anda cipta boleh dibenarkan semasa kandungannya berubah. Salin tajuk dalam koleksi itu sebagai gantinya."
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +375,24 @@
     {
       "type": 0,
       "value": "Nilai ini tiada."
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "Profil ini tidak dapat melihat pustaka yang mengandungi tajuk ini."
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "Profil ini tiada had penarafan atau had umur untuk diberikan pengecualian."
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "Hanya filem dan siri boleh dibenarkan. Benarkan siri untuk merangkumi semua musim dan episodnya."
     }
   ],
   "error.field.out_of_range": [
@@ -513,6 +537,12 @@
     {
       "type": 0,
       "value": "Nod ini ditetapkan oleh konfigurasi penggunaan pelayan. Alih keluar nod itu di sana dan mulakan semula pelayan API untuk mengurusnya di sini."
+    }
+  ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "Penggandingan ini telah tamat tempoh, dibatalkan atau sudah digunakan. Mulakan “Tambah Mac” semula dalam halaman pentadbir."
     }
   ],
   "error.not_acceptable": [
@@ -2160,6 +2190,12 @@
       "value": "Mati"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Kecerahan disimpan pada peranti ini sahaja. Peranti lain menggunakan tetapan profil."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2680,6 +2716,18 @@
     {
       "type": 0,
       "value": "Penampilan sari kata"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "Tetapkan kecerahan sari kata yang berasingan untuk main balik SDR, HDR dan Dolby Vision."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "Kecerahan sari kata"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -32672,6 +32720,12 @@
       "value": " untuk beralih ke halaman pentadbir lain."
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "Kecerahan sari kata"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -40563,6 +40617,12 @@
       "value": "Untuk membawanya masuk, setiap orang mengimport daripada akaun Plex mereka sendiri dalam Tetapan → Import Sejarah."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Penarafan"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -40841,6 +40901,12 @@
     {
       "type": 0,
       "value": "Sepadan"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Penarafan"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -42443,6 +42509,306 @@
     {
       "type": 0,
       "value": " ada di papan pemuka anda. Buka papan pemuka."
+    }
+  ],
+  "web.admin.insights.ai.chart.byFeature": [
+    {
+      "type": 0,
+      "value": "Mengikut ciri"
+    }
+  ],
+  "web.admin.insights.ai.chart.byModel": [
+    {
+      "type": 0,
+      "value": "Mengikut model"
+    }
+  ],
+  "web.admin.insights.ai.chart.empty": [
+    {
+      "type": 0,
+      "value": "Tiada token dalam tempoh ini"
+    }
+  ],
+  "web.admin.insights.ai.chart.input": [
+    {
+      "type": 0,
+      "value": "Input"
+    }
+  ],
+  "web.admin.insights.ai.chart.label": [
+    {
+      "type": 0,
+      "value": "Token AI setiap hari"
+    }
+  ],
+  "web.admin.insights.ai.chart.output": [
+    {
+      "type": 0,
+      "value": "Output"
+    }
+  ],
+  "web.admin.insights.ai.chart.subtitle": [
+    {
+      "type": 0,
+      "value": "Token input dan output merentasi setiap pembekal AI"
+    }
+  ],
+  "web.admin.insights.ai.chart.title": [
+    {
+      "type": 0,
+      "value": "Token setiap hari"
+    }
+  ],
+  "web.admin.insights.ai.chart.total": [
+    {
+      "type": 0,
+      "value": "Jumlah"
+    }
+  ],
+  "web.admin.insights.ai.column.cached": [
+    {
+      "type": 0,
+      "value": "Dalam cache"
+    }
+  ],
+  "web.admin.insights.ai.column.feature": [
+    {
+      "type": 0,
+      "value": "Ciri"
+    }
+  ],
+  "web.admin.insights.ai.column.input": [
+    {
+      "type": 0,
+      "value": "Input"
+    }
+  ],
+  "web.admin.insights.ai.column.model": [
+    {
+      "type": 0,
+      "value": "Model"
+    }
+  ],
+  "web.admin.insights.ai.column.models": [
+    {
+      "type": 0,
+      "value": "Model"
+    }
+  ],
+  "web.admin.insights.ai.column.output": [
+    {
+      "type": 0,
+      "value": "Output"
+    }
+  ],
+  "web.admin.insights.ai.column.requests": [
+    {
+      "type": 0,
+      "value": "Permintaan"
+    }
+  ],
+  "web.admin.insights.ai.column.share": [
+    {
+      "type": 0,
+      "value": "Bahagian"
+    }
+  ],
+  "web.admin.insights.ai.column.total": [
+    {
+      "type": 0,
+      "value": "Jumlah"
+    }
+  ],
+  "web.admin.insights.ai.column.usage": [
+    {
+      "type": 0,
+      "value": "Penggunaan"
+    }
+  ],
+  "web.admin.insights.ai.empty": [
+    {
+      "type": 0,
+      "value": "Tiada penggunaan AI dalam tempoh ini."
+    }
+  ],
+  "web.admin.insights.ai.feature.embeddings": [
+    {
+      "type": 0,
+      "value": "Cadangan & carian"
+    }
+  ],
+  "web.admin.insights.ai.feature.metadataTranslation": [
+    {
+      "type": 0,
+      "value": "Terjemahan metadata"
+    }
+  ],
+  "web.admin.insights.ai.feature.subtitleTranslation": [
+    {
+      "type": 0,
+      "value": "Terjemahan sari kata"
+    }
+  ],
+  "web.admin.insights.ai.feature.transcription": [
+    {
+      "type": 0,
+      "value": "Transkripsi sari kata"
+    }
+  ],
+  "web.admin.insights.ai.feature.unattributed": [
+    {
+      "type": 0,
+      "value": "Lain-lain"
+    }
+  ],
+  "web.admin.insights.ai.features.audio": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " audio"
+    }
+  ],
+  "web.admin.insights.ai.features.title": [
+    {
+      "type": 0,
+      "value": "Mengikut ciri"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audio": [
+    {
+      "type": 0,
+      "value": "Audio ditranskripsi"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audioDetail": [
+    {
+      "type": 0,
+      "value": "Model pertuturan mengira audio, bukan token"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requests": [
+    {
+      "type": 0,
+      "value": "Permintaan"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requestsPerDay": [
+    {
+      "type": 0,
+      "value": "Purata "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " setiap hari"
+    }
+  ],
+  "web.admin.insights.ai.kpi.tokenSplit": [
+    {
+      "type": 1,
+      "value": "input"
+    },
+    {
+      "type": 0,
+      "value": " masuk · "
+    },
+    {
+      "type": 1,
+      "value": "output"
+    },
+    {
+      "type": 0,
+      "value": " keluar"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModel": [
+    {
+      "type": 0,
+      "value": "Model paling banyak digunakan"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModelDetail": [
+    {
+      "type": 1,
+      "value": "share"
+    },
+    {
+      "type": 0,
+      "value": " daripada token · "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.admin.insights.ai.kpi.totalTokens": [
+    {
+      "type": 0,
+      "value": "Jumlah token"
+    }
+  ],
+  "web.admin.insights.ai.models.audio": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " audio"
+    }
+  ],
+  "web.admin.insights.ai.models.local": [
+    {
+      "type": 0,
+      "value": "Tempatan"
+    }
+  ],
+  "web.admin.insights.ai.models.note": [
+    {
+      "type": 0,
+      "value": "Input dalam cache ialah sebahagian daripada input. Token penaakulan ialah sebahagian daripada output."
+    }
+  ],
+  "web.admin.insights.ai.models.removedProvider": [
+    {
+      "type": 0,
+      "value": "Pembekal dialih keluar"
+    }
+  ],
+  "web.admin.insights.ai.models.title": [
+    {
+      "type": 0,
+      "value": "Mengikut model"
+    }
+  ],
+  "web.admin.insights.ai.tokens": [
+    {
+      "type": 1,
+      "value": "value"
+    },
+    {
+      "type": 0,
+      "value": " token"
+    }
+  ],
+  "web.admin.insights.ai.trackingSince": [
+    {
+      "type": 0,
+      "value": "Penggunaan AI dikira dari "
+    },
+    {
+      "type": 1,
+      "value": "since"
+    },
+    {
+      "type": 0,
+      "value": ". Permintaan sebelum itu tidak direkodkan."
     }
   ],
   "web.admin.insights.bandwidth.chart.apiServer": [
@@ -44115,6 +44481,12 @@
     {
       "type": 0,
       "value": "Main balik"
+    }
+  ],
+  "web.admin.insights.tabs.ai": [
+    {
+      "type": 0,
+      "value": "Penggunaan AI"
     }
   ],
   "web.admin.insights.tabs.bandwidth": [
@@ -49109,6 +49481,232 @@
       "value": "Tidak dipadankan"
     }
   ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "Buka apl Silo Node pada Mac dan tampal teks ini ke dalamnya. Teks ini berfungsi sekali sahaja, dalam tempoh satu jam."
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "Apl Silo Node"
+    }
+  ],
+  "web.admin.nodes.addMac.button": [
+    {
+      "type": 0,
+      "value": "Tambah Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "Batalkan penggandingan"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "Alamat tersuai"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "Taip kedua-dua alamat sendiri, contohnya di belakang proksi songsang."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "Rangkaian setempat"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "Pelayan dan Mac berada pada rangkaian yang sama."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "Tailscale"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "Kedua-duanya berada pada tailnet yang sama. Tailscale mesti berjalan pada mesin pelayan itu sendiri, bukan hanya dalam pemalam Tailscale Silo."
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "Cara pelayan dan Mac saling berhubung"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memuatkan alamat pelayan ini, jadi penggandingan belum boleh dicipta."
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "Disalin"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "Salin"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "Cipta penggandingan"
+    }
+  ],
+  "web.admin.nodes.addMac.description": [
+    {
+      "type": 0,
+      "value": "Gunakan Mac dengan Apple silicon sebagai nod transkod. Mac itu menukar video dengan perkakasannya sendiri."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "Mac melaporkan alamat di luar rangkaian anda atau Tailscale. Gunakan alamat tersuai."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "Nod lain sudah menggunakan alamat Mac ini."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "Pelayan dapat menghubungi Mac tetapi tidak dapat membaca keupayaannya."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "FFmpeg pada Mac tidak lulus semakan VideoToolbox. Lihat log nod pada Mac."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "Sesuatu yang lain menjawab di alamat Mac. Semak port, atau gunakan alamat tersuai."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "Pelayan tidak dapat menghubungi Mac. Jika tembok api Mac dihidupkan, benarkan sambungan masuk untuk nod Silo, atau gunakan alamat tersuai."
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "Alamat yang digunakan oleh pelayan untuk Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "Nama"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "Ini kelihatan seperti alamat awam, jadi video nod akan keluar dari rangkaian anda. Gunakan alamat setempat atau Tailscale jika boleh."
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "Mac memerlukan Apple silicon dan pengguna yang kekal log masuk. Pada Mac mini tanpa paparan, hidupkan log masuk automatik dan halang Mac daripada tidur."
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "Alamat yang digunakan oleh Mac untuk pelayan ini"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "Mac sedang memasang. Pelayan sedang menyemak sama ada ia dapat menghubungi Mac…"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " sudah sedia dan menukar video dengan VideoToolbox."
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "Penggandingan ini telah tamat tempoh. Mulakan semula."
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "Mac akan terus mencuba sehingga penggandingan ini tamat tempoh."
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "Penggandingan ini telah dibatalkan."
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "Menunggu Mac…"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "Buka Terminal pada Mac, tampal perintah ini dan tekan Return. Perintah ini berfungsi sekali sahaja, dalam tempoh satu jam."
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "Terminal"
+    }
+  ],
+  "web.admin.nodes.addMac.title": [
+    {
+      "type": 0,
+      "value": "Tambah Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "Sambungan ini tidak disulitkan. Gunakannya hanya pada rangkaian yang anda percayai."
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -49427,6 +50025,33 @@
     {
       "type": 0,
       "value": "Padam nod"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " folder pustaka yang tidak dibenarkan dibaca oleh nod ini:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Nod dapat melihat folder ini tetapi tidak dibenarkan membacanya. Betulkan kebenaran folder, atau pada Mac, benarkan nod dalam Seting Sistem › Privasi & Keselamatan › Fail & Folder. Sehingga itu, kerja untuk fail dalam folder ini berjalan pada nod lain atau pelayan."
     }
   ],
   "web.admin.nodes.devicePicker.balanced": [
@@ -49933,6 +50558,64 @@
     {
       "type": 0,
       "value": "Nod Transkod 1"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "Tambah folder"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "Nod tidak dibenarkan membaca folder ini. Betulkan kebenaran folder ini, atau pada Mac, benarkan nod dalam Seting Sistem › Privasi & Keselamatan › Fail & Folder."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "Folder pustaka pada nod ini"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "Hanya diperlukan apabila nod ini melekapkan pustaka pada laluan yang berbeza daripada pelayan, seperti Mac yang melekapkan perkongsian SMB di bawah /Volumes. Folder yang tidak anda senaraikan dibaca pada laluan pelayan."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "Isikan kedua-dua folder sebagai laluan penuh yang bermula dengan /."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "Nod tidak dapat melihat folder ini. Pastikan perkongsian itu dilekapkan pada nod."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "Folder yang sama pada nod ini"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 0,
+      "value": "Alih keluar folder "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "Folder pada pelayan"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -50805,6 +51488,33 @@
     {
       "type": 0,
       "value": "Rangkaian"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " folder pustaka tiada pada nod ini:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Kerja untuk fail dalam folder yang tiada berjalan pada nod lain atau pelayan sehingga folder itu kembali pada nod ini."
     }
   ],
   "web.admin.nodes.network.detail": [
@@ -58650,6 +59360,12 @@
       "value": "Sambungkan setiap pembekal AI sekali sahaja, kemudian tetapkan pembekal dan model untuk teks, pertuturan ke teks dan pembenaman di bawah."
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "Tetapan AI tidak dapat dimuatkan. Cuba lagi sebelum mengedit."
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,
@@ -59844,7 +60560,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "Mengabaikan laporan berulang bagi fail yang tidak berubah dalam tetingkap ini. Fail yang berubah atau dipadam tetap diimbas."
+      "value": "Mengabaikan laporan berulang dalam tetingkap ini bagi fail yang saiz dan masa pengubahsuaiannya tidak berubah. Fail yang dipadam, dan fail dengan saiz atau masa pengubahsuaian baharu, tetap diimbas."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [
@@ -63165,6 +63881,90 @@
       "value": "Segerakkan penanda dalam talian"
     }
   ],
+  "web.admin.settings.network.direct.addressList.entryLabel": [
+    {
+      "type": 1,
+      "value": "list"
+    },
+    {
+      "type": 0,
+      "value": ", entri "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.settings.network.direct.addressList.remove": [
+    {
+      "type": 0,
+      "value": "Alih keluar"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.description": [
+    {
+      "type": 0,
+      "value": "Setiap alamat disenaraikan di bawah sumber yang menemuinya dahulu, jadi salah satu entri anda boleh dipaparkan dalam kumpulan lain, dan alamat yang berubah boleh dipaparkan dua kali selama kira-kira lima minit."
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.announced": [
+    {
+      "type": 0,
+      "value": "Titik akhir yang anda umumkan"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.derived": [
+    {
+      "type": 0,
+      "value": "Diperoleh daripada port UDP "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.detected": [
+    {
+      "type": 0,
+      "value": "Dikesan pada pelayan ini"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.announced": [
+    {
+      "type": 0,
+      "value": "Entri anda"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.local": [
+    {
+      "type": 0,
+      "value": "Alamat hos"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.portMapping": [
+    {
+      "type": 0,
+      "value": "Pemetaan port penghala"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stun": [
+    {
+      "type": 0,
+      "value": "Alamat awam melalui STUN"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stunLocalPort": [
+    {
+      "type": 0,
+      "value": "Diteka daripada STUN dan port"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.title": [
+    {
+      "type": 0,
+      "value": "Alamat yang ditawarkan pelayan ini kepada peranti"
+    }
+  ],
   "web.admin.settings.network.direct.algorithm": [
     {
       "type": 0,
@@ -63203,10 +64003,16 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.add": [
+    {
+      "type": 0,
+      "value": "Tambah alamat"
+    }
+  ],
   "web.admin.settings.network.direct.announcedEndpoints.description": [
     {
       "type": 0,
-      "value": "Alamat tambahan yang boleh dicuba oleh peranti untuk mencapai pelayan ini secara terus: sehingga lapan entri host:port, dipisahkan dengan koma, sebagai alamat IP atau nama DNS. Gunakan port luar yang dimajukan oleh penghala atau tembok api anda; port ini boleh berbeza daripada port UDP pelayan itu sendiri."
+      "value": "Sehingga 8 alamat tambahan yang boleh dicuba oleh peranti, setiap satu alamat IP atau nama DNS dengan port luar yang dimajukan oleh penghala atau tembok api anda, yang boleh berbeza daripada port UDP pelayan."
     }
   ],
   "web.admin.settings.network.direct.announcedEndpoints.label": [
@@ -63249,10 +64055,64 @@
       "value": "Tiada peranti disambungkan terus ke pelayan ini."
     }
   ],
+  "web.admin.settings.network.direct.connected.noMatch": [
+    {
+      "type": 0,
+      "value": "Tiada peranti yang sepadan dengan “"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "”."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
       "value": "Alamat jauh"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.searchLabel": [
+    {
+      "type": 0,
+      "value": "Cari mengikut peranti atau akaun"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Menunjukkan "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " daripada "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " peranti"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.connected.title": [
@@ -63351,10 +64211,28 @@
       "value": "Penimbal hantar soket"
     }
   ],
+  "web.admin.settings.network.direct.group.network": [
+    {
+      "type": 0,
+      "value": "Rangkaian"
+    }
+  ],
+  "web.admin.settings.network.direct.group.thisServer": [
+    {
+      "type": 0,
+      "value": "Pelayan ini"
+    }
+  ],
   "web.admin.settings.network.direct.hostTuning": [
     {
       "type": 0,
       "value": "Penalaan hos"
+    }
+  ],
+  "web.admin.settings.network.direct.hostTuningAndListeners": [
+    {
+      "type": 0,
+      "value": "Penalaan hos dan pendengar"
     }
   ],
   "web.admin.settings.network.direct.knob.directAckDecimation": [
@@ -63459,6 +64337,16 @@
       "value": "Pemetaan port"
     }
   ],
+  "web.admin.settings.network.direct.publicIp": [
+    {
+      "type": 0,
+      "value": "IP awam: "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.admin.settings.network.direct.range": [
     {
       "type": 0,
@@ -63480,7 +64368,7 @@
   "web.admin.settings.network.direct.readinessNote": [
     {
       "type": 0,
-      "value": "Menghidupkan tetapan ini akan membuka port UDP untuk sambungan terus dan meminta penghala anda memajukannya apabila Pemetaan port dihidupkan. Jalankan semakan hanya memeriksa status semasa."
+      "value": "Jalankan semakan meminta alamat awam pelayan ini daripada pelayan STUN dan, apabila Pemetaan port dihidupkan, mencari penghala yang boleh memetakan port, tanpa mengubah apa-apa."
     }
   ],
   "web.admin.settings.network.direct.reason.admin_off": [
@@ -63803,16 +64691,44 @@
       "value": "Tidak diketahui"
     }
   ],
+  "web.admin.settings.network.direct.stunServers.add": [
+    {
+      "type": 0,
+      "value": "Tambah pelayan"
+    }
+  ],
   "web.admin.settings.network.direct.stunServers.description": [
     {
       "type": 0,
-      "value": "Sehingga 8 entri host:port yang dipisahkan dengan koma. Biarkan kosong untuk menggunakan nilai lalai."
+      "value": "Sehingga 8 pelayan yang memberitahu Silo alamat awamnya; jika tiada, Silo menggunakan pelayan lalainya."
     }
   ],
   "web.admin.settings.network.direct.stunServers.label": [
     {
       "type": 0,
       "value": "Pelayan STUN"
+    }
+  ],
+  "web.admin.settings.network.direct.summary.devicesConnected": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " peranti disambungkan secara terus"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.title": [
@@ -66969,6 +67885,36 @@
     {
       "type": 0,
       "value": "Transkod daripada versi 1080p dan bukannya fail 4K apabila kedua-duanya ada."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Pratetap transkod"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Seimbang"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Mengimbangi kelajuan pengekodan dan kapasiti strim dengan kualiti gambar untuk main balik yang ditranskod."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Kualiti"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Kelajuan"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
@@ -101022,6 +101968,30 @@
       "value": "Mengikuti"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "Susunan MDBList"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Susunan tersuai"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Susunan tersuai mengikut susunan yang ditetapkan secara manual dengan Custom Order di halaman MDBList senarai ini. Kekalkan kedudukan MDBList untuk senarai yang tidak pernah disusun semula. Senarai peribadi sentiasa menggunakan kedudukan MDBList. Untuk memaparkan judul mengikut susunan ini, kekalkan Susunan pada Susunan senarai."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "Kedudukan MDBList"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,
@@ -105773,6 +106743,32 @@
       "value": "episode"
     }
   ],
+  "web.detail.episodeRangeCode": [
+    {
+      "type": 0,
+      "value": "M"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "E"
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–E"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
   "web.detail.episodes.heading": [
     {
       "type": 0,
@@ -105797,6 +106793,20 @@
       "value": "Sedang dilihat"
     }
   ],
+  "web.detail.episodes.numberRange": [
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
   "web.detail.episodes.numbered": [
     {
       "type": 0,
@@ -105805,6 +106815,80 @@
     {
       "type": 1,
       "value": "episode"
+    }
+  ],
+  "web.detail.episodes.numberedRange": [
+    {
+      "type": 0,
+      "value": "Episod "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
+  "web.detail.episodes.partCode": [
+    {
+      "type": 0,
+      "value": "E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    }
+  ],
+  "web.detail.episodes.partOf": [
+    {
+      "type": 0,
+      "value": "Sebahagian daripada "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.detail.episodes.partsHeading": [
+    {
+      "type": 0,
+      "value": "Dalam video ini"
+    }
+  ],
+  "web.detail.episodes.rangeBadge": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " episod"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.detail.episodes.runtimeMinutes": [
@@ -105833,6 +106917,66 @@
     {
       "type": 1,
       "value": "episode"
+    }
+  ],
+  "web.detail.episodes.spokenRange": [
+    {
+      "type": 0,
+      "value": "Musim "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", episod "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": " hingga "
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
+  "web.detail.episodes.spokenRangeTitled": [
+    {
+      "type": 0,
+      "value": "Musim "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", episod "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": " hingga "
+    },
+    {
+      "type": 1,
+      "value": "end"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "title"
     }
   ],
   "web.detail.episodes.spokenSpecial": [
@@ -124922,6 +126066,12 @@
       "value": "Tiada profil lain yang mempunyai had penarafan atau had umur nasihat."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "Profil yang ditandakan boleh menonton setiap tajuk dalam koleksi ini walaupun melebihi had profil itu. Tajuk yang ditambah apabila koleksi ini dikemas kini juga dibenarkan."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -125118,6 +126268,58 @@
     {
       "type": 0,
       "value": "Mencari…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Koleksi pelayan · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " tajuk"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Koleksi pelayan · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " tajuk · Dijeda: koleksi pelayan ini tersembunyi"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -131334,6 +132536,12 @@
       "value": "Tidak dapat menyemak keserasian tetapan"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "Tukar kecerahan"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -132428,6 +133636,12 @@
     {
       "type": 0,
       "value": "Kemajuan"
+    }
+  ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Penarafan"
     }
   ],
   "web.settings.historyImport.metric.skipped": [
@@ -133843,7 +135057,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Salin sejarah tontonan, senarai tontonan dan kegemaran daripada Emby, Plex atau Jellyfin sekali sahaja."
+      "value": "Salin sejarah tontonan sekali sahaja daripada Emby, Plex atau Jellyfin, bersama senarai tontonan, kegemaran dan penarafan yang disimpan oleh sumber itu."
     }
   ],
   "web.settings.nav.homeScreen.description": [
@@ -138365,6 +139579,60 @@
       "value": "Latar Belakang & Kedudukan"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "Tetapkan kecerahan sari kata yang berasingan untuk main balik SDR, HDR dan Dolby Vision. Memalapkan sari kata teks, ASS dan PGS tanpa lut sinar."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Kecerahan untuk main balik Dolby Vision."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Kecerahan Dolby Vision"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "Kecerahan untuk main balik HDR10, HDR10+ dan HLG."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "Kecerahan HDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "Julat pratonton"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "Kecerahan untuk main balik julat dinamik standard."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "Kecerahan SDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "Kecerahan"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -138845,6 +140113,46 @@
     {
       "type": 0,
       "value": "Kelegapan latar belakang"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "Kecerahan"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "Dimainkan dalam "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "Memalapkan sari kata teks, ASS dan PGS tanpa menjadikannya lut sinar."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

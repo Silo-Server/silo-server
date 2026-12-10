@@ -79,7 +79,7 @@ func TestSaveAccountProfileOverridesCountsEverySectionOnThePage(t *testing.T) {
 			ctx := access.SetScope(adminContext(), access.Scope{LibrariesRestricted: true, AllowedLibraryIDs: tc.adminLibs})
 			q := SectionOverridesQuery{UserID: userID, ProfileID: "p-kid", Scope: "home"}
 
-			err := h.SaveAccountProfileOverrides(ctx, q, []string{"s-lib-b"}, nil)
+			err := h.SaveAccountProfileOverrides(ctx, q, access.Scope{}, []string{"s-lib-b"}, nil)
 			var apiErr *APIError
 			if !errors.As(err, &apiErr) || apiErr.Status != http.StatusBadRequest || apiErr.Code != listedIDCollisionCode {
 				t.Fatalf("SaveAccountProfileOverrides = %v, want a 400 %s APIError", err, listedIDCollisionCode)

@@ -2,7 +2,6 @@ package diagnostics
 
 import (
 	"context"
-	"errors"
 	"strconv"
 	"testing"
 	"time"
@@ -74,20 +73,6 @@ func (s *memorySettingsStore) Get(_ context.Context, key string) (string, error)
 func (s *memorySettingsStore) Set(_ context.Context, key, value string) error {
 	s.values[key] = value
 	return nil
-}
-
-// failingSettingsStore returns an error when Get is called for failKey,
-// simulating a transient database read failure for one setting.
-type failingSettingsStore struct {
-	memorySettingsStore
-	failKey string
-}
-
-func (s *failingSettingsStore) Get(ctx context.Context, key string) (string, error) {
-	if key == s.failKey {
-		return "", errors.New("transient read failure")
-	}
-	return s.memorySettingsStore.Get(ctx, key)
 }
 
 // racingSettingsStore adds insert-if-absent semantics and simulates another node

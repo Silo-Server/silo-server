@@ -4,23 +4,11 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/mediasample"
 )
-
-// concurrencyProbeExtractor records how many extractions overlap. Each call
-// waits until another is in flight (or a timeout passes) so a serialized run
-// cannot look parallel by accident.
-type concurrencyProbeExtractor struct {
-	mu       sync.Mutex
-	inFlight int
-	peak     int
-	overlap  chan struct{}
-	once     sync.Once
-}
 
 // failingExtractor fails the listed files and finds no audio in the rest.
 type failingExtractor struct{ errFor map[int]error }
@@ -33,30 +21,6 @@ func (e failingExtractor) Extract(_ context.Context, candidate Candidate) (Finge
 
 func (e failingExtractor) ExtractCredits(ctx context.Context, candidate Candidate) (Fingerprint, bool, error) {
 	return e.Extract(ctx, candidate)
-}
-
-func (e *concurrencyProbeExtractor) Preflight(context.Context) error { return nil }
-
-func (e *concurrencyProbeExtractor) ExtractCredits(ctx context.Context, candidate Candidate) (Fingerprint, bool, error) {
-	return e.Extract(ctx, candidate)
-}
-
-func (e *concurrencyProbeExtractor) Extract(context.Context, Candidate) (Fingerprint, bool, error) {
-	e.mu.Lock()
-	e.inFlight++
-	e.peak = max(e.peak, e.inFlight)
-	if e.inFlight >= 2 {
-		e.once.Do(func() { close(e.overlap) })
-	}
-	e.mu.Unlock()
-	select {
-	case <-e.overlap:
-	case <-time.After(2 * time.Second):
-	}
-	e.mu.Lock()
-	e.inFlight--
-	e.mu.Unlock()
-	return Fingerprint{}, false, nil
 }
 
 func TestSilenceRefinementSkipsFileWhenDeadlinePassesWhileWaiting(t *testing.T) {
@@ -180,37 +144,4 @@ func TestSetWorkersRaisingTheLimitWakesWaiters(t *testing.T) {
 
 	analyzer.SetWorkers(2)
 	assertGranted(t, granted, "the limit grew to 2")()
-}
-
-// lookupProbeRepository records how many LoadFingerprint calls overlap. Each
-// call waits until the lookup limit is reached (or a timeout passes), so a
-// bounded run peaks exactly at the limit rather than by scheduling luck.
-type lookupProbeRepository struct {
-	*fakeIntroRepository
-	mu       sync.Mutex
-	inFlight int
-	peak     int
-	full     chan struct{}
-	once     sync.Once
-}
-
-func (r *lookupProbeRepository) LoadFingerprint(ctx context.Context, candidate Candidate, cfg Config) (*Fingerprint, error) {
-	r.mu.Lock()
-	r.inFlight++
-	r.peak = max(r.peak, r.inFlight)
-	if r.inFlight >= maxConcurrentFingerprintLookups {
-		r.once.Do(func() { close(r.full) })
-	}
-	r.mu.Unlock()
-	select {
-	case <-r.full:
-		// Stay in flight briefly so lookups past the limit, if allowed,
-		// overlap and show in the peak.
-		time.Sleep(5 * time.Millisecond)
-	case <-time.After(2 * time.Second):
-	}
-	r.mu.Lock()
-	r.inFlight--
-	r.mu.Unlock()
-	return r.fakeIntroRepository.LoadFingerprint(ctx, candidate, cfg)
 }

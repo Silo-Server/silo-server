@@ -423,6 +423,15 @@ func TestUserRestoreDB(t *testing.T) {
 	if after := counts(); !slices.Equal(before, after) {
 		t.Fatalf("restoring again changed row counts %v -> %v", before, after)
 	}
+
+	// An avatar the backup names by its version folder (the flat avatar of
+	// Alice above is the legacy shape).
+	t.Run("versioned avatar restored", testVersionedAvatarRestored)
+	t.Run("tampered w256 dropped", testTamperedAvatarDropped)
+	t.Run("w256 of 300 px dropped", testWrongSizeAvatarDropped)
+	t.Run("w256 over 2 MiB dropped", testOversizedAvatarDropped)
+	t.Run("refused file fails the account item", testRefusedAvatarFails)
+	t.Run("account_delete_race", testAccountDeleteRace)
 }
 
 // checkUsersPreview checks the preview after the loss and returns Bob's

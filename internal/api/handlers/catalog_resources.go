@@ -8,7 +8,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/imagesize"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -35,6 +34,15 @@ type WatchlistItemPromoter interface {
 // watchlist entry before it reports user_state.in_watchlist.
 func (h *CatalogResourceHandler) SetWatchlistPromoter(p WatchlistItemPromoter) {
 	h.watchlistPromoter = p
+}
+
+// promotesWatchlist reports whether item detail promotes the viewer's
+// watchlist title entry for detail before reading in_watchlist: only for a
+// movie or series, and never on a read that opts out
+// (ItemViewer.SkipWatchlistPromotion).
+func (h *CatalogResourceHandler) promotesWatchlist(v ItemViewer, detail *catalog.ItemDetail) bool {
+	return h.watchlistPromoter != nil && !v.SkipWatchlistPromotion &&
+		(detail.Type == itemTypeMovie || detail.Type == itemTypeSeries)
 }
 
 // NewCatalogResourceHandler creates a new canonical catalog resource handler.
@@ -210,7 +218,7 @@ func (s detailViewerState) applyTo(detail *catalog.ItemDetail) {
 // needs a store whose state lives beside the catalog; batched is false
 // otherwise, and the caller reads one at a time.
 func (h *CatalogResourceHandler) batchedViewerState(ctx context.Context, v ItemViewer, detail *catalog.ItemDetail) (state detailViewerState, batched bool) {
-	store, profileID, ok := h.items.viewerUserStore(ctx, v.ProfileID)
+	store, profileID, ok := h.items.viewerUserStore(ctx, v)
 	if !ok || h.items.browseRepo == nil || h.items.browseRepo.Pool() == nil {
 		return state, false
 	}
@@ -226,7 +234,7 @@ func (h *CatalogResourceHandler) batchedViewerState(ctx context.Context, v ItemV
 	}, &viewer) {
 		return state, false
 	}
-	userID := apimw.GetUserID(ctx)
+	userID := v.accountID(ctx)
 	var rating *catalog.UserRating
 	if h.items.ratingsRepo != nil {
 		catalog.QueueUserRating(&batch, userID, profileID, detail.ContentID, &rating)
@@ -234,7 +242,7 @@ func (h *CatalogResourceHandler) batchedViewerState(ctx context.Context, v ItemV
 	promoteAccess := v.Access
 	promoteAccess.UserID, promoteAccess.ProfileID = userID, profileID
 	var promotable bool
-	if h.watchlistPromoter != nil && (detail.Type == itemTypeMovie || detail.Type == itemTypeSeries) {
+	if h.promotesWatchlist(v, detail) {
 		h.watchlistPromoter.QueuePromotable(&batch, promoteAccess, &promotable)
 	}
 	if err := h.items.browseRepo.Pool().SendBatch(ctx, &batch).Close(); err != nil {
@@ -269,7 +277,7 @@ func (h *CatalogResourceHandler) batchedViewerState(ctx context.Context, v ItemV
 }
 
 func (h *CatalogResourceHandler) enrichViewerState(ctx context.Context, v ItemViewer, detail *catalog.ItemDetail) {
-	store, profileID, ok := h.items.viewerUserStore(ctx, v.ProfileID)
+	store, profileID, ok := h.items.viewerUserStore(ctx, v)
 	if !ok || detail == nil {
 		return
 	}
@@ -278,9 +286,9 @@ func (h *CatalogResourceHandler) enrichViewerState(ctx context.Context, v ItemVi
 	if err != nil {
 		return
 	}
-	if h.watchlistPromoter != nil && (detail.Type == "movie" || detail.Type == "series") {
+	if h.promotesWatchlist(v, detail) {
 		promoteAccess := v.Access
-		promoteAccess.UserID, promoteAccess.ProfileID = apimw.GetUserID(ctx), profileID
+		promoteAccess.UserID, promoteAccess.ProfileID = v.accountID(ctx), profileID
 		h.watchlistPromoter.PromoteWatchlistItem(ctx, promoteAccess, detail.ContentID)
 	}
 	inWatchlist, err := store.InWatchlist(ctx, profileID, detail.ContentID)
@@ -303,7 +311,7 @@ func (h *CatalogResourceHandler) enrichViewerState(ctx context.Context, v ItemVi
 		return
 	}
 
-	userID := apimw.GetUserID(ctx)
+	userID := v.accountID(ctx)
 	if userID == 0 {
 		return
 	}

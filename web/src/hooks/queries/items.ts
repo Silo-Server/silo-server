@@ -78,7 +78,7 @@ export function useWatchDetail(id: string | undefined, fileId?: number, libraryI
     queryKey: itemKeys.watchDetail(id!, fileId, libraryId),
     queryFn: () => fetchWatchDetail(id!, fileId, libraryId),
     enabled: !!id,
-    staleTime: 0,
+    staleTime: 15_000,
   });
 }
 

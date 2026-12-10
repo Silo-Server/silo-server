@@ -186,6 +186,7 @@ var languageNames = map[string]string{
 	"thai": "th", "vietnamese": "vi", "indonesian": "id", "ukrainian": "uk",
 	"bengali": "bn", "bangla": "bn", "bulgarian": "bg", "croatian": "hr",
 	"persian": "fa", "farsi": "fa", "malay": "ms", "serbian": "sr",
+	"bosnian": "bs", "macedonian": "mk",
 	"slovak": "sk", "slovenian": "sl", "tamil": "ta", "telugu": "te",
 	"estonian": "et", "latvian": "lv", "lithuanian": "lt", "icelandic": "is",
 	"brazilian portuguese": canonicalPortugueseBrazil, "brazillian portuguese": canonicalPortugueseBrazil,

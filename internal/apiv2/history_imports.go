@@ -104,6 +104,7 @@ type HistoryImportRun struct {
 	HistoryCreated    int                            `json:"history_created" example:"0"`
 	WatchlistAdded    int                            `json:"watchlist_added" example:"0"`
 	FavoritesImported int                            `json:"favorites_imported" example:"0"`
+	RatingsImported   int                            `json:"ratings_imported" example:"0" doc:"Movie and show ratings the run added; a title the profile had already rated keeps its rating"`
 	Skipped           int                            `json:"skipped" example:"0"`
 	Warnings          []string                       `json:"warnings" doc:"Non-fatal notes; empty, never null"`
 	UnmatchedSamples  []HistoryImportUnmatchedSample `json:"unmatched_samples" doc:"Up to ten unmatched titles; empty, never null"`
@@ -697,6 +698,7 @@ func historyImportRunOf(stored *historyimport.Run) HistoryImportRun {
 		HistoryCreated:    run.HistoryCreated,
 		WatchlistAdded:    run.WatchlistAdded,
 		FavoritesImported: run.FavoritesImported,
+		RatingsImported:   run.RatingsImported,
 		Skipped:           run.Skipped,
 		UnmatchedSamples:  samples,
 		ErrorMessage:      run.ErrorMessage,

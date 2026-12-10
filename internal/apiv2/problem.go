@@ -116,6 +116,7 @@ var (
 	TypePlaybackTransportSuperseded = ProblemType{playback.TransportSupersededCode, http.StatusNotFound, "Playback transport superseded"}
 	TypePlaybackProgressConflict    = ProblemType{handlers.PlaybackCodeProgressConflict, http.StatusConflict, "Playback progress conflict"}
 	TypeDeviceLoginExpired          = ProblemType{"device_login_expired", http.StatusGone, "Device login expired"}
+	TypeNodePairingClosed           = ProblemType{"node_pairing_closed", http.StatusGone, "Node pairing closed"}
 	TypeUnsupportedSource           = ProblemType{codeUnsupportedSource, http.StatusGone, "Unsupported source"}
 	TypeSyncResetRequired           = ProblemType{"sync_reset_required", http.StatusConflict, "Progress reset required"}
 	TypeSnapshotRequestConflict     = ProblemType{"snapshot_request_conflict", http.StatusConflict, "Snapshot request conflict"}
@@ -443,6 +444,15 @@ const (
 	// codeReorderedSeries refuses a change to one season or episode that
 	// only the whole series can take, because it uses its own episode order.
 	codeReorderedSeries = "reordered_series"
+	// Title-allowance refusals (internal/api/handlers/title_allowances.go):
+	// the profile has no rating or advisory-age limit to make an exception
+	// to; the profile cannot reach the title's library; the item is not a
+	// movie or series; the collection is not a manual one the acting primary
+	// profile created, so it cannot be allowed as it changes.
+	codeNoMaturityLimits  = "no_maturity_limits"
+	codeNoLibraryAccess   = "no_library_access"
+	codeNotATitle         = "not_a_title"
+	codeCollectionNotLive = "collection_not_live"
 
 	locationBody     = "body"
 	locationBodyFile = "body.file"
