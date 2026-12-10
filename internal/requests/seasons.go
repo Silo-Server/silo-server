@@ -215,11 +215,17 @@ type completionCheck struct {
 // newCompletionCheck starts a check for req. present, when set, is the
 // reconcile pass's batched answer for req (presentRequests). For an in-flight
 // season request that answer is the same full-rule check, so it is used
-// instead of a second library read.
+// instead of a second library read. For a movie or whole-series request a
+// true answer already shows a version the requester may play, so the
+// completion stands without one.
 func newCompletionCheck(req Request, present *bool) *completionCheck {
 	c := &completionCheck{req: req}
-	if present != nil && isSeasonRequest(req) && req.Status != StatusCompleted {
+	switch {
+	case present == nil:
+	case isSeasonRequest(req) && req.Status != StatusCompleted:
 		c.known, c.stands = true, *present
+	case !isSeasonRequest(req) && *present:
+		c.known, c.stands = true, true
 	}
 	return c
 }
@@ -227,8 +233,14 @@ func newCompletionCheck(req Request, present *bool) *completionCheck {
 // reported returns the status a router's report moves a target to: the one
 // reported, except that a completion that does not stand, or that could not be
 // checked, keeps the target's status. The check's error is kept for the caller.
-func (c *completionCheck) reported(ctx context.Context, s *Service, current, reported Status) Status {
+// A movie or whole-series 4K target's completion always stands: the 4K copy is
+// what it asked for, so the hold on a title held only above the requester's
+// ceiling applies to its HD target alone.
+func (c *completionCheck) reported(ctx context.Context, s *Service, quality Quality, current, reported Status) Status {
 	if reported != StatusCompleted || current == StatusCompleted {
+		return reported
+	}
+	if quality == Quality2160p && !isSeasonRequest(c.req) {
 		return reported
 	}
 	if !c.known {

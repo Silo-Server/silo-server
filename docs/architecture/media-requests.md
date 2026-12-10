@@ -402,7 +402,10 @@ library does not have, or a library that cannot report seasons, keeps it open.
 For a movie or a whole-series request the report stands, except while the
 library holds the title only above the requester's playback-quality ceiling
 (a 4K copy for a Standard requester): that copy is not the version they asked
-for, so the target keeps its status until one they may play is in.
+for, so the HD target keeps its status until one they may play is in. A 4K
+target's report stands (with dual quality forced, the 4K copy is what it asked
+for). While the requester's ceiling cannot be read, any completion is held
+until the next pass.
 Once a request is completed, a season also counts when any episode of it is
 present: an episode the server cannot find would otherwise hold its
 notification open for good. A season with no episode in the library never
@@ -582,8 +585,9 @@ passes (see [Download progress](#download-progress)). It asks only about
 targets in `downloading` that already have download progress and whose plugin
 declares `reports_download_progress`, and applies what the plugin answers
 through the same code as reconcile: status transitions and download progress.
-It submits nothing, checks no library presence and sends no notification; those
-stay with the reconcile pass. `queued` targets stay on the five-minute cadence
+It submits nothing and sends no notification, and reads the library only to
+check a reported completion as reconcile does; presence checks and
+notifications stay with the reconcile pass. `queued` targets stay on the five-minute cadence
 on purpose: a requested but unreleased movie can sit `queued` for months, and
 polling it every minute would multiply calls to the download server for
 nothing. A scheduled run is skipped, without a task history entry, while no

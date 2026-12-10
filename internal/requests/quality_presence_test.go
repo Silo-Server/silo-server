@@ -276,6 +276,36 @@ func TestPluginCompletionOfAMovieFollowsTheRequesterCeiling(t *testing.T) {
 	}
 }
 
+// The hold covers only the version a Standard requester asked for: with dual
+// quality forced, the 4K target's completion stands, because the 4K copy is
+// what that target asked for.
+func TestPluginCompletionOfAForcedUHDTargetStands(t *testing.T) {
+	store := newFakeStore()
+	store.integrations = []Integration{routerInst("router-1")}
+	router := &fakeRouterProvider{targetsOverride: []RouterTarget{
+		{Quality: Quality1080p, ConnectionID: "router-1", ExternalID: "hd", Status: StatusCompleted},
+		{Quality: Quality2160p, ConnectionID: "router-1", ExternalID: "uhd", Status: StatusCompleted},
+	}}
+	svc := qualityTestService(store, uhdOnlyMovie(), &fakeTMDBClient{})
+	store.settings.ForceDualQuality = true
+	svc.SetRouterProvider(router)
+	req := Request{ID: "r1", MediaType: MediaTypeMovie, TMDBID: 603, Title: "The Matrix", Status: StatusApproved,
+		Outcome: OutcomeActive, RequestedByUserID: standardUser, RequestedByProfileID: "profile-1"}
+	store.requests["r1"] = &req
+
+	if _, err := svc.submitApprovedRequest(context.Background(), req, Viewer{UserID: unlimitedUser, IsAdmin: true}, nil); err != nil {
+		t.Fatal(err)
+	}
+	targets, _ := store.ListTargets(context.Background(), "r1")
+	got := map[Quality]Status{}
+	for _, target := range targets {
+		got[target.Quality] = target.Status
+	}
+	if got[Quality1080p] != StatusQueued || got[Quality2160p] != StatusCompleted {
+		t.Fatalf("target statuses = %v, want HD queued and 4K completed", got)
+	}
+}
+
 // A Standard requester's request for a season held only in 4K is sent to the
 // download server rather than left waiting on the 4K copy.
 func TestSeasonRequestHeldOnlyIn4KIsSentForAStandardRequester(t *testing.T) {

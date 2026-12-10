@@ -2862,7 +2862,7 @@ func (s *Service) recordTargets(ctx context.Context, req Request, actor Viewer, 
 		// The plugin has already acted, so a completion that does not stand,
 		// or that could not be checked, is recorded as queued rather than
 		// dropped; reconcile completes it once the library has what was asked for.
-		status = completion.reported(ctx, s, StatusQueued, status)
+		status = completion.reported(ctx, s, rt.Quality, StatusQueued, status)
 		message := rt.Message
 		if status == StatusFailed {
 			message = explainSubmissionFailure(req, message)
@@ -2875,7 +2875,7 @@ func (s *Service) recordTargets(ctx context.Context, req Request, actor Viewer, 
 		})
 	}
 	if completion.err != nil {
-		slog.WarnContext(ctx, "requests: could not check the requested seasons; holding the target", "component", "requests",
+		slog.WarnContext(ctx, "requests: could not check the library for a reported completion; holding the target", "component", "requests",
 			"request_id", req.ID, "err", completion.err)
 	}
 	for _, q := range plan.want {
@@ -3170,7 +3170,9 @@ func (s *Service) applyTargetStatuses(ctx context.Context, check *completionChec
 			continue
 		}
 		status := target.Status
-		if newStatus := check.reported(ctx, s, target.Status, st.Status); newStatus != "" && newStatus != target.Status {
+		newStatus := check.reported(ctx, s, target.Quality, target.Status, st.Status)
+		switch {
+		case newStatus != "" && newStatus != target.Status:
 			_, err := s.store.UpdateTargetStatus(ctx, target.ID, newStatus, "", st.ExternalStatus, st.Message, Viewer{})
 			if errors.Is(err, ErrInvalidState) {
 				// Another pass finished the target since it was read.
@@ -3181,7 +3183,7 @@ func (s *Service) applyTargetStatuses(ctx context.Context, check *completionChec
 			}
 			status = newStatus
 			change = mergeReconcileChange(change, newStatus)
-		} else if st.ExternalStatus != "" && st.ExternalStatus != target.ExternalStatus {
+		case st.ExternalStatus != "" && st.ExternalStatus != target.ExternalStatus:
 			// The server's own state moved without changing the target's
 			// status (say, a download went from importing to stalled). Keep
 			// the raw status in step with the progress shown beside it.
