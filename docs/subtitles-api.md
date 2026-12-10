@@ -342,7 +342,16 @@ requests and any completion-driven UI updates.
 `source_language`, `target_language`, and nonnegative `start_position` in seconds.
 `source_index` preserves the combined subtitle ordinal for translation and the
 audio ordinal for transcription (`-1` selects the default audio track).
-Plain transcription may use an empty target language. Optional `session_id`
+Plain transcription may use an empty target language. A target language must be
+a registered `language[-script][-region]` tag (`de`, `pt-BR`, `zh-Hant`,
+`es-419`). Private-use, extension, variant and extlang forms, and `und`, `mul`,
+`zxx` and `mis`, are refused with `400`; a `source_language` in those forms
+counts as empty, so the language is detected. A `translate` job stores its
+target in the form the prompt uses: region and script variants of a language the
+server names fold onto it (`en-GB` and `fr-CA` become `en` and `fr`), while
+`pt-BR`, `pt-PT`, `zh-Hans`, `zh-Hant`, `es-419`, `sr-Latn`, `sr-Cyrl`, and
+variants of other languages (`az-Cyrl`) stay as sent. The returned job's
+`target_language` can therefore differ from the request. Optional `session_id`
 requests live cues for the caller's local playback session. File authorization
 and account/profile/session matching precede enqueue; account and quota
 attribution come from authentication, never request fields.
@@ -372,7 +381,12 @@ through job reads; resubmission may create another job. Persisted job state and
 atomic subtitle publication do not turn process-local execution dispatch into a
 durable worker queue. Missing engine/live-delivery dependencies return `503`,
 hidden files or foreign/missing playback sessions return `404`, and transcription
-quota rejection returns a `429` `rate_limited` Problem.
+quota rejection returns a `429` `rate_limited` Problem. Plain `translate` jobs have
+a separate fixed budget: an account that the transcription quota does not exempt
+may create 20 new ones in a rolling hour, counting cancelled jobs and failed jobs
+that made progress, and is refused with the same `429` after that. Returning an
+active or completed job costs nothing. `GET /api/v2/subtitles/ai/quota` does not
+report this budget.
 
 Live notifications capture account, profile, effective/requested file and
 session start. A check before sending suppresses events when the local runtime

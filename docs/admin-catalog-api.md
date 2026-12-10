@@ -363,7 +363,10 @@ is checked by the item-scoped permission middleware.
 | `POST /api/v2/admin/items/{id}/metadata-translation/jobs/{job_id}/cancel` | Empty `204` after a cancellation request |
 
 Enqueue accepts `target_language`, optional `include_children`, and optional
-`force`. A job fills only fields with no localized text; `force` also replaces
+`force`. Here and on the library prewarm below, `target_language` must be a
+registered `language[-script][-region]` tag;
+private-use, extension, variant and extlang forms, and `und`, `mul`, `zxx` and
+`mis`, are refused with `400`. A job fills only fields with no localized text; `force` also replaces
 text an earlier AI translation wrote. Provider and manual text is never
 replaced, and the repository enforces the same rule on every AI write.
 Children default to included for item targets; season and episode targets
