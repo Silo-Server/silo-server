@@ -218,7 +218,7 @@ func TestImportTrickplayFolder(t *testing.T) {
 			t.Fatalf("err %v, %d uploads; want invalid before any upload", err, uploads)
 		}
 	})
-	t.Run("sheets padded past a byte a pixel", func(t *testing.T) {
+	t.Run("sheets padded past their raw pixels", func(t *testing.T) {
 		f := newSidecarFixture(t)
 		f.trickplaySheets(t, 32, 18, 1, 60)
 		sheet := filepath.Join(f.dir, "Movie.trickplay/320 - 10x10/0.jpg")
@@ -226,7 +226,7 @@ func TestImportTrickplayFolder(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		f.write(t, "Movie.trickplay/320 - 10x10/0.jpg", append(data, make([]byte, 320*180)...))
+		f.write(t, "Movie.trickplay/320 - 10x10/0.jpg", append(data, make([]byte, 320*180*3)...))
 		var invalid *sidecarInvalidError
 		if _, uploads, err := f.importFolder(t, 600); !errors.As(err, &invalid) || uploads != 0 {
 			t.Fatalf("err %v, %d uploads; want invalid before any upload", err, uploads)

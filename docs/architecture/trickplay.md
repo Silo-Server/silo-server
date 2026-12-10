@@ -321,8 +321,8 @@ within 5%, as a BIF's must.
 Reading goes through an `os.Root` on the video's folder, opening files
 non-blocking and only as regular files with size caps, and uploads exactly
 the bytes it validated. A Jellyfin folder's sheets, stored as they are, may
-take a byte a pixel and 1 GiB in all, so padded or hard-linked sheets cannot
-fill the store. Imported sheets publish under `published_recipe`
+take no more than their pixels as raw RGB and 1 GiB in all, so padded or
+hard-linked sheets cannot fill the store. Imported sheets publish under `published_recipe`
 `sidecar_trickplay:<recipe>` or `sidecar_bif:<recipe>`, so a settings change
 reads them again.
 

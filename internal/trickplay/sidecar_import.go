@@ -77,9 +77,10 @@ func importTrickplayFolder(ctx context.Context, dir *sidecarDir, name string, vi
 
 	out := sidecarSheets{source: SourceTrickplay, width: geometry.tileW, height: geometry.tileH, columns: res.columns, rows: res.rows,
 		intervalMS: intervalMS, count: count}
-	// Sheets are stored as they are, so they may take a byte a pixel, several
-	// times what a JPEG of video frames needs, and maxSidecarBytes in all.
-	budget := min(int64(maxSidecarBytes), int64(sheetCount)*int64(geometry.sheetW)*int64(geometry.sheetH))
+	// Sheets are stored as they are, so they may take no more than their
+	// pixels as raw RGB, which no JPEG of video frames reaches, and
+	// maxSidecarBytes in all.
+	budget := min(int64(maxSidecarBytes), int64(sheetCount)*int64(geometry.sheetW)*int64(geometry.sheetH)*3)
 	var total int64
 	for i := range sheetCount {
 		if err := ctx.Err(); err != nil {
