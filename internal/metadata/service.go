@@ -8044,6 +8044,17 @@ func selectAirDateEpisodeCandidate(candidates []*models.Episode, seriesItem *mod
 	if airDateTitleIsEvidence(hint.title) {
 		title := normalizeTitleForScoring(hint.title)
 		titleMatched = narrow(func(candidate *models.Episode) bool { return normalizeTitleForScoring(candidate.Title) == title })
+		if !titleMatched {
+			// Keep the upstream match first since a quality word can be part
+			// of a real title. Keep the regular-episode preference disabled
+			// when the shorter title matches more than one episode.
+			if suffix := sonarrDailyQualitySuffix.FindStringIndex(hint.title); suffix != nil {
+				shorter := normalizeTitleForScoring(hint.title[:suffix[0]])
+				if airDateTitleIsEvidence(shorter) {
+					narrow(func(candidate *models.Episode) bool { return normalizeTitleForScoring(candidate.Title) == shorter })
+				}
+			}
+		}
 	}
 	if hint.seasonKnown {
 		narrow(func(candidate *models.Episode) bool { return candidate.SeasonNumber == hint.seasonNum })
