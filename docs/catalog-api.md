@@ -783,7 +783,9 @@ the library, the season is not complete there and no active request covers it, a
 may request it now, as the series request page decides it. One exception: the read does not know
 TMDB's season list, so a season TMDB does not list (yet, or under another number) can answer
 `requestable`. `createRequest` then refuses it with a 4xx when it can read the series from TMDB;
-when that TMDB read fails, it skips its season checks (whether TMDB lists the season and whether the library already has it complete) and accepts the named season; its other checks still apply. A profile with an age-rating limit
+when that TMDB read fails, it skips its season checks (whether TMDB lists the season and whether the library already has it complete) and accepts the named season; its other checks still apply. It counts the copy of the series being viewed: when the catalog holds
+more than one copy of the same title, the request page and `createRequest` judge from the copy their
+external-ID lookup picks, so the two can disagree on whether a season is complete. A profile with an age-rating limit
 always gets `none`, because checking the title's certification needs TMDB; it requests from the
 request page. A series without a TMDB ID answers `none`, and so does a series an admin gave an
 episode order that can renumber its seasons (another order than the provider's default, another

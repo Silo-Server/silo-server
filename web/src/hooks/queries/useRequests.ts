@@ -623,6 +623,11 @@ export function useSeasonRequest(
     (!keepsChip && (state.isError || queryClient.getQueryState(stateKey)?.isInvalidated === true));
   if (held || !state.data) return NO_SEASON_REQUEST;
   const answer = state.data;
+  // A renumbering the page has not caught up with yet: the answer is about
+  // another season than the one the page shows.
+  if (season.season_number != null && answer.season_number !== season.season_number) {
+    return NO_SEASON_REQUEST;
+  }
   if (answer.state === "requested") {
     const tmdbId = answer.tmdb_id;
     // Only someone else's request can be followed; an answer that does not say
@@ -642,9 +647,7 @@ export function useSeasonRequest(
   if (
     answer.state !== "requestable" ||
     !answer.request ||
-    refused.has(refusalKey(seasonId, answer.request)) ||
-    // A renumbering the page has not caught up with yet.
-    (season.season_number != null && answer.season_number !== season.season_number)
+    refused.has(refusalKey(seasonId, answer.request))
   ) {
     return NO_SEASON_REQUEST;
   }
