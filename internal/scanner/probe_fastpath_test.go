@@ -41,6 +41,11 @@ func TestProbeContainerParity(t *testing.T) {
 		runProbeFixtureFFmpeg(t, ffmpeg, "-i", base, "-c", "copy", "-movflags", "+faststart", path)
 		assertContainerProbeParity(t, ffprobe, path, true)
 	})
+	t.Run("MP4 with unspecified pixel aspect ratio", func(t *testing.T) {
+		path := filepath.Join(dir, "unknown-sar.mp4")
+		encodeProbeFixture(t, ffmpeg, path, "libx264", "aac", []string{"-vf", "setsar=0"})
+		assertContainerProbeParity(t, ffprobe, path, true)
+	})
 	t.Run("H264 AAC MP4 with composition offsets", func(t *testing.T) {
 		path := filepath.Join(dir, "bframes.mp4")
 		encodeProbeFixture(t, ffmpeg, path, "libx264", "aac", []string{"-bf", "2", "-movflags", "+faststart"})

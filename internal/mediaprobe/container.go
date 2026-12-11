@@ -136,17 +136,34 @@ func (r *probeReader) ReadAt(dst []byte, offset int64) (int, error) {
 	if offset < 0 || offset >= r.size || length > r.size-offset || length > probeReadWindow {
 		return r.source.ReadAt(dst, offset)
 	}
-	if start := offset - r.offset; start >= 0 && start <= int64(len(r.cached))-length {
-		return copy(dst, r.cached[start:]), nil
+	// A packet can straddle two windows. Keep the bytes we already read
+	// instead of fetching the end of the first window a second time.
+	copied := 0
+	if start := offset - r.offset; start >= 0 && start < int64(len(r.cached)) {
+		copied = copy(dst, r.cached[start:])
+		if copied == len(dst) {
+			return copied, nil
+		}
+		dst = dst[copied:]
+		offset += int64(copied)
+	}
+	// A seek to a header often only needs a few bytes, especially when
+	// the index sends a large tail to FFprobe. Use the full window once
+	// we read sequentially or request a larger payload.
+	const headerWindow = 4 << 10
+	windowSize := min(int64(probeReadWindow), r.size-offset)
+	if length <= headerWindow && (len(r.cached) == 0 || offset != r.offset+int64(len(r.cached))) {
+		windowSize = min(windowSize, headerWindow)
 	}
 	r.cached = nil
-	window := r.buffer[:min(probeReadWindow, r.size-offset)]
+	window := r.buffer[:windowSize]
 	if n, err := r.source.ReadAt(window, offset); err != nil || n != len(window) {
 		// A read-ahead failure can lie beyond the requested bytes.
-		return r.source.ReadAt(dst, offset)
+		n, err := r.source.ReadAt(dst, offset)
+		return copied + n, err
 	}
 	r.offset, r.cached = offset, window
-	return copy(dst, window), nil
+	return copied + copy(dst, window), nil
 }
 
 func seconds(v float64) string { return strconv.FormatFloat(v, 'f', 6, 64) }

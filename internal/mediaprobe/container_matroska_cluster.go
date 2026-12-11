@@ -8,14 +8,9 @@ import (
 	"github.com/Silo-Server/silo-server/internal/matroska"
 )
 
-type mkvTailRead struct {
-	bytesLeft int64
-	buffer    [32 << 10]byte
-}
-
-// A nil tail limits the opening pass to finding the first samples.
+// A nil tailBuf limits the opening pass to finding the first samples.
 // The indexed pass checks block framing and reads each payload it encounters.
-func (f *mkvProbeFile) readCluster(ctx context.Context, body byteSpan, cues []mkvCue, needFirst bool, tail *mkvTailRead) bool {
+func (f *mkvProbeFile) readCluster(ctx context.Context, body byteSpan, cues []mkvCue, needFirst bool, tailBuf []byte) bool {
 	var clock int64 = -1
 	for at, count := body.start, 0; at < body.end; count++ {
 		if count == 8192 {
@@ -43,7 +38,7 @@ func (f *mkvProbeFile) readCluster(ctx context.Context, body byteSpan, cues []mk
 					return false
 				}
 			}
-			track, pts, key, ok := f.readBlock(ctx, group, clock, id == matroska.IDSimpleBlock, needFirst, tail)
+			track, pts, key, ok := f.readBlock(ctx, group, clock, id == matroska.IDSimpleBlock, needFirst, tailBuf)
 			if !ok {
 				return false
 			}
@@ -54,7 +49,7 @@ func (f *mkvProbeFile) readCluster(ctx context.Context, body byteSpan, cues []mk
 				}
 				cues = cues[1:]
 			}
-			if tail == nil && f.allMediaTracksHaveFirst() {
+			if tailBuf == nil && f.allMediaTracksHaveFirst() {
 				return true
 			}
 		case matroska.IDCRC32:
@@ -132,7 +127,7 @@ func (f *mkvProbeFile) readUint(body byteSpan) (uint64, bool) {
 	return matroska.Uint(f.scratch[:body.size()]), true
 }
 
-func (f *mkvProbeFile) readBlock(ctx context.Context, group mkvBlockGroup, clock int64, simple, needFirst bool, tail *mkvTailRead) (uint64, int64, bool, bool) {
+func (f *mkvProbeFile) readBlock(ctx context.Context, group mkvBlockGroup, clock int64, simple, needFirst bool, tailBuf []byte) (uint64, int64, bool, bool) {
 	body := group.block
 	buf := f.scratch[:7]
 	if body.size() < 5 || !readAt(f.r, buf[:min(int64(len(buf)), body.size())], body.start) {
@@ -152,7 +147,7 @@ func (f *mkvProbeFile) readBlock(ctx context.Context, group mkvBlockGroup, clock
 		return 0, 0, false, false
 	}
 	payload := byteSpan{body.start + int64(n+3), body.end}
-	if tail != nil && (payload.size() > maxTailVerifyBytes || payload.size() > tail.bytesLeft) {
+	if tailBuf != nil && payload.size() > maxTailVerifyBytes {
 		return 0, 0, false, false
 	}
 	for i := range f.tracks {
@@ -177,11 +172,10 @@ func (f *mkvProbeFile) readBlock(ctx context.Context, group mkvBlockGroup, clock
 			t.first = firstSpan
 			t.start = ts
 		}
-		if tail != nil {
-			if !payload.readInto(ctx, f.r, tail.buffer[:]) {
+		if tailBuf != nil {
+			if !payload.readInto(ctx, f.r, tailBuf) {
 				return 0, 0, false, false
 			}
-			tail.bytesLeft -= payload.size()
 			// Estimated frame durations cannot extend the verified timeline.
 			if !t.hasTail || ts > t.end {
 				t.hasTail, t.end = true, ts

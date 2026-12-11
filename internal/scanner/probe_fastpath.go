@@ -77,13 +77,18 @@ func tryContainerProbeWithTail(ctx context.Context, ffprobePath, path string, li
 	if format == "" || ctx.Err() != nil {
 		return nil, preverifiedTail{}, errContainerProbe
 	}
+	// Wrappers and unsupported versions always need FFprobe. Check the
+	// binary before reading the container or walking its indexed tail.
+	refs, ok := ffprobeDecoderRefs(ctx, ffprobePath)
+	if !ok {
+		return nil, preverifiedTail{}, errContainerProbe
+	}
 	result, info, err := readProbeContainer(ctx, path, format)
 	if err != nil || !result.Whole && result.Probe == nil || ctx.Err() != nil {
 		return nil, preverifiedTail{}, errContainerProbe
 	}
 	tail := preverifiedTail{info: info, format: format, from: result.VerifiedFrom, end: result.VerifiedEnd, whole: result.Whole}
-	refs, ok := ffprobeDecoderRefs(ctx, ffprobePath)
-	if !ok || !tail.sameFile(ctx, path) {
+	if !tail.sameFile(ctx, path) {
 		return nil, preverifiedTail{}, errContainerProbe
 	}
 	p := result.Probe

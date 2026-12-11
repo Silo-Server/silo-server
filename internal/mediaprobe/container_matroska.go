@@ -126,6 +126,14 @@ func (f *mkvProbeFile) confirmTail(ctx context.Context, seek float64, readOpenin
 		return 0, false
 	}
 	first := f.start + cues[0].pos.ClusterPosition
+	// We read every block through the end. FFprobe only needs the keyframe
+	// interval through one second past the seek point. Above 6 MiB (about
+	// five seconds at 10 Mb/s), let it handle the file before reading any
+	// clusters. Count the whole indexed span, including block headers.
+	const maxMatroskaTailSpan = 6 << 20
+	if f.clusterEnd-first > maxMatroskaTailSpan {
+		return 0, false
+	}
 	// Collect stream starts and the opening codec packets. When the seek
 	// starts here too, the tail walk can do both jobs in one pass.
 	if readOpening && first != f.clusterStart && !f.readCluster(ctx, f.opening, nil, true, nil) {
@@ -133,7 +141,7 @@ func (f *mkvProbeFile) confirmTail(ctx context.Context, seek float64, readOpenin
 	}
 	// A seek starts at the keyframe at or before its timestamp, which can
 	// be several seconds before it. Check the actual blocks through the end.
-	tail := mkvTailRead{bytesLeft: maxTailReadBytes}
+	var tailBuf [32 << 10]byte
 	for at, count := first, 0; at < f.clusterEnd; count++ {
 		if count == 64 || len(cues) > 0 && f.start+cues[0].pos.ClusterPosition < at {
 			return 0, false
@@ -149,7 +157,7 @@ func (f *mkvProbeFile) confirmTail(ctx context.Context, seek float64, readOpenin
 				n++
 			}
 			needFirst := readOpening && at == f.clusterStart
-			if !f.readCluster(ctx, body, cues[:n], needFirst, &tail) {
+			if !f.readCluster(ctx, body, cues[:n], needFirst, tailBuf[:]) {
 				return 0, false
 			}
 			cues = cues[n:]

@@ -445,7 +445,11 @@ func (f mp4ProbeFile) stream(t mp4ProbeTrack) (Stream, bool) {
 		}
 		s = video.stream
 		s.Width, s.Height = int(video.width), int(video.height) //nolint:gosec // SPS dimensions are at most 16384.
-		s.DisplayAspectRatio = displayRatio(video.width*video.sarW, video.height*video.sarH)
+		// When neither the codec nor pasp declares a pixel aspect ratio,
+		// FFprobe leaves the display ratio unknown.
+		if video.sarW != 0 {
+			s.DisplayAspectRatio = displayRatio(video.width*video.sarW, video.height*video.sarH)
+		}
 		s.AvgFrameRate = rate(uint64(t.sampleCount)*uint64(t.timescale), t.mediaTicks)
 	case streamAudio:
 		var ok bool
@@ -513,9 +517,6 @@ func mp4Video(entry string, b []byte) (videoConfig, bool) {
 			!v.setContainerColors(uint64(be.Uint16(boxes.color[4:])), uint64(be.Uint16(boxes.color[6:])), uint64(be.Uint16(boxes.color[8:])), boxes.color[10]>>7) {
 			return v, false
 		}
-	}
-	if v.sarW == 0 {
-		v.sarW, v.sarH = 1, 1
 	}
 	return v, true
 }

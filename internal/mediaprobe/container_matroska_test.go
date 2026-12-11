@@ -55,17 +55,52 @@ func TestMatroskaIndexedTailSkipsMiddleClusters(t *testing.T) {
 		if reader.reads > 32 {
 			t.Fatalf("read %d times to verify the opening and tail, want at most 32", reader.reads)
 		}
+		// Model a longer cluster run without allocating the payload. The
+		// index alone should rule out a native tail walk.
+		if keyframe {
+			f.clusterEnd += 10 << 20
+			reader.reads = 0
+			if _, got := f.confirmTail(t.Context(), 12, true); got || reader.reads != 1 {
+				t.Fatalf("oversized tail verified=%v with %d reads, want only the cue index read", got, reader.reads)
+			}
+		}
 	}
 }
 
 type countedProbeReader struct {
 	io.ReaderAt
 	reads int
+	bytes int
 }
 
 func (r *countedProbeReader) ReadAt(p []byte, off int64) (int, error) {
 	r.reads++
-	return r.ReaderAt.ReadAt(p, off)
+	n, err := r.ReaderAt.ReadAt(p, off)
+	r.bytes += n
+	return n, err
+}
+
+func TestProbeReaderReusesPartialWindows(t *testing.T) {
+	// Short block headers alternate with large packet payloads. Check
+	// offsets as well as the total bytes read across window boundaries.
+	data := bytes.Repeat([]byte("matroska-packet"), 10_000)
+	source := &countedProbeReader{ReaderAt: bytes.NewReader(data)}
+	reader := newProbeReader(source, int64(len(data)))
+	defer reader.release()
+	var buf [32 << 10]byte
+	for off := 0; off < len(data); {
+		for _, size := range []int{7, len(buf)} {
+			end := min(off+size, len(data))
+			dst := buf[:end-off]
+			if !readAt(reader, dst, int64(off)) || !bytes.Equal(dst, data[off:end]) {
+				t.Fatalf("wrong bytes at [%d,%d)", off, end)
+			}
+			off = end
+		}
+	}
+	if source.bytes != len(data) {
+		t.Fatalf("read %d bytes for %d sequential bytes", source.bytes, len(data))
+	}
 }
 
 func TestMatroskaTagsMergeTrackGroups(t *testing.T) {
