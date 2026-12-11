@@ -364,6 +364,31 @@ func readBIFFrame(r io.ReaderAt, name string, frames []bifFrame, i, w, h int) (i
 	return img, nil
 }
 
+// readBIFHeader reads a BIF's image count and timestamp multiplier. A file
+// too short for what it states is invalid, and a failed read of one long
+// enough is returned for sidecarReadError to classify, as is one of its
+// index.
+func readBIFHeader(r io.ReaderAt, size int64) (int, int64, error) {
+	if size < bifHeaderSize {
+		return 0, 0, invalidSidecar("BIF file is shorter than its header")
+	}
+	header := make([]byte, bifHeaderSize)
+	if _, err := r.ReadAt(header, 0); err != nil {
+		return 0, 0, err
+	}
+	if !bytes.Equal(header[:8], bifMagic) {
+		return 0, 0, invalidSidecar("not a BIF file")
+	}
+	if version := binary.LittleEndian.Uint32(header[8:]); version != 0 {
+		return 0, 0, invalidSidecar("BIF version %d", version)
+	}
+	count := int(binary.LittleEndian.Uint32(header[12:]))
+	if count < 1 || count > maxBIFImages {
+		return 0, 0, invalidSidecar("BIF holds %d images", count)
+	}
+	return count, int64(binary.LittleEndian.Uint32(header[16:])), nil
+}
+
 // readBIFIndex reads a BIF's frames and the time between them. Timestamps
 // count in units of the header's multiplier (0 means 1000 ms) and must start
 // within the first interval and step evenly: MPG writes the interval as the
@@ -371,20 +396,9 @@ func readBIFFrame(r io.ReaderAt, name string, frames []bifFrame, i, w, h int) (i
 // single frame has no step, so the header's multiplier, else fallbackMS, is
 // its interval.
 func readBIFIndex(r io.ReaderAt, size int64, fallbackMS int) ([]bifFrame, int, error) {
-	header := make([]byte, bifHeaderSize)
-	if _, err := r.ReadAt(header, 0); err != nil {
-		return nil, 0, invalidSidecar("short BIF header: %v", err)
-	}
-	if !bytes.Equal(header[:8], bifMagic) {
-		return nil, 0, invalidSidecar("not a BIF file")
-	}
-	if version := binary.LittleEndian.Uint32(header[8:]); version != 0 {
-		return nil, 0, invalidSidecar("BIF version %d", version)
-	}
-	count := int(binary.LittleEndian.Uint32(header[12:]))
-	multiplier := int64(binary.LittleEndian.Uint32(header[16:]))
-	if count < 1 || count > maxBIFImages {
-		return nil, 0, invalidSidecar("BIF holds %d images", count)
+	count, multiplier, err := readBIFHeader(r, size)
+	if err != nil {
+		return nil, 0, err
 	}
 	indexEnd := int64(bifHeaderSize + (count+1)*8)
 	if indexEnd > size {
@@ -392,7 +406,7 @@ func readBIFIndex(r io.ReaderAt, size int64, fallbackMS int) ([]bifFrame, int, e
 	}
 	index := make([]byte, indexEnd-bifHeaderSize)
 	if _, err := r.ReadAt(index, bifHeaderSize); err != nil {
-		return nil, 0, invalidSidecar("short BIF index: %v", err)
+		return nil, 0, err
 	}
 	unit := multiplier
 	if unit == 0 {

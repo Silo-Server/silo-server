@@ -118,7 +118,9 @@ func (a *Admin) ItemStatus(ctx context.Context, itemID string) ([]FileStatus, er
 		       COALESCE(CASE WHEN t.revision IS NOT NULL THEN t.interval_ms END, 0),
 		       COALESCE(CASE WHEN t.revision IS NOT NULL THEN t.sheet_bytes END, 0),
 		       CASE WHEN t.revision IS NOT NULL THEN COALESCE(t.published_recipe, '') END,
-		       COALESCE(t.sidecar_status, '')
+		       -- A library that generates again awaits no sidecar.
+		       CASE WHEN f.trickplay_generate AND t.sidecar_status = 'awaiting_sidecar' THEN ''
+		            ELSE COALESCE(t.sidecar_status, '') END
 		FROM public.media_files mf
 		JOIN public.media_folders f ON f.id = mf.media_folder_id
 		LEFT JOIN public.media_file_trickplay t ON t.media_file_id = mf.id

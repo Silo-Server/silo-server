@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -68,7 +69,20 @@ func solid(w, h int, c color.Color) image.Image {
 	return img
 }
 
+// failingReader fails every read, as a share that has dropped does.
+type failingReader struct{}
+
+func (failingReader) ReadAt([]byte, int64) (int, error) { return 0, syscall.EIO }
+
 func TestReadBIFIndex(t *testing.T) {
+	t.Run("read error", func(t *testing.T) {
+		// Retried, not refused: the file may be fine once the share is back.
+		_, _, err := readBIFIndex(failingReader{}, 4096, 10000)
+		var invalid *sidecarInvalidError
+		if !errors.Is(err, syscall.EIO) || errors.As(err, &invalid) {
+			t.Fatalf("err = %v, want EIO", err)
+		}
+	})
 	frame := jpegOf(t, solid(64, 36, color.White))
 	frames := [][]byte{frame, frame, frame}
 	for _, tc := range []struct {

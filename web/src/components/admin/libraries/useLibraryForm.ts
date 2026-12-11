@@ -365,7 +365,9 @@ export function useLibraryForm({
     if (trickplay !== savedTrickplay) {
       body.trickplay_enabled = trickplay;
     }
-    if (trickplay && trickplayGenerate !== savedTrickplayGenerate) {
+    // Saved even while previews are off, so turning them back on keeps the
+    // choice. Only a server with sidecar support shows the switch.
+    if (trickplayGenerate !== savedTrickplayGenerate) {
       body.trickplay_generate = trickplayGenerate;
     }
     // Sent only when they change, for the same reason.

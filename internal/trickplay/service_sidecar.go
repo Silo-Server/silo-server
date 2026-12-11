@@ -71,8 +71,12 @@ func (s *Service) importSidecar(ctx context.Context, job *Job, recipe Recipe) (P
 			s.logger.InfoContext(ctx, "trickplay sidecar refused", "file_id", job.FileID, "reason", invalid.reason)
 		default:
 			// A retry waits out its backoff: recording what was read keeps a
-			// scan's observation of the same sidecar from waking it early.
-			check := SidecarCheck{Fingerprint: fingerprint, Status: job.SidecarStatus, Recipe: recipe.String(), Observed: job.ObservedSidecarFP}
+			// scan's observation of the same sidecar from waking it early. An
+			// earlier refusal stays only with the sidecar it was made on.
+			check := SidecarCheck{Fingerprint: fingerprint, Recipe: recipe.String(), Observed: job.ObservedSidecarFP}
+			if fingerprint == job.EvaluatedSidecarFP {
+				check.Status = job.SidecarStatus
+			}
 			if _, rerr := s.queue.RecordSidecarCheck(ctx, job.FileID, job.LeaseToken, check); rerr != nil && ctx.Err() == nil {
 				s.logger.WarnContext(ctx, "record trickplay sidecar check failed", "file_id", job.FileID, "error", rerr)
 			}
@@ -270,6 +274,7 @@ func (s *Service) CheckSidecars(ctx context.Context, folderID int, listing map[s
 	if err := s.repo.RecordObservedSidecars(ctx, changed); err != nil {
 		return err
 	}
+	s.sidecarsObservedAt.Store(s.now().UnixNano())
 	s.ReconcileSoon()
 	return nil
 }

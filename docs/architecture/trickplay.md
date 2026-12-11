@@ -295,9 +295,10 @@ two layouts, with the video's file name minus its extension as `<stem>`:
   journal's when it names one (below), else `playback.trickplay_interval_seconds`,
   and the sheets must fit the video at that interval: their count within one
   of what the duration needs, and the thumbnails visible on the last sheet no
-  more than two over that and no fewer than half of it. A folder made at
-  another interval fails that check; set Silo's interval to match the writer
-  (both default to 10 seconds).
+  more than two over that and no fewer than half of it. That check is a
+  heuristic: it refuses most folders made at another interval, but one close
+  enough to pass imports and shows thumbnails at the wrong times. Set Silo's
+  interval to match the writer (both default to 10 seconds).
 - An Emby/Roku BIF file, `<stem>.bif`, `<stem>-<width>.bif`, or
   `<stem>-<width>-<interval>.bif`. Its index gives the interval (timestamps
   in units of the header's multiplier, which Media Preview Generator sets to
@@ -320,8 +321,9 @@ Jellyfin folder otherwise lacks; the frame count must fit the duration to
 within 5%, as a BIF's must.
 
 Reading goes through an `os.Root` on the video's folder, opening files
-non-blocking and only as regular files with size caps, and uploads exactly
-the bytes it validated. A Jellyfin folder's sheets, stored as they are, may
+non-blocking and only as regular files with size caps, and folders only once
+a stat shows a folder (a FIFO named like one would block the open), and
+uploads exactly the bytes it validated. A Jellyfin folder's sheets, stored as they are, may
 take no more than their pixels as raw RGB, so padded or hard-linked sheets
 cannot fill the store, and the sheets one job stores across every sidecar it
 tries 1 GiB in all, BIF sheets included, which Silo encodes from frames that

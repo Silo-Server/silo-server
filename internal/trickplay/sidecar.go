@@ -169,9 +169,10 @@ func sidecarFingerprint(dir string, entries []string) string {
 		return ""
 	}
 	var lines []string
-	// stat adds a line for path; an optional one (a journal) only when it
-	// exists.
-	stat := func(name, path string, optional bool) {
+	// stat adds a line for path, an optional one (a journal) only when it
+	// exists, and reports whether path is a folder. Only a folder is listed
+	// after it, so a FIFO named like a sidecar cannot block the listing.
+	stat := func(name, path string, optional bool) bool {
 		info, err := fspath.Stat(path)
 		switch {
 		case err != nil && optional:
@@ -180,25 +181,29 @@ func sidecarFingerprint(dir string, entries []string) string {
 		case info.IsDir():
 			// A folder's size is noise; its time changes with its entries.
 			lines = append(lines, fmt.Sprintf("%s:dir:%d", name, info.ModTime().Unix()))
+			return true
 		default:
 			lines = append(lines, fmt.Sprintf("%s:%d:%d", name, info.Size(), info.ModTime().Unix()))
 		}
+		return false
 	}
 	for _, name := range entries {
 		path := filepath.Join(dir, name)
-		stat(name, path, false)
-		subdirs, err := fspath.ReadDir(path)
-		if err != nil {
-			// A BIF, or a folder that cannot be read: its journal, if any.
+		if !stat(name, path, false) {
+			// A BIF: its journal, if any.
 			stat(name+journalSuffix, path+journalSuffix, true)
 			continue
 		}
+		subdirs, err := fspath.ReadDir(path)
+		if err != nil {
+			continue
+		}
 		for _, sub := range subdirs {
-			if !sub.IsDir() {
+			// Stat follows a linked resolution folder, as the importer does.
+			subName, subPath := name+"/"+sub.Name(), filepath.Join(path, sub.Name())
+			if !stat(subName, subPath, false) {
 				continue
 			}
-			subName, subPath := name+"/"+sub.Name(), filepath.Join(path, sub.Name())
-			stat(subName, subPath, false)
 			// Each sheet too: a sheet rewritten in place, such as one repaired
 			// after Silo refused the folder, leaves the folder's time alone.
 			files, err := fspath.ReadDir(subPath)
@@ -273,13 +278,20 @@ func (d *sidecarDir) readFile(name string, limit int64) ([]byte, error) {
 // holds the folder itself, so a writer renaming a new copy into its place
 // mid-import cannot mix the two copies' files.
 func (d *sidecarDir) sub(name string) (*sidecarDir, error) {
-	root, err := d.root.OpenRoot(fspath.Decode(name))
+	// os.Root opens a folder without O_DIRECTORY, so a FIFO in its place
+	// would block the open: anything but a folder is refused first. A rename
+	// between the check and the open can still swap one in, as it can during
+	// a scan's walk.
+	path := fspath.Decode(name)
+	info, err := d.root.Stat(path)
 	if err != nil {
-		// A file where the folder belongs is invalid, not retried. os.Root
-		// reports it with an error of its own rather than ENOTDIR.
-		if info, serr := d.root.Stat(fspath.Decode(name)); serr == nil && !info.IsDir() {
-			return nil, invalidSidecar("%s is not a folder", name)
-		}
+		return nil, err
+	}
+	if !info.IsDir() {
+		return nil, invalidSidecar("%s is not a folder", name)
+	}
+	root, err := d.root.OpenRoot(path)
+	if err != nil {
 		return nil, err
 	}
 	return &sidecarDir{root: root}, nil
