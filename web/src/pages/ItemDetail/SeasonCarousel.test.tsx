@@ -107,6 +107,8 @@ afterEach(() => {
 describe("SeasonCarousel with missing and upcoming seasons", () => {
   it("offers Request on a missing season card and requests that season", () => {
     renderRow([unavailable(2, "missing"), unavailable(3, "upcoming")]);
+    // The row's total counts only the season the library has.
+    expect(screen.getByText(/^1 total$/)).toBeTruthy();
     const request = screen.getByRole("button", { name: /request/i });
     fireEvent.click(request);
     expect(mocks.request).toHaveBeenCalledTimes(1);
