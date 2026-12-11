@@ -42596,7 +42596,7 @@ export interface components {
        * @enum {string}
        */
       state: "available" | "disabled" | "not_configured" | "unsupported";
-      /** @description The server also lists a series' seasons no library has a file for (listCatalogItemUnavailableSeasons). Absent on servers that predate it. */
+      /** @description The server also lists a series' seasons no library has a file for (listCatalogItemUnavailableSeasons). Absent on servers that predate it, or while the capability state is disabled. */
       unavailable_seasons?: boolean;
     };
     UnavailableSeason: {
