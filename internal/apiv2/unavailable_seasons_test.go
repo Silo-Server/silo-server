@@ -1,7 +1,6 @@
 package apiv2
 
 import (
-	"encoding/json"
 	"net/http"
 	"slices"
 	"testing"
@@ -36,13 +35,15 @@ func TestListCatalogItemUnavailableSeasonsUsesTheClientsDate(t *testing.T) {
 	}
 
 	for _, today := range []string{"0000-01-01", ""} { // malformed dates: the invalid_today contract fixture
-		requireProblem(t, do(t, h, http.MethodGet, path+"?today="+today, "", viewerHeaders()), TypeValidationFailed)
+		requireProblemAt(t, requireProblem(t, do(t, h, http.MethodGet, path+"?today="+today, "", viewerHeaders()), TypeValidationFailed), "query.today", codeInvalid)
 	}
 }
 
 // A client built from the schema must decode a server that predates
-// unavailable_seasons, so the field is optional; this server always sends it.
-func TestUnavailableSeasonsCapabilityFieldIsOptionalAndSent(t *testing.T) {
+// unavailable_seasons, so the field is optional. Whether this server sends it
+// follows the catalog.show_unavailable_episodes switch, which the capability
+// switch test covers.
+func TestUnavailableSeasonsCapabilityFieldIsOptional(t *testing.T) {
 	schemas := generatedDocument(t)["components"].(map[string]any)["schemas"].(map[string]any)
 	schema := schemas["UnavailableEpisodesCapability"].(map[string]any)
 	if schema["properties"].(map[string]any)["unavailable_seasons"] == nil {
@@ -50,19 +51,5 @@ func TestUnavailableSeasonsCapabilityFieldIsOptionalAndSent(t *testing.T) {
 	}
 	if required, _ := schema["required"].([]any); slices.Contains(required, any("unavailable_seasons")) {
 		t.Fatal("unavailable_seasons is required; servers that predate it leave it out")
-	}
-
-	res := do(t, NewHandler(fixtureDeps()), http.MethodGet, Prefix+"/capabilities/unavailable-episodes", "", profileOwner())
-	if res.Code != http.StatusOK {
-		t.Fatalf("status %d: %s", res.Code, res.Body)
-	}
-	var body struct {
-		UnavailableSeasons *bool `json:"unavailable_seasons"`
-	}
-	if err := json.Unmarshal(res.Body.Bytes(), &body); err != nil {
-		t.Fatal(err)
-	}
-	if body.UnavailableSeasons == nil || !*body.UnavailableSeasons {
-		t.Fatalf("unavailable_seasons = %v, want true: %s", body.UnavailableSeasons, res.Body)
 	}
 }
