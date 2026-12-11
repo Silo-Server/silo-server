@@ -5658,13 +5658,13 @@ const ownEpisodeOrder = `(o.provider <> '' OR o.order_id <> '' OR o.file_order <
 // only sets file_order changes file matching, not the seasons.
 const renumberingEpisodeOrder = `(o.order_id <> '' OR o.layout <> 'seasons' OR (o.provider <> '' AND o.provider <> 'tmdb'))`
 
-// HasOwnEpisodeOrder reports whether an admin chose an episode order for the
+// RenumbersSeasons reports whether an admin chose an episode order for the
 // series whose season numbers can differ from TMDB's.
-func (r *ItemRepository) HasOwnEpisodeOrder(ctx context.Context, seriesID string) (bool, error) {
-	var own bool
+func (r *ItemRepository) RenumbersSeasons(ctx context.Context, seriesID string) (bool, error) {
+	var renumbered bool
 	err := r.pool.QueryRow(ctx, `
-		SELECT EXISTS (SELECT 1 FROM series_episode_orders o WHERE o.series_id = $1 AND `+renumberingEpisodeOrder+`)`, seriesID).Scan(&own)
-	return own, err
+		SELECT EXISTS (SELECT 1 FROM series_episode_orders o WHERE o.series_id = $1 AND `+renumberingEpisodeOrder+`)`, seriesID).Scan(&renumbered)
+	return renumbered, err
 }
 
 // episodeOrderSummary reads the series' own episode order; nil while it

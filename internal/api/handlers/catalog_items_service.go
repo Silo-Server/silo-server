@@ -443,11 +443,11 @@ func (h *CatalogResourceHandler) SeasonRequestTitle(ctx context.Context, v ItemV
 		return mediarequests.SeasonRequestTitle{}, apiError(http.StatusInternalServerError, "internal_error", failed)
 	}
 	out := mediarequests.SeasonRequestTitle{SeriesContentID: seriesID, Season: number, Title: series.Title}
-	ownOrder, err := h.items.itemRepo.HasOwnEpisodeOrder(ctx, seriesID)
+	renumbered, err := h.items.itemRepo.RenumbersSeasons(ctx, seriesID)
 	if err != nil {
 		return mediarequests.SeasonRequestTitle{}, apiError(http.StatusInternalServerError, "internal_error", failed)
 	}
-	if ownOrder {
+	if renumbered {
 		return out, nil
 	}
 	out.IMDbID = strings.TrimSpace(series.ImdbID)
