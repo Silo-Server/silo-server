@@ -4,6 +4,7 @@ import {
   useMutationState,
   useQuery,
   useQueryClient,
+  type Mutation,
   type Query,
 } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
@@ -423,6 +424,16 @@ const SEASON_REQUESTED: SeasonRequest = { kind: "requested" };
 const SEASON_REQUEST_MUTATION = ["requests", "season-request"] as const;
 const SEASON_FOLLOW_MUTATION = ["requests", "season-follow"] as const;
 
+/** Season posts or follows of this kind in flight, on any card. */
+function pendingSeasonMutations(mutationKey: readonly string[]) {
+  return { mutationKey, status: "pending" } as const;
+}
+
+/** The title a season post or follow is for. */
+function mutationSeriesId(mutation: Mutation<unknown, Error, unknown, unknown>) {
+  return (mutation.state.variables as { seriesId?: string } | undefined)?.seriesId;
+}
+
 /**
  * Whether a season post or follow of this kind is in flight for the title, on
  * any card. mutate marks a mutation pending in the shared cache before it
@@ -435,10 +446,8 @@ function titleMutationPending(
 ): boolean {
   return (
     queryClient.getMutationCache().findAll({
-      mutationKey,
-      status: "pending",
-      predicate: (mutation) =>
-        (mutation.state.variables as { seriesId?: string } | undefined)?.seriesId === seriesId,
+      ...pendingSeasonMutations(mutationKey),
+      predicate: (mutation) => mutationSeriesId(mutation) === seriesId,
     }).length > 0
   );
 }
@@ -637,11 +646,11 @@ export function useSeasonRequest(
   // Every follow in flight, from this page or one since left, so a series
   // stays pending when the viewer comes back to it.
   const followPending = useMutationState({
-    filters: { mutationKey: SEASON_FOLLOW_MUTATION, status: "pending" },
-    select: (mutation) => (mutation.state.variables as { seriesId?: string } | undefined)?.seriesId,
+    filters: pendingSeasonMutations(SEASON_FOLLOW_MUTATION),
+    select: mutationSeriesId,
   }).includes(seriesId);
   const inFlight = useMutationState({
-    filters: { mutationKey: SEASON_REQUEST_MUTATION, status: "pending" },
+    filters: pendingSeasonMutations(SEASON_REQUEST_MUTATION),
     select: (mutation) => mutation.state.variables as SeasonRequestVariables | undefined,
   }).filter((variables) => variables?.seriesId === seriesId);
 
