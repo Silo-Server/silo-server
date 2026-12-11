@@ -373,6 +373,7 @@ func (w *MatchWorker) buildProcessRequestForGroup(ctx context.Context, represent
 		ImdbID:                    skeleton.ImdbID,
 		TvdbID:                    skeleton.TvdbID,
 		HintSource:                "scanner",
+		DurationSeconds:           int64(representative.Duration),
 		AlternateIdentities:       queuedMatchIdentityAlternates(representative, skeleton, libraryRoots...),
 	}
 

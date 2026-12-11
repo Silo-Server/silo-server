@@ -236,6 +236,7 @@ type MatchHints struct {
 	SeasonNum                 int
 	EpisodeNum                int
 	HintSource                string // "xattr", "nfo", "folder", "filename"
+	DurationSeconds           int64  // Probed duration of the representative media file in seconds, or 0 when unknown.
 	FilePath                  string // Absolute path to media file (legacy local-provider field)
 	RepresentativeFilePath    string
 	ObservedRootPath          string

@@ -264,3 +264,90 @@ func TestSelectInitialMatchCandidate_MissingYearConsensusAllowsResolvedCanonical
 		t.Fatalf("resolved canonical ID conflict was not retained: ok=%v candidate=%+v", ok, got)
 	}
 }
+
+// TestSelectInitialMatchCandidate_SingleProviderExactTie covers one provider
+// returning different works that share the folder's exact title and year. Only
+// a unique literal spelling settles the tie at search time; identical spellings
+// stay ambiguous so downstream runtime or episode validation can decide.
+func TestSelectInitialMatchCandidate_SingleProviderExactTie(t *testing.T) {
+	t.Parallel()
+
+	result := func(title string, year int, id string) SearchResult {
+		return SearchResult{
+			Name: title, Year: year, Provider: testTMDBProvider,
+			ProviderIDs: map[string]string{testTMDBProvider: id},
+			Overview:    "Overview " + id, ImageURL: "https://image.example/" + id + ".jpg",
+		}
+	}
+	withoutImage := func(r SearchResult) SearchResult {
+		r.ImageURL = ""
+		return r
+	}
+	withoutOverview := func(r SearchResult) SearchResult {
+		r.Overview = ""
+		return r
+	}
+	cases := []struct {
+		name    string
+		hints   MatchHints
+		results []SearchResult
+		wantID  string // empty: ambiguous
+	}{
+		{name: "identical title and year stays ambiguous without runtime evidence", hints: MatchHints{Title: "Arrival", Year: 2016, Type: "movie"},
+			results: []SearchResult{result("Arrival", 2016, "329865"), result("Arrival", 2016, "472349")}},
+		{name: "result order alone does not pick on identical title and year", hints: MatchHints{Title: "IT", Year: 2017, Type: "movie"},
+			results: []SearchResult{result("It", 2017, "501007"), result("It", 2017, "346364")}},
+		{name: "literal spelling beats an earlier numeric spelling", hints: MatchHints{Title: "Nine", Year: 2009, Type: "movie"},
+			results: []SearchResult{result("9", 2009, "12244"), result("Nine", 2009, "22894")}, wantID: "22894"},
+		{name: "literal digits beat a spelled number", hints: MatchHints{Title: "9", Year: 2009, Type: "movie"},
+			results: []SearchResult{result("Nine", 2009, "22894"), result("9", 2009, "12244")}, wantID: "12244"},
+		{name: "series exact tie stays ambiguous for episode validator", hints: MatchHints{Title: "Ghosts", Year: 2021, Type: "series"},
+			results: []SearchResult{result("Ghosts", 2021, "100"), result("Ghosts", 2021, "200")}},
+		{name: "first result without artwork stays ambiguous", hints: MatchHints{Title: "Arrival", Year: 2016, Type: "movie"},
+			results: []SearchResult{withoutImage(result("Arrival", 2016, "329865")), withoutOverview(result("Arrival", 2016, "472349"))}},
+		{name: "no folder year", hints: MatchHints{Title: "Arrival", Type: "movie"},
+			results: []SearchResult{result("Arrival", 2016, "329865"), result("Arrival", 2016, "472349")}},
+		{name: "two literal spellings and a number", hints: MatchHints{Title: "Nine", Year: 2009, Type: "movie"},
+			results: []SearchResult{result("9", 2009, "12244"), result("Nine", 2009, "22894"), result("Nine", 2009, "999")}},
+		{name: "second provider in the tie", hints: MatchHints{Title: "Arrival", Year: 2016, Type: "movie"},
+			results: []SearchResult{result("Arrival", 2016, "329865"), result("Arrival", 2016, "472349"),
+				{Name: "Arrival", Year: 2016, Provider: testTVDBProvider, ProviderIDs: map[string]string{testTVDBProvider: "555"}}}},
+		{name: "fuzzy titles", hints: MatchHints{Title: "Arrival", Year: 2016, Type: "movie"},
+			results: []SearchResult{result("The Arrival", 2016, "1"), result("An Arrival", 2016, "2")}},
+		{name: "localized alias does not win literal spelling tie", hints: MatchHints{Title: "Nine", Year: 2009, Type: "movie"},
+			results: []SearchResult{
+				result("9", 2009, "12244"),
+				{
+					Name: "9 (FR)", TitleLanguage: "fr", OriginalTitle: "9", Year: 2009,
+					Provider:     testTMDBProvider,
+					ProviderIDs:  map[string]string{testTMDBProvider: "22894"},
+					TitleAliases: []TitleAlias{{Title: "Nine", Language: "en"}},
+					ImageURL:     "tmdb://poster.jpg", Overview: "Overview.",
+				},
+			}},
+		{name: "localized alias does not block primary literal title", hints: MatchHints{Title: "Nine", Year: 2009, Type: "movie"},
+			results: []SearchResult{
+				{
+					Name: "9 (FR)", TitleLanguage: "fr", OriginalTitle: "9", Year: 2009,
+					Provider:     testTMDBProvider,
+					ProviderIDs:  map[string]string{testTMDBProvider: "12244"},
+					TitleAliases: []TitleAlias{{Title: "Nine", Language: "en"}},
+					ImageURL:     "tmdb://poster.jpg", Overview: "Overview.",
+				},
+				result("Nine", 2009, "22894"),
+			}, wantID: "22894"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			candidates := NormalizeCandidatesForLanguage(tc.results, tc.hints.Type, "en")
+			winner, ok := selectInitialMatchCandidate(&tc.hints, candidates, []string{testTMDBProvider})
+			switch {
+			case tc.wantID == "" && ok:
+				t.Fatalf("matched %v, want ambiguous", winner.ProviderIDs)
+			case tc.wantID != "" && (!ok || winner.ProviderIDs[testTMDBProvider] != tc.wantID):
+				t.Fatalf("winner = %v (ok %v), want tmdb %s", winner, ok, tc.wantID)
+			}
+		})
+	}
+}

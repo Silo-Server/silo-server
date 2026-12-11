@@ -1811,7 +1811,14 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 				ctx, hints, selectionCandidates, itemChain, searchQuery.Language,
 			)
 			providerMatchErrors = append(providerMatchErrors, validationErrors...)
-			return episodeWinner, episodeWinner != nil
+			if episodeWinner != nil {
+				return episodeWinner, true
+			}
+			runtimeWinner, runtimeErrors := ValidateMovieMatchByRuntime(
+				ctx, hints, selectionCandidates, itemChain, searchQuery.Language,
+			)
+			providerMatchErrors = append(providerMatchErrors, runtimeErrors...)
+			return runtimeWinner, runtimeWinner != nil
 		}
 
 		effectiveHints := selectionHints
@@ -2226,6 +2233,25 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		}
 		matchDecision.Outcome = MatchOutcomeProviderTransient
 		matchDecision.localSidecarUnreadable = localUnreadable
+		return &ProcessResult{Updated: false, Decision: matchDecision}, nil
+	}
+	// Guard untrusted title-only movie matches against unmistakable feature vs
+	// short-film contradictions once Phase 2 metadata supplies the runtime.
+	if req.Mode == ModeInitialMatch && contentType == matchContentTypeMovie &&
+		req.Hints != nil && !trustedHintIDsPresent(req.Hints) &&
+		movieFeatureShortMismatch(req.Hints.DurationSeconds, accumulator.Runtime) {
+		slog.WarnContext(ctx, "metadata: rejecting untrusted movie match due to feature/short runtime contradiction",
+			"component", "metadata",
+			"content_id", req.ContentID,
+			"file_duration_seconds", req.Hints.DurationSeconds,
+			"metadata_runtime_minutes", accumulator.Runtime,
+			"provider_ids", accumulatedIDs,
+		)
+		if matchDecision == nil {
+			matchDecision = &MatchDecision{Threshold: automaticMatchAcceptanceFloor}
+		}
+		matchDecision.Outcome = MatchOutcomeCandidateRejected
+		matchDecision.Rejection = MatchRejectionBelowFloor
 		return &ProcessResult{Updated: false, Decision: matchDecision}, nil
 	}
 	// Phase 3: Images — all ImageProviders run, collect all available images.
