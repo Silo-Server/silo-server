@@ -597,6 +597,10 @@ func (c *Cacher) downloadImage(ctx context.Context, rawURL string) ([]byte, erro
 // checks. It reads at most maxBytes, so a caller with a lower cap never
 // buffers more than it keeps.
 func download(ctx context.Context, client *http.Client, rawURL string, enforcePublicURLs bool, maxBytes int64) ([]byte, error) {
+	return downloadWithTimeout(ctx, client, rawURL, enforcePublicURLs, maxBytes, downloadTimeout)
+}
+
+func downloadWithTimeout(ctx context.Context, client *http.Client, rawURL string, enforcePublicURLs bool, maxBytes int64, timeout time.Duration) ([]byte, error) {
 	parsed, err := url.Parse(rawURL)
 	if err != nil {
 		return nil, fmt.Errorf("parse URL: %w", err)
@@ -606,10 +610,14 @@ func download(ctx context.Context, client *http.Client, rawURL string, enforcePu
 			return nil, err
 		}
 	}
-	ctx, cancel := context.WithTimeout(ctx, downloadTimeout)
-	defer cancel()
+	parentCtx := ctx
+	reqCtx, cancelReq := context.WithCancelCause(parentCtx)
+	defer cancelReq(nil)
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	dt := newDownloadTimer(timeout, cancelReq)
+	defer dt.stop()
+
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return nil, fmt.Errorf("build request: %w", err)
 	}
@@ -619,6 +627,9 @@ func download(ctx context.Context, client *http.Client, rawURL string, enforcePu
 	}
 	resp, err := client.Do(req)
 	if err != nil {
+		if parentCtx.Err() == nil && errors.Is(context.Cause(reqCtx), context.DeadlineExceeded) {
+			return nil, fmt.Errorf("http get: %w", context.DeadlineExceeded)
+		}
 		return nil, fmt.Errorf("http get: %w", err)
 	}
 	defer resp.Body.Close()
@@ -630,24 +641,15 @@ func download(ctx context.Context, client *http.Client, rawURL string, enforcePu
 		return nil, fmt.Errorf("image exceeds %d byte limit: %w", maxBytes, ErrRemoteTooLarge)
 	}
 
-	reader := io.LimitReader(resp.Body, maxBytes+1)
-	if reserve := metadata.ArtworkByteReservation(ctx); reserve != nil {
-		var reserved int64
-		if resp.ContentLength > 0 {
-			if err := reserve(ctx, resp.ContentLength); err != nil {
-				return nil, fmt.Errorf("reserve download budget: %w", err)
-			}
-			reserved = resp.ContentLength
-		}
-		reader = &budgetedReader{
-			r:        reader,
-			reserve:  func(n int64) error { return reserve(ctx, n) },
-			maxBytes: maxBytes,
-			reserved: reserved,
-		}
+	reader, err := wrapBudgetedDownloadReader(parentCtx, io.LimitReader(resp.Body, maxBytes+1), resp.ContentLength, maxBytes, dt)
+	if err != nil {
+		return nil, fmt.Errorf("reserve download budget: %w", err)
 	}
 	data, err := io.ReadAll(reader)
 	if err != nil {
+		if parentCtx.Err() == nil && errors.Is(context.Cause(reqCtx), context.DeadlineExceeded) {
+			return nil, fmt.Errorf("read body: %w", context.DeadlineExceeded)
+		}
 		return nil, fmt.Errorf("read body: %w", err)
 	}
 	if int64(len(data)) > maxBytes {
@@ -657,35 +659,73 @@ func download(ctx context.Context, client *http.Client, rawURL string, enforcePu
 	return data, nil
 }
 
-// budgetedReader reserves memory against the artwork pipeline budget in bounded
-// chunks before pulling bytes off the response body, so chunked responses
-// without Content-Length cannot exceed the container's memory budget.
-type budgetedReader struct {
-	r        io.Reader
-	reserve  func(int64) error
-	maxBytes int64
-	read     int64
-	reserved int64
+func wrapBudgetedDownloadReader(parentCtx context.Context, reader io.Reader, contentLength, maxBytes int64, dt *downloadTimer) (io.Reader, error) {
+	reserve := metadata.ArtworkByteReservation(parentCtx)
+	if reserve == nil {
+		return reader, nil
+	}
+	// Pause the network timeout while waiting for local pipeline memory so
+	// budget contention never fails a healthy remote response.
+	reserveBudget := func(waitCtx context.Context, need int64) error {
+		if err := dt.pause(); err != nil {
+			return err
+		}
+		if err := reserve(waitCtx, need); err != nil {
+			return err
+		}
+		dt.resume()
+		return nil
+	}
+	var reserved int64
+	if contentLength > 0 {
+		if err := reserveBudget(parentCtx, contentLength); err != nil {
+			return nil, err
+		}
+		reserved = contentLength
+	}
+	return metadata.NewArtworkBudgetedReader(parentCtx, reader, maxBytes, reserved, reserveBudget), nil
 }
 
-func (b *budgetedReader) Read(p []byte) (int, error) {
-	if len(p) == 0 {
-		return 0, nil
+// downloadTimer enforces the active-network download timeout while allowing
+// callers to pause the countdown during local pipeline budget waits.
+type downloadTimer struct {
+	remaining   time.Duration
+	activeStart time.Time
+	timer       *time.Timer
+	cancel      context.CancelCauseFunc
+}
+
+func newDownloadTimer(timeout time.Duration, cancel context.CancelCauseFunc) *downloadTimer {
+	dt := &downloadTimer{
+		remaining:   timeout,
+		activeStart: time.Now(),
+		cancel:      cancel,
 	}
-	const maxChunk = 256 << 10
-	if len(p) > maxChunk {
-		p = p[:maxChunk]
+	dt.timer = time.AfterFunc(timeout, func() {
+		cancel(context.DeadlineExceeded)
+	})
+	return dt
+}
+
+func (dt *downloadTimer) pause() error {
+	if !dt.timer.Stop() {
+		return context.DeadlineExceeded
 	}
-	want := min(b.read+int64(len(p)), b.maxBytes+1)
-	if want > b.reserved {
-		if err := b.reserve(want); err != nil {
-			return 0, err
-		}
-		b.reserved = want
+	dt.remaining -= time.Since(dt.activeStart)
+	if dt.remaining <= 0 {
+		dt.cancel(context.DeadlineExceeded)
+		return context.DeadlineExceeded
 	}
-	n, err := b.r.Read(p)
-	b.read += int64(n)
-	return n, err
+	return nil
+}
+
+func (dt *downloadTimer) resume() {
+	dt.activeStart = time.Now()
+	dt.timer.Reset(dt.remaining)
+}
+
+func (dt *downloadTimer) stop() {
+	dt.timer.Stop()
 }
 
 // maxIdleDownloadConnsPerHost is how many idle connections the download

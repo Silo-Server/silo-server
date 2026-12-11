@@ -1,8 +1,12 @@
 package metadata
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
+	"os"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -123,4 +127,118 @@ func TestArtworkPipelineByteBudgetUnblocksOnCancelAndEncodeShrink(t *testing.T) 
 		t.Fatalf("ensureCapacity after encode shrink: %v", err)
 	}
 	lease3.finishFetch(20 << 20)
+}
+
+func TestReadLocalImageOfTitleReservesBytesBeforeReading(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	showDir := filepath.Join(root, "Show")
+	if err := os.MkdirAll(showDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const fileSize = 2 << 20
+	payload := bytes.Repeat([]byte("a"), fileSize)
+	posterPath := filepath.Join(showDir, "poster.jpg")
+	if err := os.WriteFile(posterPath, payload, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var reserved []int64
+	ctx := WithArtworkByteReservation(t.Context(), func(_ context.Context, need int64) error {
+		reserved = append(reserved, need)
+		return nil
+	})
+	got, err := readLocalImageOfTitle(ctx, nil, "movie-1", posterPath, []string{root})
+	if err != nil {
+		t.Fatalf("readLocalImageOfTitle: %v", err)
+	}
+	if len(got) != fileSize {
+		t.Fatalf("read %d bytes, want %d", len(got), fileSize)
+	}
+	if len(reserved) != 1 || reserved[0] != fileSize {
+		t.Fatalf("reserved sizes = %v, want [%d]", reserved, fileSize)
+	}
+
+	// Budget refusal aborts before reading file bytes.
+	wantErr := errors.New("budget denied")
+	denyCtx := WithArtworkByteReservation(t.Context(), func(_ context.Context, _ int64) error {
+		return wantErr
+	})
+	if data, err := readLocalImageOfTitle(denyCtx, nil, "movie-1", posterPath, []string{root}); !errors.Is(err, wantErr) || len(data) != 0 {
+		t.Fatalf("got (%d bytes, %v), want error wrapping %v", len(data), err, wantErr)
+	}
+}
+
+func TestArtworkPipelineByteBudgetIncrementalChunkedNoDeadlock(t *testing.T) {
+	t.Parallel()
+
+	budget := newArtworkPipelineByteBudget(2) // 40 MiB cap
+	const (
+		workers   = 6
+		bodyBytes = 10 << 20
+	)
+	var (
+		peakUsed atomic.Int64
+		wg       sync.WaitGroup
+		errs     = make(chan error, workers)
+	)
+	recordPeak := func() {
+		budget.mu.Lock()
+		used := budget.used
+		budget.mu.Unlock()
+		for {
+			cur := peakUsed.Load()
+			if used <= cur || peakUsed.CompareAndSwap(cur, used) {
+				break
+			}
+		}
+	}
+
+	raw := bytes.Repeat([]byte("b"), bodyBytes)
+	for range workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			lease, err := budget.acquireLease(t.Context())
+			if err != nil {
+				errs <- err
+				return
+			}
+			defer lease.release()
+			reserve := func(ctx context.Context, need int64) error {
+				if err := lease.ensureCapacity(ctx, need); err != nil {
+					return err
+				}
+				recordPeak()
+				return nil
+			}
+			r := NewArtworkBudgetedReader(t.Context(), bytes.NewReader(raw), MaxArtworkSourceBytes, 0, reserve)
+			data, err := io.ReadAll(r)
+			if err != nil {
+				errs <- err
+				return
+			}
+			if len(data) != bodyBytes {
+				errs <- errors.New("unexpected length")
+				return
+			}
+			lease.finishFetch(int64(len(data)))
+			lease.adjustNonBlocking(256 << 10)
+		}()
+	}
+
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatal(err)
+	}
+	if got := peakUsed.Load(); got > budget.limit {
+		t.Fatalf("peak reserved bytes = %d, exceeded budget limit %d", got, budget.limit)
+	}
+	budget.mu.Lock()
+	defer budget.mu.Unlock()
+	if budget.used != 0 {
+		t.Fatalf("leaked reserved bytes = %d, want 0", budget.used)
+	}
 }

@@ -2,6 +2,7 @@ package metadata
 
 import (
 	"context"
+	"io"
 	"sync"
 )
 
@@ -46,9 +47,11 @@ func ArtworkByteReservation(ctx context.Context) func(context.Context, int64) er
 // in-flight downloads, queued decoded inputs, and queued encoded variants.
 //
 // Downloads up to artworkPipelineSmallReserve (1 MiB) run concurrently using
-// their upfront reservation. Any download growing past 1 MiB acquires
-// largeFetch so at most one large body grows at a time while the remaining
-// budget headroom always exceeds MaxArtworkSourceBytes, preventing deadlock.
+// their upfront reservation. Known-size fetches reserve their full byte count
+// atomically against limit so concurrent multi-MiB transfers proceed whenever
+// headroom allows. Unknown-size streams growing incrementally past the upfront
+// reserve acquire largeFetch so at most one stream grows chunk-by-chunk while
+// remaining headroom always exceeds MaxArtworkSourceBytes, preventing deadlock.
 type artworkPipelineByteBudget struct {
 	limit      int64
 	largeFetch chan struct{}
@@ -129,11 +132,15 @@ type artworkByteLease struct {
 
 // ensureCapacity grows the lease to cover needed bytes during a download or
 // local read. Normal images within the upfront 1 MiB reserve return at once.
+// A first atomic reservation (for example HTTP Content-Length or local
+// stat.Size()) acquires straight from budget without taking largeFetch so
+// concurrent multi-MiB fetches overlap when budget headroom allows; any
+// further incremental growth acquires largeFetch to prevent deadlock.
 func (l *artworkByteLease) ensureCapacity(ctx context.Context, needed int64) error {
 	if l == nil || l.budget == nil || needed <= l.held {
 		return nil
 	}
-	if !l.holdsLarge {
+	if !l.holdsLarge && l.held > artworkPipelineSmallReserve {
 		select {
 		case l.budget.largeFetch <- struct{}{}:
 			l.holdsLarge = true
@@ -206,4 +213,76 @@ func encodedImageBytes(encoded *EncodedImage) int64 {
 		total += int64(len(v.Data))
 	}
 	return total
+}
+
+// NewArtworkBudgetedReader wraps r so bytes beyond alreadyReserved are reserved
+// in bounded chunks through reserve before reading, preventing chunked remote
+// responses or growing local files from exceeding the artwork pipeline budget.
+func NewArtworkBudgetedReader(
+	ctx context.Context,
+	r io.Reader,
+	maxBytes, alreadyReserved int64,
+	reserve func(context.Context, int64) error,
+) io.Reader {
+	if reserve == nil {
+		return r
+	}
+	return &artworkBudgetedReader{
+		r:         r,
+		reserve:   func(n int64) error { return reserve(ctx, n) },
+		maxBytes:  maxBytes,
+		reserved:  alreadyReserved,
+		exactHint: alreadyReserved,
+	}
+}
+
+type artworkBudgetedReader struct {
+	r         io.Reader
+	reserve   func(int64) error
+	maxBytes  int64
+	read      int64
+	reserved  int64
+	exactHint int64
+}
+
+func (b *artworkBudgetedReader) Read(p []byte) (int, error) {
+	if len(p) == 0 {
+		return 0, nil
+	}
+	const maxChunk = 256 << 10
+	if len(p) > maxChunk {
+		p = p[:maxChunk]
+	}
+	switch {
+	case b.reserved > b.read:
+		// Stay inside already-reserved capacity so exact-size reads never
+		// trigger a speculative reservation before reaching EOF.
+		if rem := b.reserved - b.read; int64(len(p)) > rem {
+			p = p[:rem]
+		}
+	case b.exactHint > 0 && b.read == b.exactHint:
+		// Probe one byte to distinguish clean EOF from a body that grew past
+		// its declared length without reserving another chunk on normal EOF.
+		b.exactHint = 0
+		n, err := b.r.Read(p[:1])
+		b.read += int64(n)
+		if n > 0 && b.read > b.reserved {
+			if rerr := b.reserve(b.read); rerr != nil {
+				return n, rerr
+			}
+			b.reserved = b.read
+		}
+		return n, err
+	default:
+		want := min(b.read+int64(len(p)), b.maxBytes+1)
+		if want > b.reserved {
+			if err := b.reserve(want); err != nil {
+				return 0, err
+			}
+			b.reserved = want
+		}
+	}
+	n, err := b.r.Read(p)
+	b.read += int64(n)
+	return n, err
 }

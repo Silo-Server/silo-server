@@ -16,6 +16,7 @@ import (
 	"sync"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/netguard"
@@ -462,5 +463,41 @@ func TestEncodeThenStoreMatchesCacheImageBytes(t *testing.T) {
 	}
 	if len(tracker.recorded()) != 2 {
 		t.Fatalf("tracked %d revisions, want pending and complete", len(tracker.recorded()))
+	}
+}
+
+func TestDownloadExcludesBudgetWaitFromNetworkTimeout(t *testing.T) {
+	payload := bytes.Repeat([]byte("x"), 2<<20)
+	srv := startImageServer(t, payload, http.StatusOK)
+
+	// Blocking inside the budget callback longer than the 60ms network timeout
+	// must not fail a healthy response.
+	const netTimeout = 60 * time.Millisecond
+	ctx := metadata.WithArtworkByteReservation(t.Context(), func(waitCtx context.Context, _ int64) error {
+		timer := time.NewTimer(2 * netTimeout)
+		defer timer.Stop()
+		select {
+		case <-timer.C:
+			return nil
+		case <-waitCtx.Done():
+			return waitCtx.Err()
+		}
+	})
+	got, err := downloadWithTimeout(ctx, srv.Client(), srv.URL+"/poster.jpg", false, maxDownloadBytes, netTimeout)
+	if err != nil {
+		t.Fatalf("download paused for budget failed: %v", err)
+	}
+	if len(got) != len(payload) {
+		t.Fatalf("got %d bytes, want %d", len(got), len(payload))
+	}
+
+	// A genuinely stalled remote server still hits the network timeout.
+	stalled := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done()
+	}))
+	t.Cleanup(stalled.Close)
+
+	if _, err := downloadWithTimeout(t.Context(), stalled.Client(), stalled.URL+"/slow.jpg", false, maxDownloadBytes, netTimeout); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("stalled download error = %v, want context.DeadlineExceeded", err)
 	}
 }

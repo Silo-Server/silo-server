@@ -1538,7 +1538,7 @@ func (p *ImageCacheProcessor) fetchLocalSource(ctx context.Context, job *models.
 	// waits for one that does (deferLocalJobWithoutStorage).
 	data, err := readLocalImageOfTitle(ctx, p.libraryRoots, rootsContentID, localPath, roots)
 	if err != nil {
-		if p.deferLocalJobWithoutStorage(ctx, job, localPath, roots) {
+		if ctx.Err() == nil && p.deferLocalJobWithoutStorage(ctx, job, localPath, roots) {
 			return ended(imageCacheOutcomeDeferred)
 		}
 		p.markFailed(ctx, job, err.Error())
@@ -1578,6 +1578,10 @@ func (p *ImageCacheProcessor) fetchLocalSource(ctx context.Context, job *models.
 // to roots. Its error texts are the stable local failures
 // isStableProviderImageFailure matches.
 func readConfinedLocalImage(localPath string, roots []string) ([]byte, error) {
+	return readConfinedLocalImageContext(context.Background(), localPath, roots)
+}
+
+func readConfinedLocalImageContext(ctx context.Context, localPath string, roots []string) ([]byte, error) {
 	if !localImagePathWithinRoots(localPath, roots) {
 		return nil, localImageOutsideRootsError(localPath)
 	}
@@ -1621,7 +1625,7 @@ func readConfinedLocalImage(localPath string, roots []string) ([]byte, error) {
 	if root == nil || relErr != nil || !filepath.IsLocal(rel) {
 		return nil, localImageOutsideRootsError(localPath)
 	}
-	return readLocalImageFile(localPath, root, rel)
+	return readLocalImageFileContext(ctx, localPath, root, rel)
 }
 
 // errLocalImageEscapedRoots marks an outside-roots failure for a path that is
@@ -1650,7 +1654,7 @@ const catalogedFilePageSize = 32
 // through a symlink and resolver can list cataloged files, it gets one more
 // chance through readCatalogedLocalImage.
 func readLocalImageOfTitle(ctx context.Context, resolver LibraryRootResolver, contentID, localPath string, roots []string) ([]byte, error) {
-	data, err := readConfinedLocalImage(localPath, roots)
+	data, err := readConfinedLocalImageContext(ctx, localPath, roots)
 	if !errors.Is(err, errLocalImageEscapedRoots) {
 		return data, err
 	}
@@ -1730,7 +1734,7 @@ func readCatalogedLocalImage(ctx context.Context, lister catalogedFileLister, co
 			if len(files) == 0 {
 				break
 			}
-			data, trusted, err := readLocalImageBesideCatalogedFile(localPath, dir, resolvedDir, resolvedImageDir, files)
+			data, trusted, err := readLocalImageBesideCatalogedFile(ctx, localPath, dir, resolvedDir, resolvedImageDir, files)
 			if trusted {
 				return data, err
 			}
@@ -1770,7 +1774,7 @@ func localFileIOError(err error) bool {
 // file vouched for the folder; when none did, err is a storage failure met
 // while checking, or errLocalImageCatalogedChanged when a file differed from
 // its cataloged self only by identity.
-func readLocalImageBesideCatalogedFile(localPath, dir, resolvedDir, resolvedImageDir string, files []string) (data []byte, trusted bool, err error) {
+func readLocalImageBesideCatalogedFile(ctx context.Context, localPath, dir, resolvedDir, resolvedImageDir string, files []string) (data []byte, trusted bool, err error) {
 	imageRel, err := filepath.Rel(resolvedDir, filepath.Join(resolvedImageDir, filepath.Base(localPath)))
 	if err != nil || !filepath.IsLocal(imageRel) {
 		return nil, false, nil
@@ -1819,7 +1823,7 @@ func readLocalImageBesideCatalogedFile(localPath, dir, resolvedDir, resolvedImag
 			}
 			continue
 		}
-		data, err := readLocalImageFile(localPath, root, imageRel)
+		data, err := readLocalImageFileContext(ctx, localPath, root, imageRel)
 		return data, true, err
 	}
 	return nil, false, cmp.Or(ioErr, changed)
@@ -2066,6 +2070,10 @@ func errLocalImageChanged(path string) error {
 // between the Lstat and the open while nothing changed. The open does not
 // block, so a FIFO swapped in after the Lstat is refused, not waited on.
 func readLocalImageFile(path string, root *os.Root, rel string) ([]byte, error) {
+	return readLocalImageFileContext(context.Background(), path, root, rel)
+}
+
+func readLocalImageFileContext(ctx context.Context, path string, root *os.Root, rel string) ([]byte, error) {
 	classify := func(err error) error {
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
@@ -2112,7 +2120,18 @@ func readLocalImageFile(path string, root *os.Root, rel string) ([]byte, error) 
 	if stat.Size() > MaxArtworkSourceBytes {
 		return nil, fmt.Errorf("local image exceeds %d byte limit: %s", MaxArtworkSourceBytes, path)
 	}
-	data, err := io.ReadAll(io.LimitReader(file, MaxArtworkSourceBytes+1))
+	reader := io.LimitReader(file, MaxArtworkSourceBytes+1)
+	if reserve := ArtworkByteReservation(ctx); reserve != nil {
+		var reserved int64
+		if stat.Size() > 0 {
+			if err := reserve(ctx, stat.Size()); err != nil {
+				return nil, fmt.Errorf("reserve local image budget: %w", err)
+			}
+			reserved = stat.Size()
+		}
+		reader = NewArtworkBudgetedReader(ctx, reader, MaxArtworkSourceBytes, reserved, reserve)
+	}
+	data, err := io.ReadAll(reader)
 	if err != nil {
 		return nil, classify(err)
 	}
