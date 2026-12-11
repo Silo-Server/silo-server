@@ -103,3 +103,13 @@ it.each([
   expect(screen.queryByRole("button", { name: /Heat/ })).toBeNull();
   expect(screen.queryAllByRole("link")).toHaveLength(0);
 });
+
+it("reloads a list cached while requests were off once requests are on", async () => {
+  load
+    .mockResolvedValueOnce({ tmdb_linked: true, items: [title("requests_disabled")] })
+    .mockResolvedValue({ tmdb_linked: true, items: [title()] });
+  mount();
+
+  expect(await screen.findByRole("button", { name: /Heat/ })).toBeTruthy();
+  expect(load).toHaveBeenCalledTimes(2);
+});

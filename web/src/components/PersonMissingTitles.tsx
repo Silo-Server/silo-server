@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CircleCheck, RefreshCw } from "lucide-react";
 
@@ -39,6 +40,21 @@ export default function PersonMissingTitles({
     // window picks that up.
     refetchOnWindowFocus: true,
   });
+  // A list loaded while requests were off reads requests_disabled; once the
+  // status says they are on, reload it (once per status answer, so a server
+  // that still refuses cannot loop).
+  const requestsOn = featureStatus.data?.requests_enabled === true;
+  const listSaysOff =
+    query.data?.items.some((item) => item.request.reason === "requests_disabled") ?? false;
+  const reloadedFor = useRef<number | null>(null);
+  const { refetch } = query;
+  useEffect(() => {
+    if (!requestsOn || !listSaysOff || reloadedFor.current === featureStatus.dataUpdatedAt) {
+      return;
+    }
+    reloadedFor.current = featureStatus.dataUpdatedAt;
+    void refetch();
+  }, [requestsOn, listSaysOff, featureStatus.dataUpdatedAt, refetch]);
 
   if (query.isLoading) {
     return (

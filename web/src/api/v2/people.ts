@@ -95,7 +95,7 @@ export function getPersonMissingTitlesCapability(options?: Pick<RequestInit, "si
 /**
  * The person's TMDB movies and series the library does not have, as request
  * cards with the person's roles. Requests being off keeps the list; each card
- * then reads requests_disabled.
+ * without an active request then reads requests_disabled.
  */
 export function getPersonMissingTitles(
   id: string,
