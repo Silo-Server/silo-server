@@ -55,19 +55,13 @@ func (h *CatalogResourceHandler) SeriesUnavailableSeasons(ctx context.Context, v
 	if len(summaries) == 0 {
 		return out, nil
 	}
-	listed := make(map[int]bool, len(summaries))
+	numbers := make([]int32, 0, len(summaries))
 	for _, s := range summaries {
-		listed[s.SeasonNumber] = true
+		numbers = append(numbers, int32(s.SeasonNumber)) //nolint:gosec // Read from an integer column, so it fits.
 	}
-	all, err := h.items.seasonRepo.ListBySeries(ctx, seriesID)
+	seasons, err := h.items.seasonRepo.ListBySeriesAndNumbers(ctx, seriesID, numbers)
 	if err != nil {
 		return nil, apiError(http.StatusInternalServerError, "internal_error", failed)
-	}
-	seasons := make([]*models.Season, 0, len(summaries))
-	for _, s := range all {
-		if listed[s.SeasonNumber] {
-			seasons = append(seasons, s)
-		}
 	}
 	if h.items.detailSvc != nil {
 		if localized, locErr := h.items.detailSvc.LocalizeSeasonModels(ctx, seasons, v.Access); locErr == nil && len(localized) == len(seasons) {
