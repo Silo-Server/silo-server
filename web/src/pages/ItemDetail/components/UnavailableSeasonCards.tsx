@@ -1,9 +1,10 @@
 import { CalendarClock, ChevronsLeftRight, ChevronsRightLeft, CircleAlert } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
 import type { UnavailableSeason } from "@/hooks/queries/catalogRead";
 import { useSeasonRequest } from "@/hooks/queries/useRequests";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
+import { useIntersectionObserver } from "@/hooks/useIntersectionObserver";
 import { useT } from "@/i18n";
 import { formatDate } from "@/lib/datetime";
 import { seasonDisplayName } from "../itemDetailLayout";
@@ -119,11 +120,21 @@ export function UnavailableSeasonSlide({
   const t = useT();
   const { profile } = useCurrentProfile();
   const name = seasonName(season);
+  const requestable = Boolean(profile?.id) && Boolean(seriesId) && season.state === "missing";
+  // An unfolded run can hold many seasons, so a card reads its request state
+  // only once it comes within a screen of the viewport, and keeps it after.
+  // Without IntersectionObserver every card reads at once.
+  const [near, setNear] = useState(() => typeof IntersectionObserver === "undefined");
+  const nearRef = useIntersectionObserver({
+    onIntersect: () => setNear(true),
+    enabled: requestable && !near,
+    rootMargin: "100%",
+  });
   // A missing season is requested from its card, as from its page's stack.
   const seasonRequest = useSeasonRequest(
     { content_id: season.content_id, series_id: seriesId },
     libraryId,
-    Boolean(profile?.id) && Boolean(seriesId) && season.state === "missing",
+    requestable && near,
   );
   const request = missingRequestState(seasonRequest, name);
   if (season.state === "upcoming") {
@@ -160,7 +171,7 @@ export function UnavailableSeasonSlide({
   }
   const aired = t("web.detail.seasons.missingMeta", { count: season.aired_episode_count });
   return (
-    <div className={SLIDE}>
+    <div ref={nearRef} className={SLIDE}>
       {/* The chip sits beside the poster link, not in it: a link can't hold a button. */}
       <div className="relative">
         <ViewTransitionLink

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Season } from "@/api/types";
@@ -20,7 +20,10 @@ vi.mock("@/hooks/queries/useRequests", () => ({
     enabled: boolean,
   ) => {
     mocks.calls.push({ seasonId: season.content_id, seriesId: season.series_id, enabled });
-    return { kind: "requestable", pending: false, request: mocks.request };
+    // Like the real hook, a disabled read answers nothing.
+    return enabled
+      ? { kind: "requestable", pending: false, request: mocks.request }
+      : { kind: "none" };
   },
 }));
 vi.mock("@/hooks/useCurrentProfile", () => ({
@@ -72,6 +75,7 @@ function renderRow(extra: UnavailableSeason[]) {
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   mocks.request.mockReset();
   mocks.calls = [];
 });
@@ -100,5 +104,33 @@ describe("SeasonCarousel with missing and upcoming seasons", () => {
     rerender(row(run, "series-2"));
     expect(screen.queryByRole("button", { name: /fold/i })).toBeNull();
     expect(screen.getByRole("button", { name: /seasons 2/i })).toBeTruthy();
+  });
+
+  it("reads a missing season's request state only once its card nears the viewport", () => {
+    const observers: IntersectionObserverCallback[] = [];
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(callback: IntersectionObserverCallback) {
+          observers.push(callback);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    renderRow([unavailable(2, "missing")]);
+    const forSeason = () => mocks.calls.filter((call) => call.seasonId === "season-2");
+    expect(forSeason().some((call) => call.enabled)).toBe(false);
+    expect(screen.queryByRole("button", { name: /request/i })).toBeNull();
+    expect(observers).toHaveLength(1);
+
+    act(() => {
+      observers[0]?.(
+        [{ isIntersecting: true } as IntersectionObserverEntry],
+        {} as IntersectionObserver,
+      );
+    });
+    expect(forSeason().at(-1)?.enabled).toBe(true);
+    expect(screen.getByRole("button", { name: /request/i })).toBeTruthy();
   });
 });
