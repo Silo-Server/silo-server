@@ -8,7 +8,8 @@ import (
 
 // The unavailable-seasons list splits aired from upcoming at the calendar
 // date the client sends, so a season page and its picker agree on the
-// viewer's local date; without one the server's UTC date is used. The
+// viewer's local date; without one the server's UTC date is used. A today
+// that is not a date Postgres can store is rejected like a malformed one. The
 // response shapes and errors are pinned by the contract fixtures.
 func TestListCatalogItemUnavailableSeasonsUsesTheClientsDate(t *testing.T) {
 	deps, fake := catalogDeps(t)
@@ -29,5 +30,9 @@ func TestListCatalogItemUnavailableSeasonsUsesTheClientsDate(t *testing.T) {
 	}
 	if got, after := fake.lastToday.Format("2006-01-02"), time.Now().UTC().Format("2006-01-02"); got != before && got != after {
 		t.Fatalf("default today = %s, want the server's UTC date %s", got, after)
+	}
+
+	for _, today := range []string{"tomorrow", "2027-13-01", "0000-01-01"} {
+		requireProblem(t, do(t, h, http.MethodGet, path+"?today="+today, "", viewerHeaders()), TypeValidationFailed)
 	}
 }
