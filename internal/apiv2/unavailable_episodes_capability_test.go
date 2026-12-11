@@ -2,7 +2,9 @@ package apiv2
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
+	"strconv"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/config"
@@ -41,22 +43,20 @@ func TestUnavailableEpisodesFollowTheAdministratorSwitch(t *testing.T) {
 			h := NewHandler(deps)
 
 			rec := do(t, h, http.MethodGet, Prefix+"/capabilities/unavailable-episodes", "", viewer)
-			// A pointer tells an absent unavailable_seasons from an explicit
-			// false: the contract leaves it out while the feature is off.
-			var capability struct {
-				Capability
-				UnavailableSeasons *bool `json:"unavailable_seasons"`
-			}
+			// The raw object tells an absent unavailable_seasons from an
+			// explicit null or false: the contract leaves it out while off.
+			var capability map[string]json.RawMessage
 			decodeBody(t, rec.Body, &capability)
-			if rec.Code != http.StatusOK || capability.State != tc.state {
-				t.Fatalf("capability = %d %+v, want state %q", rec.Code, capability, tc.state)
+			if rec.Code != http.StatusOK || string(capability["state"]) != strconv.Quote(tc.state) {
+				t.Fatalf("capability = %d %s, want state %q", rec.Code, capability["state"], tc.state)
 			}
+			seasonsFlag, present := capability["unavailable_seasons"]
 			if tc.seasons > 0 {
-				if capability.UnavailableSeasons == nil || !*capability.UnavailableSeasons {
-					t.Fatalf("unavailable_seasons = %v, want true", capability.UnavailableSeasons)
+				if string(seasonsFlag) != "true" {
+					t.Fatalf("unavailable_seasons = %s, want true", seasonsFlag)
 				}
-			} else if capability.UnavailableSeasons != nil {
-				t.Fatalf("unavailable_seasons = %v, want absent", *capability.UnavailableSeasons)
+			} else if present {
+				t.Fatalf("unavailable_seasons = %s, want absent", seasonsFlag)
 			}
 
 			rec = do(t, h, http.MethodGet, Prefix+"/catalog/items/series:severance-S01/unavailable-episodes", "", viewer)

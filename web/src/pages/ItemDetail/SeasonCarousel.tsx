@@ -213,9 +213,9 @@ export default function SeasonCarousel({
 
 /**
  * The drag-scrollable season row with hover arrows. Children are the season
- * slides, each an `<li className="embla__slide shrink-0">`.
+ * slides, each an `<li className="embla__slide shrink-0">`. count is the row's
+ * season total; leave it out when it is not known.
  */
-/** count is the row's season total; leave it out when it is not known. */
 export function SeasonRail({ count, children }: { count?: number; children: ReactNode }) {
   const t = useT();
   const { emblaRef, canScrollPrev, canScrollNext, scrollPrev, scrollNext } = useCarouselEmbla();
