@@ -206,6 +206,10 @@ function useRenumberingSave<B>(
         resetSeasonRequests(queryClient, contentId),
         queryClient.invalidateQueries({ queryKey: ["items", "detail", contentId] }),
         queryClient.invalidateQueries({ queryKey: ["catalog", "items", contentId, "detail"] }),
+        // Missing episodes carry the numbers the renumbering changed.
+        queryClient.invalidateQueries({
+          queryKey: ["catalog", "items", contentId, "unavailable-episodes"],
+        }),
         invalidateSeriesEpisodes(queryClient, contentId),
       ]);
     },

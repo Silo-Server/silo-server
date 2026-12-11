@@ -502,6 +502,27 @@ describe("useSeasonRequest", () => {
     queryClient.clear();
   });
 
+  it("reloads the series' missing episodes once the renumbering job completes", async () => {
+    serveEpisodeOrder(stubServer({}));
+    const queryClient = newClient();
+    const missing = catalogKeys.itemUnavailableEpisodes("series-1");
+    queryClient.setQueryData(missing, { episodes: [] });
+    const save = renderHook(() => useSaveEpisodeOrder("series-1", "Series"), {
+      wrapper: wrapperFor(queryClient),
+    });
+    act(() => {
+      save.result.current.mutate({
+        etag: '"order#1"',
+        body: { provider: "tvdb", order_id: "absolute", file_order: "", layout: "seasons" },
+      });
+    });
+    await waitFor(() => expect(queryClient.isMutating()).toBe(1));
+    act(() => job.settle(true));
+    await mutationsSettled(queryClient);
+    expect(queryClient.getQueryState(missing)?.isInvalidated).toBe(true);
+    queryClient.clear();
+  });
+
   it("offers no Request when a failed save turns out to have been stored", async () => {
     const states: Record<string, StateAnswer> = { "season-2": "requestable" };
     const server = serveEpisodeOrder(stubServer(states));
