@@ -84,7 +84,10 @@ describe("useCatalogSeriesUnavailableSeasons", () => {
     });
     const queryClient = newClient();
     const { result } = setup(queryClient);
-    await waitFor(() => expect(result.current.map((s) => s.content_id)).toEqual(["season-2"]));
+    await waitFor(() =>
+      expect(result.current.seasons.map((s) => s.content_id)).toEqual(["season-2"]),
+    );
+    expect(result.current.pending).toBe(false);
     expect(urls.find((url) => url.includes("/unavailable-seasons"))).toContain("today=2027-01-06");
     queryClient.clear();
   });
@@ -98,7 +101,7 @@ describe("useCatalogSeriesUnavailableSeasons", () => {
         "success",
       ),
     );
-    expect(result.current).toEqual([]);
+    expect(result.current).toEqual({ seasons: [], pending: false });
     expect(urls.some((url) => url.includes("/unavailable-seasons"))).toBe(false);
     queryClient.clear();
   });
@@ -113,7 +116,31 @@ describe("useCatalogSeriesUnavailableSeasons", () => {
           ?.state.status,
       ).toBe("error"),
     );
-    expect(result.current).toEqual([]);
+    expect(result.current).toEqual({ seasons: [], pending: false });
+    queryClient.clear();
+  });
+
+  it("is pending until a supporting server's list arrives", async () => {
+    stubServer({ capability: { state: "available", unavailable_seasons: true }, list: "ok" });
+    const queryClient = newClient();
+    const { result } = setup(queryClient);
+    // The capability read is still out: the list may yet follow.
+    expect(result.current.pending).toBe(true);
+    await waitFor(() => expect(result.current.seasons).toHaveLength(1));
+    expect(result.current.pending).toBe(false);
+    queryClient.clear();
+  });
+
+  it("is not pending once the capability read fails", async () => {
+    stubServer({ capability: "fail", list: "ok" });
+    const queryClient = newClient();
+    const { result } = setup(queryClient);
+    await waitFor(() =>
+      expect(queryClient.getQueryState(catalogKeys.unavailableEpisodesCapability())?.status).toBe(
+        "error",
+      ),
+    );
+    expect(result.current).toEqual({ seasons: [], pending: false });
     queryClient.clear();
   });
 });

@@ -116,7 +116,8 @@ export default function SeriesContent({
   const { data: similarData, isLoading: similarLoading } = useSimilarItems(item.content_id);
   const seasons = useMemo(() => seasonsData?.seasons ?? [], [seasonsData?.seasons]);
   // Seasons the library has none of (missing or upcoming), for the season row.
-  const unavailableSeasons = useCatalogSeriesUnavailableSeasons(item.content_id, libraryId);
+  const { seasons: unavailableSeasons, pending: unavailableSeasonsPending } =
+    useCatalogSeriesUnavailableSeasons(item.content_id, libraryId);
   const crewGroups = useMemo(() => buildCrewGroups(item.crew ?? [], "Creator"), [item.crew]);
 
   const title = item.title ?? "";
@@ -134,6 +135,9 @@ export default function SeriesContent({
   // its seasons in the row instead of the episodes in place.
   const singleSeason =
     seasons.length === 1 && unavailableSeasons.length === 0 ? seasons[0] : undefined;
+  // Until that list is in, a one-season library waits on the row's skeleton
+  // rather than showing its episodes and then swapping them for the row.
+  const seasonRowLoading = seasonsLoading || (seasons.length === 1 && unavailableSeasonsPending);
 
   const primaryAction = resolveSeriesPrimaryAction(item);
   const singleSeasonEpisodesQuery = useItemEpisodes(singleSeason?.content_id, libraryId);
@@ -283,12 +287,12 @@ export default function SeriesContent({
             <div
               className={cn(
                 "page-shell series-detail-navigation",
-                !singleSeason && "series-detail-rail",
+                (seasonRowLoading || !singleSeason) && "series-detail-rail",
               )}
               role="region"
               aria-label={t("web.detail.seasons.navigationRegion")}
             >
-              {seasonsLoading ? (
+              {seasonRowLoading ? (
                 <SeasonCarouselSkeleton />
               ) : singleSeason ? (
                 <section>

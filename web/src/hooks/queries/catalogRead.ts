@@ -238,21 +238,27 @@ async function fetchUnavailableEpisodesSupport(
 }
 
 /**
- * What the server offers of the unavailable-episodes feature. Reads the
- * capability only while enabled, and answers nothing while the last read
- * failed.
+ * What the server offers of the unavailable-episodes feature, and whether
+ * the read is still out. Reads the capability only while enabled, and answers
+ * nothing while the last read failed.
  */
-function useUnavailableEpisodesSupport(enabled: boolean): UnavailableEpisodesSupport {
+function useUnavailableEpisodesCapability(enabled: boolean): {
+  support: UnavailableEpisodesSupport;
+  pending: boolean;
+} {
   const capability = useQuery({
     queryKey: catalogKeys.unavailableEpisodesCapability(),
     queryFn: ({ signal }) => fetchUnavailableEpisodesSupport({ signal }),
     staleTime: 60 * 1000,
     enabled,
   });
+  const pending = enabled && capability.isPending;
   // TanStack keeps the cached answer when a refresh fails; the server may
   // have changed since, so a failed read counts as no support for either.
-  if (!enabled || capability.isError || !capability.data) return NO_UNAVAILABLE_SUPPORT;
-  return capability.data;
+  if (!enabled || capability.isError || !capability.data) {
+    return { support: NO_UNAVAILABLE_SUPPORT, pending };
+  }
+  return { support: capability.data, pending };
 }
 
 /**
@@ -261,7 +267,7 @@ function useUnavailableEpisodesSupport(enabled: boolean): UnavailableEpisodesSup
  * last read failed.
  */
 export function useUnavailableEpisodesAvailable(enabled: boolean): boolean {
-  return useUnavailableEpisodesSupport(enabled).episodes;
+  return useUnavailableEpisodesCapability(enabled).support.episodes;
 }
 
 /** A season of a series that no library has a file for (listCatalogItemUnavailableSeasons). */
@@ -273,12 +279,14 @@ const NO_UNAVAILABLE_SEASONS: UnavailableSeason[] = [];
  * A series' seasons the library has none of, missing or upcoming as of the
  * viewer's local date. Empty when the server does not offer the list and when
  * the list fails: the season row then shows only the seasons the library has.
+ * Pending while the capability read, or a supporting server's list, is still
+ * out, so a page can wait rather than redraw once the list arrives.
  */
 export function useCatalogSeriesUnavailableSeasons(
   seriesId: string | undefined,
   libraryId?: number,
-): UnavailableSeason[] {
-  const support = useUnavailableEpisodesSupport(!!seriesId);
+): { seasons: UnavailableSeason[]; pending: boolean } {
+  const { support, pending: capabilityPending } = useUnavailableEpisodesCapability(!!seriesId);
   const today = formatIsoLocalDate(new Date());
   const list = useQuery({
     queryKey: catalogKeys.seriesUnavailableSeasons(seriesId!, today, libraryId),
@@ -292,8 +300,10 @@ export function useCatalogSeriesUnavailableSeasons(
     },
     enabled: !!seriesId && support.seasons,
   });
-  if (!support.seasons || list.isError) return NO_UNAVAILABLE_SEASONS;
-  return list.data ?? NO_UNAVAILABLE_SEASONS;
+  if (!support.seasons || list.isError) {
+    return { seasons: NO_UNAVAILABLE_SEASONS, pending: capabilityPending };
+  }
+  return { seasons: list.data ?? NO_UNAVAILABLE_SEASONS, pending: list.isPending };
 }
 
 const NO_UNAVAILABLE_EPISODES: EpisodeListItem[] = [];
