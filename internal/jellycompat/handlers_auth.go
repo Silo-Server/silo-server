@@ -328,22 +328,36 @@ func peekSignInName(r *http.Request) string {
 	if err != nil || len(head) > maxAuthenticateByNameBodyBytes {
 		return ""
 	}
-	var fields map[string]json.RawMessage
-	if json.Unmarshal(head, &fields) != nil {
+	// Walk the object's keys, since decoding into a map would keep only the
+	// last of two identical ones.
+	dec := json.NewDecoder(bytes.NewReader(head))
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
 		return ""
 	}
 	var name string
 	found := 0
-	for key, value := range fields {
-		if !strings.EqualFold(key, "username") {
+	for dec.More() {
+		tok, err := dec.Token()
+		if err != nil {
+			return ""
+		}
+		key, _ := tok.(string)
+		if strings.EqualFold(key, "username") {
+			found++
+			if dec.Decode(&name) != nil {
+				return ""
+			}
 			continue
 		}
-		found++
-		if json.Unmarshal(value, &name) != nil {
+		var skip json.RawMessage
+		if dec.Decode(&skip) != nil {
 			return ""
 		}
 	}
-	if found != 1 {
+	if _, err := dec.Token(); err != nil {
+		return ""
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) || found != 1 {
 		return ""
 	}
 	return name

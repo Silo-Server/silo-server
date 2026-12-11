@@ -41,6 +41,7 @@ func TestPeekSignInNameLeavesTheBody(t *testing.T) {
 		{`{"Username":"alice","Pw":"x"}`, "alice"},
 		{`{"username":"alice"}`, "alice"},
 		{`{"Username":"alice","USERNAME":"bob"}`, ""},
+		{`{"Username":"alice","Username":"bob"}`, ""},
 		{`{"Username":"alice"} {"Username":"bob"}`, ""},
 		{`not json`, ""},
 		{big, ""},

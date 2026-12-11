@@ -52,6 +52,9 @@ type SignInAttemptLimiter interface {
 	// Reset clears the lane's count after the password matched.
 	Reset(ctx context.Context, nameKey, source string, lane SignInLane)
 	// Trust records that the names keyed nameKeys sign in from source.
+	// A source may also name one client: the address, a NUL, then the
+	// client's device ID (signInDeviceSource). That entry is known only for
+	// that device and counts within the name's cap of known addresses.
 	Trust(ctx context.Context, nameKeys []string, source string)
 	// Known reports whether the name keyed nameKey signs in from source.
 	Known(ctx context.Context, nameKey, source string) bool
@@ -189,9 +192,10 @@ func (c *signInFoldCache) put(names, folded []string) {
 // name's own budget.
 type signInSpend struct {
 	name string
-	// lookup is the name the sign-in looks an account up by: loginName when
-	// it differs from name, else name.
-	lookup    string
+	// typed is the name as the person typed it (WithSignInTypedName), else
+	// name. Attempt IDs use it rather than the account a lookup resolved, so
+	// they do not depend on which accounts exist.
+	typed     string
 	key       string
 	source    string
 	spentName bool
@@ -212,13 +216,13 @@ func (s *Service) newSignInSpend(ctx context.Context, name, loginName string) *s
 		names = append(names, loginName)
 	}
 	keys, folded := s.signInNameKeys(ctx, names...)
-	lookup := name
-	if loginName != "" {
-		lookup = loginName
+	typed := name
+	if t, ok := ctx.Value(signInTypedNameKey{}).(string); ok && t != "" {
+		typed = t
 	}
 	return &signInSpend{
 		name:    name,
-		lookup:  lookup,
+		typed:   typed,
 		key:     keys[0],
 		source:  signInSource(ctx),
 		folded:  folded,
@@ -272,9 +276,11 @@ const signInAttemptIDLabel = "silo sign-in attempt id v1"
 // times at once, or keeps retrying a stale password, spends one attempt,
 // while every distinct check still spends one. A check is the password, its
 // role, the provider the caller asked for ("" when the name is routed, or
-// the installation a link names), and the name the account is looked up by,
-// which can differ from the budget's name (a Jellyfin "bob#x"): one password
-// checked against another provider or account is another attempt.
+// the installation a link names), and the name as typed, which can differ
+// from the budget's name (a Jellyfin "bob#x" spends the budget of "bob"):
+// one password checked against another provider or typed name is another
+// attempt. The typed name, not the account a lookup found, keeps the count
+// from telling a stranger which accounts exist.
 //
 // It is a keyed hash whose key derives from the server's token signing
 // secret, which the limiter's store (Redis) never holds, so the IDs it keeps
@@ -289,7 +295,7 @@ func (s *Service) signInAttemptID(spend *signInSpend, role, provider, password s
 	derive := hmac.New(sha256.New, s.jwt.secret)
 	derive.Write([]byte(signInAttemptIDLabel))
 	mac := hmac.New(sha256.New, derive.Sum(nil))
-	for _, part := range []string{spend.key, spend.lookup, role, provider, password} {
+	for _, part := range []string{spend.key, spend.typed, role, provider, password} {
 		// Length-prefixed, so no two checks hash the same input.
 		mac.Write(binary.BigEndian.AppendUint64(nil, uint64(len(part))))
 		mac.Write([]byte(part))
@@ -497,7 +503,21 @@ func (s *Service) ownsSignInBudget(ctx context.Context, spend *signInSpend, own 
 // Jellyfin clients send a UUID or a short hash.
 const maxSignInDeviceBytes = 256
 
-type signInDeviceKey struct{}
+type (
+	signInDeviceKey    struct{}
+	signInTypedNameKey struct{}
+)
+
+// WithSignInTypedName records on ctx the name a password sign-in was typed
+// with, for a caller that signs in to an account it resolved from that text
+// by looking accounts up (a Jellyfin "name#Profile" or "name#1234"). The
+// sign-in's attempt IDs then depend on the typed text alone.
+func WithSignInTypedName(ctx context.Context, name string) context.Context {
+	if name = NormalizeUsername(name); name == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, signInTypedNameKey{}, name)
+}
 
 // WithSignInDevice records on ctx the device a password sign-in comes from:
 // the DeviceId a Jellyfin client names in its MediaBrowser authorization. A
@@ -515,11 +535,12 @@ func signInDevice(ctx context.Context) string {
 	return device
 }
 
-// signInDeviceTrustKey is the trust key of one device signing in to the name
-// keyed nameKey, kept in the same store as the name's own known addresses.
-func signInDeviceTrustKey(nameKey, device string) string {
-	sum := sha256.Sum256([]byte(nameKey + "\x00" + device))
-	return "signin_device:" + hex.EncodeToString(sum[:])
+// signInDeviceSource is the trust source of one device at the address
+// source (SignInAttemptLimiter.Trust): an entry in the name's own set of
+// known addresses, under the same cap, so devices cannot grow the store
+// without bound.
+func signInDeviceSource(source, device string) string {
+	return source + "\x00" + device
 }
 
 // KnowsSignInDevice reports whether device has signed in with a correct
@@ -553,7 +574,7 @@ func (s *Service) KnowsSignInDevice(ctx context.Context, device string, names ..
 		return false
 	}
 	for _, key := range slices.Compact(keys) {
-		if s.signInAttempts.Known(ctx, signInDeviceTrustKey(key, device), source) {
+		if s.signInAttempts.Known(ctx, key, signInDeviceSource(source, device)) {
 			return true
 		}
 	}
@@ -565,15 +586,9 @@ func (s *Service) KnowsSignInDevice(ctx context.Context, device string, names ..
 // source too.
 func (s *Service) trustSignIn(ctx context.Context, own []string, source string) {
 	s.signInAttempts.Trust(ctx, own, source)
-	device := signInDevice(ctx)
-	if device == "" || source == "" || len(own) == 0 {
-		return
+	if device := signInDevice(ctx); device != "" && source != "" {
+		s.signInAttempts.Trust(ctx, own, signInDeviceSource(source, device))
 	}
-	devices := make([]string, len(own))
-	for i, key := range own {
-		devices[i] = signInDeviceTrustKey(key, device)
-	}
-	s.signInAttempts.Trust(ctx, devices, source)
 }
 
 // trustSignInSource records the request's address as one user's names sign

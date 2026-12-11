@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -175,11 +176,18 @@ func (l *SignInLimiter) known(ctx context.Context, entry signInTrustEntry) bool 
 
 // signInSourcePair keys one name and one client address together, hashed so
 // neither appears in keys or logs. It is empty when the address is unknown.
+// A source that also names a client after a NUL (auth.SignInAttemptLimiter
+// Trust) keys that client at the address, which counts as the address does.
 func signInSourcePair(nameKey, source string) string {
-	if source == "" {
+	addr, client, hasClient := strings.Cut(source, "\x00")
+	if addr == "" {
 		return ""
 	}
-	sum := sha256.Sum256([]byte(nameKey + "\x00" + SourceKey(source)))
+	key := nameKey + "\x00" + SourceKey(addr)
+	if hasClient {
+		key += "\x00" + client
+	}
+	sum := sha256.Sum256([]byte(key))
 	return hex.EncodeToString(sum[:])
 }
 

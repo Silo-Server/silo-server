@@ -106,7 +106,10 @@ func (r *LoginResolver) Resolve(ctx context.Context, combinedUsername, password,
 	basePw, pinCandidate := auth.SplitPasswordPIN(password)
 	// CompatLogin refuses a temporary password: Jellyfin clients cannot run the
 	// password change it requires.
-	tokenPair, user, usedFallback, err := r.authService.CompatLoginWithLocalFallback(ctx, accountUsername, password, basePw, userAgent, remoteIP, signInBudgetName(combinedUsername))
+	// The attempt IDs use what was typed, not the account parseLogin found,
+	// so the budget does not tell a stranger which accounts exist.
+	signInCtx := auth.WithSignInTypedName(ctx, combinedUsername)
+	tokenPair, user, usedFallback, err := r.authService.CompatLoginWithLocalFallback(signInCtx, accountUsername, password, basePw, userAgent, remoteIP, signInBudgetName(combinedUsername))
 	if err != nil {
 		return nil, mapAuthError(err)
 	}

@@ -492,7 +492,9 @@ header itself, spend only the per-client budget. An exhausted budget answers 429
 A Jellyfin password sign-in (`POST /Users/AuthenticateByName`) is still admitted once that
 budget, or the proxy's share of it, is spent, when the device it names (the `DeviceId` of its
 `MediaBrowser` authorization) has signed in with a correct password to the `Username` it sends
-from the same address within 30 days. For `alice#Kids`, a sign-in to `alice` is enough. Clients
+from the same address within 30 days. For `alice#Kids`, a sign-in to `alice` is enough. Each
+such device and address is one of the name's 32 known addresses
+(`ratelimit.SignInTrustMaxAddresses`), so devices cannot grow the store without bound. Clients
 such as Infuse sign in again every few minutes, several times at once, and a household's
 devices share one address, so their correct sign-ins would otherwise be refused here. The
 name's attempt budget still counts every admitted attempt, so this does not add guesses at
@@ -600,7 +602,8 @@ the limit.
 Each distinct password counts once per window. Clients such as Infuse send every sign-in
 several times at once and keep retrying a stale password every few minutes, and counting
 each copy would lock names nobody is guessing at. A sign-in identifies each password check
-by a keyed hash of the budget's name, the name the account is looked up by, the password, its
+by a keyed hash of the budget's name, the name as typed (never the account a lookup found,
+so the count does not reveal which accounts exist), the password, its
 role (the full password, the fallback without its `#PIN` part, or a directory password being
 linked) and the provider asked for (none when the name is routed, or the installation a link
 names), so the same password checked against another provider or account is another
