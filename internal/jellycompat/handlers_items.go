@@ -2412,7 +2412,7 @@ func (h *ItemsHandler) idsUnderParent(ctx context.Context, session *Session, que
 		if err != nil || collection == nil {
 			return query, false, err
 		}
-		members, err := h.collectionMemberIDs(ctx, session, collection)
+		members, err := h.collectionMemberIDs(ctx, session, collection, false)
 		if err != nil {
 			return query, false, err
 		}

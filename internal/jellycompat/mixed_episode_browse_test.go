@@ -438,3 +438,56 @@ func decodedItemIDs(t *testing.T, codec *ResourceIDCodec, result queryResultDTO)
 	}
 	return ids
 }
+
+// smartMembersAccess records the access each smart collection query ran with.
+type smartMembersAccess struct {
+	fixedSmartMembers
+	accesses []catalog.AccessFilter
+}
+
+func (s *smartMembersAccess) Preview(ctx context.Context, def catalog.QueryDefinition, access catalog.AccessFilter, limit int) ([]*models.MediaItem, int, error) {
+	s.accesses = append(s.accesses, access)
+	return s.fixedSmartMembers.Preview(ctx, def, access, limit)
+}
+
+func (s *smartMembersAccess) PreviewPage(ctx context.Context, def catalog.QueryDefinition, access catalog.AccessFilter, limit, offset int, includeTotal bool) ([]*models.MediaItem, int, bool, error) {
+	s.accesses = append(s.accesses, access)
+	return s.fixedSmartMembers.PreviewPage(ctx, def, access, limit, offset, includeTotal)
+}
+
+// A played or favorites browse of a smart collection reads records, as it does
+// for a stored one, so the membership keeps movies the quality ceiling rules
+// out; a plain browse of it does not.
+func TestSmartCollectionRecordBrowseKeepsRuledOutMovies(t *testing.T) {
+	for _, tc := range []struct {
+		params string
+		want   string
+	}{
+		{"IncludeItemTypes=Movie&SortBy=SortName", "1080p"},
+		{"IncludeItemTypes=Movie&IsPlayed=true", ""},
+		{"IncludeItemTypes=Movie&Filters=IsFavorite", ""},
+	} {
+		movies := &mixedBrowseMovies{}
+		h, _ := newMixedBrowseHandler(movies)
+		h.content = &mixedBrowseMoviesWithLibraries{mixedBrowseMovies: movies}
+		h.accessFilter = func(context.Context, int, string) catalog.AccessFilter {
+			return catalog.AccessFilter{MaxPlaybackQuality: "1080p"}
+		}
+		h.collections = &fakeCollectionSource{collections: []*models.LibraryCollection{
+			{ID: "collection-smart", LibraryID: 1, Title: "Films", Visibility: "visible", CollectionType: "smart", QueryDefinition: []byte(`{"media_scope":"movie","match":"all","groups":[{"match":"all","rules":[{"field":"title","op":"is","value":"Movie 1"}]}]}`)},
+		}}
+		smart := &smartMembersAccess{fixedSmartMembers: fixedSmartMembers{ids: []string{"movie-1"}}}
+		h.queryExecutor = smart
+
+		performItemsRequest(t, h, "/Items?"+tc.params+"&ParentId="+h.codec.EncodeStringID(EncodedIDCollection, "collection-smart"))
+
+		if len(smart.accesses) == 0 {
+			t.Fatalf("%s: smart query never ran", tc.params)
+		}
+		for _, access := range smart.accesses {
+			if access.MaxPlaybackQuality != tc.want {
+				t.Errorf("%s: smart membership ceiling = %q, want %q", tc.params, access.MaxPlaybackQuality, tc.want)
+			}
+		}
+	}
+}

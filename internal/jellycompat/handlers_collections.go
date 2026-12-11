@@ -662,7 +662,10 @@ func (h *ItemsHandler) handleBoxSetChildren(w http.ResponseWriter, r *http.Reque
 		}
 	}
 
-	contentIDs, err := h.collectionMemberIDs(r.Context(), session, collection)
+	// A played, favorites or named-item browse reads records, so a smart
+	// collection's members keep movies the quality ceiling rules out, as the
+	// stored browse above does.
+	contentIDs, err := h.collectionMemberIDs(r.Context(), session, collection, readsRecords(buildBrowseParams(query)))
 	if err != nil {
 		writeCompatUpstreamError(w, err)
 		return
@@ -935,7 +938,7 @@ func (h *ItemsHandler) writeResolvedCollectionPage(w http.ResponseWriter, r *htt
 func (h *ItemsHandler) resolvedCollectionMemberIDs(ctx context.Context, session *Session, collection *models.LibraryCollection, order *collectionOrder) ([]string, error) {
 	ids, _, ok, err := h.libraryCollectionPage(ctx, collection, order, 0, 0)
 	if !ok {
-		return h.collectionMemberIDs(ctx, session, collection)
+		return h.collectionMemberIDs(ctx, session, collection, false)
 	}
 	return ids, err
 }
@@ -1048,9 +1051,9 @@ const (
 // nothing for them — that previously left smart-collection BoxSets showing a
 // non-zero ChildCount but no browsable children. Resolve them via the query
 // executor; stored collections keep the materialized ListItems path.
-func (h *ItemsHandler) collectionMemberIDs(ctx context.Context, session *Session, collection *models.LibraryCollection) ([]string, error) {
+func (h *ItemsHandler) collectionMemberIDs(ctx context.Context, session *Session, collection *models.LibraryCollection, keepRuledOutMovies bool) ([]string, error) {
 	if catalog.IsLiveQueryType(collection.CollectionType) {
-		return h.smartCollectionContentIDs(ctx, session, collection)
+		return h.smartCollectionContentIDs(ctx, session, collection, keepRuledOutMovies)
 	}
 	members, err := h.collections.ListItems(ctx, collection.ID)
 	if err != nil {
@@ -1094,7 +1097,7 @@ func (h *ItemsHandler) handleBoxSetLeaves(w http.ResponseWriter, r *http.Request
 	if order != nil {
 		contentIDs, err = h.resolvedCollectionMemberIDs(ctx, session, collection, order)
 	} else {
-		contentIDs, err = h.collectionMemberIDs(ctx, session, collection)
+		contentIDs, err = h.collectionMemberIDs(ctx, session, collection, false)
 	}
 	if err != nil {
 		writeCompatUpstreamError(w, err)
@@ -1418,14 +1421,21 @@ func (h *ItemsHandler) smartCollectionContentIDPage(ctx context.Context, session
 // for the session. Used by the explicit-sort browse path, which re-sorts and
 // paginates the membership as an allowlist; the default (no explicit sort) path
 // uses smartCollectionContentIDPage to page directly in SQL.
-func (h *ItemsHandler) smartCollectionContentIDs(ctx context.Context, session *Session, c *models.LibraryCollection) ([]string, error) {
+func (h *ItemsHandler) smartCollectionContentIDs(ctx context.Context, session *Session, c *models.LibraryCollection, keepRuledOutMovies bool) ([]string, error) {
 	if order := h.hiddenOwnOrder(ctx, session, c); order != nil {
-		ids, _, err := h.resolver.LibraryCollectionPage(ctx, c, order.access, order.sort, 0, 0)
+		access := order.access
+		if keepRuledOutMovies {
+			access = access.ForPersonalRecords()
+		}
+		ids, _, err := h.resolver.LibraryCollectionPage(ctx, c, access, order.sort, 0, 0)
 		return ids, err
 	}
 	def, access, ok := h.prepareSmartCollectionQuery(ctx, session, c)
 	if !ok {
 		return nil, nil
+	}
+	if keepRuledOutMovies {
+		access = access.ForPersonalRecords()
 	}
 
 	items, total, err := h.queryExecutor.Preview(ctx, def, access, 1)
