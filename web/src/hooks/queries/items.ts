@@ -237,11 +237,7 @@ export function useRefreshItemMetadata() {
           queryClient.invalidateQueries({
             queryKey: ["catalog", "items", item.series_id, "detail"],
           }),
-          queryClient.invalidateQueries({ queryKey: episodeKeys.seasons(item.series_id) }),
-          queryClient.invalidateQueries({
-            queryKey: ["catalog", "series", item.series_id, "seasons"],
-          }),
-          queryClient.invalidateQueries({ queryKey: episodeKeys.all }),
+          invalidateSeriesEpisodes(queryClient, item.series_id),
         ]);
         if (item.season_number != null) {
           await queryClient.invalidateQueries({
@@ -714,11 +710,7 @@ export function useApplyItemMatch() {
           queryClient.invalidateQueries({
             queryKey: ["catalog", "items", item.series_id, "detail"],
           }),
-          queryClient.invalidateQueries({ queryKey: episodeKeys.seasons(item.series_id) }),
-          queryClient.invalidateQueries({
-            queryKey: ["catalog", "series", item.series_id, "seasons"],
-          }),
-          queryClient.invalidateQueries({ queryKey: episodeKeys.all }),
+          invalidateSeriesEpisodes(queryClient, item.series_id),
         ]);
         if (item.season_number != null) {
           await queryClient.invalidateQueries({

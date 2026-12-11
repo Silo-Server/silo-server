@@ -87,7 +87,7 @@ type WatchedMutationOptions = {
 };
 
 type RefreshMetadataVariables = {
-  item: { content_id: string; type: string };
+  item: { content_id: string; type: string; series_id?: string; season_number?: number };
   mode: "quick" | "complete";
   onReplaced?: (contentID: string) => void;
 };
@@ -217,6 +217,30 @@ describe("item query helpers", () => {
     );
     // The refresh still committed, so the caches must be invalidated anyway.
     expect(invalidateQueries).toHaveBeenCalled();
+  });
+
+  it("reloads a season's missing episodes after refreshing its metadata", async () => {
+    const invalidateQueries = vi.fn().mockResolvedValue(undefined);
+    mocks.useQueryClient.mockReturnValue({
+      invalidateQueries,
+      cancelQueries: vi.fn().mockResolvedValue(undefined),
+    });
+
+    useRefreshItemMetadata();
+    const options = mocks.useMutation.mock.calls[
+      mocks.useMutation.mock.calls.length - 1
+    ]?.[0] as RefreshMetadataMutationOptions;
+    const variables: RefreshMetadataVariables = {
+      item: { content_id: "season-2", type: "season", series_id: "series-1", season_number: 2 },
+      mode: "quick",
+    };
+    const context = options.onMutate?.(variables);
+    await options.onSuccess?.({ job: { result_payload: {} } }, variables, context);
+
+    const missing = ["catalog", "items", "season-2", "unavailable-episodes", "default"];
+    expect(
+      invalidateQueries.mock.calls.some(([filters]) => filters?.predicate?.({ queryKey: missing })),
+    ).toBe(true);
   });
 
   // A Complete Refresh can finish minutes later, after the admin has moved on.
