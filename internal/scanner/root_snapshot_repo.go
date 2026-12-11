@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -122,143 +121,32 @@ func (r *ScannedRootRepository) ListByFolder(
 	return roots, total, nil
 }
 
-func (r *ScannedRootRepository) Upsert(ctx context.Context, root models.ScannedMediaRoot) error {
-	_, err := r.pool.Exec(ctx, `
-		INSERT INTO scanned_media_roots (
-			media_folder_id, root_path, state, inferred_type, type_confidence,
-			title, year, tmdb_id, imdb_id, tvdb_id, observed_file_count,
-			sample_file_path, evidence_json, override_source, first_seen_at, last_seen_at
-		)
-		VALUES (
-			$1, $2, $3, $4, $5,
-			$6, $7, $8, $9, $10, $11,
-			$12, COALESCE($13, '{}'::jsonb), $14, NOW(), NOW()
-		)
-		ON CONFLICT (media_folder_id, root_path) DO UPDATE SET
-			state = EXCLUDED.state,
-			inferred_type = EXCLUDED.inferred_type,
-			type_confidence = EXCLUDED.type_confidence,
-			title = EXCLUDED.title,
-			year = EXCLUDED.year,
-			tmdb_id = EXCLUDED.tmdb_id,
-			imdb_id = EXCLUDED.imdb_id,
-			tvdb_id = EXCLUDED.tvdb_id,
-			observed_file_count = EXCLUDED.observed_file_count,
-			sample_file_path = EXCLUDED.sample_file_path,
-			evidence_json = EXCLUDED.evidence_json,
-			override_source = EXCLUDED.override_source,
-			last_seen_at = NOW()
-	`,
-		root.MediaFolderID,
-		root.RootPath,
-		root.State,
-		root.InferredType,
-		root.TypeConfidence,
-		root.Title,
-		root.Year,
-		root.TmdbID,
-		root.ImdbID,
-		root.TvdbID,
-		root.ObservedFileCount,
-		root.SampleFilePath,
-		root.EvidenceJSON,
-		root.OverrideSource,
-	)
-	if err != nil {
-		return fmt.Errorf("upserting scanned media root: %w", err)
-	}
-	return nil
-}
-
-func (r *ScannedRootRepository) UpsertMany(ctx context.Context, roots []models.ScannedMediaRoot) error {
-	if len(roots) == 0 {
-		return nil
-	}
-
-	batch := &pgx.Batch{}
-	for _, root := range roots {
-		batch.Queue(`
-		INSERT INTO scanned_media_roots (
-			media_folder_id, root_path, state, inferred_type, type_confidence,
-			title, year, tmdb_id, imdb_id, tvdb_id, observed_file_count,
-			sample_file_path, evidence_json, override_source, first_seen_at, last_seen_at
-		)
-		VALUES (
-			$1, $2, $3, $4, $5,
-			$6, $7, $8, $9, $10, $11,
-			$12, COALESCE($13, '{}'::jsonb), $14, NOW(), NOW()
-		)
-		ON CONFLICT (media_folder_id, root_path) DO UPDATE SET
-			state = EXCLUDED.state,
-			inferred_type = EXCLUDED.inferred_type,
-			type_confidence = EXCLUDED.type_confidence,
-			title = EXCLUDED.title,
-			year = EXCLUDED.year,
-			tmdb_id = EXCLUDED.tmdb_id,
-			imdb_id = EXCLUDED.imdb_id,
-			tvdb_id = EXCLUDED.tvdb_id,
-			observed_file_count = EXCLUDED.observed_file_count,
-			sample_file_path = EXCLUDED.sample_file_path,
-			evidence_json = EXCLUDED.evidence_json,
-			override_source = EXCLUDED.override_source,
-			last_seen_at = NOW()
-		`,
-			root.MediaFolderID,
-			root.RootPath,
-			root.State,
-			root.InferredType,
-			root.TypeConfidence,
-			root.Title,
-			root.Year,
-			root.TmdbID,
-			root.ImdbID,
-			root.TvdbID,
-			root.ObservedFileCount,
-			root.SampleFilePath,
-			root.EvidenceJSON,
-			root.OverrideSource,
-		)
-	}
-
-	results := r.pool.SendBatch(ctx, batch)
-	defer results.Close()
-	for range roots {
-		if _, err := results.Exec(); err != nil {
-			return fmt.Errorf("upserting scanned media roots: %w", err)
-		}
-	}
-	return nil
-}
-
-func (r *ScannedRootRepository) DeleteMissingInScope(ctx context.Context, folderID int, scopePath string, seenRoots []string) error {
-	if seenRoots == nil {
-		seenRoots = []string{}
-	}
-	scopePath = filepath.Clean(scopePath)
-	_, err := r.pool.Exec(ctx, `
-		DELETE FROM scanned_media_roots
-		WHERE media_folder_id = $1
-		  AND (root_path = $2 OR strpos(root_path, $2 || '/') = 1)
-		  AND NOT (root_path = ANY($3))
-	`, folderID, scopePath, seenRoots)
-	if err != nil {
-		return fmt.Errorf("deleting missing scanned roots in scope: %w", err)
-	}
-	return nil
+// Reconcile upserts the root snapshots of folderID that differ from the stored
+// ones. A row equal to the stored one is not touched: no new version, no row
+// lock, no timestamp change. A new or changed row is written with last_seen_at
+// set to the write time; first_seen_at keeps the first sighting. It never
+// deletes: DeleteMissingByFolder is the one root prune.
+func (r *ScannedRootRepository) Reconcile(ctx context.Context, folderID int, rows []models.ScannedMediaRoot) error {
+	return scannedRootSnapshot.reconcile(ctx, r.pool, folderID, rows, "")
 }
 
 // DeleteMissingByFolder removes scanned roots for a folder that were not seen
-// anywhere in the library during an authoritative full scan.
+// anywhere in the library during an authoritative full scan. Its batch takes the
+// table's folder lock, plans the delete for its own values (a cached generic
+// plan scans the whole seen-root array for every stored row) and then deletes.
 func (r *ScannedRootRepository) DeleteMissingByFolder(ctx context.Context, folderID int, seenRoots []string) error {
 	if seenRoots == nil {
 		seenRoots = []string{}
 	}
-	_, err := r.pool.Exec(ctx, `
+	batch := &pgx.Batch{}
+	batch.Queue(snapshotFolderLockSQL(scannedRootSnapshot.name), snapshotFolderLockArg(folderID))
+	batch.Queue(snapshotPlanPerRunSQL)
+	batch.Queue(`
 		DELETE FROM scanned_media_roots
 		WHERE media_folder_id = $1
 		  AND NOT (root_path = ANY($2))
 	`, folderID, seenRoots)
-	if err != nil {
+	if err := sendSnapshotBatch(ctx, r.pool, batch); err != nil {
 		return fmt.Errorf("deleting missing scanned roots by folder: %w", err)
 	}
 	return nil
