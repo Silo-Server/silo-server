@@ -1394,26 +1394,18 @@ func candidatePrimaryProvider(candidate MatchCandidate) string {
 	return ""
 }
 
-// selectRefreshMatchCandidate picks the refresh winner anchored on the
-// existing item's identity. idOverrides carries identity-hint values that won
-// the pre-search conflict policy (e.g. NFO <uniqueid> on a manual refresh)
-// and takes precedence over the stored ids for anchoring.
-func selectRefreshMatchCandidate(existing *models.MediaItem, idOverrides map[string]string, candidates []MatchCandidate, durationSeconds int64) (*MatchCandidate, bool) {
-	if existing == nil || len(candidates) == 0 {
-		return nil, false
-	}
-
+// refreshMatchHints gives ordinary selection and runtime validation the
+// same surviving IDs, including any NFO overrides accepted before search.
+func refreshMatchHints(existing *models.MediaItem, providerIDs, idOverrides map[string]string, durationSeconds int64) *MatchHints {
 	hints := &MatchHints{
-		Title:  existing.Title,
-		Year:   existing.Year,
-		Type:   existing.Type,
-		TmdbID: existing.TmdbID,
-		TvdbID: existing.TvdbID,
-		ImdbID: existing.ImdbID,
+		Title:           existing.Title,
+		Year:            existing.Year,
+		Type:            existing.Type,
+		DurationSeconds: durationSeconds,
 	}
-	hints.DurationSeconds = durationSeconds
+	overrideHintIDs(hints, providerIDs)
 	overrideHintIDs(hints, idOverrides)
-	return selectInitialMatchCandidate(hints, candidates, nil)
+	return hints
 }
 
 func trustedHintIDsPresent(hints *MatchHints) bool {

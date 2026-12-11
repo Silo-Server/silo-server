@@ -176,13 +176,14 @@ func TestSelectRefreshMatchCandidate_TrustedIDCoverage(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			winner, ok := selectRefreshMatchCandidate(item, nil, []MatchCandidate{{
+			hints := refreshMatchHints(item, storedIdentityProviderIDs(item), nil, 0)
+			winner, ok := selectInitialMatchCandidate(hints, []MatchCandidate{{
 				Title:       "The Matrix",
 				Year:        1999,
 				ContentType: "movie",
 				ProviderIDs: tt.providerIDs,
 				Sources:     []string{"tmdb"},
-			}}, 0)
+			}}, nil)
 			if tt.wantMatch && (!ok || winner == nil) {
 				t.Fatalf("expected candidate to be accepted")
 			}

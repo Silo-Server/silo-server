@@ -410,6 +410,58 @@ func TestMovieRuntimeBeforeLiteralSpelling(t *testing.T) {
 	}
 }
 
+func TestMovieRuntimePreservesDurableIdentity(t *testing.T) {
+	t.Parallel()
+	const id, title, year = "movie-runtime-identity", "Lake City", 2011
+	const kept, rival = "810001", "810002"
+	for _, tc := range []struct {
+		name           string
+		mode           RefreshMode
+		status, column string
+		stale          []string
+	}{
+		{name: "matched movie with no path ID", mode: ModeInitialMatch, status: "matched"},
+		{name: "retry with a stale column", mode: ModeScheduledRefresh, status: "unmatched", column: "810003", stale: []string{testTMDBProvider, "810003"}},
+		{name: "retry with a malformed column", mode: ModeScheduledRefresh, status: "unmatched", column: "0"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h := newTestHarness()
+			repo, _ := seedProviderIdentity(t, h, &models.MediaItem{
+				ContentID: id, Type: matchContentTypeMovie, Title: title, Year: year, Status: tc.status, TmdbID: tc.column,
+			}, []string{testTMDBProvider, kept}, tc.stale)
+			req := ProcessRequest{Mode: tc.mode, ContentID: id}
+			if tc.mode == ModeInitialMatch {
+				req.Hints = &MatchHints{Title: title, Year: year, Type: matchContentTypeMovie, DurationSeconds: 90 * 60}
+			} else {
+				h.fileRepo.setGroupFiles(1, 1, "lake", &models.MediaFile{ID: 1, MediaFolderID: 1, FilePath: "Lake City (2011).mkv", Duration: 90 * 60})
+				h.fileRepo.contentIDs[1] = id
+			}
+
+			keptIDs, rivalIDs := map[string]string{testTMDBProvider: kept}, map[string]string{testTMDBProvider: rival}
+			tmdb := &stubRuntimeMetadataProvider{
+				slug: testTMDBProvider,
+				searchResults: []SearchResult{
+					{Name: title, Year: year, Provider: testTMDBProvider, ProviderIDs: keptIDs},
+					{Name: title, Year: year, Provider: testTMDBProvider, ProviderIDs: rivalIDs},
+				},
+				metadata: map[string]*MetadataResult{
+					kept:  {HasMetadata: true, Title: title, Year: year, Runtime: 14, ProviderIDs: keptIDs},
+					rival: {HasMetadata: true, Title: title, Year: year, Runtime: 90, ProviderIDs: rivalIDs},
+				},
+			}
+			result, err := h.service.ProcessWithProviders(t.Context(), req, []Provider{tmdb})
+			if err != nil || result == nil || !result.Updated {
+				t.Fatalf("matching existing movie: %+v, %v", result, err)
+			}
+			item, err := h.itemRepo.GetByID(t.Context(), id)
+			if err != nil || item.TmdbID != kept || item.Runtime != 14 || repo.lastReplace[id][testTMDBProvider] != kept {
+				t.Fatalf("expected the stored short film, got item %+v, IDs %v, err %v", item, repo.lastReplace[id], err)
+			}
+		})
+	}
+}
+
 func TestScheduledRetryKeepsMovieRuntimeRejection(t *testing.T) {
 	t.Parallel()
 	h := newTestHarness()

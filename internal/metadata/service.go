@@ -1625,6 +1625,12 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			return nil, fmt.Errorf("initial match requires hints")
 		}
 		selectionHints := sanitizedMatchHintProviderIDs(req.Hints)
+		if contentType == matchContentTypeMovie {
+			// A queued movie can have a durable ID absent from its path.
+			// Search, title selection and runtime validation must all use it.
+			suppressProviderIDValues(accumulatedIDs, req.recordedStaleProviderIDs)
+			overrideHintIDs(selectionHints, accumulatedIDs)
+		}
 		// Seed external IDs from hints. Hints.ContentID is Silo's local
 		// skeleton item ID, not a searchable provider ID.
 		if selectionHints.FileHash != "" {
@@ -1651,6 +1657,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			movieDuration = req.Hints.DurationSeconds
 			explicitMovieIDs = canonicalIdentityProviderIDs(accumulatedIDs)
 		}
+		preNFOHints := selectionHints
 		// The folder- and filename-tag ids an NFO's ids may replace.
 		tagIDs := unprotectedTrustedIDs(accumulatedIDs, req.ProviderIDs)
 
@@ -1785,7 +1792,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			!hasTransientMatchError(providerMatchErrors) {
 			maps.Copy(accumulatedIDs, nfoReplacedTagIDs)
 			suppressProviderIDValues(accumulatedIDs, provider404s.dropped)
-			selectionHints = sanitizedMatchHintProviderIDs(req.Hints)
+			selectionHints = preNFOHints
 			for key := range nfoReplacedTagIDs {
 				if accumulatedIDs[key] == "" {
 					clearHintIDs(selectionHints, []string{key})
@@ -1972,16 +1979,11 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		if err != nil {
 			return nil, fmt.Errorf("loading existing item: %w", err)
 		}
-		if existing.TmdbID != "" {
-			accumulatedIDs["tmdb"] = existing.TmdbID
-		}
-		if existing.TvdbID != "" {
-			accumulatedIDs["tvdb"] = existing.TvdbID
-		}
-		if existing.ImdbID != "" {
-			accumulatedIDs["imdb"] = existing.ImdbID
-		}
-		sanitizeCanonicalProviderIDsInPlace(accumulatedIDs)
+		// A stale or malformed column must not displace a live durable ID
+		// for the same provider before a scheduled retry checks runtime.
+		columnIDs := canonicalIdentityProviderIDs(storedIdentityProviderIDs(existing))
+		suppressProviderIDValues(columnIDs, req.recordedStaleProviderIDs)
+		maps.Copy(accumulatedIDs, columnIDs)
 		contentType = existing.Type
 		suppressProviderIDValues(accumulatedIDs, req.recordedStaleProviderIDs)
 
@@ -2019,7 +2021,10 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		}
 		// Local metadata for a different title than the one kept is left
 		// out (identify_sticky.go).
-		stored := storedItemIdentity(existing, req.durableProviderIDs)
+		stored := accumulatedIDs
+		if req.Mode == ModeManualRefresh {
+			stored = storedItemIdentity(existing, req.durableProviderIDs)
+		}
 		localHints := collectLocalIdentityHints(ctx, itemChain, searchQuery, req.recordedStaleProviderIDs)
 		skipLocalProvider, err = s.localIdentityConflict(ctx, req.Mode, req.ContentID, localHints, stored, req.recordedStaleProviderIDs)
 		if err != nil {
@@ -2087,12 +2092,11 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			}
 		}
 		candidates := NormalizeCandidatesForLanguage(allResults, contentType, searchQuery.Language)
-		selectionItem := mediaItemWithProviderIDs(existing, accumulatedIDs)
-		winner, _ := selectRefreshMatchCandidate(selectionItem, wonHints, candidates, movieDuration)
+		hints := refreshMatchHints(existing, accumulatedIDs, wonHints, movieDuration)
+		winner, _ := selectInitialMatchCandidate(hints, candidates, nil)
 		if winner == nil && movieDuration >= minMovieRuntimeValidationSeconds && len(explicitMovieIDs) == 0 && !hasTransientMatchError(providerMatchErrors) {
 			// A scheduled retry may be the first attempt with both a measured
 			// duration and complete provider results.
-			hints := &MatchHints{Type: contentType, Title: existing.Title, Year: existing.Year, DurationSeconds: movieDuration}
 			var runtimeErrors []error
 			winner, runtimeErrors = ValidateMovieMatchByRuntime(ctx, hints, candidates, itemChain, searchQuery.Language)
 			providerMatchErrors = append(providerMatchErrors, runtimeErrors...)
@@ -3228,6 +3232,16 @@ func (s *MetadataService) mergeAndPersist(
 		suppressProviderIDValues(existingResult.ProviderIDs, accumulator.recordedStaleProviderIDs)
 		suppressProviderIDValues(existingResult.ProviderIDs, accumulator.sameRunStaleProviderIDs)
 		suppressProviderIDValues(existingResult.ProviderIDs, accumulator.rejectedIdentityProviderIDs)
+		// A fill-empty merge must not copy a malformed legacy column back
+		// over the live durable ID that resolved this movie.
+		if contentType == matchContentTypeMovie && mergeMode == MergeFillEmpty {
+			for key, id := range canonicalIdentityProviderIDs(durableIDs) {
+				_, valid := sanitizeProviderIDValue(key, existingResult.ProviderIDs[key])
+				if !valid && id == accumulator.ProviderIDs[key] {
+					delete(existingResult.ProviderIDs, key)
+				}
+			}
+		}
 		for key := range accumulator.replacedProviderIDKeys {
 			delete(existingResult.ProviderIDs, key)
 		}
@@ -5430,8 +5444,8 @@ func (s *MetadataService) resolveSeriesRefreshProviderIDs(ctx context.Context, s
 		}
 	}
 	candidates := NormalizeCandidatesForLanguage(allResults, series.Type, searchQuery.Language)
-	selectionItem := mediaItemWithProviderIDs(series, accumulatedIDs)
-	if winner, ok := selectRefreshMatchCandidate(selectionItem, nil, candidates, 0); ok && winner != nil {
+	hints := refreshMatchHints(series, accumulatedIDs, nil, 0)
+	if winner, ok := selectInitialMatchCandidate(hints, candidates, nil); ok && winner != nil {
 		applyCandidateProviderIDConsensus(accumulatedIDs, winner, nil)
 	}
 	suppressProviderIDValues(accumulatedIDs, recordedStaleIDs)
@@ -11777,17 +11791,6 @@ func correctionNamesDifferentShow(itemType string, stored, resolved map[string]s
 		}
 	}
 	return true
-}
-
-func mediaItemWithProviderIDs(item *models.MediaItem, providerIDs map[string]string) *models.MediaItem {
-	if item == nil {
-		return nil
-	}
-	selectionItem := *item
-	selectionItem.TmdbID = strings.TrimSpace(providerIDs[contentid.ProviderTMDB])
-	selectionItem.TvdbID = strings.TrimSpace(providerIDs[contentid.ProviderTVDB])
-	selectionItem.ImdbID = strings.TrimSpace(providerIDs[contentid.ProviderIMDB])
-	return &selectionItem
 }
 
 // applyLocalIdentityHints folds the curated tmdb/imdb/tvdb ids the chain's
