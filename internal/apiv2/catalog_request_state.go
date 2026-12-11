@@ -34,7 +34,7 @@ type CatalogItemRequestStateOutput struct {
 
 func registerCatalogItemRequestState(reg *Registry) {
 	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/items/{id}/request-state", "getCatalogItemRequestState", "catalog",
-		"Whether the viewer can request a season item's season, has it requested already, or neither, with the createRequest body that requests it. It never offers more than the series' request detail (getRequestMediaDetail) offers for that season, except a season TMDB does not list, which createRequest then refuses when it can read the series from TMDB (when that read fails, it skips its season checks and accepts the named season), and it may offer less. It reads the server's own data only, so a season page can read it on every view. Covered by the unavailable-episodes capability.")), reg.getCatalogItemRequestState)
+		"Whether the viewer can request a season item's season, has it requested already, or neither, with the createRequest body that requests it. It never offers more than the series' request detail (getRequestMediaDetail) offers for that season, except a season TMDB does not list, which createRequest then refuses when it can read the series from TMDB (when that read fails, it skips its season checks and accepts the named season), or when the catalog holds another copy of the title, since it counts the copy being viewed; it may also offer less. It reads the server's own data only, so a season page can read it on every view. Covered by the unavailable-episodes capability.")), reg.getCatalogItemRequestState)
 }
 
 func (reg *Registry) getCatalogItemRequestState(ctx context.Context, in *CatalogItemRequestStateInput) (*CatalogItemRequestStateOutput, error) {
