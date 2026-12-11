@@ -55449,12 +55449,6 @@
       "value": "Silo Node alkalmazás"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Mac hozzáadása"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -55525,12 +55519,6 @@
     {
       "type": 0,
       "value": "Párosítás létrehozása"
-    }
-  ],
-  "web.admin.nodes.addMac.description": [
-    {
-      "type": 0,
-      "value": "Apple chipes Mac használata átkódolási csomópontként. A videót a saját hardverével alakítja át."
     }
   ],
   "web.admin.nodes.addMac.downloadApp": [
@@ -55657,16 +55645,40 @@
       "value": "Terminál"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Mac hozzáadása"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "Ez a kapcsolat nem titkosított. Csak megbízható hálózaton használja."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Silo konténer"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "Egy másik gép átkódoló csomópontként futtatja a Silo Docker-lemezképet. Ennek a címét kell megadnia."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "A csomópont futtatásának módja"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Mac Apple chippel"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "A Silo Node alkalmazás párosítja a Macet ezzel a szerverrel, és a Mac a saját hardverével alakítja át a videót."
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [

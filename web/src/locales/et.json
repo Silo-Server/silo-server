@@ -56113,12 +56113,6 @@
       "value": "Rakendus Silo Node"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Lisa Mac"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -56189,12 +56183,6 @@
     {
       "type": 0,
       "value": "Loo sidumine"
-    }
-  ],
-  "web.admin.nodes.addMac.description": [
-    {
-      "type": 0,
-      "value": "Kasutage Apple silicon kiibiga Maci transkodeerimissõlmena. See teisendab videot oma riistvaraga."
     }
   ],
   "web.admin.nodes.addMac.downloadApp": [
@@ -56321,16 +56309,40 @@
       "value": "Terminal"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Lisa Mac"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "See ühendus pole krüptitud. Kasutage seda ainult võrgus, mida usaldate."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Silo konteiner"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "Teine masin käitab Silo Dockeri tõmmist transkodeerimissõlmena. Te sisestate selle aadressi."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "Kuidas sõlm töötab"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Apple siliconiga Mac"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Rakendus Silo Node seob Maci selle serveriga ja Mac teisendab videot oma riistvaraga."
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [

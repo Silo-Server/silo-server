@@ -55253,12 +55253,6 @@
       "value": "Silo Node ऐप"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Mac जोड़ें"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -55329,12 +55323,6 @@
     {
       "type": 0,
       "value": "पेयरिंग बनाएँ"
-    }
-  ],
-  "web.admin.nodes.addMac.description": [
-    {
-      "type": 0,
-      "value": "Apple silicon वाले Mac को ट्रांसकोड नोड के रूप में इस्तेमाल करें। यह अपने खुद के हार्डवेयर से वीडियो कन्वर्ट करता है।"
     }
   ],
   "web.admin.nodes.addMac.downloadApp": [
@@ -55465,16 +55453,40 @@
       "value": "टर्मिनल"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Mac जोड़ें"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "यह कनेक्शन एन्क्रिप्ट नहीं किया गया है। इसका इस्तेमाल सिर्फ़ भरोसेमंद नेटवर्क पर करें।"
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Silo कंटेनर"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "कोई दूसरी मशीन Silo Docker इमेज को ट्रांसकोड नोड के रूप में चलाती है। उसका पता आपको डालना होगा।"
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "नोड कैसे चलता है"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Apple silicon वाला Mac"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Silo Node ऐप Mac को इस सर्वर के साथ पेयर करता है, और Mac अपने हार्डवेयर से वीडियो कन्वर्ट करता है।"
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [

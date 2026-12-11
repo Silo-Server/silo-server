@@ -49633,12 +49633,6 @@
       "value": "Silo Nodeアプリ"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Macを追加"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -49709,12 +49703,6 @@
     {
       "type": 0,
       "value": "ペアリングを作成"
-    }
-  ],
-  "web.admin.nodes.addMac.description": [
-    {
-      "type": 0,
-      "value": "Appleシリコン搭載のMacをトランスコードノードとして使用します。Mac自身のハードウェアで動画を変換します。"
     }
   ],
   "web.admin.nodes.addMac.downloadApp": [
@@ -49841,16 +49829,40 @@
       "value": "ターミナル"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Macを追加"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "この接続は暗号化されていません。信頼できるネットワークでのみ使用してください。"
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Siloコンテナ"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "別のマシンでSiloのDockerイメージをトランスコードノードとして実行します。そのアドレスを入力してください。"
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "ノードの実行方法"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Appleシリコン搭載のMac"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Silo NodeアプリでMacをこのサーバーとペアリングし、Mac自体のハードウェアで動画を変換します。"
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [

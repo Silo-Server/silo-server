@@ -55641,12 +55641,6 @@
       "value": "Silo Node-appen"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Tilføj en Mac"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -55717,12 +55711,6 @@
     {
       "type": 0,
       "value": "Opret parring"
-    }
-  ],
-  "web.admin.nodes.addMac.description": [
-    {
-      "type": 0,
-      "value": "Brug en Mac med Apple silicon som transkodningsnode. Den konverterer video med sin egen hardware."
     }
   ],
   "web.admin.nodes.addMac.downloadApp": [
@@ -55849,16 +55837,40 @@
       "value": "Terminal"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Tilføj en Mac"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "Denne forbindelse er ikke krypteret. Brug den kun på et netværk, du har tillid til."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Silo-container"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "En anden maskine kører Silos Docker-image som transkodningsnode. Du angiver dens adresse."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "Sådan kører noden"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Mac med Apple silicon"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Silo Node-appen parrer din Mac med denne server, og din Mac konverterer video med sin egen hardware."
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [

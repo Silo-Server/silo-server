@@ -61680,12 +61680,6 @@
       "value": "Application Silo Node"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Ajouter un Mac"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -61756,12 +61750,6 @@
     {
       "type": 0,
       "value": "Créer l’association"
-    }
-  ],
-  "web.admin.nodes.addMac.description": [
-    {
-      "type": 0,
-      "value": "Utilisez un Mac avec puce Apple comme nœud de transcodage. Il convertit la vidéo avec son propre matériel."
     }
   ],
   "web.admin.nodes.addMac.downloadApp": [
@@ -61888,16 +61876,40 @@
       "value": "Terminal"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Ajouter un Mac"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "Cette connexion n’est pas chiffrée. Utilisez-la uniquement sur un réseau de confiance."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Conteneur Silo"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "Une autre machine exécute l’image Docker de Silo comme nœud de transcodage. Vous saisissez son adresse."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "Mode d’exécution du nœud"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Mac avec puce Apple"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "L’application Silo Node associe le Mac à ce serveur, et le Mac convertit la vidéo avec son propre matériel."
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [

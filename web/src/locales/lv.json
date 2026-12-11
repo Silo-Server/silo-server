@@ -62835,12 +62835,6 @@
       "value": "Lietotne Silo Node"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Pievienot Mac"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -62911,12 +62905,6 @@
     {
       "type": 0,
       "value": "Izveidot savienošanu pārī"
-    }
-  ],
-  "web.admin.nodes.addMac.description": [
-    {
-      "type": 0,
-      "value": "Izmantojiet Mac datoru ar Apple silicon procesoru kā pārkodēšanas mezglu. Tas pārveido video, izmantojot savu aparatūru."
     }
   ],
   "web.admin.nodes.addMac.downloadApp": [
@@ -63047,16 +63035,40 @@
       "value": "Terminal"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Pievienot Mac"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "Šis savienojums nav šifrēts. Izmantojiet to tikai uzticamā tīklā."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Silo konteiners"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "Cits dators darbina Silo Docker attēlu kā pārkodēšanas mezglu. Jūs ievadāt tā adresi."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "Kā darbojas mezgls"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Mac dators ar Apple silicon"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Lietotne Silo Node savieno Mac datoru pārī ar šo serveri, un Mac dators pārveido video, izmantojot savu aparatūru."
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [

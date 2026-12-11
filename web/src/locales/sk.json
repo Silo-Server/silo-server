@@ -68255,12 +68255,6 @@
       "value": "Aplikácia Silo Node"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Pridať Mac"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -68331,12 +68325,6 @@
     {
       "type": 0,
       "value": "Vytvoriť párovanie"
-    }
-  ],
-  "web.admin.nodes.addMac.description": [
-    {
-      "type": 0,
-      "value": "Použite Mac s čipom Apple silicon ako uzol na prekódovanie. Video konvertuje pomocou vlastného hardvéru."
     }
   ],
   "web.admin.nodes.addMac.downloadApp": [
@@ -68467,16 +68455,40 @@
       "value": "Terminál"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Pridať Mac"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "Toto pripojenie nie je šifrované. Používajte ho iba v sieti, ktorej dôverujete."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Kontajner Silo"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "Iný počítač spúšťa obraz Silo pre Docker ako prekódovací uzol. Zadáte jeho adresu."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "Ako uzol beží"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Mac s čipom Apple silicon"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Aplikácia Silo Node spáruje Mac s týmto serverom a Mac konvertuje video pomocou vlastného hardvéru."
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [

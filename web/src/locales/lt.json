@@ -68822,12 +68822,6 @@
       "value": "Programa „Silo Node“"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Pridėti „Mac“ kompiuterį"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -68898,12 +68892,6 @@
     {
       "type": 0,
       "value": "Sukurti susiejimą"
-    }
-  ],
-  "web.admin.nodes.addMac.description": [
-    {
-      "type": 0,
-      "value": "Naudokite „Mac“ kompiuterį su „Apple silicon“ procesoriumi kaip perkodavimo mazgą. Jis konvertuoja vaizdo įrašus savo aparatine įranga."
     }
   ],
   "web.admin.nodes.addMac.downloadApp": [
@@ -69034,16 +69022,40 @@
       "value": "Terminalas"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Pridėti „Mac“ kompiuterį"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "Šis ryšys nešifruojamas. Naudokite jį tik patikimame tinkle."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "„Silo“ konteineris"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "Kitame kompiuteryje „Silo“ Docker atvaizdas veikia kaip perkodavimo mazgas. Jūs įvedate jo adresą."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "Kaip veikia mazgas"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "„Mac“ kompiuteris su „Apple silicon“"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Programa „Silo Node“ susieja „Mac“ kompiuterį su šiuo serveriu, o „Mac“ kompiuteris konvertuoja vaizdo įrašus naudodamas savo aparatinę įrangą."
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [

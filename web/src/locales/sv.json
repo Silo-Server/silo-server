@@ -55581,12 +55581,6 @@
       "value": "Silo Node-appen"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Lägg till en Mac"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -55657,12 +55651,6 @@
     {
       "type": 0,
       "value": "Skapa parkoppling"
-    }
-  ],
-  "web.admin.nodes.addMac.description": [
-    {
-      "type": 0,
-      "value": "Använd en Mac med Apple Silicon som omkodningsnod. Den konverterar video med sin egen hårdvara."
     }
   ],
   "web.admin.nodes.addMac.downloadApp": [
@@ -55789,16 +55777,40 @@
       "value": "Terminal"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Lägg till en Mac"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "Den här anslutningen är inte krypterad. Använd den bara i ett nätverk som du litar på."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Silo-container"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "En annan dator kör Silo Docker-avbildningen som omkodningsnod. Du anger dess adress."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "Hur noden körs"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Mac med Apple Silicon"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Silo Node-appen parkopplar din Mac med den här servern, och din Mac konverterar video med sin egen hårdvara."
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [

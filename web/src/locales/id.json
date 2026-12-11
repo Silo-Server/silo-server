@@ -49529,12 +49529,6 @@
       "value": "Aplikasi Silo Node"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Tambahkan Mac"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -49605,12 +49599,6 @@
     {
       "type": 0,
       "value": "Buat penyandingan"
-    }
-  ],
-  "web.admin.nodes.addMac.description": [
-    {
-      "type": 0,
-      "value": "Gunakan Mac dengan Apple silicon sebagai node transkode. Mac ini mengonversi video dengan perangkat kerasnya sendiri."
     }
   ],
   "web.admin.nodes.addMac.downloadApp": [
@@ -49737,16 +49725,40 @@
       "value": "Terminal"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Tambahkan Mac"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "Koneksi ini tidak dienkripsi. Gunakan hanya di jaringan yang Anda percayai."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Container Silo"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "Mesin lain menjalankan image Docker Silo sebagai node transkode. Anda memasukkan alamat mesin tersebut."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "Cara node berjalan"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Mac dengan Apple silicon"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Aplikasi Silo Node memasangkan Mac dengan server ini, dan Mac mengonversi video dengan perangkat kerasnya sendiri."
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [

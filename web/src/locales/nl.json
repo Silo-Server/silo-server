@@ -55373,12 +55373,6 @@
       "value": "Silo Node-app"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Een Mac toevoegen"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -55449,12 +55443,6 @@
     {
       "type": 0,
       "value": "Koppeling maken"
-    }
-  ],
-  "web.admin.nodes.addMac.description": [
-    {
-      "type": 0,
-      "value": "Gebruik een Mac met Apple silicon als transcodeernode. Hij converteert video met zijn eigen hardware."
     }
   ],
   "web.admin.nodes.addMac.downloadApp": [
@@ -55581,16 +55569,40 @@
       "value": "Terminal"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Een Mac toevoegen"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "Deze verbinding is niet versleuteld. Gebruik hem alleen op een netwerk dat je vertrouwt."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Silo-container"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "Een andere machine draait de Silo Docker-image als transcodeernode. Je voert het adres ervan in."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "Hoe de node draait"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Mac met Apple silicon"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "De app Silo Node koppelt de Mac aan deze server, en de Mac converteert video met zijn eigen hardware."
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [
