@@ -31,10 +31,11 @@ func TestUnavailableEpisodesFollowTheAdministratorSwitch(t *testing.T) {
 		seasons    int
 		seasonOne  string
 		hasRequest bool
+		todayCodes map[string]int
 	}{
 		{name: "unset", value: "", state: StateAvailable, episodes: 2, seasons: 2, seasonOne: "requestable", hasRequest: true},
 		{name: "on", value: "true", state: StateAvailable, episodes: 2, seasons: 2, seasonOne: "requestable", hasRequest: true},
-		{name: "off", value: "false", state: StateDisabled, episodes: 0, seasonOne: "none"},
+		{name: "off", value: "false", state: StateDisabled, episodes: 0, seasonOne: "none", todayCodes: map[string]int{"": http.StatusOK, "2027-13-01": http.StatusUnprocessableEntity}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			deps, _ := catalogDeps(t)
@@ -71,6 +72,17 @@ func TestUnavailableEpisodesFollowTheAdministratorSwitch(t *testing.T) {
 			decodeBody(t, rec.Body, &seasons)
 			if rec.Code != http.StatusOK || len(seasons.Items) != tc.seasons {
 				t.Fatalf("unavailable seasons = %d %d items, want %d", rec.Code, len(seasons.Items), tc.seasons)
+			}
+			// Off, the season list answers before checking today, so a blank
+			// one gets the empty list; a non-calendar date still fails the
+			// framework's format check.
+			for today, code := range tc.todayCodes {
+				rec = do(t, h, http.MethodGet, Prefix+"/catalog/items/series:severance/unavailable-seasons?today="+today, "", viewer)
+				var answered UnavailableSeasonCollection
+				decodeBody(t, rec.Body, &answered)
+				if rec.Code != code || len(answered.Items) != 0 {
+					t.Fatalf("unavailable seasons with today=%q = %d %d items, want %d and none", today, rec.Code, len(answered.Items), code)
+				}
 			}
 
 			rec = do(t, h, http.MethodGet, Prefix+"/catalog/items/series:severance-S01/request-state", "", viewer)

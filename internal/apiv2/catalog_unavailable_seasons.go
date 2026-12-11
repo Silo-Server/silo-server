@@ -16,7 +16,7 @@ type CatalogItemUnavailableSeasonsInput struct {
 	ID string `path:"id" minLength:"1" doc:"Series content id" example:"series:severance"`
 	ArtworkQuery
 	LibraryID ID     `query:"library_id" doc:"The library the series is being viewed in; picks its presentation when the series is in several"`
-	Today     string `query:"today" format:"date" doc:"The viewer's local calendar date, YYYY-MM-DD. Episodes airing before it count as aired, the rest as upcoming. Defaults to the server's UTC date; an empty value is rejected; omit it to use the server's date. Send it so the list agrees with the season page's own split." example:"2027-01-06"`
+	Today     string `query:"today" format:"date" doc:"The viewer's local calendar date, YYYY-MM-DD. Episodes airing before it count as aired, the rest as upcoming. Defaults to the server's UTC date. While the feature is enabled an empty value is rejected; while the catalog.show_unavailable_episodes setting is off the list is empty and only a value that is not a calendar date is rejected. Omit it to use the server's date. Send it so the list agrees with the season page's own split." example:"2027-01-06"`
 	// todaySent tells an empty today, which is malformed, from an omitted one.
 	todaySent bool
 }

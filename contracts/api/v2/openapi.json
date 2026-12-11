@@ -190366,12 +190366,12 @@
             }
           },
           {
-            "description": "The viewer's local calendar date, YYYY-MM-DD. Episodes airing before it count as aired, the rest as upcoming. Defaults to the server's UTC date; an empty value is rejected; omit it to use the server's date. Send it so the list agrees with the season page's own split.",
+            "description": "The viewer's local calendar date, YYYY-MM-DD. Episodes airing before it count as aired, the rest as upcoming. Defaults to the server's UTC date. While the feature is enabled an empty value is rejected; while the catalog.show_unavailable_episodes setting is off the list is empty and only a value that is not a calendar date is rejected. Omit it to use the server's date. Send it so the list agrees with the season page's own split.",
             "explode": false,
             "in": "query",
             "name": "today",
             "schema": {
-              "description": "The viewer's local calendar date, YYYY-MM-DD. Episodes airing before it count as aired, the rest as upcoming. Defaults to the server's UTC date; an empty value is rejected; omit it to use the server's date. Send it so the list agrees with the season page's own split.",
+              "description": "The viewer's local calendar date, YYYY-MM-DD. Episodes airing before it count as aired, the rest as upcoming. Defaults to the server's UTC date. While the feature is enabled an empty value is rejected; while the catalog.show_unavailable_episodes setting is off the list is empty and only a value that is not a calendar date is rejected. Omit it to use the server's date. Send it so the list agrees with the season page's own split.",
               "examples": [
                 "2027-01-06"
               ],
