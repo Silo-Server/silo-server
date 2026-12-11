@@ -32,6 +32,7 @@ type SyntheticTitle struct {
 	Year               int
 	Kind               string // "movie" or "series"
 	ID                 string
+	Folder             string
 	HasAmbigTie        bool
 	Episodes           int
 	MultiEpFirst       bool
@@ -167,12 +168,13 @@ func populateSyntheticMovies(tree *SyntheticTree, cfg PipelineConfig, ext string
 			ID:          strconv.Itoa(500000 + i),
 			HasAmbigTie: i < tieCount,
 		}
-		tree.Titles = append(tree.Titles, title)
 		stem := fmt.Sprintf("%s (%d)", title.Title, title.Year)
 		folder := stem
 		if !title.HasAmbigTie && i%5 == 4 {
 			folder += " {tmdb-" + title.ID + "}"
 		}
+		title.Folder = folder
+		tree.Titles = append(tree.Titles, title)
 		dir := filepath.Join(tree.Root, folder)
 		if i == n/2 {
 			tree.SubtreeScope = dir
@@ -226,6 +228,12 @@ func populateSyntheticSeries(tree *SyntheticTree, cfg PipelineConfig, ext string
 			// The provider knows about this episode before the file arrives.
 			title.incrementalEpisode = max(50+i, title.episodesInSeason(1)+1)
 		}
+		stem := fmt.Sprintf("%s (%d)", title.Title, title.Year)
+		folder := stem
+		if i%4 == 3 {
+			folder += " {tvdb-" + title.ID + "}"
+		}
+		title.Folder = folder
 		tree.Titles = append(tree.Titles, title)
 		if err := writeSyntheticShowEpisodes(tree, title, i, ext); err != nil {
 			return err
@@ -237,9 +245,12 @@ func populateSyntheticSeries(tree *SyntheticTree, cfg PipelineConfig, ext string
 
 func writeSyntheticShowEpisodes(tree *SyntheticTree, title SyntheticTitle, idx int, ext string) error {
 	stem := fmt.Sprintf("%s (%d)", title.Title, title.Year)
-	folder := stem
-	if idx%4 == 3 {
-		folder += " {tvdb-" + title.ID + "}"
+	folder := title.Folder
+	if folder == "" {
+		folder = stem
+		if idx%4 == 3 {
+			folder += " {tvdb-" + title.ID + "}"
+		}
 	}
 	for s := 1; s <= title.seasonCount(); s++ {
 		seasonDir := filepath.Join(tree.Root, folder, fmt.Sprintf("Season %02d", s))
@@ -282,9 +293,10 @@ func (t *SyntheticTree) AddIncrementalFiles(provider *benchProvider) (int, error
 				Kind:  kindMovie,
 				ID:    strconv.Itoa(600000 + idx),
 			}
+			stem := fmt.Sprintf("%s (%d)", title.Title, title.Year)
+			title.Folder = stem
 			t.Titles = append(t.Titles, title)
 			provider.addTitle(title)
-			stem := fmt.Sprintf("%s (%d)", title.Title, title.Year)
 			p := filepath.Join(t.Root, stem, stem+ext)
 			if err := t.writeMediaFile(p); err != nil {
 				return added, err

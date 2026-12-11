@@ -580,16 +580,31 @@ func waitNonPersonArtworkDrained(ctx context.Context, db liveSQL, poll time.Dura
 const peopleHasExternalIDSQL = `(COALESCE(tmdb_id, '') <> '' OR COALESCE(imdb_id, '') <> '' OR COALESCE(tvdb_id, '') <> '')`
 
 // peopleActiveOrEligibleSQL counts people with an external ID who are either
-// actively claimed/in-flight (lease in metadata_refresh_due_at with no outcome
-// yet) or immediately eligible for catalog.PersonRepository.ClaimRefreshCandidates.
-// Legacy rows with an attempt timestamp, no outcome, and no due time are
-// deferred for catalog.PersonRefreshRetryAfter and reported separately.
+// actively claimed/in-flight or immediately eligible for
+// catalog.PersonRepository.ClaimRefreshCandidates. Legacy rows with an attempt
+// timestamp, no outcome, and no due time are deferred for
+// catalog.PersonRefreshRetryAfter and reported separately.
 func peopleActiveOrEligibleSQL() string {
+	leaseWindowSec := int(catalog.PersonRefreshAttemptLease.Seconds()) + 60
+	staleSec := int(catalog.PersonMetadataStaleAfter.Seconds())
+	retrySec := int(catalog.PersonRefreshRetryAfter.Seconds())
 	return fmt.Sprintf(`
 		SELECT count(*) FROM people
 		WHERE `+peopleHasExternalIDSQL+`
 		  AND (
 		    (metadata_refresh_outcome IS NULL AND metadata_refresh_due_at IS NOT NULL)
+		    OR (metadata_refresh_due_at IS NOT NULL
+		        AND metadata_refresh_attempted_at IS NOT NULL
+		        AND metadata_refresh_due_at > NOW()
+		        AND (
+		          (metadata_refresh_due_at <= metadata_refresh_attempted_at + make_interval(secs => %d)
+		           AND (metadata_refresh_outcome IN ('answered', 'not_found')
+		                OR (metadata_refresh_outcome = 'failed' AND metadata_refresh_failures >= 2)))
+		          OR (metadata_refresh_outcome = 'answered'
+		              AND metadata_refresh_attempted_at <= NOW() - make_interval(secs => %d))
+		          OR (metadata_refresh_outcome = 'not_found'
+		              AND metadata_refresh_attempted_at <= NOW() - make_interval(secs => %d))
+		        ))
 		    OR (metadata_refresh_attempted_at IS NULL
 		        AND metadata_refresh_due_at IS NULL
 		        AND (COALESCE(bio, '') = ''
@@ -602,7 +617,18 @@ func peopleActiveOrEligibleSQL() string {
 		        AND metadata_refresh_due_at IS NULL
 		        AND metadata_refresh_attempted_at <= NOW() - make_interval(secs => %d))
 		  )
-	`, int(catalog.PersonMetadataStaleAfter.Seconds()), int(catalog.PersonRefreshRetryAfter.Seconds()))
+	`, leaseWindowSec, staleSec, retrySec, staleSec, retrySec)
+}
+
+func peopleDueRetriesSQL() string {
+	return `
+		SELECT id, COALESCE(metadata_refresh_outcome, ''), COALESCE(metadata_refresh_failures, 0)
+		FROM people
+		WHERE ` + peopleHasExternalIDSQL + `
+		  AND metadata_refresh_outcome IS NOT NULL
+		  AND metadata_refresh_due_at IS NOT NULL
+		  AND metadata_refresh_due_at <= NOW()
+	`
 }
 
 func peopleDeferredNullOutcomeSQL() string {
@@ -616,14 +642,28 @@ func peopleDeferredNullOutcomeSQL() string {
 	`, int(catalog.PersonRefreshRetryAfter.Seconds()))
 }
 
+type personRetryBaseline struct {
+	outcome  string
+	failures int
+}
+
 func waitPeopleDrained(ctx context.Context, db liveSQL, poll time.Duration) error {
 	query := peopleActiveOrEligibleSQL()
+	dueRetriesQuery := peopleDueRetriesSQL()
+	watchedRetries := make(map[int64]personRetryBaseline)
+	leaseWindowSec := int64(catalog.PersonRefreshAttemptLease.Seconds()) + 60
 	for {
+		if err := recordDuePeopleRetries(ctx, db, dueRetriesQuery, watchedRetries); err != nil {
+			return err
+		}
+		if err := pruneSettledPeopleRetries(ctx, db, watchedRetries, leaseWindowSec); err != nil {
+			return err
+		}
 		remaining, err := querySingleInt(ctx, db, query)
 		if err != nil {
 			return err
 		}
-		if remaining == 0 {
+		if remaining == 0 && len(watchedRetries) == 0 {
 			return nil
 		}
 		select {
@@ -632,6 +672,90 @@ func waitPeopleDrained(ctx context.Context, db liveSQL, poll time.Duration) erro
 		case <-time.After(poll):
 		}
 	}
+}
+
+func recordDuePeopleRetries(ctx context.Context, db liveSQL, query string, watched map[int64]personRetryBaseline) error {
+	lines, err := db.queryLines(ctx, query)
+	if err != nil {
+		return err
+	}
+	for _, line := range lines {
+		parts := strings.Split(line, "\t")
+		if len(parts) != 3 {
+			continue
+		}
+		id, err := strconv.ParseInt(strings.TrimSpace(parts[0]), 10, 64)
+		if err != nil || id <= 0 {
+			continue
+		}
+		if _, exists := watched[id]; exists {
+			continue
+		}
+		failures, _ := strconv.Atoi(strings.TrimSpace(parts[2]))
+		watched[id] = personRetryBaseline{
+			outcome:  strings.TrimSpace(parts[1]),
+			failures: failures,
+		}
+	}
+	return nil
+}
+
+func pruneSettledPeopleRetries(ctx context.Context, db liveSQL, watched map[int64]personRetryBaseline, leaseWindowSec int64) error {
+	if len(watched) == 0 {
+		return nil
+	}
+	ids := make([]int64, 0, len(watched))
+	for id := range watched {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	idList := make([]string, len(ids))
+	for i, id := range ids {
+		idList[i] = strconv.FormatInt(id, 10)
+	}
+	lines, err := db.queryLines(ctx, fmt.Sprintf(`
+		SELECT id, COALESCE(metadata_refresh_outcome, ''), COALESCE(metadata_refresh_failures, 0),
+			COALESCE(extract(epoch FROM metadata_refresh_due_at)::bigint, 0),
+			extract(epoch FROM NOW())::bigint
+		FROM people
+		WHERE id IN (%s)
+	`, strings.Join(idList, ",")))
+	if err != nil {
+		return err
+	}
+	seen := make(map[int64]bool, len(lines))
+	for _, line := range lines {
+		parts := strings.Split(line, "\t")
+		if len(parts) != 5 {
+			continue
+		}
+		id, err := strconv.ParseInt(strings.TrimSpace(parts[0]), 10, 64)
+		if err != nil {
+			continue
+		}
+		seen[id] = true
+		base, ok := watched[id]
+		if !ok {
+			continue
+		}
+		outcome := strings.TrimSpace(parts[1])
+		failures, _ := strconv.Atoi(strings.TrimSpace(parts[2]))
+		dueEpoch, _ := strconv.ParseInt(strings.TrimSpace(parts[3]), 10, 64)
+		nowEpoch, _ := strconv.ParseInt(strings.TrimSpace(parts[4]), 10, 64)
+		settled := dueEpoch == 0 ||
+			dueEpoch > nowEpoch+leaseWindowSec ||
+			outcome != base.outcome ||
+			failures != base.failures
+		if settled {
+			delete(watched, id)
+		}
+	}
+	for id := range watched {
+		if !seen[id] {
+			delete(watched, id)
+		}
+	}
+	return nil
 }
 
 func waitNewScanRunsComplete(ctx context.Context, db liveSQL, poll time.Duration, wantCompleted int) error {

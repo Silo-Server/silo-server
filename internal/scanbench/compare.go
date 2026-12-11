@@ -120,9 +120,7 @@ func comparePipelineReports(cb *compareBuilder, bp, cp *PipelineReport) error {
 		cb.add(bs.Name+" DB stmts", "stmts", float64(bs.DBStatementsTotal), float64(cs.DBStatementsTotal), false)
 		cb.add(bs.Name+" DB writes", "tuples", float64(bs.DBTuplesWritten), float64(cs.DBTuplesWritten), false)
 		cb.add(bs.Name+" Go alloc", "MB", float64(bs.GoAllocBytes)/(1024*1024), float64(cs.GoAllocBytes)/(1024*1024), false)
-		if bs.Accuracy != nil && cs.Accuracy != nil {
-			cb.add(bs.Name+" match%", "%", bs.Accuracy.MatchPct, cs.Accuracy.MatchPct, true)
-		}
+		comparePipelineAccuracy(cb, bs.Name, bs.Accuracy, cs.Accuracy)
 	}
 	var missingFromBaseline []string
 	for name := range candByName {
@@ -136,6 +134,28 @@ func comparePipelineReports(cb *compareBuilder, bp, cp *PipelineReport) error {
 		return fmt.Errorf("pipeline scenarios differ: missing from baseline %q, missing from candidate %q", missingFromBaseline, missingFromCandidate)
 	}
 	return nil
+}
+
+func comparePipelineAccuracy(cb *compareBuilder, name string, base, cand *PipelineAccuracy) {
+	if base == nil || cand == nil {
+		return
+	}
+	cb.add(name+" match%", "%", base.MatchPct, cand.MatchPct, true)
+	if base.WrongItems > 0 || cand.WrongItems > 0 {
+		cb.add(name+" wrong", "items", float64(base.WrongItems), float64(cand.WrongItems), false)
+	}
+	if base.ExpectedEpFiles == 0 && cand.ExpectedEpFiles == 0 {
+		return
+	}
+	cb.add(name+" ep link%", "%", pipelineEpLinkPct(base), pipelineEpLinkPct(cand), true)
+	cb.add(name+" eps linked", "files", float64(base.LinkedEpFiles), float64(cand.LinkedEpFiles), true)
+}
+
+func pipelineEpLinkPct(acc *PipelineAccuracy) float64 {
+	if acc == nil || acc.ExpectedEpFiles == 0 {
+		return 0
+	}
+	return 100 * float64(acc.LinkedEpFiles) / float64(acc.ExpectedEpFiles)
 }
 
 func compareLiveReports(cb *compareBuilder, bl, cl *LiveReport) error {

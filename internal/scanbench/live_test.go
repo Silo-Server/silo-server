@@ -145,7 +145,10 @@ type captureQueryDB struct {
 
 func (d *captureQueryDB) queryLines(_ context.Context, sql string) ([]string, error) {
 	d.sqls = append(d.sqls, sql)
-	return []string{"0"}, nil
+	if strings.Contains(sql, "SELECT count(*)") {
+		return []string{"0"}, nil
+	}
+	return nil, nil
 }
 
 func (*captureQueryDB) close(context.Context) {}
@@ -155,11 +158,13 @@ func TestWaitPeopleDrainedMatchesActiveOrEligibleWorkOnly(t *testing.T) {
 	if err := waitPeopleDrained(t.Context(), db, time.Millisecond); err != nil {
 		t.Fatal(err)
 	}
-	if len(db.sqls) != 1 {
-		t.Fatalf("got %d queries, want 1", len(db.sqls))
+	if len(db.sqls) != 2 {
+		t.Fatalf("got %d queries, want 2 (due-retries scan + active/eligible count)", len(db.sqls))
 	}
+	countSQL := db.sqls[1]
 	for _, want := range []string{
 		"metadata_refresh_outcome IS NULL AND metadata_refresh_due_at IS NOT NULL",
+		"metadata_refresh_outcome IN ('answered', 'not_found')",
 		"metadata_refresh_attempted_at IS NULL",
 		"metadata_refresh_due_at <= NOW()",
 		"metadata_refresh_attempted_at <= NOW() - make_interval(secs => 604800)",
@@ -167,9 +172,55 @@ func TestWaitPeopleDrainedMatchesActiveOrEligibleWorkOnly(t *testing.T) {
 		"COALESCE(imdb_id, '') <> ''",
 		"COALESCE(tvdb_id, '') <> ''",
 	} {
-		if !strings.Contains(db.sqls[0], want) {
-			t.Fatalf("query %q missing %q", db.sqls[0], want)
+		if !strings.Contains(countSQL, want) {
+			t.Fatalf("query %q missing %q", countSQL, want)
 		}
+	}
+}
+
+type retryDrainDB struct {
+	polls int
+}
+
+func (d *retryDrainDB) queryLines(_ context.Context, sql string) ([]string, error) {
+	switch {
+	case strings.Contains(sql, "SELECT id, COALESCE(metadata_refresh_outcome, ''), COALESCE(metadata_refresh_failures, 0)\n"):
+		// Poll 1: person 42 is a due retry with prior outcome 'failed' (failures=1).
+		if d.polls == 0 {
+			return []string{"42\tfailed\t1"}, nil
+		}
+		return nil, nil
+	case strings.Contains(sql, "WHERE id IN (42)"):
+		// Poll 1: still due; Poll 2: claimed in-flight (due_at = now + 3600, same outcome/failures);
+		// Poll 3: finished with outcome 'answered' and 90-day due_at.
+		switch d.polls {
+		case 0:
+			return []string{"42\tfailed\t1\t1000\t1000"}, nil
+		case 1:
+			return []string{"42\tfailed\t1\t4600\t1000"}, nil
+		default:
+			return []string{"42\tanswered\t0\t7777000\t1000"}, nil
+		}
+	case strings.Contains(sql, "SELECT count(*)"):
+		d.polls++
+		if d.polls == 1 {
+			return []string{"1"}, nil
+		}
+		return []string{"0"}, nil
+	default:
+		return nil, nil
+	}
+}
+
+func (*retryDrainDB) close(context.Context) {}
+
+func TestWaitPeopleDrainedWaitsForInFlightRetryWithPriorOutcome(t *testing.T) {
+	db := &retryDrainDB{}
+	if err := waitPeopleDrained(t.Context(), db, time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	if db.polls != 3 {
+		t.Fatalf("drained after %d polls, want 3 (due -> claimed in-flight -> settled)", db.polls)
 	}
 }
 

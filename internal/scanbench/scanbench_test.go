@@ -183,3 +183,48 @@ func TestComparePipelineReportsRequiresSameScenarios(t *testing.T) {
 		t.Fatalf("comparison returned rows %+v, error %v; want both missing scenarios and no rows", rows, err)
 	}
 }
+
+func TestComparePipelineReportsIncludesWrongMatchesAndEpisodeLinks(t *testing.T) {
+	base := &scanbench.Report{Kind: scanbench.ReportKindPipeline, Pipeline: &scanbench.PipelineReport{
+		Scenarios: []scanbench.PipelineScenarioResult{{
+			Name: "series-first",
+			Accuracy: &scanbench.PipelineAccuracy{
+				ExpectedItems:   10,
+				MatchedItems:    10,
+				MatchPct:        100,
+				ExpectedEpFiles: 100,
+				LinkedEpFiles:   100,
+			},
+		}},
+	}}
+	cand := &scanbench.Report{Kind: scanbench.ReportKindPipeline, Pipeline: &scanbench.PipelineReport{
+		Scenarios: []scanbench.PipelineScenarioResult{{
+			Name: "series-first",
+			Accuracy: &scanbench.PipelineAccuracy{
+				ExpectedItems:   10,
+				MatchedItems:    9,
+				WrongItems:      1,
+				MatchPct:        90,
+				ExpectedEpFiles: 100,
+				LinkedEpFiles:   80,
+			},
+		}},
+	}}
+	rows, err := scanbench.CompareReports(base, cand)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byMetric := make(map[string]scanbench.CompareRow, len(rows))
+	for _, row := range rows {
+		byMetric[row.Metric] = row
+	}
+	if row, ok := byMetric["series-first wrong"]; !ok || row.Candidate != 1 || row.DirectionFlag != "worse" {
+		t.Fatalf("wrong-items row = %+v (present=%v), want regression to 1", row, ok)
+	}
+	if row, ok := byMetric["series-first ep link%"]; !ok || row.Base != 100 || row.Candidate != 80 || row.DirectionFlag != "worse" {
+		t.Fatalf("ep link%% row = %+v (present=%v), want regression 100->80", row, ok)
+	}
+	if row, ok := byMetric["series-first eps linked"]; !ok || row.Base != 100 || row.Candidate != 80 || row.DirectionFlag != "worse" {
+		t.Fatalf("eps linked row = %+v (present=%v), want regression 100->80", row, ok)
+	}
+}

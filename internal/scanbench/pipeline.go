@@ -92,6 +92,7 @@ func (p ProviderCallStats) Total() int64 {
 type PipelineAccuracy struct {
 	ExpectedItems   int     `json:"expected_items"`
 	MatchedItems    int     `json:"matched_items"`
+	WrongItems      int     `json:"wrong_items,omitempty"`
 	UnmatchedItems  int     `json:"unmatched_items"`
 	MatchPct        float64 `json:"match_pct"`
 	ExpectedEpFiles int     `json:"expected_episode_files,omitempty"`
@@ -730,44 +731,46 @@ func wirePipelineExecutor(pool *pgxpool.Pool, ffprobePath string, provider metad
 	return exec
 }
 
+type pipelineFileMatch struct {
+	filePath string
+	status   string
+	tmdbID   string
+	tvdbID   string
+}
+
 func measurePipelineAccuracy(ctx context.Context, conn *pgx.Conn, folderID int, tree *SyntheticTree) (*PipelineAccuracy, error) {
 	itemType := kindMovie
 	if tree.Kind == kindSeries {
 		itemType = kindSeries
 	}
-	acc := &PipelineAccuracy{
-		ExpectedItems:   tree.ExpectedItems,
-		ExpectedEpFiles: tree.ExpectedEps,
-	}
 	rows, err := conn.Query(ctx, `
-		SELECT mi.status, COUNT(DISTINCT mi.content_id)
-		FROM media_items mi
-		JOIN media_item_libraries mil ON mil.content_id = mi.content_id
-		WHERE mil.media_folder_id = $1 AND mi.type = $2
-		GROUP BY mi.status
+		SELECT f.file_path, mi.status,
+			COALESCE(mip_tmdb.provider_id, COALESCE(mi.tmdb_id::text, '')),
+			COALESCE(mip_tvdb.provider_id, '')
+		FROM media_files f
+		JOIN media_items mi ON mi.content_id = f.content_id
+		LEFT JOIN media_item_provider_ids mip_tmdb
+			ON mip_tmdb.content_id = mi.content_id AND mip_tmdb.provider = 'tmdb'
+		LEFT JOIN media_item_provider_ids mip_tvdb
+			ON mip_tvdb.content_id = mi.content_id AND mip_tvdb.provider = 'tvdb'
+		WHERE f.media_folder_id = $1 AND f.missing_since IS NULL AND mi.type = $2
 	`, folderID, itemType)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
+	var matches []pipelineFileMatch
 	for rows.Next() {
-		var status string
-		var n int
-		if err := rows.Scan(&status, &n); err != nil {
+		var m pipelineFileMatch
+		if err := rows.Scan(&m.filePath, &m.status, &m.tmdbID, &m.tvdbID); err != nil {
 			return nil, err
 		}
-		if status == "matched" {
-			acc.MatchedItems += n
-		} else {
-			acc.UnmatchedItems += n
-		}
+		matches = append(matches, m)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	if acc.ExpectedItems > 0 {
-		acc.MatchPct = 100 * float64(acc.MatchedItems) / float64(acc.ExpectedItems)
-	}
+	acc := scorePipelineIdentityMatches(tree, matches)
 	if tree.Kind == kindSeries {
 		if err := conn.QueryRow(ctx, `
 			SELECT COUNT(*) FROM media_files
@@ -777,6 +780,77 @@ func measurePipelineAccuracy(ctx context.Context, conn *pgx.Conn, folderID int, 
 		}
 	}
 	return acc, nil
+}
+
+func scorePipelineIdentityMatches(tree *SyntheticTree, matches []pipelineFileMatch) *PipelineAccuracy {
+	acc := &PipelineAccuracy{
+		ExpectedItems:   tree.ExpectedItems,
+		ExpectedEpFiles: tree.ExpectedEps,
+	}
+	byFolder := make(map[string][]pipelineFileMatch, len(tree.Titles))
+	for _, m := range matches {
+		rel, err := filepath.Rel(tree.Root, m.filePath)
+		if err != nil {
+			continue
+		}
+		folder, _, _ := strings.Cut(filepath.ToSlash(rel), "/")
+		if folder == "" || folder == "." || folder == ".." {
+			continue
+		}
+		byFolder[folder] = append(byFolder[folder], m)
+	}
+	for _, title := range tree.Titles {
+		wantIDs := title.providerIDs()
+		files := byFolder[title.Folder]
+		if len(files) == 0 {
+			acc.UnmatchedItems++
+			continue
+		}
+		allCorrect := true
+		anyWrong := false
+		for _, f := range files {
+			if f.status != "matched" {
+				allCorrect = false
+				continue
+			}
+			if !pipelineMatchMatchesExpected(title.Kind, wantIDs, f) {
+				allCorrect = false
+				anyWrong = true
+			}
+		}
+		switch {
+		case anyWrong:
+			acc.WrongItems++
+		case allCorrect:
+			acc.MatchedItems++
+		default:
+			acc.UnmatchedItems++
+		}
+	}
+	if acc.ExpectedItems > 0 {
+		acc.MatchPct = 100 * float64(acc.MatchedItems) / float64(acc.ExpectedItems)
+	}
+	return acc
+}
+
+func pipelineMatchMatchesExpected(kind string, want map[string]string, got pipelineFileMatch) bool {
+	if kind == kindSeries {
+		wantTVDB := want["tvdb"]
+		wantTMDB := want[providerTMDB]
+		hasMatch := (wantTVDB != "" && got.tvdbID == wantTVDB) || (wantTMDB != "" && got.tmdbID == wantTMDB)
+		if !hasMatch {
+			return false
+		}
+		if got.tvdbID != "" && wantTVDB != "" && got.tvdbID != wantTVDB {
+			return false
+		}
+		if got.tmdbID != "" && wantTMDB != "" && got.tmdbID != wantTMDB {
+			return false
+		}
+		return true
+	}
+	wantTMDB := want[providerTMDB]
+	return wantTMDB != "" && got.tmdbID == wantTMDB
 }
 
 // FormatPipelineSummary renders a concise terminal table for a PipelineReport.
@@ -792,8 +866,11 @@ func FormatPipelineSummary(r *PipelineReport) string {
 			s.DBStatementsTotal, s.DBTuplesWritten, float64(s.GoAllocBytes)/(1024*1024))
 		if s.Accuracy != nil {
 			extra := ""
+			if s.Accuracy.WrongItems > 0 {
+				extra += fmt.Sprintf(", %d wrong", s.Accuracy.WrongItems)
+			}
 			if s.Accuracy.ExpectedEpFiles > 0 {
-				extra = fmt.Sprintf(", episodes linked %d/%d", s.Accuracy.LinkedEpFiles, s.Accuracy.ExpectedEpFiles)
+				extra += fmt.Sprintf(", episodes linked %d/%d", s.Accuracy.LinkedEpFiles, s.Accuracy.ExpectedEpFiles)
 			}
 			fmt.Fprintf(&b, "      accuracy: %d/%d matched (%.1f%%), %d unmatched%s\n",
 				s.Accuracy.MatchedItems, s.Accuracy.ExpectedItems, s.Accuracy.MatchPct, s.Accuracy.UnmatchedItems, extra)
