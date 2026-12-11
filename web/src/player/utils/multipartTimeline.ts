@@ -21,9 +21,14 @@ function multipartVariant(
   fileId: number | null | undefined,
 ) {
   if (fileId == null) return undefined;
+  // A part counts by its declared total too, so a variant down to one part
+  // is still a multipart item, just an incomplete one.
   return (variants ?? []).find(
     (candidate) =>
-      candidate.parts.length > 1 &&
+      (candidate.parts.length > 1 ||
+        candidate.parts.some((part) =>
+          part.versions.some((version) => (version.presentation_part_total ?? 0) > 1),
+        )) &&
       candidate.parts.some((part) => part.versions.some((version) => version.file_id === fileId)),
   );
 }

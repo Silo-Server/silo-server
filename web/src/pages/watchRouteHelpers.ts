@@ -1,4 +1,4 @@
-import type { Profile, WatchDetail } from "@/api/types";
+import type { Profile, VersionAudioTrack, WatchDetail } from "@/api/types";
 import type {
   EpisodeRef,
   IntroSkipMode,
@@ -37,8 +37,9 @@ function multipartResumeFallbackFileId(item: WatchDetail): number | undefined {
 
 /**
  * The index on toFileId of the audio track picked at index on fromFileId: the
- * track with the same language, codec and channel count, else the same
- * language. Undefined when nothing matches, so the server's audio preference
+ * same position when it holds the same track, else the track with the same
+ * title, language, codec and channel count, then without the title, then the
+ * same language. Undefined when nothing matches, so the server's audio preference
  * decides rather than an ordinal that means another track there.
  */
 function rebindAudioTrackIndex(
@@ -53,13 +54,20 @@ function rebindAudioTrackIndex(
   const picked = tracksOf(fromFileId)?.[index];
   const candidates = tracksOf(toFileId);
   if (!picked || !candidates) return undefined;
-  const exact = candidates.findIndex(
-    (track) =>
-      track.language === picked.language &&
-      track.codec === picked.codec &&
-      track.channels === picked.channels,
-  );
+  const sameFormat = (track: VersionAudioTrack) =>
+    track.language === picked.language &&
+    track.codec === picked.codec &&
+    track.channels === picked.channels;
+  const sameTitle = (track: VersionAudioTrack) =>
+    (track.title ?? track.embedded_title) === (picked.title ?? picked.embedded_title);
+  // Parts of one presentation usually list their tracks in the same order, so
+  // the same position with the same track keeps a commentary a commentary.
+  const samePosition = candidates[index];
+  if (samePosition && sameFormat(samePosition) && sameTitle(samePosition)) return index;
+  const exact = candidates.findIndex((track) => sameFormat(track) && sameTitle(track));
   if (exact >= 0) return exact;
+  const format = candidates.findIndex(sameFormat);
+  if (format >= 0) return format;
   const sameLanguage = candidates.findIndex((track) => track.language === picked.language);
   return sameLanguage >= 0 ? sameLanguage : undefined;
 }
