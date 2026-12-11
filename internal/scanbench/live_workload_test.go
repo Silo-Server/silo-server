@@ -2,6 +2,7 @@ package scanbench
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -14,11 +15,12 @@ import (
 )
 
 func TestCompareLiveRequiresSameWorkloadWithoutManifest(t *testing.T) {
-	makeReport := func(root string, size int) *Report {
+	makeReport := func(root string, size int, extra ...string) *Report {
 		t.Helper()
 		db := accuracyTestDB{catalog: []string{
 			fmt.Sprintf(`{"id":1,"library":"1","path":"%s/Film/A.mkv","kind":"movie","size":%d}`, root, size),
 		}}
+		db.catalog = append(db.catalog, extra...)
 		workload, err := collectLiveWorkload(t.Context(), db, LiveConfig{}, []string{"1"})
 		if err != nil {
 			t.Fatal(err)
@@ -27,16 +29,43 @@ func TestCompareLiveRequiresSameWorkloadWithoutManifest(t *testing.T) {
 	}
 	base := makeReport("/movies", 12)
 	candidate := makeReport("/media/movies", 12)
+	candidate.Live.ScanSummary.MediaFiles = 10
+	candidate.Live.ScanSummary.EpFilesTotal = 9
 	if _, err := CompareReports(base, candidate); err != nil {
-		t.Fatalf("same fixture under a different mount: %v", err)
+		t.Fatalf("same fixture under a different mount alongside unrelated libraries: %v", err)
 	}
 	missing := makeReport("/movies", 12)
 	missing.Live.Workload.FilesSHA256 = ""
-	candidate.Live.ScanSummary.MediaFiles = 10
-	for _, cand := range []*Report{missing, candidate, makeReport("/movies", 10)} {
+	extra := makeReport("/movies", 12, `{"id":2,"library":"1","path":"/movies/loose.mkv","kind":"movie","size":12}`)
+	for _, cand := range []*Report{missing, extra, makeReport("/movies", 10)} {
 		if rows, err := CompareReports(base, cand); err == nil || len(rows) != 0 {
 			t.Errorf("accepted incomparable live workload %+v", cand.Live)
 		}
+	}
+}
+
+type failedScanDB struct{}
+
+func (failedScanDB) close(context.Context) {}
+
+func (failedScanDB) queryLines(_ context.Context, sql string) ([]string, error) {
+	if strings.Contains(sql, "error_message") {
+		return []string{"details=diagnostic-marker"}, nil
+	}
+	return []string{"1"}, nil
+}
+
+func TestLiveSummaryCountsFailuresWithoutReportingDiagnostics(t *testing.T) {
+	summary, err := collectLiveScanSummary(t.Context(), failedScanDB{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(summary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary.ScanRunsFailed != 1 || strings.Contains(string(raw), "diagnostic-marker") {
+		t.Errorf("expected only the failure count in the report: %s", raw)
 	}
 }
 

@@ -198,8 +198,8 @@ func compareLiveReports(cb *compareBuilder, bl, cl *LiveReport) error {
 	if bl.Workload.FilesSHA256 == "" || cl.Workload.FilesSHA256 == "" {
 		return errors.New("missing live workload fingerprint: regenerate both reports with scanbench live")
 	}
-	if bl.Workload != cl.Workload || bl.ScanSummary.MediaFiles != cl.ScanSummary.MediaFiles ||
-		bl.ScanSummary.EpFilesTotal != cl.ScanSummary.EpFilesTotal ||
+	// The fingerprint covers the selected libraries. ScanSummary includes the entire server.
+	if bl.Workload != cl.Workload ||
 		(bl.ArtworkCache == nil) != (cl.ArtworkCache == nil) || (bl.PeoplePhase == nil) != (cl.PeoplePhase == nil) || (bl.NoopRescan == nil) != (cl.NoopRescan == nil) {
 		return errors.New("live workloads differ: use the same files, libraries and benchmark phases")
 	}

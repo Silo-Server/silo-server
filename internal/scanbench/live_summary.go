@@ -42,12 +42,6 @@ func collectLiveScanSummary(ctx context.Context, db liveSQL) (LiveScanSummary, e
 	if err != nil {
 		return LiveScanSummary{}, err
 	}
-	if s.ScanRunsFailed > 0 {
-		s.ScanErrors, err = db.queryLines(ctx, `SELECT left(error_message, 300) FROM scan_runs WHERE status = 'failed'`)
-		if err != nil {
-			return LiveScanSummary{}, err
-		}
-	}
 	s.EpisodesUnowned = max(0, s.EpisodesTotal-s.EpisodesOwned)
 	return s, nil
 }

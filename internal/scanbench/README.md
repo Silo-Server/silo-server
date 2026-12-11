@@ -100,8 +100,12 @@ Use the same libraries, media and benchmark phases for both runs, even when
 you omit the manifest. After timing, the benchmark fingerprints each scanned
 library's relative file paths, kinds and sizes. Copies count separately.
 Library IDs and mount prefixes can differ. The comparison also checks scan
-mode, file and episode counts, and people sampling settings. Regenerate older
-reports without a workload fingerprint using `scanbench live`.
+mode and people sampling settings. Regenerate older reports without a workload
+fingerprint using `scanbench live`.
+
+The scan summary counts files and episodes across the entire server. Only
+the selected libraries contribute to the workload fingerprint. The summary
+includes the number of failed scans and omits their error messages.
 
 ## Live accuracy
 

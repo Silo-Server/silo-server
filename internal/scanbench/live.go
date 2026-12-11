@@ -70,19 +70,18 @@ type LivePhaseMetrics struct {
 
 // LiveScanSummary summarizes scan_runs rows and catalog counts after Phase 1.
 type LiveScanSummary struct {
-	ScanRunsCompleted int      `json:"scan_runs_completed"`
-	ScanRunsFailed    int      `json:"scan_runs_failed"`
-	ScanErrors        []string `json:"scan_errors,omitempty"`
-	MediaFiles        int      `json:"media_files"`
-	MoviesMatched     int      `json:"movies_matched"`
-	MoviesUnmatched   int      `json:"movies_unmatched"`
-	SeriesMatched     int      `json:"series_matched"`
-	SeriesUnmatched   int      `json:"series_unmatched"`
-	EpisodesTotal     int      `json:"episodes_total"`
-	EpisodesOwned     int      `json:"episodes_owned"`
-	EpisodesUnowned   int      `json:"episodes_unowned"`
-	EpFilesLinked     int      `json:"episode_files_linked"`
-	EpFilesTotal      int      `json:"episode_files_total"`
+	ScanRunsCompleted int `json:"scan_runs_completed"`
+	ScanRunsFailed    int `json:"scan_runs_failed"`
+	MediaFiles        int `json:"media_files"`
+	MoviesMatched     int `json:"movies_matched"`
+	MoviesUnmatched   int `json:"movies_unmatched"`
+	SeriesMatched     int `json:"series_matched"`
+	SeriesUnmatched   int `json:"series_unmatched"`
+	EpisodesTotal     int `json:"episodes_total"`
+	EpisodesOwned     int `json:"episodes_owned"`
+	EpisodesUnowned   int `json:"episodes_unowned"`
+	EpFilesLinked     int `json:"episode_files_linked"`
+	EpFilesTotal      int `json:"episode_files_total"`
 }
 
 // LiveArtworkSummary breaks down cached artwork jobs by target and image type.
