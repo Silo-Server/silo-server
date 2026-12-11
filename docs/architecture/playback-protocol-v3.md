@@ -388,9 +388,14 @@ playlist, a control-socket frame or any other activity below.
   session that progresses again after another stream took its slot keeps
   playing, even if the account is then over its stream limit.
 - After **30 minutes** without progress, plus up to about a minute so that
-  progress on every server is counted, the session ends, paused or not, however
-  often its client reports. Neither the 90-second window nor the paused-session
-  timeout setting extends this.
+  progress on every server is counted, the session ends, however often its
+  client reports. The 90-second window does not extend this. Its progress,
+  replan and media requests then answer `410 playback_session_ended` (step 3).
+- A session whose latest accepted progress report said paused is not ended this
+  way. The paused timeout (§6.3) decides when it ends, with its setting (which
+  can be off or longer than 30 minutes) and its Watch Together, Cast and
+  audio-only exemptions, and the 30-minute paused window above still ends it
+  once its client stops reporting.
 
 These count as activity:
 
@@ -431,7 +436,8 @@ proxy-served and do not get its longer graces. Any session, Jellyfin's
 included, reads these records once it has gone a minute without progress, so
 media a proxy sends counts for the two limits above. Reports that do not show
 playback moving forward keep a session for about 30 minutes after its last
-progress at most ([#666](https://github.com/Silo-Server/silo-server/issues/666)).
+progress at most, unless the latest one said paused
+([#666](https://github.com/Silo-Server/silo-server/issues/666)).
 
 A client therefore:
 
@@ -448,11 +454,13 @@ A client therefore:
    same position waits about 30 minutes from its last playback progress.
 3. Treats `404 not_found` from `replan` or progress as the end of the session
    and, if the viewer is still watching, starts a new attempt (§6.2). A
-   `410 playback_session_ended` means an administrator ended it, and the
-   client leaves playback instead. So does
+   `410 playback_session_ended` means an administrator ended it, or the server
+   ended it after 30 minutes without playback progress, and the client leaves
+   playback instead: it does not start a new attempt by itself. So does
    `410 playback_session_paused_timeout` (§6.3). Media requests for an ended
    session answer the same way: `410 playback_session_ended` after an
-   administrator's or the paused timeout's end, `404` after any other
+   administrator's, the paused timeout's or a no-progress end, `404` after any
+   other
    ([Playback API](../playback-api.md#revocation)). A proxy node, and a
    request authorized only by the plan URL's `st`, answer every ended session
    `410`, so a client confirms a media `404` or `410` with a replan or
@@ -480,7 +488,7 @@ Both can answer these errors:
 | `404` | `not_found` | No such session, (progress only) it has ended, or `X-Profile-Id` names no profile on this account |
 | `409` | `progress_conflict` | (progress only) The sequence was already used for a different sample |
 | `409` | `installation_changed` | `installation_id` is not this server's (§2) |
-| `410` | `playback_session_ended` | (progress only) An administrator ended the session, or the server ended it after it stayed paused too long and the attempt did not list `paused_timeout_v1` |
+| `410` | `playback_session_ended` | (progress only) An administrator ended the session, the server ended it after 30 minutes without playback progress, or the server ended it after it stayed paused too long and the attempt did not list `paused_timeout_v1` |
 | `410` | `playback_session_paused_timeout` | (progress only) The server ended the session after it stayed paused too long, and the attempt listed `paused_timeout_v1` (§6.3) |
 | `422` | `validation_failed` | Failed validation (a non-positive sequence, a `stop_id` that is not a canonical UUID or is one the server reserves, a final sample missing `sequence` or `position`), or no `X-Profile-Id` |
 | `503` | `dependency_unavailable` | Store outage |
@@ -1744,8 +1752,10 @@ administrator's `playback.paused_session_timeout_minutes` (default 15 minutes,
 transcode. It ends only a session whose client still reports progress: one that
 went quiet is the idle expiry's (§2.5). Watch Together members, Cast receivers
 (`output.current_sink: "cast_receiver"`) and audio-only files are never ended
-this way. [Playback lifecycle](playback-lifecycle.md#paused-timeout) gives the
-server side.
+this way. The no-progress end of §2.5 does not apply to a paused session either,
+so this setting and these exemptions decide how long a paused session lasts while
+its client reports. [Playback lifecycle](playback-lifecycle.md#paused-timeout)
+gives the server side.
 
 The end is recorded as `expired`, and the session's requests answer `410`:
 

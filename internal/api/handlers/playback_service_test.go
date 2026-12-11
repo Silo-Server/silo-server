@@ -462,7 +462,7 @@ func (m liveStopSnapshotRace) GetSession(id string) (*playback.Session, error) {
 // of the ids the server mints for its own ends: it is refused, so a client
 // cannot record its play as terminated, expired or aborted.
 func TestStopPlaybackV2RefusesServerStopIDs(t *testing.T) {
-	for _, minted := range []func(string) string{adminStopID, expiredStopID, abortStopID, pausedTimeoutStopID} {
+	for _, minted := range []func(string) string{adminStopID, expiredStopID, abortStopID, pausedTimeoutStopID, stalledStopID} {
 		f := newPlaybackServiceFixture(t)
 		_, err := f.handler.StopPlaybackV2(f.ctx, f.caller, f.session.ID, PlaybackStopCommand{StopID: minted(f.session.ID)})
 		assertPlaybackOperationError(t, err, http.StatusBadRequest, "bad_request")
@@ -776,8 +776,8 @@ func TestHeartbeatingSessionWithoutProgressIsEnded(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if record.StoppedAt == nil || record.StopID != expiredStopID(f.session.ID) {
-				t.Fatalf("attempt stopped_at=%v stop_id=%q, want it stopped under the expiry stop id", record.StoppedAt, record.StopID)
+			if record.StoppedAt == nil || record.StopID != stalledStopID(f.session.ID) {
+				t.Fatalf("attempt stopped_at=%v stop_id=%q, want it stopped under the stalled stop id", record.StoppedAt, record.StopID)
 			}
 			if !f.handler.StreamDeny.Denied(context.Background(), f.session.ID) {
 				t.Fatal("expiry did not deny the session's stream tokens")
@@ -849,7 +849,8 @@ func (s endingStore) ExpireStalled(ctx context.Context, sessionID, stopID string
 
 // The shared store's answer on a stalled copy is final: the play it ended gets
 // its one expired end and loses its tokens, even though the last report makes
-// the copy look like another server's is newer.
+// the copy look like another server's is newer, and its player's next report is
+// told to leave (410) rather than start over.
 func TestStalledPlayTheStoreEndedIsFinished(t *testing.T) {
 	f := newPlaybackServiceFixture(t)
 	admin := &lockedPlaybackAdminStore{}
@@ -887,6 +888,8 @@ func TestStalledPlayTheStoreEndedIsFinished(t *testing.T) {
 	if !f.handler.StreamDeny.Denied(t.Context(), f.session.ID) {
 		t.Fatal("the ended play kept its tokens")
 	}
+	_, err := f.handler.ApplyProgressV2(f.ctx, f.caller, f.session.ID, PlaybackProgressCommand{Sequence: 2, Position: 42})
+	assertPlaybackOperationError(t, err, http.StatusGone, "playback_session_ended")
 }
 
 func TestSubtitleFontServiceReconstructsAndChecksAdmission(t *testing.T) {
@@ -1015,11 +1018,11 @@ func TestStopFinalizationRunsOnce(t *testing.T) {
 	}
 }
 
-// An attempt an administrator or the paused timeout ended answers 410 on
-// progress and replan, so the player exits: the paused timeout with its own
-// type for a client that advertised paused_timeout_v1. An expired attempt
-// keeps answering 404 so the player renews. Another profile gets 403 either
-// way.
+// An attempt an administrator, the paused timeout or the lack of playback
+// progress ended answers 410 on progress and replan, so the player exits: the
+// paused timeout with its own type for a client that advertised
+// paused_timeout_v1. An expired attempt keeps answering 404 so the player
+// renews. Another profile gets 403 either way.
 func TestStoppedAttemptAnswersGoneWhenThePlayerMustLeave(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -1031,6 +1034,7 @@ func TestStoppedAttemptAnswersGoneWhenThePlayerMustLeave(t *testing.T) {
 		{"administrator", adminStopID, nil, http.StatusGone, "playback_session_ended"},
 		{"paused timeout", pausedTimeoutStopID, []string{playback.FeaturePausedTimeoutV3}, http.StatusGone, "playback_session_paused_timeout"},
 		{"paused timeout, legacy client", pausedTimeoutStopID, nil, http.StatusGone, "playback_session_ended"},
+		{"no progress", stalledStopID, []string{playback.FeaturePausedTimeoutV3}, http.StatusGone, "playback_session_ended"},
 		{"expiry", expiredStopID, []string{playback.FeaturePausedTimeoutV3}, http.StatusNotFound, "session_not_found"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

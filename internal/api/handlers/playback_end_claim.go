@@ -44,7 +44,7 @@ type sharedPlanStore interface {
 func (h *PlaybackHandler) UseSharedPlanStore(store sharedPlanStore) {
 	h.PlanStoreV3 = store
 	if manager, ok := h.sessionMgr.(sharedProgressUser); ok {
-		manager.SetSharedProgress(store, expiredStopID)
+		manager.SetSharedProgress(store, stalledStopID)
 	}
 }
 

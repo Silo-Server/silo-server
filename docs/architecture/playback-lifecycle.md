@@ -91,8 +91,9 @@ acts on both.
   for a play sent as one response, when playback last moved its position forward,
   whichever is later. It starts when the session does.
 
-One rule covers native, Jellyfin and Audiobookshelf sessions, playing or paused, whoever
-sends the media:
+One rule covers native, Jellyfin and Audiobookshelf sessions, whoever sends the media.
+The 5-minute step applies paused or not. The 30-minute end does not apply to a native
+session whose last accepted progress sample was a pause (below):
 
 | No playback progress for | What happens |
 |---|---|
@@ -101,10 +102,20 @@ sends the media:
 
 Nothing else resets it. A repeated position, a larger jump, a resume, a ping, a playlist, a
 replan or an open response that sends nothing does not, so reporting alone cannot keep
-a ghost stream (#666, #5497). The contact rules, and for a
-paused native session the paused timeout below, can end a session sooner. A paused
-timeout set longer than 30 minutes, turned off, or not applied to a session (Watch
-Together, Cast, audio-only) does not keep one that makes no progress.
+a ghost stream (#666, #5497). The contact rules can end a session sooner.
+
+A native session whose last accepted sample was a pause is never ended for lack of
+progress. The paused timeout below decides when it ends, with its setting and its
+exemptions: one set longer than 30 minutes or turned off, and Watch Together, Cast and
+audio-only sessions, keep the rules they had. The 30-minute paused contact grace still
+ends it once its client stops reporting. Jellyfin sessions have no paused timeout and
+end after 30 minutes without progress, paused or not. Audiobookshelf sessions never
+report a pause.
+
+A native session ended for lack of progress is stopped under `stalledStopID` and
+recorded as `expired`. Its progress, replan and media requests answer
+`410 playback_session_ended`, as after an administrator's end, so the player leaves
+instead of starting a new attempt that would stall again.
 
 ### What counts as media
 
@@ -175,8 +186,10 @@ contact, the shared time decides:
 
 - **Native and Audiobookshelf** plays go through `ExpireStalled`, which locks the
   attempt, reads the lifecycle row, and stops the attempt in the same transaction, so a
-  play ends once. Recent progress on any server, an unknown time or an error keeps the
-  play and the copy. That copy can be the only one: a server can relay media without
+  play ends once. Recent progress on any server, an unknown time, a paused last sample
+  or an error keeps the play and the copy. The attempt's sample decides, not the copy's
+  pause state, which can be stale when reports reach another server. Only without a
+  shared store does the copy's own pause state keep it (`pausedLeftToTimeout`). That copy can be the only one: a server can relay media without
   one. A stale copy goes when its own contact stops, and until then keeps its encoder
   and transcode slot.
 - **Jellyfin** plays go through `ClaimNativeSessionExpiry` with `ByProgress`. It locks
@@ -198,8 +211,7 @@ Without a shared store, the server's own copy decides at 30 minutes. `SaveProgre
   still be playing, if its position does not count either: it plays faster than twice
   real time, sends no reports, or its runtime is unknown or shorter than the media. An
   HLS play that buffered that far ahead does too. A native client's next report answers
-  `404 not_found`, and it starts a new attempt if the viewer is still watching. A stuck
-  client that does so starts both limits again.
+  `410 playback_session_ended`, and it leaves playback; the viewer starts it again.
 - A client that reports a steadily advancing position without playing keeps a
   single-response play, and its stream slot, until the end of the file, or longer if it
   jumps back and goes on. It need not have fetched any media. Such a play holds no
@@ -245,7 +257,8 @@ exit) is not an end: it records its stretch and announces nothing.
 A purge of a live row is not an end: the client may continue on another server.
 `StartLifecycleSweep` runs every 15 seconds on each API server. It selects only rows it
 can act on now: live lifecycle rows no server has synced for 45 seconds, whose attempt
-was stopped, whose native or Jellyfin play has made no progress for 31 minutes, or
+was stopped, whose native or Jellyfin play has made no progress for 31 minutes (a
+native one only when its last accepted sample was not a pause), or
 whose last activity is past their grace. A play that turns out to go on, or whose end
 cannot be recorded, can stay a candidate. So the sweep takes up to 100 candidates at a time in session id order, each
 time after the last one it handled, and starts over after the last page. Ids never
@@ -253,9 +266,9 @@ change, so no play can keep it from the others. For each one this server does no
 
 - A native session with a live attempt ends once its client and its media have been
   idle for 5 minutes while playing or 30 minutes while paused. Anything a node served
-  counts as activity; media is also remembered on the lifecycle row. Paused or not, it
-  also ends after 31 minutes without progress, however often its client reports
-  (`ExpireStalled`, above). The idle claim stops the attempt only
+  counts as activity; media is also remembered on the lifecycle row. Unless its last
+  accepted sample was a pause, it also ends after 31 minutes without progress, however
+  often its client reports (`ExpireStalled`, above). The idle claim stops the attempt only
   while no progress has landed since the cutoff (`ExpireIdleAttempt`, under the row
   lock `ApplyProgress` takes), and only a session it ended loses its stream tokens.
 - A native session whose attempt is stopped but unfinalized is finalized once its
@@ -294,8 +307,9 @@ Lifecycle events themselves are at most once.
 A native session left paused longer than
 `playback.paused_session_timeout_minutes` (default 15, `0` off, read live
 through a per-server cache that keeps a value for a minute) is ended, so an
-abandoned pause stops holding a stream slot and its transcode. Whatever the
-setting, a session that makes no progress for 31 minutes also ends (above). A server that
+abandoned pause stops holding a stream slot and its transcode. The no-progress end
+(above) leaves a session whose last accepted sample was a pause to this timeout,
+so the setting and the exemptions below decide how long it lasts. A server that
 has not read the setting successfully yet ends nothing, rather than apply the
 default an administrator may have turned off. The same sweep
 runs it on every API server (`playback_paused_timeout.go`). The attempt's

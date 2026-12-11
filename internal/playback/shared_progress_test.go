@@ -3,6 +3,7 @@ package playback
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -139,18 +140,24 @@ func TestMediaForASessionHeldElsewhereIsShared(t *testing.T) {
 	})
 }
 
-// A paused play is checked like any other. Plays whose contact stopped and
-// Jellyfin plays have their own checks, so this one must not be asked.
+// Native plays in contact are asked about, paused or not: the store judges a
+// pause by the attempt's last sample, since this copy's can be stale. Plays
+// whose contact stopped and Jellyfin plays have their own checks, so those must
+// not be asked.
 func TestSharedProgressIsAskedAboutNativePlaysInContact(t *testing.T) {
 	manager := NewSessionManager(0, 0)
 	store := &fakeSharedProgress{}
 	useSharedProgress(manager, store)
+	playing := startPlaybackTestSession(t, manager, 1, "profile", 1, PlayTranscode)
 	paused := startPlaybackTestSession(t, manager, 1, "profile", 1, PlayTranscode)
 	compat := startPlaybackTestSession(t, manager, 1, "profile", 1, PlayTranscode)
 	compat.IsJellyfinCompat = true
 	quiet := startPlaybackTestSession(t, manager, 1, "profile", 1, PlayTranscode)
-	for _, session := range []*Session{paused, compat, quiet} {
+	for _, session := range []*Session{playing, paused, compat, quiet} {
 		stallPlaybackTestSession(manager, session.ID, NoProgressSessionGrace+time.Minute)
+	}
+	if err := manager.UpdateProgress(playing.ID, 43, false); err != nil {
+		t.Fatal(err)
 	}
 	if err := manager.UpdateProgress(paused.ID, 43, true); err != nil {
 		t.Fatal(err)
@@ -160,11 +167,13 @@ func TestSharedProgressIsAskedAboutNativePlaysInContact(t *testing.T) {
 	manager.mu.Unlock()
 
 	manager.CleanStale()
-	if len(store.asked) != 1 || store.asked[0] != paused.ID+" stop" {
-		t.Fatalf("asked about %v, want only the paused play", store.asked)
+	if len(store.asked) != 2 || !slices.Contains(store.asked, playing.ID+" stop") || !slices.Contains(store.asked, paused.ID+" stop") {
+		t.Fatalf("asked about %v, want the playing and the paused play", store.asked)
 	}
-	if _, err := manager.GetSession(paused.ID); err != nil {
-		t.Fatalf("the paused play was removed though another server sent it media: %v", err)
+	for _, kept := range []*Session{playing, paused} {
+		if _, err := manager.GetSession(kept.ID); err != nil {
+			t.Fatalf("play %s was removed though the store kept it: %v", kept.ID, err)
+		}
 	}
 	if _, err := manager.GetSession(quiet.ID); err == nil {
 		t.Fatal("the play whose contact stopped was kept")

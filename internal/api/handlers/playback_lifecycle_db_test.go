@@ -461,9 +461,10 @@ func TestLifecycleSweepSelectsWhatItCanEndDB(t *testing.T) {
 
 // TestLifecycleSweepEndsStalledPlaysDB pins that a native play no server holds
 // ends once it stops progressing, although its client still reports the same
-// position. A play that progressed, was paused, or whose progress is unknown
-// goes on, and so does one a node is sending media; a node's playlists alone
-// do not keep one.
+// position, and that its requests are then told to leave (stalledStopID). A
+// play that progressed, whose progress is unknown, or whose last report was a
+// pause (the paused timeout's) goes on, and so does one a node is sending
+// media; a node's playlists alone do not keep one.
 func TestLifecycleSweepEndsStalledPlaysDB(t *testing.T) {
 	ctx, pool, account := lifecycleTestDB(t)
 	file := lifecycleTestFile(t, ctx, pool)
@@ -480,9 +481,10 @@ func TestLifecycleSweepEndsStalledPlaysDB(t *testing.T) {
 		}
 		if _, err := pool.Exec(ctx, `INSERT INTO playback_v3_attempts
 			(playback_attempt_id, session_id, user_id, profile_id, requested_media_file_id, effective_media_file_id,
-			 current_plan_id, current_plan, normalized_request, expires_at, updated_at)
-			VALUES ($1, $2::uuid, $3, 'p-1', $4, $4, 'plan-1', '{}', '{}', NOW() + interval '1 hour', NOW())`,
-			uuid.NewString(), id, account, file); err != nil {
+			 current_plan_id, current_plan, normalized_request, expires_at, updated_at, last_sample)
+			VALUES ($1, $2::uuid, $3, 'p-1', $4, $4, 'plan-1', '{}', '{}', NOW() + interval '1 hour', NOW(),
+				jsonb_build_object('sequence', 1, 'position', 42, 'is_paused', $5::text = 'paused'))`,
+			uuid.NewString(), id, account, file, state); err != nil {
 			t.Fatal(err)
 		}
 		return id
@@ -490,7 +492,7 @@ func TestLifecycleSweepEndsStalledPlaysDB(t *testing.T) {
 	want := map[string]bool{
 		insert("playing", limit+time.Minute): true,
 		insert("playing", limit-time.Minute): false,
-		insert("paused", limit+time.Minute):  true,
+		insert("paused", limit+time.Minute):  false,
 		insert("playing", 0):                 false,
 	}
 	served := insert("playing", limit+time.Minute)
@@ -512,7 +514,7 @@ func TestLifecycleSweepEndsStalledPlaysDB(t *testing.T) {
 		if err := pool.QueryRow(ctx, `SELECT stop_id::text FROM playback_v3_attempts WHERE session_id = $1`, id).Scan(&stopID); err != nil {
 			t.Fatal(err)
 		}
-		if got := stopID != nil && *stopID == expiredStopID(id); got != ended || h.StreamDeny.Denied(ctx, id) != ended {
+		if got := stopID != nil && *stopID == stalledStopID(id); got != ended || h.StreamDeny.Denied(ctx, id) != ended {
 			t.Errorf("session %s (served %s, polling %s): ended %v, denied %v; want %v", id, served, polling, got, h.StreamDeny.Denied(ctx, id), ended)
 		}
 	}

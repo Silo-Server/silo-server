@@ -1780,8 +1780,13 @@ func (h *PlaybackHandler) expireSessionCopy(ctx context.Context, session *playba
 	// the same: the row is stopped under a server-minted stop id first, so a
 	// start replay reports session_expired on every replica and no replica
 	// serves or reconstructs the session again. A stop that won the row
-	// before this expiry owns the play's history instead.
-	claim := claimNativeEnd(ctx, h.PlanStoreV3, h.StreamDeny, session.ID, expiredStopID(session.ID))
+	// before this expiry owns the play's history instead. A play that made no
+	// progress ends under its own stop id, which tells its client to leave.
+	stopID := expiredStopID(session.ID)
+	if session.ExpiredStalled {
+		stopID = stalledStopID(session.ID)
+	}
+	claim := claimNativeEnd(ctx, h.PlanStoreV3, h.StreamDeny, session.ID, stopID)
 	defer h.forgetProgressSideEffectLock(session.ID)
 	// A row already stopped has its own end; one this copy cannot confirm it
 	// owns through the store is left to that end, never recorded again here.
@@ -1790,7 +1795,7 @@ func (h *PlaybackHandler) expireSessionCopy(ctx context.Context, session *playba
 		h.closeTranscodeForSession(session)
 		return
 	}
-	if !claim.ownEnd(expiredStopID(session.ID)) {
+	if !claim.ownEnd(stopID) {
 		h.FinishOtherEnd(withEndWatch(ctx, session), claim, session.ID)
 		h.closeTranscodeForSession(session)
 		return

@@ -45,9 +45,11 @@ type SharedProgressStore interface {
 	// never moves a play's progress back.
 	SaveProgress(ctx context.Context, ages map[string]time.Duration) error
 	// ExpireStalled ends a play that is not Jellyfin's under stopID if no
-	// server has seen it make progress, paused or not, checking and ending it
-	// in one step, and reports whether the play is over: this call ended it,
-	// or it was already stopped. An error or unknown progress keeps it.
+	// server has seen it make progress, checking and ending it in one step,
+	// and reports whether the play is over: this call ended it, or it was
+	// already stopped. An error or unknown progress keeps it, and so does a
+	// last accepted sample that was a pause: the paused timeout decides that
+	// play (see pausedLeftToTimeout).
 	ExpireStalled(ctx context.Context, sessionID, stopID string) (ended bool, err error)
 	// ProgressAge reports how long ago the play last made progress; ok is
 	// false when that is unknown.
@@ -173,7 +175,10 @@ func (m *SessionManager) idleLocked(s *Session, now time.Time, activeIdle, pause
 // unread lists the sessions whose node delivery could not be read, which are
 // not asked about: a node may be sending them media. The store calls run
 // without the manager's lock. The store's decision is final either way, and
-// SharedProgressMargin covers what this server sees in between.
+// SharedProgressMargin covers what this server sees in between. A copy that
+// says paused is asked too: the store keeps a play whose last accepted sample
+// is a pause, and the copy's own pause state can be stale when the play's
+// reports reach another server.
 func (m *SessionManager) expireStalled(activeIdle, pausedIdle, startupIdle time.Duration, unread map[*Session]bool) map[*Session]bool {
 	m.mu.RLock()
 	store, stopID := m.sharedProgress, m.sharedProgressStopID

@@ -51,7 +51,7 @@ type lifecycleCandidate struct {
 	paused    bool
 	activity  time.Time
 	// stalled is a play that has made no playback progress anywhere for long
-	// enough to end it.
+	// enough to end it, other than a native play whose last report was a pause.
 	stalled      bool
 	attemptFound bool
 	attemptLive  bool
@@ -154,7 +154,9 @@ func loadLifecycleCandidates(ctx context.Context, pool *pgxpool.Pool, now time.T
 				GREATEST(lc.updated_at, COALESCE(lc.activity_at, lc.updated_at), COALESCE(a.updated_at, lc.updated_at),
 					COALESCE(r.last_sync_at, lc.updated_at)) AS activity,
 				a.session_id IS NOT NULL AS attempt_found, a.session_id IS NOT NULL AND a.stopped_at IS NULL AS attempt_live,
-				COALESCE(`+playback.SharedProgressSQL+` < NOW() - $8::interval, FALSE) AS stalled,
+				-- A native play whose last report was a pause is the paused timeout's.
+				COALESCE(`+playback.SharedProgressSQL+` < NOW() - $8::interval, FALSE)
+					AND NOT COALESCE((a.last_sample->>'is_paused')::boolean, FALSE) AS stalled,
 				COALESCE((a.stop_receipt->>'finalized')::boolean, FALSE) AS finalized, COALESCE(a.stop_receipt->>'stop_id', '') AS stop_id,
 				r.id IS NOT NULL AS reported, r.id IS NOT NULL AND r.closed_at IS NULL AS reported_open,
 				COALESCE(r.current_position_seconds, 0) AS reported_position, COALESCE(r.time_listening_seconds, 0)::double precision AS reported_listening,
@@ -228,15 +230,14 @@ func (h *PlaybackHandler) sweepLifecycleCandidate(ctx context.Context, pool *pgx
 // expireIdleNativeSession ends a native session no server holds once its
 // client and its media have both been idle past the grace, or once it has made
 // no playback progress for NoProgressSessionGrace, however often its client
-// reports.
+// reports, unless its last report was a pause.
 func (h *PlaybackHandler) expireIdleNativeSession(ctx context.Context, c lifecycleCandidate, delivered playback.NodeDelivery, idleBefore time.Time) {
-	stopID := expiredStopID(c.sessionID)
 	shared, hasShared := h.PlanStoreV3.(playback.SharedProgressStore)
 	if !h.saveUnheldMedia(ctx, c.sessionID, delivered) {
 		return
 	}
 	if c.stalled && hasShared {
-		ended, err := shared.ExpireStalled(ctx, c.sessionID, stopID)
+		ended, err := shared.ExpireStalled(ctx, c.sessionID, stalledStopID(c.sessionID))
 		if err != nil {
 			slog.WarnContext(ctx, "lifecycle sweep could not check a stalled session", "component", "api", "session", c.sessionID, "error", err)
 			return
@@ -256,7 +257,7 @@ func (h *PlaybackHandler) expireIdleNativeSession(ctx context.Context, c lifecyc
 	if !ok {
 		return
 	}
-	stopped, err := expirer.ExpireIdleAttempt(ctx, c.sessionID, stopID, idleBefore)
+	stopped, err := expirer.ExpireIdleAttempt(ctx, c.sessionID, expiredStopID(c.sessionID), idleBefore)
 	if err != nil || !stopped {
 		if err != nil {
 			slog.WarnContext(ctx, "lifecycle sweep could not expire an idle session", "component", "api", "session", c.sessionID, "error", err)

@@ -306,6 +306,7 @@ receipt is `{outcome, accepted?}`, where `accepted` is the latest committed
 | Session owned by another profile | 403 |
 | Attempt ended by an administrator | 410 `playback_session_ended` |
 | Attempt ended after it stayed paused too long | 410 `playback_session_paused_timeout` when the start listed `paused_timeout_v1`, otherwise 410 `playback_session_ended` |
+| Attempt ended after 30 minutes without playback progress | 410 `playback_session_ended` |
 | Attempt already stopped otherwise, or unknown | 404 |
 
 An applied sample is persisted through the shared progress writers (resume
@@ -376,10 +377,17 @@ Reporting alone does not keep a session: it needs playback progress, which is
 media reaching the client or, except for the HLS deliveries, reports that show
 playback moving forward. After 5 minutes without it, a session stops counting
 toward the account's stream limit until it progresses again. After 30 minutes
-(about 31 when servers share a database), the server ends the session, paused or
-not, whatever the paused timeout or its exemptions say. That end is an expiry:
-progress and replan answer `404`. §2.5 of the
-[protocol](architecture/playback-protocol-v3.md) defines what counts.
+(about 31 when servers share a database), the server ends the session, however
+often its client reports. A session whose last accepted sample was paused is
+not ended this way: the paused timeout above decides, with its setting (off, or
+longer than 30 minutes) and its Watch Together, Cast and audio-only exemptions,
+and the idle expiry ends it once its client stops reporting. A session ended
+for lack of progress is stopped under a fifth server-minted `stop_id` and
+recorded as `expired`. Its progress, replan and media requests answer
+`410 playback_session_ended`, so the player leaves playback as it does after an
+administrator's end, instead of starting a new attempt that would stall the
+same way. §2.5 of the [protocol](architecture/playback-protocol-v3.md) defines
+what counts.
 
 ## Replan and route events
 
@@ -390,8 +398,9 @@ id with different input, a superseded plan, or an identical replan still in
 progress is `409`; a session owned by another profile is `403`; a session an
 administrator ended is `410 playback_session_ended`; a session ended after it
 stayed paused too long is `410 playback_session_paused_timeout` for an attempt
-that listed `paused_timeout_v1` and `410 playback_session_ended` otherwise; any
-other ended session is `404`.
+that listed `paused_timeout_v1` and `410 playback_session_ended` otherwise; a
+session ended after 30 minutes without playback progress is
+`410 playback_session_ended`; any other ended session is `404`.
 
 A replay of a completed replan whose decision a media proxy serves (its primary
 `stream.url` is absolute) returns `200` with `outcome: "adaptation_unavailable"`,
@@ -468,7 +477,8 @@ and native players keep the `200`; native players skip the bytes they already
 have. An audio-only remux (`audio/mp4`) arrives as MP4 fragments of about 2
 seconds each, so a player can start on the first one. A failure before the first
 byte is a Problem Details response; a failure after it ends the stream. A session
-an administrator or the paused timeout ended answers `410 playback_session_ended`;
+an administrator, the paused timeout or the lack of playback progress ended
+answers `410 playback_session_ended`;
 any other ended session (expired, stopped by its client, aborted) answers `404`
 ([Revocation](#revocation)). When the hls delivery
 lists `hls_transport_marker_v1`, the plan's HLS URLs carry `silo_transport`, and
@@ -555,7 +565,7 @@ next, as progress and replan do:
 
 | How the session ended | API answer |
 | --- | --- |
-| An administrator ended it, or the paused timeout did | `410 playback_session_ended`: leave playback |
+| An administrator ended it, the paused timeout did, or it made no playback progress for 30 minutes | `410 playback_session_ended`: leave playback |
 | Anything else (idle expiry, the client's own stop, an abort) | `404`: start a new attempt at the saved position if the viewer is still watching |
 
 Only the session's account (and profile, when the request selects one) gets

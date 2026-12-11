@@ -531,8 +531,10 @@ const (
 	NoProgressSlotGrace = 5 * time.Minute
 
 	// NoProgressSessionGrace is how long a session may go without playback
-	// progress before it ends, under the same terms. Progress on every server
-	// counts: see SharedProgressStore and SessionExpiryCandidate.
+	// progress before it ends, under the same terms, except a native session
+	// whose last report was a pause: the paused timeout decides that one
+	// (pausedLeftToTimeout). Progress on every server counts: see
+	// SharedProgressStore and SessionExpiryCandidate.
 	NoProgressSessionGrace = 30 * time.Minute
 )
 
@@ -2335,7 +2337,7 @@ func (m *SessionManager) cleanInactive(activeIdle, pausedIdle, startupIdle time.
 		idle := !protected[s] && m.idleLocked(s, now, activeIdle, pausedIdle, startupIdle)
 		// Without a shared store or claim, this server's own copy decides.
 		stalled := !unread[s] && !protected[s] && playbackStalled(s, now, NoProgressSessionGrace)
-		ends := idle || over[s] || stalled && m.sharedProgress == nil
+		ends := idle || over[s] || stalled && m.sharedProgress == nil && !pausedLeftToTimeout(s)
 		if s.IsJellyfinCompat {
 			ends = (idle || stalled) && (claimed == nil || claimed[id])
 		}
@@ -2460,6 +2462,17 @@ func (m *SessionManager) sessionIsInactiveLocked(s *Session, now time.Time, acti
 // Nothing else keeps it: not a pause, an open response or a replan.
 func playbackStalled(s *Session, now time.Time, grace time.Duration) bool {
 	return s != nil && !s.LastPlaybackAt.IsZero() && !s.LastPlaybackAt.Add(grace).After(now)
+}
+
+// pausedLeftToTimeout reports whether s is a native play whose last report was
+// a pause. Such a play is not ended for lack of progress: the paused timeout
+// decides, with its setting (off, or longer than NoProgressSessionGrace) and
+// its Watch Together, Cast and audio-only exemptions, and the paused contact
+// grace ends it once its client goes quiet. It still releases its stream slot.
+// Only a server without a shared store goes by its copy's pause state; with
+// one, the store judges the attempt's last accepted sample (ExpireStalled).
+func pausedLeftToTimeout(s *Session) bool {
+	return s != nil && !s.IsJellyfinCompat && s.IsPaused
 }
 
 // String returns a human-readable summary of a session.

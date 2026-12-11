@@ -120,7 +120,9 @@ func TestPlayWithoutMediaReleasesItsStreamSlot(t *testing.T) {
 
 // After NoProgressSessionGrace without media a play ends on the same terms. A
 // Jellyfin one is offered to the shared claim, judged by progress; one whose
-// contact stopped is judged by contact. A play with recent media is kept.
+// contact stopped is judged by contact. A play with recent media is kept, and
+// so is a native one whose last report was a pause: the paused timeout decides
+// when that one ends.
 func TestPlayWithoutMediaEnds(t *testing.T) {
 	for _, compat := range []bool{false, true} {
 		t.Run(fmt.Sprint("compat=", compat), func(t *testing.T) {
@@ -148,8 +150,11 @@ func TestPlayWithoutMediaEnds(t *testing.T) {
 			quiet.LastActivityAt = time.Now().Add(-2 * DefaultActiveSessionGrace)
 			manager.mu.Unlock()
 			byProgress := map[string]bool{
-				start(42, false).ID: true, start(43, false).ID: true, start(43, true).ID: true,
+				start(42, false).ID: true, start(43, false).ID: true,
 				open.ID: true, replanned.ID: true, quiet.ID: false,
+			}
+			if paused := start(43, true); compat {
+				byProgress[paused.ID] = true
 			}
 			watched := start(42, true)
 			manager.TouchPlayback(watched.ID, WholeStream)

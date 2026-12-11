@@ -72,9 +72,10 @@ func (s *Postgres) ProgressAge(ctx context.Context, sessionID string) (time.Dura
 //
 // The attempt is locked first, as every other stop does, so it ends once, and
 // the lifecycle row is read by a second statement, which sees progress saved
-// while this one waited. The play's pause state does not matter. A play without an
-// attempt (Audiobookshelf) has nothing to stop here, and its caller records the
-// end. It reports whether the play is over.
+// while this one waited. An attempt whose last accepted sample is paused is
+// kept: the paused timeout, with its setting and exemptions, decides when it
+// ends. A play without an attempt (Audiobookshelf) has nothing to stop here,
+// and its caller records the end. It reports whether the play is over.
 func (s *Postgres) ExpireStalled(ctx context.Context, sessionID, stopID string) (bool, error) {
 	if !isUUID(stopID) {
 		return false, playback.ErrInvalidStopIDV3
@@ -87,17 +88,21 @@ func (s *Postgres) ExpireStalled(ctx context.Context, sessionID, stopID string) 
 		return false, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	var stopped bool
+	var stopped, paused bool
 	err = tx.QueryRow(ctx, `
-		SELECT stopped_at IS NOT NULL FROM playback_v3_attempts
+		SELECT stopped_at IS NOT NULL, COALESCE((last_sample->>'is_paused')::boolean, FALSE)
+		FROM playback_v3_attempts
 		WHERE session_id = $1::uuid AND expires_at > NOW()
-		FOR UPDATE`, sessionID).Scan(&stopped)
+		FOR UPDATE`, sessionID).Scan(&stopped, &paused)
 	hasAttempt := err == nil
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return false, err
 	}
 	if stopped {
 		return true, nil
+	}
+	if paused {
+		return false, nil
 	}
 	var state string
 	var stalled bool

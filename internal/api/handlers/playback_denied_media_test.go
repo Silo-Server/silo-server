@@ -15,7 +15,8 @@ import (
 
 // A media request for a session the deny marker ended answers the way
 // progress and replan answer for the same end (issue #5500): 410 only when an
-// administrator or the paused timeout ended it, so the player leaves, and 404
+// administrator, the paused timeout or the lack of playback progress ended it,
+// so the player leaves, and 404
 // for any other end, so a player resuming after an expiry starts over at its
 // position instead of giving up. The marker withholds the bytes either way.
 func TestDeniedSessionMediaAnswersByHowTheSessionEnded(t *testing.T) {
@@ -33,6 +34,7 @@ func TestDeniedSessionMediaAnswersByHowTheSessionEnded(t *testing.T) {
 		{name: "abort", stopID: abortStopID, owner: 1, want: http.StatusNotFound},
 		{name: "administrator", stopID: adminStopID, owner: 1, want: http.StatusGone},
 		{name: "paused timeout", stopID: pausedTimeoutStopID, owner: 1, want: http.StatusGone},
+		{name: "no progress", stopID: stalledStopID, owner: 1, want: http.StatusGone},
 		// Only the owner learns how a session ended.
 		{name: "administrator, another account", stopID: adminStopID, owner: 2, want: http.StatusNotFound},
 		{name: "administrator, another profile", stopID: adminStopID, owner: 1, profile: "profile-2", want: http.StatusNotFound},
