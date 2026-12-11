@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "이 페어링은 만료됐거나 취소됐거나 이미 사용됐어요. 관리자 페이지에서 “Mac 추가”를 다시 시작하세요."
+      "value": "이 페어링은 만료됐거나 취소됐거나 이미 사용됐어요. 관리자 페이지에서 Mac을 다시 페어링하세요."
     }
   ],
   "error.not_acceptable": [
@@ -49977,12 +49977,6 @@
       "value": "Silo Node 앱"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Mac 추가"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -50053,12 +50047,6 @@
     {
       "type": 0,
       "value": "페어링 생성"
-    }
-  ],
-  "web.admin.nodes.addMac.description": [
-    {
-      "type": 0,
-      "value": "Apple 실리콘 Mac을 트랜스코딩 노드로 사용하세요. Mac 자체 하드웨어로 비디오를 변환해요."
     }
   ],
   "web.admin.nodes.addMac.downloadApp": [
@@ -50185,16 +50173,40 @@
       "value": "터미널"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Mac 추가"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "이 연결은 암호화되지 않아요. 신뢰할 수 있는 네트워크에서만 사용하세요."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Silo 컨테이너"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "다른 머신에서 Silo Docker 이미지를 트랜스코딩 노드로 실행해요. 해당 머신의 주소를 입력하세요."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "노드 실행 방식"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Apple 실리콘 Mac"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Silo Node 앱이 Mac을 이 서버와 페어링하고, Mac은 자체 하드웨어로 비디오를 변환해요."
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [

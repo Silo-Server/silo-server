@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Термін дії цього під’єднання минув, його скасовано або вже використано. Знову запустіть «Додати Mac» у панелі адміністрування."
+      "value": "Термін дії цього під’єднання минув, його скасовано або вже використано. Під’єднайте Mac знову в панелі адміністрування."
     }
   ],
   "error.not_acceptable": [
@@ -68094,12 +68094,6 @@
       "value": "Застосунок Silo Node"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Додати Mac"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -68170,12 +68164,6 @@
     {
       "type": 0,
       "value": "Створити під’єднання"
-    }
-  ],
-  "web.admin.nodes.addMac.description": [
-    {
-      "type": 0,
-      "value": "Використовуйте Mac з Apple silicon як вузол транскодування. Він конвертує відео власним обладнанням."
     }
   ],
   "web.admin.nodes.addMac.downloadApp": [
@@ -68306,16 +68294,40 @@
       "value": "Термінал"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Додати Mac"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "Це з’єднання не зашифровано. Використовуйте його лише в мережі, якій довіряєте."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Контейнер Silo"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "Інша машина запускає образ Silo Docker як вузол транскодування. Ви вводите його адресу."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "Як працює вузол"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Mac з Apple silicon"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Застосунок Silo Node під’єднує Mac до цього сервера, і Mac конвертує відео за допомогою власного обладнання."
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [

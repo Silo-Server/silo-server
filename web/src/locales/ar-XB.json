@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "\u200F\u202EThis pairing expired, was cancelled, or was already used. Start Add a Mac again in Admin.\u202C"
+      "value": "\u200F\u202EThis pairing expired, was cancelled, or was already used. Pair the Mac again from Admin.\u202C"
     }
   ],
   "error.not_acceptable": [
@@ -58885,12 +58885,6 @@
       "value": "\u200F\u202ESilo Node app\u202C"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EAdd a Mac\u202C"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -58961,12 +58955,6 @@
     {
       "type": 0,
       "value": "\u200F\u202ECreate pairing\u202C"
-    }
-  ],
-  "web.admin.nodes.addMac.description": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EUse a Mac with Apple silicon as a transcode node. It converts video with its own hardware.\u202C"
     }
   ],
   "web.admin.nodes.addMac.downloadApp": [
@@ -59097,16 +59085,40 @@
       "value": "\u200F\u202ETerminal\u202C"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EAdd a Mac\u202C"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "\u200F\u202EThis connection isn't encrypted. Use it only on a network you trust.\u202C"
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo container\u202C"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAnother machine runs the Silo Docker image as a transcode node. You enter its address.\u202C"
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHow the node runs\u202C"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMac with Apple silicon\u202C"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe Silo Node app pairs the Mac with this server, and the Mac converts video with its own hardware.\u202C"
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [

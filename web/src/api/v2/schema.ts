@@ -3833,7 +3833,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Read a pairing's state, for the Add a Mac dialog: whether the Mac redeemed it, and whether the server reached the Mac and enabled its node. */
+    /** Read a pairing's state, for the Mac choice of Add Transcode Node: whether the Mac redeemed it, and whether the server reached the Mac and enabled its node. */
     get: operations["getAdminNodePairing"];
     put?: never;
     post?: never;
@@ -35061,7 +35061,7 @@ export interface components {
       evidence_json?: unknown;
       /**
        * Format: date-time
-       * @description RFC 3339 instant in UTC with millisecond precision
+       * @description When a scan first created this group's row; a scan that changes the group keeps it, and a group that a scan removed and a later scan records again gets a new row and a new time; for rows recorded before this release, the oldest sighting still stored
        * @example 2026-01-02T03:04:05.678Z
        */
       first_seen_at: string;
@@ -35071,7 +35071,7 @@ export interface components {
       inferred_type: string;
       /**
        * Format: date-time
-       * @description RFC 3339 instant in UTC with millisecond precision
+       * @description When a scan last changed what it records for this group; a scan that finds it unchanged leaves it alone, except that a full scan can rewrite a group with files under two separate library paths; for rows unchanged since before this release, the last sighting
        * @example 2026-01-02T03:04:05.678Z
        */
       last_seen_at: string;
@@ -37701,6 +37701,11 @@ export interface components {
       /** @description The best recent playback throughput on this connection, a lower bound on its speed. A Test speed result clears it. */
       playback_sample?: components["schemas"]["PlaybackSample"];
       probe?: components["schemas"]["PlaybackProbe"];
+      /**
+       * Format: date-time
+       * @description With connection_recovery_v1: when an automatic quick speed test may next try to clear a first-strike learned_limit. Absent when there is no limit, the limit has escalated past its first strike, or it expires first.
+       */
+      retest_after?: string;
     };
     PlaybackControlSocketCapabilitiesOutputBody: {
       /** @description Whether the current principal may use the capability */

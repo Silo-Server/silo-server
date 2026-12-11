@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "การจับคู่นี้หมดอายุ ยกเลิกไปแล้ว หรือใช้ไปแล้ว โปรดเริ่ม “เพิ่ม Mac” อีกครั้งในหน้าผู้ดูแลระบบ"
+      "value": "การจับคู่นี้หมดอายุแล้ว ยกเลิกแล้ว หรือใช้ไปแล้ว โปรดจับคู่ Mac อีกครั้งจากหน้าผู้ดูแลระบบ"
     }
   ],
   "error.not_acceptable": [
@@ -50405,12 +50405,6 @@
       "value": "แอป Silo Node"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "เพิ่ม Mac"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -50481,12 +50475,6 @@
     {
       "type": 0,
       "value": "สร้างการจับคู่"
-    }
-  ],
-  "web.admin.nodes.addMac.description": [
-    {
-      "type": 0,
-      "value": "ใช้ Mac ที่มี Apple silicon เป็นโหนดแปลงรหัส Mac จะแปลงวิดีโอด้วยฮาร์ดแวร์ของตัวเอง"
     }
   ],
   "web.admin.nodes.addMac.downloadApp": [
@@ -50613,16 +50601,40 @@
       "value": "เทอร์มินัล"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "เพิ่ม Mac"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "การเชื่อมต่อนี้ไม่ได้เข้ารหัส โปรดใช้เฉพาะในเครือข่ายที่คุณเชื่อถือเท่านั้น"
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "คอนเทนเนอร์ Silo"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "เครื่องอื่นเรียกใช้อิมเมจ Docker ของ Silo เป็นโหนดแปลงรหัส คุณต้องป้อนที่อยู่ของเครื่องนั้นเอง"
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "วิธีที่โหนดทำงาน"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Mac ที่มี Apple silicon"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "แอป Silo Node จะจับคู่ Mac กับเซิร์ฟเวอร์นี้ และ Mac จะแปลงวิดีโอด้วยฮาร์ดแวร์ของตัวเอง"
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [

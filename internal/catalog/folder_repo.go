@@ -1582,7 +1582,9 @@ func (r *FolderRepository) GetScanWarning(ctx context.Context, id int) (ScanWarn
 // UpdateScanWarningIfUnchanged leaves warnings from overlapping scans untouched.
 // An empty replacement clears the warning and its one-shot cleanup allowance;
 // changing a message retains that allowance. Identity avoids relying on clocks
-// being synchronized between scanning nodes. A changed warning is a normal no-op.
+// being synchronized between scanning nodes. A changed warning is a normal no-op,
+// and so is a replacement that changes no column, such as clearing a warning
+// that is already clear.
 func (r *FolderRepository) UpdateScanWarningIfUnchanged(ctx context.Context, id int, expected, replacement ScanWarning) error {
 	_, err := r.pool.Exec(ctx, `
 		UPDATE media_folders
@@ -1593,7 +1595,10 @@ func (r *FolderRepository) UpdateScanWarningIfUnchanged(ctx context.Context, id 
 		WHERE id = $1
 			AND scan_warning_code IS NOT DISTINCT FROM $5::text
 			AND scan_warning_message IS NOT DISTINCT FROM $6::text
-			AND scan_warning_at IS NOT DISTINCT FROM $7::timestamptz`,
+			AND scan_warning_at IS NOT DISTINCT FROM $7::timestamptz
+			AND (scan_warning_code, scan_warning_message, scan_warning_at, allow_empty_cleanup_once)
+				IS DISTINCT FROM ($2::text, $3::text, $4::timestamptz,
+					CASE WHEN $2::text IS NULL THEN false ELSE allow_empty_cleanup_once END)`,
 		id, replacement.Code, replacement.Message, replacement.At, expected.Code, expected.Message, expected.At)
 	if err != nil {
 		return fmt.Errorf("updating unchanged scan warning: %w", err)

@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Este pareamento expirou, foi cancelado ou já foi usado. Use “Adicionar um Mac” novamente na administração."
+      "value": "Este pareamento expirou, foi cancelado ou já foi usado. Pareie o Mac novamente na administração."
     }
   ],
   "error.not_acceptable": [
@@ -62012,12 +62012,6 @@
       "value": "App Silo Node"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Adicionar um Mac"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -62088,12 +62082,6 @@
     {
       "type": 0,
       "value": "Criar pareamento"
-    }
-  ],
-  "web.admin.nodes.addMac.description": [
-    {
-      "type": 0,
-      "value": "Use um Mac com Apple silicon como nó de transcodificação. Ele converte vídeo com o próprio hardware."
     }
   ],
   "web.admin.nodes.addMac.downloadApp": [
@@ -62220,16 +62208,40 @@
       "value": "Terminal"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Adicionar um Mac"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "Esta conexão não é criptografada. Use-a apenas em uma rede de confiança."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Contêiner do Silo"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "Outra máquina executa a imagem Docker do Silo como nó de transcodificação. Você informa o endereço dela."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "Como o nó é executado"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Mac com Apple silicon"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "O app Silo Node pareia o Mac com este servidor, e o Mac converte vídeo com o próprio hardware."
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [

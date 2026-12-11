@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Срок действия привязки истёк, она отменена или уже использована. Снова запустите «Добавить Mac» в панели администратора."
+      "value": "Срок действия привязки истёк, она отменена или уже использована. Привяжите Mac заново в панели администратора."
     }
   ],
   "error.not_acceptable": [
@@ -69004,12 +69004,6 @@
       "value": "Приложение Silo Node"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Добавить Mac"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -69080,12 +69074,6 @@
     {
       "type": 0,
       "value": "Создать привязку"
-    }
-  ],
-  "web.admin.nodes.addMac.description": [
-    {
-      "type": 0,
-      "value": "Используйте Mac с Apple silicon как узел транскодирования. Он преобразует видео собственными аппаратными средствами."
     }
   ],
   "web.admin.nodes.addMac.downloadApp": [
@@ -69216,16 +69204,40 @@
       "value": "Терминал"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Добавить Mac"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "Это подключение не зашифровано. Используйте его только в доверенной сети."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Контейнер Silo"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "На другом компьютере образ Silo для Docker работает как узел транскодирования. Вы указываете его адрес."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "Как работает узел"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Mac с Apple silicon"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Приложение Silo Node привязывает Mac к этому серверу, а Mac преобразует видео на собственном оборудовании."
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [

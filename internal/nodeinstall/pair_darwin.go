@@ -169,7 +169,7 @@ func installPairedNode(given nodeInstallSettings, out io.Writer) error {
 		out = jsonLines{out: out}
 	}
 	if !nodebuild.Node {
-		return errors.New("this silo build links Homebrew libraries; use the command Admin > Nodes > Add a Mac shows, which downloads the right binary")
+		return errors.New("this silo build links Homebrew libraries; use the command Admin > Nodes > Add Transcode shows for a Mac, which downloads the right binary")
 	}
 	pairing, err := nodepairing.ParsePairingText(given.pair)
 	if err != nil {
@@ -400,7 +400,7 @@ func redeemPairing(ctx context.Context, pairing nodepairing.ParsedPairing, insta
 
 // errPairingGone stops the wait for a pairing the server no longer has for
 // this node.
-var errPairingGone = errors.New("the server no longer has this pairing; start Add a Mac again in Admin")
+var errPairingGone = errors.New("the server no longer has this pairing; start a new pairing from Add Transcode in Admin")
 
 // waitPairingConfirmed polls the pairing's state as the new node until the
 // server confirms it, the pairing closes, or pairConfirmTimeout passes.
