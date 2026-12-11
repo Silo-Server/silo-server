@@ -505,7 +505,7 @@ describe("useSeasonRequest", () => {
   it("reloads the series' missing episodes once the renumbering job completes", async () => {
     serveEpisodeOrder(stubServer({}));
     const queryClient = newClient();
-    const missing = catalogKeys.itemUnavailableEpisodes("series-1");
+    const missing = catalogKeys.itemUnavailableEpisodes("season-2");
     queryClient.setQueryData(missing, { episodes: [] });
     const save = renderHook(() => useSaveEpisodeOrder("series-1", "Series"), {
       wrapper: wrapperFor(queryClient),
