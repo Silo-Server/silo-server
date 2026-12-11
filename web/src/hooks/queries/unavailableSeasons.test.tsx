@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setProfileId } from "@/api/client";
 import { installPolicyStorageMocks } from "@/pages/admin-policy/policyTestUtils";
 import { useCatalogSeriesUnavailableSeasons } from "./catalogRead";
+import { invalidateSeriesEpisodes } from "./items";
 import { catalogKeys } from "./keys";
 
 const season2 = {
@@ -89,6 +90,21 @@ describe("useCatalogSeriesUnavailableSeasons", () => {
     );
     expect(result.current.pending).toBe(false);
     expect(urls.find((url) => url.includes("/unavailable-seasons"))).toContain("today=2027-01-06");
+    queryClient.clear();
+  });
+
+  it("reads the list again when a renumber or refresh reloads the series' seasons", async () => {
+    const urls = stubServer({
+      capability: { state: "available", unavailable_seasons: true },
+      list: "ok",
+    });
+    const queryClient = newClient();
+    const { result } = setup(queryClient);
+    await waitFor(() => expect(result.current.seasons).toHaveLength(1));
+    const reads = () => urls.filter((url) => url.includes("/unavailable-seasons")).length;
+    expect(reads()).toBe(1);
+    await invalidateSeriesEpisodes(queryClient, "series-1");
+    expect(reads()).toBe(2);
     queryClient.clear();
   });
 
