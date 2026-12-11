@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -74,6 +74,7 @@ describe("useCatalogSeriesUnavailableSeasons", () => {
     vi.setSystemTime(new Date(2027, 0, 6, 23, 30));
   });
   afterEach(() => {
+    onlineManager.setOnline(true);
     vi.useRealTimers();
     vi.unstubAllGlobals();
   });
@@ -144,6 +145,39 @@ describe("useCatalogSeriesUnavailableSeasons", () => {
     expect(result.current.pending).toBe(true);
     await waitFor(() => expect(result.current.seasons).toHaveLength(1));
     expect(result.current.pending).toBe(false);
+    queryClient.clear();
+  });
+
+  it("is not pending while offline holds the capability read", async () => {
+    stubServer({ capability: { state: "available", unavailable_seasons: true }, list: "ok" });
+    onlineManager.setOnline(false);
+    const queryClient = newClient();
+    const { result } = setup(queryClient);
+    await waitFor(() =>
+      expect(
+        queryClient.getQueryState(catalogKeys.unavailableEpisodesCapability())?.fetchStatus,
+      ).toBe("paused"),
+    );
+    expect(result.current).toEqual({ seasons: [], pending: false });
+    queryClient.clear();
+  });
+
+  it("is not pending while offline holds the list read", async () => {
+    stubServer({ capability: { state: "available", unavailable_seasons: true }, list: "ok" });
+    const queryClient = newClient();
+    queryClient.setQueryData(catalogKeys.unavailableEpisodesCapability(), {
+      episodes: true,
+      seasons: true,
+    });
+    onlineManager.setOnline(false);
+    const { result } = setup(queryClient);
+    await waitFor(() =>
+      expect(
+        queryClient.getQueryCache().findAll({ queryKey: ["catalog", "series", "series-1"] })[0]
+          ?.state.fetchStatus,
+      ).toBe("paused"),
+    );
+    expect(result.current).toEqual({ seasons: [], pending: false });
     queryClient.clear();
   });
 

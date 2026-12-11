@@ -1,4 +1,10 @@
-import { hashKey, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import {
+  hashKey,
+  useQuery,
+  useQueryClient,
+  type FetchStatus,
+  type QueryClient,
+} from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 
 import type {
@@ -238,6 +244,15 @@ async function fetchUnavailableEpisodesSupport(
 }
 
 /**
+ * Whether a read with no answer yet is actually under way. A read that the
+ * browser being offline has paused counts as settled, so a page does not hold
+ * its content behind a skeleton until the connection returns.
+ */
+function readInFlight(query: { isPending: boolean; fetchStatus: FetchStatus }): boolean {
+  return query.isPending && query.fetchStatus === "fetching";
+}
+
+/**
  * What the server offers of the unavailable-episodes feature, and whether
  * the read is still out. Reads the capability only while enabled, and answers
  * nothing while the last read failed.
@@ -252,7 +267,7 @@ function useUnavailableEpisodesCapability(enabled: boolean): {
     staleTime: 60 * 1000,
     enabled,
   });
-  const pending = enabled && capability.isPending;
+  const pending = enabled && readInFlight(capability);
   // TanStack keeps the cached answer when a refresh fails; the server may
   // have changed since, so a failed read counts as no support for either.
   if (!enabled || capability.isError || !capability.data) {
@@ -280,7 +295,8 @@ const NO_UNAVAILABLE_SEASONS: UnavailableSeason[] = [];
  * viewer's local date. Empty when the server does not offer the list and when
  * the list fails: the season row then shows only the seasons the library has.
  * Pending while the capability read, or a supporting server's list, is still
- * out, so a page can wait rather than redraw once the list arrives.
+ * out, so a page can wait rather than redraw once the list arrives; a read
+ * paused while offline is not pending.
  */
 export function useCatalogSeriesUnavailableSeasons(
   seriesId: string | undefined,
@@ -303,7 +319,7 @@ export function useCatalogSeriesUnavailableSeasons(
   if (!support.seasons || list.isError) {
     return { seasons: NO_UNAVAILABLE_SEASONS, pending: capabilityPending };
   }
-  return { seasons: list.data ?? NO_UNAVAILABLE_SEASONS, pending: list.isPending };
+  return { seasons: list.data ?? NO_UNAVAILABLE_SEASONS, pending: readInFlight(list) };
 }
 
 const NO_UNAVAILABLE_EPISODES: EpisodeListItem[] = [];
