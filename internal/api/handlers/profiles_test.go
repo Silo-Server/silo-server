@@ -128,3 +128,33 @@ func TestAvatarWritesFollowTheHouseholdRule(t *testing.T) {
 		}
 	})
 }
+
+// A stored legacy ref and an old client's echo must resolve identically.
+// The response must never send the old ref back to a client that builds a
+// third-party URL from it.
+func TestProfileAvatarPresetCompatibility(t *testing.T) {
+	h := &ProfileHandler{}
+	for _, raw := range []string{"preset:dicebear:identicon:swift-fox", "dicebear:fun-emoji:cow", "avatar-1", "preset:avatar-8"} {
+		for id, animal := range map[string]string{"profile-1": "horse", "profile-2": "cat"} {
+			profile := userstore.Profile{ID: id, Avatar: raw}
+			v := h.profileResponseWith(t.Context(), profile, profilePreferences{})
+			want := "preset:farm-" + animal
+			if v.AvatarSource != "preset" || v.Avatar != want || v.AvatarURL != "/profile-avatars/farm-"+animal+".png" {
+				t.Fatalf("%s legacy %q resolved to %q, %q, %q", id, raw, v.AvatarSource, v.Avatar, v.AvatarURL)
+			}
+			if got, err := normalizePresetAvatarReference(id, raw); err != nil || got != want {
+				t.Errorf("normalize %q = %q, %v, want %q", raw, got, err, want)
+			}
+		}
+	}
+	for _, input := range []string{"farm-tractor", "preset:farm-tractor"} {
+		if got, err := normalizePresetAvatarReference("profile-1", input); err != nil || got != "preset:farm-tractor" {
+			t.Errorf("normalize %q = %q, %v", input, got, err)
+		}
+	}
+	for _, bad := range []string{"preset:farm-unknown", "upload:other", "preset:../cow", "preset:dicebear:unknown:seed", "preset:avatar-9"} {
+		if _, err := normalizePresetAvatarReference("profile-1", bad); err == nil {
+			t.Errorf("accepted %q", bad)
+		}
+	}
+}
