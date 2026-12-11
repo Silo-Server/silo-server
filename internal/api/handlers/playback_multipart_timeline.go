@@ -98,7 +98,9 @@ func (h *PlaybackHandler) multipartPartsV3(ctx context.Context, file *models.Med
 		if part.file == nil {
 			return nil, errMultipartIncomplete
 		}
-		if part.duration <= 0 {
+		// The representative's own duration bounds a seek into it, so another
+		// version's must not stand in for an unknown one.
+		if part.duration <= 0 || part.file.Duration <= 0 {
 			return nil, errMultipartDuration
 		}
 	}

@@ -246,6 +246,7 @@ function currentProfileQualityFallback(profile?: Profile | null): string | null 
 function buildInitialSubtitleTrackIndexes({
   item,
   audioTrackIndex,
+  audioTrackIndexOverride,
   subtitleMode,
   preferredSubtitleLanguage,
   preferredSubtitleTrackSignature,
@@ -253,6 +254,8 @@ function buildInitialSubtitleTrackIndexes({
 }: {
   item: WatchDetail;
   audioTrackIndex?: number;
+  /** One file's own audio track, when it differs from audioTrackIndex. */
+  audioTrackIndexOverride?: { fileId: number; index: number | undefined };
   subtitleMode: SubtitleMode;
   preferredSubtitleLanguage: string | null;
   preferredSubtitleTrackSignature: PlayerSubtitleTrackSignature | null;
@@ -293,8 +296,12 @@ function buildInitialSubtitleTrackIndexes({
       hearing_impaired: track.hearing_impaired,
       url: "",
     }));
+    const versionAudioTrackIndex =
+      audioTrackIndexOverride?.fileId === version.file_id
+        ? audioTrackIndexOverride.index
+        : audioTrackIndex;
     const selectedAudioTrackIndex =
-      audioTrackIndex ??
+      versionAudioTrackIndex ??
       version.effective_audio_track_index ??
       (version.audio_tracks?.length ? 0 : null);
     const selectedSubtitleTrackIndex = resolveSubtitleAutoSelect({
@@ -406,24 +413,6 @@ export function buildWatchPageProps({
       : request.prePlaySubtitleMode === "off"
         ? null
         : preferredSubtitleTrackSignature;
-  const initialSubtitleTrackIndexes = buildInitialSubtitleTrackIndexes({
-    item,
-    audioTrackIndex: request.audioTrackIndex,
-    subtitleMode,
-    preferredSubtitleLanguage,
-    preferredSubtitleTrackSignature: effectivePreferredSubtitleTrackSignature,
-    showForcedSubtitles,
-  });
-
-  const intro: PlayerTimeRange | null = item.intro ?? null;
-  const credits: PlayerTimeRange | null = item.credits ?? null;
-  const recap: PlayerTimeRange | null = item.recap ?? null;
-  const preview: PlayerTimeRange | null = item.preview ?? null;
-  // The profile DTO is the compatibility fallback for servers before settings
-  // contract revision 7. WatchPlaybackHost replaces this with the canonical
-  // enum whenever the connected server advertises it.
-  const introSkipMode: IntroSkipMode = currentProfile?.auto_skip_intro ? "always" : "ask";
-  const autoSkipRecap = currentProfile?.auto_skip_recap ?? false;
   // Watched items store position 0, so any nonzero position is a live resume
   // point — including a rewatch in flight (played stays true).
   const savedPosition = request.restart ? 0 : (item.user_data?.position_seconds ?? 0);
@@ -439,6 +428,27 @@ export function buildWatchPageProps({
       ? rebindAudioTrackIndex(item, request.audioTrackIndex, resumeFromFileId, partResume.fileId)
       : request.audioTrackIndex;
 
+  const initialSubtitleTrackIndexes = buildInitialSubtitleTrackIndexes({
+    item,
+    audioTrackIndex: request.audioTrackIndex,
+    audioTrackIndexOverride: partResume
+      ? { fileId: partResume.fileId, index: explicitAudioTrackIndex }
+      : undefined,
+    subtitleMode,
+    preferredSubtitleLanguage,
+    preferredSubtitleTrackSignature: effectivePreferredSubtitleTrackSignature,
+    showForcedSubtitles,
+  });
+
+  const intro: PlayerTimeRange | null = item.intro ?? null;
+  const credits: PlayerTimeRange | null = item.credits ?? null;
+  const recap: PlayerTimeRange | null = item.recap ?? null;
+  const preview: PlayerTimeRange | null = item.preview ?? null;
+  // The profile DTO is the compatibility fallback for servers before settings
+  // contract revision 7. WatchPlaybackHost replaces this with the canonical
+  // enum whenever the connected server advertises it.
+  const introSkipMode: IntroSkipMode = currentProfile?.auto_skip_intro ? "always" : "ask";
+  const autoSkipRecap = currentProfile?.auto_skip_recap ?? false;
   const resumeHints: ResumeHints | undefined =
     item.user_data?.last_file_id != null ||
     item.user_data?.last_resolution != null ||
