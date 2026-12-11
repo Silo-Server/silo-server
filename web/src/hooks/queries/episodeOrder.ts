@@ -193,7 +193,6 @@ function useRenumberingSave<B>(
       });
       invalidateEpisodeOrder(queryClient, contentId);
       await Promise.all([
-        resetSeasonRequests(queryClient, contentId),
         queryClient.invalidateQueries({ queryKey: ["items", "detail", contentId] }),
         queryClient.invalidateQueries({ queryKey: ["catalog", "items", contentId, "detail"] }),
         invalidateSeriesEpisodes(queryClient, contentId),
@@ -209,7 +208,6 @@ function useRenumberingSave<B>(
             description: undefined,
           });
         invalidateEpisodeOrder(queryClient, contentId);
-        void resetSeasonRequests(queryClient, contentId);
         void invalidateSeriesEpisodes(queryClient, contentId);
         return;
       }

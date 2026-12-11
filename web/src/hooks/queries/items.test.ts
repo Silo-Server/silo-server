@@ -190,6 +190,7 @@ describe("item query helpers", () => {
     mocks.useQueryClient.mockReturnValue({
       invalidateQueries,
       cancelQueries: vi.fn().mockResolvedValue(undefined),
+      resetQueries: vi.fn().mockResolvedValue(undefined),
     });
 
     useRefreshItemMetadata();
@@ -224,29 +225,44 @@ describe("item query helpers", () => {
     expect(invalidateQueries).toHaveBeenCalled();
   });
 
-  it("reloads a season's missing episodes after refreshing its metadata", async () => {
-    const invalidateQueries = vi.fn().mockResolvedValue(undefined);
-    mocks.useQueryClient.mockReturnValue({
-      invalidateQueries,
-      cancelQueries: vi.fn().mockResolvedValue(undefined),
-    });
-
-    useRefreshItemMetadata();
-    const options = mocks.useMutation.mock.calls[
-      mocks.useMutation.mock.calls.length - 1
-    ]?.[0] as RefreshMetadataMutationOptions;
-    const variables: RefreshMetadataVariables = {
+  // A refresh can change the numbers and TMDB ID a cached Request chip's
+  // request body names, for the series page and every season page.
+  it.each([
+    {
+      label: "a season",
       item: { content_id: "season-2", type: "season", series_id: "series-1", season_number: 2 },
-      mode: "quick",
-    };
-    const context = options.onMutate?.(variables);
-    await options.onSuccess?.({ job: { result_payload: {} } }, variables, context);
+    },
+    { label: "the series", item: { content_id: "series-1", type: "series" } },
+  ])(
+    "reloads missing episodes and season request state after refreshing $label",
+    async ({ item }) => {
+      const invalidateQueries = vi.fn().mockResolvedValue(undefined);
+      const resetQueries = vi.fn().mockResolvedValue(undefined);
+      mocks.useQueryClient.mockReturnValue({
+        invalidateQueries,
+        resetQueries,
+        cancelQueries: vi.fn().mockResolvedValue(undefined),
+      });
 
-    const missing = ["catalog", "items", "season-2", "unavailable-episodes", "default"];
-    expect(
-      invalidateQueries.mock.calls.some(([filters]) => filters?.predicate?.({ queryKey: missing })),
-    ).toBe(true);
-  });
+      useRefreshItemMetadata();
+      const options = mocks.useMutation.mock.calls[
+        mocks.useMutation.mock.calls.length - 1
+      ]?.[0] as RefreshMetadataMutationOptions;
+      const variables = { item, mode: "quick" } as RefreshMetadataVariables;
+      const context = options.onMutate?.(variables);
+      await options.onSuccess?.({ job: { result_payload: {} } }, variables, context);
+
+      const missing = ["catalog", "items", "season-2", "unavailable-episodes", "default"];
+      expect(
+        invalidateQueries.mock.calls.some(([filters]) =>
+          filters?.predicate?.({ queryKey: missing }),
+        ),
+      ).toBe(true);
+      expect(resetQueries).toHaveBeenCalledWith({
+        queryKey: ["requests", "season-state", "series-1"],
+      });
+    },
+  );
 
   // A renumbered season keeps its ID, so a cached Request chip would still
   // name the old season number; a series save can change the TMDB ID the
