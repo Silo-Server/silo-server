@@ -36,8 +36,9 @@ type UnavailableSeasonView struct {
 // SeriesUnavailableSeasons answers the seasons of a series the viewer can see
 // that have no file in any library: stored seasons other than specials with at
 // least one listed, dated episode. A season with an episode aired before today
-// is missing; one whose dated episodes all air today or later is upcoming. It
-// reads the database only.
+// is missing; one whose dated episodes all air today or later is upcoming. The
+// seasons come from the database with no metadata-provider call; posters are
+// resolved as the other season lists resolve them.
 func (h *CatalogResourceHandler) SeriesUnavailableSeasons(ctx context.Context, v ItemViewer, seriesID string, today time.Time) ([]UnavailableSeasonView, error) {
 	const failed = "Failed to list unavailable seasons"
 	if err := h.ensureSeriesVisible(ctx, v, seriesID, failed); err != nil {

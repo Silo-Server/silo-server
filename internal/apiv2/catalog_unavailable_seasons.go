@@ -43,7 +43,7 @@ type UnavailableSeasonCollectionOutput struct {
 
 func registerCatalogItemUnavailableSeasons(reg *Registry) {
 	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/items/{id}/unavailable-seasons", "listCatalogItemUnavailableSeasons", "catalog",
-		"The seasons of a series that no library has a file for, in season order, so a season picker can show them beside the seasons the library has (listSeriesSeasons). Lists stored seasons other than specials with at least one dated episode: missing when an episode aired before today, upcoming when every dated episode airs today or later. Read from the server's own data only. Covered by the unavailable-episodes capability (unavailable_seasons).")), reg.listCatalogItemUnavailableSeasons)
+		"The seasons of a series that no library has a file for, in season order, so a season picker can show them beside the seasons the library has (listSeriesSeasons). Lists stored seasons other than specials with at least one dated episode: missing when an episode aired before today, upcoming when every dated episode airs today or later. The seasons come from the server's database with no metadata-provider call; posters are resolved as in the other season lists. Covered by the unavailable-episodes capability (unavailable_seasons).")), reg.listCatalogItemUnavailableSeasons)
 }
 
 func (reg *Registry) listCatalogItemUnavailableSeasons(ctx context.Context, in *CatalogItemUnavailableSeasonsInput) (*UnavailableSeasonCollectionOutput, error) {

@@ -9205,7 +9205,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** The seasons of a series that no library has a file for, in season order, so a season picker can show them beside the seasons the library has (listSeriesSeasons). Lists stored seasons other than specials with at least one dated episode: missing when an episode aired before today, upcoming when every dated episode airs today or later. Read from the server's own data only. Covered by the unavailable-episodes capability (unavailable_seasons). */
+    /** The seasons of a series that no library has a file for, in season order, so a season picker can show them beside the seasons the library has (listSeriesSeasons). Lists stored seasons other than specials with at least one dated episode: missing when an episode aired before today, upcoming when every dated episode airs today or later. The seasons come from the server's database with no metadata-provider call; posters are resolved as in the other season lists. Covered by the unavailable-episodes capability (unavailable_seasons). */
     get: operations["listCatalogItemUnavailableSeasons"];
     put?: never;
     post?: never;
