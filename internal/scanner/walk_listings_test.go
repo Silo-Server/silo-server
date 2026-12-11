@@ -58,7 +58,7 @@ func TestWalkListingsEvictsByEntryAndByteCaps(t *testing.T) {
 	})
 
 	t.Run("byte cap evicts oldest", func(t *testing.T) {
-		_, singleBytes := walkListingCost("/dir1", makeStubEntries(1, 200))
+		_, singleBytes := walkListingCost("/dir1", "", makeStubEntries(1, 200))
 		// Allow 4x a single directory so each fits under the 1/4 single-dir limit,
 		// then insert 5 to force eviction.
 		cache := newBoundedWalkListings(100, singleBytes*4)
@@ -111,6 +111,26 @@ func TestWalkListingsEvictsByEntryAndByteCaps(t *testing.T) {
 		}
 		if len(got) != 5 {
 			t.Fatalf("fallback read returned %d entries, want 5", len(got))
+		}
+	})
+
+	t.Run("retargeted physical path misses and replaces cached listing", func(t *testing.T) {
+		cache := newBoundedWalkListings(64, 32<<10)
+		oldEntries := makeStubEntries(1, 8)
+		newEntries := makeStubEntries(2, 8)
+		cache.setPhysical("/lib/link", "/target-a", oldEntries)
+
+		got, ok := cache.getPhysical("/lib/link", "/target-a")
+		if !ok || len(got) != 1 {
+			t.Fatalf("matching physical path hit = (%v, %d), want (true, 1)", ok, len(got))
+		}
+		if _, ok := cache.getPhysical("/lib/link", "/target-b"); ok {
+			t.Fatal("expected retargeted physical path to miss cache")
+		}
+		cache.setPhysical("/lib/link", "/target-b", newEntries)
+		got, ok = cache.getPhysical("/lib/link", "/target-b")
+		if !ok || len(got) != 2 {
+			t.Fatalf("updated physical path hit = (%v, %d), want (true, 2)", ok, len(got))
 		}
 	})
 }

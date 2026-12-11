@@ -29,6 +29,7 @@ const (
 
 type walkListingItem struct {
 	dir        string
+	physical   string
 	entries    []os.DirEntry
 	entryCount int
 	byteSize   int
@@ -61,11 +62,11 @@ func newBoundedWalkListings(maxEntries, maxBytes int) *walkListings {
 	}
 }
 
-func walkListingCost(dir string, entries []os.DirEntry) (entryCount, byteSize int) {
+func walkListingCost(dir, physical string, entries []os.DirEntry) (entryCount, byteSize int) {
 	// Charge empty directories one entry slot and base overhead so many empty
 	// directories are bounded by both caps.
 	entryCount = max(len(entries), 1)
-	byteSize = walkListingsDirBytes + len(dir)
+	byteSize = walkListingsDirBytes + len(dir) + len(physical)
 	for _, entry := range entries {
 		byteSize += walkListingsEntryBytes + len(entry.Name())
 	}
@@ -81,6 +82,13 @@ func scanWalkListings(ctx context.Context) *walkListings {
 }
 
 func (l *walkListings) get(dir string) ([]os.DirEntry, bool) {
+	return l.getPhysical(dir, "")
+}
+
+// getPhysical returns a cached listing for dir, requiring it to match physical
+// when physical is non-empty so a retargeted symlink during a rerun does not
+// reuse the old target's entries.
+func (l *walkListings) getPhysical(dir, physical string) ([]os.DirEntry, bool) {
 	if l == nil {
 		return nil, false
 	}
@@ -90,20 +98,26 @@ func (l *walkListings) get(dir string) ([]os.DirEntry, bool) {
 		l.mu.Unlock()
 		return nil, false
 	}
-	l.recent.MoveToFront(elem)
 	item, ok := elem.Value.(*walkListingItem)
-	l.mu.Unlock()
-	if !ok {
+	if !ok || (physical != "" && item.physical != physical) {
+		l.mu.Unlock()
 		return nil, false
 	}
-	return item.entries, true
+	l.recent.MoveToFront(elem)
+	entries := item.entries
+	l.mu.Unlock()
+	return entries, true
 }
 
 func (l *walkListings) set(dir string, entries []os.DirEntry) {
+	l.setPhysical(dir, "", entries)
+}
+
+func (l *walkListings) setPhysical(dir, physical string, entries []os.DirEntry) {
 	if l == nil || l.maxEntries <= 0 || l.maxBytes <= 0 {
 		return
 	}
-	entryCount, byteSize := walkListingCost(dir, entries)
+	entryCount, byteSize := walkListingCost(dir, physical, entries)
 	maxSingleEntries := l.maxEntries
 	if maxSingleEntries >= 4 {
 		maxSingleEntries /= 4
@@ -130,6 +144,7 @@ func (l *walkListings) set(dir string, entries []os.DirEntry) {
 		} else {
 			l.totalEntries += entryCount - item.entryCount
 			l.totalBytes += byteSize - item.byteSize
+			item.physical = physical
 			item.entries = entries
 			item.entryCount = entryCount
 			item.byteSize = byteSize
@@ -139,6 +154,7 @@ func (l *walkListings) set(dir string, entries []os.DirEntry) {
 	if _, exists := l.items[dir]; !exists {
 		item := &walkListingItem{
 			dir:        dir,
+			physical:   physical,
 			entries:    entries,
 			entryCount: entryCount,
 			byteSize:   byteSize,

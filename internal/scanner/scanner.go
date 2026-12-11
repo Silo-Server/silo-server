@@ -947,12 +947,12 @@ func (w *logicalTreeWalk) directory(ctx context.Context, logicalPath, physicalPa
 }
 
 func (w *logicalTreeWalk) listDirectory(ctx context.Context, logicalPath, physicalPath string) ([]os.DirEntry, error) {
-	if entries, ok := w.listings.get(logicalPath); ok {
+	if entries, ok := w.listings.getPhysical(logicalPath, physicalPath); ok {
 		return entries, nil
 	}
 	entries, err := readDirectoryWithRetry(ctx, physicalPath, w.readDir)
 	if err == nil && w.listings != nil {
-		w.listings.set(logicalPath, entries)
+		w.listings.setPhysical(logicalPath, physicalPath, entries)
 	}
 	return entries, err
 }
