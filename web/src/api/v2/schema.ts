@@ -3833,7 +3833,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Read a pairing's state, for the Add a Mac dialog: whether the Mac redeemed it, and whether the server reached the Mac and enabled its node. */
+    /** Read a pairing's state, for the Mac choice of Add Transcode Node: whether the Mac redeemed it, and whether the server reached the Mac and enabled its node. */
     get: operations["getAdminNodePairing"];
     put?: never;
     post?: never;

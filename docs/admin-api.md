@@ -1285,7 +1285,7 @@ response advertises `deployment_nodes: true` when this server supports it.
 
 ## Pairing a Mac
 
-Admin > Nodes > **Add a Mac** adds a Mac as a transcode node from a one-time
+Admin > Nodes > **Add Transcode**, with **Mac with Apple silicon** chosen, adds a Mac as a transcode node from a one-time
 pairing: an administrator creates it, the Mac redeems it for a node and its key,
 and the server checks the Mac's address, reads its capabilities, and enables the
 node once they show VideoToolbox. `GET /api/v2/admin/nodes/capabilities`
