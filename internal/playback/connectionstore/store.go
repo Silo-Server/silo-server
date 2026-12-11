@@ -385,13 +385,14 @@ func (s *Store) ReportProbe(ctx context.Context, user int, device, key string, r
 }
 
 // ReportPlaybackRecovery applies conservative post-stall playback headroom from
-// a clean plan summary. It clears an active learned limit at no more than
-// MaxAutoClearStrikes (preserving strike history) when the limit predates the
-// clean interval and headroom exceeds it by 25%, and invalidates a stale
-// sub-target settled probe under the same guard so the next idle check
-// re-probes cleanly. When cleanEndAt is non-zero,
+// a clean plan summary. A constraint outgrows it when it predates the clean
+// interval and headroom is at least 25% above it. An outgrown active learned
+// limit at no more than MaxAutoClearStrikes is cleared (preserving strike
+// history). An outgrown sub-target settled probe is replaced with a lower-bound
+// reading of headroomKbps measured now, keeping its transport, so recovery never
+// lowers the reading the next start plans with. When cleanEndAt is non-zero,
 // the clean interval ends at LEAST(now(), cleanEndAt) so delayed summaries
-// cannot clear constraints recorded after the summarized playback ended. It
+// cannot touch constraints recorded after the summarized playback ended. It
 // never writes headroom into the 7-day playback_sample.
 func (s *Store) ReportPlaybackRecovery(ctx context.Context, user int, device, key string, headroomKbps int, cleanPlayed time.Duration, targetKbps int, cleanEndAt time.Time) error {
 	if s == nil || device == "" || key == "" || headroomKbps < 100 || cleanPlayed < RecoveryMinCleanPlayed {
@@ -401,73 +402,70 @@ func (s *Store) ReportPlaybackRecovery(ctx context.Context, user int, device, ke
 	if !cleanEndAt.IsZero() {
 		endBound = &cleanEndAt
 	}
+	// LEAST ignores a NULL $7, so the clean interval starts at
+	// LEAST(now(), cleanEndAt) - cleanPlayed, or now() - cleanPlayed without an
+	// end bound. Every SET expression reads the row as it was before the update.
 	_, err := s.Pool.Exec(ctx, `
 		UPDATE playback_connections
 		SET limit_kbps = CASE
 		        WHEN limit_kbps IS NOT NULL AND observed_at IS NOT NULL
-		         AND observed_at <= (CASE WHEN $7::timestamptz IS NOT NULL THEN LEAST(now(), $7::timestamptz) ELSE now() END) - $5::interval
+		         AND observed_at <= LEAST(now(), $7::timestamptz) - $5::interval
 		         AND $4 >= (limit_kbps * 5 + 3) / 4 AND limit_strikes <= $8
 		        THEN NULL ELSE limit_kbps END,
 		    observed_at = CASE
 		        WHEN limit_kbps IS NOT NULL AND observed_at IS NOT NULL
-		         AND observed_at <= (CASE WHEN $7::timestamptz IS NOT NULL THEN LEAST(now(), $7::timestamptz) ELSE now() END) - $5::interval
+		         AND observed_at <= LEAST(now(), $7::timestamptz) - $5::interval
 		         AND $4 >= (limit_kbps * 5 + 3) / 4 AND limit_strikes <= $8
 		        THEN NULL ELSE observed_at END,
 		    limit_expires_at = CASE
 		        WHEN limit_kbps IS NOT NULL AND observed_at IS NOT NULL
-		         AND observed_at <= (CASE WHEN $7::timestamptz IS NOT NULL THEN LEAST(now(), $7::timestamptz) ELSE now() END) - $5::interval
+		         AND observed_at <= LEAST(now(), $7::timestamptz) - $5::interval
 		         AND $4 >= (limit_kbps * 5 + 3) / 4 AND limit_strikes <= $8
 		        THEN NULL ELSE limit_expires_at END,
 		    limit_expiry_observed_at = CASE
 		        WHEN limit_kbps IS NOT NULL AND observed_at IS NOT NULL
-		         AND observed_at <= (CASE WHEN $7::timestamptz IS NOT NULL THEN LEAST(now(), $7::timestamptz) ELSE now() END) - $5::interval
+		         AND observed_at <= LEAST(now(), $7::timestamptz) - $5::interval
 		         AND $4 >= (limit_kbps * 5 + 3) / 4 AND limit_strikes <= $8
 		        THEN NULL ELSE limit_expiry_observed_at END,
 		    probe_kbps = CASE
 		        WHEN probe_kbps IS NOT NULL AND NOT probe_lower_bound AND measured_at IS NOT NULL
-		         AND measured_at <= (CASE WHEN $7::timestamptz IS NOT NULL THEN LEAST(now(), $7::timestamptz) ELSE now() END) - $5::interval
+		         AND measured_at <= LEAST(now(), $7::timestamptz) - $5::interval
 		         AND ($6 <= 0 OR probe_kbps < $6)
 		         AND $4 >= (probe_kbps * 5 + 3) / 4
-		        THEN NULL ELSE probe_kbps END,
+		        THEN $4 ELSE probe_kbps END,
 		    probe_bytes = CASE
 		        WHEN probe_kbps IS NOT NULL AND NOT probe_lower_bound AND measured_at IS NOT NULL
-		         AND measured_at <= (CASE WHEN $7::timestamptz IS NOT NULL THEN LEAST(now(), $7::timestamptz) ELSE now() END) - $5::interval
+		         AND measured_at <= LEAST(now(), $7::timestamptz) - $5::interval
 		         AND ($6 <= 0 OR probe_kbps < $6)
 		         AND $4 >= (probe_kbps * 5 + 3) / 4
 		        THEN NULL ELSE probe_bytes END,
 		    probe_duration_ms = CASE
 		        WHEN probe_kbps IS NOT NULL AND NOT probe_lower_bound AND measured_at IS NOT NULL
-		         AND measured_at <= (CASE WHEN $7::timestamptz IS NOT NULL THEN LEAST(now(), $7::timestamptz) ELSE now() END) - $5::interval
+		         AND measured_at <= LEAST(now(), $7::timestamptz) - $5::interval
 		         AND ($6 <= 0 OR probe_kbps < $6)
 		         AND $4 >= (probe_kbps * 5 + 3) / 4
 		        THEN NULL ELSE probe_duration_ms END,
-		    probe_transport = CASE
-		        WHEN probe_kbps IS NOT NULL AND NOT probe_lower_bound AND measured_at IS NOT NULL
-		         AND measured_at <= (CASE WHEN $7::timestamptz IS NOT NULL THEN LEAST(now(), $7::timestamptz) ELSE now() END) - $5::interval
-		         AND ($6 <= 0 OR probe_kbps < $6)
-		         AND $4 >= (probe_kbps * 5 + 3) / 4
-		        THEN NULL ELSE probe_transport END,
 		    probe_lower_bound = CASE
 		        WHEN probe_kbps IS NOT NULL AND NOT probe_lower_bound AND measured_at IS NOT NULL
-		         AND measured_at <= (CASE WHEN $7::timestamptz IS NOT NULL THEN LEAST(now(), $7::timestamptz) ELSE now() END) - $5::interval
+		         AND measured_at <= LEAST(now(), $7::timestamptz) - $5::interval
 		         AND ($6 <= 0 OR probe_kbps < $6)
 		         AND $4 >= (probe_kbps * 5 + 3) / 4
-		        THEN false ELSE probe_lower_bound END,
+		        THEN true ELSE probe_lower_bound END,
 		    measured_at = CASE
 		        WHEN probe_kbps IS NOT NULL AND NOT probe_lower_bound AND measured_at IS NOT NULL
-		         AND measured_at <= (CASE WHEN $7::timestamptz IS NOT NULL THEN LEAST(now(), $7::timestamptz) ELSE now() END) - $5::interval
+		         AND measured_at <= LEAST(now(), $7::timestamptz) - $5::interval
 		         AND ($6 <= 0 OR probe_kbps < $6)
 		         AND $4 >= (probe_kbps * 5 + 3) / 4
-		        THEN NULL ELSE measured_at END,
+		        THEN now() ELSE measured_at END,
 		    updated_at = now()
 		WHERE user_id = $1 AND device_id = $2 AND connection_key = $3
 		  AND (
 		      (limit_kbps IS NOT NULL AND observed_at IS NOT NULL
-		       AND observed_at <= (CASE WHEN $7::timestamptz IS NOT NULL THEN LEAST(now(), $7::timestamptz) ELSE now() END) - $5::interval
+		       AND observed_at <= LEAST(now(), $7::timestamptz) - $5::interval
 		       AND $4 >= (limit_kbps * 5 + 3) / 4 AND limit_strikes <= $8)
 		      OR
 		      (probe_kbps IS NOT NULL AND NOT probe_lower_bound AND measured_at IS NOT NULL
-		       AND measured_at <= (CASE WHEN $7::timestamptz IS NOT NULL THEN LEAST(now(), $7::timestamptz) ELSE now() END) - $5::interval
+		       AND measured_at <= LEAST(now(), $7::timestamptz) - $5::interval
 		       AND ($6 <= 0 OR probe_kbps < $6)
 		       AND $4 >= (probe_kbps * 5 + 3) / 4)
 		  )`,

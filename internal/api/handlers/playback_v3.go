@@ -7952,6 +7952,12 @@ func (h *PlaybackHandler) enqueueRouteEventV3(event playback.RouteEventRecordV3)
 	select {
 	case h.v3EventQueue <- event:
 	default:
+		if event.EventPersisted {
+			// Its event_id is already committed, so a retry would stop at the
+			// dedup: finish the event here rather than lose its summary.
+			recordRouteEventV3(h.PlanStoreV3, event, h.Connections)
+			return
+		}
 		slog.Warn("playback route event dropped", "event", event.Event, "playback_attempt_id", event.PlaybackAttemptID)
 	}
 }

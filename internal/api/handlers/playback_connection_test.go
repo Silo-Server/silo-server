@@ -1079,4 +1079,30 @@ func TestPlanSummaryRecoveryDB(t *testing.T) {
 		t.Fatalf("recovery state = %+v err=%v, want cleared limit and preserved 15000 sample", c, err)
 	}
 	checkPlanSummaryEventIDRetryIdempotency(t, reqCtx, h, store, user, device, key)
+	checkPlanSummaryQueueFull(t, reqCtx, h, store, user, device, key)
+}
+
+// checkPlanSummaryQueueFull: a summary whose event_id is committed is finished
+// inline when the route-event queue is full, since a retry would stop at the
+// dedup and lose it.
+func checkPlanSummaryQueueFull(t *testing.T, reqCtx context.Context, h *PlaybackHandler, store *playback.MemoryPlanStoreV3, user int, device, key string) {
+	t.Helper()
+	full := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	full.InstallationID, full.JWTSecret, full.PlanStoreV3, full.Connections = h.InstallationID, h.JWTSecret, store, h.Connections
+	// An unbuffered queue nobody reads is always full.
+	full.v3EventOnce.Do(func() { full.v3EventQueue = make(chan playback.RouteEventRecordV3) })
+	cmd := PlaybackRouteEventCommand{
+		EventID: "88888888-8888-4888-8888-888888888888",
+		Event: playback.RouteEventV3{
+			ProtocolVersion: playback.ProtocolV3, PlaybackAttemptID: "attempt-retry-recovery-01", SessionID: "66666666-6666-4666-8666-666666666666",
+			PlanID: "plan-retry", Event: playback.RouteEventPlanSummaryV3,
+			Diagnostics: map[string]string{"played_ms": "4242"},
+		},
+	}
+	if err := full.ReportRouteEventV2(reqCtx, PlaybackCaller{UserID: user, ProfileID: "profile-1", InstallationID: h.InstallationID, ConnectionDeviceID: device}, cmd); err != nil {
+		t.Fatal(err)
+	}
+	if c, err := h.Connections.Connection(t.Context(), user, device, key); err != nil || c == nil || c.PlanSummary == nil || c.PlanSummary.Diagnostics["played_ms"] != "4242" {
+		t.Fatalf("summary with a full queue = %+v err=%v, want it written inline", c, err)
+	}
 }

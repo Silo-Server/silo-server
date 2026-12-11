@@ -354,14 +354,16 @@ func checkPlaybackRecovery(t *testing.T, s *Store, pool *pgxpool.Pool, user int)
 		t.Fatalf("delayed summary cleared newer constraint: %+v (%v)", c, err)
 	}
 	// Once both limit and slow probe predate the clean window, headroom clears
-	// both without writing headroom into playback_sample.
+	// the limit and replaces the probe with a lower bound at the headroom,
+	// without writing headroom into playback_sample.
 	if err := s.ReportPlaybackRecovery(ctx, user, "device", "local", 80000, 2*time.Minute, 100000, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	c, err := s.Connection(ctx, user, "device", "local")
-	if err != nil || c == nil || c.LearnedLimit != nil || c.Probe != nil || c.PlaybackSample != nil {
-		t.Fatalf("recovery state = %+v (%v), want limit/probe cleared and sample nil", c, err)
+	if err != nil || c == nil || c.LearnedLimit != nil || c.PlaybackSample != nil {
+		t.Fatalf("recovery state = %+v (%v), want the limit cleared and sample nil", c, err)
 	}
+	checkRecoveredProbe(t, pool, user, 80000)
 	// A limit past its first strike holds against headroom, which still
 	// retires the stale slow probe.
 	if err := s.ReportProbe(ctx, user, "device", "local", ProbeResult{Kbps: 10000, Bytes: 1000000, DurationMS: 800, Transport: "wifi"}, 0); err != nil {
@@ -377,8 +379,29 @@ func checkPlaybackRecovery(t *testing.T, s *Store, pool *pgxpool.Pool, user int)
 		t.Fatal(err)
 	}
 	c, err = s.Connection(ctx, user, "device", "local")
-	if err != nil || c == nil || c.LearnedLimit == nil || c.LearnedLimit.Strikes != 2 || c.Probe != nil {
-		t.Fatalf("strike 2 recovery state = %+v (%v), want the limit kept and the probe retired", c, err)
+	if err != nil || c == nil || c.LearnedLimit == nil || c.LearnedLimit.Strikes != 2 {
+		t.Fatalf("strike 2 recovery state = %+v (%v), want the limit kept", c, err)
+	}
+	checkRecoveredProbe(t, pool, user, 80000)
+}
+
+// checkRecoveredProbe asserts that recovery replaced the stale settled probe
+// with a lower bound at kbps, measured within the last minute, keeping its
+// transport and dropping the test's bytes and duration.
+func checkRecoveredProbe(t *testing.T, pool *pgxpool.Pool, user, kbps int) {
+	t.Helper()
+	var probeKbps int
+	var lowerBound, fresh bool
+	var transport string
+	var bytes, durationMS *int64
+	if err := pool.QueryRow(t.Context(), `
+		SELECT probe_kbps, probe_lower_bound, measured_at > now() - interval '1 minute',
+		       probe_transport, probe_bytes, probe_duration_ms
+		FROM playback_connections WHERE user_id = $1`, user).Scan(&probeKbps, &lowerBound, &fresh, &transport, &bytes, &durationMS); err != nil {
+		t.Fatal(err)
+	}
+	if probeKbps != kbps || !lowerBound || !fresh || transport != "wifi" || bytes != nil || durationMS != nil {
+		t.Fatalf("recovered probe = %d kbps lower_bound=%v fresh=%v transport=%q bytes=%v duration=%v, want a fresh %d kbps lower bound on wifi without bytes or duration", probeKbps, lowerBound, fresh, transport, bytes, durationMS, kbps)
 	}
 }
 
