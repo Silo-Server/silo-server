@@ -249,43 +249,53 @@ describe("item query helpers", () => {
   });
 
   // A renumbered season keeps its ID, so a cached Request chip would still
-  // name the old season number.
-  it("resets the series' season request state after saving a season's metadata", async () => {
-    let finishReset!: () => void;
-    const resetQueries = vi.fn(
-      () =>
-        new Promise<void>((resolve) => {
-          finishReset = resolve;
-        }),
-    );
-    mocks.useQueryClient.mockReturnValue({ resetQueries });
-    mocks.invalidateMediaSurfaceQueries.mockResolvedValue(undefined);
+  // name the old season number; a series save can change the TMDB ID the
+  // chip's request body names.
+  it.each([
+    {
+      label: "a season",
+      contentId: "season-2",
+      updated: { content_id: "season-2", type: "season", series_id: "series-1", season_number: 3 },
+    },
+    {
+      label: "the series",
+      contentId: "series-1",
+      updated: { content_id: "series-1", type: "series", series_id: null, tmdb_id: "42" },
+    },
+  ])(
+    "resets the series' season request state after saving $label's metadata",
+    async ({ contentId, updated }) => {
+      let finishReset!: () => void;
+      const resetQueries = vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            finishReset = resolve;
+          }),
+      );
+      mocks.useQueryClient.mockReturnValue({ resetQueries });
+      mocks.invalidateMediaSurfaceQueries.mockResolvedValue(undefined);
 
-    useUpdateItemMetadata("season-2");
-    const options = mocks.useMutation.mock.calls[mocks.useMutation.mock.calls.length - 1]?.[0] as {
-      onSuccess: (updated: unknown) => Promise<void>;
-    };
-    let settled = false;
-    const saving = options
-      .onSuccess({
-        content_id: "season-2",
-        type: "season",
-        series_id: "series-1",
-        season_number: 3,
-      })
-      .then(() => {
+      useUpdateItemMetadata(contentId);
+      const options = mocks.useMutation.mock.calls[
+        mocks.useMutation.mock.calls.length - 1
+      ]?.[0] as {
+        onSuccess: (updated: unknown) => Promise<void>;
+      };
+      let settled = false;
+      const saving = options.onSuccess(updated).then(() => {
         settled = true;
       });
 
-    await vi.waitFor(() =>
-      expect(resetQueries).toHaveBeenCalledWith({
-        queryKey: ["requests", "season-state", "series-1"],
-      }),
-    );
-    expect(settled).toBe(false);
-    finishReset();
-    await saving;
-  });
+      await vi.waitFor(() =>
+        expect(resetQueries).toHaveBeenCalledWith({
+          queryKey: ["requests", "season-state", "series-1"],
+        }),
+      );
+      expect(settled).toBe(false);
+      finishReset();
+      await saving;
+    },
+  );
 
   // A Complete Refresh can finish minutes later, after the admin has moved on.
   // The page that started it may also have unmounted because the old ID now
