@@ -19,7 +19,7 @@ type PersonMissingTitlesInput struct {
 // library does not have, as a request card.
 type PersonMissingTitle struct {
 	RequestMediaResult
-	Roles []string `json:"roles" doc:"The person's roles on the title: characters played, then crew jobs. Empty, never null" example:"[\"Vincent Hanna\"]"`
+	Roles []string `json:"roles" doc:"The person's roles on the title: characters played, then crew jobs. Empty, never null" example:"[\"Lead Detective\"]"`
 }
 
 // PersonMissingTitles is the listPersonMissingTitles response.
@@ -53,7 +53,7 @@ func registerPersonMissingTitles(reg *Registry) {
 
 	op := humaOp(http.MethodGet, Prefix+"/catalog/people/{id}/missing-titles", "listPersonMissingTitles", "catalog",
 		"The movies and series a person is credited on (cast or crew) that the library does not have, from TMDB, each with the request state the viewer would see on discovery. A profile blocked from requests is refused.")
-	Register(reg, Operation{Operation: op, Class: ClassProfileScoped, ServiceBacked: true}, reg.listPersonMissingTitles)
+	Register(reg, viewerOperation(op), reg.listPersonMissingTitles)
 }
 
 // getPersonMissingTitlesCapability answers allowed=false to a profile blocked
@@ -62,13 +62,13 @@ func (reg *Registry) getPersonMissingTitlesCapability(ctx context.Context, _ *Ca
 	configured := reg.deps.Requests != nil && reg.deps.People != nil
 	doc := PersonMissingTitlesCapability{Capability: Capability{State: configuredCapabilityState(configured)}}
 	if configured {
-		// Without a profile there is no one the list could answer.
-		allowed := false
-		if svc, viewer, p := reg.requestViewer(ctx); p == nil {
-			var err error
-			if allowed, err = svc.PersonMissingTitlesAllowed(ctx, viewer); err != nil {
-				return nil, requestProblem(err)
-			}
+		svc, viewer, p := reg.requestViewer(ctx)
+		if p != nil {
+			return nil, p
+		}
+		allowed, err := svc.PersonMissingTitlesAllowed(ctx, viewer)
+		if err != nil {
+			return nil, requestProblem(err)
 		}
 		doc.Allowed = &allowed
 	}
@@ -91,6 +91,15 @@ func (reg *Registry) listPersonMissingTitles(ctx context.Context, in *PersonMiss
 	filter, p := reg.peopleAccessFilter(ctx)
 	if p != nil {
 		return nil, p
+	}
+	// Refuse a blocked profile before anything else, so the answer does not
+	// depend on whether the person is linked.
+	allowed, err := svc.PersonMissingTitlesAllowed(ctx, viewer)
+	if err != nil {
+		return nil, requestProblem(err)
+	}
+	if !allowed {
+		return nil, requestProblem(mediarequests.ErrForbidden)
 	}
 	person, err := people.Person(ctx, int64(id), false, filter)
 	if err != nil {

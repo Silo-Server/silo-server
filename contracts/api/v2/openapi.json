@@ -53916,7 +53916,7 @@
             "description": "The person's roles on the title: characters played, then crew jobs. Empty, never null",
             "examples": [
               [
-                "Vincent Hanna"
+                "Lead Detective"
               ]
             ],
             "items": {

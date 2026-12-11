@@ -37973,7 +37973,7 @@ export interface components {
       /**
        * @description The person's roles on the title: characters played, then crew jobs. Empty, never null
        * @example [
-       *       "Vincent Hanna"
+       *       "Lead Detective"
        *     ]
        */
       roles: string[];

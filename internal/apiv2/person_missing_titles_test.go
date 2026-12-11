@@ -13,7 +13,7 @@ func (f *fakeRequests) PersonMissingTitles(_ context.Context, viewer mediareques
 	if err := f.record(viewer, "person_missing_titles", tmdbPersonID, mediaType); err != nil {
 		return nil, err
 	}
-	return []mediarequests.PersonTitle{{MediaResult: fixtureResult(949), Roles: []string{"Vincent Hanna", "Producer"}}}, nil
+	return []mediarequests.PersonTitle{{MediaResult: fixtureResult(949), Roles: []string{"Lead Detective", "Producer"}}}, nil
 }
 
 func (f *fakeRequests) PersonMissingTitlesAllowed(context.Context, mediarequests.Viewer) (bool, error) {
@@ -43,7 +43,7 @@ func TestListPersonMissingTitles(t *testing.T) {
 	var body PersonMissingTitles
 	decodeBody(t, rec.Body, &body)
 	if !body.TMDBLinked || len(body.Items) != 1 || body.Items[0].TMDBID != 949 ||
-		!reflect.DeepEqual(body.Items[0].Roles, []string{"Vincent Hanna", "Producer"}) || !body.Items[0].Request.Requestable {
+		!reflect.DeepEqual(body.Items[0].Roles, []string{"Lead Detective", "Producer"}) || !body.Items[0].Request.Requestable {
 		t.Fatalf("body = %+v", body)
 	}
 
@@ -60,6 +60,13 @@ func TestListPersonMissingTitles(t *testing.T) {
 	decodeBody(t, rec.Body, &body)
 	if rec.Code != http.StatusOK || body.TMDBLinked || body.Items == nil || len(body.Items) != 0 || svc.lastCall != "" {
 		t.Fatalf("unlinked person: status %d, body %s, service call %q", rec.Code, rec.Body.String(), svc.lastCall)
+	}
+
+	// A blocked profile is refused whether or not the person is linked.
+	rec = do(t, NewHandler(personMissingDeps(&fakeRequests{profileBlocked: true}, &fakeCatalogActions{noTMDB: true})), http.MethodGet,
+		Prefix+"/catalog/people/7/missing-titles", "", requestOwner)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("blocked profile, unlinked person: status %d, want 403; body %s", rec.Code, rec.Body.String())
 	}
 }
 
