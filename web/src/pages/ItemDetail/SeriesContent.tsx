@@ -139,6 +139,7 @@ export default function SeriesContent({
     singleSeasonEpisodes,
     singleSeasonEpisodesQuery.isLoading,
     libraryId,
+    item.episode_labels,
   );
   const { episodes: singleSeasonPlaybackEpisodes } = useEpisodePlaybackList(
     singleSeason?.content_id,

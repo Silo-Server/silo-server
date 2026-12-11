@@ -35,7 +35,8 @@ export interface UnavailableEpisodesSeason {
  * for: upcoming episodes, missing ones (runs of more than three folded into a
  * stack), and the season request a missing card offers. Requests name seasons,
  * so the request asks for this season; the server's request state for it
- * decides whether a card offers it.
+ * decides whether a card offers it. `episodeLabels` is the series' label mode:
+ * "air_date" names the cards by date, as the playable cards are.
  */
 
 export function useUnavailableEpisodeCards(
@@ -43,6 +44,7 @@ export function useUnavailableEpisodeCards(
   episodes: EpisodeListItem[],
   episodesLoading: boolean,
   libraryId?: number,
+  episodeLabels?: string,
 ): EpisodeGridExtra[] {
   const t = useT();
   const { profile } = useCurrentProfile();
@@ -108,7 +110,14 @@ export function useUnavailableEpisodeCards(
   const missingCard = (episode: EpisodeListItem): EpisodeGridExtra => ({
     key: episode.content_id,
     episodeNumber: episode.episode_number,
-    node: <MissingEpisodeCard episode={episode} art={artFor(episode)} request={request} />,
+    node: (
+      <MissingEpisodeCard
+        episode={episode}
+        art={artFor(episode)}
+        request={request}
+        episodeLabels={episodeLabels}
+      />
+    ),
   });
 
   const groups = groupMissingRuns(
@@ -132,6 +141,7 @@ export function useUnavailableEpisodeCards(
               request={request}
               focusOnMount={refocus === key}
               onExpand={() => setFolded(key, true)}
+              episodeLabels={episodeLabels}
             />
           ),
         },
@@ -161,7 +171,13 @@ export function useUnavailableEpisodeCards(
     ...split.upcoming.map((episode) => ({
       key: episode.content_id,
       episodeNumber: episode.episode_number,
-      node: <UpcomingEpisodeCard episode={episode} art={artFor(episode)} />,
+      node: (
+        <UpcomingEpisodeCard
+          episode={episode}
+          art={artFor(episode)}
+          episodeLabels={episodeLabels}
+        />
+      ),
     })),
   ];
 }
