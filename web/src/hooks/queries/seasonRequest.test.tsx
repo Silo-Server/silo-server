@@ -17,12 +17,19 @@ import {
   wrapperFor,
   type StateAnswer,
 } from "./seasonRequest.test-support";
-import { useSaveEpisodeOrder } from "./episodeOrder";
+import { storedDespiteError, useSaveEpisodeOrder } from "./episodeOrder";
 import { useSeasonRequest } from "./useRequests";
 
-// The renumbering job a saved episode order queues never ends here.
+// The renumbering job a saved episode order queues ends only when a test
+// settles it.
+const job = vi.hoisted(() => ({ settle: (_ok: boolean) => {} }));
 vi.mock("@/components/realtimeEventsContext", () => ({
-  useRealtimeEventsActions: () => ({ awaitAdminJob: () => new Promise(() => {}) }),
+  useRealtimeEventsActions: () => ({
+    awaitAdminJob: () =>
+      new Promise((resolve, reject) => {
+        job.settle = (ok) => (ok ? resolve({}) : reject(new Error("job failed")));
+      }),
+  }),
 }));
 
 describe("useSeasonRequest", () => {
@@ -430,16 +437,7 @@ describe("useSeasonRequest", () => {
   });
   it("offers no Request after an episode order is saved until a fresh read answers", async () => {
     const states: Record<string, StateAnswer> = { "season-2": "requestable" };
-    const server = stubServer(states);
-    const serve = globalThis.fetch;
-    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
-      const request = input instanceof Request ? input : null;
-      const url = String(request ? request.url : input);
-      if ((request?.method ?? init?.method) === "PUT" && url.includes("/episode-order")) {
-        return json({ id: "job-1", kind: "item_refresh", state: "queued" }, 202);
-      }
-      return serve(input, init);
-    });
+    const server = serveEpisodeOrder(stubServer(states));
     const queryClient = newClient();
     const { result } = renderSeason(queryClient, 2);
     await waitFor(() => expect(result.current.kind).toBe("requestable"));
@@ -468,4 +466,90 @@ describe("useSeasonRequest", () => {
     expect(result.current.kind).toBe("none");
     queryClient.clear();
   });
+
+  it.each([
+    ["completes", true],
+    ["fails", false],
+  ])("reads the Request again once the renumbering job %s", async (_name, ok) => {
+    const states: Record<string, StateAnswer> = { "season-2": "none" };
+    serveEpisodeOrder(stubServer(states));
+    const queryClient = newClient();
+    const { result } = renderSeason(queryClient, 2);
+    await waitFor(() =>
+      expect(
+        queryClient.getQueryState(requestKeys.seasonState("series-1", "season-2"))?.status,
+      ).toBe("success"),
+    );
+    const save = renderHook(() => useSaveEpisodeOrder("series-1", "Series"), {
+      wrapper: wrapperFor(queryClient),
+    });
+
+    // Mid-job, the read follows the saved order against the old numbering.
+    states["season-2"] = "requestable";
+    act(() => {
+      save.result.current.mutate({
+        etag: '"order#1"',
+        body: { provider: "tmdb", order_id: "", file_order: "", layout: "seasons" },
+      });
+    });
+    await waitFor(() => expect(result.current.kind).toBe("requestable"));
+
+    // The job renumbered the catalog (or failed): the answer is read again.
+    states["season-2"] = "none";
+    act(() => job.settle(ok));
+    await mutationsSettled(queryClient);
+    await waitFor(() => expect(result.current.kind).toBe("none"));
+    queryClient.clear();
+  });
+
+  it("offers no Request when a failed save turns out to have been stored", async () => {
+    const states: Record<string, StateAnswer> = { "season-2": "requestable" };
+    const server = serveEpisodeOrder(stubServer(states));
+    const queryClient = newClient();
+    const { result } = renderSeason(queryClient, 2);
+    await waitFor(() => expect(result.current.kind).toBe("requestable"));
+
+    states["season-2"] = "none";
+    server.hangNext.add("season-2");
+    const reads = server.count("GET season-2");
+    const sent = { provider: "tvdb", order_id: "absolute", file_order: "", layout: "seasons" };
+    let stored: string | null = null;
+    await act(async () => {
+      stored = await storedDespiteError(queryClient, "series-1", '"order#1"', sent);
+    });
+    expect(stored).toBe('"order#2"');
+    await waitFor(() => expect(server.count("GET season-2")).toBe(reads + 1));
+    expect(result.current.kind).toBe("none");
+    act(() => server.releaseHung());
+    await waitFor(() =>
+      expect(
+        queryClient.getQueryState(requestKeys.seasonState("series-1", "season-2"))?.status,
+      ).toBe("success"),
+    );
+    expect(result.current.kind).toBe("none");
+    queryClient.clear();
+  });
 });
+
+/**
+ * Adds the episode order to the stub server: a save queues a job, and a read
+ * answers the order last saved.
+ */
+function serveEpisodeOrder<S>(server: S): S {
+  const serve = globalThis.fetch;
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = input instanceof Request ? input : null;
+    const url = String(request ? request.url : input);
+    if (!url.includes("/episode-order")) return serve(input, init);
+    if ((request?.method ?? init?.method) === "PUT") {
+      return json({ id: "job-1", kind: "item_refresh", state: "queued" }, 202);
+    }
+    const response = json({
+      choice: { provider: "tvdb", order_id: "absolute", file_order: "", layout: "seasons" },
+      providers: [],
+    });
+    response.headers.set("ETag", '"order#2"');
+    return response;
+  });
+  return server;
+}

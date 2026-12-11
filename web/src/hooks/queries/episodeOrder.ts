@@ -69,6 +69,15 @@ function invalidateEpisodeOrder(
 }
 
 /**
+ * The series' seasons are, or are about to be, renumbered, so a cached
+ * Request chip could ask for another season: offer none until a fresh read
+ * answers.
+ */
+function resetSeasonRequests(queryClient: QueryClient, contentId: string) {
+  return queryClient.resetQueries({ queryKey: requestKeys.seasonStateTitle(contentId) });
+}
+
+/**
  * After a save failed with something other than a conflict: whether the
  * server stored it anyway (its revision moved past `sentETag` to the choice
  * sent), so only the refresh that renumbers the series did not start. Answers
@@ -93,7 +102,9 @@ export async function storedDespiteError(
       stored.order_id === sent.order_id &&
       stored.file_order === sent.file_order &&
       stored.layout === sent.layout;
-    return landed ? state.etag : null;
+    if (!landed) return null;
+    void resetSeasonRequests(queryClient, contentId);
+    return state.etag;
   } catch {
     return null;
   }
@@ -172,9 +183,9 @@ function useRenumberingSave<B>(
       // The dialog closes first, so its queries do not reload for nothing.
       onSaved?.();
       invalidateEpisodeOrder(queryClient, contentId);
-      // Its seasons' numbers may have changed, so a cached Request chip could
-      // ask for another season: offer none until a fresh read answers.
-      void queryClient.resetQueries({ queryKey: requestKeys.seasonStateTitle(contentId) });
+      // Reset again when the job ends: a read while it runs answers against
+      // the catalog's old numbering.
+      void resetSeasonRequests(queryClient, contentId);
       const toastId = toast.loading(t("web.item.episodeOrder.applying", { title }), {
         description: t("web.item.episodeOrder.appliedBody"),
       });
@@ -192,6 +203,7 @@ function useRenumberingSave<B>(
       });
       invalidateEpisodeOrder(queryClient, contentId);
       await Promise.all([
+        resetSeasonRequests(queryClient, contentId),
         queryClient.invalidateQueries({ queryKey: ["items", "detail", contentId] }),
         queryClient.invalidateQueries({ queryKey: ["catalog", "items", contentId, "detail"] }),
         invalidateSeriesEpisodes(queryClient, contentId),
@@ -207,6 +219,7 @@ function useRenumberingSave<B>(
             description: undefined,
           });
         invalidateEpisodeOrder(queryClient, contentId);
+        void resetSeasonRequests(queryClient, contentId);
         void invalidateSeriesEpisodes(queryClient, contentId);
         return;
       }
