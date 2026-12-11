@@ -15,7 +15,7 @@ import { loadErrorDescription } from "@/components/loadErrorDescription";
 import PageUnavailable from "@/components/PageUnavailable";
 import { Button } from "@/components/ui/button";
 import { useCatalogWindow } from "@/hooks/queries/catalog";
-import { personKeys } from "@/hooks/queries/keys";
+import { personKeys, requestKeys } from "@/hooks/queries/keys";
 import {
   invalidatePersonItemDetails,
   observePersonRefresh,
@@ -103,11 +103,15 @@ export default function PersonDetail() {
   }, [person, refreshMutation, user]);
 
   const missingCapability = useQuery({
-    queryKey: [...personKeys.all, "missing-titles-capability"],
+    // Under "requests": a profile switch drops it, and allowed is per profile.
+    queryKey: requestKeys.personMissingCapability(),
     queryFn: ({ signal }) => getPersonMissingTitlesCapability({ signal }),
     staleTime: Infinity,
   });
-  const canShowMissing = missingCapability.data?.state === "available" && Boolean(person?.tmdb_id);
+  const canShowMissing =
+    missingCapability.data?.state === "available" &&
+    missingCapability.data.allowed &&
+    Boolean(person?.tmdb_id);
   const activeView: FilmographyView = canShowMissing ? view : "library";
 
   const catalogState: CatalogSearchState = useMemo(
@@ -275,7 +279,7 @@ export default function PersonDetail() {
             <h2 className="text-xl font-semibold tracking-tight">{t("web.person.filmography")}</h2>
             {canShowMissing ? (
               <div
-                role="tablist"
+                role="group"
                 aria-label={t("web.person.filmography")}
                 className="border-border/10 bg-foreground/[0.03] flex rounded-lg border p-0.5"
               >
@@ -283,8 +287,7 @@ export default function PersonDetail() {
                   <button
                     key={option}
                     type="button"
-                    role="tab"
-                    aria-selected={activeView === option}
+                    aria-pressed={activeView === option}
                     onClick={() => setView(option)}
                     className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
                       activeView === option

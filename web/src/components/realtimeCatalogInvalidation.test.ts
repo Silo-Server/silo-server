@@ -184,6 +184,34 @@ describe("createCatalogInvalidationScheduler", () => {
       queryClient.clear();
     }
   });
+
+  it("marks a person's missing titles stale (without refetching) when the library changes", async () => {
+    // A scan can add a title the list shows as missing. Reloading the list
+    // asks TMDB about every credit, so it waits for the next visit or focus.
+    const queryClient = new QueryClient();
+    const missingKey = requestKeys.personMissing("7", undefined);
+    const loadMissing = vi.fn(async () => ({ tmdb_linked: true, items: [] }));
+    queryClient.setQueryData(missingKey, { tmdb_linked: true, items: [] });
+    const observer = new QueryObserver(queryClient, {
+      queryKey: missingKey,
+      queryFn: loadMissing,
+      staleTime: Infinity,
+    });
+    const unsubscribe = observer.subscribe(() => {});
+    const scheduler = createCatalogInvalidationScheduler(queryClient, WINDOW_MS);
+
+    try {
+      scheduler.schedule({ libraryId: 3, allowDashboardRefetch: false });
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(queryClient.getQueryState(missingKey)?.isInvalidated).toBe(true);
+      expect(loadMissing).not.toHaveBeenCalled();
+    } finally {
+      scheduler.cancel();
+      unsubscribe();
+      queryClient.clear();
+    }
+  });
 });
 
 describe("userStateChangeAffectsSectionMembership", () => {
