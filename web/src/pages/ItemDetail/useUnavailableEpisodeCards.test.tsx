@@ -17,10 +17,12 @@ function episode(n: number, airDate = "2005-04-01"): EpisodeListItem {
 }
 
 // Four aired episodes in a row (folded into a stack) and one untitled upcoming episode.
-const missing = [
+const inOrder = [
   ...[4, 5, 6, 7].map((n) => episode(n, `2005-04-0${n}`)),
   { ...episode(9, "2999-01-01"), title: "" },
 ];
+const fixture = vi.hoisted(() => ({ missing: [] as EpisodeListItem[] }));
+fixture.missing = inOrder;
 const date = (airDate: string) => formatDate(airDate, "medium");
 
 const mocks = vi.hoisted(() => ({
@@ -38,7 +40,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/hooks/queries/catalogRead", () => ({
-  useCatalogItemUnavailableEpisodes: () => missing,
+  useCatalogItemUnavailableEpisodes: () => fixture.missing,
   useCatalogItemDetail: () => ({ data: { poster_url: "" } }),
 }));
 vi.mock("@/hooks/queries/useRequests", () => ({
@@ -220,5 +222,28 @@ describe("useUnavailableEpisodeCards", () => {
     fireEvent.click(screen.getByRole("button", { name: row.stackName }));
     expect(screen.getByRole("group", { name: row.missingName })).toBeTruthy();
     if (row.labels) expect(document.body.textContent).not.toMatch(/S\d\dE\d\d/);
+  });
+
+  // A postponed game airs after the ones numbered after it, and a match day
+  // can hold several games: the stack spans the earliest to the latest date.
+  it.each([
+    {
+      name: "out of order",
+      dates: ["2005-04-06", "2005-04-04", "2005-04-07", "2005-04-05"],
+      caption: `${date("2005-04-04")}–${date("2005-04-07")}`,
+    },
+    {
+      name: "on one day",
+      dates: ["2005-04-04", "2005-04-04", "2005-04-04", "2005-04-04"],
+      caption: date("2005-04-04"),
+    },
+  ])("captions an air-date stack whose games aired $name by their dates", (row) => {
+    fixture.missing = [...[4, 5, 6, 7].map((n, i) => episode(n, row.dates[i])), inOrder[4]!];
+    try {
+      render(<Grid episodeLabels="air_date" />);
+      expect(screen.getByText(row.caption)).toBeTruthy();
+    } finally {
+      fixture.missing = inOrder;
+    }
   });
 });
