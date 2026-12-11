@@ -22,8 +22,8 @@ type UnavailableSeason struct {
 	ContentID            string `json:"content_id" doc:"The season item's content id; the season's item, episode, unavailable-episodes and request-state reads accept it" example:"season-tvdb-371980-2"`
 	SeasonNumber         int    `json:"season_number" minimum:"1" example:"2"`
 	Title                string `json:"title" example:"Season 2"`
-	PosterURL            string `json:"poster_url,omitempty" format:"uri-reference" doc:"Presigned, short-lived"`
-	PosterThumbhash      string `json:"poster_thumbhash,omitempty"`
+	PosterURL            string `json:"poster_url,omitempty" format:"uri-reference" doc:"The season's poster: a presigned, short-lived URL for cached artwork, or the stored remote URL as is. Absent when the season has no poster"`
+	PosterThumbhash      string `json:"poster_thumbhash,omitempty" doc:"Absent when the season has no poster"`
 	State                string `json:"state" enum:"missing,upcoming" doc:"missing: at least one episode aired before today. upcoming: every dated episode airs today or later." example:"missing"`
 	FirstAirDate         string `json:"first_air_date" format:"date" doc:"Air date of the season's first dated episode, YYYY-MM-DD" example:"2025-01-17"`
 	LastAirDate          string `json:"last_air_date" format:"date" doc:"Air date of the season's last dated episode, YYYY-MM-DD" example:"2025-03-21"`

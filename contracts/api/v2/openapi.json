@@ -65206,10 +65206,11 @@
             "type": "string"
           },
           "poster_thumbhash": {
+            "description": "Absent when the season has no poster",
             "type": "string"
           },
           "poster_url": {
-            "description": "Presigned, short-lived",
+            "description": "The season's poster: a presigned, short-lived URL for cached artwork, or the stored remote URL as is. Absent when the season has no poster",
             "format": "uri-reference",
             "type": "string"
           },

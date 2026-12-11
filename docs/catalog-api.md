@@ -838,7 +838,8 @@ before today and `upcoming` when every dated episode airs today or later. The op
 query parameter (`YYYY-MM-DD`) is the viewer's local date and defaults to the server's UTC date;
 clients send it so the split matches the one season pages make for episodes. The seasons come from
 the database, with no metadata-provider call; `poster_url` is resolved as in the other season
-lists. The list takes the series' visibility rules and `library_id`: a series the viewer cannot
+lists: a presigned, short-lived URL for cached artwork, or the stored remote URL unchanged.
+`poster_url` and `poster_thumbhash` are omitted when the season has no poster. The list takes the series' visibility rules and `library_id`: a series the viewer cannot
 open answers 404.
 
 A listed season's `content_id` works with the season reads above: item detail, its episodes (an

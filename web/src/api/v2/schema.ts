@@ -42623,10 +42623,11 @@ export interface components {
        * @example 2025-03-21
        */
       last_air_date: string;
+      /** @description Absent when the season has no poster */
       poster_thumbhash?: string;
       /**
        * Format: uri-reference
-       * @description Presigned, short-lived
+       * @description The season's poster: a presigned, short-lived URL for cached artwork, or the stored remote URL as is. Absent when the season has no poster
        */
       poster_url?: string;
       /**
