@@ -478,9 +478,9 @@ func addressStreamGrantEnabled(ctx context.Context, settings SettingsReader) boo
 // address made through the same connection path (streamGrantMatches), and
 // reports whether it answered. Unlike the static video stream's address-only
 // grant it needs no administrator setting: it serves only subtitle text of a
-// source someone at that address is playing, and the item and source IDs in
-// the path must both match the negotiation, so sequential source IDs alone
-// grant nothing. The grant also binds the handler to that play.
+// source that a client at that address negotiated, and the path must name
+// that negotiation's route item and one of its offered sources. The grant
+// also binds the handler to that play.
 func serveSubtitleAddressGrant(
 	next http.Handler, w http.ResponseWriter, r *http.Request,
 	sessions *SessionStore, playbackStore CompatPlaybackStore, keyAuth *AdminAPIKeyAuthenticator,

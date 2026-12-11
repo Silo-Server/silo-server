@@ -241,12 +241,16 @@ func TestPlaybackSessionAuth_CredentialLessSubtitleGrant(t *testing.T) {
 	const subtitlePath = "/Videos/item123/src9/Subtitles/2/stream.srt"
 	for _, tc := range []struct {
 		name, method, path, peer, token string
-		settings                        SettingsReader
-		mutate                          func(now *time.Time, sessions *SessionStore, playback *PlaybackSessionStore)
-		want                            int
+		// forwarded is an X-Forwarded-For value, trusted from 10.0.0.0/8.
+		forwarded string
+		settings  SettingsReader
+		mutate    func(now *time.Time, sessions *SessionStore, playback *PlaybackSessionStore)
+		want      int
 	}{
 		{name: "negotiated source from same client", path: subtitlePath, want: http.StatusOK},
-		{name: "address grant setting off", path: subtitlePath, settings: addressGrantSettings(false), want: http.StatusOK},
+		{name: "address grant setting on changes nothing", path: subtitlePath, peer: "198.51.100.7:4000", settings: addressGrantSettings(true), want: http.StatusUnauthorized},
+		{name: "proxied request for a directly connected negotiation", path: subtitlePath, peer: "10.0.0.9:5000", forwarded: "192.0.2.1", want: http.StatusUnauthorized},
+		{name: "foreign PlaySessionId falls back to the address", path: subtitlePath + "?PlaySessionId=other", want: http.StatusOK},
 		{name: "head is not a subtitle route method", method: http.MethodHead, path: subtitlePath, want: http.StatusUnauthorized},
 		{name: "start position route", path: "/Videos/item123/src9/Subtitles/2/600000000/stream.vtt", want: http.StatusOK},
 		{name: "static video stays behind the setting", path: "/Videos/item123/stream?static=true&mediaSourceId=src9", settings: addressGrantSettings(false), want: http.StatusUnauthorized},
@@ -301,7 +305,8 @@ func TestPlaybackSessionAuth_CredentialLessSubtitleGrant(t *testing.T) {
 			r.Handle("/Videos/{id}/stream", probe)
 			r.Handle("/Videos/{routeItemId}/{routeMediaSourceId}/Subtitles/{routeIndex}/stream.{routeFormat}", probe)
 			r.Handle("/Videos/{routeItemId}/{routeMediaSourceId}/Subtitles/{routeIndex}/{routeStartPositionTicks}/stream.{routeFormat}", probe)
-			router := clientip.Middleware(clientip.NewResolver(nil))(r)
+			_, trustedLAN, _ := net.ParseCIDR("10.0.0.0/8")
+			router := clientip.Middleware(clientip.NewResolver([]*net.IPNet{trustedLAN}))(r)
 			method := tc.method
 			if method == "" {
 				method = http.MethodGet
@@ -309,6 +314,9 @@ func TestPlaybackSessionAuth_CredentialLessSubtitleGrant(t *testing.T) {
 			req := httptest.NewRequest(method, tc.path, nil)
 			if tc.peer != "" {
 				req.RemoteAddr = tc.peer
+			}
+			if tc.forwarded != "" {
+				req.Header.Set("X-Forwarded-For", tc.forwarded)
 			}
 			if tc.token != "" {
 				req.Header.Set("X-Emby-Token", tc.token)

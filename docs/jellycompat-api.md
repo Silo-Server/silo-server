@@ -800,9 +800,13 @@ subtitle stream is served as the caller of a live, authenticated `PlaybackInfo`
 for the item and source the path names, under the same address, connection
 path, two-hour activity and signed-in rules, and as that play. A subtitle
 grant does not cover the video stream. Its exposure is narrower than the
-static-stream grant's: anyone sharing the address who knows both IDs can read
-the subtitle tracks of the source being played, not the media file. Each grant
-is logged as `jellycompat subtitle stream granted without credentials`.
+static-stream grant's, but of the same kind: anyone sharing the address (or,
+behind a reverse proxy missing from `trusted_proxies`, any client of that
+proxy) who knows the route item and source IDs can read the subtitle tracks of
+a source negotiated from that address in the last two hours, and can tell from
+the answer whether it was negotiated. Item IDs derive from provider IDs and
+source IDs from sequential file IDs, so neither is secret. Each grant is logged
+as `jellycompat subtitle stream granted without credentials`.
 
 A grant authorizes GET/HEAD for its negotiated item and source; catalog item and
 source IDs alone are not credentials. An invalid explicit token does not fall
