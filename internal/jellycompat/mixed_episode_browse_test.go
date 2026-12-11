@@ -455,9 +455,9 @@ func (s *smartMembersAccess) PreviewPage(ctx context.Context, def catalog.QueryD
 	return s.fixedSmartMembers.PreviewPage(ctx, def, access, limit, offset, includeTotal)
 }
 
-// A played or favorites browse of a smart collection reads records, as it does
-// for a stored one, so the membership keeps movies the quality ceiling rules
-// out; a plain browse of it does not.
+// A played, favorites or named-item read of a smart collection reads records,
+// as it does for a stored one, so the membership keeps movies the quality
+// ceiling rules out; a plain browse of it does not.
 func TestSmartCollectionRecordBrowseKeepsRuledOutMovies(t *testing.T) {
 	for _, tc := range []struct {
 		params string
@@ -466,6 +466,7 @@ func TestSmartCollectionRecordBrowseKeepsRuledOutMovies(t *testing.T) {
 		{"IncludeItemTypes=Movie&SortBy=SortName", "1080p"},
 		{"IncludeItemTypes=Movie&IsPlayed=true", ""},
 		{"IncludeItemTypes=Movie&Filters=IsFavorite", ""},
+		{"IncludeItemTypes=Movie&Ids=movie-1", ""},
 	} {
 		movies := &mixedBrowseMovies{}
 		h, _ := newMixedBrowseHandler(movies)
@@ -479,7 +480,8 @@ func TestSmartCollectionRecordBrowseKeepsRuledOutMovies(t *testing.T) {
 		smart := &smartMembersAccess{fixedSmartMembers: fixedSmartMembers{ids: []string{"movie-1"}}}
 		h.queryExecutor = smart
 
-		performItemsRequest(t, h, "/Items?"+tc.params+"&ParentId="+h.codec.EncodeStringID(EncodedIDCollection, "collection-smart"))
+		params := strings.Replace(tc.params, "Ids=movie-1", "Ids="+h.codec.EncodeStringID(EncodedIDItem, "movie-1"), 1)
+		performItemsRequest(t, h, "/Items?"+params+"&ParentId="+h.codec.EncodeStringID(EncodedIDCollection, "collection-smart"))
 
 		if len(smart.accesses) == 0 {
 			t.Fatalf("%s: smart query never ran", tc.params)
