@@ -301,10 +301,12 @@ export function useUpdateServerSettings(displayed?: SettingsValues) {
       }
       if (keys.includes("catalog.show_unavailable_episodes")) {
         // The switch changes the capability answer, the episode lists and
-        // season request state, which are all cached for a while.
+        // season request state, which are all cached for a while. The
+        // capability and lists are reset, not invalidated: a season opened
+        // later must read them afresh rather than show the cached answer first.
         invalidations.push(
-          queryClient.invalidateQueries({ queryKey: catalogKeys.unavailableEpisodesCapability() }),
-          queryClient.invalidateQueries({
+          queryClient.resetQueries({ queryKey: catalogKeys.unavailableEpisodesCapability() }),
+          queryClient.resetQueries({
             queryKey: catalogKeys.all,
             predicate: (query) => query.queryKey[3] === "unavailable-episodes",
           }),
