@@ -14,9 +14,141 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/embeddedsub"
+	"github.com/Silo-Server/silo-server/internal/mediacontainer"
 )
 
+type ffmpegInputArgScope struct {
+	path string
+	opts []string
+}
+
+func parseFFmpegInputScopes(t *testing.T, args []string) ([]ffmpegInputArgScope, []string) {
+	t.Helper()
+	var inputs []ffmpegInputArgScope
+	start := 0
+	for i := 0; i < len(args); i++ {
+		if args[i] != "-i" {
+			continue
+		}
+		if i+1 >= len(args) {
+			t.Fatalf("dangling -i at end of args:\n%s", strings.Join(args, " "))
+		}
+		inputs = append(inputs, ffmpegInputArgScope{
+			path: args[i+1],
+			opts: args[start:i],
+		})
+		start = i + 2
+		i++
+	}
+	return inputs, args[start:]
+}
+
+func hasArgSequence(args []string, seq ...string) bool {
+	if len(seq) == 0 || len(seq) > len(args) {
+		return false
+	}
+	for i := 0; i <= len(args)-len(seq); i++ {
+		match := true
+		for j := range seq {
+			if args[i+j] != seq[j] {
+				match = false
+				break
+			}
+		}
+		if match {
+			return true
+		}
+	}
+	return false
+}
+
+func assertLocalMediaGuards(t *testing.T, in ffmpegInputArgScope, wantPath string) {
+	t.Helper()
+	if in.path != wantPath {
+		t.Fatalf("input path = %q, want %q (opts=%v)", in.path, wantPath, in.opts)
+	}
+	for _, seq := range [][]string{
+		{"-protocol_whitelist", "file"},
+		{"-format_whitelist", mediacontainer.FormatWhitelist()},
+	} {
+		if !hasArgSequence(in.opts, seq...) {
+			t.Fatalf("input %q opts missing %v:\n%s", in.path, seq, strings.Join(in.opts, " "))
+		}
+	}
+}
+
+func assertPrimarySeekInput(t *testing.T, in ffmpegInputArgScope, wantPath, wantSeek string) {
+	t.Helper()
+	assertLocalMediaGuards(t, in, wantPath)
+	if !hasArgSequence(in.opts, "-ss", wantSeek) {
+		t.Fatalf("input 0 opts missing -ss %s:\n%s", wantSeek, strings.Join(in.opts, " "))
+	}
+	if hasArgSequence(in.opts, "-noaccurate_seek") {
+		t.Fatalf("input 0 opts unexpectedly contain -noaccurate_seek:\n%s", strings.Join(in.opts, " "))
+	}
+}
+
+func assertPrerollSubtitleInput(t *testing.T, in ffmpegInputArgScope, wantPath, wantSeek string) {
+	t.Helper()
+	if in.path != wantPath {
+		t.Fatalf("input 1 path = %q, want %q", in.path, wantPath)
+	}
+	analyzeDuration, probeSize := inputProbeBudget(wantPath, false)
+	if !hasArgSequence(in.opts, "-fflags", "+genpts+fastseek", "-analyzeduration", analyzeDuration, "-probesize", probeSize) {
+		t.Fatalf("input 1 opts missing probe args:\n%s", strings.Join(in.opts, " "))
+	}
+	if wantSeek == "" {
+		for _, forbidden := range []string{"-ss", "-noaccurate_seek"} {
+			if hasArgSequence(in.opts, forbidden) {
+				t.Fatalf("preroll clamped to 0 should omit %q on input 1:\n%s", forbidden, strings.Join(in.opts, " "))
+			}
+		}
+		return
+	}
+	if !hasArgSequence(in.opts, "-ss", wantSeek, "-noaccurate_seek") {
+		t.Fatalf("input 1 opts missing -ss %s -noaccurate_seek:\n%s", wantSeek, strings.Join(in.opts, " "))
+	}
+}
+
+func assertStagedSubtitleInput(t *testing.T, in ffmpegInputArgScope, wantPath, wantSeek string) {
+	t.Helper()
+	if in.path != wantPath {
+		t.Fatalf("input 1 path = %q, want %q", in.path, wantPath)
+	}
+	if !hasArgSequence(in.opts, "-f", "matroska") {
+		t.Fatalf("staged input 1 opts missing -f matroska:\n%s", strings.Join(in.opts, " "))
+	}
+	if wantSeek == "" {
+		for _, forbidden := range []string{"-seek_timestamp", "-ss", "-noaccurate_seek"} {
+			if hasArgSequence(in.opts, forbidden) {
+				t.Fatalf("staged no-seek input 1 unexpectedly contains %q:\n%s", forbidden, strings.Join(in.opts, " "))
+			}
+		}
+		return
+	}
+	if !hasArgSequence(in.opts, "-seek_timestamp", "1", "-ss", wantSeek, "-noaccurate_seek") {
+		t.Fatalf("staged input 1 opts missing -seek_timestamp 1 -ss %s -noaccurate_seek:\n%s", wantSeek, strings.Join(in.opts, " "))
+	}
+}
+
+func assertOutputArgSubstrings(t *testing.T, outArgs, want, forbid []string) string {
+	t.Helper()
+	outJoined := strings.Join(outArgs, " ")
+	for _, w := range want {
+		if !strings.Contains(outJoined, w) {
+			t.Fatalf("output args missing %q:\n%s", w, outJoined)
+		}
+	}
+	for _, f := range forbid {
+		if strings.Contains(outJoined, f) {
+			t.Fatalf("output args unexpectedly contain %q:\n%s", f, outJoined)
+		}
+	}
+	return outJoined
+}
+
 func TestBitmapSubtitleBurnInSeekPrerollArgs(t *testing.T) {
+	const wantHeartbeat = "-map 1:v:0 -c:v copy -an -sn -dn -f null -"
 	t.Run("seek within preroll starts subtitle input at zero", func(t *testing.T) {
 		opts := TranscodeOpts{
 			InputPath: "/media/movie.mkv", OutputDir: t.TempDir(), SessionID: "session-pgs-seek-early",
@@ -24,28 +156,19 @@ func TestBitmapSubtitleBurnInSeekPrerollArgs(t *testing.T) {
 			SegmentDuration: 2, HWAccel: "none", TargetResolution: "1080p",
 			SeekSeconds: 11.3, SubtitleTrackIndex: 2, SubtitleBurnIn: true, SubtitleCodec: "hdmv_pgs_subtitle",
 		}
-		joined := strings.Join(buildFFmpegArgs(opts), " ")
-		analyzeDuration, probeSize := inputProbeBudget(opts.InputPath, false)
-		wantInput0 := "-ss 11.300 -i /media/movie.mkv"
-		wantInput1 := fmt.Sprintf("-fflags +genpts+fastseek -analyzeduration %s -probesize %s -i /media/movie.mkv", analyzeDuration, probeSize)
-		wantSubPad := "[1:s:2]premultiply=inplace=1"
-		wantHeartbeat := "-map 1:v:0 -c:v copy -an -sn -dn -f null -"
-		for _, want := range []string{wantInput0, wantInput1, wantSubPad, wantHeartbeat} {
-			if !strings.Contains(joined, want) {
-				t.Fatalf("args missing %q:\n%s", want, joined)
-			}
+		args := buildFFmpegArgs(opts)
+		inputs, outArgs := parseFFmpegInputScopes(t, args)
+		if len(inputs) != 2 {
+			t.Fatalf("expected 2 inputs, got %d:\n%s", len(inputs), strings.Join(args, " "))
 		}
-		if strings.Contains(joined, "[0:s:2]") {
-			t.Fatalf("seeked bitmap burn-in still reads subtitle from input 0:\n%s", joined)
-		}
-		if strings.Contains(joined, "-noaccurate_seek") {
-			t.Fatalf("preroll clamped to 0 should omit -ss/-noaccurate_seek on input 1:\n%s", joined)
-		}
-		if strings.Index(joined, wantInput1) <= strings.Index(joined, wantInput0) {
-			t.Fatalf("subtitle preroll input must follow primary input:\n%s", joined)
-		}
-		if strings.Index(joined, wantHeartbeat) <= strings.Index(joined, "stream.m3u8") {
-			t.Fatalf("null heartbeat output must follow HLS manifest output:\n%s", joined)
+		assertPrimarySeekInput(t, inputs[0], "/media/movie.mkv", "11.300")
+		assertPrerollSubtitleInput(t, inputs[1], "/media/movie.mkv", "")
+		outJoined := assertOutputArgSubstrings(t, outArgs,
+			[]string{"[1:s:2]premultiply=inplace=1", wantHeartbeat},
+			[]string{"[0:s:2]"},
+		)
+		if strings.Index(outJoined, wantHeartbeat) <= strings.Index(outJoined, "stream.m3u8") {
+			t.Fatalf("null heartbeat output must follow HLS manifest output:\n%s", outJoined)
 		}
 	})
 
@@ -77,61 +200,70 @@ func TestBitmapSubtitleBurnInSeekPrerollArgs(t *testing.T) {
 			t.Run(tc.name, func(t *testing.T) {
 				opts := tc.opts
 				opts.OutputDir = t.TempDir()
-				joined := strings.Join(buildFFmpegArgs(opts), " ")
-				wantSubSeek := fmt.Sprintf("-ss %.3f -noaccurate_seek -i %s", 60.5-bitmapSubtitleSeekPrerollSeconds, opts.InputPath)
-				for _, want := range []string{"-ss 60.500 -i " + opts.InputPath, wantSubSeek, tc.want, "-map 1:v:0 -c:v copy -an -sn -dn -f null -"} {
-					if !strings.Contains(joined, want) {
-						t.Fatalf("args missing %q:\n%s", want, joined)
-					}
+				args := buildFFmpegArgs(opts)
+				inputs, outArgs := parseFFmpegInputScopes(t, args)
+				if len(inputs) != 2 {
+					t.Fatalf("expected 2 inputs, got %d:\n%s", len(inputs), strings.Join(args, " "))
 				}
-				if strings.Contains(joined, "[0:s:") {
-					t.Fatalf("seeked bitmap burn-in still references input 0 subtitle:\n%s", joined)
-				}
+				assertPrimarySeekInput(t, inputs[0], opts.InputPath, "60.500")
+				assertPrerollSubtitleInput(t, inputs[1], opts.InputPath, fmt.Sprintf("%.3f", 60.5-bitmapSubtitleSeekPrerollSeconds))
+				assertOutputArgSubstrings(t, outArgs, []string{tc.want, wantHeartbeat}, []string{"[0:s:"})
 			})
 		}
 	})
 
 	t.Run("text burn-in seek and prepared-file encode keep a single input", func(t *testing.T) {
-		textArgs := strings.Join(buildFFmpegArgs(TranscodeOpts{
+		textArgs := buildFFmpegArgs(TranscodeOpts{
 			InputPath: "/media/movie.mkv", OutputDir: t.TempDir(), TargetCodecVideo: "h264", TargetCodecAudio: "aac",
 			SegmentDuration: 2, HWAccel: "none", SeekSeconds: 60.5,
 			SubtitleTrackIndex: 0, SubtitleBurnIn: true, SubtitleCodec: "subrip",
-		}), " ")
-		if strings.Count(textArgs, " -i ") != 1 || strings.Contains(textArgs, "-map 1:v:0") {
-			t.Fatalf("text burn-in seek unexpectedly opened a second input:\n%s", textArgs)
+		})
+		textInputs, textOutArgs := parseFFmpegInputScopes(t, textArgs)
+		if len(textInputs) != 1 {
+			t.Fatalf("text burn-in seek unexpectedly opened %d inputs:\n%s", len(textInputs), strings.Join(textArgs, " "))
 		}
+		assertPrimarySeekInput(t, textInputs[0], "/media/movie.mkv", "60.500")
+		assertOutputArgSubstrings(t, textOutArgs, nil, []string{"-map 1:v:0"})
 
-		preparedArgs := strings.Join(buildPrepareFileArgs(TranscodeOpts{
+		preparedArgs := buildPrepareFileArgs(TranscodeOpts{
 			InputPath: "/media/movie.mkv", TargetCodecVideo: "h264", TargetCodecAudio: "aac",
 			HWAccel: "none", SeekSeconds: 60.5,
 			SubtitleTrackIndex: 0, SubtitleBurnIn: true, SubtitleCodec: "hdmv_pgs_subtitle",
-		}, filepath.Join(t.TempDir(), "out.mp4")), " ")
-		if strings.Count(preparedArgs, " -i ") != 1 || strings.Contains(preparedArgs, "[1:s:") {
-			t.Fatalf("prepared-file encode unexpectedly opened a second input:\n%s", preparedArgs)
+		}, filepath.Join(t.TempDir(), "out.mp4"))
+		preparedInputs, preparedOutArgs := parseFFmpegInputScopes(t, preparedArgs)
+		if len(preparedInputs) != 1 {
+			t.Fatalf("prepared-file encode unexpectedly opened %d inputs:\n%s", len(preparedInputs), strings.Join(preparedArgs, " "))
 		}
+		assertLocalMediaGuards(t, preparedInputs[0], "/media/movie.mkv")
+		assertOutputArgSubstrings(t, preparedOutArgs, nil, []string{"[1:s:"})
 	})
 }
 
 func TestBitmapSubtitleBurnInStagedArgs(t *testing.T) {
 	staged := "/tmp/session/subtitle-stage/track.mks"
 	t.Run("staged active cue at first packet omits seek and null heartbeat", func(t *testing.T) {
-		noSeekArgs := strings.Join(buildFFmpegArgs(TranscodeOpts{
+		noSeekArgs := buildFFmpegArgs(TranscodeOpts{
 			InputPath: "/media/movie.mkv", OutputDir: t.TempDir(), SessionID: "session-pgs-staged-first",
 			SourceVideoCodec: "h264", TargetCodecVideo: "h264", TargetCodecAudio: "aac",
 			SegmentDuration: 2, HWAccel: "none", TargetResolution: "1080p",
 			SeekSeconds: 22.0, SubtitleTrackIndex: 2, SubtitleBurnIn: true, SubtitleCodec: "hdmv_pgs_subtitle",
 			bitmapSubtitleInputPath: staged,
-		}), " ")
-		for _, want := range []string{"-ss 22.000 -i /media/movie.mkv", "-f matroska -i " + staged, "[bsrefin]trim=end_frame=1,setpts=0[bsref]", "[1:s:0]premultiply=inplace=1"} {
-			if !strings.Contains(noSeekArgs, want) {
-				t.Fatalf("staged no-seek args missing %q:\n%s", want, noSeekArgs)
+		})
+		inputs, outArgs := parseFFmpegInputScopes(t, noSeekArgs)
+		if len(inputs) != 2 {
+			t.Fatalf("expected 2 inputs, got %d:\n%s", len(inputs), strings.Join(noSeekArgs, " "))
+		}
+		assertPrimarySeekInput(t, inputs[0], "/media/movie.mkv", "22.000")
+		assertStagedSubtitleInput(t, inputs[1], staged, "")
+		for _, forbidden := range []string{"-seek_timestamp", "-noaccurate_seek"} {
+			if hasArgSequence(noSeekArgs, forbidden) {
+				t.Fatalf("staged no-seek args unexpectedly contain %q:\n%s", forbidden, strings.Join(noSeekArgs, " "))
 			}
 		}
-		for _, forbidden := range []string{"[0:s:", "[1:s:2]", "-seek_timestamp", "-noaccurate_seek", "-map 1:v:0"} {
-			if strings.Contains(noSeekArgs, forbidden) {
-				t.Fatalf("staged no-seek args unexpectedly contain %q:\n%s", forbidden, noSeekArgs)
-			}
-		}
+		assertOutputArgSubstrings(t, outArgs,
+			[]string{"[bsrefin]trim=end_frame=1,setpts=0[bsref]", "[1:s:0]premultiply=inplace=1"},
+			[]string{"[0:s:", "[1:s:2]", "-map 1:v:0"},
+		)
 	})
 
 	t.Run("staged seek past first packet uses absolute seek across CPU, VAAPI, and tone-map graphs", func(t *testing.T) {
@@ -167,18 +299,14 @@ func TestBitmapSubtitleBurnInStagedArgs(t *testing.T) {
 			t.Run(tc.name, func(t *testing.T) {
 				opts := tc.opts
 				opts.OutputDir = t.TempDir()
-				joined := strings.Join(buildFFmpegArgs(opts), " ")
-				wantSub := "-f matroska -seek_timestamp 1 -ss 10.000000 -noaccurate_seek -i " + staged
-				for _, want := range []string{"-ss 60.500 -i " + opts.InputPath, wantSub, tc.want} {
-					if !strings.Contains(joined, want) {
-						t.Fatalf("args missing %q:\n%s", want, joined)
-					}
+				args := buildFFmpegArgs(opts)
+				inputs, outArgs := parseFFmpegInputScopes(t, args)
+				if len(inputs) != 2 {
+					t.Fatalf("expected 2 inputs, got %d:\n%s", len(inputs), strings.Join(args, " "))
 				}
-				for _, forbidden := range []string{"[0:s:", "[1:s:2]", "-map 1:v:0"} {
-					if strings.Contains(joined, forbidden) {
-						t.Fatalf("staged args unexpectedly contain %q:\n%s", forbidden, joined)
-					}
-				}
+				assertPrimarySeekInput(t, inputs[0], opts.InputPath, "60.500")
+				assertStagedSubtitleInput(t, inputs[1], staged, "10.000000")
+				assertOutputArgSubstrings(t, outArgs, []string{tc.want}, []string{"[0:s:", "[1:s:2]", "-map 1:v:0"})
 			})
 		}
 	})
