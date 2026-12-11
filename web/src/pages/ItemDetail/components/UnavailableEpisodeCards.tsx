@@ -156,7 +156,12 @@ export function UpcomingEpisodeCard({
         </div>
       </div>
       <div className="mt-2 space-y-1">
-        <p className="text-muted-foreground truncate text-sm font-semibold italic">{title}</p>
+        <p
+          dir="auto"
+          className="bidi-text text-muted-foreground truncate text-sm font-semibold italic"
+        >
+          {title}
+        </p>
         <p className="flex items-center gap-2 text-xs">
           <Tag tone="upcoming">{t("web.detail.upcoming.tag")}</Tag>
           {relative && <span className="text-muted-foreground">{relative}</span>}
@@ -294,7 +299,9 @@ export function MissingEpisodeCard({
         <MissingRequestChip request={request} />
       </div>
       <div className="mt-2 space-y-1">
-        <p className="text-muted-foreground truncate text-sm font-semibold">{title}</p>
+        <p dir="auto" className="bidi-text text-muted-foreground truncate text-sm font-semibold">
+          {title}
+        </p>
         <p className="flex items-center gap-2 text-xs">
           <Tag tone="missing">{t("web.detail.missing.tag")}</Tag>
         </p>
@@ -332,12 +339,22 @@ export function MissingStackCard({
   }, [focusOnMount]);
   const first = episodes[0];
   const last = episodes[episodes.length - 1] ?? first;
-  const range = {
-    first: episodeLabel(first, episodeLabels),
-    last: episodeLabel(last, episodeLabels),
-  };
-  const caption = labelsEpisodesByAirDate(episodeLabels)
-    ? t("web.detail.episodes.numberRange", { start: range.first, end: range.last })
+  // Dates span the earliest to the latest airing: a postponed episode airs
+  // after ones numbered after it.
+  const dated = episodes
+    .filter((episode) => episode.air_date)
+    .sort((a, b) => (a.air_date ?? "").localeCompare(b.air_date ?? ""));
+  const earliest = dated[0] ?? first;
+  const latest = dated[dated.length - 1] ?? last;
+  const byAirDate = labelsEpisodesByAirDate(episodeLabels);
+  const range = byAirDate
+    ? { first: episodeLabel(earliest, episodeLabels), last: episodeLabel(latest, episodeLabels) }
+    : { first: episodeLabel(first, episodeLabels), last: episodeLabel(last, episodeLabels) };
+  const oneDay = airDate(earliest) === airDate(latest);
+  const caption = byAirDate
+    ? oneDay
+      ? range.first
+      : t("web.detail.episodes.numberRange", { start: range.first, end: range.last })
     : formatEpisodeRangeCode(first.season_number, {
         episode_number: first.episode_number,
         episode_number_end: last.episode_number,
@@ -375,7 +392,12 @@ export function MissingStackCard({
               </span>
             </span>
             <span className="bg-background/80 text-foreground hidden rounded-full px-2 py-0.5 text-[0.6875rem] font-medium backdrop-blur-sm @[14rem]:inline">
-              {t("web.detail.missing.stackAired", { first: airDate(first), last: airDate(last) })}
+              {oneDay
+                ? t("web.detail.missing.aired", { date: airDate(earliest) })
+                : t("web.detail.missing.stackAired", {
+                    first: airDate(earliest),
+                    last: airDate(latest),
+                  })}
             </span>
           </button>
           <MissingRequestChip request={request} />
