@@ -870,8 +870,8 @@ func listDistinctArrayColumnWithSource(
 	}
 
 	// Values are trimmed, and the first catalogFacetMaxValues in the
-	// database's collation are kept; a facet snapshot keeps the same ones
-	// (facetOrder). The raw values are made distinct first so BTRIM runs once
+	// database's collation are kept; a facet snapshot reads the same ones
+	// (facetSnapshotColumnsSQL). The raw values are made distinct first so BTRIM runs once
 	// per distinct value instead of once per row; MATERIALIZED stops the
 	// planner from pushing the trim filter back below that step.
 	query := fmt.Sprintf(`
@@ -1938,8 +1938,8 @@ func languageFilterCodes(values []string) []string {
 
 // ListYears returns release years from the same viewer-scoped facet relation.
 func (r *BrowseRepository) ListYears(ctx context.Context, filters BrowseFilters) ([]int, error) {
-	if years, ok := r.facetSnapshots.years(filters); ok {
-		return years, nil
+	if years, ok, err := r.facetSnapshots.years(ctx, filters); ok || err != nil {
+		return years, err
 	}
 	from, where, args, empty := filterWhereClauseForSource(filters, "media_items mi", "")
 	if empty {

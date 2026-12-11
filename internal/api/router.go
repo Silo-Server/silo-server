@@ -2514,35 +2514,33 @@ func newChiRouter(deps Dependencies) chi.Router {
 		// groups; the periodic refresh catches enrichment and edits.
 		groupStats := catalog.NewAudiobookGroupStatsRefresher(deps.DB, 10*time.Minute, time.Minute, time.Minute)
 		go groupStats.Run(appCtx)
-		// Catalog filter lists over whole libraries read facet snapshots. A
-		// server that builds some shares them in Redis and announces it, so
-		// the others reload them.
+		// Catalog filter lists over whole libraries read facet snapshots,
+		// which the API servers keep in PostgreSQL; the hourly rebuild of
+		// each library catches enrichment and anything no event marks.
 		facetSnapshots := deps.CatalogFacetSnapshots
-		if facetSnapshots != nil && deps.EventBus != nil {
-			if err := deps.EventBus.Subscribe(appCtx, cache.ChannelCatalog, func(event cache.Event) {
-				if event.Type == cache.EventCatalogFacetsRefreshed {
-					facetSnapshots.Refreshed()
-				}
-			}); err != nil {
-				slog.Warn("subscribe catalog facet snapshot reloads failed", "error", err)
-			}
-		}
 		go facetSnapshots.Run(appCtx)
 		// A scan that adds or removes titles publishes scan_complete with the
-		// library ID. Observing the publish, rather than subscribing, counts
-		// each scan once on the node that ran it, with or without Redis.
+		// library ID, and an edit or a metadata refresh publishes
+		// catalog_item_changed with the title's content ID. Observing the
+		// publish, rather than subscribing, counts each once on the node that
+		// published it, with or without Redis.
 		if observed, ok := deps.EventBus.(interface {
 			ObservePublishes(cache.PublishObserver)
 		}); ok {
 			scheduler := catalog.NewSmartCountScheduler(refresher, 10*time.Second)
 			observed.ObservePublishes(func(channel string, event cache.Event) {
-				if channel != cache.ChannelCatalog || event.Type != cache.EventScanComplete {
+				if channel != cache.ChannelCatalog {
 					return
 				}
-				if libraryID, err := strconv.Atoi(event.Payload); err == nil {
-					scheduler.LibraryChanged(libraryID)
-					groupStats.LibraryChanged(libraryID)
-					facetSnapshots.LibraryChanged(libraryID)
+				switch event.Type {
+				case cache.EventCatalogItemChanged:
+					facetSnapshots.ItemChanged(event.Payload)
+				case cache.EventScanComplete:
+					if libraryID, err := strconv.Atoi(event.Payload); err == nil {
+						scheduler.LibraryChanged(libraryID)
+						groupStats.LibraryChanged(libraryID)
+						facetSnapshots.LibraryChanged(libraryID)
+					}
 				}
 			})
 			go scheduler.Run(appCtx)

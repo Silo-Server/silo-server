@@ -1552,19 +1552,6 @@ func main() {
 		ratelimit.NewOutboundLimiter(tmdbRedisClient, "outbound:tmdb", tmdb.RequestsPerSecond))
 	defer tmdbClient.Close()
 
-	// Catalog facet snapshots bound each Redis call, some while they hold
-	// their build lock, so this client's sockets give up at the deadline.
-	var facetSnapshotRedisClient *redis.Client
-	if apiRedisClient != nil {
-		facetClient, facetErr := cache.NewDeadlineRedisClientForRole(cfg.Redis, "api")
-		if facetErr != nil {
-			slog.Warn("redis client init failed; each replica builds its own catalog filter lists", "error", facetErr)
-		} else if facetClient != nil {
-			facetSnapshotRedisClient = facetClient
-			defer func() { _ = cache.CloseRedisClient(facetClient) }()
-		}
-	}
-
 	// The playback control relay bounds each lane ownership read and write
 	// at one second; this client's sockets give up at that deadline.
 	var playbackControlRedisClient *redis.Client
@@ -1648,7 +1635,7 @@ func main() {
 		SecretCipher:                 dataCipher,
 		EventBus:                     eventBus,
 		RedisClient:                  apiRedisClient,
-		CatalogFacetSnapshots:        catalog.NewFacetSnapshots(pool, facetSnapshotRedisClient),
+		CatalogFacetSnapshots:        catalog.NewFacetSnapshots(pool),
 		PlaybackControlRedisClient:   playbackControlRedisClient,
 		TMDB:                         tmdbClient,
 		DownloadBandwidthRedis:       downloadBandwidthRedis,

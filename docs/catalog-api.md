@@ -230,24 +230,21 @@ file in the scope. Resolutions are listed highest first (4320p, 2160p, 1080p,
 order, and labels with no rank come last. The genre, studio, network, country,
 original language and content rating lists hold trimmed values in byte order.
 A list longer than 1,000 values keeps the first 1,000 in the database's
-collation; with the usual `en_US.UTF-8`, accented and
-lowercase names keep their alphabetical place. A snapshot (below) keeps the same
-1,000 by ordering values in Go the way that collation does
-(`internal/catalog/facet_order.go`), which can differ by a value or two at the
-cutoff for unusual names.
+collation; with the usual `en_US.UTF-8`, accented and lowercase names keep
+their alphabetical place.
 
 A scope of whole libraries and item types, for a viewer without maturity limits
-or disabled libraries, is answered from a snapshot of each library's values
-that the server builds in the background (`internal/catalog/facet_snapshot.go`).
-With Redis configured, one node at a time builds them and the others load them
-from Redis; without it, each node builds its own. A request that names a library
-with no snapshot yet is read live; a list over every library leaves out a library
-added since the last build until it is built. A scan that changes a library
-rebuilds its snapshot about five minutes later, together with the snapshots of
-libraries that share a title with it, and every library is rebuilt hourly,
-which catches metadata edits; a value can take that long to appear or leave.
-Only the node that ran the scan rebuilds after it, so without Redis the other
-nodes keep their snapshots until their own hourly build.
+or disabled libraries, is read from a snapshot of each library's values that
+the API servers keep in PostgreSQL (`internal/catalog/facet_snapshot.go`). The
+read uses the same ordering and 1,000-value cap as the live query, so both
+keep the same values. One server at a time rebuilds a library's snapshot:
+about five minutes after a scan or a metadata edit changes it, together with
+the libraries that share a title with it or hold a file stored in it; once it
+is an hour old; and when it has none, as for a new library. A value can take
+that long to appear or leave. A scope that covers a library without a snapshot,
+or with one more than three hours old because its builds keep failing, is read
+live. Deleting a library removes its snapshot, and the values other libraries
+took from its files, at once.
 Any other scope is read live, and its `technical` lists are kept on each node
 for five minutes, keyed by the scope's full SQL and arguments like the typeahead
 lists below, so viewers with different access never share them. Pass

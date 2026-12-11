@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 	"slices"
@@ -9,23 +10,26 @@ import (
 	"testing"
 	"time"
 
-	"github.com/alicebob/miniredis/v2"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/redis/go-redis/v9"
 )
 
 // TestFacetSnapshotMatchesLiveFacetsDB pins that a facet snapshot answers
 // every filter list it serves exactly as the live query does, across library
 // scopes, item types, file access and quality ceilings, including the first
-// 1,000 studios of a scope holding more.
+// 1,000 studios of a scope holding more, whose mixed case and punctuation
+// order differently by byte and by the database's collation.
 func TestFacetSnapshotMatchesLiveFacetsDB(t *testing.T) {
 	pool := newBatchEquivTestPool(t)
 	ctx := t.Context()
 	movies, movies2, tv := seedFacetSnapshotLibraries(t, pool)
 
-	snapshots := NewFacetSnapshots(pool, nil)
-	if built, err := snapshots.buildAllIfStale(ctx); err != nil || !built {
-		t.Fatalf("building snapshots: built %v, err %v", built, err)
+	snapshots := NewFacetSnapshots(pool)
+	pass := buildFacetSnapshots(t, snapshots)
+	for _, id := range []int{movies, movies2, tv} {
+		if !slices.Contains(pass.built, id) {
+			t.Fatalf("library %d not built: built %v, failed %v", id, pass.built, pass.failed)
+		}
 	}
 	cappedStudios := false
 	for _, libraryID := range []int{0, movies, tv} {
@@ -56,58 +60,275 @@ func TestFacetSnapshotMatchesLiveFacetsDB(t *testing.T) {
 		t.Fatalf("repository with snapshots: %d studios, err %v; want 602", len(served), err)
 	}
 
-	// A scan of Movies 2 also rebuilds Movies, whose snapshot holds the
-	// files of the title they share.
-	sharing, err := facetSnapshotSharingLibraryIDs(ctx, pool, []int{movies2})
-	if err != nil || !slices.Equal(sharing, []int{movies}) {
-		t.Fatalf("libraries sharing a title with Movies 2: %v, err %v; want [%d]", sharing, err, movies)
+	// A change to Movies 2 also rebuilds Movies, which shares a title with
+	// it and holds a file stored in it.
+	dependents, err := facetSnapshotDependentLibraryIDs(ctx, pool, []int{movies2})
+	if err != nil || !slices.Equal(dependents, []int{movies}) {
+		t.Fatalf("libraries depending on Movies 2: %v, err %v; want [%d]", dependents, err, movies)
 	}
-	// Movies holds a file stored in Movies 2, so a scan of Movies 2 that
-	// removes it rebuilds Movies even once no title links them.
-	if holding := snapshots.holdingFilesOf([]int{movies2}); !slices.Equal(holding, []int{movies}) {
-		t.Fatalf("libraries holding files stored in Movies 2: %v; want [%d]", holding, movies)
-	}
-
-	// When Redis does not take that rebuild, the retry keeps Movies: once
-	// the scan removed the file, the snapshot the rebuild replaced was the
-	// only record of it.
-	server := miniredis.RunT(t)
-	shared := NewFacetSnapshots(pool, redis.NewClient(&redis.Options{Addr: server.Addr()}))
-	if built, err := shared.buildAllIfStale(ctx); err != nil || !built {
-		t.Fatalf("building shared snapshots: built %v, err %v", built, err)
-	}
-	// The scan removed the file and the title that linked the two, so only
-	// the snapshot the rebuild replaces, and on retry only unshared, name
-	// Movies.
+	// Once a scan removed the file and the title that linked them, Movies'
+	// snapshot still holds the file, so Movies is rebuilt.
 	batchEquivExec(t, pool, `DELETE FROM media_item_libraries WHERE media_folder_id = $1
 		AND content_id IN (SELECT content_id FROM media_item_libraries WHERE media_folder_id = $2)`, movies, movies2)
 	batchEquivExec(t, pool, `DELETE FROM media_files WHERE media_folder_id = $2
 		AND content_id IN (SELECT content_id FROM media_item_libraries WHERE media_folder_id = $1)`, movies, movies2)
-	if err := server.Set(facetSnapshotManifestKey, "not a manifest"); err != nil {
+	dependents, err = facetSnapshotDependentLibraryIDs(ctx, pool, []int{movies2})
+	if err != nil || !slices.Equal(dependents, []int{movies}) {
+		t.Fatalf("libraries holding files of Movies 2: %v, err %v; want [%d]", dependents, err, movies)
+	}
+}
+
+// TestFacetSnapshotSchedulingDB pins when a library is rebuilt: not before
+// facetSnapshotDelay after a change, then with the libraries depending on it,
+// and from marks a restarted server finds in the database. A library without a
+// snapshot, or with one past facetSnapshotMaxAge, sends its lists to the live
+// query until it is built.
+func TestFacetSnapshotSchedulingDB(t *testing.T) {
+	pool := newBatchEquivTestPool(t)
+	ctx := t.Context()
+	movies, movies2, tv := seedFacetSnapshotLibraries(t, pool)
+	seeded := []int{movies, movies2, tv}
+	first := NewFacetSnapshots(pool)
+	buildFacetSnapshots(t, first)
+	if pass := buildFacetSnapshots(t, first); containsAny(pass.built, seeded) {
+		t.Fatalf("rebuilt fresh snapshots: %v", pass.built)
+	}
+
+	// A scan's change waits facetSnapshotDelay.
+	first.LibraryChanged(movies2)
+	if err := first.recordChanges(ctx); err != nil {
 		t.Fatal(err)
 	}
-	shared.LibraryChanged(movies2)
-	if _, _, err := shared.buildPending(ctx); err == nil {
-		t.Fatal("rebuild shared through an unreadable manifest")
+	if pass := buildFacetSnapshots(t, first); containsAny(pass.built, seeded) {
+		t.Fatalf("rebuilt before the delay: %v", pass.built)
 	}
-	shared.pendingMu.Lock()
-	_, kept := shared.unshared[movies]
-	_, pending := shared.pending[movies2]
-	shared.pendingMu.Unlock()
-	if !kept || !pending {
-		t.Fatalf("after a failed share: Movies kept %t, Movies 2 pending %t", kept, pending)
+	// A restarted server finds the change, and rebuilds the library and
+	// Movies, which depends on it, once the delay has passed.
+	batchEquivExec(t, pool, `UPDATE catalog_facet_snapshots SET changed_at = changed_at - $2::interval WHERE media_folder_id = $1`,
+		movies2, facetSnapshotDelay)
+	restarted := NewFacetSnapshots(pool)
+	pass := buildFacetSnapshots(t, restarted)
+	if !slices.Contains(pass.built, movies) || !slices.Contains(pass.built, movies2) || slices.Contains(pass.built, tv) {
+		t.Fatalf("after the delay built %v; want Movies and Movies 2 only", pass.built)
 	}
-	server.Del(facetSnapshotManifestKey)
-	if built, _, err := shared.buildPending(ctx); err != nil || !built {
-		t.Fatalf("retrying the share: built %v, err %v", built, err)
+	if changedAt := facetSnapshotChangedAt(t, pool, movies2); changedAt != nil {
+		t.Fatalf("change still marked after the rebuild: %v", changedAt)
 	}
-	manifest, err := shared.readManifest(ctx)
+
+	// An edit marks the libraries holding the title. A change made while
+	// the library builds, here one stamped after the build's start, stays
+	// marked.
+	restarted.ItemChanged(facetSnapshotSeedID(t, pool, tv))
+	if err := restarted.recordChanges(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if facetSnapshotChangedAt(t, pool, tv) == nil {
+		t.Fatal("an edit did not mark the title's library")
+	}
+	batchEquivExec(t, pool, `UPDATE catalog_facet_snapshots
+		SET changed_at = changed_at - $2::interval, marked_at = now() + interval '1 minute' WHERE media_folder_id = $1`, tv, facetSnapshotDelay)
+	if pass := buildFacetSnapshots(t, restarted); !slices.Contains(pass.built, tv) {
+		t.Fatalf("edited library not rebuilt: %v", pass.built)
+	}
+	if facetSnapshotChangedAt(t, pool, tv) == nil {
+		t.Fatal("a change made during the build was dropped")
+	}
+
+	// A library without a snapshot, or with one past facetSnapshotMaxAge, is
+	// read live until it is built, and so is a list over every library.
+	batchEquivExec(t, pool, `DELETE FROM catalog_facet_snapshots WHERE media_folder_id = $1`, tv)
+	batchEquivExec(t, pool, `UPDATE catalog_facet_snapshots SET built_at = now() - $2::interval WHERE media_folder_id = $1`,
+		movies2, facetSnapshotMaxAge)
+	for _, filters := range []BrowseFilters{{}, {LibraryID: tv}, {LibraryIDs: []int{movies, tv}}, {LibraryID: movies2}, {LibraryID: -1}} {
+		if _, served, err := restarted.columnValues(ctx, columnGenres, filters, mediaItemsBaseRelation, ""); err != nil || served {
+			t.Errorf("%+v: served %t, err %v; want the live query", filters, served, err)
+		}
+	}
+	if _, served, err := restarted.columnValues(ctx, columnGenres, BrowseFilters{LibraryID: movies}, mediaItemsBaseRelation, ""); err != nil || !served {
+		t.Errorf("Movies: served %t, err %v", served, err)
+	}
+	// A library outside the viewer's allowance holds nothing.
+	if values, served, err := restarted.columnValues(ctx, columnGenres, BrowseFilters{LibraryID: tv, LibraryIDs: []int{movies}}, mediaItemsBaseRelation, ""); err != nil || !served || len(values) != 0 {
+		t.Errorf("library outside the allowance: %q, served %t, err %v", values, served, err)
+	}
+	pass = buildFacetSnapshots(t, restarted)
+	if !slices.Contains(pass.built, tv) || !slices.Contains(pass.built, movies2) {
+		t.Fatalf("missing and old snapshots not rebuilt: %v", pass.built)
+	}
+	compareFacetSnapshotWithLive(t, pool, restarted, BrowseFilters{})
+}
+
+// TestFacetSnapshotFailedLibraryDB pins that a library whose build fails
+// keeps its last snapshot and waits facetSnapshotRetry, while the others are
+// built, and that a build past its statement timeout leaves the session
+// holding the build lock usable for the next library.
+func TestFacetSnapshotFailedLibraryDB(t *testing.T) {
+	pool := newBatchEquivTestPool(t)
+	ctx := t.Context()
+	movies, movies2, tv := seedFacetSnapshotLibraries(t, pool)
+	snapshots := NewFacetSnapshots(pool)
+	buildFacetSnapshots(t, snapshots)
+
+	// A file whose external subtitles are an object, not a list, fails TV's
+	// build query.
+	contentID := facetSnapshotSeedID(t, pool, tv)
+	batchEquivExec(t, pool, `INSERT INTO media_files (content_id, media_folder_id, file_path, resolution, external_subtitles)
+		VALUES ($1, $2, $3, '720p', '{"language":"eng"}'::jsonb)`, contentID, tv, "/"+contentID+"/broken.mkv")
+	batchEquivExec(t, pool, `UPDATE catalog_facet_snapshots SET built_at = built_at - $1::interval WHERE media_folder_id = ANY($2)`,
+		facetSnapshotInterval, []int{movies, movies2, tv})
+	pass := buildFacetSnapshots(t, snapshots)
+	if _, failed := pass.failed[tv]; !failed || !slices.Contains(pass.built, movies) || !slices.Contains(pass.built, movies2) {
+		t.Fatalf("built %v, failed %v; want TV failed and the movie libraries built", pass.built, pass.failed)
+	}
+	var status, lastError string
+	if err := pool.QueryRow(ctx, `SELECT last_status, last_error FROM catalog_facet_snapshots WHERE media_folder_id = $1`, tv).Scan(&status, &lastError); err != nil {
+		t.Fatal(err)
+	}
+	if status != "error" || lastError == "" {
+		t.Fatalf("TV state %q %q; want the error recorded", status, lastError)
+	}
+	// TV keeps the snapshot it had.
+	genres, served, err := snapshots.columnValues(ctx, columnGenres, BrowseFilters{LibraryID: tv}, mediaItemsBaseRelation, "")
+	if err != nil || !served || !slices.Equal(genres, []string{"Drama", "Sci-Fi"}) {
+		t.Fatalf("TV after a failed build: %q, served %t, err %v", genres, served, err)
+	}
+	// It waits facetSnapshotRetry, then is tried again.
+	if pass := buildFacetSnapshots(t, snapshots); slices.Contains(pass.built, tv) || pass.failed[tv] != nil {
+		t.Fatalf("retried before facetSnapshotRetry: built %v, failed %v", pass.built, pass.failed)
+	}
+	batchEquivExec(t, pool, `DELETE FROM media_files WHERE file_path = $1`, "/"+contentID+"/broken.mkv")
+	batchEquivExec(t, pool, `UPDATE catalog_facet_snapshots SET last_attempt_at = last_attempt_at - $2::interval WHERE media_folder_id = $1`,
+		tv, facetSnapshotRetry)
+	if pass := buildFacetSnapshots(t, snapshots); !slices.Contains(pass.built, tv) {
+		t.Fatalf("not retried after facetSnapshotRetry: built %v, failed %v", pass.built, pass.failed)
+	}
+
+	// A statement timeout fails each library, and the pass records every
+	// failure on the session that holds the lock.
+	locker, err := pool.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := manifest.Libraries[movies]; !ok {
-		t.Fatalf("retry did not share Movies: %v", manifest.Libraries)
+	defer func() { _ = locker.Rollback(context.WithoutCancel(ctx)) }()
+	if _, err := locker.Exec(ctx, `LOCK TABLE catalog_facet_snapshot_columns IN ACCESS EXCLUSIVE MODE`); err != nil {
+		t.Fatal(err)
 	}
+	snapshots.statementTimeout = 200 * time.Millisecond
+	batchEquivExec(t, pool, `UPDATE catalog_facet_snapshots SET built_at = built_at - $1::interval WHERE media_folder_id = ANY($2)`,
+		facetSnapshotInterval, []int{movies, movies2})
+	pass = buildFacetSnapshots(t, snapshots)
+	for _, id := range []int{movies, movies2} {
+		var pgErr *pgconn.PgError
+		if !errors.As(pass.failed[id], &pgErr) || pgErr.Code != "57014" {
+			t.Fatalf("library %d: %v; want a statement timeout", id, pass.failed[id])
+		}
+	}
+	if err := locker.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestFacetSnapshotLibraryDeletionDB pins that deleting a library deletes its
+// snapshot and the file values other libraries hold from its files, so their
+// lists match the live query without a rebuild.
+func TestFacetSnapshotLibraryDeletionDB(t *testing.T) {
+	pool := newBatchEquivTestPool(t)
+	ctx := t.Context()
+	movies, movies2, tv := seedFacetSnapshotLibraries(t, pool)
+	snapshots := NewFacetSnapshots(pool)
+	buildFacetSnapshots(t, snapshots)
+
+	batchEquivExec(t, pool, `DELETE FROM media_folders WHERE id = $1`, movies2)
+	var left int
+	if err := pool.QueryRow(ctx, `
+		SELECT (SELECT COUNT(*) FROM catalog_facet_snapshots WHERE media_folder_id = $1)
+		     + (SELECT COUNT(*) FROM catalog_facet_snapshot_columns WHERE media_folder_id = $1)
+		     + (SELECT COUNT(*) FROM catalog_facet_snapshot_files WHERE media_folder_id = $1 OR storage_folder_id = $1)`,
+		movies2).Scan(&left); err != nil {
+		t.Fatal(err)
+	}
+	if left != 0 {
+		t.Fatalf("%d snapshot rows still name the deleted library", left)
+	}
+	for _, filters := range []BrowseFilters{{}, {LibraryID: movies}, {LibraryIDs: []int{movies, tv}}} {
+		compareFacetSnapshotWithLive(t, pool, snapshots, filters)
+	}
+}
+
+// TestFacetSnapshotRunDB runs the scheduler while scans and edits mark
+// libraries, for the race detector, and pins that Run builds missing
+// snapshots and records the marks.
+func TestFacetSnapshotRunDB(t *testing.T) {
+	pool := newBatchEquivTestPool(t)
+	movies, movies2, tv := seedFacetSnapshotLibraries(t, pool)
+	contentID := facetSnapshotSeedID(t, pool, tv)
+	snapshots := NewFacetSnapshots(pool)
+	snapshots.poll = 10 * time.Millisecond
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		snapshots.Run(ctx)
+	}()
+	defer func() {
+		cancel()
+		<-done
+	}()
+	for i := range 50 {
+		go snapshots.LibraryChanged([]int{movies, movies2}[i%2])
+		go snapshots.ItemChanged(contentID)
+	}
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		var built, marked int
+		if err := pool.QueryRow(t.Context(), `
+			SELECT COUNT(*) FILTER (WHERE built_at IS NOT NULL), COUNT(*) FILTER (WHERE changed_at IS NOT NULL)
+			FROM catalog_facet_snapshots WHERE media_folder_id = ANY($1)`, []int{movies, movies2, tv}).Scan(&built, &marked); err != nil {
+			t.Fatal(err)
+		}
+		if built == 3 && marked == 3 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("after 30 s: %d of 3 built, %d of 3 marked", built, marked)
+		}
+		time.Sleep(10 * time.Millisecond) //nolint:forbidigo // polls catalog_facet_snapshots, the observable build state
+	}
+}
+
+// buildFacetSnapshots runs one build pass and fails the test if the pass
+// itself fails.
+func buildFacetSnapshots(t *testing.T, snapshots *FacetSnapshots) facetSnapshotPass {
+	t.Helper()
+	pass, err := snapshots.buildDue(t.Context())
+	if err != nil {
+		t.Fatalf("build pass: %v", err)
+	}
+	return pass
+}
+
+func containsAny(values, wanted []int) bool {
+	return slices.ContainsFunc(values, func(v int) bool { return slices.Contains(wanted, v) })
+}
+
+// facetSnapshotChangedAt returns a library's pending change, nil when none.
+func facetSnapshotChangedAt(t *testing.T, pool *pgxpool.Pool, libraryID int) *time.Time {
+	t.Helper()
+	var changedAt *time.Time
+	if err := pool.QueryRow(t.Context(), `SELECT changed_at FROM catalog_facet_snapshots WHERE media_folder_id = $1`, libraryID).Scan(&changedAt); err != nil {
+		t.Fatal(err)
+	}
+	return changedAt
+}
+
+// facetSnapshotSeedID returns the content ID of a title in libraryID.
+func facetSnapshotSeedID(t *testing.T, pool *pgxpool.Pool, libraryID int) string {
+	t.Helper()
+	var contentID string
+	if err := pool.QueryRow(t.Context(), `SELECT content_id FROM media_item_libraries WHERE media_folder_id = $1 ORDER BY content_id LIMIT 1`, libraryID).Scan(&contentID); err != nil {
+		t.Fatal(err)
+	}
+	return contentID
 }
 
 // seedFacetSnapshotLibraries seeds two movie libraries and a TV library whose
@@ -194,8 +415,8 @@ func seedFacetSnapshotLibraries(t *testing.T, pool *pgxpool.Pool) (movies, movie
 }
 
 // compareFacetSnapshotWithLive fails the test where a snapshot list for
-// filters differs from the live one, and reports whether the live studio list
-// reached the cap.
+// filters differs from the live one or is not served, and reports whether the
+// live studio list reached the cap.
 func compareFacetSnapshotWithLive(t *testing.T, pool *pgxpool.Pool, snapshots *FacetSnapshots, filters BrowseFilters) (cappedStudios bool) {
 	t.Helper()
 	ctx := t.Context()
@@ -215,9 +436,9 @@ func compareFacetSnapshotWithLive(t *testing.T, pool *pgxpool.Pool, snapshots *F
 		if err != nil {
 			t.Fatalf("%s: live %s: %v", name, column, err)
 		}
-		got, ok := snapshots.columnValues(column, filters, mediaItemsBaseRelation, "")
-		if !ok {
-			t.Fatalf("%s: snapshot did not serve %s", name, column)
+		got, served, err := snapshots.columnValues(ctx, column, filters, mediaItemsBaseRelation, "")
+		if err != nil || !served {
+			t.Fatalf("%s: snapshot did not serve %s: %v", name, column, err)
 		}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: %s\nsnapshot %q\nlive     %q", name, column, got, want)
@@ -236,9 +457,9 @@ func compareFacetSnapshotWithLive(t *testing.T, pool *pgxpool.Pool, snapshots *F
 		if err != nil {
 			t.Fatalf("%s: live %s: %v", name, facet, err)
 		}
-		got, ok := snapshots.fileValues(facet, filters, mediaItemsBaseRelation, "")
-		if !ok {
-			t.Fatalf("%s: snapshot did not serve %s", name, facet)
+		got, served, err := snapshots.fileValues(ctx, facet, filters, mediaItemsBaseRelation, "")
+		if err != nil || !served {
+			t.Fatalf("%s: snapshot did not serve %s: %v", name, facet, err)
 		}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: %s\nsnapshot %q\nlive     %q", name, facet, got, want)
@@ -248,9 +469,9 @@ func compareFacetSnapshotWithLive(t *testing.T, pool *pgxpool.Pool, snapshots *F
 	if err != nil {
 		t.Fatalf("%s: live years: %v", name, err)
 	}
-	got, ok := snapshots.years(filters)
-	if !ok {
-		t.Fatalf("%s: snapshot did not serve years", name)
+	got, served, err := snapshots.years(ctx, filters)
+	if err != nil || !served {
+		t.Fatalf("%s: snapshot did not serve years: %v", name, err)
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("%s: years\nsnapshot %v\nlive     %v", name, got, want)

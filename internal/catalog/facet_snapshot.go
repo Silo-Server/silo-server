@@ -1,28 +1,18 @@
 package catalog
 
 import (
-	"bytes"
-	"cmp"
-	"compress/gzip"
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"maps"
 	"slices"
 	"strconv"
-	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/redis/go-redis/v9"
 
-	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/database"
 	"github.com/Silo-Server/silo-server/internal/database/pglock"
 )
@@ -31,54 +21,51 @@ import (
 //
 // A filter list (genres, studios, resolutions, audio and subtitle languages,
 // and the rest) over whole libraries reads every title or every present file
-// in them: seconds for a very large library. A FacetSnapshots
-// holds each library's lists, built in the background, and answers a list
-// whose scope is whole libraries and item types (facetSnapshotServe) from
-// memory. Every other list, and any library it has not built yet, runs the
-// live query.
+// in them: seconds for a very large library. The catalog_facet_snapshot*
+// tables (migration 20261211163603_add_catalog_facet_snapshots.sql) hold each
+// library's values, and a list whose scope is whole libraries and item types
+// (facetSnapshotServe) is read from them with the live query's ORDER BY and
+// LIMIT, so the database's collation picks the values a capped list keeps on
+// either path. Every other list, and any library without a recent snapshot,
+// runs the live query.
 //
-// A library's snapshot holds, per item type, every file facet value tagged
-// with the library its file is stored in and its playback-quality rank, so a
-// viewer's file access and quality ceiling still apply, and the first
-// catalogFacetMaxValues values of each column facet in the database's
-// collation (facetOrder), whose union over several libraries holds the first
-// catalogFacetMaxValues of their combined list, as the live queries keep.
-//
-// A snapshot is as old as its last build: a scan that changes a library
-// rebuilds it, and every library sharing a title with it, after
-// facetSnapshotDelay, and every library is rebuilt once the
-// last full build is facetSnapshotInterval old, which catches metadata
-// enrichment and edits. A value can outlive its last title until then. With
-// Redis the snapshots are built once, under facetSnapshotLock, and shared:
-// every API server loads them at startup and when a build is announced on
-// cache.ChannelCatalog. A scan's rebuild that Redis could not take is built
-// and shared again after facetSnapshotRetry, and a lost shared full build is
-// built again at the next poll. Without Redis each process builds its own.
+// Each library is rebuilt on its own: facetSnapshotDelay after a scan or an
+// edit marks it changed, once its snapshot is facetSnapshotInterval old, and
+// when it has none. A changed library's rebuild also rebuilds the libraries
+// that share a title with it or hold a file stored in it. The marks are rows,
+// so a restart keeps them and any API server can act on them. One server at a
+// time builds, under facetSnapshotLock, one library per transaction. A
+// library whose build fails keeps its last snapshot and waits its own
+// facetSnapshotRetry; the others go on. A snapshot older than
+// facetSnapshotMaxAge is not served. Deleting a library deletes its snapshot,
+// and the file values other libraries hold from its files, through foreign
+// keys.
 
 const (
-	// facetSnapshotInterval is the age at which every library is rebuilt.
+	// facetSnapshotInterval is the age at which a library is rebuilt, which
+	// catches metadata enrichment and any change no event marks.
 	facetSnapshotInterval = time.Hour
-	// facetSnapshotPoll is how often a server reloads shared snapshots that
-	// changed, in case it missed an announcement, and checks the full
-	// build's age.
+	// facetSnapshotPoll is how often a server checks for libraries to build.
 	facetSnapshotPoll = time.Minute
 	// facetSnapshotDelay folds a burst of scans, such as autoscan adding one
 	// episode at a time, into one rebuild of each library.
 	facetSnapshotDelay = 5 * time.Minute
-	// facetSnapshotBuildTimeout bounds one library's build.
-	facetSnapshotBuildTimeout = 5 * time.Minute
-	// facetSnapshotRetry pauses builds after one fails.
+	// facetSnapshotStatementTimeout bounds each query of one library's build.
+	// PostgreSQL enforces it, so a slow build ends in an error and the
+	// session holding facetSnapshotLock survives.
+	facetSnapshotStatementTimeout = 5 * time.Minute
+	// facetSnapshotRetry is how long a library whose build failed waits for
+	// its next attempt.
 	facetSnapshotRetry = 10 * time.Minute
-	// facetSnapshotRedisTimeout bounds each Redis call, some of which run
-	// while this server holds facetSnapshotLock.
-	facetSnapshotRedisTimeout = 10 * time.Second
+	// facetSnapshotMaxAge is the oldest snapshot a list is read from, so a
+	// library whose builds keep failing goes back to the live query.
+	facetSnapshotMaxAge = 3 * facetSnapshotInterval
 
 	// facetSnapshotLock serializes snapshot builds across API servers.
 	facetSnapshotLock int64 = 0x53494C4F46435453 // "SILOFCTS"
 
-	facetSnapshotRedisPrefix   = "silo:catalog:facets:v1:"
-	facetSnapshotManifestKey   = facetSnapshotRedisPrefix + "manifest"
-	facetSnapshotLibraryPrefix = facetSnapshotRedisPrefix + "lib:"
+	// facetSnapshotErrorLength caps the error kept in last_error.
+	facetSnapshotErrorLength = 1000
 )
 
 // File facets of a snapshot.
@@ -86,117 +73,45 @@ const (
 	facetSnapshotResolution = "resolution"
 	facetSnapshotAudio      = "audio"
 	facetSnapshotSubtitle   = "subtitle"
-	// facetSnapshotYear names the years among the column facets a build
-	// reads.
+	// facetSnapshotYear names the years among the column facets.
 	facetSnapshotYear = "year"
+	// facetSnapshotValueColumn holds a value in both value tables.
+	facetSnapshotValueColumn = "value"
 )
 
 // facetSnapshotColumns are the media_items columns whose values a snapshot
 // keeps, as the facet queries name them.
 var facetSnapshotColumns = []string{columnGenres, columnStudios, columnNetworks, columnCountries, columnOriginalLanguage, columnContentRating}
 
-// facetSnapshotLibrary is one library's facet values.
-type facetSnapshotLibrary struct {
-	LibraryID int       `json:"library_id"`
-	BuiltAt   time.Time `json:"built_at"`
-	// Types holds the values of the library's titles of each item type.
-	Types map[string]*facetSnapshotType `json:"types"`
-}
-
-type facetSnapshotType struct {
-	Files []facetSnapshotFileValue `json:"files,omitempty"`
-	// Columns holds each column's first catalogFacetMaxValues trimmed
-	// values in facetOrder.
-	Columns map[string][]string `json:"columns,omitempty"`
-	// Years holds the first catalogFacetMaxValues years, latest first.
-	Years []int `json:"years,omitempty"`
-
-	// sortKeys holds the Columns' sort keys in sortKeysOrder, sorted, made
-	// once, so a list over several libraries merges them without a collator.
-	sortKeysOnce  sync.Once
-	sortKeysOrder *facetOrder
-	sortKeys      map[string][]facetSortKey
-}
-
-// columnKeys returns column's sort keys in order, sorted. Columns must not change
-// once it is first called.
-func (t *facetSnapshotType) columnKeys(order *facetOrder, column string) []facetSortKey {
-	t.sortKeysOnce.Do(func() {
-		t.sortKeysOrder = order
-		t.sortKeys = make(map[string][]facetSortKey, len(t.Columns))
-		for name, values := range t.Columns {
-			t.sortKeys[name] = slices.SortedFunc(slices.Values(order.keys(values)), compareFacetKeys)
-		}
-	})
-	if t.sortKeysOrder != order {
-		return slices.SortedFunc(slices.Values(order.keys(t.Columns[column])), compareFacetKeys)
-	}
-	return t.sortKeys[column]
-}
-
-// facetSnapshotFileValue is a value some present file of the library's titles
-// has: the library the file is stored in and its quality rank
-// (mediaFileQualityRankSQL) decide whether a viewer may play it.
-type facetSnapshotFileValue struct {
-	Facet  string `json:"f"`
-	Value  string `json:"v"`
-	Folder int    `json:"d"`
-	Rank   int    `json:"q"`
-	// Order ranks a resolution as overlays do (overlaySummaryResolutionRankSQL).
-	Order int64 `json:"o,omitempty"`
-}
-
-// facetSnapshotManifest names the shared snapshots: when each library was
-// built, and when the last full build ran. A snapshot is complete once a full
-// build has run: it then holds every library there was.
-type facetSnapshotManifest struct {
-	FullBuiltAt time.Time         `json:"full_built_at"`
-	Libraries   map[int]time.Time `json:"libraries"`
-}
-
-// FacetSnapshots holds every library's facet snapshot; see the comment at the
-// top of this file. A nil *FacetSnapshots answers nothing, so every list runs
-// the live query.
+// FacetSnapshots builds the catalog facet snapshots and answers filter lists
+// from them; see the comment at the top of this file. A nil *FacetSnapshots
+// answers nothing, so every list runs the live query.
 type FacetSnapshots struct {
-	pool  *pgxpool.Pool
-	redis *redis.Client
+	pool *pgxpool.Pool
 
-	mu        sync.RWMutex
-	libraries map[int]*facetSnapshotLibrary
-	// complete is set once a full build has run, so an all-libraries scope
-	// can use the held snapshots.
-	complete    bool
-	fullBuiltAt time.Time
+	// poll and statementTimeout are facetSnapshotPoll and
+	// facetSnapshotStatementTimeout outside tests.
+	poll             time.Duration
+	statementTimeout time.Duration
 
-	// order is the database's collation, once a build or Run has read it.
-	order atomic.Pointer[facetOrder]
-
-	pendingMu sync.Mutex
-	pending   map[int]struct{}
-	// unshared holds the libraries a scan's rebuild covered that Redis did
-	// not take, besides the scanned ones in pending. The next attempt
-	// rebuilds and shares them without widening to the libraries sharing
-	// titles with them.
-	unshared map[int]struct{}
-	wake     chan struct{}
-	reload   chan struct{}
+	// The libraries and titles changed since Run last recorded them.
+	marksMu      sync.Mutex
+	changedLibs  map[int]struct{}
+	changedItems map[string]struct{}
+	wake         chan struct{}
 }
 
-// NewFacetSnapshots returns the snapshots of pool's libraries, shared through
-// client when it is not nil. Some Redis calls run while this server holds the
-// build lock, so client must let a context deadline end a stalled read
-// (cache.NewDeadlineRedisClientForRole). Start building them with Run.
-func NewFacetSnapshots(pool *pgxpool.Pool, client *redis.Client) *FacetSnapshots {
-	s := &FacetSnapshots{
-		pool:      pool,
-		libraries: map[int]*facetSnapshotLibrary{},
-		pending:   map[int]struct{}{},
-		unshared:  map[int]struct{}{},
-		wake:      make(chan struct{}, 1),
-		reload:    make(chan struct{}, 1),
-		redis:     client,
+// NewFacetSnapshots returns the facet snapshots of pool's libraries. Start
+// building them with Run.
+func NewFacetSnapshots(pool *pgxpool.Pool) *FacetSnapshots {
+	return &FacetSnapshots{
+		pool:             pool,
+		poll:             facetSnapshotPoll,
+		statementTimeout: facetSnapshotStatementTimeout,
+		changedLibs:      map[int]struct{}{},
+		changedItems:     map[string]struct{}{},
+		wake:             make(chan struct{}, 1),
 	}
-	return s
 }
 
 // LibraryChanged marks a library a scan changed, to rebuild after
@@ -206,573 +121,290 @@ func (s *FacetSnapshots) LibraryChanged(libraryID int) {
 	if s == nil || libraryID <= 0 {
 		return
 	}
-	s.pendingMu.Lock()
-	s.pending[libraryID] = struct{}{}
-	s.pendingMu.Unlock()
+	s.marksMu.Lock()
+	s.changedLibs[libraryID] = struct{}{}
+	s.marksMu.Unlock()
+	s.signal()
+}
+
+// ItemChanged marks the libraries holding a title that an edit or a metadata
+// refresh changed, to rebuild after facetSnapshotDelay. It never blocks.
+func (s *FacetSnapshots) ItemChanged(contentID string) {
+	if s == nil || contentID == "" {
+		return
+	}
+	s.marksMu.Lock()
+	s.changedItems[contentID] = struct{}{}
+	s.marksMu.Unlock()
+	s.signal()
+}
+
+func (s *FacetSnapshots) signal() {
 	select {
 	case s.wake <- struct{}{}:
 	default:
 	}
 }
 
-// Refreshed reloads the shared snapshots another server announced. It never
-// blocks.
-func (s *FacetSnapshots) Refreshed() {
-	if s == nil {
-		return
-	}
-	select {
-	case s.reload <- struct{}{}:
-	default:
-	}
-}
-
-// Run loads the shared snapshots, builds what is missing or stale, and keeps
-// them current until ctx ends. It announces each shared build to the other
-// API servers on cache.ChannelCatalog.
+// Run records changes and builds the libraries that need it until ctx ends.
 func (s *FacetSnapshots) Run(ctx context.Context) {
 	if s == nil || s.pool == nil {
 		return
 	}
-	// A server that only loads shared snapshots still merges them in the
-	// database's order, so it loads none until it has read that order.
-	loadShared := func() {
-		if s.detectOrder(ctx, s.pool) {
-			s.load(ctx)
-		}
-	}
-	announce := func() {
-		if s.redis == nil {
-			return
-		}
-		// The announcement goes through the snapshots' own client, whose
-		// sockets honor the deadline, so a stalled Redis cannot hold up
-		// this loop.
-		publishCtx, cancel := context.WithTimeout(ctx, facetSnapshotRedisTimeout)
-		defer cancel()
-		event := cache.Event{Type: cache.EventCatalogFacetsRefreshed}
-		if err := cache.PublishEvent(publishCtx, s.redis, cache.ChannelCatalog, event); err != nil {
-			slog.WarnContext(ctx, "facet snapshots: announcing a build failed", "component", "catalog", "err", err)
-		}
-	}
-	// heldUntil pauses builds after one fails, so a build that keeps failing
-	// does not run every poll.
-	var heldUntil time.Time
-	backstop := func() {
-		if time.Now().Before(heldUntil) {
-			return
-		}
-		if built, err := s.buildAllIfStale(ctx); err != nil {
-			if ctx.Err() == nil {
-				slog.WarnContext(ctx, "facet snapshots: full build failed", "component", "catalog", "err", err)
-			}
-			heldUntil = time.Now().Add(facetSnapshotRetry)
-		} else if built {
-			announce()
-		}
-	}
-	loadShared()
-	backstop()
-
-	ticker := time.NewTicker(facetSnapshotPoll)
+	ticker := time.NewTicker(s.poll)
 	defer ticker.Stop()
-	// due fires facetSnapshotDelay after the first scan since the last
-	// rebuild.
-	var due <-chan time.Time
 	for {
+		if err := s.recordChanges(ctx); err != nil && ctx.Err() == nil {
+			slog.WarnContext(ctx, "facet snapshots: recording changed libraries failed", "component", "catalog", "err", err)
+		}
+		if _, err := s.buildDue(ctx); err != nil && ctx.Err() == nil {
+			slog.WarnContext(ctx, "facet snapshots: build pass failed", "component", "catalog", "err", err)
+		}
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			loadShared()
-			backstop()
-		case <-s.reload:
-			loadShared()
 		case <-s.wake:
-			if due == nil {
-				due = time.After(facetSnapshotDelay)
-			}
-		case <-due:
-			due = nil
-			if wait := time.Until(heldUntil); wait > 0 {
-				due = time.After(wait)
-				continue
-			}
-			built, busy, err := s.buildPending(ctx)
-			switch {
-			case err != nil:
-				if ctx.Err() == nil {
-					slog.WarnContext(ctx, "facet snapshots: library build failed", "component", "catalog", "err", err)
-				}
-				heldUntil = time.Now().Add(facetSnapshotRetry)
-				due = time.After(facetSnapshotRetry)
-			case busy:
-				due = time.After(facetSnapshotDelay)
-			}
-			if built && err == nil {
-				announce()
-			}
 		}
 	}
 }
 
-// buildAllIfStale rebuilds every library once the last full build is
-// facetSnapshotInterval old. built reports whether it ran.
-func (s *FacetSnapshots) buildAllIfStale(ctx context.Context) (bool, error) {
-	if s.fresh(ctx) {
-		return false, nil
+// recordChanges writes the changes LibraryChanged and ItemChanged noted. A
+// library's changed_at keeps its first change since its last build, so a
+// burst of scans waits facetSnapshotDelay from the first; marked_at keeps the
+// latest, so a change made while the library builds outlives that build.
+// Changes that cannot be written are kept for the next attempt.
+func (s *FacetSnapshots) recordChanges(ctx context.Context) error {
+	s.marksMu.Lock()
+	libraryIDs := slices.Sorted(maps.Keys(s.changedLibs))
+	contentIDs := slices.Sorted(maps.Keys(s.changedItems))
+	clear(s.changedLibs)
+	clear(s.changedItems)
+	s.marksMu.Unlock()
+	if len(libraryIDs) == 0 && len(contentIDs) == 0 {
+		return nil
 	}
-	lock, acquired, err := pglock.TryAcquire(ctx, s.pool, facetSnapshotLock)
-	if err != nil || !acquired {
-		// Another server is building; its announcement or the next poll
-		// brings its snapshots.
-		return false, err
-	}
-	defer func() { _ = lock.Release(context.WithoutCancel(ctx)) }()
-	conn := lock.Conn()
-	if !s.detectOrder(ctx, conn) {
-		return false, errFacetOrderUnknown
-	}
-	// That server may have finished between the check and the lock.
-	s.load(ctx)
-	if s.fresh(ctx) {
-		return false, nil
-	}
-	began := time.Now()
-	startedAt := s.now(ctx)
-	libraryIDs, err := facetSnapshotLibraryIDs(ctx, conn)
+	_, err := s.pool.Exec(ctx, `
+		INSERT INTO catalog_facet_snapshots (media_folder_id, changed_at, marked_at)
+		SELECT f.id, now(), now()
+		FROM media_folders f
+		WHERE f.id = ANY($1::int[])
+		   OR f.id IN (SELECT mil.media_folder_id FROM media_item_libraries mil WHERE mil.content_id = ANY($2::text[]))
+		ON CONFLICT (media_folder_id) DO UPDATE
+		SET changed_at = COALESCE(catalog_facet_snapshots.changed_at, EXCLUDED.changed_at),
+		    marked_at = EXCLUDED.marked_at`, libraryIDs, contentIDs)
 	if err != nil {
-		return false, err
-	}
-	built := make(map[int]*facetSnapshotLibrary, len(libraryIDs))
-	for _, libraryID := range libraryIDs {
-		library, err := s.build(ctx, conn, libraryID)
-		if err != nil {
-			return false, err
-		}
-		built[libraryID] = library
-		// Each library serves as soon as it is built.
-		s.mu.Lock()
-		s.libraries[libraryID] = library
-		s.mu.Unlock()
-	}
-	manifest := facetSnapshotManifest{FullBuiltAt: startedAt, Libraries: map[int]time.Time{}}
-	for id, library := range built {
-		manifest.Libraries[id] = library.BuiltAt
-	}
-	s.mu.Lock()
-	s.libraries = built
-	s.complete = true
-	s.fullBuiltAt = startedAt
-	s.mu.Unlock()
-	if s.redis != nil {
-		// This server serves the build already. Run pauses before the
-		// next attempt, which load brings on when Redis holds no full
-		// build at all.
-		if err := s.share(ctx, built, manifest, true); err != nil {
-			return true, fmt.Errorf("sharing: %w", err)
-		}
-	}
-	slog.InfoContext(ctx, "facet snapshots built", "component", "catalog",
-		"libraries", len(built), "duration", time.Since(began).Round(time.Millisecond))
-	return true, nil
-}
-
-// now is the time snapshots are stamped and aged by: Redis's clock when it is
-// configured, so every server compares the same clock, else this process's.
-func (s *FacetSnapshots) now(ctx context.Context) time.Time {
-	if s.redis != nil {
-		ctx, cancel := context.WithTimeout(ctx, facetSnapshotRedisTimeout)
-		defer cancel()
-		if now, err := s.redis.Time(ctx).Result(); err == nil {
-			return now
-		}
-	}
-	return time.Now()
-}
-
-// fresh reports whether the last full build is younger than
-// facetSnapshotInterval. A timestamp more than a minute ahead needs a rebuild.
-func (s *FacetSnapshots) fresh(ctx context.Context) bool {
-	now := s.now(ctx)
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	age := now.Sub(s.fullBuiltAt)
-	return s.complete && age >= -time.Minute && age < facetSnapshotInterval
-}
-
-// buildPending rebuilds the libraries scans changed and the libraries whose
-// snapshots hold files stored in them: those sharing a title with them now,
-// and those that held such a file before the scan removed it. busy
-// reports that another server held the build lock; the libraries stay
-// pending. A rebuild Redis could not take stays pending and returns the error.
-func (s *FacetSnapshots) buildPending(ctx context.Context) (built, busy bool, err error) {
-	s.pendingMu.Lock()
-	libraryIDs := slices.Sorted(maps.Keys(s.pending))
-	unshared := slices.Sorted(maps.Keys(s.unshared))
-	clear(s.pending)
-	clear(s.unshared)
-	s.pendingMu.Unlock()
-	if len(libraryIDs) == 0 && len(unshared) == 0 {
-		return false, false, nil
-	}
-	// requeue keeps the scanned libraries pending and the other libraries
-	// to rebuild in unshared, so a retry rebuilds the same set and does not
-	// widen to the libraries sharing titles with those.
-	requeue := func(others []int) {
-		s.pendingMu.Lock()
+		s.marksMu.Lock()
 		for _, id := range libraryIDs {
-			s.pending[id] = struct{}{}
+			s.changedLibs[id] = struct{}{}
 		}
-		for _, id := range slices.Concat(unshared, others) {
-			s.unshared[id] = struct{}{}
+		for _, id := range contentIDs {
+			s.changedItems[id] = struct{}{}
 		}
-		s.pendingMu.Unlock()
-	}
-	lock, acquired, err := pglock.TryAcquire(ctx, s.pool, facetSnapshotLock)
-	if err != nil || !acquired {
-		requeue(nil)
-		return false, err == nil, err
-	}
-	defer func() { _ = lock.Release(context.WithoutCancel(ctx)) }()
-	conn := lock.Conn()
-	if !s.detectOrder(ctx, conn) {
-		requeue(nil)
-		return false, false, errFacetOrderUnknown
-	}
-	// holdingFilesOf reads the held snapshots, so first load those another
-	// server shared since the last poll.
-	s.load(ctx)
-	var sharing []int
-	if len(libraryIDs) > 0 {
-		sharing, err = facetSnapshotSharingLibraryIDs(ctx, conn, libraryIDs)
-		if err != nil {
-			requeue(nil)
-			return false, false, err
-		}
-	}
-	// The libraries holding files of the scanned ones are found in the
-	// snapshots this rebuild replaces, so a retry must keep them.
-	targets := slices.Concat(libraryIDs, sharing, s.holdingFilesOf(libraryIDs), unshared)
-	slices.Sort(targets)
-	targets = slices.Compact(targets)
-	rebuilt := make(map[int]*facetSnapshotLibrary, len(targets))
-	for _, libraryID := range targets {
-		library, err := s.build(ctx, conn, libraryID)
-		if err != nil {
-			requeue(nil)
-			return false, false, err
-		}
-		rebuilt[libraryID] = library
-	}
-	s.mu.Lock()
-	maps.Copy(s.libraries, rebuilt)
-	s.mu.Unlock()
-	if s.redis != nil {
-		manifest, err := s.readManifest(ctx)
-		if err == nil {
-			for id, library := range rebuilt {
-				manifest.Libraries[id] = library.BuiltAt
-			}
-			err = s.share(ctx, rebuilt, manifest, false)
-		}
-		if err != nil {
-			// This server serves the rebuild already; the others get it
-			// when a later attempt shares it.
-			requeue(targets)
-			return true, false, fmt.Errorf("sharing: %w", err)
-		}
-	}
-	return true, false, nil
-}
-
-func (s *FacetSnapshots) build(ctx context.Context, q rowQuerier, libraryID int) (*facetSnapshotLibrary, error) {
-	buildCtx, cancel := context.WithTimeout(ctx, facetSnapshotBuildTimeout)
-	defer cancel()
-	startedAt := s.now(ctx)
-	// A library's first values are kept in the database's order, so a
-	// build never guesses it.
-	if !s.detectOrder(ctx, q) {
-		return nil, fmt.Errorf("library %d: %w", libraryID, errFacetOrderUnknown)
-	}
-	library, err := buildFacetSnapshotLibrary(buildCtx, q, s.pool, s.facetOrder(), libraryID)
-	if err != nil {
-		return nil, fmt.Errorf("library %d: %w", libraryID, err)
-	}
-	library.BuiltAt = startedAt
-	library.sortKeys(s.facetOrder())
-	return library, nil
-}
-
-// sortKeys makes the sort keys of library's column values now rather than
-// on the first list that needs them.
-func (l *facetSnapshotLibrary) sortKeys(order *facetOrder) {
-	for _, t := range l.Types {
-		t.columnKeys(order, "")
-	}
-}
-
-// load brings the shared snapshots that changed since the last load into
-// memory. Without Redis it does nothing.
-func (s *FacetSnapshots) load(ctx context.Context) {
-	if s.redis == nil {
-		return
-	}
-	manifest, err := s.readManifest(ctx)
-	if err != nil {
-		slog.WarnContext(ctx, "facet snapshots: loading failed", "component", "catalog", "err", err)
-		return
-	}
-	if manifest.FullBuiltAt.IsZero() {
-		// Redis holds no full build: none has run yet, or Redis lost it.
-		// This server's own full build then counts as stale, so the next
-		// poll builds one and shares it again. Its snapshots keep serving.
-		s.mu.Lock()
-		s.fullBuiltAt = time.Time{}
-		s.mu.Unlock()
-		return
-	}
-	s.mu.RLock()
-	var stale []int
-	for id, builtAt := range manifest.Libraries {
-		held, ok := s.libraries[id]
-		switch {
-		case ok:
-			if builtAt.After(held.BuiltAt) {
-				stale = append(stale, id)
-			}
-		// A library this server does not hold loads unless its last full
-		// build, newer than the shared one and not shared, dropped it.
-		case builtAt.After(s.fullBuiltAt):
-			stale = append(stale, id)
-		}
-	}
-	s.mu.RUnlock()
-	loaded := make(map[int]*facetSnapshotLibrary, len(stale))
-	failed := false
-	for _, id := range stale {
-		library, err := s.readLibrary(ctx, id)
-		if err != nil {
-			slog.WarnContext(ctx, "facet snapshots: loading a library failed", "component", "catalog", "library_id", id, "err", err)
-			failed = true
-			continue
-		}
-		library.sortKeys(s.facetOrder())
-		loaded[id] = library
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	maps.Copy(s.libraries, loaded)
-	if failed {
-		// The libraries that loaded serve. The full build counts, and
-		// the libraries it no longer holds go, once every library it
-		// names has loaded; until then a server that never had one keeps
-		// all-library lists on the live query and builds one itself.
-		return
-	}
-	// A library the last full build did not find is gone, unless this
-	// server's own full build, which it could not share, is newer, or this
-	// server built the library since, as a scan's rebuild not yet shared.
-	if !manifest.FullBuiltAt.Before(s.fullBuiltAt) {
-		for id, held := range s.libraries {
-			if _, ok := manifest.Libraries[id]; !ok && !held.BuiltAt.After(manifest.FullBuiltAt) {
-				delete(s.libraries, id)
-			}
-		}
-		s.fullBuiltAt = manifest.FullBuiltAt
-	}
-	s.complete = true
-}
-
-// share writes libraries and then the manifest naming them, so a server that
-// reads the manifest finds every snapshot it names. full replaces the
-// manifest's library list rather than adding to it.
-func (s *FacetSnapshots) share(ctx context.Context, libraries map[int]*facetSnapshotLibrary, manifest facetSnapshotManifest, full bool) error {
-	ctx, cancel := context.WithTimeout(ctx, facetSnapshotRedisTimeout)
-	defer cancel()
-	pipe := s.redis.Pipeline()
-	for id, library := range libraries {
-		encoded, err := encodeFacetSnapshot(library)
-		if err != nil {
-			return err
-		}
-		pipe.Set(ctx, facetSnapshotLibraryPrefix+strconv.Itoa(id), encoded, 0)
-	}
-	encoded, err := json.Marshal(manifest)
-	if err != nil {
+		s.marksMu.Unlock()
 		return err
-	}
-	pipe.Set(ctx, facetSnapshotManifestKey, encoded, 0)
-	if _, err := pipe.Exec(ctx); err != nil {
-		return err
-	}
-	if full {
-		// Drop the snapshots of libraries that are gone.
-		var gone []string
-		iter := s.redis.Scan(ctx, 0, facetSnapshotLibraryPrefix+"*", 100).Iterator()
-		for iter.Next(ctx) {
-			id, err := strconv.Atoi(strings.TrimPrefix(iter.Val(), facetSnapshotLibraryPrefix))
-			if _, ok := manifest.Libraries[id]; err != nil || !ok {
-				gone = append(gone, iter.Val())
-			}
-		}
-		if err := iter.Err(); err != nil {
-			return err
-		}
-		for _, key := range gone {
-			if err := s.redis.Del(ctx, key).Err(); err != nil {
-				return err
-			}
-		}
 	}
 	return nil
 }
 
-func (s *FacetSnapshots) readManifest(ctx context.Context) (facetSnapshotManifest, error) {
-	manifest := facetSnapshotManifest{Libraries: map[int]time.Time{}}
-	ctx, cancel := context.WithTimeout(ctx, facetSnapshotRedisTimeout)
-	defer cancel()
-	encoded, err := s.redis.Get(ctx, facetSnapshotManifestKey).Bytes()
-	if errors.Is(err, redis.Nil) {
-		return manifest, nil
-	}
-	if err != nil {
-		return manifest, err
-	}
-	if err := json.Unmarshal(encoded, &manifest); err != nil {
-		return manifest, fmt.Errorf("decoding facet snapshot manifest: %w", err)
-	}
-	if manifest.Libraries == nil {
-		manifest.Libraries = map[int]time.Time{}
-	}
-	return manifest, nil
+// facetSnapshotDueSQL lists the libraries to build: those without a snapshot,
+// those marked changed facetSnapshotDelay ago ($1), those built
+// facetSnapshotInterval ago ($2), and those whose last build failed, each
+// only once facetSnapshotRetry ($3) has passed since its own last failure.
+// changed reports a library with a change its last build did not see, for
+// whatever reason it is due: its rebuild takes up that change, so it also
+// covers the libraries depending on it.
+const facetSnapshotDueSQL = `
+	SELECT f.id, s.changed_at IS NOT NULL AS changed
+	FROM media_folders f
+	LEFT JOIN catalog_facet_snapshots s ON s.media_folder_id = f.id
+	WHERE s.media_folder_id IS NULL
+	   OR ((s.last_status <> 'error' OR s.last_attempt_at IS NULL OR s.last_attempt_at <= now() - $3::interval)
+	       AND (s.built_at IS NULL
+	            OR s.built_at <= now() - $2::interval
+	            OR s.changed_at <= now() - $1::interval
+	            OR s.last_status = 'error'))
+	ORDER BY f.id`
+
+// facetSnapshotPass is what one build pass did.
+type facetSnapshotPass struct {
+	built  []int
+	failed map[int]error
 }
 
-func (s *FacetSnapshots) readLibrary(ctx context.Context, libraryID int) (*facetSnapshotLibrary, error) {
-	ctx, cancel := context.WithTimeout(ctx, facetSnapshotRedisTimeout)
-	defer cancel()
-	encoded, err := s.redis.Get(ctx, facetSnapshotLibraryPrefix+strconv.Itoa(libraryID)).Bytes()
-	if err != nil {
-		return nil, err
+// buildDue builds every library that needs it, one transaction each, under
+// facetSnapshotLock. It builds nothing when nothing is due or another server
+// holds the lock. A library that fails is recorded and the pass goes on; only
+// an error that leaves the lock's session unusable ends it.
+func (s *FacetSnapshots) buildDue(ctx context.Context) (facetSnapshotPass, error) {
+	pass := facetSnapshotPass{failed: map[int]error{}}
+	if due, _, err := dueFacetSnapshotLibraries(ctx, s.pool); err != nil || len(due) == 0 {
+		return pass, err
 	}
-	return decodeFacetSnapshot(encoded, libraryID)
-}
-
-func encodeFacetSnapshot(library *facetSnapshotLibrary) ([]byte, error) {
-	var buf bytes.Buffer
-	zw := gzip.NewWriter(&buf)
-	if err := json.NewEncoder(zw).Encode(library); err != nil {
-		return nil, err
+	lock, acquired, err := pglock.TryAcquire(ctx, s.pool, facetSnapshotLock)
+	if err != nil || !acquired {
+		// Another server is building; the next poll sees what it left.
+		return pass, err
 	}
-	if err := zw.Close(); err != nil {
-		return nil, err
+	defer func() { _ = lock.Release(context.WithoutCancel(ctx)) }()
+	conn := lock.Conn()
+	// That server may have built some of them before this one got the lock.
+	targets, changed, err := dueFacetSnapshotLibraries(ctx, conn)
+	if err != nil || len(targets) == 0 {
+		return pass, err
 	}
-	return buf.Bytes(), nil
-}
-
-// decodeFacetSnapshot decodes the shared snapshot of libraryID. A body that
-// decodes but names another library or an item type without values is
-// rejected, so a malformed one fails its load rather than being served or
-// dereferenced.
-func decodeFacetSnapshot(encoded []byte, libraryID int) (*facetSnapshotLibrary, error) {
-	zr, err := gzip.NewReader(bytes.NewReader(encoded))
-	if err != nil {
-		return nil, err
-	}
-	raw, err := io.ReadAll(zr)
-	if err != nil {
-		return nil, err
-	}
-	var library facetSnapshotLibrary
-	if err := json.Unmarshal(raw, &library); err != nil {
-		return nil, err
-	}
-	if library.LibraryID != libraryID {
-		return nil, fmt.Errorf("facet snapshot of library %d names library %d", libraryID, library.LibraryID)
-	}
-	for itemType, t := range library.Types {
-		if t == nil {
-			return nil, fmt.Errorf("facet snapshot of library %d: item type %q has no values", libraryID, itemType)
+	if len(changed) > 0 {
+		dependents, err := facetSnapshotDependentLibraryIDs(ctx, conn, changed)
+		if err != nil {
+			return pass, err
 		}
+		targets = slices.Concat(targets, dependents)
+		slices.Sort(targets)
+		targets = slices.Compact(targets)
 	}
-	return &library, nil
-}
-
-// facetOrder is the database's collation, or defaultFacetOrder before a
-// build or Run has read it.
-func (s *FacetSnapshots) facetOrder() *facetOrder {
-	if order := s.order.Load(); order != nil {
-		return order
-	}
-	return defaultFacetOrder
-}
-
-// errFacetOrderUnknown stops a build until detectOrder has read the
-// database's collation.
-var errFacetOrderUnknown = errors.New("the database collation is not known yet")
-
-// detectOrder reads the database's collation once, and reports whether it is
-// known.
-func (s *FacetSnapshots) detectOrder(ctx context.Context, q rowQuerier) bool {
-	if s.order.Load() != nil {
-		return true
-	}
-	order, err := detectFacetOrder(ctx, q)
-	if err != nil {
-		slog.WarnContext(ctx, "facet snapshots: reading the database collation failed", "component", "catalog", "err", err)
-		return false
-	}
-	s.order.Store(order)
-	return true
-}
-
-// holdingFilesOf lists the held libraries outside libraryIDs whose snapshots
-// hold a file stored in one of them. It finds a library whose only title
-// shared with them lost its last file there, which the scan already removed
-// from that library.
-func (s *FacetSnapshots) holdingFilesOf(libraryIDs []int) []int {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	var holding []int
-	for id, library := range s.libraries {
-		if slices.Contains(libraryIDs, id) {
+	began := time.Now()
+	for _, libraryID := range targets {
+		err := s.buildLibrary(ctx, conn, libraryID)
+		if err == nil {
+			pass.built = append(pass.built, libraryID)
 			continue
 		}
-	types:
-		for _, t := range library.Types {
-			for _, file := range t.Files {
-				if slices.Contains(libraryIDs, file.Folder) {
-					holding = append(holding, id)
-					break types
-				}
-			}
+		if ctx.Err() != nil {
+			return pass, ctx.Err()
+		}
+		pass.failed[libraryID] = err
+		slog.WarnContext(ctx, "facet snapshots: library build failed", "component", "catalog", "library_id", libraryID, "err", err)
+		if err := recordFacetSnapshotFailure(ctx, conn, libraryID, err); err != nil {
+			// The session is gone, and the lock with it.
+			return pass, fmt.Errorf("recording the failed build of library %d: %w", libraryID, err)
 		}
 	}
-	return holding
+	slog.InfoContext(ctx, "facet snapshots built", "component", "catalog",
+		"libraries", len(pass.built), "failed", len(pass.failed), "duration", time.Since(began).Round(time.Millisecond))
+	return pass, nil
 }
 
-// facetSnapshotSharingLibraryIDs lists the libraries outside libraryIDs that
-// share a title with one of them.
-func facetSnapshotSharingLibraryIDs(ctx context.Context, q rowQuerier, libraryIDs []int) ([]int, error) {
+// dueFacetSnapshotLibraries lists the libraries facetSnapshotDueSQL selects,
+// and among them those marked changed.
+func dueFacetSnapshotLibraries(ctx context.Context, q rowQuerier) (due, changed []int, err error) {
+	rows, err := q.Query(ctx, facetSnapshotDueSQL, facetSnapshotDelay, facetSnapshotInterval, facetSnapshotRetry)
+	if err != nil {
+		return nil, nil, fmt.Errorf("listing libraries to build: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int
+		var isChanged bool
+		if err := rows.Scan(&id, &isChanged); err != nil {
+			return nil, nil, fmt.Errorf("listing libraries to build: %w", err)
+		}
+		due = append(due, id)
+		if isChanged {
+			changed = append(changed, id)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, nil, fmt.Errorf("listing libraries to build: %w", err)
+	}
+	return due, changed, nil
+}
+
+// facetSnapshotDependentLibraryIDs lists the libraries outside libraryIDs
+// whose snapshots a change to them can change: those sharing a title with
+// one of them, and those whose snapshot holds a file stored in one of them,
+// which covers a title whose last file there a scan removed along with the
+// title's membership.
+func facetSnapshotDependentLibraryIDs(ctx context.Context, q rowQuerier, libraryIDs []int) ([]int, error) {
 	rows, err := q.Query(ctx, `
-		SELECT DISTINCT other.media_folder_id
+		SELECT other.media_folder_id
 		FROM media_item_libraries mil
 		JOIN media_item_libraries other ON other.content_id = mil.content_id
 		WHERE mil.media_folder_id = ANY($1)
 		  AND other.media_folder_id <> ALL($1)
+		UNION
+		SELECT media_folder_id
+		FROM catalog_facet_snapshot_files
+		WHERE storage_folder_id = ANY($1)
+		  AND media_folder_id <> ALL($1)
 		ORDER BY 1`, libraryIDs)
 	if err != nil {
-		return nil, fmt.Errorf("listing libraries sharing titles: %w", err)
+		return nil, fmt.Errorf("listing libraries depending on changed ones: %w", err)
 	}
 	return pgx.CollectRows(rows, pgx.RowTo[int])
 }
 
-func facetSnapshotLibraryIDs(ctx context.Context, q rowQuerier) ([]int, error) {
-	rows, err := q.Query(ctx, `SELECT id FROM media_folders ORDER BY id`)
+// buildLibrary replaces one library's snapshot in one transaction on conn.
+// PostgreSQL bounds each statement by statementTimeout, so a timeout rolls the
+// transaction back and leaves the session, and the lock it holds, in place.
+// The build reads its values into Go and writes them back rather than running
+// INSERT ... SELECT, which PostgreSQL never runs with parallel workers.
+func (s *FacetSnapshots) buildLibrary(ctx context.Context, conn *pgxpool.Conn, libraryID int) error {
+	tx, err := conn.Begin(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("listing libraries: %w", err)
+		return err
 	}
-	return pgx.CollectRows(rows, pgx.RowTo[int])
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	if _, err := tx.Exec(ctx, `SELECT set_config('statement_timeout', $1, true)`,
+		strconv.FormatInt(s.statementTimeout.Milliseconds(), 10)); err != nil {
+		return err
+	}
+	columns, files, err := readFacetSnapshotLibrary(ctx, tx, s.pool, libraryID)
+	if err != nil {
+		return err
+	}
+	// now() is the transaction's start, so a change marked after it is
+	// newer than what this build read and stays marked.
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO catalog_facet_snapshots (media_folder_id, built_at, last_attempt_at, last_status)
+		VALUES ($1, now(), now(), 'ok')
+		ON CONFLICT (media_folder_id) DO UPDATE
+		SET built_at = now(),
+		    changed_at = CASE WHEN catalog_facet_snapshots.marked_at >= now() THEN catalog_facet_snapshots.marked_at END,
+		    last_attempt_at = now(),
+		    last_status = 'ok',
+		    last_error = ''`, libraryID); err != nil {
+		return fmt.Errorf("library %d: recording the build: %w", libraryID, err)
+	}
+	for _, table := range []string{"catalog_facet_snapshot_columns", "catalog_facet_snapshot_files"} {
+		if _, err := tx.Exec(ctx, `DELETE FROM `+table+` WHERE media_folder_id = $1`, libraryID); err != nil {
+			return fmt.Errorf("library %d: clearing %s: %w", libraryID, table, err)
+		}
+	}
+	if _, err := tx.CopyFrom(ctx, pgx.Identifier{"catalog_facet_snapshot_columns"},
+		[]string{"media_folder_id", "facet", "item_type", facetSnapshotValueColumn}, pgx.CopyFromRows(columns)); err != nil {
+		return fmt.Errorf("library %d: writing column facets: %w", libraryID, err)
+	}
+	if _, err := tx.CopyFrom(ctx, pgx.Identifier{"catalog_facet_snapshot_files"},
+		[]string{"media_folder_id", "facet", "item_type", "storage_folder_id", "quality_rank", facetSnapshotValueColumn, "resolution_order"},
+		pgx.CopyFromRows(files)); err != nil {
+		return fmt.Errorf("library %d: writing file facets: %w", libraryID, err)
+	}
+	return tx.Commit(ctx)
+}
+
+// recordFacetSnapshotFailure notes a failed build. The library keeps the
+// snapshot it had, and facetSnapshotDueSQL holds it back for
+// facetSnapshotRetry. A library deleted since has no row to note it on. It
+// returns an error only when conn is closed.
+func recordFacetSnapshotFailure(ctx context.Context, conn *pgxpool.Conn, libraryID int, buildErr error) error {
+	message := buildErr.Error()
+	if len(message) > facetSnapshotErrorLength {
+		message = message[:facetSnapshotErrorLength]
+	}
+	_, err := conn.Exec(ctx, `
+		INSERT INTO catalog_facet_snapshots (media_folder_id, last_attempt_at, last_status, last_error)
+		SELECT id, now(), 'error', $2 FROM media_folders WHERE id = $1
+		ON CONFLICT (media_folder_id) DO UPDATE
+		SET last_attempt_at = now(), last_status = 'error', last_error = EXCLUDED.last_error`,
+		libraryID, message)
+	if err == nil {
+		return nil
+	}
+	if conn.Conn().IsClosed() {
+		return err
+	}
+	slog.WarnContext(ctx, "facet snapshots: recording a failed build failed", "component", "catalog", "library_id", libraryID, "err", err)
+	return nil
 }
 
 // facetSnapshotFilesSQL reads the file facets of a library's titles: one row
@@ -816,97 +448,74 @@ var facetSnapshotFilesSQL = `
 	GROUP BY 1, 2, 3, 4, 5`
 
 // facetSnapshotColumnsSQL reads the column facets and years of a library's
-// titles: one row per item type, facet and trimmed value. Its value conditions
-// are those of listDistinctArrayColumnWithSource,
-// listDistinctScalarColumnWithSource and ListYears.
+// titles: one row per item type, facet and trimmed value. It keeps the first
+// catalogFacetMaxValues of each column facet in the database's collation, and
+// every year. Its value conditions are those of
+// listDistinctArrayColumnWithSource, listDistinctScalarColumnWithSource and
+// ListYears. A list over several libraries or item types reads its first
+// catalogFacetMaxValues from the union of theirs: a value among the first of
+// the union is among the first of every library and item type holding it.
 var facetSnapshotColumnsSQL = `
-	SELECT mi.type, v.facet, v.value
-	FROM media_item_libraries mil
-	JOIN media_items mi ON mi.content_id = mil.content_id
-	CROSS JOIN LATERAL (
-		SELECT 'genres' AS facet, BTRIM(x, ` + SQLTrimSpaceChars + `) AS value FROM UNNEST(mi.genres) AS x
-		UNION ALL SELECT 'studios', BTRIM(x, ` + SQLTrimSpaceChars + `) FROM UNNEST(mi.studios) AS x
-		UNION ALL SELECT 'networks', BTRIM(x, ` + SQLTrimSpaceChars + `) FROM UNNEST(mi.networks) AS x
-		UNION ALL SELECT 'countries', BTRIM(x, ` + SQLTrimSpaceChars + `) FROM UNNEST(mi.countries) AS x
-		UNION ALL SELECT 'original_language', BTRIM(mi.original_language, ` + SQLTrimSpaceChars + `)
-		UNION ALL SELECT 'content_rating', BTRIM(mi.content_rating, ` + SQLTrimSpaceChars + `)
-		UNION ALL SELECT '` + facetSnapshotYear + `', mi.year::text WHERE mi.year > 0
-	) v
-	WHERE mil.media_folder_id = $1
-	  AND v.value <> ''
-	GROUP BY 1, 2, 3`
+	SELECT type, facet, value
+	FROM (
+		SELECT mi.type, v.facet, v.value,
+			ROW_NUMBER() OVER (PARTITION BY mi.type, v.facet ORDER BY v.value) AS position
+		FROM media_item_libraries mil
+		JOIN media_items mi ON mi.content_id = mil.content_id
+		CROSS JOIN LATERAL (
+			SELECT 'genres' AS facet, BTRIM(x, ` + SQLTrimSpaceChars + `) AS value FROM UNNEST(mi.genres) AS x
+			UNION ALL SELECT 'studios', BTRIM(x, ` + SQLTrimSpaceChars + `) FROM UNNEST(mi.studios) AS x
+			UNION ALL SELECT 'networks', BTRIM(x, ` + SQLTrimSpaceChars + `) FROM UNNEST(mi.networks) AS x
+			UNION ALL SELECT 'countries', BTRIM(x, ` + SQLTrimSpaceChars + `) FROM UNNEST(mi.countries) AS x
+			UNION ALL SELECT 'original_language', BTRIM(mi.original_language, ` + SQLTrimSpaceChars + `)
+			UNION ALL SELECT 'content_rating', BTRIM(mi.content_rating, ` + SQLTrimSpaceChars + `)
+			UNION ALL SELECT '` + facetSnapshotYear + `', mi.year::text WHERE mi.year > 0
+		) v
+		WHERE mil.media_folder_id = $1
+		  AND v.value <> ''
+		GROUP BY 1, 2, 3
+	) ranked
+	WHERE position <= ` + strconv.Itoa(catalogFacetMaxValues) + ` OR facet = '` + facetSnapshotYear + `'`
 
-// buildFacetSnapshotLibrary reads one library's facet values. A full build
+// readFacetSnapshotLibrary reads one library's facet values as rows of
+// catalog_facet_snapshot_columns and catalog_facet_snapshot_files. A pass
 // runs its queries once per library on one session, so, like the live facet
-// queries, they are planned for each library (database.PlanPerRunArgs on pool).
-func buildFacetSnapshotLibrary(ctx context.Context, q rowQuerier, pool *pgxpool.Pool, order *facetOrder, libraryID int) (*facetSnapshotLibrary, error) {
-	library := &facetSnapshotLibrary{LibraryID: libraryID, BuiltAt: time.Now(), Types: map[string]*facetSnapshotType{}}
-	typeOf := func(itemType string) *facetSnapshotType {
-		t := library.Types[itemType]
-		if t == nil {
-			t = &facetSnapshotType{Columns: map[string][]string{}}
-			library.Types[itemType] = t
-		}
-		return t
-	}
-
+// queries, they are planned for each library (database.PlanPerRunArgs on
+// pool).
+func readFacetSnapshotLibrary(ctx context.Context, q rowQuerier, pool *pgxpool.Pool, libraryID int) (columns, files [][]any, err error) {
 	rows, err := q.Query(ctx, facetSnapshotFilesSQL, database.PlanPerRunArgs(pool, []any{libraryID})...)
 	if err != nil {
-		return nil, fmt.Errorf("reading file facets: %w", err)
+		return nil, nil, fmt.Errorf("library %d: reading file facets: %w", libraryID, err)
 	}
 	for rows.Next() {
-		var itemType string
-		var value facetSnapshotFileValue
-		if err := rows.Scan(&itemType, &value.Folder, &value.Rank, &value.Facet, &value.Value, &value.Order); err != nil {
+		var itemType, facet, value string
+		var folder int
+		var rank int16
+		var order int64
+		if err := rows.Scan(&itemType, &folder, &rank, &facet, &value, &order); err != nil {
 			rows.Close()
-			return nil, fmt.Errorf("reading file facets: %w", err)
+			return nil, nil, fmt.Errorf("library %d: reading file facets: %w", libraryID, err)
 		}
-		t := typeOf(itemType)
-		t.Files = append(t.Files, value)
+		files = append(files, []any{libraryID, facet, itemType, folder, rank, value, order})
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("reading file facets: %w", err)
+		return nil, nil, fmt.Errorf("library %d: reading file facets: %w", libraryID, err)
 	}
 
 	rows, err = q.Query(ctx, facetSnapshotColumnsSQL, database.PlanPerRunArgs(pool, []any{libraryID})...)
 	if err != nil {
-		return nil, fmt.Errorf("reading column facets: %w", err)
+		return nil, nil, fmt.Errorf("library %d: reading column facets: %w", libraryID, err)
 	}
 	for rows.Next() {
 		var itemType, facet, value string
 		if err := rows.Scan(&itemType, &facet, &value); err != nil {
 			rows.Close()
-			return nil, fmt.Errorf("reading column facets: %w", err)
+			return nil, nil, fmt.Errorf("library %d: reading column facets: %w", libraryID, err)
 		}
-		t := typeOf(itemType)
-		if facet == facetSnapshotYear {
-			year, err := strconv.Atoi(value)
-			if err != nil {
-				rows.Close()
-				return nil, fmt.Errorf("reading column facets: year %q: %w", value, err)
-			}
-			t.Years = append(t.Years, year)
-			continue
-		}
-		t.Columns[facet] = append(t.Columns[facet], value)
+		columns = append(columns, []any{libraryID, facet, itemType, value})
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("reading column facets: %w", err)
+		return nil, nil, fmt.Errorf("library %d: reading column facets: %w", libraryID, err)
 	}
-
-	for _, t := range library.Types {
-		for column, values := range t.Columns {
-			t.Columns[column] = order.first(values)
-		}
-		t.Years = latestFacetYears(t.Years)
-	}
-	return library, nil
-}
-
-// latestFacetYears sorts years latest first, drops repeats and keeps the first
-// catalogFacetMaxValues.
-func latestFacetYears(years []int) []int {
-	slices.SortFunc(years, func(a, b int) int { return cmp.Compare(b, a) })
-	years = slices.Compact(years)
-	return years[:min(len(years), catalogFacetMaxValues):min(len(years), catalogFacetMaxValues)]
+	return columns, files, nil
 }
