@@ -4289,6 +4289,11 @@ func (h *PlaybackHandler) multipartResumeFileV3(ctx context.Context, file *model
 	for i, part := range parts {
 		end := offset + part.duration
 		if absolute < end || i == len(parts)-1 {
+			// The seek is bounded by the file that plays, so its own duration
+			// must be known.
+			if part.file.Duration <= 0 {
+				return nil, 0, errMultipartDuration
+			}
 			return part.file, min(max(absolute-offset, 0), float64(part.file.Duration)), nil
 		}
 		offset = end

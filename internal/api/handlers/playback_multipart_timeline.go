@@ -47,8 +47,8 @@ type multipartPartV3 struct {
 // duration is the longest of those versions whatever access allows, so the
 // saved position and resume, which run under different access filters, place
 // every part at the same offset. A part is represented by file itself, else
-// the lowest file ID that access allows, so a second version neither shifts
-// the parts nor counts as a missing one. It fails when a part has no such file
+// a version access allows (preferPartFileV3), so a second version neither
+// shifts the parts nor counts as a missing one. It fails when a part has no such file
 // or no known duration, because a guessed timeline would seek into, or save
 // against, the wrong part.
 func (h *PlaybackHandler) multipartPartsV3(ctx context.Context, file *models.MediaFile, access catalog.AccessFilter) ([]multipartPartV3, error) {
@@ -90,7 +90,7 @@ func (h *PlaybackHandler) multipartPartsV3(ctx context.Context, file *models.Med
 		if candidate != file && !catalog.FileAllowedByAccess(candidate, access) {
 			continue
 		}
-		if part.file == nil || candidate == file || part.file != file && candidate.ID < part.file.ID {
+		if part.file == nil || candidate == file || part.file != file && preferPartFileV3(candidate, part.file) {
 			part.file = candidate
 		}
 	}
@@ -98,13 +98,21 @@ func (h *PlaybackHandler) multipartPartsV3(ctx context.Context, file *models.Med
 		if part.file == nil {
 			return nil, errMultipartIncomplete
 		}
-		// The representative's own duration bounds a seek into it, so another
-		// version's must not stand in for an unknown one.
-		if part.duration <= 0 || part.file.Duration <= 0 {
+		if part.duration <= 0 {
 			return nil, errMultipartDuration
 		}
 	}
 	return parts, nil
+}
+
+// preferPartFileV3 reports whether candidate represents its part better than
+// current: a version with a known duration, which a resume can seek into, then
+// the lowest file ID.
+func preferPartFileV3(candidate, current *models.MediaFile) bool {
+	if (candidate.Duration > 0) != (current.Duration > 0) {
+		return candidate.Duration > 0
+	}
+	return candidate.ID < current.ID
 }
 
 // multipartPlacementV3 is where one part sits on its item's whole timeline.
