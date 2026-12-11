@@ -226,21 +226,24 @@ parameters, so an older server answers a prefetch read with `422`.
 lists the movies and series a person is credited on at TMDB that the library
 does not have. The person must be visible under the person-detail rule above;
 otherwise it answers `404`. A person without a TMDB ID answers
-`tmdb_linked: false` with no items, and so does a TMDB ID that TMDB no longer
-knows.
+`tmdb_linked: false` with no items. A TMDB ID that TMDB no longer knows answers
+`tmdb_linked: true` with no items.
 
 The list keeps the credits a library title would record for the person: cast
 billed in the top 20, crew in directing, writing, and production, and series
-creators. Appearances as themselves (talk shows, news, reality, and roles named
+creators. A series credit for fewer than three episodes (a guest role, one
+episode's director) is left out, since the library keeps only a series' regular
+cast and crew. Appearances as themselves (talk shows, news, reality, and roles named
 "Self") are left out. Each item is a request card (`RequestMediaResult`) with
 `roles`, the person's characters and then crew jobs. `media_type` narrows the
 list to `movie` or `series`; the default `all` keeps both. Items are newest
 first, undated titles last.
 
-Requests do not have to be on. With requests off the list stays and every item
-reads `request.reason: requests_disabled`; clients show the titles without a
-request action and without linking to the request detail, which answers `409`
-while requests are off. A title is missing when no library on the server has it,
+Requests do not have to be on. With requests off the list stays, and items
+without an active request read `request.reason: requests_disabled`. Clients
+read `requests_enabled` from `GET /api/v2/requests/status` and, while it is
+false, show the titles without a request action and without linking to the
+request detail, which answers `409` while requests are off. A title is missing when no library on the server has it,
 so a title in a library the viewer cannot see appears in neither the library
 view nor this list. The viewer's rating ceiling hides titles above it, as on
 discovery.

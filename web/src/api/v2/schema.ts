@@ -37994,7 +37994,7 @@ export interface components {
       year?: number;
     };
     PersonMissingTitles: {
-      /** @description The person's movies and series the library does not have, newest first and undated titles last. Appearances as themselves are left out. Each carries its request state: with requests turned off it reads requests_disabled rather than the list going away. Empty, never null */
+      /** @description The person's movies and series the library does not have, newest first and undated titles last. Appearances as themselves are left out. Each carries its request state: with requests turned off the list stays, and a title without an active request reads requests_disabled. Empty, never null */
       items: components["schemas"]["PersonMissingTitle"][];
       /**
        * @description Whether the person has a TMDB ID. A person without one has no provider filmography, so items is empty
