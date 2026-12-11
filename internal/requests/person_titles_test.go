@@ -3,6 +3,7 @@ package requests
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"testing"
 
@@ -15,12 +16,13 @@ import (
 type creditsTMDBClient struct {
 	certTMDBClient
 	credits   []tmdb.PersonCredit
+	err       error
 	gotPerson int
 }
 
 func (f *creditsTMDBClient) PersonCredits(_ context.Context, personID int) ([]tmdb.PersonCredit, error) {
 	f.gotPerson = personID
-	return f.credits, nil
+	return f.credits, f.err
 }
 
 func personCredit(id int, mediaType, title string, roles ...string) tmdb.PersonCredit {
@@ -119,6 +121,11 @@ func TestPersonMissingTitlesFollowsTheProfileLimits(t *testing.T) {
 	if _, err := service.PersonMissingTitles(t.Context(), kidViewer, 1, ""); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("blocked profile err = %v, want ErrForbidden", err)
 	}
+	for viewer, want := range map[Viewer]bool{parentViewer: true, kidViewer: false} {
+		if allowed, err := service.PersonMissingTitlesAllowed(t.Context(), viewer); err != nil || allowed != want {
+			t.Fatalf("PersonMissingTitlesAllowed(%s) = %v, %v; want %v", viewer.ProfileID, allowed, err, want)
+		}
+	}
 
 	service.SetEntitlementResolver(ratedCeiling{rating: "PG-13"})
 	titles, err := service.PersonMissingTitles(t.Context(), parentViewer, 1, "")
@@ -127,5 +134,17 @@ func TestPersonMissingTitlesFollowsTheProfileLimits(t *testing.T) {
 	}
 	if len(titles) != 1 || titles[0].TMDBID != 30 {
 		t.Fatalf("titles under a PG-13 ceiling = %+v, want only 30", personTitleRows(titles))
+	}
+}
+
+// A TMDB ID that TMDB no longer knows (the person was merged or removed)
+// has no filmography to list, which is an empty list rather than a failure.
+func TestPersonMissingTitlesOfAPersonTMDBDoesNotHave(t *testing.T) {
+	client := &creditsTMDBClient{err: fmt.Errorf("person 9: %w", tmdb.ErrNotFound)}
+	store := newFakeStore()
+	store.settings.RequestsEnabled = true
+	titles, err := newPersonTitlesService(store, client, &fakePresence{}).PersonMissingTitles(t.Context(), parentViewer, 9, "")
+	if err != nil || titles == nil || len(titles) != 0 {
+		t.Fatalf("titles = %+v, %v; want an empty list", titles, err)
 	}
 }

@@ -21,6 +21,13 @@ type PersonTitle struct {
 	Roles []string
 }
 
+// PersonMissingTitlesAllowed reports whether PersonMissingTitles answers the
+// viewer: a profile blocked from requests is refused it.
+func (s *Service) PersonMissingTitlesAllowed(ctx context.Context, viewer Viewer) (bool, error) {
+	blocked, err := s.profileRequestsBlocked(ctx, viewer)
+	return !blocked && err == nil, err
+}
+
 type personTitleKey struct {
 	mediaType MediaType
 	id        int
@@ -58,6 +65,11 @@ func (s *Service) PersonMissingTitles(ctx context.Context, viewer Viewer, tmdbPe
 	}
 
 	credits, err := client.PersonCredits(ctx, tmdbPersonID)
+	if errors.Is(err, tmdb.ErrNotFound) {
+		// The stored TMDB ID is stale (merged or removed on TMDB): there is
+		// no filmography to list.
+		return []PersonTitle{}, nil
+	}
 	if err != nil {
 		return nil, err
 	}
