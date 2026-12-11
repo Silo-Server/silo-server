@@ -124256,7 +124256,7 @@ export interface operations {
         poster_width?: number;
         /** @description Width in device pixels the client draws an episode's or a local extra's still_url at. Overrides image_size for those stills */
         still_width?: number;
-        /** @description The viewer's local calendar date, YYYY-MM-DD. Episodes airing before it count as aired, the rest as upcoming. Defaults to the server's UTC date; send it so the list agrees with the season page's own split. */
+        /** @description The viewer's local calendar date, YYYY-MM-DD. Episodes airing before it count as aired, the rest as upcoming. Defaults to the server's UTC date; an empty value is rejected; omit it to use the server's date. Send it so the list agrees with the season page's own split. */
         today?: string;
       };
       header: {
