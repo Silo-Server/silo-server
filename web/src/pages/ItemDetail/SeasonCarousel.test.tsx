@@ -21,7 +21,10 @@ vi.mock("@/hooks/queries/useRequests", () => ({
     season: { content_id: string; series_id?: string | null },
     _libraryId: unknown,
     enabled: boolean,
-    refused?: { has: (id: string) => boolean; add: (id: string) => void },
+    refused?: {
+      has: (id: string, body: unknown) => boolean;
+      add: (id: string, body: unknown) => void;
+    },
   ) => {
     mocks.calls.push({ seasonId: season.content_id, seriesId: season.series_id, enabled });
     // Like the real hook: a disabled read answers nothing, nor does a refused
