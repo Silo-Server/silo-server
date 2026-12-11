@@ -124749,6 +124749,24 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.detail.missing.stackDateRange": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "\u202E–\u202C"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
   "web.detail.missing.stackLabel": [
     {
       "type": 0,

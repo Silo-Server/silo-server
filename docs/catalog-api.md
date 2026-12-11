@@ -798,8 +798,8 @@ succeeds, the answer may reflect the saved order rather than the numbering the s
 `library_id` parameter and visibility rules as the season itself, so a season the viewer cannot
 open answers 404. Clients read it only for a season with a missing card, treat a failure or 404 as
 `none`. After posting a request, whatever its outcome, they read every loaded season of the title
-again and offer no Request chip for the title until those reads answer; a read that fails keeps the
-title held until a later read answers.
+again and offer no Request chip for the title until those reads answer; a season whose read fails
+stays held until a later read of it answers, while the title's other seasons follow their own reads.
 
 `GET /api/v2/capabilities/unavailable-episodes` (`getUnavailableEpisodesCapability`) reports
 `state: available` on servers that offer the list and the request state. A client checks it before

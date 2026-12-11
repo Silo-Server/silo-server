@@ -129029,6 +129029,28 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.detail.missing.stackDateRange": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": "~⟧"
+    }
+  ],
   "web.detail.missing.stackLabel": [
     {
       "type": 0,

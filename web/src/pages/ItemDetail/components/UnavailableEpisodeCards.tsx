@@ -354,11 +354,14 @@ export function MissingStackCard({
     first: episodeLabel(start, episodeLabels),
     last: episodeLabel(end, episodeLabels),
   };
-  const oneDay = byAirDate && airDate(start) === airDate(end);
+  const sameDay = airDate(start) === airDate(end);
+  // On a series labelled by air date the date is the run's name, so one day
+  // names it once.
+  const oneDay = byAirDate && sameDay;
   const caption = byAirDate
     ? oneDay
       ? range.first
-      : t("web.detail.episodes.numberRange", { start: range.first, end: range.last })
+      : t("web.detail.missing.stackDateRange", range)
     : formatEpisodeRangeCode(first.season_number, {
         episode_number: first.episode_number,
         episode_number_end: last.episode_number,
@@ -403,7 +406,7 @@ export function MissingStackCard({
               </span>
             </span>
             <span className="bg-background/80 text-foreground hidden rounded-full px-2 py-0.5 text-[0.6875rem] font-medium backdrop-blur-sm @[14rem]:inline">
-              {oneDay
+              {sameDay
                 ? t("web.detail.missing.aired", { date: airDate(start) })
                 : t("web.detail.missing.stackAired", {
                     first: airDate(start),
