@@ -265,7 +265,9 @@ func TestPlaybackSessionAuth_CredentialLessSubtitleGrant(t *testing.T) {
 			}
 		}, want: http.StatusUnauthorized},
 		{name: "revoked login", path: subtitlePath, mutate: func(_ *time.Time, sessions *SessionStore, _ *PlaybackSessionStore) {
-			sessions.Delete("compat-tok")
+			if err := sessions.Delete("compat-tok"); err != nil {
+				t.Fatal(err)
+			}
 		}, want: http.StatusUnauthorized},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -276,7 +278,9 @@ func TestPlaybackSessionAuth_CredentialLessSubtitleGrant(t *testing.T) {
 				t.Fatal(err)
 			}
 			playback := NewPlaybackSessionStore(24*time.Hour, clock)
-			playback.PutNegotiated(PlaybackSession{ID: "ps1", CompatToken: "compat-tok", ClientIP: "192.0.2.1", ClientPeer: "192.0.2.1", RouteItemID: "item123", MediaSources: []PlaybackMediaSource{{ID: "src9"}}})
+			if err := playback.PutNegotiated(PlaybackSession{ID: "ps1", CompatToken: "compat-tok", ClientIP: "192.0.2.1", ClientPeer: "192.0.2.1", RouteItemID: "item123", MediaSources: []PlaybackMediaSource{{ID: "src9"}}}); err != nil {
+				t.Fatal(err)
+			}
 			if tc.mutate != nil {
 				tc.mutate(&now, sessions, playback)
 			}
