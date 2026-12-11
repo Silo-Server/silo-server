@@ -2056,7 +2056,11 @@ func (w *MatchWorker) retryChangedMovies(ctx context.Context, folderID int, path
 	}
 	chain, err := w.service.resolveChainCached(ctx, folderID, matchContentTypeMovie)
 	if err != nil {
-		return 0, err
+		// Without the chain we cannot rule out a local correction. Fall
+		// back to ordinary retries instead of aborting scan finalization.
+		slog.WarnContext(ctx, "metadata: cannot check local providers; retrying unmatched items", "folder_id", folderID, "error", err)
+		clear(skipped)
+		return 0, nil
 	}
 	var local []SearchProvider
 	for _, provider := range chain {
@@ -2070,32 +2074,34 @@ func (w *MatchWorker) retryChangedMovies(ctx context.Context, folderID int, path
 	if len(local) == 0 {
 		return 0, nil
 	}
-	inputs, err := queue.rejectedMovieInputs(ctx, folderID, filepath.Clean(pathPrefix), slices.Collect(maps.Keys(skipped)))
-	if err != nil {
-		return 0, err
-	}
 	matched := 0
-	for _, input := range inputs {
-		if err := ctx.Err(); err != nil {
-			return matched, err
-		}
-		if !input.changed(ctx, local) {
-			continue
-		}
-		changed, err := queue.wakeLocalMovie(ctx, input)
+	for batch := range slices.Chunk(slices.Sorted(maps.Keys(skipped)), movieRetryBatchSize) {
+		inputs, err := queue.rejectedMovieInputs(ctx, folderID, filepath.Clean(pathPrefix), batch)
 		if err != nil {
 			return matched, err
 		}
-		if !changed {
-			continue
+		for _, input := range inputs {
+			if err := ctx.Err(); err != nil {
+				return matched, err
+			}
+			if !input.changed(ctx, local) {
+				continue
+			}
+			changed, err := queue.wakeLocalMovie(ctx, input)
+			if err != nil {
+				return matched, err
+			}
+			if !changed {
+				continue
+			}
+			// Only claim this file. A mixed library can have unrelated movie
+			// and series work waiting under the same scan prefix.
+			jobs, err := queue.ClaimByFolderAndPathPrefix(ctx, folderID, input.file, 1, time.Time{})
+			if err != nil {
+				return matched, err
+			}
+			matched += w.processQueuedMovieFiles(ctx, jobs)
 		}
-		// Only claim this file. A mixed library can have unrelated movie
-		// and series work waiting under the same scan prefix.
-		jobs, err := queue.ClaimByFolderAndPathPrefix(ctx, folderID, input.file, 1, time.Time{})
-		if err != nil {
-			return matched, err
-		}
-		matched += w.processQueuedMovieFiles(ctx, jobs)
 	}
 	return matched, nil
 }
