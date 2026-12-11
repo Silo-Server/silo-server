@@ -91,17 +91,14 @@ function PairingStatus({ pairing, name }: { pairing: NodePairing | undefined; na
       );
     case "confirmed":
       return (
-        <p
-          className="flex items-center gap-2 text-sm text-emerald-600 dark:text-emerald-400"
-          role="status"
-        >
+        <p className="text-success-label flex items-center gap-2 text-sm" role="status">
           <Check className="size-4" /> {t("web.admin.nodes.addMac.status.confirmed", { name })}
         </p>
       );
     case "failed":
       return (
         <div className="space-y-1 text-sm" role="status">
-          <p className="text-amber-600 dark:text-amber-400">{failureText(t, pairing.failure)}</p>
+          <p className="text-warning-label">{failureText(t, pairing.failure)}</p>
           <p className="text-muted-foreground">{t("web.admin.nodes.addMac.status.retrying")}</p>
         </div>
       );
@@ -269,12 +266,10 @@ export function AddMacNode({
           autoComplete="off"
         />
         {publicAddress ? (
-          <p className="text-xs text-amber-600 dark:text-amber-400">
-            {t("web.admin.nodes.addMac.publicWarning")}
-          </p>
+          <p className="text-warning-label text-xs">{t("web.admin.nodes.addMac.publicWarning")}</p>
         ) : null}
         {unencrypted ? (
-          <p className="text-xs text-amber-600 dark:text-amber-400">
+          <p className="text-warning-label text-xs">
             {t("web.admin.nodes.addMac.unencryptedWarning")}
           </p>
         ) : null}
