@@ -496,7 +496,9 @@ within 30 days, to the account whose own sign-in name is the name the sign-in sp
 of: the `Username` it sends, or the part before its last `#` when it has one (`alice` for
 `alice#Kids`). A sign-in with any of the account's names (its username or email) makes the device
 known for all of them. Admission follows the budget the attempt is charged to, never the account a
-lookup may resolve the typed name to. A name
+lookup may resolve the typed name to. Like known addresses, devices are kept per name, not per
+account, so an account that takes over a deleted account's name within 30 days inherits the
+devices known for it; that account's password and attempt budget still apply. A name
 keeps the 32 device and address pairs it signed in with most recently, apart from its 32 known
 addresses (`ratelimit.SignInTrustMaxAddresses`), so devices can neither grow the store without
 bound nor push out an address the name signs in from. Clients
@@ -611,8 +613,9 @@ by a keyed hash of the budget's name, the name as typed (never the account a loo
 so the count does not reveal which accounts exist), the password, its
 role (the full password, the fallback without its `#PIN` part, or a directory password being
 linked) and the provider asked for (none when the name is routed, or the installation a link
-names), so the same password checked against another provider or account is another
-attempt. A budget that already counted that hash in its current window lets the repeat
+names), so the same password checked through another provider or typed as another name is
+another attempt. A typed name that starts resolving to another account within the window, after
+an account is deleted or renamed, keeps its IDs until the window ends. A budget that already counted that hash in its current window lets the repeat
 through without counting it again, up to 100 repeats per window
 (`ratelimit.SignInMaxRepeats`); later repeats count like new attempts, so a password is never
 checked without end. The password is still checked, so a repeat of a wrong password answers
