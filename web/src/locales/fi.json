@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Tämä laitepariliitos on vanhentunut, peruttu tai jo käytetty. Aloita ”Lisää Mac” uudelleen hallintapaneelissa."
+      "value": "Tämä laiteparin muodostus on vanhentunut, peruttu tai jo käytetty. Muodosta laitepari Macin kanssa uudelleen hallintapaneelista."
     }
   ],
   "error.not_acceptable": [
@@ -55665,12 +55665,6 @@
       "value": "Silo Node -sovellus"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Lisää Mac"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -55741,12 +55735,6 @@
     {
       "type": 0,
       "value": "Luo laitepariliitos"
-    }
-  ],
-  "web.admin.nodes.addMac.description": [
-    {
-      "type": 0,
-      "value": "Käytä Apple silicon -sirulla varustettua Macia transkoodaussolmuna. Se muuntaa videota omalla laitteistollaan."
     }
   ],
   "web.admin.nodes.addMac.downloadApp": [
@@ -55873,16 +55861,40 @@
       "value": "Pääte"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Lisää Mac"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "Tätä yhteyttä ei ole salattu. Käytä sitä vain luotetussa verkossa."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Silo-kontti"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "Toinen kone suorittaa Silon Docker-levykuvaa transkoodaussolmuna. Annat sen osoitteen."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "Miten solmu toimii"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Mac, jossa on Apple silicon"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Silo Node -sovellus muodostaa laiteparin Macista ja tästä palvelimesta, ja Mac muuntaa videota omalla laitteistollaan."
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [

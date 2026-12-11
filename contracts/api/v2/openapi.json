@@ -47765,7 +47765,7 @@
             "description": "The scanner's inference evidence, as recorded"
           },
           "first_seen_at": {
-            "description": "RFC 3339 instant in UTC with millisecond precision",
+            "description": "When a scan first created this group's row; a scan that changes the group keeps it, and a group that a scan removed and a later scan records again gets a new row and a new time; for rows recorded before this release, the oldest sighting still stored",
             "examples": [
               "2026-01-02T03:04:05.678Z"
             ],
@@ -47787,7 +47787,7 @@
             "type": "string"
           },
           "last_seen_at": {
-            "description": "RFC 3339 instant in UTC with millisecond precision",
+            "description": "When a scan last changed what it records for this group; a scan that finds it unchanged leaves it alone, except that a full scan can rewrite a group with files under two separate library paths; for rows unchanged since before this release, the last sighting",
             "examples": [
               "2026-01-02T03:04:05.678Z"
             ],
@@ -54212,6 +54212,13 @@
           },
           "probe": {
             "$ref": "#/components/schemas/PlaybackProbe"
+          },
+          "retest_after": {
+            "description": "With connection_recovery_v1: when an automatic quick speed test may next try to clear a first-strike learned_limit. Absent when there is no limit, the limit has escalated past its first strike, or it expires first.",
+            "format": "date-time",
+            "pattern": "^(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[2-9])-",
+            "patternDescription": "a non-zero RFC 3339 instant",
+            "type": "string"
           }
         },
         "required": [
@@ -120609,7 +120616,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Read a pairing's state, for the Add a Mac dialog: whether the Mac redeemed it, and whether the server reached the Mac and enabled its node.",
+        "summary": "Read a pairing's state, for the Mac choice of Add Transcode Node: whether the Mac redeemed it, and whether the server reached the Mac and enabled its node.",
         "tags": [
           "admin-nodes"
         ],
