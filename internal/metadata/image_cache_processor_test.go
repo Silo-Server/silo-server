@@ -173,10 +173,13 @@ func (f *loopingImageCacheJobs) EnqueueExistingProviderArtwork(_ context.Context
 	return page, err
 }
 
-func (f *loopingImageCacheJobs) ClaimDue(context.Context, string, int) ([]*models.MetadataImageCacheJob, error) {
+func (f *loopingImageCacheJobs) ClaimDue(_ context.Context, workerID string, _ int) ([]*models.MetadataImageCacheJob, error) {
 	var result []*models.MetadataImageCacheJob
 	if f.claimCalls < len(f.claimedResults) {
 		result = f.claimedResults[f.claimCalls]
+		for _, job := range result {
+			job.LockedBy = workerID
+		}
 	}
 	f.claimCalls++
 	return result, nil
@@ -370,9 +373,9 @@ func TestImageCacheProcessorRunUntilIdleDrainsNewWorkAddedDuringRun(t *testing.T
 		backlog:        ImageCacheBacklog{Known: true, Queued: 2, Running: 1},
 		claimedResults: [][]*models.MetadataImageCacheJob{
 			{job1},
-			{},
+			{}, {}, // An empty claim ahead, then a fresh check before discovery.
 			{job2},
-			{},
+			{}, {},
 		},
 	}
 	cacher := &fakeImageCacher{result: &CacheImageResult{
@@ -397,8 +400,8 @@ func TestImageCacheProcessorRunUntilIdleDrainsNewWorkAddedDuringRun(t *testing.T
 	if err != nil {
 		t.Fatalf("RunUntilIdle() error = %v", err)
 	}
-	if stats.Batches != 4 {
-		t.Fatalf("Batches = %d, want 4", stats.Batches)
+	if stats.Batches != jobs.claimCalls {
+		t.Fatalf("Batches = %d for %d claims", stats.Batches, jobs.claimCalls)
 	}
 	if stats.RuntimeLimited {
 		t.Fatal("manual backfill without a deadline reported RuntimeLimited")
@@ -406,8 +409,8 @@ func TestImageCacheProcessorRunUntilIdleDrainsNewWorkAddedDuringRun(t *testing.T
 	if stats.EnqueuedExisting != 1 || stats.Claimed != 2 || stats.Succeeded != 2 {
 		t.Fatalf("stats = %+v, want enqueued=1 claimed=2 succeeded=2", stats)
 	}
-	if jobs.enqueueCalls != 3 || jobs.claimCalls != 4 {
-		t.Fatalf("calls enqueue=%d claim=%d, want enqueue=3 claim=4", jobs.enqueueCalls, jobs.claimCalls)
+	if jobs.enqueueCalls != 3 {
+		t.Fatalf("discovery calls = %d, want 3", jobs.enqueueCalls)
 	}
 	for _, limit := range jobs.enqueueLimits {
 		if limit != imageCacheDiscoveryBatchSize {
@@ -431,6 +434,30 @@ func TestImageCacheProcessorRunUntilIdleDrainsNewWorkAddedDuringRun(t *testing.T
 	}
 	if got := progressUpdates[len(progressUpdates)-1]; got != stats {
 		t.Fatalf("last progress update = %+v, want final stats %+v", got, stats)
+	}
+}
+
+// A changed source can put a running row on the next page. Completing the
+// old copy must not own the replacement. A reread requested during the new
+// copy only becomes claimable when that copy finishes.
+func TestImageCacheProcessorDrainReplacementAndReread(t *testing.T) {
+	original := testSeriesPosterJob(1, "https://example.test/a.jpg")
+	replacement := testSeriesPosterJob(1, "https://example.test/b.jpg")
+	reread := testSeriesPosterJob(1, replacement.SourcePath)
+	jobs := &loopingImageCacheJobs{
+		claimedResults: [][]*models.MetadataImageCacheJob{{original}, {replacement}, {}, {reread}},
+	}
+	cacher := &fakeImageCacher{result: &CacheImageResult{OriginalPath: "poster.webp"}}
+	p := NewImageCacheProcessorWithTargets(jobs, cacher, nil, ImageCacheProcessorTargets{Items: syncItemArtworkUpdater{}})
+	stats, err := p.DrainUntilIdle(t.Context(), "worker", 1, 1, 0, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if original.LockedBy == replacement.LockedBy {
+		t.Error("the old copy can finish the replacement's lease")
+	}
+	if stats.Succeeded != 3 {
+		t.Errorf("drain stopped before the reread: %+v", stats)
 	}
 }
 

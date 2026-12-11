@@ -286,10 +286,6 @@ type ImageCacheRunStats struct {
 	ExistingVariants int
 	RuntimeLimited   bool
 
-	// requeued counts the claimed jobs a page sent back to the queue
-	// unstarted. runUntilIdle reads it per page; it is not summed.
-	requeued int
-
 	// Backlog is the outstanding queue sampled once, when this run started, and
 	// never moves during the run. It forms this execution's progress denominator
 	// together with EnqueuedExisting, so retention deleting old rows underneath
@@ -775,7 +771,6 @@ loop:
 	allStarted()
 	page.pending.Wait()
 
-	tally.stats.requeued = len(tally.unstarted)
 	if len(tally.unstarted) > 0 {
 		requeueCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 		if err := p.jobs.RequeueClaimed(requeueCtx, tally.unstarted, workerID); err != nil {
@@ -1083,12 +1078,8 @@ func (p *ImageCacheProcessor) runUntilIdle(ctx context.Context, workerID string,
 	pipe := p.startImageCachePipeline(ctx, concurrency)
 	defer pipe.close()
 	var next *imageCachePage
-	// lastRequeued is whether the page collected last sent claimed jobs back
-	// to the queue unstarted.
-	lastRequeued := false
 	collect := func(page *imageCachePage) error {
 		result := <-page.done
-		lastRequeued = result.stats.requeued > 0
 		if result.stats.Processed() > 0 {
 			// Back-to-back batches keep the decode budget from going idle,
 			// which is when it hands freed native memory back on its own.
@@ -1132,10 +1123,6 @@ func (p *ImageCacheProcessor) runUntilIdle(ctx context.Context, workerID string,
 		if current.claimed > 0 && mayClaimAhead() {
 			next = p.startPage(ctx, workerID, claimLimit, pipe)
 		}
-		claimed := current.claimed
-		// A page claimed ahead claimed while the page before it still held
-		// jobs, which that page may then have sent back to the queue.
-		beforeRequeued := claimedAhead && lastRequeued
 		if err := collect(current); err != nil {
 			return finish(err)
 		}
@@ -1145,10 +1132,10 @@ func (p *ImageCacheProcessor) runUntilIdle(ctx context.Context, workerID string,
 		if discover && !p.enabled.Load() {
 			return finish(ErrImageCachingDisabled)
 		}
-		if claimed > 0 || beforeRequeued {
-			// Keep draining the queue before spending a full-table sweep. An
-			// empty claim made before the jobs it could have taken went back
-			// is not idle; claim again.
+		// An earlier page may release unstarted jobs or make an explicit
+		// reread due when it finishes. Confirm an empty early claim after
+		// that page finishes before declaring the queue idle.
+		if current.claimed > 0 || claimedAhead {
 			continue
 		}
 		if !discover {
@@ -1222,7 +1209,11 @@ type imageCachePageResult struct {
 func (p *ImageCacheProcessor) startPage(ctx context.Context, workerID string, claimLimit int, pipe *imageCachePipeline) *imageCachePage {
 	page := &imageCachePage{started: make(chan struct{}), done: make(chan imageCachePageResult, 1)}
 	go func() {
-		stats, err := p.runPage(ctx, workerID, claimLimit, pipe, func(claimed int) {
+		// Enqueue can replace a running row's source and release its lease.
+		// Give each overlapping page a distinct owner so the old copy cannot
+		// complete the replacement after this worker claims it again.
+		owner := workerID + "/" + uuid.NewString()
+		stats, err := p.runPage(ctx, owner, claimLimit, pipe, func(claimed int) {
 			page.claimed = claimed
 			close(page.started)
 		})
