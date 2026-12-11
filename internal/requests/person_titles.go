@@ -151,13 +151,15 @@ func (s *Service) withinCeiling(ctx context.Context, results []MediaResult, ceil
 	var group errgroup.Group
 	group.SetLimit(certificationHydrationConcurrency)
 	for i, result := range results {
+		// The client fetches detached from ctx, so stop starting lookups
+		// once the viewer has gone.
+		if ctx.Err() != nil {
+			break
+		}
 		group.Go(func() error {
-			cert, err := client.GetCertification(ctx, tmdbMediaType(result.MediaType), result.TMDBID)
-			if err != nil {
-				slog.WarnContext(ctx, "requests: person title rating lookup failed; hiding it", "component", "requests", "media_type", result.MediaType, "tmdb_id", result.TMDBID, "error", err)
-				return nil
+			if ctx.Err() == nil {
+				allowed[i] = ratedWithin(ctx, client, result, ceiling)
 			}
-			allowed[i] = access.RatingAllowed(cert, ceiling)
 			return nil
 		})
 	}
@@ -172,6 +174,19 @@ func (s *Service) withinCeiling(ctx context.Context, results []MediaResult, ceil
 		}
 	}
 	return kept, nil
+}
+
+// ratedWithin reports whether result's rating is at or under ceiling. A
+// failed lookup reads as not allowed.
+func ratedWithin(ctx context.Context, client TMDBCertificationClient, result MediaResult, ceiling string) bool {
+	cert, err := client.GetCertification(ctx, tmdbMediaType(result.MediaType), result.TMDBID)
+	if err != nil {
+		if ctx.Err() == nil {
+			slog.WarnContext(ctx, "requests: person title rating lookup failed; hiding it", "component", "requests", "media_type", result.MediaType, "tmdb_id", result.TMDBID, "error", err)
+		}
+		return false
+	}
+	return access.RatingAllowed(cert, ceiling)
 }
 
 // heldWithoutTMDBID finds, among results the TMDB ID did not match, the

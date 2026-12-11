@@ -277,3 +277,21 @@ func TestPersonMissingTitlesKnowsSeriesHeldByTVDBID(t *testing.T) {
 		})
 	}
 }
+
+// A canceled read starts no rating lookups: the TMDB client runs each one
+// detached, so a lookup started after the viewer left still spends the
+// shared TMDB budget.
+func TestPersonMissingTitlesRatingsStopWhenCancelled(t *testing.T) {
+	client := &creditsTMDBClient{}
+	store := newFakeStore()
+	service := newPersonTitlesService(store, client, &fakePresence{})
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	results := []MediaResult{{MediaType: MediaTypeMovie, TMDBID: 1}, {MediaType: MediaTypeMovie, TMDBID: 2}}
+	if _, err := service.withinCeiling(ctx, results, "PG-13"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v, want context.Canceled", err)
+	}
+	if len(client.certAsked) != 0 {
+		t.Fatalf("looked up ratings for %v after the read was canceled", client.certAsked)
+	}
+}
