@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EpisodeListItem, ItemDetail } from "@/api/types";
 import { formatDate } from "@/lib/datetime";
 import { useUnavailableEpisodeCards } from "./useUnavailableEpisodeCards";
@@ -22,7 +22,6 @@ const inOrder = [
   { ...episode(9, "2999-01-01"), title: "" },
 ];
 const fixture = vi.hoisted(() => ({ missing: [] as EpisodeListItem[] }));
-fixture.missing = inOrder;
 const date = (airDate: string) => formatDate(airDate, "medium");
 
 const mocks = vi.hoisted(() => ({
@@ -95,6 +94,10 @@ function Grid({
     </>
   );
 }
+
+beforeEach(() => {
+  fixture.missing = inOrder;
+});
 
 afterEach(() => {
   cleanup();
@@ -231,19 +234,18 @@ describe("useUnavailableEpisodeCards", () => {
       name: "out of order",
       dates: ["2005-04-06", "2005-04-04", "2005-04-07", "2005-04-05"],
       caption: `${date("2005-04-04")}–${date("2005-04-07")}`,
+      label: `4 missing episodes, ${date("2005-04-04")} to ${date("2005-04-07")}. Show all.`,
     },
     {
       name: "on one day",
       dates: ["2005-04-04", "2005-04-04", "2005-04-04", "2005-04-04"],
       caption: date("2005-04-04"),
+      label: `4 missing episodes, ${date("2005-04-04")}. Show all.`,
     },
   ])("captions an air-date stack whose games aired $name by their dates", (row) => {
     fixture.missing = [...[4, 5, 6, 7].map((n, i) => episode(n, row.dates[i])), inOrder[4]!];
-    try {
-      render(<Grid episodeLabels="air_date" />);
-      expect(screen.getByText(row.caption)).toBeTruthy();
-    } finally {
-      fixture.missing = inOrder;
-    }
+    render(<Grid episodeLabels="air_date" />);
+    expect(screen.getByText(row.caption)).toBeTruthy();
+    expect(screen.getByRole("button", { name: row.label })).toBeTruthy();
   });
 });

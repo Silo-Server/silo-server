@@ -129085,6 +129085,54 @@
       "value": ". Šĥöŵ åļļ.~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.detail.missing.stackLabelOneDay": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ɱîššîñĝ éþîšöđé"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ɱîššîñĝ éþîšöđéš"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ". Šĥöŵ åļļ.~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.detail.missing.stopNotifyHint": [
     {
       "type": 0,
