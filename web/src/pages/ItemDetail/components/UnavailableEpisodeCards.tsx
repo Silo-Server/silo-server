@@ -16,6 +16,7 @@ import { formatDate, parseCalendarDate } from "@/lib/datetime";
 import { formatEpisodeLabel, labelsEpisodesByAirDate } from "@/lib/episodeCardLabels";
 import { formatEpisodeRangeCode } from "@/lib/episodeRange";
 import type { UnavailableArtwork } from "@/lib/upcomingEpisodes";
+import { EpisodeTitleText } from "./EpisodeCardCaption";
 import { episodeCardTitleParts } from "./episodeCardText";
 
 /*
@@ -156,11 +157,8 @@ export function UpcomingEpisodeCard({
         </div>
       </div>
       <div className="mt-2 space-y-1">
-        <p
-          dir="auto"
-          className="bidi-text text-muted-foreground truncate text-sm font-semibold italic"
-        >
-          {title}
+        <p className="text-muted-foreground text-sm font-semibold italic">
+          <EpisodeTitleText {...episodeCardTitleParts(episode, episodeLabels)} />
         </p>
         <p className="flex items-center gap-2 text-xs">
           <Tag tone="upcoming">{t("web.detail.upcoming.tag")}</Tag>
@@ -299,8 +297,8 @@ export function MissingEpisodeCard({
         <MissingRequestChip request={request} />
       </div>
       <div className="mt-2 space-y-1">
-        <p dir="auto" className="bidi-text text-muted-foreground truncate text-sm font-semibold">
-          {title}
+        <p className="text-muted-foreground text-sm font-semibold">
+          <EpisodeTitleText {...episodeCardTitleParts(episode, episodeLabels)} />
         </p>
         <p className="flex items-center gap-2 text-xs">
           <Tag tone="missing">{t("web.detail.missing.tag")}</Tag>
@@ -339,18 +337,24 @@ export function MissingStackCard({
   }, [focusOnMount]);
   const first = episodes[0];
   const last = episodes[episodes.length - 1] ?? first;
-  // Dates span the earliest to the latest airing: a postponed episode airs
-  // after ones numbered after it.
-  const dated = episodes
-    .filter((episode) => episode.air_date)
-    .sort((a, b) => (a.air_date ?? "").localeCompare(b.air_date ?? ""));
-  const earliest = dated[0] ?? first;
-  const latest = dated[dated.length - 1] ?? last;
   const byAirDate = labelsEpisodesByAirDate(episodeLabels);
-  const range = byAirDate
-    ? { first: episodeLabel(earliest, episodeLabels), last: episodeLabel(latest, episodeLabels) }
-    : { first: episodeLabel(first, episodeLabels), last: episodeLabel(last, episodeLabels) };
-  const oneDay = airDate(earliest) === airDate(latest);
+  // A series labelled by air date spans the run from its earliest to its
+  // latest airing, since a postponed game airs after ones numbered after it.
+  // Others span it by number, as the apps do.
+  let start = first;
+  let end = last;
+  if (byAirDate) {
+    const dated = episodes
+      .filter((episode) => episode.air_date)
+      .sort((a, b) => (a.air_date ?? "").localeCompare(b.air_date ?? ""));
+    start = dated[0] ?? first;
+    end = dated[dated.length - 1] ?? last;
+  }
+  const range = {
+    first: episodeLabel(start, episodeLabels),
+    last: episodeLabel(end, episodeLabels),
+  };
+  const oneDay = byAirDate && airDate(start) === airDate(end);
   const caption = byAirDate
     ? oneDay
       ? range.first
@@ -382,7 +386,14 @@ export function MissingStackCard({
             ref={expandRef}
             type="button"
             onClick={onExpand}
-            aria-label={t("web.detail.missing.stackLabel", { count: episodes.length, ...range })}
+            aria-label={
+              oneDay
+                ? t("web.detail.missing.stackLabelOneDay", {
+                    count: episodes.length,
+                    date: range.first,
+                  })
+                : t("web.detail.missing.stackLabel", { count: episodes.length, ...range })
+            }
             className={`focus-visible:ring-ring absolute inset-0 flex cursor-pointer flex-col items-center justify-center gap-1.5 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset @max-[14rem]:justify-start @max-[14rem]:pt-2 ${CARD_FRAME}`}
           >
             <span className={MISSING_PILL}>
@@ -393,10 +404,10 @@ export function MissingStackCard({
             </span>
             <span className="bg-background/80 text-foreground hidden rounded-full px-2 py-0.5 text-[0.6875rem] font-medium backdrop-blur-sm @[14rem]:inline">
               {oneDay
-                ? t("web.detail.missing.aired", { date: airDate(earliest) })
+                ? t("web.detail.missing.aired", { date: airDate(start) })
                 : t("web.detail.missing.stackAired", {
-                    first: airDate(earliest),
-                    last: airDate(latest),
+                    first: airDate(start),
+                    last: airDate(end),
                   })}
             </span>
           </button>
