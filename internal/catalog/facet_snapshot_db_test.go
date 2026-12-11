@@ -76,6 +76,13 @@ func TestFacetSnapshotMatchesLiveFacetsDB(t *testing.T) {
 	if built, err := shared.buildAllIfStale(ctx); err != nil || !built {
 		t.Fatalf("building shared snapshots: built %v, err %v", built, err)
 	}
+	// The scan removed the file and the title that linked the two, so only
+	// the snapshot the rebuild replaces, and on retry only unshared, name
+	// Movies.
+	batchEquivExec(t, pool, `DELETE FROM media_item_libraries WHERE media_folder_id = $1
+		AND content_id IN (SELECT content_id FROM media_item_libraries WHERE media_folder_id = $2)`, movies, movies2)
+	batchEquivExec(t, pool, `DELETE FROM media_files WHERE media_folder_id = $2
+		AND content_id IN (SELECT content_id FROM media_item_libraries WHERE media_folder_id = $1)`, movies, movies2)
 	if err := server.Set(facetSnapshotManifestKey, "not a manifest"); err != nil {
 		t.Fatal(err)
 	}
