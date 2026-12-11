@@ -553,6 +553,7 @@ describe("useSeasonRequest", () => {
       ).toBe("success"),
     );
     expect(result.current.kind).toBe("none");
+    queryClient.clear();
   });
 
   it("sends one request when two seasons of a title are activated in the same tick", async () => {
