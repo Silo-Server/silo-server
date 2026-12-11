@@ -2866,26 +2866,14 @@ func (s *MetadataService) persistItemAliases(ctx context.Context, contentID, lan
 }
 
 func preferredMetadataResultTitle(result *MetadataResult, language string) (string, string, bool, int) {
-	requested := baseMetadataLanguage(language)
-	titleLanguage := baseMetadataLanguage(result.TitleLanguage)
-	if strings.TrimSpace(result.Title) != "" && requested != "" && titleLanguage == requested && !result.TitleIsFallback {
-		return result.Title, titleLanguage, false, 3
-	}
-	for _, alias := range result.TitleAliases {
-		if strings.TrimSpace(alias.Title) != "" && requested != "" && baseMetadataLanguage(alias.Language) == requested {
-			return alias.Title, requested, false, 2
-		}
-	}
-	if strings.TrimSpace(result.Title) != "" && titleLanguage == "" && !result.TitleIsFallback {
-		return result.Title, "", false, 3
-	}
-	if requested != "" && strings.TrimSpace(result.OriginalTitle) != "" {
-		return result.OriginalTitle, baseMetadataLanguage(result.OriginalLanguage), true, 1
-	}
-	if strings.TrimSpace(result.Title) != "" {
-		return result.Title, titleLanguage, result.TitleIsFallback, 1
-	}
-	return result.OriginalTitle, baseMetadataLanguage(result.OriginalLanguage), true, 1
+	return preferredSearchResultTitle(SearchResult{
+		Name:             result.Title,
+		TitleLanguage:    result.TitleLanguage,
+		TitleIsFallback:  result.TitleIsFallback,
+		TitleAliases:     result.TitleAliases,
+		OriginalTitle:    result.OriginalTitle,
+		OriginalLanguage: result.OriginalLanguage,
+	}, language)
 }
 
 func metadataTitlePreferenceRank(titleLanguage string, fallback bool, language string) int {

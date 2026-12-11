@@ -466,13 +466,24 @@ func canonicalCandidateIDIndex(key string) int {
 func preferredSearchResultTitle(result SearchResult, language string) (string, string, bool, int) {
 	requested := baseMetadataLanguage(language)
 	resultLanguage := baseMetadataLanguage(result.TitleLanguage)
-	if strings.TrimSpace(result.Name) != "" && requested != "" && resultLanguage == requested && !result.TitleIsFallback {
+	sameLanguage := strings.TrimSpace(result.Name) != "" && requested != "" && resultLanguage == requested
+	if sameLanguage && !result.TitleIsFallback {
 		return result.Name, resultLanguage, false, 3
 	}
+	// A provider can return another region's title and repeat it as a
+	// base-language alias. Only an alias tagged for the requested variant
+	// proves that a translation is available.
+	regionalFallback := sameLanguage && result.TitleIsFallback && strings.ContainsAny(language, "-_")
 	for _, alias := range result.TitleAliases {
+		if regionalFallback && !strings.EqualFold(metadataLanguageTag(alias.Language), metadataLanguageTag(language)) {
+			continue
+		}
 		if strings.TrimSpace(alias.Title) != "" && requested != "" && baseMetadataLanguage(alias.Language) == requested {
 			return alias.Title, requested, false, 2
 		}
+	}
+	if regionalFallback {
+		return result.Name, resultLanguage, true, 1
 	}
 	// Older plugins predate the language contract. Their primary title keeps
 	// normal first-provider priority; its original_title must not silently
@@ -489,8 +500,12 @@ func preferredSearchResultTitle(result SearchResult, language string) (string, s
 	return result.OriginalTitle, baseMetadataLanguage(result.OriginalLanguage), true, 1
 }
 
+func metadataLanguageTag(language string) string {
+	return strings.ReplaceAll(strings.TrimSpace(language), "_", "-")
+}
+
 func baseMetadataLanguage(language string) string {
-	return lang.Canonical(strings.ReplaceAll(language, "_", "-"))
+	return lang.Canonical(metadataLanguageTag(language))
 }
 
 func copyTitleAliases(aliases []TitleAlias, provider string) []TitleAlias {

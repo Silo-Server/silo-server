@@ -8,6 +8,45 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
+func TestRegionalTitleFallback(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, requested, title, language string
+		aliases                          []TitleAlias
+		want                             string
+		fallback                         bool
+	}{
+		{"embedded translation repeated as an alias", "pt-BR", "Amigos", "pt",
+			[]TitleAlias{{Title: "Amigos", Language: "pt"}}, "Amigos", true},
+		{"translation only from the endpoint", "pt-BR", "Amigos", "pt", nil, "Amigos", true},
+		{"exact region after other aliases", "pt-BR", "Amigos", "pt",
+			[]TitleAlias{{Title: "Amigos", Language: "pt-PT"}, {Title: "Amigos do Brasil", Language: "pt_BR"}}, "Amigos do Brasil", false},
+		{"other script", "zh-Hans", "六人行", "zh",
+			[]TitleAlias{{Title: "六人行", Language: "zhtw"}}, "六人行", true},
+		{"foreign fallback with a translated alias", "pt-BR", "Friends", "en",
+			[]TitleAlias{{Title: "Amigos", Language: "pt"}}, "Amigos", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			result := SearchResult{
+				Name: tc.title, TitleLanguage: tc.language, TitleIsFallback: true, TitleAliases: tc.aliases,
+				OriginalTitle: "Friends", OriginalLanguage: "en", Provider: testTVDBProvider,
+			}
+			candidate := NormalizeCandidatesForLanguage([]SearchResult{result}, "movie", tc.requested)[0]
+			merged := &MetadataResult{}
+			mergePreferredTitleMetadata(merged, &MetadataResult{
+				Title: result.Name, TitleLanguage: result.TitleLanguage, TitleIsFallback: true, TitleAliases: result.TitleAliases,
+				OriginalTitle: result.OriginalTitle, OriginalLanguage: result.OriginalLanguage,
+			}, tc.requested, result.Provider, true)
+			if candidate.Title != tc.want || candidate.TitleIsFallback != tc.fallback ||
+				merged.Title != tc.want || itemTitleMissing(merged, tc.requested) != tc.fallback {
+				t.Fatalf("search %q (fallback %v), metadata %q (fallback %v), want %q (fallback %v)",
+					candidate.Title, candidate.TitleIsFallback, merged.Title, merged.TitleIsFallback, tc.want, tc.fallback)
+			}
+		})
+	}
+}
+
 func TestBuildMatchDecisionClassifiesProviderFailures(t *testing.T) {
 	t.Parallel()
 
