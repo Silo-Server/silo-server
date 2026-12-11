@@ -2978,12 +2978,17 @@ func main() {
 			slog.Warn("redis client init failed; node delivery will not keep playback sessions alive", "error", deliveryRedisErr)
 		} else if deliveryRedisClient != nil {
 			defer func() { _ = cache.CloseRedisClient(deliveryRedisClient) }()
-			sessionMgr.SetDeliveryActivityReader(func(ctx context.Context, sessions []playback.Session) (map[string]time.Time, error) {
+			sessionMgr.SetDeliveryActivityReader(func(ctx context.Context, sessions []playback.Session) (map[string]playback.NodeDelivery, error) {
 				ids := make([]string, len(sessions))
 				for i := range sessions {
 					ids[i] = sessions[i].ID
 				}
-				return nodesessions.RecentDeliveries(ctx, deliveryRedisClient, ids)
+				recent, err := nodesessions.RecentDeliveries(ctx, deliveryRedisClient, ids)
+				deliveries := make(map[string]playback.NodeDelivery, len(recent))
+				for id, delivery := range recent {
+					deliveries[id] = playback.NodeDelivery(delivery)
+				}
+				return deliveries, err
 			})
 		}
 	}

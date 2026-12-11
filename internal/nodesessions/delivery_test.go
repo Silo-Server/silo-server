@@ -8,9 +8,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alicebob/miniredis/v2"
+	"github.com/redis/go-redis/v9"
+
 	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/config"
-	"github.com/redis/go-redis/v9"
+	"github.com/Silo-Server/silo-server/internal/httpstream"
 )
 
 // Delivery writes must release their connections at the write deadline even
@@ -47,7 +50,7 @@ func TestRecordDeliveryReleasesAStalledRedisConnection(t *testing.T) {
 	t.Cleanup(func() { _ = cache.CloseRedisClient(rdb) })
 
 	tracker := NewTracker(rdb, "http://proxy", "proxy", "proxy")
-	tracker.RecordDelivery("session-1")
+	tracker.RecordDelivery("session-1", httpstream.WholeStream)
 	select {
 	case err := <-closed:
 		if err != nil {
@@ -102,5 +105,92 @@ func TestRecentDeliveriesStopsAtTheDeadlineOfAStalledRedis(t *testing.T) {
 	}
 	if elapsed := time.Since(start); elapsed > 2*time.Second {
 		t.Fatalf("lookup returned after %v, want about the 200ms deadline", elapsed)
+	}
+}
+
+// A node tells media that advances a play from anything else its client
+// fetches: a playlist, an init segment, or one of the few segments just served.
+// Those show contact only, and must not be hidden by a media record's throttle
+// once that has passed. A record from a node that does not tell them apart
+// still counts as media.
+func TestDeliveryRecordsTellMediaFromContact(t *testing.T) {
+	mr := miniredis.RunT(t)
+	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	t.Cleanup(func() { _ = rdb.Close() })
+	for name, tc := range map[string]struct {
+		served []int
+		media  bool
+	}{
+		"whole stream":      {[]int{httpstream.WholeStream}, true},
+		"new segment":       {[]int{7}, true},
+		"playlist":          {[]int{httpstream.NotMedia}, false},
+		"playlist, segment": {[]int{httpstream.NotMedia, 7}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tracker := NewTracker(rdb, "http://proxy", "proxy", "proxy")
+			for _, segment := range tc.served {
+				tracker.RecordDelivery(name, segment)
+			}
+			requireDelivery(t, rdb, name, tc.media)
+		})
+	}
+	t.Run("same segments again", func(t *testing.T) {
+		const id = "stuck"
+		tracker := NewTracker(rdb, "http://proxy", "proxy", "proxy")
+		tracker.RecordDelivery(id, 7)
+		tracker.RecordDelivery(id, 8)
+		requireDelivery(t, rdb, id, true)
+		mr.Del(deliveryKeyPrefix + id)
+		// Let the throttle of the media record pass.
+		tracker.mu.Lock()
+		clear(tracker.delivered)
+		tracker.mu.Unlock()
+		tracker.RecordDelivery(id, 7)
+		tracker.RecordDelivery(id, 8)
+		requireDelivery(t, rdb, id, false)
+	})
+}
+
+// A segment is remembered past the time a play without media has, so fetching
+// it again after that long is still no progress.
+func TestSegmentMemoryOutlivesAStalledPlay(t *testing.T) {
+	tracker := NewTracker(nil, "http://proxy", "proxy", "proxy")
+	tracker.mu.Lock()
+	defer tracker.mu.Unlock()
+	now := time.Now()
+	if !tracker.mediaProgressLocked("stuck", 7, now) {
+		t.Fatal("a new segment is not progress")
+	}
+	now = now.Add(32 * time.Minute)
+	tracker.pruneDeliveredLocked(now)
+	if tracker.mediaProgressLocked("stuck", 7, now) {
+		t.Fatal("the same segment 32 minutes later is progress")
+	}
+	tracker.pruneDeliveredLocked(now.Add(segmentMemory + time.Second))
+	if len(tracker.recentMedia) != 0 {
+		t.Fatal("a session nobody is served stays tracked")
+	}
+}
+
+// requireDelivery waits for id's record, which is written off the request path,
+// and checks whether it counts as media.
+func requireDelivery(t *testing.T, rdb *redis.Client, id string, media bool) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		recent, err := RecentDeliveries(t.Context(), rdb, []string{id})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if delivery, ok := recent[id]; ok && (!media || !delivery.Media.IsZero()) {
+			if delivery.Contact.IsZero() || delivery.Media.IsZero() == media {
+				t.Fatalf("delivery = %+v, want contact and media=%v", delivery, media)
+			}
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("no record for %s; got %+v", id, recent)
+		}
+		time.Sleep(5 * time.Millisecond) //nolint:forbidigo // polls observable state: the Redis record
 	}
 }

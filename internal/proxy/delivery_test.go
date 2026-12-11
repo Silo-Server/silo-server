@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/httpstream"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
 )
 
@@ -19,7 +20,7 @@ import (
 func deliveryCounter(t *testing.T, mark bool, handler http.HandlerFunc) (*httptest.Server, *atomic.Int64) {
 	t.Helper()
 	var recorded atomic.Int64
-	record := func(sessionID string) {
+	record := func(sessionID string, _ int) {
 		if sessionID != "session-1" {
 			t.Errorf("recorded delivery for %q", sessionID)
 		}
@@ -27,7 +28,7 @@ func deliveryCounter(t *testing.T, mark bool, handler http.HandlerFunc) (*httpte
 	}
 	server := httptest.NewServer(meterStream(newEgressMeter(), record, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if mark {
-			noteDelivery(r, &streamtoken.Claims{SessionID: "session-1"})
+			noteDelivery(r, &streamtoken.Claims{SessionID: "session-1"}, httpstream.WholeStream)
 		}
 		handler(w, r)
 	})))

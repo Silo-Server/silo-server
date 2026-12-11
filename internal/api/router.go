@@ -1582,7 +1582,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			playbackHandler.DirectState = deps.DirectState
 		}
 		if deps.DB != nil {
-			playbackHandler.PlanStoreV3 = planstore.NewPostgres(deps.DB)
+			playbackHandler.UseSharedPlanStore(planstore.NewPostgres(deps.DB))
 			playbackHandler.Connections = &connectionstore.Store{Pool: deps.DB}
 			playbackHandler.SourceBitrates = &catalog.SourceBitrates{Pool: deps.DB}
 			// The v2 playback contract binds every mutation to this server's
