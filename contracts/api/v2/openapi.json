@@ -200040,11 +200040,11 @@
         "operationId": "uploadDiagnosticsReport",
         "parameters": [
           {
-            "description": "Optional captured report attribution. Must belong to this account and cannot be a child profile; independent of the current viewer.",
+            "description": "Optional ID of the profile that captured the report. It must belong to this account, can be a child profile and may differ from the current viewer.",
             "in": "header",
             "name": "X-Profile-Id",
             "schema": {
-              "description": "Optional captured report attribution. Must belong to this account and cannot be a child profile; independent of the current viewer.",
+              "description": "Optional ID of the profile that captured the report. It must belong to this account, can be a child profile and may differ from the current viewer.",
               "type": "string"
             }
           }
@@ -200734,11 +200734,11 @@
             }
           },
           {
-            "description": "Optional captured report attribution. Must belong to this account and cannot be a child profile; independent of the current viewer.",
+            "description": "Optional ID of the profile that captured the report. It must belong to this account, can be a child profile and may differ from the current viewer.",
             "in": "header",
             "name": "X-Profile-Id",
             "schema": {
-              "description": "Optional captured report attribution. Must belong to this account and cannot be a child profile; independent of the current viewer.",
+              "description": "Optional ID of the profile that captured the report. It must belong to this account, can be a child profile and may differ from the current viewer.",
               "type": "string"
             }
           }

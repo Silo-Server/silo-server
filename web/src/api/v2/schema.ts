@@ -130727,7 +130727,7 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
-        /** @description Optional captured report attribution. Must belong to this account and cannot be a child profile; independent of the current viewer. */
+        /** @description Optional ID of the profile that captured the report. It must belong to this account, can be a child profile and may differ from the current viewer. */
         "X-Profile-Id"?: string;
       };
       path?: never;
@@ -131247,7 +131247,7 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
-        /** @description Optional captured report attribution. Must belong to this account and cannot be a child profile; independent of the current viewer. */
+        /** @description Optional ID of the profile that captured the report. It must belong to this account, can be a child profile and may differ from the current viewer. */
         "X-Profile-Id"?: string;
       };
       path: {

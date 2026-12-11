@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/diagnostics/contract"
+	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 func TestServiceIngestRejectsBeforeReserving(t *testing.T) {
@@ -205,45 +206,41 @@ func TestServiceIngestCompensatesWithDetachedContext(t *testing.T) {
 	}
 }
 
-// Attribution comes from the X-Profile-Id header and the manifest's
-// profile_id, and only a validated, non-child profile is stored.
 func TestServiceIngestProfileAttribution(t *testing.T) {
-	accept := func(want string) ProfileAttributionValidatorFunc {
-		return func(_ context.Context, userID int, profileID string) (bool, error) {
-			return userID == 42 && profileID == want, nil
+	lookupErr := errors.New("profile lookup failed")
+	lookup := func(_ context.Context, userID int, profileID string) (*userstore.Profile, error) {
+		if userID != 42 {
+			return nil, nil
 		}
+		switch profileID {
+		case "prof_child":
+			return &userstore.Profile{ID: profileID, IsChild: true}, nil
+		case "prof_1":
+			return &userstore.Profile{ID: profileID}, nil
+		case "lookup_error":
+			return nil, lookupErr
+		}
+		return nil, nil
 	}
 	for _, tc := range []struct {
 		name            string
 		manifestProfile string
 		header          string // empty: no X-Profile-Id
-		validator       ProfileAttributionValidatorFunc
 		wantErr         error
-		wantProfile     string // empty: no attribution stored
+		wantProfile     string
 	}{
-		// The header is the single source, so it is validated and stored.
-		{name: "header only", header: "prof_header", validator: accept("prof_header"), wantProfile: "prof_header"},
-		// Manifest-only attribution that fails validation is dropped, not stored.
-		{name: "unvalidated manifest profile", manifestProfile: "prof_1",
-			validator: func(context.Context, int, string) (bool, error) { return false, nil }},
-		// Header and manifest agree: attribution resolves to that single value.
-		{name: "matching header and manifest", manifestProfile: "prof_1", header: "prof_1", validator: accept("prof_1"), wantProfile: "prof_1"},
-		// The client switched profiles between capture and upload. The two
-		// sources must not be silently reconciled; even a validator that would
-		// accept any profile must not paper over the mismatch, because
-		// resolution fails before attribution validation runs.
-		{name: "mismatched header and manifest", manifestProfile: "prof_manifest", header: "prof_header",
-			validator: func(context.Context, int, string) (bool, error) { return true, nil }, wantErr: ErrProfileMismatch},
-		// A nonconforming client attributes the report to a child profile. The
-		// upload is refused outright rather than silently stored without
-		// attribution.
-		{name: "child profile", manifestProfile: "prof_child",
-			validator: func(context.Context, int, string) (bool, error) { return false, ErrChildProfileForbidden }, wantErr: ErrChildProfileForbidden},
+		{name: "unattributed"},
+		{name: "child on this account", header: "prof_child", wantProfile: "prof_child"},
+		{name: "matching header and manifest", manifestProfile: "prof_1", header: "prof_1", wantProfile: "prof_1"},
+		{name: "foreign header profile", header: "prof_other", wantErr: ErrProfileMismatch},
+		{name: "foreign manifest profile", manifestProfile: "prof_other", wantErr: ErrProfileMismatch},
+		{name: "mismatched header and manifest", manifestProfile: "prof_child", header: "prof_1", wantErr: ErrProfileMismatch},
+		{name: "lookup error", header: "lookup_error", wantErr: lookupErr},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			bundle, manifest, _ := testDiagnosticsUpload(t, "server-1", DefaultConsentNoticeVer, tc.manifestProfile)
 			repo, store, svc := newIngestFixture()
-			svc.SetProfileAttributionValidator(tc.validator)
+			svc.SetProfileLookup(lookup)
 			var header *string
 			if tc.header != "" {
 				header = &tc.header
@@ -267,49 +264,6 @@ func TestServiceIngestProfileAttribution(t *testing.T) {
 				}
 			} else if got == nil || *got != tc.wantProfile {
 				t.Fatalf("ProfileID = %v, want %s", got, tc.wantProfile)
-			}
-		})
-	}
-}
-
-func TestNewProfileAttributionValidatorRejectsChildProfiles(t *testing.T) {
-	tests := []struct {
-		name      string
-		found     bool
-		isChild   bool
-		lookErr   error
-		want      bool
-		wantErr   bool
-		wantChild bool
-	}{
-		{name: "non-child profile attributed", found: true, isChild: false, want: true},
-		{name: "child profile forbidden", found: true, isChild: true, wantErr: true, wantChild: true},
-		{name: "missing profile dropped", found: false, isChild: false, want: false},
-		{name: "lookup error propagated", lookErr: errors.New("boom"), wantErr: true},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			validator := NewProfileAttributionValidator(func(_ context.Context, userID int, profileID string) (bool, bool, error) {
-				if userID != 42 || profileID != "prof_1" {
-					t.Fatalf("lookup called with userID=%d profileID=%q", userID, profileID)
-				}
-				return tc.found, tc.isChild, tc.lookErr
-			})
-			got, err := validator.ProfileBelongsToUser(context.Background(), 42, "prof_1")
-			if tc.wantErr {
-				if err == nil {
-					t.Fatal("ProfileBelongsToUser error = nil, want error")
-				}
-				if tc.wantChild && !errors.Is(err, ErrChildProfileForbidden) {
-					t.Fatalf("ProfileBelongsToUser error = %v, want ErrChildProfileForbidden", err)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatalf("ProfileBelongsToUser: %v", err)
-			}
-			if got != tc.want {
-				t.Fatalf("ProfileBelongsToUser = %v, want %v", got, tc.want)
 			}
 		})
 	}
@@ -373,6 +327,9 @@ func newTestDiagnosticsService(repo ReportStore, store ObjectStore) *Service {
 		KeyServerInstanceID:     "server-1",
 	})
 	svc := NewService(repo, settings, store, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	svc.SetProfileLookup(func(_ context.Context, _ int, id string) (*userstore.Profile, error) {
+		return &userstore.Profile{ID: id}, nil
+	})
 	svc.now = func() time.Time { return time.Date(2026, 7, 20, 12, 0, 0, 0, time.UTC) }
 	return svc
 }
