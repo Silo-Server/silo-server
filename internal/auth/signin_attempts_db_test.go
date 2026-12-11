@@ -3,7 +3,10 @@ package auth
 import (
 	"context"
 	"errors"
+	"io"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"strings"
 	"sync"
@@ -26,14 +29,24 @@ type countingSignInAttempts struct {
 	max    int
 	counts map[string]int
 	known  map[string]bool
+	// once counts each attempt ID once per name until a reset or expire, as
+	// the ratelimit limiter does; otherwise every call counts.
+	once bool
+	seen map[string]bool
 }
 
 func newCountingSignInAttempts(maxAttempts int) *countingSignInAttempts {
-	return &countingSignInAttempts{max: maxAttempts, counts: map[string]int{}, known: map[string]bool{}}
+	return &countingSignInAttempts{max: maxAttempts, counts: map[string]int{}, known: map[string]bool{}, seen: map[string]bool{}}
 }
 
-func (c *countingSignInAttempts) Reserve(_ context.Context, key, source string) (SignInLane, time.Duration, bool) {
+func (c *countingSignInAttempts) Reserve(_ context.Context, key, source, attempt string) (SignInLane, time.Duration, bool) {
 	if c.counts[key] < c.max {
+		if c.once && attempt != "" {
+			if c.seen[key+"|"+attempt] {
+				return SignInLaneName, 0, true
+			}
+			c.seen[key+"|"+attempt] = true
+		}
 		c.counts[key]++
 		return SignInLaneName, 0, true
 	}
@@ -51,6 +64,8 @@ func (c *countingSignInAttempts) Reserve(_ context.Context, key, source string) 
 func (c *countingSignInAttempts) Reset(_ context.Context, key, source string, lane SignInLane) {
 	if lane == SignInLaneSource {
 		key += "|" + source
+	} else {
+		clear(c.seen)
 	}
 	delete(c.counts, key)
 }
@@ -61,7 +76,14 @@ func (c *countingSignInAttempts) Trust(_ context.Context, keys []string, source 
 	}
 }
 
-func (c *countingSignInAttempts) expire() { clear(c.counts) }
+func (c *countingSignInAttempts) Known(_ context.Context, key, source string) bool {
+	return source != "" && c.known[key+"|"+source]
+}
+
+func (c *countingSignInAttempts) expire() {
+	clear(c.counts)
+	clear(c.seen)
+}
 
 // Every password sign-in spends one budget per name, shared by the native
 // and compatibility entry points. Unknown names are counted and refused like
@@ -169,6 +191,53 @@ func TestSignInNameBudgetDB(t *testing.T) {
 		limiter.expire()
 		if err := native(user.Username, right); err != nil {
 			t.Fatalf("after the window: %v", err)
+		}
+	})
+
+	// Infuse sends each sign-in several times at once and keeps retrying a
+	// stale password. Every copy of one password, on either surface, must
+	// spend one attempt, and every distinct password one of its own, or
+	// guessing would go uncounted.
+	t.Run("copies of one password spend one attempt", func(t *testing.T) {
+		limiter.once = true
+		defer func() { limiter.once = false; limiter.expire() }()
+		for range 5 {
+			wantInvalid(t, native(user.Username, wrong))
+			wantInvalid(t, compat(user.Username, wrong))
+		}
+		for i := range limiter.max - 1 {
+			wantInvalid(t, native(user.Username, wrong+strconv.Itoa(i)))
+		}
+		wantThrottled(t, native(user.Username, right))
+	})
+
+	// The login request budget admits a sign-in from an address the typed
+	// name signs in from. Only a body naming one known name there qualifies,
+	// and the handler still reads the whole body.
+	t.Run("a known address is recognised from the sign-in body", func(t *testing.T) {
+		defer limiter.expire()
+		home := clientip.SetContext(t.Context(), "192.0.2.77")
+		if _, _, err := svc.LoginWithProvider(home, "", user.Username, right, "test", ""); err != nil {
+			t.Fatalf("sign-in from home: %v", err)
+		}
+		for _, tc := range []struct {
+			from string
+			body string
+			want bool
+		}{
+			{"192.0.2.77", `{"Username":" ` + strings.ToUpper(user.Username) + `","Pw":"x"}`, true},
+			{"192.0.2.78", `{"username":"` + user.Username + `","password":"x"}`, false},
+			{"192.0.2.77", `{"username":"` + env.name("no-such-account") + `"}`, false},
+			{"192.0.2.77", `{"Username":"` + user.Username + `","username":"` + user.Username + `"}`, false},
+			{"192.0.2.77", `not json`, false},
+		} {
+			req := httptest.NewRequestWithContext(clientip.SetContext(t.Context(), tc.from), http.MethodPost, "/Users/AuthenticateByName", strings.NewReader(tc.body))
+			if got := svc.KnowsSignInAddress(req); got != tc.want {
+				t.Errorf("from %s with %s: known = %v, want %v", tc.from, tc.body, got, tc.want)
+			}
+			if rest, err := io.ReadAll(req.Body); err != nil || string(rest) != tc.body {
+				t.Errorf("body after the check = %q (err %v), want it unread", rest, err)
+			}
 		}
 	})
 

@@ -3,6 +3,7 @@ package ratelimit
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -59,7 +60,9 @@ var SignInNamePolicy = AttemptPolicy{MaxAttempts: 10, Window: 15 * time.Minute}
 //
 // Callers Reserve before checking the secret and Reset after a match.
 // Counting the attempt before the check means concurrent guesses cannot
-// overrun the limit. A nil *AttemptLimiter allows everything.
+// overrun the limit. ReserveAttempt counts each distinct attempt once per
+// window instead, for clients that send one attempt several times. A nil
+// *AttemptLimiter allows everything.
 type AttemptLimiter struct {
 	policy  AttemptPolicy
 	backend attemptBackend
@@ -67,7 +70,10 @@ type AttemptLimiter struct {
 
 type attemptBackend interface {
 	isLocked(ctx context.Context, key string, p AttemptPolicy) (locked bool, retryAfter time.Duration, err error)
-	reserve(ctx context.Context, key string, p AttemptPolicy) (allowed bool, retryAfter time.Duration, err error)
+	// reserve counts one attempt for key; an attempt ID other than "" that
+	// key's current window already counted is allowed without counting it
+	// again (ReserveAttempt).
+	reserve(ctx context.Context, key, attempt string, p AttemptPolicy) (allowed bool, retryAfter time.Duration, err error)
 	reset(ctx context.Context, key string) error
 }
 
@@ -129,10 +135,22 @@ func (l *AttemptLimiter) IsLocked(ctx context.Context, key string) (retryAfter t
 // whose own context is done is refused instead: a client that drops its
 // connection mid-request must not get an uncounted guess.
 func (l *AttemptLimiter) Reserve(ctx context.Context, key string) (retryAfter time.Duration, ok bool) {
+	return l.ReserveAttempt(ctx, key, "")
+}
+
+// ReserveAttempt is Reserve for the attempt identified by attempt, which
+// counts once per window: a repeat of an attempt that key's current window
+// already counted is allowed without counting it again, so a client that
+// sends one attempt several times spends one. A locked key still refuses
+// every attempt, repeats included. The ID must name the attempt only for
+// key (a keyed hash of the secret tried, say), since the backend stores it
+// until the window ends or Reset; "" counts every call, as Reserve does.
+// Distinct attempts are bounded exactly as with Reserve.
+func (l *AttemptLimiter) ReserveAttempt(ctx context.Context, key, attempt string) (retryAfter time.Duration, ok bool) {
 	if l == nil {
 		return 0, true
 	}
-	allowed, retryAfter, err := l.backend.reserve(ctx, key, l.policy)
+	allowed, retryAfter, err := l.backend.reserve(ctx, key, attempt, l.policy)
 	if err != nil {
 		if ctx.Err() != nil {
 			return 0, false
@@ -172,6 +190,8 @@ func RetryAfterSeconds(d time.Duration) int {
 type attemptEntry struct {
 	count   int
 	expires time.Time
+	// seen holds the attempt IDs the window counted, at most MaxAttempts.
+	seen []string
 }
 
 type memoryAttempts struct {
@@ -199,7 +219,7 @@ func (m *memoryAttempts) isLocked(_ context.Context, key string, p AttemptPolicy
 	return false, 0, nil
 }
 
-func (m *memoryAttempts) reserve(_ context.Context, key string, p AttemptPolicy) (bool, time.Duration, error) {
+func (m *memoryAttempts) reserve(_ context.Context, key, attempt string, p AttemptPolicy) (bool, time.Duration, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	now := m.now()
@@ -220,7 +240,13 @@ func (m *memoryAttempts) reserve(_ context.Context, key string, p AttemptPolicy)
 	if e.count >= p.MaxAttempts {
 		return false, e.expires.Sub(now), nil
 	}
+	if attempt != "" && slices.Contains(e.seen, attempt) {
+		return true, 0, nil
+	}
 	e.count++
+	if attempt != "" {
+		e.seen = append(e.seen, attempt)
+	}
 	if e.count == 1 || e.count >= p.MaxAttempts {
 		e.expires = now.Add(p.Window)
 	}
@@ -238,12 +264,16 @@ func (m *memoryAttempts) reset(_ context.Context, key string) error {
 // --- Redis backend ---
 
 // attemptScript reserves one attempt atomically.
-// KEYS[1] = counter key; ARGV[1] = max attempts; ARGV[2] = window in ms.
+// KEYS[1] = counter key; KEYS[2] = set of the attempt IDs the counter's
+// window counted, which expires with it; ARGV[1] = max attempts; ARGV[2] =
+// window in ms; ARGV[3] = attempt ID, "" to count every call.
 // Returns {allowed(0/1), lockout ms remaining}.
 var attemptScript = redis.NewScript(`
 local key = KEYS[1]
+local seen = KEYS[2]
 local max = tonumber(ARGV[1])
 local window = tonumber(ARGV[2])
+local attempt = ARGV[3]
 local count = tonumber(redis.call('GET', key) or "0")
 if count >= max then
     local ttl = redis.call('PTTL', key)
@@ -253,9 +283,24 @@ if count >= max then
     end
     return {0, ttl}
 end
+if attempt ~= "" and count > 0 and redis.call('SISMEMBER', seen, attempt) == 1 then
+    return {1, 0}
+end
 count = redis.call('INCR', key)
 if count == 1 or count >= max then
     redis.call('PEXPIRE', key, window)
+end
+if count == 1 then
+    redis.call('DEL', seen)
+end
+if attempt ~= "" then
+    local ttl = redis.call('PTTL', key)
+    if ttl < 0 then
+        redis.call('PEXPIRE', key, window)
+        ttl = window
+    end
+    redis.call('SADD', seen, attempt)
+    redis.call('PEXPIRE', seen, ttl)
 end
 return {1, 0}
 `)
@@ -282,6 +327,8 @@ type redisAttempts struct {
 
 func redisAttemptKey(key string) string { return "silo:attempts:" + key }
 
+func redisAttemptSeenKey(key string) string { return redisAttemptKey(key) + ":seen" }
+
 func (r redisAttempts) isLocked(ctx context.Context, key string, p AttemptPolicy) (bool, time.Duration, error) {
 	res, err := lockedScript.Run(ctx, r.client, []string{redisAttemptKey(key)}, p.MaxAttempts, p.Window.Milliseconds()).Int64Slice()
 	if err != nil {
@@ -290,8 +337,9 @@ func (r redisAttempts) isLocked(ctx context.Context, key string, p AttemptPolicy
 	return res[0] == 1, time.Duration(res[1]) * time.Millisecond, nil
 }
 
-func (r redisAttempts) reserve(ctx context.Context, key string, p AttemptPolicy) (bool, time.Duration, error) {
-	res, err := attemptScript.Run(ctx, r.client, []string{redisAttemptKey(key)}, p.MaxAttempts, p.Window.Milliseconds()).Int64Slice()
+func (r redisAttempts) reserve(ctx context.Context, key, attempt string, p AttemptPolicy) (bool, time.Duration, error) {
+	res, err := attemptScript.Run(ctx, r.client, []string{redisAttemptKey(key), redisAttemptSeenKey(key)},
+		p.MaxAttempts, p.Window.Milliseconds(), attempt).Int64Slice()
 	if err != nil {
 		return false, 0, err
 	}
@@ -299,5 +347,5 @@ func (r redisAttempts) reserve(ctx context.Context, key string, p AttemptPolicy)
 }
 
 func (r redisAttempts) reset(ctx context.Context, key string) error {
-	return r.client.Del(ctx, redisAttemptKey(key)).Err()
+	return r.client.Del(ctx, redisAttemptKey(key), redisAttemptSeenKey(key)).Err()
 }

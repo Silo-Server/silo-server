@@ -768,6 +768,12 @@ func newChiRouter(deps Dependencies) chi.Router {
 			signInAttempts = ratelimit.NewMemorySignInLimiter(ratelimit.SignInNamePolicy, ratelimit.SignInSourcePolicy)
 		}
 		authService.SetSignInAttempts(signInAttempts)
+		// A password sign-in from an address its name signs in from is
+		// admitted past the shared login request budget; the name's attempt
+		// budget still counts it (auth.Service.KnowsSignInAddress).
+		if deps.RateLimitMW != nil {
+			deps.RateLimitMW.AdmitOverEndpointBudget("login", authService.KnowsSignInAddress)
+		}
 		if settingsRepo != nil {
 			invitationService = invitations.NewService(
 				invitations.NewRepository(deps.DB),

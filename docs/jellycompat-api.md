@@ -1127,8 +1127,12 @@ connection's shared budget, as described in
 - `POST /Users/AuthenticateByName` spends the per-IP and `login` budgets before
   the global budget, like native sign-in (`POST /api/v2/auth/login`). It shares
   the per-IP `login` counter with every native operation that spends that
-  budget. The account name also spends its
-  sign-in attempt budget, shared with native sign-in on every node
+  budget, and like them is admitted past it when the `Username` it sends is
+  known to sign in from the client's address
+  ([Sign-in rate limits](auth-api.md#sign-in-rate-limits)). The account name
+  also spends its sign-in attempt budget, shared with native sign-in on every
+  node, once per distinct password per window, so the copies Infuse sends of
+  one sign-in spend one attempt
   ([Sign-in attempts per name](auth-api.md#sign-in-attempts-per-name)); a
   locked name answers 429 `TooManyRequests` with `Retry-After`. It reads at
   most 64 KiB of the body: when decoding the JSON value needs more, it answers

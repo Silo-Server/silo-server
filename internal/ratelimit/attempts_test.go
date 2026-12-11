@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -78,6 +79,57 @@ func TestAttemptLimiterLockoutStartsAtLastAttempt(t *testing.T) {
 	}
 }
 
+// ReserveAttempt counts each distinct attempt once per window in either
+// store: copies of one attempt spend one, every distinct attempt spends one,
+// a locked key refuses repeats too, and a reset or a new window forgets
+// which attempts it counted.
+func TestAttemptLimiterCountsEachAttemptOnce(t *testing.T) {
+	policy := AttemptPolicy{MaxAttempts: 3, Window: time.Minute}
+	mr := miniredis.RunT(t)
+	client := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	t.Cleanup(func() { _ = client.Close() })
+	memory, clock := newTestMemoryAttemptLimiter(policy)
+
+	for label, tc := range map[string]struct {
+		l       *AttemptLimiter
+		advance func(time.Duration)
+	}{
+		"memory": {memory, clock.Advance},
+		"redis":  {NewRedisAttemptLimiter(client, policy), mr.FastForward},
+	} {
+		t.Run(label, func(t *testing.T) {
+			ctx := context.Background()
+			reserve := func(attempt string, want bool) {
+				t.Helper()
+				if _, ok := tc.l.ReserveAttempt(ctx, "k", attempt); ok != want {
+					t.Fatalf("attempt %q allowed = %v, want %v", attempt, ok, want)
+				}
+			}
+			// Each phase spends exactly the budget, so a repeat that was
+			// counted, or a forgotten attempt that was not, moves the lock.
+			lockWith := func(attempts ...string) {
+				t.Helper()
+				for _, attempt := range attempts {
+					reserve(attempt, true)
+				}
+				reserve("next", false)
+			}
+
+			for range 5 {
+				reserve("a", true)
+			}
+			lockWith("b", "a", "b", "c")
+			reserve("a", false)
+
+			tc.l.Reset(ctx, "k")
+			lockWith("a", "d", "e")
+
+			tc.advance(policy.Window)
+			lockWith("a", "a", "f", "g")
+		})
+	}
+}
+
 // The PIN limiter follows Redis availability, not the request limiter's
 // backend: any configured Redis client gives the shared backend.
 func TestProfilePINAttemptLimiterUsesRedisWhenAvailable(t *testing.T) {
@@ -102,7 +154,7 @@ func (f failingAttempts) isLocked(context.Context, string, AttemptPolicy) (bool,
 	return false, 0, f.err
 }
 
-func (f failingAttempts) reserve(context.Context, string, AttemptPolicy) (bool, time.Duration, error) {
+func (f failingAttempts) reserve(context.Context, string, string, AttemptPolicy) (bool, time.Duration, error) {
 	return false, 0, f.err
 }
 

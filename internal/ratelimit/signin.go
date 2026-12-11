@@ -37,7 +37,9 @@ const signInTrustCallTimeout = time.Second
 
 // SignInLimiter is the password sign-in budget (auth.SignInAttemptLimiter).
 //
-// Every attempt spends the name's budget (SignInNamePolicy) while it lasts.
+// Every attempt spends the name's budget (SignInNamePolicy) while it lasts,
+// once per window for each distinct attempt ID, so the copies a client sends
+// of one sign-in, or the same stale password it keeps retrying, spend one.
 // Once it is used the name is locked for attempts from unknown addresses,
 // which bounds guessing at one name from many addresses. An address the
 // account signed in or refreshed a session from within SignInTrustTTL then
@@ -97,9 +99,10 @@ func NewMemorySignInLimiter(names, sources AttemptPolicy) *SignInLimiter {
 	}
 }
 
-// Reserve spends one attempt at nameKey from source. See SignInLimiter.
-func (l *SignInLimiter) Reserve(ctx context.Context, nameKey, source string) (auth.SignInLane, time.Duration, bool) {
-	nameRetry, ok := l.names.Reserve(ctx, nameKey)
+// Reserve spends one attempt at nameKey from source, identified by attempt
+// ("" for an attempt counted every time). See SignInLimiter.
+func (l *SignInLimiter) Reserve(ctx context.Context, nameKey, source, attempt string) (auth.SignInLane, time.Duration, bool) {
+	nameRetry, ok := l.names.ReserveAttempt(ctx, nameKey, attempt)
 	if ok {
 		return auth.SignInLaneName, 0, true
 	}
@@ -110,7 +113,7 @@ func (l *SignInLimiter) Reserve(ctx context.Context, nameKey, source string) (au
 	if pair == "" || !l.known(ctx, signInTrustEntry{nameKey: nameKey, pair: pair}) {
 		return auth.SignInLaneName, nameRetry, false
 	}
-	sourceRetry, ok := l.sources.Reserve(ctx, "signin_source:"+pair)
+	sourceRetry, ok := l.sources.ReserveAttempt(ctx, "signin_source:"+pair, attempt)
 	if !ok {
 		// The name may unlock before this address does.
 		return auth.SignInLaneSource, min(nameRetry, sourceRetry), false
@@ -147,6 +150,12 @@ func (l *SignInLimiter) Trust(ctx context.Context, nameKeys []string, source str
 	if err := l.trust.remember(ctx, entries, SignInTrustTTL); err != nil {
 		slog.WarnContext(ctx, "sign-in known address write failed", "component", "ratelimit", "error", err)
 	}
+}
+
+// Known reports whether source is an address nameKey signs in from (Trust).
+func (l *SignInLimiter) Known(ctx context.Context, nameKey, source string) bool {
+	pair := signInSourcePair(nameKey, source)
+	return pair != "" && l.known(ctx, signInTrustEntry{nameKey: nameKey, pair: pair})
 }
 
 // known reports whether entry's address is known for its name. A backend

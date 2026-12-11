@@ -489,6 +489,19 @@ Direct connections and requests through a network access provider, whose plugin 
 header itself, spend only the per-client budget. An exhausted budget answers 429 with
 `Retry-After`.
 
+A request on the `login` budget is still admitted once that budget, or the proxy's share of
+it, is spent, when its JSON body names one `username` (in any letter case, as native,
+Jellyfin and Audiobookshelf sign-in send it) that is known to sign in from the request's
+address ([Sign-in attempts per name](#sign-in-attempts-per-name)). Clients such as Infuse
+sign in again every few minutes, several times at once, and a household's devices share one
+address, so its correct sign-ins would otherwise be refused here. The name's attempt budget
+still counts every admitted attempt, so this does not add guesses at that name, and only
+names known at the address get past, so it does not help guessing at many names. A body
+that is not JSON, is larger than 64 KiB, or names `username` more than once is not admitted.
+Checking costs a lookup, so checks spend a budget of their own per address, ten times the
+`login` budget (and, behind a proxy, ten times that again for the connection's address).
+The per-address request budget and the global budget still apply.
+
 ### When the server is too busy to check a password
 
 Every bcrypt hash and comparison, for account passwords and profile PINs alike, runs
@@ -579,6 +592,21 @@ password ends in a `#PIN` part counts twice, whether or not the name has a local
 because it may check the password both with and without that part.
 Attempts are counted before the password is checked, so concurrent guesses cannot overrun
 the limit.
+
+Each distinct password counts once per window. Clients such as Infuse send every sign-in
+several times at once and keep retrying a stale password every few minutes, and counting
+each copy would lock names nobody is guessing at. A sign-in identifies the password it
+tries by a keyed hash of the name, the password and its role (the full password, or the
+fallback without its `#PIN` part), and a budget that already counted that hash in its
+current window lets the repeat through without counting it again. The password is still
+checked, so a repeat of a wrong password answers 401 every time. A locked name or address
+refuses repeats like any other attempt. Every distinct password still costs one attempt, so
+the bounds above are unchanged, and the hash depends only on what was typed, so a name with
+no account behaves the same. The hash key derives from the server's token signing secret
+(`auth.jwt_secret`), which the store never holds, so the hashes kept in Redis cannot be
+tested against guesses offline. They are truncated to 128 bits, and each budget keeps them
+only until its window ends or a successful sign-in clears it, at most one per counted
+attempt.
 
 A locked name answers 429 with `Retry-After` giving the seconds left:
 
@@ -854,7 +882,7 @@ linking rule whether or not `network_sign_in` is served.
 | --- | --- | --- |
 | `GET /auth/providers` (`listAuthProviders`) | none | Leaves `local` out while `auth.local_password_login` is off. `password_login` says whether any listed provider takes a password; apps and TVs hide the password form when it is false. An `oauth` provider carries `native_start_path`, the native start's path below the server base, while OAuth sign-in is served (a public URL is configured). Apps append `native_start_path` to their own saved server base URL and never open another origin; an `oauth` provider without it offers no native sign-in. A `network` provider is listed only to a request that came through its own overlay from a device it vouches for, with `network_sign_in_path` and `network_identity` (`display_name`, `username`: who owns the device, for a "Continue as" label); it is never `default`. Clients ignore modes they do not know. |
 | `POST /auth/network/{id}/sign-in` (`signInWithNetworkIdentity`) | none; the request must come through the network provider's own overlay listener | Signs in the owner of the requesting device through network provider installation `{id}` (`mode: network`, such as the Tailscale plugin). Body: `{}` with `Content-Type: application/json`. Answers the same token pair as `login`. Refusals: 403 `network_identity_required` (the request did not come through that provider's overlay), 403 `not_permitted` (the provider refuses the device: unknown, tagged, or left out by its policy; or the account's OIDC or LDAP provider refuses the account), 403 `account_required`, 403 `permission_denied` (the account is disabled), 409 `email_in_use` or `identity_linked_elsewhere`, 404 `not_found` (not an enabled network provider), 503 `provider_unavailable`, 415 without a JSON body, 429. Spends the `login` rate-limit budget. |
-| `POST /auth/login` (`login`) | none | Without `provider`, the name is routed: an account with local password sign-in signs in locally (and is refused with `local_login_disabled` while the server switch is off, never sent to the directory), any other name goes to the enabled LDAP plugin. A name that has used its attempt budget, or a client over the `login` rate-limit budget, is 429 `rate_limited` ([Sign-in attempts per name](#sign-in-attempts-per-name)). |
+| `POST /auth/login` (`login`) | none | Without `provider`, the name is routed: an account with local password sign-in signs in locally (and is refused with `local_login_disabled` while the server switch is off, never sent to the directory), any other name goes to the enabled LDAP plugin. A name that has used its attempt budget, or a client over the `login` rate-limit budget, is 429 `rate_limited` ([Sign-in attempts per name](#sign-in-attempts-per-name)); a name known to sign in from the client's address is admitted past the `login` budget ([Sign-in rate limits](#sign-in-rate-limits)). |
 | `GET /account/identities` (`listAccountIdentities`) | signed-in account; `X-Profile-Id` optional | The caller's linked identities: provider, username, email, `linked_at`, `last_sign_in_at`, and `last_checked_at` (the provider's latest answer about the identity, from a sign-in or a re-check). Every profile on the account may read the list. `can_unlink` says whether `deleteAccountIdentity` would disconnect an identity now for the profile `X-Profile-Id` names, or for a request that names none: it is false for a profile that is not the household manager, and when the identity is the account's last way to sign in. Clients show the disconnect control only while it is true. `can_link` says whether the caller may link another identity: false for an API key or a "View as user" session. In [demo mode](#demo-mode) both are false for a caller that is not an administrator. A named profile passes the usual viewer gate, so a PIN-protected profile without `X-Profile-Token` is 403 `profile_verification_required`. |
 | `POST /account/identities/link-credentials` (`linkAccountIdentityWithCredentials`) | the account's own login session | Links the directory (LDAP) identity. Body, all required and non-null: `installation_id` (the credentials provider from `listAuthProviders`), `password` (the account's local password, 1 to 1024 characters), `username` (directory username, 1 to 256) and `directory_password` (1 to 1024). Answers 201, `Location: /api/v2/account/identities`, and the linked identity as `listAccountIdentities` shows it. Refusals: 422 `validation_failed` at `body.password` (wrong local password) or `body.directory_password` (the directory refused the credentials); 409 `local_password_required`; 403 `not_permitted`, `account_disabled` (the directory account is disabled, locked or expired) or `password_expired`; 403 `permission_denied` (the Silo account is disabled, or an API key or impersonation session); 409 `identity_linked_elsewhere` or `already_linked`; 404 `not_found` (not an enabled credentials provider); 503 `provider_unavailable`; 429. Spends the `login` rate-limit budget. Linking turns local password sign-in off unless the account is break-glass. |
 | `POST /account/identities/link-network` (`linkAccountIdentityWithNetwork`) | the account's own login session, through the network provider's overlay | Links the network identity of the requesting device. Body, required and non-null: `installation_id` (the network provider from `listAuthProviders`) and `password` (the account's local password). Answers 201 like `linkAccountIdentityWithCredentials`. Refusals: 403 `network_identity_required`, 422 `validation_failed` at `body.password`, 409 `local_password_required`, 403 `not_permitted`, 403 `permission_denied`, 409 `identity_linked_elsewhere` or `already_linked`, 404 `not_found`, 503 `provider_unavailable`, 429. Spends the `login` rate-limit budget. Unlike other linking, the account keeps its local password sign-in, which answers 403 `not_permitted` while the provider refuses the person (break-glass accounts excepted). |

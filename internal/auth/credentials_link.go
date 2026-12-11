@@ -69,7 +69,7 @@ func (s *Service) LinkCredentialsIdentity(ctx context.Context, in CredentialsLin
 		return nil, ErrInvalidCredentials
 	}
 	spend := s.newSignInSpend(ctx, username, "")
-	if err = s.reserveSignIn(ctx, spend); err != nil {
+	if err = s.reserveSignIn(ctx, spend, s.signInAttemptID(spend.key, signInPasswordRole, in.DirectoryPassword)); err != nil {
 		return nil, err
 	}
 	defer func() { s.finishSignIn(ctx, spend, user, err) }()

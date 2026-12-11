@@ -1,11 +1,16 @@
 package auth
 
 import (
+	"bytes"
 	"context"
+	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
+	"net/http"
 	"net/netip"
 	"slices"
 	"strconv"
@@ -43,11 +48,16 @@ type SignInAttemptLimiter interface {
 	// Reserve counts one attempt at the name keyed nameKey from the client
 	// address source ("" when unknown) before its password is checked. It
 	// reports the lane spent, or false with the time left on the lock.
-	Reserve(ctx context.Context, nameKey, source string) (lane SignInLane, retryAfter time.Duration, ok bool)
+	// attempt identifies the password tried (signInAttemptID): a lane counts
+	// each distinct one once per window, so copies of one sign-in spend one
+	// attempt; "" counts every call.
+	Reserve(ctx context.Context, nameKey, source, attempt string) (lane SignInLane, retryAfter time.Duration, ok bool)
 	// Reset clears the lane's count after the password matched.
 	Reset(ctx context.Context, nameKey, source string, lane SignInLane)
 	// Trust records that the names keyed nameKeys sign in from source.
 	Trust(ctx context.Context, nameKeys []string, source string)
+	// Known reports whether the name keyed nameKey signs in from source.
+	Known(ctx context.Context, nameKey, source string) bool
 }
 
 // SignInThrottledError refuses a password attempt for a name that has used
@@ -237,15 +247,53 @@ func signInSource(ctx context.Context) string {
 	return ip
 }
 
-// reserveSignIn counts one password attempt against spend's name. When the
-// name is locked for the request's address it returns a
+// Roles of a password in a sign-in, kept apart in its attempt ID: a
+// compatibility sign-in's fallback goes to the local provider only, while
+// its full password may go to a directory.
+const (
+	signInPasswordRole = "password"
+	signInFallbackRole = "fallback"
+)
+
+// signInAttemptIDLabel derives the attempt ID key from the token signing
+// secret; changing it makes every stored ID unmatched once.
+const signInAttemptIDLabel = "silo sign-in attempt id v1"
+
+// signInAttemptID identifies password, tried in role at the name keyed
+// nameKey, so the name's budget counts it once per window
+// (SignInAttemptLimiter.Reserve): a client that sends each sign-in several
+// times at once, or keeps retrying a stale password, spends one attempt,
+// while every distinct password still spends one. It is a keyed hash whose
+// key derives from the server's token signing secret, which the limiter's
+// store (Redis) never holds, so the IDs it keeps until the window ends
+// cannot be tested against guesses offline, and it is truncated to 128
+// bits. It depends only on what was typed, so it treats a name with no
+// account like any other. It is "" when the server has no signing secret:
+// every copy then counts.
+func (s *Service) signInAttemptID(nameKey, role, password string) string {
+	if s.jwt == nil || len(s.jwt.secret) == 0 {
+		return ""
+	}
+	derive := hmac.New(sha256.New, s.jwt.secret)
+	derive.Write([]byte(signInAttemptIDLabel))
+	mac := hmac.New(sha256.New, derive.Sum(nil))
+	for _, part := range []string{nameKey, role, password} {
+		mac.Write([]byte(part))
+		mac.Write([]byte{0})
+	}
+	return hex.EncodeToString(mac.Sum(nil)[:16])
+}
+
+// reserveSignIn counts one password attempt against spend's name, once per
+// window for each distinct attempt (signInAttemptID; "" counts every call).
+// When the name is locked for the request's address it returns a
 // *SignInThrottledError and the caller must not check the password; a
 // request whose context is done gets the context's error instead.
-func (s *Service) reserveSignIn(ctx context.Context, spend *signInSpend) error {
+func (s *Service) reserveSignIn(ctx context.Context, spend *signInSpend, attempt string) error {
 	if s.signInAttempts == nil {
 		return nil
 	}
-	lane, retryAfter, ok := s.signInAttempts.Reserve(ctx, spend.key, spend.source)
+	lane, retryAfter, ok := s.signInAttempts.Reserve(ctx, spend.key, spend.source, attempt)
 	if !ok {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -430,6 +478,81 @@ func (s *Service) ownsSignInBudget(ctx context.Context, spend *signInSpend, own 
 	defer cancel()
 	_, err := LookupLogin(ctx, s.users, spend.name)
 	return IsNotFound(err)
+}
+
+// maxSignInNameBodyBytes bounds the sign-in body KnowsSignInAddress reads
+// ahead of the handler. A sign-in body holds a name and a password, and the
+// Jellyfin handler refuses one past the same size.
+const maxSignInNameBodyBytes = 64 << 10
+
+// KnowsSignInAddress reports whether r is a password sign-in for a name
+// that signs in from r's client address (SignInAttemptLimiter.Trust): the
+// account signed in or refreshed a session from there recently. The rate
+// limiter admits such a sign-in past the per-address login request budget
+// (ratelimit.Middleware.AdmitOverEndpointBudget), so a household whose
+// clients sign in often from home is not refused there. Guessing stays
+// bounded by the name's own attempt budget and the address's, which still
+// count the attempt, and only names known at the address skip the request
+// budget, so it does not help guessing at many names.
+//
+// The name is the body's one "username" field, in any letter case, which
+// the native, Jellyfin and Audiobookshelf sign-ins all send. A body that is
+// not JSON, is too large, or names more than one such field is not
+// admitted, so the handler cannot sign in a name other than the one checked
+// here. The body is put back for the handler, read or not.
+func (s *Service) KnowsSignInAddress(r *http.Request) bool {
+	if s.signInAttempts == nil || r.Body == nil || r.Body == http.NoBody {
+		return false
+	}
+	ctx := r.Context()
+	source := signInSource(ctx)
+	if source == "" {
+		return false
+	}
+	name := NormalizeUsername(peekSignInName(r))
+	if name == "" {
+		return false
+	}
+	keys, folded := s.signInNameKeys(ctx, name)
+	if !folded {
+		return false
+	}
+	return s.signInAttempts.Known(ctx, keys[0], source)
+}
+
+// peekSignInName reads the body's one "username" field (any letter case)
+// and puts back what it read in front of the rest of the body. It is "" when
+// the body is not a JSON object, is larger than maxSignInNameBodyBytes, or
+// names the field more than once.
+func peekSignInName(r *http.Request) string {
+	body := r.Body
+	head, err := io.ReadAll(io.LimitReader(body, maxSignInNameBodyBytes+1))
+	r.Body = struct {
+		io.Reader
+		io.Closer
+	}{io.MultiReader(bytes.NewReader(head), body), body}
+	if err != nil || len(head) > maxSignInNameBodyBytes {
+		return ""
+	}
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(head, &fields) != nil {
+		return ""
+	}
+	var name string
+	found := 0
+	for key, value := range fields {
+		if !strings.EqualFold(key, "username") {
+			continue
+		}
+		found++
+		if json.Unmarshal(value, &name) != nil {
+			return ""
+		}
+	}
+	if found != 1 {
+		return ""
+	}
+	return name
 }
 
 // trustSignInSource records the request's address as one user's names sign
