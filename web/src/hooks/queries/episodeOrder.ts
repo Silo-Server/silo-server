@@ -13,8 +13,7 @@ import { v2, V2ProblemError } from "@/api/v2/request";
 import type { V2Body, V2Result } from "@/api/v2/request";
 import { useRealtimeEventsActions } from "@/components/realtimeEventsContext";
 import { t } from "@/i18n";
-import { invalidateSeriesEpisodes } from "./items";
-import { requestKeys } from "./keys";
+import { invalidateSeriesEpisodes, resetSeasonRequests } from "./items";
 
 export type EpisodeOrderState = V2Result<"GET /api/v2/admin/items/{id}/episode-order">;
 export type EpisodeOrderChoice = EpisodeOrderState["choice"];
@@ -66,15 +65,6 @@ function invalidateEpisodeOrder(
   void queryClient.invalidateQueries({ queryKey: ["episode-order", contentId] });
   // Cached arrangements carry the revision a save moves past.
   if (arrangements) void queryClient.invalidateQueries({ queryKey: ["custom-seasons", contentId] });
-}
-
-/**
- * The series' seasons are, or are about to be, renumbered, so a cached
- * Request chip could ask for another season: offer none until a fresh read
- * answers.
- */
-function resetSeasonRequests(queryClient: QueryClient, contentId: string) {
-  return queryClient.resetQueries({ queryKey: requestKeys.seasonStateTitle(contentId) });
 }
 
 /**

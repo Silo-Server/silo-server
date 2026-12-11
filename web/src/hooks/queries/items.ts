@@ -37,6 +37,7 @@ import {
   episodeKeys,
   isItemEpisodeListKey,
   itemKeys,
+  requestKeys,
   sectionKeys,
 } from "./keys";
 import { toast } from "sonner";
@@ -125,6 +126,15 @@ interface RefreshItemMetadataContext {
 const itemMetadataRefreshKey = ["items", "metadata-refresh"] as const;
 
 /** A series' seasons and episodes changed: a refresh or a renumber reloads them. */
+/**
+ * The series' seasons are, or are about to be, renumbered, so a cached
+ * Request chip could ask for another season: offer none until a fresh read
+ * answers.
+ */
+export function resetSeasonRequests(queryClient: QueryClient, seriesId: string) {
+  return queryClient.resetQueries({ queryKey: requestKeys.seasonStateTitle(seriesId) });
+}
+
 export function invalidateSeriesEpisodes(queryClient: QueryClient, seriesId: string) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: episodeKeys.seasons(seriesId) }),
@@ -449,7 +459,12 @@ export function useUpdateItemMetadata(contentId: string) {
         applySavedMetadata(current, updated),
       );
       toast.success(t("web.item.toast.metadataSaved"));
-      return invalidateMediaSurfaceQueries(queryClient, { itemId: contentId }).then(() => {
+      // A season keeps its ID when its number changes, so its Request chip
+      // would otherwise still ask for the old season.
+      return Promise.all([
+        invalidateMediaSurfaceQueries(queryClient, { itemId: contentId }),
+        updated.series_id ? resetSeasonRequests(queryClient, updated.series_id) : undefined,
+      ]).then(() => {
         bumpHomeRefreshSignal(queryClient);
       });
     },

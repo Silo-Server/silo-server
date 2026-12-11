@@ -76,7 +76,12 @@ vi.mock("sonner", () => ({
 }));
 
 import { V2ProblemError } from "@/api/v2/request";
-import { useRefreshItemMetadata, useUploadItemImage, useWatchedStateMutation } from "./items";
+import {
+  useRefreshItemMetadata,
+  useUpdateItemMetadata,
+  useUploadItemImage,
+  useWatchedStateMutation,
+} from "./items";
 
 type WatchedMutationOptions = {
   mutationFn: (nextPlayed: boolean) => Promise<unknown>;
@@ -241,6 +246,45 @@ describe("item query helpers", () => {
     expect(
       invalidateQueries.mock.calls.some(([filters]) => filters?.predicate?.({ queryKey: missing })),
     ).toBe(true);
+  });
+
+  // A renumbered season keeps its ID, so a cached Request chip would still
+  // name the old season number.
+  it("resets the series' season request state after saving a season's metadata", async () => {
+    let finishReset!: () => void;
+    const resetQueries = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finishReset = resolve;
+        }),
+    );
+    mocks.useQueryClient.mockReturnValue({ resetQueries });
+    mocks.invalidateMediaSurfaceQueries.mockResolvedValue(undefined);
+
+    useUpdateItemMetadata("season-2");
+    const options = mocks.useMutation.mock.calls[mocks.useMutation.mock.calls.length - 1]?.[0] as {
+      onSuccess: (updated: unknown) => Promise<void>;
+    };
+    let settled = false;
+    const saving = options
+      .onSuccess({
+        content_id: "season-2",
+        type: "season",
+        series_id: "series-1",
+        season_number: 3,
+      })
+      .then(() => {
+        settled = true;
+      });
+
+    await vi.waitFor(() =>
+      expect(resetQueries).toHaveBeenCalledWith({
+        queryKey: ["requests", "season-state", "series-1"],
+      }),
+    );
+    expect(settled).toBe(false);
+    finishReset();
+    await saving;
   });
 
   // A Complete Refresh can finish minutes later, after the admin has moved on.
