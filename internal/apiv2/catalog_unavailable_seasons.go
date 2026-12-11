@@ -61,6 +61,9 @@ func (reg *Registry) listCatalogItemUnavailableSeasons(ctx context.Context, in *
 	if p != nil {
 		return nil, p
 	}
+	if !reg.unavailableEpisodesShown(ctx) {
+		return &UnavailableSeasonCollectionOutput{Body: UnavailableSeasonCollection{Collection: NewCollection([]UnavailableSeason{})}}, nil
+	}
 	today := time.Now().UTC()
 	if in.todaySent {
 		// Postgres has no year 0, and the layout's four digits cap the year at 9999.

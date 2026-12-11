@@ -1077,7 +1077,7 @@ It is server-wide, applies without a restart, and never affects playback; see
 "Library-scoped version lists" in [catalog-api.md](catalog-api.md).
 
 `catalog.show_unavailable_episodes` (default `true`) shows title pages' missing
-and upcoming episodes, those a library has no file for. Off, the
+and upcoming episodes and seasons, those a library has no file for. Off, the
 unavailable-episodes capability reports `disabled` and its lists answer
 nothing. It is server-wide and applies without a restart; see "Upcoming and
 missing episodes" in [catalog-api.md](catalog-api.md).

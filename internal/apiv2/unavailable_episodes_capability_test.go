@@ -26,11 +26,12 @@ func TestUnavailableEpisodesFollowTheAdministratorSwitch(t *testing.T) {
 		value      string
 		state      string
 		episodes   int
+		seasons    int
 		seasonOne  string
 		hasRequest bool
 	}{
-		{name: "unset", value: "", state: StateAvailable, episodes: 2, seasonOne: "requestable", hasRequest: true},
-		{name: "on", value: "true", state: StateAvailable, episodes: 2, seasonOne: "requestable", hasRequest: true},
+		{name: "unset", value: "", state: StateAvailable, episodes: 2, seasons: 2, seasonOne: "requestable", hasRequest: true},
+		{name: "on", value: "true", state: StateAvailable, episodes: 2, seasons: 2, seasonOne: "requestable", hasRequest: true},
 		{name: "off", value: "false", state: StateDisabled, episodes: 0, seasonOne: "none"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -42,7 +43,7 @@ func TestUnavailableEpisodesFollowTheAdministratorSwitch(t *testing.T) {
 			rec := do(t, h, http.MethodGet, Prefix+"/capabilities/unavailable-episodes", "", viewer)
 			var capability UnavailableEpisodesCapability
 			decodeBody(t, rec.Body, &capability)
-			if rec.Code != http.StatusOK || capability.State != tc.state {
+			if rec.Code != http.StatusOK || capability.State != tc.state || capability.UnavailableSeasons != (tc.seasons > 0) {
 				t.Fatalf("capability = %d %+v, want state %q", rec.Code, capability, tc.state)
 			}
 
@@ -51,6 +52,13 @@ func TestUnavailableEpisodesFollowTheAdministratorSwitch(t *testing.T) {
 			decodeBody(t, rec.Body, &episodes)
 			if rec.Code != http.StatusOK || len(episodes.Items) != tc.episodes {
 				t.Fatalf("unavailable episodes = %d %d items, want %d", rec.Code, len(episodes.Items), tc.episodes)
+			}
+
+			rec = do(t, h, http.MethodGet, Prefix+"/catalog/items/series:severance/unavailable-seasons", "", viewer)
+			var seasons UnavailableSeasonCollection
+			decodeBody(t, rec.Body, &seasons)
+			if rec.Code != http.StatusOK || len(seasons.Items) != tc.seasons {
+				t.Fatalf("unavailable seasons = %d %d items, want %d", rec.Code, len(seasons.Items), tc.seasons)
 			}
 
 			rec = do(t, h, http.MethodGet, Prefix+"/catalog/items/series:severance-S01/request-state", "", viewer)

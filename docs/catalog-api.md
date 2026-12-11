@@ -815,11 +815,11 @@ client: the web app reads the seasons on screen at once and the others when they
 calling either and shows no such cards on servers without it.
 
 The administrator setting `catalog.show_unavailable_episodes` (default `true`) turns the feature
-off server-wide. Off, the capability reports `state: disabled`, the list answers an empty `200`
-without looking up the item or checking its ID (an unknown or hidden item id also gets one), and
-the request state
-answers `none`, without a restart. The request state still checks that the viewer can see the
-season, so it keeps answering `404` for one they cannot. A client still holding an earlier
+off server-wide, seasons included. Off, the capability reports `state: disabled` and no
+`unavailable_seasons`, and the episode and season lists answer an empty `200` without looking
+up the item or checking their own input (an unknown or hidden item id, or a malformed `today`,
+also gets one). The request state answers `none`, all without a restart, but it still checks
+that the viewer can see the season, so it keeps answering `404` for one they cannot. A client still holding an earlier
 `available` answer reads those empty answers, so it shows no new cards either. Query validation
 done before the handler still applies while the setting is off: an invalid artwork parameter such
 as `image_size` or `still_width` still gets a `422`.
