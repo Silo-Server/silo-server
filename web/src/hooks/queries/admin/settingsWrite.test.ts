@@ -536,7 +536,7 @@ it.each([
   expect(writes.at(-1)).toBe('"A"');
 });
 
-it("drops cached unavailable-episode reads when the switch is saved, so a return reads afresh", async () => {
+it("drops cached unavailable-episode and -season reads when the switch is saved, so a return reads afresh", async () => {
   vi.stubGlobal(
     "fetch",
     vi
@@ -552,7 +552,9 @@ it("drops cached unavailable-episode reads when the switch is saved, so a return
   const capability = catalogKeys.unavailableEpisodesCapability();
   const episodes = catalogKeys.itemUnavailableEpisodes("season-1");
   client.setQueryData(capability, { state: "available", allowed: true, revision: "1" });
+  const seasons = catalogKeys.seriesUnavailableSeasons("series-1", "2026-12-11");
   client.setQueryData(episodes, [{ content_id: "ghost-1" }]);
+  client.setQueryData(seasons, [{ content_id: "ghost-season-1" }]);
   const { result } = renderHook(
     () => ({ read: useAdminServerSettings(), write: useUpdateServerSettings() }),
     { wrapper },
@@ -562,4 +564,5 @@ it("drops cached unavailable-episode reads when the switch is saved, so a return
   await waitFor(() => expect(result.current.write.isSuccess).toBe(true));
   expect(client.getQueryData(capability)).toBeUndefined();
   expect(client.getQueryData(episodes)).toBeUndefined();
+  expect(client.getQueryData(seasons)).toBeUndefined();
 });

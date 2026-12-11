@@ -36,6 +36,7 @@ import {
   settingsKeys,
   themeKeys,
 } from "../keys";
+import { isSeriesUnavailableSeasonsKey } from "../mediaSurfaceQueryKeys";
 import { invalidateAdminDefaultQueries } from "../settingValues";
 import { adminDefaultSettingFor } from "@/lib/settingsAdminDefaults";
 import { toast } from "sonner";
@@ -317,10 +318,7 @@ export function useUpdateServerSettings(displayed?: SettingsValues) {
           queryClient.resetQueries({
             queryKey: catalogKeys.all,
             predicate: ({ queryKey }) =>
-              isItemUnavailableEpisodesKey(queryKey) ||
-              (queryKey[1] === "series" &&
-                queryKey[3] === "seasons" &&
-                queryKey[4] === "unavailable"),
+              isItemUnavailableEpisodesKey(queryKey) || isSeriesUnavailableSeasonsKey(queryKey),
           }),
           queryClient.invalidateQueries({ queryKey: requestKeys.seasonStateAll() }),
         );
