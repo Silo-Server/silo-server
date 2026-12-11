@@ -49,7 +49,17 @@ export function useUnavailableEpisodeCards(
   const t = useT();
   const { profile } = useCurrentProfile();
   const unavailable = useCatalogItemUnavailableEpisodes(item.content_id, libraryId);
-  const { data: seriesDetail } = useCatalogItemDetail(item.series_id ?? undefined, libraryId);
+  const split = episodesLoading
+    ? { upcoming: [], missing: [] }
+    : splitUnavailableEpisodes(unavailable, episodes);
+  // The series' poster is only a gap card's fallback after the season's own,
+  // and reading the series' detail has side effects (a watchlist sync, a
+  // metadata refresh), so it is read only when a card can need it.
+  const needsSeriesPoster = !item.poster_url && split.upcoming.length + split.missing.length > 0;
+  const { data: seriesDetail } = useCatalogItemDetail(
+    needsSeriesPoster ? (item.series_id ?? undefined) : undefined,
+    libraryId,
+  );
   const spoilerPrefs = useEpisodeSpoilerPrefs();
   // Unfolded stacks, keyed by their first episode.
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
@@ -64,9 +74,6 @@ export function useUnavailableEpisodeCards(
     setRefocus(null);
   }
 
-  const split = episodesLoading
-    ? { upcoming: [], missing: [] }
-    : splitUnavailableEpisodes(unavailable, episodes);
   const artFor = (episode: EpisodeListItem) =>
     unavailableArtwork(episode, item.poster_url, seriesDetail?.poster_url, {
       // Until the settings are known, a still could be a spoiler the profile hides.

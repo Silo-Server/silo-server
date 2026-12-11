@@ -21,7 +21,10 @@ const inOrder = [
   ...[4, 5, 6, 7].map((n) => episode(n, `2005-04-0${n}`)),
   { ...episode(9, "2999-01-01"), title: "" },
 ];
-const fixture = vi.hoisted(() => ({ missing: [] as EpisodeListItem[] }));
+const fixture = vi.hoisted(() => ({
+  missing: [] as EpisodeListItem[],
+  detailReads: [] as (string | undefined)[],
+}));
 const date = (airDate: string) => formatDate(airDate, "medium");
 
 const mocks = vi.hoisted(() => ({
@@ -40,7 +43,10 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/hooks/queries/catalogRead", () => ({
   useCatalogItemUnavailableEpisodes: () => fixture.missing,
-  useCatalogItemDetail: () => ({ data: { poster_url: "" } }),
+  useCatalogItemDetail: (id: string | undefined) => {
+    fixture.detailReads.push(id);
+    return { data: id ? { poster_url: "/series-poster.webp" } : undefined };
+  },
 }));
 vi.mock("@/hooks/queries/useRequests", () => ({
   useSeasonRequest: (_season: unknown, _libraryId: unknown, enabled: boolean) => {
@@ -97,6 +103,7 @@ function Grid({
 
 beforeEach(() => {
   fixture.missing = inOrder;
+  fixture.detailReads = [];
 });
 
 afterEach(() => {
@@ -189,6 +196,23 @@ describe("useUnavailableEpisodeCards", () => {
     fireEvent.click(screen.getByRole("button", { name: /4 missing episodes/ }));
     const [fold] = screen.getAllByRole("button", { name: "Fold 4 missing episodes" });
     expect(fold!.textContent).toBe("Fold4 missing episodes");
+  });
+
+  // The series' detail is read only for the poster a gap card falls back to:
+  // a season with its own poster, or with no gap cards, never reads it.
+  it.each([
+    { name: "a season without a poster", item: season, missing: inOrder, reads: true },
+    {
+      name: "a season with its own poster",
+      item: { ...season, poster_url: "/season-poster.webp" },
+      missing: inOrder,
+      reads: false,
+    },
+    { name: "a season with no gap cards", item: season, missing: [], reads: false },
+  ])("reads the series' detail for $name only when a card needs its poster", (row) => {
+    fixture.missing = row.missing;
+    render(<Grid item={row.item} />);
+    expect(fixture.detailReads.includes("series-1")).toBe(row.reads);
   });
 
   it("shows no episode still until the profile's spoiler settings have loaded", () => {
