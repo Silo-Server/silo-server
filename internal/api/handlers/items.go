@@ -1269,8 +1269,12 @@ func (h *ItemsHandler) listOverlaySummaries(ctx context.Context, items []*models
 		slog.WarnContext(ctx, "listing poster overlay summaries", "component", "api", "error", err)
 	}
 
+	// BuildSummary keeps the first of equally ranked files. The full-file
+	// lists this can fall back to come in file ID order, so restore the
+	// overlay query's tie order to badge the same file it would.
 	groupedFiles := h.listBrowseItemOverlayFiles(ctx, items, filter)
 	for contentID, files := range groupedFiles {
+		files = slices.SortedFunc(slices.Values(files), catalog.CompareOverlayTieOrder)
 		if summary := overlays.BuildSummary(files); summary != nil {
 			summaries[contentID] = summary
 		}

@@ -3,6 +3,7 @@ package scanner
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/overlays"
 )
 
 // A multi-episode file links to its first episode only. Every episode its
@@ -50,6 +52,24 @@ func TestMultiEpisodeFileServesSpannedEpisodesDB(t *testing.T) {
 	}
 
 	repo := NewFileRepository(pool)
+	// The second episode's own file ties the span at 1080p with a lower ID.
+	// Badges break the tie by episode, so the span wins on both cards.
+	direct, err := repo.Upsert(ctx, models.MediaFile{
+		ContentID:     seriesID,
+		MediaFolderID: folderID,
+		FilePath:      fmt.Sprintf("/tmp/multi-episode-%d/Season 01/Show - S01E02.mkv", suffix),
+		FileSize:      1024,
+		SeasonNumber:  1,
+		EpisodeNumber: 2,
+		Resolution:    "1080p",
+		CodecAudio:    "aac",
+	})
+	if err != nil {
+		t.Fatalf("upsert direct file: %v", err)
+	}
+	if err := repo.UpdateEpisodeLink(ctx, direct.ID, direct.FilePath, episodeIDs[1], 1, 2); err != nil {
+		t.Fatalf("link direct file: %v", err)
+	}
 	file, err := repo.Upsert(ctx, models.MediaFile{
 		ContentID:         seriesID,
 		MediaFolderID:     folderID,
@@ -73,19 +93,22 @@ func TestMultiEpisodeFileServesSpannedEpisodesDB(t *testing.T) {
 	if err != nil {
 		t.Fatalf("files of the spanned episode: %v", err)
 	}
-	if len(spanned) != 1 || spanned[0].ID != file.ID {
-		t.Fatalf("spanned episode files = %v, want file %d", spanned, file.ID)
+	if len(spanned) != 2 || spanned[0].ID != direct.ID || spanned[1].ID != file.ID {
+		t.Fatalf("spanned episode files = %v, want direct file %d then spanning file %d", spanned, direct.ID, file.ID)
 	}
 	grouped, err := repo.ListByEpisodeIDs(ctx, episodeIDs)
 	if err != nil {
 		t.Fatalf("files by episodes: %v", err)
 	}
-	if len(grouped[episodeIDs[0]]) != 1 || len(grouped[episodeIDs[1]]) != 1 || len(grouped[episodeIDs[2]]) != 0 {
-		t.Fatalf("files by episode = %v, want the file under the first two episodes only", grouped)
+	if len(grouped[episodeIDs[0]]) != 1 || len(grouped[episodeIDs[1]]) != 2 || len(grouped[episodeIDs[2]]) != 0 {
+		t.Fatalf("files by episode = %v, want the span under the first two and the direct file under the second", grouped)
 	}
 	assertEpisodeListFiles(t, ctx, pool, repo, file.ID, episodeIDs)
 
-	assertSpannedEpisodeReaders(t, ctx, pool, file.ID, folderID, episodeIDs[1])
+	assertSpannedEpisodeReaders(t, ctx, pool, repo, file.ID, folderID, seriesID, episodeIDs[1])
+	if _, err := pool.Exec(ctx, `DELETE FROM media_files WHERE id = $1`, direct.ID); err != nil {
+		t.Fatalf("remove direct tie fixture: %v", err)
+	}
 
 	// A folder reconcile restores a lost membership of a spanned episode.
 	if _, err := pool.Exec(ctx, `DELETE FROM episode_libraries WHERE episode_id = $1`, episodeIDs[1]); err != nil {
@@ -110,9 +133,16 @@ func TestMultiEpisodeFileServesSpannedEpisodesDB(t *testing.T) {
 // assertSpannedEpisodeReaders checks that the card play target, the poster
 // badges, and the catalog entry that technical filters read see a
 // multi-episode file under a later episode of its range.
-func assertSpannedEpisodeReaders(t *testing.T, ctx context.Context, pool *pgxpool.Pool, fileID, folderID int, episodeID string) {
+func assertSpannedEpisodeReaders(
+	t *testing.T,
+	ctx context.Context,
+	pool *pgxpool.Pool,
+	repo *FileRepository,
+	fileID, folderID int,
+	seriesID, episodeID string,
+) {
 	t.Helper()
-	if _, err := pool.Exec(ctx, `UPDATE media_files SET resolution = '1080p' WHERE id = $1`, fileID); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE media_files SET resolution = '1080p', codec_audio = 'eac3' WHERE id = $1`, fileID); err != nil {
 		t.Fatalf("probe file: %v", err)
 	}
 	card := catalog.PlayableTargetInput{ContentID: episodeID, Type: "episode"}
@@ -125,12 +155,46 @@ func assertSpannedEpisodeReaders(t *testing.T, ctx context.Context, pool *pgxpoo
 	if targets[card.Key()] != episodeID {
 		t.Fatalf("spanned episode play target = %q, want %q", targets[card.Key()], episodeID)
 	}
-	summaries, err := catalog.ListOverlaySummaries(ctx, pool, []string{episodeID}, catalog.AccessFilter{})
+	summaries, err := catalog.ListOverlaySummaries(ctx, pool, []string{seriesID, episodeID}, catalog.AccessFilter{})
 	if err != nil {
 		t.Fatalf("overlay summaries: %v", err)
 	}
 	if summaries[episodeID] == nil {
 		t.Fatalf("spanned episode has no overlay summary")
+	}
+	// The handler's fallback projections must keep the file the overlay
+	// query picks when equal-ranked files tie. The light projections come in
+	// that tie order; the full-file lists, its last fallback, come in file ID
+	// order and are sorted by the handler, as here, before badging.
+	byContent, err := repo.ListOverlayFilesByContentIDs(ctx, []string{seriesID})
+	if err != nil {
+		t.Fatalf("overlay files by content: %v", err)
+	}
+	byEpisode, err := repo.ListOverlayFilesByEpisodeIDs(ctx, []string{episodeID})
+	if err != nil {
+		t.Fatalf("overlay files by episode: %v", err)
+	}
+	fullContent, err := repo.ListByContentIDs(ctx, []string{seriesID})
+	if err != nil {
+		t.Fatalf("full files by content: %v", err)
+	}
+	fullEpisode, err := repo.ListByEpisodeIDs(ctx, []string{episodeID})
+	if err != nil {
+		t.Fatalf("full files by episode: %v", err)
+	}
+	for _, fallback := range []struct {
+		name  string
+		id    string
+		files []*models.MediaFile
+	}{
+		{"light", seriesID, byContent[seriesID]},
+		{"light", episodeID, byEpisode[episodeID]},
+		{"full", seriesID, slices.SortedFunc(slices.Values(fullContent[seriesID]), catalog.CompareOverlayTieOrder)},
+		{"full", episodeID, slices.SortedFunc(slices.Values(fullEpisode[episodeID]), catalog.CompareOverlayTieOrder)},
+	} {
+		if got := overlays.BuildSummary(fallback.files); !reflect.DeepEqual(got, summaries[fallback.id]) {
+			t.Fatalf("%s %s fallback overlay summary = %+v, SQL summary %+v", fallback.name, fallback.id, got, summaries[fallback.id])
+		}
 	}
 	var resolutionCodes []string
 	if err := pool.QueryRow(ctx, `

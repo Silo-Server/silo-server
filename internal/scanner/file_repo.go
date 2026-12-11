@@ -3484,7 +3484,9 @@ func (r *FileRepository) ListByContentIDs(ctx context.Context, contentIDs []stri
 }
 
 // ListOverlayFilesByContentIDs returns a lightweight media-file projection for
-// building overlay summaries, grouped by content ID.
+// building overlay summaries, grouped by content ID. Files come in the
+// catalog's badge tie order (episode, then file ID), so overlays.BuildSummary
+// keeps the file the catalog's overlay query picks.
 func (r *FileRepository) ListOverlayFilesByContentIDs(ctx context.Context, contentIDs []string) (map[string][]*models.MediaFile, error) {
 	grouped := make(map[string][]*models.MediaFile, len(contentIDs))
 	if len(contentIDs) == 0 {
@@ -3493,7 +3495,7 @@ func (r *FileRepository) ListOverlayFilesByContentIDs(ctx context.Context, conte
 
 	query := `SELECT ` + overlayFileColumns + ` FROM media_files
 		WHERE content_id = ANY($1) AND missing_since IS NULL
-		ORDER BY content_id ASC, id ASC`
+		ORDER BY content_id ASC, episode_id ASC, id ASC`
 	rows, err := r.pool.Query(ctx, query, contentIDs)
 	if err != nil {
 		return nil, fmt.Errorf("querying overlay files by content_ids: %w", err)
@@ -3534,30 +3536,34 @@ func (r *servedEpisodeRows) Scan(dest ...any) error {
 // episode IDs, excluding files that are marked missing. A multi-episode file
 // is listed under every requested episode it spans.
 func (r *FileRepository) ListByEpisodeIDs(ctx context.Context, episodeIDs []string) (map[string][]*models.MediaFile, error) {
-	return r.listServedEpisodeFiles(ctx, episodeIDs, mfFileColumns, scanMediaFiles, "files")
+	return r.listServedEpisodeFiles(ctx, episodeIDs, mfFileColumns, "mf.id ASC", scanMediaFiles, "files")
 }
 
 // ListOverlayFilesByEpisodeIDs returns a lightweight media-file projection for
-// building overlay summaries, grouped by episode ID.
+// building overlay summaries, grouped by episode ID. Direct and spanning files
+// come in the catalog's badge tie order so overlays.BuildSummary keeps the file
+// the catalog's overlay query picks.
 func (r *FileRepository) ListOverlayFilesByEpisodeIDs(ctx context.Context, episodeIDs []string) (map[string][]*models.MediaFile, error) {
-	return r.listServedEpisodeFiles(ctx, episodeIDs, mfOverlayFileColumns, scanOverlayMediaFiles, "overlay files")
+	return r.listServedEpisodeFiles(ctx, episodeIDs, mfOverlayFileColumns,
+		"mf.content_id ASC, mf.episode_id ASC, mf.id ASC", scanOverlayMediaFiles, "overlay files")
 }
 
 // ListEpisodeListFilesByEpisodeIDs returns the media-file projection a
 // season's episode list renders (mfEpisodeListFileColumns), grouped by
 // episode ID.
 func (r *FileRepository) ListEpisodeListFilesByEpisodeIDs(ctx context.Context, episodeIDs []string) (map[string][]*models.MediaFile, error) {
-	return r.listServedEpisodeFiles(ctx, episodeIDs, mfEpisodeListFileColumns, scanEpisodeListMediaFiles, "episode list files")
+	return r.listServedEpisodeFiles(ctx, episodeIDs, mfEpisodeListFileColumns, "mf.id ASC", scanEpisodeListMediaFiles, "episode list files")
 }
 
 // listServedEpisodeFiles selects columns for the files served under the given
-// episodes and groups them by episode ID, in episode then file ID order. Files
-// marked missing are left out, and a multi-episode file is listed under every
-// requested episode it spans.
+// episodes and groups them by episode ID, using orderBy within each group.
+// Files marked missing are left out, and a multi-episode file is listed under
+// every requested episode it spans. Its callers provide fixed SQL fragments.
 func (r *FileRepository) listServedEpisodeFiles(
 	ctx context.Context,
 	episodeIDs []string,
 	columns string,
+	orderBy string,
 	scan func(pgx.Rows) ([]*models.MediaFile, error),
 	what string,
 ) (map[string][]*models.MediaFile, error) {
@@ -3569,7 +3575,7 @@ func (r *FileRepository) listServedEpisodeFiles(
 	query := `SELECT served.episode_id, ` + columns + `
 		FROM (` + catalog.ServedEpisodeFilesSQL + `) served(episode_id, file_id)
 		JOIN media_files mf ON mf.id = served.file_id
-		ORDER BY served.episode_id ASC, mf.id ASC`
+		ORDER BY served.episode_id ASC, ` + orderBy
 	// Each connection keeps one generic plan. Planning takes about 1 ms,
 	// several times what a short season takes to read. PostgreSQL would plan
 	// again for every list shorter than ten, because the generic plan is
