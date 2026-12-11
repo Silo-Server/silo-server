@@ -1,17 +1,21 @@
 package mediaprobe
 
 import (
+	"context"
 	"io"
 	"math"
 
 	"github.com/Silo-Server/silo-server/internal/matroska"
 )
 
-// readCluster walks block headers, leaving compressed data on disk. The only
-// BlockGroup auxiliaries supported here have a known effect on the timeline.
-// When stopWhenAllFirst is true (opening-only pass), walking stops as soon as
-// every non-subtitle track has its first sample recorded.
-func (f *mkvProbeFile) readCluster(body byteSpan, cues []mkvCue, needFirst, stopWhenAllFirst bool) bool {
+type mkvTailRead struct {
+	bytesLeft int64
+	buffer    [32 << 10]byte
+}
+
+// A nil tail limits the opening pass to finding the first samples.
+// The indexed pass checks block framing and reads each payload it encounters.
+func (f *mkvProbeFile) readCluster(ctx context.Context, body byteSpan, cues []mkvCue, needFirst bool, tail *mkvTailRead) bool {
 	var clock int64 = -1
 	for at, count := body.start, 0; at < body.end; count++ {
 		if count == 8192 {
@@ -39,7 +43,7 @@ func (f *mkvProbeFile) readCluster(body byteSpan, cues []mkvCue, needFirst, stop
 					return false
 				}
 			}
-			track, pts, key, ok := f.readBlock(group, clock, id == matroska.IDSimpleBlock, needFirst)
+			track, pts, key, ok := f.readBlock(ctx, group, clock, id == matroska.IDSimpleBlock, needFirst, tail)
 			if !ok {
 				return false
 			}
@@ -50,7 +54,7 @@ func (f *mkvProbeFile) readCluster(body byteSpan, cues []mkvCue, needFirst, stop
 				}
 				cues = cues[1:]
 			}
-			if stopWhenAllFirst && f.allMediaTracksHaveFirst() {
+			if tail == nil && f.allMediaTracksHaveFirst() {
 				return true
 			}
 		case matroska.IDCRC32:
@@ -128,7 +132,7 @@ func (f *mkvProbeFile) readUint(body byteSpan) (uint64, bool) {
 	return matroska.Uint(f.scratch[:body.size()]), true
 }
 
-func (f *mkvProbeFile) readBlock(group mkvBlockGroup, clock int64, simple, needFirst bool) (uint64, int64, bool, bool) {
+func (f *mkvProbeFile) readBlock(ctx context.Context, group mkvBlockGroup, clock int64, simple, needFirst bool, tail *mkvTailRead) (uint64, int64, bool, bool) {
 	body := group.block
 	buf := f.scratch[:7]
 	if body.size() < 5 || !readAt(f.r, buf[:min(int64(len(buf)), body.size())], body.start) {
@@ -148,33 +152,40 @@ func (f *mkvProbeFile) readBlock(group mkvBlockGroup, clock int64, simple, needF
 		return 0, 0, false, false
 	}
 	payload := byteSpan{body.start + int64(n+3), body.end}
+	if tail != nil && (payload.size() > maxTailVerifyBytes || payload.size() > tail.bytesLeft) {
+		return 0, 0, false, false
+	}
 	for i := range f.tracks {
 		t := &f.tracks[i]
 		if t.entry.Number != number {
 			continue
 		}
-		if lace != 0 && t.entry.Type == matroska.TrackTypeVideo {
-			return 0, 0, false, false
+		firstSpan := payload
+		if lace != 0 {
+			if t.entry.Type == matroska.TrackTypeVideo {
+				return 0, 0, false, false
+			}
+			firstSpan, ok = firstLacedFrame(f.r, payload, lace)
+			if !ok {
+				return 0, 0, false, false
+			}
 		}
 		// FFmpeg subtracts CodecDelay rounded to the stream's time base.
 		delay := int64(math.Round(float64(t.entry.CodecDelay) / (f.tickSeconds * 1e9)))
 		ts := float64(pts-delay) * f.tickSeconds
 		if needFirst && t.first.end == 0 {
-			firstSpan := payload
-			if lace != 0 && t.entry.Type == matroska.TrackTypeAudio {
-				firstSpan, ok = firstLacedFrame(f.r, payload, lace)
-				if !ok {
-					return 0, 0, false, false
-				}
-			}
 			t.first = firstSpan
 			t.start = ts
 		}
-		// Use the packet's presentation timestamp itself as the lower bound:
-		// discard padding and estimated frame durations cannot extend it.
-		if t.last.end == 0 || ts > t.end {
-			t.last = payload
-			t.end = ts
+		if tail != nil {
+			if !payload.readInto(ctx, f.r, tail.buffer[:]) {
+				return 0, 0, false, false
+			}
+			tail.bytesLeft -= payload.size()
+			// Estimated frame durations cannot extend the verified timeline.
+			if !t.hasTail || ts > t.end {
+				t.hasTail, t.end = true, ts
+			}
 		}
 		return number, pts, group.key && (!simple || flags&0x80 != 0), true
 	}

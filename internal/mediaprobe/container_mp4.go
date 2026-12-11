@@ -2,6 +2,7 @@ package mediaprobe
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"math"
 	"strconv"
@@ -24,38 +25,38 @@ type mp4ProbeFile struct {
 }
 
 type mp4ProbeTrack struct {
-	first, last, latestPresentation byteSpan
-	kind                            string
-	id, chapterID                   uint32
-	width, height                   uint64
-	timescale                       uint32
-	mediaTicks                      uint64
-	sampleCount                     uint32
-	sampleBytes                     uint64
-	start, end, duration            float64
-	language                        string
-	entry                           []byte
-	enabled                         bool
-	forced, hearingImpaired         bool
-	chapterSamples                  []mp4ChapterSample
-	hasCompositionTimes             bool
+	first, latestPresentation byteSpan
+	kind                      string
+	id, chapterID             uint32
+	width, height             uint64
+	timescale                 uint32
+	mediaTicks                uint64
+	sampleCount               uint32
+	sampleBytes               uint64
+	start, end, duration      float64
+	language                  string
+	entry                     []byte
+	enabled                   bool
+	forced, hearingImpaired   bool
+	chapterSamples            []mp4ChapterSample
+	hasCompositionTimes       bool
 }
 
 // ProbeMP4 reads the movie and sample tables of a self-contained ISO BMFF
 // file. When tailSeek is present, only verify reachability at that timestamp.
 func ProbeMP4(source io.ReaderAt, size int64, tailSeconds float64, tailSeek *float64) (*ContainerProbe, bool) {
-	res := probeMP4Result(source, size, tailSeconds, tailSeek)
+	res := probeMP4Result(context.Background(), source, size, tailSeconds, tailSeek)
 	return res.Probe, res.Whole
 }
 
-func probeMP4Result(source io.ReaderAt, size int64, tailSeconds float64, tailSeek *float64) ContainerProbeResult {
+func probeMP4Result(ctx context.Context, source io.ReaderAt, size int64, tailSeconds float64, tailSeek *float64) ContainerProbeResult {
 	r := newProbeReader(source, size)
 	defer r.release()
 	file, ok := readMP4ProbeFile(r, size)
 	if !ok {
 		return ContainerProbeResult{}
 	}
-	tracks, udta, movieDuration, creationTime, ok := file.movieTracks()
+	tracks, udta, movieDuration, creationTime, ok := file.movieTracks(ctx)
 	if !ok {
 		return ContainerProbeResult{}
 	}
@@ -68,48 +69,56 @@ func probeMP4Result(source io.ReaderAt, size int64, tailSeconds float64, tailSee
 	if tailSeek != nil {
 		seek = *tailSeek
 	}
-	verifiedEnd := math.Inf(1)
-	for _, t := range tracks {
-		if t.isMedia() {
-			if t.end <= seek || !t.last.readable(r) || t.latestPresentation != t.last && !t.latestPresentation.readable(r) {
-				return ContainerProbeResult{}
-			}
-			verifiedEnd = min(verifiedEnd, t.end)
-		}
-	}
-	if math.IsInf(verifiedEnd, 1) {
-		return ContainerProbeResult{}
-	}
-	tailOnly := ContainerProbeResult{Whole: true, VerifiedEnd: math.Nextafter(verifiedEnd, math.Inf(-1))}
+	result := file.verifyTail(ctx, tracks, seek)
 	if tailSeek != nil || !hasVideo || math.Abs(movieDuration-end) > 0.1 {
-		return tailOnly
+		return result
 	}
 	if creationTime > 0 {
 		if creationTime < mp4MacEpochOffset || creationTime-mp4MacEpochOffset > mp4MaxUnixTime {
-			return tailOnly
+			return result
 		}
 		probe.Tags["creation_time"] = time.Unix(int64(creationTime-mp4MacEpochOffset), 0).UTC().Format("2006-01-02T15:04:05.000000Z")
 	}
 	if udta != nil && !readMP4UserData(probe, udta) || !file.readChapterTrack(probe, tracks) {
-		return tailOnly
+		return result
 	}
 	for i, t := range tracks {
 		stream, ok := file.stream(t)
 		if !ok {
-			return tailOnly
+			return result
 		}
 		stream.Index = i
 		probe.Streams = append(probe.Streams, stream)
 	}
-	tailOnly.Probe = probe
-	return tailOnly
+	result.Probe = probe
+	return result
 }
 
-func (file mp4ProbeFile) movieTracks() ([]mp4ProbeTrack, []byte, float64, uint64, bool) {
+func (file mp4ProbeFile) verifyTail(ctx context.Context, tracks []mp4ProbeTrack, seek float64) ContainerProbeResult {
+	verifiedEnd := math.Inf(1)
+	for _, t := range tracks {
+		if t.isMedia() {
+			verifiedEnd = min(verifiedEnd, t.end)
+		}
+	}
+	// FFprobe can start at an earlier keyframe and seek other tracks from
+	// that keyframe. Within the read budget, cover every indexed packet.
+	// Larger files can still use native metadata and FFprobe's tail check.
+	if !(seek < verifiedEnd) || math.IsInf(verifiedEnd, 1) ||
+		file.media.size() > maxTailReadBytes || !file.media.readAll(ctx, file.reader) {
+		return ContainerProbeResult{}
+	}
+	return ContainerProbeResult{
+		Whole: true, VerifiedFrom: math.Inf(-1), VerifiedEnd: math.Nextafter(verifiedEnd, math.Inf(-1)),
+	}
+}
+
+func (file mp4ProbeFile) movieTracks(ctx context.Context) ([]mp4ProbeTrack, []byte, float64, uint64, bool) {
 	var movieScale uint32
 	var movieLength, creationTime uint64
 	var tracks []mp4ProbeTrack
 	var udta []byte
+	samplesLeft := uint32(maxMP4ProbeSamples)
 	if !walkMP4Boxes(file.movie, func(kind string, body []byte) bool {
 		switch kind {
 		case "mvhd":
@@ -122,7 +131,7 @@ func (file mp4ProbeFile) movieTracks() ([]mp4ProbeTrack, []byte, float64, uint64
 			if movieScale == 0 || len(tracks) == maxProbeTracks {
 				return false
 			}
-			track, ok := file.readTrack(body, movieScale)
+			track, ok := file.readTrack(ctx, body, movieScale, &samplesLeft)
 			if ok {
 				tracks = append(tracks, track)
 			}
@@ -270,12 +279,14 @@ func walkMP4Boxes(data []byte, visit func(string, []byte) bool) bool {
 func mp4MovieHeaderTimes(data []byte) (scale uint32, length uint64, creationTime uint64) {
 	switch {
 	case len(data) >= 20 && be.Uint32(data) == 0:
-		return be.Uint32(data[12:]), uint64(be.Uint32(data[16:])), uint64(be.Uint32(data[4:]))
+		scale, length, creationTime = be.Uint32(data[12:]), uint64(be.Uint32(data[16:])), uint64(be.Uint32(data[4:]))
 	case len(data) >= 32 && be.Uint32(data) == 1<<24:
-		return be.Uint32(data[20:]), be.Uint64(data[24:]), be.Uint64(data[4:])
-	default:
+		scale, length, creationTime = be.Uint32(data[20:]), be.Uint64(data[24:]), be.Uint64(data[4:])
+	}
+	if scale == 0 || scale > math.MaxInt32 {
 		return 0, 0, 0
 	}
+	return scale, length, creationTime
 }
 
 func mp4Times(data []byte) (uint32, uint64) {
@@ -283,7 +294,7 @@ func mp4Times(data []byte) (uint32, uint64) {
 	return scale, length
 }
 
-func (f mp4ProbeFile) readTrack(data []byte, movieScale uint32) (mp4ProbeTrack, bool) {
+func (f mp4ProbeFile) readTrack(ctx context.Context, data []byte, movieScale uint32, samplesLeft *uint32) (mp4ProbeTrack, bool) {
 	var t mp4ProbeTrack
 	var edits, media []byte
 	if !walkMP4Boxes(data, func(kind string, b []byte) bool {
@@ -333,13 +344,9 @@ func (f mp4ProbeFile) readTrack(data []byte, movieScale uint32) (mp4ProbeTrack, 
 	if !ok {
 		return t, false
 	}
-	ok = f.readSamples(&t, table, edits, movieScale)
-	return t, ok
-}
-
-func (f mp4ProbeFile) readSamples(t *mp4ProbeTrack, table, edits []byte, movieScale uint32) bool {
 	tables, ok := readMP4SampleTables(table)
-	return ok && tables.readSamples(t, f.media, edits, movieScale)
+	ok = ok && tables.readSamples(ctx, &t, f.media, edits, movieScale, samplesLeft)
+	return t, ok
 }
 
 func (t *mp4ProbeTrack) sampleTable(media []byte) ([]byte, bool) {
@@ -751,6 +758,7 @@ func readMP4Chapters(p *ContainerProbe, data []byte) bool {
 	}
 	count := int(data[8])
 	data = data[9:]
+	end := p.Start + p.Duration
 	for range count {
 		if len(data) < 9 || int(data[8]) > len(data)-9 {
 			return false
@@ -758,7 +766,7 @@ func readMP4Chapters(p *ContainerProbe, data []byte) bool {
 		start := float64(be.Uint64(data)) / 1e7
 		n := int(data[8])
 		label := data[9 : 9+n]
-		if start >= p.Duration || !utf8.Valid(label) || bytes.Contains(label, []byte{0}) {
+		if start >= end || !utf8.Valid(label) || bytes.Contains(label, []byte{0}) {
 			return false
 		}
 		if len(p.Chapters) > 0 {
@@ -768,7 +776,7 @@ func readMP4Chapters(p *ContainerProbe, data []byte) bool {
 			}
 			last.End = start
 		}
-		p.Chapters = append(p.Chapters, Chapter{Start: start, End: p.Duration, Title: string(label)})
+		p.Chapters = append(p.Chapters, Chapter{Start: start, End: end, Title: string(label)})
 		data = data[9+n:]
 	}
 	return len(data) == 0

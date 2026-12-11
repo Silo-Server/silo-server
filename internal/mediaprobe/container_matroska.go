@@ -1,6 +1,7 @@
 package mediaprobe
 
 import (
+	"context"
 	"encoding/binary"
 	"hash/crc32"
 	"io"
@@ -28,7 +29,8 @@ type mkvProbeTrack struct {
 	seekPreRoll  uint64
 	tags         map[string]string
 	start, end   float64
-	first, last  byteSpan
+	first        byteSpan
+	hasTail      bool
 }
 
 type mkvCue struct {
@@ -39,11 +41,11 @@ type mkvCue struct {
 // ProbeMatroska uses the seek index and verifies the blocks it points to.
 // When tailSeek is present, only verify reachability at that timestamp.
 func ProbeMatroska(source io.ReaderAt, size int64, tailSeconds float64, tailSeek *float64) (*ContainerProbe, bool) {
-	res := probeMatroskaResult(source, size, tailSeconds, tailSeek)
+	res := probeMatroskaResult(context.Background(), source, size, tailSeconds, tailSeek)
 	return res.Probe, res.Whole
 }
 
-func probeMatroskaResult(source io.ReaderAt, size int64, tailSeconds float64, tailSeek *float64) ContainerProbeResult {
+func probeMatroskaResult(ctx context.Context, source io.ReaderAt, size int64, tailSeconds float64, tailSeek *float64) ContainerProbeResult {
 	r := newProbeReader(source, size)
 	defer r.release()
 	f, ok := readMKVProbeFile(r, size)
@@ -59,19 +61,21 @@ func probeMatroskaResult(source io.ReaderAt, size int64, tailSeconds float64, ta
 		seek = *tailSeek
 	}
 	wantFull := tailSeek == nil && f.canFullProbe()
-	verifiedEnd, ok := f.confirmTail(seek, wantFull)
+	verifiedEnd, ok := f.confirmTail(ctx, seek, wantFull)
 	if !ok {
 		return ContainerProbeResult{}
 	}
+	result := ContainerProbeResult{Whole: true, VerifiedFrom: seek, VerifiedEnd: verifiedEnd}
 	if !wantFull {
-		return ContainerProbeResult{Whole: true, VerifiedEnd: verifiedEnd}
+		return result
 	}
 	for _, t := range f.tracks {
 		if t.entry.Type != matroska.TrackTypeSubtitle && t.first.end != 0 {
 			p.Start = min(p.Start, t.start)
 		}
 	}
-	return ContainerProbeResult{Probe: f.fullProbe(&p), Whole: true, VerifiedEnd: verifiedEnd}
+	result.Probe = f.fullProbe(&p)
+	return result
 }
 
 // canFullProbe checks track headers upfront so files that require FFprobe
@@ -106,7 +110,7 @@ func (f *mkvProbeFile) canFullProbe() bool {
 	return hasVideo
 }
 
-func (f *mkvProbeFile) confirmTail(seek float64, readOpening bool) (float64, bool) {
+func (f *mkvProbeFile) confirmTail(ctx context.Context, seek float64, readOpening bool) (float64, bool) {
 	var video uint64
 	for _, t := range f.tracks {
 		if t.entry.Type == matroska.TrackTypeVideo {
@@ -124,11 +128,12 @@ func (f *mkvProbeFile) confirmTail(seek float64, readOpening bool) (float64, boo
 	first := f.start + cues[0].pos.ClusterPosition
 	// Collect stream starts and the opening codec packets. When the seek
 	// starts here too, the tail walk can do both jobs in one pass.
-	if readOpening && first != f.clusterStart && !f.readCluster(f.opening, nil, true, true) {
+	if readOpening && first != f.clusterStart && !f.readCluster(ctx, f.opening, nil, true, nil) {
 		return 0, false
 	}
 	// A seek starts at the keyframe at or before its timestamp, which can
 	// be several seconds before it. Check the actual blocks through the end.
+	tail := mkvTailRead{bytesLeft: maxTailReadBytes}
 	for at, count := first, 0; at < f.clusterEnd; count++ {
 		if count == 64 || len(cues) > 0 && f.start+cues[0].pos.ClusterPosition < at {
 			return 0, false
@@ -144,7 +149,7 @@ func (f *mkvProbeFile) confirmTail(seek float64, readOpening bool) (float64, boo
 				n++
 			}
 			needFirst := readOpening && at == f.clusterStart
-			if !f.readCluster(body, cues[:n], needFirst, false) {
+			if !f.readCluster(ctx, body, cues[:n], needFirst, &tail) {
 				return 0, false
 			}
 			cues = cues[n:]
@@ -160,7 +165,7 @@ func (f *mkvProbeFile) confirmTail(seek float64, readOpening bool) (float64, boo
 	verifiedEnd := math.Inf(1)
 	for _, t := range f.tracks {
 		if t.entry.Type != matroska.TrackTypeSubtitle {
-			if t.end < seek || !t.last.readable(f.r) {
+			if !t.hasTail || t.end < seek {
 				return 0, false
 			}
 			verifiedEnd = min(verifiedEnd, t.end)

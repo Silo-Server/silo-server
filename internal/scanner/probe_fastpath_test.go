@@ -2,12 +2,15 @@ package scanner
 
 import (
 	"bytes"
+	"context"
+	"encoding/binary"
 	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/prometheus/client_golang/prometheus"
@@ -91,6 +94,38 @@ func TestProbeContainerParity(t *testing.T) {
 		}
 		assertContainerTail(t, mp4, true)
 	})
+}
+
+func TestLargeMP4UsesFFprobeOnlyForTheTail(t *testing.T) {
+	ffmpeg, ffprobe := containerProbeTools(t)
+	path := filepath.Join(t.TempDir(), "padded.mp4")
+	encodeProbeFixture(t, ffmpeg, path, "libx264", "aac", []string{"-movflags", "+faststart"})
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for at := 0; at+8 <= len(data); {
+		size := int(binary.BigEndian.Uint32(data[at:]))
+		if size < 8 || size > len(data)-at {
+			break
+		}
+		if string(data[at+4:at+8]) == "mdat" && at+size == len(data) {
+			const padding = 17 << 20
+			binary.BigEndian.PutUint32(data[at:], uint32(size)+padding)
+			if err := os.WriteFile(path, data, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Truncate(path, int64(len(data)+padding)); err != nil {
+				t.Fatal(err)
+			}
+			assertContainerTail(t, path, false)
+			assertContainerProbeParity(t, ffprobe, path, false)
+			assertProbeProcesses(t, ffprobe, path, 1)
+			return
+		}
+		at += size
+	}
+	t.Fatal("generated MP4 did not end with mdat")
 }
 
 func TestProbeMatroskaTailAfterLastCue(t *testing.T) {
@@ -278,9 +313,73 @@ func TestContainerProbeParityMP4CreationTime(t *testing.T) {
 
 func assertContainerTail(t *testing.T, path string, want bool) {
 	t.Helper()
-	result, _, err := readProbeContainer(t.Context(), path, containerProbeFormat(path), nil)
-	if err != nil || result.whole != want {
-		t.Fatalf("readProbeContainer(%s) confirmed the tail = %v, err = %v, want %v", filepath.Ext(path), result.whole, err, want)
+	result, _, err := readProbeContainer(t.Context(), path, containerProbeFormat(path))
+	if err != nil || result.Whole != want {
+		t.Fatalf("readProbeContainer(%s) confirmed the tail = %v, err = %v, want %v", filepath.Ext(path), result.Whole, err, want)
+	}
+}
+
+func tryContainerProbe(ctx context.Context, ffprobePath, path string, readFrameSideData bool) *ProbeData {
+	probe, tail, err := tryContainerProbeWithTail(ctx, ffprobePath, path, defaultProbeLimits, readFrameSideData)
+	if err != nil || !tail.whole {
+		return nil
+	}
+	return probe
+}
+
+func TestPreverifiedTailRequiresSameFileRevision(t *testing.T) {
+	ffprobe := filepath.Join(t.TempDir(), "ffprobe")
+	writeFakeTool(t, ffprobe, "#!/bin/sh\nprintf '%s' '{\"packets\":[]}'\n")
+	raw := &ffprobeOutput{
+		Format:  ffprobeFormat{FormatName: "mov,mp4,m4a,3gp,3g2,mj2", Duration: "20"},
+		Streams: []ffprobeStream{{CodecType: "audio"}},
+	}
+	write := func(t *testing.T, path, content string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, change := range []string{"unchanged", "replacement", "size", "mtime", "earlier seek"} {
+		t.Run(change, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "clip.mp4")
+			write(t, path, "original")
+			info, err := os.Stat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			tail := preverifiedTail{info: info, format: raw.Format.FormatName, from: 14, end: 19, whole: true}
+			switch change {
+			case "replacement":
+				replacement := path + ".new"
+				write(t, replacement, "replaced")
+				if err := os.Chtimes(replacement, info.ModTime(), info.ModTime()); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Rename(replacement, path); err != nil {
+					t.Fatal(err)
+				}
+			case "size":
+				write(t, path, "short")
+				if err := os.Chtimes(path, info.ModTime(), info.ModTime()); err != nil {
+					t.Fatal(err)
+				}
+			case "mtime":
+				if err := os.Chtimes(path, info.ModTime(), info.ModTime().Add(time.Second)); err != nil {
+					t.Fatal(err)
+				}
+			case "earlier seek":
+				tail.from = 16
+			}
+			err = checkMediaReachesEnd(t.Context(), ffprobe, path, raw, defaultProbeLimits, tail)
+			var want error
+			if change != "unchanged" {
+				want = errTruncatedMedia
+			}
+			if !errors.Is(err, want) {
+				t.Fatalf("tail check after %s = %v, want %v", change, err, want)
+			}
+		})
 	}
 }
 

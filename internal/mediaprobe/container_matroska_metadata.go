@@ -71,6 +71,18 @@ func (f *mkvProbeFile) readTags(p *ContainerProbe) bool {
 				}
 				return true
 			}
+		}
+		// FFmpeg matches aliases against whole keys, after adding any prefix.
+		for raw, alias := range map[string]string{"lead_performer": "performer", "part_number": "track"} {
+			if value, ok := values[raw]; ok {
+				if _, duplicate := values[alias]; duplicate {
+					return false
+				}
+				delete(values, raw)
+				values[alias] = value
+			}
+		}
+		if uid == 0 {
 			maps.Copy(p.Tags, values)
 			return true
 		}
@@ -155,12 +167,6 @@ func readMKVSimpleTag(tags map[string]string, data []byte) bool {
 		if !isDefault {
 			return true
 		}
-	}
-	switch key {
-	case "lead_performer":
-		key = "performer"
-	case "part_number":
-		key = "track"
 	}
 	return add(key)
 }

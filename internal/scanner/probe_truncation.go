@@ -121,15 +121,9 @@ func checkMediaReachesEnd(ctx context.Context, ffprobePath, filePath string, raw
 		end += start
 	}
 	seek := max(start, end-truncatedTailSeconds)
-	if preverified.ok && preverified.format == raw.Format.FormatName && seek <= preverified.verifiedEnd {
+	if preverified.whole && preverified.format == raw.Format.FormatName &&
+		preverified.from <= seek && seek <= preverified.end && preverified.sameFile(ctx, filePath) {
 		return nil
-	}
-	if format := containerProbeFormat(filePath); format == raw.Format.FormatName && canReadContainer(ffprobePath, filePath, limits) {
-		if result, _, err := readProbeContainer(ctx, filePath, format, &seek); err == nil && result.whole {
-			if _, standard := ffprobeDecoderRefs(ctx, ffprobePath); standard {
-				return nil
-			}
-		}
 	}
 	if !mp4 {
 		// A header that cannot be parsed leaves the question open, so the

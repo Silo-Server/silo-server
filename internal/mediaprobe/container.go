@@ -1,6 +1,7 @@
 package mediaprobe
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"math"
@@ -24,22 +25,24 @@ const (
 )
 
 // ContainerProbeResult captures both parsed container metadata (when supported)
-// and whether the container's tail was verified readable through VerifiedEnd.
+// and whether the container's tail was verified for seeks from VerifiedFrom
+// through VerifiedEnd.
 type ContainerProbeResult struct {
-	Probe       *ContainerProbe
-	Whole       bool
-	VerifiedEnd float64
+	Probe        *ContainerProbe
+	Whole        bool
+	VerifiedFrom float64
+	VerifiedEnd  float64
 }
 
 // ProbeContainer parses container headers and verifies tail reachability for
 // supported Matroska and MP4 files. When tailSeek is non-nil, only tail
 // reachability at that timestamp is verified.
-func ProbeContainer(source io.ReaderAt, size int64, format string, tailSeconds float64, tailSeek *float64) ContainerProbeResult {
+func ProbeContainer(ctx context.Context, source io.ReaderAt, size int64, format string, tailSeconds float64, tailSeek *float64) ContainerProbeResult {
 	switch format {
 	case MatroskaFormat:
-		return probeMatroskaResult(source, size, tailSeconds, tailSeek)
+		return probeMatroskaResult(ctx, source, size, tailSeconds, tailSeek)
 	case MP4Format:
-		return probeMP4Result(source, size, tailSeconds, tailSeek)
+		return probeMP4Result(ctx, source, size, tailSeconds, tailSeek)
 	default:
 		return ContainerProbeResult{}
 	}
@@ -67,18 +70,28 @@ type byteSpan struct {
 
 func (s byteSpan) size() int64 { return s.end - s.start }
 
-const maxTailVerifyBytes = 2 << 20
+const (
+	maxTailVerifyBytes = 2 << 20 // per packet
+	maxTailReadBytes   = 16 << 20
+)
 
 func (s byteSpan) readable(r io.ReaderAt) bool {
 	if s.size() <= 0 || s.size() > maxTailVerifyBytes {
 		return false
 	}
-	// Read the full indexed payload within maxTailVerifyBytes so a mid-packet
-	// I/O error fails the tail check just like FFprobe's packet read.
+	return s.readAll(context.Background(), r)
+}
+
+// Read through the span so a mid-packet I/O error fails verification.
+func (s byteSpan) readAll(ctx context.Context, r io.ReaderAt) bool {
 	var buf [32 << 10]byte
+	return s.readInto(ctx, r, buf[:])
+}
+
+func (s byteSpan) readInto(ctx context.Context, r io.ReaderAt, buf []byte) bool {
 	for off := s.start; off < s.end; {
 		n := min(s.end-off, int64(len(buf)))
-		if !readAt(r, buf[:n], off) {
+		if ctx.Err() != nil || !readAt(r, buf[:n], off) {
 			return false
 		}
 		off += n

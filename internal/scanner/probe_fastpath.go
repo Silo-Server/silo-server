@@ -22,6 +22,8 @@ import (
 
 var errContainerProbe = errors.New("container probe needs FFprobe")
 
+var containerRevisionOpens = fspath.NewOpenLimit(cap(containerProbeReadSlots))
+
 func containerProbeFormat(filePath string) string {
 	switch strings.ToLower(filepath.Ext(filePath)) {
 	case ".mkv", ".webm":
@@ -39,51 +41,54 @@ func canReadContainer(ffprobePath, path string, limits probeLimits) bool {
 		!limits.unsettledTailFails && len(limits.inputOptions) == 0 && limits.probe == defaultProbeLimits.probe
 }
 
-type containerRead struct {
-	probe       *mediaprobe.ContainerProbe
-	whole       bool
-	verifiedEnd float64
-}
-
 type preverifiedTail struct {
-	format      string
-	verifiedEnd float64
-	ok          bool
+	info   os.FileInfo
+	format string
+	from   float64
+	end    float64
+	whole  bool
 }
 
-func readProbeContainer(ctx context.Context, path, format string, tailSeek *float64) (containerRead, os.FileInfo, error) {
-	return readBoundedProbeFile(ctx, path, func(r io.ReaderAt, size int64) (containerRead, error) {
-		res := mediaprobe.ProbeContainer(r, size, format, truncatedTailSeconds, tailSeek)
-		return containerRead{
-			probe:       res.Probe,
-			whole:       res.Whole,
-			verifiedEnd: res.VerifiedEnd,
-		}, nil
+func (t preverifiedTail) sameFile(ctx context.Context, path string) bool {
+	if t.info == nil {
+		return false
+	}
+	statCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	info, err := containerRevisionOpens.StatOpenContext(statCtx, path)
+	return err == nil && info.Size() == t.info.Size() && info.ModTime().Equal(t.info.ModTime()) && fspath.SameFile(info, t.info)
+}
+
+func readProbeContainer(ctx context.Context, path, format string) (mediaprobe.ContainerProbeResult, os.FileInfo, error) {
+	// The bounded reader can time out while the worker is still running.
+	// Cancel parser work as soon as that happens or the caller gives up.
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	return readBoundedProbeFile(ctx, path, func(r io.ReaderAt, size int64) (mediaprobe.ContainerProbeResult, error) {
+		return mediaprobe.ProbeContainer(ctx, r, size, format, truncatedTailSeconds, nil), nil
 	}, true)
 }
 
-func tryContainerProbe(ctx context.Context, ffprobePath, path string, readFrameSideData bool) *ProbeData {
-	probe, _ := tryContainerProbeWithTail(ctx, ffprobePath, path, readFrameSideData)
-	return probe
-}
-
-func tryContainerProbeWithTail(ctx context.Context, ffprobePath, path string, readFrameSideData bool) (*ProbeData, preverifiedTail) {
+// A supported MP4 can use FFprobe just for its tail when the native reader
+// cannot verify it within its byte budget. errContainerProbe requests the
+// full FFprobe fallback, optionally carrying a native tail verdict.
+func tryContainerProbeWithTail(ctx context.Context, ffprobePath, path string, limits probeLimits, readFrameSideData bool) (*ProbeData, preverifiedTail, error) {
 	format := containerProbeFormat(path)
 	if format == "" || ctx.Err() != nil {
-		return nil, preverifiedTail{}
+		return nil, preverifiedTail{}, errContainerProbe
 	}
-	result, info, err := readProbeContainer(ctx, path, format, nil)
-	if err != nil || !result.whole || ctx.Err() != nil {
-		return nil, preverifiedTail{}
+	result, info, err := readProbeContainer(ctx, path, format)
+	if err != nil || !result.Whole && result.Probe == nil || ctx.Err() != nil {
+		return nil, preverifiedTail{}, errContainerProbe
 	}
+	tail := preverifiedTail{info: info, format: format, from: result.VerifiedFrom, end: result.VerifiedEnd, whole: result.Whole}
 	refs, ok := ffprobeDecoderRefs(ctx, ffprobePath)
-	if !ok {
-		return nil, preverifiedTail{}
+	if !ok || !tail.sameFile(ctx, path) {
+		return nil, preverifiedTail{}, errContainerProbe
 	}
-	tail := preverifiedTail{format: format, verifiedEnd: result.verifiedEnd, ok: true}
-	p := result.probe
+	p := result.Probe
 	if p == nil {
-		return nil, tail
+		return nil, tail, errContainerProbe
 	}
 	primary := false
 	for i := range p.Streams {
@@ -92,17 +97,17 @@ func tryContainerProbeWithTail(ctx context.Context, ffprobePath, path string, re
 			continue
 		}
 		if !primary && readFrameSideData && mediaprobe.NeedsFrameSideData(*s) {
-			return nil, tail
+			return nil, tail, errContainerProbe
 		}
 		primary = true
 		s.Refs = refs
 	}
 	if !primary || !durationIsReasonable(p.Duration) {
-		return nil, tail
+		return nil, tail, errContainerProbe
 	}
 	bps := float64(info.Size()) * 8 * 1e6 / math.Round(p.Duration*1e6)
 	if bps <= 0 || bps >= math.MaxInt64 {
-		return nil, tail
+		return nil, tail, errContainerProbe
 	}
 	raw := ffprobeOutput{
 		Format: ffprobeFormat{
@@ -119,9 +124,18 @@ func tryContainerProbeWithTail(ctx context.Context, ffprobePath, path string, re
 	}
 	probe := convertProbeData(&raw)
 	if probe.Duration == 0 || mergeMatroskaSubtitleTracks(p.MatroskaTracks, probe) != nil {
-		return nil, tail
+		return nil, tail, errContainerProbe
 	}
-	return probe, tail
+	if !tail.whole {
+		err := checkMediaReachesEnd(ctx, ffprobePath, path, &raw, limits, preverifiedTail{})
+		if !tail.sameFile(ctx, path) {
+			return nil, preverifiedTail{}, errContainerProbe
+		}
+		if err != nil {
+			return nil, preverifiedTail{}, err
+		}
+	}
+	return probe, tail, nil
 }
 
 func probeSeconds(value float64) string { return strconv.FormatFloat(value, 'f', 6, 64) }

@@ -49,7 +49,7 @@ func TestMatroskaIndexedTailSkipsMiddleClusters(t *testing.T) {
 		}
 		f.tickSeconds = 0.001
 		f.tracks = []mkvProbeTrack{{entry: matroska.TrackEntry{Number: 1, Type: matroska.TrackTypeVideo}}}
-		if _, got := f.confirmTail(12, true); got != keyframe {
+		if _, got := f.confirmTail(t.Context(), 12, true); got != keyframe {
 			t.Fatalf("confirmTail = %v, want %v for keyframe flag %#x", got, keyframe, flags)
 		}
 		if reader.reads > 32 {
@@ -105,20 +105,82 @@ func TestMatroskaSegmentTagTargetTypePrefix(t *testing.T) {
 	segTag := ebmlElement(matroska.IDTag,
 		ebmlElement(matroska.IDTargets, ebmlElement(0x63CA, []byte("MOVIE"))),
 		ebmlElement(matroska.IDSimpleTag,
-			ebmlElement(matroska.IDTagName, []byte("COMMENT")),
-			ebmlElement(matroska.IDTagString, []byte("hello")),
+			ebmlElement(matroska.IDTagName, []byte("PART_NUMBER")),
+			ebmlElement(matroska.IDTagString, []byte("2")),
 		),
 	)
+	plainTag := ebmlElement(matroska.IDTag,
+		ebmlElement(matroska.IDSimpleTag,
+			ebmlElement(matroska.IDTagName, []byte("PART_NUMBER")),
+			ebmlElement(matroska.IDTagString, []byte("1")),
+		),
+	)
+	data := append(segTag, plainTag...)
 	p := &ContainerProbe{Tags: make(map[string]string)}
 	f := mkvProbeFile{
-		r:        bytes.NewReader(segTag),
-		elements: map[uint64]byteSpan{matroska.IDTags: {end: int64(len(segTag))}},
+		r:        bytes.NewReader(data),
+		elements: map[uint64]byteSpan{matroska.IDTags: {end: int64(len(data))}},
 	}
 	if !f.readTags(p) {
 		t.Fatal("failed to read segment tag with TargetType")
 	}
-	if p.Tags["movie/comment"] != "hello" || p.Tags["comment"] != "" {
-		t.Fatalf("segment tags = %v, want movie/comment=hello", p.Tags)
+	want := map[string]string{"movie/part_number": "2", "track": "1"}
+	if !maps.Equal(p.Tags, want) {
+		t.Fatalf("segment tags = %v, want %v", p.Tags, want)
+	}
+}
+
+func TestMatroskaTailUsesBlocksFromIndexedWalk(t *testing.T) {
+	cluster := func(blocks ...[]byte) []byte {
+		return bytes.Join(append([][]byte{ebmlUintElement(matroska.IDClusterTimestamp, 12000)}, blocks...), nil)
+	}
+	video := func(relative byte, size int) []byte {
+		payload := append([]byte{0x81, 0, relative, 0x80}, make([]byte, size)...)
+		return ebmlElement(matroska.IDSimpleBlock, payload)
+	}
+	// Fixed-size lacing with two frames of two bytes each.
+	audio := ebmlElement(matroska.IDSimpleBlock, []byte{0x82, 0, 0, 0x84, 1, 1, 2, 3, 4})
+	malformed := ebmlElement(matroska.IDSimpleBlock, []byte{0x82, 0, 0, 0x84, 1, 1, 2, 3})
+	opening := cluster(video(0, 1), audio)
+	for _, tc := range []struct {
+		name string
+		tail []byte
+		want bool
+	}{
+		{"both tracks in tail", cluster(video(0, 1), audio), true},
+		{"audio only in opening cluster", cluster(video(0, 1)), false},
+		{"invalid fixed lace after first sample", cluster(video(0, 1), malformed), false},
+		{"oversized keyframe before latest sample", cluster(video(0, maxTailVerifyBytes+1), video(1, 1), audio), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			position := uint64(len(ebmlUintElement(matroska.IDClusterTimestamp, 12000)))
+			cue := ebmlElement(matroska.IDCuePoint, ebmlUintElement(matroska.IDCueTime, 12000),
+				ebmlElement(matroska.IDCueTrackPositions,
+					ebmlUintElement(matroska.IDCueTrack, 1),
+					ebmlUintElement(matroska.IDCueClusterPosition, uint64(len(ebmlElement(matroska.IDCluster, opening)))),
+					ebmlUintElement(matroska.IDCueRelativePosition, position),
+				))
+			openingCluster := ebmlElement(matroska.IDCluster, opening)
+			data := bytes.Join([][]byte{openingCluster, ebmlElement(matroska.IDCluster, tc.tail), cue}, nil)
+			tailEnd := int64(len(data) - len(cue))
+			f := mkvProbeFile{
+				r:           bytes.NewReader(data),
+				clusterEnd:  tailEnd,
+				opening:     byteSpan{int64(len(openingCluster) - len(opening)), int64(len(openingCluster))},
+				elements:    map[uint64]byteSpan{matroska.IDCues: {tailEnd, int64(len(data))}},
+				tickSeconds: 0.001,
+				tracks: []mkvProbeTrack{
+					{entry: matroska.TrackEntry{Number: 1, Type: matroska.TrackTypeVideo}},
+					{entry: matroska.TrackEntry{Number: 2, Type: matroska.TrackTypeAudio}},
+				},
+			}
+			if _, got := f.confirmTail(t.Context(), 12, true); got != tc.want {
+				t.Fatalf("confirmTail = %v, want %v", got, tc.want)
+			}
+			if f.tracks[1].first.size() != 2 {
+				t.Fatalf("opening audio frame size = %d, want 2", f.tracks[1].first.size())
+			}
+		})
 	}
 }
 

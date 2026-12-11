@@ -8,8 +8,15 @@ import (
 var ac3Rates = [...]int{48000, 44100, 32000}
 var ac3Bitrates = [...]int{32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384, 448, 512, 576, 640}
 var ac3Layouts = [...]string{"", "mono", "stereo", "3.0", "3.0(back)", "4.0", "quad(side)", "5.0(side)"}
-var ac3LFELay = [...]string{"", "1.1", "2.1", "3.1", "3.1(back)", "4.1", "4.1(side)", "5.1(side)"}
+var ac3LFELay = [...]string{"", "1.1", "2.1", "3.1", "3.1(back)", "4.1", "5 channels (FL+FR+LFE+SL+SR)", "5.1(side)"}
 var ac3Channels = [...]int{0, 1, 2, 3, 3, 4, 4, 5}
+
+func ac3Layout(mode uint64, lfe bool) string {
+	if lfe {
+		return ac3LFELay[mode]
+	}
+	return ac3Layouts[mode]
+}
 
 func ac3Sample(r io.ReaderAt, sample byteSpan) (Stream, bool) {
 	var header [8]byte
@@ -41,12 +48,9 @@ func ac3Sample(r io.ReaderAt, sample byteSpan) (Stream, bool) {
 	if int64(words*2) != sample.size() {
 		return Stream{}, false
 	}
-	layout, channels := ac3Layouts[mode], ac3Channels[mode]
-	if lfe {
-		layout, channels = ac3LFELay[mode], channels+1
-	}
 	return Stream{CodecType: streamAudio, CodecName: "ac3", CodecLongName: "ATSC A/52A (AC-3)",
-		SampleRate: strconv.Itoa(rate), BitRate: strconv.Itoa(bitrate * 1000), ChannelLayout: layout, Channels: channels}, true
+		SampleRate: strconv.Itoa(rate), BitRate: strconv.Itoa(bitrate * 1000),
+		ChannelLayout: ac3Layout(mode, lfe), Channels: ac3Channels[mode] + flag(lfe)}, true
 }
 
 // eac3Sample parses a standard independent 6-block E-AC-3 syncframe header
@@ -88,18 +92,14 @@ func eac3Sample(r io.ReaderAt, sample byteSpan) (Stream, bool) {
 	}
 	rate := ac3Rates[fscod]
 	bitrate := int(sample.size()) * 8 * rate / 1536
-	layout, channels := ac3Layouts[acmod], ac3Channels[acmod]
-	if lfeon {
-		layout, channels = ac3LFELay[acmod], channels+1
-	}
 	return Stream{
 		CodecType:     streamAudio,
 		CodecName:     "eac3",
 		CodecLongName: "ATSC A/52B (AC-3, E-AC-3)",
 		SampleRate:    strconv.Itoa(rate),
 		BitRate:       strconv.Itoa(bitrate),
-		ChannelLayout: layout,
-		Channels:      channels,
+		ChannelLayout: ac3Layout(acmod, lfeon),
+		Channels:      ac3Channels[acmod] + flag(lfeon),
 	}, true
 }
 
@@ -174,5 +174,5 @@ func matchesAC3Box(data []byte, stream Stream) bool {
 	mode, lfe, bitrate := b.bits(3), b.bits(1), b.bits(5)
 	return id == 8 && freq < uint64(len(ac3Rates)) && mode > 0 && bitrate < uint64(len(ac3Bitrates)) &&
 		stream.SampleRate == strconv.Itoa(ac3Rates[freq]) && stream.BitRate == strconv.Itoa(ac3Bitrates[bitrate]*1000) &&
-		stream.Channels == ac3Channels[mode]+flag(lfe != 0) && b.bits(5) == 0
+		stream.ChannelLayout == ac3Layout(mode, lfe != 0) && stream.Channels == ac3Channels[mode]+flag(lfe != 0) && b.bits(5) == 0
 }

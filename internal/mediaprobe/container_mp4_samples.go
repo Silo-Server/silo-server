@@ -2,8 +2,13 @@ package mediaprobe
 
 import (
 	"bytes"
+	"context"
 	"math"
 )
+
+// Constant-size samples can expand compact tables into millions of entries.
+// Limit the total across all tracks, including subtitles and chapters.
+const maxMP4ProbeSamples = 2_000_000
 
 type mp4SampleTables struct {
 	stsd, stts, ctts, stsz, stsc, offsets, stss []byte
@@ -81,15 +86,15 @@ func (r *mp4Runs) next() uint64 {
 
 func (r *mp4Runs) complete() bool { return !r.failed && r.left == 0 && len(r.data) == 0 }
 
-func (m mp4SampleTables) readSamples(t *mp4ProbeTrack, storage byteSpan, edits []byte, movieScale uint32) bool {
-	if len(m.stsd) < 20 || be.Uint32(m.stsd) != 1 || int64(be.Uint32(m.stsd[4:])) != int64(len(m.stsd)-4) ||
+func (m mp4SampleTables) readSamples(ctx context.Context, t *mp4ProbeTrack, storage byteSpan, edits []byte, movieScale uint32, samplesLeft *uint32) bool {
+	if ctx.Err() != nil || len(m.stsd) < 20 || be.Uint32(m.stsd) != 1 || int64(be.Uint32(m.stsd[4:])) != int64(len(m.stsd)-4) ||
 		be.Uint16(m.stsd[18:20]) != 1 || len(m.stsz) < 8 {
 		return false
 	}
 	t.entry = m.stsd[8:]
 	t.sampleCount = be.Uint32(m.stsz[4:])
 	walk := mp4Samples{track: t, sampleSize: be.Uint32(m.stsz), sizes: m.stsz[8:]}
-	if t.sampleCount == 0 || t.sampleCount > 2_000_000 ||
+	if t.sampleCount == 0 || t.sampleCount > *samplesLeft ||
 		walk.sampleSize == 0 && int64(len(walk.sizes)) != int64(t.sampleCount)*4 ||
 		walk.sampleSize > 0 && len(walk.sizes) != 0 {
 		return false
@@ -109,7 +114,7 @@ func (m mp4SampleTables) readSamples(t *mp4ProbeTrack, storage byteSpan, edits [
 		}
 		t.hasCompositionTimes = true
 	}
-	if m.stss != nil && !validMP4SyncSamples(m.stss, t.sampleCount) {
+	if m.stss != nil && !validMP4SyncSamples(ctx, m.stss, t.sampleCount) {
 		return false
 	}
 	edit, ok := readMP4Edit(edits, t.timescale, movieScale)
@@ -117,7 +122,8 @@ func (m mp4SampleTables) readSamples(t *mp4ProbeTrack, storage byteSpan, edits [
 		return false
 	}
 	walk.edit = edit
-	return walk.readChunks(chunks, stsc, m.offsetWidth, storage) && walk.finish()
+	*samplesLeft -= t.sampleCount
+	return walk.readChunks(ctx, chunks, stsc, m.offsetWidth, storage) && walk.finish()
 }
 
 type mp4Samples struct {
@@ -130,7 +136,7 @@ type mp4Samples struct {
 	displayStart, displayEnd uint64
 }
 
-func (w *mp4Samples) readChunks(chunks, stsc []byte, width int, storage byteSpan) bool {
+func (w *mp4Samples) readChunks(ctx context.Context, chunks, stsc []byte, width int, storage byteSpan) bool {
 	if be.Uint32(stsc) != 1 {
 		return false
 	}
@@ -147,6 +153,9 @@ func (w *mp4Samples) readChunks(chunks, stsc []byte, width int, storage byteSpan
 			return false
 		}
 		for range count {
+			if w.seen%1024 == 0 && ctx.Err() != nil {
+				return false
+			}
 			next, ok := w.sample(offset, storage.end)
 			if !ok {
 				return false
@@ -208,7 +217,6 @@ func (w *mp4Samples) sample(offset, storageEnd int64) (int64, bool) {
 	if w.seen == 0 {
 		t.first = span
 	}
-	t.last = span
 	delta, pts := w.timeRuns.next(), w.clock
 	if delta == 0 && (t.kind != streamSubtitle || w.seen != t.sampleCount-1) {
 		return 0, false
@@ -273,13 +281,16 @@ func (w *mp4Samples) finish() bool {
 	return t.end > t.start
 }
 
-func validMP4SyncSamples(raw []byte, sampleCount uint32) bool {
+func validMP4SyncSamples(ctx context.Context, raw []byte, sampleCount uint32) bool {
 	data, ok := mp4Table(raw, 4)
-	if !ok || len(data) == 0 || be.Uint32(data) != 1 {
+	if !ok || len(data) == 0 || int64(len(data)/4) > int64(sampleCount) || be.Uint32(data) != 1 {
 		return false
 	}
 	var previous uint32
 	for len(data) > 0 {
+		if len(data)%4096 == 0 && ctx.Err() != nil {
+			return false
+		}
 		at := be.Uint32(data)
 		if at <= previous || at > sampleCount {
 			return false

@@ -180,9 +180,9 @@ func probeMediaFile(ctx context.Context, ffprobePath string, filePath string, li
 	}
 	var preverified preverifiedTail
 	if !forceAudioDetails && canReadContainer(ffprobePath, filePath, limits) {
-		probe, tail := tryContainerProbeWithTail(ctx, ffprobePath, filePath, readFrameSideData)
-		if probe != nil {
-			return probe, nil
+		probe, tail, err := tryContainerProbeWithTail(ctx, ffprobePath, filePath, limits, readFrameSideData)
+		if !errors.Is(err, errContainerProbe) {
+			return probe, err
 		}
 		preverified = tail
 	}
@@ -204,6 +204,9 @@ func probeMediaFile(ctx context.Context, ffprobePath string, filePath string, li
 	cmd := fspath.CommandContext(probeCtx, ffprobePath, args...)
 	cmd.WaitDelay = limits.waitDelay
 
+	if preverified.whole && !preverified.sameFile(probeCtx, filePath) {
+		preverified = preverifiedTail{}
+	}
 	output, err := cmd.Output()
 	processmetrics.Record(processmetrics.Probe, cmd.ProcessState, err, probeCtx.Err())
 	if err != nil {
