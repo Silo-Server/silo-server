@@ -1422,6 +1422,32 @@ func (h *ItemsHandler) smartCollectionContentIDPage(ctx context.Context, session
 // paginates the membership as an allowlist; the default (no explicit sort) path
 // uses smartCollectionContentIDPage to page directly in SQL.
 func (h *ItemsHandler) smartCollectionContentIDs(ctx context.Context, session *Session, c *models.LibraryCollection, keepRuledOutMovies bool) ([]string, error) {
+	listed, err := h.smartCollectionMembers(ctx, session, c, false)
+	if err != nil || !keepRuledOutMovies {
+		return listed, err
+	}
+	// A record read keeps every member the viewer's listing shows and adds
+	// the movies the quality ceiling rules out. Both are needed: with an item
+	// limit, the query picks different titles with and without the ceiling.
+	records, err := h.smartCollectionMembers(ctx, session, c, true)
+	if err != nil {
+		return nil, err
+	}
+	seen := make(map[string]bool, len(listed))
+	for _, id := range listed {
+		seen[id] = true
+	}
+	for _, id := range records {
+		if !seen[id] {
+			listed = append(listed, id)
+		}
+	}
+	return listed, nil
+}
+
+// smartCollectionMembers is smartCollectionContentIDs for one access: the
+// session's, or with keepRuledOutMovies its record read.
+func (h *ItemsHandler) smartCollectionMembers(ctx context.Context, session *Session, c *models.LibraryCollection, keepRuledOutMovies bool) ([]string, error) {
 	if order := h.hiddenOwnOrder(ctx, session, c); order != nil {
 		access := order.access
 		if keepRuledOutMovies {
