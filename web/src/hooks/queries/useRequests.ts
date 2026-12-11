@@ -444,22 +444,23 @@ function isRequestRefusal(err: unknown): boolean {
 }
 
 /**
- * Re-reads the title's request states after a post or follow settles. The
- * caller has usually restarted every read on screen already
- * (invalidateRequestSurfaces on success, a title invalidation after a failed
- * request), so this joins those fresh reads rather than starting more; with
- * restart (a failed follow, which restarts nothing) it restarts them. Two kinds of read
- * still in flight started before the post answered and are cancelled, so
- * their answer cannot release the hold: a season off screen, and a season's
- * first read (an invalidation restarts only a read that already has an
- * answer). Every state of the title is marked stale, and a stale state offers
- * nothing until a read answers, so a season off screen reads again when it is
- * next shown.
+ * Re-reads the title's request states after a post or follow settles. A
+ * request has restarted the title's reads on screen already
+ * (invalidateRequestSurfaces on success, a title invalidation on failure), so
+ * this joins those fresh reads rather than starting more. A follow leaves
+ * season states out of its invalidation, so another title's awaited re-read
+ * runs on, and passes restart to restart its own title's reads here instead.
+ * Two kinds of read still in flight started before the post answered and are
+ * cancelled, so their answer cannot release the hold: a season off screen,
+ * and a season's first read (an invalidation restarts only a read that
+ * already has an answer). Every state of the title is marked stale, and a
+ * stale state offers nothing until a read answers, so a season off screen
+ * reads again when it is next shown.
  */
 async function rereadTitle(
   queryClient: ReturnType<typeof useQueryClient>,
   seriesId: string,
-  // Restart reads on screen as well, for callers that did not restart them.
+  // Restart the title's reads on screen as well, for a caller that did not.
   restart = false,
 ) {
   const queryKey = requestKeys.seasonStateTitle(seriesId);
