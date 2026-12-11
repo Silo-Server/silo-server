@@ -39,6 +39,7 @@ func directPlayRouter(t *testing.T, sessions *SessionStore, playback *PlaybackSe
 	r.Handle("/Videos/{id}/stream.{container}", probe)
 	r.Handle("/Items/{id}/Download", probe)
 	r.Handle("/Videos/{routeItemId}/{routeMediaSourceId}/Subtitles/{routeIndex}/stream.{routeFormat}", probe)
+	r.Handle("/Videos/{routeItemId}/{routeMediaSourceId}/Subtitles/{routeIndex}/{routeStartPositionTicks}/stream.{routeFormat}", probe)
 	return r
 }
 
@@ -226,6 +227,108 @@ func TestPlaybackSessionAuth_CredentialLessStaticStreamGrant(t *testing.T) {
 			router.ServeHTTP(rec, req)
 			if rec.Code != tc.want || reached != (tc.want == http.StatusOK) {
 				t.Fatalf("status=%d reached=%v, want %d; %s", rec.Code, reached, tc.want, rec.Body.String())
+			}
+		})
+	}
+}
+
+// Jellyfin serves subtitle streams anonymously, and Rivulet before 1.4.0 hands
+// a sidecar URL with no credential to AVPlayer. Whatever the address-grant
+// setting, a subtitle stream is granted only through a live, recently active
+// negotiation of that exact item and source from the same client address and
+// transport peer, and the grant does not reach video streams.
+func TestPlaybackSessionAuth_CredentialLessSubtitleGrant(t *testing.T) {
+	const subtitlePath = "/Videos/item123/src9/Subtitles/2/stream.srt"
+	for _, tc := range []struct {
+		name, method, path, peer, token string
+		// forwarded is an X-Forwarded-For value, trusted from 10.0.0.0/8.
+		forwarded string
+		settings  SettingsReader
+		mutate    func(now *time.Time, sessions *SessionStore, playback *PlaybackSessionStore)
+		want      int
+	}{
+		{name: "negotiated source from same client", path: subtitlePath, want: http.StatusOK},
+		{name: "address grant setting on changes nothing", path: subtitlePath, peer: "198.51.100.7:4000", settings: addressGrantSettings(true), want: http.StatusUnauthorized},
+		{name: "proxied request for a directly connected negotiation", path: subtitlePath, peer: "10.0.0.9:5000", forwarded: "192.0.2.1", want: http.StatusUnauthorized},
+		{name: "foreign PlaySessionId falls back to the address", path: subtitlePath + "?PlaySessionId=other", want: http.StatusOK},
+		{name: "head is not a subtitle route method", method: http.MethodHead, path: subtitlePath, want: http.StatusUnauthorized},
+		{name: "start position route", path: "/Videos/item123/src9/Subtitles/2/600000000/stream.vtt", want: http.StatusOK},
+		{name: "static video stays behind the setting", path: "/Videos/item123/stream?static=true&mediaSourceId=src9", settings: addressGrantSettings(false), want: http.StatusUnauthorized},
+		{name: "other source", path: "/Videos/item123/other/Subtitles/2/stream.srt", want: http.StatusUnauthorized},
+		{name: "other item", path: "/Videos/other/src9/Subtitles/2/stream.srt", want: http.StatusUnauthorized},
+		{name: "source id in the item position", path: "/Videos/src9/src9/Subtitles/2/stream.srt", want: http.StatusUnauthorized},
+		{name: "other address", path: subtitlePath, peer: "198.51.100.7:4000", want: http.StatusUnauthorized},
+		{name: "post", method: http.MethodPost, path: subtitlePath, want: http.StatusUnauthorized},
+		{name: "invalid token is not rescued by a grant", path: subtitlePath, token: "invalid", want: http.StatusUnauthorized},
+		{name: "idle negotiation", path: subtitlePath, mutate: func(now *time.Time, _ *SessionStore, _ *PlaybackSessionStore) {
+			*now = now.Add(staticStreamGrantIdle + time.Minute)
+		}, want: http.StatusUnauthorized},
+		{name: "terminal negotiation", path: subtitlePath, mutate: func(_ *time.Time, _ *SessionStore, playback *PlaybackSessionStore) {
+			if err := playback.HideFromRouting("ps1", "compat-tok"); err != nil {
+				t.Fatal(err)
+			}
+		}, want: http.StatusUnauthorized},
+		{name: "revoked login", path: subtitlePath, mutate: func(_ *time.Time, sessions *SessionStore, _ *PlaybackSessionStore) {
+			if err := sessions.Delete("compat-tok"); err != nil {
+				t.Fatal(err)
+			}
+		}, want: http.StatusUnauthorized},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			now := fixedNow()
+			clock := func() time.Time { return now }
+			sessions := NewSessionStore(24*time.Hour, clock)
+			if err := sessions.Put(Session{Token: "compat-tok", StreamAppUserID: 7}); err != nil {
+				t.Fatal(err)
+			}
+			playback := NewPlaybackSessionStore(24*time.Hour, clock)
+			if err := playback.PutNegotiated(PlaybackSession{ID: "ps1", CompatToken: "compat-tok", ClientIP: "192.0.2.1", ClientPeer: "192.0.2.1", RouteItemID: "item123", MediaSources: []PlaybackMediaSource{{ID: "src9"}}}); err != nil {
+				t.Fatal(err)
+			}
+			if tc.mutate != nil {
+				tc.mutate(&now, sessions, playback)
+			}
+			settings := tc.settings
+			if settings == nil {
+				settings = addressGrantSettings(false)
+			}
+			var reached bool
+			var grantID string
+			probe := PlaybackSessionAuth(sessions, playback, nil, settings)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				reached = true
+				if grant := playbackGrantFromContext(r.Context()); grant != nil {
+					grantID = grant.ID
+				}
+				w.WriteHeader(http.StatusOK)
+			}))
+			r := chi.NewRouter()
+			r.Handle("/Videos/{id}/stream", probe)
+			r.Handle("/Videos/{routeItemId}/{routeMediaSourceId}/Subtitles/{routeIndex}/stream.{routeFormat}", probe)
+			r.Handle("/Videos/{routeItemId}/{routeMediaSourceId}/Subtitles/{routeIndex}/{routeStartPositionTicks}/stream.{routeFormat}", probe)
+			_, trustedLAN, _ := net.ParseCIDR("10.0.0.0/8")
+			router := clientip.Middleware(clientip.NewResolver([]*net.IPNet{trustedLAN}))(r)
+			method := tc.method
+			if method == "" {
+				method = http.MethodGet
+			}
+			req := httptest.NewRequest(method, tc.path, nil)
+			if tc.peer != "" {
+				req.RemoteAddr = tc.peer
+			}
+			if tc.forwarded != "" {
+				req.Header.Set("X-Forwarded-For", tc.forwarded)
+			}
+			if tc.token != "" {
+				req.Header.Set("X-Emby-Token", tc.token)
+			}
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			if rec.Code != tc.want || reached != (tc.want == http.StatusOK) {
+				t.Fatalf("status=%d reached=%v, want %d; %s", rec.Code, reached, tc.want, rec.Body.String())
+			}
+			// A subtitle grant binds the handler to the play that granted it.
+			if reached && strings.Contains(tc.path, "/Subtitles/") && grantID != "ps1" {
+				t.Fatalf("handler grant = %q, want ps1", grantID)
 			}
 		})
 	}
