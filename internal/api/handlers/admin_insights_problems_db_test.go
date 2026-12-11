@@ -275,10 +275,10 @@ func TestAdminInsightsProblemsClassifierDB(t *testing.T) {
 	t.Run("device filter matches the displayed group", func(t *testing.T) {
 		f.seed(t, problemsSession{client: "device", endReason: PlaybackEndStopped, events: func(a, s string) []playback.RouteEventRecordV3 {
 			first, second := f.snapshot(a, s, "first", "direct"), f.snapshot(a, s, "second", "transcode")
-			first.ClientModel, second.ClientModel = " TV ", "Tablet"
+			first.ClientModel, second.ClientModel = " TV ", "Watch"
 			return []playback.RouteEventRecordV3{first, second}
 		}})
-		for model, want := range map[string]int64{"TV": 1, "Tablet": 0} {
+		for model, want := range map[string]int64{"TV": 1, "Watch": 0} {
 			got := f.read(t, AdminInsightsProblemsQuery{DeviceModel: model, GroupBy: InsightsProblemsGroupDevice})
 			if got.Coverage.Sessions != want || (want != 0 && (len(got.Groups) != 1 || got.Groups[0].Key != model)) {
 				t.Errorf("device %q: got %v, want %d sessions in that group", model, got.Groups, want)
