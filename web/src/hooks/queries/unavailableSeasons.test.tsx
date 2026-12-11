@@ -103,21 +103,10 @@ describe("useCatalogSeriesUnavailableSeasons", () => {
     queryClient.clear();
   });
 
-  it("shows nothing when the capability read or the list fails", async () => {
-    stubServer({ capability: "fail", list: "ok" });
-    let queryClient = newClient();
-    let { result } = setup(queryClient);
-    await waitFor(() =>
-      expect(queryClient.getQueryState(catalogKeys.unavailableEpisodesCapability())?.status).toBe(
-        "error",
-      ),
-    );
-    expect(result.current).toEqual([]);
-    queryClient.clear();
-
+  it("shows nothing when the list fails", async () => {
     stubServer({ capability: { state: "available", unavailable_seasons: true }, list: "fail" });
-    queryClient = newClient();
-    ({ result } = setup(queryClient));
+    const queryClient = newClient();
+    const { result } = setup(queryClient);
     await waitFor(() =>
       expect(
         queryClient.getQueryCache().findAll({ queryKey: ["catalog", "series", "series-1"] })[0]

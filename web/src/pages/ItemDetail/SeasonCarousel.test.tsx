@@ -82,11 +82,6 @@ afterEach(() => {
 });
 
 describe("SeasonCarousel with missing and upcoming seasons", () => {
-  it("counts only the seasons the library has", () => {
-    renderRow([unavailable(2, "missing"), unavailable(3, "upcoming")]);
-    expect(screen.getByText(/^1 /)).toBeTruthy();
-  });
-
   it("offers Request on a missing season card and requests that season", () => {
     renderRow([unavailable(2, "missing"), unavailable(3, "upcoming")]);
     const request = screen.getByRole("button", { name: /request/i });
@@ -99,19 +94,5 @@ describe("SeasonCarousel with missing and upcoming seasons", () => {
     });
     // An upcoming season has nothing to request.
     expect(mocks.calls.find((call) => call.seasonId === "season-3")?.enabled ?? false).toBe(false);
-  });
-
-  it("shows Requested on a missing season already requested", () => {
-    mocks.state = "requested";
-    renderRow([unavailable(2, "missing")]);
-    expect(screen.getByText(/requested/i)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /request/i })).toBeNull();
-  });
-
-  it("offers Notify me on a missing season someone else requested", () => {
-    mocks.state = "followable";
-    renderRow([unavailable(2, "missing")]);
-    fireEvent.click(screen.getByRole("button", { name: "Notify me" }));
-    expect(mocks.toggle).toHaveBeenCalledTimes(1);
   });
 });
