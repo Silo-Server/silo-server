@@ -47,10 +47,12 @@ type SeasonRequestState struct {
 	TMDBID            int
 }
 
-// SeasonRequestState answers what the series request page (GetDetail and its
-// season list, gated on the request capability and on missing seasons being
-// requestable) offers for one season of a series in the library, from the
-// database alone and writes nothing: no TMDB call, no watchlist observation
+// SeasonRequestState answers what may be requested for one season of a series
+// in the library, never offering more than the series request page (GetDetail
+// and its season list, gated on the request capability and on missing seasons
+// being requestable) offers for it, except a season TMDB does not list (see
+// below), and sometimes less. It reads the database
+// alone and writes nothing: no TMDB call, no watchlist observation
 // and no presence lookup (which can attach a TMDB ID to a series). A season page
 // reads it for every view, so it must stay that cheap.
 //

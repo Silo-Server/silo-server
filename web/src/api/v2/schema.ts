@@ -9087,7 +9087,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Whether the viewer can request a season item's season, has it requested already, or neither, with the createRequest body that requests it. It gives the answer the series' request detail (getRequestMediaDetail) gives for that season, read from the server's own data only, so a season page can read it on every view. Covered by the unavailable-episodes capability. */
+    /** Whether the viewer can request a season item's season, has it requested already, or neither, with the createRequest body that requests it. It never offers more than the series' request detail (getRequestMediaDetail) offers for that season, except a season TMDB does not list, which createRequest then refuses, and it may offer less. It reads the server's own data only, so a season page can read it on every view. Covered by the unavailable-episodes capability. */
     get: operations["getCatalogItemRequestState"];
     put?: never;
     post?: never;
