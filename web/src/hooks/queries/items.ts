@@ -134,9 +134,14 @@ export function resetSeasonRequests(queryClient: QueryClient, seriesId: string) 
   return queryClient.resetQueries({ queryKey: requestKeys.seasonStateTitle(seriesId) });
 }
 
-/** A series' seasons and episodes changed: a refresh or a renumber reloads them. */
+/**
+ * A series' seasons and episodes changed: a refresh or a renumber reloads them.
+ * Their numbers and the series' TMDB ID may have changed too, so cached season
+ * request state is reset as well.
+ */
 export function invalidateSeriesEpisodes(queryClient: QueryClient, seriesId: string) {
   return Promise.all([
+    resetSeasonRequests(queryClient, seriesId),
     queryClient.invalidateQueries({ queryKey: episodeKeys.seasons(seriesId) }),
     queryClient.invalidateQueries({ queryKey: ["catalog", "series", seriesId, "seasons"] }),
     queryClient.invalidateQueries({ queryKey: episodeKeys.all }),
