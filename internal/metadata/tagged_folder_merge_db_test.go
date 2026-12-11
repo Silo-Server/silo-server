@@ -42,8 +42,9 @@ func (m catalogMovie) ids() map[string]string {
 // Its title search is loose the way TMDB's is: every title of the year that
 // shares a word with the query comes back.
 type stubTMDB struct {
-	mu     sync.Mutex
-	movies []catalogMovie
+	mu       sync.Mutex
+	movies   []catalogMovie
+	searches int
 }
 
 func (p *stubTMDB) Slug() string       { return "tmdb" }
@@ -69,6 +70,7 @@ func (p *stubTMDB) find(ids map[string]string) (catalogMovie, bool) {
 func (p *stubTMDB) Search(_ context.Context, query metadata.SearchQuery) ([]metadata.SearchResult, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.searches++
 	result := func(m catalogMovie) metadata.SearchResult {
 		return metadata.SearchResult{Name: m.title, Year: m.year, ProviderIDs: m.ids(), Provider: "tmdb"}
 	}
@@ -445,6 +447,21 @@ func TestRescanResolvesRejectedMovieFromNewNFODB(t *testing.T) {
 	h.ingest(t, folder)
 	if got := h.itemOf(t, file); got.status != "unmatched" {
 		t.Fatalf("expected an unresolved tie, got %+v", got)
+	}
+	searches := func() int {
+		remote.mu.Lock()
+		defer remote.mu.Unlock()
+		return remote.searches
+	}
+	before := searches()
+	tag, err := h.pool.Exec(t.Context(), `UPDATE movie_match_queue SET state = 'parked', parked_at = NOW()
+		WHERE media_folder_id = $1 AND failure_kind = 'candidate_rejected'`, folder.ID)
+	if err != nil || tag.RowsAffected() != 1 {
+		t.Fatalf("parking rejected movie: rows=%d err=%v", tag.RowsAffected(), err)
+	}
+	h.ingest(t, folder)
+	if n := searches() - before; n != 0 {
+		t.Fatalf("unchanged parked movie made %d extra remote searches", n)
 	}
 	nfoFile := strings.TrimSuffix(file, ".mkv") + ".nfo"
 	if err := os.WriteFile(nfoFile, []byte(`<movie><title>Lake City</title><year>2011</year><uniqueid type="tmdb" default="true">9990102</uniqueid></movie>`), 0o600); err != nil {

@@ -1506,16 +1506,13 @@ func (s *MetadataService) observedRootUsableForDirectorySidecars(
 	if err != nil {
 		return false, err
 	}
-	if location == nil || location.ContentGroupCount > 1 {
-		return false, nil
-	}
-	if groupKeyVersion != 0 && location.PrimaryGroupKeyVersion != 0 && location.PrimaryGroupKeyVersion != groupKeyVersion {
-		return false, nil
-	}
-	if contentGroupKey != "" && location.PrimaryContentGroupKey != "" && location.PrimaryContentGroupKey != contentGroupKey {
-		return false, nil
-	}
-	return true, nil
+	return usableSidecarLocation(location, groupKeyVersion, contentGroupKey), nil
+}
+
+func usableSidecarLocation(location *models.ObservedMediaLocation, groupKeyVersion int, contentGroupKey string) bool {
+	return location != nil && location.ContentGroupCount <= 1 &&
+		(groupKeyVersion == 0 || location.PrimaryGroupKeyVersion == 0 || location.PrimaryGroupKeyVersion == groupKeyVersion) &&
+		(contentGroupKey == "" || location.PrimaryContentGroupKey == "" || location.PrimaryContentGroupKey == contentGroupKey)
 }
 
 func compactUniqueFilePaths(paths []string) []string {
@@ -2050,6 +2047,9 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			}
 		}
 		matchDecision = buildMatchDecision(effectiveHints, candidates, winner, matched, providerMatchErrors)
+		if contentType == matchContentTypeMovie {
+			matchDecision.localMovieDigest = movieIdentityDigest(allResults)
+		}
 		if trustedIDTypeMismatch {
 			matchDecision.Outcome = MatchOutcomeTrustedIDTypeMismatch
 		}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -1942,7 +1943,19 @@ func (w *MatchWorker) RetryUnmatchedItemsByFolderAndPathPrefix(ctx context.Conte
 	// would get the same answer from the same provider lookups. The queue
 	// schedules its next attempt (and an input change or an explicit rerun
 	// wakes it), so a routine rescan leaves it alone and counts it unmatched.
-	skipped := w.rejectedMoviesAwaitingBackoff(ctx, folderID, contentIDs)
+	skipped := w.rejectedMoviesAwaitingBackoff(ctx, contentIDs)
+	retried, err = w.retryChangedMovies(ctx, folderID, pathPrefix, skipped)
+	if err != nil {
+		return retried, 0, fmt.Errorf("checking local movie matches: %w", err)
+	}
+	if retried > 0 {
+		// A successful match can change the item's ID. Get a fresh list.
+		contentIDs, err = w.itemLister.ListUnmatchedByFolderAndPathPrefix(ctx, folderID, pathPrefix, 0)
+		if err != nil {
+			return retried, 0, err
+		}
+		skipped = w.rejectedMoviesAwaitingBackoff(ctx, contentIDs)
+	}
 	if len(skipped) > 0 {
 		stillUnmatched += len(skipped)
 		contentIDs = slices.DeleteFunc(slices.Clone(contentIDs), func(id string) bool {
@@ -2019,7 +2032,7 @@ type rejectedMovieSkipper interface {
 	RejectedContentIDsAwaitingBackoff(ctx context.Context, contentIDs []string) (map[string]struct{}, error)
 }
 
-func (w *MatchWorker) rejectedMoviesAwaitingBackoff(ctx context.Context, folderID int, contentIDs []string) map[string]struct{} {
+func (w *MatchWorker) rejectedMoviesAwaitingBackoff(ctx context.Context, contentIDs []string) map[string]struct{} {
 	skipper, ok := w.movieClaimer.(rejectedMovieSkipper)
 	if !ok || len(contentIDs) == 0 {
 		return nil
@@ -2030,24 +2043,82 @@ func (w *MatchWorker) rejectedMoviesAwaitingBackoff(ctx context.Context, folderI
 			"error", err)
 		return nil
 	}
-	// The queue cannot tell when a local identity file was added, changed
-	// or removed. A rescan is the only automatic way to pick up a correction
-	// on a parked movie. Check the chain once, only for rejected movies.
-	if len(skipped) == 0 || w.service.chainRepo == nil {
-		return skipped
+	return skipped
+}
+
+// A sidecar edit can resolve a parked movie. Compare only local evidence
+// and put changed files through the normal queue, which owns the lease and
+// records a new digest if the movie still cannot be matched.
+func (w *MatchWorker) retryChangedMovies(ctx context.Context, folderID int, pathPrefix string, skipped map[string]struct{}) (int, error) {
+	queue, ok := w.movieClaimer.(*MovieMatchQueueRepository)
+	if !ok || len(skipped) == 0 || w.service.chainRepo == nil {
+		return 0, nil
 	}
 	chain, err := w.service.resolveChainCached(ctx, folderID, matchContentTypeMovie)
 	if err != nil {
-		slog.WarnContext(ctx, "metadata: failed to check local movie providers; retrying every unmatched item",
-			"component", "metadata", "folder_id", folderID, "error", err)
-		return nil
+		return 0, err
 	}
+	var local []SearchProvider
 	for _, provider := range chain {
-		if _, local := provider.(IdentityHintProvider); local {
-			return nil
+		if _, ok := provider.(IdentityHintProvider); !ok {
+			continue
+		}
+		if search, ok := provider.(SearchProvider); ok {
+			local = append(local, search)
 		}
 	}
-	return skipped
+	if len(local) == 0 {
+		return 0, nil
+	}
+	inputs, err := queue.rejectedMovieInputs(ctx, folderID, filepath.Clean(pathPrefix), slices.Collect(maps.Keys(skipped)))
+	if err != nil {
+		return 0, err
+	}
+	matched := 0
+	for _, input := range inputs {
+		if err := ctx.Err(); err != nil {
+			return matched, err
+		}
+		if !input.changed(ctx, local) {
+			continue
+		}
+		changed, err := queue.wakeLocalMovie(ctx, input)
+		if err != nil {
+			return matched, err
+		}
+		if !changed {
+			continue
+		}
+		// Only claim this file. A mixed library can have unrelated movie
+		// and series work waiting under the same scan prefix.
+		jobs, err := queue.ClaimByFolderAndPathPrefix(ctx, folderID, input.file, 1, time.Time{})
+		if err != nil {
+			return matched, err
+		}
+		matched += w.processQueuedMovieFiles(ctx, jobs)
+	}
+	return matched, nil
+}
+
+func (input rejectedMovieInput) changed(ctx context.Context, local []SearchProvider) bool {
+	query := SearchQuery{
+		ContentType: matchContentTypeMovie, FilePath: input.file,
+		RepresentativeFilePath: input.file, AllGroupFilePaths: []string{input.file},
+	}
+	if input.root != "" {
+		query.ObservedRootPath = input.root
+		query.PrimarySidecarSearchPaths = []string{input.root}
+	}
+	var results []SearchResult
+	for _, provider := range local {
+		found, err := provider.Search(ctx, query)
+		if err != nil {
+			// An unreadable directory cannot prove the NFO was removed.
+			return false
+		}
+		results = append(results, found...)
+	}
+	return movieIdentityDigest(results) != input.digest
 }
 
 // tvQuietWindowFlusher is the series-root queue's quiet-window flush.

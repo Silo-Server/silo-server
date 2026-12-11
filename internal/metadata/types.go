@@ -167,6 +167,8 @@ type MatchDecision struct {
 	// sidecar (NFO) the server could not read rather than by a provider, so
 	// the queue's message points at the share instead of a provider outage.
 	localSidecarUnreadable bool
+	// Local evidence from the search that produced this movie decision.
+	localMovieDigest string
 }
 
 type MatchDecisionCandidate struct {
