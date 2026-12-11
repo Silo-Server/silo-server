@@ -102,9 +102,9 @@ func (f AccessFilter) WithLibraryScope(ids []int) AccessFilter {
 }
 
 // ForPersonalRecords is f for reading a profile's own favorites, watchlist,
-// watch history or hand-picked personal collections, or items named by ID.
-// A movie stays in those after the playback-quality ceiling rules out every
-// version of it.
+// watch history or hand-picked and imported personal collections, or items
+// named by ID. A movie stays in those after the playback-quality ceiling
+// rules out every version of it.
 func (f AccessFilter) ForPersonalRecords() AccessFilter {
 	f.MaxPlaybackQuality = ""
 	return f

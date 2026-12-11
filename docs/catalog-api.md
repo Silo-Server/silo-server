@@ -590,8 +590,8 @@ Its files count from every library the viewer can use, so a movie listed in
 counts those files even with `catalog.scope_versions_to_library` on, though
 opening the movie from "Movies 4K" then lists only that library's versions. The profile's
 own records keep it: favorites, the watchlist, watch history (including the
-Jellyfin played filter) and hand-picked personal collections, in their pages,
-counts, filter values and Home rows. Smart personal collections leave it out. A
+Jellyfin played filter) and hand-picked or imported personal collections, in
+their pages, counts, filter values and Home rows. Smart personal collections leave it out. A
 read by ID still answers with no playable version.
 
 A `Section` whose filter names exactly one library the viewer can open carries

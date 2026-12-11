@@ -28,7 +28,7 @@ func (h *WatchTogetherHandler) RoomMemberState(ctx context.Context, room string,
 	// episode library restrictions. The playback-quality ceiling only hides
 	// movies from discovery; the picker offers what the caller may open, so
 	// the gate does too.
-	filter.MaxPlaybackQuality = ""
+	filter = filter.ForPersonalRecords()
 	visible, err := h.MemberStateCatalog.GetSearchItemsByIDsWithAccess(ctx, contentIDs, filter)
 	if err != nil {
 		return nil, nil, err

@@ -85,7 +85,7 @@ func (h *ItemsHandler) loadCompatItemsByContentIDs(ctx context.Context, session 
 	access := h.resolveAccessFilter(ctx, session)
 	// A read by ID answers for a movie the playback-quality ceiling rules
 	// out: the ceiling hides movies from discovery only.
-	access.MaxPlaybackQuality = ""
+	access = access.ForPersonalRecords()
 	fromClause := "media_items mi"
 	conditions := []string{"mi.content_id = ANY($1)"}
 	args := []any{normalized}
