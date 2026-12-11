@@ -216,12 +216,12 @@ func TestProxyURLBuildersRefuseALANOnlyProxyOnAProviderPath(t *testing.T) {
 	if got, byProxy, _ := handler.identityGrantStreamURLV3(context.Background(), session, file, lanOnly, tailnet, nodepool.DirectMedia{}); byProxy || got != handler.playbackStreamURL(session) {
 		t.Fatalf("identityGrantStreamURLV3 = %q (proxy %v), want the API-local route", got, byProxy)
 	}
-	if got := handler.buildProxyManifestURL(card, lanOnly, false, tailnet, nodepool.DirectMedia{}); !strings.HasPrefix(got, "/playback/transcode/session-builders/st/") {
+	if got := handler.buildProxyManifestURL(card, lanOnly, false, false, tailnet, nodepool.DirectMedia{}); !strings.HasPrefix(got, "/playback/transcode/session-builders/st/") {
 		t.Fatalf("buildProxyManifestURL = %q, want the API-local manifest", got)
 	}
 	substituting := card
 	substituting.HLSVariableSubstitution = true
-	if got := handler.buildProxyManifestURL(substituting, lanOnly, false, tailnet, nodepool.DirectMedia{}); !strings.HasPrefix(got, "/playback/transcode/session-builders/master.m3u8?st=") {
+	if got := handler.buildProxyManifestURL(substituting, lanOnly, false, true, tailnet, nodepool.DirectMedia{}); !strings.HasPrefix(got, "/playback/transcode/session-builders/master.m3u8?st=") {
 		t.Fatalf("buildProxyManifestURL with variable substitution = %q, want the ?st= manifest", got)
 	}
 	if got, byProxy, _ := handler.grantManifestURLV3(context.Background(), card, lanOnly, tailnet, nodepool.DirectMedia{}); byProxy || got != "/playback/transcode/session-builders/master.m3u8" {
@@ -232,7 +232,7 @@ func TestProxyURLBuildersRefuseALANOnlyProxyOnAProviderPath(t *testing.T) {
 	if got, byProxy := handler.identityStreamURLV3(session, file, connected, tailnet, nodepool.DirectMedia{}); !byProxy || !strings.HasPrefix(got, testTailnetOrigin+"/stream/direct/") {
 		t.Fatalf("identityStreamURLV3 on a connected proxy = %q (proxy %v)", got, byProxy)
 	}
-	if got := handler.buildProxyManifestURL(card, connected, false, tailnet, nodepool.DirectMedia{}); !strings.HasPrefix(got, testTailnetOrigin+"/stream/transcode/") {
+	if got := handler.buildProxyManifestURL(card, connected, false, false, tailnet, nodepool.DirectMedia{}); !strings.HasPrefix(got, testTailnetOrigin+"/stream/transcode/") {
 		t.Fatalf("buildProxyManifestURL on a connected proxy = %q", got)
 	}
 	// The default path is unchanged by the report: LAN clients keep the LAN URL.

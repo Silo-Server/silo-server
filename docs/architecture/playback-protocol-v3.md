@@ -1132,7 +1132,10 @@ path segment has the meaning and authority of the query parameter
 24-hour expiry), and the API relaying a transcode node's playlist forwards it to the
 node the same way. An attempt that lists `hls_variable_substitution_v1` keeps
 `?st=` on its HLS URL: its playlist names the token once (below), and a client
-may compare two plans of one stream by URL with only that query removed. An HLS
+may compare two plans of one stream by URL with only that query removed. So
+does an attempt whose `client_playback_context.output.sink_type` is `cast`: a
+Cast sender signs the receiver's sidecar subtitle URLs with the token it reads
+from the plan URL's query; its playlists keep the query form described below. An HLS
 URL that carries `?st=`, issued before the path form, is still served and its
 playlist still repeats the query on every URI, as below.
 

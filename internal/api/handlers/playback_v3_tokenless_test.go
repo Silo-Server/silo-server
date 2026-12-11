@@ -56,10 +56,10 @@ func TestPlaybackURLBuildersRefuseTokensForMediaAuthorizedSessions(t *testing.T)
 	card.RoutingWorkload = string(noderouting.WorkloadVideoTranscode)
 	card.RoutingExecution = string(noderouting.ExecutionTranscode)
 	card.RoutingEgress = string(noderouting.EgressProxy)
-	if got := handler.buildProxyManifestURL(card, proxy, true, netaccess.Path{}, nodepool.DirectMedia{}); got != "/playback/transcode/session-secure/master.m3u8" {
+	if got := handler.buildProxyManifestURL(card, proxy, true, false, netaccess.Path{}, nodepool.DirectMedia{}); got != "/playback/transcode/session-secure/master.m3u8" {
 		t.Fatalf("secure manifest URL = %q, want the tokenless API-local manifest", got)
 	}
-	legacyManifestURL := handler.buildProxyManifestURL(card, proxy, false, netaccess.Path{}, nodepool.DirectMedia{})
+	legacyManifestURL := handler.buildProxyManifestURL(card, proxy, false, false, netaccess.Path{}, nodepool.DirectMedia{})
 	if !strings.HasPrefix(legacyManifestURL, proxy.URL+"/stream/transcode/") {
 		t.Fatalf("legacy manifest URL = %q, want the signed proxy manifest", legacyManifestURL)
 	}
@@ -296,10 +296,10 @@ func TestProxyURLBuildersUseThePublicURLWhenSet(t *testing.T) {
 	}
 
 	card := playback.NewRecipeCard(session.UserID, session.ProfileID, file.ID, "", playback.TranscodeOpts{SessionID: session.ID, InputPath: file.FilePath})
-	if got := handler.buildProxyManifestURL(card, proxy, false, netaccess.Path{}, nodepool.DirectMedia{}); !strings.HasPrefix(got, public+"/stream/transcode/") {
+	if got := handler.buildProxyManifestURL(card, proxy, false, false, netaccess.Path{}, nodepool.DirectMedia{}); !strings.HasPrefix(got, public+"/stream/transcode/") {
 		t.Fatalf("manifest URL = %q, want the public origin", got)
 	}
-	if strings.Contains(handler.buildProxyManifestURL(card, proxy, false, netaccess.Path{}, nodepool.DirectMedia{}), "10.0.0.9") {
+	if strings.Contains(handler.buildProxyManifestURL(card, proxy, false, false, netaccess.Path{}, nodepool.DirectMedia{}), "10.0.0.9") {
 		t.Fatalf("manifest URL leaked the backend address")
 	}
 }

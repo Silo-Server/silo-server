@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -996,6 +997,112 @@ func TestPrepareTransportV3KeepsHeaderAuthenticatedRemoteHLSBehindAPI(t *testing
 			}
 			if transport.nodeURL != remote.URL {
 				t.Fatalf("remote executor = %q, want %q behind API facade", transport.nodeURL, remote.URL)
+			}
+		})
+	}
+}
+
+// A Cast sender signs the receiver's sidecar subtitle URLs with the st token
+// it reads from the plan URL's query, so an attempt whose output is a Cast
+// receiver keeps the token in the HLS URL's query, and its relayed playlist
+// repeats it on every URI as before. Any other attempt gets the path form, and
+// its playlist names no token.
+func TestPrepareTransportV3KeepsCastHLSStreamTokenInQuery(t *testing.T) {
+	const secret = "test-stream-signing-secret"
+	const sessionID = "session-cast"
+	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/hw-capabilities":
+			writeJSON(w, http.StatusOK, playback.HWAccelInfo{Transformations: []playback.TransformationV3{
+				{Name: playback.TransformationVideoToH264V3, Executor: playback.ExecutorServerV3, RecipeVersion: playback.TransformationVideoToH264RecipeVersionV3},
+				{Name: playback.TransformationAudioToAACV3, Executor: playback.ExecutorServerV3, RecipeVersion: playback.TransformationAudioToAACRecipeVersionV3},
+			}})
+		case r.Method == http.MethodPost && r.URL.Path == "/transcode/start":
+			writeJSON(w, http.StatusAccepted, transcodenode.TranscodeStartResponse{Status: "started"})
+		case r.Method == http.MethodGet && r.URL.Path == "/transcode/remote/master.m3u8":
+			w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
+			_, _ = io.WriteString(w, "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:3\n#EXT-X-MEDIA-SEQUENCE:0\n"+
+				"#EXT-X-PLAYLIST-TYPE:EVENT\n#EXT-X-MAP:URI=\"segment/init.mp4\"\n"+
+				"#EXTINF:2.002000,\nsegment/seg_00000.m4s\n#EXTINF:2.002000,\nsegment/seg_00001.m4s\n")
+		case r.Method == http.MethodDelete:
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer remote.Close()
+
+	for _, test := range []struct {
+		name      string
+		sinkType  string
+		wantQuery bool
+	}{
+		{name: "cast", sinkType: playback.SinkTypeCastV3, wantQuery: true},
+		{name: "local output", sinkType: "local"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
+			handler.JWTSecret = secret
+			handler.NodeKeys = nodeauthtest.SameKey(secret)
+			handler.NodePlanner = staticNodePlannerV3{plan: nodepool.Plan{TranscodeNode: &nodepool.Node{URL: remote.URL}}}
+			plan := &playback.PlanV3{
+				PlanID:   "plan:" + test.name,
+				Delivery: playback.DeliveryTranscodeHLSV3,
+				Transformations: []playback.TransformationV3{
+					{Name: playback.TransformationVideoToH264V3, Executor: playback.ExecutorServerV3, RecipeVersion: playback.TransformationVideoToH264RecipeVersionV3},
+					{Name: playback.TransformationAudioToAACV3, Executor: playback.ExecutorServerV3, RecipeVersion: playback.TransformationAudioToAACRecipeVersionV3},
+				},
+			}
+			var start playback.StartRequestV3
+			start.ClientPlaybackContext.Output.SinkType = test.sinkType
+			mode := withNativeDeliveryFeaturesV3(headerAuthenticatedMediaV3(nil), start)
+			transport, transportErr := handler.prepareTransportV3(httptest.NewRequest(http.MethodPost, "/", nil), &playback.Session{ID: sessionID, UserID: 7, ProfileID: "profile-1"}, v3HandlerFixtureFile(t), playback.PlannerResultV3{Plan: plan, PlayMethod: playback.PlayTranscode, TargetVideoCodec: "h264", TargetAudioCodec: "aac"}, mode)
+			if transportErr != nil {
+				t.Fatalf("prepare remote HLS: %v", transportErr)
+			}
+			defer transport.rollback()
+
+			parsed, err := url.Parse(transport.url)
+			if err != nil {
+				t.Fatal(err)
+			}
+			pathPrefix := "/playback/transcode/" + sessionID + "/" + streamTokenParam + "/"
+			token := parsed.Query().Get(streamTokenParam)
+			if test.wantQuery {
+				if parsed.IsAbs() || parsed.Path != "/playback/transcode/"+sessionID+"/master.m3u8" || token == "" {
+					t.Fatalf("Cast HLS URL = %q, want the ?st= manifest", transport.url)
+				}
+			} else {
+				if parsed.IsAbs() || token != "" || !strings.HasPrefix(parsed.Path, pathPrefix) {
+					t.Fatalf("HLS URL = %q, want the path-reference manifest", transport.url)
+				}
+				token = strings.TrimSuffix(strings.TrimPrefix(parsed.Path, pathPrefix), "/master.m3u8")
+			}
+			// The plan URL's token is the one a sender signs the session's
+			// sidecar subtitle URLs with.
+			if claims, err := streamtoken.Verify(token, secret); err != nil || claims.SessionID != sessionID {
+				t.Fatalf("plan URL token does not name the session: claims %#v, error %v", claims, err)
+			}
+
+			req := withPlaybackRouteParam(httptest.NewRequest(http.MethodGet, transport.url, nil), "session_id", sessionID)
+			if !test.wantQuery {
+				chi.RouteContext(req.Context()).URLParams.Add(streamTokenParam, token)
+			}
+			rr := httptest.NewRecorder()
+			if err := handler.relayToTranscodeNode(rr, req, remote.URL, "/transcode/remote/master.m3u8"); err != nil {
+				t.Fatalf("relay error = %v", err)
+			}
+			body := rr.Body.String()
+			if rr.Code != http.StatusOK {
+				t.Fatalf("relay status = %d:\n%s", rr.Code, body)
+			}
+			if test.wantQuery {
+				// The init segment and both media segments.
+				if strings.Count(body, streamTokenParam+"="+token) != 3 || strings.Contains(body, "EXT-X-DEFINE") {
+					t.Fatalf("Cast playlist does not carry ?st= on every URI:\n%s", body)
+				}
+			} else if strings.Contains(body, token) || strings.Contains(body, streamTokenParam+"=") {
+				t.Fatalf("path-reference playlist repeats the token:\n%s", body)
 			}
 		})
 	}

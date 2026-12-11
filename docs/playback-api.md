@@ -403,7 +403,7 @@ id); clients never retry automatically and treat `429` as drop.
 | Operation | Method and path |
 | --- | --- |
 | Original bytes | GET/HEAD `/api/v2/stream/{session_id}` |
-| HLS manifest | GET/HEAD `/api/v2/playback/transcode/{session_id}/master.m3u8`, or `/api/v2/playback/transcode/{session_id}/st/{st}/master.m3u8` when the plan carries a stream reference and the attempt did not list `hls_variable_substitution_v1` |
+| HLS manifest | GET/HEAD `/api/v2/playback/transcode/{session_id}/master.m3u8`, or `/api/v2/playback/transcode/{session_id}/st/{st}/master.m3u8` when the plan carries a stream reference, the attempt did not list `hls_variable_substitution_v1`, and its `client_playback_context.output.sink_type` is not `cast` |
 | HLS segment | GET `/api/v2/playback/transcode/{session_id}/segment/{name}` (or `.../st/{st}/segment/{name}`, resolved from a path-reference playlist); `sub_NNNNN.vtt` names a subtitle rendition segment, `sub_<track>_NNNNN.vtt` one of an on-demand rendition (`hls_subtitle_renditions_all_v1`) |
 | Subtitle sidecar | GET/HEAD `/api/v2/stream/{session_id}/subtitles/{track}` |
 | Subtitle fonts | GET `/api/v2/stream/{session_id}/subtitles/{track}/fonts`, JSON `{items: [{name, data}]}` |
@@ -434,7 +434,10 @@ URLs, and as the `st/{st}` path segment on HLS URLs, so the playlist's relative
 segment URIs inherit it and no segment line repeats it (a two-hour title's
 playlist would otherwise exceed the 4 MiB a Roku accepts). An attempt that lists
 `hls_variable_substitution_v1` keeps `?st=` on its HLS URL, since its playlist
-names the token once. An HLS URL that carries `?st=` still works, and its
+names the token once. So does an attempt whose `client_playback_context.output.sink_type`
+is `cast`: a Cast sender signs the receiver's sidecar subtitle URLs with the
+token it reads from the plan URL's query; its playlists keep the query form they
+had before the path form. An HLS URL that carries `?st=` still works, and its
 playlist echoes the query onto every URI as before. A media element that cannot
 set headers
 may send the account bearer as the `token` query parameter, and the viewer

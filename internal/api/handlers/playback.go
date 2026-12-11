@@ -567,7 +567,8 @@ func (h *PlaybackHandler) ensurePlaybackProbe(ctx context.Context, file *models.
 // but not the query: echoed onto every segment line, the ~1 KB token turned a
 // two-hour title's media playlist into several MB, past the 4 MiB Roku accepts
 // and re-fetched about once a second. A session whose client negotiated
-// hls_variable_substitution_v1 keeps the query form (transcodeManifestURL).
+// hls_variable_substitution_v1, or whose output is a Cast receiver, keeps the
+// query form (transcodeManifestURL).
 // The proxy/node path keeps the token in the URL path too (see the proxy
 // server).
 const streamTokenParam = "st"
@@ -585,16 +586,20 @@ func streamTokenFromRequest(r *http.Request) string {
 // it. A URL that carries the token as ?st= (one issued before this form) is
 // still served, and its playlist still echoes the query onto every URI.
 //
-// A session whose client negotiated hls_variable_substitution_v1 keeps the
-// ?st= form: its playlist already names the token once (EXT-X-DEFINE), and
-// such a client may tell two plans of one stream apart by their URL with only
-// that query removed, so a token in the path would make each re-signed plan
-// read as another stream.
-func transcodeManifestURL(sessionID, token string, variableSubstitution bool) string {
+// queryToken keeps the ?st= form (mediaAuthModeV3.hlsQueryStreamToken). A
+// session whose client negotiated hls_variable_substitution_v1 keeps it: its
+// playlist already names the token once (EXT-X-DEFINE), and such a client may
+// tell two plans of one stream apart by their URL with only that query
+// removed, so a token in the path would make each re-signed plan read as
+// another stream. A session whose output is a Cast receiver keeps it too: the
+// Cast sender takes the token it signs sidecar subtitle URLs with from the
+// plan URL's query, so the path form would leave the receiver's subtitles
+// unauthorized. Its playlists keep the query form they had before.
+func transcodeManifestURL(sessionID, token string, queryToken bool) string {
 	if token == "" {
 		return fmt.Sprintf("/playback/transcode/%s/master.m3u8", sessionID)
 	}
-	if variableSubstitution {
+	if queryToken {
 		return appendStreamToken(fmt.Sprintf("/playback/transcode/%s/master.m3u8", sessionID), token)
 	}
 	return streamtoken.HLSReferencePath(sessionID, token) + "/master.m3u8"
@@ -2657,17 +2662,20 @@ func (h *PlaybackHandler) HandleGetTranscodeSegment(w http.ResponseWriter, r *ht
 // proxy authenticates from the token in the URL path alone. It gets the
 // API-local manifest path, which the client fetches with its own credential.
 //
+// queryToken keeps an API-local URL's token in the ?st= query
+// (transcodeManifestURL).
+//
 // path is the client's access path. A proxy with no origin on it is the same
 // as no proxy: the manifest stays API-local and this server relays the node.
-func (h *PlaybackHandler) buildProxyManifestURL(card playback.RecipeCard, proxyNode *nodepool.Node, requireMediaAuth bool, path netaccess.Path, direct nodepool.DirectMedia) string {
+func (h *PlaybackHandler) buildProxyManifestURL(card playback.RecipeCard, proxyNode *nodepool.Node, requireMediaAuth, queryToken bool, path netaccess.Path, direct nodepool.DirectMedia) string {
 	base := proxyNode.MediaURLFor(path, direct)
 	if base == "" {
-		return transcodeManifestURL(card.SessionID, h.signSessionToken(card, requireMediaAuth), card.HLSVariableSubstitution)
+		return transcodeManifestURL(card.SessionID, h.signSessionToken(card, requireMediaAuth), queryToken)
 	}
 	card.RoutingEgressNodeID = proxyNode.ID
 	token := h.signSessionToken(card, requireMediaAuth)
 	if token == "" {
-		return transcodeManifestURL(card.SessionID, token, card.HLSVariableSubstitution)
+		return transcodeManifestURL(card.SessionID, token, queryToken)
 	}
 	return nodepool.NodeEndpoint(base, "/stream/transcode/"+token+"/master.m3u8")
 }

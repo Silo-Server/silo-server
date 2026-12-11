@@ -399,6 +399,15 @@ func HLSVariableSubstitutionV3(request StartRequestV3) bool {
 	return deliverySupportsFeatureV3(request, DeliveryClassHLSV3, FeatureHLSVariableSubstitutionV3)
 }
 
+// SinkTypeCastV3 is the client_playback_context.output.sink_type a sender
+// reports while its output is a Google Cast receiver.
+const SinkTypeCastV3 = "cast"
+
+// CastSinkV3 reports whether the request's output is a Google Cast receiver.
+func CastSinkV3(request StartRequestV3) bool {
+	return strings.EqualFold(strings.TrimSpace(request.ClientPlaybackContext.Output.SinkType), SinkTypeCastV3)
+}
+
 // WithoutFeatureV3 returns features with every spelling of feature removed.
 func WithoutFeatureV3(features []string, feature string) []string {
 	return slices.DeleteFunc(slices.Clone(features), func(candidate string) bool {

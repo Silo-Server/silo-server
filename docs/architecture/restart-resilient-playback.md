@@ -346,7 +346,8 @@ package.
   past the 4 MiB a Roku accepts. Relative URIs inherit the path, so segments
   still carry it; `?st=` HLS URLs keep working, and an attempt that listed
   `hls_variable_substitution_v1` still gets one, since its playlist names the
-  token once.
+  token once. So does an attempt whose output `sink_type` is `cast`: the Cast
+  sender signs sidecar subtitle URLs with the token from the plan URL's query.
 - Jellycompat folds the recipe into its durable compat store
   (`PlaybackSession.Recipe`) since Jellyfin clients cannot round-trip a native
   token (`internal/jellycompat/...`).
@@ -610,7 +611,8 @@ NATIVE  (HLS → path segment, so relative segment URIs inherit it; direct → q
    manifest : GET /playback/transcode/{sid}/st/<JWT>/master.m3u8
    segment  : GET /playback/transcode/{sid}/st/<JWT>/segment/seg_00042.m4s   ← relative URI resolved by the player
    direct   : GET /stream/{sid}?st=<JWT>
-   (an attempt that listed hls_variable_substitution_v1 keeps ?st= on its HLS URL, and an older
+   (an attempt that listed hls_variable_substitution_v1, or whose output sink_type is cast,
+    keeps ?st= on its HLS URL, and an older
     ?st= HLS URL still works: its manifest echoes RawQuery onto every segment URI)
 
 PROXY/NODE  (capability URL → path segment; survives a query-stripping hop)
@@ -649,7 +651,8 @@ sequenceDiagram
 A client that listed `hls_variable_substitution_v1` gets
 `/playback/transcode/{sid}/master.m3u8?st=TOKEN` instead; its media playlist
 defines the token once (`EXT-X-DEFINE`) and each segment URI's `?st=` refers to
-that variable.
+that variable. An attempt whose output `sink_type` is `cast` gets the same URL,
+so the Cast sender can sign sidecar subtitle URLs with the token in its query.
 
 The hot path touches neither Postgres nor the lease — it is an in-memory map
 hit. `st` is verified only to decode a card if reconstruct is needed; a live
