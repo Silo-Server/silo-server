@@ -65,12 +65,16 @@ function unavailable(n: number, state: "missing" | "upcoming"): UnavailableSeaso
   } as UnavailableSeason;
 }
 
-function renderRow(extra: UnavailableSeason[]) {
-  return render(
+function row(extra: UnavailableSeason[], seriesId = "series-1") {
+  return (
     <MemoryRouter>
-      <SeasonCarousel seriesId="series-1" seasons={[seasonOne]} unavailable={extra} />
-    </MemoryRouter>,
+      <SeasonCarousel seriesId={seriesId} seasons={[seasonOne]} unavailable={extra} />
+    </MemoryRouter>
   );
+}
+
+function renderRow(extra: UnavailableSeason[]) {
+  return render(row(extra));
 }
 
 afterEach(() => {
@@ -94,5 +98,16 @@ describe("SeasonCarousel with missing and upcoming seasons", () => {
     });
     // An upcoming season has nothing to request.
     expect(mocks.calls.find((call) => call.seasonId === "season-3")?.enabled ?? false).toBe(false);
+  });
+
+  it("folds an unfolded run again when the series changes", () => {
+    const run = [unavailable(2, "missing"), unavailable(3, "missing")];
+    const { rerender } = render(row(run));
+    fireEvent.click(screen.getByRole("button", { name: /seasons 2/i }));
+    expect(screen.getAllByRole("button", { name: /fold/i })).toHaveLength(2);
+
+    rerender(row(run, "series-2"));
+    expect(screen.queryByRole("button", { name: /fold/i })).toBeNull();
+    expect(screen.getByRole("button", { name: /seasons 2/i })).toBeTruthy();
   });
 });

@@ -45,8 +45,8 @@ export default function SeasonCarousel({
   const t = useT();
   const prefetchSeason = usePrefetchCatalogSeason(libraryId);
   const { prefs: overlayPrefs } = useOverlayPrefs();
-  // Runs of missing seasons, keyed by their first season.
-  const { isUnfolded, setFolded, refocus } = useFoldedRuns();
+  // Runs of missing seasons, keyed by their first season; another series folds them all.
+  const { isUnfolded, setFolded, refocus } = useFoldedRuns(seriesId);
   const entries = useMemo(
     () => buildSeasonPickerEntries(seasons, unavailable),
     [seasons, unavailable],
