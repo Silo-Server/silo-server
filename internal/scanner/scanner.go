@@ -9,6 +9,7 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -580,7 +581,7 @@ func walkLogicalTree(
 	ignoreRulesStack []ignoreRules,
 	filePaths *[]string,
 	walkFailures *[]string,
-	sidecars SidecarListing,
+	listings *walkListings,
 	readDir func(string) ([]os.DirEntry, error),
 ) error {
 	if ctx != nil {
@@ -610,7 +611,7 @@ func walkLogicalTree(
 			return nil
 		}
 		if targetInfo.IsDir() {
-			return walkLogicalTree(ctx, logicalPath, resolved, mode, visitedPhysicalDirs, ignoreRulesStack, filePaths, walkFailures, sidecars, readDir)
+			return walkLogicalTree(ctx, logicalPath, resolved, mode, visitedPhysicalDirs, ignoreRulesStack, filePaths, walkFailures, listings, readDir)
 		}
 		if mode == walkModeMovie && shouldSkipMovieSupplementalFile(logicalPath) {
 			return nil
@@ -651,9 +652,7 @@ func walkLogicalTree(
 		recordWalkFailure(walkFailures, logicalPath)
 		return nil
 	}
-	if sidecars != nil {
-		sidecars.record(logicalPath, entries)
-	}
+	listings.record(logicalPath, entries)
 
 	childRules, skip, err := dirIgnoreRules(ignoreRulesStack, logicalPath, physicalPath, entries)
 	if err != nil {
@@ -695,7 +694,7 @@ func walkLogicalTree(
 				if SkippedDirName(entry.Name()) || ignoreRulesMatch(childRules, logicalChild, true) {
 					continue
 				}
-				if err := walkLogicalTree(ctx, logicalChild, resolved, mode, visitedPhysicalDirs, childRules, filePaths, walkFailures, sidecars, readDir); err != nil {
+				if err := walkLogicalTree(ctx, logicalChild, resolved, mode, visitedPhysicalDirs, childRules, filePaths, walkFailures, listings, readDir); err != nil {
 					return err
 				}
 				continue
@@ -711,7 +710,7 @@ func walkLogicalTree(
 			if SkippedDirName(entry.Name()) {
 				continue
 			}
-			if err := walkLogicalTree(ctx, logicalChild, physicalChild, mode, visitedPhysicalDirs, childRules, filePaths, walkFailures, sidecars, readDir); err != nil {
+			if err := walkLogicalTree(ctx, logicalChild, physicalChild, mode, visitedPhysicalDirs, childRules, filePaths, walkFailures, listings, readDir); err != nil {
 				return err
 			}
 			continue
@@ -747,16 +746,16 @@ func collectLogicalFilePaths(ctx context.Context, walkRoots []string, libraryTyp
 }
 
 // collectLogicalFilePathsAndSidecars is collectLogicalFilePaths that also
-// returns the local metadata sidecars in every directory a video walk read
-// (nil for other library types).
-func collectLogicalFilePathsAndSidecars(ctx context.Context, walkRoots []string, libraryType string, libraryRoots []string) ([]string, []string, SidecarListing, error) {
+// returns the sidecars in every directory a video walk read (nil for other
+// library types).
+func collectLogicalFilePathsAndSidecars(ctx context.Context, walkRoots []string, libraryType string, libraryRoots []string) ([]string, []string, *walkListings, error) {
 	filePaths := make([]string, 0)
 	visitedPhysicalDirs := make(map[string]struct{})
 	mode := walkModeFor(libraryType)
 	walkFailures := make([]string, 0)
-	var sidecars SidecarListing
+	var listings *walkListings
 	if mode == walkModeVideo || mode == walkModeMovie {
-		sidecars = make(SidecarListing)
+		listings = &walkListings{metadata: make(SidecarListing), trickplay: make(TrickplaySidecarListing)}
 	}
 
 	for _, rootPath := range walkRoots {
@@ -782,12 +781,12 @@ func collectLogicalFilePathsAndSidecars(ctx context.Context, walkRoots []string,
 		if ignored {
 			continue
 		}
-		if err := walkLogicalTree(ctx, cleanRoot, cleanRoot, mode, visitedPhysicalDirs, rules, &filePaths, &walkFailures, sidecars, fspath.ReadDir); err != nil {
+		if err := walkLogicalTree(ctx, cleanRoot, cleanRoot, mode, visitedPhysicalDirs, rules, &filePaths, &walkFailures, listings, fspath.ReadDir); err != nil {
 			return nil, nil, nil, err
 		}
 	}
 
-	return filePaths, walkFailures, sidecars, nil
+	return filePaths, walkFailures, listings, nil
 }
 
 // scopeRootVanished reports whether a walk root below a configured library
@@ -850,11 +849,11 @@ func (s *Scanner) scanPaths(
 		Message:      "Discovering media files",
 		CurrentScope: firstScope(reconcileRoots),
 	})
-	filePaths, walkFailures, sidecars, walkErr := collectLogicalFilePathsAndSidecars(ctx, walkRoots, folder.Type, folder.Paths)
+	filePaths, walkFailures, listings, walkErr := collectLogicalFilePathsAndSidecars(ctx, walkRoots, folder.Type, folder.Paths)
 	if walkErr != nil {
 		return nil, fmt.Errorf("walking media roots: %w", walkErr)
 	}
-	result.Sidecars = sidecars
+	listings.into(result)
 	slog.InfoContext(ctx, "scanner: discovered files", "component", "scanner",
 		"folder_id", folder.ID,
 		"scope", firstScope(reconcileRoots),
@@ -1051,7 +1050,7 @@ func (s *Scanner) scanPaths(
 		return result, ctx.Err()
 	}
 
-	extraStats := s.processExtraFiles(ctx, folder, extraCandidates, existingByPath, sidecars)
+	extraStats := s.processExtraFiles(ctx, folder, extraCandidates, existingByPath, result.Sidecars)
 	result.New += extraStats.New
 	result.Updated += extraStats.Updated
 	result.Unchanged += extraStats.Unchanged
@@ -1790,11 +1789,11 @@ func (s *Scanner) scanScope(
 		return nil, fmt.Errorf("getting existing files for folder %d path %q: %w", folder.ID, reconcileRoots[0], err)
 	}
 
-	filePaths, walkFailures, sidecars, walkErr := collectLogicalFilePathsAndSidecars(ctx, walkRoots, folder.Type, folder.Paths)
+	filePaths, walkFailures, listings, walkErr := collectLogicalFilePathsAndSidecars(ctx, walkRoots, folder.Type, folder.Paths)
 	if walkErr != nil {
 		return nil, fmt.Errorf("walking media roots for %q: %w", reconcileRoots[0], walkErr)
 	}
-	result.Sidecars = sidecars
+	listings.into(result)
 	slog.InfoContext(ctx, "scanner: discovered files", "component", "scanner",
 		"folder_id", folder.ID,
 		"scope", firstScope(reconcileRoots),
@@ -1830,7 +1829,7 @@ func (s *Scanner) scanScope(
 	result.Errors = int(run.errorCount.Load())
 	reportProgress(ctx, run.progress("reconciling", "Reconciling scan state"))
 
-	if err := s.processScopeExtras(ctx, folder, extraCandidates, sidecars, result); err != nil {
+	if err := s.processScopeExtras(ctx, folder, extraCandidates, result.Sidecars, result); err != nil {
 		return nil, err
 	}
 
@@ -1943,6 +1942,12 @@ func mergeScanResult(dst *ScanResult, src *ScanResult) {
 			dst.Sidecars = make(SidecarListing, len(src.Sidecars))
 		}
 		dst.Sidecars.merge(src.Sidecars)
+	}
+	if src.TrickplaySidecars != nil {
+		if dst.TrickplaySidecars == nil {
+			dst.TrickplaySidecars = make(TrickplaySidecarListing, len(src.TrickplaySidecars))
+		}
+		maps.Copy(dst.TrickplaySidecars, src.TrickplaySidecars)
 	}
 }
 

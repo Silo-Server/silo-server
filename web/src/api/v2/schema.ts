@@ -27839,6 +27839,17 @@ export interface components {
        */
       sheet_bytes?: number;
       /**
+       * @description Why the file has no sidecar previews: its library only imports sidecars and none is there yet, the sidecar's journal names another version of the video, or the sidecar cannot be used; omitted otherwise
+       * @enum {string}
+       */
+      sidecar_status?: "awaiting_sidecar" | "sidecar_stale" | "sidecar_invalid";
+      /**
+       * @description Where the published previews came from: made with FFmpeg, or imported from a Jellyfin .trickplay folder or a .bif file beside the video; omitted when none are published
+       * @example generated
+       * @enum {string}
+       */
+      source?: "generated" | "sidecar_trickplay" | "sidecar_bif";
+      /**
        * @description off when the file's library does not generate previews; unusable when the file cannot yield them until it changes
        * @enum {string}
        */
@@ -27860,6 +27871,12 @@ export interface components {
       items: components["schemas"]["AdminTrickplayLibrary"][];
     };
     AdminTrickplayLibrary: {
+      /**
+       * Format: int64
+       * @description Pending files of a library that only imports sidecars, waiting for a usable one to appear
+       * @example 0
+       */
+      awaiting_sidecar: number;
       /**
        * @description Opaque identifier
        * @example 1
@@ -27889,6 +27906,11 @@ export interface components {
        * @example 1800000000
        */
       sheet_bytes: number;
+      /**
+       * @description The library makes previews with FFmpeg for files without a usable sidecar; false imports sidecars only
+       * @example true
+       */
+      trickplay_generate: boolean;
       /**
        * Format: int64
        * @example 2
@@ -34591,10 +34613,15 @@ export interface components {
        */
       trailer_kinds: string[];
       /**
-       * @description Generate seek-bar preview images for the library's video files
+       * @description Seek-bar preview images for the library's video files
        * @example false
        */
       trickplay_enabled: boolean;
+      /**
+       * @description Make seek-bar previews with FFmpeg for files without a usable sidecar (a Jellyfin .trickplay folder or an Emby/Roku .bif file beside the video); false imports sidecars only
+       * @example true
+       */
+      trickplay_generate: boolean;
       /**
        * @description Whether the server can produce seek-bar previews (public asset storage is configured)
        * @example true
@@ -34641,6 +34668,11 @@ export interface components {
        * @example true
        */
       trickplay: boolean;
+      /**
+       * @description This build imports seek-bar previews from Jellyfin .trickplay folders and Emby/Roku .bif files beside videos, and supports the per-library trickplay_generate setting
+       * @example true
+       */
+      trickplay_sidecars: boolean;
       /**
        * @description Whether public asset storage is configured so seek previews can be enabled, including before the first library is created
        * @example true
@@ -34769,10 +34801,15 @@ export interface components {
        */
       trailer_kinds?: string[];
       /**
-       * @description Generate seek-bar preview images; requires public asset storage
+       * @description Seek-bar preview images; requires public asset storage
        * @example false
        */
       trickplay_enabled?: boolean;
+      /**
+       * @description Make seek-bar previews with FFmpeg for files without a usable sidecar; omitted means true, false imports sidecars only
+       * @example true
+       */
+      trickplay_generate?: boolean;
       /**
        * @description Library kind (movies, series, mixed, audiobooks, ebooks, podcasts, manga)
        * @example movies
@@ -35144,10 +35181,15 @@ export interface components {
        */
       trailer_kinds?: string[];
       /**
-       * @description Generate seek-bar preview images; turning it off deletes the library's previews
+       * @description Seek-bar preview images; turning it off deletes the library's previews
        * @example false
        */
       trickplay_enabled?: boolean;
+      /**
+       * @description Make seek-bar previews with FFmpeg for files without a usable sidecar; false imports sidecars only and keeps previews FFmpeg already made
+       * @example true
+       */
+      trickplay_generate?: boolean;
       /** @example movies */
       type?: string;
     };

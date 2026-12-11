@@ -745,6 +745,10 @@
 ./internal/trickplay TestReconcileSchedulesContinuationAfterReleasingClusterLockDB
 ./internal/trickplay TestReconcileRequeuesSheetsWhoseToneMapSourceChangedDB
 ./internal/trickplay TestReconcileAdoptsToneMapSourceOfOlderSheetsDB
+./internal/trickplay TestSidecarQueueLifecycleDB
+./internal/trickplay TestSidecarRemovedDuringImportDB
+./internal/trickplay TestSidecarChangeWakesBackoffDB
+./internal/trickplay TestRefusedSidecarRecipeChangeDB
 ./internal/subtitles TestAIPublicationPostgresLostReplyRetainsBytes
 ./internal/keptsub TestKeptTrackRowsAndGarbageDB
 ./internal/keptsub TestKeptTracksGoWithTheirFileDB
