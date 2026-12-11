@@ -5,11 +5,13 @@ package imageutil
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"image"
 	"image/color"
 	"image/png"
+	"math"
 	"reflect"
 	"sync/atomic"
 	"testing"
@@ -61,6 +63,75 @@ func TestGenerateVariantsPreservesEncodes(t *testing.T) {
 				t.Fatal("duplicate variants share mutable buffers")
 			}
 		})
+	}
+}
+
+// A width that is not positive keeps the source's size. After a smaller
+// rung, it is resized from the source, which the ladder must still hold.
+func TestGenerateVariantsNonPositiveWidthAfterSmallerRung(t *testing.T) {
+	got, err := GenerateVariants(largeTestJPEG(t, 800, 400), []int{300, 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][2]int{"original": {800, 400}, "w300": {300, 150}, "w0": {800, 400}}
+	if len(got.Variants) != len(want) {
+		t.Fatalf("got %d variants, want %d", len(got.Variants), len(want))
+	}
+	for _, variant := range got.Variants {
+		size, err := bimg.NewImage(variant.Data).Size()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if w := want[variant.Key]; size.Width != w[0] || size.Height != w[1] {
+			t.Fatalf("variant %s = %dx%d, want %dx%d", variant.Key, size.Width, size.Height, w[0], w[1])
+		}
+	}
+}
+
+// iccProfile returns a minimal RGB ICC profile with the given device
+// manufacturer and model and red, green and blue colorants.
+func iccProfile(manufacturer, model string, colorants [3][3]float64) []byte {
+	const tags = 3
+	tagData := 132 + tags*12
+	profile := make([]byte, tagData+tags*20)
+	binary.BigEndian.PutUint32(profile[0:], uint32(len(profile)))
+	copy(profile[16:], "RGB ")
+	copy(profile[48:], manufacturer)
+	copy(profile[52:], model)
+	binary.BigEndian.PutUint32(profile[128:], tags)
+	for i, sig := range []string{"rXYZ", "gXYZ", "bXYZ"} {
+		entry := profile[132+i*12:]
+		offset := tagData + i*20
+		copy(entry, sig)
+		binary.BigEndian.PutUint32(entry[4:], uint32(offset))
+		binary.BigEndian.PutUint32(entry[8:], 20)
+		copy(profile[offset:], "XYZ ")
+		for k, v := range colorants[i] {
+			binary.BigEndian.PutUint32(profile[offset+8+4*k:], uint32(int32(math.Round(v*65536))))
+		}
+	}
+	return profile
+}
+
+// The decode skips the conversion only for a profile with sRGB's colorants,
+// not for any profile labeled as an IEC sRGB device.
+func TestICCIsSRGBChecksColorants(t *testing.T) {
+	srgb := [3][3]float64{{0.4361, 0.2225, 0.0139}, {0.3851, 0.7169, 0.0971}, {0.1431, 0.0606, 0.7141}}
+	displayP3 := [3][3]float64{{0.5151, 0.2412, -0.0011}, {0.2920, 0.6922, 0.0419}, {0.1571, 0.0666, 0.7841}}
+	for _, tc := range []struct {
+		name    string
+		profile []byte
+		want    bool
+	}{
+		{"sRGB", iccProfile("IEC ", "sRGB", srgb), true},
+		{"Display P3 labeled sRGB", iccProfile("IEC ", "sRGB", displayP3), false},
+		{"sRGB colorants, other device", iccProfile("APPL", "P3  ", srgb), false},
+		{"truncated", iccProfile("IEC ", "sRGB", srgb)[:150], false},
+		{"empty", nil, false},
+	} {
+		if got := iccIsSRGB(tc.profile); got != tc.want {
+			t.Errorf("%s: iccIsSRGB = %v, want %v", tc.name, got, tc.want)
+		}
 	}
 }
 
@@ -274,8 +345,12 @@ func TestGenerateVariantsWithThumbhashKeepsAlphaAndColor(t *testing.T) {
 		// At the edge, a resize that ignored alpha would mix the transparent
 		// pixels' blue into the first mostly opaque one.
 		edge := raster.Rect.Dx() / 4
-		for raster.NRGBAAt(edge, raster.Rect.Dy()/2).A < 128 {
+		for edge < raster.Rect.Dx() && raster.NRGBAAt(edge, raster.Rect.Dy()/2).A < 128 {
 			edge++
+		}
+		if edge == raster.Rect.Dx() {
+			t.Errorf("%s: no opaque pixel on the middle row", variant.Key)
+			continue
 		}
 		if blue := raster.NRGBAAt(edge, raster.Rect.Dy()/2).B; blue > 70 {
 			t.Errorf("%s: blue %d bled into the opaque half", variant.Key, blue)

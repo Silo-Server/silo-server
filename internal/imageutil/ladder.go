@@ -12,24 +12,70 @@ typedef struct {
 	size_t len;
 } silo_blob;
 
-// Reports whether in's embedded ICC profile is the standard sRGB one
+static guint32 silo_icc_u32(const unsigned char *p) {
+	return ((guint32) p[0] << 24) | ((guint32) p[1] << 16) | ((guint32) p[2] << 8) | (guint32) p[3];
+}
+
+// Reports whether the ICC profile p of len bytes has the XYZ tag sig, whose
+// value is within 0.002 of want on each of X, Y and Z.
+static gboolean silo_icc_xyz_is(const unsigned char *p, size_t len, const char *sig, const double want[3]) {
+	guint32 count = silo_icc_u32(p + 128);
+	guint32 i;
+	int k;
+
+	for (i = 0; i < count && 132 + (size_t) (i + 1) * 12 <= len; i++) {
+		const unsigned char *entry = p + 132 + (size_t) i * 12;
+		guint32 offset = silo_icc_u32(entry + 4);
+		guint32 size = silo_icc_u32(entry + 8);
+		if (memcmp(entry, sig, 4) != 0) {
+			continue;
+		}
+		if (size < 20 || offset > len || len - offset < 20 || memcmp(p + offset, "XYZ ", 4) != 0) {
+			return FALSE;
+		}
+		for (k = 0; k < 3; k++) {
+			double v = (gint32) silo_icc_u32(p + offset + 8 + 4 * k) / 65536.0;
+			if (v < want[k] - 0.002 || v > want[k] + 0.002) {
+				return FALSE;
+			}
+		}
+		return TRUE;
+	}
+	return FALSE;
+}
+
+// Reports whether the ICC profile p of len bytes is the standard sRGB one
 // (IEC 61966-2.1) for an RGB image: its header names an RGB color space and
 // IEC as the maker of an sRGB device, as the widespread 3,144-byte HP profile
-// does. Converting from it to sRGB changes nothing visible, and on a 3840x1600
+// does, and its red, green and blue colorants are sRGB's, adapted to D50. A
+// profile that carries those labels with other primaries is converted.
+// Converting from sRGB to sRGB changes nothing visible, and on a 3840x1600
 // backdrop the conversion took three times as long as the rest of the decode.
+static gboolean silo_icc_is_srgb(const unsigned char *p, size_t len) {
+	static const double red[3] = {0.4361, 0.2225, 0.0139};
+	static const double green[3] = {0.3851, 0.7169, 0.0971};
+	static const double blue[3] = {0.1431, 0.0606, 0.7141};
+
+	return len >= 132 &&
+		memcmp(p + 16, "RGB ", 4) == 0 &&
+		memcmp(p + 48, "IEC ", 4) == 0 &&
+		memcmp(p + 52, "sRGB", 4) == 0 &&
+		silo_icc_xyz_is(p, len, "rXYZ", red) &&
+		silo_icc_xyz_is(p, len, "gXYZ", green) &&
+		silo_icc_xyz_is(p, len, "bXYZ", blue);
+}
+
+// Reports whether in, an image with three or more bands, embeds the standard
+// sRGB profile (silo_icc_is_srgb).
 static gboolean silo_profile_is_srgb(VipsImage *in) {
 	const void *data;
 	size_t len;
-	const unsigned char *p;
 
-	if (in->Bands < 3 || vips_image_get_blob(in, VIPS_META_ICC_NAME, &data, &len) || len < 128) {
+	if (in->Bands < 3 || vips_image_get_blob(in, VIPS_META_ICC_NAME, &data, &len)) {
 		vips_error_clear();
 		return FALSE;
 	}
-	p = (const unsigned char *) data;
-	return memcmp(p + 16, "RGB ", 4) == 0 &&
-		memcmp(p + 48, "IEC ", 4) == 0 &&
-		memcmp(p + 52, "sRGB", 4) == 0;
+	return silo_icc_is_srgb((const unsigned char *) data, len);
 }
 
 // Decodes buf once, in one sequential pass, into an 8-bit sRGB image held
@@ -295,6 +341,15 @@ func (img *vipsImage) release() {
 	}
 }
 
+// iccIsSRGB reports whether profile is the standard sRGB ICC profile, which
+// the decode does not convert from (silo_icc_is_srgb).
+func iccIsSRGB(profile []byte) bool {
+	if len(profile) == 0 {
+		return false
+	}
+	return C.silo_icc_is_srgb((*C.uchar)(unsafe.Pointer(&profile[0])), C.size_t(len(profile))) != 0
+}
+
 // decodeUpright decodes data once into an upright 8-bit sRGB image in memory
 // (silo_ladder_decode). Call it inside a reservation for data. A failure is
 // the encoder's or the pixel data's; see SourceUnusable.
@@ -505,15 +560,15 @@ func generateLadder(data []byte, widths []int, withThumbhash bool) (*VariantResu
 		return nil, "", err
 	}
 	encodes := &ladderEncodes{variants: make([]Variant, 0, len(widths)+1)}
-	// last is the image the latest variant was made from. Both references
-	// are dropped on every return; the encodes hold their own.
-	var last *vipsImage
+	// last is the image the latest variant was made from, and smallest the
+	// smallest made so far, which the thumbhash is taken from. Every
+	// reference is dropped on every return; the encodes hold their own.
+	var last, smallest *vipsImage
 	defer func() {
-		if base != nil {
-			base.release()
-		}
-		if last != nil {
-			last.release()
+		for _, img := range []*vipsImage{base, last, smallest} {
+			if img != nil {
+				img.release()
+			}
 		}
 		encodes.wg.Wait()
 	}()
@@ -522,22 +577,33 @@ func generateLadder(data []byte, widths []int, withThumbhash bool) (*VariantResu
 	// Original: re-encoded and capped, so cached originals do not keep
 	// oversized source dimensions.
 	previousWidth, previousHeight := fitDimensions(sourceWidth, sourceHeight, MaxCachedOriginalDimension)
-	if last, err = base.resized(previousWidth, previousHeight); err != nil {
+	last, err = base.resized(previousWidth, previousHeight)
+	if err != nil {
 		return nil, "", fmt.Errorf("imageutil: encode original: %w", err)
 	}
 	encodes.add("original", last, "imageutil: encode original: %w")
+	smallest = last.retain()
 
 	sorted := slices.Clone(widths)
 	slices.Sort(sorted)
 	slices.Reverse(sorted)
-	// A capped tall original can be narrower than a rung, which is then
-	// resized from the source. Otherwise every rung is resized from the one
-	// before it, and the source is not needed past the original.
+	// Every rung is resized from the image made before it, unless that one
+	// is smaller in either dimension: a capped tall original narrower than a
+	// rung, or a smaller rung before a width that is not positive, which
+	// keeps the source's size. Such a rung is resized from the source, which
+	// is kept past the original only when a rung needs it.
 	keepBase := false
+	fromWidth, fromHeight := previousWidth, previousHeight
 	for _, w := range sorted {
-		if width, height := widthDimensions(sourceWidth, sourceHeight, w); width > previousWidth || height > previousHeight {
-			keepBase = true
+		width, height := widthDimensions(sourceWidth, sourceHeight, w)
+		if width == fromWidth && height == fromHeight {
+			continue
 		}
+		if width > fromWidth || height > fromHeight {
+			keepBase = true
+			break
+		}
+		fromWidth, fromHeight = width, height
 	}
 	if !keepBase {
 		base.release()
@@ -561,13 +627,17 @@ func generateLadder(data []byte, widths []int, withThumbhash bool) (*VariantResu
 		}
 		last.release()
 		last = rung
+		if width*height < smallest.width()*smallest.height() {
+			smallest.release()
+			smallest = rung.retain()
+		}
 		encodes.add(key, rung, "imageutil: resize to "+key+": %w")
 		previousWidth, previousHeight = width, height
 	}
 
 	var hash string
 	if withThumbhash {
-		hash, err = last.thumbhash()
+		hash, err = smallest.thumbhash()
 	}
 	variants, encodeErr := encodes.wait()
 	if encodeErr != nil {

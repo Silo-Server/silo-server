@@ -9,6 +9,7 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -859,4 +860,141 @@ func TestImageCacheProcessorFailsExpiredJobInsteadOfRequeuing(t *testing.T) {
 	if jobs.failedID != 7 || len(jobs.requeuedIDs) != 0 {
 		t.Fatalf("failedID=%d requeued=%v, want failedID=7 and no requeue", jobs.failedID, jobs.requeuedIDs)
 	}
+}
+
+// cancelingStoreCacher's store cancels the run while it uploads.
+type cancelingStoreCacher struct {
+	splitImageCacher
+	cancelRun context.CancelFunc
+}
+
+func (c *cancelingStoreCacher) StoreEncodedImage(ctx context.Context, _ *EncodedImage) (*CacheImageResult, error) {
+	c.cancelRun()
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+// A run canceled while a job stores sends the job back to the queue rather
+// than charging it a failed attempt.
+func TestImageCacheProcessorRequeuesJobWhoseStoreTheRunCanceled(t *testing.T) {
+	jobs := &syncImageCacheJobs{fakeImageCacheJobs: fakeImageCacheJobs{claimed: []*models.MetadataImageCacheJob{
+		testSeriesPosterJob(7, "tmdb://poster/a.jpg"),
+	}}}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	cacher := &cancelingStoreCacher{cancelRun: cancel}
+	p := NewImageCacheProcessorWithTargets(jobs, cacher, &fakeImageResolver{url: "https://image.tmdb.org/t/p/original/poster.jpg"}, ImageCacheProcessorTargets{Items: syncItemArtworkUpdater{}})
+	tally := &imageCachePageTally{}
+	page := &imageCachePageJobs{tally: tally}
+	page.pending.Add(1)
+	p.storeEncoded(ctx, cacher, imageCacheStoreItem{
+		page:     page,
+		job:      jobs.claimed[0],
+		deadline: time.Now().Add(time.Minute),
+		encoded:  &EncodedImage{},
+	})
+	if tally.stats.Failed != 0 || !slices.Equal(tally.unstarted, []int64{7}) {
+		t.Fatalf("stats=%+v unstarted=%v, want job 7 requeued and none failed", tally.stats, tally.unstarted)
+	}
+	if jobs.failedID != 0 {
+		t.Fatalf("failedID = %d, want no failed attempt", jobs.failedID)
+	}
+}
+
+// requeueRaceJobs scripts a drain: the first page holds more jobs than the
+// run can start before their lease cutoff, and the page claimed ahead of it
+// finds nothing while those jobs are still running. Every method may be
+// called from the pipeline's goroutines.
+type requeueRaceJobs struct {
+	fakeImageCacheJobs
+	mu        sync.Mutex
+	pages     [][]*models.MetadataImageCacheJob
+	claims    int
+	requeued  []*models.MetadataImageCacheJob
+	succeeded []int64
+	// claimedAhead is closed by the second claim.
+	claimedAhead chan struct{}
+}
+
+func (f *requeueRaceJobs) ClaimDue(context.Context, string, int) ([]*models.MetadataImageCacheJob, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.claims++
+	switch {
+	case f.claims == 2:
+		close(f.claimedAhead)
+		return nil, nil
+	case f.claims == 3:
+		// The jobs the first page sent back are due again.
+		jobs := f.requeued
+		f.requeued = nil
+		return jobs, nil
+	case f.claims <= len(f.pages):
+		return f.pages[f.claims-1], nil
+	}
+	return nil, nil
+}
+
+func (f *requeueRaceJobs) RequeueClaimed(_ context.Context, ids []int64, _ string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, job := range f.pages[0] {
+		if slices.Contains(ids, job.ID) {
+			f.requeued = append(f.requeued, job)
+		}
+	}
+	return nil
+}
+
+func (f *requeueRaceJobs) MarkSucceeded(_ context.Context, id int64, _ string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.succeeded = append(f.succeeded, id)
+	return nil
+}
+
+func (f *requeueRaceJobs) MarkFailed(context.Context, int64, int, string, string) error {
+	return nil
+}
+
+// heldDownloadCacher's downloads wait for release, ignoring their deadline.
+type heldDownloadCacher struct {
+	fakeImageCacher
+	release chan struct{}
+}
+
+func (c *heldDownloadCacher) DownloadImage(context.Context, string) ([]byte, error) {
+	<-c.release
+	return []byte("source"), nil
+}
+
+func (c *heldDownloadCacher) CacheImageBytes(context.Context, []byte, CacheImageRequest) (*CacheImageResult, error) {
+	return &CacheImageResult{OriginalPath: "tmdb/series/1396/poster/original.webp"}, nil
+}
+
+// A page claimed ahead can find the queue empty only because the page
+// before it still holds jobs it then sends back unstarted. The drain claims
+// again instead of stopping with those jobs due.
+func TestImageCacheProcessorDrainClaimsAgainAfterPageRequeues(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		// One encoder fetches eight sources at once; the ninth job cannot
+		// start before its lease cutoff while the eight downloads hang.
+		var first []*models.MetadataImageCacheJob
+		for id := range int64(9) {
+			first = append(first, testSeriesPosterJob(id+1, fmt.Sprintf("https://example.test/%d.jpg", id+1)))
+		}
+		jobs := &requeueRaceJobs{pages: [][]*models.MetadataImageCacheJob{first}, claimedAhead: make(chan struct{})}
+		cacher := &heldDownloadCacher{release: jobs.claimedAhead}
+		p := NewImageCacheProcessorWithTargets(jobs, cacher, &fakeImageResolver{}, ImageCacheProcessorTargets{Items: syncItemArtworkUpdater{}})
+
+		stats, err := p.DrainUntilIdle(context.Background(), "w1", 100, 1, 0, nil)
+		if err != nil {
+			t.Fatalf("DrainUntilIdle: %v", err)
+		}
+		jobs.mu.Lock()
+		defer jobs.mu.Unlock()
+		if !slices.Contains(jobs.succeeded, 9) || len(jobs.requeued) != 0 {
+			t.Fatalf("succeeded=%v still queued=%d claims=%d stats=%+v, want the requeued job 9 claimed again and cached", jobs.succeeded, len(jobs.requeued), jobs.claims, stats)
+		}
+	})
 }

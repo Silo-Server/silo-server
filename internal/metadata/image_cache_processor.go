@@ -287,6 +287,10 @@ type ImageCacheRunStats struct {
 	ExistingVariants int
 	RuntimeLimited   bool
 
+	// requeued counts the claimed jobs a page sent back to the queue
+	// unstarted. runUntilIdle reads it per page; it is not summed.
+	requeued int
+
 	// Backlog is the outstanding queue sampled once, when this run started, and
 	// never moves during the run. It forms this execution's progress denominator
 	// together with EnqueuedExisting, so retention deleting old rows underneath
@@ -558,8 +562,9 @@ type imageCachePageJobs struct {
 }
 
 // imageCacheEncodeItem is a started job whose source is read, waiting for an
-// encoder. deadline is ImageCacheJobTimeout from the start of its fetch; the
-// job finishes, through every stage, within it.
+// encoder. deadline is ImageCacheJobTimeout from the start of its fetch, but
+// no later than the end of its lease; the job finishes, through every stage,
+// within it.
 type imageCacheEncodeItem struct {
 	page     *imageCachePageJobs
 	job      *models.MetadataImageCacheJob
@@ -580,8 +585,10 @@ type imageCacheStoreItem struct {
 // the provider, so the run fetches up to four sources per encoder (at least
 // 8, at most 32) to keep every encoder busy. Storing is mostly waiting on the
 // artwork store and the database, so there are two store workers per
-// encoder, at least 8, and as many encoded images may wait for one, which
-// bounds the encoded bytes held in memory. The caller closes the pipeline.
+// encoder, and as many encoded images may wait for one, which bounds the
+// encoded bytes held in memory. Sizing them by the encoders keeps the
+// uploads in flight proportional to the configured worker count. The caller
+// closes the pipeline.
 func (p *ImageCacheProcessor) startImageCachePipeline(ctx context.Context, concurrency int) *imageCachePipeline {
 	if concurrency <= 0 {
 		concurrency = 4
@@ -592,7 +599,7 @@ func (p *ImageCacheProcessor) startImageCachePipeline(ctx context.Context, concu
 	}
 	encoder, split := p.cacher.(ImageVariantEncoder)
 	if split {
-		storers := max(2*concurrency, 8)
+		storers := 2 * concurrency
 		pipe.stores = make(chan imageCacheStoreItem, storers)
 		for range storers {
 			pipe.storers.Go(func() {
@@ -681,6 +688,7 @@ func (p *ImageCacheProcessor) runClaimedPage(ctx context.Context, workerID strin
 	// run it twice. Jobs not started by then go back to the queue.
 	startCtx, cancelStart := context.WithDeadline(ctx, latestImageCacheJobStart(claimStarted))
 	defer cancelStart()
+	leaseEnd := claimStarted.Add(ImageCacheLeaseDuration)
 loop:
 	for i, job := range jobs {
 		// Disabling caching mid-run stops jobs from starting (see
@@ -717,7 +725,12 @@ loop:
 					page.pending.Done()
 				}
 			}()
+			// Admitted by the cutoff, but the goroutine may run after it: a
+			// deadline past the lease would let the job outlive its claim.
 			deadline := time.Now().Add(ImageCacheJobTimeout)
+			if deadline.After(leaseEnd) {
+				deadline = leaseEnd
+			}
 			jobCtx, cancelJob := context.WithDeadline(ctx, deadline)
 			defer cancelJob()
 			// Background jobs right after a full-store failure wait without
@@ -738,6 +751,7 @@ loop:
 	allStarted()
 	page.pending.Wait()
 
+	tally.stats.requeued = len(tally.unstarted)
 	if len(tally.unstarted) > 0 {
 		requeueCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 		if err := p.jobs.RequeueClaimed(requeueCtx, tally.unstarted, workerID); err != nil {
@@ -816,8 +830,9 @@ func (p *ImageCacheProcessor) encodeFetched(ctx context.Context, item imageCache
 }
 
 // storeEncoded stores an encoded image and finishes its job, within the job's
-// deadline. Run cancellation requeues the job; a per-job deadline expiration
-// after fetching and encoding records a failed attempt with backoff.
+// deadline. Run cancellation, before or during the store, requeues the job; a
+// per-job deadline expiration after fetching and encoding, or a storage
+// error, records a failed attempt with backoff.
 func (p *ImageCacheProcessor) storeEncoded(ctx context.Context, encoder ImageVariantEncoder, item imageCacheStoreItem) {
 	defer item.page.pending.Done()
 	jobCtx, cancel := context.WithDeadline(ctx, item.deadline)
@@ -831,7 +846,13 @@ func (p *ImageCacheProcessor) storeEncoded(ctx context.Context, encoder ImageVar
 		return
 	}
 	result, err := encoder.StoreEncodedImage(jobCtx, item.encoded)
-	item.page.tally.record(p.finishCachedSource(ctx, item.job, result, err))
+	if ctx.Err() != nil {
+		// The job cannot be finished on a canceled run; what the store
+		// wrote is reused when it runs again.
+		item.page.tally.leave(item.job)
+		return
+	}
+	item.page.tally.record(p.finishCachedSource(jobCtx, item.job, result, err))
 }
 
 // DrainUntilIdle processes only jobs that have already been queued by scans,
@@ -1021,8 +1042,12 @@ func (p *ImageCacheProcessor) runUntilIdle(ctx context.Context, workerID string,
 	pipe := p.startImageCachePipeline(ctx, concurrency)
 	defer pipe.close()
 	var next *imageCachePage
+	// lastRequeued is whether the page collected last sent claimed jobs back
+	// to the queue unstarted.
+	lastRequeued := false
 	collect := func(page *imageCachePage) error {
 		result := <-page.done
+		lastRequeued = result.stats.requeued > 0
 		if result.stats.Processed() > 0 {
 			// Back-to-back batches keep the decode budget from going idle,
 			// which is when it hands freed native memory back on its own.
@@ -1048,6 +1073,7 @@ func (p *ImageCacheProcessor) runUntilIdle(ctx context.Context, workerID string,
 	for {
 		current := next
 		next = nil
+		claimedAhead := current != nil
 		if current == nil {
 			if err := ctx.Err(); err != nil {
 				return total, err
@@ -1066,6 +1092,9 @@ func (p *ImageCacheProcessor) runUntilIdle(ctx context.Context, workerID string,
 			next = p.startPage(ctx, workerID, claimLimit, pipe)
 		}
 		claimed := current.claimed
+		// A page claimed ahead claimed while the page before it still held
+		// jobs, which that page may then have sent back to the queue.
+		beforeRequeued := claimedAhead && lastRequeued
 		if err := collect(current); err != nil {
 			return finish(err)
 		}
@@ -1075,8 +1104,10 @@ func (p *ImageCacheProcessor) runUntilIdle(ctx context.Context, workerID string,
 		if discover && !p.enabled.Load() {
 			return finish(ErrImageCachingDisabled)
 		}
-		if claimed > 0 {
-			// Keep draining the queue before spending a full-table sweep.
+		if claimed > 0 || beforeRequeued {
+			// Keep draining the queue before spending a full-table sweep. An
+			// empty claim made before the jobs it could have taken went back
+			// is not idle; claim again.
 			continue
 		}
 		if !discover {
