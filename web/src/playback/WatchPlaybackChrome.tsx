@@ -92,7 +92,7 @@ import {
 } from "@/pages/watchRouteHelpers";
 import { canEditMarkers as canEditMarkersForUser } from "@/lib/permissions";
 import { markPlaybackIntent } from "@/player/first-frame";
-import { multipartItemPosition } from "@/player/utils/multipartTimeline";
+import { isMultipartPart, multipartItemPosition } from "@/player/utils/multipartTimeline";
 import { usePlaybackNetworkTier } from "@/hooks/queries/qualityPreference";
 import { isInNextUpPromptWindow } from "./nextUpPrompt";
 import { playbackQualitySettings } from "./playbackQualitySettings";
@@ -860,6 +860,10 @@ function WatchPlaybackHostContent() {
         exitState.lastFileId,
         exitState.positionSeconds,
       );
+      // An incomplete multipart item saved nothing, so its cached progress stays.
+      if (!itemPosition && isMultipartPart(activeItem?.playback_variants, exitState.lastFileId)) {
+        return;
+      }
       applyPlaybackProgressToCache(queryClient, {
         contentId,
         positionSeconds: itemPosition?.position ?? exitState.positionSeconds,

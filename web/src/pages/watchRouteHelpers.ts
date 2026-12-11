@@ -11,7 +11,7 @@ import type {
   WatchPageProps,
 } from "@/player";
 import { resolveVersionAudioLanguage } from "@/player/utils/effectiveAudioLanguage";
-import { multipartResume } from "@/player/utils/multipartTimeline";
+import { isMultipartPart, multipartResume } from "@/player/utils/multipartTimeline";
 import { subtitleNeedsBurnIn } from "@/player/utils/subtitleCodecs";
 import { resolveSubtitleAutoSelect } from "@/player/utils/subtitleSort";
 
@@ -420,7 +420,11 @@ export function buildWatchPageProps({
   // part it falls in, at the position inside that part.
   const resumeFromFileId = request.fileId ?? multipartResumeFallbackFileId(item);
   const partResume = multipartResume(item.playback_variants, resumeFromFileId, savedPosition);
-  const initialPosition = partResume?.position ?? savedPosition;
+  // A part whose timeline can't be mapped leaves the position to the server,
+  // which maps it or starts the part over, rather than sending a whole-item
+  // position as a position inside one part.
+  const unmappedPart = !partResume && isMultipartPart(item.playback_variants, resumeFromFileId);
+  const initialPosition = partResume?.position ?? (unmappedPart ? 0 : savedPosition);
   // An audio track picked before Play belongs to the file playback asked for.
   // When resume opens another part, the same track there plays instead.
   const explicitAudioTrackIndex =

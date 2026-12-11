@@ -15,18 +15,40 @@ interface PartSpan {
   duration: number;
 }
 
-/** The parts of the multipart variant holding fileId, or null when it is not a part. */
-function partSpans(variants: PlaybackVariant[] | undefined, fileId: number | null | undefined) {
-  if (fileId == null) return null;
-  const variant = (variants ?? []).find(
+/** The multipart variant holding fileId, or undefined when fileId is not a part. */
+function multipartVariant(
+  variants: PlaybackVariant[] | undefined,
+  fileId: number | null | undefined,
+) {
+  if (fileId == null) return undefined;
+  return (variants ?? []).find(
     (candidate) =>
       candidate.parts.length > 1 &&
       candidate.parts.some((part) => part.versions.some((version) => version.file_id === fileId)),
   );
+}
+
+/** Whether fileId is a part of a multipart variant. */
+export function isMultipartPart(
+  variants: PlaybackVariant[] | undefined,
+  fileId: number | null | undefined,
+): boolean {
+  return multipartVariant(variants, fileId) !== undefined;
+}
+
+/**
+ * The parts of the multipart variant holding fileId, or null when it is not a
+ * part or its timeline is incomplete.
+ */
+function partSpans(variants: PlaybackVariant[] | undefined, fileId: number | null | undefined) {
+  const variant = multipartVariant(variants, fileId);
   if (!variant) return null;
+  const parts = [...variant.parts].sort((a, b) => a.part_index - b.part_index);
+  // A missing part leaves a gap the server does not save across either.
+  if (parts.some((part, i) => part.part_index !== i + 1)) return null;
   const spans: PartSpan[] = [];
   let start = 0;
-  for (const part of [...variant.parts].sort((a, b) => a.part_index - b.part_index)) {
+  for (const part of parts) {
     // Without every part's duration the server saves nothing for the item,
     // so there is no whole-item position to map.
     if (!part.total_duration || part.total_duration <= 0) return null;

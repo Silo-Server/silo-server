@@ -59,5 +59,12 @@ describe("multipartResume", () => {
       parts: variant.parts.map((part) => ({ ...part, total_duration: undefined })),
     }));
     expect(multipartResume(unknown, 11, 155)).toBeNull();
+    const gap = variants.map((variant) => ({
+      ...variant,
+      parts: variant.parts.map((part) =>
+        part.part_index === 2 ? { ...part, part_index: 3 } : part,
+      ),
+    }));
+    expect(multipartResume(gap, 11, 155)).toBeNull();
   });
 });

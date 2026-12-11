@@ -237,10 +237,16 @@ func (h *PlaybackHandler) realtimeStopHistory(parent context.Context, session *p
 		if result.HistoryID != "" && !session.DisableProgressPersistence {
 			frame, ok = h.sessionProgressFrame(ctx, session, file, session.Position)
 		}
-		if ok {
+		switch {
+		case ok:
 			// A part of a multipart presentation reports its position on
 			// the item's whole timeline, as its progress was saved.
 			result.FinalPositionSeconds, result.DurationSeconds = frame.position, frame.duration
+		case file.PresentationPartTotal > 1:
+			// Without its place on the timeline a part's position is local
+			// to it; leaving the item out makes the watch-provider event
+			// place it again, or skip it, instead of sending that.
+			result.MediaItemID = ""
 		}
 		result.Completed = ok && frame.thresholds.Watched(frame.position, frame.duration)
 	}
