@@ -472,6 +472,12 @@ async function rereadTitle(
   return queryClient.refetchQueries({ queryKey, type: "active" }, { cancelRefetch: restart });
 }
 
+// What a refusal is remembered by: the season and the request the server
+// offered for it, since a season keeps its id when an admin corrects its number.
+function refusalKey(seasonId: string, body: unknown): string {
+  return `${seasonId} ${JSON.stringify(body)}`;
+}
+
 /**
  * A season's request state (getCatalogItemRequestState) and the request it
  * offers. The read is cheap and runs only while enabled, on servers with the
@@ -485,10 +491,6 @@ async function rereadTitle(
  * again on this page, for as long as the server offers the same request: it
  * can answer requestable for a season TMDB does not list, then refuse it.
  */
-function refusalKey(seasonId: string, body: unknown): string {
-  return `${seasonId} ${JSON.stringify(body)}`;
-}
-
 export function useSeasonRequest(
   season: { content_id: string; series_id?: string | null },
   libraryId: number | undefined,
