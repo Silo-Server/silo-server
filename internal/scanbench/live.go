@@ -700,6 +700,8 @@ func recordDuePeopleRetries(ctx context.Context, db liveSQL, query string, watch
 	return nil
 }
 
+const peopleRetryBatchSize = 500
+
 func pruneSettledPeopleRetries(ctx context.Context, db liveSQL, watched map[int64]personRetryBaseline, leaseWindowSec int64) error {
 	if len(watched) == 0 {
 		return nil
@@ -709,8 +711,31 @@ func pruneSettledPeopleRetries(ctx context.Context, db liveSQL, watched map[int6
 		ids = append(ids, id)
 	}
 	slices.Sort(ids)
-	idList := make([]string, len(ids))
-	for i, id := range ids {
+	seen := make(map[int64]bool, len(ids))
+	for start := 0; start < len(ids); start += peopleRetryBatchSize {
+		chunk := ids[start:min(start+peopleRetryBatchSize, len(ids))]
+		if err := inspectPeopleRetryBatch(ctx, db, chunk, watched, seen, leaseWindowSec); err != nil {
+			return err
+		}
+	}
+	for id := range watched {
+		if !seen[id] {
+			delete(watched, id)
+		}
+	}
+	return nil
+}
+
+func inspectPeopleRetryBatch(
+	ctx context.Context,
+	db liveSQL,
+	chunk []int64,
+	watched map[int64]personRetryBaseline,
+	seen map[int64]bool,
+	leaseWindowSec int64,
+) error {
+	idList := make([]string, len(chunk))
+	for i, id := range chunk {
 		idList[i] = strconv.FormatInt(id, 10)
 	}
 	lines, err := db.queryLines(ctx, fmt.Sprintf(`
@@ -723,7 +748,6 @@ func pruneSettledPeopleRetries(ctx context.Context, db liveSQL, watched map[int6
 	if err != nil {
 		return err
 	}
-	seen := make(map[int64]bool, len(lines))
 	for _, line := range lines {
 		parts := strings.Split(line, "\t")
 		if len(parts) != 5 {
@@ -747,11 +771,6 @@ func pruneSettledPeopleRetries(ctx context.Context, db liveSQL, watched map[int6
 			outcome != base.outcome ||
 			failures != base.failures
 		if settled {
-			delete(watched, id)
-		}
-	}
-	for id := range watched {
-		if !seen[id] {
 			delete(watched, id)
 		}
 	}

@@ -224,6 +224,23 @@ func TestWaitPeopleDrainedWaitsForInFlightRetryWithPriorOutcome(t *testing.T) {
 	}
 }
 
+func TestPruneSettledPeopleRetriesBatchesLargeIDLists(t *testing.T) {
+	watched := make(map[int64]personRetryBaseline, peopleRetryBatchSize+25)
+	for i := int64(1); i <= peopleRetryBatchSize+25; i++ {
+		watched[i] = personRetryBaseline{outcome: "failed", failures: 1}
+	}
+	db := &captureQueryDB{}
+	if err := pruneSettledPeopleRetries(t.Context(), db, watched, 3660); err != nil {
+		t.Fatal(err)
+	}
+	if len(db.sqls) != 2 {
+		t.Fatalf("got %d batched queries, want 2 for %d IDs", len(db.sqls), peopleRetryBatchSize+25)
+	}
+	if len(watched) != 0 {
+		t.Fatalf("unseen IDs remaining = %d, want 0", len(watched))
+	}
+}
+
 func TestQueryPeopleCountsReportsDeferredNullOutcomeSeparately(t *testing.T) {
 	db := &captureQueryDB{}
 	if _, err := queryPeopleCounts(t.Context(), db); err != nil {
