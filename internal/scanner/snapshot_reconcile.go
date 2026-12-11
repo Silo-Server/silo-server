@@ -16,10 +16,13 @@ import (
 )
 
 // The four scan snapshot tables (scanned_media_groups, observed_media_locations,
-// media_group_locations and scanned_media_roots) are written only through
-// Reconcile on their repositories. One batch per call takes the table's folder
-// lock, upserts only the rows that differ from the stored ones and, for a
-// pruning call, deletes the stored rows of one scope that the scan did not see.
+// media_group_locations and scanned_media_roots) are written through Reconcile
+// on their repositories. One batch per call takes the table's folder lock,
+// upserts only the rows that differ from the stored ones and, for a pruning
+// call, deletes the stored rows of one scope that the scan did not see. A full
+// scan also sweeps the first three with DeleteOutsideRoots, which takes the same
+// folder lock and deletes the rows outside every library path that no file
+// inside them backs.
 // A row equal to the stored one takes no new version, no row lock and no
 // timestamp change. One descriptor per table lists its columns once; the
 // renderer builds every statement from it, so a column cannot be added to the

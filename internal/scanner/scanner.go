@@ -3931,7 +3931,9 @@ func (s *Scanner) enqueueMetadataWork(ctx context.Context, folder *models.MediaF
 // A subtree scan passes its scope as writeScope, whether or not its walk was
 // complete: it infers a group above the scope from the walked files only, and
 // writing that row would replace its file count with a partial one. Full and
-// single file scans pass none, as reconcileScannedRoots does.
+// single file scans pass none, as reconcileScannedRoots does. A single-file scan
+// infers from that file alone, so it still writes one file's counts over its
+// group and location; the next full scan writes the full counts back.
 func (s *Scanner) reconcileScannedGroups(
 	ctx context.Context,
 	folderID int,
