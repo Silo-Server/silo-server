@@ -241,6 +241,40 @@ describe("buildWatchPageProps", () => {
     expect(props).toMatchObject({ fileId: 21, initialPosition: 35, forceInitialPosition: true });
   });
 
+  it("leaves resume to the server when the last-played part is no longer listed", () => {
+    const version = (file_id: number) => ({ file_id }) as FileVersion;
+    const props = buildWatchPageProps({
+      request: makeRequest(),
+      item: makeWatchDetail({
+        playback_variants: [
+          {
+            variant_id: "movie",
+            part_count: 2,
+            parts: [
+              { part_index: 1, default_file_id: 11, total_duration: 120, versions: [version(11)] },
+              { part_index: 2, default_file_id: 21, total_duration: 120, versions: [version(21)] },
+            ],
+          },
+          {
+            variant_id: "single",
+            part_count: 1,
+            parts: [{ part_index: 1, total_duration: 240, versions: [version(31)] }],
+          },
+        ],
+        user_data: {
+          played: false,
+          is_in_progress: true,
+          position_seconds: 155,
+          duration_seconds: 240,
+          last_file_id: 999,
+        },
+      }),
+      currentProfile: profile,
+    });
+
+    expect(props).toMatchObject({ initialPosition: 0, forceInitialPosition: false });
+  });
+
   it("forces a session-scoped restart when restart=1 is present", () => {
     const props = buildWatchPageProps({
       request: makeRequest("restart=1"),

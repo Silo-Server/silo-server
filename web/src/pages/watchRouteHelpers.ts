@@ -11,15 +11,18 @@ import type {
   WatchPageProps,
 } from "@/player";
 import { resolveVersionAudioLanguage } from "@/player/utils/effectiveAudioLanguage";
-import { isMultipartPart, multipartResume } from "@/player/utils/multipartTimeline";
+import {
+  isMultipartPart,
+  isMultipartVariant,
+  multipartResume,
+} from "@/player/utils/multipartTimeline";
 import { subtitleNeedsBurnIn } from "@/player/utils/subtitleCodecs";
 import { resolveSubtitleAutoSelect } from "@/player/utils/subtitleSort";
 
 /**
  * The file a saved position resumes from when playback names none: the last
  * file played, while the item still lists it, else the first file of an item
- * whose every version is in parts. Without one, a whole-item position could be
- * sent as a position inside the first part.
+ * whose every version is in parts. Undefined when neither applies.
  */
 function multipartResumeFallbackFileId(item: WatchDetail): number | undefined {
   const variants = item.playback_variants ?? [];
@@ -29,10 +32,10 @@ function multipartResumeFallbackFileId(item: WatchDetail): number | undefined {
       variant.parts.some((part) => part.versions.some((version) => version.file_id === fileId)),
     );
   if (lastFileId != null && listed(lastFileId)) return lastFileId;
-  if (variants.length > 0 && variants.every((variant) => variant.parts.length > 1)) {
+  if (variants.length > 0 && variants.every(isMultipartVariant)) {
     return variants[0]?.default_file_id ?? variants[0]?.parts[0]?.versions[0]?.file_id;
   }
-  return lastFileId;
+  return undefined;
 }
 
 /**
@@ -431,7 +434,12 @@ export function buildWatchPageProps({
   // A part whose timeline can't be mapped leaves the position to the server,
   // which maps it or starts the part over, rather than sending a whole-item
   // position as a position inside one part.
-  const unmappedPart = !partResume && isMultipartPart(item.playback_variants, resumeFromFileId);
+  // The same holds when the file to resume is unknown and the item has a
+  // multipart version: the file playback picks may be one of its parts.
+  const unmappedPart =
+    !partResume &&
+    (isMultipartPart(item.playback_variants, resumeFromFileId) ||
+      (resumeFromFileId == null && (item.playback_variants ?? []).some(isMultipartVariant)));
   const initialPosition = partResume?.position ?? (unmappedPart ? 0 : savedPosition);
   // An audio track picked before Play belongs to the file playback asked for.
   // When resume opens another part, the same track there plays instead.

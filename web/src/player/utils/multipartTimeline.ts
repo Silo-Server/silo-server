@@ -15,20 +15,29 @@ interface PartSpan {
   duration: number;
 }
 
+/**
+ * Whether variant is a multipart presentation. It counts by its declared part
+ * total too, so a variant down to one part is still a multipart item, just an
+ * incomplete one.
+ */
+export function isMultipartVariant(variant: PlaybackVariant): boolean {
+  return (
+    variant.parts.length > 1 ||
+    variant.parts.some((part) =>
+      part.versions.some((version) => (version.presentation_part_total ?? 0) > 1),
+    )
+  );
+}
+
 /** The multipart variant holding fileId, or undefined when fileId is not a part. */
 function multipartVariant(
   variants: PlaybackVariant[] | undefined,
   fileId: number | null | undefined,
 ) {
   if (fileId == null) return undefined;
-  // A part counts by its declared total too, so a variant down to one part
-  // is still a multipart item, just an incomplete one.
   return (variants ?? []).find(
     (candidate) =>
-      (candidate.parts.length > 1 ||
-        candidate.parts.some((part) =>
-          part.versions.some((version) => (version.presentation_part_total ?? 0) > 1),
-        )) &&
+      isMultipartVariant(candidate) &&
       candidate.parts.some((part) => part.versions.some((version) => version.file_id === fileId)),
   );
 }
