@@ -1954,17 +1954,16 @@ func (w *MatchWorker) RetryUnmatchedItemsByFolderAndPathPrefix(ctx context.Conte
 		if err != nil {
 			return retried, 0, err
 		}
-		skipped = w.rejectedMoviesAwaitingBackoff(ctx, contentIDs)
-	}
-	if len(skipped) > 0 {
-		stillUnmatched += len(skipped)
-		contentIDs = slices.DeleteFunc(slices.Clone(contentIDs), func(id string) bool {
-			_, ok := skipped[id]
-			return ok
-		})
+		// Keep the original set as well. A local retry can change a
+		// rejection into a transient failure with its own backoff.
+		maps.Copy(skipped, w.rejectedMoviesAwaitingBackoff(ctx, contentIDs))
 	}
 
 	for _, contentID := range contentIDs {
+		if _, queued := skipped[contentID]; queued {
+			stillUnmatched++
+			continue
+		}
 		if ctx.Err() != nil {
 			return retried, stillUnmatched, ctx.Err()
 		}

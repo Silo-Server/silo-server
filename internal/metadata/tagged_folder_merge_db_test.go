@@ -433,17 +433,34 @@ func TestScanKeepsTaggedMovieApartFromTitleWithItsTaggedIDDB(t *testing.T) {
 	h.expectMatched(t, bataanFile, wrongBataan)
 }
 
+// A sidecar can disappear between search and metadata retrieval.
+type interruptedMovieNFO struct {
+	*nfo.Provider
+}
+
+func (p interruptedMovieNFO) GetMetadata(ctx context.Context, req metadata.MetadataRequest) (*metadata.MetadataResult, error) {
+	if req.ProviderIDs["tmdb"] == "9990201" {
+		return nil, metadata.ErrLocalMetadataUnavailable
+	}
+	return p.Provider.GetMetadata(ctx, req)
+}
+
 // The queue fingerprint does not include the NFO. A rescan must still
 // consult a newly added one while the original tie is backed off.
 func TestRescanResolvesRejectedMovieFromNewNFODB(t *testing.T) {
 	first := catalogMovie{tmdb: "9990101", imdb: "tt9000101", title: "Lake City", year: 2011}
 	second := catalogMovie{tmdb: "9990102", imdb: "tt9000102", title: first.title, year: first.year}
-	local := nfo.NewProvider()
-	remote := &stubTMDB{movies: []catalogMovie{first, second}}
+	local := interruptedMovieNFO{nfo.NewProvider()}
+	remote := &stubTMDB{movies: []catalogMovie{
+		first, second,
+		{tmdb: "9990201", imdb: "tt9000201", title: "Cedar Moon", year: 2013},
+		{tmdb: "9990202", imdb: "tt9000202", title: "Cedar Moon", year: 2013},
+	}}
 	h := newIngestHarness(t, local, remote)
 	folder := h.movieLibrary(t, t.TempDir())
 	metadata.SetChainForTest(h.service, folder.ID, local, remote)
 	file := writeMovieFile(t, filepath.Join(folder.Paths[0], "Lake City (2011)"), "Lake City (2011).mkv")
+	other := writeMovieFile(t, filepath.Join(folder.Paths[0], "Cedar Moon (2013)"), "Cedar Moon (2013).mkv")
 	h.ingest(t, folder)
 	if got := h.itemOf(t, file); got.status != "unmatched" {
 		t.Fatalf("expected an unresolved tie, got %+v", got)
@@ -456,7 +473,7 @@ func TestRescanResolvesRejectedMovieFromNewNFODB(t *testing.T) {
 	before := searches()
 	tag, err := h.pool.Exec(t.Context(), `UPDATE movie_match_queue SET state = 'parked', parked_at = NOW()
 		WHERE media_folder_id = $1 AND failure_kind = 'candidate_rejected'`, folder.ID)
-	if err != nil || tag.RowsAffected() != 1 {
+	if err != nil || tag.RowsAffected() != 2 {
 		t.Fatalf("parking rejected movie: rows=%d err=%v", tag.RowsAffected(), err)
 	}
 	h.ingest(t, folder)
@@ -467,6 +484,17 @@ func TestRescanResolvesRejectedMovieFromNewNFODB(t *testing.T) {
 	if err := os.WriteFile(nfoFile, []byte(`<movie><title>Lake City</title><year>2011</year><uniqueid type="tmdb" default="true">9990102</uniqueid></movie>`), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	otherNFO := strings.TrimSuffix(other, ".mkv") + ".nfo"
+	if err := os.WriteFile(otherNFO, []byte(`<movie><title>Cedar Moon</title><year>2013</year><uniqueid type="tmdb" default="true">9990201</uniqueid></movie>`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	before = searches()
 	h.ingest(t, folder)
 	h.expectMatched(t, file, second)
+	if got := searches() - before; got != 2 {
+		t.Fatalf("got %d searches for two changed movies, want one each", got)
+	}
+	if got := h.itemOf(t, other); got.status != "unmatched" {
+		t.Fatalf("provider outage should leave the second movie unmatched, got %+v", got)
+	}
 }
