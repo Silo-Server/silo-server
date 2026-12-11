@@ -60,7 +60,8 @@ type SeasonRequestState struct {
 // complete, not covered by an active request, and that the viewer may request
 // it. One input of the page is not available here: the page lists TMDB's
 // seasons, so a season TMDB does not list (yet, or under another number) is
-// answered requestable and createRequest then refuses it. The page also hides
+// answered requestable and createRequest then refuses it when it can read
+// the series from TMDB. The page also hides
 // titles above the profile's US certification ceiling, which needs TMDB, so a
 // profile with an age-rating limit gets none here and requests from that page.
 func (s *Service) SeasonRequestState(ctx context.Context, viewer Viewer, title SeasonRequestTitle) (SeasonRequestState, error) {
