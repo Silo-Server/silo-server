@@ -23,6 +23,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/Silo-Server/silo-server/internal/cache"
+	"github.com/Silo-Server/silo-server/internal/database"
 	"github.com/Silo-Server/silo-server/internal/database/pglock"
 )
 
@@ -837,7 +838,7 @@ var facetSnapshotColumnsSQL = `
 
 // buildFacetSnapshotLibrary reads one library's facet values. A full build
 // runs its queries once per library on one session, so, like the live facet
-// queries, they are planned for each library (facetPlanArgs on pool).
+// queries, they are planned for each library (database.PlanPerRunArgs on pool).
 func buildFacetSnapshotLibrary(ctx context.Context, q rowQuerier, pool *pgxpool.Pool, order *facetOrder, libraryID int) (*facetSnapshotLibrary, error) {
 	library := &facetSnapshotLibrary{LibraryID: libraryID, BuiltAt: time.Now(), Types: map[string]*facetSnapshotType{}}
 	typeOf := func(itemType string) *facetSnapshotType {
@@ -849,7 +850,7 @@ func buildFacetSnapshotLibrary(ctx context.Context, q rowQuerier, pool *pgxpool.
 		return t
 	}
 
-	rows, err := q.Query(ctx, facetSnapshotFilesSQL, facetPlanArgs(pool, []any{libraryID})...)
+	rows, err := q.Query(ctx, facetSnapshotFilesSQL, database.PlanPerRunArgs(pool, []any{libraryID})...)
 	if err != nil {
 		return nil, fmt.Errorf("reading file facets: %w", err)
 	}
@@ -867,7 +868,7 @@ func buildFacetSnapshotLibrary(ctx context.Context, q rowQuerier, pool *pgxpool.
 		return nil, fmt.Errorf("reading file facets: %w", err)
 	}
 
-	rows, err = q.Query(ctx, facetSnapshotColumnsSQL, facetPlanArgs(pool, []any{libraryID})...)
+	rows, err = q.Query(ctx, facetSnapshotColumnsSQL, database.PlanPerRunArgs(pool, []any{libraryID})...)
 	if err != nil {
 		return nil, fmt.Errorf("reading column facets: %w", err)
 	}
