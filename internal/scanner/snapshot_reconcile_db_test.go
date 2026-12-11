@@ -1208,6 +1208,38 @@ func TestLibraryPathReplacementPrunesRemovedPathSnapshotsDB(t *testing.T) {
 		return filepath.Join(root, "a-root"), filepath.Join(root, "B-root"), filepath.Join(root, "Z-root")
 	}
 
+	t.Run("unreachable_replacement_defers_cleanup_until_recovery", func(t *testing.T) {
+		aRoot, bRoot, _ := roots()
+		a := snapshotReconcileMovie(t, aRoot, "Alpha (2020)", 1)
+		pool, folder, scan := snapshotReconcileLibrary(t, aRoot)
+		snapshotReconcileScan(t, scan, folder)
+
+		checkOldPath := func(wantFiles, wantSnapshots int) {
+			t.Helper()
+			files, err := NewFileRepository(pool).GetByFolderAndPathPrefix(t.Context(), folder.ID, aRoot)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(files) != wantFiles {
+				t.Errorf("old path has %d files, want %d", len(files), wantFiles)
+			}
+			snapshotReconcileRead(t, pool, folder.ID, a, wantSnapshots)
+		}
+		checkOldPath(1, 3)
+		snapshotReconcileSetPaths(t, pool, folder, []string{bRoot})
+		snapshotReconcileScan(t, scan, folder)
+		checkOldPath(1, 3)
+		warning, err := catalog.NewFolderRepository(pool).GetScanWarning(t.Context(), folder.ID)
+		if err != nil || warning.Code == nil || *warning.Code != "dead_root" {
+			t.Fatalf("scan warning = %+v, %v, want dead_root", warning, err)
+		}
+
+		b := snapshotReconcileMovie(t, bRoot, "Beta (2021)", 2)
+		snapshotReconcileScan(t, scan, folder)
+		checkOldPath(0, 0)
+		snapshotReconcileRead(t, pool, folder.ID, b, 3)
+	})
+
 	t.Run("removed_path_pruned_offline_root_kept", func(t *testing.T) {
 		aRoot, bRoot, cRoot := roots()
 		a := snapshotReconcileMovie(t, aRoot, "Alpha (2020)", 1)

@@ -1405,12 +1405,15 @@ func (s *Scanner) scanFolderByRoots(
 		}
 	}
 
-	// When EVERY configured root is unreachable this is an outage, not an
-	// intentionally emptied library: skip the empty-root confirm flow (and do
-	// not consume the operator's one-time cleanup allowance) and let the
-	// dead_root warning below explain the state. The pending scopes still run,
-	// but every root is in the protected set, so their files are neither
-	// marked missing nor deleted.
+	// A root that dropped mid-scan is as much an outage as one that failed the
+	// initial probe; report it so the folder warning and scan result do not
+	// present a partial scan as clean. Each keeps its own classification —
+	// reporting a suspect-empty child as unreachable would hand an operator
+	// contradictory failure information.
+	for _, protectedRoot := range reprobedUnreachable {
+		unreachableRoots = appendUniquePath(unreachableRoots, protectedRoot)
+	}
+	result.UnreachableRoots = unreachableRoots
 	allRootsUnreachable := len(unreachableRoots) > 0 && len(unreachableRoots) == len(configuredRoots)
 	if !seenAnyFiles && totalExisting > 0 && !allRootsUnreachable {
 		var err error
@@ -1432,6 +1435,26 @@ func (s *Scanner) scanFolderByRoots(
 			}
 			return result, nil
 		}
+	}
+
+	finishWithDeadRoots := func() (*ScanResult, error) {
+		if err := s.folderRepo.SetScanWarning(ctx, folder.ID,
+			"dead_root",
+			deadRootWarningMessage(len(configuredRoots), unreachableRoots, suspectRoots),
+			time.Now().UTC(),
+		); err != nil {
+			return nil, fmt.Errorf("recording dead-root warning for folder %d: %w", folder.ID, err)
+		}
+		if err := s.setPartialWalkWarning(ctx, folder.ID, len(unreadablePaths), true); err != nil {
+			return nil, err
+		}
+		return result, nil
+	}
+
+	// During a total outage even rows outside the configured roots may belong
+	// to a library being moved. Defer cleanup until a root is reachable.
+	if allRootsUnreachable {
+		return finishWithDeadRoots()
 	}
 
 	// A reachable root that is a LITERALLY empty directory while rows remain
@@ -1456,20 +1479,11 @@ func (s *Scanner) scanFolderByRoots(
 	if allowEmptyCleanup {
 		suspectRoots = nil
 	}
-	// A root that dropped mid-scan is as much an outage as one that failed the
-	// initial probe; report it so the folder warning and scan result do not
-	// present a partial scan as clean. Each keeps its own classification —
-	// reporting a suspect-empty child as unreachable would hand an operator
-	// contradictory failure information.
-	for _, protectedRoot := range reprobedUnreachable {
-		unreachableRoots = appendUniquePath(unreachableRoots, protectedRoot)
-	}
 	if !allowEmptyCleanup {
 		for _, protectedRoot := range reprobedSuspect {
 			suspectRoots = appendUniquePath(suspectRoots, protectedRoot)
 		}
 	}
-	result.UnreachableRoots = unreachableRoots
 	result.SuspectEmptyRoots = suspectRoots
 
 	// The single protected set every later destructive step reads: offline
@@ -1604,19 +1618,7 @@ func (s *Scanner) scanFolderByRoots(
 
 	switch {
 	case len(unreachableRoots) > 0 || len(suspectRoots) > 0:
-		// Surface the outage so the admin UI explains why part of the library
-		// vanished; the mount-check endpoint or the next fully-healthy scan
-		// clears it (both clear "dead_root" the same way as "empty_root").
-		if err := s.folderRepo.SetScanWarning(ctx, folder.ID,
-			"dead_root",
-			deadRootWarningMessage(len(configuredRoots), unreachableRoots, suspectRoots),
-			time.Now().UTC(),
-		); err != nil {
-			return nil, fmt.Errorf("recording dead-root warning for folder %d: %w", folder.ID, err)
-		}
-		if err := s.setPartialWalkWarning(ctx, folder.ID, len(unreadablePaths), true); err != nil {
-			return nil, err
-		}
+		return finishWithDeadRoots()
 	case len(unreadablePaths) > 0:
 		if err := s.setPartialWalkWarning(ctx, folder.ID, len(unreadablePaths), false); err != nil {
 			return nil, err
