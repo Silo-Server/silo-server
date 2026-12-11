@@ -237,7 +237,10 @@ cast and crew. Appearances as themselves (talk shows, news, reality, and roles n
 "Self") are left out. Each item is a request card (`RequestMediaResult`) with
 `roles`, the person's characters and then crew jobs. `media_type` narrows the
 list to `movie` or `series`; the default `all` keeps both. Items are newest
-first, undated titles last.
+first, undated titles last, and titles with the same date order by media type
+and then TMDB ID. The list pages with `limit` and `cursor` like other v2
+collections. A cursor resumes after the last title's place in that order, so a
+title that joins the library between pages does not shift the rest.
 
 Requests do not have to be on. With requests off the list stays, and items
 without an active request read `request.reason: requests_disabled`. Clients
@@ -252,8 +255,8 @@ is smaller, as TMDB list collections do: the library titles' TMDB IDs, or the
 credits' IMDb and TVDB IDs. A library where every title has a TMDB ID costs one
 TMDB call per person, not one per credit. The read writes no IDs back to the
 catalog. The viewer's rating ceiling then hides titles above it, as on
-discovery; this costs one rating lookup per missing title, cached for every
-profile. A title whose rating cannot be fetched is hidden like an unrated one,
+discovery; a page looks up ratings only for the titles it reads, and they
+are cached for every profile. A title whose rating cannot be fetched is hidden like an unrated one,
 rather than failing the list.
 
 A profile blocked from requests is refused with `403`.

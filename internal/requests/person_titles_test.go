@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strconv"
 	"sync"
 	"testing"
 
@@ -49,6 +50,18 @@ func (f *creditsTMDBClient) FindTMDBID(_ context.Context, _ string, _ string, tv
 func (f *creditsTMDBClient) PersonCredits(_ context.Context, personID int) ([]tmdb.PersonCredit, error) {
 	f.gotPerson = personID
 	return f.credits, f.err
+}
+
+// listMissing reads a person's whole missing list as one page.
+func listMissing(service *Service, viewer Viewer, tmdbPersonID int, mediaType MediaType) ([]PersonTitle, error) {
+	page, err := service.PersonMissingTitles(context.Background(), viewer, PersonTitlesQuery{TMDBPersonID: tmdbPersonID, MediaType: mediaType})
+	return page.Titles, err
+}
+
+func datedCredit(id int, mediaType, date string) tmdb.PersonCredit {
+	credit := personCredit(id, mediaType, "Title "+strconv.Itoa(id), "Lead")
+	credit.ReleaseDate = date
+	return credit
 }
 
 func personCredit(id int, mediaType, title string, roles ...string) tmdb.PersonCredit {
@@ -100,12 +113,12 @@ func TestPersonMissingTitlesListsCreditsTheLibraryLacks(t *testing.T) {
 		want    []personTitleRow
 	}{
 		{"requests on", true, "", []personTitleRow{
-			{20, MediaTypeSeries, []string{"Guest", "Writer"}, true, ""},
 			{30, MediaTypeMovie, []string{"Director"}, true, ""},
+			{20, MediaTypeSeries, []string{"Guest", "Writer"}, true, ""},
 		}},
 		{"requests off", false, "", []personTitleRow{
-			{20, MediaTypeSeries, []string{"Guest", "Writer"}, false, "requests_disabled"},
 			{30, MediaTypeMovie, []string{"Director"}, false, "requests_disabled"},
+			{20, MediaTypeSeries, []string{"Guest", "Writer"}, false, "requests_disabled"},
 		}},
 		{"movies only", true, MediaTypeMovie, []personTitleRow{
 			{30, MediaTypeMovie, []string{"Director"}, true, ""},
@@ -116,7 +129,7 @@ func TestPersonMissingTitlesListsCreditsTheLibraryLacks(t *testing.T) {
 			store.settings.RequestsEnabled = tc.enabled
 			service := newPersonTitlesService(store, client, presence)
 
-			titles, err := service.PersonMissingTitles(t.Context(), parentViewer, 1223786, tc.scope)
+			titles, err := listMissing(service, parentViewer, 1223786, tc.scope)
 			if err != nil {
 				t.Fatalf("PersonMissingTitles: %v", err)
 			}
@@ -149,7 +162,7 @@ func TestPersonMissingTitlesFollowsTheProfileLimits(t *testing.T) {
 	store.settings.RequestsEnabled = true
 
 	service := newPersonTitlesService(store, client, &fakePresence{})
-	if _, err := service.PersonMissingTitles(t.Context(), kidViewer, 1, ""); !errors.Is(err, ErrForbidden) {
+	if _, err := listMissing(service, kidViewer, 1, ""); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("blocked profile err = %v, want ErrForbidden", err)
 	}
 	for viewer, want := range map[Viewer]bool{parentViewer: true, kidViewer: false} {
@@ -169,7 +182,7 @@ func TestPersonMissingTitlesFollowsTheProfileLimits(t *testing.T) {
 	client.certFails = map[int]bool{50: true}
 	service = newPersonTitlesService(store, client, &fakePresence{available: map[MediaType]map[int]bool{MediaTypeMovie: {40: true}}})
 	service.SetEntitlementResolver(ratedCeiling{rating: "PG-13"})
-	titles, err := service.PersonMissingTitles(t.Context(), parentViewer, 1, "")
+	titles, err := listMissing(service, parentViewer, 1, "")
 	if err != nil {
 		t.Fatalf("PersonMissingTitles: %v", err)
 	}
@@ -188,7 +201,7 @@ func TestPersonMissingTitlesOfAPersonTMDBDoesNotHave(t *testing.T) {
 	client := &creditsTMDBClient{err: fmt.Errorf("person 9: %w", tmdb.ErrNotFound)}
 	store := newFakeStore()
 	store.settings.RequestsEnabled = true
-	titles, err := newPersonTitlesService(store, client, &fakePresence{}).PersonMissingTitles(t.Context(), parentViewer, 9, "")
+	titles, err := listMissing(newPersonTitlesService(store, client, &fakePresence{}), parentViewer, 9, "")
 	if err != nil || titles == nil || len(titles) != 0 {
 		t.Fatalf("titles = %+v, %v; want an empty list", titles, err)
 	}
@@ -254,7 +267,7 @@ func TestPersonMissingTitlesKnowsSeriesHeldByTVDBID(t *testing.T) {
 			service.SetUserRepository(requestUserRepo{})
 			service.SetGroupPolicyProvider(requestGroupProvider{group: &access.GroupPolicy{RequestsAllowed: true}})
 
-			titles, err := service.PersonMissingTitles(t.Context(), parentViewer, 1, "")
+			titles, err := listMissing(service, parentViewer, 1, "")
 			if err != nil {
 				t.Fatalf("PersonMissingTitles: %v", err)
 			}
@@ -293,5 +306,65 @@ func TestPersonMissingTitlesRatingsStopWhenCancelled(t *testing.T) {
 	}
 	if len(client.certAsked) != 0 {
 		t.Fatalf("looked up ratings for %v after the read was canceled", client.certAsked)
+	}
+}
+
+// The list pages newest first by a keyset that does not move: equal dates
+// order by media type, then TMDB ID, and undated titles come last. Under a
+// rating ceiling, a page rates only the titles it reads.
+func TestPersonMissingTitlesPages(t *testing.T) {
+	credits := []tmdb.PersonCredit{
+		datedCredit(5, "movie", ""),
+		datedCredit(3, "series", "2022-03-01"),
+		datedCredit(2, "movie", "2023-01-01"),
+		datedCredit(1, "movie", "2024-05-01"),
+		datedCredit(4, "movie", "2022-03-01"),
+	}
+	owned := &fakePresence{available: map[MediaType]map[int]bool{MediaTypeMovie: {2: true}}}
+	store := newFakeStore()
+	store.settings.RequestsEnabled = true
+	ids := func(page PersonTitlesPage) []int {
+		out := []int{}
+		for _, title := range page.Titles {
+			out = append(out, title.TMDBID)
+		}
+		return out
+	}
+
+	client := &creditsTMDBClient{credits: credits}
+	service := newPersonTitlesService(store, client, owned)
+	query := PersonTitlesQuery{TMDBPersonID: 1, Limit: 2}
+	var got [][]int
+	for {
+		page, err := service.PersonMissingTitles(t.Context(), parentViewer, query)
+		if err != nil {
+			t.Fatalf("PersonMissingTitles: %v", err)
+		}
+		got = append(got, ids(page))
+		if !page.More {
+			break
+		}
+		last := page.Titles[len(page.Titles)-1].Key()
+		query.After = &last
+	}
+	if want := [][]int{{1, 4}, {3, 5}}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("pages = %v, want %v", got, want)
+	}
+
+	client = &creditsTMDBClient{
+		certTMDBClient: certTMDBClient{certs: map[int]string{1: "PG", 3: "PG", 4: "R", 5: "PG"}},
+		credits:        credits,
+	}
+	service = newPersonTitlesService(store, client, owned)
+	service.SetEntitlementResolver(ratedCeiling{rating: "PG-13"})
+	page, err := service.PersonMissingTitles(t.Context(), parentViewer, PersonTitlesQuery{TMDBPersonID: 1, Limit: 1})
+	if err != nil {
+		t.Fatalf("PersonMissingTitles under a ceiling: %v", err)
+	}
+	if !reflect.DeepEqual(ids(page), []int{1}) || !page.More {
+		t.Fatalf("first rated page = %v more=%v, want [1] more=true", ids(page), page.More)
+	}
+	if slices.Contains(client.certAsked, 5) {
+		t.Fatalf("rated %v for a one-title page; 5 is past the page", client.certAsked)
 	}
 }

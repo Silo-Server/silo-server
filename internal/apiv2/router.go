@@ -1190,7 +1190,7 @@ type MediaRequestService interface {
 	GetDetail(ctx context.Context, viewer mediarequests.Viewer, mediaType mediarequests.MediaType, tmdbID int) (*mediarequests.MediaDetail, error)
 	CreateRequest(ctx context.Context, viewer mediarequests.Viewer, input mediarequests.CreateRequestInput) (*mediarequests.Request, error)
 	PersonMissingTitlesAllowed(ctx context.Context, viewer mediarequests.Viewer) (bool, error)
-	PersonMissingTitles(ctx context.Context, viewer mediarequests.Viewer, tmdbPersonID int, mediaType mediarequests.MediaType) ([]mediarequests.PersonTitle, error)
+	PersonMissingTitles(ctx context.Context, viewer mediarequests.Viewer, query mediarequests.PersonTitlesQuery) (mediarequests.PersonTitlesPage, error)
 	ListMine(ctx context.Context, viewer mediarequests.Viewer, filter mediarequests.ListFilter) ([]*mediarequests.Request, error)
 	GetRequest(ctx context.Context, viewer mediarequests.Viewer, id string) (*mediarequests.Request, error)
 	ListStudios(ctx context.Context, viewer mediarequests.Viewer) ([]mediarequests.DiscoverBrandCard, error)

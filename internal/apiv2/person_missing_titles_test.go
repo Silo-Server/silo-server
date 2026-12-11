@@ -9,11 +9,23 @@ import (
 	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
 )
 
-func (f *fakeRequests) PersonMissingTitles(_ context.Context, viewer mediarequests.Viewer, tmdbPersonID int, mediaType mediarequests.MediaType) ([]mediarequests.PersonTitle, error) {
-	if err := f.record(viewer, "person_missing_titles", tmdbPersonID, mediaType); err != nil {
-		return nil, err
+// PersonMissingTitles answers two titles, 949 then 950, paged after
+// query.After by TMDB ID.
+func (f *fakeRequests) PersonMissingTitles(_ context.Context, viewer mediarequests.Viewer, query mediarequests.PersonTitlesQuery) (mediarequests.PersonTitlesPage, error) {
+	if err := f.record(viewer, "person_missing_titles", query); err != nil {
+		return mediarequests.PersonTitlesPage{}, err
 	}
-	return []mediarequests.PersonTitle{{MediaResult: fixtureResult(949), Roles: []string{"Lead Detective", "Producer"}}}, nil
+	var titles []mediarequests.PersonTitle
+	for _, id := range []int{949, 950} {
+		if query.After == nil || id > query.After.TMDBID {
+			titles = append(titles, mediarequests.PersonTitle{MediaResult: fixtureResult(id), Roles: []string{"Lead Detective", "Producer"}})
+		}
+	}
+	more := query.Limit > 0 && len(titles) > query.Limit
+	if more {
+		titles = titles[:query.Limit]
+	}
+	return mediarequests.PersonTitlesPage{Titles: titles, More: more}, nil
 }
 
 func (f *fakeRequests) PersonMissingTitlesAllowed(context.Context, mediarequests.Viewer) (bool, error) {
@@ -24,6 +36,7 @@ func personMissingDeps(svc *fakeRequests, people *fakeCatalogActions) Dependenci
 	deps := requestDeps(svc)
 	deps.CatalogAccess = &fakeCatalog{}
 	deps.People = people
+	deps.CursorSecret = []byte("synthetic-person-missing-secret")
 	return deps
 }
 
@@ -37,12 +50,13 @@ func TestListPersonMissingTitles(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d; body %s", rec.Code, rec.Body.String())
 	}
-	if want := []any{1158, mediarequests.MediaTypeMovie}; svc.lastCall != "person_missing_titles" || !reflect.DeepEqual(svc.lastArgs, want) {
-		t.Fatalf("service call = %s %v, want person_missing_titles %v", svc.lastCall, svc.lastArgs, want)
+	want := mediarequests.PersonTitlesQuery{TMDBPersonID: 1158, MediaType: mediarequests.MediaTypeMovie, Limit: 50}
+	if svc.lastCall != "person_missing_titles" || !reflect.DeepEqual(svc.lastArgs, []any{want}) {
+		t.Fatalf("service call = %s %v, want person_missing_titles %+v", svc.lastCall, svc.lastArgs, want)
 	}
 	var body PersonMissingTitles
 	decodeBody(t, rec.Body, &body)
-	if !body.TMDBLinked || len(body.Items) != 1 || body.Items[0].TMDBID != 949 ||
+	if !body.TMDBLinked || len(body.Items) != 2 || body.Items[0].TMDBID != 949 || body.Page.HasMore ||
 		!reflect.DeepEqual(body.Items[0].Roles, []string{"Lead Detective", "Producer"}) || !body.Items[0].Request.Requestable {
 		t.Fatalf("body = %+v", body)
 	}
@@ -58,7 +72,7 @@ func TestListPersonMissingTitles(t *testing.T) {
 		Prefix+"/catalog/people/7/missing-titles", "", requestOwner)
 	body = PersonMissingTitles{}
 	decodeBody(t, rec.Body, &body)
-	if rec.Code != http.StatusOK || body.TMDBLinked || body.Items == nil || len(body.Items) != 0 || svc.lastCall != "" {
+	if rec.Code != http.StatusOK || body.TMDBLinked || body.Items == nil || len(body.Items) != 0 || body.Page.HasMore || svc.lastCall != "" {
 		t.Fatalf("unlinked person: status %d, body %s, service call %q", rec.Code, rec.Body.String(), svc.lastCall)
 	}
 
@@ -67,6 +81,41 @@ func TestListPersonMissingTitles(t *testing.T) {
 		Prefix+"/catalog/people/7/missing-titles", "", requestOwner)
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("blocked profile, unlinked person: status %d, want 403; body %s", rec.Code, rec.Body.String())
+	}
+}
+
+// The list pages by an opaque cursor bound to the person and the media type
+// filter: the next page resumes after the last title's key.
+func TestListPersonMissingTitlesPages(t *testing.T) {
+	svc := &fakeRequests{}
+	handler := NewHandler(personMissingDeps(svc, &fakeCatalogActions{}))
+	path := Prefix + "/catalog/people/7/missing-titles"
+	rec := do(t, handler, http.MethodGet, path+"?limit=1", "", requestOwner)
+	var first PersonMissingTitles
+	decodeBody(t, rec.Body, &first)
+	if rec.Code != http.StatusOK || len(first.Items) != 1 || first.Items[0].TMDBID != 949 || !first.Page.HasMore || first.Page.NextCursor == "" {
+		t.Fatalf("first page: status %d, body %s", rec.Code, rec.Body.String())
+	}
+
+	rec = do(t, handler, http.MethodGet, path+"?limit=1&cursor="+first.Page.NextCursor, "", requestOwner)
+	var second PersonMissingTitles
+	decodeBody(t, rec.Body, &second)
+	if rec.Code != http.StatusOK || len(second.Items) != 1 || second.Items[0].TMDBID != 950 || second.Page.HasMore || second.Page.NextCursor != "" {
+		t.Fatalf("second page: status %d, body %s", rec.Code, rec.Body.String())
+	}
+	after := mediarequests.PersonTitleKey{ReleaseDate: "1995-12-15", MediaType: mediarequests.MediaTypeMovie, TMDBID: 949}
+	if query := svc.lastArgs[0].(mediarequests.PersonTitlesQuery); query.After == nil || *query.After != after {
+		t.Fatalf("second page resumed after %+v, want %+v", query.After, after)
+	}
+
+	for name, url := range map[string]string{
+		"another media type": path + "?limit=1&media_type=movie&cursor=" + first.Page.NextCursor,
+		"another person":     Prefix + "/catalog/people/9/missing-titles?limit=1&cursor=" + first.Page.NextCursor,
+		"tampered":           path + "?limit=1&cursor=x" + first.Page.NextCursor,
+	} {
+		if rec := do(t, handler, http.MethodGet, url, "", requestOwner); rec.Code != http.StatusBadRequest {
+			t.Fatalf("%s cursor: status %d, want 400; body %s", name, rec.Code, rec.Body.String())
+		}
 	}
 }
 

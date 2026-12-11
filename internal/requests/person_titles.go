@@ -1,6 +1,7 @@
 package requests
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -52,29 +53,86 @@ type personTitleKey struct {
 	id        int
 }
 
-// PersonMissingTitles lists the movies and series a TMDB person is credited
-// on that the library does not have, newest first. mediaType narrows the list
-// to movies or series; empty keeps both.
+// PersonTitleKey is a missing title's place in the list: newest first,
+// undated titles last, equal dates ordered by media type and then TMDB ID.
+// None of these change while the list is paged, so a page resumes after a
+// key even when the title it names has left the list.
+type PersonTitleKey struct {
+	ReleaseDate string
+	MediaType   MediaType
+	TMDBID      int
+}
+
+// Key is the title's place in the list.
+func (t PersonTitle) Key() PersonTitleKey {
+	return PersonTitleKey{ReleaseDate: t.ReleaseDate, MediaType: t.MediaType, TMDBID: t.TMDBID}
+}
+
+func comparePersonTitleKeys(a, b PersonTitleKey) int {
+	if (a.ReleaseDate == "") != (b.ReleaseDate == "") {
+		if a.ReleaseDate == "" {
+			return 1
+		}
+		return -1
+	}
+	if c := cmp.Compare(b.ReleaseDate, a.ReleaseDate); c != 0 {
+		return c
+	}
+	if c := cmp.Compare(a.MediaType, b.MediaType); c != 0 {
+		return c
+	}
+	return cmp.Compare(a.TMDBID, b.TMDBID)
+}
+
+// PersonTitlesQuery selects a page of a person's missing titles.
+type PersonTitlesQuery struct {
+	TMDBPersonID int
+	// MediaType narrows the list to movies or series; empty keeps both.
+	MediaType MediaType
+	// After resumes the list after this key; nil starts at the newest title.
+	After *PersonTitleKey
+	// Limit is the page size; 0 returns the rest of the list.
+	Limit int
+}
+
+// PersonTitlesPage is one page of a person's missing titles.
+type PersonTitlesPage struct {
+	Titles []PersonTitle
+	// More reports titles after the page.
+	More bool
+}
+
+// PersonMissingTitles lists a page of the movies and series a TMDB person is
+// credited on that the library does not have, in PersonTitleKey order.
 //
 // Unlike discovery it does not require requests to be turned on: with
 // requests off every title reads requests_disabled, so clients can still show
 // what is missing. A profile blocked from requests is kept out, as it is from
 // discovery, and the viewer's rating ceiling hides titles above it.
-func (s *Service) PersonMissingTitles(ctx context.Context, viewer Viewer, tmdbPersonID int, mediaType MediaType) ([]PersonTitle, error) {
+func (s *Service) PersonMissingTitles(ctx context.Context, viewer Viewer, query PersonTitlesQuery) (PersonTitlesPage, error) {
+	titles, more, err := s.personMissingTitles(ctx, viewer, query)
+	if err != nil {
+		return PersonTitlesPage{}, err
+	}
+	return PersonTitlesPage{Titles: titles, More: more}, nil
+}
+
+func (s *Service) personMissingTitles(ctx context.Context, viewer Viewer, query PersonTitlesQuery) ([]PersonTitle, bool, error) {
+	tmdbPersonID, mediaType := query.TMDBPersonID, query.MediaType
 	if s == nil || s.store == nil || s.tmdb == nil {
-		return nil, errors.New("request service is not configured")
+		return nil, false, errors.New("request service is not configured")
 	}
 	client, ok := s.tmdb.(TMDBPersonCreditsClient)
 	if !ok {
-		return nil, errors.New("requests: tmdb client cannot list person credits")
+		return nil, false, errors.New("requests: tmdb client cannot list person credits")
 	}
 	if tmdbPersonID <= 0 {
-		return nil, fmt.Errorf("%w: tmdb person id is required", ErrInvalidInput)
+		return nil, false, fmt.Errorf("%w: tmdb person id is required", ErrInvalidInput)
 	}
 	if mediaType != "" {
 		normalized, err := normalizeMediaType(mediaType)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		mediaType = normalized
 	}
@@ -83,21 +141,21 @@ func (s *Service) PersonMissingTitles(ctx context.Context, viewer Viewer, tmdbPe
 	// rest against the library's titles without a TMDB ID (heldWithoutTMDBID).
 	ctx = withTMDBOnlyPresence(withPolicyCache(ctx))
 	if err := s.ensureProfileRequestsAllowed(ctx, viewer); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	ceiling, err := s.viewerContentCeiling(ctx, viewer)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
 	credits, err := client.PersonCredits(ctx, tmdbPersonID)
 	if errors.Is(err, tmdb.ErrNotFound) {
 		// The stored TMDB ID is stale (merged or removed on TMDB): there is
 		// no filmography to list.
-		return []PersonTitle{}, nil
+		return []PersonTitle{}, false, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	raw := &tmdb.MediaPage{Page: 1, TotalPages: 1}
 	roles := make(map[personTitleKey][]string, len(credits))
@@ -115,28 +173,67 @@ func (s *Service) PersonMissingTitles(ctx context.Context, viewer Viewer, tmdbPe
 	// have their rating looked up.
 	page, err := s.enrichPageWithCeiling(ctx, viewer, raw, "")
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	held, err := s.heldWithoutTMDBID(ctx, page.Results)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	missing := make([]MediaResult, 0, len(page.Results))
+	var missing []MediaResult
 	for _, result := range page.Results {
-		if result.LibraryContentID == "" && !held[personTitleKey{result.MediaType, result.TMDBID}] {
+		if result.LibraryContentID != "" || held[personTitleKey{result.MediaType, result.TMDBID}] {
+			continue
+		}
+		key := PersonTitleKey{ReleaseDate: result.ReleaseDate, MediaType: result.MediaType, TMDBID: result.TMDBID}
+		if query.After == nil || comparePersonTitleKeys(key, *query.After) > 0 {
 			missing = append(missing, result)
 		}
 	}
-	if ceiling != "" {
-		if missing, err = s.withinCeiling(ctx, missing, ceiling); err != nil {
-			return nil, err
-		}
+	slices.SortFunc(missing, func(a, b MediaResult) int {
+		return comparePersonTitleKeys(
+			PersonTitleKey{ReleaseDate: a.ReleaseDate, MediaType: a.MediaType, TMDBID: a.TMDBID},
+			PersonTitleKey{ReleaseDate: b.ReleaseDate, MediaType: b.MediaType, TMDBID: b.TMDBID})
+	})
+	page.Results, err = s.takePage(ctx, missing, ceiling, query.Limit)
+	if err != nil {
+		return nil, false, err
 	}
-	out := make([]PersonTitle, 0, len(missing))
-	for _, result := range missing {
+	more := query.Limit > 0 && len(page.Results) > query.Limit
+	if more {
+		page.Results = page.Results[:query.Limit]
+	}
+	out := make([]PersonTitle, 0, len(page.Results))
+	for _, result := range page.Results {
 		out = append(out, PersonTitle{MediaResult: result, Roles: roles[personTitleKey{result.MediaType, result.TMDBID}]})
 	}
-	return out, nil
+	return out, more, nil
+}
+
+// takePage returns up to limit+1 of results (all of them when limit is 0),
+// the extra one telling the caller a next page exists. Under a rating
+// ceiling it rates results in order, only as many as the page still needs,
+// so a page costs rating lookups for the titles it reads and no more.
+func (s *Service) takePage(ctx context.Context, results []MediaResult, ceiling string, limit int) ([]MediaResult, error) {
+	if ceiling == "" {
+		if limit > 0 && len(results) > limit+1 {
+			results = results[:limit+1]
+		}
+		return results, nil
+	}
+	if limit <= 0 {
+		return s.withinCeiling(ctx, results, ceiling)
+	}
+	kept := make([]MediaResult, 0, limit+1)
+	for len(results) > 0 && len(kept) <= limit {
+		batch := results[:min(limit+1-len(kept), len(results))]
+		results = results[len(batch):]
+		allowed, err := s.withinCeiling(ctx, batch, ceiling)
+		if err != nil {
+			return nil, err
+		}
+		kept = append(kept, allowed...)
+	}
+	return kept, nil
 }
 
 // withinCeiling keeps the results rated at or under the viewer's ceiling. A

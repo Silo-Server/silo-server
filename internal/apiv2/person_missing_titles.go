@@ -13,6 +13,8 @@ import (
 type PersonMissingTitlesInput struct {
 	ID        ID     `path:"id" doc:"Person identifier" example:"7"`
 	MediaType string `query:"media_type" enum:"movie,series,all" default:"all" doc:"Restrict the list to movies or series" example:"all"`
+	LimitParam
+	Cursor string `query:"cursor" maxLength:"1024" doc:"Opaque cursor from page.next_cursor" example:"eyJpIjo1MH0"`
 }
 
 // PersonMissingTitle is one title the person is credited on that the
@@ -25,7 +27,8 @@ type PersonMissingTitle struct {
 // PersonMissingTitles is the listPersonMissingTitles response.
 type PersonMissingTitles struct {
 	TMDBLinked bool                 `json:"tmdb_linked" doc:"Whether the person has a TMDB ID. A person without one has no provider filmography, so items is empty" example:"true"`
-	Items      []PersonMissingTitle `json:"items" doc:"The person's movies and series the library does not have, newest first and undated titles last. Appearances as themselves are left out. Each carries its request state: with requests turned off the list stays, and a title without an active request reads requests_disabled. Empty, never null"`
+	Items      []PersonMissingTitle `json:"items" doc:"A page of the person's movies and series the library does not have, newest first and undated titles last; titles with the same date order by media type, then TMDB ID. Appearances as themselves are left out. Each carries its request state: with requests turned off the list stays, and a title without an active request reads requests_disabled. Empty, never null"`
+	Page       PageInfo             `json:"page" doc:"Cursor state"`
 }
 
 // PersonMissingTitlesOutput wraps PersonMissingTitles.
@@ -51,9 +54,12 @@ func registerPersonMissingTitles(reg *Registry) {
 		"Discover listPersonMissingTitles, the person page's list of titles the library does not have. allowed is false for a profile blocked from requests, which the list refuses.")),
 		reg.getPersonMissingTitlesCapability)
 
+	cursors := NewCursors(reg.deps.CursorSecret)
 	op := humaOp(http.MethodGet, Prefix+"/catalog/people/{id}/missing-titles", "listPersonMissingTitles", "catalog",
 		"The movies and series a person is credited on (cast or crew) that the library does not have, from TMDB, each with the request state the viewer would see on discovery. A profile blocked from requests is refused.")
-	Register(reg, viewerOperation(op), reg.listPersonMissingTitles)
+	Register(reg, viewerOperation(op), func(ctx context.Context, in *PersonMissingTitlesInput) (*PersonMissingTitlesOutput, error) {
+		return reg.listPersonMissingTitles(ctx, cursors, in)
+	})
 }
 
 // getPersonMissingTitlesCapability answers allowed=false to a profile blocked
@@ -75,7 +81,30 @@ func (reg *Registry) getPersonMissingTitlesCapability(ctx context.Context, _ *Ca
 	return &PersonMissingTitlesCapabilityOutput{Body: doc}, nil
 }
 
-func (reg *Registry) listPersonMissingTitles(ctx context.Context, in *PersonMissingTitlesInput) (*PersonMissingTitlesOutput, error) {
+// personMissingPosition is the listPersonMissingTitles cursor payload: the
+// key of the last title the previous page emitted.
+type personMissingPosition struct {
+	ReleaseDate string `json:"d"`
+	MediaType   string `json:"t"`
+	TMDBID      int    `json:"i"`
+}
+
+// personMissingScope binds a cursor to the viewer, its access policy, the
+// person, and the media type filter.
+func personMissingScope(ctx context.Context, viewer mediarequests.Viewer, personID int, mediaType string) CursorScope {
+	return CursorScope{
+		OperationID: "listPersonMissingTitles",
+		Security:    strconv.Itoa(viewer.UserID) + "/" + viewer.ProfileID + "/" + viewerScopeDigest(ctx),
+		Filter:      strconv.Itoa(personID) + "/" + mediaType,
+		Sort:        "-release_date,media_type,tmdb_id",
+		Tiebreaker:  "tmdb_id",
+	}
+}
+
+func (reg *Registry) listPersonMissingTitles(ctx context.Context, cursors *Cursors, in *PersonMissingTitlesInput) (*PersonMissingTitlesOutput, error) {
+	if p := cursors.Unconfigured(); p != nil {
+		return nil, p
+	}
 	people, p := reg.people()
 	if p != nil {
 		return nil, p
@@ -101,6 +130,15 @@ func (reg *Registry) listPersonMissingTitles(ctx context.Context, in *PersonMiss
 	if !allowed {
 		return nil, requestProblem(mediarequests.ErrForbidden)
 	}
+	scope := personMissingScope(ctx, viewer, id, in.MediaType)
+	var after *mediarequests.PersonTitleKey
+	if in.Cursor != "" {
+		var pos personMissingPosition
+		if p := cursors.Decode(scope, in.Cursor, &pos); p != nil {
+			return nil, p
+		}
+		after = &mediarequests.PersonTitleKey{ReleaseDate: pos.ReleaseDate, MediaType: mediarequests.MediaType(pos.MediaType), TMDBID: pos.TMDBID}
+	}
 	person, err := people.Person(ctx, int64(id), false, filter)
 	if err != nil {
 		return nil, serviceProblem(err)
@@ -116,9 +154,18 @@ func (reg *Registry) listPersonMissingTitles(ctx context.Context, in *PersonMiss
 	if mediaType == "all" {
 		mediaType = ""
 	}
-	titles, err := svc.PersonMissingTitles(ctx, viewer, tmdbPersonID, mediaType)
+	page, err := svc.PersonMissingTitles(ctx, viewer, mediarequests.PersonTitlesQuery{TMDBPersonID: tmdbPersonID, MediaType: mediaType, After: after, Limit: in.Limit})
 	if err != nil {
 		return nil, requestProblem(err)
+	}
+	titles := page.Titles
+	if page.More && len(titles) > 0 {
+		last := titles[len(titles)-1].Key()
+		next, err := cursors.Encode(scope, personMissingPosition{ReleaseDate: last.ReleaseDate, MediaType: string(last.MediaType), TMDBID: last.TMDBID})
+		if err != nil {
+			return nil, err
+		}
+		out.Page = PageInfo{NextCursor: next, HasMore: true}
 	}
 	results := make([]mediarequests.MediaResult, 0, len(titles))
 	for _, title := range titles {
