@@ -1208,6 +1208,13 @@ func (s *Scanner) scanFolderByRoots(
 		configuredRoots = cleanScanRoots(walkRoots)
 	}
 	roots := compactScanRoots(configuredRoots)
+	// With no usable root (every path blank or cleaning to "."), nothing is
+	// walked and the empty-root guard below never fires, so the end-of-scan
+	// sweep would take every cataloged file as outside the library's roots
+	// and delete it. Refuse the scan before any destructive step.
+	if len(roots) == 0 {
+		return nil, fmt.Errorf("folder %d has no usable library path; refusing a full scan", folder.ID)
+	}
 
 	// An unreachable root (dead drive, lost mount) is temporarily offline, not
 	// removed from the library: its files are left untouched below — not
