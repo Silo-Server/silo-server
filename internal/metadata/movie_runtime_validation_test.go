@@ -412,24 +412,31 @@ func TestMovieRuntimeBeforeLiteralSpelling(t *testing.T) {
 
 func TestMovieRuntimePreservesDurableIdentity(t *testing.T) {
 	t.Parallel()
-	const id, title, year = "movie-runtime-identity", "Lake City", 2011
+	const id, title, year = "movie-tmdb-810001", "Lake City", 2011
 	const kept, rival = "810001", "810002"
+	keptRow := []string{testTMDBProvider, kept}
+	deadRow := []string{testTMDBProvider, rival}
 	for _, tc := range []struct {
 		name           string
 		mode           RefreshMode
 		status, column string
-		stale          []string
+		durable, stale []string
 	}{
-		{name: "matched movie with no path ID", mode: ModeInitialMatch, status: "matched"},
-		{name: "retry with a stale column", mode: ModeScheduledRefresh, status: "unmatched", column: "810003", stale: []string{testTMDBProvider, "810003"}},
-		{name: "retry with a malformed column", mode: ModeScheduledRefresh, status: "unmatched", column: "0"},
+		{name: "matched movie with no path ID", mode: ModeInitialMatch, status: "matched", durable: keptRow},
+		{name: "matched movie with a conflicting column", mode: ModeInitialMatch, status: "matched", durable: keptRow, column: rival},
+		{name: "retry with a conflicting column", mode: ModeScheduledRefresh, status: "unmatched", durable: keptRow, column: rival},
+		{name: "ordinary refresh with a conflicting column", mode: ModeManualRefresh, status: "matched", durable: keptRow, column: rival},
+		{name: "retry with a stale column", mode: ModeScheduledRefresh, status: "unmatched", durable: keptRow, column: "810003", stale: []string{testTMDBProvider, "810003"}},
+		{name: "retry with a malformed column", mode: ModeScheduledRefresh, status: "unmatched", durable: keptRow, column: "0"},
+		{name: "column only", mode: ModeScheduledRefresh, status: "matched", durable: []string{}, column: kept},
+		{name: "column replaces a dead row", mode: ModeScheduledRefresh, status: "unmatched", durable: deadRow, stale: deadRow, column: kept},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			h := newTestHarness()
 			repo, _ := seedProviderIdentity(t, h, &models.MediaItem{
 				ContentID: id, Type: matchContentTypeMovie, Title: title, Year: year, Status: tc.status, TmdbID: tc.column,
-			}, []string{testTMDBProvider, kept}, tc.stale)
+			}, tc.durable, tc.stale)
 			req := ProcessRequest{Mode: tc.mode, ContentID: id}
 			if tc.mode == ModeInitialMatch {
 				req.Hints = &MatchHints{Title: title, Year: year, Type: matchContentTypeMovie, DurationSeconds: 90 * 60}

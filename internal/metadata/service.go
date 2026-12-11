@@ -1951,7 +1951,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		// rather than fetched and kept, and the providers re-supply the right
 		// ones. A choice that confirms or extends the match keeps them.
 		chosen := canonicalIdentityProviderIDs(req.callerProviderIDs)
-		req.identityCorrection = identityChoiceCorrects(chosen, storedItemIdentity(existing, req.durableProviderIDs))
+		req.identityCorrection = identityChoiceCorrects(chosen, storedItemIdentity(existing, req.durableProviderIDs, req.recordedStaleProviderIDs))
 		if req.identityCorrection {
 			for _, key := range trustedSearchIDKeys {
 				if chosen[key] == "" {
@@ -1979,11 +1979,13 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		if err != nil {
 			return nil, fmt.Errorf("loading existing item: %w", err)
 		}
-		// A stale or malformed column must not displace a live durable ID
-		// for the same provider before a scheduled retry checks runtime.
-		columnIDs := canonicalIdentityProviderIDs(storedIdentityProviderIDs(existing))
-		suppressProviderIDValues(columnIDs, req.recordedStaleProviderIDs)
-		maps.Copy(accumulatedIDs, columnIDs)
+		// Use the same stored identity for search and local corrections.
+		stored := storedItemIdentity(existing, req.durableProviderIDs, req.recordedStaleProviderIDs)
+		for key, value := range canonicalIdentityProviderIDs(stored) {
+			if !req.recordedStaleProviderIDs.has(key, value) {
+				accumulatedIDs[key] = value
+			}
+		}
 		contentType = existing.Type
 		suppressProviderIDValues(accumulatedIDs, req.recordedStaleProviderIDs)
 
@@ -2021,9 +2023,8 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		}
 		// Local metadata for a different title than the one kept is left
 		// out (identify_sticky.go).
-		stored := accumulatedIDs
-		if req.Mode == ModeManualRefresh {
-			stored = storedItemIdentity(existing, req.durableProviderIDs)
+		if req.Mode == ModeScheduledRefresh {
+			stored = accumulatedIDs
 		}
 		localHints := collectLocalIdentityHints(ctx, itemChain, searchQuery, req.recordedStaleProviderIDs)
 		skipLocalProvider, err = s.localIdentityConflict(ctx, req.Mode, req.ContentID, localHints, stored, req.recordedStaleProviderIDs)
@@ -3023,7 +3024,7 @@ func (s *MetadataService) mergeAndPersist(
 	// new identity. The id may move first: a rename keeps the children, but a
 	// merge onto another row takes on that row's, whose edits are its own.
 	replacesShow := req.identityCorrection && normalizeItemTypeForContentID(contentType) == matchContentTypeSeries &&
-		correctionNamesDifferentShow(contentType, storedItemIdentity(existingItem, req.durableProviderIDs), accumulator.ProviderIDs)
+		correctionNamesDifferentShow(contentType, storedItemIdentity(existingItem, req.durableProviderIDs, req.recordedStaleProviderIDs), accumulator.ProviderIDs)
 	// A Reset to Provider resets the row it was asked for. Like replacesShow,
 	// it doesn't follow a merge onto another row, whose edits and locks are
 	// that row's own: the merged row gets an ordinary refresh.
@@ -3136,7 +3137,7 @@ func (s *MetadataService) mergeAndPersist(
 	suppressProviderIDValues(durableIDs, accumulator.sameRunStaleProviderIDs)
 	// The identity the item being written holds, before a correction's
 	// rejected IDs leave it: they are what shows the item is the wrong match.
-	writtenIdentity := storedItemIdentity(existingItem, durableIDs)
+	writtenIdentity := storedItemIdentity(existingItem, durableIDs, nil)
 	suppressProviderIDValues(durableIDs, accumulator.rejectedIdentityProviderIDs)
 	if len(durableIDs) > 0 {
 		if accumulator.ProviderIDs == nil {
@@ -3232,13 +3233,12 @@ func (s *MetadataService) mergeAndPersist(
 		suppressProviderIDValues(existingResult.ProviderIDs, accumulator.recordedStaleProviderIDs)
 		suppressProviderIDValues(existingResult.ProviderIDs, accumulator.sameRunStaleProviderIDs)
 		suppressProviderIDValues(existingResult.ProviderIDs, accumulator.rejectedIdentityProviderIDs)
-		// A fill-empty merge must not copy a malformed legacy column back
-		// over the live durable ID that resolved this movie.
-		if contentType == matchContentTypeMovie && mergeMode == MergeFillEmpty {
+		// Provider IDs only fill empty fields during merge. Keep the durable
+		// IDs this movie resolved against over any conflicting legacy columns.
+		if contentType == matchContentTypeMovie {
 			for key, id := range canonicalIdentityProviderIDs(durableIDs) {
-				_, valid := sanitizeProviderIDValue(key, existingResult.ProviderIDs[key])
-				if !valid && id == accumulator.ProviderIDs[key] {
-					delete(existingResult.ProviderIDs, key)
+				if id == accumulator.ProviderIDs[key] {
+					existingResult.ProviderIDs[key] = id
 				}
 			}
 		}
@@ -11714,16 +11714,18 @@ func canonicalIdentityProviderIDs(ids map[string]string) map[string]string {
 	return chosen
 }
 
-// storedItemIdentity returns the TMDB, TVDB and IMDb IDs an item
-// already has: its columns, then its durable provider-ID rows for any key the
-// columns leave empty.
-func storedItemIdentity(item *models.MediaItem, durable map[string]string) map[string]string {
+// storedItemIdentity returns the identity used to recognize a correction.
+// A movie's live durable rows take precedence over its legacy columns, just
+// as they do for ownership checks. A column can still be the only ID after
+// an edit. Keep dead IDs where no replacement exists for correction checks.
+func storedItemIdentity(item *models.MediaItem, durable map[string]string, stale providerIDValueSet) map[string]string {
 	stored := storedIdentityProviderIDs(item)
 	if stored == nil {
 		stored = map[string]string{}
 	}
 	for key, value := range canonicalIdentityProviderIDs(durable) {
-		if strings.TrimSpace(stored[key]) == "" {
+		liveMovieID := item != nil && item.Type == matchContentTypeMovie && !stale.has(key, value)
+		if liveMovieID || strings.TrimSpace(stored[key]) == "" {
 			stored[key] = value
 		}
 	}
