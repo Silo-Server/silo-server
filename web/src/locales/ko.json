@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "이 페어링은 만료됐거나 취소됐거나 이미 사용됐어요. 관리자 페이지에서 “Mac 추가”를 다시 시작하세요."
+      "value": "이 페어링은 만료됐거나 취소됐거나 이미 사용됐어요. 관리자 페이지에서 Mac을 다시 페어링하세요."
     }
   ],
   "error.not_acceptable": [
@@ -1191,6 +1191,30 @@
     {
       "type": 0,
       "value": "신작"
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "누군가 요청한 작품 중 라이브러리에 추가된 작품이에요."
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "최근 요청된 작품"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "내가 요청한 작품 중 라이브러리에 추가된 작품이에요."
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "내 요청"
     }
   ],
   "home.recipe.returningShowsDefault.description": [
@@ -49953,12 +49977,6 @@
       "value": "Silo Node 앱"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Mac 추가"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -50031,10 +50049,10 @@
       "value": "페어링 생성"
     }
   ],
-  "web.admin.nodes.addMac.description": [
+  "web.admin.nodes.addMac.downloadApp": [
     {
       "type": 0,
-      "value": "Apple 실리콘 Mac을 트랜스코딩 노드로 사용하세요. Mac 자체 하드웨어로 비디오를 변환해요."
+      "value": "Silo Node 다운로드"
     }
   ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
@@ -50155,16 +50173,40 @@
       "value": "터미널"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Mac 추가"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "이 연결은 암호화되지 않아요. 신뢰할 수 있는 네트워크에서만 사용하세요."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Silo 컨테이너"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "다른 머신에서 Silo Docker 이미지를 트랜스코딩 노드로 실행해요. 해당 머신의 주소를 입력하세요."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "노드 실행 방식"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Apple 실리콘 Mac"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Silo Node 앱이 Mac을 이 서버와 페어링하고, Mac은 자체 하드웨어로 비디오를 변환해요."
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [
@@ -94700,6 +94742,12 @@
       "value": "보고 싶은 목록에 있음"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "키워드"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -113517,6 +113565,12 @@
       "value": "시청 기록을 바탕으로 고른 작품"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "내가 요청한 작품 중 라이브러리에 추가된 작품"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -113660,6 +113714,12 @@
       "value": "개봉일 기준 최신순"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "모든 사용자의 요청 중 라이브러리에 추가된 작품"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -113674,6 +113734,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "각 시청자가 직접 요청한 작품 중 라이브러리에 추가된 작품"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -114945,10 +115011,22 @@
       "value": "출시일 기준 최신순으로 정렬한 작품이에요."
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "모든 사용자의 요청 중 라이브러리에 추가된 작품이에요."
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "각 시청자의 시청 기록을 바탕으로 골라요."
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "각 시청자가 직접 요청한 작품 중 라이브러리에 추가된 작품이에요."
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -115155,10 +115233,22 @@
       "value": "최신 개봉작"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "최근 요청된 작품"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "나를 위한 추천"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "내 요청"
     }
   ],
   "web.home.rows.kinds.retiredAward": [

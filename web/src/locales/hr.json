@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Ovo je uparivanje isteklo, otkazano je ili je već iskorišteno. Ponovno pokrenite „Dodaj Mac“ u administraciji."
+      "value": "Ovo je uparivanje isteklo, otkazano je ili je već iskorišteno. Ponovno uparite Mac iz administracije."
     }
   ],
   "error.not_acceptable": [
@@ -1191,6 +1191,30 @@
     {
       "type": 0,
       "value": "Nova izdanja"
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "Naslovi koje je bilo tko zatražio, a sada su u medijateci."
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "Nedavno zatraženo"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "Naslovi koje ste zatražili, a sada su u medijateci."
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "Vaši zahtjevi"
     }
   ],
   "home.recipe.returningShowsDefault.description": [
@@ -61912,12 +61936,6 @@
       "value": "Aplikacija Silo Node"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Dodaj Mac"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -61990,10 +62008,10 @@
       "value": "Stvori uparivanje"
     }
   ],
-  "web.admin.nodes.addMac.description": [
+  "web.admin.nodes.addMac.downloadApp": [
     {
       "type": 0,
-      "value": "Koristite Mac s čipom Apple silicon kao čvor za transkodiranje. Video pretvara vlastitim hardverom."
+      "value": "Preuzmi Silo Node"
     }
   ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
@@ -62118,16 +62136,40 @@
       "value": "Terminal"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Dodaj Mac"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "Ova veza nije šifrirana. Koristite je samo na mreži kojoj vjerujete."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Silo kontejner"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "Drugo računalo pokreće Silo Docker sliku kao transkod čvor. Vi unosite njegovu adresu."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "Kako se čvor izvodi"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Mac s Apple siliconom"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Aplikacija Silo Node uparuje Mac s ovim poslužiteljem, a Mac pretvara video vlastitim hardverom."
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [
@@ -111879,6 +111921,12 @@
       "value": "Na popisu za gledanje"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "Ključna riječ"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -135028,6 +135076,12 @@
       "value": "Odabrano iz vaše povijesti gledanja"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "Ono što ste zatražili, a sada je u medijateci"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -135193,6 +135247,12 @@
       "value": "Najnovije po datumu izlaska"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Zahtjevi svih, sada u medijateci"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -135207,6 +135267,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Vlastiti zahtjevi svakog gledatelja, sada u medijateci"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -136600,10 +136666,22 @@
       "value": "Naslovi po datumu izlaska, najnoviji prvi."
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Zahtjevi svih, sada u medijateci."
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "Odabrano iz povijesti gledanja svakog gledatelja."
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Vlastiti zahtjevi svakog gledatelja, sada u medijateci."
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -136810,10 +136888,22 @@
       "value": "Nova izdanja"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Nedavno zatraženo"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "Preporučeno za vas"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Vaši zahtjevi"
     }
   ],
   "web.home.rows.kinds.retiredAward": [

@@ -3833,7 +3833,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Read a pairing's state, for the Add a Mac dialog: whether the Mac redeemed it, and whether the server reached the Mac and enabled its node. */
+    /** Read a pairing's state, for the Mac choice of Add Transcode Node: whether the Mac redeemed it, and whether the server reached the Mac and enabled its node. */
     get: operations["getAdminNodePairing"];
     put?: never;
     post?: never;
@@ -13200,13 +13200,13 @@ export interface paths {
     get?: never;
     /**
      * Replace a profile's avatar with an uploaded image (multipart form, part `avatar`: JPEG, PNG or WebP, at most 10 MiB; the whole request, framing included, at most 11 MiB).
-     * @description A server with no avatar store answers 503 dependency_unavailable. The upload takes the account's avatar lock: while another write on the account's avatars holds it for 30 seconds, the avatar is not changed and the answer is 503 dependency_unavailable with Retry-After: 30; repeat it then. An upload that waited behind the deletion of its account is 404 not_found.
+     * @description Whoever may manage the household in updateProfile (the verified primary profile, or a server administrator acting as no profile where updateProfile accepts that) may replace any profile's avatar. Any other profile may replace only its own, and a request acting as no profile may replace the avatar of an account's only profile. Other callers get 403 permission_denied, or 403 profile_verification_required when the acting primary profile has a PIN that this request has not verified. A server with no avatar store answers 503 dependency_unavailable. The upload takes the account's avatar lock: while another write on the account's avatars holds it for 30 seconds, the avatar is not changed and the answer is 503 dependency_unavailable with Retry-After: 30; repeat it then. An upload that waited behind the deletion of its account is 404 not_found.
      */
     put: operations["uploadProfileAvatar"];
     post?: never;
     /**
      * Remove a profile's uploaded avatar; a preset avatar is left as is.
-     * @description Takes the account's avatar lock. While another write on the account's avatars holds it for 30 seconds, nothing changes and the answer is 503 dependency_unavailable with Retry-After: 30. Nothing changed, so a retry removes whatever upload is current when it runs, including one made after the 503.
+     * @description Whoever may manage the household in updateProfile (the verified primary profile, or a server administrator acting as no profile where updateProfile accepts that) may remove any profile's avatar. Any other profile may remove only its own, and a request acting as no profile may remove the avatar of an account's only profile. Other callers get 403 permission_denied, or 403 profile_verification_required when the acting primary profile has a PIN that this request has not verified. Takes the account's avatar lock. While another write on the account's avatars holds it for 30 seconds, nothing changes and the answer is 503 dependency_unavailable with Retry-After: 30. Nothing changed, so a retry removes whatever upload is current when it runs, including one made after the 503.
      */
     delete: operations["deleteProfileAvatar"];
     options?: never;
@@ -24301,6 +24301,11 @@ export interface components {
       /** Format: double */
       position_seconds: number;
       /**
+       * Format: date-time
+       * @description When position_seconds was observed or the pause state last changed. While the session plays, the player is near position_seconds plus the time since this instant, so a client can advance the position between reads. Absent when the server does not know; a client must then show position_seconds as is.
+       */
+      position_updated_at?: string;
+      /**
        * Format: uri-reference
        * @description Card-size poster of the title (an episode's series poster) as a path on this server: a signed getArtwork path when the art is cached, on any storage backend, or a signed getItemPoster link while it is not cached yet. Never a metadata provider's or off-server object store's URL. Absent when there is no poster, and on a server that cannot issue poster links (the catalog capabilities then report item_posters false)
        */
@@ -24451,6 +24456,8 @@ export interface components {
       node_routing: boolean;
       /** @description Rows may carry output_container and output_protocol */
       output_format: boolean;
+      /** @description Rows may carry position_updated_at */
+      position_updated_at: boolean;
       /** @description Opaque revision of this document */
       revision: string;
       /** @description Rows may carry source_video_height */
@@ -30130,6 +30137,8 @@ export interface components {
       facet_value_search?: boolean;
       /** @description listCatalogItemCollections answers the collections a title's page lists under "Also in" */
       item_collections?: boolean;
+      /** @description Rule groups in catalog queries, sections, and Smart collections accept keyword with is and is_not, which compare a title's keywords (metadata keywords and NFO tag values) whole and ignoring case */
+      keyword_rules?: boolean;
       /** @description queryCatalogLetters answers how many titles of a title-ordered query-source browse file under each letter and where each letter's first title sits, for an alphabetical jump bar */
       letter_index?: boolean;
       /**
@@ -35015,7 +35024,7 @@ export interface components {
       evidence_json?: unknown;
       /**
        * Format: date-time
-       * @description RFC 3339 instant in UTC with millisecond precision
+       * @description When a scan first created this group's row; a scan that changes the group keeps it, and a group that a scan removed and a later scan records again gets a new row and a new time; for rows recorded before this release, the oldest sighting still stored
        * @example 2026-01-02T03:04:05.678Z
        */
       first_seen_at: string;
@@ -35025,7 +35034,7 @@ export interface components {
       inferred_type: string;
       /**
        * Format: date-time
-       * @description RFC 3339 instant in UTC with millisecond precision
+       * @description When a scan last changed what it records for this group; a scan that finds it unchanged leaves it alone, except that a full scan can rewrite a group with files under two separate library paths; for rows unchanged since before this release, the last sighting
        * @example 2026-01-02T03:04:05.678Z
        */
       last_seen_at: string;

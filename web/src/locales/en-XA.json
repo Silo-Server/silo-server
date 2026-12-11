@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "⟦Ţĥîš þåîŕîñĝ éẋþîŕéđ, ŵåš çåñçéļļéđ, öŕ ŵåš åļŕéåđý ûšéđ. Šţåŕţ Åđđ å Ṁåç åĝåîñ îñ Åđɱîñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Ţĥîš þåîŕîñĝ éẋþîŕéđ, ŵåš çåñçéļļéđ, öŕ ŵåš åļŕéåđý ûšéđ. Þåîŕ ţĥé Ṁåç åĝåîñ ƒŕöɱ Åđɱîñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "error.not_acceptable": [
@@ -1191,6 +1191,30 @@
     {
       "type": 0,
       "value": "⟦Ñéŵ Ŕéļéåšéš~~~~~⟧"
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "⟦Ţîţļéš åñýöñé ŕéǫûéšţéđ ţĥåţ åŕé ñöŵ îñ ţĥé ļîƀŕåŕý.~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéçéñţļý Ŕéǫûéšţéđ~~~~~~~~⟧"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "⟦Ţîţļéš ýöû ŕéǫûéšţéđ ţĥåţ åŕé ñöŵ îñ ţĥé ļîƀŕåŕý.~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "⟦Ýöûŕ Ŕéǫûéšţš~~~~~~⟧"
     }
   ],
   "home.recipe.returningShowsDefault.description": [
@@ -60793,12 +60817,6 @@
       "value": "⟦Šîļö Ñöđé åþþ~~~~~~⟧"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "⟦Åđđ å Ṁåç~~~~⟧"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -60871,10 +60889,10 @@
       "value": "⟦Çŕéåţé þåîŕîñĝ~~~~~~⟧"
     }
   ],
-  "web.admin.nodes.addMac.description": [
+  "web.admin.nodes.addMac.downloadApp": [
     {
       "type": 0,
-      "value": "⟦Ûšé å Ṁåç ŵîţĥ Åþþļé šîļîçöñ åš å ţŕåñšçöđé ñöđé. Îţ çöñṽéŕţš ṽîđéö ŵîţĥ îţš öŵñ ĥåŕđŵåŕé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Đöŵñļöåđ Šîļö Ñöđé~~~~~~~~⟧"
     }
   ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
@@ -60999,16 +61017,40 @@
       "value": "⟦Ţéŕɱîñåļ~~~~⟧"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "⟦Åđđ å Ṁåç~~~~⟧"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "⟦Ţĥîš çöññéçţîöñ îšñ'ţ éñçŕýþţéđ. Ûšé îţ öñļý öñ å ñéţŵöŕķ ýöû ţŕûšţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "⟦Šîļö çöñţåîñéŕ~~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "⟦Åñöţĥéŕ ɱåçĥîñé ŕûñš ţĥé Šîļö Đöçķéŕ îɱåĝé åš å ţŕåñšçöđé ñöđé. Ýöû éñţéŕ îţš åđđŕéšš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "⟦Ĥöŵ ţĥé ñöđé ŕûñš~~~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "⟦Ṁåç ŵîţĥ Åþþļé šîļîçöñ~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé Šîļö Ñöđé åþþ þåîŕš ţĥé Ṁåç ŵîţĥ ţĥîš šéŕṽéŕ, åñđ ţĥé Ṁåç çöñṽéŕţš ṽîđéö ŵîţĥ îţš öŵñ ĥåŕđŵåŕé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [
@@ -111793,6 +111835,12 @@
       "value": "⟦Îñ ŵåţçĥļîšţ~~~~~⟧"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "⟦Ķéýŵöŕđ~~~⟧"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -134550,6 +134598,12 @@
       "value": "⟦Þîçķéđ ƒŕöɱ ýöûŕ ŵåţçĥ ĥîšţöŕý~~~~~~~~~~~~⟧"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "⟦Ŵĥåţ ýöû ŕéǫûéšţéđ ţĥåţ îš ñöŵ îñ ţĥé ļîƀŕåŕý~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -134720,6 +134774,12 @@
       "value": "⟦Ñéŵéšţ ƀý ŕéļéåšé đåţé~~~~~~~~~⟧"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "⟦Éṽéŕýöñé'š ŕéǫûéšţš, ñöŵ îñ ţĥé ļîƀŕåŕý~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -134738,6 +134798,12 @@
     {
       "type": 0,
       "value": "~~~~~~⟧"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "⟦Éåçĥ ṽîéŵéŕ'š ŕéǫûéšţš, ñöŵ îñ ţĥé ļîƀŕåŕý~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -136144,10 +136210,22 @@
       "value": "⟦Ţîţļéš ƀý ŕéļéåšé đåţé, ñéŵéšţ ƒîŕšţ.~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "⟦Éṽéŕýöñé'š ŕéǫûéšţš, ñöŵ îñ ţĥé ļîƀŕåŕý.~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "⟦Þîçķéđ ƒŕöɱ éåçĥ ṽîéŵéŕ'š öŵñ ŵåţçĥ ĥîšţöŕý.~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "⟦Éåçĥ ṽîéŵéŕ'š ŕéǫûéšţš, ñöŵ îñ ţĥé ļîƀŕåŕý.~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -136354,10 +136432,22 @@
       "value": "⟦Ñéŵ ŕéļéåšéš~~~~~⟧"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéçéñţļý ŕéǫûéšţéđ~~~~~~~~⟧"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "⟦Ŕéçöɱɱéñđéđ ƒöŕ ýöû~~~~~~~~⟧"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "⟦Ýöûŕ ŕéǫûéšţš~~~~~~⟧"
     }
   ],
   "web.home.rows.kinds.retiredAward": [

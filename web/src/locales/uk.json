@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Термін дії цього під’єднання минув, його скасовано або вже використано. Знову запустіть «Додати Mac» у панелі адміністрування."
+      "value": "Термін дії цього під’єднання минув, його скасовано або вже використано. Під’єднайте Mac знову в панелі адміністрування."
     }
   ],
   "error.not_acceptable": [
@@ -1191,6 +1191,30 @@
     {
       "type": 0,
       "value": "Новинки"
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "Запитані будь-ким фільми й серіали, що вже є в бібліотеці."
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "Нещодавні запити"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "Запитані вами фільми й серіали, що вже є в бібліотеці."
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "Ваші запити"
     }
   ],
   "home.recipe.returningShowsDefault.description": [
@@ -68070,12 +68094,6 @@
       "value": "Застосунок Silo Node"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Додати Mac"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -68148,10 +68166,10 @@
       "value": "Створити під’єднання"
     }
   ],
-  "web.admin.nodes.addMac.description": [
+  "web.admin.nodes.addMac.downloadApp": [
     {
       "type": 0,
-      "value": "Використовуйте Mac з Apple silicon як вузол транскодування. Він конвертує відео власним обладнанням."
+      "value": "Завантажити Silo Node"
     }
   ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
@@ -68276,16 +68294,40 @@
       "value": "Термінал"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Додати Mac"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "Це з’єднання не зашифровано. Використовуйте його лише в мережі, якій довіряєте."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Контейнер Silo"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "Інша машина запускає образ Silo Docker як вузол транскодування. Ви вводите його адресу."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "Як працює вузол"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Mac з Apple silicon"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Застосунок Silo Node під’єднує Mac до цього сервера, і Mac конвертує відео за допомогою власного обладнання."
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [
@@ -120645,6 +120687,12 @@
       "value": "У списку перегляду"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "Ключове слово"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -145976,6 +146024,12 @@
       "value": "Підібрано за вашою історією переглядів"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "Запитане вами, що вже є в бібліотеці"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -146156,6 +146210,12 @@
       "value": "Найновіші за датою виходу"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Назви із запитів усіх глядачів, що вже є в бібліотеці"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -146170,6 +146230,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Назви із власних запитів кожного глядача, що вже є в бібліотеці"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -147610,10 +147676,22 @@
       "value": "Назви за датою виходу, спочатку найновіші."
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Назви із запитів усіх глядачів, що вже є в бібліотеці."
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "Добірка на основі історії переглядів кожного глядача."
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Назви із власних запитів кожного глядача, що вже є в бібліотеці."
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -147820,10 +147898,22 @@
       "value": "Новинки"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Нещодавні запити"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "Рекомендовано для вас"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Ваші запити"
     }
   ],
   "web.home.rows.kinds.retiredAward": [

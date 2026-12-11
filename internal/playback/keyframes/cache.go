@@ -71,7 +71,7 @@ func Load(ctx context.Context, path string) (Index, error) {
 		return idx, err
 	}
 
-	idx, err := readPlanIndex(f, info.Size())
+	idx, err := readPlanIndex(ctx, f, info.Size())
 	if err != nil && transient(err) {
 		return Index{}, err
 	}
@@ -104,10 +104,13 @@ func Reject(file Version) {
 	indexCache.rejected[file] = struct{}{}
 }
 
-// transient reports an error reading the file, which says nothing lasting
-// about it: a later playback tries again. Anything else describes the file.
+// transient reports a failed or canceled read, which says nothing lasting
+// about the file: a later playback tries again. Anything else describes the
+// file.
 func transient(err error) bool {
-	return errors.As(err, new(*fs.PathError))
+	return errors.As(err, new(*fs.PathError)) ||
+		errors.Is(err, context.Canceled) ||
+		errors.Is(err, context.DeadlineExceeded)
 }
 
 // settle turns a lasting failure into ErrNoIndex: the file isn't Matroska, is

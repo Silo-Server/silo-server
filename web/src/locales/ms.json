@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Penggandingan ini telah tamat tempoh, dibatalkan atau sudah digunakan. Mulakan “Tambah Mac” semula dalam halaman pentadbir."
+      "value": "Penggandingan ini telah tamat tempoh, dibatalkan atau sudah digunakan. Gandingkan Mac semula daripada Pentadbir."
     }
   ],
   "error.not_acceptable": [
@@ -1191,6 +1191,30 @@
     {
       "type": 0,
       "value": "Keluaran baharu"
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "Tajuk yang diminta oleh sesiapa sahaja dan kini ada dalam pustaka."
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "Diminta baru-baru ini"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "Tajuk yang anda minta dan kini ada dalam pustaka."
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "Permintaan anda"
     }
   ],
   "home.recipe.returningShowsDefault.description": [
@@ -49493,12 +49517,6 @@
       "value": "Apl Silo Node"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Tambah Mac"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -49571,10 +49589,10 @@
       "value": "Cipta penggandingan"
     }
   ],
-  "web.admin.nodes.addMac.description": [
+  "web.admin.nodes.addMac.downloadApp": [
     {
       "type": 0,
-      "value": "Gunakan Mac dengan Apple silicon sebagai nod transkod. Mac itu menukar video dengan perkakasannya sendiri."
+      "value": "Muat turun Silo Node"
     }
   ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
@@ -49695,16 +49713,40 @@
       "value": "Terminal"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Tambah Mac"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "Sambungan ini tidak disulitkan. Gunakannya hanya pada rangkaian yang anda percayai."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Bekas Silo"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "Mesin lain menjalankan imej Docker Silo sebagai nod transkod. Anda memasukkan alamat mesin itu."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "Cara nod berjalan"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Mac dengan Apple silicon"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Apl Silo Node menggandingkan Mac dengan pelayan ini, dan Mac menukar video dengan perkakasannya sendiri."
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [
@@ -94176,6 +94218,12 @@
       "value": "Dalam senarai tontonan"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "Kata kunci"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -112787,6 +112835,12 @@
       "value": "Dipilih daripada sejarah tontonan anda"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "Apa yang anda minta dan kini ada dalam pustaka"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -112930,6 +112984,12 @@
       "value": "Terbaharu mengikut tarikh tayangan"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Permintaan semua orang, kini ada dalam pustaka"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -112944,6 +113004,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Permintaan setiap penonton sendiri, kini ada dalam pustaka"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -114211,10 +114277,22 @@
       "value": "Judul mengikut tarikh tayangan, terbaharu dahulu."
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Permintaan semua orang, kini ada dalam pustaka."
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "Dipilih daripada sejarah tontonan setiap penonton sendiri."
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Permintaan setiap penonton sendiri, kini ada dalam pustaka."
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -114421,10 +114499,22 @@
       "value": "Keluaran baharu"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Diminta baru-baru ini"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "Disyorkan untuk anda"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Permintaan anda"
     }
   ],
   "web.home.rows.kinds.retiredAward": [

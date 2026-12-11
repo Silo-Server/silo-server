@@ -272,10 +272,10 @@ func (h *Handler) handleABSAuthorize(w http.ResponseWriter, r *http.Request) {
 }
 
 // allowAuthAttempt applies real ABS's authentication rate limit, shared by
-// /login and /auth/refresh, per client address. Over the limit it answers
-// 429 with ABS's JSON body and returns false.
+// /login, /auth/refresh, and /api/me/password, per client address. Over the
+// limit it answers 429 with ABS's JSON body and returns false.
 func (h *Handler) allowAuthAttempt(w http.ResponseWriter, r *http.Request) bool {
-	if h.deps.LoginLimiter.allow(clientIP(r)) {
+	if h.deps.LoginLimiter.allowRequest(r) {
 		return true
 	}
 	w.Header().Set("Retry-After", "60")

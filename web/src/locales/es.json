@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Esta vinculación caducó, se canceló o ya se usó. Vuelve a iniciar “Añadir un Mac” en la administración."
+      "value": "Esta vinculación caducó, se canceló o ya se usó. Vuelve a vincular el Mac desde la administración."
     }
   ],
   "error.not_acceptable": [
@@ -1191,6 +1191,30 @@
     {
       "type": 0,
       "value": "Estrenos"
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "Títulos que alguien solicitó y que ya están en la biblioteca."
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "Solicitados recientemente"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "Títulos que solicitaste y que ya están en la biblioteca."
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "Tus solicitudes"
     }
   ],
   "home.recipe.returningShowsDefault.description": [
@@ -61912,12 +61936,6 @@
       "value": "App Silo Node"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Añadir un Mac"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -61990,10 +62008,10 @@
       "value": "Crear vinculación"
     }
   ],
-  "web.admin.nodes.addMac.description": [
+  "web.admin.nodes.addMac.downloadApp": [
     {
       "type": 0,
-      "value": "Usa un Mac con Apple silicon como nodo de transcodificación. Convierte el video con su propio hardware."
+      "value": "Descargar Silo Node"
     }
   ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
@@ -62114,16 +62132,40 @@
       "value": "Terminal"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Añadir un Mac"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "Esta conexión no está cifrada. Úsala solo en una red de confianza."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Contenedor de Silo"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "Otro equipo ejecuta la imagen Docker de Silo como nodo de transcodificación. Tú introduces su dirección."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "Cómo se ejecuta el nodo"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Mac con Apple silicon"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "La app Silo Node vincula el Mac con este servidor, y el Mac convierte el video con su propio hardware."
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [
@@ -111614,6 +111656,12 @@
       "value": "En la lista para ver"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "Palabra clave"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -134655,6 +134703,12 @@
       "value": "Elegidos a partir de tu historial de reproducción"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "Lo que solicitaste y que ya está en la biblioteca"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -134820,6 +134874,12 @@
       "value": "Lo más reciente por fecha de estreno"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Solicitudes de todos, ya en la biblioteca"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -134834,6 +134894,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Lo que solicitó cada persona, ya en la biblioteca"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -136203,10 +136269,22 @@
       "value": "Títulos por fecha de estreno, del más reciente al más antiguo."
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Solicitudes de todos, ya en la biblioteca."
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "Elegidos según el historial de reproducción de cada persona."
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Lo que solicitó cada persona, ya en la biblioteca."
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -136413,10 +136491,22 @@
       "value": "Estrenos recientes"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Solicitados recientemente"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "Recomendado para ti"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Tus solicitudes"
     }
   ],
   "web.home.rows.kinds.retiredAward": [

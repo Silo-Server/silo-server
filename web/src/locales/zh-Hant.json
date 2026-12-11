@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "此配對已過期、已取消或已使用。請在管理介面中重新執行「新增 Mac」。"
+      "value": "此配對已過期、已取消或已使用。請在管理介面中重新配對這台 Mac。"
     }
   ],
   "error.not_acceptable": [
@@ -1191,6 +1191,30 @@
     {
       "type": 0,
       "value": "最新發行"
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "任何人請求過、現已加入媒體庫的作品。"
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "最近請求"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "你請求過、現已加入媒體庫的作品。"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "你的請求"
     }
   ],
   "home.recipe.returningShowsDefault.description": [
@@ -50027,12 +50051,6 @@
       "value": "Silo Node App"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "新增 Mac"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -50105,10 +50123,10 @@
       "value": "建立配對"
     }
   ],
-  "web.admin.nodes.addMac.description": [
+  "web.admin.nodes.addMac.downloadApp": [
     {
       "type": 0,
-      "value": "將搭載 Apple 晶片的 Mac 作為轉碼節點，以其本身的硬體轉換影片。"
+      "value": "下載 Silo Node"
     }
   ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
@@ -50229,16 +50247,40 @@
       "value": "終端機"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "新增 Mac"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "此連線未加密。請只在你信任的網路上使用。"
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Silo 容器"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "另一部機器以轉碼節點的形式執行 Silo Docker 映像檔。你需要輸入該機器的位址。"
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "節點的執行方式"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "搭載 Apple 晶片的 Mac"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Silo Node App 會將 Mac 與此伺服器配對，Mac 會以自身的硬體轉換影片。"
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [
@@ -95232,6 +95274,12 @@
       "value": "在待看清單中"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "關鍵字"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -114119,6 +114167,12 @@
       "value": "根據你的觀看記錄挑選"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "你請求過、現已加入媒體庫的內容"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -114262,6 +114316,12 @@
       "value": "依上映日期排序的最新作品"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "所有人的請求，現已加入媒體庫"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -114276,6 +114336,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "每位觀眾各自的請求，現已加入媒體庫"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -115579,10 +115645,22 @@
       "value": "依上映日期排序的作品，最新的在前。"
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "所有人的請求，現已加入媒體庫。"
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "根據每位觀眾自己的觀看記錄挑選。"
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "每位觀眾各自的請求，現已加入媒體庫。"
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -115789,10 +115867,22 @@
       "value": "最新上映"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "最近請求"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "為你推薦"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "你的請求"
     }
   ],
   "web.home.rows.kinds.retiredAward": [

@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Срок действия привязки истёк, она отменена или уже использована. Снова запустите «Добавить Mac» в панели администратора."
+      "value": "Срок действия привязки истёк, она отменена или уже использована. Привяжите Mac заново в панели администратора."
     }
   ],
   "error.not_acceptable": [
@@ -1191,6 +1191,30 @@
     {
       "type": 0,
       "value": "Новинки"
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "Фильмы и сериалы, запрошенные любым пользователем и уже доступные в медиатеке."
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "Недавно запрошенное"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "Фильмы и сериалы, которые вы запросили и которые уже есть в медиатеке."
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "Ваши запросы"
     }
   ],
   "home.recipe.returningShowsDefault.description": [
@@ -68980,12 +69004,6 @@
       "value": "Приложение Silo Node"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Добавить Mac"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -69058,10 +69076,10 @@
       "value": "Создать привязку"
     }
   ],
-  "web.admin.nodes.addMac.description": [
+  "web.admin.nodes.addMac.downloadApp": [
     {
       "type": 0,
-      "value": "Используйте Mac с Apple silicon как узел транскодирования. Он преобразует видео собственными аппаратными средствами."
+      "value": "Скачать Silo Node"
     }
   ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
@@ -69186,16 +69204,40 @@
       "value": "Терминал"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Добавить Mac"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "Это подключение не зашифровано. Используйте его только в доверенной сети."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Контейнер Silo"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "На другом компьютере образ Silo для Docker работает как узел транскодирования. Вы указываете его адрес."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "Как работает узел"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Mac с Apple silicon"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Приложение Silo Node привязывает Mac к этому серверу, а Mac преобразует видео на собственном оборудовании."
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [
@@ -121883,6 +121925,12 @@
       "value": "В списке просмотра"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "Ключевое слово"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -147318,6 +147366,12 @@
       "value": "Подобрано по вашей истории просмотра"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "То, что вы запросили и что уже есть в медиатеке"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -147510,6 +147564,12 @@
       "value": "Самые новые по дате выхода"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Запросы всех пользователей, которые уже есть в медиатеке"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -147524,6 +147584,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Собственные запросы каждого зрителя, которые уже есть в медиатеке"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -148964,10 +149030,22 @@
       "value": "Фильмы и сериалы по дате выхода, сначала новые."
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Запросы всех пользователей, которые уже есть в медиатеке."
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "Подобрано по истории просмотра каждого зрителя."
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Собственные запросы каждого зрителя, которые уже есть в медиатеке."
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -149174,10 +149252,22 @@
       "value": "Новинки"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Недавно запрошенное"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "Рекомендуем вам"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Ваши запросы"
     }
   ],
   "web.home.rows.kinds.retiredAward": [

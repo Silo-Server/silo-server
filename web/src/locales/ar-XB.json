@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "\u200F\u202EThis pairing expired, was cancelled, or was already used. Start Add a Mac again in Admin.\u202C"
+      "value": "\u200F\u202EThis pairing expired, was cancelled, or was already used. Pair the Mac again from Admin.\u202C"
     }
   ],
   "error.not_acceptable": [
@@ -1191,6 +1191,30 @@
     {
       "type": 0,
       "value": "\u200F\u202ENew Releases\u202C"
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETitles anyone requested that are now in the library.\u202C"
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERecently Requested\u202C"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETitles you requested that are now in the library.\u202C"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour Requests\u202C"
     }
   ],
   "home.recipe.returningShowsDefault.description": [
@@ -58861,12 +58885,6 @@
       "value": "\u200F\u202ESilo Node app\u202C"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EAdd a Mac\u202C"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -58939,10 +58957,10 @@
       "value": "\u200F\u202ECreate pairing\u202C"
     }
   ],
-  "web.admin.nodes.addMac.description": [
+  "web.admin.nodes.addMac.downloadApp": [
     {
       "type": 0,
-      "value": "\u200F\u202EUse a Mac with Apple silicon as a transcode node. It converts video with its own hardware.\u202C"
+      "value": "\u200F\u202EDownload Silo Node\u202C"
     }
   ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
@@ -59067,16 +59085,40 @@
       "value": "\u200F\u202ETerminal\u202C"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EAdd a Mac\u202C"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "\u200F\u202EThis connection isn't encrypted. Use it only on a network you trust.\u202C"
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo container\u202C"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAnother machine runs the Silo Docker image as a transcode node. You enter its address.\u202C"
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHow the node runs\u202C"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMac with Apple silicon\u202C"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe Silo Node app pairs the Mac with this server, and the Mac converts video with its own hardware.\u202C"
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [
@@ -108049,6 +108091,12 @@
       "value": "\u200F\u202EIn watchlist\u202C"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EKeyword\u202C"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -130034,6 +130082,12 @@
       "value": "\u200F\u202EPicked from your watch history\u202C"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWhat you requested that is now in the library\u202C"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -130196,6 +130250,12 @@
       "value": "\u200F\u202ENewest by release date\u202C"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEveryone's requests, now in the library\u202C"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -130210,6 +130270,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEach viewer's requests, now in the library\u202C"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -131568,10 +131634,22 @@
       "value": "\u200F\u202ETitles by release date, newest first.\u202C"
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEveryone's requests, now in the library.\u202C"
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "\u200F\u202EPicked from each viewer's own watch history.\u202C"
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEach viewer's requests, now in the library.\u202C"
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -131778,10 +131856,22 @@
       "value": "\u200F\u202ENew releases\u202C"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERecently requested\u202C"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "\u200F\u202ERecommended for you\u202C"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour requests\u202C"
     }
   ],
   "web.home.rows.kinds.retiredAward": [

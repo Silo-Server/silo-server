@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Den här parkopplingen har gått ut, avbrutits eller redan använts. Starta Lägg till en Mac igen i administrationen."
+      "value": "Den här parkopplingen har gått ut, avbrutits eller redan använts. Parkoppla Mac-datorn igen från administrationen."
     }
   ],
   "error.not_acceptable": [
@@ -1191,6 +1191,30 @@
     {
       "type": 0,
       "value": "Nysläppt"
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "Titlar som någon har begärt och som nu finns i biblioteket."
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "Nyligen begärt"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "Titlar som du har begärt och som nu finns i biblioteket."
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "Dina förfrågningar"
     }
   ],
   "home.recipe.returningShowsDefault.description": [
@@ -55557,12 +55581,6 @@
       "value": "Silo Node-appen"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Lägg till en Mac"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -55635,10 +55653,10 @@
       "value": "Skapa parkoppling"
     }
   ],
-  "web.admin.nodes.addMac.description": [
+  "web.admin.nodes.addMac.downloadApp": [
     {
       "type": 0,
-      "value": "Använd en Mac med Apple Silicon som omkodningsnod. Den konverterar video med sin egen hårdvara."
+      "value": "Ladda ned Silo Node"
     }
   ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
@@ -55759,16 +55777,40 @@
       "value": "Terminal"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Lägg till en Mac"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "Den här anslutningen är inte krypterad. Använd den bara i ett nätverk som du litar på."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Silo-container"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "En annan dator kör Silo Docker-avbildningen som omkodningsnod. Du anger dess adress."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "Hur noden körs"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Mac med Apple Silicon"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Silo Node-appen parkopplar din Mac med den här servern, och din Mac konverterar video med sin egen hårdvara."
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [
@@ -102809,6 +102851,12 @@
       "value": "I bevakningslistan"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "Nyckelord"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -123690,6 +123738,12 @@
       "value": "Utvalt utifrån din tittarhistorik"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "Det du har begärt som nu finns i biblioteket"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -123844,6 +123898,12 @@
       "value": "Senaste efter premiärdatum"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Förfrågningar från alla, nu i biblioteket"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -123858,6 +123918,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Varje tittares förfrågningar, nu i biblioteket"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -125176,10 +125242,22 @@
       "value": "Titlar efter premiärdatum, nyaste först."
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Förfrågningar från alla, nu i biblioteket."
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "Utvalt utifrån varje tittares egen historik."
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Varje tittares förfrågningar, nu i biblioteket."
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -125386,10 +125464,22 @@
       "value": "Nyutgivet"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Nyligen begärt"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "Rekommenderat för dig"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Dina förfrågningar"
     }
   ],
   "web.home.rows.kinds.retiredAward": [

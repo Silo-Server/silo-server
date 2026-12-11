@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "このペアリングは有効期限が切れたか、キャンセルされたか、すでに使用されています。管理画面で「Macを追加」をもう一度始めてください。"
+      "value": "このペアリングは有効期限が切れたか、キャンセルされたか、すでに使用されています。管理画面からMacをもう一度ペアリングしてください。"
     }
   ],
   "error.not_acceptable": [
@@ -1191,6 +1191,30 @@
     {
       "type": 0,
       "value": "新作"
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "誰かがリクエストして、現在ライブラリにある作品。"
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "最近のリクエスト"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "自分がリクエストして、現在ライブラリにある作品。"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "自分のリクエスト"
     }
   ],
   "home.recipe.returningShowsDefault.description": [
@@ -49609,12 +49633,6 @@
       "value": "Silo Nodeアプリ"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Macを追加"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -49687,10 +49705,10 @@
       "value": "ペアリングを作成"
     }
   ],
-  "web.admin.nodes.addMac.description": [
+  "web.admin.nodes.addMac.downloadApp": [
     {
       "type": 0,
-      "value": "Appleシリコン搭載のMacをトランスコードノードとして使用します。Mac自身のハードウェアで動画を変換します。"
+      "value": "Silo Nodeをダウンロード"
     }
   ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
@@ -49811,16 +49829,40 @@
       "value": "ターミナル"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Macを追加"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "この接続は暗号化されていません。信頼できるネットワークでのみ使用してください。"
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Siloコンテナ"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "別のマシンでSiloのDockerイメージをトランスコードノードとして実行します。そのアドレスを入力してください。"
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "ノードの実行方法"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Appleシリコン搭載のMac"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Silo NodeアプリでMacをこのサーバーとペアリングし、Mac自体のハードウェアで動画を変換します。"
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [
@@ -94260,6 +94302,12 @@
       "value": "ウォッチリスト内"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "キーワード"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -112557,6 +112605,12 @@
       "value": "視聴履歴から選んだもの"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "自分がリクエストして、現在ライブラリにある作品"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -112696,6 +112750,12 @@
       "value": "公開日が新しい順"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "全員のリクエストのうち、現在ライブラリにある作品"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -112710,6 +112770,12 @@
     {
       "type": 0,
       "value": "から名前を変更"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "各視聴者がリクエストして、現在ライブラリにある作品"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -113969,10 +114035,22 @@
       "value": "公開日の新しい順に並べた作品。"
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "全員のリクエストのうち、現在ライブラリにある作品。"
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "各視聴者の視聴履歴から選んだ作品。"
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "各視聴者がリクエストして、現在ライブラリにある作品。"
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -114179,10 +114257,22 @@
       "value": "新作"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "最近のリクエスト"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "おすすめ作品"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "自分のリクエスト"
     }
   ],
   "web.home.rows.kinds.retiredAward": [

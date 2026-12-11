@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Tämä laitepariliitos on vanhentunut, peruttu tai jo käytetty. Aloita ”Lisää Mac” uudelleen hallintapaneelissa."
+      "value": "Tämä laiteparin muodostus on vanhentunut, peruttu tai jo käytetty. Muodosta laitepari Macin kanssa uudelleen hallintapaneelista."
     }
   ],
   "error.not_acceptable": [
@@ -1191,6 +1191,30 @@
     {
       "type": 0,
       "value": "Uudet julkaisut"
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "Nimikkeet, joita joku on pyytänyt ja jotka ovat nyt kirjastossa."
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "Äskettäin pyydetyt"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "Pyytämäsi nimikkeet, jotka ovat nyt kirjastossa."
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "Omat pyyntösi"
     }
   ],
   "home.recipe.returningShowsDefault.description": [
@@ -55641,12 +55665,6 @@
       "value": "Silo Node -sovellus"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Lisää Mac"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -55719,10 +55737,10 @@
       "value": "Luo laitepariliitos"
     }
   ],
-  "web.admin.nodes.addMac.description": [
+  "web.admin.nodes.addMac.downloadApp": [
     {
       "type": 0,
-      "value": "Käytä Apple silicon -sirulla varustettua Macia transkoodaussolmuna. Se muuntaa videota omalla laitteistollaan."
+      "value": "Lataa Silo Node -sovellus"
     }
   ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
@@ -55843,16 +55861,40 @@
       "value": "Pääte"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Lisää Mac"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "Tätä yhteyttä ei ole salattu. Käytä sitä vain luotetussa verkossa."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Silo-kontti"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "Toinen kone suorittaa Silon Docker-levykuvaa transkoodaussolmuna. Annat sen osoitteen."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "Miten solmu toimii"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Mac, jossa on Apple silicon"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Silo Node -sovellus muodostaa laiteparin Macista ja tästä palvelimesta, ja Mac muuntaa videota omalla laitteistollaan."
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [
@@ -103013,6 +103055,12 @@
       "value": "Katselulistalla"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "Avainsana"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -124016,6 +124064,12 @@
       "value": "Valittu katseluhistoriasi perusteella"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "Pyytämäsi kohteet, jotka ovat nyt kirjastossa"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -124170,6 +124224,12 @@
       "value": "Uusimmat julkaisupäivän mukaan"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Kaikkien pyynnöt, nyt kirjastossa"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -124184,6 +124244,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Kunkin katsojan omat pyynnöt, nyt kirjastossa"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -125506,10 +125572,22 @@
       "value": "Nimikkeet julkaisupäivän mukaan, uusimmat ensin."
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Kaikkien pyynnöt, nyt kirjastossa."
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "Valittu kunkin katsojan omasta katseluhistoriasta."
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Kunkin katsojan omat pyynnöt, nyt kirjastossa."
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -125716,10 +125794,22 @@
       "value": "Uutuudet"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Äskettäin pyydetyt"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "Suositeltua sinulle"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Omat pyyntösi"
     }
   ],
   "web.home.rows.kinds.retiredAward": [

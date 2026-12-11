@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Αυτή η σύζευξη έληξε, ακυρώθηκε ή έχει ήδη χρησιμοποιηθεί. Ξεκινήστε ξανά την «Προσθήκη Mac» στη Διαχείριση."
+      "value": "Αυτή η σύζευξη έληξε, ακυρώθηκε ή έχει ήδη χρησιμοποιηθεί. Πραγματοποιήστε ξανά σύζευξη του Mac από τη Διαχείριση."
     }
   ],
   "error.not_acceptable": [
@@ -1191,6 +1191,30 @@
     {
       "type": 0,
       "value": "Νέες κυκλοφορίες"
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "Τίτλοι που ζήτησε οποιοσδήποτε και βρίσκονται πλέον στη βιβλιοθήκη."
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "Πρόσφατα αιτήματα"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "Τίτλοι που ζητήσατε και βρίσκονται πλέον στη βιβλιοθήκη."
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "Τα αιτήματά σας"
     }
   ],
   "home.recipe.returningShowsDefault.description": [
@@ -55825,12 +55849,6 @@
       "value": "Εφαρμογή Silo Node"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Προσθήκη Mac"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -55903,10 +55921,10 @@
       "value": "Δημιουργία σύζευξης"
     }
   ],
-  "web.admin.nodes.addMac.description": [
+  "web.admin.nodes.addMac.downloadApp": [
     {
       "type": 0,
-      "value": "Χρησιμοποιήστε ένα Mac με Apple silicon ως κόμβο διακωδικοποίησης. Μετατρέπει βίντεο με το δικό του υλικό."
+      "value": "Λήψη του Silo Node"
     }
   ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
@@ -56031,16 +56049,40 @@
       "value": "Τερματικό"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Προσθήκη Mac"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "Αυτή η σύνδεση δεν είναι κρυπτογραφημένη. Χρησιμοποιήστε τη μόνο σε δίκτυο που εμπιστεύεστε."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Κοντέινερ Silo"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "Ένα άλλο μηχάνημα εκτελεί την εικόνα Docker του Silo ως κόμβο διακωδικοποίησης. Εισαγάγετε τη διεύθυνσή του."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "Πώς εκτελείται ο κόμβος"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Mac με Apple silicon"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Η εφαρμογή Silo Node πραγματοποιεί σύζευξη του Mac με αυτόν τον διακομιστή και το Mac μετατρέπει βίντεο με το δικό του υλικό."
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [
@@ -103319,6 +103361,12 @@
       "value": "Στη λίστα παρακολούθησης"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "Λέξη-κλειδί"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -124350,6 +124398,12 @@
       "value": "Επιλογές από το ιστορικό παρακολούθησής σας"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "Ό,τι ζητήσατε και βρίσκεται πλέον στη βιβλιοθήκη"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -124504,6 +124558,12 @@
       "value": "Νεότεροι τίτλοι κατά ημερομηνία κυκλοφορίας"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Ό,τι ζήτησαν όλοι και βρίσκεται πλέον στη βιβλιοθήκη"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -124518,6 +124578,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Ό,τι ζήτησε κάθε θεατής και βρίσκεται πλέον στη βιβλιοθήκη"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -125848,10 +125914,22 @@
       "value": "Τίτλοι κατά ημερομηνία κυκλοφορίας, πρώτα οι νεότεροι."
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Ό,τι ζήτησαν όλοι και βρίσκεται πλέον στη βιβλιοθήκη."
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "Επιλογές με βάση το ιστορικό παρακολούθησης κάθε θεατή."
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Ό,τι ζήτησε κάθε θεατής και βρίσκεται πλέον στη βιβλιοθήκη."
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -126058,10 +126136,22 @@
       "value": "Νέες κυκλοφορίες"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Πρόσφατα αιτήματα"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "Προτάσεις για εσάς"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Τα αιτήματά σας"
     }
   ],
   "web.home.rows.kinds.retiredAward": [
