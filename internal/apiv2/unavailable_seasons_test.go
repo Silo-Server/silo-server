@@ -35,7 +35,7 @@ func TestListCatalogItemUnavailableSeasonsUsesTheClientsDate(t *testing.T) {
 	}
 
 	for _, today := range []string{"0000-01-01", ""} { // malformed dates: the invalid_today contract fixture
-		requireProblemAt(t, requireProblem(t, do(t, h, http.MethodGet, path+"?today="+today, "", viewerHeaders()), TypeValidationFailed), "query.today", codeInvalid)
+		requireProblemAt(t, requireProblem(t, do(t, h, http.MethodGet, path+"?today="+today, "", viewerHeaders()), TypeValidationFailed), "query.today", codeInvalidType)
 	}
 }
 

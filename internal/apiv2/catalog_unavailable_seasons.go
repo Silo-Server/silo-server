@@ -69,7 +69,7 @@ func (reg *Registry) listCatalogItemUnavailableSeasons(ctx context.Context, in *
 		// Postgres has no year 0, and the layout's four digits cap the year at 9999.
 		parsed, err := time.Parse(time.DateOnly, in.Today)
 		if err != nil || parsed.Year() < 1 {
-			return nil, validationProblem("query.today", codeInvalid, "today must be a date, YYYY-MM-DD.")
+			return nil, validationProblem("query.today", codeInvalidType, "today must be a date, YYYY-MM-DD.")
 		}
 		today = parsed
 	}
