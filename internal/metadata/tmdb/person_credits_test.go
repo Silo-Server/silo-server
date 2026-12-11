@@ -3,13 +3,17 @@ package tmdb
 import (
 	"net/http"
 	"reflect"
+	"slices"
 	"testing"
 )
 
 // The credits a person page lists come from TMDB's combined credits: one
-// card per title, with every role the person had on it, newest first. An
-// appearance as themselves (talk shows, award shows, "Self" cameos) is not
-// a part in the title, so it is left out.
+// card per title, with every role the person had on it, newest first. They
+// follow the credits the library keeps for a title (the TMDB plugin's top 20
+// billed cast, directing, writing and production crew, and series creators),
+// so a requested title shows up under In library once it arrives. An
+// appearance as themselves (talk shows, award shows, "Self" cameos) is not a
+// part in the title, so it is left out.
 func TestPersonCreditsListsTheTitlesThePersonWorkedOn(t *testing.T) {
 	var gotPath string
 	client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
@@ -21,12 +25,15 @@ func TestPersonCreditsListsTheTitlesThePersonWorkedOn(t *testing.T) {
 		    {"id": 2000, "media_type": "movie", "title": "Awards Night", "release_date": "2019-02-24", "character": "Herself"},
 		    {"id": 1234, "media_type": "movie", "title": "Terminator Genisys", "release_date": "2015-06-23", "character": "Sarah Connor", "popularity": 12.5, "vote_average": 5.9},
 		    {"id": 777, "media_type": "tv", "name": "Talk Hour", "first_air_date": "2020-01-01", "character": "Guest", "genre_ids": [10767]},
-		    {"id": 5555, "media_type": "movie", "title": "Untitled Project", "release_date": "", "character": "Lead"}
+		    {"id": 5555, "media_type": "movie", "title": "Untitled Project", "release_date": "", "character": "Lead"},
+		    {"id": 4444, "media_type": "movie", "title": "Bit Part", "release_date": "2018-01-01", "character": "Waitress", "order": 31}
 		  ],
 		  "crew": [
 		    {"id": 1234, "media_type": "movie", "title": "Terminator Genisys", "release_date": "2015-06-23", "job": "Producer", "department": "Production"},
 		    {"id": 8888, "media_type": "movie", "title": "Thanked Film", "release_date": "2021-01-01", "job": "Thanks", "department": "Crew"},
-		    {"id": 9999, "media_type": "movie", "title": "Directed Film", "release_date": "2022-05-01", "job": "Director", "department": "Directing"}
+		    {"id": 9999, "media_type": "movie", "title": "Directed Film", "release_date": "2022-05-01", "job": "Director", "department": "Directing"},
+		    {"id": 3333, "media_type": "movie", "title": "Song Used", "release_date": "2020-01-01", "job": "Songs", "department": "Sound"},
+		    {"id": 2222, "media_type": "tv", "name": "Created Show", "first_air_date": "2019-01-01", "job": "Creator", "department": "Creator"}
 		  ]
 		}`))
 	})
@@ -51,6 +58,7 @@ func TestPersonCreditsListsTheTitlesThePersonWorkedOn(t *testing.T) {
 	}
 	want := []row{
 		{9999, "movie", "Directed Film", 2022, []string{"Director"}},
+		{2222, "series", "Created Show", 2019, []string{"Creator"}},
 		{1234, "movie", "Terminator Genisys", 2015, []string{"Sarah Connor", "Producer"}},
 		{1399, "series", "Game of Thrones", 2011, []string{"Daenerys Targaryen"}},
 		{5555, "movie", "Untitled Project", 0, []string{"Lead"}},
@@ -58,7 +66,7 @@ func TestPersonCreditsListsTheTitlesThePersonWorkedOn(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("credits =\n%+v\nwant\n%+v", got, want)
 	}
-	if credits[2].PosterPath != "/got.jpg" {
+	if got := credits[slices.IndexFunc(credits, func(c PersonCredit) bool { return c.ID == 1399 })].PosterPath; got != "/got.jpg" {
 		t.Fatalf("poster paths not carried: %+v", credits)
 	}
 }

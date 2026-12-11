@@ -19,6 +19,15 @@ type PersonCredit struct {
 // is an appearance, not a part in the title.
 var appearanceGenres = []int{10763, 10764, 10767}
 
+// The credits a title keeps in the library, as the TMDB metadata plugin
+// stores them: the top billed cast and the directing, writing and
+// production crew, plus a series' creators. A person's missing titles follow
+// the same rule, so a title they would not be credited on once added does
+// not appear as missing either.
+const libraryCastLimit = 20
+
+var libraryCrewDepartments = []string{"Directing", "Writing", "Production", "Creator"}
+
 type personCreditEntry struct {
 	ID           int     `json:"id"`
 	MediaType    string  `json:"media_type"`
@@ -33,6 +42,7 @@ type personCreditEntry struct {
 	VoteAverage  float64 `json:"vote_average"`
 	GenreIDs     []int   `json:"genre_ids"`
 	Character    string  `json:"character"`
+	Order        *int    `json:"order"`
 	Job          string  `json:"job"`
 	Department   string  `json:"department"`
 }
@@ -43,8 +53,9 @@ type personCreditsResponse struct {
 }
 
 // PersonCredits lists the movies and series a TMDB person is credited on,
-// one entry per title, newest first and undated titles last. Appearances as
-// themselves and "Thanks" crew credits are left out. Results are cached for
+// one entry per title, newest first and undated titles last. Only the
+// credits the library keeps for a title count (see libraryCastLimit), and
+// appearances as themselves are left out. Results are cached for
 // the response cache TTL.
 func (c *Client) PersonCredits(ctx context.Context, personID int) ([]PersonCredit, error) {
 	if personID <= 0 {
@@ -136,13 +147,15 @@ func normalizePersonCredits(resp personCreditsResponse) []PersonCredit {
 		}
 	}
 	for _, entry := range resp.Cast {
-		if isAppearance(entry) {
+		// Series credits carry no billing order; the library keeps a series'
+		// regular cast, which TMDB lists here alongside guest roles.
+		if isAppearance(entry) || (entry.Order != nil && *entry.Order >= libraryCastLimit) {
 			continue
 		}
 		add(entry, entry.Character)
 	}
 	for _, entry := range resp.Crew {
-		if strings.EqualFold(entry.Job, "Thanks") {
+		if !slices.Contains(libraryCrewDepartments, entry.Department) {
 			continue
 		}
 		add(entry, entry.Job)
