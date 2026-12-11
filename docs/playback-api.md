@@ -696,18 +696,50 @@ A `plan_summary` route event may carry the diagnostics key `throughput_kbps`,
 the rate the plan's media requests received data. The server keeps the highest
 per device and connection as `playback_sample`, replacing it with a later one
 that is higher or once it is older than the reading lifetime. A manual probe
-result clears it. With `connection_recovery_v1`, a `plan_summary` may also
-carry `clean_played_ms` (continuous post-stall playing time, at least
-`120000`) and `headroom_kbps` (conservative post-stall download headroom, 100
-to 1,000,000). When a trusted single-entry plan reports both, the server
-synchronously clears an active first-strike `learned_limit` (preserving
-strikes) or
-invalidates a stale sub-target settled `probe` if the constraint predates the
-clean interval (`observed_at` or `measured_at <= min(now(), plan_end_at) - clean_played_ms`,
-where `plan_end_at` is bounded by the server's recorded stop, pause, or replan
-supersession time, and stale unstopped attempts are rejected) and
-`headroom_kbps >= ceil(constraint_kbps * 1.25)`. `headroom_kbps` is never
-written to `playback_sample`.
+result clears it.
+
+With `connection_recovery_v1`, a `plan_summary` may also carry
+`clean_played_ms` and `headroom_kbps`, the evidence that the link has recovered
+since the plan last stalled:
+
+- `clean_played_ms` is the continuous playing time since the latest of the
+  plan's adoption, its last counted stall, a pause (the resume starts a new
+  window), and the start of a transport outage, load trouble or silent-link
+  wait. The server ignores a value under `120000`.
+- `headroom_kbps` is the link rate over the same window, 100 to 1,000,000. The
+  client starts its tallies over at exactly the points above, so nothing
+  received before a pause or an outage counts. A completed media segment
+  counts when it is at least 262144 bytes and its own receiving span, first
+  byte to last, is at least 10 ms. Headroom needs at least 8 counted segments
+  whose receiving time together, overlaps counted once, is at least 100 ms;
+  that minimum is required, never rounded up to. Then `headroom_kbps =
+  floor(0.4 * bytes * 8 / union_ms)`, clamped to 100..1,000,000. A client that
+  times each segment's download duration instead of a union applies the same
+  10 ms and 100 ms minimums to their sum. A client that also times requests
+  that each received for at least a second may report their undiscounted rate
+  when it is higher.
+
+When a trusted single-entry plan reports both, the server applies them before
+it answers the route event. A constraint is outgrown when it predates the
+clean interval (`observed_at` or `measured_at <= min(now(), plan_end_at) -
+clean_played_ms`, where `plan_end_at` is bounded by the server's recorded stop,
+pause, or replan supersession time, and stale unstopped attempts are rejected)
+and `headroom_kbps >= ceil(constraint_kbps * 1.25)`. An outgrown active
+first-strike `learned_limit` is cleared, keeping its strike history. An
+outgrown settled `probe` below the probe target is replaced with a lower bound:
+`kbps` becomes `headroom_kbps`, `lower_bound` becomes true and `measured_at`
+the time of the write, and its `transport` stays. Recovery never lowers the
+reading the next start plans with. `headroom_kbps` is never written to
+`playback_sample`.
+
+The next start is planned from what the server holds, so a client sends the
+ending plan's `plan_summary` before the next `POST /api/v2/playback/start`.
+Before sending any start, and before any `GET /api/v2/playback/connection`, it
+waits for the `plan_summary` requests it has in flight, for at most 1000 ms in
+total, and proceeds on timeout or error. When it sends recovery evidence it
+applies the same probe replacement to its own kept reading, so the next start
+does not send the stale estimate, and it adopts later connection reads as the
+server returns them.
 The connection is the one the reported plan was served on. The attempt stores,
 with each plan it commits, the transport the plan was served on and, for a direct
 plan, the device's path generation. A summary counts for the regular connection
