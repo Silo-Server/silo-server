@@ -836,11 +836,13 @@ carries `content_id`, `season_number`, `title`, `poster_url` and `poster_thumbha
 `aired_episode_count` and `upcoming_episode_count`. `state` is `missing` when an episode aired
 before today and `upcoming` when every dated episode airs today or later. The optional `today`
 query parameter (`YYYY-MM-DD`) is the viewer's local date and defaults to the server's UTC date;
-clients send it so the split matches the one season pages make for episodes. The seasons come from
-the database, with no metadata-provider call; `poster_url` is resolved as in the other season
-lists: a presigned, short-lived URL for cached artwork, or the stored remote URL unchanged.
-`poster_url` and `poster_thumbhash` are omitted when the season has no poster. The list takes the series' visibility rules and `library_id`: a series the viewer cannot
-open answers 404.
+clients send it so the split matches the one season pages make for episodes. Season metadata comes
+from the database, with no metadata-provider call. `poster_url` is resolved as in the other season
+lists: a presigned, short-lived URL for cached artwork, or the stored remote URL unchanged. A
+poster stored on a plugin path may be resolved through that plugin's image resolver, as on other
+catalog reads. `poster_url` and `poster_thumbhash` are omitted when the season has no poster. The
+list takes the series' visibility rules and `library_id`: a series the viewer cannot open answers
+404.
 
 A listed season's `content_id` works with the season reads above: item detail, its episodes (an
 empty list), `unavailable-episodes` (its aired and upcoming episodes) and `request-state`. The
