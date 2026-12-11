@@ -343,4 +343,22 @@ describe("useSeasonRequest following", () => {
       queryClient.clear();
     },
   );
+
+  it("sends one follow when two seasons of a title are toggled in the same tick", async () => {
+    const server = stubServer({ "season-2": "others", "season-3": "others" });
+    const queryClient = newClient();
+    const two = renderSeason(queryClient, 2);
+    const three = renderSeason(queryClient, 3);
+    await waitFor(() => expect(label(two.result.current)).toBe("follow:false:false"));
+    await waitFor(() => expect(label(three.result.current)).toBe("follow:false:false"));
+    const first = two.result.current;
+    const second = three.result.current;
+    act(() => {
+      if (first.kind === "followable") first.toggle();
+      if (second.kind === "followable") second.toggle();
+    });
+    await mutationsSettled(queryClient);
+    expect(server.count("PUT follow")).toBe(1);
+    queryClient.clear();
+  });
 });

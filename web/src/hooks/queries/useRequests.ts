@@ -6,7 +6,7 @@ import {
   useQueryClient,
   type Query,
 } from "@tanstack/react-query";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { V2ProblemError } from "@/api/v2/request";
 import { t } from "@/i18n";
@@ -423,6 +423,26 @@ const SEASON_REQUESTED: SeasonRequest = { kind: "requested" };
 const SEASON_REQUEST_MUTATION = ["requests", "season-request"] as const;
 const SEASON_FOLLOW_MUTATION = ["requests", "season-follow"] as const;
 
+/**
+ * Whether a season post or follow of this kind is in flight for the title, on
+ * any card. mutate marks a mutation pending in the shared cache before it
+ * returns, so this sees a click made in the same tick, before any render.
+ */
+function titleMutationPending(
+  queryClient: ReturnType<typeof useQueryClient>,
+  mutationKey: readonly string[],
+  seriesId: string,
+): boolean {
+  return (
+    queryClient.getMutationCache().findAll({
+      mutationKey,
+      status: "pending",
+      predicate: (mutation) =>
+        (mutation.state.variables as { seriesId?: string } | undefined)?.seriesId === seriesId,
+    }).length > 0
+  );
+}
+
 interface SeasonRequestVariables {
   seriesId: string;
   seasonId: string;
@@ -557,12 +577,6 @@ export function useSeasonRequest(
   const [followFailedAt, setFollowFailedAt] = useState<ReadonlyMap<string, number>>(
     () => new Map(),
   );
-  // isPending only turns true on the next render, so a double click would
-  // otherwise send the request twice.
-  const sendingFor = useRef<string | null>(null);
-  // The series a follow from here is in flight for, cleared when it settles
-  // (one click per series, even before a render sees it pending).
-  const followingFor = useRef(new Set<string>());
   const { onSuccess, onError } = mediaRequestCreateCallbacks(queryClient);
   const create = useMutation({
     mutationKey: SEASON_REQUEST_MUTATION,
@@ -619,9 +633,6 @@ export function useSeasonRequest(
       setFollowFailedAt((failed) => new Map(failed).set(variables.seriesId, Date.now()));
       await rereadTitle(queryClient, variables.seriesId, true);
     },
-    onSettled: (_data, _err, variables) => {
-      followingFor.current.delete(variables.seriesId);
-    },
   });
   // Every follow in flight, from this page or one since left, so a series
   // stays pending when the viewer comes back to it.
@@ -666,8 +677,8 @@ export function useSeasonRequest(
       following: answer.following,
       pending: followPending,
       toggle: () => {
-        if (followPending || followingFor.current.has(seriesId)) return;
-        followingFor.current.add(seriesId);
+        // One follow per title, across cards, even before a render sees it.
+        if (titleMutationPending(queryClient, SEASON_FOLLOW_MUTATION, seriesId)) return;
         follow.mutate({ seriesId, tmdbId, on: !answer.following });
       },
     };
@@ -680,17 +691,11 @@ export function useSeasonRequest(
     kind: "requestable",
     pending: false,
     request: () => {
-      if (sendingFor.current === seriesId) return;
-      sendingFor.current = seriesId;
+      // A request holds the whole title: one post per title, across cards,
+      // even before a render sees it pending.
+      if (titleMutationPending(queryClient, SEASON_REQUEST_MUTATION, seriesId)) return;
       setSentFor(null);
-      create.mutate(
-        { seriesId, seasonId, body },
-        {
-          onSettled: (_data, _err, variables) => {
-            if (sendingFor.current === variables.seriesId) sendingFor.current = null;
-          },
-        },
-      );
+      create.mutate({ seriesId, seasonId, body });
     },
   };
 }

@@ -553,6 +553,25 @@ describe("useSeasonRequest", () => {
       ).toBe("success"),
     );
     expect(result.current.kind).toBe("none");
+  });
+
+  it("sends one request when two seasons of a title are activated in the same tick", async () => {
+    const server = stubServer({ "season-2": "requestable", "season-3": "requestable" });
+    const queryClient = newClient();
+    const two = renderSeason(queryClient, 2);
+    const three = renderSeason(queryClient, 3);
+    await waitFor(() => expect(two.result.current.kind).toBe("requestable"));
+    await waitFor(() => expect(three.result.current.kind).toBe("requestable"));
+    const first = two.result.current;
+    const second = three.result.current;
+    act(() => {
+      if (first.kind === "requestable") first.request();
+      if (second.kind === "requestable") second.request();
+    });
+    await waitFor(() => expect(server.count("POST")).toBe(1));
+    act(() => server.settlePost("ok"));
+    await mutationsSettled(queryClient);
+    expect(server.count("POST")).toBe(1);
     queryClient.clear();
   });
 
