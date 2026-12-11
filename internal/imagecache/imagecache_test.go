@@ -8,6 +8,7 @@ import (
 	"image/color"
 	"image/jpeg"
 	"image/png"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -466,38 +467,50 @@ func TestEncodeThenStoreMatchesCacheImageBytes(t *testing.T) {
 	}
 }
 
-func TestDownloadExcludesBudgetWaitFromNetworkTimeout(t *testing.T) {
-	payload := bytes.Repeat([]byte("x"), 2<<20)
-	srv := startImageServer(t, payload, http.StatusOK)
+type roundTripFunc func(*http.Request) (*http.Response, error)
 
-	// Blocking inside the budget callback longer than the 60ms network timeout
-	// must not fail a healthy response.
-	const netTimeout = 60 * time.Millisecond
-	ctx := metadata.WithArtworkByteReservation(t.Context(), func(waitCtx context.Context, _ int64) error {
-		timer := time.NewTimer(2 * netTimeout)
-		defer timer.Stop()
-		select {
-		case <-timer.C:
-			return nil
-		case <-waitCtx.Done():
-			return waitCtx.Err()
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) {
+	return f(r)
+}
+
+func TestDownloadExcludesBudgetWaitFromNetworkTimeout(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		payload := bytes.Repeat([]byte("x"), 2<<20)
+		fastClient := &http.Client{Transport: roundTripFunc(func(_ *http.Request) (*http.Response, error) {
+			return &http.Response{
+				StatusCode:    http.StatusOK,
+				ContentLength: int64(len(payload)),
+				Body:          io.NopCloser(bytes.NewReader(payload)),
+			}, nil
+		})}
+
+		// Blocking inside the budget callback longer than downloadTimeout must
+		// not fail a healthy response.
+		ctx := metadata.WithArtworkByteReservation(t.Context(), func(waitCtx context.Context, _ int64) error {
+			timer := time.NewTimer(2 * downloadTimeout)
+			defer timer.Stop()
+			select {
+			case <-timer.C:
+				return nil
+			case <-waitCtx.Done():
+				return waitCtx.Err()
+			}
+		})
+		got, err := downloadWithTimeout(ctx, fastClient, "https://example.test/poster.jpg", false, maxDownloadBytes, downloadTimeout)
+		if err != nil {
+			t.Fatalf("download paused for budget failed: %v", err)
+		}
+		if len(got) != len(payload) {
+			t.Fatalf("got %d bytes, want %d", len(got), len(payload))
+		}
+
+		// A genuinely stalled remote server still hits the network timeout.
+		stalledClient := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			<-r.Context().Done()
+			return nil, r.Context().Err()
+		})}
+		if _, err := downloadWithTimeout(t.Context(), stalledClient, "https://example.test/slow.jpg", false, maxDownloadBytes, downloadTimeout); !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("stalled download error = %v, want context.DeadlineExceeded", err)
 		}
 	})
-	got, err := downloadWithTimeout(ctx, srv.Client(), srv.URL+"/poster.jpg", false, maxDownloadBytes, netTimeout)
-	if err != nil {
-		t.Fatalf("download paused for budget failed: %v", err)
-	}
-	if len(got) != len(payload) {
-		t.Fatalf("got %d bytes, want %d", len(got), len(payload))
-	}
-
-	// A genuinely stalled remote server still hits the network timeout.
-	stalled := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
-		<-r.Context().Done()
-	}))
-	t.Cleanup(stalled.Close)
-
-	if _, err := downloadWithTimeout(t.Context(), stalled.Client(), stalled.URL+"/slow.jpg", false, maxDownloadBytes, netTimeout); !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("stalled download error = %v, want context.DeadlineExceeded", err)
-	}
 }

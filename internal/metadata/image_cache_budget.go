@@ -215,6 +215,31 @@ func encodedImageBytes(encoded *EncodedImage) int64 {
 	return total
 }
 
+// ReadBoundedSize reads at most expected bytes from r into a single
+// pre-allocated slice (avoiding io.ReadAll's doubling copies) and probes one
+// extra byte to report whether r held more than expected bytes.
+func ReadBoundedSize(r io.Reader, expected int64) (data []byte, exceeded bool, err error) {
+	if expected < 0 {
+		expected = 0
+	}
+	buf := make([]byte, expected+1)
+	n := 0
+	for n < len(buf) {
+		m, rerr := r.Read(buf[n:])
+		n += m
+		if int64(n) > expected {
+			return nil, true, nil
+		}
+		if rerr == io.EOF {
+			return buf[:n], false, nil
+		}
+		if rerr != nil {
+			return nil, false, rerr
+		}
+	}
+	return nil, true, nil
+}
+
 // NewArtworkBudgetedReader wraps r so bytes beyond alreadyReserved are reserved
 // in bounded chunks through reserve before reading, preventing unknown-length
 // streams from exceeding the artwork pipeline budget.

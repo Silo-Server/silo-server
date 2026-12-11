@@ -10,6 +10,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestArtworkPipelineByteBudgetCapsConcurrentLargeFetches(t *testing.T) {
@@ -42,18 +43,21 @@ func TestArtworkPipelineByteBudgetCapsConcurrentLargeFetches(t *testing.T) {
 		}
 	}
 
+	testCtx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+
 	for range jobs {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			lease, err := budget.acquireLease(t.Context())
+			lease, err := budget.acquireLease(testCtx)
 			if err != nil {
 				errs <- err
 				return
 			}
 			defer lease.release()
 			recordPeak()
-			if err := lease.ensureCapacity(t.Context(), largeSize); err != nil {
+			if err := lease.ensureCapacity(testCtx, largeSize); err != nil {
 				errs <- err
 				return
 			}
@@ -84,21 +88,24 @@ func TestArtworkPipelineByteBudgetCapsConcurrentLargeFetches(t *testing.T) {
 func TestArtworkPipelineByteBudgetUnblocksOnCancelAndEncodeShrink(t *testing.T) {
 	t.Parallel()
 
+	testCtx, cancelTest := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancelTest()
+
 	budget := newArtworkPipelineByteBudget(2) // 40 MiB
-	lease1, err := budget.acquireLease(t.Context())
+	lease1, err := budget.acquireLease(testCtx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer lease1.release()
-	if err := lease1.ensureCapacity(t.Context(), 25<<20); err != nil {
+	if err := lease1.ensureCapacity(testCtx, 25<<20); err != nil {
 		t.Fatal(err)
 	}
 	lease1.finishFetch(25 << 20)
 
 	// Second large fetch (20 MiB) exceeds remaining 15 MiB headroom, so a
 	// canceled context returns promptly without leaking its upfront reserve.
-	canceledCtx, cancel := context.WithCancel(t.Context())
-	lease2, err := budget.acquireLease(t.Context())
+	canceledCtx, cancel := context.WithCancel(testCtx)
+	lease2, err := budget.acquireLease(testCtx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,14 +120,14 @@ func TestArtworkPipelineByteBudgetUnblocksOnCancelAndEncodeShrink(t *testing.T) 
 	lease2.release()
 
 	// Shrinking lease1 to its encoded size frees enough budget for a third 20 MiB fetch.
-	lease3, err := budget.acquireLease(t.Context())
+	lease3, err := budget.acquireLease(testCtx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer lease3.release()
 	done3 := make(chan error, 1)
 	go func() {
-		done3 <- lease3.ensureCapacity(t.Context(), 20<<20)
+		done3 <- lease3.ensureCapacity(testCtx, 20<<20)
 	}()
 	lease1.adjustNonBlocking(300 << 10)
 	if err := <-done3; err != nil {
@@ -222,12 +229,15 @@ func TestArtworkPipelineByteBudgetIncrementalChunkedNoDeadlock(t *testing.T) {
 		}
 	}
 
+	testCtx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+
 	raw := bytes.Repeat([]byte("b"), bodyBytes)
 	for range workers {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			lease, err := budget.acquireLease(t.Context())
+			lease, err := budget.acquireLease(testCtx)
 			if err != nil {
 				errs <- err
 				return
@@ -240,7 +250,7 @@ func TestArtworkPipelineByteBudgetIncrementalChunkedNoDeadlock(t *testing.T) {
 				recordPeak()
 				return nil
 			}
-			r := NewArtworkBudgetedReader(t.Context(), bytes.NewReader(raw), MaxArtworkSourceBytes, 0, reserve)
+			r := NewArtworkBudgetedReader(testCtx, bytes.NewReader(raw), MaxArtworkSourceBytes, 0, reserve)
 			data, err := io.ReadAll(r)
 			if err != nil {
 				errs <- err

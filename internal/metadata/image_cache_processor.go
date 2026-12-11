@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -2125,13 +2124,14 @@ func readLocalImageFileContext(ctx context.Context, path string, root *os.Root, 
 			return nil, fmt.Errorf("reserve local image budget: %w", err)
 		}
 	}
-	// Cap the read at stat.Size()+1 so a file that grows on disk after Stat
+	// Read directly into a single stat.Size()+1 buffer so a local file never
+	// allocates a second copy via io.ReadAll and any growth past stat.Size()
 	// fails as a retryable change instead of exceeding its atomic reservation.
-	data, err := io.ReadAll(io.LimitReader(file, stat.Size()+1))
+	data, exceeded, err := ReadBoundedSize(file, stat.Size())
 	if err != nil {
 		return nil, classify(err)
 	}
-	if int64(len(data)) > stat.Size() {
+	if exceeded {
 		return nil, errLocalImageChanged(path)
 	}
 	if len(data) > MaxArtworkSourceBytes {
