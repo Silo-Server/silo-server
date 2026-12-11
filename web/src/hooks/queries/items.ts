@@ -35,7 +35,7 @@ import {
   adminKeys,
   catalogKeys,
   episodeKeys,
-  isItemUnavailableEpisodesKey,
+  isItemEpisodeListKey,
   itemKeys,
   sectionKeys,
 } from "./keys";
@@ -130,21 +130,20 @@ export function invalidateSeriesEpisodes(queryClient: QueryClient, seriesId: str
     queryClient.invalidateQueries({ queryKey: episodeKeys.seasons(seriesId) }),
     queryClient.invalidateQueries({ queryKey: ["catalog", "series", seriesId, "seasons"] }),
     queryClient.invalidateQueries({ queryKey: episodeKeys.all }),
-    reloadUnavailableEpisodes(queryClient),
+    reloadItemEpisodeLists(queryClient),
   ]);
 }
 
 /**
- * Missing episodes carry the numbers a refresh or renumber changed. Their lists
- * are keyed by season, which callers do not know. A first read still running
- * started before the change, and invalidation would join it rather than read
- * again, so it is cancelled first.
+ * A season's playable and missing episodes carry the numbers a refresh or
+ * renumber changed. Their lists are keyed by season, which callers do not know.
+ * A first read still running started before the change, and invalidation would
+ * join it rather than read again, so it is cancelled first.
  */
-async function reloadUnavailableEpisodes(queryClient: QueryClient) {
+async function reloadItemEpisodeLists(queryClient: QueryClient) {
   const filters = {
     queryKey: catalogKeys.all,
-    predicate: (query: { queryKey: readonly unknown[] }) =>
-      isItemUnavailableEpisodesKey(query.queryKey),
+    predicate: (query: { queryKey: readonly unknown[] }) => isItemEpisodeListKey(query.queryKey),
   };
   await queryClient.cancelQueries(filters);
   await queryClient.invalidateQueries(filters);

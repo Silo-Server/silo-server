@@ -523,42 +523,49 @@ describe("useSeasonRequest", () => {
     queryClient.clear();
   });
 
-  it("reads a season's missing episodes again when its first read was still running as the renumbering ended", async () => {
-    serveEpisodeOrder(stubServer({}));
-    const queryClient = newClient();
-    const missing = catalogKeys.itemUnavailableEpisodes("season-2");
-    let releaseFirst: (episodes: string[]) => void = () => {};
-    let reads = 0;
-    const save = renderHook(() => useSaveEpisodeOrder("series-1", "Series"), {
-      wrapper: wrapperFor(queryClient),
-    });
-    act(() => {
-      save.result.current.mutate({
-        etag: '"order#1"',
-        body: { provider: "tvdb", order_id: "absolute", file_order: "", layout: "seasons" },
+  // The season grid merges its playable and missing episodes by number, so
+  // both lists must answer with the renumbered episodes.
+  it.each([
+    { list: "missing", key: catalogKeys.itemUnavailableEpisodes("season-2") },
+    { list: "playable", key: catalogKeys.itemEpisodes("season-2") },
+  ])(
+    "reads a season's $list episodes again when its first read was still running as the renumbering ended",
+    async ({ key }) => {
+      serveEpisodeOrder(stubServer({}));
+      const queryClient = newClient();
+      let releaseFirst: (episodes: string[]) => void = () => {};
+      let reads = 0;
+      const save = renderHook(() => useSaveEpisodeOrder("series-1", "Series"), {
+        wrapper: wrapperFor(queryClient),
       });
-    });
-    await waitFor(() => expect(queryClient.isMutating()).toBe(1));
-    const list = renderHook(
-      () =>
-        useQuery({
-          queryKey: missing,
-          queryFn: () => {
-            reads += 1;
-            return reads === 1
-              ? new Promise<string[]>((resolve) => (releaseFirst = resolve))
-              : Promise.resolve(["renumbered"]);
-          },
-        }),
-      { wrapper: wrapperFor(queryClient) },
-    );
-    await waitFor(() => expect(reads).toBe(1));
-    act(() => job.settle(true));
-    await mutationsSettled(queryClient);
-    act(() => releaseFirst(["before renumbering"]));
-    await waitFor(() => expect(list.result.current.data).toEqual(["renumbered"]));
-    queryClient.clear();
-  });
+      act(() => {
+        save.result.current.mutate({
+          etag: '"order#1"',
+          body: { provider: "tvdb", order_id: "absolute", file_order: "", layout: "seasons" },
+        });
+      });
+      await waitFor(() => expect(queryClient.isMutating()).toBe(1));
+      const list = renderHook(
+        () =>
+          useQuery({
+            queryKey: key,
+            queryFn: () => {
+              reads += 1;
+              return reads === 1
+                ? new Promise<string[]>((resolve) => (releaseFirst = resolve))
+                : Promise.resolve(["renumbered"]);
+            },
+          }),
+        { wrapper: wrapperFor(queryClient) },
+      );
+      await waitFor(() => expect(reads).toBe(1));
+      act(() => job.settle(true));
+      await mutationsSettled(queryClient);
+      act(() => releaseFirst(["before renumbering"]));
+      await waitFor(() => expect(list.result.current.data).toEqual(["renumbered"]));
+      queryClient.clear();
+    },
+  );
 
   it("offers no Request when a failed save turns out to have been stored", async () => {
     const states: Record<string, StateAnswer> = { "season-2": "requestable" };

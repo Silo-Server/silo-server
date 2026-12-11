@@ -652,3 +652,15 @@ export function isItemUnavailableEpisodesKey(queryKey: readonly unknown[]): bool
     queryKey[0] === "catalog" && queryKey[1] === "items" && queryKey[3] === "unavailable-episodes"
   );
 }
+
+/**
+ * Matches every cached catalogKeys.itemEpisodes and itemUnavailableEpisodes
+ * list: a season grid merges the two by episode number.
+ */
+export function isItemEpisodeListKey(queryKey: readonly unknown[]): boolean {
+  return (
+    queryKey[0] === "catalog" &&
+    queryKey[1] === "items" &&
+    (queryKey[3] === "episodes" || queryKey[3] === "unavailable-episodes")
+  );
+}
