@@ -2070,6 +2070,9 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 				) {
 					continue
 				}
+				if movieDuration > 0 && !localSidecarDenied(searchErr) {
+					providerMatchErrors = append(providerMatchErrors, searchErr)
+				}
 				slog.WarnContext(ctx, "metadata: refresh search error", "component", "metadata",
 					"provider", p.Slug(), "error", searchErr)
 				continue
@@ -2085,7 +2088,16 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		}
 		candidates := NormalizeCandidatesForLanguage(allResults, contentType, searchQuery.Language)
 		selectionItem := mediaItemWithProviderIDs(existing, accumulatedIDs)
-		if winner, ok := selectRefreshMatchCandidate(selectionItem, wonHints, candidates, movieDuration); ok && winner != nil {
+		winner, _ := selectRefreshMatchCandidate(selectionItem, wonHints, candidates, movieDuration)
+		if winner == nil && movieDuration >= minMovieRuntimeValidationSeconds && len(explicitMovieIDs) == 0 && !hasTransientMatchError(providerMatchErrors) {
+			// A scheduled retry may be the first attempt with both a measured
+			// duration and complete provider results.
+			hints := &MatchHints{Type: contentType, Title: existing.Title, Year: existing.Year, DurationSeconds: movieDuration}
+			var runtimeErrors []error
+			winner, runtimeErrors = ValidateMovieMatchByRuntime(ctx, hints, candidates, itemChain, searchQuery.Language)
+			providerMatchErrors = append(providerMatchErrors, runtimeErrors...)
+		}
+		if winner != nil {
 			maps.Copy(replacedProviderIDKeys,
 				applyCandidateProviderIDConsensus(accumulatedIDs, winner, quarantinedProviderIDKeys))
 		}
@@ -2188,7 +2200,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 				slog.WarnContext(ctx, "metadata: provider error", "component", "metadata",
 					"provider", p.Slug(), "error", err)
 			}
-			if req.Mode == ModeInitialMatch && !localSidecarDenied(err) {
+			if (req.Mode == ModeInitialMatch || movieDuration > 0) && !localSidecarDenied(err) {
 				providerMatchErrors = append(providerMatchErrors, err)
 			}
 			continue

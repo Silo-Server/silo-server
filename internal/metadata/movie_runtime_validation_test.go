@@ -413,7 +413,7 @@ func TestMovieRuntimeBeforeLiteralSpelling(t *testing.T) {
 func TestScheduledRetryKeepsMovieRuntimeRejection(t *testing.T) {
 	t.Parallel()
 	h := newTestHarness()
-	const id = "local-runtime-retry"
+	const id = "movie-runtime-retry"
 	if err := h.itemRepo.Upsert(t.Context(), &models.MediaItem{ContentID: id, Type: "movie", Status: "unmatched", Title: "Lake City", Year: 2011}); err != nil {
 		t.Fatal(err)
 	}
@@ -427,5 +427,26 @@ func TestScheduledRetryKeepsMovieRuntimeRejection(t *testing.T) {
 	result, err := h.service.ProcessWithProviders(t.Context(), ProcessRequest{Mode: ModeScheduledRefresh, ContentID: id}, []Provider{provider})
 	if err != nil || result == nil || result.Updated || result.Decision == nil || result.Decision.Rejection != MatchRejectionRuntimeMismatch {
 		t.Fatalf("scheduled retry accepted a short for a feature: %+v, %v", result, err)
+	}
+
+	req := ProcessRequest{Mode: ModeScheduledRefresh, ContentID: id}
+	result, err = h.service.ProcessWithProviders(t.Context(), req, []Provider{provider, transientRemote{slug: testTVDBProvider}})
+	if err != nil || result == nil || result.Updated || result.Decision == nil || result.Decision.Outcome != MatchOutcomeProviderTransient {
+		t.Fatalf("runtime mismatch during a provider outage: %+v, %v", result, err)
+	}
+
+	featureIDs := map[string]string{testTMDBProvider: "810002"}
+	recovered := &stubRuntimeMetadataProvider{
+		slug:          testTMDBProvider,
+		searchResults: append(provider.searchResults, SearchResult{Name: "Lake City", Year: 2011, Provider: testTMDBProvider, ProviderIDs: featureIDs}),
+		metadata:      map[string]*MetadataResult{"810001": provider.metadata, "810002": {HasMetadata: true, Title: "Lake City", Year: 2011, Runtime: 90, ProviderIDs: featureIDs}},
+	}
+	result, err = h.service.ProcessWithProviders(t.Context(), req, []Provider{recovered})
+	if err != nil || result == nil || !result.Updated {
+		t.Fatalf("scheduled retry did not resolve the runtime tie: %+v, %v", result, err)
+	}
+	item, err := h.itemRepo.GetByID(t.Context(), result.ContentID)
+	if err != nil || item.TmdbID != "810002" {
+		t.Fatalf("expected the ninety minute film, got %+v, %v", item, err)
 	}
 }
