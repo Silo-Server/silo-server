@@ -61800,6 +61800,12 @@
       "value": "Usa un Mac con Apple silicon come nodo di transcodifica. Converte i video con il proprio hardware."
     }
   ],
+  "web.admin.nodes.addMac.downloadApp": [
+    {
+      "type": 0,
+      "value": "Scarica Silo Node"
+    }
+  ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
     {
       "type": 0,

@@ -62020,6 +62020,12 @@
       "value": "Usa un Mac con Apple silicon como nodo de transcodificación. Convierte el video con su propio hardware."
     }
   ],
+  "web.admin.nodes.addMac.downloadApp": [
+    {
+      "type": 0,
+      "value": "Descargar Silo Node"
+    }
+  ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
     {
       "type": 0,

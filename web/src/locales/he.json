@@ -61238,6 +61238,12 @@
       "value": "אפשר להשתמש ב-Mac עם Apple silicon כצומת להמרת קידוד. ה-Mac ממיר וידאו בחומרה שלו."
     }
   ],
+  "web.admin.nodes.addMac.downloadApp": [
+    {
+      "type": 0,
+      "value": "הורדת האפליקציה Silo Node"
+    }
+  ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
     {
       "type": 0,

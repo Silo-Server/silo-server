@@ -55337,6 +55337,12 @@
       "value": "Apple silicon वाले Mac को ट्रांसकोड नोड के रूप में इस्तेमाल करें। यह अपने खुद के हार्डवेयर से वीडियो कन्वर्ट करता है।"
     }
   ],
+  "web.admin.nodes.addMac.downloadApp": [
+    {
+      "type": 0,
+      "value": "Silo Node डाउनलोड करें"
+    }
+  ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
     {
       "type": 0,

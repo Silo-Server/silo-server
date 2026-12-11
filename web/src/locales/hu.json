@@ -55533,6 +55533,12 @@
       "value": "Apple chipes Mac használata átkódolási csomópontként. A videót a saját hardverével alakítja át."
     }
   ],
+  "web.admin.nodes.addMac.downloadApp": [
+    {
+      "type": 0,
+      "value": "Silo Node letöltése"
+    }
+  ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
     {
       "type": 0,

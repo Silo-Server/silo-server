@@ -55541,6 +55541,12 @@
       "value": "Verwende einen Mac mit Apple Silicon als Transkodierungsknoten. Er konvertiert Video mit seiner eigenen Hardware."
     }
   ],
+  "web.admin.nodes.addMac.downloadApp": [
+    {
+      "type": 0,
+      "value": "Silo Node herunterladen"
+    }
+  ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
     {
       "type": 0,

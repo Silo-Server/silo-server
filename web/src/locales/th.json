@@ -50489,6 +50489,12 @@
       "value": "ใช้ Mac ที่มี Apple silicon เป็นโหนดแปลงรหัส Mac จะแปลงวิดีโอด้วยฮาร์ดแวร์ของตัวเอง"
     }
   ],
+  "web.admin.nodes.addMac.downloadApp": [
+    {
+      "type": 0,
+      "value": "ดาวน์โหลด Silo Node"
+    }
+  ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
     {
       "type": 0,

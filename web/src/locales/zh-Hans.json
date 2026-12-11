@@ -49997,6 +49997,12 @@
       "value": "将搭载Apple芯片的Mac用作转码节点。它会使用自身的硬件转换视频。"
     }
   ],
+  "web.admin.nodes.addMac.downloadApp": [
+    {
+      "type": 0,
+      "value": "下载Silo Node"
+    }
+  ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
     {
       "type": 0,

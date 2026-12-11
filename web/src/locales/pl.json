@@ -68877,6 +68877,12 @@
       "value": "Użyj komputera Mac z procesorem Apple silicon jako węzła transkodowania. Konwertuje on wideo przy użyciu własnego sprzętu."
     }
   ],
+  "web.admin.nodes.addMac.downloadApp": [
+    {
+      "type": 0,
+      "value": "Pobierz aplikację Silo Node"
+    }
+  ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
     {
       "type": 0,

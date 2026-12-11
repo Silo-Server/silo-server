@@ -55797,6 +55797,12 @@
       "value": "Използвайте Mac с Apple silicon като възел за транскодиране. Той конвертира видео със собствения си хардуер."
     }
   ],
+  "web.admin.nodes.addMac.downloadApp": [
+    {
+      "type": 0,
+      "value": "Изтегляне на Silo Node"
+    }
+  ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
     {
       "type": 0,

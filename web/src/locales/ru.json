@@ -69088,6 +69088,12 @@
       "value": "Используйте Mac с Apple silicon как узел транскодирования. Он преобразует видео собственными аппаратными средствами."
     }
   ],
+  "web.admin.nodes.addMac.downloadApp": [
+    {
+      "type": 0,
+      "value": "Скачать Silo Node"
+    }
+  ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
     {
       "type": 0,

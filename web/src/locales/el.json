@@ -55933,6 +55933,12 @@
       "value": "Χρησιμοποιήστε ένα Mac με Apple silicon ως κόμβο διακωδικοποίησης. Μετατρέπει βίντεο με το δικό του υλικό."
     }
   ],
+  "web.admin.nodes.addMac.downloadApp": [
+    {
+      "type": 0,
+      "value": "Λήψη του Silo Node"
+    }
+  ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
     {
       "type": 0,

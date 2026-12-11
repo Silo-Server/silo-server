@@ -60901,6 +60901,12 @@
       "value": "⟦Ûšé å Ṁåç ŵîţĥ Åþþļé šîļîçöñ åš å ţŕåñšçöđé ñöđé. Îţ çöñṽéŕţš ṽîđéö ŵîţĥ îţš öŵñ ĥåŕđŵåŕé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.admin.nodes.addMac.downloadApp": [
+    {
+      "type": 0,
+      "value": "⟦Đöŵñļöåđ Šîļö Ñöđé~~~~~~~~⟧"
+    }
+  ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
     {
       "type": 0,

@@ -68178,6 +68178,12 @@
       "value": "Використовуйте Mac з Apple silicon як вузол транскодування. Він конвертує відео власним обладнанням."
     }
   ],
+  "web.admin.nodes.addMac.downloadApp": [
+    {
+      "type": 0,
+      "value": "Завантажити Silo Node"
+    }
+  ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
     {
       "type": 0,
