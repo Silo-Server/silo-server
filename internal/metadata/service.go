@@ -6765,6 +6765,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 	ownedBefore := sync.OnceValue(func() map[string]struct{} {
 		return s.ownedEpisodeIDs(ctx, seriesID)
 	})
+	replacingStills := make(map[string]bool)
 	var stills []*models.Episode
 	addEpisodeImageJob := func(episode *models.Episode) {
 		if episode == nil {
@@ -7479,11 +7480,15 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 				// cached path for an older source would also hide the new
 				// still from enqueueOwnedEpisodeStills when a file returns.
 				cachedStill := existingEpisode.StillPath
-				if isCachedImagePath(cachedStill) && incomingStill != existingEpisode.StillSourcePath &&
+				if !stillLocked && !keepStill && isCachedImagePath(cachedStill) && incomingStill != existingEpisode.StillSourcePath &&
 					isCacheableImageSourcePath(incomingStill) {
 					owned := ownedBefore()
 					if _, ok := owned[existingEpisode.ContentID]; owned != nil && !ok {
 						cachedStill = ""
+					} else {
+						// Once we keep an old cached path, the replacement must
+						// run even if the file disappears during the write.
+						replacingStills[existingEpisode.ContentID] = true
 					}
 				}
 				nextPath, nextThumbhash, nextSourcePath := preserveCachedArtwork(
@@ -7755,7 +7760,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 	if len(stills) != 0 {
 		owned := s.ownedEpisodeIDs(ctx, seriesID)
 		for _, episode := range stills {
-			if _, ok := owned[episode.ContentID]; owned != nil && !ok {
+			if _, ok := owned[episode.ContentID]; owned != nil && !ok && !replacingStills[episode.ContentID] {
 				continue
 			}
 			providerID, providerContentID := keyAttribution(episode.StillSourcePath)

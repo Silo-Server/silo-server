@@ -126,11 +126,15 @@ func TestPersistQueuesStillsOnlyForOwnedEpisodes(t *testing.T) {
 	owned.owned[episodeTwo] = true
 	enqueuer.inputs = nil
 	service.enqueueOwnedEpisodeStills(t.Context(), seriesID)
-	if !slices.ContainsFunc(enqueuer.inputs, func(in EnqueueImageCacheJobInput) bool {
-		return in.TargetContentID == episodeTwo && in.SourcePath == secondStill && in.RequeueSucceeded
-	}) {
-		t.Fatalf("missing replacement still after relink: %+v", enqueuer.inputs)
+	checkReplacement := func(requireRequeue bool) {
+		t.Helper()
+		if !slices.ContainsFunc(enqueuer.inputs, func(in EnqueueImageCacheJobInput) bool {
+			return in.TargetContentID == episodeTwo && in.SourcePath == secondStill && (!requireRequeue || in.RequeueSucceeded)
+		}) {
+			t.Fatalf("missing replacement %s after link change: %+v", secondStill, enqueuer.inputs)
+		}
 	}
+	checkReplacement(true)
 
 	// The link can also finish after the refresh reads ownership but
 	// before it saves the new source. The link sees the old cached still.
@@ -143,11 +147,18 @@ func TestPersistQueuesStillsOnlyForOwnedEpisodes(t *testing.T) {
 		service.enqueueOwnedEpisodeStills(t.Context(), seriesID)
 	}
 	persist()
-	if !slices.ContainsFunc(enqueuer.inputs, func(in EnqueueImageCacheJobInput) bool {
-		return in.TargetContentID == episodeTwo && in.SourcePath == secondStill
-	}) {
-		t.Fatalf("missing replacement still after concurrent relink: %+v", enqueuer.inputs)
-	}
+	checkReplacement(false)
+
+	// A link can also disappear after the refresh decides to
+	// keep serving the cached still until the replacement arrives.
+	episodeRepo.episodes[episodeKey(seriesID, 1, 2)].StillPath = "cached/new.webp"
+	secondStill = "tvdb://stills/latest.jpg"
+	owned.beforeWrite = func() { delete(owned.owned, episodeTwo) }
+	enqueuer.inputs = nil
+	persist()
+	owned.owned[episodeTwo] = true
+	service.enqueueOwnedEpisodeStills(t.Context(), seriesID)
+	checkReplacement(false)
 }
 
 type flakyImageCacheJobEnqueuer struct {
