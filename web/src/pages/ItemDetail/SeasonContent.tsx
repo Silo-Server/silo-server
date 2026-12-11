@@ -49,6 +49,10 @@ export default function SeasonContent({
   const { profile: currentProfile } = useCurrentProfile();
   const canCurateMetadata = canCurateMetadataForUser(user, currentProfile);
   const [editOpen, setEditOpen] = useState(false);
+  // The editor's season picker lists only seasons with files, so a season the
+  // library has no episodes of (a missing or upcoming one) would open the
+  // editor on another season and save to it. Such a season offers no editor.
+  const canEditMetadata = canCurateMetadata && item.episode_count !== 0;
   const refreshMetadataMutation = useRefreshItemMetadata();
 
   const {
@@ -209,7 +213,7 @@ export default function SeasonContent({
               isRefreshing={refreshMetadataMutation.isPending}
               isAdmin={isAdmin}
               canCurateMetadata={canCurateMetadata}
-              onEditMetadata={canCurateMetadata ? () => setEditOpen(true) : undefined}
+              onEditMetadata={canEditMetadata ? () => setEditOpen(true) : undefined}
               onShuffle={
                 canShuffle ? () => startShuffle({ kind: "season", id: item.content_id }) : undefined
               }
@@ -270,7 +274,7 @@ export default function SeasonContent({
           </div>
         )}
       </div>
-      {canCurateMetadata && editOpen && (
+      {canEditMetadata && editOpen && (
         <ItemMetadataDialogLoader item={item} onClose={() => setEditOpen(false)} />
       )}
       {watchTogether.sheet}
