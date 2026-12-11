@@ -643,3 +643,10 @@ export const adminKeys = {
   autoscanEvents: (params?: Record<string, unknown>) =>
     ["admin", "autoscan", "events", params ?? {}] as const,
 };
+
+/** Matches every cached catalogKeys.itemUnavailableEpisodes list, whatever season it belongs to. */
+export function isItemUnavailableEpisodesKey(queryKey: readonly unknown[]): boolean {
+  return (
+    queryKey[0] === "catalog" && queryKey[1] === "items" && queryKey[3] === "unavailable-episodes"
+  );
+}

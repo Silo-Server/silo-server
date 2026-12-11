@@ -27,7 +27,15 @@ import type {
   JellyfinCompatWebInstallRequest,
 } from "@/api/types";
 import { serverText } from "@/i18n";
-import { adminKeys, catalogKeys, compatKeys, requestKeys, settingsKeys, themeKeys } from "../keys";
+import {
+  adminKeys,
+  catalogKeys,
+  compatKeys,
+  isItemUnavailableEpisodesKey,
+  requestKeys,
+  settingsKeys,
+  themeKeys,
+} from "../keys";
 import { invalidateAdminDefaultQueries } from "../settingValues";
 import { adminDefaultSettingFor } from "@/lib/settingsAdminDefaults";
 import { toast } from "sonner";
@@ -308,7 +316,7 @@ export function useUpdateServerSettings(displayed?: SettingsValues) {
           queryClient.resetQueries({ queryKey: catalogKeys.unavailableEpisodesCapability() }),
           queryClient.resetQueries({
             queryKey: catalogKeys.all,
-            predicate: (query) => query.queryKey[3] === "unavailable-episodes",
+            predicate: (query) => isItemUnavailableEpisodesKey(query.queryKey),
           }),
           queryClient.invalidateQueries({ queryKey: requestKeys.seasonStateAll() }),
         );
