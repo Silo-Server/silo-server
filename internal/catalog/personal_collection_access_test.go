@@ -223,3 +223,15 @@ func TestPersonalCollectionFilter(t *testing.T) {
 		}
 	})
 }
+
+// A shared collection's poster is keyed by the viewer's access. Two viewers
+// whose owner-narrowed library lists agree but whose own libraries differ
+// count different files under a ceiling, so they must not share a poster.
+func TestCollageAccessKeySeparatesViewerFileLibraries(t *testing.T) {
+	owner := AccessFilter{AllowedLibraryIDs: []int{1}}
+	both := IntersectAccess(AccessFilter{AllowedLibraryIDs: []int{1, 2}, MaxPlaybackQuality: "1080p"}, owner)
+	one := IntersectAccess(AccessFilter{AllowedLibraryIDs: []int{1}, MaxPlaybackQuality: "1080p"}, owner)
+	if collageAccessKey(both) == collageAccessKey(one) {
+		t.Fatal("viewers that play files from different libraries share a collage access key")
+	}
+}
