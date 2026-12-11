@@ -764,6 +764,12 @@ func TestPersonalSourcesKeepMoviesAboveQualityCeilingDB(t *testing.T) {
 	if counts[personal] != 1 {
 		t.Fatalf("personal collection count = %d, want 1", counts[personal])
 	}
+	// The same count with a display filter goes through the collection query.
+	filtered := PersonalCollectionDefinition{ID: personal, CollectionType: "manual",
+		DisplayQueryDefinition: `{"match":"all","groups":[{"match":"all","rules":[{"field":"type","op":"is","value":"movie"}]}]}`}
+	if counts, err = CountPersonalCollections(ctx, pool, userID, []PersonalCollectionDefinition{filtered}, viewer); err != nil || counts[personal] != 1 {
+		t.Fatalf("display-filtered personal collection count = %d (%v), want 1", counts[personal], err)
+	}
 	// Every catalog read of that collection keeps it too.
 	assertCollectionReadsKeepRuledOutMovie(t, pool, prefix, movie, personal, viewer)
 
