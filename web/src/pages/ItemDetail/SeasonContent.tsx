@@ -58,10 +58,12 @@ export default function SeasonContent({
   } = useItemEpisodes(item.content_id, libraryId);
 
   const episodes = episodesData?.episodes ?? [];
+  // A failed episode list shows the error screen instead of the grid, so the
+  // gap cards wait as they do while it loads.
   const unavailableCards = useUnavailableEpisodeCards(
     item,
     episodes,
-    episodesLoading,
+    episodesLoading || episodesError != null,
     libraryId,
     item.episode_labels,
   );
