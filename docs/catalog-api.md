@@ -817,12 +817,12 @@ calling either and shows no such cards on servers without it.
 The administrator setting `catalog.show_unavailable_episodes` (default `true`) turns the feature
 off server-wide, seasons included. Off, the capability reports `state: disabled` and no
 `unavailable_seasons`, and the episode and season lists answer an empty `200` without looking
-up the item or checking their own input (an unknown or hidden item id, or a malformed `today`,
+up the item or checking its ID (an unknown or hidden item id, or an empty or out-of-range `today`,
 also gets one). The request state answers `none`, all without a restart, but it still checks
-that the viewer can see the season, so it keeps answering `404` for one they cannot. A client still holding an earlier
-`available` answer reads those empty answers, so it shows no new cards either. Query validation
-done before the handler still applies while the setting is off: an invalid artwork parameter such
-as `image_size` or `still_width` still gets a `422`.
+that the viewer can see the season, so it keeps answering `404` for one they cannot. A client
+still holding an earlier `available` answer reads those empty answers, so it shows no new cards
+either. Query validation done before the handler still applies while the setting is off: an
+invalid artwork parameter such as `image_size` or `still_width` still gets a `422`.
 
 ### Missing and upcoming seasons
 
