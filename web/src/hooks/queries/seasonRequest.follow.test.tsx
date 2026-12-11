@@ -185,6 +185,31 @@ describe("useSeasonRequest following", () => {
     queryClient.clear();
   });
 
+  it("keeps a follow pending until its own re-read answers when another series' follow succeeds", async () => {
+    const server = stubServer({ "season-2": "others", "season-5": "others" });
+    const queryClient = newClient();
+    const first = renderSeason(queryClient, 2);
+    const second = renderSeason(queryClient, 5, "series-5");
+    await waitFor(() => expect(label(first.result.current)).toBe("follow:false:false"));
+    await waitFor(() => expect(label(second.result.current)).toBe("follow:false:false"));
+    // Series 5's follow is out first; series 1's follow answers and its re-read hangs.
+    server.follows.hang = true;
+    click(second.result.current);
+    await waitFor(() => expect(server.count("PUT follow")).toBe(1));
+    server.hangNext.add("season-2");
+    click(first.result.current);
+    await waitFor(() => expect(server.count("GET season-2")).toBe(2));
+    server.hangNext.add("season-2");
+    // Series 5's follow now answers and reads its own title again.
+    act(() => server.releaseFirstHung());
+    await waitFor(() => expect(label(second.result.current)).toBe("follow:true:false"));
+    expect(label(first.result.current)).toBe("follow:false:true");
+    act(() => server.releaseHung());
+    await mutationsSettled(queryClient);
+    await waitFor(() => expect(label(first.result.current)).toBe("follow:true:false"));
+    queryClient.clear();
+  });
+
   it("does not let a season's first read, started before a follow failed, stand", async () => {
     const states: Record<string, StateAnswer> = { "season-2": "others", "season-3": "others" };
     const server = stubServer(states);

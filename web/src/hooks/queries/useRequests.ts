@@ -77,11 +77,21 @@ export function isValidationFailure(err: unknown): boolean {
   return err instanceof V2ProblemError && err.problemType === "validation_failed";
 }
 
-export function invalidateRequestSurfaces(queryClient: ReturnType<typeof useQueryClient>) {
+export function invalidateRequestSurfaces(
+  queryClient: ReturnType<typeof useQueryClient>,
+  // Leave season request states alone: a change to one title's follow re-reads
+  // that title itself, and must not restart another title's awaited re-read.
+  { exceptSeasonStates = false } = {},
+) {
   // requestKeys.all = ["requests"], so invalidating it cascades to nested keys,
   // including requestKeys.search(...). Policy mutations rely on this to refresh
   // viewer-scoped search results when request eligibility changes.
-  queryClient.invalidateQueries({ queryKey: requestKeys.all });
+  queryClient.invalidateQueries({
+    queryKey: requestKeys.all,
+    ...(exceptSeasonStates && {
+      predicate: (query) => query.queryKey[1] !== requestKeys.seasonStateAll()[1],
+    }),
+  });
   queryClient.invalidateQueries({ queryKey: adminKeys.requestsRoot() });
   // Watchlist titles outside the library carry their request state.
   queryClient.invalidateQueries({ queryKey: watchlistKeys.titles() });
@@ -562,7 +572,7 @@ export function useSeasonRequest(
         next.delete(variables.seriesId);
         return next;
       });
-      invalidateRequestSurfaces(queryClient);
+      invalidateRequestSurfaces(queryClient, { exceptSeasonStates: true });
       await rereadTitle(queryClient, variables.seriesId);
     },
     onError: async (err, variables) => {
