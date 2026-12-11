@@ -13,10 +13,19 @@ const variants: PlaybackVariant[] = [
     part_count: 2,
     parts: [
       { part_index: 2, default_file_id: 21, total_duration: 120, versions: [version(21)] },
-      { part_index: 1, default_file_id: 11, total_duration: 120, versions: [version(11), version(12)] },
+      {
+        part_index: 1,
+        default_file_id: 11,
+        total_duration: 120,
+        versions: [version(11), version(12)],
+      },
     ],
   },
-  { variant_id: "single", part_count: 1, parts: [{ part_index: 1, total_duration: 240, versions: [version(99)] }] },
+  {
+    variant_id: "single",
+    part_count: 1,
+    parts: [{ part_index: 1, total_duration: 240, versions: [version(99)] }],
+  },
 ];
 
 describe("multipartItemPosition", () => {

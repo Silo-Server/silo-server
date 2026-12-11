@@ -190,6 +190,7 @@ describe("buildStartRequestV3", () => {
       "plan_invalidated_v1",
       "marker_thumbnails_v1",
       "paused_timeout_v1",
+      "multipart_item_timeline_v1",
     ]);
     expect(buildStartRequestV3(startBase).client_features).toEqual(["playback_plan_v3"]);
   });
@@ -267,6 +268,7 @@ describe("buildReplanRequestV3", () => {
       "plan_invalidated_v1",
       "marker_thumbnails_v1",
       "paused_timeout_v1",
+      "multipart_item_timeline_v1",
     ]);
   });
 
