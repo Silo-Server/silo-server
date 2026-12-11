@@ -426,7 +426,10 @@ export function buildWatchPageProps({
     playbackVariants: item.playback_variants ?? [],
     subtitles,
     initialPosition,
-    forceInitialPosition: request.restart,
+    // A mapped part position is sent even when it is zero: left out, the
+    // server would resume from the saved position and could pick an earlier
+    // part than the one starting.
+    forceInitialPosition: request.restart || partResume != null,
     qualityPreference,
     explicitAudioTrackIndex: request.audioTrackIndex ?? null,
     initialSubtitleTrackIndexByFileId: initialSubtitleTrackIndexes.start,
