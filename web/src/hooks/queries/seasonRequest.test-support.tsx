@@ -45,6 +45,8 @@ export function stubServer(states: Record<string, StateAnswer>, capability = "av
   // The status the next follow or unfollow answers with, when not 2xx; with
   // hang, the next one waits until the hung reads are released.
   const follows = { fail: 0, hang: false };
+  // Season numbers an admin edited, by season id; otherwise the id's suffix.
+  const numbers: Record<string, number> = {};
   vi.stubGlobal(
     "fetch",
     vi.fn<typeof fetch>(async (input, init) => {
@@ -60,7 +62,7 @@ export function stubServer(states: Record<string, StateAnswer>, capability = "av
         calls.push(`GET ${id}`);
         const answer = states[id] ?? "none";
         if (answer === "fail") return problem(500);
-        const season = Number(id.split("-").pop());
+        const season = numbers[id] ?? Number(id.split("-").pop());
         // "others": someone else's request the viewer does not follow;
         // "following": someone else's request the viewer follows.
         const others = answer === "others" || answer === "following";
@@ -157,6 +159,7 @@ export function stubServer(states: Record<string, StateAnswer>, capability = "av
     count,
     hangNext,
     follows,
+    numbers,
     releaseHung: () => hung.splice(0).forEach((release) => release()),
     releaseFirstHung: () => hung.shift()?.(),
     settlePost: (outcome: PostOutcome) => settlePost(outcome),

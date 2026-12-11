@@ -215,6 +215,33 @@ describe("useSeasonRequest", () => {
     queryClient.clear();
   });
 
+  // A season keeps its ID when an admin corrects its number, so the refusal
+  // of the old number must not hide the corrected request.
+  it("offers a refused season again once its request names another season", async () => {
+    const server = stubServer({ "season-2": "requestable" });
+    server.numbers["season-2"] = 12;
+    const queryClient = newClient();
+    const { result } = renderSeason(queryClient, 2);
+    await waitFor(() => expect(result.current.kind).toBe("requestable"));
+    click(result.current);
+    await waitFor(() => expect(server.count("POST")).toBe(1));
+    act(() => server.settlePost(422));
+    await mutationsSettled(queryClient);
+    expect(result.current.kind).toBe("none");
+
+    server.numbers["season-2"] = 2;
+    await act(() =>
+      queryClient.resetQueries({ queryKey: requestKeys.seasonStateTitle("series-1") }),
+    );
+    await waitFor(() => expect(label(result.current)).toBe("request:false"));
+    click(result.current);
+    await waitFor(() => expect(server.count("POST")).toBe(2));
+    expect(JSON.parse(server.calls.filter((c) => c.startsWith("POST"))[1]!.slice(5))).toEqual(
+      body(2),
+    );
+    queryClient.clear();
+  });
+
   it("lets a later read win over a request that succeeded", async () => {
     const states: Record<string, StateAnswer> = { "season-2": "requestable" };
     const server = stubServer(states);

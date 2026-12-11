@@ -126,9 +126,9 @@ interface RefreshItemMetadataContext {
 const itemMetadataRefreshKey = ["items", "metadata-refresh"] as const;
 
 /**
- * The series' seasons are, or are about to be, renumbered, so a cached
- * Request chip could ask for another season: offer none until a fresh read
- * answers.
+ * The series' season numbers or TMDB ID changed, or are about to, so a cached
+ * Request chip could ask for another season or title: offer none until a
+ * fresh read answers.
  */
 export function resetSeasonRequests(queryClient: QueryClient, seriesId: string) {
   return queryClient.resetQueries({ queryKey: requestKeys.seasonStateTitle(seriesId) });

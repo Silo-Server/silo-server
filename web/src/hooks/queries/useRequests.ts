@@ -482,9 +482,13 @@ async function rereadTitle(
  * and the title's other seasons offer nothing. A failed read keeps holding
  * until a later read answers; the request is never posted again on its own.
  * Only a refusal (see isRequestRefusal) keeps the season from being offered
- * again on this page: the server can answer requestable for a season TMDB
- * does not list, then refuse it.
+ * again on this page, for as long as the server offers the same request: it
+ * can answer requestable for a season TMDB does not list, then refuse it.
  */
+function refusalKey(seasonId: string, body: unknown): string {
+  return `${seasonId} ${JSON.stringify(body)}`;
+}
+
 export function useSeasonRequest(
   season: { content_id: string; series_id?: string | null },
   libraryId: number | undefined,
@@ -513,7 +517,8 @@ export function useSeasonRequest(
   });
   // The season a request from here succeeded for, until its re-read settles.
   const [sentFor, setSentFor] = useState<string | null>(null);
-  // The seasons the server refused a request from here for.
+  // The requests the server refused from here, by season and body: an admin
+  // can correct a season's number, keeping its id, and that request is new.
   const [refused, setRefused] = useState<ReadonlySet<string>>(() => new Set());
   // When a follow from here last failed, per series: until a read answers
   // after it, a follow chip keeps the state it had; a later successful follow
@@ -538,7 +543,7 @@ export function useSeasonRequest(
     },
     onError: (err, variables) => {
       if (isRequestRefusal(err)) {
-        setRefused((seasons) => new Set(seasons).add(variables.seasonId));
+        setRefused((seen) => new Set(seen).add(refusalKey(variables.seasonId, variables.body)));
       }
       // Restart the title's reads on screen, as a success does through
       // invalidateRequestSurfaces: a read that started before the post
@@ -631,7 +636,11 @@ export function useSeasonRequest(
       },
     };
   }
-  if (answer.state !== "requestable" || !answer.request || refused.has(seasonId)) {
+  if (
+    answer.state !== "requestable" ||
+    !answer.request ||
+    refused.has(refusalKey(seasonId, answer.request))
+  ) {
     return NO_SEASON_REQUEST;
   }
   const body = answer.request;
