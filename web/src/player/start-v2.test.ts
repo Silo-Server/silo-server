@@ -146,22 +146,23 @@ describe("startPlaybackV2", () => {
     );
   });
 
-  it("retries the identical body on 5xx and network failures within the budget", async () => {
+  it("retries the identical body on 502, 503, 504 and network failures within the budget", async () => {
     vi.useFakeTimers();
     const fetcher = vi
       .fn()
       .mockResolvedValueOnce(json(capabilities))
       .mockResolvedValueOnce(problem(503, "dependency_unavailable"))
+      .mockResolvedValueOnce(new Response("bad gateway", { status: 502 }))
+      .mockResolvedValueOnce(new Response("gateway timeout", { status: 504 }))
       .mockRejectedValueOnce(new TypeError("network"))
       .mockResolvedValueOnce(json(wireDecision(), 201));
     vi.stubGlobal("fetch", fetcher);
     const pending = startPlaybackV2(config, fixtureStartRequestV3());
-    await vi.advanceTimersByTimeAsync(500);
-    await vi.advanceTimersByTimeAsync(1000);
+    await vi.advanceTimersByTimeAsync(8_000);
     const decision = await pending;
     expect(decision.playback_plan).toBeDefined();
-    expect(fetcher).toHaveBeenCalledTimes(4);
-    expect(fetcher.mock.calls[1]![1].body).toBe(fetcher.mock.calls[3]![1].body);
+    expect(fetcher).toHaveBeenCalledTimes(6);
+    expect(fetcher.mock.calls[1]![1].body).toBe(fetcher.mock.calls[5]![1].body);
   });
 
   it("allows worker readiness to take longer than fifteen seconds", async () => {
@@ -343,6 +344,21 @@ describe("startPlaybackV2", () => {
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
+  it("does not retry a 500, which reports an unexpected server failure", async () => {
+    vi.useFakeTimers();
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(json(capabilities))
+      .mockResolvedValueOnce(problem(500, "internal_error"))
+      .mockResolvedValue(json(wireDecision(), 201));
+    vi.stubGlobal("fetch", fetcher);
+    const pending = startPlaybackV2(config, fixtureStartRequestV3()).catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(1_000);
+    const error = await pending;
+    expect(error).toMatchObject({ status: 500, code: "internal_error" });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
   it("does not retry a 4xx and reports the problem code", async () => {
     const fetcher = vi
       .fn()
@@ -385,6 +401,19 @@ describe("startPlaybackV2", () => {
     fetcher.mockResolvedValueOnce(json({ ...capabilities, protocol_versions: [2] }));
     await expect(startPlaybackV2(config, fixtureStartRequestV3())).rejects.toThrow("protocol v3");
     expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it("retries a capabilities read that answered 500 before any start was sent", async () => {
+    vi.useFakeTimers();
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(new Response("internal error", { status: 500 }))
+      .mockResolvedValueOnce(json(capabilities))
+      .mockResolvedValueOnce(json(wireDecision(), 201));
+    vi.stubGlobal("fetch", fetcher);
+    const pending = startPlaybackV2(config, fixtureStartRequestV3());
+    await vi.advanceTimersByTimeAsync(500);
+    expect(await pending).toMatchObject({ outcome: "playable" });
   });
 
   // F1: a capabilities read stalled behind the server's speed-test target.
