@@ -573,7 +573,9 @@ export function useSeasonRequest(
         return next;
       });
       invalidateRequestSurfaces(queryClient, { exceptSeasonStates: true });
-      await rereadTitle(queryClient, variables.seriesId);
+      // Restart the title's reads too: one already on screen may have started
+      // before the follow was written.
+      await rereadTitle(queryClient, variables.seriesId, true);
     },
     onError: async (err, variables) => {
       toast.error(err instanceof Error ? err.message : t("requests.error.follow"));
