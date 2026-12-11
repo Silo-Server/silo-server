@@ -641,7 +641,7 @@ func downloadWithTimeout(ctx context.Context, client *http.Client, rawURL string
 		return nil, fmt.Errorf("image exceeds %d byte limit: %w", maxBytes, ErrRemoteTooLarge)
 	}
 
-	reader, err := wrapBudgetedDownloadReader(parentCtx, io.LimitReader(resp.Body, maxBytes+1), resp.ContentLength, maxBytes, dt)
+	reader, err := wrapBudgetedDownloadReader(parentCtx, resp.Body, resp.ContentLength, maxBytes, dt)
 	if err != nil {
 		return nil, fmt.Errorf("reserve download budget: %w", err)
 	}
@@ -652,6 +652,9 @@ func downloadWithTimeout(ctx context.Context, client *http.Client, rawURL string
 		}
 		return nil, fmt.Errorf("read body: %w", err)
 	}
+	if resp.ContentLength > 0 && int64(len(data)) > resp.ContentLength {
+		return nil, fmt.Errorf("read body: response exceeded declared content length %d", resp.ContentLength)
+	}
 	if int64(len(data)) > maxBytes {
 		return nil, fmt.Errorf("image exceeds %d byte limit: %w", maxBytes, ErrRemoteTooLarge)
 	}
@@ -659,7 +662,12 @@ func downloadWithTimeout(ctx context.Context, client *http.Client, rawURL string
 	return data, nil
 }
 
-func wrapBudgetedDownloadReader(parentCtx context.Context, reader io.Reader, contentLength, maxBytes int64, dt *downloadTimer) (io.Reader, error) {
+func wrapBudgetedDownloadReader(parentCtx context.Context, body io.Reader, contentLength, maxBytes int64, dt *downloadTimer) (io.Reader, error) {
+	limit := maxBytes + 1
+	if contentLength > 0 {
+		limit = min(limit, contentLength+1)
+	}
+	reader := io.LimitReader(body, limit)
 	reserve := metadata.ArtworkByteReservation(parentCtx)
 	if reserve == nil {
 		return reader, nil
@@ -676,14 +684,15 @@ func wrapBudgetedDownloadReader(parentCtx context.Context, reader io.Reader, con
 		dt.resume()
 		return nil
 	}
-	var reserved int64
 	if contentLength > 0 {
+		// Known-size bodies take a single atomic reservation and are capped at
+		// contentLength+1 above, so they never request incremental growth later.
 		if err := reserveBudget(parentCtx, contentLength); err != nil {
 			return nil, err
 		}
-		reserved = contentLength
+		return reader, nil
 	}
-	return metadata.NewArtworkBudgetedReader(parentCtx, reader, maxBytes, reserved, reserveBudget), nil
+	return metadata.NewArtworkBudgetedReader(parentCtx, reader, maxBytes, 0, reserveBudget), nil
 }
 
 // downloadTimer enforces the active-network download timeout while allowing

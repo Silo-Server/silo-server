@@ -2120,20 +2120,19 @@ func readLocalImageFileContext(ctx context.Context, path string, root *os.Root, 
 	if stat.Size() > MaxArtworkSourceBytes {
 		return nil, fmt.Errorf("local image exceeds %d byte limit: %s", MaxArtworkSourceBytes, path)
 	}
-	reader := io.LimitReader(file, MaxArtworkSourceBytes+1)
-	if reserve := ArtworkByteReservation(ctx); reserve != nil {
-		var reserved int64
-		if stat.Size() > 0 {
-			if err := reserve(ctx, stat.Size()); err != nil {
-				return nil, fmt.Errorf("reserve local image budget: %w", err)
-			}
-			reserved = stat.Size()
+	if reserve := ArtworkByteReservation(ctx); reserve != nil && stat.Size() > 0 {
+		if err := reserve(ctx, stat.Size()); err != nil {
+			return nil, fmt.Errorf("reserve local image budget: %w", err)
 		}
-		reader = NewArtworkBudgetedReader(ctx, reader, MaxArtworkSourceBytes, reserved, reserve)
 	}
-	data, err := io.ReadAll(reader)
+	// Cap the read at stat.Size()+1 so a file that grows on disk after Stat
+	// fails as a retryable change instead of exceeding its atomic reservation.
+	data, err := io.ReadAll(io.LimitReader(file, stat.Size()+1))
 	if err != nil {
 		return nil, classify(err)
+	}
+	if int64(len(data)) > stat.Size() {
+		return nil, errLocalImageChanged(path)
 	}
 	if len(data) > MaxArtworkSourceBytes {
 		return nil, fmt.Errorf("local image exceeds %d byte limit: %s", MaxArtworkSourceBytes, path)

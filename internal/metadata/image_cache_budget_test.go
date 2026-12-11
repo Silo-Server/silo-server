@@ -168,6 +168,33 @@ func TestReadLocalImageOfTitleReservesBytesBeforeReading(t *testing.T) {
 	if data, err := readLocalImageOfTitle(denyCtx, nil, "movie-1", posterPath, []string{root}); !errors.Is(err, wantErr) || len(data) != 0 {
 		t.Fatalf("got (%d bytes, %v), want error wrapping %v", len(data), err, wantErr)
 	}
+
+	// If a local file grows on disk after its size was stat'ed and reserved,
+	// readLocalImageFileContext rejects it as changed instead of requesting
+	// a second incremental budget reservation.
+	growCalls := 0
+	growCtx := WithArtworkByteReservation(t.Context(), func(_ context.Context, need int64) error {
+		growCalls++
+		if growCalls == 1 {
+			f, err := os.OpenFile(posterPath, os.O_WRONLY|os.O_APPEND, 0)
+			if err != nil {
+				return err
+			}
+			_, werr := f.WriteString("extra")
+			cerr := f.Close()
+			if werr != nil {
+				return werr
+			}
+			return cerr
+		}
+		return nil
+	})
+	if data, err := readLocalImageOfTitle(growCtx, nil, "movie-1", posterPath, []string{root}); err == nil || len(data) != 0 {
+		t.Fatalf("grown file read = (%d bytes, %v), want changed-file error", len(data), err)
+	}
+	if growCalls != 1 {
+		t.Fatalf("grown file made %d budget reservations, want 1", growCalls)
+	}
 }
 
 func TestArtworkPipelineByteBudgetIncrementalChunkedNoDeadlock(t *testing.T) {

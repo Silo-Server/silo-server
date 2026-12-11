@@ -216,8 +216,8 @@ func encodedImageBytes(encoded *EncodedImage) int64 {
 }
 
 // NewArtworkBudgetedReader wraps r so bytes beyond alreadyReserved are reserved
-// in bounded chunks through reserve before reading, preventing chunked remote
-// responses or growing local files from exceeding the artwork pipeline budget.
+// in bounded chunks through reserve before reading, preventing unknown-length
+// streams from exceeding the artwork pipeline budget.
 func NewArtworkBudgetedReader(
 	ctx context.Context,
 	r io.Reader,
@@ -228,21 +228,19 @@ func NewArtworkBudgetedReader(
 		return r
 	}
 	return &artworkBudgetedReader{
-		r:         r,
-		reserve:   func(n int64) error { return reserve(ctx, n) },
-		maxBytes:  maxBytes,
-		reserved:  alreadyReserved,
-		exactHint: alreadyReserved,
+		r:        r,
+		reserve:  func(n int64) error { return reserve(ctx, n) },
+		maxBytes: maxBytes,
+		reserved: alreadyReserved,
 	}
 }
 
 type artworkBudgetedReader struct {
-	r         io.Reader
-	reserve   func(int64) error
-	maxBytes  int64
-	read      int64
-	reserved  int64
-	exactHint int64
+	r        io.Reader
+	reserve  func(int64) error
+	maxBytes int64
+	read     int64
+	reserved int64
 }
 
 func (b *artworkBudgetedReader) Read(p []byte) (int, error) {
@@ -253,34 +251,12 @@ func (b *artworkBudgetedReader) Read(p []byte) (int, error) {
 	if len(p) > maxChunk {
 		p = p[:maxChunk]
 	}
-	switch {
-	case b.reserved > b.read:
-		// Stay inside already-reserved capacity so exact-size reads never
-		// trigger a speculative reservation before reaching EOF.
-		if rem := b.reserved - b.read; int64(len(p)) > rem {
-			p = p[:rem]
+	want := min(b.read+int64(len(p)), b.maxBytes+1)
+	if want > b.reserved {
+		if err := b.reserve(want); err != nil {
+			return 0, err
 		}
-	case b.exactHint > 0 && b.read == b.exactHint:
-		// Probe one byte to distinguish clean EOF from a body that grew past
-		// its declared length without reserving another chunk on normal EOF.
-		b.exactHint = 0
-		n, err := b.r.Read(p[:1])
-		b.read += int64(n)
-		if n > 0 && b.read > b.reserved {
-			if rerr := b.reserve(b.read); rerr != nil {
-				return n, rerr
-			}
-			b.reserved = b.read
-		}
-		return n, err
-	default:
-		want := min(b.read+int64(len(p)), b.maxBytes+1)
-		if want > b.reserved {
-			if err := b.reserve(want); err != nil {
-				return 0, err
-			}
-			b.reserved = want
-		}
+		b.reserved = want
 	}
 	n, err := b.r.Read(p)
 	b.read += int64(n)
