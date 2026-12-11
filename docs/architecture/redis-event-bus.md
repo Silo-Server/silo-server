@@ -81,6 +81,15 @@ server to move to.
   sessions for that account, and one that misses `node_pool_changed` keeps its
   old node list until it restarts or a node change is made through it. The
   scoping itself had this effect on installs on a non-zero database number.
+- Catalog events also end stale serving of the shared Home rows. Each node
+  keeps its own catalog revision, so a node that misses another server's
+  catalog event serves its cached rows for up to an hour after they were
+  built instead of 15 minutes: a row can show a title's old name, rating or
+  ranking, or leave out a title a split or merge just added to its library.
+  Past the 15 minutes, a row built for a viewer limited to some libraries is
+  checked against the current library memberships before it is served, so a
+  missed event never shows such a viewer a title outside their libraries.
+  Rows for profiles with maturity limits are never served past 15 minutes.
 - Keep every Redis channel name under `silo:`. A Redis ACL user can be granted
   channels by pattern (`&silo:*`), and a node that is refused a subscription
   exits at startup.

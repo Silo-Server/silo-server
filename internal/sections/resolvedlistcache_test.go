@@ -906,6 +906,49 @@ func TestResolvedListCacheServesStaleRowDuringRebuild(t *testing.T) {
 	}
 }
 
+// The stale access check costs nothing before a row's hard expiry, and a
+// check that fails never serves the unchecked list: the read blocks on the
+// rebuild instead.
+func TestResolvedListStaleCheckRunsOnlyPastExpiry(t *testing.T) {
+	resetResolvedListCacheForTest()
+	defer resetResolvedListCacheForTest()
+
+	base := time.Unix(1_700_000_000, 0)
+	key := resolvedListCacheKey(ResolvedSection{SectionType: SectionTrendingOnServer, ItemLimit: 20}, nil, nil, catalog.AccessFilter{AllowedLibraryIDs: []int{1}})
+	var checks atomic.Int32
+	failing := func(context.Context, []*models.MediaItem) ([]*models.MediaItem, error) {
+		checks.Add(1)
+		return nil, errors.New("database down")
+	}
+	resolvedListSet(key, mediaItems("old"), 1, base, resolvedListTTL, resolvedListMaxStale, resolvedListEvictionEpoch.Load(), resolvedListCatalogRevision.Load())
+
+	// Inside the TTL, past the soft refresh point: served as is, unchecked.
+	items, _, err := getOrRefreshChecked(t.Context(), key, base.Add(resolvedListTTL-time.Minute), 0, resolvedListMaxStale, staticLoader(mediaItems("old"), nil), failing)
+	if err != nil || !slices.Equal(itemIDs(items), []string{"old"}) || checks.Load() != 0 {
+		t.Fatalf("read inside the TTL = %v, %v after %d checks; want [old] unchecked", itemIDs(items), err, checks.Load())
+	}
+	if !waitFor(2*time.Second, func() bool {
+		resolvedListRefreshMu.Lock()
+		defer resolvedListRefreshMu.Unlock()
+		return len(resolvedListRefreshing) == 0
+	}) {
+		t.Fatal("background refresh did not finish")
+	}
+
+	// The refresh replaced that entry; build another scope's at base.
+	key = resolvedListCacheKey(ResolvedSection{SectionType: SectionTrendingOnServer, ItemLimit: 20}, nil, nil, catalog.AccessFilter{AllowedLibraryIDs: []int{2}})
+	resolvedListSet(key, mediaItems("old"), 1, base, resolvedListTTL, resolvedListMaxStale, resolvedListEvictionEpoch.Load(), resolvedListCatalogRevision.Load())
+	items, _, err = getOrRefreshChecked(t.Context(), key, base.Add(resolvedListTTL+time.Minute), 0, resolvedListMaxStale, staticLoader(mediaItems("fresh"), nil), failing)
+	if err != nil || !slices.Equal(itemIDs(items), []string{"fresh"}) || checks.Load() != 1 {
+		t.Fatalf("stale read with a failing check = %v, %v after %d checks; want [fresh] after 1", itemIDs(items), err, checks.Load())
+	}
+	waitFor(2*time.Second, func() bool {
+		resolvedListRefreshMu.Lock()
+		defer resolvedListRefreshMu.Unlock()
+		return len(resolvedListRefreshing) == 0
+	})
+}
+
 // TestResolvedListSetKeepsNewerBuild covers a background refresh and a
 // blocking rebuild of one key overlapping: the load that started first must
 // not replace the newer list when it finishes last.
