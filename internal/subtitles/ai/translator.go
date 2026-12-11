@@ -93,6 +93,7 @@ func (t *LLMTranslator) Translate(ctx context.Context, req TranslateRequest, onB
 		EntryNoun:        "cues",
 		BatchSize:        int(t.batchSize.Load()),
 		ContextNeighbors: int(t.contextNeighbors.Load()),
+		SplitOnOmission:  true,
 	}, func(batch []aitranslate.Segment, done, totalSegs int) {
 		// Batches are sequential ranges, so this batch covers [done-len, done).
 		start := done - len(batch)
