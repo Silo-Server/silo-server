@@ -44,11 +44,7 @@ func (s *Service) importSidecar(ctx context.Context, job *Job, recipe Recipe) (P
 		}
 		return Published{}, false, nil
 	}
-	names := make([]string, len(entries))
-	for i, entry := range entries {
-		names[i] = entry.Name()
-	}
-	sidecars := sidecarEntries(base, names)
+	sidecars := sidecarEntries(base, entries)
 	fingerprint := sidecarFingerprint(dirPath, sidecars)
 
 	status := ""
@@ -255,6 +251,7 @@ func (s *Service) CheckSidecars(ctx context.Context, folderID int, listing map[s
 	if err != nil {
 		return err
 	}
+	indexes := make(map[string]map[string][]string)
 	var changed []SidecarObservation
 	for _, f := range files {
 		if err := ctx.Err(); err != nil {
@@ -265,7 +262,15 @@ func (s *Service) CheckSidecars(ctx context.Context, folderID int, listing map[s
 		if !read {
 			continue
 		}
-		fingerprint := sidecarFingerprint(dir, sidecarEntries(filepath.Base(f.path), names))
+		var matches []string
+		if len(names) > 0 {
+			if indexes[dir] == nil {
+				indexes[dir] = sidecarsByStem(names)
+			}
+			base := filepath.Base(f.path)
+			matches = indexes[dir][strings.TrimSuffix(base, filepath.Ext(base))]
+		}
+		fingerprint := sidecarFingerprint(dir, matches)
 		if f.observed == nil || *f.observed != fingerprint {
 			changed = append(changed, SidecarObservation{FileID: f.id, Fingerprint: fingerprint})
 		}

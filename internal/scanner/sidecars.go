@@ -48,7 +48,7 @@ func (l SidecarListing) merge(other SidecarListing) {
 
 // TrickplaySidecarListing maps each directory a video scan read to the names
 // of the seek-preview sidecars in it: Jellyfin .trickplay folders and
-// Emby/Roku .bif files, which internal/trickplay matches to their videos. A
+// Emby/Roku .bif files, plus video names when a BIF needs an owner. A
 // directory without any maps to an empty slice. Like SidecarListing it comes
 // from listings the walk already reads.
 type TrickplaySidecarListing map[string][]string
@@ -56,10 +56,21 @@ type TrickplaySidecarListing map[string][]string
 // record adds the seek-preview sidecars among a directory's entries.
 func (l TrickplaySidecarListing) record(dir string, entries []os.DirEntry) {
 	names := make([]string, 0)
+	hasBIF := false
 	for _, entry := range entries {
 		name := entry.Name()
-		if strings.HasSuffix(name, ".trickplay") || strings.HasSuffix(name, ".bif") {
+		bif := strings.HasSuffix(name, ".bif")
+		if bif || strings.HasSuffix(name, ".trickplay") {
 			names = append(names, name)
+			hasBIF = hasBIF || bif
+		}
+	}
+	// A numeric suffix may be part of a sibling video's name.
+	if hasBIF {
+		for _, entry := range entries {
+			if !entry.IsDir() && SupportsVideoFile(entry.Name()) {
+				names = append(names, entry.Name())
+			}
 		}
 	}
 	l[dir] = names

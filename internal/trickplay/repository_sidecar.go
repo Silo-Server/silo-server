@@ -6,6 +6,8 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/Silo-Server/silo-server/internal/pathscope"
 )
 
 // The queue's sidecar steps: recording what an attempt found beside its file,
@@ -119,16 +121,29 @@ type sidecarCheckFile struct {
 // sidecarCheckFiles returns the queued files of library folderID, in the
 // folders dirs a scan read, whose sidecars it may have changed: those in a
 // folder with sidecars (withSidecars, by position) and those that had
-// sidecars, observed or evaluated.
+// sidecars, observed or evaluated. Include running jobs so a scan that
+// sees the last sidecar disappear can supersede an upload in progress.
 func (r *Repository) sidecarCheckFiles(ctx context.Context, folderID int, dirs []string, withSidecars []bool) ([]sidecarCheckFile, error) {
+	// Restrict a subtree scan to the indexed path range covering its
+	// directories before comparing exact parents. Full scans can still
+	// use a hash join on the listing.
+	if len(dirs) == 0 {
+		return nil, nil
+	}
+	lower, upper := pathscope.DescendantRange(dirs[0])
+	for _, dir := range dirs[1:] {
+		lo, hi := pathscope.DescendantRange(dir)
+		lower, upper = min(lower, lo), max(upper, hi)
+	}
 	rows, err := r.pool.Query(ctx, `
 		SELECT t.media_file_id, mf.file_path, t.observed_sidecar_fp
 		FROM unnest($2::text[], $3::boolean[]) AS d(dir, has_sidecars)
 		JOIN public.media_files mf ON COALESCE(NULLIF(regexp_replace(mf.file_path, '/[^/]*$', ''), ''), '/') = d.dir
 		JOIN public.media_file_trickplay t ON t.media_file_id = mf.id
 		WHERE mf.media_folder_id = $1 AND mf.missing_since IS NULL
-		  AND (d.has_sidecars OR t.observed_sidecar_fp <> '' OR t.evaluated_sidecar_fp <> '')`,
-		folderID, dirs, withSidecars)
+		  AND mf.file_path ~>=~ $4 AND mf.file_path ~<~ $5
+		  AND (d.has_sidecars OR t.state = 'running' OR t.observed_sidecar_fp <> '' OR t.evaluated_sidecar_fp <> '')`,
+		folderID, dirs, withSidecars, lower, upper)
 	if err != nil {
 		return nil, fmt.Errorf("list trickplay sidecar candidates: %w", err)
 	}

@@ -102,15 +102,9 @@ func (r Recipe) SampleTimes(durationSeconds float64) []float64 {
 	return times
 }
 
-// Bandwidth is the bits per second a client needs to fetch sheets as fast as
+// bandwidth is the bits per second a client needs to fetch sheets as fast as
 // playback moves through them, as Jellyfin computes it: the largest sheet's
 // bits spread over the thumbnails a full sheet holds.
-func (r Recipe) Bandwidth(sheetBytes []int) int {
-	columns, rows := r.Grid()
-	return bandwidth(sheetBytes, columns, rows, r.IntervalMS)
-}
-
-// bandwidth is Recipe.Bandwidth for any grid and interval.
 func bandwidth(sheetBytes []int, columns, rows, intervalMS int) int {
 	perSheetSeconds := float64(columns*rows) * float64(intervalMS) / 1000
 	peak := 0

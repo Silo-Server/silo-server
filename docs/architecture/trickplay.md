@@ -292,20 +292,21 @@ two layouts, with the video's file name minus its extension as `<stem>`:
   decodes as a JPEG of the folder's grid. A tile's width is the
   sheet's width over its columns, so portrait video, which writers scale to
   narrower tiles, keeps its own. The layout records no interval, so it is the
-  journal's when it names one (below), else `playback.trickplay_interval_seconds`,
-  and the sheets must fit the video at that interval: their count within one
-  of what the duration needs, and the thumbnails visible on the last sheet no
-  more than two over that and no fewer than half of it. That check is a
-  heuristic: it refuses most folders made at another interval, but one close
-  enough to pass imports and shows thumbnails at the wrong times. Set Silo's
-  interval to match the writer (both default to 10 seconds).
+  journal's when it names one (below), else `playback.trickplay_interval_seconds`.
+  Without a frame count, Silo allows one sheet more or fewer than expected.
+  It estimates the frame count from the last visible tile and allows up to two
+  extra frames. For more than 15 expected frames, at least two thirds must be
+  visible. This tolerates dark endings, but a small interval mismatch can still
+  put previews at the wrong times. Silo and the writer should use the same
+  interval (both default to 10 seconds).
 - An Emby/Roku BIF file, `<stem>.bif`, `<stem>-<width>.bif`, or
   `<stem>-<width>-<interval>.bif`. Its index gives the interval (timestamps
   in units of the header's multiplier, which Media Preview Generator sets to
   the interval with timestamps 0, 1, 2...; other writers leave it 0, meaning
   1000 ms, and count seconds) and the frame count, which must fit the
   duration to within 5%. Its frames are drawn onto sheets of Silo's grid for
-  their size and encoded at quality 80.
+  their size and encoded at quality 80. The longest matching video stem wins.
+  If both `Clip.mkv` and `Clip-2.mkv` exist, `Clip-2.bif` belongs to `Clip-2.mkv`.
 
 A `.trickplay` folder is tried first, then BIF files by how close their names'
 width and interval are to the recipe's, four sidecars at most. An optional JSON journal beside the
@@ -344,8 +345,8 @@ reads them again.
 - A sidecar that vanished or changed while it was read returns the row for a
   minute. A sidecar this server may not read, such as one another media
   server wrote under its own user, is invalid, as is a file where a folder
-  belongs; an I/O error counts as a failure. A server that cannot list the
-  folder, or reads the file through a relay, hands the file back for an hour
+  belongs or a dangling link. An I/O error counts as a failure. A server that
+  cannot list the folder, or reads the file through a relay, hands the file back for an hour
   when a scan saw a sidecar there or the library only imports, and otherwise
   generates as before.
 - Video library scans record the `.trickplay` folders and `.bif` files of the

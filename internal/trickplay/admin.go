@@ -212,7 +212,7 @@ func (a *Admin) LibraryStatuses(ctx context.Context) ([]LibraryStatus, error) {
 		       count(*) FILTER (WHERE state = 'ready'),
 		       count(*) FILTER (WHERE state = 'unusable'),
 		       COALESCE(sum(sheet_bytes), 0)::bigint,
-		       count(*) FILTER (WHERE state = 'pending' AND parked)
+		       count(*) FILTER (WHERE state = 'pending' AND parked AND NOT trickplay_generate)
 		FROM files
 		GROUP BY library_id, name
 		ORDER BY library_id`, videoLibraryTypes)

@@ -19,11 +19,26 @@ import (
 
 func TestSidecarEntries(t *testing.T) {
 	names := []string{"Movie (2010).mkv", "Movie (2010).trickplay", "Movie (2010)-320-10.bif", "Movie (2010).bif",
-		"Movie (2010)-320.bif", "Movie (2010)-extra.bif", "Movie (2010).bif.meta", "Other.trickplay", "Movie (2010)-320-10-1.bif"}
-	got := sidecarEntries("Movie (2010).mkv", names)
+		"Movie (2010)-320.bif", "Movie (2010)-extra.bif", "Movie (2010).bif.meta", "Other.trickplay", "Movie (2010)-320-10-1.bif",
+		"Movie (2010)-2.mp4", "Movie (2010)-2.bif", "Movie (2010)-2-320.bif"}
+	dir := t.TempDir()
+	for _, name := range names {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := sidecarEntries("Movie (2010).mkv", entries)
 	want := []string{"Movie (2010)-320-10.bif", "Movie (2010)-320.bif", "Movie (2010).bif", "Movie (2010).trickplay"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("sidecarEntries = %q, want %q", got, want)
+	}
+	got = sidecarEntries("Movie (2010)-2.mp4", entries)
+	if !slices.Equal(got, []string{"Movie (2010)-2-320.bif", "Movie (2010)-2.bif"}) {
+		t.Fatalf("second video's previews = %q", got)
 	}
 }
 
@@ -225,6 +240,14 @@ func TestImportTrickplayFolder(t *testing.T) {
 			t.Fatalf("sheets %+v, err %v", sheets, err)
 		}
 	})
+	t.Run("twice the configured interval", func(t *testing.T) {
+		f := newSidecarFixture(t)
+		f.trickplaySheets(t, 64, 36, 1, 30)
+		var invalid *sidecarInvalidError
+		if _, uploads, err := f.importFolder(t, 600); !errors.As(err, &invalid) || uploads != 0 {
+			t.Fatalf("err %v, %d uploads; want invalid before any upload", err, uploads)
+		}
+	})
 	t.Run("made at another interval", func(t *testing.T) {
 		f := newSidecarFixture(t)
 		// 480 s made at 5 s is 96 thumbnails, where this server expects 48.
@@ -325,5 +348,16 @@ func TestImportBIF(t *testing.T) {
 	cfg, err := jpeg.DecodeConfig(bytes.NewReader(uploaded[0]))
 	if err != nil || cfg.Width != 640 || cfg.Height != 288 {
 		t.Fatalf("sheet %dx%d, err %v", cfg.Width, cfg.Height, err)
+	}
+}
+
+func TestDanglingSidecarAllowsFallback(t *testing.T) {
+	f := newSidecarFixture(t)
+	if err := os.Symlink("missing", filepath.Join(f.dir, "Movie.trickplay")); err != nil {
+		t.Skip(err)
+	}
+	var invalid *sidecarInvalidError
+	if _, _, err := f.importFolder(t, 600); !errors.As(err, &invalid) {
+		t.Fatalf("dangling link: %v, want invalid", err)
 	}
 }

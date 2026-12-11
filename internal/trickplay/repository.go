@@ -136,6 +136,9 @@ func (r *Repository) claim(ctx context.Context, db reconcileConn, owner string, 
 		SET state = 'running', lease_owner = $1, lease_expires_at = now() + make_interval(secs => $2),
 		    work_revision = NULL, source_size = mf.file_size, source_hash = mf.file_hash,
 		    source_duration = mf.duration, recipe_version = $3, updated_at = now(),
+		    -- A scan that sees no sidecars during import must be distinguishable
+		    -- from an empty observation made before this claim.
+		    observed_sidecar_fp = NULLIF(t.observed_sidecar_fp, ''),
 		    -- Verdicts on a file that has since been replaced do not count. Keep
 		    -- this identity in step with staleSQL's unusable branch.
 		    damaged_failures = CASE WHEN t.source_size IS DISTINCT FROM mf.file_size
@@ -539,7 +542,7 @@ func (r *Repository) reconcile(ctx context.Context, conn reconcileConn, recipe R
 		{&stats.Reclaimed, reclaimSQL, []any{backoffSeconds(), abandonedGrace.Seconds(), batch}},
 		{&stats.Added, addSQL, []any{AlgorithmVersion, videoLibraryTypes, batch}},
 		{&stats.Removed, removeSQL, []any{batch, videoLibraryTypes}},
-		{&stats.Stale, staleSQL, []any{AlgorithmVersion, recipe.String(), storeIdentity, batch, videoLibraryTypes, sheetsVersion}},
+		{&stats.Stale, staleSQL, []any{AlgorithmVersion, recipe.String(), storeIdentity, batch, videoLibraryTypes}},
 	}
 	for _, step := range steps {
 		tag, err := conn.Exec(ctx, step.sql, step.args...)
@@ -796,15 +799,14 @@ const staleSQL = `
 		  AND mf2.missing_since IS NULL AND mf2.probe_updated_at IS NOT NULL AND mf2.duration > 0
 		  AND jsonb_typeof(mf2.video_tracks) = 'array' AND jsonb_array_length(mf2.video_tracks) > 0
 		  AND (
-			t2.recipe_version < $6
-			OR (t2.observed_sidecar_fp IS NOT NULL AND t2.observed_sidecar_fp <> t2.evaluated_sidecar_fp)
+			(t2.observed_sidecar_fp IS NOT NULL AND t2.observed_sidecar_fp <> t2.evaluated_sidecar_fp)
 			OR (t2.state = 'ready' AND (t2.store_identity IS DISTINCT FROM $3
 				OR (COALESCE(t2.published_recipe, '') NOT IN ($2, 'sidecar_trickplay:' || $2, 'sidecar_bif:' || $2)
 					AND (f2.trickplay_generate OR t2.published_recipe LIKE 'sidecar%'))
 				OR t2.published_size IS DISTINCT FROM mf2.file_size
 				OR (t2.published_hash IS NOT NULL AND mf2.file_hash IS NOT NULL AND t2.published_hash <> mf2.file_hash)
 				OR abs(COALESCE(t2.published_duration, 0) - COALESCE(mf2.duration, 0)) > 2))
-			OR (t2.sidecar_status = 'sidecar_invalid' AND t2.sidecar_recipe IS DISTINCT FROM $2)
+			OR (t2.sidecar_status IN ('sidecar_invalid', 'sidecar_stale') AND t2.sidecar_recipe IS DISTINCT FROM $2)
 			OR (t2.state = 'pending' AND t2.available_at = 'infinity' AND f2.trickplay_generate)
 			OR (t2.state <> 'ready' AND (t2.source_size IS DISTINCT FROM mf2.file_size
 				OR (t2.source_hash IS NOT NULL AND mf2.file_hash IS NOT NULL AND t2.source_hash <> mf2.file_hash)

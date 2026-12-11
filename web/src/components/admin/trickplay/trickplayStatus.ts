@@ -73,22 +73,24 @@ const SOURCE_LABELS: Record<NonNullable<AdminTrickplayFile["source"]>, MessageKe
 };
 
 export function trickplayStateLabel(file: AdminTrickplayFile): string {
-  // A file parked in a library that only imports sidecars says why.
-  if (file.state === "pending" && file.sidecar_status) {
-    return t(SIDECAR_STATUS_LABELS[file.sidecar_status]);
-  }
-  // A file waiting after a failure is retried later; say so rather than "Waiting".
+  // FFmpeg can fail after a sidecar was refused. Parked files have no failures.
   if (file.state === "pending" && file.failures > 0) {
     return t("web.admin.common.trickplay.state.retrying", countValues(file.failures));
+  }
+  if (file.state === "pending" && file.sidecar_status) {
+    return t(SIDECAR_STATUS_LABELS[file.sidecar_status]);
   }
   return t(STATE_LABELS[file.state]);
 }
 
-/** "720 previews · 300 px every 10 s · 2.1 MB · Generated", or "" before any
- * are published. Sheets made with FFmpeg because the sidecar beside the file
- * could not be used also say why. */
+/** "720 previews · 300 px every 10 s · 2.1 MB · Generated", or the sidecar
+ * refusal before any previews are published. */
 export function trickplayFileSummary(file: AdminTrickplayFile): string {
-  if (!file.thumbnail_count) return "";
+  const reason =
+    file.sidecar_status && (file.state !== "pending" || file.failures > 0)
+      ? t(SIDECAR_STATUS_LABELS[file.sidecar_status])
+      : "";
+  if (!file.thumbnail_count) return reason;
   const parts = [t("web.admin.common.trickplay.file.previews", countValues(file.thumbnail_count))];
   if (file.thumbnail_width && file.interval_ms) {
     parts.push(
@@ -100,7 +102,6 @@ export function trickplayFileSummary(file: AdminTrickplayFile): string {
   }
   if (file.sheet_bytes) parts.push(formatFileSize(file.sheet_bytes));
   if (file.source) parts.push(t(SOURCE_LABELS[file.source]));
-  if (file.state !== "pending" && file.sidecar_status)
-    parts.push(t(SIDECAR_STATUS_LABELS[file.sidecar_status]));
+  if (reason) parts.push(reason);
   return parts.join(" · ");
 }

@@ -32,7 +32,7 @@ func TestStaleReconcileCannotDowngradeConcurrentUpgradeDB(t *testing.T) {
 	pid := worker.Conn().PgConn().PID()
 	done := make(chan error, 1)
 	go func() {
-		_, err := worker.Exec(t.Context(), staleSQL, AlgorithmVersion, "different recipe", testStore, 100, videoLibraryTypes, sheetsVersion)
+		_, err := worker.Exec(t.Context(), staleSQL, AlgorithmVersion, "different recipe", testStore, 100, videoLibraryTypes)
 		done <- err
 	}()
 	deadline := time.NewTimer(5 * time.Second)

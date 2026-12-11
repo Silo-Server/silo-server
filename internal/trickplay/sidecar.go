@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/fspath"
+	"github.com/Silo-Server/silo-server/internal/mediacontainer"
 )
 
 // Seek previews can come from a sidecar another tool wrote beside the video
@@ -109,26 +110,69 @@ func invalidSidecar(format string, args ...any) error {
 	return &sidecarInvalidError{reason: fmt.Sprintf(format, args...)}
 }
 
-// sidecarEntries returns, sorted, the names among names that are sidecars of
-// the video named videoBase: "<stem>.trickplay" and the BIF names above. The
-// caller decides whether a .trickplay name is a folder.
-func sidecarEntries(videoBase string, names []string) []string {
-	stem := strings.TrimSuffix(videoBase, filepath.Ext(videoBase))
+var videoExtensions = mediacontainer.VideoExtensions()
+
+// sidecarsByStem assigns each BIF to the longest matching video stem.
+// Clip-2.bif belongs to Clip-2.mkv when present, even though it also looks
+// like a width variant of Clip.mkv. Scans build this index once per directory.
+func sidecarsByStem(names []string) map[string][]string {
+	videos := make(map[string]bool)
+	for _, name := range names {
+		ext := filepath.Ext(name)
+		if videoExtensions[strings.ToLower(ext)] {
+			videos[strings.TrimSuffix(name, ext)] = true
+		}
+	}
+	byStem := make(map[string][]string)
+	for _, name := range names {
+		stem, bif := strings.CutSuffix(name, bifSuffix)
+		if !bif {
+			if stem, ok := strings.CutSuffix(name, trickplayDirSuffix); ok {
+				byStem[stem] = append(byStem[stem], name)
+			}
+			continue
+		}
+		// A BIF can have zero, one or two numeric suffixes.
+		for range 3 {
+			if videos[stem] {
+				if _, _, ok := parseBIFName(stem, name); ok {
+					byStem[stem] = append(byStem[stem], name)
+				}
+				break
+			}
+			i := strings.LastIndexByte(stem, '-')
+			if i <= 0 {
+				break
+			}
+			stem = stem[:i]
+		}
+	}
+	for _, matches := range byStem {
+		slices.Sort(matches)
+	}
+	return byStem
+}
+
+// sidecarEntries returns the worker's candidates in the same order a scan
+// fingerprints them.
+func sidecarEntries(base string, entries []fs.DirEntry) []string {
+	var names []string
+	stem := strings.TrimSuffix(base, filepath.Ext(base))
 	if stem == "" {
 		return nil
 	}
-	var out []string
-	for _, name := range names {
-		if name == stem+trickplayDirSuffix {
-			out = append(out, name)
+	for _, entry := range entries {
+		// Only names starting with this stem can compete for its BIFs.
+		name := entry.Name()
+		suffix, ok := strings.CutPrefix(name, stem)
+		if !ok || len(suffix) == 0 || (suffix[0] != '.' && suffix[0] != '-') {
 			continue
 		}
-		if _, _, ok := parseBIFName(stem, name); ok {
-			out = append(out, name)
+		if !entry.IsDir() || strings.HasSuffix(name, trickplayDirSuffix) || strings.HasSuffix(name, bifSuffix) {
+			names = append(names, name)
 		}
 	}
-	slices.Sort(out)
-	return out
+	return sidecarsByStem(names)[stem]
 }
 
 // parseBIFName reports whether name is a BIF sidecar of stem, with the width
@@ -244,11 +288,25 @@ func openSidecarDir(dir string) (*sidecarDir, error) {
 
 func (d *sidecarDir) Close() error { return d.root.Close() }
 
+// A link that remains in the listing but cannot be resolved would otherwise
+// restart every attempt before it could try another sidecar. Preserve I/O
+// errors from the filesystem so a temporary outage still retries.
+func (d *sidecarDir) openError(name string, err error) error {
+	var errno syscall.Errno
+	if errors.As(err, &errno) && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ELOOP) && !errors.Is(err, syscall.ENOTDIR) {
+		return err
+	}
+	if info, statErr := d.root.Lstat(name); statErr == nil && info.Mode()&fs.ModeSymlink != 0 {
+		return invalidSidecar("cannot resolve link %s: %v", name, err)
+	}
+	return err
+}
+
 // open opens name, relative to the folder, as a regular file.
 func (d *sidecarDir) open(name string) (*os.File, fs.FileInfo, error) {
 	f, err := d.root.OpenFile(fspath.Decode(name), os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, d.openError(fspath.Decode(name), err)
 	}
 	info, err := f.Stat()
 	if err != nil {
@@ -293,7 +351,7 @@ func (d *sidecarDir) sub(name string) (*sidecarDir, error) {
 	path := fspath.Decode(name)
 	info, err := d.root.Stat(path)
 	if err != nil {
-		return nil, err
+		return nil, d.openError(path, err)
 	}
 	if !info.IsDir() {
 		return nil, invalidSidecar("%s is not a folder", name)

@@ -100,12 +100,31 @@ func TestSidecarQueueLifecycleDB(t *testing.T) {
 		t.Fatal("a sidecar a scan saw during the attempt did not requeue the file")
 	}
 
-	// Generating again wakes the parked file.
+	// Before reconciliation finishes, the badge should already count the
+	// parked file as pending work once generation is on.
 	f.exec(t, `UPDATE public.media_folders SET trickplay_generate = true WHERE id = $1`, library)
+	f.checkGeneratingStatus(t, library)
 	f.reconcile(t)
 	if !f.due(t, imported) {
 		t.Fatal("a parked row did not wake when its library generates again")
 	}
+}
+
+func (f *fixture) checkGeneratingStatus(t *testing.T, library int) {
+	t.Helper()
+	statuses, err := NewAdmin(f.pool, &fakeStore{}, nil).LibraryStatuses(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, status := range statuses {
+		if status.LibraryID == library {
+			if status.AwaitingSidecar != 0 {
+				t.Errorf("generating library reports %d files waiting for sidecars", status.AwaitingSidecar)
+			}
+			return
+		}
+	}
+	t.Fatal("generating library is missing")
 }
 
 // sidecarCheckIDs returns, sorted, the files of library a scan that read dir
@@ -216,12 +235,52 @@ func TestRefusedSidecarRecipeChangeDB(t *testing.T) {
 	if f.due(t, refused) {
 		t.Fatal("a refused sidecar was read again under the same recipe")
 	}
+	// A different width can also select a resolution with a current journal.
+	stale := f.file(t, library, "stale")
+	f.reconcile(t)
+	job = f.claimFile(t, stale)
+	check.Status = SidecarStale
+	check.Observed = job.ObservedSidecarFP
+	if ok, err := f.repo.Park(t.Context(), stale, job.LeaseToken, testStore, check); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
 	other := testRecipe
+	other.Width = 320
 	other.IntervalMS = 5000
 	if _, err := f.repo.Reconcile(t.Context(), other, testStore, 100_000); err != nil {
 		t.Fatal(err)
 	}
-	if !f.due(t, refused) {
+	if !f.due(t, refused) || !f.due(t, stale) {
 		t.Fatal("a refused sidecar was not read again under another recipe")
+	}
+}
+
+// An import can have its file open when a scan sees the last BIF disappear.
+// Even if the previous scan saw no sidecars either, the removal must win.
+func TestSidecarRemovedDuringImportDB(t *testing.T) {
+	f := newFixture(t)
+	library := f.library(t, "movies", true)
+	id := f.file(t, library, "removed")
+	f.reconcile(t)
+	f.exec(t, `UPDATE media_file_trickplay SET observed_sidecar_fp = '' WHERE media_file_id = $1`, id)
+	job := f.claimFile(t, id)
+	rev, ok, err := f.repo.BeginUpload(t.Context(), id, job.LeaseToken)
+	if !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	s := &Service{repo: f.repo}
+	if err := s.CheckSidecars(t.Context(), library, map[string][]string{"/trickplay-test": nil}); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := f.repo.Publish(t.Context(), id, job.LeaseToken, rev, Published{
+		Recipe: testRecipe, StoreIdentity: testStore, Height: 180, Count: 360, SheetBytes: []int{1, 1, 1, 1},
+		Sidecar: &ImportedSidecar{Source: SourceBIF, Width: 320, Columns: 10, Rows: 10, IntervalMS: 10000,
+			Fingerprint: "removed", Observed: job.ObservedSidecarFP},
+	}); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	f.reconcile(t)
+	if !f.due(t, id) {
+		t.Fatal("removed BIF stayed published")
 	}
 }

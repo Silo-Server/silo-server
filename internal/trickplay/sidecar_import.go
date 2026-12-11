@@ -30,6 +30,7 @@ type sidecarSheets struct {
 }
 
 // uploadFunc stores sheet index of the attempt's revision.
+// The caller reuses the JPEG buffer once upload returns.
 type uploadFunc func(index int, jpegData []byte) error
 
 // importTrickplayFolder imports the Jellyfin folder name: the resolution
@@ -167,8 +168,8 @@ func countSheets(resDir *sidecarDir, sub string) (int, error) {
 // needs at intervalMS, and the folder must fit it: its sheet count within
 // one of what the count needs, and the thumbnails visible on its last sheet,
 // whose unused cells are black, no more than two over the count and no fewer
-// than half of it. Black frames at the end of a video can only make it look
-// shorter, hence the generous floor; a folder made at another interval fails.
+// than two thirds of it for more than 15 thumbnails. A dark ending can
+// hide real frames, so this catches only large interval mismatches.
 func trickplayThumbnails(sub string, last image.Image, res trickplayResolution, g sheetGeometry, sheetCount, durationSeconds, intervalMS, frameCount int) (int, error) {
 	perSheet := res.columns * res.rows
 	count := max(1, int(math.Ceil(float64(durationSeconds)*1000/float64(intervalMS))))
@@ -187,7 +188,7 @@ func trickplayThumbnails(sub string, last image.Image, res trickplayResolution, 
 		return count, nil
 	}
 	visible := (sheetCount-1)*perSheet + lastVisibleCell(last, res.columns, res.rows, g.tileW, g.tileH)
-	if visible > count+2 || (count > 15 && visible*2 < count) {
+	if visible > count+2 || (count > 15 && visible*3 < count*2) {
 		return 0, invalidSidecar("%s shows %d thumbnails where %d s at %d ms a thumbnail makes %d; its interval differs from this server's",
 			sub, visible, durationSeconds, intervalMS, count)
 	}
@@ -334,7 +335,7 @@ func importBIF(ctx context.Context, dir *sidecarDir, name string, nameIntervalSe
 		if err := jpeg.Encode(&encoded, canvas, &jpeg.Options{Quality: Quality}); err != nil {
 			return sidecarSheets{}, err
 		}
-		data := slices.Clone(encoded.Bytes())
+		data := encoded.Bytes()
 		if err := upload(sheet, data); err != nil {
 			return sidecarSheets{}, err
 		}
