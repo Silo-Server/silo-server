@@ -39,6 +39,7 @@
 ./internal/sections TestMediaScopeRowsMatchSeeAllPostgres
 ./internal/sections TestCustomRowHiddenRatingSortMatchesSeeAllPostgres
 ./internal/sections TestCustomRowHiddenRatingSortKeepsLibraryDateAddedPostgres
+./internal/sections TestCustomRowHiddenRatingSortRefusesStoreWithoutCatalogSQLPostgres
 ./internal/sections TestHiddenRatingCollectionOrderDB
 ./internal/sections TestHiddenRatingSmartCollectionKeepsLibraryDateAddedDB
 ./internal/sections TestChosenDateAddedSortKeepsCatalogDatesOnSmartCollectionDB
@@ -63,6 +64,7 @@
 ./internal/audiobooks TestABSLibraryAggregatesAndShelvesDB
 ./internal/audiobooks TestABSAuthorCountsRefreshOnOneConnectionPoolDB
 ./internal/audiobooks TestABSAuthorsLeaveOutABookJustAddedToADisabledLibraryDB
+./internal/audiobooks TestABSAuthorsEnforceAdvisoryAgeLimitDB
 ./internal/audiobooks TestABSSeriesListDB
 ./internal/audiobooks TestABSLibrarySearchDB
 ./internal/audiobooks TestABSCollectionStoreDB
@@ -241,6 +243,7 @@
 # Section and Smart collection rule fields and operators compile to working SQL.
 ./internal/catalog TestRuleFieldsFilterCatalogDB
 ./internal/api/handlers TestCatalogProfileSectionsDB
+./internal/api/handlers TestCatalogProfileCustomFilterSectionReadsProfileStateDB
 
 # Web-only hero rows: the web_only column keeps a page's hero banner off every
 # caller but the web on Home and library pages, and clears with the hero.
@@ -750,6 +753,7 @@
 ./internal/blobgc TestCollectorDeletesFromTheNamespaceStoreS3DB
 ./internal/subtitles/subsync TestExternalTimingAndJobsPostgres
 ./internal/subtitles/ai TestReusableJobRequiresAStoredResultPostgres
+./internal/subtitles/ai TestTranslateQuotaCountsBilledFailuresPostgres
 ./migrations TestSubtitleTimingFileReplacePostgres
 ./internal/api TestSubtitleMediaResolverMovieAndEpisodeDB
 ./internal/notifications TestNotifyFulfilledDeliversOncePerAccountForSharedProfileID
@@ -824,6 +828,7 @@
 ./internal/requests TestDeleteReinstalledRouterServerRebindsFirstDatabase
 ./internal/requests TestRouterServerMovedToMissingInstallationForgetsItsPluginDatabase
 ./internal/requests TestRouterServerWrittenByPreviousReleaseKeepsItsPluginDatabase
+./internal/requests TestAvailableRequestedContentIDsDatabase
 ./internal/requests/discoverrows TestDiscoverListSnapshotLeaseDatabase
 
 # Request cleanup, prepared downloads and user-store transactions.
@@ -2077,3 +2082,42 @@
 ./internal/api/handlers TestAvatarProfileUpdateEventsFollowTheLockDB
 ./internal/api/handlers TestAvatarDeletesOutlastTheHoldBoundDB
 ./internal/api/handlers TestUnchangedAvatarSaveTakesNoLockDB
+
+# A title held by several libraries picks each artwork slot from what every
+# library offers: the same winner in either write order, an unknown or
+# unreadable library's art kept, a busy fence stores nothing, and the extras
+# follow the winner.
+./internal/metadata TestLocalArtworkSelectionItemDB
+
+# The same title read through the service's own entry points: a scan check's
+# re-apply under the lock it holds and a refresh each keep the poster another
+# library's files own, a busy title advances nothing, and a write that conflict
+# recovery moves onto a multi-library title chooses its artwork again there.
+./internal/metadata TestLocalArtworkRealPathDB
+./internal/metadata TestLocalArtworkConflictRebindWriteDB
+./internal/metadata TestLocalArtworkConflictRebindUsesTheOwnersLocksDB
+
+# Seasons and episodes that two libraries hold keep the poster or still their
+# owner offers when another library's write cannot tell whether it is still
+# there, whichever entry point carries the write; a failed child write advances
+# nothing.
+./internal/metadata TestLocalArtworkChildrenDB
+
+# A title whose libraries' observations are out of date (a join with no match, a
+# library that left or was deleted, a commit that never ran) converges on the
+# scan checks of the libraries that mount their files.
+./internal/metadata TestLocalArtworkConvergeDB
+
+# The scan check's target queries run on a scope that is one folder on one check
+# and a whole library on the next, so each run is planned for its values: no
+# named prepared statement holds one, which PostgreSQL would move to its generic
+# plan after five runs.
+./internal/metadata TestReconcileTargetsPlansEachRunDB
+
+# Local artwork that older builds refused for an inode change is requeued once,
+# and only after no live node still runs one; an admin's explicit re-read of a
+# running copy runs the job again after it, whether it succeeded or failed; and
+# every heartbeat names its build.
+./internal/metadata TestLocalArtworkReplayAfterDrainDB
+./internal/metadata TestExplicitRereadStartsFreshCopyDB
+./internal/worker TestHeartbeatWritesBuildRevisionDB

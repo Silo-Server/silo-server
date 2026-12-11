@@ -302,7 +302,10 @@ func (s *Server) router() chi.Router {
 	r.Method(http.MethodGet, "/metrics", promhttp.Handler())
 	r.Group(func(r chi.Router) {
 		// Streaming and download bytes count toward the node's measured egress.
+		// The compressor sits inside the meter, so an encoded subtitle counts
+		// its wire bytes.
 		r.Use(s.meterEgress)
+		r.Use(httpstream.CompressWithExclusions(skipProxyMediaCompression, playback.KeepSubtitleLength, proxyCompressibleTypes...))
 		r.Get("/stream/bandwidth-probe/{token}", observeProxy(s.telemetry, http.MethodGet, "/stream/bandwidth-probe/{token}", s.handleBandwidthProbe))
 		r.Head("/stream/direct/{token}", observeProxy(s.telemetry, http.MethodHead, "/stream/direct/{token}", s.handleDirectPlay))
 		r.Get("/stream/direct/{token}", observeProxy(s.telemetry, http.MethodGet, "/stream/direct/{token}", s.handleDirectPlay))
@@ -332,6 +335,7 @@ func (s *Server) router() chi.Router {
 	// Admin routes — callers must sign each request (nodeauth).
 	r.Group(func(r chi.Router) {
 		r.Use(s.requireBearer)
+		r.Use(httpstream.CompressExcept(nil))
 		r.Get("/hw-capabilities", s.handleHWCapabilities)
 		r.Post("/admin/force-reload", s.handleForceReload)
 		r.Post("/admin/reload-config", s.handleReloadConfig)
@@ -345,6 +349,31 @@ func (s *Server) router() chi.Router {
 		r.Post("/network-access/{provider}/disconnect", s.handleNetworkAccessDisconnect)
 	})
 	return r
+}
+
+// proxyCompressibleTypes adds ASS, the one subtitle format the proxy sends
+// that the compressor's defaults lack.
+var proxyCompressibleTypes = append(httpstream.DefaultCompressibleTypes(), "text/x-ssa")
+
+// skipProxyMediaCompression leaves every media route unwrapped, so its bytes
+// keep io.ReaderFrom through the egress meter, except the text ones: a
+// subtitle track other than PGS, its font bundle, and a WebVTT segment
+// relayed from a transcode node. A relayed playlist encodes itself
+// (playback.WriteHLSManifest).
+func skipProxyMediaCompression(r *http.Request) bool {
+	p := strings.Split(strings.TrimPrefix(r.URL.Path, "/"), "/")
+	if len(p) < 4 || p[0] != "stream" {
+		return true
+	}
+	last := strings.ToLower(p[len(p)-1])
+	switch p[1] {
+	case "subtitles":
+		return strings.HasSuffix(last, ".sup")
+	case "transcode", "v3":
+		return len(p) != 5 || p[3] != "segment" || !strings.HasSuffix(last, ".vtt")
+	default:
+		return true
+	}
 }
 
 // handleHWCapabilities advertises what this proxy's ffmpeg can actually do, in

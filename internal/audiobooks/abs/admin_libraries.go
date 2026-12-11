@@ -769,6 +769,7 @@ func parseLibraryDownloadIDs(rawParam string) ([]string, bool) {
 // one uncompressed zip, each book's folder (or single file) at the top
 // level under its own name. Needs the download permission.
 func (h *Handler) handleLibraryDownload(w http.ResponseWriter, r *http.Request) {
+	setABSMediaNoStore(w.Header(), absMediaCacheControl, "Authorization")
 	lib, access, ok := h.resolveLibrary(w, r)
 	if !ok {
 		return

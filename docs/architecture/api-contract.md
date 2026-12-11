@@ -916,8 +916,9 @@ queueing until configuration changes. An asynchronous operation may durably wait
 capacity loss only when its job contract explicitly promises that behavior. Capability discovery
 never grants authority: the operation repeats authorization and current-state checks.
 
-Account/profile capability documents use `Cache-Control: private, no-cache`, an `ETag` derived
-from the exact authorized representation, and conditional `If-None-Match` requests. Revalidation repeats authorization and reads current
+Account/profile capability documents use `Cache-Control: private, no-cache`, a weak `ETag` (`W/"..."`) derived
+from the exact authorized representation, so responses compress, and conditional `If-None-Match`
+requests. Revalidation repeats authorization and reads current
 configuration before returning 304. Revision and validator identities cover the complete authorized
 representation, so permission and domain-field changes invalidate cached answers. Missing service
 wiring returns a `not_configured` document; a configured service failure remains a dependency
@@ -1015,19 +1016,38 @@ Successful protected reads and mutations return the current ETag, except a prote
 whose bodyless `204` has no representation left to validate and carries none. First-party
 clients handle `412` by fetching the canonical representation and offering reload, comparison,
 or a deliberate overwrite. `If-None-Match: *` supports create-only semantics for client-selected resource IDs.
-Conditional reads may return `304`. A response that carries an `ETag` is served identity-encoded
-whatever `Accept-Encoding` asked for: a strong validator names the representation data including
-its content coding (RFC 9110 8.8.1), so the listener's compression layer skips validator-bearing v2
-responses (`apiv2.IdentityEncoded`) rather than letting a gzip body and an identity body share one
-strong tag or rewriting the tag per coding. The tag a client received is therefore the tag it echoes
-in `If-Match` or `If-None-Match`, whichever coding it accepts; responses without a validator
-compress as usual. Validator-bearing responses retain their cache policy and add `no-transform`
-so intermediaries must also preserve the identity representation and strong tag. The listener
-also explicitly sets `Content-Encoding: identity` because some proxy gzip filters ignore
-`no-transform` but skip responses with a declared content coding. A request whose
-`Accept-Encoding` excludes identity (`identity;q=0`, or `*;q=0`
-without a positive `identity` entry, RFC 9110 12.5.3) is answered `406 not_acceptable` on a
-validator-bearing operation rather than with a coding the client refused. V2 does not add a generic response-body revision; a body
+Conditional reads may return `304`. A response that carries a **strong** `ETag` is served
+identity-encoded whatever `Accept-Encoding` asked for: a strong validator names the representation
+data including its content coding (RFC 9110 8.8.1), so the listener's compression layer skips
+strong-validator v2 responses (`apiv2.IdentityEncoded`) rather than letting a compressed body and
+an identity body share one strong tag or rewriting the tag per coding. The tag a client received is
+therefore the tag it echoes in `If-Match` or `If-None-Match`, whichever coding it accepts.
+Strong-validator responses retain their cache policy and add `no-transform` so intermediaries must
+also preserve the identity representation and strong tag; the listener also explicitly sets
+`Content-Encoding: identity` because some proxy gzip filters ignore `no-transform` but skip
+responses with a declared content coding. A request whose `Accept-Encoding` excludes identity
+(`identity;q=0`, or `*;q=0` without a positive `identity` entry, RFC 9110 12.5.3) is answered
+`406 not_acceptable` on a strong-validator operation rather than with a coding the client refused.
+
+Responses carrying a **weak** `ETag` (`W/"..."`), or no validator at all, compress under the
+listener's usual content-coding negotiation with `Vary: Accept-Encoding`. A weak validator claims
+only semantic equivalence, which a content coding preserves (RFC 9110 8.8.1), so the read-only
+documents that clients revalidate (capability documents, `GET /api/v2/openapi.json`,
+`GET /api/v2/settings/contract`, and the `/api/v2/docs` viewer assets) send weak tags: Huma
+operations declare `Operation.WeakValidator` and the raw docs routes set the tag themselves. They
+answer `304` to a weakly matching `If-None-Match`, so a tag's strong spelling from an older server
+still revalidates, and the `304` carries the same `Vary` as the `200`. They still evaluate an
+`If-Match` before `If-None-Match` (RFC 9110 13.2.2), and `If-Match` compares strongly, which a weak
+tag never passes: only `If-Match: *` gets through, and any listed tag, the current one included, is
+`412`. During a rolling upgrade a replica from before weak tags can accept an `If-Match` that a
+newer replica refuses: it gave capability documents strong tags, which `If-Match` can match, and
+ignored `If-Match` on the other documents. No first-party client sends `If-Match` on these reads. `Register` refuses `WeakValidator` on anything but a conditional read, so guarded and
+create-only writes keep strong, identity-encoded tags. The build-immutable bodies (the OpenAPI
+document, the settings manifest, the docs assets) are encoded once per coding with `br`
+preferred, at a higher brotli quality than per-request responses because the cost is paid once
+per process. Their `Accept-Encoding` handling follows `httpstream.NegotiateCoding`: a request that
+accepts none of `br`, `zstd` or `gzip`, even one refusing identity, gets identity rather than
+`406`, which only strong-validator operations answer. V2 does not add a generic response-body revision; a body
 revision exists only for a domain requirement such as capability invalidation or future offline
 synchronization. The implementation follows RFC 9110 parsing and precedence, including lists,
 optional whitespace, wildcard rules, and strong comparison, independent of Huma helper behavior.
@@ -1498,9 +1518,15 @@ reports `expires_at` as a nullable instant. PIN verification is `non_retryable`:
 PIN counts as another lockout attempt. `uploadProfileAvatar` is the first Huma multipart
 operation (form part `avatar`, JPEG/PNG/WebP): a JSON body is `415`, a part outside the declared
 types or an undecodable image is `422` at `body.avatar`, an oversized avatar is `413`, and a
-server without an upload store answers `503`. Every avatar write (`uploadProfileAvatar`,
-`deleteProfileAvatar`, an `updateProfile` that changes `avatar`, `deleteProfile`, their admin
-counterparts, and `deleteAdminUser`) also answers `503 dependency_unavailable` with
+server without an upload store answers `503`. `uploadProfileAvatar` and `deleteProfileAvatar`
+follow `updateProfile`'s household rule: whoever may manage the household there (the verified
+primary profile, or a server administrator acting as no profile where `updateProfile` accepts that)
+may change any profile's avatar, and any other profile only its own; a request acting as no
+profile may change the avatar of an account's only profile. Other callers get
+`403 permission_denied`, or `403 profile_verification_required` when the acting primary profile's
+PIN is not verified. Every avatar write (`uploadProfileAvatar`, `deleteProfileAvatar`, an
+`updateProfile` that changes `avatar`, `deleteProfile`, their admin counterparts, and
+`deleteAdminUser`) also answers `503 dependency_unavailable` with
 `Retry-After: 30` and changes nothing when another write on the account's avatars holds the
 account's avatar lock for 30 seconds ([blob storage](blob-storage.md#delivery)). Section
 overrides drop the `/reset` suffix
@@ -1586,8 +1612,10 @@ shortcut `item` are declared extension bags because the plugin and the contract'
 schema own their keys; `X-Silo-Device-Id` is a required declared header on device-override
 mutations; ids are string `ID`s and `updated_at` is an instant. `updateNavigationShortcut` declares
 the `409` `conflict` its seam answers when concurrent shortcut updates exhaust the bounded
-compare-and-set loop; nothing is stored and the same request may be retried. The manifest GET
-always answers `200` with its `ETag` and does not honor `If-None-Match`. The writes are classified
+compare-and-set loop; nothing is stored and the same request may be retried. `getSettingsContract`
+sends the public manifest digest as a weak `ETag` (`W/"…"`), so the response compresses, and
+answers `304` to an `If-None-Match` naming either that tag or the strong spelling `contract_etag`
+reports. The writes are classified
 naturally idempotent (`RetrySafetyNaturalIdempotent`): repeating one stores the same value, so they
 take no `X-Silo-Mutation-Id`. The admin-only `admin_form` descriptor is not carried.
 The first Phase 4 section, **settings-prefs** (`internal/apiv2/preferences.go`, tag
@@ -1844,7 +1872,9 @@ browse), `getCatalogItem`, `listCatalogItemEpisodes`, `listCatalogItemMangaFiles
 the seams the v1 handlers shared on `handlers.CatalogHandler` and `handlers.CatalogResourceHandler`
 (`internal/api/handlers/catalog_items_service.go`), each taking an `ItemViewer` (resolved access
 filter plus declared profile); v2 resolves the viewer through `ItemsHandler.ContextAccessFilter` with
-no device id. Cards are the shared `CatalogItem`; `CatalogItemDetail` composes it. Deliberate
+no device id. Cards are the shared `CatalogItem`; `CatalogItemDetail` composes it. Neither carries
+an item's TMDB keywords: no client read them, and search, recommendation ranking and embedding text
+read `media_items.keywords` from the catalog, so the browse query does not select them. Deliberate
 differences from v1, each reviewed in the migration ledger: the browse and the audiobook groups page by
 `limit` plus an opaque cursor. SQL query paths retain typed ordering tuples and an insertion
 cutoff where supported; later pages observe live mutable values. Recent-TV events, work
@@ -1859,8 +1889,8 @@ executor's field set; `content_rating` repeats the key; the technical facets sit
 is `422` at the query parameter it names, and a search deadline is `503` `dependency_unavailable`
 with `Retry-After`; `queryCatalogItems` rejects unknown body members and answers `422` for a limit
 over 100 rather than clamping; the episode, season, version, and manga-file lists are `{items}`
-envelopes, `getSeriesSeason` answers the season itself, and `getCatalogItem` leaves `keywords`,
-`original_language`, and `status` empty because the detail service does not load them.
+envelopes, `getSeriesSeason` answers the season itself, and `getCatalogItem` leaves
+`original_language` and `status` empty because the detail service does not load them.
 
 **Section catalog-items (Phase 4), stage B.** Nine more profile-scoped operations under the
 `catalog` tag complete the section: `listSeasonEpisodes`, the capability documents

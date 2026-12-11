@@ -1193,6 +1193,30 @@
       "value": "Neuerscheinungen"
     }
   ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "Titel, die jemand angefragt hat und die jetzt in der Mediathek sind."
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "Kürzlich angefragt"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "Titel, die du angefragt hast und die jetzt in der Mediathek sind."
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "Deine Anfragen"
+    }
+  ],
   "home.recipe.returningShowsDefault.description": [
     {
       "type": 0,
@@ -55517,6 +55541,12 @@
       "value": "Verwende einen Mac mit Apple Silicon als Transkodierungsknoten. Er konvertiert Video mit seiner eigenen Hardware."
     }
   ],
+  "web.admin.nodes.addMac.downloadApp": [
+    {
+      "type": 0,
+      "value": "Silo Node herunterladen"
+    }
+  ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
     {
       "type": 0,
@@ -102675,6 +102705,12 @@
       "value": "Auf der Merkliste"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "Schlagwort"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -123232,6 +123268,12 @@
       "value": "Ausgewählt anhand deines Wiedergabeverlaufs"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "Was du angefragt hast und jetzt in der Mediathek ist"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -123390,6 +123432,12 @@
       "value": "Die neuesten nach Erscheinungsdatum"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Anfragen von allen, jetzt in der Mediathek"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -123404,6 +123452,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Die eigenen Anfragen jeder Person, jetzt in der Mediathek"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -124722,10 +124776,22 @@
       "value": "Titel nach Erscheinungsdatum, neueste zuerst."
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Anfragen von allen, jetzt in der Mediathek."
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "Ausgewählt anhand des eigenen Wiedergabeverlaufs jeder Person."
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Die eigenen Anfragen jeder Person, jetzt in der Mediathek."
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -124932,10 +124998,22 @@
       "value": "Neuerscheinungen"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Kürzlich angefragt"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "Empfohlen für dich"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Deine Anfragen"
     }
   ],
   "web.home.rows.kinds.retiredAward": [

@@ -9,11 +9,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/image/font/gofont/gomono"
 
 	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/config"
@@ -118,8 +121,8 @@ func socketProxyRequest(t *testing.T, client *http.Client, method, url string, h
 
 // TestMountedProxyRouterServesMediaOverSocket covers the HTTP surface of the
 // proxy's mounted chain: GET/HEAD, ranges, conditional requests, and the fact
-// that no compression middleware is mounted there (so media keeps its
-// io.ReaderFrom path through the egress meter).
+// that bulk media routes bypass compression so media keeps its io.ReaderFrom
+// path through the egress meter.
 func TestMountedProxyRouterServesMediaOverSocket(t *testing.T) {
 	const secret = "socket-proxy-secret"
 	path := writeSocketProxyMedia(t)
@@ -157,8 +160,8 @@ func TestMountedProxyRouterServesMediaOverSocket(t *testing.T) {
 		t.Fatalf("Range = %d %q, want 206 %q", got.status, got.body, "2345")
 	}
 
-	// The proxy mounts no compressor, so an Accept-Encoding request must still
-	// come back identity-encoded and byte-identical.
+	// Bulk media routes skip compression, so an Accept-Encoding request must
+	// still come back identity-encoded and byte-identical.
 	got = socketProxyRequest(t, client, http.MethodGet, mediaURL, map[string]string{"Accept-Encoding": "gzip"})
 	if enc := got.header.Get("Content-Encoding"); enc != "" {
 		t.Fatalf("media Content-Encoding = %q, want empty", enc)
@@ -427,5 +430,59 @@ func TestMountedProxyRouterRelaysProgressiveRemuxToTranscodeNode(t *testing.T) {
 	}
 	if relayPath != "/remux/transport-remux-1" || relayQuery != "seek=12.5" || forwardedToken != token {
 		t.Fatalf("relay = %q?%s token-match=%v", relayPath, relayQuery, forwardedToken == token)
+	}
+}
+
+// The media group's compressor sits inside the egress meter, so an encoded
+// subtitle font bundle is metered at the bytes that reach the wire.
+func TestMountedProxyRouterMetersEncodedSubtitleBytes(t *testing.T) {
+	ffmpeg, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Skip("ffmpeg is required to build the Matroska fixture")
+	}
+	const secret = "proxy-compress-secret"
+	srv := newSocketProxyServer(t, secret, nil)
+	dir := t.TempDir()
+	fontPath := filepath.Join(dir, "GoMono.ttf")
+	if err := os.WriteFile(fontPath, gomono.TTF, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	assPath := filepath.Join(dir, "sub.ass")
+	//nolint:misspell // ASS uses the literal Dialogue record type.
+	assText := "[Script Info]\nScriptType: v4.00+\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,Hello\n"
+	if err := os.WriteFile(assPath, []byte(assText), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	media := filepath.Join(dir, "subs.mkv")
+	if out, err := exec.CommandContext(t.Context(), ffmpeg, "-hide_banner", "-loglevel", "error",
+		"-f", "lavfi", "-i", "color=size=16x16:duration=0.1", "-i", assPath,
+		"-map", "0:v", "-map", "1:s", "-c:v", "ffv1", "-c:s", "ass",
+		"-attach", fontPath, "-metadata:s:t:0", "mimetype=application/x-truetype-font", media,
+	).CombinedOutput(); err != nil {
+		t.Fatalf("ffmpeg fixture: %v %s", err, out)
+	}
+	srv.watcher.Config().Playback.FFmpegPath = ffmpeg
+	srv.watcher.Config().Playback.TranscodeDir = filepath.Join(dir, "transcode")
+	server := httptest.NewServer(srv.Handler())
+	t.Cleanup(server.Close)
+	client := &http.Client{Transport: &http.Transport{DisableCompression: true}}
+	t.Cleanup(client.CloseIdleConnections)
+	token := signToken(t, streamtoken.Claims{
+		SessionID: "proxy-sub-1", MediaPath: media, PlayMethod: string(playback.PlayDirect),
+		UserID: 7, ProfileID: "profile-1", MediaFileID: 42,
+	}, secret, time.Minute)
+
+	got := socketProxyRequest(t, client, http.MethodGet, server.URL+"/stream/subtitles/"+token+"/0/fonts", map[string]string{"Accept-Encoding": "gzip"})
+	if got.status != http.StatusOK || got.header.Get("Content-Encoding") != "gzip" {
+		t.Fatalf("fonts = %d Content-Encoding=%q, want 200 gzip", got.status, got.header.Get("Content-Encoding"))
+	}
+	srv.egress.mu.Lock()
+	var metered int64
+	for _, n := range srv.egress.buckets {
+		metered += n
+	}
+	srv.egress.mu.Unlock()
+	if metered != int64(len(got.body)) {
+		t.Fatalf("metered egress = %d, want the %d encoded bytes sent", metered, len(got.body))
 	}
 }

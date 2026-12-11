@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -81,11 +82,48 @@ type EnqueueImageCacheJobInput struct {
 	// same source succeeded. Callers set it when the target holds no cached
 	// copy, for example after an item was rebuilt under the same content ID.
 	RequeueSucceeded bool
+	// Reread is an explicit request to read the source again, as an admin's
+	// refresh makes for a local file. It implies RequeueSucceeded, and a job
+	// already running for the same source reads again after it finishes: the
+	// running copy may have read the file before the request.
+	Reread bool
+}
+
+type explicitRereadKey struct{}
+
+// WithExplicitReread marks ctx as serving an admin's explicit request to read a
+// title's local artwork files again (item Refresh, Reset or Complete Refresh).
+// The artwork jobs the refresh enqueues for local files then carry Reread. A
+// scan, the scheduled refresh and the library refresh job never set it.
+func WithExplicitReread(ctx context.Context) context.Context {
+	return context.WithValue(ctx, explicitRereadKey{}, true)
+}
+
+// ExplicitRereadRequested reports whether ctx was marked by WithExplicitReread.
+func ExplicitRereadRequested(ctx context.Context) bool {
+	requested, _ := ctx.Value(explicitRereadKey{}).(bool)
+	return requested
+}
+
+// withReread returns inputs with Reread set on every local file source. It
+// copies the slice, so the caller's inputs stay as built.
+func withReread(inputs []EnqueueImageCacheJobInput) []EnqueueImageCacheJobInput {
+	out := slices.Clone(inputs)
+	for i := range out {
+		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(out[i].SourcePath)), "file://") {
+			out[i].Reread = true
+		}
+	}
+	return out
 }
 
 type ImageCacheJobRepository struct {
 	pool *pgxpool.Pool
 }
+
+// The processor asks its store for the replay through an optional interface, so
+// a drifted method would quietly skip it: the compiler holds the two together.
+var _ localArtworkReplayer = (*ImageCacheJobRepository)(nil)
 
 // ImageCacheBacklog is a point-in-time count of the jobs still outstanding:
 // queued and running. It deliberately carries no succeeded/failed/total
@@ -236,13 +274,16 @@ func (r *ImageCacheJobRepository) upsertImageCacheJobs(ctx context.Context, inpu
 		return 0, nil
 	}
 
-	// The requeue flag is one statement parameter, so inputs that ask for it
-	// go in their own statements.
-	var plain, requeue []EnqueueImageCacheJobInput
+	// The requeue and reread flags are statement parameters, so inputs that
+	// ask for either go in their own statements.
+	var plain, requeue, reread []EnqueueImageCacheJobInput
 	for _, in := range valid {
-		if requeueSucceeded || in.RequeueSucceeded {
+		switch {
+		case in.Reread:
+			reread = append(reread, in)
+		case requeueSucceeded || in.RequeueSucceeded:
 			requeue = append(requeue, in)
-		} else {
+		default:
 			plain = append(plain, in)
 		}
 	}
@@ -250,10 +291,11 @@ func (r *ImageCacheJobRepository) upsertImageCacheJobs(ctx context.Context, inpu
 	for _, group := range []struct {
 		inputs  []EnqueueImageCacheJobInput
 		requeue bool
-	}{{plain, false}, {requeue, true}} {
+		reread  bool
+	}{{plain, false, false}, {requeue, true, false}, {reread, true, true}} {
 		for start := 0; start < len(group.inputs); start += 250 {
 			end := min(start+250, len(group.inputs))
-			affected, err := r.enqueueBatchChunk(ctx, group.inputs[start:end], group.requeue, hold, queued)
+			affected, err := r.enqueueBatchChunk(ctx, group.inputs[start:end], group.requeue, group.reread, hold, queued)
 			if err != nil {
 				return total, err
 			}
@@ -281,37 +323,11 @@ func normalizeImageCacheJobInput(in EnqueueImageCacheJobInput) (EnqueueImageCach
 	return in, true
 }
 
-func (r *ImageCacheJobRepository) enqueueBatchChunk(ctx context.Context, inputs []EnqueueImageCacheJobInput, requeueSucceeded bool, hold time.Duration, queued *[]EnqueueImageCacheJobInput) (int, error) {
-	var sql strings.Builder
-	args := make([]any, 0, len(inputs)*11+2)
-	// Arg 1 is the hold. Rows re-queued by the conflict branch below take the
-	// inserted row's next_attempt_at, so both paths honor it.
-	args = append(args, intervalLiteral(max(hold, 0)))
-	sql.WriteString(`
-		INSERT INTO metadata_image_cache_jobs (
-			target_type, target_content_id, target_language, series_id, source_path,
-			provider_id, provider_content_id, content_type, image_type,
-			season_number, episode_number, status, attempt_count,
-			next_attempt_at, locked_at, locked_by, last_error,
-			created_at, updated_at, completed_at
-		) VALUES `)
-	for i, in := range inputs {
-		if i > 0 {
-			sql.WriteString(", ")
-		}
-		base := len(args)
-		fmt.Fprintf(&sql, `($%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, 'queued', 0, NOW() + $1::interval, NULL, '', '', NOW(), NOW(), NULL)`,
-			base+1, base+2, base+3, base+4, base+5,
-			base+6, base+7, base+8, base+9, base+10, base+11)
-		args = append(args,
-			in.TargetType, in.TargetContentID, strings.TrimSpace(in.TargetLanguage), in.SeriesID, in.SourcePath,
-			in.ProviderID, in.ProviderContentID, in.ContentType, in.ImageType,
-			in.SeasonNumber, in.EpisodeNumber,
-		)
-	}
-	requeueSucceededArg := len(args) + 1
-	args = append(args, requeueSucceeded)
-	fmt.Fprintf(&sql, `
+// imageCacheEnqueueConflictSQL is the conflict clause of the enqueue upsert, a
+// constant so enqueueBatchChunk stays short. Its placeholders are, in order, the
+// requeue-succeeded flag seven times, the explicit re-read flag, and the
+// requeue-succeeded flag again.
+const imageCacheEnqueueConflictSQL = `
 	ON CONFLICT (target_type, target_content_id, image_type, target_language) DO UPDATE SET
 		series_id = EXCLUDED.series_id,
 			source_path = EXCLUDED.source_path,
@@ -407,6 +423,18 @@ func (r *ImageCacheJobRepository) enqueueBatchChunk(ctx context.Context, inputs 
 					THEN NULL
 				ELSE metadata_image_cache_jobs.completed_at
 			END,
+			-- An explicit re-read of a running copy of the same source asks
+			-- the worker to run it again once it finishes (MarkSucceeded,
+			-- MarkFailed): that copy may have read the file before the request.
+			-- A row repurposed for another source starts clean.
+			rerun_requested = CASE
+				WHEN metadata_image_cache_jobs.source_path IS DISTINCT FROM EXCLUDED.source_path
+					THEN false
+				WHEN $%d::boolean
+					AND metadata_image_cache_jobs.status = 'running'
+					THEN true
+				ELSE metadata_image_cache_jobs.rerun_requested
+			END,
 			updated_at = NOW()
 		WHERE metadata_image_cache_jobs.source_path IS DISTINCT FROM EXCLUDED.source_path
 		   OR metadata_image_cache_jobs.status IN ('queued', 'running')
@@ -417,7 +445,41 @@ func (r *ImageCacheJobRepository) enqueueBatchChunk(ctx context.Context, inputs 
 		   OR (
 			   $%d::boolean
 			   AND metadata_image_cache_jobs.status = 'succeeded'
-		   )`,
+		   )`
+
+func (r *ImageCacheJobRepository) enqueueBatchChunk(ctx context.Context, inputs []EnqueueImageCacheJobInput, requeueSucceeded, reread bool, hold time.Duration, queued *[]EnqueueImageCacheJobInput) (int, error) {
+	var sql strings.Builder
+	args := make([]any, 0, len(inputs)*11+2)
+	// Arg 1 is the hold. Rows re-queued by the conflict branch below take the
+	// inserted row's next_attempt_at, so both paths honor it.
+	args = append(args, intervalLiteral(max(hold, 0)))
+	sql.WriteString(`
+		INSERT INTO metadata_image_cache_jobs (
+			target_type, target_content_id, target_language, series_id, source_path,
+			provider_id, provider_content_id, content_type, image_type,
+			season_number, episode_number, status, attempt_count,
+			next_attempt_at, locked_at, locked_by, last_error,
+			created_at, updated_at, completed_at
+		) VALUES `)
+	for i, in := range inputs {
+		if i > 0 {
+			sql.WriteString(", ")
+		}
+		base := len(args)
+		fmt.Fprintf(&sql, `($%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, 'queued', 0, NOW() + $1::interval, NULL, '', '', NOW(), NOW(), NULL)`,
+			base+1, base+2, base+3, base+4, base+5,
+			base+6, base+7, base+8, base+9, base+10, base+11)
+		args = append(args,
+			in.TargetType, in.TargetContentID, strings.TrimSpace(in.TargetLanguage), in.SeriesID, in.SourcePath,
+			in.ProviderID, in.ProviderContentID, in.ContentType, in.ImageType,
+			in.SeasonNumber, in.EpisodeNumber,
+		)
+	}
+	requeueSucceededArg := len(args) + 1
+	args = append(args, requeueSucceeded)
+	rereadArg := len(args) + 1
+	args = append(args, reread)
+	fmt.Fprintf(&sql, imageCacheEnqueueConflictSQL,
 		requeueSucceededArg,
 		requeueSucceededArg,
 		requeueSucceededArg,
@@ -425,6 +487,7 @@ func (r *ImageCacheJobRepository) enqueueBatchChunk(ctx context.Context, inputs 
 		requeueSucceededArg,
 		requeueSucceededArg,
 		requeueSucceededArg,
+		rereadArg,
 		requeueSucceededArg)
 
 	if queued == nil {
@@ -637,6 +700,9 @@ func claimDueQuery(targeted bool) string {
 		SET status = 'running',
 			locked_at = NOW(),
 			locked_by = $2,
+			-- A copy claimed now reads the file after any re-read asked
+			-- for while an earlier copy ran, so it answers that request.
+			rerun_requested = false,
 			updated_at = NOW()
 		FROM due
 		WHERE j.id = due.id
@@ -678,11 +744,20 @@ func scanClaimedImageCacheJobs(rows pgx.Rows, sizeHint int) ([]*models.MetadataI
 // row with a new source and a cleared lease; the ownership guard stops a
 // stale worker from marking that replacement job complete and dropping the
 // new artwork.
+//
+// A row with rerun_requested set (an explicit re-read arrived while this copy
+// ran, so it may have read the file before the request) goes back to the queue
+// instead, as a fresh job: attempts reset, due now, lease and flag cleared. A
+// worker claims the successor only after this update, so the successor's bytes
+// publish last.
 func (r *ImageCacheJobRepository) MarkSucceeded(ctx context.Context, id int64, lockedBy string) error {
 	_, err := r.pool.Exec(ctx, `
 		UPDATE metadata_image_cache_jobs
-		SET status = 'succeeded',
-			completed_at = NOW(),
+		SET status = CASE WHEN rerun_requested THEN 'queued' ELSE 'succeeded' END,
+			attempt_count = CASE WHEN rerun_requested THEN 0 ELSE attempt_count END,
+			next_attempt_at = CASE WHEN rerun_requested THEN NOW() ELSE next_attempt_at END,
+			completed_at = CASE WHEN rerun_requested THEN NULL ELSE NOW() END,
+			rerun_requested = false,
 			locked_at = NULL,
 			locked_by = '',
 			last_error = '',
@@ -699,18 +774,21 @@ func (r *ImageCacheJobRepository) MarkSucceeded(ctx context.Context, id int64, l
 
 // MarkFailed records a failed attempt, parking known-terminal failures and
 // applying backoff to retryable failures. Lease ownership is guarded for the
-// same reason as MarkSucceeded.
+// same reason as MarkSucceeded, and a row with rerun_requested returns to the
+// queue as a fresh job in the same way: the failure belongs to a copy the
+// explicit re-read has already outdated.
 func (r *ImageCacheJobRepository) MarkFailed(ctx context.Context, id int64, attemptCount int, lockedBy string, errText string) error {
 	disposition := classifyImageCacheFailure(attemptCount, errText)
 
 	_, err := r.pool.Exec(ctx, `
 		UPDATE metadata_image_cache_jobs
-		SET status = $2,
-			attempt_count = $3,
-			next_attempt_at = NOW() + $4::interval,
+		SET status = CASE WHEN rerun_requested THEN 'queued' ELSE $2::text END,
+			attempt_count = CASE WHEN rerun_requested THEN 0 ELSE $3::integer END,
+			next_attempt_at = CASE WHEN rerun_requested THEN NOW() ELSE NOW() + $4::interval END,
+			rerun_requested = false,
 			locked_at = NULL,
 			locked_by = '',
-			last_error = left($5, 2000),
+			last_error = CASE WHEN rerun_requested THEN '' ELSE left($5, 2000) END,
 			updated_at = NOW()
 		WHERE id = $1
 		  AND status = 'running'
@@ -720,6 +798,82 @@ func (r *ImageCacheJobRepository) MarkFailed(ctx context.Context, id int64, atte
 		return fmt.Errorf("marking metadata image cache job failed: %w", err)
 	}
 	return nil
+}
+
+// localArtworkReplayHeartbeatWindow is how recent a heartbeat must be to count
+// as a live node. A node beats every 15 s and only logs a failed beat, so an
+// older node whose beats fail for a while (pool contention during a rollout)
+// may still be draining; the window is far past that, and a later replay costs
+// only the wait.
+const localArtworkReplayHeartbeatWindow = "15 minutes"
+
+// ReplayRefusedLocalArtwork requeues, once, the local artwork jobs that
+// builds before the leaf and folder checks compared sizes and times refused
+// for an inode change a network file system made on its own. Those builds
+// parked the job for good under one of two texts (see
+// isStableProviderImageFailure), and an older worker that is still running
+// would park a requeued job again, so the replay waits until no node that
+// heartbeated within localArtworkReplayHeartbeatWindow left build_revision
+// empty, as every build before it did.
+//
+// It reports done once the one-time requeue has run, here or on another node;
+// false means an older build is still live and the caller asks again later.
+// The state row is locked, so two nodes cannot both requeue. Both clocks are
+// the database's, so no clock of a replica is compared.
+func (r *ImageCacheJobRepository) ReplayRefusedLocalArtwork(ctx context.Context) (bool, error) {
+	if r == nil || r.pool == nil {
+		return false, nil
+	}
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return false, fmt.Errorf("beginning local artwork replay: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var done bool
+	if err := tx.QueryRow(ctx, `
+		SELECT done_at IS NOT NULL FROM local_artwork_replay_state WHERE id = 1 FOR UPDATE
+	`).Scan(&done); err != nil {
+		return false, fmt.Errorf("reading local artwork replay state: %w", err)
+	}
+	if done {
+		return true, nil
+	}
+	var olderBuildLive bool
+	if err := tx.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM node_heartbeats
+			WHERE updated_at > now() - interval '`+localArtworkReplayHeartbeatWindow+`'
+			  AND build_revision IS NULL
+		)
+	`).Scan(&olderBuildLive); err != nil {
+		return false, fmt.Errorf("checking for live older builds: %w", err)
+	}
+	if olderBuildLive {
+		return false, nil
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE metadata_image_cache_jobs
+		SET status = 'queued',
+			attempt_count = 0,
+			next_attempt_at = now(),
+			locked_at = NULL,
+			locked_by = '',
+			last_error = '',
+			updated_at = now()
+		WHERE status IN ('queued', 'failed', 'running')
+		  AND `+localImageCacheSourceSQL+`
+		  AND (starts_with(last_error, $1) OR starts_with(last_error, $2))
+	`, "local image is not a regular file", "local image path outside library roots"); err != nil {
+		return false, fmt.Errorf("requeueing refused local artwork jobs: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE local_artwork_replay_state SET done_at = now() WHERE id = 1`); err != nil {
+		return false, fmt.Errorf("recording local artwork replay: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return false, fmt.Errorf("committing local artwork replay: %w", err)
+	}
+	return true, nil
 }
 
 // RequeueClaimed returns claimed-but-unprocessed jobs to the queue without

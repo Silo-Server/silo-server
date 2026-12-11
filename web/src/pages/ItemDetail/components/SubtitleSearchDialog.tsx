@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { ChevronDown, Download, Ear, Loader2, Search } from "lucide-react";
 
 import type { FileVersion, SubtitleResult } from "@/api/types";
@@ -30,7 +30,11 @@ import {
   useUploadSubtitle,
 } from "@/hooks/queries/subtitles";
 import { cn } from "@/lib/utils";
-import { languageOptions, getLanguageName } from "@/player/utils/languageNames";
+import {
+  getLanguageName,
+  preferredSubtitleSearchLanguage,
+  subtitleLanguageOptions,
+} from "@/player/utils/languageNames";
 import { SubtitleUploadForm } from "@/components/subtitles/SubtitleUploadForm";
 import { buildQualitySummary } from "./VersionFlyout";
 import { formatLocale } from "@/lib/appLocale";
@@ -42,6 +46,8 @@ interface SubtitleSearchDialogProps {
   onOpenChange: (open: boolean) => void;
   version: FileVersion | null;
   title: string;
+  /** The profile's subtitle language; the online search starts on it. */
+  preferredLanguage?: string | null;
 }
 
 const providerInfo: Record<string, { abbr: string; className: string }> = {
@@ -85,6 +91,7 @@ export default function SubtitleSearchDialog({
   onOpenChange,
   version,
   title,
+  preferredLanguage,
 }: SubtitleSearchDialogProps) {
   const t = useT();
   const downloadSubtitleMutation = useDownloadSubtitle();
@@ -95,7 +102,9 @@ export default function SubtitleSearchDialog({
   const onlineSearchEnabled = providerStatusQuery.data?.enabled !== false;
   const searchAbortRef = useRef<AbortController | null>(null);
 
-  const [selectedLanguage, setSelectedLanguage] = useState("en");
+  const [selectedLanguage, setSelectedLanguage] = useState(() =>
+    preferredSubtitleSearchLanguage(preferredLanguage),
+  );
   const [results, setResults] = useState<SubtitleResult[]>([]);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [searchError, setSearchError] = useState<string | null>(null);
@@ -103,6 +112,10 @@ export default function SubtitleSearchDialog({
   const [hasSearched, setHasSearched] = useState(false);
   const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
   const [expandedKeys, setExpandedKeys] = useState<Set<string>>(() => new Set());
+
+  // Read when the dialog opens; a preference that changes while it is open
+  // leaves the current choice and any search in flight alone.
+  const openingLanguage = useEffectEvent(() => preferredSubtitleSearchLanguage(preferredLanguage));
 
   // Reset state when dialog opens/closes or version changes.
   useEffect(() => {
@@ -113,7 +126,7 @@ export default function SubtitleSearchDialog({
       return;
     }
 
-    setSelectedLanguage("en");
+    setSelectedLanguage(openingLanguage());
     setResults([]);
     setWarnings([]);
     setSearchError(null);
@@ -280,7 +293,7 @@ export default function SubtitleSearchDialog({
                       />
                     </SelectTrigger>
                     <SelectContent>
-                      {languageOptions().map((language) => (
+                      {subtitleLanguageOptions().map((language) => (
                         <SelectItem key={language.code} value={language.code}>
                           {language.label}
                         </SelectItem>

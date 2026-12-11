@@ -1193,6 +1193,30 @@
       "value": "最新發行"
     }
   ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "任何人請求過、現已加入媒體庫的作品。"
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "最近請求"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "你請求過、現已加入媒體庫的作品。"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "你的請求"
+    }
+  ],
   "home.recipe.returningShowsDefault.description": [
     {
       "type": 0,
@@ -50111,6 +50135,12 @@
       "value": "將搭載 Apple 晶片的 Mac 作為轉碼節點，以其本身的硬體轉換影片。"
     }
   ],
+  "web.admin.nodes.addMac.downloadApp": [
+    {
+      "type": 0,
+      "value": "下載 Silo Node"
+    }
+  ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
     {
       "type": 0,
@@ -95232,6 +95262,12 @@
       "value": "在待看清單中"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "關鍵字"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -114119,6 +114155,12 @@
       "value": "根據你的觀看記錄挑選"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "你請求過、現已加入媒體庫的內容"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -114262,6 +114304,12 @@
       "value": "依上映日期排序的最新作品"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "所有人的請求，現已加入媒體庫"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -114276,6 +114324,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "每位觀眾各自的請求，現已加入媒體庫"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -115579,10 +115633,22 @@
       "value": "依上映日期排序的作品，最新的在前。"
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "所有人的請求，現已加入媒體庫。"
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "根據每位觀眾自己的觀看記錄挑選。"
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "每位觀眾各自的請求，現已加入媒體庫。"
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -115789,10 +115855,22 @@
       "value": "最新上映"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "最近請求"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "為你推薦"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "你的請求"
     }
   ],
   "web.home.rows.kinds.retiredAward": [

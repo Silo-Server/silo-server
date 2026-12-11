@@ -3904,6 +3904,49 @@ describe("usePlaybackSession mid-stream reconnect", () => {
       unmount();
     });
 
+    it("reconnects when a report finds the reopened session gone at the drop", async () => {
+      // A session the server no longer has is no route failure: the remux
+      // stays eligible, and a new session starts at the same position.
+      const sessionGone = () =>
+        jsonResponse(
+          { error: "not_found", message: "Playback session not found" },
+          { status: 404 },
+        );
+      const harness = reconnectHarness({
+        initialPlan: remuxPlan,
+        replan: () =>
+          harness.replanBodies.length === 1
+            ? jsonResponse(playable("session-1", reopenedPlan))
+            : sessionGone(),
+        restart: () =>
+          jsonResponse(playable("session-2", { ...hlsPlan, session_id: "session-2" }), {
+            status: 201,
+          }),
+      });
+      const { result, unmount } = await startPlaying();
+      act(() => result.current.recoverConnection(2.8, true));
+      await advance(RECONNECT_BASE_DELAY_MS);
+      act(() => {
+        result.current.reportFirstFrame();
+        result.current.updatePlaybackState(2.8, true);
+        result.current.updatePlaybackState(2.8, false);
+      });
+      act(() => {
+        expect(result.current.recoverConnection(2.8, false, "session-1")).toBe(true);
+      });
+      await advance(RECONNECT_MAX_DELAY_MS);
+
+      expect(harness.replanBodies.map((body) => body.operation)).toEqual([
+        "seek_reanchor",
+        "seek_reanchor",
+      ]);
+      expect(harness.startBodies).toHaveLength(2);
+      expect(harness.startBodies[1]?.start_position).toBe(2.8);
+      expect(result.current.sessionId).toBe("session-2");
+
+      unmount();
+    });
+
     it("reopens it again after the viewer seeks back inside the buffer", async () => {
       // A browser whose seekable range covers what it buffered takes the seek
       // without a reanchor, so the plan stays the same.
@@ -4001,6 +4044,61 @@ describe("usePlaybackSession mid-stream reconnect", () => {
     expect(result.current.shouldAutoPlay).toBe(false);
     expect(harness.stopped).toEqual(["/api/v2/playback/session-1"]);
 
+    unmount();
+  });
+
+  // A progress report can find the session gone after the hook adopted another
+  // one, or while a version switch that retired it is still starting. Neither
+  // may start a reconnect of its own.
+  it("ignores a lost session reported for a session already replaced", async () => {
+    const harness = reconnectHarness({
+      replan: () =>
+        jsonResponse(
+          { error: "not_found", message: "Playback session not found" },
+          { status: 404 },
+        ),
+    });
+    const { result, unmount } = await startPlaying();
+
+    act(() => {
+      expect(result.current.recoverConnection(240, false, "replaced-session")).toBe(false);
+    });
+    await advance(RECONNECT_BASE_DELAY_MS);
+
+    expect(harness.replanBodies).toHaveLength(0);
+    expect(harness.startBodies).toHaveLength(1);
+    expect(result.current.connectionStatus).toBe("connected");
+
+    unmount();
+  });
+
+  it("leaves a lost session to the replan already in flight for it", async () => {
+    let answerReplan: (response: Response) => void = () => {};
+    const harness = reconnectHarness({
+      replan: () =>
+        new Promise<Response>((resolve) => {
+          answerReplan = resolve;
+        }),
+    });
+    const { result, unmount } = await startPlaying();
+
+    act(() => {
+      result.current.changeQuality("720p", 100);
+    });
+    act(() => {
+      expect(result.current.recoverConnection(240, false, result.current.sessionId ?? "")).toBe(
+        false,
+      );
+    });
+    await advance(RECONNECT_BASE_DELAY_MS * 4);
+
+    expect(harness.replanBodies).toHaveLength(1);
+    expect(harness.startBodies).toHaveLength(1);
+    expect(result.current.connectionStatus).toBe("connected");
+
+    answerReplan(
+      jsonResponse({ error: "not_found", message: "Playback session not found" }, { status: 404 }),
+    );
     unmount();
   });
 

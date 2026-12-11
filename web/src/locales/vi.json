@@ -1193,6 +1193,30 @@
       "value": "Mới phát hành"
     }
   ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "Nội dung do bất kỳ ai yêu cầu, nay đã có trong thư viện."
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "Yêu cầu gần đây"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "Nội dung bạn đã yêu cầu, nay đã có trong thư viện."
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "Yêu cầu của bạn"
+    }
+  ],
   "home.recipe.returningShowsDefault.description": [
     {
       "type": 0,
@@ -55841,6 +55865,12 @@
       "value": "Dùng máy Mac chip Apple silicon làm node chuyển mã. Máy Mac chuyển đổi video bằng phần cứng của chính nó."
     }
   ],
+  "web.admin.nodes.addMac.downloadApp": [
+    {
+      "type": 0,
+      "value": "Tải xuống Silo Node"
+    }
+  ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
     {
       "type": 0,
@@ -103207,6 +103237,12 @@
       "value": "Trong danh sách xem"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "Từ khóa"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -124148,6 +124184,12 @@
       "value": "Được chọn từ lịch sử xem của bạn"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "Nội dung bạn đã yêu cầu, nay đã có trong thư viện"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -124302,6 +124344,12 @@
       "value": "Mới nhất theo ngày phát hành"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Yêu cầu từ mọi người, nay đã có trong thư viện"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -124316,6 +124364,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Nội dung mỗi người xem tự yêu cầu, nay đã có trong thư viện"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -125662,10 +125716,22 @@
       "value": "Nội dung theo ngày phát hành, mới nhất trước."
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Yêu cầu từ mọi người, nay đã có trong thư viện."
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "Chọn từ lịch sử xem riêng của mỗi người xem."
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Nội dung mỗi người xem tự yêu cầu, nay đã có trong thư viện."
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -125872,10 +125938,22 @@
       "value": "Mới phát hành"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Yêu cầu gần đây"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "Đề xuất cho bạn"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Yêu cầu của bạn"
     }
   ],
   "web.home.rows.kinds.retiredAward": [

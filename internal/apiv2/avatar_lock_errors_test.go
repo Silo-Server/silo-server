@@ -24,7 +24,7 @@ func (busyProfiles) UploadAvatar(context.Context, handlers.ProfileAvatarUpload) 
 	return handlers.ProfileView{}, busyAvatarLock()
 }
 
-func (busyProfiles) DeleteAvatar(context.Context, int, string) (handlers.ProfileView, error) {
+func (busyProfiles) DeleteAvatar(context.Context, handlers.ProfileAvatarDeleteCommand) (handlers.ProfileView, error) {
 	return handlers.ProfileView{}, busyAvatarLock()
 }
 
