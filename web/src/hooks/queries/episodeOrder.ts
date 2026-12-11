@@ -14,6 +14,7 @@ import type { V2Body, V2Result } from "@/api/v2/request";
 import { useRealtimeEventsActions } from "@/components/realtimeEventsContext";
 import { t } from "@/i18n";
 import { invalidateSeriesEpisodes } from "./items";
+import { requestKeys } from "./keys";
 
 export type EpisodeOrderState = V2Result<"GET /api/v2/admin/items/{id}/episode-order">;
 export type EpisodeOrderChoice = EpisodeOrderState["choice"];
@@ -171,6 +172,9 @@ function useRenumberingSave<B>(
       // The dialog closes first, so its queries do not reload for nothing.
       onSaved?.();
       invalidateEpisodeOrder(queryClient, contentId);
+      // Its seasons' numbers may have changed, so a cached Request chip could
+      // ask for another season: offer none until a fresh read answers.
+      void queryClient.resetQueries({ queryKey: requestKeys.seasonStateTitle(contentId) });
       const toastId = toast.loading(t("web.item.episodeOrder.applying", { title }), {
         description: t("web.item.episodeOrder.appliedBody"),
       });
