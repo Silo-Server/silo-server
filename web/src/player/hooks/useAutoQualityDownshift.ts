@@ -135,9 +135,10 @@ function samePill(a: BufferingPillState | null, b: BufferingPillState | null) {
  */
 export const MEDIA_ENDED_EVENT = "silo:media-ended";
 /**
- * Dispatched on the element when the player gives up starting it and leaves
- * it paused on its first frame, as when the browser refuses autoplay. The
- * element fires no `pause` then, but the start's wait ends as a pause ends it.
+ * Dispatched on the element when the player leaves it paused on its first
+ * frame instead of starting it, for example when the browser refuses
+ * autoplay. The element fires no `pause` then, but the start's wait ends as a
+ * pause ends it.
  */
 export const START_SETTLED_PAUSED_EVENT = "silo:start-settled-paused";
 
