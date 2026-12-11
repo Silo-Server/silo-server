@@ -784,7 +784,9 @@ may request it now, as the series request page decides it. One exception: the re
 TMDB's season list, so a season TMDB does not list (yet, or under another number) can answer
 `requestable`, and `createRequest` then refuses it with a 4xx. A profile with an age-rating limit
 always gets `none`, because checking the title's certification needs TMDB; it requests from the
-request page. A series without a TMDB ID answers `none`. The read takes the same
+request page. A series without a TMDB ID answers `none`, and so does a series an admin gave its own
+episode order (any stored order other than the library default): its season numbers need not be
+TMDB's, so a request could name the wrong season. The read takes the same
 `library_id` parameter and visibility rules as the season itself, so a season the viewer cannot
 open answers 404. Clients read it only for a season with a missing card, treat a failure or 404 as
 `none`. After posting a request, whatever its outcome, they read every loaded season of the title

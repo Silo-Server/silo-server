@@ -35215,7 +35215,7 @@
             "type": "integer"
           },
           "state": {
-            "description": "requestable: the series is in the library, the season is not complete and no active request covers it, and the profile may request it now, by POSTing request to createRequest. The read does not know TMDB's season list, so createRequest can still refuse a season TMDB does not list. requested: the title's active request covers the season. none: nothing to offer (requests off or not allowed for this profile, the profile has an age-rating limit, missing seasons not requestable, the season complete, another season of the title already requested, or the series has no TMDB ID).",
+            "description": "requestable: the series is in the library, the season is not complete and no active request covers it, and the profile may request it now, by POSTing request to createRequest. The read does not know TMDB's season list, so createRequest can still refuse a season TMDB does not list. requested: the title's active request covers the season. none: nothing to offer (requests off or not allowed for this profile, the profile has an age-rating limit, missing seasons not requestable, the season complete, another season of the title already requested, the series has no TMDB ID, or an admin chose its own episode order, whose season numbers need not be TMDB's).",
             "enum": [
               "requestable",
               "requested",

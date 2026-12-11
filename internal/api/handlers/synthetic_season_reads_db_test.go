@@ -46,6 +46,23 @@ func TestSyntheticSeasonReadsNeedTheSeasonsEpisodesDB(t *testing.T) {
 	if title, err := h.SeasonRequestTitle(ctx, viewer, seriesID+"-S1"); err != nil || title.Season != 1 || title.TMDBID != 4242 || title.SeriesContentID != seriesID {
 		t.Fatalf("request title of season 1 = %+v, %v", title, err)
 	}
+	// A stored episode order that renumbers seasons leaves the catalog season
+	// unrelated to TMDB's, so the request title names no TMDB season; a stored
+	// row with default settings keeps it.
+	for _, order := range []struct {
+		set      string
+		wantTMDB int
+	}{
+		{`provider = '', order_id = '', file_order = '', layout = 'seasons'`, 4242},
+		{`layout = 'absolute'`, 0},
+		{`layout = 'seasons', provider = 'tvdb', order_id = 'dvd'`, 0},
+	} {
+		f.exec(t, `INSERT INTO series_episode_orders (series_id) VALUES ($1) ON CONFLICT (series_id) DO NOTHING`, seriesID)
+		f.exec(t, `UPDATE series_episode_orders SET `+order.set+` WHERE series_id = $1`, seriesID)
+		if title, err := h.SeasonRequestTitle(ctx, viewer, seriesID+"-S1"); err != nil || title.TMDBID != order.wantTMDB {
+			t.Fatalf("request title of season 1 with order %q = %+v, %v; want TMDB ID %d", order.set, title, err, order.wantTMDB)
+		}
+	}
 	notFound := func(err error) bool {
 		var api *APIError
 		return errors.As(err, &api) && api.Status == http.StatusNotFound
