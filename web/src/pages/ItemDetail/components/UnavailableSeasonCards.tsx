@@ -140,7 +140,7 @@ export function UnavailableSeasonSlide({
   });
   // A missing season is requested from its card, as from its page's stack.
   const seasonRequest = useSeasonRequest(
-    { content_id: season.content_id, series_id: seriesId },
+    { content_id: season.content_id, series_id: seriesId, season_number: season.season_number },
     libraryId,
     requestable && near,
     refusedSeasons,
