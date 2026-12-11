@@ -285,9 +285,9 @@ func (r *CatalogResolver) WithPersonalCollectionAccess(owners PersonalCollection
 
 // userCollectionAccess is the filter a user_collection read of collection
 // uses: the viewer's, limited to the owner's access when another profile
-// owns it. A hand-picked or imported collection is a profile's own record, so
-// it keeps a movie the playback-quality ceiling rules out; a smart one does
-// not.
+// owns it. A hand-picked or imported collection, the viewer's own or one
+// shared with it, is a profile's record, so it keeps a movie the
+// playback-quality ceiling rules out; a smart one does not.
 func (r *CatalogResolver) userCollectionAccess(ctx context.Context, viewer AccessFilter, collection *userstore.Collection) (AccessFilter, error) {
 	access, err := PersonalCollectionFilter(ctx, r.collectionOwners, viewer, viewer.UserID, viewer.ProfileID, collection.CreatorProfileID)
 	if err != nil || IsLiveQueryType(collection.CollectionType) {
