@@ -335,9 +335,9 @@ func RetestAfter(probe *Probe, limit *Limit, targetKbps int, automatic bool) *ti
 // test clears the playback sample, and when faster than the learned limit
 // clears both the limit and its strike history. An automatic test keeps the
 // sample and clears a learned limit at no more than MaxAutoClearStrikes
-// (retaining strike history) when it beats the limit by at least 25% or
-// reaches targetKbps, the probe target; a quick test that reaches the target
-// stops there, so it cannot show more.
+// (retaining strike history) when it beats the limit by at least 25%, or
+// reaches targetKbps, the probe target, while beating the limit: a quick test
+// that reaches the target stops there, so it cannot show more.
 func (s *Store) ReportProbe(ctx context.Context, user int, device, key string, result ProbeResult, targetKbps int) error {
 	if s == nil || device == "" || key == "" {
 		return nil
@@ -350,22 +350,26 @@ func (s *Store) ReportProbe(ctx context.Context, user int, device, key string, r
 		    limit_kbps = CASE
 		        WHEN ($9 AND playback_connections.limit_kbps < $4)
 		          OR (NOT $9 AND playback_connections.limit_kbps IS NOT NULL AND playback_connections.limit_strikes <= $11
-		              AND $4 >= LEAST((playback_connections.limit_kbps * 5 + 3) / 4, NULLIF($10::integer, 0)))
+		              AND ($4 >= (playback_connections.limit_kbps * 5 + 3) / 4
+		                   OR ($10::integer > 0 AND $4 >= $10 AND $4 > playback_connections.limit_kbps)))
 		        THEN NULL ELSE playback_connections.limit_kbps END,
 		    observed_at = CASE
 		        WHEN ($9 AND playback_connections.limit_kbps < $4)
 		          OR (NOT $9 AND playback_connections.limit_kbps IS NOT NULL AND playback_connections.limit_strikes <= $11
-		              AND $4 >= LEAST((playback_connections.limit_kbps * 5 + 3) / 4, NULLIF($10::integer, 0)))
+		              AND ($4 >= (playback_connections.limit_kbps * 5 + 3) / 4
+		                   OR ($10::integer > 0 AND $4 >= $10 AND $4 > playback_connections.limit_kbps)))
 		        THEN NULL ELSE playback_connections.observed_at END,
 		    limit_expires_at = CASE
 		        WHEN ($9 AND playback_connections.limit_kbps < $4)
 		          OR (NOT $9 AND playback_connections.limit_kbps IS NOT NULL AND playback_connections.limit_strikes <= $11
-		              AND $4 >= LEAST((playback_connections.limit_kbps * 5 + 3) / 4, NULLIF($10::integer, 0)))
+		              AND ($4 >= (playback_connections.limit_kbps * 5 + 3) / 4
+		                   OR ($10::integer > 0 AND $4 >= $10 AND $4 > playback_connections.limit_kbps)))
 		        THEN NULL ELSE playback_connections.limit_expires_at END,
 		    limit_expiry_observed_at = CASE
 		        WHEN ($9 AND playback_connections.limit_kbps < $4)
 		          OR (NOT $9 AND playback_connections.limit_kbps IS NOT NULL AND playback_connections.limit_strikes <= $11
-		              AND $4 >= LEAST((playback_connections.limit_kbps * 5 + 3) / 4, NULLIF($10::integer, 0)))
+		              AND ($4 >= (playback_connections.limit_kbps * 5 + 3) / 4
+		                   OR ($10::integer > 0 AND $4 >= $10 AND $4 > playback_connections.limit_kbps)))
 		        THEN NULL ELSE playback_connections.limit_expiry_observed_at END,
 		    limit_strikes = CASE
 		        WHEN $9 AND playback_connections.limit_kbps < $4 THEN 0

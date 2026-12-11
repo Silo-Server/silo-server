@@ -687,7 +687,8 @@ rather than an older, higher sample; one above the learned limit for the
 device and connection also clears the limit and resets its strike history, as
 the reset does. An automatic result keeps the sample, and clears an active
 learned limit on its first strike (preserving strike history) only when `kbps
->= ceil(limit_kbps * 1.25)` or `kbps` reaches the probe target. A limit on its
+>= ceil(limit_kbps * 1.25)`, or when `kbps` reaches the probe target and
+exceeds the limit. A limit on its
 second or third strike holds against automatic results until it expires, a
 manual result beats it, or the viewer resets it. The server keeps the latest result per device and connection.
 

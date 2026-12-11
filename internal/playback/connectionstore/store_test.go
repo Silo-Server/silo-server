@@ -284,6 +284,8 @@ func checkManualTest(t *testing.T, s *Store, pool *pgxpool.Pool, user int) {
 		{kbps: 60000, kept: false},
 		{kbps: 50000, target: 50000, kept: false},
 		{kbps: 49000, target: 50000, kept: true},
+		// A target below the limit proves nothing about the limit.
+		{kbps: 40000, target: 40000, kept: true},
 		{kbps: 60000, strikes: 2, kept: true},
 		{kbps: 50000, target: 50000, strikes: 2, kept: true},
 		{kbps: 44100, manual: true, kept: true},
