@@ -61,6 +61,7 @@ func TestPersistQueuesStillsOnlyForOwnedEpisodes(t *testing.T) {
 	owned.owned[episodeOne] = true
 
 	series := &models.MediaItem{ContentID: seriesID, Type: "series", TvdbID: "456"}
+	secondStill := "file:///media/Show/S01E02-thumb.jpg"
 	persist := func() {
 		t.Helper()
 		_, err := service.persistSeasonAndEpisodeRows(
@@ -68,7 +69,7 @@ func TestPersistQueuesStillsOnlyForOwnedEpisodes(t *testing.T) {
 			[]SeasonResult{{SeasonNumber: 1, Title: "Season 1"}},
 			[]EpisodeResult{
 				{ProviderIDs: map[string]string{"tvdb": "e1"}, SeasonNumber: 1, EpisodeNumber: 1, Title: "One", StillPath: "file:///media/Show/S01E01-thumb.jpg"},
-				{ProviderIDs: map[string]string{"tvdb": "e2"}, SeasonNumber: 1, EpisodeNumber: 2, Title: "Two", StillPath: "file:///media/Show/S01E02-thumb.jpg"},
+				{ProviderIDs: map[string]string{"tvdb": "e2"}, SeasonNumber: 1, EpisodeNumber: 2, Title: "Two", StillPath: secondStill},
 			},
 			MergeFillEmpty,
 		)
@@ -101,6 +102,26 @@ func TestPersistQueuesStillsOnlyForOwnedEpisodes(t *testing.T) {
 		if in.SeriesID != seriesID || in.SourcePath == "" || !in.RequeueSucceeded {
 			t.Fatalf("still job %+v, want series %s with a source and requeue", in, seriesID)
 		}
+	}
+
+	// Episode 2 loses its last file. Its old cache entry must not hide
+	// the new provider still when it gains a file again.
+	stored := episodeRepo.episodes[episodeKey(seriesID, 1, 2)]
+	stored.StillPath, stored.StillThumbhash = "cached/old.webp", "old"
+	delete(owned.owned, episodeTwo)
+	secondStill = "tvdb://stills/replacement.jpg"
+	enqueuer.inputs = nil
+	persist()
+	if got := stillJobEpisodes(enqueuer.inputs); !slices.Equal(got, []int{1}) {
+		t.Fatalf("still jobs while episode 2 has no file = %v", got)
+	}
+	owned.owned[episodeTwo] = true
+	enqueuer.inputs = nil
+	service.enqueueOwnedEpisodeStills(t.Context(), seriesID)
+	if !slices.ContainsFunc(enqueuer.inputs, func(in EnqueueImageCacheJobInput) bool {
+		return in.TargetContentID == episodeTwo && in.SourcePath == secondStill && in.RequeueSucceeded
+	}) {
+		t.Fatalf("missing replacement still after relink: %+v", enqueuer.inputs)
 	}
 }
 

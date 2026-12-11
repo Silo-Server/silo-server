@@ -7491,10 +7491,18 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 				if !planned {
 					incomingStill = episodeArtwork.providerPath(ImageStill, ep.StillPath, existingEpisode.StillSourcePath)
 				}
+				// No replacement job runs while the episode has no file. A
+				// cached path for an older source would also hide the new
+				// still from enqueueOwnedEpisodeStills when a file returns.
+				cachedStill := existingEpisode.StillPath
+				if isCachedImagePath(cachedStill) && incomingStill != existingEpisode.StillSourcePath &&
+					isCacheableImageSourcePath(incomingStill) && !episodeOwned(existingEpisode.ContentID) {
+					cachedStill = ""
+				}
 				nextPath, nextThumbhash, nextSourcePath := preserveCachedArtwork(
 					incomingStill,
 					ep.StillThumbhash,
-					existingEpisode.StillPath,
+					cachedStill,
 					existingEpisode.StillSourcePath,
 					existingEpisode.StillThumbhash,
 					s.autoCacheImages.Load(),
