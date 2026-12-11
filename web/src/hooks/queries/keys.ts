@@ -79,7 +79,9 @@ export const catalogKeys = {
     ["catalog", "audiobookGroups", libraryId, groupBy, sort, search] as const,
   itemUnavailableEpisodes: (id: string, libraryId?: number) =>
     ["catalog", "items", id, "unavailable-episodes", libraryId ?? "default"] as const,
-  unavailableEpisodesCapability: () => ["catalog", "unavailable-episodes", "capability"] as const,
+  // Outside the catalog prefix: media-surface refreshes invalidate catalogKeys.all
+  // on every watch or favorite, and the capability does not change with them.
+  unavailableEpisodesCapability: () => ["unavailable-episodes", "capability"] as const,
   itemEpisodes: (id: string, libraryId?: number) =>
     ["catalog", "items", id, "episodes", libraryId ?? "default"] as const,
   seriesSeasons: (seriesId: string, libraryId?: number) =>
