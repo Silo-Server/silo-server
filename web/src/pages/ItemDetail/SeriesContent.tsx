@@ -37,6 +37,7 @@ import { SeasonCarouselSkeleton, RecommendationGridSkeleton } from "./components
 import { getSeasonDisplayTitle, resolveSeriesPrimaryAction } from "./itemDetailLayout";
 import { canCurateMetadata as canCurateMetadataForUser } from "@/lib/permissions";
 import { buildItemHref } from "@/lib/mediaNavigation";
+import { findInlineSeason } from "@/lib/upcomingSeasons";
 import { cn } from "@/lib/utils";
 import { hasMachineTranslation } from "./components/machineTranslation";
 import EpisodesTranslationAction from "./components/EpisodesTranslationAction";
@@ -133,8 +134,7 @@ export default function SeriesContent({
   const episodeCount = seasons.reduce((sum, s) => sum + s.episode_count, 0);
   // With missing or upcoming seasons to show, even a one-season library lists
   // its seasons in the row instead of the episodes in place.
-  const singleSeason =
-    seasons.length === 1 && unavailableSeasons.length === 0 ? seasons[0] : undefined;
+  const singleSeason = findInlineSeason(seasons, unavailableSeasons);
   // Until that list is in, a one-season library waits on the row's skeleton
   // rather than showing its episodes and then swapping them for the row.
   const seasonRowLoading = seasonsLoading || (seasons.length === 1 && unavailableSeasonsPending);

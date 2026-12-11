@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { buildSeasonPickerEntries, type SeasonPickerEntry } from "./upcomingSeasons";
+import {
+  buildSeasonPickerEntries,
+  findInlineSeason,
+  type SeasonPickerEntry,
+} from "./upcomingSeasons";
 
 const have = (n: number) => ({ season_number: n, content_id: `have-${n}` });
 const missing = (n: number) => ({
@@ -67,5 +71,17 @@ describe("buildSeasonPickerEntries", () => {
   it("drops an unavailable season the library now has", () => {
     const entries = buildSeasonPickerEntries([have(1), have(2)], [missing(2), missing(3)]);
     expect(describeEntries(entries)).toEqual(["have-1", "have-2", "missing-3"]);
+  });
+});
+
+describe("findInlineSeason", () => {
+  it("lists a one-season library's episodes in place only when no other season shows in the row", () => {
+    expect(findInlineSeason([have(1)], [])?.content_id).toBe("have-1");
+    expect(findInlineSeason([have(1)], [missing(2)])).toBeUndefined();
+    expect(findInlineSeason([have(1), have(2)], [])).toBeUndefined();
+  });
+
+  it("ignores a stale unavailable entry for the season the library now has", () => {
+    expect(findInlineSeason([have(1)], [missing(1)])?.content_id).toBe("have-1");
   });
 });

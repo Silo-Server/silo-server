@@ -11,6 +11,31 @@ export type SeasonPickerEntry<S, U> =
   | { kind: "missingRun"; seasons: [U, ...U[]] };
 
 /**
+ * The unavailable seasons the library does not list. The unavailable list can
+ * lag behind the library (a season's first file arrives during a refresh), so
+ * an entry for a season the library now has is dropped.
+ */
+function unlistedUnavailableSeasons<
+  S extends { season_number: number },
+  U extends UnavailableSeasonLike,
+>(seasons: S[], unavailable: U[]): U[] {
+  const have = new Set(seasons.map((season) => season.season_number));
+  return unavailable.filter((season) => !have.has(season.season_number));
+}
+
+/**
+ * The season whose episodes a series page lists in place: the library's only
+ * season, when the season row would show no other season.
+ */
+export function findInlineSeason<S extends { season_number: number }>(
+  seasons: S[],
+  unavailable: UnavailableSeasonLike[],
+): S | undefined {
+  if (seasons.length !== 1) return undefined;
+  return unlistedUnavailableSeasons(seasons, unavailable).length === 0 ? seasons[0] : undefined;
+}
+
+/**
  * Merges the seasons the library has with the ones it has none of into the
  * season row, in season order. Consecutive missing seasons (no season the
  * library has, and no upcoming season, between them) of more than one become
@@ -21,12 +46,12 @@ export function buildSeasonPickerEntries<
   S extends { season_number: number },
   U extends UnavailableSeasonLike,
 >(seasons: S[], unavailable: U[]): SeasonPickerEntry<S, U>[] {
-  const have = new Set(seasons.map((season) => season.season_number));
   const merged: ({ kind: "season"; season: S } | { kind: "unavailable"; season: U })[] = [
     ...seasons.map((season) => ({ kind: "season" as const, season })),
-    ...unavailable
-      .filter((season) => !have.has(season.season_number))
-      .map((season) => ({ kind: "unavailable" as const, season })),
+    ...unlistedUnavailableSeasons(seasons, unavailable).map((season) => ({
+      kind: "unavailable" as const,
+      season,
+    })),
   ].sort((a, b) => a.season.season_number - b.season.season_number);
 
   const entries: SeasonPickerEntry<S, U>[] = [];
