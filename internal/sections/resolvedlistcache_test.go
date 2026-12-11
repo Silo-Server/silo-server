@@ -916,8 +916,12 @@ func TestResolvedListStaleCheckRunsOnlyPastExpiry(t *testing.T) {
 	base := time.Unix(1_700_000_000, 0)
 	key := resolvedListCacheKey(ResolvedSection{SectionType: SectionTrendingOnServer, ItemLimit: 20}, nil, nil, catalog.AccessFilter{AllowedLibraryIDs: []int{1}})
 	var checks atomic.Int32
+	var refreshedFirst atomic.Bool
 	failing := func(context.Context, []*models.MediaItem) ([]*models.MediaItem, error) {
 		checks.Add(1)
+		resolvedListRefreshMu.Lock()
+		refreshedFirst.Store(len(resolvedListRefreshing) > 0)
+		resolvedListRefreshMu.Unlock()
 		return nil, errors.New("database down")
 	}
 	resolvedListSet(key, mediaItems("old"), 1, base, resolvedListTTL, resolvedListMaxStale, resolvedListEvictionEpoch.Load(), resolvedListCatalogRevision.Load())
@@ -947,6 +951,11 @@ func TestResolvedListStaleCheckRunsOnlyPastExpiry(t *testing.T) {
 		defer resolvedListRefreshMu.Unlock()
 		return len(resolvedListRefreshing) == 0
 	})
+	// The blocking rebuild is the only load: a background one started before
+	// the check, with the same build time, could finish last and replace it.
+	if refreshedFirst.Load() {
+		t.Fatal("a background rebuild started before the check")
+	}
 }
 
 // TestResolvedListSetKeepsNewerBuild covers a background refresh and a

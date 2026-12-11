@@ -65,14 +65,17 @@ func TestStaleRowDropsTitlesOutsideViewerLibrariesDB(t *testing.T) {
 		t.Fatal("background rebuilds did not finish")
 	}
 
-	// An episode is judged by its series; an ID the catalog doesn't hold is
-	// left alone.
+	// An episode is judged by its series, and a title a delete or merge
+	// removed is dropped like one in no library.
 	exec(`INSERT INTO media_items (content_id, type, title, status, genres, year) VALUES ($1, 'series', $1, 'matched', '{}'::text[], 9999)`, prefix+"series")
 	exec(scopeMembershipSQL, prefix+"series", closed)
 	seedScopeEpisodes(t, pool, prefix+"series", open, 1, prefix+"episode")
-	items := []*models.MediaItem{{ContentID: stays}, {ContentID: prefix + "episode"}, {ContentID: prefix + "unknown"}}
-	kept, err := fetcher.withoutItemsOutsideLibraryAccess(ctx, items, viewers[0].filter)
-	if err != nil || !slices.Equal(contentIDs(kept), []string{stays, prefix + "unknown"}) {
-		t.Fatalf("checked items = %v, %v; want [%s %s]", contentIDs(kept), err, stays, prefix+"unknown")
+	exec(`DELETE FROM media_items WHERE content_id = $1`, moves)
+	items := []*models.MediaItem{{ContentID: stays}, {ContentID: prefix + "episode"}, {ContentID: moves}}
+	for _, viewer := range viewers {
+		kept, err := fetcher.withoutItemsOutsideLibraryAccess(ctx, slices.Clone(items), viewer.filter)
+		if err != nil || !slices.Equal(contentIDs(kept), []string{stays}) {
+			t.Errorf("%s: checked items = %v, %v; want [%s]", viewer.name, contentIDs(kept), err, stays)
+		}
 	}
 }

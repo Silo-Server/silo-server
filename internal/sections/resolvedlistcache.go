@@ -189,12 +189,13 @@ func (f *Fetcher) staleListLibraryAccessCheck(filter catalog.AccessFilter) resol
 	}
 }
 
-// withoutItemsOutsideLibraryAccess drops from items each title, and each
-// episode whose series, that the viewer's library access no longer admits,
-// with the same allow/deny predicates as every catalog read
+// withoutItemsOutsideLibraryAccess keeps from items each title, and each
+// episode whose series, that the viewer's library access still admits, with
+// the same allow/deny predicates as every catalog read
 // (catalog.ApplyLibraryAccessFilter). It reads the current memberships in one
-// query for the whole list. An ID that names neither a title nor an episode
-// is kept: the check removes only what it knows the viewer cannot see.
+// query for the whole list. Every cacheable row lists titles or episodes, so
+// an ID that names neither is one a delete or merge removed, and it is
+// dropped like a title in no library.
 func (f *Fetcher) withoutItemsOutsideLibraryAccess(ctx context.Context, items []*models.MediaItem, filter catalog.AccessFilter) ([]*models.MediaItem, error) {
 	ids := make([]string, 0, len(items))
 	for _, item := range items {
@@ -216,20 +217,17 @@ func (f *Fetcher) withoutItemsOutsideLibraryAccess(ctx context.Context, items []
 		FROM unnest($1::text[]) AS req(content_id)
 		LEFT JOIN episodes e ON e.content_id = req.content_id
 		JOIN media_items mi ON mi.content_id = COALESCE(e.series_id, req.content_id)
-		WHERE NOT (` + strings.Join(conditions, " AND ") + `)`
+		WHERE ` + strings.Join(conditions, " AND ")
 	rows, err := f.pool.Query(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("checking cached row library access: %w", err)
 	}
-	hidden, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	visible, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
 		return nil, fmt.Errorf("checking cached row library access: %w", err)
 	}
-	if len(hidden) == 0 {
-		return items, nil
-	}
 	return slices.DeleteFunc(items, func(item *models.MediaItem) bool {
-		return item != nil && slices.Contains(hidden, item.ContentID)
+		return item != nil && item.ContentID != "" && !slices.Contains(visible, item.ContentID)
 	}), nil
 }
 
@@ -447,12 +445,16 @@ func getOrRefreshChecked(ctx context.Context, key string, now time.Time, emptyTT
 			return cloneMediaItems(entry.items), entry.total, nil
 		}
 		if now.Before(entry.servableUntil()) {
-			scheduleResolvedListRefresh(key, now, emptyTTL, maxStale, loader)
 			if check == nil || now.Before(entry.expiresAt) {
+				scheduleResolvedListRefresh(key, now, emptyTTL, maxStale, loader)
 				return cloneMediaItems(entry.items), entry.total, nil
 			}
 			kept, err := check(ctx, cloneMediaItems(entry.items))
 			if err == nil {
+				// Only a list that is served starts the background rebuild:
+				// after a failed check the blocking rebuild below is the one
+				// load, so two loads stamped with the same now never race.
+				scheduleResolvedListRefresh(key, now, emptyTTL, maxStale, loader)
 				// total counts the row's matches beyond the cached page too;
 				// only the dropped cards are known to have left it.
 				return kept, max(entry.total-(len(entry.items)-len(kept)), len(kept)), nil
