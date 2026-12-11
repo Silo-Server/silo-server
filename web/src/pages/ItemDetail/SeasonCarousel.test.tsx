@@ -28,24 +28,26 @@ vi.mock("@/hooks/queries/useRequests", () => ({
     // season, and without a shared store a card keeps its own refusals.
     const [own, setOwn] = useState<ReadonlySet<string>>(() => new Set());
     const store = refused ?? {
-      has: (id: string) => own.has(id),
-      add: (id: string) => setOwn((seen) => new Set(seen).add(id)),
+      has: (id: string, body: unknown) => own.has(`${id} ${JSON.stringify(body)}`),
+      add: (id: string, body: unknown) =>
+        setOwn((seen) => new Set(seen).add(`${id} ${JSON.stringify(body)}`)),
     };
-    if (!enabled || store.has(season.content_id)) return { kind: "none" };
+    if (!enabled || store.has(season.content_id, null)) return { kind: "none" };
     return {
       kind: "requestable",
       pending: false,
       request: () => {
         mocks.request();
-        if (mocks.refuse) store.add(season.content_id);
+        if (mocks.refuse) store.add(season.content_id, null);
       },
     };
   },
   useRefusedSeasons: () => {
     const [refused, setRefused] = useState<ReadonlySet<string>>(() => new Set());
     return {
-      has: (id: string) => refused.has(id),
-      add: (id: string) => setRefused((seen) => new Set(seen).add(id)),
+      has: (id: string, body: unknown) => refused.has(`${id} ${JSON.stringify(body)}`),
+      add: (id: string, body: unknown) =>
+        setRefused((seen) => new Set(seen).add(`${id} ${JSON.stringify(body)}`)),
     };
   },
 }));

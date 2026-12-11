@@ -161,12 +161,14 @@ export default function SeriesContent({
   // A single-season show lists its episodes here rather than on a season
   // page, so this page starts the season's on-view translation (the season
   // job covers its episodes) when an episode reports a missing description.
+  // Not while the season row is loading: missing seasons may still turn the
+  // page into a season picker that never shows these episodes.
   const singleSeasonPendingLanguage = singleSeasonEpisodesQuery.data?.episodes.find(
     (episode) => episode.pending_translation_language,
   )?.pending_translation_language;
   const { translating: episodesTranslating, onTranslate: onTranslateEpisodes } =
     useOnViewTranslation(
-      singleSeason
+      singleSeason && !seasonRowLoading
         ? {
             content_id: singleSeason.content_id,
             pending_translation_language: singleSeasonPendingLanguage,

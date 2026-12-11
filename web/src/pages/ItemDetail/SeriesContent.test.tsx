@@ -58,8 +58,12 @@ vi.mock("@/hooks/useIsActingAdmin", () => ({ useIsActingAdmin: () => false }));
 vi.mock("@/hooks/useCurrentProfile", () => ({
   useCurrentProfile: () => ({ profile: { id: "p-1", is_primary: true } }),
 }));
+const translation = vi.hoisted(() => ({ targets: [] as unknown[] }));
 vi.mock("@/hooks/useOnViewTranslation", () => ({
-  useOnViewTranslation: () => ({ translating: false, onTranslate: undefined }),
+  useOnViewTranslation: (target: unknown) => {
+    translation.targets.push(target);
+    return { translating: false, onTranslate: undefined };
+  },
 }));
 
 describe("SeriesContent season row", () => {
@@ -77,5 +81,27 @@ describe("SeriesContent season row", () => {
       </MemoryRouter>,
     );
     expect(screen.getByText("unavailable season 3")).toBeInTheDocument();
+  });
+
+  // Until the missing-seasons read answers, the page may still show the season
+  // picker rather than the single season's episodes, so it translates nothing.
+  it("starts no single-season translation while the missing seasons are still loading", () => {
+    reads.seasons = {
+      data: { seasons: [{ content_id: "season-1", season_number: 1 }] },
+      isLoading: false,
+      isPending: false,
+      isFetching: false,
+    };
+    reads.unavailable = { seasons: [], pending: true };
+    translation.targets = [];
+    const item = makeItemDetail("series", { content_id: "series-1", title: "Series" });
+    render(
+      <MemoryRouter>
+        <SeriesContent item={item as Parameters<typeof SeriesContent>[0]["item"]} />
+      </MemoryRouter>,
+    );
+    expect(translation.targets).not.toContainEqual(
+      expect.objectContaining({ content_id: "season-1" }),
+    );
   });
 });
