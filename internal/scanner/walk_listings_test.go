@@ -7,9 +7,14 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/Silo-Server/silo-server/internal/fspath"
 )
 
 type stubDirEntry struct {
@@ -174,9 +179,17 @@ func TestLogicalTreeWalkBoundsPendingQueue(t *testing.T) {
 	}
 	slices.Sort(want)
 
-	walk := newLogicalTreeWalk(walkModeVideo, map[string]struct{}{}, false, os.ReadDir, newWalkListings(), false)
+	// Force the root and its children to compete for a single slot. A
+	// full queue must let the root descend inline with the slot it owns.
+	read := func(path string, _ int, beforeMore func() error) ([]os.DirEntry, error) {
+		return fspath.ReadDirBatched(path, 1, beforeMore)
+	}
+	walk := newLogicalTreeWalk(walkModeVideo, map[string]struct{}{}, false, read, newWalkListings(), false)
+	walk.wideListings = make(chan struct{}, 1)
 	walk.maxQueue = 4
-	if err := walk.run(context.Background(), walkTask{logicalPath: root, physicalPath: root}); err != nil {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	if err := walk.run(ctx, walkTask{logicalPath: root, physicalPath: root}); err != nil {
 		t.Fatalf("walk.run: %v", err)
 	}
 	slices.Sort(walk.files)
@@ -186,4 +199,42 @@ func TestLogicalTreeWalkBoundsPendingQueue(t *testing.T) {
 	if walk.peakQueue > walk.maxQueue {
 		t.Fatalf("peakQueue = %d, exceeds maxQueue %d", walk.peakQueue, walk.maxQueue)
 	}
+}
+
+// Pause the workers admitted past the first batch. Any further wide reads
+// must wait while they hold their listings.
+func TestWalkBoundsConcurrentWideDirectories(t *testing.T) {
+	root := t.TempDir()
+	for i := range 8 {
+		if err := os.Mkdir(filepath.Join(root, strconv.Itoa(i)), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	synctest.Test(t, func(t *testing.T) {
+		release := make(chan struct{})
+		admitted := make(chan struct{}, 8)
+		read := func(path string, batch int, beforeMore func() error) ([]os.DirEntry, error) {
+			if path == root {
+				return fspath.ReadDirBatched(path, batch, beforeMore)
+			}
+			if err := beforeMore(); err != nil {
+				return nil, err
+			}
+			admitted <- struct{}{}
+			<-release
+			return []os.DirEntry{stubDirEntry{name: "show.mkv"}}, nil
+		}
+		walk := newLogicalTreeWalk(walkModeVideo, map[string]struct{}{}, false, read, nil, false)
+		done := make(chan error, 1)
+		go func() { done <- walk.run(t.Context(), walkTask{logicalPath: root, physicalPath: root, knownDir: true}) }()
+		synctest.Wait()
+		got := len(admitted)
+		close(release)
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+		if got != wideListingWorkers || len(walk.files) != 8 {
+			t.Fatalf("%d concurrent wide reads, %d files; want %d and 8", got, len(walk.files), wideListingWorkers)
+		}
+	})
 }

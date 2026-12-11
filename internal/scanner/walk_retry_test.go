@@ -58,7 +58,8 @@ func TestWalkDirectoryReadRetries(t *testing.T) {
 					}
 					failures = scan.walkFailures
 				} else {
-					err = walkLogicalTree(ctx, root, root, walkModeFor(kind), make(map[string]struct{}), nil, &files, &failures, nil, readDir)
+					read := func(path string, _ int, _ func() error) ([]os.DirEntry, error) { return readDir(path) }
+					err = walkLogicalTree(ctx, root, root, walkModeFor(kind), make(map[string]struct{}), nil, &files, &failures, nil, read)
 				}
 				if outcome == "canceled" {
 					if !errors.Is(err, context.Canceled) || attempts != 1 || len(failures) != 0 {
@@ -156,7 +157,7 @@ func testWalkSymlinkAlias(t *testing.T, first, second string) {
 	// the later logical path wins the parallel claim.
 	realListed := make(chan struct{})
 	var once sync.Once
-	readDir := func(path string) ([]os.DirEntry, error) {
+	readDir := func(path string, _ int, beforeMore func() error) ([]os.DirEntry, error) {
 		switch path {
 		case target:
 			once.Do(func() { close(realListed) })
@@ -167,7 +168,7 @@ func testWalkSymlinkAlias(t *testing.T, first, second string) {
 				return nil, errors.New("target was never listed")
 			}
 		}
-		return fspath.ReadDir(path)
+		return fspath.ReadDirBatched(path, 1, beforeMore)
 	}
 	var files, failures []string
 	sidecars := make(SidecarListing)

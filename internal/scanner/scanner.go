@@ -577,7 +577,13 @@ func readDirectoryWithRetry(ctx context.Context, path string, readDir func(strin
 const (
 	parallelWalkWorkers  = 32
 	parallelWalkMaxQueue = 4096
+	// A small directory fits in one batch. Only two workers may read
+	// beyond it at once, including time spent processing the listing.
+	walkListingBatch   = 512
+	wideListingWorkers = 2
 )
+
+type walkDirectoryReader func(string, int, func() error) ([]os.DirEntry, error)
 
 type walkTask struct {
 	logicalPath    string
@@ -609,7 +615,7 @@ func walkLogicalTree(
 	filePaths *[]string,
 	walkFailures *[]string,
 	sidecars SidecarListing,
-	readDir func(string) ([]os.DirEntry, error),
+	readDir walkDirectoryReader,
 ) error {
 	root := walkTask{
 		logicalPath:  logicalPath,
@@ -624,7 +630,8 @@ func walkLogicalTree(
 	if walk.orderDependent {
 		slog.DebugContext(ctx, "scanner: symlink alias claimed out of order; repeating walk in depth-first order", "component", "scanner", "path", logicalPath)
 		walk = newLogicalTreeWalk(mode, visitedPhysicalDirs, sidecars != nil, readDir, listings, true)
-		if err := walk.runTask(ctx, root); err != nil {
+		worker := walkWorker{logicalTreeWalk: walk}
+		if err := worker.runTask(ctx, root); err != nil {
 			return err
 		}
 		if ctx != nil && ctx.Err() != nil {
@@ -648,9 +655,10 @@ func walkLogicalTree(
 }
 
 type logicalTreeWalk struct {
-	mode     walkMode
-	readDir  func(string) ([]os.DirEntry, error)
-	listings *walkListings
+	mode         walkMode
+	readDir      walkDirectoryReader
+	wideListings chan struct{}
+	listings     *walkListings
 	// sequential runs child tasks inline in entry order: the depth-first
 	// order the deterministic rerun needs.
 	sequential bool
@@ -676,15 +684,16 @@ type logicalTreeWalk struct {
 	wg        sync.WaitGroup
 }
 
-func newLogicalTreeWalk(mode walkMode, prior map[string]struct{}, recordSidecars bool, readDir func(string) ([]os.DirEntry, error), listings *walkListings, sequential bool) *logicalTreeWalk {
+func newLogicalTreeWalk(mode walkMode, prior map[string]struct{}, recordSidecars bool, readDir walkDirectoryReader, listings *walkListings, sequential bool) *logicalTreeWalk {
 	w := &logicalTreeWalk{
-		mode:       mode,
-		readDir:    readDir,
-		listings:   listings,
-		sequential: sequential,
-		prior:      prior,
-		claims:     make(map[string]string),
-		maxQueue:   parallelWalkMaxQueue,
+		mode:         mode,
+		readDir:      readDir,
+		listings:     listings,
+		sequential:   sequential,
+		prior:        prior,
+		claims:       make(map[string]string),
+		maxQueue:     parallelWalkMaxQueue,
+		wideListings: make(chan struct{}, wideListingWorkers),
 	}
 	if recordSidecars {
 		w.sidecars = make(SidecarListing)
@@ -742,11 +751,34 @@ func (w *logicalTreeWalk) run(ctx context.Context, root walkTask) error {
 	return nil
 }
 
+// The sequential walk and queue overflow both descend inline. They reuse
+// their worker's slot so a parent never waits for a slot held by itself.
+type walkWorker struct {
+	*logicalTreeWalk
+	holdsWideSlot bool
+}
+
+func (w *walkWorker) beforeMore(ctx context.Context) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if w.holdsWideSlot {
+		return ctx.Err()
+	}
+	select {
+	case w.wideListings <- struct{}{}:
+		w.holdsWideSlot = true
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
 // scheduleChild queues a child task when parallel queue capacity permits and
 // otherwise executes it inline on the current worker. This bounds w.queue
 // without blocking workers (preventing queue-full deadlocks) and runs entries
 // strictly depth-first when w.sequential is set.
-func (w *logicalTreeWalk) scheduleChild(ctx context.Context, task walkTask) error {
+func (w *walkWorker) scheduleChild(ctx context.Context, task walkTask) error {
 	if w.sequential {
 		return w.runTask(ctx, task)
 	}
@@ -788,6 +820,7 @@ func (w *logicalTreeWalk) setErr(err error) {
 }
 
 func (w *logicalTreeWalk) worker(ctx context.Context) {
+	worker := walkWorker{logicalTreeWalk: w}
 	for {
 		w.qMu.Lock()
 		for len(w.queue) == 0 && w.pending > 0 && w.walkErr == nil {
@@ -804,7 +837,7 @@ func (w *logicalTreeWalk) worker(ctx context.Context) {
 		w.queue = w.queue[:last]
 		w.qMu.Unlock()
 
-		if err := w.runTask(ctx, task); err != nil {
+		if err := worker.runTask(ctx, task); err != nil {
 			w.setErr(err)
 		}
 
@@ -817,7 +850,7 @@ func (w *logicalTreeWalk) worker(ctx context.Context) {
 	}
 }
 
-func (w *logicalTreeWalk) runTask(ctx context.Context, task walkTask) error {
+func (w *walkWorker) runTask(ctx context.Context, task walkTask) error {
 	switch {
 	case task.isSymlink:
 		return w.followLink(ctx, task.logicalPath, task.physicalPath, task.rules, task.filterDir)
@@ -828,7 +861,7 @@ func (w *logicalTreeWalk) runTask(ctx context.Context, task walkTask) error {
 	}
 }
 
-func (w *logicalTreeWalk) path(ctx context.Context, logicalPath, physicalPath string, rules []ignoreRules, parentResolved bool) error {
+func (w *walkWorker) path(ctx context.Context, logicalPath, physicalPath string, rules []ignoreRules, parentResolved bool) error {
 	if ctx != nil && ctx.Err() != nil {
 		return ctx.Err()
 	}
@@ -856,7 +889,7 @@ func (w *logicalTreeWalk) path(ctx context.Context, logicalPath, physicalPath st
 	return w.directory(ctx, logicalPath, physicalPath, rules)
 }
 
-func (w *logicalTreeWalk) directory(ctx context.Context, logicalPath, physicalPath string, rules []ignoreRules) error {
+func (w *walkWorker) directory(ctx context.Context, logicalPath, physicalPath string, rules []ignoreRules) error {
 	if ctx != nil && ctx.Err() != nil {
 		return ctx.Err()
 	}
@@ -878,6 +911,14 @@ func (w *logicalTreeWalk) directory(ctx context.Context, logicalPath, physicalPa
 		return nil
 	}
 
+	if !w.holdsWideSlot {
+		defer func() {
+			if w.holdsWideSlot {
+				<-w.wideListings
+				w.holdsWideSlot = false
+			}
+		}()
+	}
 	entries, err := w.listDirectory(ctx, logicalPath, physicalPath)
 	if err != nil {
 		if ctx != nil && ctx.Err() != nil {
@@ -954,18 +995,20 @@ func (w *logicalTreeWalk) directory(ctx context.Context, logicalPath, physicalPa
 	return nil
 }
 
-func (w *logicalTreeWalk) listDirectory(ctx context.Context, logicalPath, physicalPath string) ([]os.DirEntry, error) {
+func (w *walkWorker) listDirectory(ctx context.Context, logicalPath, physicalPath string) ([]os.DirEntry, error) {
 	if entries, ok := w.listings.getPhysical(logicalPath, physicalPath); ok {
 		return entries, nil
 	}
-	entries, err := readDirectoryWithRetry(ctx, physicalPath, w.readDir)
+	entries, err := readDirectoryWithRetry(ctx, physicalPath, func(path string) ([]os.DirEntry, error) {
+		return w.readDir(path, walkListingBatch, func() error { return w.beforeMore(ctx) })
+	})
 	if err == nil && w.listings != nil {
 		w.listings.setPhysical(logicalPath, physicalPath, entries)
 	}
 	return entries, err
 }
 
-func (w *logicalTreeWalk) followLink(ctx context.Context, logicalPath, physicalPath string, rules []ignoreRules, filterDirectory bool) error {
+func (w *walkWorker) followLink(ctx context.Context, logicalPath, physicalPath string, rules []ignoreRules, filterDirectory bool) error {
 	resolved, err := canonicalWalkPath(physicalPath)
 	if err != nil {
 		w.recordFailure(ctx, "resolve symlink", logicalPath, physicalPath, err)
@@ -1058,7 +1101,7 @@ func collectLogicalFilePathsAndSidecars(ctx context.Context, walkRoots []string,
 		if ignored {
 			continue
 		}
-		if err := walkLogicalTree(ctx, cleanRoot, cleanRoot, mode, visitedPhysicalDirs, rules, &filePaths, &walkFailures, sidecars, fspath.ReadDir); err != nil {
+		if err := walkLogicalTree(ctx, cleanRoot, cleanRoot, mode, visitedPhysicalDirs, rules, &filePaths, &walkFailures, sidecars, fspath.ReadDirBatched); err != nil {
 			return nil, nil, nil, err
 		}
 	}
