@@ -302,3 +302,36 @@ func TestReadBoundedSizeCopiesShortReads(t *testing.T) {
 		t.Fatalf("exact read = (%d bytes, exceeded=%v, err=%v), want exact match", len(gotExact), exceeded, err)
 	}
 }
+
+func TestArtworkPipelineByteBudgetTryAdjustWithinLimit(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+
+	budget := newArtworkPipelineByteBudget(2) // 40 MiB cap
+	lease, err := budget.acquireLease(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lease.release()
+
+	// Growing within limit succeeds and updates used.
+	if !lease.tryAdjustWithinLimit(10 << 20) {
+		t.Fatal("tryAdjustWithinLimit(10 MiB) = false, want true")
+	}
+	// Growing past limit returns false without mutating held/used.
+	if lease.tryAdjustWithinLimit(budget.limit + 1) {
+		t.Fatal("tryAdjustWithinLimit(limit+1) = true, want false")
+	}
+	budget.mu.Lock()
+	used := budget.used
+	budget.mu.Unlock()
+	if used != 10<<20 {
+		t.Fatalf("used after rejected growth = %d, want %d", used, 10<<20)
+	}
+	// Shrinking always succeeds.
+	if !lease.tryAdjustWithinLimit(256 << 10) {
+		t.Fatal("tryAdjustWithinLimit(256 KiB) = false, want true")
+	}
+}

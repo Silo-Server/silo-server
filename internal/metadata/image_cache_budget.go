@@ -174,6 +174,32 @@ func (l *artworkByteLease) finishFetch(actualBytes int64) {
 	l.adjustNonBlocking(actualBytes)
 }
 
+// tryAdjustWithinLimit updates the lease to newBytes when doing so shrinks the
+// reservation or stays within budget.limit. It returns false without modifying
+// the lease when growing would exceed budget.limit.
+func (l *artworkByteLease) tryAdjustWithinLimit(newBytes int64) bool {
+	if l == nil || l.budget == nil {
+		return true
+	}
+	if newBytes < 0 {
+		newBytes = 0
+	}
+	delta := newBytes - l.held
+	if delta <= 0 {
+		l.held = newBytes
+		l.budget.adjust(delta)
+		return true
+	}
+	l.budget.mu.Lock()
+	defer l.budget.mu.Unlock()
+	if l.budget.used+delta > l.budget.limit {
+		return false
+	}
+	l.budget.used += delta
+	l.held = newBytes
+	return true
+}
+
 // adjustNonBlocking updates the lease to newBytes without blocking. Encoders
 // call this when swapping raw source bytes for encoded WebP variants so
 // downstream stages always make forward progress.

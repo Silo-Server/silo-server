@@ -843,6 +843,7 @@ func (p *ImageCacheProcessor) encodeFetched(ctx context.Context, item imageCache
 		return
 	}
 	encoded, err := encoder.EncodeImageBytes(item.src.data, item.src.req)
+	item.src.data = nil
 	// The encode's native memory is freed; the budget slot goes to the next
 	// encode while this one's writes wait. Replace the raw source byte reserve
 	// with the encoded WebP size before handing the lease to a store worker.
@@ -851,8 +852,18 @@ func (p *ImageCacheProcessor) encodeFetched(ctx context.Context, item imageCache
 		tally.record(p.finishCachedSource(ctx, item.job, nil, err))
 		return
 	}
-	item.lease.adjustNonBlocking(encodedImageBytes(encoded))
-	stores <- imageCacheStoreItem{page: item.page, job: item.job, deadline: item.deadline, encoded: encoded, lease: item.lease}
+	encodedBytes := encodedImageBytes(encoded)
+	storeItem := imageCacheStoreItem{page: item.page, job: item.job, deadline: item.deadline, encoded: encoded, lease: item.lease}
+	if item.lease != nil && !item.lease.tryAdjustWithinLimit(encodedBytes) {
+		// Encoded variants grew past the pipeline byte budget: account for the
+		// bytes to pause prefetching and store synchronously instead of
+		// buffering an over-budget ladder in the async store queue.
+		item.lease.adjustNonBlocking(encodedBytes)
+		queued = true // storeEncoded owns lease.release() and pending.Done()
+		p.storeEncoded(ctx, encoder, storeItem)
+		return
+	}
+	stores <- storeItem
 	queued = true
 }
 
