@@ -33,10 +33,11 @@ this order:
 
 The optional `X-Profile-Id` header and the manifest's `report.profile_id` identify
 the profile that captured the report. Either may supply the ID. If both are
-present they must agree. The server accepts any profile on the authenticated
-account, including a child profile, and returns `400` if the IDs disagree or
-the profile does not belong to the account. The capturing profile may differ
-from the current viewer. Attribution does not require a viewer PIN.
+present they must agree, or the server returns `400`. The server attributes the
+report to any profile on the authenticated account, including a child profile.
+An ID that is not a profile on the account, such as one deleted since capture,
+is ignored and the report is stored without attribution. The capturing profile
+may differ from the current viewer. Attribution does not require a viewer PIN.
 
 Clients may send a child profile's report only to its own server. They must
 never send it to the hosted Silo Diagnostics collector.

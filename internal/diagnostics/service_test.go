@@ -232,8 +232,9 @@ func TestServiceIngestProfileAttribution(t *testing.T) {
 		{name: "unattributed"},
 		{name: "child on this account", header: "prof_child", wantProfile: "prof_child"},
 		{name: "matching header and manifest", manifestProfile: "prof_1", header: "prof_1", wantProfile: "prof_1"},
-		{name: "foreign header profile", header: "prof_other", wantErr: ErrProfileMismatch},
-		{name: "foreign manifest profile", manifestProfile: "prof_other", wantErr: ErrProfileMismatch},
+		// Another account's profile, or one deleted since capture: stored unattributed.
+		{name: "unknown header profile", header: "prof_other"},
+		{name: "unknown manifest profile", manifestProfile: "prof_other"},
 		{name: "mismatched header and manifest", manifestProfile: "prof_child", header: "prof_1", wantErr: ErrProfileMismatch},
 		{name: "lookup error", header: "lookup_error", wantErr: lookupErr},
 	} {

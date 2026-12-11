@@ -480,14 +480,16 @@ func (s *Service) validatedProfileID(ctx context.Context, userID int, profileID 
 		return nil, nil
 	}
 	if s.lookupProfile == nil {
-		return nil, ErrProfileMismatch
+		return nil, nil
 	}
 	profile, err := s.lookupProfile(ctx, userID, *candidate)
 	if err != nil {
 		return nil, fmt.Errorf("validate diagnostic profile attribution: %w", err)
 	}
 	if profile == nil {
-		return nil, ErrProfileMismatch
+		// Not a profile on this account, or one deleted since capture: store
+		// the report without attribution so a pending crash can still be sent.
+		return nil, nil
 	}
 	return candidate, nil
 }

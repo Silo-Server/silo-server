@@ -40,7 +40,7 @@ type DiagnosticsUploadForm struct {
 }
 
 type DiagnosticsUploadInput struct {
-	ProfileID string `header:"X-Profile-Id" doc:"Optional ID of the profile that captured the report. It must belong to this account, can be a child profile and may differ from the current viewer."`
+	ProfileID string `header:"X-Profile-Id" doc:"Optional ID of the profile that captured the report. It can be a child profile and may differ from the current viewer. An ID that is not a profile on this account is ignored."`
 	requestCapture
 }
 
