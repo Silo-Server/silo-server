@@ -14,7 +14,15 @@ import (
 // catalog's ListBySeries does.
 type ownedEpisodeRepo struct {
 	*fakeEpisodeRepo
-	owned map[string]bool
+	owned       map[string]bool
+	beforeWrite func()
+}
+
+func (r *ownedEpisodeRepo) BulkUpsert(ctx context.Context, seriesID string, episodes []*models.Episode) error {
+	if r.beforeWrite != nil {
+		r.beforeWrite()
+	}
+	return r.fakeEpisodeRepo.BulkUpsert(ctx, seriesID, episodes)
 }
 
 func (r *ownedEpisodeRepo) ListBySeries(ctx context.Context, seriesID string) ([]*models.Episode, error) {
@@ -122,6 +130,23 @@ func TestPersistQueuesStillsOnlyForOwnedEpisodes(t *testing.T) {
 		return in.TargetContentID == episodeTwo && in.SourcePath == secondStill && in.RequeueSucceeded
 	}) {
 		t.Fatalf("missing replacement still after relink: %+v", enqueuer.inputs)
+	}
+
+	// The link can also finish after the refresh reads ownership but
+	// before it saves the new source. The link sees the old cached still.
+	delete(owned.owned, episodeTwo)
+	episodeRepo.episodes[episodeKey(seriesID, 1, 2)].StillPath = "cached/replacement.webp"
+	secondStill = "tvdb://stills/new.jpg"
+	enqueuer.inputs = nil
+	owned.beforeWrite = func() {
+		owned.owned[episodeTwo] = true
+		service.enqueueOwnedEpisodeStills(t.Context(), seriesID)
+	}
+	persist()
+	if !slices.ContainsFunc(enqueuer.inputs, func(in EnqueueImageCacheJobInput) bool {
+		return in.TargetContentID == episodeTwo && in.SourcePath == secondStill
+	}) {
+		t.Fatalf("missing replacement still after concurrent relink: %+v", enqueuer.inputs)
 	}
 }
 

@@ -6760,36 +6760,20 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		childArt.wrote(season.ContentID)
 		queueSeasonImages(season)
 	}
-	// Only episodes a library holds a file for get a still job: a provider
-	// lists many episodes the user has no file for (upcoming or missing), and
-	// their stills are never shown from the cache. An episode that gains a file
-	// later is queued when the file links (enqueueOwnedEpisodeStills). A failed
-	// ownership read queues every still, as before.
-	var (
-		ownedEpisodes       map[string]struct{}
-		ownedEpisodesLoaded bool
-	)
-	episodeOwned := func(contentID string) bool {
-		if !ownedEpisodesLoaded {
-			ownedEpisodes = s.ownedEpisodeIDs(ctx, seriesID)
-			ownedEpisodesLoaded = true
-		}
-		if ownedEpisodes == nil {
-			return true
-		}
-		_, ok := ownedEpisodes[contentID]
-		return ok
-	}
+	// Only a change to a cached source needs ownership before the write.
+	// Decide which stills to queue after all the new sources are visible.
+	ownedBefore := sync.OnceValue(func() map[string]struct{} {
+		return s.ownedEpisodeIDs(ctx, seriesID)
+	})
+	var stills []*models.Episode
 	addEpisodeImageJob := func(episode *models.Episode) {
 		if episode == nil {
 			return
 		}
 		childArt.wrote(episode.ContentID)
-		if !isCacheableImageSourcePath(episode.StillSourcePath) || !s.autoCacheImages.Load() || !episodeOwned(episode.ContentID) {
-			return
+		if s.autoCacheImages.Load() && isCacheableImageSourcePath(episode.StillSourcePath) {
+			stills = append(stills, episode)
 		}
-		providerID, providerContentID := keyAttribution(episode.StillSourcePath)
-		imageJobs = append(imageJobs, episodeStillJobInput(seriesID, providerID, providerContentID, episode))
 	}
 	addSeasonLocalizationImageJob := func(season *models.Season, loc *models.SeasonLocalization) {
 		if season == nil || loc == nil || !isCacheableImageSourcePath(loc.PosterSourcePath) {
@@ -7496,8 +7480,11 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 				// still from enqueueOwnedEpisodeStills when a file returns.
 				cachedStill := existingEpisode.StillPath
 				if isCachedImagePath(cachedStill) && incomingStill != existingEpisode.StillSourcePath &&
-					isCacheableImageSourcePath(incomingStill) && !episodeOwned(existingEpisode.ContentID) {
-					cachedStill = ""
+					isCacheableImageSourcePath(incomingStill) {
+					owned := ownedBefore()
+					if _, ok := owned[existingEpisode.ContentID]; owned != nil && !ok {
+						cachedStill = ""
+					}
 				}
 				nextPath, nextThumbhash, nextSourcePath := preserveCachedArtwork(
 					incomingStill,
@@ -7763,6 +7750,18 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		}
 	}
 
+	// A file linked during the write may have seen the old cached path and
+	// skipped the download. Later links can see and queue the new source.
+	if len(stills) != 0 {
+		owned := s.ownedEpisodeIDs(ctx, seriesID)
+		for _, episode := range stills {
+			if _, ok := owned[episode.ContentID]; owned != nil && !ok {
+				continue
+			}
+			providerID, providerContentID := keyAttribution(episode.StillSourcePath)
+			imageJobs = append(imageJobs, episodeStillJobInput(seriesID, providerID, providerContentID, episode))
+		}
+	}
 	queueErr := s.enqueueSeriesChildImages(ctx, seriesID, imageJobs)
 	s.pruneCustomSeasonUploads(ctx, seriesID)
 	if childArt != nil {
