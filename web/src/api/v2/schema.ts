@@ -42597,7 +42597,7 @@ export interface components {
        */
       state: "available" | "disabled" | "not_configured" | "unsupported";
       /** @description The server also lists a series' seasons no library has a file for (listCatalogItemUnavailableSeasons). Absent on servers that predate it. */
-      unavailable_seasons: boolean;
+      unavailable_seasons?: boolean;
     };
     UnavailableSeason: {
       /**

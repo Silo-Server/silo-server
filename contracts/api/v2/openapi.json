@@ -65164,7 +65164,6 @@
           }
         },
         "required": [
-          "unavailable_seasons",
           "revision",
           "state",
           "allowed"

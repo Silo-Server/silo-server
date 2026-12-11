@@ -15,7 +15,7 @@ import (
 // file for (listCatalogItemUnavailableSeasons).
 type UnavailableEpisodesCapability struct {
 	Capability
-	UnavailableSeasons bool `json:"unavailable_seasons" doc:"The server also lists a series' seasons no library has a file for (listCatalogItemUnavailableSeasons). Absent on servers that predate it."`
+	UnavailableSeasons bool `json:"unavailable_seasons,omitempty" doc:"The server also lists a series' seasons no library has a file for (listCatalogItemUnavailableSeasons). Absent on servers that predate it."`
 }
 
 // UnavailableEpisodesCapabilityOutput is the getUnavailableEpisodesCapability response.
