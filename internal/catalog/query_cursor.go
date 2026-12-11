@@ -253,39 +253,16 @@ func (e *QueryExecutor) PreviewCursorPage(ctx context.Context, def QueryDefiniti
 		defer func() { _ = tx.Rollback(ctx) }()
 		q = tx
 	}
-	var wrapped *cursorRows
-	var items []*models.MediaItem
-	scanPage := func(rows pgx.Rows) error {
-		wrapped = &cursorRows{Rows: rows, terms: plan.cursorTerms}
-		var err error
-		items, err = scanItemsWithMangaCounts(wrapped)
-		return err
-	}
-	if plan.streamsDateViewed {
-		// The planner costs a streamed page far above jit_above_cost, so where
-		// an operator turned JIT on, compiling it took about a second of a
-		// page that runs in milliseconds. A streamed page never counts, so it
-		// needs no shared transaction.
-		if err := readtx.Query(ctx, e.Pool, sql, args, scanPage, readtx.NoJIT); err != nil {
-			return QueryCursorPage{}, fmt.Errorf("querying cursor page: %w", err)
-		}
-	} else {
-		rows, err := q.Query(ctx, sql, args...) //nolint:rowserrcheck // scanItemsWithMangaCounts checks Err through the cursorRows wrapper
-		if err != nil {
-			return QueryCursorPage{}, fmt.Errorf("querying cursor page: %w", err)
-		}
-		err = scanPage(rows)
-		rows.Close()
-		if err != nil {
-			return QueryCursorPage{}, err
-		}
+	items, keys, err := e.queryCursorPageRows(ctx, q, plan, sql, args)
+	if err != nil {
+		return QueryCursorPage{}, err
 	}
 	result := QueryCursorPage{Items: items, HasMore: len(items) > plan.limit}
 	if result.HasMore {
 		result.Items = items[:plan.limit]
 	}
 	if result.HasMore && len(result.Items) > 0 {
-		result.Next = &wrapped.keys[len(result.Items)-1]
+		result.Next = &keys[len(result.Items)-1]
 		result.Next.Consumed = consumed + len(result.Items)
 	}
 	for _, item := range result.Items {
@@ -314,6 +291,40 @@ func (e *QueryExecutor) PreviewCursorPage(ctx context.Context, def QueryDefiniti
 		}
 	}
 	return result, nil
+}
+
+// queryCursorPageRows runs a cursor page's statement and returns its items
+// and each row's cursor key. A streamed date-viewed page runs with JIT off:
+// the planner costs it far above jit_above_cost, so where an operator turned
+// JIT on, compiling it took about a second of a page that runs in
+// milliseconds. A streamed page never counts, so it needs no shared
+// transaction, and readtx sends the setting in the same round trip as the
+// query.
+func (e *QueryExecutor) queryCursorPageRows(ctx context.Context, q rowQuerier, plan previewPagePlan, sql string, args []any) ([]*models.MediaItem, []QueryCursor, error) {
+	var wrapped *cursorRows
+	var items []*models.MediaItem
+	scanPage := func(rows pgx.Rows) error {
+		wrapped = &cursorRows{Rows: rows, terms: plan.cursorTerms}
+		var err error
+		items, err = scanItemsWithMangaCounts(wrapped)
+		return err
+	}
+	if plan.streamsDateViewed {
+		if err := readtx.Query(ctx, e.Pool, sql, args, scanPage, readtx.NoJIT); err != nil {
+			return nil, nil, fmt.Errorf("querying cursor page: %w", err)
+		}
+		return items, wrapped.keys, nil
+	}
+	rows, err := q.Query(ctx, sql, args...) //nolint:rowserrcheck // scanItemsWithMangaCounts checks Err through the cursorRows wrapper
+	if err != nil {
+		return nil, nil, fmt.Errorf("querying cursor page: %w", err)
+	}
+	err = scanPage(rows)
+	rows.Close()
+	if err != nil {
+		return nil, nil, err
+	}
+	return items, wrapped.keys, nil
 }
 
 // PreviewCursorIDs is PreviewCursorPage projecting only content_id (plus the
