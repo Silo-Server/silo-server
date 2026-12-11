@@ -125,7 +125,6 @@ interface RefreshItemMetadataContext {
 
 const itemMetadataRefreshKey = ["items", "metadata-refresh"] as const;
 
-/** A series' seasons and episodes changed: a refresh or a renumber reloads them. */
 /**
  * The series' seasons are, or are about to be, renumbered, so a cached
  * Request chip could ask for another season: offer none until a fresh read
@@ -135,6 +134,7 @@ export function resetSeasonRequests(queryClient: QueryClient, seriesId: string) 
   return queryClient.resetQueries({ queryKey: requestKeys.seasonStateTitle(seriesId) });
 }
 
+/** A series' seasons and episodes changed: a refresh or a renumber reloads them. */
 export function invalidateSeriesEpisodes(queryClient: QueryClient, seriesId: string) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: episodeKeys.seasons(seriesId) }),
@@ -459,11 +459,13 @@ export function useUpdateItemMetadata(contentId: string) {
         applySavedMetadata(current, updated),
       );
       toast.success(t("web.item.toast.metadataSaved"));
-      // A season keeps its ID when its number changes, so its Request chip
-      // would otherwise still ask for the old season.
+      // A season keeps its ID when its number changes, and a series save can
+      // change its TMDB ID, so a cached Request chip would otherwise still ask
+      // for the old season or title.
+      const seriesId = updated.series_id ?? (updated.type === "series" ? contentId : undefined);
       return Promise.all([
         invalidateMediaSurfaceQueries(queryClient, { itemId: contentId }),
-        updated.series_id ? resetSeasonRequests(queryClient, updated.series_id) : undefined,
+        seriesId ? resetSeasonRequests(queryClient, seriesId) : undefined,
       ]).then(() => {
         bumpHomeRefreshSignal(queryClient);
       });
