@@ -73,6 +73,10 @@ type Tracker struct {
 	delivered   map[string]time.Time       // last write of each delivery record, by Redis key
 	recentMedia map[string]*recentMedia    // media segments served last, by playback session
 	lingering   map[string][]byte          // record of a session in touched by a lingering release
+
+	// deliveryWrites counts RecordDelivery's Redis writes in flight, so a test
+	// can wait for them.
+	deliveryWrites sync.WaitGroup
 }
 
 // trackedSession counts the in-flight requests holding one session. A session

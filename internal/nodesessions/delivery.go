@@ -87,7 +87,7 @@ func (tr *Tracker) RecordDelivery(sessionID string, segment int) {
 	tr.delivered[key] = now
 	tr.mu.Unlock()
 
-	go func() {
+	tr.deliveryWrites.Go(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), deliveryWriteTimeout)
 		defer cancel()
 		// A failed write is retried after the interval like any other: the record
@@ -96,7 +96,7 @@ func (tr *Tracker) RecordDelivery(sessionID string, segment int) {
 		if err := tr.rdb.Set(ctx, key, 1, DeliveryWindow).Err(); err != nil {
 			slog.Debug("playback delivery record failed", "component", "nodesessions", "error", err, "session", sessionID)
 		}
-	}()
+	})
 }
 
 // mediaProgressLocked reports whether serving segment is playback progress.

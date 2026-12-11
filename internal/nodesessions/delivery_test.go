@@ -147,6 +147,9 @@ func TestDeliveryRecordsTellMediaFromContact(t *testing.T) {
 		tracker.mu.Unlock()
 		tracker.RecordDelivery(id, 7)
 		tracker.RecordDelivery(id, 8)
+		// Every write of the repeat has landed, so the check below sees all of
+		// them, not just the first record to appear.
+		tracker.deliveryWrites.Wait()
 		requireDelivery(t, rdb, id, false)
 	})
 }
