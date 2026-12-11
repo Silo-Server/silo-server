@@ -77,9 +77,13 @@ func importTrickplayFolder(ctx context.Context, dir *sidecarDir, name string, vi
 
 	out := sidecarSheets{source: SourceTrickplay, width: geometry.tileW, height: geometry.tileH, columns: res.columns, rows: res.rows,
 		intervalMS: intervalMS, count: count}
+	pixels := int64(sheetCount) * int64(geometry.sheetW) * int64(geometry.sheetH)
+	if pixels > maxSidecarPixels {
+		return sidecarSheets{}, invalidSidecar("%s holds %d pixels of sheets, more than %d", sub, pixels, maxSidecarPixels)
+	}
 	// Sheets are stored as they are, so they may take no more than their
 	// pixels as raw RGB, which no JPEG of video frames reaches.
-	budget := int64(sheetCount) * int64(geometry.sheetW) * int64(geometry.sheetH) * 3
+	budget := pixels * 3
 	var total int64
 	for i := range sheetCount {
 		if err := ctx.Err(); err != nil {
@@ -298,6 +302,9 @@ func importBIF(ctx context.Context, dir *sidecarDir, name string, nameIntervalSe
 		return sidecarSheets{}, err
 	}
 	fw, fh := first.Bounds().Dx(), first.Bounds().Dy()
+	if pixels := int64(len(frames)) * int64(fw) * int64(fh); pixels > maxSidecarPixels {
+		return sidecarSheets{}, invalidSidecar("%s holds %d pixels of frames, more than %d", name, pixels, maxSidecarPixels)
+	}
 	columns := min(maxGrid, maxSheetWidth/fw)
 	rows := max(1, min(columns, maxSheetRows, maxImportedSheetHeight/fh))
 	perSheet := columns * rows

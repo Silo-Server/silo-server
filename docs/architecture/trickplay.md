@@ -327,7 +327,8 @@ uploads exactly the bytes it validated. A Jellyfin folder's sheets, stored as th
 take no more than their pixels as raw RGB, so padded or hard-linked sheets
 cannot fill the store, and the sheets one job stores across every sidecar it
 tries 1 GiB in all, BIF sheets included, which Silo encodes from frames that
-may take far less; a job stops trying sidecars once it reaches that. Imported sheets publish under `published_recipe`
+may take far less; a job stops trying sidecars once it reaches that. An
+import also decodes no more than 4 Gi pixels of sheets or frames. Imported sheets publish under `published_recipe`
 `sidecar_trickplay:<recipe>` or `sidecar_bif:<recipe>`, so a settings change
 reads them again.
 
