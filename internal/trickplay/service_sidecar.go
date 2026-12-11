@@ -289,7 +289,9 @@ func (s *Service) reconcileIfSidecarsChanged(ctx context.Context, fileID int) {
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
-	if changed, err := s.repo.sidecarsChanged(ctx, fileID); err == nil && changed {
+	// A failed read asks too: a pass that finds nothing costs less than a
+	// change left until the periodic one.
+	if changed, err := s.repo.sidecarsChanged(ctx, fileID); err != nil || changed {
 		s.ReconcileSoon()
 	}
 }
