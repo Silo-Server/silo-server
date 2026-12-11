@@ -211,6 +211,8 @@ const (
 	MatchRejectionBelowFloor MatchRejection = "below_floor"
 	// The best candidate's year is more than two years from the parsed year.
 	MatchRejectionYearMismatch MatchRejection = "year_mismatch"
+	// A movie candidate's runtime contradicts the file's duration.
+	MatchRejectionRuntimeMismatch MatchRejection = "runtime_mismatch"
 	// A single candidate that nothing corroborates scored below the
 	// lone-candidate bar.
 	MatchRejectionLoneCandidate MatchRejection = "lone_candidate"

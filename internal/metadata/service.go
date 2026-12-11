@@ -1603,6 +1603,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 	recordStaleIDs := req.ContentID != ""
 	var matchDecision *MatchDecision
 	var providerMatchErrors []error
+	var explicitMovieIDs map[string]string
 	// nfoReplacedTagIDs holds the folder- and filename-tag ids an NFO's id set
 	// (nfoHintIDs) replaced at initial match; they are rejected once an NFO id
 	// a remote provider returned (nfoVerifiedIDs) survives the lookups.
@@ -1642,6 +1643,10 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			accumulatedIDs["_filepath"] = req.Hints.FilePath
 		}
 		suppressProviderIDValues(accumulatedIDs, req.recordedStaleProviderIDs)
+		// Capture explicit IDs before NFO hints or search results can add IDs.
+		if contentType == matchContentTypeMovie && req.Hints.DurationSeconds >= minMovieRuntimeValidationSeconds {
+			explicitMovieIDs = canonicalIdentityProviderIDs(accumulatedIDs)
+		}
 		// The folder- and filename-tag ids an NFO's ids may replace.
 		tagIDs := unprotectedTrustedIDs(accumulatedIDs, req.ProviderIDs)
 
@@ -1813,6 +1818,9 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			providerMatchErrors = append(providerMatchErrors, validationErrors...)
 			if episodeWinner != nil {
 				return episodeWinner, true
+			}
+			if partialRemoteSearch {
+				return nil, false
 			}
 			runtimeWinner, runtimeErrors := ValidateMovieMatchByRuntime(
 				ctx, hints, selectionCandidates, itemChain, searchQuery.Language,
@@ -2204,7 +2212,8 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 	// persistence drops them from the scanner's tag-anchored skeleton and
 	// moves it to the NFO's anchor (see shouldReanchorProviderContentID). A
 	// dead or unchecked NFO id leaves the tag ids alone.
-	if anyProviderIDKept(accumulatedIDs, nfoVerifiedIDs) {
+	nfoIDSurvived := anyProviderIDKept(accumulatedIDs, nfoVerifiedIDs)
+	if nfoIDSurvived {
 		rejectIdentityProviderIDs(rejectedIdentityIDs, accumulatedIDs, nfoReplacedTagIDs)
 	}
 	if len(replacedProviderIDKeys) > 0 {
@@ -2223,7 +2232,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 	// with the tag ids instead of keeping them under the NFO's fields. Later
 	// phases add no match errors, so this is decided before their fetches.
 	localUnreadable := localMetadataTemporarilyUnavailable(providerMatchErrors)
-	nfoIDsUnconfirmed := len(nfoReplacedTagIDs) > 0 && !anyProviderIDKept(accumulatedIDs, nfoVerifiedIDs)
+	nfoIDsUnconfirmed := len(nfoReplacedTagIDs) > 0 && !nfoIDSurvived
 	nfoIDsUnchecked := nfoIDsUnconfirmed && hasTransientMatchError(providerMatchErrors)
 	nfoIDsRejected := nfoIDsUnconfirmed && anyProviderIDIn(provider404s.dropped, nfoVerifiedIDs)
 	if req.Mode == ModeInitialMatch && (localUnreadable || nfoIDsUnchecked || nfoIDsRejected) {
@@ -2238,8 +2247,8 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 	// Guard untrusted title-only movie matches against unmistakable feature vs
 	// short-film contradictions once Phase 2 metadata supplies the runtime.
 	if req.Mode == ModeInitialMatch && contentType == matchContentTypeMovie &&
-		req.Hints != nil && !trustedHintIDsPresent(req.Hints) &&
-		movieFeatureShortMismatch(req.Hints.DurationSeconds, accumulator.Runtime) {
+		movieFeatureShortMismatch(req.Hints.DurationSeconds, accumulator.Runtime) &&
+		!nfoIDSurvived && !anyProviderIDKept(accumulatedIDs, explicitMovieIDs) {
 		slog.WarnContext(ctx, "metadata: rejecting untrusted movie match due to feature/short runtime contradiction",
 			"component", "metadata",
 			"content_id", req.ContentID,
@@ -2247,11 +2256,14 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			"metadata_runtime_minutes", accumulator.Runtime,
 			"provider_ids", accumulatedIDs,
 		)
-		if matchDecision == nil {
-			matchDecision = &MatchDecision{Threshold: automaticMatchAcceptanceFloor}
+		upsertStaleProviderIDValues(ctx, s.staleIDRepo, req.ContentID, provider404s.stale)
+		if hasTransientMatchError(providerMatchErrors) && matchDecision.Outcome != MatchOutcomeMatched {
+			matchDecision.Outcome = MatchOutcomeProviderTransient
+		} else {
+			matchDecision.Outcome = MatchOutcomeCandidateRejected
+			matchDecision.Rejection = MatchRejectionRuntimeMismatch
+			matchDecision.RequiredScore = 0
 		}
-		matchDecision.Outcome = MatchOutcomeCandidateRejected
-		matchDecision.Rejection = MatchRejectionBelowFloor
 		return &ProcessResult{Updated: false, Decision: matchDecision}, nil
 	}
 	// Phase 3: Images — all ImageProviders run, collect all available images.

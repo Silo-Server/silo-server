@@ -373,8 +373,11 @@ func (w *MatchWorker) buildProcessRequestForGroup(ctx context.Context, represent
 		ImdbID:                    skeleton.ImdbID,
 		TvdbID:                    skeleton.TvdbID,
 		HintSource:                "scanner",
-		DurationSeconds:           int64(representative.Duration),
 		AlternateIdentities:       queuedMatchIdentityAlternates(representative, skeleton, libraryRoots...),
+	}
+	// A multipart file's duration covers only one part of the movie.
+	if skeleton.Type == matchContentTypeMovie && representative.PresentationKind != "multipart_movie" {
+		hints.DurationSeconds = int64(representative.Duration)
 	}
 
 	return ProcessRequest{

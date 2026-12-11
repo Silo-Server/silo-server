@@ -305,6 +305,13 @@ func TestSelectInitialMatchCandidate_SingleProviderExactTie(t *testing.T) {
 			results: []SearchResult{result("Ghosts", 2021, "100"), result("Ghosts", 2021, "200")}},
 		{name: "first result without artwork stays ambiguous", hints: MatchHints{Title: "Arrival", Year: 2016, Type: "movie"},
 			results: []SearchResult{withoutImage(result("Arrival", 2016, "329865")), withoutOverview(result("Arrival", 2016, "472349"))}},
+		{name: "uneven artwork cannot settle an identical title", hints: MatchHints{Title: "Arrival", Year: 2016, Type: "movie"},
+			results: []SearchResult{withoutImage(result("Arrival", 2016, "329865")), result("Arrival", 2016, "472349")}},
+		{name: "cross reference does not make a tie come from two providers", hints: MatchHints{Title: "Arrival", Year: 2016, Type: "movie"},
+			results: []SearchResult{
+				{Name: "Arrival", Year: 2016, Provider: testTVDBProvider, ProviderIDs: map[string]string{testTVDBProvider: "100", testTMDBProvider: "101"}},
+				{Name: "Arrival", Year: 2016, Provider: testTVDBProvider, ProviderIDs: map[string]string{testTVDBProvider: "200"}},
+			}},
 		{name: "no folder year", hints: MatchHints{Title: "Arrival", Type: "movie"},
 			results: []SearchResult{result("Arrival", 2016, "329865"), result("Arrival", 2016, "472349")}},
 		{name: "two literal spellings and a number", hints: MatchHints{Title: "Nine", Year: 2009, Type: "movie"},

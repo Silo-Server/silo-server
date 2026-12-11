@@ -1083,16 +1083,16 @@ func trustedIDWinner(hints *MatchHints, scoredCandidates []scoredMatchCandidate)
 // tieBreakWinner settles top candidates that scored within the tie window,
 // trying each tie-breaker in order.
 func tieBreakWinner(hints *MatchHints, scoredCandidates []scoredMatchCandidate) (*MatchCandidate, bool) {
+	if contenders := singleProviderExactTie(hints, scoredCandidates); contenders != nil {
+		return singleProviderExactTieWinner(hints, contenders)
+	}
 	if winner, ok := tmdbTVDBTitleConsensusWinner(hints, scoredCandidates); ok {
 		return winner, true
 	}
 	if winner, ok := duplicateTieBreakWinner(hints, scoredCandidates); ok {
 		return winner, true
 	}
-	if winner, ok := providerOrderExactTieBreakWinner(hints, scoredCandidates); ok {
-		return winner, true
-	}
-	return singleProviderExactTieWinner(hints, scoredCandidates)
+	return providerOrderExactTieBreakWinner(hints, scoredCandidates)
 }
 
 // singleProviderExactTieWinner settles a tie in which one provider returned
@@ -1106,20 +1106,7 @@ func tieBreakWinner(hints *MatchHints, scoredCandidates []scoredMatchCandidate) 
 // from the same year stay ambiguous here so downstream physical-file
 // validators (movie runtime or series episode evidence) can decide without
 // risking a false positive from provider popularity ranking.
-func singleProviderExactTieWinner(hints *MatchHints, scoredCandidates []scoredMatchCandidate) (*MatchCandidate, bool) {
-	if hints == nil || hints.Year == 0 || strings.TrimSpace(hints.Title) == "" || len(scoredCandidates) < 2 {
-		return nil, false
-	}
-	hintType := normalizedMatchContentType(hints.Type)
-	if hintType == "" {
-		return nil, false
-	}
-
-	contenders := singleProviderExactTie(hints, hintType, scoredCandidates)
-	if contenders == nil {
-		return nil, false
-	}
-
+func singleProviderExactTieWinner(hints *MatchHints, contenders []*MatchCandidate) (*MatchCandidate, bool) {
 	hintLiteral := literalComparableTitle(hints.Title)
 	var literal []*MatchCandidate
 	for _, contender := range contenders {
@@ -1134,10 +1121,17 @@ func singleProviderExactTieWinner(hints *MatchHints, scoredCandidates []scoredMa
 }
 
 // singleProviderExactTie returns the candidates tied with the best one when
-// there are at least two and each is a hintType work with the hinted title and
+// there are at least two and each has the hinted type, title, and
 // year, found only by one provider that confirmed its own ID for it.
 // Otherwise it returns nil.
-func singleProviderExactTie(hints *MatchHints, hintType string, scoredCandidates []scoredMatchCandidate) []*MatchCandidate {
+func singleProviderExactTie(hints *MatchHints, scoredCandidates []scoredMatchCandidate) []*MatchCandidate {
+	if hints == nil || hints.Year == 0 || strings.TrimSpace(hints.Title) == "" || len(scoredCandidates) < 2 {
+		return nil
+	}
+	hintType := normalizedMatchContentType(hints.Type)
+	if hintType == "" {
+		return nil
+	}
 	best := scoredCandidates[0]
 	contenders := make([]*MatchCandidate, 0, 4)
 	for i := range scoredCandidates {

@@ -19,20 +19,18 @@ const (
 )
 
 type movieRuntimeCandidateValidation struct {
-	candidate MatchCandidate
-	evaluated bool
-	fits      bool
-	ruledOut  bool
-	err       error
+	fits     bool
+	ruledOut bool
+	errs     []error
 }
 
 // ValidateMovieMatchByRuntime uses the probed duration of the local video file
 // to settle an otherwise ambiguous exact-title movie tie. It is strictly
 // positive-only and conservative: every contender in the top tie group is
-// fetched, and a candidate wins only when its runtime matches the local file
-// and every rival is clearly ruled out by an incompatible runtime, year
-// contradiction, or 404. Missing runtimes, transient errors, or two rivals
-// with compatible runtimes leave the item ambiguous.
+// fetched from each eligible provider. A candidate wins only when its runtimes
+// match the local file and every provider rules out each rival by runtime, year,
+// or 404. Missing or conflicting evidence and transient errors leave the tie
+// unresolved.
 func ValidateMovieMatchByRuntime(
 	ctx context.Context,
 	hints *MatchHints,
@@ -56,31 +54,26 @@ func ValidateMovieMatchByRuntime(
 	fileMinutes := float64(hints.DurationSeconds) / 60.0
 	validations := make([]movieRuntimeCandidateValidation, len(contenders))
 	var wg sync.WaitGroup
-	for i := range contenders {
-		validations[i].candidate = contenders[i]
-		wg.Add(1)
-		go func(index int) {
-			defer wg.Done()
-			validations[index] = validateMovieRuntimeCandidate(
+	for i, contender := range contenders {
+		wg.Go(func() {
+			validations[i] = validateMovieRuntimeCandidate(
 				validationCtx,
 				hints,
-				validations[index].candidate,
+				contender,
 				providers,
 				language,
 				fileMinutes,
 			)
-		}(i)
+		})
 	}
 	wg.Wait()
 
 	var errs []error
 	for _, v := range validations {
-		if v.err != nil {
-			errs = append(errs, v.err)
-		}
-		if !v.evaluated || v.err != nil {
-			return nil, errs
-		}
+		errs = append(errs, v.errs...)
+	}
+	if len(errs) > 0 {
+		return nil, errs
 	}
 
 	winnerIdx := -1
@@ -100,7 +93,7 @@ func ValidateMovieMatchByRuntime(
 		return nil, errs
 	}
 
-	winner := validations[winnerIdx].candidate
+	winner := contenders[winnerIdx]
 	winner.MatchReasons = append(slices.Clone(winner.MatchReasons), "movie_runtime_corroboration")
 	return &winner, errs
 }
@@ -156,53 +149,46 @@ func validateMovieRuntimeCandidate(
 	language string,
 	fileMinutes float64,
 ) movieRuntimeCandidateValidation {
-	out := movieRuntimeCandidateValidation{candidate: candidate}
-	asked := 0
-	all404 := true
+	var out movieRuntimeCandidateValidation
+	checked := false
+	fits, ruledOut := true, true
 	for _, p := range providers {
 		mp, ok := p.(MetadataProvider)
 		if !ok || nonCorroboratingSources[p.Slug()] || !candidateHasSource(candidate, p.Slug()) {
 			continue
 		}
-		asked++
+		if err := ctx.Err(); err != nil {
+			out.errs = append(out.errs, err)
+			return out
+		}
+		checked = true
 		result, err := mp.GetMetadata(ctx, MetadataRequest{
 			ProviderIDs: candidate.ProviderIDs,
 			ContentType: candidate.ContentType,
 			Language:    language,
 		})
 		if isProvider404(err) {
+			fits = false
 			continue
 		}
 		if err != nil {
-			out.err = fmt.Errorf("movie runtime validation via %s: %w", p.Slug(), err)
-			return out
+			out.errs = append(out.errs, fmt.Errorf("movie runtime validation via %s: %w", p.Slug(), err))
+			continue
 		}
-		all404 = false
 		if result == nil || !result.HasMetadata {
+			fits, ruledOut = false, false
 			continue
 		}
 		if result.Year != 0 && absYearDelta(result.Year, hints.Year) > 2 {
-			out.evaluated = true
-			out.ruledOut = true
-			return out
-		}
-		if result.Runtime <= 0 {
+			fits = false
 			continue
 		}
 		metaMinutes := float64(result.Runtime)
-		out.evaluated = true
-		switch {
-		case movieRuntimeFitsFile(fileMinutes, metaMinutes):
-			out.fits = true
-		case movieRuntimeRulesOutCandidate(fileMinutes, metaMinutes):
-			out.ruledOut = true
-		}
-		return out
+		fits = fits && movieRuntimeFitsFile(fileMinutes, metaMinutes)
+		ruledOut = ruledOut && movieRuntimeRulesOutCandidate(fileMinutes, metaMinutes)
 	}
-	if asked > 0 {
-		out.evaluated = true
-		out.ruledOut = all404
-	}
+	out.fits = checked && fits
+	out.ruledOut = checked && ruledOut
 	return out
 }
 
@@ -227,9 +213,9 @@ func movieAliasRuntimeIncompatible(durationSeconds int64, metaRuntimeMinutes int
 	if durationSeconds < minMovieRuntimeValidationSeconds || metaRuntimeMinutes <= 0 {
 		return false
 	}
-	fileMinutes := float64(durationSeconds) / 60.0
-	diff := math.Abs(fileMinutes - float64(metaRuntimeMinutes))
-	return diff >= math.Max(25.0, 0.35*fileMinutes)
+	fileSeconds := float64(durationSeconds)
+	diff := math.Abs(fileSeconds - 60*float64(metaRuntimeMinutes))
+	return diff >= 25*60 && 100*diff > 35*fileSeconds
 }
 
 // movieFeatureShortMismatch reports an unmistakable feature-film vs short-film

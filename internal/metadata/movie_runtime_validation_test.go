@@ -3,27 +3,40 @@ package metadata
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"testing"
+
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 type stubRuntimeMetadataProvider struct {
-	slug     string
-	metadata map[string]*MetadataResult
-	errs     map[string]error
+	slug          string
+	searchResults []SearchResult
+	metadata      map[string]*MetadataResult
+	errs          map[string]error
 }
 
 func (p *stubRuntimeMetadataProvider) Slug() string       { return p.slug }
 func (p *stubRuntimeMetadataProvider) Name() string       { return p.slug }
 func (p *stubRuntimeMetadataProvider) ForTypes() []string { return []string{"movie", "series"} }
 
+func (p *stubRuntimeMetadataProvider) Search(context.Context, SearchQuery) ([]SearchResult, error) {
+	return p.searchResults, nil
+}
+
 func (p *stubRuntimeMetadataProvider) GetMetadata(_ context.Context, req MetadataRequest) (*MetadataResult, error) {
 	id := req.ProviderIDs[p.slug]
+	if id == "" {
+		return nil, nil
+	}
 	if err, ok := p.errs[id]; ok {
 		return nil, err
 	}
 	if res, ok := p.metadata[id]; ok {
-		return res, nil
+		result := *res
+		result.ProviderIDs = maps.Clone(res.ProviderIDs)
+		return &result, nil
 	}
 	return nil, errors.New("404 not found")
 }
@@ -182,6 +195,9 @@ func TestMovieRuntimeGuards(t *testing.T) {
 	if movieAliasRuntimeIncompatible(178*60, 228) {
 		t.Fatal("expected extended cut (+28%) to stay compatible")
 	}
+	if movieAliasRuntimeIncompatible(100*60, 135) || !movieAliasRuntimeIncompatible(100*60, 136) {
+		t.Fatal("expected the +35% boundary to stay compatible and +36% to be incompatible")
+	}
 	if movieAliasRuntimeIncompatible(0, 96) || movieAliasRuntimeIncompatible(90*60, 0) {
 		t.Fatal("unknown duration or runtime must not reject")
 	}
@@ -194,5 +210,172 @@ func TestMovieRuntimeGuards(t *testing.T) {
 	}
 	if movieFeatureShortMismatch(178*60, 228) || movieFeatureShortMismatch(144*60, 194) {
 		t.Fatal("expected feature extended cuts not to trigger feature/short mismatch")
+	}
+}
+
+func TestMovieRuntimeValidationPreservesLaterErrors(t *testing.T) {
+	t.Parallel()
+	const title = "Signal"
+	const year = 2022
+	hints := &MatchHints{Title: title, Year: year, Type: matchContentTypeMovie, DurationSeconds: 80 * 60}
+	candidates := NormalizeCandidates([]SearchResult{
+		{Name: title, Year: year, Provider: testTVDBProvider, ProviderIDs: map[string]string{testTVDBProvider: "820001"}},
+		{Name: title, Year: year, Provider: testTMDBProvider, ProviderIDs: map[string]string{testTMDBProvider: "820002"}},
+		{Name: title, Year: year, Provider: testTMDBProvider, ProviderIDs: map[string]string{testTMDBProvider: "820003"}},
+	}, matchContentTypeMovie)
+	permanent := errors.New("invalid detail response")
+	provider := &stubRuntimeMetadataProvider{slug: testTMDBProvider, errs: map[string]error{
+		"820002": permanent,
+		"820003": context.DeadlineExceeded,
+	}}
+	winner, errs := ValidateMovieMatchByRuntime(t.Context(), hints, candidates, []Provider{provider}, "en")
+	if winner != nil || len(errs) != 2 || !errors.Is(errs[0], permanent) || !errors.Is(errs[1], context.DeadlineExceeded) {
+		t.Fatalf("winner = %+v, errors = %v, want both errors and no winner", winner, errs)
+	}
+	if decision := buildMatchDecision(hints, candidates, winner, false, errs); decision.Outcome != MatchOutcomeProviderTransient {
+		t.Fatalf("outcome = %s, want provider transient", decision.Outcome)
+	}
+}
+
+func TestMovieRuntimeValidationRequiresAgreementAcrossProviders(t *testing.T) {
+	t.Parallel()
+	const title = "Signal"
+	const year = 2022
+	hints := &MatchHints{Title: title, Year: year, Type: matchContentTypeMovie, DurationSeconds: 80 * 60}
+	firstIDs := map[string]string{testTMDBProvider: "820001", testTVDBProvider: "820011"}
+	secondIDs := map[string]string{testTMDBProvider: "820002", testTVDBProvider: "820012"}
+	candidates := NormalizeCandidates([]SearchResult{
+		{Name: title, Year: year, Provider: testTMDBProvider, ProviderIDs: firstIDs},
+		{Name: title, Year: year, Provider: testTVDBProvider, ProviderIDs: firstIDs},
+		{Name: title, Year: year, Provider: testTMDBProvider, ProviderIDs: secondIDs},
+		{Name: title, Year: year, Provider: testTVDBProvider, ProviderIDs: secondIDs},
+	}, matchContentTypeMovie)
+
+	for _, tc := range []struct {
+		name    string
+		runtime int
+		matched bool
+	}{
+		{name: "another provider corroborates the rival", runtime: 80},
+		{name: "another provider has no runtime"},
+		{name: "both providers rule out the rival", runtime: 110, matched: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			tmdb := &stubRuntimeMetadataProvider{slug: testTMDBProvider, metadata: map[string]*MetadataResult{
+				firstIDs[testTMDBProvider]:  {HasMetadata: true, Runtime: 80},
+				secondIDs[testTMDBProvider]: {HasMetadata: true, Runtime: 110},
+			}}
+			tvdb := &stubRuntimeMetadataProvider{slug: testTVDBProvider, metadata: map[string]*MetadataResult{
+				firstIDs[testTVDBProvider]:  {HasMetadata: true, Runtime: 80},
+				secondIDs[testTVDBProvider]: {HasMetadata: true, Runtime: tc.runtime},
+			}}
+			for _, providers := range [][]Provider{{tmdb, tvdb}, {tvdb, tmdb}} {
+				winner, errs := ValidateMovieMatchByRuntime(t.Context(), hints, candidates, providers, "en")
+				if len(errs) != 0 || (winner != nil) != tc.matched || (winner != nil && winner.ProviderIDs[testTMDBProvider] != firstIDs[testTMDBProvider]) {
+					t.Fatalf("%s first: winner = %+v, errors = %v, want match = %v", providers[0].Slug(), winner, errs, tc.matched)
+				}
+			}
+		})
+	}
+}
+
+func TestInitialMatchWithIncompleteRuntimeSearch(t *testing.T) {
+	t.Parallel()
+	const title = "Signal"
+	const year = 2022
+	for _, tc := range []struct {
+		name    string
+		partial bool
+		outcome MatchOutcome
+	}{
+		{name: "complete search corroborates the match", outcome: MatchOutcomeMatched},
+		{name: "remote search timeout defers the match", partial: true, outcome: MatchOutcomeProviderTransient},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h := newTestHarness()
+			const firstID, secondID = "820001", "820002"
+			tmdb := &stubRuntimeMetadataProvider{
+				slug: testTMDBProvider,
+				searchResults: []SearchResult{
+					{Name: title, Year: year, Provider: testTMDBProvider, ProviderIDs: map[string]string{testTMDBProvider: firstID}},
+					{Name: title, Year: year, Provider: testTMDBProvider, ProviderIDs: map[string]string{testTMDBProvider: secondID}},
+				},
+				metadata: map[string]*MetadataResult{
+					firstID:  {HasMetadata: true, Title: title, Year: year, Runtime: 80, ProviderIDs: map[string]string{testTMDBProvider: firstID}},
+					secondID: {HasMetadata: true, Title: title, Year: year, Runtime: 110},
+				},
+			}
+			providers := []Provider{tmdb}
+			if tc.partial {
+				providers = append(providers, transientRemote{slug: testTVDBProvider})
+			}
+			result, err := h.service.ProcessWithProviders(t.Context(), ProcessRequest{
+				Hints: &MatchHints{Title: title, Year: year, Type: matchContentTypeMovie, DurationSeconds: 80 * 60},
+				Mode:  ModeInitialMatch,
+			}, providers)
+			if err != nil || result == nil || result.Decision == nil || result.Decision.Outcome != tc.outcome || result.Updated == tc.partial {
+				t.Fatalf("result = %+v, err = %v, want %s with updated = %v", result, err, tc.outcome, !tc.partial)
+			}
+		})
+	}
+}
+
+func TestInitialMatchFeatureShortRuntimeGuard(t *testing.T) {
+	t.Parallel()
+	const title, year = "The Thing", 1982
+	const tmdbID, tvdbID = "1091", "820012"
+	for _, tc := range []struct {
+		name         string
+		presentation string
+		nfo          bool
+		stale        bool
+		outcome      MatchOutcome
+	}{
+		{name: "one part does not supply the movie runtime", presentation: "multipart_movie", outcome: MatchOutcomeMatched},
+		{name: "confirmed NFO identity takes precedence", nfo: true, outcome: MatchOutcomeMatched},
+		{name: "title match is rejected on runtime", outcome: MatchOutcomeCandidateRejected},
+		{name: "runtime rejection still records a provider 404", stale: true, outcome: MatchOutcomeCandidateRejected},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h := newTestHarness()
+			staleRepo := newFakeStaleIDRepo()
+			h.service.staleIDRepo = staleRepo
+			const contentID = "movie-Fixture"
+			seedMovieItem(t, h, contentID, title, year)
+			worker := &MatchWorker{service: h.service}
+			req := worker.buildProcessRequestForGroup(t.Context(), &models.MediaFile{
+				FilePath: "The Thing (1982).mkv", Duration: 20 * 60, PresentationKind: tc.presentation,
+			}, &skeletonResult{ContentID: contentID, Title: title, Year: year, Type: matchContentTypeMovie}, nil)
+			ids := map[string]string{testTMDBProvider: tmdbID, testTVDBProvider: tvdbID}
+			remote := &remoteStubProvider{
+				slug:          testTVDBProvider,
+				searchResults: []SearchResult{{Name: title, Year: year, Provider: testTVDBProvider, ProviderIDs: ids}},
+				metadata:      &MetadataResult{HasMetadata: true, Title: title, Year: year, Runtime: 95, ProviderIDs: ids},
+			}
+			var providers []Provider
+			if tc.stale {
+				providers = append(providers, verifiesThen404s{})
+			}
+			if tc.nfo {
+				providers = append(providers, &localHintStubProvider{hints: map[string]string{testTVDBProvider: tvdbID}})
+			}
+			providers = append(providers, remote)
+			result, err := h.service.ProcessWithProviders(t.Context(), req, providers)
+			if err != nil || result == nil || result.Decision == nil || result.Decision.Outcome != tc.outcome {
+				t.Fatalf("result = %+v, err = %v, want %s", result, err, tc.outcome)
+			}
+			if tc.outcome == MatchOutcomeCandidateRejected && (result.Updated || result.Decision.Rejection != MatchRejectionRuntimeMismatch || result.Decision.RequiredScore != 0) {
+				t.Fatalf("result updated = %v, decision = %+v, want a runtime rejection without a score bar", result.Updated, result.Decision)
+			}
+			if tc.stale {
+				stale, err := staleRepo.GetByContentID(t.Context(), contentID)
+				if err != nil || len(stale) != 1 || stale[0].ProviderID != tmdbID {
+					t.Fatalf("stale IDs = %v, err = %v, want rejected TMDB ID %s", stale, err, tmdbID)
+				}
+			}
+		})
 	}
 }
