@@ -1,17 +1,13 @@
 package auth
 
 import (
-	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
-	"net/http"
 	"net/netip"
 	"slices"
 	"strconv"
@@ -344,7 +340,7 @@ func (s *Service) finishSignIn(ctx context.Context, spend *signInSpend, user *mo
 		// holds this one guess at that account without end, alternating with
 		// sign-ins of their own; so would a key the database did not fold.
 		if ownFolded {
-			s.signInAttempts.Trust(ctx, own, spend.source)
+			s.trustSignIn(ctx, own, spend.source)
 		}
 		return
 	}
@@ -357,7 +353,7 @@ func (s *Service) finishSignIn(ctx context.Context, spend *signInSpend, user *mo
 	if !slices.Contains(own, spend.key) {
 		own = append(own, spend.key)
 	}
-	s.signInAttempts.Trust(ctx, own, spend.source)
+	s.trustSignIn(ctx, own, spend.source)
 }
 
 // signInRefusedMessage is the server log message of every refused password
@@ -497,94 +493,87 @@ func (s *Service) ownsSignInBudget(ctx context.Context, spend *signInSpend, own 
 	return IsNotFound(err)
 }
 
-// maxSignInNameBodyBytes bounds the sign-in body KnowsSignInAddress reads
-// ahead of the handler. A sign-in body holds a name and a password, and the
-// Jellyfin handler refuses one past the same size.
-const maxSignInNameBodyBytes = 64 << 10
+// maxSignInDeviceBytes bounds the device ID a sign-in's admission keys on;
+// Jellyfin clients send a UUID or a short hash.
+const maxSignInDeviceBytes = 256
 
-// KnowsSignInAddress reports whether r is a password sign-in for a name
-// that signs in from r's client address (SignInAttemptLimiter.Trust): the
-// account signed in or refreshed a session from there recently. The rate
-// limiter admits such a sign-in past the per-address login request budget
-// (ratelimit.Middleware.AdmitOverEndpointBudget, which never admits an
-// authenticated request), so a household whose clients sign in often from
-// home is not refused there. Guessing stays bounded by the name's own
-// attempt budget and the address's, which still count the attempt, and only
-// names known at the address skip the request budget, so it does not help
-// guessing at many names.
-//
-// The name is the body's one "username" field, in any letter case, as the
-// native and Jellyfin sign-ins send it. A body that is not JSON, is too
-// large, or names more than one such field is not admitted, so the handler
-// cannot sign in a name other than the one checked here. A Jellyfin
-// "alice#Kids" signs in to the account named before the last '#', whose
-// name becomes known, so that part is checked too; the sign-in still spends
-// the budget of the name it signs in with. The body is put back for the
-// handler, read or not.
-func (s *Service) KnowsSignInAddress(r *http.Request) bool {
-	if s.signInAttempts == nil || r.Body == nil || r.Body == http.NoBody {
+type signInDeviceKey struct{}
+
+// WithSignInDevice records on ctx the device a password sign-in comes from:
+// the DeviceId a Jellyfin client names in its MediaBrowser authorization. A
+// successful sign-in makes the device known for the account's names at the
+// request's address (KnowsSignInDevice). "" or an over-long ID records none.
+func WithSignInDevice(ctx context.Context, device string) context.Context {
+	if device == "" || len(device) > maxSignInDeviceBytes {
+		return ctx
+	}
+	return context.WithValue(ctx, signInDeviceKey{}, device)
+}
+
+func signInDevice(ctx context.Context) string {
+	device, _ := ctx.Value(signInDeviceKey{}).(string)
+	return device
+}
+
+// signInDeviceTrustKey is the trust key of one device signing in to the name
+// keyed nameKey, kept in the same store as the name's own known addresses.
+func signInDeviceTrustKey(nameKey, device string) string {
+	sum := sha256.Sum256([]byte(nameKey + "\x00" + device))
+	return "signin_device:" + hex.EncodeToString(sum[:])
+}
+
+// KnowsSignInDevice reports whether device has signed in with a correct
+// password to one of names (a name and the account part a Jellyfin
+// "alice#Kids" signs in to, say) from ctx's client address within
+// ratelimit.SignInTrustTTL. The rate limiter admits such a Jellyfin sign-in
+// past the per-address login request budget, so a household whose devices
+// sign in often from home is not refused there; the name's attempt budget
+// still counts the attempt. Keying on the device, which only the client
+// knows, keeps the admission from telling someone who shares the address
+// which names sign in from it.
+func (s *Service) KnowsSignInDevice(ctx context.Context, device string, names ...string) bool {
+	if s.signInAttempts == nil || device == "" || len(device) > maxSignInDeviceBytes {
 		return false
 	}
-	ctx := r.Context()
 	source := signInSource(ctx)
 	if source == "" {
 		return false
 	}
-	name := NormalizeUsername(peekSignInName(r))
-	if name == "" {
-		return false
-	}
-	names := []string{name}
-	if i := strings.LastIndex(name, "#"); i > 0 && i < len(name)-1 {
-		if account := strings.TrimSpace(name[:i]); account != "" {
-			names = append(names, account)
+	trimmed := make([]string, 0, len(names))
+	for _, name := range names {
+		if name = NormalizeUsername(name); name != "" {
+			trimmed = append(trimmed, name)
 		}
 	}
-	keys, folded := s.signInNameKeys(ctx, names...)
+	if len(trimmed) == 0 {
+		return false
+	}
+	keys, folded := s.signInNameKeys(ctx, trimmed...)
 	if !folded {
 		return false
 	}
-	for _, key := range keys {
-		if s.signInAttempts.Known(ctx, key, source) {
+	for _, key := range slices.Compact(keys) {
+		if s.signInAttempts.Known(ctx, signInDeviceTrustKey(key, device), source) {
 			return true
 		}
 	}
 	return false
 }
 
-// peekSignInName reads the body's one "username" field (any letter case)
-// and puts back what it read in front of the rest of the body. It is "" when
-// the body is not a JSON object, is larger than maxSignInNameBodyBytes, or
-// names the field more than once.
-func peekSignInName(r *http.Request) string {
-	body := r.Body
-	head, err := io.ReadAll(io.LimitReader(body, maxSignInNameBodyBytes+1))
-	r.Body = struct {
-		io.Reader
-		io.Closer
-	}{io.MultiReader(bytes.NewReader(head), body), body}
-	if err != nil || len(head) > maxSignInNameBodyBytes {
-		return ""
+// trustSignIn makes source known for the budget keys own, and, when the
+// sign-in named its device (WithSignInDevice), that device known for them at
+// source too.
+func (s *Service) trustSignIn(ctx context.Context, own []string, source string) {
+	s.signInAttempts.Trust(ctx, own, source)
+	device := signInDevice(ctx)
+	if device == "" || source == "" || len(own) == 0 {
+		return
 	}
-	var fields map[string]json.RawMessage
-	if json.Unmarshal(head, &fields) != nil {
-		return ""
+	devices := make([]string, len(own))
+	for i, key := range own {
+		devices[i] = signInDeviceTrustKey(key, device)
 	}
-	var name string
-	found := 0
-	for key, value := range fields {
-		if !strings.EqualFold(key, "username") {
-			continue
-		}
-		found++
-		if json.Unmarshal(value, &name) != nil {
-			return ""
-		}
-	}
-	if found != 1 {
-		return ""
-	}
-	return name
+	s.signInAttempts.Trust(ctx, devices, source)
 }
 
 // trustSignInSource records the request's address as one user's names sign

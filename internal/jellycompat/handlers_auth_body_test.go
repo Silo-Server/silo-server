@@ -3,6 +3,7 @@ package jellycompat
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -27,6 +28,30 @@ func TestHandleAuthenticateByNameRejectsOversizedBody(t *testing.T) {
 
 	if rec.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("status = %d, want %d; body %s", rec.Code, http.StatusRequestEntityTooLarge, rec.Body.String())
+	}
+}
+
+// The sign-in admission reads the one name the handler will sign in and
+// leaves the body for it. A body naming the field twice, in any letter case,
+// is not admitted, since the check and the handler could read different
+// names; neither is one the handler would refuse as too large.
+func TestPeekSignInNameLeavesTheBody(t *testing.T) {
+	big := `{"Username":"alice","Pw":"` + strings.Repeat("a", maxAuthenticateByNameBodyBytes) + `"}`
+	for _, tc := range []struct{ body, want string }{
+		{`{"Username":"alice","Pw":"x"}`, "alice"},
+		{`{"username":"alice"}`, "alice"},
+		{`{"Username":"alice","USERNAME":"bob"}`, ""},
+		{`{"Username":"alice"} {"Username":"bob"}`, ""},
+		{`not json`, ""},
+		{big, ""},
+	} {
+		req := httptest.NewRequest(http.MethodPost, "/Users/AuthenticateByName", strings.NewReader(tc.body))
+		if got := peekSignInName(req); got != tc.want {
+			t.Errorf("name in %.40q = %q, want %q", tc.body, got, tc.want)
+		}
+		if rest, err := io.ReadAll(req.Body); err != nil || string(rest) != tc.body {
+			t.Errorf("body after the check differs from %.40q (err %v)", tc.body, err)
+		}
 	}
 }
 

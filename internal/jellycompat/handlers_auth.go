@@ -1,9 +1,11 @@
 package jellycompat
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -227,7 +229,10 @@ func (h *AuthHandler) HandleAuthenticateByName(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	session, err := h.loginResolver.Resolve(r.Context(), req.Username, password, r.UserAgent(), clientip.FromContext(r.Context()))
+	// A successful sign-in makes this device known for the account at the
+	// client's address, which SignInAdmission checks.
+	ctx := auth.WithSignInDevice(r.Context(), authorizationValue(r, "DeviceId"))
+	session, err := h.loginResolver.Resolve(ctx, req.Username, password, r.UserAgent(), clientip.FromContext(r.Context()))
 	if err != nil {
 		if throttled, ok := errors.AsType[*auth.SignInThrottledError](err); ok {
 			// The name has used its sign-in budget; answered like the
@@ -257,6 +262,73 @@ func (h *AuthHandler) HandleAuthenticateByName(w http.ResponseWriter, r *http.Re
 		User:        user,
 		SessionInfo: h.sessionInfo(r, session),
 	})
+}
+
+// SignInAdmission is the check by which the login request budget admits a
+// Jellyfin password sign-in once the budget is spent
+// (ratelimit.Middleware.AdmitOverEndpointBudget): the sign-in comes from a
+// device (the DeviceId of its MediaBrowser authorization) that signed in
+// with a correct password to the name it sends, or to the account part of a
+// "name#Profile", from the same address (auth.Service.KnowsSignInDevice).
+// Infuse sends each sign-in several times at once and signs in again every
+// few minutes, so a household's devices would otherwise be refused there.
+// The name's attempt budget still counts the attempt.
+//
+// The name is the body's one "Username" field, in any letter case, as the
+// handler decodes it. A body that is not one JSON object, is larger than
+// the handler accepts, or names the field more than once is not admitted,
+// so the handler cannot sign in another name than the one checked. The body
+// is put back for the handler, read or not.
+func SignInAdmission(svc *auth.Service) func(*http.Request) bool {
+	return func(r *http.Request) bool {
+		if svc == nil || r.Body == nil || r.Body == http.NoBody {
+			return false
+		}
+		device := authorizationValue(r, "DeviceId")
+		if device == "" {
+			return false
+		}
+		name := peekSignInName(r)
+		if name == "" {
+			return false
+		}
+		return svc.KnowsSignInDevice(r.Context(), device, name, signInBudgetName(name))
+	}
+}
+
+// peekSignInName reads the body's one "Username" field (any letter case) and
+// puts back what it read in front of the rest of the body. It is "" when the
+// body is not a JSON object, is larger than maxAuthenticateByNameBodyBytes,
+// or names the field more than once.
+func peekSignInName(r *http.Request) string {
+	body := r.Body
+	head, err := io.ReadAll(io.LimitReader(body, maxAuthenticateByNameBodyBytes+1))
+	r.Body = struct {
+		io.Reader
+		io.Closer
+	}{io.MultiReader(bytes.NewReader(head), body), body}
+	if err != nil || len(head) > maxAuthenticateByNameBodyBytes {
+		return ""
+	}
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(head, &fields) != nil {
+		return ""
+	}
+	var name string
+	found := 0
+	for key, value := range fields {
+		if !strings.EqualFold(key, "username") {
+			continue
+		}
+		found++
+		if json.Unmarshal(value, &name) != nil {
+			return ""
+		}
+	}
+	if found != 1 {
+		return ""
+	}
+	return name
 }
 
 // HandleAuthenticateWithQuickConnect serves POST

@@ -80,11 +80,11 @@ func TestAttemptLimiterLockoutStartsAtLastAttempt(t *testing.T) {
 }
 
 // ReserveAttempt counts each distinct attempt once per window in either
-// store: copies of one attempt spend one, every distinct attempt spends one,
-// a locked key refuses repeats too, and a reset or a new window forgets
-// which attempts it counted.
+// store: copies of one attempt spend one until the window's free repeats run
+// out, every distinct attempt spends one, a locked key refuses repeats too,
+// and a reset or a new window forgets which attempts it counted.
 func TestAttemptLimiterCountsEachAttemptOnce(t *testing.T) {
-	policy := AttemptPolicy{MaxAttempts: 3, Window: time.Minute}
+	policy := AttemptPolicy{MaxAttempts: 3, Window: time.Minute, MaxRepeats: 4}
 	mr := miniredis.RunT(t)
 	client := redis.NewClient(&redis.Options{Addr: mr.Addr()})
 	t.Cleanup(func() { _ = client.Close() })
@@ -93,11 +93,12 @@ func TestAttemptLimiterCountsEachAttemptOnce(t *testing.T) {
 	for label, tc := range map[string]struct {
 		l       *AttemptLimiter
 		advance func(time.Duration)
-		// seenTTL is the stored attempt IDs' time to live, where it shows.
-		seenTTL func() time.Duration
+		// stored lists the keys that hold the window's attempt IDs and
+		// repeats, where the store shows them.
+		stored []string
 	}{
 		"memory": {memory, clock.Advance, nil},
-		"redis":  {NewRedisAttemptLimiter(client, policy), mr.FastForward, func() time.Duration { return mr.TTL(redisAttemptSeenKey("k")) }},
+		"redis":  {NewRedisAttemptLimiter(client, policy), mr.FastForward, []string{redisAttemptSeenKey("k"), redisAttemptRepeatsKey("k")}},
 	} {
 		t.Run(label, func(t *testing.T) {
 			ctx := context.Background()
@@ -117,16 +118,18 @@ func TestAttemptLimiterCountsEachAttemptOnce(t *testing.T) {
 				reserve("next", false)
 			}
 
-			for range 5 {
+			// One attempt and its four free repeats.
+			for range 1 + policy.MaxRepeats {
 				reserve("a", true)
 			}
-			// The IDs expire with their window rather than outliving it.
-			if tc.seenTTL != nil {
-				if ttl := tc.seenTTL(); ttl <= 0 || ttl > policy.Window {
-					t.Fatalf("attempt IDs expire in %v, want within the %v window", ttl, policy.Window)
+			// They expire with their window rather than outliving it.
+			for _, key := range tc.stored {
+				if ttl := mr.TTL(key); ttl <= 0 || ttl > policy.Window {
+					t.Fatalf("%s expires in %v, want within the %v window", key, ttl, policy.Window)
 				}
 			}
-			lockWith("b", "a", "b", "c")
+			// The free repeats are used up, so this repeat counts.
+			lockWith("a", "b")
 			reserve("a", false)
 
 			tc.l.Reset(ctx, "k")

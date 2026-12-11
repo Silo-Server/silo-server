@@ -768,11 +768,11 @@ func newChiRouter(deps Dependencies) chi.Router {
 			signInAttempts = ratelimit.NewMemorySignInLimiter(ratelimit.SignInNamePolicy, ratelimit.SignInSourcePolicy)
 		}
 		authService.SetSignInAttempts(signInAttempts)
-		// A password sign-in from an address its name signs in from is
-		// admitted past the shared login request budget; the name's attempt
-		// budget still counts it (auth.Service.KnowsSignInAddress).
+		// A Jellyfin password sign-in from a device that signed in to its
+		// name from the same address is admitted past the shared login
+		// request budget; the name's attempt budget still counts it.
 		if deps.RateLimitMW != nil {
-			deps.RateLimitMW.AdmitOverEndpointBudget("login", authService.KnowsSignInAddress)
+			deps.RateLimitMW.AdmitOverEndpointBudget("login", jellycompat.SignInAdmission(authService))
 		}
 		if settingsRepo != nil {
 			invitationService = invitations.NewService(

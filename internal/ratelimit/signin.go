@@ -17,8 +17,9 @@ import (
 
 // SignInSourcePolicy bounds password attempts at a locked name from one
 // client address the account is known to sign in from: the same ten
-// attempts, then fifteen minutes locked, as the name's own budget.
-var SignInSourcePolicy = AttemptPolicy{MaxAttempts: 10, Window: 15 * time.Minute}
+// attempts, then fifteen minutes locked, and the same repeats, as the name's
+// own budget.
+var SignInSourcePolicy = AttemptPolicy{MaxAttempts: 10, Window: 15 * time.Minute, MaxRepeats: SignInMaxRepeats}
 
 // SignInTrustTTL is how long a client address stays known for a name after
 // the account last signed in or refreshed a session from it.
