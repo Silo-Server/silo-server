@@ -7,6 +7,9 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"image"
+	"image/color"
+	"image/png"
 	"reflect"
 	"sync/atomic"
 	"testing"
@@ -14,6 +17,7 @@ import (
 	"time"
 
 	"github.com/h2non/bimg"
+	"go.n16f.net/thumbhash"
 )
 
 func TestGenerateVariantsPreservesEncodes(t *testing.T) {
@@ -220,4 +224,70 @@ func TestVariantResultRevisionGolden(t *testing.T) {
 	if got := result.Revision(); got != want {
 		t.Fatalf("Revision() = %q, want %q", got, want)
 	}
+}
+
+// The ladder resizes and hashes the decoded source itself, so it is where a
+// dropped alpha band, transparent pixels bleeding into opaque ones, or
+// swapped channels would show: a PNG transparent on its left half and red
+// on its right must stay so in every variant and in the thumbhash.
+func TestGenerateVariantsWithThumbhashKeepsAlphaAndColor(t *testing.T) {
+	src := flatImage(800, 400, color.NRGBA{R: 220, G: 30, B: 30, A: 255})
+	for y := range 400 {
+		for x := range 400 {
+			src.SetNRGBA(x, y, color.NRGBA{B: 255})
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, src); err != nil {
+		t.Fatal(err)
+	}
+	result, hash, err := GenerateVariantsWithThumbhash(buf.Bytes(), []int{300})
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireHalves := func(name string, img image.Image, minAlpha uint32) {
+		t.Helper()
+		bounds := img.Bounds()
+		y := bounds.Dy() / 2
+		if _, _, _, a := img.At(bounds.Dx()/8, y).RGBA(); a>>8 > 255-minAlpha {
+			t.Errorf("%s: left alpha = %d, want transparent", name, a>>8)
+		}
+		r, g, b, a := color.NRGBAModel.Convert(img.At(bounds.Dx()*7/8, y)).RGBA()
+		if a>>8 < minAlpha || r>>8 < 180 || g>>8 > 80 || b>>8 > 80 {
+			t.Errorf("%s: right pixel = %d,%d,%d,%d, want opaque red", name, r>>8, g>>8, b>>8, a>>8)
+		}
+	}
+	for _, variant := range result.Variants {
+		decoded, err := decodeUpright(variant.Data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raster, err := decoded.rgba()
+		decoded.release()
+		if err != nil {
+			t.Fatal(err)
+		}
+		requireHalves(variant.Key, raster, 240)
+		if variant.Key == "original" {
+			continue // not resized; WebP's shared chroma tints its edge anyway
+		}
+		// At the edge, a resize that ignored alpha would mix the transparent
+		// pixels' blue into the first mostly opaque one.
+		edge := raster.Rect.Dx() / 4
+		for raster.NRGBAAt(edge, raster.Rect.Dy()/2).A < 128 {
+			edge++
+		}
+		if blue := raster.NRGBAAt(edge, raster.Rect.Dy()/2).B; blue > 70 {
+			t.Errorf("%s: blue %d bled into the opaque half", variant.Key, blue)
+		}
+	}
+	hashBytes, err := base64.StdEncoding.DecodeString(hash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	placeholder, err := thumbhash.DecodeImage(hashBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireHalves("thumbhash", placeholder, 160)
 }

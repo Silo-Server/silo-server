@@ -129,7 +129,46 @@ func (c *Cacher) CacheImage(ctx context.Context, req metadata.CacheImageRequest)
 // CacheImageBytes implements metadata.ImageByteCacher using CacheBytes. Used
 // by the image cache processor for file:// sources that it reads itself.
 func (c *Cacher) CacheImageBytes(ctx context.Context, data []byte, req metadata.CacheImageRequest) (*metadata.CacheImageResult, error) {
-	result, err := c.CacheBytes(ctx, data, CacheRequest{
+	result, err := c.CacheBytes(ctx, data, byteCacheRequest(req))
+	if err != nil {
+		return nil, err
+	}
+	return cacheImageResultFromCacheResult(result), nil
+}
+
+// EncodeImageBytes implements metadata.ImageVariantEncoder: the encode half of
+// CacheImageBytes, which validates the request and makes the variants and
+// thumbhash without touching storage. StoreEncodedImage stores the result.
+func (c *Cacher) EncodeImageBytes(data []byte, req metadata.CacheImageRequest) (*metadata.EncodedImage, error) {
+	result, thumbhash, err := encodeBytes(data, byteCacheRequest(req))
+	if err != nil {
+		return nil, err
+	}
+	return &metadata.EncodedImage{Request: req, Variants: result, Thumbhash: thumbhash}, nil
+}
+
+// StoreEncodedImage implements metadata.ImageVariantEncoder: the storage half
+// of CacheImageBytes, which tracks the revision and uploads the variants
+// EncodeImageBytes made.
+func (c *Cacher) StoreEncodedImage(ctx context.Context, encoded *metadata.EncodedImage) (*metadata.CacheImageResult, error) {
+	if encoded == nil || encoded.Variants == nil {
+		return nil, errors.New("imagecache: no encoded image to store")
+	}
+	req := byteCacheRequest(encoded.Request)
+	if err := validateCacheRequest(req); err != nil {
+		return nil, err
+	}
+	result, err := c.storeEncoded(ctx, req, encoded.Variants, encoded.Thumbhash)
+	if err != nil {
+		return nil, err
+	}
+	return cacheImageResultFromCacheResult(result), nil
+}
+
+// byteCacheRequest is the CacheRequest for bytes the caller already read, so
+// it carries no source URL or resolver.
+func byteCacheRequest(req metadata.CacheImageRequest) CacheRequest {
+	return CacheRequest{
 		ProviderID:       req.ProviderID,
 		ContentType:      req.ContentType,
 		ContentID:        req.ContentID,
@@ -138,11 +177,7 @@ func (c *Cacher) CacheImageBytes(ctx context.Context, data []byte, req metadata.
 		EpisodeNumber:    req.EpisodeNumber,
 		Language:         req.Language,
 		KeyDiscriminator: req.KeyDiscriminator,
-	})
-	if err != nil {
-		return nil, err
 	}
-	return cacheImageResultFromCacheResult(result), nil
 }
 
 func cacheImageResultFromCacheResult(result *CacheResult) *metadata.CacheImageResult {
@@ -256,25 +291,36 @@ func validateCacheRequest(req CacheRequest) error {
 // audiobook scanner to push embedded M4B cover art into S3 without round-
 // tripping through HTTP.
 func (c *Cacher) CacheBytes(ctx context.Context, data []byte, req CacheRequest) (*CacheResult, error) {
-	if err := validateCacheRequest(req); err != nil {
+	result, thumbhash, err := encodeBytes(data, req)
+	if err != nil {
 		return nil, err
 	}
+	return c.storeEncoded(ctx, req, result, thumbhash)
+}
+
+// encodeBytes is the CPU half of CacheBytes: it validates req and makes the
+// variants and thumbhash of data, from one decode.
+func encodeBytes(data []byte, req CacheRequest) (*imageutil.VariantResult, string, error) {
+	if err := validateCacheRequest(req); err != nil {
+		return nil, "", err
+	}
 	if len(data) == 0 {
-		return nil, fmt.Errorf("imagecache: image data is empty")
+		return nil, "", errors.New("imagecache: image data is empty")
 	}
 	data, err := rasterizeOperatorSource(data)
 	if err != nil {
-		return nil, fmt.Errorf("imagecache: rasterize: %w", err)
+		return nil, "", fmt.Errorf("imagecache: rasterize: %w", err)
 	}
-	thumbhash, err := imageutil.Thumbhash(data)
+	result, thumbhash, err := imageutil.GenerateVariantsWithThumbhash(data, variantWidths(req.ImageType))
 	if err != nil {
-		return nil, fmt.Errorf("imagecache: thumbhash: %w", err)
+		return nil, "", fmt.Errorf("imagecache: generate variants: %w", err)
 	}
-	widths := variantWidths(req.ImageType)
-	result, err := imageutil.GenerateVariants(data, widths)
-	if err != nil {
-		return nil, fmt.Errorf("imagecache: generate variants: %w", err)
-	}
+	return result, thumbhash, nil
+}
+
+// storeEncoded is the storage half of CacheBytes: it records the revision
+// before and after uploading the variants encodeBytes made for req.
+func (c *Cacher) storeEncoded(ctx context.Context, req CacheRequest, result *imageutil.VariantResult, thumbhash string) (*CacheResult, error) {
 	basePath := buildBasePath(req)
 	revision := result.Revision()
 	variantPaths := buildVariantPaths(basePath, revision, result)
@@ -292,7 +338,7 @@ func (c *Cacher) CacheBytes(ctx context.Context, data []byte, req CacheRequest) 
 	}
 	return &CacheResult{
 		BasePath:         basePath,
-		OriginalPath:     variantPaths[artworkkey.OriginalVariant],
+		OriginalPath:     originalPath,
 		Revision:         revision,
 		VariantPaths:     variantPaths,
 		Thumbhash:        thumbhash,
@@ -322,9 +368,19 @@ func (c *Cacher) Cache(ctx context.Context, req CacheRequest) (*CacheResult, err
 	if err := validateCacheRequest(req); err != nil {
 		return nil, err
 	}
+	data, err := c.Download(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return c.CacheBytes(ctx, data, req)
+}
 
+// Download fetches the image at req.SourceURL, resolving a non-HTTP path
+// through req.ImageResolver, under the same size, timeout and address limits
+// as Cache. Cache is Download followed by CacheBytes; a caller that keeps the
+// network and the encoder busy at once calls them separately.
+func (c *Cacher) Download(ctx context.Context, req CacheRequest) ([]byte, error) {
 	url := req.SourceURL
-
 	// Resolve non-HTTP paths (e.g. plugin_id://path) via the resolver.
 	if !strings.HasPrefix(url, "http://") && !strings.HasPrefix(url, "https://") {
 		if req.ImageResolver == nil {
@@ -335,12 +391,18 @@ func (c *Cacher) Cache(ctx context.Context, req CacheRequest) (*CacheResult, err
 			return nil, fmt.Errorf("imagecache: resolver returned empty URL for %q", req.SourceURL)
 		}
 	}
-
 	data, err := c.downloadImage(ctx, url)
 	if err != nil {
 		return nil, fmt.Errorf("imagecache: download %s: %w", url, err)
 	}
-	return c.CacheBytes(ctx, data, req)
+	return data, nil
+}
+
+// DownloadImage implements the image-cache processor's download stage with
+// Download: the processor fetches sources ahead of the encoders, then hands
+// the bytes to CacheImageBytes.
+func (c *Cacher) DownloadImage(ctx context.Context, sourceURL string) ([]byte, error) {
+	return c.Download(ctx, CacheRequest{SourceURL: sourceURL})
 }
 
 // variantWidths returns the resize widths for the given image type. The
@@ -580,11 +642,20 @@ func download(ctx context.Context, client *http.Client, rawURL string, enforcePu
 	return data, nil
 }
 
+// maxIdleDownloadConnsPerHost is how many idle connections the download
+// client keeps to one host. The image-cache worker pool downloads from one
+// provider host (image.tmdb.org) on up to one worker per core, and Go's
+// default of two closed nearly every connection a burst opened, so each
+// download over HTTP/1.1 paid for a new TCP and TLS handshake.
+const maxIdleDownloadConnsPerHost = 32
+
 // newGuardedHTTPClient returns the image download client. Its netguard
 // transport keeps trusted and untrusted requests in separate connection pools.
 func newGuardedHTTPClient() *http.Client {
 	return &http.Client{
-		Transport: netguard.NewTransport(),
+		Transport: netguard.NewTransport(func(t *http.Transport) {
+			t.MaxIdleConnsPerHost = maxIdleDownloadConnsPerHost
+		}),
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 10 {
 				return http.ErrUseLastResponse

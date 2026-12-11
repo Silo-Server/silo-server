@@ -413,3 +413,54 @@ func newWithHTTPClient(s3 ObjectPutter, client *http.Client) *Cacher {
 	}
 	return &Cacher{s3: s3, httpClient: client}
 }
+
+// The processor's two steps, EncodeImageBytes then StoreEncodedImage, store
+// what CacheImageBytes stores, and the encode writes nothing.
+func TestEncodeThenStoreMatchesCacheImageBytes(t *testing.T) {
+	data := makeTestJPEG(t)
+	req := metadata.CacheImageRequest{
+		SourceURL:        "file:///library/show/season01/still.jpg",
+		ProviderID:       "local",
+		ContentType:      "series",
+		ContentID:        "1396",
+		ImageType:        metadata.ImageStill,
+		SeasonNumber:     new(1),
+		EpisodeNumber:    new(2),
+		Language:         "en",
+		KeyDiscriminator: "deadbeef",
+	}
+
+	direct := &mockS3{bucket: "artwork"}
+	want, err := newWithHTTPClient(direct, nil).CacheImageBytes(context.Background(), data, req)
+	if err != nil {
+		t.Fatalf("CacheImageBytes: %v", err)
+	}
+
+	split := &mockS3{bucket: "artwork"}
+	tracker := &recordingRevisionTracker{}
+	cacher := newWithHTTPClient(split, nil)
+	cacher.SetArtworkRevisionTracker(tracker)
+	encoded, err := cacher.EncodeImageBytes(data, req)
+	if err != nil {
+		t.Fatalf("EncodeImageBytes: %v", err)
+	}
+	if len(split.keys()) != 0 || len(tracker.recorded()) != 0 {
+		t.Fatalf("encode wrote %v and tracked %d revisions, want nothing before the store", split.keys(), len(tracker.recorded()))
+	}
+	got, err := cacher.StoreEncodedImage(context.Background(), encoded)
+	if err != nil {
+		t.Fatalf("StoreEncodedImage: %v", err)
+	}
+	if *got != *want {
+		t.Fatalf("encode then store = %+v, want %+v", got, want)
+	}
+	gotKeys, wantKeys := split.keys(), direct.keys()
+	sort.Strings(gotKeys)
+	sort.Strings(wantKeys)
+	if !slices.Equal(gotKeys, wantKeys) {
+		t.Fatalf("stored keys = %v, want %v", gotKeys, wantKeys)
+	}
+	if len(tracker.recorded()) != 2 {
+		t.Fatalf("tracked %d revisions, want pending and complete", len(tracker.recorded()))
+	}
+}
