@@ -119,7 +119,8 @@ function DiscoverCard({
       mediaType={item.media_type}
       year={item.year}
       posterPath={item.poster_path}
-      href={requestDetailHref(item.media_type, item.tmdb_id)}
+      // The title page refuses discovery with requests off.
+      href={requestsOff ? undefined : requestDetailHref(item.media_type, item.tmdb_id)}
       fluid={fluid}
       dim={!requestable && !requestsOff}
       badge={
@@ -241,7 +242,8 @@ function ExternalTitleCard({
   mediaType: RequestMediaType;
   year?: number;
   posterPath?: string;
-  href: string;
+  /** The title's page; without one the card is not a link. */
+  href?: string;
   fluid?: boolean;
   dim?: boolean;
   badge?: ReactNode;
@@ -265,11 +267,7 @@ function ExternalTitleCard({
       )}
     >
       <div className="group/media relative">
-        <ViewTransitionLink
-          to={href}
-          aria-label={label}
-          className="block overflow-hidden rounded-xl"
-        >
+        <OptionalLink href={href} aria-label={label} className="block overflow-hidden rounded-xl">
           <MediaCardArtwork
             src={tmdbImageURL(posterPath)}
             alt={title}
@@ -277,7 +275,7 @@ function ExternalTitleCard({
             lazy
             dim={dim}
           />
-        </ViewTransitionLink>
+        </OptionalLink>
         {badge ? (
           <div className="pointer-events-none absolute inset-x-2 top-2 z-10 flex items-center">
             {badge}
@@ -292,16 +290,40 @@ function ExternalTitleCard({
         ) : null}
       </div>
       <div className={MEDIA_CARD_CAPTION_CLASS}>
-        <ViewTransitionLink to={href} dir="auto" className={MEDIA_CARD_TITLE_CLASS}>
+        <OptionalLink href={href} dir="auto" className={MEDIA_CARD_TITLE_CLASS}>
           {title}
-        </ViewTransitionLink>
-        <ViewTransitionLink to={href} className={MEDIA_CARD_META_CLASS}>
+        </OptionalLink>
+        <OptionalLink href={href} className={MEDIA_CARD_META_CLASS}>
           {meta}
-        </ViewTransitionLink>
+        </OptionalLink>
         {children}
       </div>
     </div>
   );
+}
+
+/** A link to href, or a plain block with the same look when there is none. */
+function OptionalLink({
+  href,
+  children,
+  ...props
+}: {
+  href?: string;
+  children: ReactNode;
+  className?: string;
+  dir?: string;
+  "aria-label"?: string;
+}) {
+  if (href) {
+    return (
+      <ViewTransitionLink to={href} {...props}>
+        {children}
+      </ViewTransitionLink>
+    );
+  }
+  // A plain block has no role to name; the poster's alt text names it.
+  const { "aria-label": _label, ...rest } = props;
+  return <div {...rest}>{children}</div>;
 }
 
 /** The centred hover Request action on a watchlist title's poster card. */

@@ -1,0 +1,69 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router";
+import { afterEach, expect, it, vi } from "vitest";
+import type { PersonMissingTitle } from "@/api/v2/people";
+import PersonMissingTitles from "./PersonMissingTitles";
+
+const load = vi.hoisted(() => vi.fn());
+const submit = vi.hoisted(() => vi.fn());
+vi.mock("@/api/v2/people", async () => ({
+  ...(await vi.importActual<typeof import("@/api/v2/people")>("@/api/v2/people")),
+  getPersonMissingTitles: load,
+}));
+vi.mock("@/hooks/useSubmitMediaRequest", () => ({
+  useSubmitMediaRequest: () => ({ submit, isSubmitting: () => false }),
+}));
+vi.mock("@/hooks/useWatchlistTitleToggle", () => ({
+  useWatchlistTitleToggle: () => ({ enabled: false, toggle: vi.fn(), isPending: () => false }),
+}));
+
+function title(reason?: string): PersonMissingTitle {
+  return {
+    media_type: "movie",
+    tmdb_id: 949,
+    title: "Heat",
+    year: 1995,
+    availability: "missing",
+    request: { requestable: !reason, reason },
+    roles: ["Vincent Hanna", "Producer"],
+  } as PersonMissingTitle;
+}
+
+function mount() {
+  return render(
+    <MemoryRouter>
+      <QueryClientProvider client={new QueryClient()}>
+        <PersonMissingTitles personId="7" mediaType={undefined} />
+      </QueryClientProvider>
+    </MemoryRouter>,
+  );
+}
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+it("requests a missing title from its card", async () => {
+  load.mockResolvedValue({ tmdb_linked: true, items: [title()] });
+  mount();
+
+  await userEvent.click(await screen.findByRole("button", { name: /Heat/ }));
+
+  expect(submit).toHaveBeenCalledWith(expect.objectContaining({ tmdb_id: 949 }));
+  expect(screen.getByText("Vincent Hanna, Producer")).toBeTruthy();
+  expect(screen.getAllByRole("link").length).toBeGreaterThan(0);
+});
+
+it("lists titles without request actions or links when requests are off", async () => {
+  // The title page answers 409 with requests off, so the card leads nowhere.
+  load.mockResolvedValue({ tmdb_linked: true, items: [title("requests_disabled")] });
+  mount();
+
+  expect(await screen.findByText("Heat")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /Heat/ })).toBeNull();
+  expect(screen.queryAllByRole("link")).toHaveLength(0);
+});
