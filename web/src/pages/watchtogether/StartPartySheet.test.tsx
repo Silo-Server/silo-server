@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { EpisodeListItem, Season } from "@/api/types";
 import { makeItemDetail } from "@/pages/ItemDetail/itemDetail.test-support";
+import { useSeasonEpisodes, useSeasons } from "@/hooks/queries/episodes";
 import { useSeriesDetailWatchTogether } from "./DetailWatchTogether";
 import { StartPartySheet, type StartPartyTarget } from "./StartPartySheet";
 
@@ -195,4 +196,29 @@ it("holds Create while a cached season list refreshes after the play target move
   await waitFor(() => expect(createButton()).toBeEnabled());
   fireEvent.click(createButton());
   await expectStaged(nextUpEpisode.content_id);
+});
+
+it("opens the episode chooser on a library season when the page's season has no files", () => {
+  // A missing season's page passes its own number, which the library's
+  // season list leaves out.
+  vi.mocked(useSeasons).mockReturnValue({ data: { seasons } } as unknown as ReturnType<
+    typeof useSeasons
+  >);
+  vi.mocked(useSeasonEpisodes).mockReturnValue({ data: undefined } as unknown as ReturnType<
+    typeof useSeasonEpisodes
+  >);
+  render(
+    <StartPartySheet
+      open
+      onOpenChange={vi.fn()}
+      item={series}
+      defaultTarget={null}
+      seriesId={series.content_id}
+      initialSeasonNumber={5}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Choose" }));
+
+  expect(screen.getByRole("button", { name: "Season 1" })).toHaveAttribute("aria-pressed", "true");
+  expect(vi.mocked(useSeasonEpisodes)).toHaveBeenLastCalledWith(series.content_id, 1);
 });

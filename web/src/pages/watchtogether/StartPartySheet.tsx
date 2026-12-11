@@ -97,12 +97,14 @@ function EpisodeChooser({
   const t = useT();
   const seasons = useSeasons(seriesId);
   const seasonList = useMemo(() => seasons.data?.seasons ?? [], [seasons.data?.seasons]);
-  const [season, setSeason] = useState<number | null>(initialSeasonNumber ?? null);
-  useEffect(() => {
-    if (season === null && seasonList.length > 0) {
-      setSeason((seasonList.find((s) => !s.is_specials) ?? seasonList[0]!).season_number);
-    }
-  }, [season, seasonList]);
+  const [chosenSeason, setSeason] = useState<number | null>(null);
+  // A missing or upcoming season's page passes a season the library's list
+  // leaves out, so the chooser opens on the first library season instead.
+  const season =
+    chosenSeason ??
+    (seasonList.length === 0 || seasonList.some((s) => s.season_number === initialSeasonNumber)
+      ? (initialSeasonNumber ?? null)
+      : (seasonList.find((s) => !s.is_specials) ?? seasonList[0]!).season_number);
   const episodes = useSeasonEpisodes(season === null ? undefined : seriesId, season ?? -1);
   const playable = (episodes.data?.episodes ?? []).filter((e) => e.files.length > 0);
   return (

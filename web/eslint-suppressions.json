@@ -156,9 +156,6 @@
   "src/pages/watchtogether/StartPartySheet.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
     }
   },
   "src/pages/watchtogether/hooks/useRecentRooms.ts": {
