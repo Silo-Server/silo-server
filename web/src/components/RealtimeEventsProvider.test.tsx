@@ -1283,6 +1283,7 @@ describe("RealtimeEventsProvider", () => {
       requestKeys.discoverySection("trending_movies"),
       requestKeys.discoverBrowse("genre", "drama", "movie", "popularity"),
       requestKeys.search("all", "dune", 1, "profile-1"),
+      requestKeys.seasonState("series-1", "season-2"),
     ];
     const untouched = [requestKeys.status(), requestKeys.discoverStudios()];
     for (const key of [...refreshed, ...untouched]) queryClient.setQueryData(key, {});
@@ -1333,7 +1334,8 @@ describe("RealtimeEventsProvider", () => {
     const queryClient = new QueryClient();
     const mine = requestKeys.mine({ status: "all", outcome: "all", limit: 100, offset: 0 });
     const search = requestKeys.search("all", "dune", 1, "profile-1");
-    for (const key of [mine, search]) queryClient.setQueryData(key, {});
+    const season = requestKeys.seasonState("series-1", "season-2");
+    for (const key of [mine, search, season]) queryClient.setQueryData(key, {});
     const invalidations = invalidationCounter(queryClient);
     mockState.profile = { id: "profile-1", has_pin: false };
 
@@ -1361,6 +1363,7 @@ describe("RealtimeEventsProvider", () => {
     });
     expect(invalidations(mine)).toBe(1);
     expect(invalidations(search)).toBe(1);
+    expect(invalidations(season)).toBe(1);
   });
 
   describe("hidden page", () => {
