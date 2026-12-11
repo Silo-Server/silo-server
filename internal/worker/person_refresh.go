@@ -253,8 +253,8 @@ func (w *PersonRefreshWorker) processBatch() bool {
 				"remaining", len(batch)-index)
 			return true
 		}
-		w.nextLookup = w.now().Add(time.Duration(w.delay.Load()))
 		if w.config.Concurrency <= 1 {
+			w.nextLookup = w.now().Add(time.Duration(w.delay.Load()))
 			if err := w.refresh(id, claimedAt); w.rateLimited(err) {
 				// The rest of the batch comes back when its claims' lease runs out.
 				return false
@@ -266,6 +266,21 @@ func (w *PersonRefreshWorker) processBatch() bool {
 		case <-w.stop:
 			return false
 		}
+		// Waiting for a slot can outlast a lookup's rate limit or the claim's
+		// lease, so check both again before starting this lookup.
+		if limited.Load() || w.paused() {
+			<-slots
+			return false
+		}
+		if w.now().After(lastStart) {
+			<-slots
+			slog.Warn("person refresh worker: batch outlasted its claim; leaving the rest for later",
+				"remaining", len(batch)-index)
+			return true
+		}
+		// Pace from when the lookup starts, not from before the slot wait,
+		// so a long wait doesn't let the next lookup start right after it.
+		w.nextLookup = w.now().Add(time.Duration(w.delay.Load()))
 		inFlight.Add(1)
 		go func() {
 			defer inFlight.Done()

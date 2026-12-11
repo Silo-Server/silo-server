@@ -23,44 +23,32 @@ func (p countingPersonProvider) GetPersonDetail(context.Context, PersonDetailReq
 	return p.detail, nil
 }
 
-// Once a provider has filled the name, biography, birth date and photo, the
-// remaining providers are not asked; a person it left gaps in still consults
-// them and takes what they fill.
-func TestPersonRefreshStopsAskingProvidersOncePersonIsComplete(t *testing.T) {
-	complete := &PersonDetailResult{Name: "Person", Bio: "Bio", BirthDate: "1970-01-02", PhotoPath: "tmdb://photo.jpg"}
-	partial := &PersonDetailResult{Name: "Person", Bio: "Bio", PhotoPath: "tmdb://photo.jpg"}
-	secondary := &PersonDetailResult{BirthDate: "1971-03-04", Birthplace: "Somewhere"}
+// Every provider is consulted even after one fills the name, biography,
+// birth date and photo: a later one may still supply a death date, birthplace,
+// homepage or provider ID that the first left empty.
+func TestPersonRefreshAsksEveryProviderForFieldsStillEmpty(t *testing.T) {
+	repo := newFakePersonRefreshRepo(models.Person{ID: 5, Name: "Person", TmdbID: "5"})
+	service := &PersonRefreshService{repo: repo}
+	var primaryCalls, secondaryCalls atomic.Int32
 
-	for _, tc := range []struct {
-		name          string
-		primary       *PersonDetailResult
-		wantSecondary int32
-		wantBirthdate bool
-	}{
-		{name: "complete answer", primary: complete, wantSecondary: 0},
-		{name: "birth date missing", primary: partial, wantSecondary: 1, wantBirthdate: true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			repo := newFakePersonRefreshRepo(models.Person{ID: 5, Name: "Person", TmdbID: "5"})
-			service := &PersonRefreshService{repo: repo}
-			var primaryCalls, secondaryCalls atomic.Int32
-
-			got, err := service.refreshPersonWithProviders(context.Background(), 5, []Provider{
-				countingPersonProvider{slug: "tmdb", detail: tc.primary, calls: &primaryCalls},
-				countingPersonProvider{slug: "tvdb", detail: secondary, calls: &secondaryCalls},
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if primaryCalls.Load() != 1 || secondaryCalls.Load() != tc.wantSecondary {
-				t.Fatalf("provider calls = %d primary, %d secondary, want 1 and %d", primaryCalls.Load(), secondaryCalls.Load(), tc.wantSecondary)
-			}
-			if got.BirthDate == nil {
-				t.Fatalf("birth date missing from %+v", got)
-			}
-			if tc.wantBirthdate && got.Birthplace != "Somewhere" {
-				t.Fatalf("secondary provider's fill missing: %+v", got)
-			}
-		})
+	got, err := service.refreshPersonWithProviders(context.Background(), 5, []Provider{
+		countingPersonProvider{slug: "tmdb", calls: &primaryCalls, detail: &PersonDetailResult{
+			Name: "Person", Bio: "Bio", BirthDate: "1970-01-02", PhotoPath: "tmdb://photo.jpg",
+		}},
+		countingPersonProvider{slug: "tvdb", calls: &secondaryCalls, detail: &PersonDetailResult{
+			BirthDate: "1971-03-04", DeathDate: "2020-05-06", Birthplace: "Somewhere",
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if primaryCalls.Load() != 1 || secondaryCalls.Load() != 1 {
+		t.Fatalf("provider calls = %d primary, %d secondary, want 1 each", primaryCalls.Load(), secondaryCalls.Load())
+	}
+	if got.DeathDate == nil || got.Birthplace != "Somewhere" {
+		t.Fatalf("secondary provider's fill missing: %+v", got)
+	}
+	if got.BirthDate == nil || got.BirthDate.Format("2006-01-02") != "1970-01-02" {
+		t.Fatalf("birth date = %v, want the first provider's 1970-01-02", got.BirthDate)
 	}
 }

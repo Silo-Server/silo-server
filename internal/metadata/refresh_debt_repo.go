@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -595,9 +596,15 @@ type RefreshDebtSuccess struct {
 	NextRefreshAt time.Time
 }
 
+// refreshDebtBatchSize bounds how many targets one batched debt statement
+// names, so a series with a very long episode list still sends bounded
+// arrays.
+const refreshDebtBatchSize = 1000
+
 // GetTargetAttemptCounts returns the attempt count of each listed target that
 // has a debt row; targets without one are absent from the map. It is the
-// one-statement form of reading GetTarget for each content ID.
+// batched form of reading GetTarget for each content ID, one statement per
+// refreshDebtBatchSize targets.
 func (r *RefreshDebtRepository) GetTargetAttemptCounts(ctx context.Context, targetType string, contentIDs []string) (map[string]int, error) {
 	if err := r.requireConfigured(); err != nil {
 		return nil, err
@@ -607,31 +614,40 @@ func (r *RefreshDebtRepository) GetTargetAttemptCounts(ctx context.Context, targ
 	if targetType == "" || len(contentIDs) == 0 {
 		return counts, nil
 	}
+	for chunk := range slices.Chunk(contentIDs, refreshDebtBatchSize) {
+		if err := r.readTargetAttemptCounts(ctx, targetType, chunk, counts); err != nil {
+			return nil, err
+		}
+	}
+	return counts, nil
+}
+
+func (r *RefreshDebtRepository) readTargetAttemptCounts(ctx context.Context, targetType string, contentIDs []string, counts map[string]int) error {
 	rows, err := r.pool.Query(ctx, `
 		SELECT content_id, attempt_count
 		FROM metadata_refresh_debt
 		WHERE target_type = $1 AND content_id = ANY($2::text[])
 	`, targetType, contentIDs)
 	if err != nil {
-		return nil, fmt.Errorf("reading metadata refresh debt attempt counts: %w", err)
+		return fmt.Errorf("reading metadata refresh debt attempt counts: %w", err)
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var id string
 		var attempts int
 		if err := rows.Scan(&id, &attempts); err != nil {
-			return nil, fmt.Errorf("scanning metadata refresh debt attempt count: %w", err)
+			return fmt.Errorf("scanning metadata refresh debt attempt count: %w", err)
 		}
 		counts[id] = attempts
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterating metadata refresh debt attempt counts: %w", err)
+		return fmt.Errorf("iterating metadata refresh debt attempt counts: %w", err)
 	}
-	return counts, nil
+	return nil
 }
 
 // MarkTargetSuccessMany is MarkTargetSuccess for several targets of one type,
-// in one statement. Entries with a blank content ID or no reason are skipped
+// in one statement per refreshDebtBatchSize targets. Entries with a blank content ID or no reason are skipped
 // (MarkTargetSuccess would delete a no-reason row; callers delete those
 // through DeleteEpisodeDebts or DeleteTargetDebt). A content ID listed twice
 // keeps its last entry.
@@ -669,6 +685,17 @@ func (r *RefreshDebtRepository) MarkTargetSuccessMany(ctx context.Context, targe
 		nextRefreshAts = append(nextRefreshAts, entry.NextRefreshAt.UTC())
 	}
 
+	for start := 0; start < len(ids); start += refreshDebtBatchSize {
+		end := min(start+refreshDebtBatchSize, len(ids))
+		if err := r.markTargetSuccessBatch(ctx, targetType,
+			ids[start:end], priorities[start:end], reasonMasks[start:end], nextRefreshAts[start:end]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (r *RefreshDebtRepository) markTargetSuccessBatch(ctx context.Context, targetType string, ids []string, priorities, reasonMasks []int64, nextRefreshAts []time.Time) error {
 	_, err := r.pool.Exec(ctx, `
 		INSERT INTO metadata_refresh_debt (
 			target_type,

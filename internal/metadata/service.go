@@ -8051,6 +8051,28 @@ const fileNumbersNamedNoEpisodeSQL = `
 	)
 	LIMIT 1`
 
+// fileNumbersProbeBatchSize bounds how many (season, episode) pairs one
+// fileNumbersNamedNoEpisodeSQL probe sends.
+const fileNumbersProbeBatchSize = 1000
+
+// fileNumbersLackEpisodeBatched runs fileNumbersNamedNoEpisodeSQL over
+// bounded batches of the pairs, stopping at the first batch with a pair that
+// names no episode.
+func (s *MetadataService) fileNumbersLackEpisodeBatched(ctx context.Context, seriesID string, seasons, episodes []int) (bool, error) {
+	for start := 0; start < len(seasons); start += fileNumbersProbeBatchSize {
+		end := min(start+fileNumbersProbeBatchSize, len(seasons))
+		var season, episode int
+		err := s.dbPool.QueryRow(ctx, fileNumbersNamedNoEpisodeSQL, seriesID, seasons[start:end], episodes[start:end]).Scan(&season, &episode)
+		if err == nil {
+			return true, nil
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return false, err
+		}
+	}
+	return false, nil
+}
+
 // fileNumbersLackEpisode reports whether any of the file-named numbers
 // (seasons[i], episodes[i]) names no episode of the series. A lookup error
 // counts as found, so it never starts synthesis on its own.
@@ -8059,13 +8081,9 @@ func (s *MetadataService) fileNumbersLackEpisode(ctx context.Context, seriesID s
 		return false
 	}
 	if s.dbPool != nil {
-		var season, episode int
-		err := s.dbPool.QueryRow(ctx, fileNumbersNamedNoEpisodeSQL, seriesID, seasons, episodes).Scan(&season, &episode)
+		lacking, err := s.fileNumbersLackEpisodeBatched(ctx, seriesID, seasons, episodes)
 		if err == nil {
-			return true
-		}
-		if errors.Is(err, pgx.ErrNoRows) {
-			return false
+			return lacking
 		}
 		slog.WarnContext(ctx, "metadata: batched episode file-number lookup failed; probing each file", "component", "metadata",
 			"series_id", seriesID, "error", err)

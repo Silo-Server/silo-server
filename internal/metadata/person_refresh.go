@@ -316,12 +316,6 @@ func (s *PersonRefreshService) refreshPerson(
 			photoProviderID = provider.Slug()
 		}
 		MergePersonDetail(result, &accumulator, MergeFillEmpty)
-		if personDetailComplete(accumulator) {
-			// Later providers only fill what is still empty, and nothing the
-			// page shows is. Asking them would cost a lookup per person, for
-			// every person in the sweep, to learn nothing.
-			break
-		}
 	}
 
 	if !hasMetadata {
@@ -408,17 +402,6 @@ func (s *PersonRefreshService) refreshPerson(
 		return &refreshed, &PersonAnsweredRateLimitedError{RetryAfter: retryAfter}
 	}
 	return &refreshed, nil
-}
-
-// personDetailComplete reports whether the providers asked so far filled every
-// field a person lookup gathers that a person usually has: name, biography,
-// birth date and photo. A person missing any of them, such as one with no
-// known birth date, still consults the remaining providers.
-func personDetailComplete(detail PersonDetailResult) bool {
-	return strings.TrimSpace(detail.Name) != "" &&
-		strings.TrimSpace(detail.Bio) != "" &&
-		strings.TrimSpace(detail.BirthDate) != "" &&
-		strings.TrimSpace(detail.PhotoPath) != ""
 }
 
 // recordRefreshOutcome stores a finished lookup's outcome, which decides when

@@ -167,19 +167,41 @@ func TestPersonRefreshWorkerOverlapsLookups(t *testing.T) {
 	}
 }
 
-// A provider's rate limit seen by one overlapping lookup stops the batch.
+// A provider's rate limit seen by one overlapping lookup stops the batch, even
+// for a lookup that was already waiting for a free slot when it arrived.
 func TestPersonRefreshWorkerRateLimitStopsOverlappingBatch(t *testing.T) {
 	service := &fakePersonRefresher{
 		batches: [][]int64{{1, 2, 3}},
 		errs:    map[int64]error{1: rateLimitError{}},
 	}
 	w := NewPersonRefreshWorker(service, PersonRefreshWorkerConfig{BatchSize: 3, Concurrency: 2})
+	secondStarted := make(chan struct{})
+	service.onRefresh = func(id int64) {
+		switch id {
+		case 1:
+			<-secondStarted
+		case 2:
+			close(secondStarted)
+			// Hold the second slot until the first lookup's rate limit has
+			// paused the worker, so person 3 waits on a slot past it.
+			deadline := time.Now().Add(5 * time.Second)
+			for !w.paused() && time.Now().Before(deadline) {
+				time.Sleep(time.Millisecond) //nolint:forbidigo // polls w.paused(), which has no notification to wait on
+
+			}
+		}
+	}
 
 	if more := w.processBatch(); more {
 		t.Fatal("processBatch() = true after a rate limit, want false")
 	}
 	if !w.paused() {
 		t.Fatal("worker is not paused after a rate limit")
+	}
+	service.mu.Lock()
+	defer service.mu.Unlock()
+	if slices.Contains(service.refreshed, 3) {
+		t.Fatalf("refreshed %v; person 3 started after the rate limit", service.refreshed)
 	}
 }
 

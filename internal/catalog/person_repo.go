@@ -1643,10 +1643,14 @@ func (r *PersonRepository) ClaimRefreshCandidates(ctx context.Context, limit int
 		name string
 		// pick selects id and a sort key (lower sorts first) for up to $1 rows.
 		pick string
-		args func(remaining int) []any
+		// newestFirst breaks sort key ties by descending id instead of
+		// ascending.
+		newestFirst bool
+		args        func(remaining int) []any
 	}{
 		{
-			name: "never looked up",
+			name:        "never looked up",
+			newestFirst: true,
 			pick: `
 				-- Prominence first within a bounded window of the newest
 				-- never-attempted people (indexed by idx_people_refresh_never_attempted):
@@ -1676,7 +1680,7 @@ func (r *PersonRepository) ClaimRefreshCandidates(ctx context.Context, limit int
 						SELECT MIN(CASE ip.kind WHEN 2 THEN 0 WHEN 1 THEN LEAST(ip.sort_order, 97) + 1 ELSE 98 END)
 						FROM item_people ip
 						WHERE ip.person_id = p.id
-					), 99)::double precision * 1e9 - p.id::double precision AS sort_key
+					), 99)::double precision AS sort_key
 				FROM people p
 				JOIN window_candidates wc ON wc.id = p.id
 				WHERE p.metadata_refresh_attempted_at IS NULL
@@ -1758,6 +1762,9 @@ func (r *PersonRepository) ClaimRefreshCandidates(ctx context.Context, limit int
 		slices.SortFunc(batch, func(a, b claimed) int {
 			if c := cmp.Compare(a.sortKey, b.sortKey); c != 0 {
 				return c
+			}
+			if step.newestFirst {
+				return cmp.Compare(b.id, a.id)
 			}
 			return cmp.Compare(a.id, b.id)
 		})
