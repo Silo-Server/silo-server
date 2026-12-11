@@ -120609,7 +120609,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Read a pairing's state, for the Add a Mac dialog: whether the Mac redeemed it, and whether the server reached the Mac and enabled its node.",
+        "summary": "Read a pairing's state, for the Mac choice of Add Transcode Node: whether the Mac redeemed it, and whether the server reached the Mac and enabled its node.",
         "tags": [
           "admin-nodes"
         ],

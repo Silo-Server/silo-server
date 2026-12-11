@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Este emparelhamento expirou, foi cancelado ou já foi usado. Volte a usar Adicionar um Mac na administração."
+      "value": "Este emparelhamento expirou, foi cancelado ou já foi usado. Emparelhe novamente o Mac a partir de Administração."
     }
   ],
   "error.not_acceptable": [
@@ -62076,12 +62076,6 @@
       "value": "App Silo Node"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Adicionar um Mac"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -62152,12 +62146,6 @@
     {
       "type": 0,
       "value": "Criar emparelhamento"
-    }
-  ],
-  "web.admin.nodes.addMac.description": [
-    {
-      "type": 0,
-      "value": "Use um Mac com Apple silicon como nó de transcodificação. Converte vídeo com o seu próprio hardware."
     }
   ],
   "web.admin.nodes.addMac.downloadApp": [
@@ -62288,16 +62276,40 @@
       "value": "Terminal"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Adicionar um Mac"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "Esta ligação não está encriptada. Use-a apenas numa rede em que confie."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Contentor Silo"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "Outra máquina executa a imagem Docker do Silo como nó de transcodificação. Introduza o endereço dessa máquina."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "Como o nó é executado"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Mac com Apple silicon"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "A app Silo Node emparelha o Mac com este servidor, e o Mac converte vídeo com o seu próprio hardware."
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [

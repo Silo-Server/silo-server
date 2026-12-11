@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Ovo je uparivanje isteklo, otkazano je ili je već iskorišteno. Ponovno pokrenite „Dodaj Mac“ u administraciji."
+      "value": "Ovo je uparivanje isteklo, otkazano je ili je već iskorišteno. Ponovno uparite Mac iz administracije."
     }
   ],
   "error.not_acceptable": [
@@ -61936,12 +61936,6 @@
       "value": "Aplikacija Silo Node"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Dodaj Mac"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -62012,12 +62006,6 @@
     {
       "type": 0,
       "value": "Stvori uparivanje"
-    }
-  ],
-  "web.admin.nodes.addMac.description": [
-    {
-      "type": 0,
-      "value": "Koristite Mac s čipom Apple silicon kao čvor za transkodiranje. Video pretvara vlastitim hardverom."
     }
   ],
   "web.admin.nodes.addMac.downloadApp": [
@@ -62148,16 +62136,40 @@
       "value": "Terminal"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Dodaj Mac"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "Ova veza nije šifrirana. Koristite je samo na mreži kojoj vjerujete."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Silo kontejner"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "Drugo računalo pokreće Silo Docker sliku kao transkod čvor. Vi unosite njegovu adresu."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "Kako se čvor izvodi"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Mac s Apple siliconom"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Aplikacija Silo Node uparuje Mac s ovim poslužiteljem, a Mac pretvara video vlastitim hardverom."
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [

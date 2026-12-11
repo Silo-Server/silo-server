@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "انتهت صلاحية هذا الإقران أو أُلغي أو سبق استخدامه. ابدأ «إضافة جهاز Mac» مرة أخرى في لوحة الإدارة."
+      "value": "انتهت صلاحية هذا الإقران أو أُلغي أو سبق استخدامه. أقرن جهاز Mac مرة أخرى من لوحة الإدارة."
     }
   ],
   "error.not_acceptable": [
@@ -79103,12 +79103,6 @@
       "value": "تطبيق Silo Node"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "إضافة جهاز Mac"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -79179,12 +79173,6 @@
     {
       "type": 0,
       "value": "إنشاء الإقران"
-    }
-  ],
-  "web.admin.nodes.addMac.description": [
-    {
-      "type": 0,
-      "value": "استخدم جهاز Mac بمعالج Apple silicon كعقدة لتحويل الترميز. يحوّل الفيديو باستخدام عتاده الخاص."
     }
   ],
   "web.admin.nodes.addMac.downloadApp": [
@@ -79311,16 +79299,40 @@
       "value": "Terminal"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "إضافة جهاز Mac"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "هذا الاتصال غير مشفّر. استخدمه على شبكة تثق بها فقط."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "حاوية Silo"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "يشغّل جهاز آخر صورة Silo على Docker بوصفه عقدة تحويل ترميز. تُدخل أنت عنوانه."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "طريقة تشغيل العقدة"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "جهاز Mac بمعالج Apple silicon"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "يُقرن تطبيق Silo Node جهاز Mac بهذا الخادم، ويحوّل جهاز Mac الفيديو باستخدام عتاده الخاص."
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [
