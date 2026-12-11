@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -308,6 +309,12 @@ func (f *flakySettings) Get(_ context.Context, key string) (string, error) {
 	return f.values[key], nil
 }
 
+func (f *flakySettings) setBackupTime(value string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.values[config.BackupTimeSettingKey] = value
+}
+
 // scheduleRecorder is a backup.ScheduleManager that reports each trigger
 // update.
 type scheduleRecorder struct {
@@ -352,4 +359,73 @@ func TestSyncBackupScheduleRetriesAnUnreadableBackupTime(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the backup schedule was never installed after backup.time became readable")
 	}
+}
+
+func TestSyncBackupScheduleReconcilesMissedSettingsEvent(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+
+		settings := &flakySettings{values: map[string]string{config.BackupTimeSettingKey: "22:00"}}
+		mgr := &scheduleRecorder{updates: make(chan []taskmanager.TriggerConfig, 4)}
+		checkTime := func(want string) {
+			t.Helper()
+			triggers := mgr.GetTaskInfo(backup.TaskKey).Triggers
+			if len(triggers) != 1 || triggers[0].TimeOfDay != want {
+				t.Fatalf("backup triggers = %+v, want daily at %s", triggers, want)
+			}
+		}
+		advance := func(delay time.Duration) {
+			//nolint:forbidigo // synctest advances the fake clock without a wall-clock delay.
+			time.Sleep(delay)
+			synctest.Wait()
+		}
+		syncBackupSchedule(ctx, backup.New(backup.Options{Settings: settings}), mgr, nil, nil)
+		synctest.Wait()
+		checkTime("22:00")
+
+		// Another server writes the setting while this server misses the event.
+		settings.setBackupTime("23:00")
+		advance(10*time.Minute - time.Second)
+		checkTime("22:00")
+		advance(time.Second)
+		checkTime("23:00")
+
+		cancel()
+		synctest.Wait()
+		settings.setBackupTime("21:00")
+		advance(10 * time.Minute)
+		checkTime("23:00")
+	})
+}
+
+func TestKeepSyncedDiscardsQueuedRequestOnCancellation(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+
+		releaseSync := make(chan struct{})
+		calls := 0
+		request := keepSynced(ctx, func() error {
+			calls++
+			if calls == 2 {
+				<-releaseSync
+			}
+			return nil
+		}, time.Second, time.Minute, 10*time.Minute)
+
+		request()
+		synctest.Wait()
+		if calls != 2 {
+			t.Fatalf("sync calls after request = %d, want 2", calls)
+		}
+
+		request()
+		cancel()
+		close(releaseSync)
+		synctest.Wait()
+		if calls != 2 {
+			t.Fatalf("sync calls after cancellation = %d, want 2", calls)
+		}
+	})
 }
