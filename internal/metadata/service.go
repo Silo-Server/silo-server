@@ -3269,23 +3269,16 @@ func (s *MetadataService) mergeAndPersist(
 			replacesShow = replacesShow && renamed
 			resetsRow = resetsRow && renamed
 			rebuildsRow = rebuildsRow && renamed
-			if renamed && existingItem != nil {
-				// A rename moves only the id, under the provider-dedup lock held
-				// here; the row's values and its durable provider IDs, which
-				// cascade with the id, are the ones loaded above.
-				moved := *existingItem
-				moved.ContentID = contentID
-				existingItem = &moved
-			} else {
-				existingItem, err = s.itemRepo.GetByID(ctx, contentID)
-				if err != nil {
-					return nil, fmt.Errorf("loading canonicalized item: %w", err)
-				}
-				locked = intSliceToFields(existingItem.LockedFields)
-				durableIDs, err = s.loadDurableProviderIDs(ctx, contentID)
-				if err != nil {
-					return nil, err
-				}
+			// An edit or deletion can commit after the first read, before a
+			// rename takes the row lock. Read the locks and IDs on the survivor.
+			existingItem, err = s.itemRepo.GetByID(ctx, contentID)
+			if err != nil {
+				return nil, fmt.Errorf("loading canonicalized item: %w", err)
+			}
+			locked = intSliceToFields(existingItem.LockedFields)
+			durableIDs, err = s.loadDurableProviderIDs(ctx, contentID)
+			if err != nil {
+				return nil, err
 			}
 		}
 	}

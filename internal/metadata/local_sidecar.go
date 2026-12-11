@@ -197,7 +197,7 @@ func (s *MetadataService) CheckLocalSidecars(ctx context.Context, folderID int, 
 		s:         s,
 		folderID:  folderID,
 		listing:   listing,
-		digests:   make(map[string]string),
+		digests:   make(map[string]func() string),
 		providers: make(map[string]localSources),
 	}
 	if err := check.runContents(ctx, contents, stored); err != nil {
@@ -296,8 +296,8 @@ type localSidecarCheck struct {
 	folderID int
 	listing  scanner.SidecarListing
 
-	digestsMu sync.RWMutex
-	digests   map[string]string
+	digestsMu sync.Mutex
+	digests   map[string]func() string
 
 	providersMu sync.RWMutex
 	providers   map[string]localSources
@@ -573,11 +573,10 @@ func (c *localSidecarCheck) folderDigest(dirs []string) (string, bool) {
 	}
 	entries := make([]string, 0, len(dirs))
 	for _, dir := range dirs {
-		names, ok := c.listing[dir]
-		if !ok {
+		if _, ok := c.listing[dir]; !ok {
 			return "", false
 		}
-		entries = append(entries, dir+"\x00"+c.dirDigest(dir, names))
+		entries = append(entries, dir+"\x00"+c.dirDigest(dir))
 	}
 	return hashSidecarEntries(entries), true
 }
@@ -588,11 +587,7 @@ func (c *localSidecarCheck) folderDigest(dirs []string) (string, bool) {
 func (c *localSidecarCheck) diskFolderDigest(dirs []string) string {
 	entries := make([]string, 0, len(dirs))
 	for _, dir := range dirs {
-		names, ok := c.listing[dir]
-		if !ok {
-			names = scanner.ReadSidecarListing([]string{dir})[dir]
-		}
-		entries = append(entries, dir+"\x00"+c.dirDigest(dir, names))
+		entries = append(entries, dir+"\x00"+c.dirDigest(dir))
 	}
 	return hashSidecarEntries(entries)
 }
@@ -602,13 +597,24 @@ func (c *localSidecarCheck) diskFolderDigest(dirs []string) string {
 // link and the size and modification time of what it names, so editing a
 // linked file changes the digest, and so does replacing a link with a copy
 // (artwork discovery skips linked images but applies the copy).
-func (c *localSidecarCheck) dirDigest(dir string, names []string) string {
-	c.digestsMu.RLock()
-	if digest, ok := c.digests[dir]; ok {
-		c.digestsMu.RUnlock()
-		return digest
+func (c *localSidecarCheck) dirDigest(dir string) string {
+	c.digestsMu.Lock()
+	digest := c.digests[dir]
+	if digest == nil {
+		digest = sync.OnceValue(func() string {
+			names, ok := c.listing[dir]
+			if !ok {
+				names = scanner.ReadSidecarListing([]string{dir})[dir]
+			}
+			return sidecarDirectoryDigest(dir, names)
+		})
+		c.digests[dir] = digest
 	}
-	c.digestsMu.RUnlock()
+	c.digestsMu.Unlock()
+	return digest()
+}
+
+func sidecarDirectoryDigest(dir string, names []string) string {
 	entries := make([]string, 0, len(names))
 	for _, name := range names {
 		path := filepath.Join(dir, name)
@@ -624,11 +630,7 @@ func (c *localSidecarCheck) dirDigest(dir string, names []string) string {
 		}
 		entries = append(entries, sidecarEntryKey(name, info.Size(), info.ModTime().UnixNano())+"\x00"+strconv.FormatBool(linked))
 	}
-	digest := hashSidecarEntries(entries)
-	c.digestsMu.Lock()
-	c.digests[dir] = digest
-	c.digestsMu.Unlock()
-	return digest
+	return hashSidecarEntries(entries)
 }
 
 // checkLocalItemSidecars compares an item's applied sidecar files with its

@@ -512,6 +512,20 @@ func (r *SeriesRootMatchQueueRepository) Claim(ctx context.Context, limit int) (
 	return jobs, nil
 }
 
+// A season scan covers its parent show through the files in that season.
+// Use the same scope when making the first attempt due and when claiming it.
+const seriesRootInScopeSQL = `(
+	q.observed_root_path = $2 OR q.observed_root_path LIKE $3 ESCAPE '\' OR
+	EXISTS (
+		SELECT 1
+		FROM media_files mf
+		WHERE mf.media_folder_id = q.media_folder_id
+		  AND mf.observed_root_path = q.observed_root_path
+		  AND mf.missing_since IS NULL AND mf.extra_id IS NULL
+		  AND (mf.file_path = $2 OR mf.file_path LIKE $3 ESCAPE '\')
+	)
+)`
+
 func (r *SeriesRootMatchQueueRepository) ClaimByFolderAndPathPrefix(
 	ctx context.Context,
 	folderID int,
@@ -546,17 +560,7 @@ func (r *SeriesRootMatchQueueRepository) ClaimByFolderAndPathPrefix(
 			  AND q.available_at <= NOW()
 			  AND folders.enabled = true
 			  AND lower(trim(folders.type)) IN ('series', 'tv', 'show', 'tvshows', 'mixed')
-			  AND (
-				q.observed_root_path = $2 OR q.observed_root_path LIKE $3 ESCAPE '\' OR
-				EXISTS (
-					SELECT 1
-					FROM media_files mf
-					WHERE mf.media_folder_id = q.media_folder_id
-					  AND mf.observed_root_path = q.observed_root_path
-					  AND mf.missing_since IS NULL AND mf.extra_id IS NULL
-					  AND (mf.file_path = $2 OR mf.file_path LIKE $3 ESCAPE '\')
-				)
-			  )
+			  AND `+seriesRootInScopeSQL+`
 			  AND EXISTS (
 				SELECT 1
 				FROM media_files mf
@@ -805,7 +809,7 @@ func (r *SeriesRootMatchQueueRepository) FlushQuietWindow(ctx context.Context, f
 		  AND q.attempt_count = 0
 		  AND q.lease_token = ''
 		  AND q.available_at > NOW()
-		  AND ($2 = '' OR q.observed_root_path = $2 OR q.observed_root_path LIKE $3 ESCAPE '\')
+		  AND ($2 = '' OR `+seriesRootInScopeSQL+`)
 	`, folderID, scopeExact, scopeLike)
 	if err != nil {
 		return 0, fmt.Errorf("flushing series root queue quiet window: %w", err)

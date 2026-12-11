@@ -1942,7 +1942,7 @@ func (w *MatchWorker) RetryUnmatchedItemsByFolderAndPathPrefix(ctx context.Conte
 	// would get the same answer from the same provider lookups. The queue
 	// schedules its next attempt (and an input change or an explicit rerun
 	// wakes it), so a routine rescan leaves it alone and counts it unmatched.
-	skipped := w.rejectedMoviesAwaitingBackoff(ctx, contentIDs)
+	skipped := w.rejectedMoviesAwaitingBackoff(ctx, folderID, contentIDs)
 	if len(skipped) > 0 {
 		stillUnmatched += len(skipped)
 		contentIDs = slices.DeleteFunc(slices.Clone(contentIDs), func(id string) bool {
@@ -2019,7 +2019,7 @@ type rejectedMovieSkipper interface {
 	RejectedContentIDsAwaitingBackoff(ctx context.Context, contentIDs []string) (map[string]struct{}, error)
 }
 
-func (w *MatchWorker) rejectedMoviesAwaitingBackoff(ctx context.Context, contentIDs []string) map[string]struct{} {
+func (w *MatchWorker) rejectedMoviesAwaitingBackoff(ctx context.Context, folderID int, contentIDs []string) map[string]struct{} {
 	skipper, ok := w.movieClaimer.(rejectedMovieSkipper)
 	if !ok || len(contentIDs) == 0 {
 		return nil
@@ -2029,6 +2029,23 @@ func (w *MatchWorker) rejectedMoviesAwaitingBackoff(ctx context.Context, content
 		slog.WarnContext(ctx, "metadata: failed to read rejected movie queue rows; retrying every unmatched item", "component", "metadata",
 			"error", err)
 		return nil
+	}
+	// The queue cannot tell when a local identity file was added, changed
+	// or removed. A rescan is the only automatic way to pick up a correction
+	// on a parked movie. Check the chain once, only for rejected movies.
+	if len(skipped) == 0 || w.service.chainRepo == nil {
+		return skipped
+	}
+	chain, err := w.service.resolveChainCached(ctx, folderID, matchContentTypeMovie)
+	if err != nil {
+		slog.WarnContext(ctx, "metadata: failed to check local movie providers; retrying every unmatched item",
+			"component", "metadata", "folder_id", folderID, "error", err)
+		return nil
+	}
+	for _, provider := range chain {
+		if _, local := provider.(IdentityHintProvider); local {
+			return nil
+		}
 	}
 	return skipped
 }

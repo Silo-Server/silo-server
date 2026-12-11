@@ -18,6 +18,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/contentid"
 	"github.com/Silo-Server/silo-server/internal/libraryingest"
 	"github.com/Silo-Server/silo-server/internal/metadata"
+	"github.com/Silo-Server/silo-server/internal/metadata/nfo"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/scanner"
 )
@@ -116,6 +117,7 @@ type ingestHarness struct {
 	pool     *pgxpool.Pool
 	folders  *catalog.FolderRepository
 	executor *libraryingest.Executor
+	service  *metadata.MetadataService
 }
 
 func newIngestHarness(t *testing.T, providers ...metadata.Provider) *ingestHarness {
@@ -133,7 +135,7 @@ func newIngestHarness(t *testing.T, providers ...metadata.Provider) *ingestHarne
 	files := scanner.NewFileRepository(pool)
 	folders := catalog.NewFolderRepository(pool)
 	skipped := metadata.NewSkippedRootRepository(pool)
-	service := metadata.NewMetadataService(nil, nil, nil,
+	service := metadata.NewMetadataService(metadata.NewChainRepository(pool), nil, nil,
 		catalog.NewItemRepository(pool), catalog.NewProviderIDRepository(pool),
 		catalog.NewEpisodeRepository(pool), catalog.NewSeasonRepository(pool),
 		catalog.NewLibraryItemRepository(pool), folders,
@@ -151,6 +153,7 @@ func newIngestHarness(t *testing.T, providers ...metadata.Provider) *ingestHarne
 
 	return &ingestHarness{
 		pool:     pool,
+		service:  service,
 		folders:  folders,
 		executor: libraryingest.NewExecutor(scan, worker, folders, skipped, nil, nil),
 	}
@@ -426,4 +429,27 @@ func TestScanKeepsTaggedMovieApartFromTitleWithItsTaggedIDDB(t *testing.T) {
 		t.Errorf("Batman is on %+v, want matched movie-tmdb-%s", got, batman.tmdb)
 	}
 	h.expectMatched(t, bataanFile, wrongBataan)
+}
+
+// The queue fingerprint does not include the NFO. A rescan must still
+// consult a newly added one while the original tie is backed off.
+func TestRescanResolvesRejectedMovieFromNewNFODB(t *testing.T) {
+	first := catalogMovie{tmdb: "9990101", imdb: "tt9000101", title: "Lake City", year: 2011}
+	second := catalogMovie{tmdb: "9990102", imdb: "tt9000102", title: first.title, year: first.year}
+	local := nfo.NewProvider()
+	remote := &stubTMDB{movies: []catalogMovie{first, second}}
+	h := newIngestHarness(t, local, remote)
+	folder := h.movieLibrary(t, t.TempDir())
+	metadata.SetChainForTest(h.service, folder.ID, local, remote)
+	file := writeMovieFile(t, filepath.Join(folder.Paths[0], "Lake City (2011)"), "Lake City (2011).mkv")
+	h.ingest(t, folder)
+	if got := h.itemOf(t, file); got.status != "unmatched" {
+		t.Fatalf("expected an unresolved tie, got %+v", got)
+	}
+	nfoFile := strings.TrimSuffix(file, ".mkv") + ".nfo"
+	if err := os.WriteFile(nfoFile, []byte(`<movie><title>Lake City</title><year>2011</year><uniqueid type="tmdb" default="true">9990102</uniqueid></movie>`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h.ingest(t, folder)
+	h.expectMatched(t, file, second)
 }
