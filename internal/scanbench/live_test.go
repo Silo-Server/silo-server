@@ -150,7 +150,7 @@ func (d *captureQueryDB) queryLines(_ context.Context, sql string) ([]string, er
 
 func (*captureQueryDB) close(context.Context) {}
 
-func TestWaitPeopleDrainedRequiresNonEmptyExternalID(t *testing.T) {
+func TestWaitPeopleDrainedMatchesActiveOrEligibleWorkOnly(t *testing.T) {
 	db := &captureQueryDB{}
 	if err := waitPeopleDrained(t.Context(), db, time.Millisecond); err != nil {
 		t.Fatal(err)
@@ -159,13 +159,37 @@ func TestWaitPeopleDrainedRequiresNonEmptyExternalID(t *testing.T) {
 		t.Fatalf("got %d queries, want 1", len(db.sqls))
 	}
 	for _, want := range []string{
-		"metadata_refresh_outcome IS NULL",
+		"metadata_refresh_outcome IS NULL AND metadata_refresh_due_at IS NOT NULL",
+		"metadata_refresh_attempted_at IS NULL",
+		"metadata_refresh_due_at <= NOW()",
+		"metadata_refresh_attempted_at <= NOW() - make_interval(secs => 604800)",
 		"COALESCE(tmdb_id, '') <> ''",
 		"COALESCE(imdb_id, '') <> ''",
 		"COALESCE(tvdb_id, '') <> ''",
 	} {
 		if !strings.Contains(db.sqls[0], want) {
 			t.Fatalf("query %q missing %q", db.sqls[0], want)
+		}
+	}
+}
+
+func TestQueryPeopleCountsReportsDeferredNullOutcomeSeparately(t *testing.T) {
+	db := &captureQueryDB{}
+	if _, err := queryPeopleCounts(t.Context(), db); err != nil {
+		t.Fatal(err)
+	}
+	if len(db.sqls) != 4 {
+		t.Fatalf("got %d queries, want 4", len(db.sqls))
+	}
+	deferredSQL := db.sqls[3]
+	for _, want := range []string{
+		"metadata_refresh_attempted_at IS NOT NULL",
+		"metadata_refresh_outcome IS NULL",
+		"metadata_refresh_due_at IS NULL",
+		"metadata_refresh_attempted_at > NOW() - make_interval(secs => 604800)",
+	} {
+		if !strings.Contains(deferredSQL, want) {
+			t.Fatalf("deferred query %q missing %q", deferredSQL, want)
 		}
 	}
 }

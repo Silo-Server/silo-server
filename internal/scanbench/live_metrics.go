@@ -860,10 +860,13 @@ func FormatLiveSummary(r *LiveReport) string {
 		b.WriteByte('\n')
 	}
 	if r.People != nil && r.PeoplePhase != nil {
-		fmt.Fprintf(&b, "  Phase 3 People:      total=%d  attempted=%d->%d (%.1f/min, est backlog %.0f min)  cpu=%.1fs (%.2f cores)\n",
+		fmt.Fprintf(&b, "  Phase 3 People:      total=%d  attempted=%d->%d (%.1f/min, est backlog %.0f min)",
 			r.People.TotalPeople, r.People.AttemptedBefore, r.People.AttemptedAfter,
-			r.People.ObservedPerMin, r.People.EstimatedBacklogMin,
-			r.PeoplePhase.CPUSec, r.PeoplePhase.AvgCores)
+			r.People.ObservedPerMin, r.People.EstimatedBacklogMin)
+		if r.People.DeferredNullOutcome > 0 {
+			fmt.Fprintf(&b, "  deferred_null_outcome=%d", r.People.DeferredNullOutcome)
+		}
+		fmt.Fprintf(&b, "  cpu=%.1fs (%.2f cores)\n", r.PeoplePhase.CPUSec, r.PeoplePhase.AvgCores)
 	}
 	if r.NoopRescan != nil {
 		fmt.Fprintf(&b, "  Phase 4 No-op Scan:  wall=%.1fs  cpu=%.1fs  probes=%d  db_writes=%d\n",

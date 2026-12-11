@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
 )
 
 // LiveConfig configures a live-server scan/match/artwork benchmark against a
@@ -100,6 +102,7 @@ type LivePeopleSummary struct {
 	AttemptedBefore     int     `json:"attempted_before"`
 	AttemptedAfter      int     `json:"attempted_after"`
 	AnsweredAfter       int     `json:"answered_after"`
+	DeferredNullOutcome int     `json:"deferred_null_outcome,omitempty"`
 	Remaining           int     `json:"remaining"`
 	ObservedPerMin      float64 `json:"observed_per_min"`
 	EstimatedBacklogMin float64 `json:"estimated_backlog_min"`
@@ -377,6 +380,7 @@ func runLivePeoplePhase(
 		AttemptedBefore:     beforePeople.attempted,
 		AttemptedAfter:      afterPeople.attempted,
 		AnsweredAfter:       afterPeople.answered,
+		DeferredNullOutcome: afterPeople.deferredNullOutcome,
 		Remaining:           remaining,
 		ObservedPerMin:      round2(ratePerMin),
 		EstimatedBacklogMin: round2(etaMin),
@@ -573,13 +577,49 @@ func waitNonPersonArtworkDrained(ctx context.Context, db liveSQL, poll time.Dura
 	}
 }
 
+const peopleHasExternalIDSQL = `(COALESCE(tmdb_id, '') <> '' OR COALESCE(imdb_id, '') <> '' OR COALESCE(tvdb_id, '') <> '')`
+
+// peopleActiveOrEligibleSQL counts people with an external ID who are either
+// actively claimed/in-flight (lease in metadata_refresh_due_at with no outcome
+// yet) or immediately eligible for catalog.PersonRepository.ClaimRefreshCandidates.
+// Legacy rows with an attempt timestamp, no outcome, and no due time are
+// deferred for catalog.PersonRefreshRetryAfter and reported separately.
+func peopleActiveOrEligibleSQL() string {
+	return fmt.Sprintf(`
+		SELECT count(*) FROM people
+		WHERE `+peopleHasExternalIDSQL+`
+		  AND (
+		    (metadata_refresh_outcome IS NULL AND metadata_refresh_due_at IS NOT NULL)
+		    OR (metadata_refresh_attempted_at IS NULL
+		        AND metadata_refresh_due_at IS NULL
+		        AND (COALESCE(bio, '') = ''
+		             OR COALESCE(photo_path, '') = ''
+		             OR birth_date IS NULL
+		             OR updated_at < NOW() - make_interval(secs => %d)))
+		    OR (metadata_refresh_due_at IS NOT NULL AND metadata_refresh_due_at <= NOW())
+		    OR (metadata_refresh_attempted_at IS NOT NULL
+		        AND metadata_refresh_outcome IS NULL
+		        AND metadata_refresh_due_at IS NULL
+		        AND metadata_refresh_attempted_at <= NOW() - make_interval(secs => %d))
+		  )
+	`, int(catalog.PersonMetadataStaleAfter.Seconds()), int(catalog.PersonRefreshRetryAfter.Seconds()))
+}
+
+func peopleDeferredNullOutcomeSQL() string {
+	return fmt.Sprintf(`
+		SELECT count(*) FROM people
+		WHERE `+peopleHasExternalIDSQL+`
+		  AND metadata_refresh_attempted_at IS NOT NULL
+		  AND metadata_refresh_outcome IS NULL
+		  AND metadata_refresh_due_at IS NULL
+		  AND metadata_refresh_attempted_at > NOW() - make_interval(secs => %d)
+	`, int(catalog.PersonRefreshRetryAfter.Seconds()))
+}
+
 func waitPeopleDrained(ctx context.Context, db liveSQL, poll time.Duration) error {
+	query := peopleActiveOrEligibleSQL()
 	for {
-		remaining, err := querySingleInt(ctx, db, `
-			SELECT count(*) FROM people
-			WHERE (metadata_refresh_attempted_at IS NULL OR metadata_refresh_outcome IS NULL)
-			  AND (COALESCE(tmdb_id, '') <> '' OR COALESCE(imdb_id, '') <> '' OR COALESCE(tvdb_id, '') <> '')
-		`)
+		remaining, err := querySingleInt(ctx, db, query)
 		if err != nil {
 			return err
 		}
@@ -708,9 +748,10 @@ func collectLiveArtworkSummary(ctx context.Context, db liveSQL, configDir string
 }
 
 type peopleCounts struct {
-	total     int
-	attempted int
-	answered  int
+	total               int
+	attempted           int
+	answered            int
+	deferredNullOutcome int
 }
 
 func queryPeopleCounts(ctx context.Context, db liveSQL) (peopleCounts, error) {
@@ -718,5 +759,6 @@ func queryPeopleCounts(ctx context.Context, db liveSQL) (peopleCounts, error) {
 	c.total, _ = querySingleInt(ctx, db, `SELECT count(*) FROM people`)
 	c.attempted, _ = querySingleInt(ctx, db, `SELECT count(*) FROM people WHERE metadata_refresh_attempted_at IS NOT NULL`)
 	c.answered, _ = querySingleInt(ctx, db, `SELECT count(*) FROM people WHERE metadata_refresh_outcome = 'answered'`)
+	c.deferredNullOutcome, _ = querySingleInt(ctx, db, peopleDeferredNullOutcomeSQL())
 	return c, nil
 }
