@@ -9,7 +9,7 @@ import { formatDate } from "@/lib/datetime";
 import { seasonDisplayName } from "../itemDetailLayout";
 import { missingRequestState } from "../missingRequestState";
 import { useFocusOnMount } from "../useFoldedRuns";
-import { MissingRequestChip } from "./UnavailableEpisodeCards";
+import { MissingRequestChip, UpcomingHatch } from "./UnavailableEpisodeCards";
 
 /*
  * Season-row cards for seasons the library has none of, drawn like the
@@ -62,27 +62,40 @@ function FadedPoster({
   );
 }
 
-function Caption({
+/** The caption under a poster, a second way to the season that screen readers and Tab skip. */
+function CaptionLink({
+  href,
+  onPrefetch,
   title,
   children,
   italic = false,
 }: {
+  href: string;
+  onPrefetch: () => Promise<unknown>;
   title: string;
   children: ReactNode;
   italic?: boolean;
 }) {
   return (
-    <div className="px-0.5 pt-2.5">
-      <div
-        dir="auto"
-        className={`bidi-text text-muted-foreground truncate text-[0.8125rem] font-semibold ${italic ? "italic" : ""}`}
-      >
-        {title}
+    <ViewTransitionLink
+      to={href}
+      onPrefetch={onPrefetch}
+      tabIndex={-1}
+      aria-hidden
+      className="block"
+    >
+      <div className="px-0.5 pt-2.5">
+        <div
+          dir="auto"
+          className={`bidi-text text-muted-foreground truncate text-[0.8125rem] font-semibold ${italic ? "italic" : ""}`}
+        >
+          {title}
+        </div>
+        <div className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-xs">
+          {children}
+        </div>
       </div>
-      <div className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-xs">
-        {children}
-      </div>
-    </div>
+    </ViewTransitionLink>
   );
 }
 
@@ -129,14 +142,7 @@ export function UnavailableSeasonSlide({
             seriesPosterUrl={seriesPosterUrl}
             className="opacity-25 grayscale"
           />
-          <div
-            aria-hidden
-            className="absolute inset-0"
-            style={{
-              backgroundImage:
-                "repeating-linear-gradient(135deg, rgb(255 255 255 / 0.06) 0 2px, transparent 2px 10px)",
-            }}
-          />
+          <UpcomingHatch />
           <div className="absolute inset-0 flex items-center justify-center px-2">
             <span className="bg-primary text-primary-foreground inline-flex max-w-[calc(100%-0.5rem)] items-center gap-1 rounded-full px-2.5 py-1 text-[0.6875rem] font-semibold whitespace-nowrap shadow-md">
               <CalendarClock className="h-3.5 w-3.5 shrink-0 @max-[8rem]:hidden" aria-hidden />
@@ -144,19 +150,11 @@ export function UnavailableSeasonSlide({
             </span>
           </div>
         </ViewTransitionLink>
-        <ViewTransitionLink
-          to={href}
-          onPrefetch={onPrefetch}
-          tabIndex={-1}
-          aria-hidden
-          className="block"
-        >
-          <Caption title={name} italic>
-            <span className="border-primary/60 text-primary rounded-sm border px-1.5 py-px text-[0.625rem] font-bold tracking-wider uppercase">
-              {t("web.detail.seasons.upcomingTag")}
-            </span>
-          </Caption>
-        </ViewTransitionLink>
+        <CaptionLink href={href} onPrefetch={onPrefetch} title={name} italic>
+          <span className="border-primary/60 text-primary rounded-sm border px-1.5 py-px text-[0.625rem] font-bold tracking-wider uppercase">
+            {t("web.detail.seasons.upcomingTag")}
+          </span>
+        </CaptionLink>
       </div>
     );
   }
@@ -189,17 +187,9 @@ export function UnavailableSeasonSlide({
         </ViewTransitionLink>
         <MissingRequestChip request={request} />
       </div>
-      <ViewTransitionLink
-        to={href}
-        onPrefetch={onPrefetch}
-        tabIndex={-1}
-        aria-hidden
-        className="block"
-      >
-        <Caption title={name}>
-          <span className="truncate">{aired}</span>
-        </Caption>
-      </ViewTransitionLink>
+      <CaptionLink href={href} onPrefetch={onPrefetch} title={name}>
+        <span className="truncate">{aired}</span>
+      </CaptionLink>
     </div>
   );
 }

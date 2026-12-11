@@ -101,8 +101,8 @@ func (h *CatalogResourceHandler) SeriesUnavailableSeasons(ctx context.Context, v
 			Title:                season.Title,
 			PosterThumbhash:      season.PosterThumbhash,
 			State:                state,
-			FirstAirDate:         summary.FirstAirDate.Format("2006-01-02"),
-			LastAirDate:          summary.LastAirDate.Format("2006-01-02"),
+			FirstAirDate:         summary.FirstAirDate.Format(time.DateOnly),
+			LastAirDate:          summary.LastAirDate.Format(time.DateOnly),
 			AiredEpisodeCount:    summary.Aired,
 			UpcomingEpisodeCount: summary.Upcoming,
 		}

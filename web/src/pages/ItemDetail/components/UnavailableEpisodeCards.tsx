@@ -125,6 +125,20 @@ function daysUntil(airs: string | null, now = new Date()): number | null {
 }
 
 /** An episode that airs today or later. */
+/** Diagonal hatching: the "not here yet" texture no aired card has. */
+export function UpcomingHatch() {
+  return (
+    <div
+      aria-hidden
+      className="absolute inset-0"
+      style={{
+        backgroundImage:
+          "repeating-linear-gradient(135deg, rgb(255 255 255 / 0.06) 0 2px, transparent 2px 10px)",
+      }}
+    />
+  );
+}
+
 export function UpcomingEpisodeCard({
   episode,
   art,
@@ -157,15 +171,7 @@ export function UpcomingEpisodeCard({
         className={`border-foreground/30 relative aspect-video overflow-hidden border-2 border-dashed ${CARD_FRAME}`}
       >
         <UnavailableArt art={art} className="opacity-25 grayscale" />
-        {/* Diagonal hatching: the "not here yet" texture no aired card has. */}
-        <div
-          aria-hidden
-          className="absolute inset-0"
-          style={{
-            backgroundImage:
-              "repeating-linear-gradient(135deg, rgb(255 255 255 / 0.06) 0 2px, transparent 2px 10px)",
-          }}
-        />
+        <UpcomingHatch />
         <div className="absolute inset-0 flex items-center justify-center">
           <span className="bg-primary text-primary-foreground inline-flex max-w-[calc(100%-1rem)] items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold whitespace-nowrap shadow-md">
             <CalendarClock className="h-3.5 w-3.5 shrink-0" aria-hidden />
