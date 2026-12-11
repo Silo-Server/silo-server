@@ -49,6 +49,11 @@ type PersonRefreshWorkerConfig struct {
 	// claim them (catalog.PersonRefreshAttemptLease). A batch stops starting
 	// lookups once less than RefreshTimeout is left on it.
 	ClaimLease time.Duration
+	// Concurrency is how many background lookups may be in flight at once.
+	// Starts stay paced by Delay (the configured rate); this only lets a slow
+	// provider answer overlap with the next start. Below 2 runs them one at a
+	// time.
+	Concurrency int
 }
 
 func DefaultPersonRefreshWorkerConfig() PersonRefreshWorkerConfig {
@@ -58,6 +63,7 @@ func DefaultPersonRefreshWorkerConfig() PersonRefreshWorkerConfig {
 		BatchSize:      100,
 		RefreshTimeout: 2 * time.Minute,
 		ClaimLease:     time.Hour,
+		Concurrency:    4,
 	}
 }
 
@@ -99,6 +105,9 @@ func NewPersonRefreshWorker(service PersonRefresher, config PersonRefreshWorkerC
 	}
 	if config.ClaimLease <= 0 {
 		config.ClaimLease = time.Hour
+	}
+	if config.Concurrency < 1 {
+		config.Concurrency = 1
 	}
 
 	w := &PersonRefreshWorker{
@@ -217,6 +226,14 @@ func (w *PersonRefreshWorker) processBatch() bool {
 		return false
 	}
 
+	// Lookups start at the configured rate but may overlap, so a provider's
+	// network latency does not cap throughput below that rate. Only this
+	// goroutine starts them; at most config.Concurrency run at once.
+	slots := make(chan struct{}, w.config.Concurrency)
+	var inFlight sync.WaitGroup
+	var limited atomic.Bool
+	defer inFlight.Wait()
+
 	for index, id := range batch {
 		if !w.waitForNextLookup(id, done) {
 			return false
@@ -237,10 +254,31 @@ func (w *PersonRefreshWorker) processBatch() bool {
 			return true
 		}
 		w.nextLookup = w.now().Add(time.Duration(w.delay.Load()))
-		if err := w.refresh(id, claimedAt); w.rateLimited(err) {
-			// The rest of the batch comes back when its claims' lease runs out.
+		if w.config.Concurrency <= 1 {
+			if err := w.refresh(id, claimedAt); w.rateLimited(err) {
+				// The rest of the batch comes back when its claims' lease runs out.
+				return false
+			}
+			continue
+		}
+		select {
+		case slots <- struct{}{}:
+		case <-w.stop:
 			return false
 		}
+		inFlight.Add(1)
+		go func() {
+			defer inFlight.Done()
+			defer func() { <-slots }()
+			if err := w.refresh(id, claimedAt); w.rateLimited(err) {
+				limited.Store(true)
+			}
+		}()
+	}
+	inFlight.Wait()
+	if limited.Load() {
+		// The rest of the batch comes back when its claims' lease runs out.
+		return false
 	}
 	return len(batch) >= limit
 }

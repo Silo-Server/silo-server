@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -127,3 +128,62 @@ func TestPersonRefreshWorkerClaimLimitFitsTheLease(t *testing.T) {
 		}
 	}
 }
+
+// Lookups start at the configured rate but overlap, up to Concurrency at once,
+// so a slow provider does not hold the sweep below that rate.
+func TestPersonRefreshWorkerOverlapsLookups(t *testing.T) {
+	service := &fakePersonRefresher{batches: [][]int64{{1, 2, 3, 4}}}
+	w := NewPersonRefreshWorker(service, PersonRefreshWorkerConfig{BatchSize: 4, Concurrency: 4})
+
+	var running, peak atomic.Int32
+	release := make(chan struct{})
+	service.onRefresh = func(int64) {
+		n := running.Add(1)
+		for {
+			p := peak.Load()
+			if n <= p || peak.CompareAndSwap(p, n) {
+				break
+			}
+		}
+		if n == 4 {
+			close(release)
+		}
+		select {
+		case <-release:
+		case <-time.After(5 * time.Second):
+		}
+		running.Add(-1)
+	}
+
+	w.processBatch()
+
+	if got := peak.Load(); got != 4 {
+		t.Fatalf("peak concurrent lookups = %d, want 4", got)
+	}
+	service.mu.Lock()
+	defer service.mu.Unlock()
+	if len(service.refreshed) != 4 {
+		t.Fatalf("refreshed %v, want all four", service.refreshed)
+	}
+}
+
+// A provider's rate limit seen by one overlapping lookup stops the batch.
+func TestPersonRefreshWorkerRateLimitStopsOverlappingBatch(t *testing.T) {
+	service := &fakePersonRefresher{
+		batches: [][]int64{{1, 2, 3}},
+		errs:    map[int64]error{1: rateLimitError{}},
+	}
+	w := NewPersonRefreshWorker(service, PersonRefreshWorkerConfig{BatchSize: 3, Concurrency: 2})
+
+	if more := w.processBatch(); more {
+		t.Fatal("processBatch() = true after a rate limit, want false")
+	}
+	if !w.paused() {
+		t.Fatal("worker is not paused after a rate limit")
+	}
+}
+
+type rateLimitError struct{}
+
+func (rateLimitError) Error() string                      { return "rate limited" }
+func (rateLimitError) RateLimitRetryAfter() time.Duration { return time.Minute }

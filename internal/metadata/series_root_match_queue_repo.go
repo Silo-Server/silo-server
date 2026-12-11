@@ -778,6 +778,41 @@ func (r *SeriesRootMatchQueueRepository) RetryNowByFolder(ctx context.Context, f
 	return int(tag.RowsAffected()), nil
 }
 
+// FlushQuietWindow makes the first attempt at a root due now instead of when
+// its quiet window ends. A scan that has finished listing its scope will queue
+// no more files for these roots, so the wait that coalesces a burst of file
+// events has no more to gain. Only rows never attempted and not leased move: a
+// row backed off after a failure keeps its backoff. An empty pathPrefix flushes
+// the whole folder. It returns the number of rows made due.
+func (r *SeriesRootMatchQueueRepository) FlushQuietWindow(ctx context.Context, folderID int, pathPrefix string) (int, error) {
+	if err := r.requireConfigured(); err != nil {
+		return 0, err
+	}
+	if err := requirePositiveSeriesQueueID("folder id", folderID); err != nil {
+		return 0, err
+	}
+	scopeExact, scopeLike := "", ""
+	if strings.TrimSpace(pathPrefix) != "" {
+		scopeExact = filepath.Clean(pathPrefix)
+		scopeLike = pathPrefixLike(scopeExact)
+	}
+	tag, err := r.pool.Exec(ctx, `
+		UPDATE series_root_match_queue q
+		SET available_at = LEAST(q.available_at, NOW()),
+			updated_at = NOW()
+		WHERE q.media_folder_id = $1
+		  AND q.state = 'pending'
+		  AND q.attempt_count = 0
+		  AND q.lease_token = ''
+		  AND q.available_at > NOW()
+		  AND ($2 = '' OR q.observed_root_path = $2 OR q.observed_root_path LIKE $3 ESCAPE '\')
+	`, folderID, scopeExact, scopeLike)
+	if err != nil {
+		return 0, fmt.Errorf("flushing series root queue quiet window: %w", err)
+	}
+	return int(tag.RowsAffected()), nil
+}
+
 // WakeRoot returns one root's parked or backed-off row to pending so the
 // worker claims it again. Unlike RetryNowByFolder it requests no rerun, so
 // files under the root that are already matched stay out of the attempt. A

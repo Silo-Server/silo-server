@@ -1648,22 +1648,42 @@ func (r *PersonRepository) ClaimRefreshCandidates(ctx context.Context, limit int
 		{
 			name: "never looked up",
 			pick: `
-				SELECT id, -id::double precision AS sort_key
-				FROM people
-				WHERE metadata_refresh_attempted_at IS NULL
-					-- A claim not yet looked up has a due time and comes back
-					-- through the next step once its lease runs out.
-					AND metadata_refresh_due_at IS NULL
-					AND (tmdb_id <> '' OR imdb_id <> '' OR tvdb_id <> '')
-					AND (
-						COALESCE(bio, '') = ''
-						OR COALESCE(photo_path, '') = ''
-						OR birth_date IS NULL
-						OR updated_at < $3
-					)
-				ORDER BY id DESC
+				-- Prominence first within a bounded window of the newest
+				-- never-attempted people (indexed by idx_people_refresh_never_attempted):
+				-- directors, then actors by billing order, then other crew and
+				-- guest stars, then people with no credit on file. Bounding the
+				-- window keeps claims O(limit) on large catalogs instead of
+				-- probing item_people for every person in the table.
+				WITH window_candidates AS (
+					SELECT id
+					FROM people
+					WHERE metadata_refresh_attempted_at IS NULL
+						-- A claim not yet looked up has a due time and comes back
+						-- through the next step once its lease runs out.
+						AND metadata_refresh_due_at IS NULL
+						AND (tmdb_id <> '' OR imdb_id <> '' OR tvdb_id <> '')
+						AND (
+							COALESCE(bio, '') = ''
+							OR COALESCE(photo_path, '') = ''
+							OR birth_date IS NULL
+							OR updated_at < $3
+						)
+					ORDER BY id DESC
+					LIMIT GREATEST($1 * 25, 250)
+				)
+				SELECT p.id,
+					COALESCE((
+						SELECT MIN(CASE ip.kind WHEN 2 THEN 0 WHEN 1 THEN LEAST(ip.sort_order, 97) + 1 ELSE 98 END)
+						FROM item_people ip
+						WHERE ip.person_id = p.id
+					), 99)::double precision * 1e9 - p.id::double precision AS sort_key
+				FROM people p
+				JOIN window_candidates wc ON wc.id = p.id
+				WHERE p.metadata_refresh_attempted_at IS NULL
+					AND p.metadata_refresh_due_at IS NULL
+				ORDER BY sort_key, p.id DESC
 				LIMIT $1
-				FOR UPDATE SKIP LOCKED`,
+				FOR UPDATE OF p SKIP LOCKED`,
 			args: func(remaining int) []any {
 				return []any{remaining, PersonRefreshAttemptLease.Seconds(), time.Now().Add(-PersonMetadataStaleAfter)}
 			},

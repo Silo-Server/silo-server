@@ -543,6 +543,9 @@ func (s *MetadataService) renumberSeriesEpisodes(ctx context.Context, seriesID s
 	if !changed {
 		return nil
 	}
+	if len(plan.Merges) > 0 || relinked > 0 {
+		s.enqueueOwnedEpisodeStills(ctx, seriesID, nil)
+	}
 	slog.InfoContext(ctx, "metadata: renumbered episodes", "component", "metadata",
 		"series_id", seriesID, "provider", structureKey, "moved", len(plan.Moves), "merged", len(plan.Merges),
 		"files_relinked", relinked, "fallbacks_retired", retired, "seasons_pruned", pruned)

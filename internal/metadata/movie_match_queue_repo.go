@@ -579,6 +579,52 @@ func (r *MovieMatchQueueRepository) UpdateFailure(ctx context.Context, mediaFile
 	return nil
 }
 
+// RejectedContentIDsAwaitingBackoff returns the listed items whose every file
+// sits in the queue as a deterministic candidate_rejected failure that is
+// parked or backed off, with no rerun requested. Their inputs are unchanged
+// since the rejection (a change wakes the row and requests a rerun), so
+// matching them again would repeat the same provider lookups.
+func (r *MovieMatchQueueRepository) RejectedContentIDsAwaitingBackoff(ctx context.Context, contentIDs []string) (map[string]struct{}, error) {
+	if err := r.requireConfigured(); err != nil {
+		return nil, err
+	}
+	rejected := make(map[string]struct{})
+	if len(contentIDs) == 0 {
+		return rejected, nil
+	}
+	rows, err := r.pool.Query(ctx, `
+		SELECT mf.content_id
+		FROM media_files mf
+		LEFT JOIN movie_match_queue q ON q.media_file_id = mf.id
+		WHERE mf.content_id = ANY($1::text[])
+		  AND mf.missing_since IS NULL AND mf.extra_id IS NULL
+		GROUP BY mf.content_id
+		HAVING bool_and(
+			q.media_file_id IS NOT NULL
+			AND q.failure_kind = 'candidate_rejected'
+			AND q.deterministic_attempt_count > 0
+			AND NOT q.rerun_requested AND NOT q.lease_forced_rerun
+			AND q.lease_token = ''
+			AND (q.state = 'parked' OR q.available_at > NOW())
+		)
+	`, contentIDs)
+	if err != nil {
+		return nil, fmt.Errorf("listing rejected movie queue items: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("scanning rejected movie queue item: %w", err)
+		}
+		rejected[id] = struct{}{}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating rejected movie queue items: %w", err)
+	}
+	return rejected, nil
+}
+
 // RetryNowByFolder explicitly wakes every queued row, including parked and
 // future-backed-off work. Historical attempt_count remains available for audit.
 func (r *MovieMatchQueueRepository) RetryNowByFolder(ctx context.Context, folderID int) (int, error) {
