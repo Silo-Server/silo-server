@@ -6,7 +6,7 @@ import {
   useQueryClient,
   type Query,
 } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { V2ProblemError } from "@/api/v2/request";
 import { t } from "@/i18n";
@@ -479,6 +479,32 @@ function refusalKey(seasonId: string, body: unknown): string {
 }
 
 /**
+ * The requests the server refused, by season and body, kept by whoever owns
+ * the page: an admin can correct a season's number, keeping its id, and that
+ * request is new.
+ */
+export interface RefusedSeasons {
+  has: (seasonId: string, body: unknown) => boolean;
+  add: (seasonId: string, body: unknown) => void;
+}
+
+/**
+ * A refused-seasons store for components that mount and unmount season
+ * requests, such as the cards of a run that folds: a card that unmounts
+ * forgets nothing the store holds.
+ */
+export function useRefusedSeasons(): RefusedSeasons {
+  const [refused, setRefused] = useState<ReadonlySet<string>>(() => new Set());
+  return useMemo(
+    () => ({
+      has: (seasonId, body) => refused.has(refusalKey(seasonId, body)),
+      add: (seasonId, body) => setRefused((seen) => new Set(seen).add(refusalKey(seasonId, body))),
+    }),
+    [refused],
+  );
+}
+
+/**
  * A season's request state (getCatalogItemRequestState) and the request it
  * offers. The read is cheap and runs only while enabled, on servers with the
  * unavailable-episodes capability; a failed read offers nothing. Requesting
@@ -496,6 +522,8 @@ export function useSeasonRequest(
   season: { content_id: string; series_id?: string | null; season_number?: number | null },
   libraryId: number | undefined,
   enabled: boolean,
+  /** Keeps refusals past this hook's unmount; without it they last as long as the hook. */
+  sharedRefused?: RefusedSeasons,
 ): SeasonRequest {
   const queryClient = useQueryClient();
   const seriesId = season.series_id ?? "";
@@ -520,9 +548,9 @@ export function useSeasonRequest(
   });
   // The season a request from here succeeded for, until its re-read settles.
   const [sentFor, setSentFor] = useState<string | null>(null);
-  // The requests the server refused from here, by season and body: an admin
-  // can correct a season's number, keeping its id, and that request is new.
-  const [refused, setRefused] = useState<ReadonlySet<string>>(() => new Set());
+  // The requests the server refused from here (see RefusedSeasons).
+  const ownRefused = useRefusedSeasons();
+  const refused = sharedRefused ?? ownRefused;
   // When a follow from here last failed, per series: until a read answers
   // after it, a follow chip keeps the state it had; a later successful follow
   // forgets it.
@@ -546,7 +574,7 @@ export function useSeasonRequest(
     },
     onError: (err, variables) => {
       if (isRequestRefusal(err)) {
-        setRefused((seen) => new Set(seen).add(refusalKey(variables.seasonId, variables.body)));
+        refused.add(variables.seasonId, variables.body);
       }
       // Restart the title's reads on screen, as a success does through
       // invalidateRequestSurfaces: a read that started before the post
@@ -644,11 +672,7 @@ export function useSeasonRequest(
       },
     };
   }
-  if (
-    answer.state !== "requestable" ||
-    !answer.request ||
-    refused.has(refusalKey(seasonId, answer.request))
-  ) {
+  if (answer.state !== "requestable" || !answer.request || refused.has(seasonId, answer.request)) {
     return NO_SEASON_REQUEST;
   }
   const body = answer.request;

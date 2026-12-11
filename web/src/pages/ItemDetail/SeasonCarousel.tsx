@@ -2,6 +2,7 @@ import { useMemo, type ReactNode } from "react";
 import { Check, ChevronLeft, ChevronRight } from "lucide-react";
 import type { Season } from "@/api/types";
 import { usePrefetchCatalogSeason, type UnavailableSeason } from "@/hooks/queries/catalogRead";
+import { useRefusedSeasons } from "@/hooks/queries/useRequests";
 import { useCarouselEmbla } from "@/hooks/useCarouselEmbla";
 import { buildItemHref } from "@/lib/mediaNavigation";
 import { formatSeasonMeta, formatSeasonProgress, getSeasonDisplayTitle } from "./itemDetailLayout";
@@ -47,6 +48,9 @@ export default function SeasonCarousel({
   const { prefs: overlayPrefs } = useOverlayPrefs();
   // Runs of missing seasons, keyed by their first season; another series folds them all.
   const { isUnfolded, setFolded, refocus } = useFoldedRuns(seriesId);
+  // Held here, not per card: folding a run unmounts its cards, and a refused
+  // season must stay unoffered when the run unfolds again.
+  const refusedSeasons = useRefusedSeasons();
   const entries = useMemo(
     () => buildSeasonPickerEntries(seasons, unavailable),
     [seasons, unavailable],
@@ -63,6 +67,7 @@ export default function SeasonCarousel({
         seriesId={seriesId}
         libraryId={libraryId}
         seriesPosterUrl={seriesPosterUrl}
+        refusedSeasons={refusedSeasons}
         href={buildItemHref({ contentId: season.content_id, libraryId })}
         onPrefetch={() => prefetchSeason(season.content_id)}
       />

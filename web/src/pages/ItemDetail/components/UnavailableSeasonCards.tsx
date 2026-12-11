@@ -2,7 +2,7 @@ import { CalendarClock, ChevronsLeftRight, ChevronsRightLeft, CircleAlert } from
 import { useState, type ReactNode } from "react";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
 import type { UnavailableSeason } from "@/hooks/queries/catalogRead";
-import { useSeasonRequest } from "@/hooks/queries/useRequests";
+import { useSeasonRequest, type RefusedSeasons } from "@/hooks/queries/useRequests";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 import { useIntersectionObserver } from "@/hooks/useIntersectionObserver";
 import { useT } from "@/i18n";
@@ -106,6 +106,7 @@ export function UnavailableSeasonSlide({
   seriesId,
   libraryId,
   seriesPosterUrl,
+  refusedSeasons,
   href,
   onPrefetch,
 }: {
@@ -114,6 +115,8 @@ export function UnavailableSeasonSlide({
   seriesId?: string;
   libraryId?: number;
   seriesPosterUrl?: string;
+  /** Refusals that outlive this card, which unmounts when its run folds. */
+  refusedSeasons?: RefusedSeasons;
   href: string;
   onPrefetch: () => Promise<unknown>;
 }) {
@@ -135,6 +138,7 @@ export function UnavailableSeasonSlide({
     { content_id: season.content_id, series_id: seriesId },
     libraryId,
     requestable && near,
+    refusedSeasons,
   );
   const request = missingRequestState(seasonRequest, name);
   if (season.state === "upcoming") {

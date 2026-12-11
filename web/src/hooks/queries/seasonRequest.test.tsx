@@ -18,7 +18,7 @@ import {
   type StateAnswer,
 } from "./seasonRequest.test-support";
 import { storedDespiteError, useSaveEpisodeOrder } from "./episodeOrder";
-import { useSeasonRequest } from "./useRequests";
+import { useRefusedSeasons, useSeasonRequest } from "./useRequests";
 
 // The renumbering job a saved episode order queues ends only when a test
 // settles it.
@@ -170,6 +170,32 @@ describe("useSeasonRequest", () => {
       queryClient.clear();
     },
   );
+
+  it("keeps a refusal in a shared store after the hook that got it unmounts", async () => {
+    // A season card in a run that folds unmounts; unfolding mounts a new one.
+    const server = stubServer({ "season-2": "requestable" });
+    const queryClient = newClient();
+    const store = renderHook(() => useRefusedSeasons()).result;
+    const mount = () =>
+      renderHook(() => useSeasonRequest(season(2), undefined, true, store.current), {
+        wrapper: wrapperFor(queryClient),
+      });
+    const first = mount();
+    await waitFor(() => expect(first.result.current.kind).toBe("requestable"));
+    click(first.result.current);
+    await waitFor(() => expect(server.count("POST")).toBe(1));
+    act(() => server.settlePost(422));
+    await mutationsSettled(queryClient);
+    first.unmount();
+    const second = mount();
+    await waitFor(() => {
+      const read = queryClient.getQueryState(requestKeys.seasonState("series-1", "season-2"));
+      expect(read?.fetchStatus).toBe("idle");
+      expect(read?.status).toBe("success");
+    });
+    expect(second.result.current.kind).toBe("none");
+    queryClient.clear();
+  });
 
   it("offers a season again on return when its re-read answers as before", async () => {
     const server = stubServer({ "season-2": "requestable", "season-3": "requestable" });

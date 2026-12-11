@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Season } from "@/api/types";
@@ -8,6 +9,8 @@ import SeasonCarousel from "./SeasonCarousel";
 const mocks = vi.hoisted(() => ({
   request: vi.fn(),
   calls: [] as { seasonId: string; seriesId?: string | null; enabled: boolean }[],
+  // Whether the server refuses the next request for good (a 4xx such as 422).
+  refuse: false,
 }));
 
 vi.mock("@/hooks/queries/catalogRead", () => ({
@@ -18,12 +21,32 @@ vi.mock("@/hooks/queries/useRequests", () => ({
     season: { content_id: string; series_id?: string | null },
     _libraryId: unknown,
     enabled: boolean,
+    refused?: { has: (id: string) => boolean; add: (id: string) => void },
   ) => {
     mocks.calls.push({ seasonId: season.content_id, seriesId: season.series_id, enabled });
-    // Like the real hook, a disabled read answers nothing.
-    return enabled
-      ? { kind: "requestable", pending: false, request: mocks.request }
-      : { kind: "none" };
+    // Like the real hook: a disabled read answers nothing, nor does a refused
+    // season, and without a shared store a card keeps its own refusals.
+    const [own, setOwn] = useState<ReadonlySet<string>>(() => new Set());
+    const store = refused ?? {
+      has: (id: string) => own.has(id),
+      add: (id: string) => setOwn((seen) => new Set(seen).add(id)),
+    };
+    if (!enabled || store.has(season.content_id)) return { kind: "none" };
+    return {
+      kind: "requestable",
+      pending: false,
+      request: () => {
+        mocks.request();
+        if (mocks.refuse) store.add(season.content_id);
+      },
+    };
+  },
+  useRefusedSeasons: () => {
+    const [refused, setRefused] = useState<ReadonlySet<string>>(() => new Set());
+    return {
+      has: (id: string) => refused.has(id),
+      add: (id: string) => setRefused((seen) => new Set(seen).add(id)),
+    };
   },
 }));
 vi.mock("@/hooks/useCurrentProfile", () => ({
@@ -78,6 +101,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   mocks.request.mockReset();
   mocks.calls = [];
+  mocks.refuse = false;
 });
 
 describe("SeasonCarousel with missing and upcoming seasons", () => {
@@ -93,6 +117,18 @@ describe("SeasonCarousel with missing and upcoming seasons", () => {
     });
     // An upcoming season has nothing to request.
     expect(mocks.calls.find((call) => call.seasonId === "season-3")?.enabled ?? false).toBe(false);
+  });
+
+  it("offers no Request again on a refused season after its run folds and unfolds", () => {
+    mocks.refuse = true;
+    renderRow([unavailable(2, "missing"), unavailable(3, "missing")]);
+    fireEvent.click(screen.getByRole("button", { name: /seasons 2/i }));
+    fireEvent.click(screen.getAllByRole("button", { name: /request/i })[0]!);
+    expect(screen.getAllByRole("button", { name: /request/i })).toHaveLength(1);
+
+    fireEvent.click(screen.getAllByRole("button", { name: /fold/i })[0]!);
+    fireEvent.click(screen.getByRole("button", { name: /seasons 2/i }));
+    expect(screen.getAllByRole("button", { name: /request/i })).toHaveLength(1);
   });
 
   it("folds an unfolded run again when the series changes", () => {
