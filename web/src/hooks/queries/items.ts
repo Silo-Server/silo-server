@@ -152,10 +152,22 @@ export function invalidateSeriesEpisodes(queryClient: QueryClient, seriesId: str
   return Promise.all([
     resetSeasonRequests(queryClient, seriesId),
     queryClient.invalidateQueries({ queryKey: episodeKeys.seasons(seriesId) }),
-    queryClient.invalidateQueries({ queryKey: ["catalog", "series", seriesId, "seasons"] }),
+    reloadSeriesSeasonLists(queryClient, seriesId),
     queryClient.invalidateQueries({ queryKey: episodeKeys.all }),
     reloadItemEpisodeLists(queryClient),
   ]);
+}
+
+/**
+ * The series' season lists (its library seasons and those it has no file
+ * for) carry the numbers a refresh or renumber changed. As with the episode
+ * lists below, a first read still running started before the change, so it is
+ * cancelled before the lists are invalidated.
+ */
+async function reloadSeriesSeasonLists(queryClient: QueryClient, seriesId: string) {
+  const filters = { queryKey: ["catalog", "series", seriesId, "seasons"] };
+  await queryClient.cancelQueries(filters);
+  await queryClient.invalidateQueries(filters);
 }
 
 /**

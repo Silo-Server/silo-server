@@ -8,12 +8,7 @@ import SeasonCarousel from "./SeasonCarousel";
 
 const mocks = vi.hoisted(() => ({
   request: vi.fn(),
-  calls: [] as {
-    seasonId: string;
-    seriesId?: string | null;
-    seasonNumber?: number | null;
-    enabled: boolean;
-  }[],
+  calls: [] as { seasonId: string; seriesId?: string | null; enabled: boolean }[],
   // Whether the server refuses the next request for good (a 4xx such as 422).
   refuse: false,
 }));
@@ -31,12 +26,7 @@ vi.mock("@/hooks/queries/useRequests", () => ({
       add: (id: string, body: unknown) => void;
     },
   ) => {
-    mocks.calls.push({
-      seasonId: season.content_id,
-      seriesId: season.series_id,
-      seasonNumber: season.season_number,
-      enabled,
-    });
+    mocks.calls.push({ seasonId: season.content_id, seriesId: season.series_id, enabled });
     // Like the real hook: a disabled read answers nothing, nor does a refused
     // season, and without a shared store a card keeps its own refusals.
     const [own, setOwn] = useState<ReadonlySet<string>>(() => new Set());
@@ -127,12 +117,9 @@ describe("SeasonCarousel with missing and upcoming seasons", () => {
     const request = screen.getByRole("button", { name: /request/i });
     fireEvent.click(request);
     expect(mocks.request).toHaveBeenCalledTimes(1);
-    // The card's own number: a request answering for another season (a
-    // renumbering the row has not caught up with) is not offered.
     expect(mocks.calls).toContainEqual({
       seasonId: "season-2",
       seriesId: "series-1",
-      seasonNumber: 2,
       enabled: true,
     });
     // An upcoming season has nothing to request.

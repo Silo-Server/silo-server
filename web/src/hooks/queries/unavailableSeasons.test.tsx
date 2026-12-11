@@ -30,10 +30,13 @@ function stubServer({
   capability,
   list,
   items = [season2],
+  answers,
 }: {
   capability: Record<string, unknown> | "fail";
   list: "ok" | "fail";
   items?: unknown[];
+  /** Per list read, in order: answers it once released; later reads answer items. */
+  answers?: { items: unknown[]; release: Promise<void> }[];
 }) {
   const urls: string[] = [];
   vi.stubGlobal(
@@ -47,6 +50,8 @@ function stubServer({
           : json({ allowed: true, revision: "1", ...capability });
       }
       if (url.includes("/unavailable-seasons")) {
+        const held = answers?.shift();
+        if (held) return held.release.then(() => json({ items: held.items }));
         return list === "ok"
           ? json({ items })
           : json({ type: "about:blank", title: "boom", status: 500 }, 500);
@@ -108,6 +113,30 @@ describe("useCatalogSeriesUnavailableSeasons", () => {
     expect(reads()).toBe(1);
     await invalidateSeriesEpisodes(queryClient, "series-1");
     expect(reads()).toBe(2);
+    queryClient.clear();
+  });
+
+  // The first read can still be running when a renumber finishes; it started
+  // before the change, so it must not settle the list with the old seasons.
+  it("reads the list again when a renumber finishes during its first read", async () => {
+    let release!: () => void;
+    const stale = { ...season2, content_id: "season-old", season_number: 9 };
+    const urls = stubServer({
+      capability: { state: "available", unavailable_seasons: true },
+      list: "ok",
+      answers: [{ items: [stale], release: new Promise<void>((r) => (release = r)) }],
+    });
+    const queryClient = newClient();
+    const { result } = setup(queryClient);
+    await waitFor(() =>
+      expect(urls.filter((url) => url.includes("/unavailable-seasons"))).toHaveLength(1),
+    );
+    const reloading = invalidateSeriesEpisodes(queryClient, "series-1");
+    release();
+    await reloading;
+    await waitFor(() =>
+      expect(result.current.seasons.map((s) => s.content_id)).toEqual(["season-2"]),
+    );
     queryClient.clear();
   });
 
