@@ -129040,7 +129040,7 @@
     },
     {
       "type": 0,
-      "value": "–"
+      "value": " – "
     },
     {
       "type": 1,
@@ -129048,7 +129048,7 @@
     },
     {
       "type": 0,
-      "value": "~⟧"
+      "value": "~~⟧"
     }
   ],
   "web.detail.missing.stackLabel": [

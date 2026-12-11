@@ -213,7 +213,7 @@ describe("useUnavailableEpisodeCards", () => {
     },
     {
       labels: "air_date",
-      stackCaption: `${date("2005-04-04")}–${date("2005-04-07")}`,
+      stackCaption: `${date("2005-04-04")} – ${date("2005-04-07")}`,
       stackName: `4 missing episodes, ${date("2005-04-04")} to ${date("2005-04-07")}. Show all.`,
       missingName: `Episode 4, missing, aired ${date("2005-04-04")}`,
       upcomingName: `${date("2999-01-01")}, airs ${date("2999-01-01")}`,
@@ -233,7 +233,7 @@ describe("useUnavailableEpisodeCards", () => {
     {
       name: "out of order",
       dates: ["2005-04-06", "2005-04-04", "2005-04-07", "2005-04-05"],
-      caption: `${date("2005-04-04")}–${date("2005-04-07")}`,
+      caption: `${date("2005-04-04")} – ${date("2005-04-07")}`,
       label: `4 missing episodes, ${date("2005-04-04")} to ${date("2005-04-07")}. Show all.`,
     },
     {

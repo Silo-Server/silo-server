@@ -797,8 +797,9 @@ refresh renumbers the catalog. Until that refresh finishes, or after it fails un
 succeeds, the answer may reflect the saved order rather than the numbering the season shows. The read takes the same
 `library_id` parameter and visibility rules as the season itself, so a season the viewer cannot
 open answers 404. Clients read it only for a season with a missing card, treat a failure or 404 as
-`none`. After posting a request, whatever its outcome, they read every loaded season of the title
-again and offer no Request chip for the title until those reads answer; a season whose read fails
+`none`. After posting a request, whatever its outcome, they read the title's seasons on screen again at
+once, mark its other loaded seasons stale so they are read again when shown, and offer no Request
+chip for the title until the reads on screen answer; a season whose read fails
 stays held until a later read of it answers, while the title's other seasons follow their own reads.
 
 `GET /api/v2/capabilities/unavailable-episodes` (`getUnavailableEpisodesCapability`) reports
