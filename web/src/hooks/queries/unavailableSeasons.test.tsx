@@ -29,9 +29,11 @@ function json(body: unknown, status = 200): Response {
 function stubServer({
   capability,
   list,
+  items = [season2],
 }: {
   capability: Record<string, unknown> | "fail";
   list: "ok" | "fail";
+  items?: unknown[];
 }) {
   const urls: string[] = [];
   vi.stubGlobal(
@@ -46,7 +48,7 @@ function stubServer({
       }
       if (url.includes("/unavailable-seasons")) {
         return list === "ok"
-          ? json({ items: [season2] })
+          ? json({ items })
           : json({ type: "about:blank", title: "boom", status: 500 }, 500);
       }
       return json({}, 404);
@@ -106,6 +108,21 @@ describe("useCatalogSeriesUnavailableSeasons", () => {
     expect(reads()).toBe(1);
     await invalidateSeriesEpisodes(queryClient, "series-1");
     expect(reads()).toBe(2);
+    queryClient.clear();
+  });
+
+  it("drops seasons in a state this client does not know", async () => {
+    const season3 = { ...season2, content_id: "season-3", season_number: 3, state: "upcoming" };
+    const season4 = { ...season2, content_id: "season-4", season_number: 4, state: "cancelled" };
+    stubServer({
+      capability: { state: "available", unavailable_seasons: true },
+      list: "ok",
+      items: [season2, season3, season4],
+    });
+    const queryClient = newClient();
+    const { result } = setup(queryClient);
+    await waitFor(() => expect(result.current.pending).toBe(false));
+    expect(result.current.seasons.map((s) => s.content_id)).toEqual(["season-2", "season-3"]);
     queryClient.clear();
   });
 

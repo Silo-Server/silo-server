@@ -312,7 +312,10 @@ export function useCatalogSeriesUnavailableSeasons(
         query: { ...libraryQuery(libraryId), ...artworkQuery("seasons"), today },
         signal,
       });
-      return seasons.items;
+      // A later server may add states; the row only knows how to show these.
+      return seasons.items.filter(
+        (season) => season.state === "missing" || season.state === "upcoming",
+      );
     },
     enabled: !!seriesId && support.seasons,
   });
