@@ -4,6 +4,7 @@
  */
 import type { Person, RequestMediaResult, UpdatePersonRequest } from "@/api/types";
 import { personFromV2 } from "@/api/v2/catalog";
+import type { components } from "@/api/v2/schema";
 import { v2, type V2Result, type V2Query } from "@/api/v2/request";
 
 export type PersonRefreshResult = V2Result<"POST /api/v2/catalog/people/{id}/refresh">;
@@ -72,12 +73,17 @@ export async function adminUpdatePerson(id: string, data: UpdatePersonRequest): 
   );
 }
 
-/** A title outside the library, as a Discover result with the person's roles on it. */
-export type PersonMissingTitle = RequestMediaResult & { roles: string[] };
-export interface PersonMissingTitles {
-  tmdb_linked: boolean;
+type WirePersonMissingTitles = components["schemas"]["PersonMissingTitles"];
+/**
+ * A title outside the library, as a Discover result with the person's roles
+ * on it. The wire types media_type as a string; it is the same
+ * "movie" | "series" union RequestMediaResult carries.
+ */
+export type PersonMissingTitle = RequestMediaResult &
+  Pick<WirePersonMissingTitles["items"][number], "roles">;
+export type PersonMissingTitles = Omit<WirePersonMissingTitles, "items"> & {
   items: PersonMissingTitle[];
-}
+};
 
 /** Whether the server lists a person's titles that are not in the library. */
 export function getPersonMissingTitlesCapability(options?: Pick<RequestInit, "signal">) {
@@ -96,7 +102,6 @@ export function getPersonMissingTitles(
   mediaType: "movie" | "series" | undefined,
   options?: Pick<RequestInit, "signal">,
 ): Promise<PersonMissingTitles> {
-  // The wire media_type is the same "movie" | "series" union, typed as string.
   return v2("GET /api/v2/catalog/people/{id}/missing-titles", {
     path: { id },
     query: mediaType ? { media_type: mediaType } : undefined,
