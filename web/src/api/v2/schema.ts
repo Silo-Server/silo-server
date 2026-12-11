@@ -8815,7 +8815,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Discover listPersonMissingTitles, the person page's list of titles the library does not have. */
+    /** Discover listPersonMissingTitles, the person page's list of titles the library does not have. allowed is false for a profile blocked from requests, which the list refuses. */
     get: operations["getPersonMissingTitlesCapability"];
     put?: never;
     post?: never;

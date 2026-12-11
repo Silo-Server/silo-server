@@ -16,6 +16,10 @@ func (f *fakeRequests) PersonMissingTitles(_ context.Context, viewer mediareques
 	return []mediarequests.PersonTitle{{MediaResult: fixtureResult(949), Roles: []string{"Vincent Hanna", "Producer"}}}, nil
 }
 
+func (f *fakeRequests) PersonMissingTitlesAllowed(context.Context, mediarequests.Viewer) (bool, error) {
+	return !f.profileBlocked, nil
+}
+
 func personMissingDeps(svc *fakeRequests, people *fakeCatalogActions) Dependencies {
 	deps := requestDeps(svc)
 	deps.CatalogAccess = &fakeCatalog{}
@@ -56,6 +60,20 @@ func TestListPersonMissingTitles(t *testing.T) {
 	decodeBody(t, rec.Body, &body)
 	if rec.Code != http.StatusOK || body.TMDBLinked || body.Items == nil || len(body.Items) != 0 || svc.lastCall != "" {
 		t.Fatalf("unlinked person: status %d, body %s, service call %q", rec.Code, rec.Body.String(), svc.lastCall)
+	}
+}
+
+// The capability tells the viewer's profile whether the list answers it, so
+// a profile blocked from requests does not offer a view that is refused.
+func TestPersonMissingTitlesCapabilityFollowsTheProfile(t *testing.T) {
+	for _, blocked := range []bool{false, true} {
+		rec := do(t, NewHandler(personMissingDeps(&fakeRequests{profileBlocked: blocked}, &fakeCatalogActions{})), http.MethodGet,
+			Prefix+"/capabilities/person-missing-titles", "", requestOwner)
+		var body PersonMissingTitlesCapability
+		decodeBody(t, rec.Body, &body)
+		if rec.Code != http.StatusOK || body.State != StateAvailable || body.Allowed == nil || *body.Allowed == blocked {
+			t.Fatalf("blocked=%v: status %d, body %s", blocked, rec.Code, rec.Body.String())
+		}
 	}
 }
 

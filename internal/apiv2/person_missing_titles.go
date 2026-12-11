@@ -48,7 +48,7 @@ type PersonMissingTitlesCapabilityOutput struct {
 
 func registerPersonMissingTitles(reg *Registry) {
 	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/capabilities/person-missing-titles", "getPersonMissingTitlesCapability", "catalog",
-		"Discover listPersonMissingTitles, the person page's list of titles the library does not have.")),
+		"Discover listPersonMissingTitles, the person page's list of titles the library does not have. allowed is false for a profile blocked from requests, which the list refuses.")),
 		reg.getPersonMissingTitlesCapability)
 
 	op := humaOp(http.MethodGet, Prefix+"/catalog/people/{id}/missing-titles", "listPersonMissingTitles", "catalog",
@@ -56,9 +56,22 @@ func registerPersonMissingTitles(reg *Registry) {
 	Register(reg, Operation{Operation: op, Class: ClassProfileScoped, ServiceBacked: true}, reg.listPersonMissingTitles)
 }
 
-func (reg *Registry) getPersonMissingTitlesCapability(_ context.Context, _ *CapabilityInput) (*PersonMissingTitlesCapabilityOutput, error) {
+// getPersonMissingTitlesCapability answers allowed=false to a profile blocked
+// from requests, which listPersonMissingTitles refuses.
+func (reg *Registry) getPersonMissingTitlesCapability(ctx context.Context, _ *CapabilityInput) (*PersonMissingTitlesCapabilityOutput, error) {
 	configured := reg.deps.Requests != nil && reg.deps.People != nil
 	doc := PersonMissingTitlesCapability{Capability: Capability{State: configuredCapabilityState(configured)}}
+	if configured {
+		// Without a profile there is no one the list could answer.
+		allowed := false
+		if svc, viewer, p := reg.requestViewer(ctx); p == nil {
+			var err error
+			if allowed, err = svc.PersonMissingTitlesAllowed(ctx, viewer); err != nil {
+				return nil, requestProblem(err)
+			}
+		}
+		doc.Allowed = &allowed
+	}
 	return &PersonMissingTitlesCapabilityOutput{Body: doc}, nil
 }
 

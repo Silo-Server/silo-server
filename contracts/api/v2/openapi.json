@@ -184897,7 +184897,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Discover listPersonMissingTitles, the person page's list of titles the library does not have.",
+        "summary": "Discover listPersonMissingTitles, the person page's list of titles the library does not have. allowed is false for a profile blocked from requests, which the list refuses.",
         "tags": [
           "catalog"
         ],
