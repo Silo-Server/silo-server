@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EpisodeListItem, ItemDetail } from "@/api/types";
+import { formatDate } from "@/lib/datetime";
 import { useUnavailableEpisodeCards } from "./useUnavailableEpisodeCards";
 
 function episode(n: number, airDate = "2005-04-01"): EpisodeListItem {
@@ -15,7 +16,12 @@ function episode(n: number, airDate = "2005-04-01"): EpisodeListItem {
   } as EpisodeListItem;
 }
 
-const missing = [4, 5, 6, 7].map((n) => episode(n));
+// Four aired episodes in a row (folded into a stack) and one untitled upcoming episode.
+const missing = [
+  ...[4, 5, 6, 7].map((n) => episode(n, `2005-04-0${n}`)),
+  { ...episode(9, "2999-01-01"), title: "" },
+];
+const date = (airDate: string) => formatDate(airDate, "medium");
 
 const mocks = vi.hoisted(() => ({
   state: "none" as "none" | "requested" | "requestable" | "followable",
@@ -65,8 +71,20 @@ const season = {
   series_id: "series-1",
 } as unknown as ItemDetail & { type: "season" };
 
-function Grid({ item = season }: { item?: ItemDetail & { type: "season" } }) {
-  const cards = useUnavailableEpisodeCards(item, [episode(1), episode(8)], false);
+function Grid({
+  item = season,
+  episodeLabels,
+}: {
+  item?: ItemDetail & { type: "season" };
+  episodeLabels?: string;
+}) {
+  const cards = useUnavailableEpisodeCards(
+    item,
+    [episode(1), episode(8)],
+    false,
+    undefined,
+    episodeLabels,
+  );
   return (
     <>
       {cards.map((card) => (
@@ -176,5 +194,31 @@ describe("useUnavailableEpisodeCards", () => {
     mocks.spoilers = { hideImages: false, hideOverviews: false, unresolved: false };
     const loaded = render(<Grid />);
     expect(loaded.container.querySelector('img[src*="/still-4"]')).not.toBeNull();
+  });
+
+  // A series labeled by air date (a sports league numbered S2026E296) names
+  // its gap cards by date, as its playable cards do; others keep SxxEyy.
+  it.each([
+    {
+      labels: undefined,
+      stackCaption: "S01E04–E07",
+      stackName: "4 missing episodes, S01E04 to S01E07. Show all.",
+      missingName: `S01E04 · Episode 4, missing, aired ${date("2005-04-04")}`,
+      upcomingName: `S01E09, airs ${date("2999-01-01")}`,
+    },
+    {
+      labels: "air_date",
+      stackCaption: `${date("2005-04-04")}–${date("2005-04-07")}`,
+      stackName: `4 missing episodes, ${date("2005-04-04")} to ${date("2005-04-07")}. Show all.`,
+      missingName: `Episode 4, missing, aired ${date("2005-04-04")}`,
+      upcomingName: `${date("2999-01-01")}, airs ${date("2999-01-01")}`,
+    },
+  ])("labels gap cards for episode labels $labels", (row) => {
+    render(<Grid episodeLabels={row.labels} />);
+    expect(screen.getByText(row.stackCaption)).toBeTruthy();
+    expect(screen.getByRole("group", { name: row.upcomingName })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: row.stackName }));
+    expect(screen.getByRole("group", { name: row.missingName })).toBeTruthy();
+    if (row.labels) expect(document.body.textContent).not.toMatch(/S\d\dE\d\d/);
   });
 });

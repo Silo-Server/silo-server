@@ -58,7 +58,13 @@ export default function SeasonContent({
   } = useItemEpisodes(item.content_id, libraryId);
 
   const episodes = episodesData?.episodes ?? [];
-  const unavailableCards = useUnavailableEpisodeCards(item, episodes, episodesLoading, libraryId);
+  const unavailableCards = useUnavailableEpisodeCards(
+    item,
+    episodes,
+    episodesLoading,
+    libraryId,
+    item.episode_labels,
+  );
   // The season's pending language also covers its episodes. While an episode
   // is the thing missing, or the season has no overview of its own, the
   // translation status and action sit with the episode list; otherwise the

@@ -13,9 +13,10 @@ import { useEffect, useId, useRef } from "react";
 import type { EpisodeListItem } from "@/api/types";
 import { useT } from "@/i18n";
 import { formatDate, parseCalendarDate } from "@/lib/datetime";
-import { formatEpisodeCode } from "@/lib/episodeCardLabels";
+import { formatEpisodeLabel, labelsEpisodesByAirDate } from "@/lib/episodeCardLabels";
 import { formatEpisodeRangeCode } from "@/lib/episodeRange";
 import type { UnavailableArtwork } from "@/lib/upcomingEpisodes";
+import { episodeCardTitleParts } from "./episodeCardText";
 
 /*
  * Cards for the episodes of a season the library has no file for, placed in
@@ -24,18 +25,21 @@ import type { UnavailableArtwork } from "@/lib/upcomingEpisodes";
  *   - missing (aired, no file): amber, "Aired date", with the season request;
  *   - a stack folding more than three missing episodes in a row, and the Fold
  *     cards that sit at both ends of an unfolded stack.
+ * A series labeled by air date names its episodes by date instead of SxxEyy,
+ * as its playable cards do.
  */
 
 const CARD_FRAME = "rounded-[var(--radius-card,0.5rem)]";
 
-function episodeCode(episode: EpisodeListItem): string {
-  return formatEpisodeCode(episode.season_number, episode.episode_number);
+/** "S01E04", or the air date on a series labeled by date. */
+function episodeLabel(episode: EpisodeListItem, episodeLabels?: string): string {
+  return formatEpisodeLabel({ ...episode, episode_labels: episodeLabels });
 }
 
-function cardTitle(episode: EpisodeListItem): string {
-  const code = episodeCode(episode);
-  const title = episode.title?.trim();
-  return title ? `${code} · ${title}` : code;
+/** "S01E04 · Title"; on a series labeled by date, the title alone (or the date when untitled). */
+function cardTitle(episode: EpisodeListItem, episodeLabels?: string): string {
+  const { prefix, title } = episodeCardTitleParts(episode, episodeLabels);
+  return `${prefix}${title ?? ""}`;
 }
 
 function airDate(episode: EpisodeListItem): string {
@@ -106,9 +110,12 @@ function daysUntil(airs: string | null, now = new Date()): number | null {
 export function UpcomingEpisodeCard({
   episode,
   art,
+  episodeLabels,
 }: {
   episode: EpisodeListItem;
   art: UnavailableArtwork;
+  /** The series' episode labels: "air_date" names episodes by date. */
+  episodeLabels?: string;
 }) {
   const t = useT();
   const days = daysUntil(episode.air_date);
@@ -121,7 +128,7 @@ export function UpcomingEpisodeCard({
       : days !== null && days > 1
         ? t("web.detail.upcoming.inDays", { count: days })
         : "";
-  const title = cardTitle(episode);
+  const title = cardTitle(episode, episodeLabels);
   return (
     <div
       className="select-none"
@@ -256,14 +263,17 @@ export function MissingEpisodeCard({
   episode,
   art,
   request,
+  episodeLabels,
 }: {
   episode: EpisodeListItem;
   art: UnavailableArtwork;
   request: MissingRequestState;
+  /** The series' episode labels: "air_date" names episodes by date. */
+  episodeLabels?: string;
 }) {
   const t = useT();
   const date = airDate(episode);
-  const title = cardTitle(episode);
+  const title = cardTitle(episode, episodeLabels);
   return (
     <div
       className="select-none"
@@ -304,10 +314,13 @@ export function MissingStackCard({
   request,
   focusOnMount = false,
   onExpand,
+  episodeLabels,
 }: {
   episodes: [EpisodeListItem, ...EpisodeListItem[]];
   art: UnavailableArtwork;
   request: MissingRequestState;
+  /** The series' episode labels: "air_date" names the run by its first and last dates. */
+  episodeLabels?: string;
   /** Take focus when it appears, after a Fold card folded the run back into it. */
   focusOnMount?: boolean;
   onExpand: () => void;
@@ -319,7 +332,16 @@ export function MissingStackCard({
   }, [focusOnMount]);
   const first = episodes[0];
   const last = episodes[episodes.length - 1] ?? first;
-  const range = { first: episodeCode(first), last: episodeCode(last) };
+  const range = {
+    first: episodeLabel(first, episodeLabels),
+    last: episodeLabel(last, episodeLabels),
+  };
+  const caption = labelsEpisodesByAirDate(episodeLabels)
+    ? t("web.detail.episodes.numberRange", { start: range.first, end: range.last })
+    : formatEpisodeRangeCode(first.season_number, {
+        episode_number: first.episode_number,
+        episode_number_end: last.episode_number,
+      });
   return (
     <div className="group select-none">
       {/* The front card is a full-size card, aligned with its neighbours. Two
@@ -360,12 +382,7 @@ export function MissingStackCard({
         </div>
       </div>
       <div className="space-y-1">
-        <p className="text-muted-foreground truncate text-sm font-semibold">
-          {formatEpisodeRangeCode(first.season_number, {
-            episode_number: first.episode_number,
-            episode_number_end: last.episode_number,
-          })}
-        </p>
+        <p className="text-muted-foreground truncate text-sm font-semibold">{caption}</p>
         <p className="flex items-center gap-2 text-xs">
           <Tag tone="missing">{t("web.detail.missing.tag")}</Tag>
           <button
