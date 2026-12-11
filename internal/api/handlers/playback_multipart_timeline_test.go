@@ -78,6 +78,17 @@ func TestPersistStopAndHistoryMultipartItemTimeline(t *testing.T) {
 			t.Fatal("episode not watched after its last part finished")
 		}
 	})
+	t.Run("a resume the server moved to the second part saves that part's position", func(t *testing.T) {
+		handler, _ := newMultipartPersistHandler(t, splitEpisodeParts())
+		handler.persistStopAndHistory(context.Background(), &playback.Session{
+			ID: "session-moved", UserID: 1, ProfileID: "profile-1", RequestedMediaFileID: 41, MediaFileID: 42, Position: 35,
+		})
+		store, _ := handler.StoreProvider.ForUser(context.Background(), 1)
+		progress, err := store.GetProgress(context.Background(), "profile-1", "episode-1")
+		if err != nil || progress == nil || progress.PositionSeconds != 155 {
+			t.Fatalf("progress = %+v (err %v), want 155 on the whole episode", progress, err)
+		}
+	})
 	t.Run("a missing part saves nothing", func(t *testing.T) {
 		files := splitEpisodeParts()
 		delete(files, 41)

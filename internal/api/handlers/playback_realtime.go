@@ -232,14 +232,17 @@ func (h *PlaybackHandler) realtimeStopHistory(parent context.Context, session *p
 	if err == nil && file != nil {
 		result.MediaItemID = playbackProgressTarget(file)
 		result.DurationSeconds = float64(file.Duration)
-		frame, ok := h.sessionProgressFrame(ctx, session, file, session.Position)
+		var frame progressFrame
+		ok := false
+		if result.HistoryID != "" && !session.DisableProgressPersistence {
+			frame, ok = h.sessionProgressFrame(ctx, session, file, session.Position)
+		}
 		if ok {
 			// A part of a multipart presentation reports its position on
 			// the item's whole timeline, as its progress was saved.
 			result.FinalPositionSeconds, result.DurationSeconds = frame.position, frame.duration
 		}
-		result.Completed = ok && result.HistoryID != "" && !session.DisableProgressPersistence &&
-			frame.thresholds.Watched(frame.position, frame.duration)
+		result.Completed = ok && frame.thresholds.Watched(frame.position, frame.duration)
 	}
 	return realtimeStopOutcome{result: result, reason: endReasonForStop(session.ID, receipt.StopID), notify: notify}
 }

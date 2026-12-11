@@ -68,6 +68,9 @@ func (h *PlaybackHandler) multipartPartsV3(ctx context.Context, file *models.Med
 		return nil, err
 	}
 	total := file.PresentationPartTotal
+	if file.PresentationPartIndex < 1 || file.PresentationPartIndex > total {
+		return nil, errMultipartIncomplete
+	}
 	parts := make([]multipartPartV3, total)
 	for _, candidate := range append(siblings, file) {
 		// The requested file has already passed the access check. Keep the
@@ -155,6 +158,13 @@ type progressFrame struct {
 // A Jellyfin-protocol play keeps the part's own timeline: its progress reports
 // are saved that way (jellycompat), so its stop must not save the other one.
 func (h *PlaybackHandler) sessionProgressFrame(ctx context.Context, session *playback.Session, file *models.MediaFile, local float64) (progressFrame, bool) {
+	if file.PresentationPartTotal > 1 && (session == nil || !session.IsJellyfinCompat) {
+		playing, ok := h.sessionPlayingFile(ctx, session, file)
+		if !ok {
+			return progressFrame{}, false
+		}
+		file = playing
+	}
 	duration := float64(file.Duration)
 	thresholds := h.playbackThresholdsForFile(ctx, session, file, duration)
 	if file.PresentationPartTotal <= 1 || session != nil && session.IsJellyfinCompat {
@@ -176,6 +186,26 @@ func (h *PlaybackHandler) sessionProgressFrame(ctx context.Context, session *pla
 		}
 	}
 	return progressFrame{position: placement.itemPosition(local), duration: placement.total, thresholds: thresholds}, true
+}
+
+// sessionPlayingFile is the file whose clock session's position counts. The
+// writers load the requested file, which keeps an alternate version's hints,
+// but a resume the server maps (applyStartResumeV3) can start a later part
+// than the one requested, and a position on that part placed at the requested
+// part's offset would save the wrong point. ok is false when the playing file
+// cannot be loaded.
+func (h *PlaybackHandler) sessionPlayingFile(ctx context.Context, session *playback.Session, file *models.MediaFile) (*models.MediaFile, bool) {
+	if session == nil || session.MediaFileID <= 0 || session.MediaFileID == file.ID {
+		return file, true
+	}
+	if h.fileResolver == nil {
+		return nil, false
+	}
+	playing, err := h.fileResolver.GetByID(ctx, session.MediaFileID)
+	if err != nil || playing == nil {
+		return nil, false
+	}
+	return playing, true
 }
 
 // sessionScrobbleEvent is the watch-provider event for session's current

@@ -15,6 +15,26 @@ import { multipartResume } from "@/player/utils/multipartTimeline";
 import { subtitleNeedsBurnIn } from "@/player/utils/subtitleCodecs";
 import { resolveSubtitleAutoSelect } from "@/player/utils/subtitleSort";
 
+/**
+ * The file a saved position resumes from when playback names none: the last
+ * file played, while the item still lists it, else the first file of an item
+ * whose every version is in parts. Without one, a whole-item position could be
+ * sent as a position inside the first part.
+ */
+function multipartResumeFallbackFileId(item: WatchDetail): number | undefined {
+  const variants = item.playback_variants ?? [];
+  const lastFileId = item.user_data?.last_file_id ?? undefined;
+  const listed = (fileId: number) =>
+    variants.some((variant) =>
+      variant.parts.some((part) => part.versions.some((version) => version.file_id === fileId)),
+    );
+  if (lastFileId != null && listed(lastFileId)) return lastFileId;
+  if (variants.length > 0 && variants.every((variant) => variant.parts.length > 1)) {
+    return variants[0]?.default_file_id ?? variants[0]?.parts[0]?.versions[0]?.file_id;
+  }
+  return lastFileId;
+}
+
 export interface WatchRouteRequest {
   contentId: string;
   fileId?: number;
@@ -382,7 +402,7 @@ export function buildWatchPageProps({
   // part it falls in, at the position inside that part.
   const partResume = multipartResume(
     item.playback_variants,
-    request.fileId ?? item.user_data?.last_file_id,
+    request.fileId ?? multipartResumeFallbackFileId(item),
     savedPosition,
   );
   const initialPosition = partResume?.position ?? savedPosition;
