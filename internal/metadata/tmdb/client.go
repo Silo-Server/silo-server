@@ -1843,6 +1843,33 @@ func (c *Client) FindByExternalID(ctx context.Context, source, externalID string
 	return c.fetchFind(ctx, path)
 }
 
+// FindTMDBID returns the TMDB ID of the movie or series (mediaType "movie" or
+// "series") known by imdbID or tvdbID, trying the ID that identifies
+// mediaType best first: TVDB for a series, IMDb for a movie. It answers 0 when
+// TMDB knows neither or the lookups fail; only cancellation is an error.
+// Lookups are cached as FindByExternalIDCached's are.
+func (c *Client) FindTMDBID(ctx context.Context, mediaType, imdbID, tvdbID string) (int, error) {
+	lookups := [][2]string{{ExternalSourceIMDb, imdbID}, {ExternalSourceTVDB, tvdbID}}
+	if mediaType == "series" {
+		lookups[0], lookups[1] = lookups[1], lookups[0]
+	}
+	for _, lookup := range lookups {
+		if lookup[1] == "" {
+			continue
+		}
+		results, err := c.FindByExternalIDCached(ctx, lookup[0], lookup[1])
+		if err != nil {
+			continue
+		}
+		for _, result := range results {
+			if result.MediaType == mediaType {
+				return result.ID, nil
+			}
+		}
+	}
+	return 0, ctx.Err()
+}
+
 // FindByExternalIDCached is FindByExternalID for lookups that recur, such as
 // matching every sync's list entries against the same catalog titles. It
 // serves a cached answer for the response cache TTL, and concurrent lookups of
