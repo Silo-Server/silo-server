@@ -3,6 +3,7 @@ package subtitles
 import (
 	"bytes"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -15,11 +16,15 @@ type SubtitleCue struct {
 	Lines []string
 }
 
+// srtBlankLine matches a line that holds only spaces or tabs.
+var srtBlankLine = regexp.MustCompile(`(?m)^[ \t]+$`)
+
 // ParseCues parses SRT or WebVTT subtitle bytes into cues. It tolerates both
 // comma (SRT) and period (VTT) millisecond separators, a leading WEBVTT header,
 // optional cue identifiers, VTT cue settings after the end timestamp, a UTF-8
-// BOM, and CRLF line endings. Malformed individual cues are skipped rather than
-// failing the whole document.
+// BOM, and CRLF line endings. An SRT block ends at an empty line or a line of
+// only spaces or tabs; WebVTT blocks end at an empty line only. Malformed
+// individual cues are skipped rather than failing the whole document.
 func ParseCues(data []byte) ([]SubtitleCue, error) {
 	text := string(data)
 	text = strings.TrimPrefix(text, "\ufeff")
@@ -30,6 +35,7 @@ func ParseCues(data []byte) ([]SubtitleCue, error) {
 		// In SRT, \r\r\n (a CRLF file converted twice) is one line break, as
 		// in the playback converter; the longest sequence goes first.
 		text = strings.NewReplacer("\r\r\n", "\n", "\r\n", "\n", "\r", "\n").Replace(text)
+		text = srtBlankLine.ReplaceAllString(text, "")
 	}
 
 	var cues []SubtitleCue
