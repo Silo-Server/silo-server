@@ -29,10 +29,8 @@ export default function PersonMissingTitles({
   const gridClasses = cardGridClasses(cardPresentation.poster_size);
   const { submit, isSubmitting } = useSubmitMediaRequest();
   const watchlist = useWatchlistTitleToggle();
-  // Under requestKeys.all, so a request sent from here (or anywhere) refreshes
-  // the cards' request state.
   const query = useQuery({
-    queryKey: [...requestKeys.all, "person-missing", personId, mediaType ?? "all"],
+    queryKey: requestKeys.personMissing(personId, mediaType),
     queryFn: ({ signal }) => getPersonMissingTitles(personId, mediaType, { signal }),
     staleTime: 5 * 60 * 1000,
   });

@@ -51,25 +51,9 @@ func (c *Client) PersonCredits(ctx context.Context, personID int) ([]PersonCredi
 		return nil, fmt.Errorf("tmdb: person id must be > 0 (got %d)", personID)
 	}
 	path := fmt.Sprintf("/person/%d/combined_credits", personID)
-	var credits []PersonCredit
-	if cached, ok := c.personCreditsCache.Get(path); ok {
-		credits = *cached
-	} else {
-		value, err := c.sharedFetch(ctx, "person_credits:"+path, func(ctx context.Context) (any, error) {
-			var resp personCreditsResponse
-			if err := c.doGet(ctx, path, &resp); err != nil {
-				return nil, err
-			}
-			credits := normalizePersonCredits(resp)
-			if c.responseCacheTTL > 0 {
-				c.personCreditsCache.Set(path, &credits, c.responseCacheTTL)
-			}
-			return credits, nil
-		})
-		if err != nil {
-			return nil, err
-		}
-		credits = value.([]PersonCredit)
+	credits, err := c.cachedPersonCredits(ctx, path)
+	if err != nil {
+		return nil, err
 	}
 	out := make([]PersonCredit, len(credits))
 	for i, credit := range credits {
@@ -79,6 +63,39 @@ func (c *Client) PersonCredits(ctx context.Context, personID int) ([]PersonCredi
 	return out, nil
 }
 
+// cachedPersonCredits answers from the cache, or fetches once for every
+// caller waiting on the same person and caches the normalized list.
+func (c *Client) cachedPersonCredits(ctx context.Context, path string) ([]PersonCredit, error) {
+	if cached, ok := c.personCreditsCache.Get(path); ok {
+		return *cached, nil
+	}
+	value, err := c.sharedFetch(ctx, "person_credits:"+path, func(ctx context.Context) (any, error) {
+		var resp personCreditsResponse
+		if err := c.doGet(ctx, path, &resp); err != nil {
+			return nil, err
+		}
+		credits := normalizePersonCredits(resp)
+		if c.responseCacheTTL > 0 {
+			c.personCreditsCache.Set(path, &credits, c.responseCacheTTL)
+		}
+		return credits, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	credits, ok := value.([]PersonCredit)
+	if !ok {
+		return nil, fmt.Errorf("tmdb: person credits fetch returned %T", value)
+	}
+	return credits, nil
+}
+
+// Silo-facing media types of a person credit.
+const (
+	creditMovie  = "movie"
+	creditSeries = "series"
+)
+
 func normalizePersonCredits(resp personCreditsResponse) []PersonCredit {
 	type key struct {
 		mediaType string
@@ -87,12 +104,12 @@ func normalizePersonCredits(resp personCreditsResponse) []PersonCredit {
 	index := map[key]int{}
 	var out []PersonCredit
 	add := func(entry personCreditEntry, role string) {
-		mediaType := ""
+		var mediaType string
 		switch entry.MediaType {
-		case "movie":
-			mediaType = "movie"
+		case creditMovie: // TMDB and Silo both say "movie"
+			mediaType = creditMovie
 		case "tv":
-			mediaType = "series"
+			mediaType = creditSeries
 		default:
 			return
 		}
@@ -103,7 +120,7 @@ func normalizePersonCredits(resp personCreditsResponse) []PersonCredit {
 		i, seen := index[k]
 		if !seen {
 			title, date := entry.Title, entry.ReleaseDate
-			if mediaType == "series" {
+			if mediaType == creditSeries {
 				title, date = entry.Name, entry.FirstAirDate
 			}
 			index[k] = len(out)

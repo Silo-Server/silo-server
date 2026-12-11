@@ -84,8 +84,8 @@ func (reg *Registry) listPersonMissingTitles(ctx context.Context, in *PersonMiss
 		return nil, serviceProblem(err)
 	}
 	out := PersonMissingTitles{Items: []PersonMissingTitle{}}
-	tmdbPersonID, err := strconv.Atoi(strings.TrimSpace(person.TmdbID))
-	if err != nil || tmdbPersonID <= 0 {
+	tmdbPersonID := tmdbPersonIDOf(person.TmdbID)
+	if tmdbPersonID <= 0 {
 		return &PersonMissingTitlesOutput{Body: out}, nil
 	}
 	out.TMDBLinked = true
@@ -112,4 +112,14 @@ func (reg *Registry) listPersonMissingTitles(ctx context.Context, in *PersonMiss
 	}
 	reg.markInWatchlist(ctx, marks)
 	return &PersonMissingTitlesOutput{Body: out}, nil
+}
+
+// tmdbPersonIDOf is the person's numeric TMDB ID, or 0 when they have none
+// or it is not a number.
+func tmdbPersonIDOf(raw string) int {
+	id, err := strconv.Atoi(strings.TrimSpace(raw))
+	if err != nil {
+		return 0
+	}
+	return id
 }

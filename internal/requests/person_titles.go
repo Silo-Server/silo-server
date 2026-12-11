@@ -2,6 +2,7 @@ package requests
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/Silo-Server/silo-server/internal/metadata/tmdb"
@@ -35,11 +36,11 @@ type personTitleKey struct {
 // discovery, and the viewer's rating ceiling hides titles above it.
 func (s *Service) PersonMissingTitles(ctx context.Context, viewer Viewer, tmdbPersonID int, mediaType MediaType) ([]PersonTitle, error) {
 	if s == nil || s.store == nil || s.tmdb == nil {
-		return nil, fmt.Errorf("request service is not configured")
+		return nil, errors.New("request service is not configured")
 	}
 	client, ok := s.tmdb.(TMDBPersonCreditsClient)
 	if !ok {
-		return nil, fmt.Errorf("requests: tmdb client cannot list person credits")
+		return nil, errors.New("requests: tmdb client cannot list person credits")
 	}
 	if tmdbPersonID <= 0 {
 		return nil, fmt.Errorf("%w: tmdb person id is required", ErrInvalidInput)
