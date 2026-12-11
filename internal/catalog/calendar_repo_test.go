@@ -138,6 +138,35 @@ func TestCalendarMovieHomeReleaseDB(t *testing.T) {
 			t.Errorf("%s: listed %v on %s as %q, want %s as %q", m.name, listed, d, ev.HomeRelease, m.wantDate, m.wantKind)
 		}
 	}
+
+	// Under a 1080p ceiling the calendar lists only a movie with a file the
+	// viewer may play.
+	for id, name := range ids {
+		switch name {
+		case "digital only":
+			batchEquivExec(t, pool, `INSERT INTO media_files (content_id, media_folder_id, file_path, resolution) VALUES ($1, $2, $3, '2160p')`, id, libraryID, "/"+id+".mkv")
+		case "physical first":
+			batchEquivExec(t, pool, `INSERT INTO media_files (content_id, media_folder_id, file_path, resolution) VALUES ($1, $2, $3, '1080p')`, id, libraryID, "/"+id+".mkv")
+		}
+	}
+	capped, err := NewCalendarRepository(pool).ListEvents(ctx, CalendarFilter{
+		Start:              time.Date(2026, time.November, 1, 0, 0, 0, 0, time.UTC),
+		End:                time.Date(2026, time.November, 30, 0, 0, 0, 0, time.UTC),
+		AllowedLibraryIDs:  []int{libraryID},
+		MaxPlaybackQuality: "1080p",
+	})
+	if err != nil {
+		t.Fatalf("ListEvents under a ceiling: %v", err)
+	}
+	var cappedNames []string
+	for _, ev := range capped {
+		if name, ok := ids[ev.ContentID]; ok {
+			cappedNames = append(cappedNames, name)
+		}
+	}
+	if len(cappedNames) != 1 || cappedNames[0] != "physical first" {
+		t.Errorf("under a 1080p ceiling: listed %v, want [physical first]", cappedNames)
+	}
 }
 
 func derefDate(s *string) string {

@@ -582,8 +582,9 @@ A viewer with a playback-quality ceiling (`max_playback_quality`) is not offered
 movie with no present file they may play: one within the ceiling, in a library
 they can use. Library listings and search, their filter values and letter index,
 Home and library rows (Continue Watching included, since the movie cannot be
-resumed), library collections, and the Jellyfin compatibility
-browse, search and Latest leave such a movie out. It returns once a version
+resumed), library collections, the calendar and Discover's upcoming titles
+(except the calendar's favorites and watchlist presets), and the Jellyfin
+compatibility browse, search and Latest leave such a movie out. It returns once a version
 within the ceiling arrives, on Home rows when their cached list next refreshes.
 Its files count from every library the viewer can use, so a movie listed in
 "Movies 4K" stays listed while its 1080p copy in "Movies" plays. The listing

@@ -465,6 +465,7 @@ func (h *RecommendationsHandler) blendUpcomingIntoDiscoverRows(
 		AllowedLibraryIDs:  filter.AllowedLibraryIDs,
 		DisabledLibraryIDs: filter.DisabledLibraryIDs,
 		MaturityLimits:     filter.MaturityLimits,
+		MaxPlaybackQuality: filter.MaxPlaybackQuality,
 	})
 	if err != nil {
 		return discoverRows, err

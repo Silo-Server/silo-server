@@ -154,9 +154,15 @@ func (h *CalendarHandler) calendarEvents(ctx context.Context, q CalendarQuery, a
 		AllowedLibraryIDs:  af.AllowedLibraryIDs,
 		DisabledLibraryIDs: af.DisabledLibraryIDs,
 		MaturityLimits:     af.MaturityLimits,
+		MaxPlaybackQuality: af.MaxPlaybackQuality,
 		RestrictByIDs:      scope.restrict,
 		RestrictToIDs:      scope.ids,
 		LibraryID:          q.LibraryID,
+	}
+
+	if q.Filter == calendarFilterFavorites || q.Filter == calendarFilterWatchlist {
+		// The profile's own records keep a movie the quality ceiling rules out.
+		cf.MaxPlaybackQuality = ""
 	}
 
 	events, err := h.repo.ListEvents(ctx, cf)
