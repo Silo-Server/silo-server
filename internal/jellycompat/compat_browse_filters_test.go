@@ -75,10 +75,20 @@ func TestBrowseLimitZeroCountsWithoutPage(t *testing.T) {
 	}
 }
 
+type genreFiltersBrowseSource struct {
+	stubBrowseSource
+	genreFilters []catalog.BrowseFilters
+}
+
+func (s *genreFiltersBrowseSource) ListGenres(_ context.Context, filters catalog.BrowseFilters) ([]string, error) {
+	s.genreFilters = append(s.genreFilters, filters)
+	return nil, nil
+}
+
 // Favorites, played history and requests for named items read records, so the
-// catalog browse keeps movies the viewer's quality ceiling rules out, whether
-// the catalog or the configured user store resolves the state; other browses,
-// unplayed included, do not.
+// catalog browse and its Filters2 values keep movies the viewer's quality
+// ceiling rules out, whether the catalog or the configured user store resolves
+// the state; other browses, unplayed included, do not.
 func TestBrowseKeepsRuledOutMoviesForRecordReads(t *testing.T) {
 	store := newJellycompatUserStore(t)
 	codec := NewResourceIDCodec()
@@ -94,7 +104,7 @@ func TestBrowseKeepsRuledOutMoviesForRecordReads(t *testing.T) {
 		{"/Items?Ids=" + codec.EncodeStringID(EncodedIDItem, "movie-1") + "&IncludeItemTypes=Movie", true},
 	} {
 		for _, catalogUserState := range []bool{true, false} {
-			browse := &stubBrowseSource{}
+			browse := &genreFiltersBrowseSource{}
 			svc := &directContentService{browseRepo: browse, storeProvider: compatTestUserStoreProvider{store: store}, catalogUserState: catalogUserState}
 			query := parseItemsQuery(httptest.NewRequest(http.MethodGet, tc.query, nil), codec)
 			if _, err := svc.BrowseItems(t.Context(), &Session{StreamAppUserID: 1, ProfileID: "p1"}, buildBrowseParams(query)); err != nil {
@@ -105,6 +115,12 @@ func TestBrowseKeepsRuledOutMoviesForRecordReads(t *testing.T) {
 			}
 			if got := browse.calls[0].filters.KeepRuledOutMovies; got != tc.want {
 				t.Errorf("%s (catalog state %v): KeepRuledOutMovies = %v, want %v", tc.query, catalogUserState, got, tc.want)
+			}
+			if _, err := svc.ListItemFilters(t.Context(), &Session{StreamAppUserID: 1, ProfileID: "p1"}, buildBrowseParams(query)); err != nil {
+				t.Fatalf("%s filters: %v", tc.query, err)
+			}
+			if got := browse.genreFilters[0].KeepRuledOutMovies; got != tc.want {
+				t.Errorf("%s (catalog state %v): filter values KeepRuledOutMovies = %v, want %v", tc.query, catalogUserState, got, tc.want)
 			}
 		}
 	}

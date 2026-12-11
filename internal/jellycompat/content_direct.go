@@ -461,10 +461,7 @@ func (s *directContentService) BrowseItems(ctx context.Context, session *Session
 		AudioLanguages:          splitCommaValues([]string{params.Get("audio_languages")}),
 		SubtitleLanguages:       splitCommaValues([]string{params.Get("subtitle_languages")}),
 		MaxPlaybackQuality:      filter.MaxPlaybackQuality,
-		// Favorites, played history and named items are reads of records,
-		// even when the user store resolves the state after the browse.
-		KeepRuledOutMovies: parseBool(params.Get("is_favorite"), false) || parseBool(params.Get("is_played"), false) ||
-			parseBool(params.Get("named_items"), false),
+		KeepRuledOutMovies:      readsRecords(params),
 	}
 	if collectionID := params.Get("collection_id"); collectionID != "" {
 		filters.RestrictToLibraryCollection(collectionID)
@@ -1192,6 +1189,14 @@ func (s *directContentService) ListEpisodesBySeasonID(ctx context.Context, sessi
 	return s.ListEpisodes(ctx, session, season.SeriesID, season.SeasonNumber, libraryID)
 }
 
+// readsRecords reports whether a browse reads favorites, played history or
+// named items, which keep a movie the quality ceiling rules out, even when the
+// user store resolves the state after the browse.
+func readsRecords(params url.Values) bool {
+	return parseBool(params.Get("is_favorite"), false) || parseBool(params.Get("is_played"), false) ||
+		parseBool(params.Get("named_items"), false)
+}
+
 func (s *directContentService) ListItemFilters(ctx context.Context, session *Session, params url.Values) (*upstreamItemFiltersResponse, error) {
 	filter := s.resolveFilter(ctx, session)
 
@@ -1203,6 +1208,7 @@ func (s *directContentService) ListItemFilters(ctx context.Context, session *Ses
 		MaturityLimits:     clampMaturityLimits(filter.MaturityLimits, params.Get("max_content_rating")),
 		// Offer only values of titles the browse can return.
 		MaxPlaybackQuality: filter.MaxPlaybackQuality,
+		KeepRuledOutMovies: readsRecords(params),
 	}
 
 	genres, err := s.browseRepo.ListGenres(ctx, filters)
