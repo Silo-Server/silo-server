@@ -56,16 +56,20 @@ const (
 	// node keeps its own catalog revision (resolvedListCatalogRevision), so a
 	// node that misses another server's event (a Redis disconnect while it was
 	// sent) can serve rows built before the change for up to this long instead
-	// of resolvedListTTL. Recently Added and admin edits already depend on the
-	// same delivery. Two consequences are accepted: a row can list a title
-	// with its old name, rating or ranking, and a split or merge can add a
-	// title to a library whose filtered row (a genre row, say) lists neither
-	// item, which that row leaves out until it is rebuilt. Neither shows a
-	// viewer a title outside their libraries: past the hard expiry, a row
-	// built for a library-restricted viewer is checked against the current
-	// memberships (see staleListLibraryAccessCheck). A revision shared through
-	// Postgres, checked before serving stale, would close the gap if it ever
-	// matters.
+	// of resolvedListTTL, and show a title's old name, rating or ranking.
+	// Recently Added and admin edits already depend on the same delivery, and
+	// the bound is accepted. It never shows a viewer a title outside their
+	// libraries: past the hard expiry, a row built for a library-restricted
+	// viewer is checked against the current memberships (see
+	// staleListLibraryAccessCheck). A revision shared through Postgres,
+	// checked before serving stale, would close the gap if it ever matters.
+	//
+	// Also accepted: a split or merge can add the target to a library whose
+	// filtered row (a genre row, say) lists neither item. It evicts only the
+	// rows that list one of them, so that row leaves the target out until the
+	// membership change's catalog event arrives, and on a server that misses
+	// that event for up to this long instead of resolvedListTTL. It never
+	// lists a wrong title.
 	resolvedListMaxStale = time.Hour
 	// resolvedListRefreshLead is how far ahead of expiry a background rebuild is
 	// kicked off, so steady traffic is always served a warm entry.
