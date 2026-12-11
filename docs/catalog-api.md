@@ -796,8 +796,10 @@ title held until a later read answers.
 calling either and shows no such cards on servers without it.
 
 The administrator setting `catalog.show_unavailable_episodes` (default `true`) turns the feature
-off server-wide. Off, the capability reports `state: disabled`, the list answers no episodes and
-the request state answers `none`, without a restart. A client still holding an earlier
+off server-wide. Off, the capability reports `state: disabled`, the list answers an empty `200`
+without checking its input (an unknown or hidden item id also gets one), and the request state
+answers `none`, without a restart. The request state still checks that the viewer can see the
+season, so it keeps answering `404` for one they cannot. A client still holding an earlier
 `available` answer reads those empty answers, so it shows no new cards either.
 
 ## External IDs on cards
