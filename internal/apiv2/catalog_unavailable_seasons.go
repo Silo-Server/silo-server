@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2"
+
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 )
 
@@ -15,6 +17,14 @@ type CatalogItemUnavailableSeasonsInput struct {
 	ArtworkQuery
 	LibraryID ID     `query:"library_id" doc:"The library the series is being viewed in; picks its presentation when the series is in several"`
 	Today     string `query:"today" format:"date" doc:"The viewer's local calendar date, YYYY-MM-DD. Episodes airing before it count as aired, the rest as upcoming. Defaults to the server's UTC date; send it so the list agrees with the season page's own split." example:"2027-01-06"`
+	// todaySent tells an empty today, which is malformed, from an omitted one.
+	todaySent bool
+}
+
+func (in *CatalogItemUnavailableSeasonsInput) Resolve(ctx huma.Context) []error {
+	u := ctx.URL()
+	in.todaySent = u.Query().Has("today")
+	return nil
 }
 
 // UnavailableSeason is a season of a series that no library has a file for.
@@ -52,7 +62,7 @@ func (reg *Registry) listCatalogItemUnavailableSeasons(ctx context.Context, in *
 		return nil, p
 	}
 	today := time.Now().UTC()
-	if in.Today != "" {
+	if in.todaySent {
 		// Postgres has no year 0, and the layout's four digits cap the year at 9999.
 		parsed, err := time.Parse(time.DateOnly, in.Today)
 		if err != nil || parsed.Year() < 1 {
