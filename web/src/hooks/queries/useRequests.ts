@@ -492,7 +492,8 @@ function refusalKey(seasonId: string, body: unknown): string {
  * can answer requestable for a season TMDB does not list, then refuse it.
  */
 export function useSeasonRequest(
-  season: { content_id: string; series_id?: string | null },
+  /** season_number is the number the page shows; a request naming another is not offered. */
+  season: { content_id: string; series_id?: string | null; season_number?: number | null },
   libraryId: number | undefined,
   enabled: boolean,
 ): SeasonRequest {
@@ -641,7 +642,9 @@ export function useSeasonRequest(
   if (
     answer.state !== "requestable" ||
     !answer.request ||
-    refused.has(refusalKey(seasonId, answer.request))
+    refused.has(refusalKey(seasonId, answer.request)) ||
+    // A renumbering the page has not caught up with yet.
+    (season.season_number != null && answer.season_number !== season.season_number)
   ) {
     return NO_SEASON_REQUEST;
   }

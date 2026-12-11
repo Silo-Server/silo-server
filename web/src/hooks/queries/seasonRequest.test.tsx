@@ -242,6 +242,36 @@ describe("useSeasonRequest", () => {
     queryClient.clear();
   });
 
+  // The page labels the chip with the season number it shows, which can lag
+  // an admin's renumbering; the request must not name another season.
+  it("offers nothing while the shown season number differs from the request's", async () => {
+    const server = stubServer({ "season-2": "requestable" });
+    server.numbers["season-2"] = 3;
+    const queryClient = newClient();
+    const shown = (n: number) => ({
+      content_id: "season-2",
+      series_id: "series-1",
+      season_number: n,
+    });
+    const page = renderHook(
+      (props: { n: number }) => useSeasonRequest(shown(props.n), undefined, true),
+      {
+        wrapper: wrapperFor(queryClient),
+        initialProps: { n: 2 },
+      },
+    );
+    await waitFor(() => expect(server.count("GET season-2")).toBe(1));
+    await waitFor(() =>
+      expect(
+        queryClient.getQueryState(requestKeys.seasonState("series-1", "season-2"))?.status,
+      ).toBe("success"),
+    );
+    expect(page.result.current.kind).toBe("none");
+    page.rerender({ n: 3 });
+    expect(label(page.result.current)).toBe("request:false");
+    queryClient.clear();
+  });
+
   it("lets a later read win over a request that succeeded", async () => {
     const states: Record<string, StateAnswer> = { "season-2": "requestable" };
     const server = stubServer(states);
