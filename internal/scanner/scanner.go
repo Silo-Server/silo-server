@@ -709,7 +709,8 @@ func walkOrderBefore(a, b string) bool {
 			bh = b[:bi]
 		}
 		if ah != bh {
-			return ah < bh
+			// ReadDir sorted the raw names before fspath encoded them.
+			return fspath.Decode(ah) < fspath.Decode(bh)
 		}
 		if ai < 0 || bi < 0 {
 			return ai < 0 && bi >= 0

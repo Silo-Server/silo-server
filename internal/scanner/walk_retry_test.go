@@ -9,6 +9,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/fspath"
 )
 
 // Exercise both discovery pipelines with an instance-local reader: no global
@@ -123,25 +125,34 @@ func TestDirectoryReadCancellationInterruptsBackoff(t *testing.T) {
 // A symlink alias that sorts first must keep its logical path even when a
 // parallel worker claims the shared directory through the later path first.
 func TestWalkSymlinkAliasKeepsDepthFirstPath(t *testing.T) {
+	for _, names := range [][2]string{{"a", "z"}, {"\xd8ystein", "星"}} {
+		t.Run(fspath.Display(fspath.Encode(names[0])), func(t *testing.T) {
+			testWalkSymlinkAlias(t, names[0], names[1])
+		})
+	}
+}
+
+func testWalkSymlinkAlias(t *testing.T, first, second string) {
+	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	target := filepath.Join(root, "z", "real")
+	target := filepath.Join(root, second, "real")
 	if err := os.MkdirAll(target, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(target, "movie.mkv"), []byte("media"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Mkdir(filepath.Join(root, "a"), 0o755); err != nil {
+	if err := os.Mkdir(filepath.Join(root, first), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(target, filepath.Join(root, "a", "link")); err != nil {
+	if err := os.Symlink(target, filepath.Join(root, first, "link")); err != nil {
 		t.Fatal(err)
 	}
 
-	// Hold the listing of "a" until "z/real" has been claimed and listed, so
+	// Hold the first directory until the target has been listed, so
 	// the later logical path wins the parallel claim.
 	realListed := make(chan struct{})
 	var once sync.Once
@@ -149,14 +160,14 @@ func TestWalkSymlinkAliasKeepsDepthFirstPath(t *testing.T) {
 		switch path {
 		case target:
 			once.Do(func() { close(realListed) })
-		case filepath.Join(root, "a"):
+		case fspath.Encode(filepath.Join(root, first)):
 			select {
 			case <-realListed:
 			case <-time.After(10 * time.Second):
-				return nil, errors.New("z/real was never listed")
+				return nil, errors.New("target was never listed")
 			}
 		}
-		return os.ReadDir(path)
+		return fspath.ReadDir(path)
 	}
 	var files, failures []string
 	sidecars := make(SidecarListing)
@@ -164,7 +175,7 @@ func TestWalkSymlinkAliasKeepsDepthFirstPath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{filepath.Join(root, "a", "link", "movie.mkv")}
+	want := []string{fspath.Encode(filepath.Join(root, first, "link", "movie.mkv"))}
 	if !reflect.DeepEqual(files, want) || len(failures) != 0 {
 		t.Fatalf("files=%v failures=%v; want %v and no failures", files, failures, want)
 	}
