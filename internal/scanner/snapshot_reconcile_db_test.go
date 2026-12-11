@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -756,8 +757,8 @@ type snapshotReconcileRow struct {
 	fileCount int
 }
 
-// snapshotReconcileLibrary seeds a movies library with roots and returns its
-// folder and a scanner.
+// snapshotReconcileLibrary seeds a movies library with roots, stored as its
+// library paths, and returns its folder and a scanner.
 func snapshotReconcileLibrary(t *testing.T, roots ...string) (*pgxpool.Pool, *models.MediaFolder, *Scanner) {
 	t.Helper()
 	return snapshotReconcileLibraryOfType(t, "movies", roots...)
@@ -769,8 +770,20 @@ func snapshotReconcileLibraryOfType(t *testing.T, folderType string, roots ...st
 	t.Helper()
 	pool := newScannerTestPool(t)
 	folderID := seedDeadRootTestFolder(t, pool, folderType, fmt.Sprintf("Snapshot reconciliation %d", time.Now().UnixNano()))
-	folder := &models.MediaFolder{ID: folderID, Type: folderType, Paths: roots}
+	folder := &models.MediaFolder{ID: folderID, Type: folderType}
+	snapshotReconcileSetPaths(t, pool, folder, roots)
 	return pool, folder, NewScanner(NewFileRepository(pool), "", nil, 2, false, time.Hour)
+}
+
+// snapshotReconcileSetPaths commits paths as the library paths, as an admin's
+// edit does, and sets them on folder, the copy a scan loads.
+func snapshotReconcileSetPaths(t *testing.T, pool *pgxpool.Pool, folder *models.MediaFolder, paths []string) {
+	t.Helper()
+	paths = slices.Clone(paths)
+	if _, err := catalog.NewFolderRepository(pool).Update(t.Context(), folder.ID, catalog.UpdateFolderInput{Paths: &paths}); err != nil {
+		t.Fatalf("set library paths: %v", err)
+	}
+	folder.Paths = paths
 }
 
 // snapshotReconcileMovie writes one movie file in its own folder under root and
@@ -994,6 +1007,64 @@ func TestFullScanWritesRootPromotedAboveLibraryFolderDB(t *testing.T) {
 	}
 }
 
+// TestSnapshotSweepKeepsRowsBackedByFilesDB: a series library folder inside a
+// same-named tagged show folder has its group rooted at the show folder, above
+// every library path. A single-file scan writes the three snapshots there, and
+// neither a full scan nor a sweep deletes them while a file inside the library
+// backs them, whether or not the file is marked missing (an offline root's
+// files stay marked missing and keep their rows).
+func TestSnapshotSweepKeepsRowsBackedByFilesDB(t *testing.T) {
+	setup := func(t *testing.T) (pool *pgxpool.Pool, folder *models.MediaFolder, scan *Scanner, show string, before map[string]snapshotReconcileRow) {
+		t.Helper()
+		show = filepath.Join(t.TempDir(), "The Bay (2019) {tvdb-368807}")
+		library := filepath.Join(show, "The Bay (2019)")
+		episode := filepath.Join(library, "S01E01.mkv")
+		writeRelinkTestMedia(t, episode, 1)
+		pool, folder, scan = snapshotReconcileLibraryOfType(t, "series", library)
+		if err := scan.ScanFile(t.Context(), episode, folder); err != nil {
+			t.Fatalf("scan episode: %v", err)
+		}
+		return pool, folder, scan, show, snapshotReconcileRead(t, pool, folder.ID, show, 3)
+	}
+	unchanged := func(t *testing.T, pool *pgxpool.Pool, folderID int, show string, before map[string]snapshotReconcileRow) {
+		t.Helper()
+		after := snapshotReconcileRead(t, pool, folderID, show, 3)
+		for _, table := range []string{"group", "location", "group_location"} {
+			snapshotReconcileCheckUnchanged(t, table, before, after)
+		}
+	}
+
+	t.Run("full_scan", func(t *testing.T) {
+		pool, folder, scan, show, before := setup(t)
+		snapshotReconcileScan(t, scan, folder)
+		unchanged(t, pool, folder.ID, show, before)
+	})
+
+	t.Run("missing_file", func(t *testing.T) {
+		pool, folder, _, show, before := setup(t)
+		if _, err := pool.Exec(t.Context(), `UPDATE media_files SET missing_since = now() WHERE media_folder_id = $1`, folder.ID); err != nil {
+			t.Fatalf("mark the file missing: %v", err)
+		}
+		roots := slices.Clone(folder.Paths)
+		for table, sweep := range map[string]func() error{
+			"group": func() error {
+				return NewScannedGroupRepository(pool).DeleteOutsideRoots(t.Context(), folder.ID, roots, folder.Paths)
+			},
+			"location": func() error {
+				return NewObservedLocationRepository(pool).DeleteOutsideRoots(t.Context(), folder.ID, roots, folder.Paths)
+			},
+			"group_location": func() error {
+				return NewGroupLocationRepository(pool).DeleteOutsideRoots(t.Context(), folder.ID, roots, folder.Paths)
+			},
+		} {
+			if err := sweep(); err != nil {
+				t.Fatalf("%s sweep: %v", table, err)
+			}
+		}
+		unchanged(t, pool, folder.ID, show, before)
+	})
+}
+
 // snapshotReconcileRootFileCount returns observed_file_count of the root
 // snapshot stored at path and fails the test when there is none.
 func snapshotReconcileRootFileCount(t *testing.T, pool *pgxpool.Pool, folderID int, path string) int {
@@ -1083,4 +1154,95 @@ func TestSnapshotUpsertStampsOneTimePerStatementDB(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestLibraryPathReplacementPrunesRemovedPathSnapshotsDB: a complete scan deletes
+// the snapshots under a library path the admin removed and keeps those under an
+// offline root; a scan that loaded the paths before an edit deletes nothing, so
+// it cannot remove the snapshots the scan of the edit wrote under the new path.
+// The root names sort differently in byte order (B-root, Z-root, a-root) and in
+// en_US order (a-root, B-root, Z-root), so a sweep that compared the paths in the
+// database's own order could find equal sets unequal and delete nothing.
+func TestLibraryPathReplacementPrunesRemovedPathSnapshotsDB(t *testing.T) {
+	roots := func() (aRoot, bRoot, cRoot string) {
+		root := t.TempDir()
+		return filepath.Join(root, "a-root"), filepath.Join(root, "B-root"), filepath.Join(root, "Z-root")
+	}
+
+	t.Run("removed_path_pruned_offline_root_kept", func(t *testing.T) {
+		aRoot, bRoot, cRoot := roots()
+		a := snapshotReconcileMovie(t, aRoot, "Alpha (2020)", 1)
+		b := snapshotReconcileMovie(t, bRoot, "Beta (2021)", 2)
+		c := snapshotReconcileMovie(t, cRoot, "Gamma (2022)", 3)
+		pool, folder, scan := snapshotReconcileLibrary(t, aRoot, bRoot)
+		snapshotReconcileScan(t, scan, folder)
+		aBefore := snapshotReconcileRead(t, pool, folder.ID, a, 3)
+		snapshotReconcileRead(t, pool, folder.ID, b, 3)
+		snapshotReconcileSetPaths(t, pool, folder, []string{aRoot, cRoot})
+		snapshotReconcileScan(t, scan, folder)
+		snapshotReconcileRead(t, pool, folder.ID, b, 0)
+		aAfter := snapshotReconcileRead(t, pool, folder.ID, a, 3)
+		snapshotReconcileCheckFirstSeen(t, aBefore, aAfter)
+		cBefore := snapshotReconcileRead(t, pool, folder.ID, c, 3)
+		if err := os.RemoveAll(cRoot); err != nil {
+			t.Fatal(err)
+		}
+		result := snapshotReconcileScan(t, scan, folder)
+		if len(result.UnreachableRoots) != 1 || result.UnreachableRoots[0] != cRoot {
+			t.Errorf("unreachable roots = %v, want [%s]", result.UnreachableRoots, cRoot)
+		}
+		cAfter := snapshotReconcileRead(t, pool, folder.ID, c, 3)
+		for _, table := range []string{"group", "location", "group_location"} {
+			snapshotReconcileCheckUnchanged(t, table, cBefore, cAfter)
+		}
+	})
+
+	t.Run("stale_scan_keeps_new_path_rows", func(t *testing.T) {
+		aRoot, bRoot, cRoot := roots()
+		snapshotReconcileMovie(t, aRoot, "Alpha (2020)", 1)
+		snapshotReconcileMovie(t, bRoot, "Beta (2021)", 2)
+		c := snapshotReconcileMovie(t, cRoot, "Gamma (2022)", 3)
+		pool, folder, scan := snapshotReconcileLibrary(t, aRoot, bRoot)
+		snapshotReconcileScan(t, scan, folder)
+		// The scan that loaded the old paths and is still running.
+		stale := *folder
+		snapshotReconcileSetPaths(t, pool, folder, []string{aRoot, cRoot})
+		// The scan the edit enqueued writes the new path's snapshots.
+		snapshotReconcileScan(t, scan, folder)
+		cBefore := snapshotReconcileRead(t, pool, folder.ID, c, 3)
+		// The old scan reaches its sweep.
+		snapshotReconcileScan(t, scan, &stale)
+		cAfter := snapshotReconcileRead(t, pool, folder.ID, c, 3)
+		for _, table := range []string{"group", "location", "group_location"} {
+			snapshotReconcileCheckUnchanged(t, table, cBefore, cAfter)
+		}
+	})
+
+	t.Run("empty_roots_refused", func(t *testing.T) {
+		aRoot, _, _ := roots()
+		a := snapshotReconcileMovie(t, aRoot, "Alpha (2020)", 1)
+		pool, folder, scan := snapshotReconcileLibrary(t, aRoot)
+		snapshotReconcileScan(t, scan, folder)
+		before := snapshotReconcileRead(t, pool, folder.ID, a, 3)
+		sweeps := map[string]func() error{
+			"group": func() error {
+				return NewScannedGroupRepository(pool).DeleteOutsideRoots(t.Context(), folder.ID, nil, folder.Paths)
+			},
+			"location": func() error {
+				return NewObservedLocationRepository(pool).DeleteOutsideRoots(t.Context(), folder.ID, nil, folder.Paths)
+			},
+			"group_location": func() error {
+				return NewGroupLocationRepository(pool).DeleteOutsideRoots(t.Context(), folder.ID, []string{}, folder.Paths)
+			},
+		}
+		for table, sweep := range sweeps {
+			if err := sweep(); err == nil {
+				t.Errorf("%s sweep over no roots = nil, want an error", table)
+			}
+		}
+		after := snapshotReconcileRead(t, pool, folder.ID, a, 3)
+		for _, table := range []string{"group", "location", "group_location"} {
+			snapshotReconcileCheckUnchanged(t, table, before, after)
+		}
+	})
 }

@@ -2127,9 +2127,13 @@
 # rows of its own scope (siblings, wildcard characters, "/" and an empty scope
 # included), and a scan that skips an equal row cannot lose it to a prune that
 # commits just after. Partial walks and single-file scans prune nothing; a
-# complete rescan prunes what it did not see, a full scan writes the root it
-# inferred above its library folder, a subtree scan leaves the root above its
-# scope alone, and one Reconcile stamps all its rows with one time.
+# complete rescan prunes what it did not see, and the snapshots under a removed
+# library path, except those of an offline root and those a media file inside the
+# library paths backs, missing or not. A scan that loaded the library
+# paths before an edit deletes nothing for the removed path, so it cannot take
+# the snapshots the scan of the edit wrote under the new one. A full scan writes
+# the root it inferred above its library folder, a subtree scan leaves the root
+# above its scope alone, and one Reconcile stamps all its rows with one time.
 ./internal/scanner TestSnapshotReconcileDB
 ./internal/scanner TestSnapshotReconcileWaitsForConcurrentPruneDB
 ./internal/scanner TestRescanRewritesChangedSnapshotsDB
@@ -2138,6 +2142,8 @@
 ./internal/scanner TestFullScanWritesRootPromotedAboveLibraryFolderDB
 ./internal/scanner TestSubtreeScanKeepsRootAboveItsScopeDB
 ./internal/scanner TestSnapshotUpsertStampsOneTimePerStatementDB
+./internal/scanner TestLibraryPathReplacementPrunesRemovedPathSnapshotsDB
+./internal/scanner TestSnapshotSweepKeepsRowsBackedByFilesDB
 
 # A scan-warning clear writes only when it changes a column, and a library scan
 # still clears the skipped row of a tagged root.

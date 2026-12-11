@@ -1269,7 +1269,8 @@ func scanCostLibraryBudget(kind string) scanCostBudget {
 				// legitimate: sighting writes; last_seen_at is a shown sighting time the admin Skipped Roots list sorts on.
 				"skipped_media_roots": {upd: 4},
 			},
-			statements:  map[string]int64{"finalize": 4, "match": 14, "other": 91},
+			// other includes the removed-path sweep: three batches of two statements (folder lock, delete).
+			statements:  map[string]int64{"finalize": 4, "match": 14, "other": 97},
 			folderReads: 6,
 		}
 	}
@@ -1280,7 +1281,8 @@ func scanCostLibraryBudget(kind string) scanCostBudget {
 			// legitimate: sighting writes; last_seen_at is a shown sighting time the admin Skipped Roots list sorts on.
 			"skipped_media_roots": {upd: 1},
 		},
-		statements:  map[string]int64{"finalize": 4, "match": 14, "other": 88},
+		// other includes the removed-path sweep: three batches of two statements (folder lock, delete).
+		statements:  map[string]int64{"finalize": 4, "match": 14, "other": 94},
 		folderReads: 6,
 	}
 }

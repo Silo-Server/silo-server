@@ -79,3 +79,18 @@ func NewGroupLocationRepository(pool *pgxpool.Pool) *GroupLocationRepository {
 func (r *GroupLocationRepository) Reconcile(ctx context.Context, folderID int, rows []models.MediaGroupLocation, pruneScope string) error {
 	return groupLocationSnapshot.reconcile(ctx, r.pool, folderID, rows, pruneScope)
 }
+
+// DeleteOutsideRoots deletes the stored locations of folderID outside every one
+// of roots, with the rules of ScannedGroupRepository.DeleteOutsideRoots; a media
+// file inside roots with the location's observed root path backs it.
+func (r *ObservedLocationRepository) DeleteOutsideRoots(ctx context.Context, folderID int, roots, loadedPaths []string) error {
+	return observedLocationSnapshot.deleteOutsideRoots(ctx, r.pool, folderID, roots, loadedPaths)
+}
+
+// DeleteOutsideRoots deletes the stored group locations of folderID outside
+// every one of roots, with the rules of ScannedGroupRepository.DeleteOutsideRoots;
+// a media file inside roots with the row's group key and observed root path
+// backs it.
+func (r *GroupLocationRepository) DeleteOutsideRoots(ctx context.Context, folderID int, roots, loadedPaths []string) error {
+	return groupLocationSnapshot.deleteOutsideRoots(ctx, r.pool, folderID, roots, loadedPaths)
+}

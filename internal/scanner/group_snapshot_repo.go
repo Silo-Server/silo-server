@@ -183,3 +183,14 @@ func escapeLikePattern(s string) string {
 func (r *ScannedGroupRepository) Reconcile(ctx context.Context, folderID int, rows []models.ScannedMediaGroup, pruneScope string) error {
 	return scannedGroupSnapshot.reconcile(ctx, r.pool, folderID, rows, pruneScope)
 }
+
+// DeleteOutsideRoots deletes the stored groups of folderID whose sample root
+// lies outside every one of roots, the folder's compacted configured roots, and
+// that no media file of the folder inside roots backs by group key. Offline and
+// protected roots are configured, so their rows stay. loadedPaths
+// are the library paths the scan loaded; when the committed paths differ, a path
+// edit ran during the scan and nothing is deleted. It returns an error for an
+// empty roots list before it sends a statement.
+func (r *ScannedGroupRepository) DeleteOutsideRoots(ctx context.Context, folderID int, roots, loadedPaths []string) error {
+	return scannedGroupSnapshot.deleteOutsideRoots(ctx, r.pool, folderID, roots, loadedPaths)
+}
