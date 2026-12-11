@@ -35015,7 +35015,7 @@ export interface components {
       evidence_json?: unknown;
       /**
        * Format: date-time
-       * @description When a scan first recorded this group's current snapshot; a group that a scan removed and a later scan records again starts over; for rows recorded before this release, the oldest sighting still stored
+       * @description When a scan first created this group's row; a scan that changes the group keeps it, and a group that a scan removed and a later scan records again gets a new row and a new time; for rows recorded before this release, the oldest sighting still stored
        * @example 2026-01-02T03:04:05.678Z
        */
       first_seen_at: string;
@@ -35025,7 +35025,7 @@ export interface components {
       inferred_type: string;
       /**
        * Format: date-time
-       * @description When a scan last changed what it records for this group; a scan that finds it unchanged leaves it alone, except a group with files under two of the library paths, which every full scan rewrites; for rows unchanged since before this release, the last sighting
+       * @description When a scan last changed what it records for this group; a scan that finds it unchanged leaves it alone, except that a full scan can rewrite a group with files under two separate library paths; for rows unchanged since before this release, the last sighting
        * @example 2026-01-02T03:04:05.678Z
        */
       last_seen_at: string;
