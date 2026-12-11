@@ -1916,9 +1916,11 @@ type PersonSearchOptions struct {
 // through the visible matches in the order the database finds them, each page
 // sorted by name, rather than through all matches in name order: putting
 // every match in name order before the limit reads thousands of people for a
-// common term. The walk has no defined order, so a plan change, a concurrent
-// scan of people or an updated row between requests can make a later page
-// repeat or skip a person; ordering it by ID costs a common term up to 0.3 s.
+// common term. The walk has no defined order, so a later page can repeat or
+// skip a person: a parallel plan can return a different page for each
+// identical request, and a plan change, a concurrent scan of people or an
+// updated row can shift the walk too. Ordering it by ID costs a common term
+// up to 0.3 s.
 // A search never counts its matches: with IncludeTotal the total is Offset
 // plus the page length, plus one more when the page is full so a client asks
 // for the next page. A search inside one item (ContentID) is the exception:
