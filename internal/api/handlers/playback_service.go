@@ -493,11 +493,10 @@ func (h *PlaybackHandler) scrobblePauseTransitionV2(ctx context.Context, sess *p
 	if loadErr != nil || file == nil {
 		return
 	}
-	targetID := playbackProgressTarget(file)
-	if targetID == "" {
+	event, ok := h.sessionScrobbleEvent(ctx, sess, file)
+	if !ok {
 		return
 	}
-	event := h.scrobbleEventForSession(ctx, sess, targetID, float64(file.Duration), sess.Position)
 	if sess.IsPaused {
 		if err := h.WatchScrobbler.ScrobblePause(ctx, event); err != nil {
 			slog.WarnContext(ctx, "failed to queue watch provider pause scrobble", "component", "api", "session", sess.ID, "error", err)
@@ -715,7 +714,7 @@ func (h *PlaybackHandler) attemptSessionV2(ctx context.Context, record *playback
 	}
 	session.DisableProgressPersistence = record.NormalizedRequest.ProgressPersistence == playback.ProgressPersistenceClientV3
 	if !session.DisableProgressPersistence && h.fileResolver != nil {
-		if file, err := h.fileResolver.GetByID(ctx, record.EffectiveMediaFileID); err == nil && !sessionOwnsResumeTimelineV3(file) {
+		if file, err := h.fileResolver.GetByID(ctx, record.EffectiveMediaFileID); err == nil && !sessionKeepsMultipartProgressV3(file, record.NormalizedRequest.ClientFeatures) {
 			session.DisableProgressPersistence = true
 		}
 	}

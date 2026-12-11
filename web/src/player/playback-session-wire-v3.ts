@@ -32,13 +32,16 @@ const BASE_CLIENT_FEATURES_V3 = [FEATURE_PLAYBACK_PLAN_V3];
 /**
  * The features the video watch page adds: it executes the realtime
  * `plan_invalidated` command (see `VideoPlayer`) and replans off the plan the
- * server names, and it leaves with its own notice when the server ends a
- * session paused too long (410 `playback_session_paused_timeout`).
+ * server names, it leaves with its own notice when the server ends a session
+ * paused too long (410 `playback_session_paused_timeout`), and it resumes a
+ * multipart item's saved position on the whole item by mapping it to a part
+ * (`multipartResume`).
  */
 export const VIDEO_CLIENT_FEATURES_V3 = [
   FEATURE_PLAN_INVALIDATED_V3,
   "marker_thumbnails_v1",
   "paused_timeout_v1",
+  "multipart_item_timeline_v1",
 ];
 
 /**

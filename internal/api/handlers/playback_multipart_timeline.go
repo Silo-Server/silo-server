@@ -1,0 +1,194 @@
+package handlers
+
+import (
+	"context"
+	"errors"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/playback"
+	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/watchsync"
+)
+
+// A multipart presentation (a movie's CD1/CD2, an episode's part1/part2) is
+// one item whose files each play on their own clock. Its progress row is the
+// item's, so a part's position is saved on the item's whole timeline: the
+// durations of the earlier parts plus the position inside this part. The
+// catalog publishes the same durations in playback_variants[].parts, so a
+// client maps a saved position back to a part with the same arithmetic.
+
+var (
+	errMultipartIncomplete = errors.New("multipart sequence incomplete")
+	errMultipartDuration   = errors.New("part duration unavailable")
+)
+
+// isMultipartVideoV3 reports whether file is a part of a multipart movie or a
+// split episode: the presentations whose clients may save progress on the
+// item's whole timeline (FeatureMultipartItemTimelineV3).
+func isMultipartVideoV3(file *models.MediaFile) bool {
+	if file == nil || file.PresentationPartTotal <= 1 {
+		return false
+	}
+	return file.PresentationKind == "multipart_movie" || file.PresentationKind == "split_episode"
+}
+
+// multipartPartV3 is one part of a presentation: the file that represents it
+// and its duration, the longest of its versions, as the catalog publishes it in
+// playback_variants[].parts[].total_duration_seconds.
+type multipartPartV3 struct {
+	file     *models.MediaFile
+	duration float64
+}
+
+// multipartPartsV3 is file's presentation in part order. Its files are those
+// of the same episode (a split episode) or item, in the same media folder,
+// edition, presentation group, and part count, that access allows. A part
+// with several versions (cd1.mkv beside cd1.mp4) is represented by file
+// itself, else its lowest file ID, so a second version neither shifts the
+// parts nor counts as a missing one. It fails when a part is missing or a
+// part's duration is unknown, because a guessed timeline would seek into, or
+// save against, the wrong part.
+func (h *PlaybackHandler) multipartPartsV3(ctx context.Context, file *models.MediaFile, access catalog.AccessFilter) ([]multipartPartV3, error) {
+	if h == nil || h.FileVersionFetcher == nil || file == nil || file.PresentationPartTotal <= 1 {
+		return nil, errMultipartIncomplete
+	}
+	var (
+		siblings []*models.MediaFile
+		err      error
+	)
+	// An episode's files share their series' content ID, so a split
+	// episode's parts are only found by its episode.
+	if file.EpisodeID != "" {
+		siblings, err = h.FileVersionFetcher.GetByEpisodeID(ctx, file.EpisodeID)
+	} else {
+		siblings, err = h.FileVersionFetcher.GetByContentID(ctx, file.ContentID)
+	}
+	if err != nil {
+		return nil, err
+	}
+	total := file.PresentationPartTotal
+	parts := make([]multipartPartV3, total)
+	for _, candidate := range append(siblings, file) {
+		// The requested file has already passed the access check. Keep the
+		// timeline inside that same media folder; a content ID may be
+		// shared by copies in several libraries, and an unscoped part
+		// could move playback onto a folder the viewer cannot access.
+		if candidate == nil || candidate.MediaFolderID != file.MediaFolderID || candidate.EditionKey != file.EditionKey ||
+			candidate.PresentationGroupKey != file.PresentationGroupKey || candidate.PresentationPartTotal != total ||
+			candidate.PresentationPartIndex < 1 || candidate.PresentationPartIndex > total ||
+			!catalog.FileAllowedByAccess(candidate, access) && candidate != file {
+			continue
+		}
+		part := &parts[candidate.PresentationPartIndex-1]
+		part.duration = max(part.duration, float64(candidate.Duration))
+		if part.file == nil || candidate == file || part.file != file && candidate.ID < part.file.ID {
+			part.file = candidate
+		}
+	}
+	for _, part := range parts {
+		if part.file == nil {
+			return nil, errMultipartIncomplete
+		}
+		if part.duration <= 0 {
+			return nil, errMultipartDuration
+		}
+	}
+	return parts, nil
+}
+
+// multipartPlacementV3 is where one part sits on its item's whole timeline.
+type multipartPlacementV3 struct {
+	offset float64 // the earlier parts' durations
+	length float64 // this part's duration
+	total  float64 // every part's duration
+	last   bool
+}
+
+func placeMultipartPartV3(parts []multipartPartV3, file *models.MediaFile) multipartPlacementV3 {
+	var placement multipartPlacementV3
+	for i, part := range parts {
+		if i+1 < file.PresentationPartIndex {
+			placement.offset += part.duration
+		}
+		placement.total += part.duration
+	}
+	placement.length = parts[file.PresentationPartIndex-1].duration
+	placement.last = file.PresentationPartIndex == len(parts)
+	return placement
+}
+
+// itemPosition is local, a position inside the part, on the whole timeline.
+func (p multipartPlacementV3) itemPosition(local float64) float64 {
+	return p.offset + min(max(local, 0), p.length)
+}
+
+// sessionKeepsMultipartProgressV3 reports whether a session that plays file
+// for a client with features saves its progress. A part of a multipart video
+// does only when the client reads saved positions on the whole item (see
+// FeatureMultipartItemTimelineV3); any other part does not, because the
+// client that stitches its parts into one timeline (a multipart audiobook)
+// reports the item position through the sync and progress surface instead.
+func sessionKeepsMultipartProgressV3(file *models.MediaFile, features []string) bool {
+	if file == nil || file.PresentationPartTotal <= 1 {
+		return true
+	}
+	return isMultipartVideoV3(file) && playback.HasFeatureV3(features, playback.FeatureMultipartItemTimelineV3)
+}
+
+// progressFrame is what a session's progress is saved as: the position on
+// the saved item's timeline, that timeline's duration, and the thresholds
+// that judge it.
+type progressFrame struct {
+	position   float64
+	duration   float64
+	thresholds userstore.ProgressThresholds
+}
+
+// sessionProgressFrame is the frame for local, a position on the session's
+// file. A part of a multipart presentation is placed on its item's whole
+// timeline, where only its last part can finish the item and that part's end
+// credits count from where it starts. ok is false when the part's timeline
+// cannot be placed; the play is then not saved, since a position inside the
+// part saved as the item's would resume the wrong part.
+//
+// A Jellyfin-protocol play keeps the part's own timeline: its progress reports
+// are saved that way (jellycompat), so its stop must not save the other one.
+func (h *PlaybackHandler) sessionProgressFrame(ctx context.Context, session *playback.Session, file *models.MediaFile, local float64) (progressFrame, bool) {
+	duration := float64(file.Duration)
+	thresholds := h.playbackThresholdsForFile(ctx, session, file, duration)
+	if file.PresentationPartTotal <= 1 || session != nil && session.IsJellyfinCompat {
+		return progressFrame{position: local, duration: duration, thresholds: thresholds}, true
+	}
+	parts, err := h.multipartPartsV3(ctx, file, catalog.AccessFilter{})
+	if err != nil {
+		return progressFrame{}, false
+	}
+	placement := placeMultipartPartV3(parts, file)
+	thresholds.WatchedFromSeconds = placement.total
+	if placement.last {
+		thresholds.WatchedFromSeconds = placement.offset
+	}
+	if thresholds.CreditsStartSeconds > 0 {
+		thresholds.CreditsStartSeconds += placement.offset
+		if !placement.last {
+			thresholds.CreditsStartSeconds = 0
+		}
+	}
+	return progressFrame{position: placement.itemPosition(local), duration: placement.total, thresholds: thresholds}, true
+}
+
+// sessionScrobbleEvent is the watch-provider event for session's current
+// position on file, placed on the item's whole timeline like its saved
+// progress. ok is false when the play has no item or no placeable timeline.
+func (h *PlaybackHandler) sessionScrobbleEvent(ctx context.Context, session *playback.Session, file *models.MediaFile) (watchsync.ScrobbleEvent, bool) {
+	targetID := playbackProgressTarget(file)
+	if targetID == "" {
+		return watchsync.ScrobbleEvent{}, false
+	}
+	frame, ok := h.sessionProgressFrame(ctx, session, file, session.Position)
+	if !ok {
+		return watchsync.ScrobbleEvent{}, false
+	}
+	return h.scrobbleEventForSession(ctx, session, targetID, frame.duration, frame.position), true
+}

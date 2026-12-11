@@ -2706,7 +2706,7 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 		// leave a history row or scrobble behind.
 		abort = func() { h.discardRefusedStartSessionV3(context.WithoutCancel(r.Context()), session.ID) }
 	}
-	if req.ProgressPersistence == playback.ProgressPersistenceClientV3 || !sessionOwnsResumeTimelineV3(effectiveFile) {
+	if req.ProgressPersistence == playback.ProgressPersistenceClientV3 || !sessionKeepsMultipartProgressV3(effectiveFile, req.ClientFeatures) {
 		if err := h.sessionMgr.SetProgressPersistenceDisabled(session.ID, true); err != nil {
 			abort()
 			return playback.DecisionResponseV3{}, &transportErrorV3{
@@ -2979,9 +2979,7 @@ func (h *PlaybackHandler) runPlaybackStartSideEffectsV3(task playbackStartSideEf
 	ctx := state.ctx
 
 	if !task.session.DisableProgressPersistence && h.WatchScrobbler != nil {
-		targetID := playbackProgressTarget(&task.file)
-		if targetID != "" {
-			event := h.scrobbleEventForSession(ctx, &task.session, targetID, float64(task.file.Duration), task.session.Position)
+		if event, ok := h.sessionScrobbleEvent(ctx, &task.session, &task.file); ok {
 			if err := h.WatchScrobbler.ScrobbleStart(ctx, event); err != nil {
 				slog.WarnContext(ctx, "failed to queue watch provider start scrobble", "component", "api", "session", task.session.ID, "error", err)
 			}
@@ -4274,93 +4272,24 @@ func (h *PlaybackHandler) identityStreamURLV3(s *playback.Session, file *models.
 	return base + "/stream/direct/" + token, true
 }
 
-// sessionOwnsResumeTimelineV3 reports whether the session's own position is a
-// valid resume point for the item it belongs to.
-//
-// Resume state is keyed on the item (playbackProgressTarget resolves a file to
-// its episode or content ID), but every part of a multipart presentation shares
-// that key while carrying its own file-local clock. Persisting part 4's
-// position would therefore store "12 minutes into the book" as the book's
-// resume point. The client that stitches the parts into one timeline is the
-// only party that knows the item-absolute position, and it reports that through
-// the sync/progress surface instead.
-//
-// This is derived rather than requested: the mismatch is a property of the
-// media, not of the client, so a client that forgot to ask would corrupt resume
-// exactly the same way.
-func sessionOwnsResumeTimelineV3(file *models.MediaFile) bool {
-	return file == nil || file.PresentationPartTotal <= 1
-}
-
 // multipartResumeFileV3 maps an item-absolute resume position to the part
-// whose local timeline should be planned. It only returns a mapping when all
-// ordered parts have positive durations; guessing across incomplete metadata
-// would seek to the wrong file, so callers retain the existing safe fallback.
+// whose local timeline should be planned. It only returns a mapping when every
+// part is present with a positive duration (multipartPartsV3); guessing across
+// incomplete metadata would seek to the wrong file, so callers retain the
+// existing safe fallback.
 func (h *PlaybackHandler) multipartResumeFileV3(ctx context.Context, file *models.MediaFile, absolute float64, access catalog.AccessFilter) (*models.MediaFile, float64, error) {
-	if h == nil || h.FileVersionFetcher == nil || file == nil || file.PresentationPartTotal <= 1 || absolute <= 0 {
+	if file == nil || file.PresentationPartTotal <= 1 || absolute <= 0 {
 		return nil, 0, nil
 	}
-	parts, err := h.FileVersionFetcher.GetByContentID(ctx, file.ContentID)
+	parts, err := h.multipartPartsV3(ctx, file, access)
 	if err != nil {
 		return nil, 0, err
 	}
-	// The requested file has already passed requestAccessFilter. Keep the
-	// resume timeline inside that same media folder; a content ID may be shared
-	// by copies in several libraries, and an unscoped part lookup could move
-	// playback onto a folder the viewer cannot access.
-	parts = slices.DeleteFunc(parts, func(part *models.MediaFile) bool {
-		return part == nil || part.MediaFolderID != file.MediaFolderID || !catalog.FileAllowedByAccess(part, access)
-	})
-	if len(parts) != file.PresentationPartTotal {
-		return nil, 0, fmt.Errorf("multipart sequence incomplete")
-	}
-	for _, part := range parts {
-		if part.PresentationGroupKey != file.PresentationGroupKey || part.PresentationPartTotal != file.PresentationPartTotal || part.PresentationPartIndex < 1 || part.PresentationPartIndex > file.PresentationPartTotal {
-			return nil, 0, fmt.Errorf("multipart sequence inconsistent")
-		}
-	}
-	parts = slices.Clone(parts)
-	slices.SortStableFunc(parts, func(a, b *models.MediaFile) int {
-		if a == nil && b == nil {
-			return 0
-		}
-		if a == nil {
-			return 1
-		}
-		if b == nil {
-			return -1
-		}
-		if a.PresentationPartIndex != b.PresentationPartIndex {
-			return a.PresentationPartIndex - b.PresentationPartIndex
-		}
-		if a.ID < b.ID {
-			return -1
-		}
-		if a.ID > b.ID {
-			return 1
-		}
-		return 0
-	})
-	for i, part := range parts {
-		if part.PresentationPartIndex != i+1 {
-			return nil, 0, fmt.Errorf("multipart sequence has missing part")
-		}
-	}
 	var offset float64
-	for _, part := range parts {
-		if part == nil || part.Duration <= 0 {
-			return nil, 0, fmt.Errorf("part duration unavailable")
-		}
-		end := offset + float64(part.Duration)
-		if absolute < end || part == parts[len(parts)-1] {
-			local := absolute - offset
-			if local < 0 {
-				local = 0
-			}
-			if local > float64(part.Duration) {
-				local = float64(part.Duration)
-			}
-			return part, local, nil
+	for i, part := range parts {
+		end := offset + part.duration
+		if absolute < end || i == len(parts)-1 {
+			return part.file, min(max(absolute-offset, 0), float64(part.file.Duration)), nil
 		}
 		offset = end
 	}

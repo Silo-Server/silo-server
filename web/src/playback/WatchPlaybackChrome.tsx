@@ -92,6 +92,7 @@ import {
 } from "@/pages/watchRouteHelpers";
 import { canEditMarkers as canEditMarkersForUser } from "@/lib/permissions";
 import { markPlaybackIntent } from "@/player/first-frame";
+import { multipartItemPosition } from "@/player/utils/multipartTimeline";
 import { usePlaybackNetworkTier } from "@/hooks/queries/qualityPreference";
 import { isInNextUpPromptWindow } from "./nextUpPrompt";
 import { playbackQualitySettings } from "./playbackQualitySettings";
@@ -853,10 +854,16 @@ function WatchPlaybackHostContent() {
         return;
       }
 
+      // A part of a multipart item saves its position on the whole item.
+      const itemPosition = multipartItemPosition(
+        activeItem?.playback_variants,
+        exitState.lastFileId,
+        exitState.positionSeconds,
+      );
       applyPlaybackProgressToCache(queryClient, {
         contentId,
-        positionSeconds: exitState.positionSeconds,
-        durationSeconds: exitState.durationSeconds,
+        positionSeconds: itemPosition?.position ?? exitState.positionSeconds,
+        durationSeconds: itemPosition?.duration ?? exitState.durationSeconds,
         lastFileId: exitState.lastFileId,
         lastResolution: exitState.lastResolution,
         lastHDR: exitState.lastHDR,

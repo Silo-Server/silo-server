@@ -159,3 +159,24 @@ timeline and reports the global book position through
 `POST /api/v2/sync/progress`. Session progress and stop
 ([playback API](playback-api.md)) still sequence the session itself; they do not
 carry the book position for these attempts.
+
+## Multipart video
+
+A multipart movie (CD1/CD2) or split episode (part1/part2) keeps one progress
+row for the whole item. Its `position_seconds` and `duration_seconds` are on the
+item's whole timeline: the durations of the earlier parts, each the
+`total_duration_seconds` of that part in `playback_variants[].parts`, plus the
+position inside the part playing. Only the last part can mark the item watched,
+and that part's end credits count from where it starts on the timeline.
+
+The server saves a part's session progress, stop and history only for an
+attempt that listed the client feature `multipart_item_timeline_v1` on start
+([playback protocol](architecture/playback-protocol-v3.md#21-get-playbackcapabilities)).
+Such a client resumes the item by mapping the saved position to a part and a
+position inside it, or by omitting `start_position` so the server maps it. An
+attempt without the feature saves nothing for a part, because a client that sent
+the whole-item position back as a position inside one part would seek wrongly
+and then overwrite it. A part's progress is also not saved when any part is
+missing or has no known duration. Jellyfin-protocol plays of a part still save
+the position inside that part, as before: Jellyfin clients list each part as a
+version and cannot follow a whole-item position.

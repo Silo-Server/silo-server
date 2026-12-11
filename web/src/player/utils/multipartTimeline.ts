@@ -1,0 +1,86 @@
+import type { PlaybackVariant } from "@/api/types";
+
+/**
+ * A multipart presentation (a movie's CD1/CD2, an episode's part1/part2) saves
+ * one position for the whole item: the earlier parts' durations plus the
+ * position inside the part playing. The web player asks the server for that
+ * with `multipart_item_timeline_v1` and maps it back to a part here, using the
+ * same part durations the server sums (`parts[].total_duration`).
+ */
+
+interface PartSpan {
+  fileIds: number[];
+  defaultFileId?: number;
+  start: number;
+  duration: number;
+}
+
+/** The parts of the multipart variant holding fileId, or null when it is not a part. */
+function partSpans(variants: PlaybackVariant[] | undefined, fileId: number | null | undefined) {
+  if (fileId == null) return null;
+  const variant = (variants ?? []).find(
+    (candidate) =>
+      candidate.parts.length > 1 &&
+      candidate.parts.some((part) => part.versions.some((version) => version.file_id === fileId)),
+  );
+  if (!variant) return null;
+  const spans: PartSpan[] = [];
+  let start = 0;
+  for (const part of [...variant.parts].sort((a, b) => a.part_index - b.part_index)) {
+    // Without every part's duration the server saves nothing for the item,
+    // so there is no whole-item position to map.
+    if (!part.total_duration || part.total_duration <= 0) return null;
+    spans.push({
+      fileIds: part.versions.map((version) => version.file_id),
+      defaultFileId: part.default_file_id ?? part.versions[0]?.file_id,
+      start,
+      duration: part.total_duration,
+    });
+    start += part.total_duration;
+  }
+  return { spans, total: start };
+}
+
+/**
+ * Places localPosition, a position inside the part fileId, on its item's
+ * whole timeline. Null when fileId is not a part of a multipart variant.
+ */
+export function multipartItemPosition(
+  variants: PlaybackVariant[] | undefined,
+  fileId: number | null | undefined,
+  localPosition: number,
+): { position: number; duration: number } | null {
+  const timeline = partSpans(variants, fileId);
+  if (!timeline) return null;
+  const span = timeline.spans.find((candidate) => candidate.fileIds.includes(fileId as number));
+  if (!span) return null;
+  return {
+    position: span.start + Math.min(Math.max(localPosition, 0), span.duration),
+    duration: timeline.total,
+  };
+}
+
+/**
+ * Where a saved whole-item position resumes when playback asks for fileId:
+ * the part the position falls in and the position inside it. A position in a
+ * later part moves playback forward to that part. A position in an earlier
+ * part means the viewer moved on (the next part starting after one ended),
+ * so the requested part plays from its start. Null when fileId is not a part
+ * of a multipart variant, and the position applies to the file as it is.
+ */
+export function multipartResume(
+  variants: PlaybackVariant[] | undefined,
+  fileId: number | null | undefined,
+  itemPosition: number,
+): { fileId: number; position: number } | null {
+  const timeline = partSpans(variants, fileId);
+  if (!timeline || itemPosition <= 0) return null;
+  const requested = timeline.spans.findIndex((span) => span.fileIds.includes(fileId as number));
+  let target = timeline.spans.findIndex((span) => itemPosition < span.start + span.duration);
+  if (target === -1) target = timeline.spans.length - 1;
+  if (target < requested) return { fileId: fileId as number, position: 0 };
+  const span = timeline.spans[target];
+  const targetFileId = target === requested ? (fileId as number) : span.defaultFileId;
+  if (targetFileId == null) return null;
+  return { fileId: targetFileId, position: Math.min(itemPosition - span.start, span.duration) };
+}

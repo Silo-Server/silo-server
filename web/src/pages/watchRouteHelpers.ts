@@ -11,6 +11,7 @@ import type {
   WatchPageProps,
 } from "@/player";
 import { resolveVersionAudioLanguage } from "@/player/utils/effectiveAudioLanguage";
+import { multipartResume } from "@/player/utils/multipartTimeline";
 import { subtitleNeedsBurnIn } from "@/player/utils/subtitleCodecs";
 import { resolveSubtitleAutoSelect } from "@/player/utils/subtitleSort";
 
@@ -376,7 +377,15 @@ export function buildWatchPageProps({
   const autoSkipRecap = currentProfile?.auto_skip_recap ?? false;
   // Watched items store position 0, so any nonzero position is a live resume
   // point — including a rewatch in flight (played stays true).
-  const initialPosition = request.restart ? 0 : (item.user_data?.position_seconds ?? 0);
+  const savedPosition = request.restart ? 0 : (item.user_data?.position_seconds ?? 0);
+  // A multipart item saves one position across its parts; resume opens the
+  // part it falls in, at the position inside that part.
+  const partResume = multipartResume(
+    item.playback_variants,
+    request.fileId ?? item.user_data?.last_file_id,
+    savedPosition,
+  );
+  const initialPosition = partResume?.position ?? savedPosition;
 
   const resumeHints: ResumeHints | undefined =
     item.user_data?.last_file_id != null ||
@@ -410,7 +419,7 @@ export function buildWatchPageProps({
     title: item.title,
     year: item.year,
     backdrop: { url: item.backdrop_url, thumbhash: item.backdrop_thumbhash },
-    fileId: request.fileId,
+    fileId: partResume?.fileId ?? request.fileId,
     versionPicked: request.versionPicked,
     libraryId: request.libraryId,
     versions: item.versions,
