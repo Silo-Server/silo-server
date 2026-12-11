@@ -308,7 +308,7 @@ two layouts, with the video's file name minus its extension as `<stem>`:
   their size and encoded at quality 80.
 
 A `.trickplay` folder is tried first, then BIF files by how close their names'
-width and interval are to the recipe's. An optional JSON journal beside the
+width and interval are to the recipe's, four sidecars at most. An optional JSON journal beside the
 sidecar (`<resolution folder>/0.jpg.meta` or `<bif>.meta`), as Media Preview
 Generator writes it, schema 1, names the source file by
 `source_fingerprint` (`[dev, ino, size, mtime_ns, ctime_ns]`, of which only

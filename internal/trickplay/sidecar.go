@@ -58,6 +58,10 @@ const (
 	// it tries: a Jellyfin folder's, stored as they are, and a BIF's, which
 	// Silo encodes from frames that may take far less.
 	maxSidecarBytes int64 = 1 << 30
+	// maxSidecarCandidates bounds the sidecars a job tries, best first: a
+	// .trickplay folder and a BIF or two cover every writer, and many names
+	// for one bad file cannot each cost a read.
+	maxSidecarCandidates = 4
 	// maxImportedSheetHeight is the tallest sheet every client loads (the
 	// Android client refuses sides over 8192 pixels).
 	maxImportedSheetHeight = 8192

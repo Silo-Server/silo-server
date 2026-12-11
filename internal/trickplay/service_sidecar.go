@@ -150,6 +150,7 @@ func (s *Service) importSidecars(ctx context.Context, job *Job, recipe Recipe, d
 	slices.SortStableFunc(candidates, func(a, b candidate) int {
 		return cmp.Or(cmp.Compare(rank(a), rank(b)), byWidth(a.width, b.width), byInterval(a.intervalSec, b.intervalSec))
 	})
+	candidates = candidates[:min(len(candidates), maxSidecarCandidates)]
 
 	var revision, stored int64
 	upload := func(index int, data []byte) error {
