@@ -797,9 +797,8 @@ calling either and shows no such cards on servers without it.
 
 The administrator setting `catalog.show_unavailable_episodes` (default `true`) turns the feature
 off server-wide. Off, the capability reports `state: disabled`, the list answers no episodes and
-the request state answers `none`, without a restart. A client already holding an `available`
-answer gets nothing new from those reads, so no card appears whenever it reads the capability
-again.
+the request state answers `none`, without a restart. A client still holding an earlier
+`available` answer reads those empty answers, so it shows no new cards either.
 
 ## External IDs on cards
 
