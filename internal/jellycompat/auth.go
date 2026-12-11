@@ -649,9 +649,10 @@ var compatSubtitleStreamRoutes = [...]string{
 	"/Videos/{routeItemId}/{routeMediaSourceId}/Subtitles/{routeIndex}/{routeStartPositionTicks}/stream.{routeFormat}",
 }
 
-// isSubtitleStreamRequest reports a GET or HEAD of a subtitle stream route.
+// isSubtitleStreamRequest reports a GET of a subtitle stream route, the only
+// method the router serves them on.
 func isSubtitleStreamRequest(r *http.Request) bool {
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+	if r.Method != http.MethodGet {
 		return false
 	}
 	routeCtx := chi.RouteContext(r.Context())

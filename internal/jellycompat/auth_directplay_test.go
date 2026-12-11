@@ -247,7 +247,7 @@ func TestPlaybackSessionAuth_CredentialLessSubtitleGrant(t *testing.T) {
 	}{
 		{name: "negotiated source from same client", path: subtitlePath, want: http.StatusOK},
 		{name: "address grant setting off", path: subtitlePath, settings: addressGrantSettings(false), want: http.StatusOK},
-		{name: "head", method: http.MethodHead, path: subtitlePath, want: http.StatusOK},
+		{name: "head is not a subtitle route method", method: http.MethodHead, path: subtitlePath, want: http.StatusUnauthorized},
 		{name: "start position route", path: "/Videos/item123/src9/Subtitles/2/600000000/stream.vtt", want: http.StatusOK},
 		{name: "static video stays behind the setting", path: "/Videos/item123/stream?static=true&mediaSourceId=src9", settings: addressGrantSettings(false), want: http.StatusUnauthorized},
 		{name: "other source", path: "/Videos/item123/other/Subtitles/2/stream.srt", want: http.StatusUnauthorized},

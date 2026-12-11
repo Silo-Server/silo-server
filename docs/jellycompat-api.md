@@ -795,7 +795,7 @@ Subtitle streams (`/Videos/{itemId}/{mediaSourceId}/Subtitles/{index}/stream.{fo
 and its start-position form) get the same address-bound grant whatever that
 setting says. Jellyfin serves these routes without authentication, and clients
 that hand a sidecar subtitle URL to the system player, such as Rivulet before
-1.4.0 through AVPlayer, send no credential. A credential-less GET or HEAD of a
+1.4.0 through AVPlayer, send no credential. A credential-less GET of a
 subtitle stream is served as the caller of a live, authenticated `PlaybackInfo`
 for the item and source the path names, under the same address, connection
 path, two-hour activity and signed-in rules, and as that play. A subtitle
