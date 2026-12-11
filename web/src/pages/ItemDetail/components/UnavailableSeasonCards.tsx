@@ -235,7 +235,7 @@ export function MissingSeasonRunSlide({
   const ref = useFocusOnMount<HTMLButtonElement>(focusOnMount);
   const first = seasons[0];
   const last = seasons[seasons.length - 1] ?? first;
-  const range = { first: String(first.season_number), last: String(last.season_number) };
+  const range = { first: first.season_number, last: last.season_number };
   return (
     <button
       ref={ref}
@@ -311,7 +311,7 @@ export function MissingSeasonFoldSlide({
         <ChevronsRightLeft className="h-6 w-6" aria-hidden />
         <span>{t("web.detail.seasons.missingRunFold")}</span>
         <span className="text-xs font-medium text-amber-500/80">
-          {t("web.detail.seasons.missingRun", { first: String(first), last: String(last) })}
+          {t("web.detail.seasons.missingRun", { first, last })}
         </span>
       </button>
     </div>
