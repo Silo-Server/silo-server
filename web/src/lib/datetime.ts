@@ -157,7 +157,7 @@ export function formatDate(
   }
   const { dateFormat } = preferences;
   if (dateFormat === "YYYY-MM-DD") {
-    return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+    return formatIsoLocalDate(date);
   }
   if (style === "numeric") {
     switch (dateFormat) {
