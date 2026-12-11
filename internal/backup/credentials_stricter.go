@@ -256,6 +256,7 @@ var restoredFlagColumns = map[string]string{
 	"page_sections.enabled":                                   whyShown,
 	"page_sections.featured":                                  whyShown,
 	"page_sections.web_only":                                  whyShown,
+	"playback_start_refusals.settings_dependent":              whyHistory,
 	"playback_plan_outcomes.failed":                           whyHistory,
 	"playback_plan_outcomes.first_frame":                      whyHistory,
 	"playback_plan_outcomes.route_conflict":                   whyHistory,

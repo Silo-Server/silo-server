@@ -168,14 +168,14 @@ func (s *Postgres) cleanupPlanOutcomeBatch(ctx context.Context) (bool, error) {
 const recordStartRefusalSQL = `
 INSERT INTO playback_start_refusals (
 	user_id, profile_id, media_item_id, media_file_id, reason,
-	client_name, device_platform, device_model
-) VALUES ($1, $2, $3, $4, $5, NULLIF($6, ''), NULLIF($7, ''), NULLIF($8, ''))`
+	client_name, device_platform, device_model, settings_dependent
+) VALUES ($1, $2, $3, $4, $5, NULLIF($6, ''), NULLIF($7, ''), NULLIF($8, ''), $9)`
 
 // RecordStartRefusal stores one row for a start the server refused.
 func (s *Postgres) RecordStartRefusal(ctx context.Context, refusal playback.StartRefusalV3) error {
 	if _, err := s.db.Exec(ctx, recordStartRefusalSQL,
 		refusal.UserID, refusal.ProfileID, refusal.MediaItemID, refusal.MediaFileID, refusal.Reason,
-		refusal.ClientName, refusal.DevicePlatform, refusal.DeviceModel); err != nil {
+		refusal.ClientName, refusal.DevicePlatform, refusal.DeviceModel, refusal.SettingsDependent); err != nil {
 		return fmt.Errorf("record start refusal: %w", err)
 	}
 	return nil

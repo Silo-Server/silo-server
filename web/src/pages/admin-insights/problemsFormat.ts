@@ -2,8 +2,7 @@ import type { Translate } from "@/i18n";
 import { formatLocale } from "@/lib/appLocale";
 import type { MessageKey } from "@/locales/keys";
 
-// Every reason code the server writes on a refused start. A code a newer
-// server adds shows as the code until the catalog has a label for it.
+// Keep the technical code visible when the catalog has no specific label.
 const REFUSAL_REASON_KEYS: Record<string, MessageKey> = {
   stream_limit_reached: "web.admin.insights.problems.reason.stream_limit_reached",
   transcode_limit_reached: "web.admin.insights.problems.reason.transcode_limit_reached",
@@ -43,7 +42,12 @@ const REFUSAL_REASON_KEYS: Record<string, MessageKey> = {
 
 export function refusalReasonLabel(t: Translate, code: string): string {
   const key = Object.hasOwn(REFUSAL_REASON_KEYS, code) ? REFUSAL_REASON_KEYS[code] : undefined;
-  return key ? t(key) : code;
+  if (key) return t(key);
+  const label =
+    code === "subtitle_artifact_unavailable"
+      ? t("web.player.watch.subtitleTrackUnusable")
+      : t("web.player.watch.playbackUnavailable");
+  return `${label} (${code})`;
 }
 
 export function formatCount(count: number): string {

@@ -60,11 +60,13 @@ function problemEvidence(t: Translate, problem: ProblemSession): string {
       });
     }
     case "failed_start":
-      return problem.failure_classification
-        ? t("web.admin.insights.problems.evidence.playerError", {
-            classification: problem.failure_classification,
-          })
-        : t("web.admin.insights.problems.evidence.serverEnded");
+      if (!problem.failure_classification && problem.end_reason === "aborted") {
+        return t("web.admin.insights.problems.evidence.serverEnded");
+      }
+      return t("web.admin.insights.problems.evidence.playerError", {
+        classification:
+          problem.failure_classification ?? t("web.admin.insights.problems.group.unknown"),
+      });
     case "ended_before_picture":
       return t("web.admin.insights.problems.evidence.noPicture", {
         duration: formatMs(t, Date.parse(problem.ended_at) - Date.parse(problem.started_at)),
@@ -148,7 +150,7 @@ export function RecentProblems({
   problems: readonly ProblemSession[];
   truncated: boolean;
   emptyText: string;
-  onOpen: (sessionId: string) => void;
+  onOpen: (sessionId: string, trigger: HTMLButtonElement | null) => void;
 }) {
   const t = useT();
   return (
@@ -177,12 +179,13 @@ export function RecentProblems({
             <TableBody>
               {problems.map((problem) => {
                 const { title, detail } = rowTitle(problem);
-                const open = () => onOpen(problem.session_id);
                 return (
                   <TableRow
                     key={`${problem.session_id}:${problem.kind}`}
                     className="cursor-pointer"
-                    onClick={open}
+                    onClick={(event) =>
+                      onOpen(problem.session_id, event.currentTarget.querySelector("button"))
+                    }
                   >
                     <TableCell className="text-xs whitespace-nowrap tabular-nums">
                       {formatShortTimestamp(problem.started_at)}
@@ -287,6 +290,7 @@ export function RefusedStarts({
                 <TableRow
                   key={[
                     refusal.reason,
+                    refusal.kind,
                     refusal.user_id,
                     refusal.profile_id,
                     refusal.media_item_id,

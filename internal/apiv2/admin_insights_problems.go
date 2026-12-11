@@ -32,10 +32,10 @@ type AdminInsightsProblemsCoverage struct {
 	Sessions              int64           `json:"sessions" doc:"Closed sessions in scope: those whose history row has an end reason"`
 	ReportingSessions     int64           `json:"reporting_sessions" doc:"Sessions whose app reported a first frame, a failure or a playback summary"`
 	PicturedSessions      int64           `json:"pictured_sessions" doc:"Sessions whose app reported a first frame"`
-	UnreportedSessions    int64           `json:"unreported_sessions" doc:"Sessions with no report; one counts as a failed start only when the server ended it as aborted"`
+	UnreportedSessions    int64           `json:"unreported_sessions" doc:"Sessions without a player report, excluded from failed starts"`
 	UnverifiedWebSessions int64           `json:"unverified_web_sessions" doc:"Sessions with a Silo Web summary from a player that does not mark how it counted stall time; its numbers are left out"`
 	ReportsSince          NullableInstant `json:"reports_since" doc:"When the oldest stored plan row was created. Null when none is stored"`
-	RefusalsSince         Instant         `json:"refusals_since" doc:"The oldest start refusal the server keeps"`
+	RefusalsSince         Instant         `json:"refusals_since" doc:"Start of the 90 day retention window for refused starts"`
 }
 
 type AdminInsightsProblemsRefusedStarts struct {
@@ -93,7 +93,7 @@ type AdminInsightsProblemSession struct {
 	PlayedMs              int64    `json:"played_ms" doc:"The evidence plan's verified played time in the session"`
 	StallTotalMs          int64    `json:"stall_total_ms" doc:"The evidence plan's verified stall time in the session"`
 	StallCount            int64    `json:"stall_count"`
-	FailureClassification *string  `json:"failure_classification" nullable:"true" doc:"The player's failure class for a failed start; null when only the server ended the session"`
+	FailureClassification *string  `json:"failure_classification" nullable:"true" doc:"The failure class supplied by the player, or null when none was supplied"`
 }
 
 type AdminInsightsProblemRefusal struct {

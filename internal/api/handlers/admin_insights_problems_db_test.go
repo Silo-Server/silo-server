@@ -214,7 +214,13 @@ func problemsClassifierCases(f *problemsFixture) []problemsCase {
 		}}, &problemsCounts{sessions: 1}},
 		{"jellyfin session with measured play has started", problemsSession{client: "jellyfin-measured", endReason: PlaybackEndStopped, played: 120}, &problemsCounts{sessions: 1}},
 		{"jellyfin session without measured play has no data", problemsSession{client: "jellyfin-silent", endReason: PlaybackEndStopped}, &problemsCounts{sessions: 1}},
-		{"silent session the server aborted before a picture is a failed start", problemsSession{client: "aborted-silent", endReason: PlaybackEndAborted}, &problemsCounts{sessions: 1, failed: 1}},
+		{"silent abort has no player evidence", problemsSession{client: "aborted-silent", endReason: PlaybackEndAborted}, &problemsCounts{sessions: 1}},
+		{"reported abort with no playback is a failed start", problemsSession{client: "aborted-reported", endReason: PlaybackEndAborted, events: func(a, s string) []playback.RouteEventRecordV3 {
+			return []playback.RouteEventRecordV3{f.event(a, s, "plan", playback.RouteEventPlanSummaryV3, android, summaryOf(0, 0, 0, false))}
+		}}, &problemsCounts{sessions: 1, failed: 1}},
+		{"summary shows play despite a missing first frame", problemsSession{client: "summary-only", endReason: PlaybackEndAborted, events: func(a, s string) []playback.RouteEventRecordV3 {
+			return []playback.RouteEventRecordV3{f.event(a, s, "plan", playback.RouteEventPlanSummaryV3, android, summaryOf(40000, 1, 12000, false))}
+		}}, &problemsCounts{sessions: 1, heavy: 1}},
 		{"failed plan is a failed start", problemsSession{client: "plan-failed", endReason: PlaybackEndStopped, events: func(a, s string) []playback.RouteEventRecordV3 {
 			failed := f.event(a, s, "plan", playback.RouteEventPlanFailedV3, android, nil)
 			failed.FailureClassification = "decode_error"
@@ -266,6 +272,19 @@ func TestAdminInsightsProblemsClassifierDB(t *testing.T) {
 	t.Run("listed evidence", func(t *testing.T) { problemsListedEvidence(t, out) })
 	t.Run("play method matches the plan that carries the evidence", func(t *testing.T) { problemsPlanMatching(t, f) })
 	t.Run("group by play method lists a session under each plan's method", func(t *testing.T) { problemsGroupByMethod(t, f) })
+	t.Run("device filter matches the displayed group", func(t *testing.T) {
+		f.seed(t, problemsSession{client: "device", endReason: PlaybackEndStopped, events: func(a, s string) []playback.RouteEventRecordV3 {
+			first, second := f.snapshot(a, s, "first", "direct"), f.snapshot(a, s, "second", "transcode")
+			first.ClientModel, second.ClientModel = " TV ", "Tablet"
+			return []playback.RouteEventRecordV3{first, second}
+		}})
+		for model, want := range map[string]int64{"TV": 1, "Tablet": 0} {
+			got := f.read(t, AdminInsightsProblemsQuery{DeviceModel: model, GroupBy: InsightsProblemsGroupDevice})
+			if got.Coverage.Sessions != want || (want != 0 && (len(got.Groups) != 1 || got.Groups[0].Key != model)) {
+				t.Errorf("device %q: got %v, want %d sessions in that group", model, got.Groups, want)
+			}
+		}
+	})
 	t.Run("refused starts", problemsRefusals)
 	t.Run("problem list cut", problemsListCut)
 	t.Run("group cap", problemsGroupCap)
@@ -301,7 +320,9 @@ func problemsGroupCap(t *testing.T) {
 func problemsListCut(t *testing.T) {
 	f := newProblemsFixture(t)
 	for range insightsProblemsMaxProblems + 1 {
-		f.seed(t, problemsSession{client: "many", endReason: PlaybackEndAborted})
+		f.seed(t, problemsSession{client: "many", endReason: PlaybackEndStopped, events: func(a, s string) []playback.RouteEventRecordV3 {
+			return []playback.RouteEventRecordV3{f.event(a, s, "plan", playback.RouteEventPlanFailedV3, "player", nil)}
+		}})
 	}
 	out := f.read(t, AdminInsightsProblemsQuery{})
 	if len(out.Problems) != insightsProblemsMaxProblems || !out.ProblemsTruncated {
@@ -343,7 +364,7 @@ func checkProblemsGroups(t *testing.T, out *AdminInsightsProblems, cases []probl
 
 func problemsListedEvidence(t *testing.T, out *AdminInsightsProblems) {
 	t.Helper()
-	if rows := problemsOfKind(out, InsightsProblemKindFailedStart, "aborted-silent"); len(rows) != 1 || rows[0].EndReason != "aborted" || rows[0].FailureClassification != nil {
+	if rows := problemsOfKind(out, InsightsProblemKindFailedStart, "aborted-reported"); len(rows) != 1 || rows[0].EndReason != "aborted" || rows[0].FailureClassification != nil {
 		t.Errorf("aborted session rows = %+v, want one failed start ended aborted with no player error", rows)
 	}
 	if rows := problemsOfKind(out, InsightsProblemKindFailedStart, "plan-failed"); len(rows) != 1 || rows[0].FailureClassification == nil || *rows[0].FailureClassification != "decode_error" {
@@ -356,7 +377,7 @@ func problemsListedEvidence(t *testing.T, out *AdminInsightsProblems) {
 	if rows := problemsOfKind(out, InsightsProblemKindEndedBeforePicture, "quitter"); len(rows) != 1 {
 		t.Errorf("quitter rows = %+v, want one ended before picture", rows)
 	}
-	for _, client := range []string{"web-5930", "jellyfin-silent", "web-marked-zero"} {
+	for _, client := range []string{"aborted-silent", "web-5930", "jellyfin-silent", "web-marked-zero"} {
 		for _, p := range out.Problems {
 			if p.ClientName == client {
 				t.Errorf("%s is listed as %s, want it left out", client, p.Kind)
@@ -405,6 +426,17 @@ func problemsGroupByMethod(t *testing.T, f *problemsFixture) {
 // client's group row, and not-supported reasons name the clients they hit.
 func problemsRefusals(t *testing.T) {
 	f := newProblemsFixture(t)
+	f.refuse(t, "old", "source_unreadable")
+	if _, err := f.pool.Exec(t.Context(), "UPDATE playback_start_refusals SET refused_at = now() - interval '91 days'"); err != nil {
+		t.Fatal(err)
+	}
+	all, err := queryAdminInsightsProblems(t.Context(), f.pool, AdminInsightsProblemsQuery{AdminInsightsWindowQuery: AdminInsightsWindowQuery{Range: "all"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(all.Refusals) != 0 || all.Totals.Problems != 0 || all.From.Before(all.Coverage.RefusalsSince) {
+		t.Errorf("all-time read includes an expired refusal before cleanup: from %v, rows %v", all.From, all.Refusals)
+	}
 	f.refuse(t, "policy-client", "stream_limit_reached")
 	f.refuse(t, "unsupported-client", "client_hls_unsupported")
 	f.refuse(t, "unsupported-client", "client_hls_unsupported")
@@ -458,5 +490,18 @@ func problemsRefusals(t *testing.T) {
 	}
 	if out := f.read(t, AdminInsightsProblemsQuery{ClientName: "fault-client"}); out.Totals.RefusedStarts.Fault != 2 || out.Totals.RefusedStarts.Policy != 0 {
 		t.Errorf("refusals under the client filter = %+v, want only fault-client's 2 faults", out.Totals.RefusedStarts)
+	}
+	// The same reason can mean a policy blocked a 4K encode or no version fit.
+	for _, policy := range []bool{false, true} {
+		if err := f.store.RecordStartRefusal(t.Context(), playback.StartRefusalV3{
+			UserID: f.user, ProfileID: "p-viewer", MediaItemID: "movie-1", MediaFileID: 1,
+			Reason: playback.TerminalNoAlternateVersionV3, ClientName: "versions", SettingsDependent: policy,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	versions := f.read(t, AdminInsightsProblemsQuery{ClientName: "versions"})
+	if len(versions.Refusals) != 2 || versions.Totals.RefusedStarts != (AdminInsightsProblemsRefusals{Policy: 1, NotSupported: 1}) {
+		t.Errorf("alternate version refusals = %+v, want one policy and one unsupported", versions.Refusals)
 	}
 }

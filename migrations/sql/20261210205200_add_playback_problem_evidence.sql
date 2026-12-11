@@ -29,7 +29,8 @@ CREATE TABLE playback_start_refusals (
     user_id         INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     profile_id      TEXT NOT NULL,
     media_item_id   TEXT NOT NULL DEFAULT '',
-    media_file_id   INTEGER NOT NULL,
+    media_file_id   BIGINT NOT NULL,
+    settings_dependent BOOLEAN NOT NULL DEFAULT FALSE,
     reason          TEXT NOT NULL,
     client_name     TEXT,
     device_platform TEXT,
@@ -37,6 +38,7 @@ CREATE TABLE playback_start_refusals (
     refused_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX playback_start_refusals_refused_idx ON playback_start_refusals (refused_at);
+CREATE INDEX playback_start_refusals_item_idx ON playback_start_refusals (media_item_id);
 CREATE INDEX playback_start_refusals_user_idx ON playback_start_refusals (user_id);
 
 -- The orphan cleanup's position: plan rows created at or before checked_to

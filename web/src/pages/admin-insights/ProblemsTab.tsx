@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { Info, X } from "lucide-react";
 
@@ -134,6 +134,7 @@ export function ProblemsTab({ filters }: { filters: InsightsFilterState }) {
   const t = useT();
   const [searchParams, setSearchParams] = useSearchParams();
   const view = useMemo(() => parseProblemsView(searchParams), [searchParams]);
+  const detailTrigger = useRef<HTMLButtonElement | null>(null);
   const [openSessionId, setOpenSessionId] = useState<string | null>(null);
 
   const queryParams = useMemo<AdminInsightsProblemsQuery>(
@@ -173,15 +174,21 @@ export function ProblemsTab({ filters }: { filters: InsightsFilterState }) {
   const chips = [
     view.clientName && {
       param: "client_name",
-      label: t("web.admin.history.filter.activeChip.client", { value: view.clientName }),
+      label: t("web.admin.history.filter.activeChip.client", {
+        value: displayName(t, view.clientName),
+      }),
     },
     view.devicePlatform && {
       param: "device_platform",
-      label: t("web.admin.history.filter.activeChip.platform", { value: view.devicePlatform }),
+      label: t("web.admin.history.filter.activeChip.platform", {
+        value: displayName(t, view.devicePlatform),
+      }),
     },
     view.deviceModel && {
       param: "device_model",
-      label: t("web.admin.insights.problems.chip.device", { value: view.deviceModel }),
+      label: t("web.admin.insights.problems.chip.device", {
+        value: displayName(t, view.deviceModel),
+      }),
     },
   ].filter((chip): chip is { param: string; label: string } => Boolean(chip));
 
@@ -515,14 +522,21 @@ export function ProblemsTab({ filters }: { filters: InsightsFilterState }) {
           problems={problems}
           truncated={data.problems_truncated}
           emptyText={emptyText}
-          onOpen={setOpenSessionId}
+          onOpen={(id, trigger) => {
+            detailTrigger.current = trigger;
+            setOpenSessionId(id);
+          }}
         />
         <RefusedStarts refusals={data.refusals} truncated={data.refusals_truncated} />
 
         <SessionDetailSheet
           open={openSessionId !== null}
           onOpenChange={(open) => {
-            if (!open) setOpenSessionId(null);
+            if (open) return;
+            setOpenSessionId(null);
+            const trigger = detailTrigger.current;
+            detailTrigger.current = null;
+            if (trigger) window.requestAnimationFrame(() => trigger.focus());
           }}
           session={detailQuery.data ?? null}
           isLoading={openSessionId !== null && detailQuery.isLoading}

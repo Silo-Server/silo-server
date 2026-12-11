@@ -257,8 +257,8 @@ func queryAdminInsightsProblems(ctx context.Context, pool *pgxpool.Pool, q Admin
 	if err := tx.QueryRow(ctx, `SELECT
 			(SELECT MIN(started_at) FROM admin_playback_history),
 			(SELECT MIN(created_at) FROM playback_plan_outcomes),
-			(SELECT MIN(refused_at) FROM playback_start_refusals),
-			now()`).Scan(&oldestHist, &oldestPlan, &oldestRefusal, &dbNow); err != nil {
+			(SELECT MIN(refused_at) FROM playback_start_refusals WHERE refused_at >= now() - make_interval(days => $1)),
+			now()`, insightsRefusalRetentionDays).Scan(&oldestHist, &oldestPlan, &oldestRefusal, &dbNow); err != nil {
 		return nil, fmt.Errorf("querying insights problems bounds: %w", err)
 	}
 	dbNow = dbNow.UTC()
@@ -319,7 +319,7 @@ const (
 //     keeps one row with NULL plan columns. A plan with a conflicting route has
 //     none: its method and reasons are unknown.
 //   - ses: the session's classification. Started: a picture, or measured play.
-//     Failed start: not started, and a failed plan or an aborted session.
+//     Failed start: reported without play, and a failed plan or an aborted session.
 //     Ended before picture: not started, no failure, and a report. Otherwise no data.
 //   - pf: each plan's filter match, heavy-buffering flag and group keys.
 //   - mem: each session's flags per group key; cnt: those flags as counted
@@ -339,7 +339,7 @@ WITH sess AS (
 pl AS (
 	SELECT s.session_id, p.plan_id, p.first_frame, p.failed, p.failure_classification,
 		p.summaries, p.unverified_summaries, p.played_ms, p.stall_count, p.stall_total_ms, p.created_at,
-		NULLIF(p.device_model, '') AS device_model,
+		NULLIF(BTRIM(p.device_model), '') AS device_model,
 		CASE WHEN NOT p.route_conflict THEN p.play_method END AS r_method,
 		CASE WHEN NOT p.route_conflict AND p.play_method IS NOT NULL THEN COALESCE(p.adaptation_reasons, '{}') END AS r_reasons
 	FROM sess s LEFT JOIN playback_plan_outcomes p ON p.session_id = s.session_id
@@ -348,15 +348,16 @@ ag AS (
 	SELECT session_id,
 		COALESCE(bool_or(first_frame), FALSE) AS first_frame,
 		COALESCE(bool_or(failed), FALSE) AS failed,
+		COALESCE(bool_or(played_ms > 0), FALSE) AS played,
 		COALESCE(bool_or(first_frame OR failed OR summaries > 0 OR unverified_summaries > 0), FALSE) AS reported,
 		COALESCE(bool_or(unverified_summaries > 0), FALSE) AS unverified,
-		COALESCE(array_agg(DISTINCT device_model ORDER BY device_model) FILTER (WHERE device_model IS NOT NULL), '{}') AS models
+		min(device_model) AS device_model
 	FROM pl GROUP BY session_id
 ),
 ses AS (
-	SELECT s.*, ag.first_frame, ag.failed, ag.reported, ag.unverified, ag.models,
-		CASE WHEN ag.first_frame OR s.measured_play THEN 'started'
-			WHEN ag.failed OR s.end_reason = 'aborted' THEN 'failed_start'
+	SELECT s.*, ag.first_frame, ag.failed, ag.reported, ag.unverified, ag.device_model,
+		CASE WHEN ag.first_frame OR s.measured_play OR ag.played THEN 'started'
+			WHEN ag.failed OR (ag.reported AND s.end_reason = 'aborted') THEN 'failed_start'
 			WHEN ag.reported THEN 'ended_before_picture'
 			ELSE 'no_data' END AS kind
 	FROM sess s JOIN ag USING (session_id)
@@ -441,7 +442,7 @@ SELECT '` + insightsProblemsRowProblem + `', '', 0, 0, 0, 0, 0, 0, 0,
 		'user_id', t.user_id, 'user_name', COALESCE(u.username, ''),
 		'profile_id', t.profile_id, 'profile_name', t.profile_name,
 		'client_name', COALESCE(t.client_name, ''), 'device_platform', COALESCE(t.device_platform, ''),
-		'device_model', COALESCE(t.models[1], ''),
+		'device_model', COALESCE(t.device_model, ''),
 		'play_method', COALESCE(ev.r_method, ''), 'adaptation_reasons', to_jsonb(COALESCE(ev.r_reasons, '{}'::text[])),
 		'end_reason', t.end_reason,
 		'played_ms', COALESCE(ev.played_ms, 0), 'stall_total_ms', COALESCE(ev.stall_total_ms, 0),
@@ -463,7 +464,7 @@ func insightsProblemsGroupKeysSQL(groupBy string) string {
 	case InsightsProblemsGroupPlatform:
 		return `ARRAY[ses.platform_key]`
 	case InsightsProblemsGroupDevice:
-		return `ARRAY[COALESCE(ses.models[1], 'Unknown')]`
+		return `ARRAY[COALESCE(ses.device_model, 'Unknown')]`
 	case InsightsProblemsGroupPlayMethod:
 		return `ARRAY[COALESCE(pl.r_method, 'unknown')]`
 	case InsightsProblemsGroupAdaptationReason:
@@ -495,8 +496,7 @@ func insightsProblemsSessionsSQL(win resolvedInsightsWindow, q AdminInsightsProb
 	}
 	var planMatch []string
 	if q.DeviceModel != "" {
-		n := arg(q.DeviceModel)
-		planMatch = append(planMatch, fmt.Sprintf(`($%[1]d = ANY(ses.models) OR ($%[1]d = 'Unknown' AND cardinality(ses.models) = 0))`, n))
+		planMatch = append(planMatch, fmt.Sprintf(`COALESCE(ses.device_model, 'Unknown') = $%d`, arg(q.DeviceModel)))
 	}
 	if q.PlayMethod != "" {
 		planMatch = append(planMatch, fmt.Sprintf(`pl.r_method = $%d`, arg(q.PlayMethod)))
@@ -592,7 +592,11 @@ func insightsRefusalKeySQL(groupBy string) string {
 	}
 }
 
-const insightsRefusalKindSQL = `CASE WHEN r.reason = ANY($1::text[]) THEN 'policy' WHEN r.reason = ANY($2::text[]) THEN 'not_supported' ELSE 'fault' END`
+// A disabled 4K encode and a missing alternate share a terminal reason.
+const insightsRefusalKindSQL = `CASE
+    WHEN (r.reason = 'no_alternate_version' AND r.settings_dependent) OR r.reason = ANY($1::text[]) THEN 'policy'
+    WHEN r.reason = ANY($2::text[]) THEN 'not_supported'
+    ELSE 'fault' END`
 
 // insightsRefusalsScope returns the FROM tail and WHERE of the refusal reads.
 // Refusals match the account, profile, library, client, platform and device
@@ -607,7 +611,7 @@ func insightsRefusalsScope(win resolvedInsightsWindow, q AdminInsightsProblemsQu
 		args = append(args, v)
 		return len(args)
 	}
-	var conds []string
+	conds := []string{fmt.Sprintf(`r.refused_at >= now() - make_interval(days => $%d)`, arg(insightsRefusalRetentionDays))}
 	if !win.AllTime {
 		conds = append(conds, fmt.Sprintf(`r.refused_at >= $%d`, arg(win.From)))
 	}
@@ -669,6 +673,9 @@ func queryInsightsProblemRefusals(ctx context.Context, tx pgx.Tx, win resolvedIn
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return err
+	}
+	if out.Totals.RefusedStarts == (AdminInsightsProblemsRefusals{}) {
+		return nil
 	}
 	mergeInsightsRefusalFaults(out, faults, groupBy)
 
@@ -739,7 +746,7 @@ func queryInsightsRefusalList(ctx context.Context, tx pgx.Tx, from, where string
 				count(*)::bigint AS n, max(r.refused_at) AS last_at
 			FROM playback_start_refusals r`+from+` WHERE `+where+`
 			GROUP BY 1, 2, 3, 4, 5, 6, 7, 8
-			ORDER BY last_at DESC, user_id, profile_id, media_item_id, reason, client_name, device_platform, device_model
+			ORDER BY last_at DESC, user_id, profile_id, media_item_id, reason, kind, client_name, device_platform, device_model
 			LIMIT `+strconv.Itoa(insightsProblemsMaxRefusals+1)+`
 		)
 		SELECT g.reason, g.kind, g.n, g.last_at, g.media_item_id,
@@ -752,7 +759,7 @@ func queryInsightsRefusalList(ctx context.Context, tx pgx.Tx, from, where string
 		LEFT JOIN LATERAL (`+insightsProfileNameSQL("g")+`) pn ON TRUE
 		LEFT JOIN media_items mi ON mi.content_id = g.media_item_id
 		LEFT JOIN episodes ep ON ep.content_id = g.media_item_id
-		ORDER BY g.last_at DESC, g.user_id, g.profile_id, g.media_item_id, g.reason, g.client_name, g.device_platform, g.device_model`, args...)
+		ORDER BY g.last_at DESC, g.user_id, g.profile_id, g.media_item_id, g.reason, g.kind, g.client_name, g.device_platform, g.device_model`, args...)
 	if err != nil {
 		return fmt.Errorf("querying insights problems refusal list: %w", err)
 	}

@@ -14,7 +14,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { markAdminInsightsRefresh } from "@/hooks/queries/admin/insights";
+import {
+  markAdminInsightsRefresh,
+  useAdminInsightsCapabilities,
+} from "@/hooks/queries/admin/insights";
 import { useAdminLibraries } from "@/hooks/queries/admin/libraries";
 import { useAdminSessions } from "@/hooks/queries/admin/stats";
 import { useAdminUsers } from "@/hooks/queries/admin/users";
@@ -72,6 +75,10 @@ export default function AdminInsights() {
   );
   const detail = useMemo(() => parseInsightsDetailState(searchParams), [searchParams]);
 
+  const capabilities = useAdminInsightsCapabilities();
+  const hasProblems = capabilities.data?.problems === true;
+  const activeTab: InsightsTab =
+    filters.tab === "problems" && !hasProblems ? DEFAULT_INSIGHTS_TAB : filters.tab;
   const { data: libraries = [] } = useAdminLibraries();
   const { data: users = [] } = useAdminUsers();
   const { refetch: refetchSessions } = useAdminSessions();
@@ -148,7 +155,7 @@ export default function AdminInsights() {
     refreshStartRef.current = Date.now();
     setIsRefreshing(true);
     try {
-      if (filters.tab === "activity") {
+      if (activeTab === "activity") {
         await refetchSessions();
       } else {
         markAdminInsightsRefresh();
@@ -167,7 +174,7 @@ export default function AdminInsights() {
       refreshStartRef.current = null;
       setIsRefreshing(false);
     }
-  }, [filters.tab, queryClient, refetchSessions]);
+  }, [activeTab, queryClient, refetchSessions]);
 
   const timezoneOptions = useMemo(() => {
     const opts = new Set<string>([browserTz, "UTC"]);
@@ -175,7 +182,6 @@ export default function AdminInsights() {
     return Array.from(opts);
   }, [browserTz, filters.tz]);
 
-  const activeTab: InsightsTab = filters.tab;
   // Live streams have no date window or filters of the page's own; the tab
   // brings its own search and filters.
   const isLiveTab = activeTab === "activity";
@@ -272,9 +278,11 @@ export default function AdminInsights() {
               <TabsTrigger value="playback" className="flex-none">
                 {t("web.admin.insights.tabs.activity")}
               </TabsTrigger>
-              <TabsTrigger value="problems" className="flex-none">
-                {t("web.admin.insights.tabs.problems")}
-              </TabsTrigger>
+              {hasProblems && (
+                <TabsTrigger value="problems" className="flex-none">
+                  {t("web.admin.insights.tabs.problems")}
+                </TabsTrigger>
+              )}
               <TabsTrigger value="titles" className="flex-none">
                 {t("web.admin.insights.tabs.titles")}
               </TabsTrigger>
@@ -463,7 +471,9 @@ export default function AdminInsights() {
           </div>
 
           <TabsContent value="activity" className="mt-0 space-y-5">
-            {activeTab === "activity" ? <LiveActivityTab /> : null}
+            {activeTab === "activity" && !(filters.tab === "problems" && capabilities.isPending) ? (
+              <LiveActivityTab />
+            ) : null}
           </TabsContent>
           <TabsContent value="playback" className="mt-0 space-y-5">
             {activeTab === "playback" ? <PlaybackTab filters={filters} /> : null}

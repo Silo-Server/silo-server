@@ -2462,7 +2462,7 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	warnings = append(warnings, pass.warnings...)
 	timings.mark("planning")
 	result := pass.result
-	refusalSubject := startRefusalSubjectV3{client: clientInfo, mediaItemID: playbackProgressTarget(effectiveFile)}
+	refusalSubject := startRefusalSubjectV3{client: clientInfo, mediaItemID: playbackProgressTarget(effectiveFile), settingsDependent: result.SettingsDependentRefusal}
 	if result.Terminal != nil {
 		slog.InfoContext(r.Context(), "playback plan decided", append([]any{
 			logComponentKey, playbackLogValueV3,
@@ -7965,7 +7965,9 @@ func (h *PlaybackHandler) enqueueRouteEventV3(event playback.RouteEventRecordV3)
 			return
 		}
 		slog.Warn("playback route event dropped", "event", event.Event, "playback_attempt_id", event.PlaybackAttemptID)
-		playback.RecordEvidenceLost(playback.EvidenceLostQueueFull)
+		if _, carriesEvidence := playback.PlanOutcomeFromRouteEvent(event); carriesEvidence {
+			playback.RecordEvidenceLost(playback.EvidenceLostQueueFull)
+		}
 	}
 }
 
@@ -7986,7 +7988,9 @@ func recordRouteEventV3(store playback.PlanStoreV3, event playback.RouteEventRec
 		inserted, err = store.RecordRouteEvent(ctx, event)
 		if err != nil {
 			slog.Warn("playback route event write failed", "error", err, "event", event.Event)
-			playback.RecordEvidenceLost(playback.EvidenceLostEventWriteFailed)
+			if _, carriesEvidence := playback.PlanOutcomeFromRouteEvent(event); carriesEvidence {
+				playback.RecordEvidenceLost(playback.EvidenceLostEventWriteFailed)
+			}
 			return
 		}
 	}
@@ -8350,8 +8354,9 @@ func sessionStartErrorV3(err error) *transportErrorV3 {
 // the client that made it and the catalog item it was for. The rest of the row
 // comes from the start request and the refusal itself.
 type startRefusalSubjectV3 struct {
-	client      playback.ClientInfo
-	mediaItemID string
+	client            playback.ClientInfo
+	mediaItemID       string
+	settingsDependent bool
 }
 
 // startRefusalWriteTimeout bounds a refusal row's insert, which runs on the
@@ -8369,14 +8374,15 @@ func (h *PlaybackHandler) recordStartRefusalV3(ctx context.Context, userID int, 
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), startRefusalWriteTimeout)
 	defer cancel()
 	err := h.PlanStoreV3.RecordStartRefusal(ctx, playback.StartRefusalV3{
-		UserID:         userID,
-		ProfileID:      profileID,
-		MediaItemID:    subject.mediaItemID,
-		MediaFileID:    fileID,
-		Reason:         reason,
-		ClientName:     subject.client.Name,
-		DevicePlatform: subject.client.DevicePlatform,
-		DeviceModel:    req.ClientPlaybackContext.Device.Model,
+		UserID:            userID,
+		ProfileID:         profileID,
+		MediaItemID:       subject.mediaItemID,
+		SettingsDependent: subject.settingsDependent,
+		MediaFileID:       fileID,
+		Reason:            reason,
+		ClientName:        subject.client.Name,
+		DevicePlatform:    subject.client.DevicePlatform,
+		DeviceModel:       req.ClientPlaybackContext.Device.Model,
 	})
 	if err != nil {
 		slog.WarnContext(ctx, "playback start refusal write failed", "error", err, "reason", reason, "playback_attempt_id", req.PlaybackAttemptID)

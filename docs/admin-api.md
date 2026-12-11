@@ -2689,14 +2689,14 @@ window. The implementation and its edge cases are documented in
   events apps report, and one row per start the server refused (`playback_start_refusals`,
   kept 90 days). Each session starts, fails to start, ends before a picture, or has no data,
   first match wins:
-  - Started: a plan reported a first frame, or the history row has measured play.
-  - Failed start: not started, and a plan failed or the server ended the session as `aborted`
-    (`failure_classification` is null when only the server's abort proves it).
-  - Ended before picture: not started, no failure, and the app reported. Not counted in
-    `totals.problems`.
-  - No data: everything else. An app's silence alone never counts as failing: a session with
-    no reports is a failed start only when the server ended it as `aborted`. `coverage` counts
-    reporting and unreported sessions separately.
+  - Started: a plan reported a first frame, a verified summary recorded positive play
+    time, or history measured play. Only first frame reports count toward `pictured_sessions`.
+  - Failed start: no evidence of play, and either a plan failed or the player reported
+    and the server aborted the session. A player can omit its failure classification.
+  - Ended before picture: the player reported without evidence of play or failure.
+    These sessions stay outside `totals.problems`.
+  - No data: everything else. Sessions without player reports count toward coverage
+    but never toward failed starts, even if history records an abort.
 
   A started session is heavy buffering when one of its plans, over its totals in the session,
   has at least 30 s played, at least one stall and at least 10 s stalled in total, and stalled
@@ -2705,7 +2705,11 @@ window. The implementation and its edge cases are documented in
   are `fault` (counted in `totals.problems`), `not_supported` (a route the client or file
   cannot take, counted beside it, with `not_supported_reasons` naming each reason and its
   clients) or `policy` (a limit or setting the admin chose, shown in `refusals` only); a reason
-  the server does not list is a fault. `totals.problems` is `failed_starts` +
+  the server does not list is a fault. A 4K transcode blocked by policy counts as
+  `policy` even when its code is `no_alternate_version`. Refusals cover saved native
+  start decisions. They exclude preflight errors, dependency outages returned as 503,
+  and Jellyfin playback negotiation. The read excludes refusals older than 90 days
+  even before cleanup runs. `totals.problems` is `failed_starts` +
   `heavy_buffering` + `refused_starts.fault`. `coverage.reports_since` is when the oldest stored
   plan row was created. `groups` holds at most 200 rows,
   and `problems` and `refusals` the newest 100 (refusals are grouped by viewer, profile,

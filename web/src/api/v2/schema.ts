@@ -21882,7 +21882,7 @@ export interface components {
       pictured_sessions: number;
       /**
        * Format: date-time
-       * @description The oldest start refusal the server keeps
+       * @description Start of the 90 day retention window for refused starts
        */
       refusals_since: string;
       /**
@@ -21902,7 +21902,7 @@ export interface components {
       sessions: number;
       /**
        * Format: int64
-       * @description Sessions with no report; one counts as a failed start only when the server ended it as aborted
+       * @description Sessions without a player report, excluded from failed starts
        */
       unreported_sessions: number;
       /**
@@ -21925,7 +21925,7 @@ export interface components {
       ended_at: string;
       /** Format: int64 */
       episode_number: number | null;
-      /** @description The player's failure class for a failed start; null when only the server ended the session */
+      /** @description The failure class supplied by the player, or null when none was supplied */
       failure_classification: string | null;
       /** @enum {string} */
       kind: "failed_start" | "heavy_buffering" | "ended_before_picture";

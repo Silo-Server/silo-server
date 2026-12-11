@@ -60,14 +60,15 @@ type PlanOutcomeV3 struct {
 
 // StartRefusalV3 is one start the server refused after it saved the attempt.
 type StartRefusalV3 struct {
-	UserID         int
-	ProfileID      string
-	MediaItemID    string
-	MediaFileID    int
-	Reason         string
-	ClientName     string
-	DevicePlatform string
-	DeviceModel    string
+	UserID            int
+	ProfileID         string
+	MediaItemID       string
+	MediaFileID       int
+	Reason            string
+	SettingsDependent bool
+	ClientName        string
+	DevicePlatform    string
+	DeviceModel       string
 }
 
 // PlanOutcomeFromRouteEvent maps a stored route event to its plan row's
