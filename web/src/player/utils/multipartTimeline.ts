@@ -80,6 +80,7 @@ export function multipartResume(
   if (target === -1) target = timeline.spans.length - 1;
   if (target < requested) return { fileId: fileId as number, position: 0 };
   const span = timeline.spans[target];
+  if (!span) return null;
   const targetFileId = target === requested ? (fileId as number) : span.defaultFileId;
   if (targetFileId == null) return null;
   return { fileId: targetFileId, position: Math.min(itemPosition - span.start, span.duration) };
