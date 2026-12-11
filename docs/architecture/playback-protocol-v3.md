@@ -3044,8 +3044,9 @@ server-anchored clean interval (`observed_at` or `measured_at <=
 min(now(), plan_end_at) - clean_played_ms`) and is outgrown (`headroom_kbps >=
 ceil(constraint_kbps * 1.25)`). The
 [Playback API](../playback-api.md#buffering-quality) defines the clean window,
-which starts over at adoption, a counted stall, a pause and its resume, and an
-outage's start, and the segment rule for `headroom_kbps`. Clients send a
+which starts over at adoption, a counted stall, a viewer's pause (not the
+media's end) and its resume, and an outage's start, and the segment rule for
+`headroom_kbps`. Clients send a
 summary when a plan stops playing, whether it was replaced, stopped or failed,
 and send the ending plan's summary before the next start. A start and a
 connection read wait up to 1000 ms in total for the summaries in flight. A

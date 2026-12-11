@@ -1062,7 +1062,7 @@ The event adds these keys to the diagnostics allowlist:
 | `buffering_action` | The last action on this plan: `none`, `ignored` (a trigger in `never`), `lowered` (automatically), `restored`, `accepted`, `kept`, `timed_out` or `cant_lower` |
 | `bandwidth_estimate_kbps` | Already on the allowlist: the value the start or replan request for this adoption carried, including a seek reanchor's; omitted when it carried none |
 | `throughput_kbps` | Optional: the rate the plan's media requests received data (see *Playback samples*) |
-| `clean_played_ms` | With `connection_recovery_v1`: the playing time since the clean window last started over, at the plan's adoption, a counted stall, a pause, the resume after it, or the start of an outage |
+| `clean_played_ms` | With `connection_recovery_v1`: the playing time since the clean window last started over, at the plan's adoption, a counted stall, a viewer's pause (not the end of the media), the resume after it, or the start of an outage |
 | `headroom_kbps` | With `connection_recovery_v1`: the link rate over the clean window, from at least 8 media segments of 256 KiB or more, each receiving for at least 10 ms and together for at least 100 ms, discounted to 0.4 for burst; sent once `clean_played_ms` reaches 120000. The [Playback API](../playback-api.md#buffering-quality) defines it and what the server does with it. |
 
 A stall still in progress when its plan stops being the playing plan ends then.

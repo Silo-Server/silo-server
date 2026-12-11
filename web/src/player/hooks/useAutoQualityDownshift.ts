@@ -374,9 +374,12 @@ export function useAutoQualityDownshift(options: Options) {
       if (next !== outageWait) setOutage(next);
       outageWait = next;
     };
-    const send = (type: BufferingEvent["type"], cause?: BufferingEvent["cause"]) => {
+    const send = (
+      type: BufferingEvent["type"],
+      fields: Pick<BufferingEvent, "cause" | "ended"> = {},
+    ) => {
       syncTrouble();
-      c.event({ type, cause }, now());
+      c.event({ type, ...fields }, now());
       // A wait that begins on a link already silent is an outage at once.
       if (type === "waiting") syncTrouble();
       syncOutageWait();
@@ -413,17 +416,19 @@ export function useAutoQualityDownshift(options: Options) {
       const cause = waitCause();
       if (rendererWait.current !== "ample")
         rendererWait.current = cause === "renderer" ? "buffered" : undefined;
-      send("waiting", cause);
+      send("waiting", { cause });
     };
-    const pause = () => {
+    const sendPause = (ended: boolean) => {
       rendererWait.current = undefined;
       starting.current = false;
-      send("pause");
+      send("pause", { ended });
     };
+    // The element pauses itself at the end of the media, just before `ended`.
+    const pause = () => sendPause(video.ended);
     const play = () => send("play");
     // The plan's media ended: its summary goes out now, ahead of what plays next.
     const ended = () => {
-      pause();
+      sendPause(true);
       c.endSummary(now());
     };
     const seek = () => {
@@ -476,7 +481,7 @@ export function useAutoQualityDownshift(options: Options) {
         // a stall so far ends uncounted. A reload's wait is never counted,
         // but it is latched here, before a start deadline empties the element.
         rendererWait.current = "ample";
-        if (c.waitingForData) send("waiting", "renderer");
+        if (c.waitingForData) send("waiting", { cause: "renderer" });
       } else if (wait === "buffered" && !rendererBusy()) {
         rendererWait.current = undefined;
         c.event({ type: "waiting" }, now());

@@ -197,7 +197,8 @@ export class BufferingQualityController {
   private attemptPlayed = false;
   /**
    * Continuous playing time since the clean window last started over: at plan
-   * adoption, a counted stall, a pause, a resume, and an outage's start.
+   * adoption, a counted stall, a viewer's pause (not the media's end), a
+   * resume, and an outage's start.
    */
   private cleanPlayedMs = 0;
 
@@ -359,7 +360,7 @@ export class BufferingQualityController {
         if (!this.outage && this.stall === undefined) this.beginStall(now);
         break;
       case "pause":
-        this.restartCleanWindow();
+        if (!event.ended) this.restartCleanWindow();
         this.paused = true;
         this.playing = false;
         this.endStallUncounted(now);

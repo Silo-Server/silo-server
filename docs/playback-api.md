@@ -705,7 +705,8 @@ since the plan last stalled:
 - `clean_played_ms` is the continuous playing time since the latest of the
   plan's adoption, its last counted stall, a pause (the resume starts a new
   window), and the start of a transport outage, load trouble or silent-link
-  wait. The server ignores a value under `120000`.
+  wait. Reaching the end of the media is not a pause: the summary sent then
+  keeps the window it played. The server ignores a value under `120000`.
 - `headroom_kbps` is the link rate over the same window, 100 to 1,000,000. The
   client starts its tallies over at exactly the points above, so nothing
   received before a pause or an outage counts. A completed media segment

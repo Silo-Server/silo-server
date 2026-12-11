@@ -100,6 +100,11 @@ export interface BufferingEvent {
    * its estimate is not kept. It still rearms like a failed replan.
    */
   unsent?: boolean;
+  /**
+   * On `pause`: the media reached its end. That is no viewer's pause, so the
+   * clean window the plan played stays whole for its summary.
+   */
+  ended?: boolean;
 }
 
 /** The last action on a plan, as `plan_summary` reports it. */
