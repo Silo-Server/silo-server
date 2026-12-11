@@ -250,7 +250,13 @@ describe("item query helpers", () => {
       ]?.[0] as RefreshMetadataMutationOptions;
       const variables = { item, mode: "quick" } as RefreshMetadataVariables;
       const context = options.onMutate?.(variables);
-      await options.onSuccess?.({ job: { result_payload: {} } }, variables, context);
+      const finishing = options.onSuccess?.({ job: { result_payload: {} } }, variables, context);
+      // Before any refetch is awaited: a chip clicked meanwhile must not post
+      // the request the refresh made stale.
+      expect(resetQueries).toHaveBeenCalledWith({
+        queryKey: ["requests", "season-state", "series-1"],
+      });
+      await finishing;
 
       const missing = ["catalog", "items", "season-2", "unavailable-episodes", "default"];
       expect(

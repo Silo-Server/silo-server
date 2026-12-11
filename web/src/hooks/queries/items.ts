@@ -134,6 +134,15 @@ export function resetSeasonRequests(queryClient: QueryClient, seriesId: string) 
   return queryClient.resetQueries({ queryKey: requestKeys.seasonStateTitle(seriesId) });
 }
 
+/** Resets the season request state of the series an item belongs to, or is. */
+function resetSeriesSeasonRequests(
+  queryClient: QueryClient,
+  item: { content_id: string; type: string; series_id?: string | null },
+) {
+  const seriesId = item.type === "series" ? item.content_id : item.series_id;
+  if (seriesId) void resetSeasonRequests(queryClient, seriesId);
+}
+
 /**
  * A series' seasons and episodes changed: a refresh or a renumber reloads them.
  * Their numbers and the series' TMDB ID may have changed too, so cached season
@@ -190,6 +199,9 @@ export function useRefreshItemMetadata() {
       return { job: completed };
     },
     onSuccess: async ({ job }, { item, mode, onReplaced }, context) => {
+      // Before anything is awaited: until the series' episodes reload, a
+      // Request chip clicked meanwhile would post what the change made stale.
+      resetSeriesSeasonRequests(queryClient, item);
       const result = (job.result_payload ?? {}) as ItemRefreshJobResult;
       const refreshContentID = result.refresh_content_id;
       const detailContentID = result.detail_content_id;
@@ -682,6 +694,9 @@ export function useApplyItemMatch() {
     },
     retry: false,
     onSuccess: async (result, { item, onReplaced }) => {
+      // Before anything is awaited: until the series' episodes reload, a
+      // Request chip clicked meanwhile would post what the change made stale.
+      resetSeriesSeasonRequests(queryClient, item);
       toast.success(t("web.item.toast.matchApplied"));
       const adminLists = Promise.all([
         queryClient.invalidateQueries({ queryKey: adminKeys.staleMediaIDs() }),
