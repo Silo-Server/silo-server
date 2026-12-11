@@ -180,6 +180,21 @@ func TestSidecarChangeWakesBackoffDB(t *testing.T) {
 	if !f.due(t, waiting) || f.due(t, untouched) {
 		t.Fatal("a sidecar change did not wake only its backed-off file")
 	}
+
+	// A scan that sees a change while an attempt holds the lease leaves it
+	// for the attempt to report once it ends.
+	job := f.claimFile(t, waiting)
+	if err := f.repo.RecordObservedSidecars(t.Context(), []SidecarObservation{{FileID: waiting, Fingerprint: "fp-newer"}}); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := f.repo.Finish(t.Context(), waiting, job.LeaseToken, Failed, "boom", 0); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	for file, want := range map[int]bool{waiting: true, untouched: false} {
+		if changed, err := f.repo.sidecarsChanged(t.Context(), file); err != nil || changed != want {
+			t.Fatalf("file %d: changed %v, %v; want %v", file, changed, err, want)
+		}
+	}
 }
 
 // TestRefusedSidecarRecipeChangeDB checks that a sidecar refused under one

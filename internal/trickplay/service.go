@@ -141,9 +141,6 @@ type Service struct {
 	// storageFullAt is when a sheet write last found the store full
 	// (storageFullPause). A time.Time keeps the monotonic reading.
 	storageFullAt atomic.Pointer[time.Time]
-	// sidecarsObservedAt is when a scan on this server last recorded
-	// sidecars changing (Service.CheckSidecars), in Unix nanoseconds.
-	sidecarsObservedAt atomic.Int64
 }
 
 // NewService returns a service that claims work as nodeID. It returns nil
@@ -318,12 +315,8 @@ func (s *Service) process(ctx context.Context, job *Job) {
 	published, err := s.generate(workCtx, job)
 	cancel(nil)
 	<-heartbeatDone
-	// A scan that saw sidecars change while this job held its lease asked
-	// for a reconcile pass that skipped the row; ask again once the outcome
-	// below is recorded.
-	if s.sidecarsObservedAt.Load() >= started.UnixNano() {
-		defer s.ReconcileSoon()
-	}
+	// Runs once the outcome below is recorded and the row is free.
+	defer s.reconcileIfSidecarsChanged(ctx, job.FileID)
 	if errors.Is(err, errParked) {
 		s.logger.InfoContext(ctx, "trickplay file parked: its library only imports sidecars and none is usable", "file_id", job.FileID)
 		return

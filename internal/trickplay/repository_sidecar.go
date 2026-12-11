@@ -2,6 +2,7 @@ package trickplay
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
@@ -141,6 +142,19 @@ func (r *Repository) sidecarCheckFiles(ctx context.Context, folderID int, dirs [
 		files = append(files, f)
 	}
 	return files, rows.Err()
+}
+
+// sidecarsChanged reports whether a scan saw fileID's sidecars differ from
+// what its last attempt read, so a reconcile pass would requeue it.
+func (r *Repository) sidecarsChanged(ctx context.Context, fileID int) (bool, error) {
+	var changed bool
+	err := r.pool.QueryRow(ctx, `
+		SELECT COALESCE(observed_sidecar_fp <> evaluated_sidecar_fp, false)
+		FROM public.media_file_trickplay WHERE media_file_id = $1`, fileID).Scan(&changed)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return changed, err
 }
 
 // RecordObservedSidecars records the sidecar fingerprints a scan saw. The

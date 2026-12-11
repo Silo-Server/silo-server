@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -274,7 +275,21 @@ func (s *Service) CheckSidecars(ctx context.Context, folderID int, listing map[s
 	if err := s.repo.RecordObservedSidecars(ctx, changed); err != nil {
 		return err
 	}
-	s.sidecarsObservedAt.Store(s.now().UnixNano())
 	s.ReconcileSoon()
 	return nil
+}
+
+// reconcileIfSidecarsChanged asks for a reconcile pass when a scan, on any
+// server, saw fileID's sidecars change while a job held its lease: the pass
+// that scan asked for skipped the row. It runs once the job's outcome is
+// recorded.
+func (s *Service) reconcileIfSidecarsChanged(ctx context.Context, fileID int) {
+	if s.repo == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	if changed, err := s.repo.sidecarsChanged(ctx, fileID); err == nil && changed {
+		s.ReconcileSoon()
+	}
 }
