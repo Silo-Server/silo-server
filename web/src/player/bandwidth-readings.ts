@@ -1,4 +1,5 @@
 import { storage } from "@/utils/storage";
+import { MIN_HEADROOM_CLEAN_PLAYED_MS } from "./media-data-meter";
 import { currentNetwork } from "./network-information";
 import { MAX_PROBE_KBPS, MIN_PROBE_KBPS } from "./probe-meter";
 
@@ -162,40 +163,46 @@ export function keepOwnResult(kbps: number, maxAgeMs: number): void {
 }
 
 /** Minimum headroom rate required to outgrow a constraint at `kbps`: ceil(1.25 * kbps). */
-export function recoveryThresholdKbps(kbps: number): number {
+function recoveryThresholdKbps(kbps: number): number {
   return Math.floor((kbps * 5 + 3) / 4);
 }
 
 /**
- * Drops any kept settled probe belonging to `sourceNetwork` (or the current
- * server connection) that predates a clean post-stall playback interval and is
- * clearly outgrown by `headroomKbps` (>= ceil(kbps * 1.25)), so an immediate
- * next-episode start does not resend a stale slow probe. Readings kept for
- * other networks are preserved, and invalidation is skipped if the active
- * network no longer matches `sourceNetwork`.
+ * Mirrors the server's playback recovery (docs/playback-api.md) on the kept
+ * readings, so the next start does not send a stale slow probe: each kept
+ * settled probe for `sourceNetwork`, or for the server's connection, that
+ * predates the `cleanPlayedMs` interval ending `now`, is below `targetKbps`
+ * when that is known, and is outgrown by `headroomKbps` (at least
+ * recoveryThresholdKbps of it) becomes a lower bound of `headroomKbps`
+ * measured `now`. Readings kept for other networks are untouched, and nothing
+ * changes once the active network is no longer `sourceNetwork`.
  */
-export function dropOutgrownSettledProbe(
+export function replaceOutgrownSettledProbe(
   headroomKbps: number,
   cleanPlayedMs: number,
   sourceNetwork: string,
+  targetKbps: number | undefined,
   now = Date.now(),
 ): void {
-  if (!withinProbeBounds(headroomKbps) || cleanPlayedMs < 120_000) return;
+  if (!withinProbeBounds(headroomKbps) || cleanPlayedMs < MIN_HEADROOM_CLEAN_PLAYED_MS) return;
   if (sourceNetwork !== currentNetwork()) return;
   const entry = readStored();
-  if (!entry || entry.readings.length === 0) return;
+  if (!entry) return;
   const cutoff = now - cleanPlayedMs;
-  const kept = entry.readings.filter((reading) => {
-    if (reading.network !== undefined && reading.network !== sourceNetwork) return true;
-    return (
+  let replaced = false;
+  const readings = entry.readings.map((reading) => {
+    if (
+      (reading.network !== undefined && reading.network !== sourceNetwork) ||
       reading.lowerBound === true ||
       reading.measuredAt > cutoff ||
+      (targetKbps && reading.kbps >= targetKbps) ||
       headroomKbps < recoveryThresholdKbps(reading.kbps)
-    );
+    )
+      return reading;
+    replaced = true;
+    return { ...reading, kbps: headroomKbps, lowerBound: true, measuredAt: now };
   });
-  if (kept.length === entry.readings.length) return;
-  if (kept.length) writeStored(kept);
-  else forgetBandwidthEstimate();
+  if (replaced) writeStored(readings);
 }
 
 /** Whether any kept reading is current at `now`. */

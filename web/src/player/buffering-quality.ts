@@ -195,7 +195,10 @@ export class BufferingQualityController {
    * evidence that the plan's media arrived too slowly.
    */
   private attemptPlayed = false;
-  /** Continuous playing time since plan adoption or last counted stall. */
+  /**
+   * Continuous playing time since the clean window last started over: at plan
+   * adoption, a counted stall, a pause, a resume, and an outage's start.
+   */
   private cleanPlayedMs = 0;
 
   constructor(
@@ -209,8 +212,11 @@ export class BufferingQualityController {
      * cannot measure it.
      */
     private measuredKbps?: () => number | undefined,
-    /** Invoked when a counted stall (>= STALL_MIN_MS) ends so recovery meters reset. */
-    private onCountedStall?: () => void,
+    /**
+     * The clean window started over, so the recovery meter discards what it
+     * measured before now.
+     */
+    private onCleanWindowRestart?: () => void,
   ) {
     this.lastTick = now;
   }
@@ -298,9 +304,18 @@ export class BufferingQualityController {
 
   /** The player stops: report the plan that was playing. */
   stop(now: number) {
+    this.endSummary(now);
+    this.plan = undefined;
+  }
+
+  /**
+   * Reports the playing plan now: its media ended, or a start that replaces
+   * it is about to go out and the summary has to reach the server first. The
+   * plan stays adopted, but what it plays from here is not summarized.
+   */
+  endSummary(now: number) {
     this.tick(now, false);
     this.flush(now);
-    this.plan = undefined;
     this.summary = undefined;
   }
 
@@ -318,10 +333,10 @@ export class BufferingQualityController {
           this.adopt(event.plan, event.controllerInitiated, event.continuesStart, now);
         break;
       case "play":
-        this.paused = false;
+        this.resume();
         break;
       case "playing":
-        this.paused = false;
+        this.resume();
         this.playing = true;
         this.graceEndsAt ??= now + STARTUP_GRACE_MS;
         // The attempt's first frame ends its start's wait, which counts
@@ -344,6 +359,7 @@ export class BufferingQualityController {
         if (!this.outage && this.stall === undefined) this.beginStall(now);
         break;
       case "pause":
+        this.restartCleanWindow();
         this.paused = true;
         this.playing = false;
         this.endStallUncounted(now);
@@ -364,6 +380,7 @@ export class BufferingQualityController {
         // A stall that overlaps an outage is the outage's.
         this.outage = true;
         this.clearStall();
+        this.restartCleanWindow();
         break;
       case "transport_error_end":
         this.outage = false;
@@ -529,7 +546,7 @@ export class BufferingQualityController {
       buffering_mode: this.mode,
       buffering_action: "none",
     };
-    this.cleanPlayedMs = 0;
+    this.restartCleanWindow();
     this.pill = null;
     this.deferredPill = null;
     this.waiting = false;
@@ -586,6 +603,18 @@ export class BufferingQualityController {
     this.stallBegan = undefined;
   }
 
+  /** A resume after a pause starts the clean window over. */
+  private resume() {
+    if (this.paused) this.restartCleanWindow();
+    this.paused = false;
+  }
+
+  /** Nothing played or received before now counts as recovery evidence. */
+  private restartCleanWindow() {
+    this.cleanPlayedMs = 0;
+    this.onCleanWindowRestart?.();
+  }
+
   /**
    * A pause, seek or reload ends a stall without counting it; its time so far
    * still counts in the summary's total and longest.
@@ -619,8 +648,7 @@ export class BufferingQualityController {
       this.summary.stall_longest_ms = Math.max(this.summary.stall_longest_ms, duration);
       if (duration >= STALL_MIN_MS) {
         this.summary.stall_count++;
-        this.cleanPlayedMs = 0;
-        this.onCountedStall?.();
+        this.restartCleanWindow();
       }
     }
     this.clearStall();

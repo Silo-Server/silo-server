@@ -4,7 +4,8 @@ import { queryClient } from "@/lib/query-client";
 const v2Mock = vi.fn();
 const measureBandwidthMock = vi.fn();
 
-vi.mock("@/api/v2/request", () => ({
+vi.mock("@/api/v2/request", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/api/v2/request")>()),
   v2: (...args: unknown[]) => v2Mock(...args),
 }));
 
@@ -22,16 +23,19 @@ vi.mock("./stream-url", () => ({
   preconnectToStreamOrigin: vi.fn(),
 }));
 
+import { storage } from "@/utils/storage";
 import {
   currentConnectionSource,
   mediaElementReleased,
   noteConstrainedPlayback,
   notePlaybackRecovery,
   readMeasuredBandwidthKbps,
+  readPlaybackConnection,
   resetBandwidthProbesForTests,
   scheduleBandwidthProbe,
 } from "./bandwidth-probe";
-import { dropOutgrownSettledProbe, keepOwnResult } from "./bandwidth-readings";
+import { keepOwnResult, replaceOutgrownSettledProbe } from "./bandwidth-readings";
+import { PLAN_SUMMARY_WAIT_MS, reportRouteEventV2 } from "./route-events-v2";
 
 function setVisibilityState(state: DocumentVisibilityState): void {
   Object.defineProperty(document, "visibilityState", {
@@ -319,51 +323,96 @@ describe("bandwidth-probe recovery scheduling", () => {
     expect(connectionCalls).toBe(2);
   });
 
-  it("drops a stale local settled probe when playback recovery headroom outgrows it and suppresses racing connection reads", async () => {
-    let serverProbeMeasuredAt = "2026-12-10T11:50:00Z";
-    let serverProbeKbps = 10_000;
+  it("replaces a stale sub-target settled probe with a lower bound at the headroom and adopts later reads as-is", async () => {
+    let serverProbe = {
+      kbps: 10_000,
+      lower_bound: false,
+      measured_at: "2026-12-10T11:50:00Z",
+      transport: "wifi",
+    };
     v2Mock.mockImplementation(async (endpoint: string) => {
       if (endpoint === "GET /api/v2/playback/capabilities") return stubCapabilities();
       if (endpoint === "GET /api/v2/playback/connection") {
-        return {
-          connection: "remote",
-          probe: {
-            kbps: serverProbeKbps,
-            lower_bound: false,
-            measured_at: serverProbeMeasuredAt,
-            transport: "wifi",
-          },
-          learned_limit: null,
-        };
+        return { connection: "remote", probe: serverProbe, learned_limit: null };
       }
-      if (endpoint === "POST /api/v2/playback/bandwidth-probe/results") return undefined;
       throw new Error(`unexpected ${endpoint}`);
     });
+    const keptReadings = () =>
+      JSON.parse(storage.get(storage.KEYS.BANDWIDTH_ESTIMATE) ?? "{}").readings;
 
     scheduleBandwidthProbe(1_000);
     await vi.advanceTimersByTimeAsync(500);
     expect(readMeasuredBandwidthKbps()).toBe(10_000);
 
-    const source = currentConnectionSource("plan-1");
-    // 3 minutes of clean playback at 40 Mbps headroom outgrows the 10-minute-old 10 Mbps settled probe.
-    notePlaybackRecovery(40_000, 180_000, source);
-    expect(readMeasuredBandwidthKbps()).toBeUndefined();
+    // 3 minutes of clean playback at 40 Mbps outgrow the 10-minute-old 10 Mbps
+    // probe: it becomes a 40 Mbps lower bound measured now, never nothing.
+    notePlaybackRecovery(40_000, 180_000, currentConnectionSource());
+    expect(readMeasuredBandwidthKbps()).toBe(40_000);
+    expect(keptReadings()).toEqual([
+      expect.objectContaining({ kbps: 40_000, lowerBound: true, measuredAt: Date.now() }),
+    ]);
 
-    // Playback exits and triggers an immediate GET /connection that races ahead of plan_summary
-    // on the server and still returns the stale 11:50:00Z 10 Mbps probe. It must NOT restore it.
+    // A later connection read is the server's word, adopted as it is.
+    serverProbe = { ...serverProbe, kbps: 11_000, measured_at: "2026-12-10T11:59:00Z" };
     noteConstrainedPlayback();
-    const detachedVideo = document.createElement("video");
-    mediaElementReleased(detachedVideo);
-    await vi.advanceTimersByTimeAsync(200);
-    expect(readMeasuredBandwidthKbps()).toBeUndefined();
-
-    // A genuinely newer probe taken after recovery (11:59:00Z > 11:57:00Z cutoff) IS accepted.
-    serverProbeMeasuredAt = "2026-12-10T11:59:00Z";
-    serverProbeKbps = 11_000;
-    noteConstrainedPlayback();
-    mediaElementReleased(detachedVideo);
+    mediaElementReleased(document.createElement("video"));
     await vi.advanceTimersByTimeAsync(200);
     expect(readMeasuredBandwidthKbps()).toBe(11_000);
+
+    // A settled probe at the target already proves the link: it stays.
+    serverProbe = { ...serverProbe, kbps: 50_000, measured_at: "2026-12-10T11:50:00Z" };
+    noteConstrainedPlayback();
+    mediaElementReleased(document.createElement("video"));
+    await vi.advanceTimersByTimeAsync(200);
+    notePlaybackRecovery(80_000, 180_000, currentConnectionSource());
+    expect(keptReadings()).toEqual([expect.objectContaining({ kbps: 50_000, lowerBound: false })]);
+  });
+
+  it("reads the connection after the plan summaries in flight, waiting at most a second", async () => {
+    const answers: (() => void)[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        () =>
+          new Promise<Response>((resolve) => {
+            answers.push(() => resolve(new Response(null, { status: 202 })));
+          }),
+      ),
+    );
+    v2Mock.mockResolvedValue({ connection: "remote", probe: null, learned_limit: null });
+    const config = {
+      apiBaseUrl: "/api/v2",
+      getAccessToken: () => "token",
+      getProfileId: () => "profile",
+      getDeviceHeaders: () => ({}),
+    };
+    const summary = {
+      protocol_version: 3,
+      playback_attempt_id: "attempt-0123456789",
+      event: "plan_summary" as const,
+      diagnostics: {},
+    };
+    try {
+      void reportRouteEventV2(config, "installation", summary);
+      const read = readPlaybackConnection();
+      await vi.advanceTimersByTimeAsync(10);
+      expect(v2Mock).not.toHaveBeenCalled();
+      answers.shift()!();
+      await read;
+      expect(v2Mock).toHaveBeenCalledWith("GET /api/v2/playback/connection", { signal: undefined });
+
+      // A summary that never answers holds a read back for one second only.
+      void reportRouteEventV2(config, "installation", summary);
+      const late = readPlaybackConnection();
+      await vi.advanceTimersByTimeAsync(PLAN_SUMMARY_WAIT_MS - 10);
+      expect(v2Mock).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(10);
+      await late;
+      expect(v2Mock).toHaveBeenCalledTimes(2);
+    } finally {
+      for (const answer of answers) answer();
+      vi.unstubAllGlobals();
+    }
   });
 
   it("keeps treating the connection as constrained when the server still holds the learned limit after recovery", async () => {
@@ -391,7 +440,7 @@ describe("bandwidth-probe recovery scheduling", () => {
     await vi.advanceTimersByTimeAsync(500);
     expect(connectionCalls).toBe(1);
 
-    notePlaybackRecovery(40_000, 180_000, currentConnectionSource("plan-1"));
+    notePlaybackRecovery(40_000, 180_000, currentConnectionSource());
     const detachedVideo = document.createElement("video");
     // The first exit read still sees the limit, so the next exit checks again.
     noteConstrainedPlayback();
@@ -414,15 +463,15 @@ describe("bandwidth-probe recovery scheduling", () => {
     // Advance 10 minutes so both probes predate a 3-minute clean window.
     await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
 
-    // Recovery measured on wifi drops wifi's settled probe, preserving ethernet's probe.
-    dropOutgrownSettledProbe(40_000, 180_000, "wifi");
-    expect(readMeasuredBandwidthKbps()).toBeUndefined();
+    // Recovery measured on wifi replaces wifi's settled probe, preserving ethernet's probe.
+    replaceOutgrownSettledProbe(40_000, 180_000, "wifi", undefined);
+    expect(readMeasuredBandwidthKbps()).toBe(40_000);
 
     setConnectionType("ethernet");
     expect(readMeasuredBandwidthKbps()).toBe(10_000);
 
-    // A stale recovery measured on wifi must not drop ethernet's probe after switching networks.
-    dropOutgrownSettledProbe(40_000, 180_000, "wifi");
+    // A stale recovery measured on wifi must not touch ethernet's probe after switching networks.
+    replaceOutgrownSettledProbe(80_000, 180_000, "wifi", undefined);
     expect(readMeasuredBandwidthKbps()).toBe(10_000);
 
     // A ConnectionSource captured before a network change (online event) cannot invalidate the new connection.
@@ -445,7 +494,7 @@ describe("bandwidth-probe recovery scheduling", () => {
     });
     scheduleBandwidthProbe(1_000);
     await vi.advanceTimersByTimeAsync(500);
-    const staleSource = currentConnectionSource("plan-old");
+    const staleSource = currentConnectionSource();
     window.dispatchEvent(new Event("online"));
     await vi.advanceTimersByTimeAsync(500);
     expect(readMeasuredBandwidthKbps()).toBe(10_000);

@@ -7,15 +7,22 @@ import { MAX_PROBE_KBPS, MIN_PROBE_KBPS } from "./probe-meter";
  * sustains.
  */
 const MIN_THROUGHPUT_SAMPLE_MS = 1_000;
-/** Minimum completed media segment size to count toward post-stall headroom. */
+/**
+ * A completed media segment counts toward post-stall headroom when it is at
+ * least this large and its own receiving span, first byte to last, is at
+ * least MIN_HEADROOM_SEGMENT_MS: a shorter span is clock quantization.
+ */
 export const MIN_HEADROOM_SEGMENT_BYTES = 262_144;
-/** Minimum completed segments required before emitting short-segment headroom. */
+const MIN_HEADROOM_SEGMENT_MS = 10;
+/**
+ * Segment headroom needs this many counted segments, receiving for at least
+ * MIN_HEADROOM_UNION_MS together (overlapping time counted once).
+ */
 export const MIN_HEADROOM_SEGMENTS = 8;
-/** Minimum denominator ms to avoid clock-quantization spikes on very fast links. */
-const MIN_HEADROOM_DURATION_MS = 10;
+const MIN_HEADROOM_UNION_MS = 100;
 /** Continuous stall-free playing time required before emitting headroom. */
 export const MIN_HEADROOM_CLEAN_PLAYED_MS = 120_000;
-/** Conservative 0.4x burst-discount factor for short HLS segments (exact integer * 4 / 10). */
+/** Short segments arrive at burst rate, so their rate counts at 0.4x (4 / 10, in integers). */
 const HEADROOM_BURST_NUMERATOR = 4;
 const HEADROOM_BURST_DENOMINATOR = 10;
 
@@ -141,7 +148,7 @@ export class MediaDataMeter {
 
   /** Records one completed main media segment (e.g. HLS fragment) for post-stall headroom. */
   completedSegment(bytes: number, first: number, last: number) {
-    if (bytes < MIN_HEADROOM_SEGMENT_BYTES || last <= first) return;
+    if (bytes < MIN_HEADROOM_SEGMENT_BYTES || last - first < MIN_HEADROOM_SEGMENT_MS) return;
     if (first < this.recoveryResetAt) return;
     this.cleanSegmentBytes += bytes;
     this.cleanSegmentSpans.push([first, last]);
@@ -149,7 +156,10 @@ export class MediaDataMeter {
     this.dataAt = Math.max(this.dataAt, last);
   }
 
-  /** Discards pre-stall recovery bytes/segments after a counted stall. */
+  /**
+   * Starts the recovery tallies over, segments and sustained requests alike,
+   * when the clean window does: what arrived before `now` no longer counts.
+   */
   resetRecovery(now: number) {
     this.lastDataAt(now);
     this.recoveryResetAt = now;
@@ -202,27 +212,26 @@ export class MediaDataMeter {
 
   /**
    * Conservative post-stall link headroom once `cleanPlayedMs` reaches
-   * MIN_HEADROOM_CLEAN_PLAYED_MS: the higher of post-stall sustained (>= 1 s)
-   * throughput and the 0.4x-discounted rate of >= 8 completed >= 256 KiB media
-   * segments.
+   * MIN_HEADROOM_CLEAN_PLAYED_MS, from what arrived since the clean window
+   * began: the higher of the sustained (>= 1 s) throughput and the segment
+   * rate, floor(0.4 * bytes * 8 / union_ms) over the counted segments,
+   * clamped to 100..1,000,000.
    */
   headroomKbps(now: number, cleanPlayedMs: number): number | undefined {
     if (cleanPlayedMs < MIN_HEADROOM_CLEAN_PLAYED_MS) return undefined;
     this.lastDataAt(now);
     const sustained = sustainedThroughput(this.cleanRequests);
-    let shortFloor: number | undefined;
-    if (this.cleanSegmentCount >= MIN_HEADROOM_SEGMENTS) {
-      const ms = Math.max(coveredMs([...this.cleanSegmentSpans]), MIN_HEADROOM_DURATION_MS);
-      const raw = Math.floor((this.cleanSegmentBytes * 8) / ms);
-      const discounted = Math.min(
-        Math.floor((raw * HEADROOM_BURST_NUMERATOR) / HEADROOM_BURST_DENOMINATOR),
-        MAX_PROBE_KBPS,
+    let segments: number | undefined;
+    const ms = coveredMs([...this.cleanSegmentSpans]);
+    if (this.cleanSegmentCount >= MIN_HEADROOM_SEGMENTS && ms >= MIN_HEADROOM_UNION_MS) {
+      const kbps = Math.floor(
+        (this.cleanSegmentBytes * 8 * HEADROOM_BURST_NUMERATOR) / (ms * HEADROOM_BURST_DENOMINATOR),
       );
-      if (discounted >= MIN_PROBE_KBPS) shortFloor = discounted;
+      segments = Math.min(Math.max(kbps, MIN_PROBE_KBPS), MAX_PROBE_KBPS);
     }
-    if (sustained === undefined) return shortFloor;
-    if (shortFloor === undefined) return sustained;
-    return Math.max(sustained, shortFloor);
+    if (sustained === undefined) return segments;
+    if (segments === undefined) return sustained;
+    return Math.max(sustained, segments);
   }
 }
 

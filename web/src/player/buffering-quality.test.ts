@@ -388,9 +388,9 @@ it("counts a stall that a pause ends in the summary's time but not its count", (
   });
 });
 
-it("tracks clean_played_ms, resets it on counted stalls, and skips pauses and sub-second waits", () => {
+it("tracks clean_played_ms, restarts it on counted stalls, and skips sub-second waits", () => {
   const summaries: BufferingSummary[] = [];
-  let resets = 0;
+  let restarts = 0;
   const c = new BufferingQualityController(
     "never",
     () => {},
@@ -399,34 +399,67 @@ it("tracks clean_played_ms, resets it on counted stalls, and skips pauses and su
     undefined,
     undefined,
     () => {
-      resets += 1;
+      restarts += 1;
     },
   );
   c.event({ type: "plan_adopted", plan }, 0);
+  expect(restarts).toBe(1);
   c.event({ type: "playing" }, 0);
-  c.tick(30_000);
-  // Paused time does not count toward clean_played_ms.
-  c.event({ type: "pause" }, 30_000);
-  c.tick(50_000);
-  c.event({ type: "playing" }, 50_000);
   c.tick(60_000);
-  // A brief wait under 1,000 ms does not reset clean_played_ms.
+  // A brief wait under 1,000 ms does not restart the clean window.
   c.event({ type: "waiting" }, 60_000);
   c.event({ type: "playing" }, 60_500);
   c.tick(70_500);
-  expect(resets).toBe(0);
-  // A counted stall (>= 1,000 ms) resets clean_played_ms and notifies recovery meters.
+  expect(restarts).toBe(1);
+  // A counted stall (>= 1,000 ms) restarts it and the recovery meter.
   c.event({ type: "waiting" }, 70_500);
   c.event({ type: "playing" }, 72_000);
-  expect(resets).toBe(1);
+  expect(restarts).toBe(2);
   c.tick(197_000);
   c.stop(197_000);
   expect(summaries).toHaveLength(1);
   expect(summaries[0]).toMatchObject({
     stall_count: 1,
-    played_ms: 175_000,
+    played_ms: 195_000,
     clean_played_ms: 125_000,
   });
+});
+
+it("restarts the clean window at a pause, the resume after it, and an outage's start", () => {
+  const summaries: BufferingSummary[] = [];
+  let restarts = 0;
+  const c = new BufferingQualityController(
+    "never",
+    () => {},
+    0,
+    (_plan, summary) => summaries.push(summary),
+    undefined,
+    undefined,
+    () => {
+      restarts += 1;
+    },
+  );
+  c.event({ type: "plan_adopted", plan }, 0);
+  c.event({ type: "playing" }, 0);
+  c.tick(150_000);
+  // Neither the 150 s before the pause nor the paused time counts after it.
+  c.event({ type: "pause" }, 150_000);
+  c.tick(400_000);
+  c.event({ type: "play" }, 400_000);
+  c.event({ type: "playing" }, 400_000);
+  expect(restarts).toBe(3);
+  c.tick(530_000);
+  // Playing through an outage counts only from its start.
+  c.event({ type: "transport_error_start" }, 530_000);
+  expect(restarts).toBe(4);
+  c.tick(535_000);
+  c.event({ type: "transport_error_end" }, 535_000);
+  c.tick(540_000);
+  // Sent ahead of a start, the summary goes once and the plan stays adopted.
+  c.endSummary(540_000);
+  c.stop(600_000);
+  expect(summaries).toHaveLength(1);
+  expect(summaries[0]).toMatchObject({ played_ms: 290_000, clean_played_ms: 10_000 });
 });
 
 it("uses the vectors' constants and copy", () => {

@@ -23,12 +23,11 @@ import {
   type PlaybackNetworkTier,
 } from "./bandwidth-network";
 import {
-  dropOutgrownSettledProbe,
   forgetServerReadings,
   keepOwnResult,
   keepServerReadings,
   keptReadingCurrent,
-  recoveryThresholdKbps,
+  replaceOutgrownSettledProbe,
   resetPageReadings,
   withinProbeBounds,
 } from "./bandwidth-readings";
@@ -38,6 +37,7 @@ import {
   type NetworkInformationLike,
 } from "./network-information";
 import type { ProbeMode, ProbeResult } from "./probe-meter";
+import { planSummariesSettled } from "./route-events-v2";
 import { seedPlaybackCapabilitiesV2 } from "./start-v2";
 import { preconnectToStreamOrigin } from "./stream-url";
 
@@ -85,18 +85,17 @@ let readingEpoch = 0;
 
 /**
  * Identifies the connection generation and network on which a playback plan
- * started measuring, so recovery headroom never invalidates another network's
+ * started measuring, so recovery headroom never touches another network's
  * kept readings.
  */
 export interface ConnectionSource {
   readingEpoch: number;
   network: string;
-  planId?: string;
 }
 
 /** Captures the active connection/network identity for a newly adopted plan. */
-export function currentConnectionSource(planId?: string): ConnectionSource {
-  return { readingEpoch, network: currentNetwork(), planId };
+export function currentConnectionSource(): ConnectionSource {
+  return { readingEpoch, network: currentNetwork() };
 }
 
 /** Reports whether `source` still matches the active connection and network. */
@@ -104,19 +103,8 @@ export function matchesConnectionSource(source: ConnectionSource): boolean {
   return source.readingEpoch === readingEpoch && source.network === currentNetwork();
 }
 
-/**
- * Connection-scoped suppression of a settled probe outgrown by clean playback
- * recovery, so an immediate playback-exit `GET /connection` racing ahead of
- * `plan_summary` cannot restore the stale slow probe.
- */
-interface RecoveredProbeGuard {
-  readingEpoch: number;
-  network: string;
-  cutoffMs: number;
-  headroomKbps: number;
-}
-
-let recoveredProbeGuard: RecoveredProbeGuard | undefined;
+/** The latest capabilities' probe target, for mirroring playback recovery. */
+let probeTargetKbps: number | undefined;
 
 /** The test ran but the server did not keep its result. */
 export class ProbeNotSaved extends Error {
@@ -142,6 +130,7 @@ async function probeSchedule(): Promise<ProbeSchedule> {
     preconnectToStreamOrigin(cap.bandwidth_probe_url);
   }
   const reporting = cap.features.includes("connection_speed_v1") && !!cap.bandwidth_probe_url;
+  probeTargetKbps = reporting ? cap.bandwidth_probe_target_kbps : undefined;
   if (!reporting) {
     return {
       url: DEFAULT_PROBE_URL,
@@ -172,6 +161,16 @@ interface ServerReadingCheck {
 }
 
 /**
+ * `GET /api/v2/playback/connection`, once the plan summaries already sent are
+ * answered (for at most PLAN_SUMMARY_WAIT_MS), so it reflects the recovery
+ * evidence of a plan that just ended.
+ */
+export async function readPlaybackConnection(signal?: AbortSignal) {
+  await planSummariesSettled();
+  return v2("GET /api/v2/playback/connection", { signal });
+}
+
+/**
  * Reads what the server keeps for this connection, keeps every current reading
  * for playback starts, shares the read with Settings, and says whether one
  * proves the link: a settled rate, or a lower bound at least the current
@@ -180,42 +179,18 @@ interface ServerReadingCheck {
 async function readServerReading(schedule: ProbeSchedule): Promise<ServerReadingCheck> {
   const epoch = readingEpoch;
   const network = currentNetwork();
-  const connection = await v2("GET /api/v2/playback/connection");
+  const connection = await readPlaybackConnection();
   if (epoch !== readingEpoch || network !== currentNetwork()) {
     throw new Error("The connection changed during the read");
   }
   queryClient.setQueryData(CONNECTION_QUERY_KEY, connection);
-  const guard =
-    recoveredProbeGuard &&
-    recoveredProbeGuard.readingEpoch === epoch &&
-    recoveredProbeGuard.network === network
-      ? recoveredProbeGuard
-      : undefined;
   const readings: ServerReading[] = [];
-  let probeSuppressed = false;
-  if (connection.probe) {
-    const measuredAt = Date.parse(connection.probe.measured_at);
-    const suppressedByRecovery =
-      guard !== undefined &&
-      !connection.probe.lower_bound &&
-      measuredAt <= guard.cutoffMs &&
-      guard.headroomKbps >= recoveryThresholdKbps(connection.probe.kbps);
-    if (suppressedByRecovery) {
-      probeSuppressed = true;
-    } else {
-      readings.push({
-        kbps: connection.probe.kbps,
-        lowerBound: connection.probe.lower_bound,
-        measuredAt,
-      });
-    }
-  }
-  // Only the stale probe is hidden: whether headroom clears a learned limit
-  // depends on its strike history, which only the server knows.
-  if (guard && !probeSuppressed) {
-    // The server already reflects recovery or a newer observation.
-    recoveredProbeGuard = undefined;
-  }
+  if (connection.probe)
+    readings.push({
+      kbps: connection.probe.kbps,
+      lowerBound: connection.probe.lower_bound,
+      measuredAt: Date.parse(connection.probe.measured_at),
+    });
   if (connection.playback_sample)
     readings.push({
       kbps: connection.playback_sample.kbps,
@@ -270,7 +245,6 @@ async function collectProbe(
   const result = await measureBandwidth(signal, mode, schedule.targetKbps, schedule.url);
   if (!result || signal.aborted) return undefined;
   if (!schedule.reporting) {
-    recoveredProbeGuard = undefined;
     keepOwnResult(result.kbps, schedule.maxAgeMs);
     return result;
   }
@@ -288,7 +262,6 @@ async function collectProbe(
   } catch {
     throw new ProbeNotSaved();
   }
-  recoveredProbeGuard = undefined;
   // The server kept the result; if reading it back fails, the next look does.
   // Test speed's result replaced the server's playback sample, so until then
   // starts send nothing rather than an older, higher kept sample; the server
@@ -417,25 +390,18 @@ export function noteConstrainedPlayback(): void {
 }
 
 /**
- * Drops a stale local settled probe outgrown by clean post-stall playback
- * headroom for `source`, and guards against a racing playback-exit connection
- * read restoring that probe before `plan_summary` commits on the server.
+ * A plan_summary carrying clean post-stall headroom is being sent for a plan
+ * played on `source`: the kept readings take the server's recovery now
+ * (replaceOutgrownSettledProbe), so the next start, which waits for the
+ * summary only briefly, does not send the stale slow probe either way.
  */
 export function notePlaybackRecovery(
   headroomKbps: number,
   cleanPlayedMs: number,
   source: ConnectionSource,
 ): void {
-  if (!withinProbeBounds(headroomKbps) || cleanPlayedMs < 120_000) return;
   if (!matchesConnectionSource(source)) return;
-  const now = Date.now();
-  recoveredProbeGuard = {
-    readingEpoch: source.readingEpoch,
-    network: source.network,
-    cutoffMs: now - cleanPlayedMs,
-    headroomKbps,
-  };
-  dropOutgrownSettledProbe(headroomKbps, cleanPlayedMs, source.network, now);
+  replaceOutgrownSettledProbe(headroomKbps, cleanPlayedMs, source.network, probeTargetKbps);
 }
 
 /**
@@ -642,7 +608,6 @@ export function scheduleBandwidthProbe(testDelayMs = TEST_DELAY_MS): () => void 
   const networkChanged = () => {
     cancelEpoch++;
     readingEpoch++;
-    recoveredProbeGuard = undefined;
     constrainedConnection = false;
     pendingRetestAfterMs = undefined;
     clearScheduledTimer();
@@ -723,7 +688,7 @@ export function stopBandwidthProbes(): void {
   scheduleCleanup?.();
   scheduleCleanup = undefined;
   readingEpoch++;
-  recoveredProbeGuard = undefined;
+  probeTargetKbps = undefined;
   resetPageReadings();
   resetMediaActivityOnStop();
   stopProbe("stopped");

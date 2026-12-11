@@ -109,8 +109,16 @@ interface Options {
   onSummary?: (plan: BufferingPlan, summary: BufferingSummary, pageEnding: boolean) => void;
   /** The step-down estimate the client's own Auto replans repeat, or undefined. */
   onKeptEstimate?: (kbps: number | undefined) => void;
-  /** Called when a counted stall ends so recovery meters discard pre-stall data. */
-  onCountedStall?: () => void;
+  /**
+   * Called when the clean window starts over (adoption, a counted stall, a
+   * pause or resume, an outage), so the recovery meter discards what came before.
+   */
+  onCleanWindowRestart?: () => void;
+  /**
+   * Set to a function that sends the playing plan's summary at once. The
+   * session calls it before each start, so the summary reaches the server first.
+   */
+  summaryFlushRef?: RefObject<(() => void) | undefined>;
 }
 
 export interface BufferingPillState {
@@ -212,9 +220,12 @@ export function useAutoQualityDownshift(options: Options) {
       (plan, summary) => latest.current.onSummary?.(plan, summary, pageEnding.current),
       (kbps) => latest.current.onKeptEstimate?.(kbps),
       () => latest.current.throughputKbps?.(),
-      () => latest.current.onCountedStall?.(),
+      () => latest.current.onCleanWindowRestart?.(),
     );
     controller.current = c;
+    const flushRef = latest.current.summaryFlushRef;
+    const flushSummary = () => c.endSummary(now());
+    if (flushRef) flushRef.current = flushSummary;
     // A closed tab, a reload or a navigation away ends the playing plan, and
     // nothing else reports it. A page restored from the back-forward cache
     // keeps playing unreported until its next adoption.
@@ -250,6 +261,7 @@ export function useAutoQualityDownshift(options: Options) {
     attempt.current = latest.current.attemptId;
     attemptStage.current = "new";
     return () => {
+      if (flushRef?.current === flushSummary) flushRef.current = undefined;
       window.removeEventListener("pagehide", pagehide);
       window.removeEventListener("pageshow", pageshow);
       c.stop(now());
@@ -409,6 +421,11 @@ export function useAutoQualityDownshift(options: Options) {
       send("pause");
     };
     const play = () => send("play");
+    // The plan's media ended: its summary goes out now, ahead of what plays next.
+    const ended = () => {
+      pause();
+      c.endSummary(now());
+    };
     const seek = () => {
       // Before the plan first runs, buffering after a seek, the player's
       // start-position seek included, still belongs to the start.
@@ -440,9 +457,9 @@ export function useAutoQualityDownshift(options: Options) {
       pause,
       seeking: seek,
       emptied: reload,
-      ended: pause,
+      ended,
       // hls.js stalled at the end of the stream without the element ending.
-      [MEDIA_ENDED_EVENT]: pause,
+      [MEDIA_ENDED_EVENT]: ended,
       timeupdate,
     };
     for (const [name, handler] of Object.entries(events)) video.addEventListener(name, handler);

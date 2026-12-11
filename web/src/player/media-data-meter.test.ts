@@ -30,14 +30,28 @@ describe("MediaDataMeter headroom", () => {
     expect(meter.headroomKbps(3_000, MIN_HEADROOM_CLEAN_PLAYED_MS)).toBeUndefined();
   });
 
-  it("counts overlapping segment spans once and clamps denominator to 10 ms", () => {
+  it("counts a segment only with a 10 ms span and needs 100 ms of union receiving time", () => {
     const meter = new MediaDataMeter(0);
-    for (let i = 0; i < MIN_HEADROOM_SEGMENTS; i++) {
-      // All 8 segments overlap inside [100, 104] (4 ms union, clamped to 10 ms).
-      meter.completedSegment(262_144, 100, 104);
-    }
-    // 8 * 262,144 * 8 / 10 = 1,677,721 -> * 4 / 10 = 671,088 kbps.
-    expect(meter.headroomKbps(200, MIN_HEADROOM_CLEAN_PLAYED_MS)).toBe(671_088);
+    // Spans under 10 ms are clock quantization, not a rate.
+    for (let i = 0; i < 20; i++) meter.completedSegment(1_000_000, i * 20, i * 20 + 9);
+    // Eight 10 ms segments overlapping in [100, 110] are 10 ms of union: too little.
+    for (let i = 0; i < MIN_HEADROOM_SEGMENTS; i++) meter.completedSegment(262_144, 100, 110);
+    expect(meter.headroomKbps(500, MIN_HEADROOM_CLEAN_PLAYED_MS)).toBeUndefined();
+    // Nine more 10 ms segments back to back make the union 100 ms; overlap counts once.
+    for (let i = 0; i < 9; i++) meter.completedSegment(262_144, 110 + i * 10, 120 + i * 10);
+    // floor(0.4 * 17 * 262,144 * 8 / 100) = 142,606 kbps.
+    expect(meter.headroomKbps(500, MIN_HEADROOM_CLEAN_PLAYED_MS)).toBe(142_606);
+  });
+
+  it("clamps segment headroom to 100..1,000,000 kbps", () => {
+    const slow = new MediaDataMeter(0);
+    for (let i = 0; i < MIN_HEADROOM_SEGMENTS; i++)
+      slow.completedSegment(262_144, i * 30_000, (i + 1) * 30_000);
+    expect(slow.headroomKbps(300_000, MIN_HEADROOM_CLEAN_PLAYED_MS)).toBe(100);
+    const fast = new MediaDataMeter(0);
+    for (let i = 0; i < MIN_HEADROOM_SEGMENTS; i++)
+      fast.completedSegment(100_000_000, i * 15, (i + 1) * 15);
+    expect(fast.headroomKbps(500, MIN_HEADROOM_CLEAN_PLAYED_MS)).toBe(1_000_000);
   });
 
   it("uses post-stall sustained throughput when higher than the discounted segment floor", () => {
