@@ -248,4 +248,16 @@ describe("useUnavailableEpisodeCards", () => {
     expect(screen.getByText(row.caption)).toBeTruthy();
     expect(screen.getByRole("button", { name: row.label })).toBeTruthy();
   });
+
+  // A season dropped at once: the run keeps its episode range but names its
+  // one air date once.
+  it("names a numbered run that aired on one day by that date once", () => {
+    fixture.missing = [...[4, 5, 6, 7].map((n) => episode(n, "2005-04-04")), inOrder[4]!];
+    render(<Grid />);
+    expect(screen.getByText("S01E04–E07")).toBeTruthy();
+    expect(screen.getByText(`Aired ${date("2005-04-04")}`)).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "4 missing episodes, S01E04 to S01E07. Show all." }),
+    ).toBeTruthy();
+  });
 });
