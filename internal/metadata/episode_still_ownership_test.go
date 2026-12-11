@@ -2,6 +2,7 @@ package metadata
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -91,7 +92,7 @@ func TestPersistQueuesStillsOnlyForOwnedEpisodes(t *testing.T) {
 	}
 	owned.owned[episodeTwo] = true
 	enqueuer.inputs = nil
-	service.enqueueOwnedEpisodeStills(context.Background(), seriesID, nil)
+	service.enqueueOwnedEpisodeStills(context.Background(), seriesID)
 
 	if got, want := stillJobEpisodes(enqueuer.inputs), []int{1, 2}; !slices.Equal(got, want) {
 		t.Fatalf("still jobs after linking for episodes %v, want %v", got, want)
@@ -100,6 +101,91 @@ func TestPersistQueuesStillsOnlyForOwnedEpisodes(t *testing.T) {
 		if in.SeriesID != seriesID || in.SourcePath == "" || !in.RequeueSucceeded {
 			t.Fatalf("still job %+v, want series %s with a source and requeue", in, seriesID)
 		}
+	}
+}
+
+type flakyImageCacheJobEnqueuer struct {
+	recordingImageCacheJobEnqueuer
+	failNext bool
+}
+
+func (f *flakyImageCacheJobEnqueuer) EnqueueBatch(ctx context.Context, inputs []EnqueueImageCacheJobInput) (int, error) {
+	if f.failNext {
+		f.failNext = false
+		return 0, errors.New("transient enqueue failure")
+	}
+	return f.recordingImageCacheJobEnqueuer.EnqueueBatch(ctx, inputs)
+}
+
+type emptyUnlinkedFileRepo struct {
+	*fakeFileRepo
+}
+
+var _ EpisodeLinker = (*emptyUnlinkedFileRepo)(nil)
+
+func (r *emptyUnlinkedFileRepo) UpdateEpisodeLink(context.Context, int, string, string, int, int) error {
+	return nil
+}
+
+func (r *emptyUnlinkedFileRepo) ListBySeriesUnlinked(context.Context, string) ([]*models.MediaFile, error) {
+	return nil, nil
+}
+
+// If enqueueSeriesChildImages fails after linking, a later ensure call still
+// retries the missing still job even when the episode is already owned and no
+// unlinked files remain, while skipping episodes whose still is already cached.
+func TestEnsureSeriesEpisodeLinksRetriesFailedStillEnqueue(t *testing.T) {
+	const seriesID = "series-tvdb-789"
+	service, _, _, episodeRepo := newSeasonEpisodeServiceForTest(seriesID)
+	owned := &ownedEpisodeRepo{fakeEpisodeRepo: episodeRepo, owned: map[string]bool{}}
+	service.episodeRepo = owned
+	service.fileRepo = &emptyUnlinkedFileRepo{fakeFileRepo: newFakeFileRepo()}
+	enqueuer := &flakyImageCacheJobEnqueuer{failNext: true}
+	service.SetAutoCacheImages(true)
+	service.SetImageCacheJobEnqueuer(enqueuer)
+
+	ep1, err := deriveEpisodeContentID(seriesID, 1, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ep2, err := deriveEpisodeContentID(seriesID, 1, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	episodeRepo.episodes[ep1] = &models.Episode{
+		ContentID:       ep1,
+		SeriesID:        seriesID,
+		SeasonNumber:    1,
+		EpisodeNumber:   1,
+		StillPath:       "/api/v2/images/cached/ep1.webp",
+		StillSourcePath: "file:///media/Show/S01E01-thumb.jpg",
+	}
+	episodeRepo.episodes[ep2] = &models.Episode{
+		ContentID:       ep2,
+		SeriesID:        seriesID,
+		SeasonNumber:    1,
+		EpisodeNumber:   2,
+		StillPath:       "file:///media/Show/S01E02-thumb.jpg",
+		StillSourcePath: "file:///media/Show/S01E02-thumb.jpg",
+	}
+	owned.owned[ep1] = true
+	owned.owned[ep2] = true
+
+	// First pass: EnqueueBatch fails transiently; ep2 remains owned and uncached.
+	if err := service.ensureSeriesEpisodeLinksCore(context.Background(), seriesID); err != nil {
+		t.Fatalf("first ensureSeriesEpisodeLinksCore: %v", err)
+	}
+	if len(enqueuer.inputs) != 0 {
+		t.Fatalf("first pass queued %d jobs despite transient failure, want 0", len(enqueuer.inputs))
+	}
+
+	// Second pass: no unlinked files remain and ep2 is already owned, yet its
+	// uncached still is retried while already-cached ep1 is skipped.
+	if err := service.ensureSeriesEpisodeLinksCore(context.Background(), seriesID); err != nil {
+		t.Fatalf("second ensureSeriesEpisodeLinksCore: %v", err)
+	}
+	if got, want := stillJobEpisodes(enqueuer.inputs), []int{2}; !slices.Equal(got, want) {
+		t.Fatalf("retried still jobs = %v, want %v", got, want)
 	}
 }
 

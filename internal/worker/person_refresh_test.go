@@ -203,6 +203,89 @@ func TestPersonRefreshWorkerRateLimitStopsOverlappingBatch(t *testing.T) {
 	if slices.Contains(service.refreshed, 3) {
 		t.Fatalf("refreshed %v; person 3 started after the rate limit", service.refreshed)
 	}
+	w.mu.Lock()
+	gotBackoff := w.backoff
+	w.mu.Unlock()
+	if gotBackoff != personRefreshRateLimitBackoff {
+		t.Fatalf("backoff = %s after overlapping success following rate limit, want %s", gotBackoff, personRefreshRateLimitBackoff)
+	}
+}
+
+// An overlapping lookup that succeeds after another lookup rate-limits must not
+// wipe backoff: the next rate limit escalates to 2x, and a clean batch resets it.
+func TestPersonRefreshWorkerBackoffEscalatesAcrossBatchesAndResetsOnCleanBatch(t *testing.T) {
+	service := &fakePersonRefresher{
+		batches: [][]int64{
+			{1, 2},
+			{3},
+			{4},
+		},
+		errs: map[int64]error{
+			1: rateLimitError{},
+			3: rateLimitError{},
+		},
+	}
+	w := NewPersonRefreshWorker(service, PersonRefreshWorkerConfig{BatchSize: 2, Concurrency: 2})
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	var clockMu sync.Mutex
+	w.now = func() time.Time {
+		clockMu.Lock()
+		defer clockMu.Unlock()
+		return now
+	}
+	advance := func(d time.Duration) {
+		clockMu.Lock()
+		now = now.Add(d)
+		clockMu.Unlock()
+	}
+
+	firstDone := make(chan struct{})
+	service.onRefresh = func(id int64) {
+		switch id {
+		case 1:
+			defer close(firstDone)
+		case 2:
+			<-firstDone
+			// Wait until lookup 1 has recorded the pause before returning nil.
+			deadline := time.Now().Add(5 * time.Second)
+			for !w.paused() && time.Now().Before(deadline) {
+				time.Sleep(time.Millisecond) //nolint:forbidigo // polls w.paused(), which has no notification to wait on
+			}
+		}
+	}
+
+	// Batch 1: lookup 1 rate-limits; overlapping lookup 2 succeeds afterwards.
+	if more := w.processBatch(); more {
+		t.Fatal("batch 1: processBatch() = true, want false")
+	}
+	w.mu.Lock()
+	backoff1 := w.backoff
+	w.mu.Unlock()
+	if backoff1 != personRefreshRateLimitBackoff {
+		t.Fatalf("batch 1 backoff = %s, want %s", backoff1, personRefreshRateLimitBackoff)
+	}
+
+	// Advance past the 1m pause. Batch 2 rate-limits again and must escalate to 2x.
+	advance(2 * personRefreshRateLimitBackoff)
+	if more := w.processBatch(); more {
+		t.Fatal("batch 2: processBatch() = true, want false")
+	}
+	w.mu.Lock()
+	backoff2 := w.backoff
+	w.mu.Unlock()
+	if want := 2 * personRefreshRateLimitBackoff; backoff2 != want {
+		t.Fatalf("batch 2 backoff = %s, want %s", backoff2, want)
+	}
+
+	// Advance past the 2m pause. Batch 3 succeeds cleanly and resets backoff to 0.
+	advance(3 * personRefreshRateLimitBackoff)
+	w.processBatch()
+	w.mu.Lock()
+	backoff3 := w.backoff
+	w.mu.Unlock()
+	if backoff3 != 0 {
+		t.Fatalf("batch 3 backoff = %s after clean batch, want 0", backoff3)
+	}
 }
 
 type rateLimitError struct{}

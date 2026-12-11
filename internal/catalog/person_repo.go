@@ -1677,10 +1677,10 @@ func (r *PersonRepository) ClaimRefreshCandidates(ctx context.Context, limit int
 				)
 				SELECT p.id,
 					COALESCE((
-						SELECT MIN(CASE ip.kind WHEN 2 THEN 0 WHEN 1 THEN LEAST(ip.sort_order, 97) + 1 ELSE 98 END)
+						SELECT MIN(CASE ip.kind WHEN 2 THEN 0 WHEN 1 THEN LEAST(GREATEST(ip.sort_order, 0), 97) + 1 ELSE 99 END)
 						FROM item_people ip
 						WHERE ip.person_id = p.id
-					), 99)::double precision AS sort_key
+					), 100)::double precision AS sort_key
 				FROM people p
 				JOIN window_candidates wc ON wc.id = p.id
 				WHERE p.metadata_refresh_attempted_at IS NULL

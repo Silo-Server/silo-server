@@ -5817,12 +5817,14 @@ func (s *MetadataService) ownedEpisodeIDs(ctx context.Context, seriesID string) 
 	return ids
 }
 
-// enqueueOwnedEpisodeStills queues the still of every owned episode not in
-// alreadyOwned whose still is not cached yet. A series match stores every
-// provider episode without queueing the stills of those no library holds a
-// file for, so a file that links to such an episode, later or in the same
-// scan, owes it this job. A nil alreadyOwned excludes nothing.
-func (s *MetadataService) enqueueOwnedEpisodeStills(ctx context.Context, seriesID string, alreadyOwned map[string]struct{}) {
+// enqueueOwnedEpisodeStills queues the still of every owned episode whose
+// still is not cached yet. A series match stores every provider episode without
+// queueing the stills of those no library holds a file for, so linking or
+// renumbering owes those episodes this job. Relying on uncached status rather
+// than an ownership diff keeps transient enqueue failures retryable on later
+// link checks; EnqueueBatch deduplicates jobs that are already queued, running,
+// or waiting on failure backoff.
+func (s *MetadataService) enqueueOwnedEpisodeStills(ctx context.Context, seriesID string) {
 	if s == nil || s.imageCacheJobs == nil || s.episodeRepo == nil || s.itemRepo == nil || !s.autoCacheImages.Load() {
 		return
 	}
@@ -5837,9 +5839,7 @@ func (s *MetadataService) enqueueOwnedEpisodeStills(ctx context.Context, seriesI
 		if episode == nil || !isCacheableImageSourcePath(episode.StillSourcePath) || isCachedImagePath(episode.StillPath) {
 			continue
 		}
-		if _, was := alreadyOwned[episode.ContentID]; !was {
-			pending = append(pending, episode)
-		}
+		pending = append(pending, episode)
 	}
 	if len(pending) == 0 {
 		return
@@ -8133,6 +8133,7 @@ func (s *MetadataService) ensureSeriesEpisodeLinksCore(ctx context.Context, seri
 		return fmt.Errorf("listing unlinked series files: %w", err)
 	}
 	if len(files) == 0 {
+		s.enqueueOwnedEpisodeStills(ctx, seriesID)
 		return nil
 	}
 	rootsByFolder, err := s.configuredNamingRootsForFiles(ctx, files)
@@ -8209,16 +8210,15 @@ func (s *MetadataService) withSeriesEpisodeWork(ctx context.Context, seriesID st
 }
 
 // linkSeriesFilesAndQueueStills links the series' files to episodes, then
-// queues the stills of the episodes that linking made owned: a series match
-// stores every provider episode without a still job for those no library holds
-// a file for.
+// queues stills for any owned episodes whose still is not cached yet: a series
+// match stores every provider episode without a still job for those no library
+// holds a file for.
 func (s *MetadataService) linkSeriesFilesAndQueueStills(ctx context.Context, seriesID string, suppressMissing bool) error {
 	if s == nil || s.imageCacheJobs == nil || !s.autoCacheImages.Load() || s.hooks.linkSeriesFilesToEpisodes != nil {
 		return s.linkSeriesFilesToEpisodesWithOptions(ctx, seriesID, suppressMissing)
 	}
-	ownedBefore := s.ownedEpisodeIDs(ctx, seriesID)
 	err := s.linkSeriesFilesToEpisodesWithOptions(ctx, seriesID, suppressMissing)
-	s.enqueueOwnedEpisodeStills(ctx, seriesID, ownedBefore)
+	s.enqueueOwnedEpisodeStills(ctx, seriesID)
 	return err
 }
 
