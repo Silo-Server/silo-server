@@ -27,7 +27,7 @@ import type {
   JellyfinCompatWebInstallRequest,
 } from "@/api/types";
 import { serverText } from "@/i18n";
-import { adminKeys, compatKeys, settingsKeys, themeKeys } from "../keys";
+import { adminKeys, catalogKeys, compatKeys, requestKeys, settingsKeys, themeKeys } from "../keys";
 import { invalidateAdminDefaultQueries } from "../settingValues";
 import { adminDefaultSettingFor } from "@/lib/settingsAdminDefaults";
 import { toast } from "sonner";
@@ -297,6 +297,18 @@ export function useUpdateServerSettings(displayed?: SettingsValues) {
       if (keys.some(affectsOverlayConfig)) {
         invalidations.push(
           queryClient.invalidateQueries({ queryKey: settingsKeys.overlayConfig() }),
+        );
+      }
+      if (keys.includes("catalog.show_unavailable_episodes")) {
+        // The switch changes the capability answer, the episode lists and
+        // season request state, which are all cached for a while.
+        invalidations.push(
+          queryClient.invalidateQueries({ queryKey: catalogKeys.unavailableEpisodesCapability() }),
+          queryClient.invalidateQueries({
+            queryKey: catalogKeys.all,
+            predicate: (query) => query.queryKey[3] === "unavailable-episodes",
+          }),
+          queryClient.invalidateQueries({ queryKey: requestKeys.seasonStateAll() }),
         );
       }
       invalidations.push(...invalidateAdminDefaults(queryClient, keys));
