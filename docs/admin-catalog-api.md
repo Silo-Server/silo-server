@@ -698,9 +698,11 @@ The arrays are complete lists, never null, without pagination.
 Each file reports `state`, `servable`, and `failures`, with optional
 `last_error`, `generated_at`, `thumbnail_count`, `thumbnail_width`, `interval_ms`,
 and `sheet_bytes`. `state` is `off` for a disabled library, a library with an
-unsupported type, or one with previews turned off; `unusable` for an ineligible
-file or one whose sampling failed on the file's data several times in a
-row; otherwise it reflects `pending`,
+unsupported type, or one with previews turned off; `missing` for a file the
+scanner has taken out of the library (deleted, moved, or holding no video);
+`unusable` for another ineligible file or one whose
+sampling failed on the file's data several times in a row; otherwise it
+reflects `pending`,
 `running`, or `ready`. An eligible file with
 no queue row yet reports `pending`. `servable` independently reports whether
 the current store has a published revision matching the file: previous sheets
@@ -722,12 +724,14 @@ automatic mutation retries and authentication replay.
 The library listing includes enabled video libraries with previews turned on.
 Each entry contains `library_id`, `name`, `pending`, `running`, `ready`, `unusable`,
 and `sheet_bytes`. Pending counts include failure backoff and eligible files
-not yet reconciled into the queue. A tracked file that becomes missing,
-unprobed, zero-duration, or audio-only counts as `unusable` regardless of its
-persisted queue state. Ineligible files that have never entered the queue do
-not contribute to these counts. Status reads do not alter queue rows. Storage
-sums the retained published sheets; generation counts do not replace each
-file's `servable` value.
+not yet reconciled into the queue. Missing files are not counted in any
+state, so a replaced file's old failure does not stay on its library. A tracked
+file that becomes unprobed, zero-duration, or audio-only counts as `unusable`
+regardless of its persisted queue state. Ineligible files that have never
+entered the queue do not contribute to these counts. Status reads do not alter
+queue rows. Storage sums the retained published sheets, a missing file's
+included, until the scanner deletes its row; generation counts do not replace
+each file's `servable` value.
 
 The item operations return `404` `not_found` when no associated media file
 exists. Regeneration returns `409` `capability_disabled` when none belongs to an
