@@ -14,7 +14,7 @@ import type { ItemDetail, Person, UpdatePersonRequest } from "@/api/types";
 import { getPerson, refreshPerson, type PersonRefreshResult } from "@/api/v2/people";
 import { scheduleWhenIdle } from "@/lib/routeChunkPrefetch";
 
-import { personKeys } from "./keys";
+import { personKeys, requestKeys } from "./keys";
 import { isItemDetailQueryKey } from "./mediaSurfaceRefresh";
 import { fetchPeopleSearchCapabilities } from "./personSearch";
 
@@ -288,6 +288,8 @@ export function useUpdatePersonMetadata(id: string | undefined) {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: personKeys.detail(id) }),
         invalidatePersonItemDetails(queryClient, id),
+        // A new TMDB ID is a different filmography.
+        queryClient.invalidateQueries({ queryKey: requestKeys.personMissingOf(id) }),
       ]);
       toast.success(t("web.person.toast.saved"));
     },

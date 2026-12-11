@@ -35,8 +35,8 @@ export default function PersonMissingTitles({
     queryKey: requestKeys.personMissing(personId, mediaType),
     queryFn: ({ signal }) => getPersonMissingTitles(personId, mediaType, { signal }),
     staleTime: 5 * 60 * 1000,
-    // A scan marks the list stale without reloading it (each load asks TMDB
-    // about every credit); coming back to the window picks that up.
+    // A scan marks the list stale without reloading it; coming back to the
+    // window picks that up.
     refetchOnWindowFocus: true,
   });
 
@@ -80,10 +80,12 @@ export default function PersonMissingTitles({
   }
 
   // A title requested before requests were turned off reads
-  // already_requested, so the feature status decides as well.
+  // already_requested, and a list cached before then still reads requestable,
+  // so the feature status decides as well. Until it loads, cards stay inert.
   const requestsOff =
     featureStatus.data?.requests_enabled === false ||
     items.some((item) => item.request.reason === "requests_disabled");
+  const canRequest = featureStatus.data?.requests_enabled === true && !requestsOff;
 
   return (
     <div className="space-y-4">
@@ -97,8 +99,8 @@ export default function PersonMissingTitles({
             variant="discover"
             item={item}
             detail={item.roles.join(", ")}
-            linked={!requestsOff}
-            onRequest={() => submit(item)}
+            linked={canRequest}
+            onRequest={canRequest ? () => submit(item) : undefined}
             isRequesting={isSubmitting(item)}
             onToggleWatchlist={watchlist.enabled ? () => watchlist.toggle(item) : undefined}
             isWatchlistPending={watchlist.isPending(item)}

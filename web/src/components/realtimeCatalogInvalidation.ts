@@ -42,8 +42,8 @@ export function invalidateCatalogState(
   if (libraryId !== undefined) {
     void queryClient.invalidateQueries({ queryKey: sectionKeys.home(), refetchType: "none" });
   }
-  // A new title can leave a person's missing list. Reloading it asks TMDB
-  // about every credit, so it waits for the next visit or window focus
+  // A new title can leave a person's missing list. Every open person page
+  // would reload it at once, so it waits for the next visit or window focus
   // (PersonMissingTitles turns focus refetching on for it).
   void queryClient.invalidateQueries({
     queryKey: requestKeys.personMissingAll(),

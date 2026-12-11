@@ -9,7 +9,9 @@ import PersonMissingTitles from "./PersonMissingTitles";
 
 const load = vi.hoisted(() => vi.fn());
 const submit = vi.hoisted(() => vi.fn());
-const featureStatus = vi.hoisted(() => ({ data: { requests_enabled: true } }));
+const featureStatus = vi.hoisted(() => ({
+  data: { requests_enabled: true } as { requests_enabled: boolean } | undefined,
+}));
 vi.mock("@/hooks/queries/useRequests", () => ({
   useRequestFeatureStatus: () => featureStatus,
 }));
@@ -49,7 +51,7 @@ function mount() {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
-  featureStatus.data.requests_enabled = true;
+  featureStatus.data = { requests_enabled: true };
 });
 
 it("requests a missing title from its card", async () => {
@@ -76,7 +78,7 @@ it("lists titles without request actions or links when requests are off", async 
 it("keeps already-requested titles from linking when requests are off", async () => {
   // A title requested before requests were turned off reads already_requested,
   // not requests_disabled, but its page is refused all the same.
-  featureStatus.data.requests_enabled = false;
+  featureStatus.data = { requests_enabled: false };
   load.mockResolvedValue({
     tmdb_linked: true,
     items: [title("already_requested", "pending")],
@@ -86,4 +88,18 @@ it("keeps already-requested titles from linking when requests are off", async ()
   expect(await screen.findByText("Heat")).toBeTruthy();
   expect(screen.queryAllByRole("link")).toHaveLength(0);
   expect(screen.getByText(/Requests are turned off/)).toBeTruthy();
+});
+
+it.each([
+  ["requests are off", { requests_enabled: false }],
+  ["the request status has not loaded", undefined],
+])("offers no request action or link while %s", async (_case, status) => {
+  // A list cached from before requests were turned off still reads requestable.
+  featureStatus.data = status;
+  load.mockResolvedValue({ tmdb_linked: true, items: [title()] });
+  mount();
+
+  expect(await screen.findByText("Heat")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /Heat/ })).toBeNull();
+  expect(screen.queryAllByRole("link")).toHaveLength(0);
 });

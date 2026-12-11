@@ -177,6 +177,7 @@ export const requestKeys = {
   personMissing: (personId: string, mediaType: string | undefined) =>
     ["requests", "person-missing", personId, mediaType ?? "all"] as const,
   personMissingAll: () => ["requests", "person-missing"] as const,
+  personMissingOf: (personId: string) => ["requests", "person-missing", personId] as const,
   personMissingCapability: () => ["requests", "person-missing-capability"] as const,
   // Prefixes for refreshing every params variant at once.
   discoverBrowseAll: () => ["requests", "discover", "browse"] as const,
