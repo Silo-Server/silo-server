@@ -1887,7 +1887,7 @@ every value is truncated to 256 characters.
 `link_downstream_kbps`, `target_source_position_seconds`, `reason`,
 `played_ms`, `stall_count`, `stall_total_ms`, `stall_longest_ms`,
 `delivered_kbps`, `buffering_mode`, `buffering_action`, `throughput_kbps`,
-`headroom_kbps`, `clean_played_ms`.
+`headroom_kbps`, `clean_played_ms`, `stall_basis`.
 
 On a `first_frame` event, `first_frame_ms` is the whole milliseconds from the
 viewer's request to play (the tap, or the in-player action that started the
@@ -3056,6 +3056,14 @@ latest and feeds `silo_playback_stall_ratio{client,delivery}` and
 `silo_playback_buffering_actions_total{mode,action}`; a retried event counts
 once. The delivery is the reported plan's, read from the stored start or replan
 response, not its replacement's; an unresolvable plan reports `unknown`.
+
+A `plan_summary` may carry the optional diagnostic `stall_basis` with the value
+`playing`: stall time counts only while the player is trying to play, so a
+start the player leaves paused, as when the browser refuses autoplay, ends its
+wait uncounted, as a pause does. The server keeps the key as sent. A newly inserted `first_frame`, `plan_failed` or
+`plan_summary` event, or a server route event that carries a route snapshot (the
+start and replan events), also updates the plan's outcome row, which the admin
+Problems view reads; a retried event updates it once.
 
 The connection endpoints, probe results and the admin view are in the
 [Playback API](../playback-api.md#buffering-quality). The

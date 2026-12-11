@@ -2584,7 +2584,7 @@ window. The implementation and its edge cases are documented in
   whether Insights and its long-term per-node egress archive are configured (`available`,
   `node_egress_daily`), the Titles reads (`titles`), the `profile_id` filter
   (`profile_filter`), the Library read (`library`), the breakdown fields listed below
-  (`breakdowns`), and the AI usage read (`ai_usage`).
+  (`breakdowns`), the AI usage read (`ai_usage`), and the Problems read (`problems`).
 - `GET /api/v2/admin/insights/activity` (`getAdminInsightsActivity`) accepts optional
   `library_id`, `user_id` and `profile_id` filters and returns window totals (`plays`,
   `sessions`, completion and play-method counts over plays), auto-bucketed local-timezone
@@ -2676,6 +2676,41 @@ window. The implementation and its edge cases are documented in
   with a play, and `recently_added_unplayed` lists up to 20 of the newest still waiting. The
   first play is looked up to now, so a window that ended in the past still reports a title
   first played after it as played, with its full wait, though it is not "played in the window".
+- `GET /api/v2/admin/insights/problems` (`getAdminInsightsProblems`) classifies the window's
+  closed sessions at read time, so a threshold change also applies to past sessions. A session
+  counts once its history row has an end reason, and the window is the session's `started_at`.
+  It accepts the shared window filters and `client_name`, `device_platform`, `device_model`
+  (take a group row's `key`), `play_method` and `adaptation_reason` (match the plan that
+  carries the evidence: the stalled plan for heavy buffering, the failed plan for a failed
+  start, any plan otherwise; refused starts are left out when either is set), and `group_by`
+  (`client`, the default, `platform`, `device`, `play_method` or `adaptation_reason`; the last
+  two count a session under each group one of its plans belongs to and show no refused starts).
+  Evidence is one row per session and plan (`playback_plan_outcomes`), folded from the route
+  events apps report, and one row per start the server refused (`playback_start_refusals`,
+  kept 90 days). Each session starts, fails to start, ends before a picture, or has no data,
+  first match wins:
+  - Started: a plan reported a first frame, or the history row has measured play.
+  - Failed start: not started, and a plan failed or the server ended the session as `aborted`
+    (`failure_classification` is null when only the server's abort proves it).
+  - Ended before picture: not started, no failure, and the app reported. Not counted in
+    `totals.problems`.
+  - No data: everything else. An app's silence alone never counts as failing: a session with
+    no reports is a failed start only when the server ended it as `aborted`. `coverage` counts
+    reporting and unreported sessions separately.
+
+  A started session is heavy buffering when one of its plans, over its totals in the session,
+  has at least 30 s played, at least one stall and at least 10 s stalled in total, and stalled
+  for at least 10% of played plus stalled time. A Silo Web summary from a player that does not send the `stall_basis`
+  diagnostic is counted as `unverified_web_sessions` and leaves its numbers out. Refused starts
+  are `fault` (counted in `totals.problems`), `not_supported` (a route the client or file
+  cannot take, counted beside it, with `not_supported_reasons` naming each reason and its
+  clients) or `policy` (a limit or setting the admin chose, shown in `refusals` only); a reason
+  the server does not list is a fault. `totals.problems` is `failed_starts` +
+  `heavy_buffering` + `refused_starts.fault`. `coverage.reports_since` is when the oldest stored
+  plan row was created. `groups` holds at most 200 rows,
+  and `problems` and `refusals` the newest 100 (refusals are grouped by viewer, profile,
+  title, reason and client, with a count). A preset range with no client, platform, device,
+  method or reason filter is cached like the other reads.
 
 The dashboard's Top Titles and Most active profiles widgets read `getAdminInsightsTitles` and
 `top_profiles`, so they count plays the same way as the Titles and People tabs. The older

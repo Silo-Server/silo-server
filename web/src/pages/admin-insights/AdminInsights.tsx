@@ -33,6 +33,7 @@ import { LiveActivityTab } from "./LiveActivityTab";
 import { PeopleTab } from "./PeopleTab";
 import { PlaybackTab } from "./PlaybackTab";
 import { PersonDetailSheet } from "./PersonDetailSheet";
+import { ProblemsTab } from "./ProblemsTab";
 import { TitleDetailSheet } from "./TitleDetailSheet";
 import { TitlesTab } from "./TitlesTab";
 import {
@@ -185,7 +186,7 @@ export default function AdminInsights() {
       filters.libraryId !== undefined ||
       filters.userId !== undefined);
 
-  // Seven tabs don't fit a phone: the strip scrolls sideways there and keeps
+  // The tabs don't fit a phone: the strip scrolls sideways there and keeps
   // the active tab in view.
   const {
     ref: tabStrip,
@@ -197,6 +198,7 @@ export default function AdminInsights() {
   const showLibraryFilter = !utcServerTab;
   const showAccountFilter =
     activeTab === "playback" ||
+    activeTab === "problems" ||
     activeTab === "titles" ||
     activeTab === "library" ||
     activeTab === "devices";
@@ -269,6 +271,9 @@ export default function AdminInsights() {
               </TabsTrigger>
               <TabsTrigger value="playback" className="flex-none">
                 {t("web.admin.insights.tabs.activity")}
+              </TabsTrigger>
+              <TabsTrigger value="problems" className="flex-none">
+                {t("web.admin.insights.tabs.problems")}
               </TabsTrigger>
               <TabsTrigger value="titles" className="flex-none">
                 {t("web.admin.insights.tabs.titles")}
@@ -462,6 +467,9 @@ export default function AdminInsights() {
           </TabsContent>
           <TabsContent value="playback" className="mt-0 space-y-5">
             {activeTab === "playback" ? <PlaybackTab filters={filters} /> : null}
+          </TabsContent>
+          <TabsContent value="problems" className="mt-0 space-y-5">
+            {activeTab === "problems" ? <ProblemsTab filters={filters} /> : null}
           </TabsContent>
           <TabsContent value="titles" className="mt-0 space-y-5">
             {activeTab === "titles" ? <TitlesTab filters={filters} /> : null}
