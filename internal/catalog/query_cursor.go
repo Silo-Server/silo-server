@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Silo-Server/silo-server/internal/database/readtx"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -252,15 +253,32 @@ func (e *QueryExecutor) PreviewCursorPage(ctx context.Context, def QueryDefiniti
 		defer func() { _ = tx.Rollback(ctx) }()
 		q = tx
 	}
-	rows, err := q.Query(ctx, sql, args...) //nolint:rowserrcheck // scanItemsWithMangaCounts checks Err through the cursorRows wrapper
-	if err != nil {
-		return QueryCursorPage{}, fmt.Errorf("querying cursor page: %w", err)
+	var wrapped *cursorRows
+	var items []*models.MediaItem
+	scanPage := func(rows pgx.Rows) error {
+		wrapped = &cursorRows{Rows: rows, terms: plan.cursorTerms}
+		var err error
+		items, err = scanItemsWithMangaCounts(wrapped)
+		return err
 	}
-	wrapped := &cursorRows{Rows: rows, terms: plan.cursorTerms}
-	items, err := scanItemsWithMangaCounts(wrapped)
-	rows.Close()
-	if err != nil {
-		return QueryCursorPage{}, err
+	if plan.streamsDateViewed {
+		// The planner costs a streamed page far above jit_above_cost, so where
+		// an operator turned JIT on, compiling it took about a second of a
+		// page that runs in milliseconds. A streamed page never counts, so it
+		// needs no shared transaction.
+		if err := readtx.Query(ctx, e.Pool, sql, args, scanPage, readtx.NoJIT); err != nil {
+			return QueryCursorPage{}, fmt.Errorf("querying cursor page: %w", err)
+		}
+	} else {
+		rows, err := q.Query(ctx, sql, args...) //nolint:rowserrcheck // scanItemsWithMangaCounts checks Err through the cursorRows wrapper
+		if err != nil {
+			return QueryCursorPage{}, fmt.Errorf("querying cursor page: %w", err)
+		}
+		err = scanPage(rows)
+		rows.Close()
+		if err != nil {
+			return QueryCursorPage{}, err
+		}
 	}
 	result := QueryCursorPage{Items: items, HasMore: len(items) > plan.limit}
 	if result.HasMore {
