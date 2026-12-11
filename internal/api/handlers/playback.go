@@ -1454,7 +1454,7 @@ func (h *PlaybackHandler) syncSessionsNow(ctx context.Context, reason string) {
 		return
 	}
 	if err := h.SessionSyncer.SyncNow(ctx); err != nil {
-		slog.ErrorContext(ctx, "failed to sync sessions", "component", "api", "reason", reason, "error", err)
+		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelError), "failed to sync sessions", "component", "api", "reason", reason, "error", err)
 	}
 }
 
@@ -2207,7 +2207,7 @@ func (h *PlaybackHandler) persistSeriesPlaybackPreference(
 		pref.EditionKey = file.EditionKey
 	}
 	if err := store.SetSeriesPlaybackPreference(ctx, pref); err != nil {
-		slog.ErrorContext(ctx, "failed to persist series playback preference", "component", "api", "series_id", key, "profile_id", profileID, "error", err)
+		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelError), "failed to persist series playback preference", "component", "api", "series_id", key, "profile_id", profileID, "error", err)
 	}
 }
 
