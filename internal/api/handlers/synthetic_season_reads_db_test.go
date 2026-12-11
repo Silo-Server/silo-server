@@ -48,12 +48,16 @@ func TestSyntheticSeasonReadsNeedTheSeasonsEpisodesDB(t *testing.T) {
 	}
 	// A stored episode order that renumbers seasons leaves the catalog season
 	// unrelated to TMDB's, so the request title names no TMDB season; a stored
-	// row with default settings keeps it.
+	// row that keeps TMDB's default seasons keeps it.
 	for _, order := range []struct {
 		set      string
 		wantTMDB int
 	}{
 		{`provider = '', order_id = '', file_order = '', layout = 'seasons'`, 4242},
+		// File naming alone, or TMDB's default order picked by hand, keeps
+		// TMDB's season numbers.
+		{`provider = '', order_id = '', file_order = 'tvdb', layout = 'seasons'`, 4242},
+		{`provider = 'tmdb', order_id = '', file_order = '', layout = 'seasons'`, 4242},
 		{`layout = 'absolute'`, 0},
 		{`layout = 'seasons', provider = 'tvdb', order_id = 'dvd'`, 0},
 	} {

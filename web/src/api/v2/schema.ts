@@ -29974,7 +29974,7 @@ export interface components {
        */
       season_number: number;
       /**
-       * @description requestable: the series is in the library, the season is not complete and no active request covers it, and the profile may request it now, by POSTing request to createRequest. The read does not know TMDB's season list, so createRequest can still refuse a season TMDB does not list. requested: the title's active request covers the season. none: nothing to offer (requests off or not allowed for this profile, the profile has an age-rating limit, missing seasons not requestable, the season complete, another season of the title already requested, the series has no TMDB ID, or an admin chose its own episode order, whose season numbers need not be TMDB's).
+       * @description requestable: the series is in the library, the season is not complete and no active request covers it, and the profile may request it now, by POSTing request to createRequest. The read does not know TMDB's season list, so createRequest can still refuse a season TMDB does not list. requested: the title's active request covers the season. none: nothing to offer (requests off or not allowed for this profile, the profile has an age-rating limit, missing seasons not requestable, the season complete, another season of the title already requested, the series has no TMDB ID, or an admin chose an episode order that can renumber its seasons: another order than the provider's default, another layout than its seasons, or TVDB as the provider; file naming alone or TMDB's default order picked by hand keeps the request).
        * @example requestable
        * @enum {string}
        */

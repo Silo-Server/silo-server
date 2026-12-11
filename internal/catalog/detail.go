@@ -5652,13 +5652,18 @@ type EpisodeOrderSummary struct {
 // episode order of its own: metadata.EpisodeOrderSettings.isDefault negated.
 const ownEpisodeOrder = `(o.provider <> '' OR o.order_id <> '' OR o.file_order <> '' OR o.layout <> 'seasons')`
 
+// renumberingEpisodeOrder matches a series_episode_orders row (alias o) whose
+// seasons need not be TMDB's: another order than the provider's default,
+// another layout than its seasons, or another provider than TMDB. A row that
+// only sets file_order changes file matching, not the seasons.
+const renumberingEpisodeOrder = `(o.order_id <> '' OR o.layout <> 'seasons' OR (o.provider <> '' AND o.provider <> 'tmdb'))`
+
 // HasOwnEpisodeOrder reports whether an admin chose an episode order for the
-// series that differs from its library's default, so its season numbers can
-// differ from its provider's.
+// series whose season numbers can differ from TMDB's.
 func (r *ItemRepository) HasOwnEpisodeOrder(ctx context.Context, seriesID string) (bool, error) {
 	var own bool
 	err := r.pool.QueryRow(ctx, `
-		SELECT EXISTS (SELECT 1 FROM series_episode_orders o WHERE o.series_id = $1 AND `+ownEpisodeOrder+`)`, seriesID).Scan(&own)
+		SELECT EXISTS (SELECT 1 FROM series_episode_orders o WHERE o.series_id = $1 AND `+renumberingEpisodeOrder+`)`, seriesID).Scan(&own)
 	return own, err
 }
 
