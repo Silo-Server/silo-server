@@ -45,7 +45,7 @@ func TestLibraryRefreshWithholdsScanCompleteWhenMetadataFails(t *testing.T) {
 		resolver: &libraryRefreshTestResolver{req: &ItemRefreshRequest{
 			ScanFolderID:     9,
 			ScanPath:         "/media/shows/new-show",
-			RefreshContentID: "series-1",
+			RefreshContentID: "series-tmdb-1",
 		}},
 		ingester:  &itemRefreshTestIngester{},
 		scanRuns:  scanRuns,
@@ -53,9 +53,14 @@ func TestLibraryRefreshWithholdsScanCompleteWhenMetadataFails(t *testing.T) {
 		eventBus:  eventBus,
 	}
 
-	err := executor.refreshUnmatchedItem(context.Background(), 9, "series-1", false)
+	refreshedID, err := executor.refreshUnmatchedItem(context.Background(), 9, "series-1", false)
 	if err == nil || !strings.Contains(err.Error(), "metadata failed") {
 		t.Fatalf("refreshUnmatchedItem() error = %v, want metadata failure", err)
+	}
+	// The scan may have committed changes under the resolved ID, so the
+	// caller evicts the rails that list it as well as the listed ID.
+	if refreshedID != "series-tmdb-1" {
+		t.Fatalf("refreshUnmatchedItem() ID = %q, want the resolved series-tmdb-1", refreshedID)
 	}
 	// The scan run itself still completes; only the cache event waits for metadata.
 	if scanRuns.completedID != "admin-refresh-run" {
