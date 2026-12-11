@@ -1062,7 +1062,11 @@ func (s *Scanner) scanPaths(
 	}
 
 	// Group pruning follows the same rule as snapshot pruning above.
-	if err := s.reconcileScannedGroups(ctx, folder.ID, reconcileRoots[0], pruneUnseen, groupInference); err != nil {
+	pruneScope := ""
+	if pruneUnseen {
+		pruneScope = reconcileRoots[0]
+	}
+	if err := s.reconcileScannedGroups(ctx, folder.ID, reconcileRoots[0], pruneScope, groupInference); err != nil {
 		return nil, fmt.Errorf("reconciling scanned groups: %w", err)
 	}
 
@@ -1877,7 +1881,11 @@ func (s *Scanner) applyScopedScan(
 	if err := s.reconcileScannedRoots(ctx, folder.ID, "", scope.rootInference.Snapshots); err != nil {
 		return fmt.Errorf("reconciling scanned roots for scope %q: %w", scope.reconcileRoots[0], err)
 	}
-	if err := s.reconcileScannedGroups(ctx, folder.ID, scope.reconcileRoots[0], pruneUnseen, scope.groupInference); err != nil {
+	pruneScope := ""
+	if pruneUnseen {
+		pruneScope = scope.reconcileRoots[0]
+	}
+	if err := s.reconcileScannedGroups(ctx, folder.ID, "", pruneScope, scope.groupInference); err != nil {
 		return fmt.Errorf("reconciling scanned groups for scope %q: %w", scope.reconcileRoots[0], err)
 	}
 
@@ -2832,7 +2840,7 @@ func (s *Scanner) ScanFile(ctx context.Context, filePath string, folder *models.
 		return fmt.Errorf("reconciling scanned root for file: %w", err)
 	}
 	scopePath := filepath.Dir(filePath)
-	if err := s.reconcileScannedGroups(ctx, folder.ID, "", false, groupInference); err != nil {
+	if err := s.reconcileScannedGroups(ctx, folder.ID, "", "", groupInference); err != nil {
 		return fmt.Errorf("reconciling scanned groups for file: %w", err)
 	}
 	if err := s.syncPresentFileState(ctx, folder.ID, filePath); err != nil {
@@ -3914,29 +3922,31 @@ func (s *Scanner) enqueueMetadataWork(ctx context.Context, folder *models.MediaF
 }
 
 // reconcileScannedGroups makes the stored group snapshots match what this scan
-// inferred, one Reconcile per table. With prune set, it reconciles scope: it
-// passes only the incoming rows inside it and deletes the stored rows of the
-// scope that the scan did not see. Callers must pass prune=false when the walk
-// could not read part of the tree: the observed set is then a lower bound, and
-// pruning against it drops snapshots for media that is still there. Without
-// prune it writes every row the scan inferred and deletes nothing.
+// inferred, one Reconcile per table. A non-empty writeScope limits the write to
+// the rows at or under it; empty writes every row the scan inferred. A non-empty
+// pruneScope also deletes the stored rows at or under it that the scan did not
+// see. Callers pass an empty pruneScope when the walk could not read part of the
+// tree: the observed set is then a lower bound, and pruning against it drops
+// snapshots for media that is still there.
+// A subtree scan passes its scope as writeScope, whether or not its walk was
+// complete: it infers a group above the scope from the walked files only, and
+// writing that row would replace its file count with a partial one. Full and
+// single file scans pass none, as reconcileScannedRoots does.
 func (s *Scanner) reconcileScannedGroups(
 	ctx context.Context,
 	folderID int,
-	scope string,
-	prune bool,
+	writeScope string,
+	pruneScope string,
 	groups groupInferenceResult,
 ) error {
 	if s == nil {
 		return nil
 	}
 	scanned, locations, groupLocations := groups.ScannedGroups, groups.Locations, groups.GroupLocations
-	pruneScope := ""
-	if prune && scope != "" {
-		pruneScope = scope
-		scanned = rowsWithinScope(scanned, scope, scannedGroupSnapshot.scopePath)
-		locations = rowsWithinScope(locations, scope, observedLocationSnapshot.scopePath)
-		groupLocations = rowsWithinScope(groupLocations, scope, groupLocationSnapshot.scopePath)
+	if writeScope != "" {
+		scanned = rowsWithinScope(scanned, writeScope, scannedGroupSnapshot.scopePath)
+		locations = rowsWithinScope(locations, writeScope, observedLocationSnapshot.scopePath)
+		groupLocations = rowsWithinScope(groupLocations, writeScope, groupLocationSnapshot.scopePath)
 	}
 	if s.groupSnapshotRepo != nil {
 		if err := s.groupSnapshotRepo.Reconcile(ctx, folderID, scanned, pruneScope); err != nil {

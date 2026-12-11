@@ -1007,6 +1007,39 @@ func TestFullScanWritesRootPromotedAboveLibraryFolderDB(t *testing.T) {
 	}
 }
 
+// TestFullScanWritesPromotedGroupRowsDB: a series library folder inside a
+// same-named tagged show folder has its group rooted at the show folder, above
+// the library path. A full scan writes that group's three snapshots as it writes
+// the root's, and the next full scan updates them when an episode is added, with
+// no single-file scan in between.
+func TestFullScanWritesPromotedGroupRowsDB(t *testing.T) {
+	show := filepath.Join(t.TempDir(), "The Bay (2019) {tvdb-368807}")
+	library := filepath.Join(show, "The Bay (2019)")
+	writeRelinkTestMedia(t, filepath.Join(library, "S01E01.mkv"), 1)
+	pool, folder, scan := snapshotReconcileLibraryOfType(t, "series", library)
+
+	snapshotReconcileScan(t, scan, folder)
+	before := snapshotReconcileRead(t, pool, folder.ID, show, 3)
+	for _, table := range []string{"group", "location"} {
+		if before[table].fileCount != 1 {
+			t.Errorf("%s observed_file_count after the first full scan = %d, want 1", table, before[table].fileCount)
+		}
+	}
+
+	writeRelinkTestMedia(t, filepath.Join(library, "S01E02.mkv"), 2)
+	snapshotReconcileScan(t, scan, folder)
+	after := snapshotReconcileRead(t, pool, folder.ID, show, 3)
+	snapshotReconcileCheckFirstSeen(t, before, after)
+	for _, table := range []string{"group", "location"} {
+		if after[table].fileCount != 2 {
+			t.Errorf("%s observed_file_count after the second full scan = %d, want 2", table, after[table].fileCount)
+		}
+	}
+	// The group location holds only the group key and the primary flag, which
+	// the added episode leaves as they were.
+	snapshotReconcileCheckUnchanged(t, "group_location", before, after)
+}
+
 // TestSnapshotSweepKeepsRowsBackedByFilesDB: a series library folder inside a
 // same-named tagged show folder has its group rooted at the show folder, above
 // every library path. A single-file scan writes the three snapshots there, and
@@ -1077,9 +1110,10 @@ func snapshotReconcileRootFileCount(t *testing.T, pool *pgxpool.Pool, folderID i
 }
 
 // TestSubtreeScanKeepsRootAboveItsScopeDB: a scan of one season's folder infers
-// the show's root from that season's files alone, so its file count is partial.
-// The subtree scan must leave the stored root as the full scan wrote it,
-// whether or not its own walk could read everything.
+// the show's root and group from that season's files alone, so their file counts
+// are partial. The subtree scan must leave the stored root and the three group
+// snapshots as the full scan wrote them, whether or not its own walk could read
+// everything.
 func TestSubtreeScanKeepsRootAboveItsScopeDB(t *testing.T) {
 	for _, partialWalk := range []bool{false, true} {
 		name := "complete_walk"
@@ -1097,6 +1131,7 @@ func TestSubtreeScanKeepsRootAboveItsScopeDB(t *testing.T) {
 			if got := snapshotReconcileRootFileCount(t, pool, folder.ID, show); got != 2 {
 				t.Fatalf("root snapshot at %s after the full scan counts %d files, want 2", show, got)
 			}
+			groupsBefore := snapshotReconcileRead(t, pool, folder.ID, show, 3)
 
 			if partialWalk {
 				if err := os.Symlink(filepath.Join(root, "missing"), filepath.Join(season, "dangling")); err != nil {
@@ -1108,6 +1143,10 @@ func TestSubtreeScanKeepsRootAboveItsScopeDB(t *testing.T) {
 			}
 			if got := snapshotReconcileRootFileCount(t, pool, folder.ID, show); got != 2 {
 				t.Errorf("root snapshot at %s after the subtree scan counts %d files, want 2: the scan wrote the root it inferred from one season", show, got)
+			}
+			groupsAfter := snapshotReconcileRead(t, pool, folder.ID, show, 3)
+			for _, table := range []string{"group", "location", "group_location"} {
+				snapshotReconcileCheckUnchanged(t, table, groupsBefore, groupsAfter)
 			}
 		})
 	}

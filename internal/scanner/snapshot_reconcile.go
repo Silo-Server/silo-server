@@ -258,8 +258,8 @@ func (tb snapshotTable[T]) deleteArgs(folderID int, scope string, rows []T) []an
 // runs as one implicit transaction: the folder lock, the upsert of the rows that
 // differ and, when pruneScope is not empty and the table prunes, the plan
 // setting and the delete of the stored rows at or under pruneScope that rows
-// does not hold. An empty pruneScope deletes nothing. The caller passes only the
-// rows inside pruneScope when it prunes.
+// does not hold. An empty pruneScope deletes nothing. rows may include rows
+// outside pruneScope: they are written, and the delete never reaches them.
 func (tb snapshotTable[T]) reconcile(ctx context.Context, pool *pgxpool.Pool, folderID int, rows []T, pruneScope string) error {
 	prune := tb.scopeColumn != "" && pruneScope != ""
 	if len(rows) == 0 && !prune {
@@ -284,10 +284,9 @@ func (tb snapshotTable[T]) reconcile(ctx context.Context, pool *pgxpool.Pool, fo
 // every one of roots and that no kept file of the folder backs, in one batch: the
 // folder lock, then the delete. A scan that infers a root above its library path
 // (a show folder over a same-named library folder) stores rows there, outside
-// roots, and a later full scan does not rewrite them; the media file at the row's
-// key inside roots keeps the row, marked missing or not: a file the scan could
-// not reach keeps its row. The key columns of every table this sweeps are
-// media_files columns of the same name.
+// roots; the media file at the row's key inside roots keeps the row, marked
+// missing or not: a file the scan could not reach keeps its row. The key columns
+// of every table this sweeps are media_files columns of the same name.
 // The delete also requires the folder's committed library paths to equal
 // loadedPaths, the set the scan loaded when it started. An edit that replaced the
 // paths while the scan ran makes them differ, and the delete then removes
