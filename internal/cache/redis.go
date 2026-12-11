@@ -303,10 +303,16 @@ type RedisEventBus struct {
 }
 
 // newRedisEventBus creates a RedisEventBus connected to the Redis cfg names.
+// Its client honors context deadlines, so a publish to a Redis that stopped
+// answering returns when its caller's deadline passes, not after the URL's
+// read timeout. Subscriptions are unaffected: go-redis passes a pub/sub
+// receive's context to the socket either way.
 func newRedisEventBus(cfg config.RedisConfig) *RedisEventBus {
-	client, sentinel, err := newRedisClient(cfg, false)
+	client, sentinel, err := newRedisClient(cfg, true)
 	if err != nil {
-		client = redis.NewClient(unparsedRedisOptions(cfg, err))
+		options := unparsedRedisOptions(cfg, err)
+		options.ContextTimeoutEnabled = true
+		client = redis.NewClient(options)
 	}
 	return newRedisEventBusFromClient(client, sentinel)
 }
@@ -422,13 +428,23 @@ func CheckEventBusChannels(ctx context.Context, client *redis.Client) error {
 	return nil
 }
 
+// eventPublishTimeout is the longest a publish waits. Background jobs publish
+// with their whole run's context, which has no deadline or one hours away.
+// With the default Redis timeouts, go-redis's retries already take about this
+// long to give up on a server that stopped answering, so a shorter limit would
+// drop events that a brief stall used to delay.
+const eventPublishTimeout = 20 * time.Second
+
 // Publish serializes the event as JSON and publishes it on the given
-// channel, scoped to the bus's database number.
+// channel, scoped to the bus's database number. It gives up when ctx's
+// deadline passes or after eventPublishTimeout, whichever comes first.
 func (r *RedisEventBus) Publish(ctx context.Context, channel string, event Event) error {
 	data, err := json.Marshal(event)
 	if err != nil {
 		return err
 	}
+	ctx, cancel := context.WithTimeout(ctx, eventPublishTimeout)
+	defer cancel()
 	return r.client.Publish(ctx, redisChannel(channel, r.db), data).Err()
 }
 
