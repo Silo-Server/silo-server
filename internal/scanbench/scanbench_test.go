@@ -293,7 +293,7 @@ func TestComparePipelineReportsIncludesWrongMatchesAndEpisodeLinks(t *testing.T)
 
 func TestCompareLiveAccuracyRejectsDifferentScope(t *testing.T) {
 	makeReport := func(hash string, n int) *scanbench.Report {
-		return &scanbench.Report{Kind: scanbench.ReportKindLive, Live: &scanbench.LiveReport{Accuracy: &scanbench.LiveAccuracyReport{
+		return &scanbench.Report{Kind: scanbench.ReportKindLive, Live: &scanbench.LiveReport{Workload: scanbench.LiveWorkload{FilesSHA256: "same"}, Accuracy: &scanbench.LiveAccuracyReport{
 			ManifestSHA256: hash, Movies: &scanbench.LiveAccuracyKind{Total: 2, MissingFolders: n},
 		}}}
 	}

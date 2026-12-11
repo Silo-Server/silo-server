@@ -82,6 +82,7 @@ go run ./cmd/scanbench compare scratch/baseline-pipeline.json scratch/candidate-
 go run ./cmd/scanbench compare -markdown scratch/baseline-match.json scratch/candidate-match.json
 ```
 
+Use HTTPS for the live API. HTTP is allowed only for explicit loopback URLs.
 Live runs require an explicit admin password, either through
 `SILO_BENCH_PASSWORD` or `-pass`. On a fresh server, the benchmark uses that
 password to create the administrator.
@@ -92,6 +93,15 @@ Use the same named, versioned corpus and runtime validation coverage for both
 runs. The report hashes the parsed cases, including candidate order and
 expectations. JSON formatting, report labels and timing iterations can differ.
 Run `scanbench match` again to replace reports that lack `corpus_sha256`.
+
+## Comparing live workloads
+
+Use the same libraries, media and benchmark phases for both runs, even when
+you omit the manifest. After timing, the benchmark fingerprints each scanned
+library's relative file paths, kinds and sizes. Copies count separately.
+Library IDs and mount prefixes can differ. The comparison also checks scan
+mode, file and episode counts, and people sampling settings. Regenerate older
+reports without a workload fingerprint using `scanbench live`.
 
 ## Live accuracy
 

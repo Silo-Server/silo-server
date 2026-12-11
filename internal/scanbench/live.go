@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -135,6 +135,7 @@ type LiveAccuracyReport struct {
 
 // LiveReport is the structured result of a live Silo server benchmark.
 type LiveReport struct {
+	Workload      LiveWorkload        `json:"workload"`
 	ServerVersion string              `json:"server_version,omitempty"`
 	Plugins       []string            `json:"plugins,omitempty"`
 	ScanAndMatch  LivePhaseMetrics    `json:"scan_and_match"`
@@ -156,6 +157,12 @@ type LiveReport struct {
 func RunLiveBenchmark(ctx context.Context, cfg LiveConfig) (*LiveReport, error) {
 	if strings.TrimSpace(cfg.BaseURL) == "" {
 		return nil, errors.New("-url is required for live benchmark")
+	}
+	if !cfg.SkipCreate && strings.TrimSpace(cfg.MoviesDir) == "" && strings.TrimSpace(cfg.TVDir) == "" {
+		return nil, errors.New("specify -movies-dir or -tv-dir, or use -skip-create to scan existing libraries")
+	}
+	if err := validateLiveAPIURL(cfg.BaseURL); err != nil {
+		return nil, err
 	}
 	if cfg.Timeout <= 0 {
 		cfg.Timeout = 45 * time.Minute
@@ -224,6 +231,10 @@ func RunLiveBenchmark(ctx context.Context, cfg LiveConfig) (*LiveReport, error) 
 			return nil, err
 		}
 	}
+	report.Workload, err = collectLiveWorkload(ctx, db, cfg, libIDs)
+	if err != nil {
+		return nil, fmt.Errorf("record live scan workload: %w", err)
+	}
 	if strings.TrimSpace(cfg.ManifestPath) != "" {
 		acc, err := scoreLiveAccuracy(ctx, db, cfg.ManifestPath, libIDs)
 		if err != nil {
@@ -238,27 +249,37 @@ func RunLiveBenchmark(ctx context.Context, cfg LiveConfig) (*LiveReport, error) 
 	return report, nil
 }
 
-func setupLiveLibraries(ctx context.Context, cfg LiveConfig, client *liveAPIClient) ([]string, error) {
-	if cfg.SkipCreate {
-		var libs struct {
-			Items []struct {
-				ID string `json:"id"`
-			} `json:"items"`
-		}
-		if err := client.getJSON(ctx, "/api/v2/libraries", &libs); err != nil {
-			return nil, fmt.Errorf("list libraries: %w", err)
-		}
-		var libIDs []string
-		for _, lib := range libs.Items {
-			if err := client.postJSON(ctx, "/api/v2/scan", map[string]any{"library_id": lib.ID}, nil); err != nil {
-				return nil, fmt.Errorf("trigger scan for library %s: %w", lib.ID, err)
-			}
-			libIDs = append(libIDs, lib.ID)
-		}
-		return libIDs, nil
+func scanExistingLibraries(ctx context.Context, client *liveAPIClient) ([]string, error) {
+	var libs struct {
+		Items []struct {
+			ID string `json:"id"`
+		} `json:"items"`
+	}
+	if err := client.getJSON(ctx, "/api/v2/libraries", &libs); err != nil {
+		return nil, fmt.Errorf("list libraries: %w", err)
+	}
+	if len(libs.Items) == 0 {
+		return nil, errors.New("no existing libraries to scan with -skip-create")
 	}
 	var libIDs []string
-	if cfg.MoviesDir != "" {
+	for _, lib := range libs.Items {
+		if lib.ID == "" {
+			return nil, errors.New("listed library has no ID")
+		}
+		if err := client.postJSON(ctx, "/api/v2/scan", map[string]any{"library_id": lib.ID}, nil); err != nil {
+			return nil, fmt.Errorf("trigger scan for library %s: %w", lib.ID, err)
+		}
+		libIDs = append(libIDs, lib.ID)
+	}
+	return libIDs, nil
+}
+
+func setupLiveLibraries(ctx context.Context, cfg LiveConfig, client *liveAPIClient) ([]string, error) {
+	if cfg.SkipCreate {
+		return scanExistingLibraries(ctx, client)
+	}
+	var libIDs []string
+	if strings.TrimSpace(cfg.MoviesDir) != "" {
 		var out struct {
 			ID string `json:"id"`
 		}
@@ -267,11 +288,12 @@ func setupLiveLibraries(ctx context.Context, cfg LiveConfig, client *liveAPIClie
 		}, &out); err != nil {
 			return nil, fmt.Errorf("create movies library: %w", err)
 		}
-		if out.ID != "" {
-			libIDs = append(libIDs, out.ID)
+		if out.ID == "" {
+			return nil, errors.New("created library has no ID")
 		}
+		libIDs = append(libIDs, out.ID)
 	}
-	if cfg.TVDir != "" {
+	if strings.TrimSpace(cfg.TVDir) != "" {
 		var out struct {
 			ID string `json:"id"`
 		}
@@ -280,12 +302,18 @@ func setupLiveLibraries(ctx context.Context, cfg LiveConfig, client *liveAPIClie
 		}, &out); err != nil {
 			return nil, fmt.Errorf("create tv library: %w", err)
 		}
-		if out.ID != "" {
-			libIDs = append(libIDs, out.ID)
+		if out.ID == "" {
+			return nil, errors.New("created library has no ID")
 		}
+		libIDs = append(libIDs, out.ID)
+	}
+	if len(libIDs) == 0 {
+		return nil, errors.New("no scan targets: specify -movies-dir or -tv-dir")
 	}
 	return libIDs, nil
 }
+
+const scanBaselineSQL = `SELECT count(*) FROM scan_runs WHERE status IN ('completed','failed','cancelled')`
 
 func runLiveScanPhase(
 	ctx context.Context,
@@ -298,25 +326,36 @@ func runLiveScanPhase(
 ) ([]string, error) {
 	phaseCtx, cancelPhase := context.WithCancel(ctx)
 	defer cancelPhase()
-	beforeTuples, _ := queryTableTuplesLive(ctx, db)
+	beforeTuples, err := queryTableTuplesLive(ctx, db)
+	if err != nil {
+		return nil, fmt.Errorf("read table statistics: %w", err)
+	}
 	beforeProm := scrapePromSnapshot(ctx, cfg.MetricsURL)
-	priorDone, _ := querySingleInt(ctx, db, `SELECT count(*) FROM scan_runs WHERE status IN ('completed','failed','cancelled')`)
-	startSample := sampler.take()
-	tStart := time.Now()
+	priorDone, err := querySingleInt(ctx, db, scanBaselineSQL)
+	if err != nil {
+		return nil, fmt.Errorf("scan completion baseline: %w", err)
+	}
+	startSample := sampler.startPhase()
 	libIDs, err := setupLiveLibraries(ctx, cfg, client)
 	if err != nil {
 		return nil, err
 	}
 	scheduleProfile(phaseCtx, "scan", 4*time.Second)
-	if err := waitScanAndMatchDrained(ctx, db, cfg.PollInterval, priorDone+max(1, len(libIDs))); err != nil {
+	if err := waitScanAndMatchDrained(ctx, db, cfg.PollInterval, priorDone+len(libIDs)); err != nil {
 		return nil, fmt.Errorf("wait scan+match: %w", err)
 	}
-	tEnd := time.Now()
-	endSample := sampler.take()
-	afterTuples, _ := queryTableTuplesLive(ctx, db)
+	cancelPhase()
+	endSample := sampler.endPhase()
+	afterTuples, err := queryTableTuplesLive(ctx, db)
+	if err != nil {
+		return nil, fmt.Errorf("read table statistics: %w", err)
+	}
 	afterProm := scrapePromSnapshot(ctx, cfg.MetricsURL)
-	report.ScanAndMatch = buildLivePhase(sampler, tStart, tEnd, startSample, endSample, beforeProm, afterProm, beforeTuples, afterTuples)
-	report.ScanSummary, _ = collectLiveScanSummary(ctx, db)
+	report.ScanAndMatch = buildLivePhase(sampler, startSample, endSample, beforeProm, afterProm, beforeTuples, afterTuples)
+	report.ScanSummary, err = collectLiveScanSummary(ctx, db)
+	if err != nil {
+		return nil, fmt.Errorf("scan counts: %w", err)
+	}
 	return libIDs, nil
 }
 
@@ -331,22 +370,34 @@ func runLiveArtworkPhase(
 ) error {
 	phaseCtx, cancelPhase := context.WithCancel(ctx)
 	defer cancelPhase()
-	beforeTuples, _ := queryTableTuplesLive(ctx, db)
+	beforeTuples, err := queryTableTuplesLive(ctx, db)
+	if err != nil {
+		return fmt.Errorf("read table statistics: %w", err)
+	}
 	beforeProm := scrapePromSnapshot(ctx, cfg.MetricsURL)
-	startSample := sampler.take()
-	tStart := time.Now()
-	_ = client.postJSON(ctx, "/api/v2/admin/tasks/cache_metadata_images/run", nil, nil)
+	startSample := sampler.startPhase()
+	// POST /admin/tasks/{key}/run reserves 409 for a task already running.
+	status, err := client.doJSON(ctx, http.MethodPost, "/api/v2/admin/tasks/cache_metadata_images/run", nil, nil)
+	if err != nil && status != http.StatusConflict {
+		return fmt.Errorf("trigger artwork cache: %w", err)
+	}
 	scheduleProfile(phaseCtx, "artwork", 3*time.Second)
 	if err := waitNonPersonArtworkDrained(ctx, db, cfg.PollInterval); err != nil {
 		return fmt.Errorf("wait artwork cache: %w", err)
 	}
-	tEnd := time.Now()
-	endSample := sampler.take()
-	afterTuples, _ := queryTableTuplesLive(ctx, db)
+	cancelPhase()
+	endSample := sampler.endPhase()
+	afterTuples, err := queryTableTuplesLive(ctx, db)
+	if err != nil {
+		return fmt.Errorf("read table statistics: %w", err)
+	}
 	afterProm := scrapePromSnapshot(ctx, cfg.MetricsURL)
-	artPhase := buildLivePhase(sampler, tStart, tEnd, startSample, endSample, beforeProm, afterProm, beforeTuples, afterTuples)
+	artPhase := buildLivePhase(sampler, startSample, endSample, beforeProm, afterProm, beforeTuples, afterTuples)
 	report.ArtworkCache = &artPhase
-	artSummary, _ := collectLiveArtworkSummary(ctx, db, cfg.ArtworkConfigOn)
+	artSummary, err := collectLiveArtworkSummary(ctx, db, cfg.ArtworkConfigOn)
+	if err != nil {
+		return fmt.Errorf("artwork counts: %w", err)
+	}
 	report.Artwork = &artSummary
 	return nil
 }
@@ -359,19 +410,23 @@ func runLivePeoplePhase(
 	report *LiveReport,
 ) error {
 	beforeProm := scrapePromSnapshot(ctx, cfg.MetricsURL)
-	beforePeople, _ := queryPeopleCounts(ctx, db)
-	startSample := sampler.take()
-	tStart := time.Now()
+	beforePeople, err := queryPeopleCounts(ctx, db)
+	if err != nil {
+		return fmt.Errorf("people counts before refresh: %w", err)
+	}
+	startSample := sampler.startPhase()
 	if err := waitOrSamplePeople(ctx, db, cfg); err != nil {
 		return err
 	}
-	tEnd := time.Now()
-	endSample := sampler.take()
+	endSample := sampler.endPhase()
 	afterProm := scrapePromSnapshot(ctx, cfg.MetricsURL)
-	afterPeople, _ := queryPeopleCounts(ctx, db)
-	pPhase := buildLivePhase(sampler, tStart, tEnd, startSample, endSample, beforeProm, afterProm, nil, nil)
+	afterPeople, err := queryPeopleCounts(ctx, db)
+	if err != nil {
+		return fmt.Errorf("people counts after refresh: %w", err)
+	}
+	pPhase := buildLivePhase(sampler, startSample, endSample, beforeProm, afterProm, nil, nil)
 	report.PeoplePhase = &pPhase
-	durMin := tEnd.Sub(tStart).Minutes()
+	durMin := endSample.t.Sub(startSample.t).Minutes()
 	deltaAttempted := afterPeople.attempted - beforePeople.attempted
 	ratePerMin := 0.0
 	if durMin > 0 && deltaAttempted > 0 {
@@ -419,11 +474,16 @@ func runLiveNoopPhase(
 	libIDs []string,
 	report *LiveReport,
 ) error {
-	beforeTuples, _ := queryTableTuplesLive(ctx, db)
+	beforeTuples, err := queryTableTuplesLive(ctx, db)
+	if err != nil {
+		return fmt.Errorf("read table statistics: %w", err)
+	}
 	beforeProm := scrapePromSnapshot(ctx, cfg.MetricsURL)
-	priorDone, _ := querySingleInt(ctx, db, `SELECT count(*) FROM scan_runs WHERE status IN ('completed','failed','cancelled')`)
-	startSample := sampler.take()
-	tStart := time.Now()
+	priorDone, err := querySingleInt(ctx, db, scanBaselineSQL)
+	if err != nil {
+		return fmt.Errorf("rescan completion baseline: %w", err)
+	}
+	startSample := sampler.startPhase()
 	for _, id := range libIDs {
 		if err := client.postJSON(ctx, "/api/v2/scan", map[string]any{"library_id": id}, nil); err != nil {
 			return fmt.Errorf("trigger noop rescan library %s: %w", id, err)
@@ -432,11 +492,13 @@ func runLiveNoopPhase(
 	if err := waitNewScanRunsComplete(ctx, db, min(cfg.PollInterval, 250*time.Millisecond), priorDone+len(libIDs)); err != nil {
 		return fmt.Errorf("wait noop rescan: %w", err)
 	}
-	tEnd := time.Now()
-	endSample := sampler.take()
-	afterTuples, _ := queryTableTuplesLive(ctx, db)
+	endSample := sampler.endPhase()
+	afterTuples, err := queryTableTuplesLive(ctx, db)
+	if err != nil {
+		return fmt.Errorf("read table statistics: %w", err)
+	}
 	afterProm := scrapePromSnapshot(ctx, cfg.MetricsURL)
-	noopPhase := buildLivePhase(sampler, tStart, tEnd, startSample, endSample, beforeProm, afterProm, beforeTuples, afterTuples)
+	noopPhase := buildLivePhase(sampler, startSample, endSample, beforeProm, afterProm, beforeTuples, afterTuples)
 	report.NoopRescan = &noopPhase
 	return nil
 }
@@ -813,12 +875,11 @@ func waitNewScanRunsComplete(ctx context.Context, db liveSQL, poll time.Duration
 
 func buildLivePhase(
 	sampler *liveSampler,
-	from, to time.Time,
 	startSample, endSample liveSample,
 	promBefore, promAfter promMetricsSnapshot,
 	tuplesBefore, tuplesAfter map[string]TupleDelta,
 ) LivePhaseMetrics {
-	wallS := to.Sub(from).Seconds()
+	wallS := endSample.t.Sub(startSample.t).Seconds()
 	cpuS, peakWS, peakUnrec, peakRSS, peakHeap, netRX, groupCPU := sampler.summarize(startSample, endSample)
 	avgCores := 0.0
 	if wallS > 0 && cpuS > 0 {
@@ -853,63 +914,4 @@ func buildLivePhase(
 		}
 	}
 	return m
-}
-
-func collectLiveScanSummary(ctx context.Context, db liveSQL) (LiveScanSummary, error) {
-	var s LiveScanSummary
-	s.ScanRunsCompleted, _ = querySingleInt(ctx, db, `SELECT count(*) FROM scan_runs WHERE status = 'completed'`)
-	s.ScanRunsFailed, _ = querySingleInt(ctx, db, `SELECT count(*) FROM scan_runs WHERE status = 'failed'`)
-	if errs, err := db.queryLines(ctx, `SELECT left(error_message, 300) FROM scan_runs WHERE status = 'failed'`); err == nil && len(errs) > 0 {
-		s.ScanErrors = errs
-	}
-	s.MediaFiles, _ = querySingleInt(ctx, db, `SELECT count(*) FROM media_files WHERE missing_since IS NULL`)
-	s.MoviesMatched, _ = querySingleInt(ctx, db, `SELECT count(*) FROM media_items WHERE type = 'movie' AND status = 'matched'`)
-	s.MoviesUnmatched, _ = querySingleInt(ctx, db, `SELECT count(*) FROM media_items WHERE type = 'movie' AND status <> 'matched'`)
-	s.SeriesMatched, _ = querySingleInt(ctx, db, `SELECT count(*) FROM media_items WHERE type = 'series' AND status = 'matched'`)
-	s.SeriesUnmatched, _ = querySingleInt(ctx, db, `SELECT count(*) FROM media_items WHERE type = 'series' AND status <> 'matched'`)
-	s.EpisodesTotal, _ = querySingleInt(ctx, db, `SELECT count(*) FROM episodes`)
-	s.EpisodesOwned, _ = querySingleInt(ctx, db, `SELECT count(DISTINCT episode_id) FROM episode_libraries`)
-	s.EpisodesUnowned = max(0, s.EpisodesTotal-s.EpisodesOwned)
-	s.EpFilesTotal, _ = querySingleInt(ctx, db, `SELECT count(*) FROM media_files WHERE missing_since IS NULL AND base_type = 'series'`)
-	s.EpFilesLinked, _ = querySingleInt(ctx, db, `SELECT count(*) FROM media_files WHERE missing_since IS NULL AND base_type = 'series' AND episode_id IS NOT NULL`)
-	return s, nil
-}
-
-func collectLiveArtworkSummary(ctx context.Context, db liveSQL, configDir string) (LiveArtworkSummary, error) {
-	var a LiveArtworkSummary
-	a.NonPersonSucceeded, _ = querySingleInt(ctx, db, `SELECT count(*) FROM metadata_image_cache_jobs WHERE target_type <> 'person' AND status = 'succeeded'`)
-	a.NonPersonFailed, _ = querySingleInt(ctx, db, `SELECT count(*) FROM metadata_image_cache_jobs WHERE target_type <> 'person' AND status = 'failed'`)
-	a.NonPersonRemaining, _ = querySingleInt(ctx, db, `SELECT count(*) FROM metadata_image_cache_jobs WHERE target_type <> 'person' AND status IN ('queued','running')`)
-	a.PersonSucceeded, _ = querySingleInt(ctx, db, `SELECT count(*) FROM metadata_image_cache_jobs WHERE target_type = 'person' AND status = 'succeeded'`)
-	a.PersonQueued, _ = querySingleInt(ctx, db, `SELECT count(*) FROM metadata_image_cache_jobs WHERE target_type = 'person' AND status IN ('queued','running')`)
-	if lines, err := db.queryLines(ctx, `SELECT target_type || ':' || image_type, count(*) FROM metadata_image_cache_jobs WHERE status = 'succeeded' GROUP BY 1 ORDER BY 2 DESC`); err == nil && len(lines) > 0 {
-		a.ByTargetImage = make(map[string]int, len(lines))
-		for _, line := range lines {
-			k, v, ok := strings.Cut(line, "\t")
-			if ok {
-				n, _ := strconv.Atoi(v)
-				a.ByTargetImage[k] = n
-			}
-		}
-	}
-	if configDir != "" {
-		a.ArtworkDiskMiB = round1(dirSizeMiB(filepath.Join(configDir, "silo", "artwork")))
-	}
-	return a, nil
-}
-
-type peopleCounts struct {
-	total               int
-	attempted           int
-	answered            int
-	deferredNullOutcome int
-}
-
-func queryPeopleCounts(ctx context.Context, db liveSQL) (peopleCounts, error) {
-	var c peopleCounts
-	c.total, _ = querySingleInt(ctx, db, `SELECT count(*) FROM people`)
-	c.attempted, _ = querySingleInt(ctx, db, `SELECT count(*) FROM people WHERE metadata_refresh_attempted_at IS NOT NULL`)
-	c.answered, _ = querySingleInt(ctx, db, `SELECT count(*) FROM people WHERE metadata_refresh_outcome = 'answered'`)
-	c.deferredNullOutcome, _ = querySingleInt(ctx, db, peopleDeferredNullOutcomeSQL())
-	return c, nil
 }

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -100,6 +101,7 @@ func TestLiveProfilerWaitsForScheduledCaptures(t *testing.T) {
 func TestLiveProfilerSkipsCaptureIfPhaseEndsWhileSlotBusy(t *testing.T) {
 	started := make(chan struct{})
 	release := make(chan struct{})
+	unblock := sync.OnceFunc(func() { close(release) })
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /debug/pprof/profile", func(w http.ResponseWriter, _ *http.Request) {
 		select {
@@ -121,13 +123,18 @@ func TestLiveProfilerSkipsCaptureIfPhaseEndsWhileSlotBusy(t *testing.T) {
 	scanCtx, cancelScan := context.WithCancel(t.Context())
 	defer cancelScan()
 	profiles.schedule(t.Context(), scanCtx, "scan", 0)
-	<-started
+	defer unblock()
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("scan profile request did not start")
+	}
 
 	// Artwork phase starts and finishes while scan still holds the pprof slot.
 	artCtx, cancelArt := context.WithCancel(t.Context())
 	profiles.schedule(t.Context(), artCtx, "artwork", 0)
 	cancelArt()
-	close(release)
+	unblock()
 
 	got := profiles.wait()
 	want := []string{
@@ -136,6 +143,100 @@ func TestLiveProfilerSkipsCaptureIfPhaseEndsWhileSlotBusy(t *testing.T) {
 	}
 	if !slices.Equal(slices.Sorted(slices.Values(got)), want) {
 		t.Fatalf("captured profiles %v, want only scan profiles %v", got, want)
+	}
+}
+
+func TestLiveProfilerCancelsActivePhase(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/debug/pprof/profile" {
+			t.Error("unexpected heap request after phase ended")
+			return
+		}
+		close(started)
+		select {
+		case <-r.Context().Done():
+		case <-release:
+		}
+		_, _ = fmt.Fprint(w, "incomplete")
+	}))
+	defer server.Close()
+	defer close(release)
+	profiles := newLiveProfiler(server.URL, t.TempDir())
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	profiles.schedule(t.Context(), ctx, "scan", 0)
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("profile request did not start")
+	}
+	cancel()
+	done := make(chan []string, 1)
+	go func() { done <- profiles.wait() }()
+	select {
+	case got := <-done:
+		if len(got) != 0 {
+			t.Fatalf("reported interrupted capture %v", got)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("active capture outlived the scan")
+	}
+}
+
+func TestLiveAPIDestination(t *testing.T) {
+	for _, addr := range []string{"https://media.example", "http://127.0.0.1:8080", "http://[::1]:8080"} {
+		if err := validateLiveAPIURL(addr); err != nil {
+			t.Errorf("rejected %s: %v", addr, err)
+		}
+	}
+	if err := validateLiveAPIURL("http://media.example"); err == nil {
+		t.Fatal("accepted remote HTTP")
+	}
+	client := newLiveAPIClient("https://media.example")
+	initial, err := http.NewRequestWithContext(t.Context(), http.MethodPost, client.baseURL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for addr, allowed := range map[string]bool{
+		"https://media.example/setup": true,
+		"https://alt.media.example":   false,
+		"http://media.example":        false,
+		"https://media.example:8443":  false,
+	} {
+		next, err := http.NewRequestWithContext(t.Context(), http.MethodPost, addr, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := client.http.CheckRedirect(next, []*http.Request{initial}); (err == nil) != allowed {
+			t.Errorf("redirect to %s: allowed=%v, got %v", addr, allowed, err)
+		}
+	}
+}
+
+func TestLivePhaseExcludesGaugeCPU(t *testing.T) {
+	dir := t.TempDir()
+	setCPU := func(usage string) {
+		if err := os.WriteFile(filepath.Join(dir, "cpu.stat"), []byte("usage_usec "+usage+"\n"), 0o600); err != nil {
+			t.Error(err)
+		}
+	}
+	setCPU("0")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		setCPU("1000000")
+		_, _ = fmt.Fprint(w, "{}")
+	}))
+	defer server.Close()
+	client := newLiveAPIClient(server.URL)
+	client.token = "fixture"
+	sampler := &liveSampler{client: client, cgDir: dir}
+	start := sampler.startPhase()
+	setCPU("1250000")
+	end := sampler.endPhase()
+	got := buildLivePhase(sampler, start, end, promMetricsSnapshot{}, promMetricsSnapshot{}, nil, nil)
+	if got.CPUSec != 0.25 {
+		t.Fatalf("phase CPU = %v, want 0.25 seconds", got.CPUSec)
 	}
 }
 

@@ -1,0 +1,128 @@
+package scanbench
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestCompareLiveRequiresSameWorkloadWithoutManifest(t *testing.T) {
+	makeReport := func(root string, size int) *Report {
+		t.Helper()
+		db := accuracyTestDB{catalog: []string{
+			fmt.Sprintf(`{"id":1,"library":"1","path":"%s/Film/A.mkv","kind":"movie","size":%d}`, root, size),
+		}}
+		workload, err := collectLiveWorkload(t.Context(), db, LiveConfig{}, []string{"1"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &Report{Kind: ReportKindLive, Live: &LiveReport{Workload: workload, ScanSummary: LiveScanSummary{MediaFiles: 1}}}
+	}
+	base := makeReport("/movies", 12)
+	candidate := makeReport("/media/movies", 12)
+	if _, err := CompareReports(base, candidate); err != nil {
+		t.Fatalf("same fixture under a different mount: %v", err)
+	}
+	missing := makeReport("/movies", 12)
+	missing.Live.Workload.FilesSHA256 = ""
+	candidate.Live.ScanSummary.MediaFiles = 10
+	for _, cand := range []*Report{missing, candidate, makeReport("/movies", 10)} {
+		if rows, err := CompareReports(base, cand); err == nil || len(rows) != 0 {
+			t.Errorf("accepted incomparable live workload %+v", cand.Live)
+		}
+	}
+}
+
+func TestLiveManifestChecksCopiesOnEachRoot(t *testing.T) {
+	manifest := filepath.Join(t.TempDir(), "titles.json")
+	if err := os.WriteFile(manifest, []byte(`{"movies":[{"id":1,"folder":"Film","files":{"A.mkv":{}}}]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"1", "2"} {
+		db := accuracyTestDB{catalog: []string{
+			`{"library":"1","path":"/movies/Film/A.mkv","id":"1","kind":"movie","status":"matched"}`,
+			fmt.Sprintf(`{"library":"1","path":"/media/movies/Film/A.mkv","id":"%s","kind":"movie","status":"matched"}`, id),
+		}}
+		r, err := scoreLiveAccuracy(t.Context(), db, manifest, []string{"1"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.Movies.scopeMismatch() || (id == "1" && r.Movies.Correct != 1) || (id == "2" && r.Movies.Wrong != 1) {
+			t.Errorf("second copy ID %s: %+v", id, r.Movies)
+		}
+	}
+}
+
+type failedCounts struct {
+	captureQueryDB
+	failOn string
+}
+
+var errUnavailableCount = errors.New("count unavailable")
+
+func (db *failedCounts) queryLines(ctx context.Context, sql string) ([]string, error) {
+	if strings.Contains(sql, db.failOn) {
+		return nil, errUnavailableCount
+	}
+	return db.captureQueryDB.queryLines(ctx, sql)
+}
+
+func TestLivePhasesStopBeforeSubmissionOnMissingBaseline(t *testing.T) {
+	db := &failedCounts{failOn: "FROM scan_runs"}
+	// No client is required until the baseline succeeds.
+	_, err := runLiveScanPhase(t.Context(), LiveConfig{}, nil, db, nil, nil, &LiveReport{})
+	if !errors.Is(err, errUnavailableCount) {
+		t.Errorf("scan baseline: %v", err)
+	}
+	err = runLiveNoopPhase(t.Context(), LiveConfig{}, nil, db, nil, []string{"1"}, &LiveReport{})
+	if !errors.Is(err, errUnavailableCount) {
+		t.Errorf("rescan baseline: %v", err)
+	}
+}
+
+func TestLiveSummaryErrorsAreNotEmptyCounts(t *testing.T) {
+	db := &failedCounts{failOn: "FROM media_files"}
+	if _, err := collectLiveScanSummary(t.Context(), db); !errors.Is(err, errUnavailableCount) {
+		t.Errorf("scan: %v", err)
+	}
+	db.failOn = "target_type = 'person'"
+	if _, err := collectLiveArtworkSummary(t.Context(), db, ""); !errors.Is(err, errUnavailableCount) {
+		t.Errorf("artwork: %v", err)
+	}
+	db.failOn = "metadata_refresh_attempted_at"
+	if _, err := queryPeopleCounts(t.Context(), db); !errors.Is(err, errUnavailableCount) {
+		t.Errorf("people: %v", err)
+	}
+}
+
+func TestLiveRejectsNoTargets(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = fmt.Fprint(w, `{"items":[]}`) }))
+	defer srv.Close()
+	for _, skip := range []bool{false, true} {
+		if ids, err := setupLiveLibraries(t.Context(), LiveConfig{SkipCreate: skip}, newLiveAPIClient(srv.URL)); err == nil || len(ids) > 0 {
+			t.Errorf("skip-create=%v accepted empty scan", skip)
+		}
+	}
+}
+
+func TestLiveArtworkRequiresAcceptedOrRunningTask(t *testing.T) {
+	for _, code := range []int{http.StatusConflict, http.StatusForbidden} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(code) }))
+		report := &LiveReport{}
+		err := runLiveArtworkPhase(t.Context(), LiveConfig{}, newLiveAPIClient(srv.URL), &captureQueryDB{}, &liveSampler{}, func(context.Context, string, time.Duration) {}, report)
+		srv.Close()
+		if code == http.StatusConflict && (err != nil || report.Artwork == nil) {
+			t.Fatalf("running task: %v", err)
+		}
+		if code == http.StatusForbidden && (err == nil || report.ArtworkCache != nil) {
+			t.Fatalf("rejected trigger gave phase %+v, error %v", report.ArtworkCache, err)
+		}
+	}
+}

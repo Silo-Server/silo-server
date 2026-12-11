@@ -195,6 +195,17 @@ func compareLiveReports(cb *compareBuilder, bl, cl *LiveReport) error {
 	if bl == nil || cl == nil {
 		return errors.New("missing live payload")
 	}
+	if bl.Workload.FilesSHA256 == "" || cl.Workload.FilesSHA256 == "" {
+		return errors.New("missing live workload fingerprint: regenerate both reports with scanbench live")
+	}
+	if bl.Workload != cl.Workload || bl.ScanSummary.MediaFiles != cl.ScanSummary.MediaFiles ||
+		bl.ScanSummary.EpFilesTotal != cl.ScanSummary.EpFilesTotal ||
+		(bl.ArtworkCache == nil) != (cl.ArtworkCache == nil) || (bl.PeoplePhase == nil) != (cl.PeoplePhase == nil) || (bl.NoopRescan == nil) != (cl.NoopRescan == nil) {
+		return errors.New("live workloads differ: use the same files, libraries and benchmark phases")
+	}
+	if err := validateLiveAccuracy(bl.Accuracy, cl.Accuracy); err != nil {
+		return err
+	}
 	cb.add("Scan+Match wall", "s", bl.ScanAndMatch.WallS, cl.ScanAndMatch.WallS, false)
 	cb.add("Scan+Match CPU", "s", bl.ScanAndMatch.CPUSec, cl.ScanAndMatch.CPUSec, false)
 	cb.add("Scan+Match peak unrec", "MiB", bl.ScanAndMatch.PeakUnreclaimMiB, cl.ScanAndMatch.PeakUnreclaimMiB, false)
@@ -218,10 +229,13 @@ func compareLiveReports(cb *compareBuilder, bl, cl *LiveReport) error {
 		cb.add("No-op rescan CPU", "s", bl.NoopRescan.CPUSec, cl.NoopRescan.CPUSec, false)
 		cb.add("No-op rescan DB writes", "tuples", float64(bl.NoopRescan.DBTuplesWritten), float64(cl.NoopRescan.DBTuplesWritten), false)
 	}
-	return compareLiveAccuracy(cb, bl.Accuracy, cl.Accuracy)
+	if bl.Accuracy != nil {
+		compareLiveAccuracy(cb, bl.Accuracy, cl.Accuracy)
+	}
+	return nil
 }
 
-func compareLiveAccuracy(cb *compareBuilder, ba, ca *LiveAccuracyReport) error {
+func validateLiveAccuracy(ba, ca *LiveAccuracyReport) error {
 	if ba == nil && ca == nil {
 		return nil
 	}
@@ -231,6 +245,10 @@ func compareLiveAccuracy(cb *compareBuilder, ba, ca *LiveAccuracyReport) error {
 	if ba.Movies.scopeMismatch() || ca.Movies.scopeMismatch() || ba.Series.scopeMismatch() || ca.Series.scopeMismatch() {
 		return errors.New("live catalog and manifest differ in scope: check missing and unexpected files")
 	}
+	return nil
+}
+
+func compareLiveAccuracy(cb *compareBuilder, ba, ca *LiveAccuracyReport) {
 	if ba.Movies != nil && ca.Movies != nil {
 		cb.add("Movies accuracy", "%", ba.Movies.CorrectPct, ca.Movies.CorrectPct, true)
 		cb.add("Movies wrong", "titles", float64(ba.Movies.Wrong), float64(ca.Movies.Wrong), false)
@@ -240,7 +258,6 @@ func compareLiveAccuracy(cb *compareBuilder, ba, ca *LiveAccuracyReport) error {
 		cb.add("Series wrong", "titles", float64(ba.Series.Wrong), float64(ca.Series.Wrong), false)
 		cb.add("Wrong episode links", fileUnit, float64(ba.Series.WrongEpisodes), float64(ca.Series.WrongEpisodes), false)
 	}
-	return nil
 }
 
 // FormatCompare renders comparison rows as aligned text or Markdown.

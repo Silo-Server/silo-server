@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/netip"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -97,8 +99,11 @@ func openLiveSQL(ctx context.Context, cfg LiveConfig) (liveSQL, error) {
 
 func querySingleInt(ctx context.Context, db liveSQL, sql string) (int, error) {
 	lines, err := db.queryLines(ctx, sql)
-	if err != nil || len(lines) == 0 {
+	if err != nil {
 		return 0, err
+	}
+	if len(lines) != 1 {
+		return 0, fmt.Errorf("expected one count row, got %d", len(lines))
 	}
 	v, err := strconv.Atoi(strings.TrimSpace(lines[0]))
 	return v, err
@@ -206,8 +211,29 @@ func (s *liveSampler) stop() {
 	<-s.doneCh
 }
 
-func (s *liveSampler) take() liveSample {
-	sample := liveSample{t: time.Now()}
+// Keep the resource API outside the measured interval. CPU and elapsed
+// time use the same boundaries, even when the API is slow.
+func (s *liveSampler) startPhase() (sample liveSample) {
+	s.readGauges(&sample)
+	s.readCounters(&sample)
+	return sample
+}
+
+func (s *liveSampler) endPhase() (sample liveSample) {
+	s.readCounters(&sample)
+	s.readGauges(&sample)
+	return sample
+}
+
+func (s *liveSampler) take() {
+	sample := s.endPhase()
+	s.mu.Lock()
+	s.samples = append(s.samples, sample)
+	s.mu.Unlock()
+}
+
+func (s *liveSampler) readCounters(sample *liveSample) {
+	sample.t = time.Now()
 	if s.cgDir != "" {
 		if kv := readKVFile(filepath.Join(s.cgDir, "cpu.stat")); kv != nil {
 			sample.cpuUSec = kv["usage_usec"]
@@ -222,6 +248,9 @@ func (s *liveSampler) take() liveSample {
 		}
 		sample.groupCPUSec = readCgroupGroupCPU(s.cgDir)
 	}
+}
+
+func (s *liveSampler) readGauges(sample *liveSample) {
 	if s.client != nil && s.client.token != "" {
 		var res struct {
 			Attribution *struct {
@@ -236,10 +265,6 @@ func (s *liveSampler) take() liveSample {
 			sample.heapLive = res.Attribution.Process.HeapLiveBytes
 		}
 	}
-	s.mu.Lock()
-	s.samples = append(s.samples, sample)
-	s.mu.Unlock()
-	return sample
 }
 
 func (s *liveSampler) summarize(startSample, endSample liveSample) (cpuS, peakWS, peakUnrec, peakRSS, peakHeap, netRXMiB float64, groupCPU map[string]float64) {
@@ -450,10 +475,36 @@ type liveAPIClient struct {
 	token   string
 }
 
+func validateLiveAPIURL(baseURL string) error {
+	u, err := url.Parse(baseURL)
+	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return errors.New("expected a Silo base URL without credentials, query or fragment")
+	}
+	if u.Scheme == "https" {
+		return nil
+	}
+	addr, _ := netip.ParseAddr(u.Hostname())
+	if u.Scheme == "http" && (addr.IsLoopback() || strings.EqualFold(u.Hostname(), "localhost")) {
+		return nil
+	}
+	return errors.New("the live API requires HTTPS except on loopback")
+}
+
+func liveAPIRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return errors.New("too many live API redirects")
+	}
+	origin := via[0].URL
+	if req.URL.Scheme != origin.Scheme || !strings.EqualFold(req.URL.Host, origin.Host) || req.URL.User != nil {
+		return errors.New("the live API redirected outside its configured origin")
+	}
+	return nil
+}
+
 func newLiveAPIClient(baseURL string) *liveAPIClient {
 	return &liveAPIClient{
 		baseURL: strings.TrimRight(baseURL, "/"),
-		http:    &http.Client{Timeout: 30 * time.Second},
+		http:    &http.Client{Timeout: 30 * time.Second, CheckRedirect: liveAPIRedirect},
 	}
 }
 
@@ -551,7 +602,11 @@ func (p *liveProfiler) schedule(runCtx, phaseCtx context.Context, label string, 
 		if phaseCtx.Err() != nil || runCtx.Err() != nil {
 			return
 		}
-		captured := capturePprofPair(runCtx, p.debugURL, p.dir, label)
+		captureCtx, cancel := context.WithCancel(phaseCtx)
+		defer cancel()
+		stop := context.AfterFunc(runCtx, cancel)
+		defer stop()
+		captured := capturePprofPair(captureCtx, p.debugURL, p.dir, label)
 		if len(captured) > 0 {
 			p.mu.Lock()
 			p.files = append(p.files, captured...)
@@ -581,6 +636,9 @@ func capturePprofPair(ctx context.Context, debugURL, outDir, label string) []str
 		{"cpu", base + "/debug/pprof/profile?seconds=15", filepath.Join(outDir, "cpu-"+label+".pb.gz")},
 		{"heap", base + "/debug/pprof/heap?gc=1", filepath.Join(outDir, "heap-"+label+".pb.gz")},
 	} {
+		if ctx.Err() != nil {
+			break
+		}
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, spec.url, nil)
 		if err != nil {
 			continue
@@ -591,7 +649,7 @@ func capturePprofPair(ctx context.Context, debugURL, outDir, label string) []str
 		}
 		body, readErr := io.ReadAll(resp.Body)
 		_ = resp.Body.Close()
-		if readErr == nil && resp.StatusCode == http.StatusOK && len(body) > 0 {
+		if ctx.Err() == nil && readErr == nil && resp.StatusCode == http.StatusOK && len(body) > 0 {
 			if os.WriteFile(spec.file, body, 0o600) == nil {
 				saved = append(saved, spec.file)
 			}
