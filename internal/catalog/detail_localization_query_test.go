@@ -129,3 +129,19 @@ func TestBuildMediaItemDetailSharesLocalization(t *testing.T) {
 		})
 	}
 }
+
+func TestPendingTranslationLanguageIgnoresSyntheticTags(t *testing.T) {
+	item := localizationDetailItem("missing", "Base overview")
+	for _, fake := range []string{"en-x-1", "en-x-2", "x-foo", "en-u-co-phonebk", "und", "qaa"} {
+		if got := pendingTranslationLanguageWith(item, fake, nil); got != "" {
+			t.Errorf("pendingTranslationLanguageWith(%q) = %q, want empty", fake, got)
+		}
+	}
+	// The pending language is the key localization reads use (the stored
+	// profile tag), so suppress-scripts and M.49 regions come back unchanged.
+	for _, valid := range []string{"fr", "pt-BR", "zh-Hans", "es-419", "sr-Latn", "en-Latn-US", "de-Latn", "ar-001", "en-001"} {
+		if got := pendingTranslationLanguageWith(item, valid, nil); got != valid {
+			t.Errorf("pendingTranslationLanguageWith(%q) = %q, want %q", valid, got, valid)
+		}
+	}
+}

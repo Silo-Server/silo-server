@@ -1193,6 +1193,30 @@
       "value": "Nuove uscite"
     }
   ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "Titoli richiesti da chiunque, ora presenti nella libreria."
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "Richiesti di recente"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "Titoli che hai richiesto, ora presenti nella libreria."
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "Le tue richieste"
+    }
+  ],
   "home.recipe.returningShowsDefault.description": [
     {
       "type": 0,
@@ -61776,6 +61800,12 @@
       "value": "Usa un Mac con Apple silicon come nodo di transcodifica. Converte i video con il proprio hardware."
     }
   ],
+  "web.admin.nodes.addMac.downloadApp": [
+    {
+      "type": 0,
+      "value": "Scarica Silo Node"
+    }
+  ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
     {
       "type": 0,
@@ -111644,6 +111674,12 @@
       "value": "In Da guardare"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "Parola chiave"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -134569,6 +134605,12 @@
       "value": "Scelti in base alla tua cronologia di visione"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "Quello che hai richiesto e che ora è nella libreria"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -134734,6 +134776,12 @@
       "value": "I più recenti per data di uscita"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Richieste di tutti, ora nella libreria"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -134748,6 +134796,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Ciò che ogni persona ha richiesto, ora nella libreria"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -136125,10 +136179,22 @@
       "value": "Titoli per data di uscita, dai più recenti."
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Richieste di tutti, ora nella libreria."
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "Scelti in base alla cronologia di visione di ogni persona."
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Ciò che ogni persona ha richiesto, ora nella libreria."
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -136335,10 +136401,22 @@
       "value": "Nuove uscite"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Richiesti di recente"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "Consigliati per te"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Le tue richieste"
     }
   ],
   "web.home.rows.kinds.retiredAward": [

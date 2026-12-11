@@ -1234,6 +1234,9 @@ func (s *Server) router() chi.Router {
 	declareTranscodeNodeMediaRoutes()
 	s.startIdleReaper()
 	r := chi.NewRouter()
+	// Compress the JSON control routes; media routes stay unwrapped
+	// (skipTranscodeNodeMediaCompression).
+	r.Use(httpstream.CompressExcept(skipTranscodeNodeMediaCompression))
 	r.Get("/api/v1/health", s.handleHealth)
 	// Unauthenticated, matching the main server's dedicated metrics listener: a
 	// scrape target that needs a credential is a scrape target that goes
@@ -1267,6 +1270,25 @@ func (s *Server) router() chi.Router {
 		r.Get("/status", s.handleStatus)
 	})
 	return r
+}
+
+// skipTranscodeNodeMediaCompression leaves media routes unwrapped so their
+// bytes keep io.ReaderFrom. That includes WebVTT segments: only a Silo relay
+// fetches them, and it encodes for its own client. An encoded hop would cost
+// the node an encode and the relay a decode, and lose the length the relay
+// forwards.
+func skipTranscodeNodeMediaCompression(r *http.Request) bool {
+	p := strings.Split(strings.TrimPrefix(r.URL.Path, "/"), "/")
+	switch {
+	case len(p) == 3 && p[0] == "downloads" && p[1] == "artifacts":
+		return true
+	case len(p) == 2 && p[0] == "remux":
+		return true
+	case len(p) == 4 && p[0] == Mode && p[2] == "segment":
+		return true
+	default:
+		return false
+	}
 }
 
 // handleDownloadPrepare validates and starts a prepared-download job.

@@ -397,14 +397,16 @@ func (w *avdbWorld) adminCtx(ctx context.Context, holder string, audited bool) c
 	return scoped
 }
 
+// upload and clear write as a server administrator through the admin API, so
+// the household check passes and the tests exercise the avatar lock.
 func (w *avdbWorld) upload(ctx context.Context, holder string, userID int, profileID string, shade uint8) (ProfileView, error) {
 	return w.h.UploadAvatar(avdbHolder(ctx, holder), ProfileAvatarUpload{
-		UserID: userID, ProfileID: profileID, ContentType: "image/png", File: bytes.NewReader(avdbPNG(shade)),
+		UserID: userID, ProfileID: profileID, AccountAdmin: true, ContentType: "image/png", File: bytes.NewReader(avdbPNG(shade)),
 	})
 }
 
 func (w *avdbWorld) clear(ctx context.Context, holder string, userID int, profileID string) (ProfileView, error) {
-	return w.h.DeleteAvatar(avdbHolder(ctx, holder), userID, profileID)
+	return w.h.DeleteAvatar(avdbHolder(ctx, holder), ProfileAvatarDeleteCommand{UserID: userID, ProfileID: profileID, AccountAdmin: true})
 }
 
 // setPreset switches the profile to a preset through the profile update.

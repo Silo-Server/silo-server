@@ -1,11 +1,21 @@
 package server
 
 import (
+	"bytes"
+	"compress/gzip"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"github.com/andybalholm/brotli"
+	"github.com/klauspost/compress/zstd"
+
+	"github.com/Silo-Server/silo-server/internal/branding"
+	"github.com/Silo-Server/silo-server/internal/httpstream"
 )
 
 func TestFrontendHandlerSetsSecurityHeadersOnSPAHTML(t *testing.T) {
@@ -61,38 +71,228 @@ func TestFrontendHandlerSetsSecurityHeadersOnSPAHTML(t *testing.T) {
 	}
 }
 
-func newFrontendTestHandler(t *testing.T) http.Handler {
+// newNegotiatingFrontend serves files with real .br and .gz sidecars, the
+// way the Vite build writes them, and a branded shell and manifest. It
+// returns the handler and the FS paths of every sidecar.
+func newNegotiatingFrontend(t *testing.T) (http.Handler, []string) {
 	t.Helper()
-	prev := WebDistFS
-	WebDistFS = fstest.MapFS{
-		"index.html":       &fstest.MapFile{Data: []byte("<!doctype html><div id=\"root\"></div>")},
-		"assets/app.js":    &fstest.MapFile{Data: []byte("console.log(1)")},
-		"assets/app.js.br": &fstest.MapFile{Data: []byte("br-compressed")},
-		"assets/app.js.gz": &fstest.MapFile{Data: []byte("gzip-compressed")},
-		"assets/plain.js":  &fstest.MapFile{Data: []byte("plain")},
-		// WASM gets sidecars too: the JASSUB subtitle renderer is ~2 MB raw.
-		"assets/sub.wasm":    &fstest.MapFile{Data: []byte("\x00asm-identity")},
-		"assets/sub.wasm.br": &fstest.MapFile{Data: []byte("wasm-br")},
-		"assets/sub.wasm.gz": &fstest.MapFile{Data: []byte("wasm-gzip")},
-		"sw.js":              &fstest.MapFile{Data: []byte("self.addEventListener('fetch', () => {})")},
+	text := func(line string) []byte { return []byte(strings.Repeat(line, 40)) }
+	files := fstest.MapFS{
+		"index.html": &fstest.MapFile{Data: []byte("<!doctype html><head><title>Silo</title>" +
+			strings.Repeat(`<link rel="modulepreload" href="/assets/chunk.js" />`, 20) + "</head>")},
 	}
-	t.Cleanup(func() { WebDistFS = prev })
-	return FrontendHandler()
+	var sidecars []string
+	add := func(name string, data []byte, codings ...string) {
+		files[name] = &fstest.MapFile{Data: data}
+		for _, coding := range codings {
+			encoded, err := httpstream.EncodeBody(coding, data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			sidecar := name + sidecarSuffix(coding)
+			files[sidecar] = &fstest.MapFile{Data: encoded}
+			sidecars = append(sidecars, sidecar)
+		}
+	}
+	add("assets/app-Abc123.js", text("export const app = 1;\n"), "br", "gzip")
+	add("sw.js", text("self.addEventListener('fetch', () => {});\n"), "br", "gzip")
+	add("vendor/pdfjs/pdf.worker.min.mjs", text("export const worker = 1;\n"), "gzip")
+	// No extension type: the encoded response must keep the identity's type.
+	add("favicon.ico", append([]byte("\x00\x00\x01\x00"), text("icon")...), "br", "gzip")
+
+	prevFS, prevBranding := WebDistFS, Branding
+	WebDistFS = files
+	Branding = branding.NewService(fakeSettings{branding.KeyServerName: "Acme Media"}, nil)
+	t.Cleanup(func() { WebDistFS, Branding = prevFS, prevBranding })
+	return FrontendHandler(), sidecars
 }
 
-func TestFrontendPrecompressedSidecarsAreNotPublicPaths(t *testing.T) {
-	handler := newFrontendTestHandler(t)
+// decodeContent undoes the response's Content-Encoding.
+func decodeContent(t *testing.T, coding string, body []byte) []byte {
+	t.Helper()
+	var r io.Reader
+	switch coding {
+	case "":
+		return body
+	case "br":
+		r = brotli.NewReader(bytes.NewReader(body))
+	case "gzip":
+		gz, err := gzip.NewReader(bytes.NewReader(body))
+		if err != nil {
+			t.Fatalf("gzip: %v", err)
+		}
+		r = gz
+	case "zstd":
+		zr, err := zstd.NewReader(bytes.NewReader(body))
+		if err != nil {
+			t.Fatalf("zstd: %v", err)
+		}
+		defer zr.Close()
+		r = zr
+	default:
+		t.Fatalf("unexpected Content-Encoding %q", coding)
+	}
+	decoded, err := io.ReadAll(r)
+	if err != nil {
+		t.Fatalf("decode %s: %v", coding, err)
+	}
+	return decoded
+}
 
-	for _, path := range []string{
-		"/assets/app.js.br",
-		"/assets/app.js.gz",
-		"/assets/sub.wasm.br",
-		"/assets/sub.wasm.gz",
-	} {
+func varyAcceptEncodingCount(h http.Header) int {
+	n := 0
+	for _, line := range h.Values("Vary") {
+		for token := range strings.SplitSeq(line, ",") {
+			if strings.EqualFold(strings.TrimSpace(token), "Accept-Encoding") {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+type serveFunc func(method, path string, header map[string]string) *httptest.ResponseRecorder
+
+type negotiationCase struct {
+	path string
+	// static names the FS file for a bundled file; the server may pick only
+	// a coding whose sidecar exists. Rendered documents have none.
+	static string
+	// revalidated resources keep their URL and carry a weak ETag.
+	revalidated bool
+}
+
+const browserAcceptEncoding = "gzip, deflate, br, zstd"
+
+// TestFrontendNegotiatesContentCoding guards serving bundled files from their
+// build-time sidecars, and the shell and manifest from encodings computed once
+// per branding: whichever coding the server picks must decode to the identity
+// body, and the response must say it varies, validate, and answer HEAD, 304
+// and Range requests as RFC 9110 requires. No assertion names the coding the
+// server prefers.
+func TestFrontendNegotiatesContentCoding(t *testing.T) {
+	handler, sidecars := newNegotiatingFrontend(t)
+	serve := func(method, path string, header map[string]string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, nil)
+		for k, v := range header {
+			req.Header.Set(k, v)
+		}
 		rec := httptest.NewRecorder()
-		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
-		if rec.Code != http.StatusNotFound {
-			t.Fatalf("%s status = %d, want 404", path, rec.Code)
+		handler.ServeHTTP(rec, req)
+		return rec
+	}
+
+	for _, tc := range []negotiationCase{
+		{path: "/assets/app-Abc123.js", static: "assets/app-Abc123.js"},
+		{path: "/sw.js", static: "sw.js", revalidated: true},
+		{path: "/vendor/pdfjs/pdf.worker.min.mjs", static: "vendor/pdfjs/pdf.worker.min.mjs", revalidated: true},
+		{path: "/favicon.ico", static: "favicon.ico", revalidated: true},
+		{path: "/", revalidated: true},
+		{path: "/site.webmanifest", revalidated: true},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			identity := serve(http.MethodGet, tc.path, nil)
+			if identity.Code != http.StatusOK || identity.Header().Get("Content-Encoding") != "" {
+				t.Fatalf("no Accept-Encoding: status %d, Content-Encoding %q",
+					identity.Code, identity.Header().Get("Content-Encoding"))
+			}
+			original := identity.Body.Bytes()
+			if tc.static != "" && !bytes.Equal(original, WebDistFS.(fstest.MapFS)[tc.static].Data) {
+				t.Fatal("identity body differs from the bundled file")
+			}
+			for _, accept := range []string{"identity", "gzip", "br", "zstd", "*", "br;q=0, gzip", browserAcceptEncoding} {
+				checkNegotiated(t, serve, tc, accept, identity)
+			}
+
+			if tc.revalidated {
+				get := serve(http.MethodGet, tc.path, map[string]string{"Accept-Encoding": browserAcceptEncoding})
+				notModified := serve(http.MethodGet, tc.path, map[string]string{
+					"Accept-Encoding": browserAcceptEncoding,
+					"If-None-Match":   get.Header().Get("ETag"),
+				})
+				if notModified.Code != http.StatusNotModified {
+					t.Fatalf("If-None-Match: status %d, want 304", notModified.Code)
+				}
+				if n := varyAcceptEncodingCount(notModified.Header()); n != 1 {
+					t.Fatalf("304: Vary names Accept-Encoding %d times", n)
+				}
+			}
+
+			ranged := serve(http.MethodGet, tc.path, map[string]string{
+				"Accept-Encoding": browserAcceptEncoding,
+				"Range":           "bytes=0-3",
+			})
+			if ranged.Code != http.StatusPartialContent || ranged.Header().Get("Content-Encoding") != "" ||
+				!bytes.Equal(ranged.Body.Bytes(), original[:4]) {
+				t.Fatalf("Range: status %d, Content-Encoding %q, body %q; want 206 identity %q",
+					ranged.Code, ranged.Header().Get("Content-Encoding"), ranged.Body.Bytes(), original[:4])
+			}
+			if n := varyAcceptEncodingCount(ranged.Header()); n != 1 {
+				t.Fatalf("Range: Vary names Accept-Encoding %d times", n)
+			}
+		})
+	}
+
+	for _, sidecar := range sidecars {
+		if rec := serve(http.MethodGet, "/"+sidecar, nil); rec.Code != http.StatusNotFound {
+			t.Fatalf("/%s: status %d, want 404", sidecar, rec.Code)
+		}
+	}
+}
+
+// checkNegotiated checks the GET and HEAD responses for one Accept-Encoding
+// against identity, the response to a request without one.
+func checkNegotiated(t *testing.T, serve serveFunc, tc negotiationCase, accept string, identity *httptest.ResponseRecorder) {
+	t.Helper()
+	header := map[string]string{"Accept-Encoding": accept}
+	get := serve(http.MethodGet, tc.path, header)
+	coding := get.Header().Get("Content-Encoding")
+	if get.Code != http.StatusOK {
+		t.Fatalf("%q: status %d", accept, get.Code)
+	}
+	if !bytes.Equal(decodeContent(t, coding, get.Body.Bytes()), identity.Body.Bytes()) {
+		t.Fatalf("%q: %q body does not decode to the identity body", accept, coding)
+	}
+	if coding != "" && tc.static != "" {
+		if _, ok := WebDistFS.(fstest.MapFS)[tc.static+sidecarSuffix(coding)]; !ok {
+			t.Fatalf("%q: served %q, which has no sidecar", accept, coding)
+		}
+	}
+	if accept == browserAcceptEncoding && coding == "" {
+		t.Fatalf("%q: served identity", accept)
+	}
+	if got, want := get.Header().Get("Content-Type"), identity.Header().Get("Content-Type"); got != want {
+		t.Fatalf("%q: Content-Type %q, identity has %q", accept, got, want)
+	}
+	// HEAD writes no body, so the size a GET sends must be set explicitly.
+	if got, want := get.Header().Get("Content-Length"), strconv.Itoa(get.Body.Len()); got != want {
+		t.Fatalf("%q: Content-Length %q, body has %s bytes", accept, got, want)
+	}
+	if n := varyAcceptEncodingCount(get.Header()); n != 1 {
+		t.Fatalf("%q: Vary names Accept-Encoding %d times: %q", accept, n, get.Header().Values("Vary"))
+	}
+	etag := get.Header().Get("ETag")
+	if tc.revalidated && !strings.HasPrefix(etag, `W/"`) {
+		t.Fatalf("%q: ETag %q is not weak, yet names every coding", accept, etag)
+	}
+	if etag != identity.Header().Get("ETag") {
+		t.Fatalf("%q: ETag %q differs from identity's %q", accept, etag, identity.Header().Get("ETag"))
+	}
+
+	for _, ranged := range []bool{false, true} {
+		headHeader := map[string]string{"Accept-Encoding": accept}
+		if ranged {
+			// RFC 9110 14.2 defines Range for GET only, so HEAD ignores it.
+			headHeader["Range"] = "bytes=0-3"
+		}
+		head := serve(http.MethodHead, tc.path, headHeader)
+		for _, field := range []string{"Content-Encoding", "Content-Length", "Content-Range", "Content-Type", "ETag", "Vary"} {
+			if got, want := head.Header().Get(field), get.Header().Get(field); got != want {
+				t.Fatalf("%q, Range %t: HEAD %s %q, GET has %q", accept, ranged, field, got, want)
+			}
+		}
+		if head.Code != http.StatusOK || head.Body.Len() != 0 {
+			t.Fatalf("%q, Range %t: HEAD status %d with %d body bytes", accept, ranged, head.Code, head.Body.Len())
 		}
 	}
 }

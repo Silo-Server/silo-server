@@ -2,12 +2,16 @@ package metadata
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync/atomic"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -393,5 +397,145 @@ func TestOpenedLibraryRootForSeparatesStatFailuresFromEscapes(t *testing.T) {
 	}
 	if handle, err := openedLibraryRootFor(opened, root); handle == nil || err != nil {
 		t.Fatalf("the root itself = (%v, %v), want its handle", handle, err)
+	}
+}
+
+// A network file system can give a file a new inode number between the Lstat
+// and the open while nothing changed, and that must not refuse the artwork.
+// A leaf that is really another file still is refused, as a failure that
+// retries rather than parks, and the open never waits on a pipe.
+func TestReadLocalImageFileSurvivesInodeOnlyChange(t *testing.T) {
+	setup := func(t *testing.T) (dir, path string, root *os.Root, mtime time.Time) {
+		t.Helper()
+		dir = t.TempDir()
+		path = writeLocalPoster(t, dir)
+		info, err := os.Lstat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		root, err = os.OpenRoot(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = root.Close() })
+		t.Cleanup(func() { testHookBeforeLocalImageOpen = nil })
+		return dir, path, root, info.ModTime()
+	}
+
+	t.Run("same bytes under a new inode", func(t *testing.T) {
+		dir, path, root, mtime := setup(t)
+		testHookBeforeLocalImageOpen = func(string) {
+			copyPath := filepath.Join(dir, "poster.copy")
+			if err := os.WriteFile(copyPath, []byte("poster-bytes"), 0o644); err != nil {
+				t.Error(err)
+				return
+			}
+			if err := os.Chtimes(copyPath, mtime, mtime); err != nil {
+				t.Error(err)
+			}
+			if err := os.Rename(copyPath, path); err != nil {
+				t.Error(err)
+			}
+		}
+		data, err := readLocalImageFile(path, root, "poster.jpg")
+		if err != nil || string(data) != "poster-bytes" {
+			t.Fatalf("read %q, %v; want the poster after an inode-only change", data, err)
+		}
+	})
+
+	for _, tc := range []struct {
+		name string
+		swap func(t *testing.T, dir, path string)
+	}{
+		{"link to a file of another size", func(t *testing.T, dir, path string) {
+			other := filepath.Join(dir, "other.jpg")
+			if err := os.WriteFile(other, []byte("a different, longer body"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink("other.jpg", path); err != nil {
+				t.Skipf("symlinks unavailable: %v", err)
+			}
+		}},
+		{"pipe", func(t *testing.T, _, path string) {
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+			if err := syscall.Mkfifo(path, 0o644); err != nil {
+				t.Skipf("pipes unavailable: %v", err)
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir, path, root, _ := setup(t)
+			testHookBeforeLocalImageOpen = func(string) { tc.swap(t, dir, path) }
+			// An open that waits on a pipe never returns by itself: after a
+			// bound, a writer opens the pipe so the read ends and the test can
+			// say what went wrong.
+			var waited atomic.Bool
+			release := time.AfterFunc(10*time.Second, func() {
+				waited.Store(true)
+				if f, err := os.OpenFile(path, os.O_RDWR, 0); err == nil {
+					_ = f.Close()
+				}
+			})
+			data, err := readLocalImageFile(path, root, "poster.jpg")
+			release.Stop()
+			if waited.Load() {
+				t.Fatal("the open waited on the swapped-in leaf")
+			}
+			if err == nil || len(data) != 0 {
+				t.Fatalf("read %q, %v; want a refusal", data, err)
+			}
+			if !strings.Contains(err.Error(), "local image read failed: file changed while it was opened") {
+				t.Fatalf("err = %v, want the changed-file failure", err)
+			}
+			if isStableProviderImageFailure(err.Error()) {
+				t.Fatalf("%q parks the job for good; a swapped leaf must retry", err)
+			}
+		})
+	}
+}
+
+// replayingJobs is a job store that also replays refused local artwork: it
+// answers each call from replays, then reports done.
+type replayingJobs struct {
+	fakeImageCacheJobs
+	replays []replayResult
+	calls   int
+}
+
+type replayResult struct {
+	done bool
+	err  error
+}
+
+func (r *replayingJobs) ReplayRefusedLocalArtwork(context.Context) (bool, error) {
+	r.calls++
+	if r.calls > len(r.replays) {
+		return true, nil
+	}
+	got := r.replays[r.calls-1]
+	return got.done, got.err
+}
+
+// A drain asks for the one-time replay before it claims, keeps asking until
+// the store says it ran, and goes on draining when the replay fails.
+func TestDrainUntilIdleReplaysRefusedLocalArtworkUntilDone(t *testing.T) {
+	jobs := &replayingJobs{replays: []replayResult{
+		{err: errors.New("database unavailable")},
+		{done: false},
+		{done: true},
+	}}
+	p := NewImageCacheProcessorWithTargets(jobs, &fakeByteImageCacher{}, nil, ImageCacheProcessorTargets{})
+	for drain, wantCalls := range []int{1, 2, 3, 3, 3} {
+		if _, err := p.DrainUntilIdle(context.Background(), "w1", 10, 1, 0, nil); err != nil {
+			t.Fatalf("drain %d: %v", drain+1, err)
+		}
+		if jobs.calls != wantCalls {
+			t.Fatalf("after drain %d the replay was asked %d times, want %d", drain+1, jobs.calls, wantCalls)
+		}
 	}
 }

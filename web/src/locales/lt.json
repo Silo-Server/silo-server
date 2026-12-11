@@ -1193,6 +1193,30 @@
       "value": "Naujausi leidimai"
     }
   ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "Kūriniai, dėl kurių bet kas pateikė užklausą ir kurie dabar yra bibliotekoje."
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "Neseniai užklausta"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "Kūriniai, dėl kurių pateikėte užklausą ir kurie dabar yra bibliotekoje."
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "Jūsų užklausos"
+    }
+  ],
   "home.recipe.returningShowsDefault.description": [
     {
       "type": 0,
@@ -68882,6 +68906,12 @@
       "value": "Naudokite „Mac“ kompiuterį su „Apple silicon“ procesoriumi kaip perkodavimo mazgą. Jis konvertuoja vaizdo įrašus savo aparatine įranga."
     }
   ],
+  "web.admin.nodes.addMac.downloadApp": [
+    {
+      "type": 0,
+      "value": "Atsisiųsti „Silo Node“"
+    }
+  ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
     {
       "type": 0,
@@ -121897,6 +121927,12 @@
       "value": "Žiūrėjimo sąraše"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "Raktažodis"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -147616,6 +147652,12 @@
       "value": "Atrinkta pagal jūsų žiūrėjimo istoriją"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "Kūriniai, dėl kurių pateikėte užklausą ir kurie dabar yra bibliotekoje"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -147796,6 +147838,12 @@
       "value": "Naujausi pagal išleidimo datą"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Visų naudotojų užklausti kūriniai, kurie dabar yra bibliotekoje"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -147810,6 +147858,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Kiekvienam žiūrovui – jo paties užklausti kūriniai, kurie dabar yra bibliotekoje"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -149266,10 +149320,22 @@
       "value": "Kūriniai pagal išleidimo datą, naujausi pirmiausia."
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Visų naudotojų užklausti kūriniai, kurie dabar yra bibliotekoje."
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "Atrinkta pagal kiekvieno žiūrovo žiūrėjimo istoriją."
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Kiekvienam žiūrovui – jo paties užklausti kūriniai, kurie dabar yra bibliotekoje."
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -149476,10 +149542,22 @@
       "value": "Naujai išleista"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Neseniai užklausta"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "Rekomenduojama jums"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Jūsų užklausos"
     }
   ],
   "web.home.rows.kinds.retiredAward": [

@@ -1193,6 +1193,30 @@
       "value": "Új megjelenések"
     }
   ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "Bárki által kért címek, amelyek már a könyvtárban vannak."
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "Legutóbbi kérések"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "Az Ön által kért címek, amelyek már a könyvtárban vannak."
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "Saját kérések"
+    }
+  ],
   "home.recipe.returningShowsDefault.description": [
     {
       "type": 0,
@@ -55509,6 +55533,12 @@
       "value": "Apple chipes Mac használata átkódolási csomópontként. A videót a saját hardverével alakítja át."
     }
   ],
+  "web.admin.nodes.addMac.downloadApp": [
+    {
+      "type": 0,
+      "value": "Silo Node letöltése"
+    }
+  ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
     {
       "type": 0,
@@ -102687,6 +102717,12 @@
       "value": "Figyelőlistán"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "Kulcsszó"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -123384,6 +123420,12 @@
       "value": "A megtekintési előzményei alapján válogatva"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "Amit Ön kért, és már a könyvtárban van"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -123538,6 +123580,12 @@
       "value": "A legújabbak megjelenési dátum szerint"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Mindenki kérései, amelyek már a könyvtárban vannak"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -123552,6 +123600,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Az egyes nézők saját kérései, amelyek már a könyvtárban vannak"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -124874,10 +124928,22 @@
       "value": "Címek megjelenési dátum szerint, a legújabbal kezdve."
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Mindenki kérései, amelyek már a könyvtárban vannak."
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "Az egyes nézők saját megtekintési előzményei alapján válogatva."
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Az egyes nézők saját kérései, amelyek már a könyvtárban vannak."
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -125084,10 +125150,22 @@
       "value": "Új megjelenések"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Legutóbbi kérések"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "Ajánlott Önnek"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Saját kérések"
     }
   ],
   "web.home.rows.kinds.retiredAward": [

@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { Check, Copy, Loader2 } from "lucide-react";
+import { Check, Copy, Download, Loader2 } from "lucide-react";
 
 import { useT, type Translate } from "@/i18n";
 import { Button } from "@/components/ui/button";
@@ -32,6 +32,8 @@ import {
   type CreatedNodePairing,
   type NodePairing,
 } from "@/hooks/queries/admin/nodePairings";
+
+const SILO_NODE_MAC_RELEASES_URL = "https://github.com/Silo-Server/silo-node-mac/releases/latest";
 
 // Examples, not text: an address reads the same in every language.
 const SERVER_ADDRESS_EXAMPLE = "http://192.168.1.10:8090";
@@ -346,24 +348,32 @@ export function AddMacDialog({
           </form>
         ) : (
           <div className="space-y-4">
-            <Tabs defaultValue="terminal">
+            <Tabs defaultValue="app">
               <TabsList>
+                <TabsTrigger value="app">{t("web.admin.nodes.addMac.appTab")}</TabsTrigger>
                 <TabsTrigger value="terminal">
                   {t("web.admin.nodes.addMac.terminalTab")}
                 </TabsTrigger>
-                <TabsTrigger value="app">{t("web.admin.nodes.addMac.appTab")}</TabsTrigger>
               </TabsList>
+              <TabsContent value="app" className="space-y-3">
+                <div className="space-y-2">
+                  <p className="text-muted-foreground text-sm">
+                    {t("web.admin.nodes.addMac.appHelp")}
+                  </p>
+                  <Button asChild size="sm" variant="outline">
+                    <a href={SILO_NODE_MAC_RELEASES_URL} target="_blank" rel="noopener noreferrer">
+                      <Download className="size-4" />
+                      {t("web.admin.nodes.addMac.downloadApp")}
+                    </a>
+                  </Button>
+                </div>
+                <CopyBlock text={created.pairing_text} label={t("web.admin.nodes.addMac.copy")} />
+              </TabsContent>
               <TabsContent value="terminal" className="space-y-2">
                 <p className="text-muted-foreground text-sm">
                   {t("web.admin.nodes.addMac.terminalHelp")}
                 </p>
                 <CopyBlock text={created.command} label={t("web.admin.nodes.addMac.copy")} />
-              </TabsContent>
-              <TabsContent value="app" className="space-y-2">
-                <p className="text-muted-foreground text-sm">
-                  {t("web.admin.nodes.addMac.appHelp")}
-                </p>
-                <CopyBlock text={created.pairing_text} label={t("web.admin.nodes.addMac.copy")} />
               </TabsContent>
             </Tabs>
             <PairingStatus pairing={pairing.data} name={created.name} />

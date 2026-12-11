@@ -1193,6 +1193,30 @@
       "value": "신작"
     }
   ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "누군가 요청한 작품 중 라이브러리에 추가된 작품이에요."
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "최근 요청된 작품"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "내가 요청한 작품 중 라이브러리에 추가된 작품이에요."
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "내 요청"
+    }
+  ],
   "home.recipe.returningShowsDefault.description": [
     {
       "type": 0,
@@ -50037,6 +50061,12 @@
       "value": "Apple 실리콘 Mac을 트랜스코딩 노드로 사용하세요. Mac 자체 하드웨어로 비디오를 변환해요."
     }
   ],
+  "web.admin.nodes.addMac.downloadApp": [
+    {
+      "type": 0,
+      "value": "Silo Node 다운로드"
+    }
+  ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
     {
       "type": 0,
@@ -94700,6 +94730,12 @@
       "value": "보고 싶은 목록에 있음"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "키워드"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -113517,6 +113553,12 @@
       "value": "시청 기록을 바탕으로 고른 작품"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "내가 요청한 작품 중 라이브러리에 추가된 작품"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -113660,6 +113702,12 @@
       "value": "개봉일 기준 최신순"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "모든 사용자의 요청 중 라이브러리에 추가된 작품"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -113674,6 +113722,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "각 시청자가 직접 요청한 작품 중 라이브러리에 추가된 작품"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -114945,10 +114999,22 @@
       "value": "출시일 기준 최신순으로 정렬한 작품이에요."
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "모든 사용자의 요청 중 라이브러리에 추가된 작품이에요."
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "각 시청자의 시청 기록을 바탕으로 골라요."
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "각 시청자가 직접 요청한 작품 중 라이브러리에 추가된 작품이에요."
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -115155,10 +115221,22 @@
       "value": "최신 개봉작"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "최근 요청된 작품"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "나를 위한 추천"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "내 요청"
     }
   ],
   "web.home.rows.kinds.retiredAward": [

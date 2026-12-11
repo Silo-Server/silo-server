@@ -242,17 +242,21 @@ func Readlink(name string) (string, error) {
 // Every relayed input in args is restricted here, once for every launch: it
 // gets the relay's protocol whitelist and the admitted demuxers before it
 // (RelayedSources.GuardArgs), in ffprobe's form when name is ffprobe, so
-// FFmpeg reads nothing but the relayed source's own bytes. Launch FFmpeg and
-// ffprobe on media only through here.
+// FFmpeg reads nothing but the relayed source's own bytes. Every local media
+// input without an explicit format (-f or -format_whitelist) is restricted the
+// same way, to the file protocol and the cataloged container demuxers
+// (mediacontainer.FormatWhitelist), so content sniffing cannot invoke a
+// playlist or manifest demuxer such as dash, hls, or concat to read other
+// files. Launch FFmpeg and ffprobe on media only through here.
 //
 // A launch with a relayed input also runs without the HTTP proxy variables
 // of this process, as a second guard behind the -http_proxy the restriction
 // sets: a relay URL is a loopback capability that must not reach a proxy.
 // Every other launch inherits the environment as before.
 func CommandContext(ctx context.Context, name string, args ...string) *exec.Cmd {
-	guarded := guardArgs(name, args)
+	guarded, relayed := guardArgs(name, args)
 	cmd := procgroup.CommandContext(ctx, name, DecodeAll(guarded)...)
-	if len(guarded) != len(args) {
+	if relayed {
 		cmd.Env = withoutProxy(os.Environ())
 	}
 	return cmd

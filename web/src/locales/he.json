@@ -1193,6 +1193,30 @@
       "value": "כותרים חדשים"
     }
   ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "פריטים שמישהו ביקש ושנמצאים עכשיו בספרייה."
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "התבקשו לאחרונה"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "פריטים שביקשת ושנמצאים עכשיו בספרייה."
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "הבקשות שלך"
+    }
+  ],
   "home.recipe.returningShowsDefault.description": [
     {
       "type": 0,
@@ -61214,6 +61238,12 @@
       "value": "אפשר להשתמש ב-Mac עם Apple silicon כצומת להמרת קידוד. ה-Mac ממיר וידאו בחומרה שלו."
     }
   ],
+  "web.admin.nodes.addMac.downloadApp": [
+    {
+      "type": 0,
+      "value": "הורדת האפליקציה Silo Node"
+    }
+  ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
     {
       "type": 0,
@@ -110923,6 +110953,12 @@
       "value": "ברשימת הצפייה"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "מילת מפתח"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -133543,6 +133579,12 @@
       "value": "נבחרו לפי היסטוריית הצפייה שלך"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "מה שביקשת ושנמצא עכשיו בספרייה"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -133713,6 +133755,12 @@
       "value": "החדשים ביותר לפי תאריך יציאה"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "הבקשות של כולם, שנמצאות עכשיו בספרייה"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -133727,6 +133775,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "מה שכל צופה ביקש ושנמצא עכשיו בספרייה"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -135113,10 +135167,22 @@
       "value": "פריטים לפי תאריך יציאה, מהחדש לישן."
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "הבקשות של כולם, שנמצאות עכשיו בספרייה."
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "נבחר מתוך היסטוריית הצפייה של כל צופה."
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "מה שכל צופה ביקש ושנמצא עכשיו בספרייה."
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -135323,10 +135389,22 @@
       "value": "יצאו לאחרונה"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "התבקשו לאחרונה"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "מומלץ בשבילך"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "הבקשות שלך"
     }
   ],
   "web.home.rows.kinds.retiredAward": [
