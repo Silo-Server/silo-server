@@ -9,12 +9,9 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
-
-	"github.com/Silo-Server/silo-server/internal/naming"
 )
 
 const statusMatched = "matched"
@@ -104,35 +101,21 @@ func scoreLiveAccuracy(ctx context.Context, db liveSQL, manifestPath string, lib
 	if err != nil {
 		return nil, err
 	}
-	// Both the psql and pgx transports take a complete SQL statement.
-	// Format only validated numeric IDs and filter before serializing files.
-	ids := make([]string, len(libraryIDs))
-	for i, id := range libraryIDs {
+	// Both SQL transports take complete statements. Use only canonical
+	// numeric IDs, and keep each query short enough for the psql command line.
+	ids := slices.Clone(libraryIDs)
+	for _, id := range ids {
 		n, err := strconv.ParseUint(id, 10, 63)
 		if err != nil || n == 0 || strconv.FormatUint(n, 10) != id {
 			return nil, fmt.Errorf("invalid library ID %q", id)
 		}
-		ids[i] = strconv.FormatUint(n, 10)
 	}
-	lines, err := db.queryLines(ctx, fmt.Sprintf(liveFilesSQL, strings.Join(ids, ",")))
-	if err != nil {
-		return nil, err
-	}
+	slices.Sort(ids)
 	got := map[string]map[string][]liveFile{kindMovie: {}, kindSeries: {}}
-	for _, line := range lines {
-		var file liveFile
-		if err := json.Unmarshal([]byte(line), &file); err != nil {
+	for batch := range slices.Chunk(slices.Compact(ids), 128) {
+		if err := loadLiveFiles(ctx, db, batch, got); err != nil {
 			return nil, err
 		}
-		if !slices.Contains(libraryIDs, file.Library) {
-			continue
-		}
-		folders := movies
-		if file.Kind == kindSeries {
-			folders = series
-		}
-		folder := extractFolderKey(file.Path, file.Kind, folders)
-		got[file.Kind][folder] = append(got[file.Kind][folder], file)
 	}
 	return &LiveAccuracyReport{
 		ManifestSHA256: fmt.Sprintf("%x", sha256.Sum256(data)),
@@ -182,15 +165,9 @@ func (a *LiveAccuracyKind) scoreFolder(want manifestEntry, files []liveFile) {
 	missing := maps.Clone(want.Files)
 	incomplete, wrong := len(files) == 0, false
 	for _, file := range files {
-		slashPath := strings.ReplaceAll(file.Path, "\\", "/")
-		prefix := "/" + want.Folder + "/"
-		start := strings.LastIndex(slashPath, prefix)
-		rel := filepath.Base(slashPath)
-		if start >= 0 {
-			rel = slashPath[start+len(prefix):]
-		}
+		rel := file.Path
 		expected, listed := missing[rel]
-		if want.Files != nil && (start < 0 || !listed) {
+		if want.Files != nil && !listed {
 			a.unexpected(file)
 			wrong = wrong || file.Status == statusMatched
 			continue
@@ -265,46 +242,61 @@ func writeCoverage(b *strings.Builder, a *LiveAccuracyKind) {
 	}
 }
 
-var liveSeasonDirRe = regexp.MustCompile(`(?i)^(Season \d+|Specials)$`)
+func loadLiveFiles(ctx context.Context, db liveSQL, ids []string, got map[string]map[string][]liveFile) error {
+	list := strings.Join(ids, ",")
+	paths, err := db.queryLines(ctx, `SELECT json_build_object('library', media_folder_id::text, 'path', path)::text
+		FROM media_folder_paths WHERE media_folder_id IN (`+list+`)`)
+	if err != nil {
+		return err
+	}
+	roots := make(map[string][]string)
+	for _, line := range paths {
+		var root struct{ Library, Path string }
+		if err := json.Unmarshal([]byte(line), &root); err != nil {
+			return err
+		}
+		roots[root.Library] = append(roots[root.Library], root.Path)
+	}
+	lines, err := db.queryLines(ctx, fmt.Sprintf(liveFilesSQL, list))
+	if err != nil {
+		return err
+	}
+	for _, line := range lines {
+		var file liveFile
+		if err := json.Unmarshal([]byte(line), &file); err != nil {
+			return err
+		}
+		if _, ok := slices.BinarySearch(ids, file.Library); !ok {
+			continue
+		}
+		if got[file.Kind] == nil {
+			return fmt.Errorf("unexpected file type %q", file.Kind)
+		}
+		folder, rel := manifestFilePath(file.Path, roots[file.Library])
+		file.Path = rel
+		got[file.Kind][folder] = append(got[file.Kind][folder], file)
+	}
+	return nil
+}
 
-func extractFolderKey(path, kind string, folders map[string]manifestEntry) string {
-	parts := strings.Split(strings.ReplaceAll(path, "\\", "/"), "/")
-	clean := make([]string, 0, len(parts))
-	for _, p := range parts {
-		if p != "" {
-			clean = append(clean, p)
+// The title folder is directly below the longest matching library root.
+// Keep disc and season directories in the relative file name. A file at
+// the root or outside every configured path has no title folder.
+func manifestFilePath(path string, roots []string) (string, string) {
+	path = strings.ReplaceAll(path, "\\", "/")
+	prefix := ""
+	for _, root := range roots {
+		dir := strings.TrimRight(strings.ReplaceAll(root, "\\", "/"), "/") + "/"
+		if len(dir) > len(prefix) && strings.HasPrefix(path, dir) {
+			prefix = dir
 		}
 	}
-	// Discs, releases and seasons can sit between a title and its files.
-	// Prefer a manifest path over a guess from the immediate parent.
-	for i := len(clean) - 2; i >= 0; i-- {
-		if entry, ok := folders[clean[i]]; ok {
-			if _, listed := entry.Files[strings.Join(clean[i+1:], "/")]; listed || entry.Files == nil {
-				return clean[i]
-			}
+	if prefix != "" {
+		if folder, rel, ok := strings.Cut(path[len(prefix):], "/"); ok {
+			return folder, rel
 		}
 	}
-	if kind == kindMovie {
-		if len(clean) >= 2 {
-			return clean[len(clean)-2]
-		}
-		return ""
-	}
-	if ctx := naming.ResolvePathContext(path, kindSeries); ctx != nil && ctx.RootPath != "" {
-		return filepath.Base(ctx.RootPath)
-	}
-	for i, p := range clean {
-		if liveSeasonDirRe.MatchString(p) && i > 0 {
-			return clean[i-1]
-		}
-	}
-	if len(clean) >= 2 {
-		return clean[len(clean)-2]
-	}
-	if len(clean) > 0 {
-		return clean[len(clean)-1]
-	}
-	return ""
+	return "", path
 }
 
 func parseMovieQueueFailure(detail, fallbackKind, wantID string) (reason string, tieExpectedFirst bool) {

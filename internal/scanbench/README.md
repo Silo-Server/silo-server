@@ -89,7 +89,7 @@ password to create the administrator.
 ## Live accuracy
 
 Pass the same manifest file to both runs. Include only the libraries and titles
-under test. Each entry identifies one title folder and its TMDB ID. To check for
+under test. Each entry identifies a title folder directly under a configured library root and its TMDB ID. To check for
 missing or extra files, include every primary video in a `files` object keyed by
 its path relative to that folder. For series, include the season number and first
 episode number for each file.

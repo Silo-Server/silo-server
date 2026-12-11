@@ -262,20 +262,17 @@ func TestQueryPeopleCountsReportsDeferredNullOutcomeSeparately(t *testing.T) {
 	}
 }
 
-func TestExtractFolderKeyHandlesFlatAndSeasonSeriesLayouts(t *testing.T) {
-	cases := []struct {
-		path string
-		kind string
-		want string
-	}{
-		{path: "/tv/Show (2020)/Season 01/Show.S01E01.mkv", kind: kindSeries, want: "Show (2020)"},
-		{path: "/tv/Show (2020)/Specials/Show.S00E01.mkv", kind: kindSeries, want: "Show (2020)"},
-		{path: "/tv/Show (2020)/Show.S01E01.mkv", kind: kindSeries, want: "Show (2020)"},
-		{path: "/movies/Film (2021)/Film (2021).mkv", kind: kindMovie, want: "Film (2021)"},
-	}
-	for _, tc := range cases {
-		if got := extractFolderKey(tc.path, tc.kind, nil); got != tc.want {
-			t.Errorf("extractFolderKey(%q, %q) = %q, want %q", tc.path, tc.kind, got, tc.want)
+func TestManifestFilePathUsesTheLibraryRoot(t *testing.T) {
+	for _, tc := range []struct{ path, folder, file string }{
+		{"/tv/Show/Season 01/Show.S01E01.mkv", "Show", "Season 01/Show.S01E01.mkv"},
+		{"/tv/Show/Show.S01E02.mkv", "Show", "Show.S01E02.mkv"},
+		{"/movies/Film/Other/Disc 1/Other.mkv", "Other", "Disc 1/Other.mkv"},
+		{"/movies/Filmography/Title.mkv", "Filmography", "Title.mkv"},
+		{"/tv/Loose.mkv", "", "/tv/Loose.mkv"},
+	} {
+		folder, file := manifestFilePath(tc.path, []string{"/movies/Film", "/tv/", "/movies"})
+		if folder != tc.folder || file != tc.file {
+			t.Errorf("path %q mapped to %q / %q", tc.path, folder, file)
 		}
 	}
 }
@@ -300,6 +297,9 @@ type accuracyTestDB struct {
 }
 
 func (d accuracyTestDB) queryLines(_ context.Context, sql string) ([]string, error) {
+	if strings.Contains(sql, "FROM media_folder_paths") {
+		return []string{`{"library":"1","path":"/movies"}`, `{"library":"1","path":"/media/movies"}`, `{"library":"2","path":"/tv"}`}, nil
+	}
 	if strings.Contains(sql, "FROM media_files") {
 		return d.catalog, nil
 	}
