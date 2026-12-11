@@ -1625,12 +1625,10 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			return nil, fmt.Errorf("initial match requires hints")
 		}
 		selectionHints := sanitizedMatchHintProviderIDs(req.Hints)
-		if contentType == matchContentTypeMovie {
-			// A queued movie can have a durable ID absent from its path.
-			// Search, title selection and runtime validation must all use it.
-			suppressProviderIDValues(accumulatedIDs, req.recordedStaleProviderIDs)
-			overrideHintIDs(selectionHints, accumulatedIDs)
-		}
+		// A queued item can have a durable ID absent from its path.
+		// Search, title selection and validation must all use it.
+		suppressProviderIDValues(accumulatedIDs, req.recordedStaleProviderIDs)
+		overrideHintIDs(selectionHints, accumulatedIDs)
 		// Seed external IDs from hints. Hints.ContentID is Silo's local
 		// skeleton item ID, not a searchable provider ID.
 		if selectionHints.FileHash != "" {
@@ -3222,12 +3220,10 @@ func (s *MetadataService) mergeAndPersist(
 		suppressProviderIDValues(existingResult.ProviderIDs, accumulator.sameRunStaleProviderIDs)
 		suppressProviderIDValues(existingResult.ProviderIDs, accumulator.rejectedIdentityProviderIDs)
 		// Provider IDs only fill empty fields during merge. Keep the durable
-		// IDs this movie resolved against over any conflicting legacy columns.
-		if contentType == matchContentTypeMovie {
-			for key, id := range canonicalIdentityProviderIDs(durableIDs) {
-				if id == accumulator.ProviderIDs[key] {
-					existingResult.ProviderIDs[key] = id
-				}
+		// IDs this item resolved against over any conflicting legacy columns.
+		for key, id := range canonicalIdentityProviderIDs(durableIDs) {
+			if id == accumulator.ProviderIDs[key] {
+				existingResult.ProviderIDs[key] = id
 			}
 		}
 		for key := range accumulator.replacedProviderIDKeys {
@@ -5358,25 +5354,17 @@ func (s *MetadataService) resolveSeriesRefreshProviderIDs(ctx context.Context, s
 	if series == nil {
 		return accumulatedIDs, nil
 	}
-	if series.TmdbID != "" {
-		accumulatedIDs["tmdb"] = series.TmdbID
-	}
-	if series.TvdbID != "" {
-		accumulatedIDs["tvdb"] = series.TvdbID
-	}
-	if series.ImdbID != "" {
-		accumulatedIDs["imdb"] = series.ImdbID
-	}
 	durableIDs, err := s.loadDurableProviderIDs(ctx, series.ContentID)
 	if err != nil {
 		return nil, err
 	}
-	maps.Copy(accumulatedIDs, durableIDs)
-	sanitizeCanonicalProviderIDsInPlace(accumulatedIDs)
 	recordedStaleIDs, err := s.loadRecordedStaleProviderIDs(ctx, series.ContentID)
 	if err != nil {
 		return nil, err
 	}
+	maps.Copy(accumulatedIDs, durableIDs)
+	maps.Copy(accumulatedIDs, storedItemIdentity(series, durableIDs, recordedStaleIDs))
+	sanitizeCanonicalProviderIDsInPlace(accumulatedIDs)
 	suppressProviderIDValues(accumulatedIDs, recordedStaleIDs)
 
 	itemChain, err := s.resolveChainCached(ctx, folderID, "series")
@@ -11703,7 +11691,7 @@ func canonicalIdentityProviderIDs(ids map[string]string) map[string]string {
 }
 
 // storedItemIdentity returns the identity used to recognize a correction.
-// A movie's live durable rows take precedence over its legacy columns, just
+// An item's live durable rows take precedence over its legacy columns, just
 // as they do for ownership checks. A column can still be the only ID after
 // an edit. Keep dead IDs where no replacement exists for correction checks.
 func storedItemIdentity(item *models.MediaItem, durable map[string]string, stale providerIDValueSet) map[string]string {
@@ -11712,8 +11700,7 @@ func storedItemIdentity(item *models.MediaItem, durable map[string]string, stale
 		stored = map[string]string{}
 	}
 	for key, value := range canonicalIdentityProviderIDs(durable) {
-		liveMovieID := item != nil && item.Type == matchContentTypeMovie && !stale.has(key, value)
-		if liveMovieID || strings.TrimSpace(stored[key]) == "" {
+		if !stale.has(key, value) || strings.TrimSpace(stored[key]) == "" {
 			stored[key] = value
 		}
 	}
