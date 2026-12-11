@@ -66,5 +66,13 @@ describe("multipartResume", () => {
       ),
     }));
     expect(multipartResume(gap, 11, 155)).toBeNull();
+    const missingLast = variants.map((variant) => ({
+      ...variant,
+      parts: variant.parts.map((part) => ({
+        ...part,
+        versions: part.versions.map((v) => ({ ...v, presentation_part_total: 3 })),
+      })),
+    }));
+    expect(multipartResume(missingLast, 11, 155)).toBeNull();
   });
 });

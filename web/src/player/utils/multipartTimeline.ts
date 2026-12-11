@@ -44,8 +44,20 @@ function partSpans(variants: PlaybackVariant[] | undefined, fileId: number | nul
   const variant = multipartVariant(variants, fileId);
   if (!variant) return null;
   const parts = [...variant.parts].sort((a, b) => a.part_index - b.part_index);
-  // A missing part leaves a gap the server does not save across either.
-  if (parts.some((part, i) => part.part_index !== i + 1)) return null;
+  // A missing part, in the middle or at the end, leaves a timeline the server
+  // does not save across either.
+  const declaredTotal = Math.max(
+    0,
+    ...parts.flatMap((part) =>
+      part.versions.map((version) => version.presentation_part_total ?? 0),
+    ),
+  );
+  if (
+    parts.some((part, i) => part.part_index !== i + 1) ||
+    (declaredTotal > 0 && parts.length !== declaredTotal)
+  ) {
+    return null;
+  }
   const spans: PartSpan[] = [];
   let start = 0;
   for (const part of parts) {
