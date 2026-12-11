@@ -124,7 +124,6 @@ function daysUntil(airs: string | null, now = new Date()): number | null {
   return Math.round((date.getTime() - today.getTime()) / 86_400_000);
 }
 
-/** An episode that airs today or later. */
 /** Diagonal hatching: the "not here yet" texture no aired card has. */
 export function UpcomingHatch() {
   return (
@@ -139,6 +138,7 @@ export function UpcomingHatch() {
   );
 }
 
+/** An episode that airs today or later. */
 export function UpcomingEpisodeCard({
   episode,
   art,
