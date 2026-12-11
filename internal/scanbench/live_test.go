@@ -158,9 +158,32 @@ func TestWaitPeopleDrainedRequiresNonEmptyExternalID(t *testing.T) {
 	if len(db.sqls) != 1 {
 		t.Fatalf("got %d queries, want 1", len(db.sqls))
 	}
-	for _, want := range []string{"COALESCE(tmdb_id, '') <> ''", "COALESCE(imdb_id, '') <> ''", "COALESCE(tvdb_id, '') <> ''"} {
+	for _, want := range []string{
+		"metadata_refresh_outcome IS NULL",
+		"COALESCE(tmdb_id, '') <> ''",
+		"COALESCE(imdb_id, '') <> ''",
+		"COALESCE(tvdb_id, '') <> ''",
+	} {
 		if !strings.Contains(db.sqls[0], want) {
 			t.Fatalf("query %q missing %q", db.sqls[0], want)
+		}
+	}
+}
+
+func TestExtractFolderKeyHandlesFlatAndSeasonSeriesLayouts(t *testing.T) {
+	cases := []struct {
+		path string
+		kind string
+		want string
+	}{
+		{path: "/tv/Show (2020)/Season 01/Show.S01E01.mkv", kind: kindSeries, want: "Show (2020)"},
+		{path: "/tv/Show (2020)/Specials/Show.S00E01.mkv", kind: kindSeries, want: "Show (2020)"},
+		{path: "/tv/Show (2020)/Show.S01E01.mkv", kind: kindSeries, want: "Show (2020)"},
+		{path: "/movies/Film (2021)/Film (2021).mkv", kind: kindMovie, want: "Film (2021)"},
+	}
+	for _, tc := range cases {
+		if got := extractFolderKey(tc.path, tc.kind); got != tc.want {
+			t.Errorf("extractFolderKey(%q, %q) = %q, want %q", tc.path, tc.kind, got, tc.want)
 		}
 	}
 }

@@ -20,6 +20,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/Silo-Server/silo-server/internal/naming"
 )
 
 type liveSQL interface {
@@ -552,10 +554,16 @@ func extractFolderKey(path, kind string) string {
 		}
 		return ""
 	}
+	if ctx := naming.ResolvePathContext(path, "series"); ctx != nil && ctx.RootPath != "" {
+		return filepath.Base(ctx.RootPath)
+	}
 	for i, p := range clean {
 		if liveSeasonDirRe.MatchString(p) && i > 0 {
 			return clean[i-1]
 		}
+	}
+	if len(clean) >= 2 {
+		return clean[len(clean)-2]
 	}
 	if len(clean) > 0 {
 		return clean[len(clean)-1]

@@ -577,7 +577,7 @@ func waitPeopleDrained(ctx context.Context, db liveSQL, poll time.Duration) erro
 	for {
 		remaining, err := querySingleInt(ctx, db, `
 			SELECT count(*) FROM people
-			WHERE metadata_refresh_attempted_at IS NULL
+			WHERE (metadata_refresh_attempted_at IS NULL OR metadata_refresh_outcome IS NULL)
 			  AND (COALESCE(tmdb_id, '') <> '' OR COALESCE(imdb_id, '') <> '' OR COALESCE(tvdb_id, '') <> '')
 		`)
 		if err != nil {
