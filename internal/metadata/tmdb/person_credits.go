@@ -43,8 +43,20 @@ type personCreditEntry struct {
 	GenreIDs     []int   `json:"genre_ids"`
 	Character    string  `json:"character"`
 	Order        *int    `json:"order"`
+	EpisodeCount *int    `json:"episode_count"`
 	Job          string  `json:"job"`
 	Department   string  `json:"department"`
+}
+
+// minSeriesEpisodes is the fewest episodes a series credit needs to count.
+// The library keeps a series' regular cast and crew (TMDB's series-level
+// credits); a guest role or an episode's director has one or two.
+const minSeriesEpisodes = 3
+
+// isGuestCredit reports a series credit for too few episodes to be one the
+// library keeps. A credit without an episode count is kept.
+func isGuestCredit(entry personCreditEntry) bool {
+	return entry.MediaType == "tv" && entry.EpisodeCount != nil && *entry.EpisodeCount < minSeriesEpisodes
 }
 
 type personCreditsResponse struct {
@@ -149,13 +161,13 @@ func normalizePersonCredits(resp personCreditsResponse) []PersonCredit {
 	for _, entry := range resp.Cast {
 		// Series credits carry no billing order; the library keeps a series'
 		// regular cast, which TMDB lists here alongside guest roles.
-		if isAppearance(entry) || (entry.Order != nil && *entry.Order >= libraryCastLimit) {
+		if isAppearance(entry) || isGuestCredit(entry) || (entry.Order != nil && *entry.Order >= libraryCastLimit) {
 			continue
 		}
 		add(entry, entry.Character)
 	}
 	for _, entry := range resp.Crew {
-		if !slices.Contains(libraryCrewDepartments, entry.Department) {
+		if !slices.Contains(libraryCrewDepartments, entry.Department) || (entry.Department != "Creator" && isGuestCredit(entry)) {
 			continue
 		}
 		add(entry, entry.Job)
