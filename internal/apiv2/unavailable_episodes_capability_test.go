@@ -41,10 +41,22 @@ func TestUnavailableEpisodesFollowTheAdministratorSwitch(t *testing.T) {
 			h := NewHandler(deps)
 
 			rec := do(t, h, http.MethodGet, Prefix+"/capabilities/unavailable-episodes", "", viewer)
-			var capability UnavailableEpisodesCapability
+			// A pointer tells an absent unavailable_seasons from an explicit
+			// false: the contract leaves it out while the feature is off.
+			var capability struct {
+				Capability
+				UnavailableSeasons *bool `json:"unavailable_seasons"`
+			}
 			decodeBody(t, rec.Body, &capability)
-			if rec.Code != http.StatusOK || capability.State != tc.state || capability.UnavailableSeasons != (tc.seasons > 0) {
+			if rec.Code != http.StatusOK || capability.State != tc.state {
 				t.Fatalf("capability = %d %+v, want state %q", rec.Code, capability, tc.state)
+			}
+			if tc.seasons > 0 {
+				if capability.UnavailableSeasons == nil || !*capability.UnavailableSeasons {
+					t.Fatalf("unavailable_seasons = %v, want true", capability.UnavailableSeasons)
+				}
+			} else if capability.UnavailableSeasons != nil {
+				t.Fatalf("unavailable_seasons = %v, want absent", *capability.UnavailableSeasons)
 			}
 
 			rec = do(t, h, http.MethodGet, Prefix+"/catalog/items/series:severance-S01/unavailable-episodes", "", viewer)
