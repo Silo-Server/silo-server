@@ -2685,9 +2685,9 @@ window. The implementation and its edge cases are documented in
   start, any plan otherwise; refused starts are left out when either is set), and `group_by`
   (`client`, the default, `platform`, `device`, `play_method` or `adaptation_reason`; the last
   two count a session under each group one of its plans belongs to and show no refused starts).
-  Evidence is one row per session and plan (`playback_plan_outcomes`), folded from the route
-  events apps report, and one row per start the server refused (`playback_start_refusals`,
-  kept 90 days). Each session starts, fails to start, ends before a picture, or has no data,
+  Each row in `playback_plan_outcomes` combines the server's route snapshots at start and
+  replan with the app's reports for that session and plan. The server keeps one row per
+  refused start in `playback_start_refusals` for 90 days. Each session starts, fails to start, ends before a picture, or has no data,
   first match wins:
   - Started: a plan reported a first frame, a verified summary recorded positive play
     time, or history measured play. Only first frame reports count toward `pictured_sessions`.
@@ -2712,8 +2712,9 @@ window. The implementation and its edge cases are documented in
   even before cleanup runs. `totals.problems` is `failed_starts` +
   `heavy_buffering` + `refused_starts.fault`. `coverage.reports_since` is when the oldest stored
   plan row was created. `groups` holds at most 200 rows,
-  and `problems` and `refusals` the newest 100 (refusals are grouped by viewer, profile,
-  title, reason and client, with a count). A preset range with no client, platform, device,
+  and `problems` and `refusals` the newest 100. Each refusal group counts starts with the same
+  viewer, profile, title, reason, kind, client, platform and device model.
+  A preset range with no client, platform, device,
   method or reason filter is cached like the other reads.
 
 The dashboard's Top Titles and Most active profiles widgets read `getAdminInsightsTitles` and

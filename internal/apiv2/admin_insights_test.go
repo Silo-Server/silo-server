@@ -395,6 +395,10 @@ func TestAdminInsightsValidationAndMonitorScope(t *testing.T) {
 
 	// Invalid timezone maps to 422 validation_failed; missing session detail maps to 404 not_found.
 	requireProblem(t, do(t, h, http.MethodGet, Prefix+"/admin/insights/activity?tz=Invalid/Zone", "", bearer("sa_admin")), TypeValidationFailed)
+	zone := requireProblem(t, do(t, h, http.MethodGet, Prefix+"/admin/insights/problems?tz=Invalid/Zone", "", bearer("sa_admin")), TypeValidationFailed)
+	if len(zone.Errors) != 1 || zone.Errors[0].Location != "query.tz" || zone.Errors[0].Code != codeInvalid {
+		t.Errorf("invalid Problems timezone: expected a query.tz field error, got %+v", zone.Errors)
+	}
 	requireProblem(t, do(t, h, http.MethodGet, Prefix+"/admin/playback-history/missing", "", bearer("sa_admin")), TypeNotFound)
 
 	// A profile filter needs its account: profile ids such as "default" repeat across accounts.

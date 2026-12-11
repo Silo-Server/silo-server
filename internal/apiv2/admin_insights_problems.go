@@ -2,7 +2,9 @@ package apiv2
 
 import (
 	"context"
+	"errors"
 	"strings"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 )
@@ -148,6 +150,13 @@ func registerAdminInsightsProblems(reg *Registry) {
 			DeviceModel: strings.TrimSpace(in.DeviceModel), PlayMethod: in.PlayMethod,
 			AdaptationReason: strings.TrimSpace(in.AdaptationReason), GroupBy: in.GroupBy,
 		}, cacheRefresh(ctx, in.Refresh))
+		if errors.Is(err, handlers.ErrInvalidInsightsQuery) {
+			// Only the time zone and custom window can fail after schema and scope validation.
+			if _, zoneErr := time.LoadLocation(strings.TrimSpace(q.TZ)); zoneErr != nil {
+				return nil, validationProblem("query.tz", codeInvalid, "Expected an IANA time zone.")
+			}
+			return nil, validationProblem("query.range", codeInvalid, "Invalid Insights date range.")
+		}
 		if err != nil || res == nil {
 			return nil, adminInsightsProblem(err)
 		}
