@@ -56,158 +56,104 @@ func (r *ObservedLocationRepository) Get(
 	return &location, nil
 }
 
-func (r *ObservedLocationRepository) UpsertMany(ctx context.Context, locations []models.ObservedMediaLocation) error {
-	if len(locations) == 0 {
+func (r *ObservedLocationRepository) UpsertMany(ctx context.Context, rows []models.ObservedMediaLocation) error {
+	if len(rows) == 0 {
 		return nil
 	}
-	batch := &pgx.Batch{}
-	for _, location := range locations {
-		batch.Queue(`
-			INSERT INTO observed_media_locations (
-				media_folder_id, observed_root_path, location_type, sample_file_path,
-				observed_file_count, content_group_count, primary_group_key_version, primary_content_group_key,
-				state, evidence_json, first_seen_at, last_seen_at
-			)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, COALESCE($10, '{}'::jsonb), NOW(), NOW())
-			ON CONFLICT (media_folder_id, observed_root_path) DO UPDATE SET
-				location_type = EXCLUDED.location_type,
-				sample_file_path = EXCLUDED.sample_file_path,
-				observed_file_count = EXCLUDED.observed_file_count,
-				content_group_count = EXCLUDED.content_group_count,
-				primary_group_key_version = EXCLUDED.primary_group_key_version,
-				primary_content_group_key = EXCLUDED.primary_content_group_key,
-				state = EXCLUDED.state,
-				evidence_json = EXCLUDED.evidence_json,
-				last_seen_at = NOW()
-		`,
-			location.MediaFolderID,
-			location.ObservedRootPath,
-			location.LocationType,
-			location.SampleFilePath,
-			location.ObservedFileCount,
-			location.ContentGroupCount,
-			location.PrimaryGroupKeyVersion,
-			location.PrimaryContentGroupKey,
-			location.State,
-			location.EvidenceJSON,
-		)
-	}
-	results := r.pool.SendBatch(ctx, batch)
-	defer results.Close()
-	for range locations {
-		if _, err := results.Exec(); err != nil {
-			return fmt.Errorf("upserting observed media locations: %w", err)
-		}
-	}
-	return nil
+	return r.reconcile(ctx, rows, 0, "")
 }
 
-func (r *ObservedLocationRepository) ReplaceForFolder(ctx context.Context, folderID int, locations []models.ObservedMediaLocation) error {
-	tx, err := r.pool.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("begin observed location replace transaction: %w", err)
-	}
-	defer tx.Rollback(ctx) //nolint:errcheck
-
-	if _, err := tx.Exec(ctx, `DELETE FROM observed_media_locations WHERE media_folder_id = $1`, folderID); err != nil {
-		return fmt.Errorf("clearing observed media locations: %w", err)
-	}
-
-	batch := &pgx.Batch{}
-	for _, location := range locations {
-		batch.Queue(`
-			INSERT INTO observed_media_locations (
-				media_folder_id, observed_root_path, location_type, sample_file_path,
-				observed_file_count, content_group_count, primary_group_key_version, primary_content_group_key,
-				state, evidence_json, first_seen_at, last_seen_at
-			)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, COALESCE($10, '{}'::jsonb), NOW(), NOW())
-		`,
-			location.MediaFolderID,
-			location.ObservedRootPath,
-			location.LocationType,
-			location.SampleFilePath,
-			location.ObservedFileCount,
-			location.ContentGroupCount,
-			location.PrimaryGroupKeyVersion,
-			location.PrimaryContentGroupKey,
-			location.State,
-			location.EvidenceJSON,
-		)
-	}
-	results := tx.SendBatch(ctx, batch)
-	for range locations {
-		if _, err := results.Exec(); err != nil {
-			_ = results.Close()
-			return fmt.Errorf("inserting observed media locations: %w", err)
-		}
-	}
-	if err := results.Close(); err != nil {
-		return fmt.Errorf("closing observed location batch: %w", err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("commit observed location replace transaction: %w", err)
-	}
-	return nil
+func (r *ObservedLocationRepository) ReplaceForFolder(ctx context.Context, folderID int, rows []models.ObservedMediaLocation) error {
+	return r.reconcile(ctx, rows, folderID, "")
 }
 
-func (r *ObservedLocationRepository) ReplaceInScope(
-	ctx context.Context,
-	folderID int,
-	scopePath string,
-	locations []models.ObservedMediaLocation,
-) error {
-	scopePath = filepath.Clean(scopePath)
-	scopeLike := pathscope.PrefixLike(scopePath)
+func (r *ObservedLocationRepository) ReplaceInScope(ctx context.Context, folderID int, scopePath string, rows []models.ObservedMediaLocation) error {
+	return r.reconcile(ctx, rows, folderID, filepath.Clean(scopePath))
+}
 
-	tx, err := r.pool.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("begin observed location scoped replace transaction: %w", err)
+func (r *ObservedLocationRepository) reconcile(ctx context.Context, rows []models.ObservedMediaLocation, folderID int, scopePath string) error {
+	mediaFolderID := make([]int, 0, len(rows))
+	observedRootPath := make([]string, 0, len(rows))
+	locationType := make([]string, 0, len(rows))
+	sampleFilePath := make([]string, 0, len(rows))
+	observedFileCount := make([]int, 0, len(rows))
+	contentGroupCount := make([]int, 0, len(rows))
+	primaryGroupKeyVersion := make([]int, 0, len(rows))
+	primaryContentGroupKey := make([]string, 0, len(rows))
+	state := make([]string, 0, len(rows))
+	evidenceJSON := make([][]byte, 0, len(rows))
+	for _, row := range rows {
+		mediaFolderID = append(mediaFolderID, row.MediaFolderID)
+		observedRootPath = append(observedRootPath, row.ObservedRootPath)
+		locationType = append(locationType, row.LocationType)
+		sampleFilePath = append(sampleFilePath, row.SampleFilePath)
+		observedFileCount = append(observedFileCount, row.ObservedFileCount)
+		contentGroupCount = append(contentGroupCount, row.ContentGroupCount)
+		primaryGroupKeyVersion = append(primaryGroupKeyVersion, row.PrimaryGroupKeyVersion)
+		primaryContentGroupKey = append(primaryContentGroupKey, row.PrimaryContentGroupKey)
+		state = append(state, row.State)
+		evidenceJSON = append(evidenceJSON, row.EvidenceJSON)
 	}
-	defer tx.Rollback(ctx) //nolint:errcheck
-
-	if _, err := tx.Exec(ctx, `
-		DELETE FROM observed_media_locations
-		WHERE media_folder_id = $1
-		  AND (observed_root_path = $2 OR observed_root_path LIKE $3 ESCAPE '\')
-	`, folderID, scopePath, scopeLike); err != nil {
-		return fmt.Errorf("clearing observed media locations in scope: %w", err)
-	}
-
-	batch := &pgx.Batch{}
-	for _, location := range locations {
-		batch.Queue(`
-			INSERT INTO observed_media_locations (
-				media_folder_id, observed_root_path, location_type, sample_file_path,
-				observed_file_count, content_group_count, primary_group_key_version, primary_content_group_key,
-				state, evidence_json, first_seen_at, last_seen_at
-			)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, COALESCE($10, '{}'::jsonb), NOW(), NOW())
-		`,
-			location.MediaFolderID,
-			location.ObservedRootPath,
-			location.LocationType,
-			location.SampleFilePath,
-			location.ObservedFileCount,
-			location.ContentGroupCount,
-			location.PrimaryGroupKeyVersion,
-			location.PrimaryContentGroupKey,
-			location.State,
-			location.EvidenceJSON,
+	_, err := r.pool.Exec(ctx, `
+		WITH incoming AS (
+			SELECT *
+			FROM unnest($1::integer[], $2::text[], $3::text[], $4::text[],
+			$5::integer[], $6::integer[], $7::integer[], $8::text[],
+			$9::text[], $10::jsonb[])
+			  AS rows(media_folder_id, observed_root_path, location_type, sample_file_path,
+			observed_file_count, content_group_count, primary_group_key_version, primary_content_group_key,
+			state, evidence_json)
+		), removed AS (
+			DELETE FROM observed_media_locations stale
+			WHERE stale.media_folder_id = $11
+			  AND ($12 = '' OR (stale.observed_root_path = $12 OR stale.observed_root_path LIKE $13 ESCAPE '\'))
+			  AND NOT EXISTS (
+				SELECT 1 FROM incoming
+				WHERE incoming.media_folder_id = stale.media_folder_id
+				  AND incoming.observed_root_path = stale.observed_root_path
+			  )
 		)
-	}
-	results := tx.SendBatch(ctx, batch)
-	for range locations {
-		if _, err := results.Exec(); err != nil {
-			_ = results.Close()
-			return fmt.Errorf("inserting observed media locations in scope: %w", err)
-		}
-	}
-	if err := results.Close(); err != nil {
-		return fmt.Errorf("closing observed location scoped batch: %w", err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("commit observed location scoped replace transaction: %w", err)
+		INSERT INTO observed_media_locations AS stored (
+			media_folder_id, observed_root_path, location_type, sample_file_path,
+			observed_file_count, content_group_count, primary_group_key_version, primary_content_group_key,
+			state, evidence_json
+		)
+		SELECT media_folder_id, observed_root_path, location_type, sample_file_path,
+			observed_file_count, content_group_count, primary_group_key_version, primary_content_group_key,
+			state, COALESCE(evidence_json, '{}'::jsonb)
+		FROM incoming
+		WHERE NOT EXISTS (
+			SELECT 1 FROM observed_media_locations prior
+			WHERE prior.media_folder_id = incoming.media_folder_id
+			  AND prior.observed_root_path = incoming.observed_root_path
+			  AND (prior.location_type, prior.sample_file_path, prior.observed_file_count,
+				   prior.content_group_count, prior.primary_group_key_version, prior.primary_content_group_key,
+				   prior.state, prior.evidence_json)
+			       IS NOT DISTINCT FROM (incoming.location_type, incoming.sample_file_path, incoming.observed_file_count,
+				   incoming.content_group_count, incoming.primary_group_key_version, incoming.primary_content_group_key,
+				   incoming.state, COALESCE(incoming.evidence_json, '{}'::jsonb))
+		)
+		ORDER BY media_folder_id, observed_root_path
+		ON CONFLICT (media_folder_id, observed_root_path) DO UPDATE SET
+			location_type = EXCLUDED.location_type,
+			sample_file_path = EXCLUDED.sample_file_path,
+			observed_file_count = EXCLUDED.observed_file_count,
+			content_group_count = EXCLUDED.content_group_count,
+			primary_group_key_version = EXCLUDED.primary_group_key_version,
+			primary_content_group_key = EXCLUDED.primary_content_group_key,
+			state = EXCLUDED.state,
+			evidence_json = EXCLUDED.evidence_json,
+			last_seen_at = NOW()
+		WHERE (stored.location_type, stored.sample_file_path, stored.observed_file_count,
+			stored.content_group_count, stored.primary_group_key_version, stored.primary_content_group_key,
+			stored.state, stored.evidence_json)
+		   IS DISTINCT FROM (EXCLUDED.location_type, EXCLUDED.sample_file_path, EXCLUDED.observed_file_count,
+			EXCLUDED.content_group_count, EXCLUDED.primary_group_key_version, EXCLUDED.primary_content_group_key,
+			EXCLUDED.state, EXCLUDED.evidence_json)
+	`, mediaFolderID, observedRootPath, locationType, sampleFilePath, observedFileCount, contentGroupCount, primaryGroupKeyVersion,
+		primaryContentGroupKey, state, evidenceJSON, folderID, scopePath, pathscope.PrefixLike(scopePath))
+	if err != nil {
+		return fmt.Errorf("reconciling observed media locations: %w", err)
 	}
 	return nil
 }
@@ -220,130 +166,78 @@ func NewGroupLocationRepository(pool *pgxpool.Pool) *GroupLocationRepository {
 	return &GroupLocationRepository{pool: pool}
 }
 
-func (r *GroupLocationRepository) UpsertMany(ctx context.Context, locations []models.MediaGroupLocation) error {
-	if len(locations) == 0 {
+func (r *GroupLocationRepository) UpsertMany(ctx context.Context, rows []models.MediaGroupLocation) error {
+	if len(rows) == 0 {
 		return nil
 	}
-	batch := &pgx.Batch{}
-	for _, location := range locations {
-		batch.Queue(`
-			INSERT INTO media_group_locations (
-				media_folder_id, group_key_version, content_group_key, observed_root_path, is_primary, first_seen_at, last_seen_at
-			)
-			VALUES ($1, $2, $3, $4, $5, NOW(), NOW())
-			ON CONFLICT (media_folder_id, group_key_version, content_group_key, observed_root_path) DO UPDATE SET
-				is_primary = EXCLUDED.is_primary,
-				last_seen_at = NOW()
-		`,
-			location.MediaFolderID,
-			location.GroupKeyVersion,
-			location.ContentGroupKey,
-			location.ObservedRootPath,
-			location.IsPrimary,
-		)
-	}
-	results := r.pool.SendBatch(ctx, batch)
-	defer results.Close()
-	for range locations {
-		if _, err := results.Exec(); err != nil {
-			return fmt.Errorf("upserting group locations: %w", err)
-		}
-	}
-	return nil
+	return r.reconcile(ctx, rows, 0, "")
 }
 
-func (r *GroupLocationRepository) ReplaceForFolder(ctx context.Context, folderID int, locations []models.MediaGroupLocation) error {
-	tx, err := r.pool.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("begin group location replace transaction: %w", err)
-	}
-	defer tx.Rollback(ctx) //nolint:errcheck
-
-	if _, err := tx.Exec(ctx, `DELETE FROM media_group_locations WHERE media_folder_id = $1`, folderID); err != nil {
-		return fmt.Errorf("clearing group locations: %w", err)
-	}
-
-	batch := &pgx.Batch{}
-	for _, location := range locations {
-		batch.Queue(`
-			INSERT INTO media_group_locations (
-				media_folder_id, group_key_version, content_group_key, observed_root_path, is_primary, first_seen_at, last_seen_at
-			)
-			VALUES ($1, $2, $3, $4, $5, NOW(), NOW())
-		`,
-			location.MediaFolderID,
-			location.GroupKeyVersion,
-			location.ContentGroupKey,
-			location.ObservedRootPath,
-			location.IsPrimary,
-		)
-	}
-	results := tx.SendBatch(ctx, batch)
-	for range locations {
-		if _, err := results.Exec(); err != nil {
-			_ = results.Close()
-			return fmt.Errorf("inserting group locations: %w", err)
-		}
-	}
-	if err := results.Close(); err != nil {
-		return fmt.Errorf("closing group location batch: %w", err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("commit group location replace transaction: %w", err)
-	}
-	return nil
+func (r *GroupLocationRepository) ReplaceForFolder(ctx context.Context, folderID int, rows []models.MediaGroupLocation) error {
+	return r.reconcile(ctx, rows, folderID, "")
 }
 
-func (r *GroupLocationRepository) ReplaceInScope(
-	ctx context.Context,
-	folderID int,
-	scopePath string,
-	locations []models.MediaGroupLocation,
-) error {
-	scopePath = filepath.Clean(scopePath)
-	scopeLike := pathscope.PrefixLike(scopePath)
+func (r *GroupLocationRepository) ReplaceInScope(ctx context.Context, folderID int, scopePath string, rows []models.MediaGroupLocation) error {
+	return r.reconcile(ctx, rows, folderID, filepath.Clean(scopePath))
+}
 
-	tx, err := r.pool.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("begin group location scoped replace transaction: %w", err)
+func (r *GroupLocationRepository) reconcile(ctx context.Context, rows []models.MediaGroupLocation, folderID int, scopePath string) error {
+	mediaFolderID := make([]int, 0, len(rows))
+	groupKeyVersion := make([]int, 0, len(rows))
+	contentGroupKey := make([]string, 0, len(rows))
+	observedRootPath := make([]string, 0, len(rows))
+	isPrimary := make([]bool, 0, len(rows))
+	for _, row := range rows {
+		mediaFolderID = append(mediaFolderID, row.MediaFolderID)
+		groupKeyVersion = append(groupKeyVersion, row.GroupKeyVersion)
+		contentGroupKey = append(contentGroupKey, row.ContentGroupKey)
+		observedRootPath = append(observedRootPath, row.ObservedRootPath)
+		isPrimary = append(isPrimary, row.IsPrimary)
 	}
-	defer tx.Rollback(ctx) //nolint:errcheck
-
-	if _, err := tx.Exec(ctx, `
-		DELETE FROM media_group_locations
-		WHERE media_folder_id = $1
-		  AND (observed_root_path = $2 OR observed_root_path LIKE $3 ESCAPE '\')
-	`, folderID, scopePath, scopeLike); err != nil {
-		return fmt.Errorf("clearing group locations in scope: %w", err)
-	}
-
-	batch := &pgx.Batch{}
-	for _, location := range locations {
-		batch.Queue(`
-			INSERT INTO media_group_locations (
-				media_folder_id, group_key_version, content_group_key, observed_root_path, is_primary, first_seen_at, last_seen_at
-			)
-			VALUES ($1, $2, $3, $4, $5, NOW(), NOW())
-		`,
-			location.MediaFolderID,
-			location.GroupKeyVersion,
-			location.ContentGroupKey,
-			location.ObservedRootPath,
-			location.IsPrimary,
+	_, err := r.pool.Exec(ctx, `
+		WITH incoming AS (
+			SELECT *
+			FROM unnest($1::integer[], $2::integer[], $3::text[], $4::text[],
+			$5::boolean[])
+			  AS rows(media_folder_id, group_key_version, content_group_key, observed_root_path,
+			is_primary)
+		), removed AS (
+			DELETE FROM media_group_locations stale
+			WHERE stale.media_folder_id = $6
+			  AND ($7 = '' OR (stale.observed_root_path = $7 OR stale.observed_root_path LIKE $8 ESCAPE '\'))
+			  AND NOT EXISTS (
+				SELECT 1 FROM incoming
+				WHERE incoming.media_folder_id = stale.media_folder_id
+				  AND incoming.group_key_version = stale.group_key_version
+				  AND incoming.content_group_key = stale.content_group_key
+				  AND incoming.observed_root_path = stale.observed_root_path
+			  )
 		)
-	}
-	results := tx.SendBatch(ctx, batch)
-	for range locations {
-		if _, err := results.Exec(); err != nil {
-			_ = results.Close()
-			return fmt.Errorf("inserting group locations in scope: %w", err)
-		}
-	}
-	if err := results.Close(); err != nil {
-		return fmt.Errorf("closing group location scoped batch: %w", err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("commit group location scoped replace transaction: %w", err)
+		INSERT INTO media_group_locations AS stored (
+			media_folder_id, group_key_version, content_group_key, observed_root_path,
+			is_primary
+		)
+		SELECT media_folder_id, group_key_version, content_group_key, observed_root_path,
+			is_primary
+		FROM incoming
+		WHERE NOT EXISTS (
+			SELECT 1 FROM media_group_locations prior
+			WHERE prior.media_folder_id = incoming.media_folder_id
+			  AND prior.group_key_version = incoming.group_key_version
+			  AND prior.content_group_key = incoming.content_group_key
+			  AND prior.observed_root_path = incoming.observed_root_path
+			  AND (prior.is_primary)
+			       IS NOT DISTINCT FROM (incoming.is_primary)
+		)
+		ORDER BY media_folder_id, group_key_version, content_group_key, observed_root_path
+		ON CONFLICT (media_folder_id, group_key_version, content_group_key, observed_root_path) DO UPDATE SET
+			is_primary = EXCLUDED.is_primary,
+			last_seen_at = NOW()
+		WHERE (stored.is_primary)
+		   IS DISTINCT FROM (EXCLUDED.is_primary)
+	`, mediaFolderID, groupKeyVersion, contentGroupKey, observedRootPath, isPrimary, folderID, scopePath, pathscope.PrefixLike(scopePath))
+	if err != nil {
+		return fmt.Errorf("reconciling media group locations: %w", err)
 	}
 	return nil
 }

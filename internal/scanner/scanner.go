@@ -91,9 +91,11 @@ var extrasDirKinds = map[string]models.ExtraKind{
 	"shorts":            models.ExtraKindOther,
 }
 
+var scannerDirSeparators = strings.NewReplacer(".", " ", "_", " ", "-", " ")
+
 func normalizeScannerDirLabel(name string) string {
 	surface := strings.ToLower(strings.TrimSpace(name))
-	surface = strings.NewReplacer(".", " ", "_", " ", "-", " ").Replace(surface)
+	surface = scannerDirSeparators.Replace(surface)
 	return strings.Join(strings.Fields(surface), " ")
 }
 
@@ -349,6 +351,7 @@ func (s *Scanner) ScanFolder(ctx context.Context, folder *models.MediaFolder) (*
 		return s.ScanEbookFolder(watchCtx, folder)
 	}
 
+	watchCtx = context.WithValue(watchCtx, walkListingsKey{}, newWalkListings())
 	result, err := s.scanPaths(watchCtx, folder, folder.Paths, folder.Paths, true)
 	if err == nil && result != nil && !result.EmptyRootGuarded {
 		err = s.scanOptionalThemeSongs(watchCtx, folder, "", false)
@@ -424,6 +427,7 @@ func (s *Scanner) ScanSubtree(ctx context.Context, folder *models.MediaFolder, s
 	if librarykind.IsEbook(folder.Type) {
 		return s.scanEbookPaths(watchCtx, folder, []string{cleanSubtree}, false)
 	}
+	watchCtx = context.WithValue(watchCtx, walkListingsKey{}, newWalkListings())
 	result, err := s.scanPaths(watchCtx, folder, []string{cleanSubtree}, []string{cleanSubtree}, false)
 	if err == nil && result != nil && !result.EmptyRootGuarded {
 		err = s.scanOptionalThemeSongs(watchCtx, folder, cleanSubtree, false)
@@ -570,6 +574,18 @@ func readDirectoryWithRetry(ctx context.Context, path string, readDir func(strin
 	}
 }
 
+const parallelWalkWorkers = 32
+
+type walkTask struct {
+	logicalPath    string
+	physicalPath   string
+	rules          []ignoreRules
+	parentResolved bool
+	knownDir       bool
+	isSymlink      bool
+	filterDir      bool
+}
+
 // Callers filter inherited patterns before resolving or entering a path.
 func walkLogicalTree(
 	ctx context.Context,
@@ -583,147 +599,314 @@ func walkLogicalTree(
 	sidecars SidecarListing,
 	readDir func(string) ([]os.DirEntry, error),
 ) error {
-	if ctx != nil {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
+	startFiles := len(*filePaths)
+	startFailures := len(*walkFailures)
+	walk := &logicalTreeWalk{
+		mode:     mode,
+		visited:  visitedPhysicalDirs,
+		files:    filePaths,
+		failures: walkFailures,
+		sidecars: sidecars,
+		readDir:  readDir,
+		listings: scanWalkListings(ctx),
 	}
+	walk.cond = sync.NewCond(&walk.qMu)
+	err := walk.run(ctx, walkTask{
+		logicalPath:  logicalPath,
+		physicalPath: physicalPath,
+		rules:        ignoreRulesStack[:len(ignoreRulesStack):len(ignoreRulesStack)],
+	})
+	if err != nil {
+		return err
+	}
+	if len(*filePaths) > startFiles+1 {
+		slices.Sort((*filePaths)[startFiles:])
+	}
+	if len(*walkFailures) > startFailures+1 {
+		slices.Sort((*walkFailures)[startFailures:])
+	}
+	return nil
+}
 
+type logicalTreeWalk struct {
+	mode     walkMode
+	mu       sync.Mutex // protects visited, files, failures, sidecars
+	visited  map[string]struct{}
+	files    *[]string
+	failures *[]string
+	sidecars SidecarListing
+	readDir  func(string) ([]os.DirEntry, error)
+	listings *walkListings
+
+	qMu     sync.Mutex
+	cond    *sync.Cond
+	queue   []walkTask
+	pending int
+	workers int
+	walkErr error
+	wg      sync.WaitGroup
+}
+
+func (w *logicalTreeWalk) run(ctx context.Context, root walkTask) error {
+	w.qMu.Lock()
+	w.queue = append(w.queue, root)
+	w.pending = 1
+	w.workers = 1
+	w.qMu.Unlock()
+
+	w.worker(ctx)
+	w.wg.Wait()
+
+	w.qMu.Lock()
+	err := w.walkErr
+	w.qMu.Unlock()
+	if err != nil {
+		return err
+	}
+	if ctx != nil && ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return nil
+}
+
+func (w *logicalTreeWalk) enqueue(ctx context.Context, tasks []walkTask) {
+	if len(tasks) == 0 {
+		return
+	}
+	w.qMu.Lock()
+	if w.walkErr != nil {
+		w.qMu.Unlock()
+		return
+	}
+	w.queue = append(w.queue, tasks...)
+	w.pending += len(tasks)
+	want := min(parallelWalkWorkers, len(w.queue)+1)
+	spawn := max(0, want-w.workers)
+	w.workers += spawn
+	w.cond.Broadcast()
+	w.qMu.Unlock()
+	for range spawn {
+		w.wg.Go(func() { w.worker(ctx) })
+	}
+}
+
+func (w *logicalTreeWalk) setErr(err error) {
+	if err == nil {
+		return
+	}
+	w.qMu.Lock()
+	if w.walkErr == nil {
+		w.walkErr = err
+	}
+	w.queue = nil
+	w.cond.Broadcast()
+	w.qMu.Unlock()
+}
+
+func (w *logicalTreeWalk) worker(ctx context.Context) {
+	for {
+		w.qMu.Lock()
+		for len(w.queue) == 0 && w.pending > 0 && w.walkErr == nil {
+			w.cond.Wait()
+		}
+		if w.walkErr != nil || len(w.queue) == 0 {
+			w.qMu.Unlock()
+			return
+		}
+		// LIFO keeps directory depth bounded while fanning out across siblings.
+		last := len(w.queue) - 1
+		task := w.queue[last]
+		w.queue = w.queue[:last]
+		w.qMu.Unlock()
+
+		var err error
+		switch {
+		case task.isSymlink:
+			err = w.followLink(ctx, task.logicalPath, task.physicalPath, task.rules, task.filterDir)
+		case task.knownDir:
+			err = w.directory(ctx, task.logicalPath, task.physicalPath, task.rules)
+		default:
+			err = w.path(ctx, task.logicalPath, task.physicalPath, task.rules, task.parentResolved)
+		}
+		if err != nil {
+			w.setErr(err)
+		}
+
+		w.qMu.Lock()
+		w.pending--
+		if w.pending == 0 {
+			w.cond.Broadcast()
+		}
+		w.qMu.Unlock()
+	}
+}
+
+func (w *logicalTreeWalk) path(ctx context.Context, logicalPath, physicalPath string, rules []ignoreRules, parentResolved bool) error {
+	if ctx != nil && ctx.Err() != nil {
+		return ctx.Err()
+	}
 	info, err := fspath.Lstat(physicalPath)
 	if err != nil {
-		slog.WarnContext(ctx, "scanner: walk lstat failed", "component", "scanner", "path", logicalPath, "physical_path", physicalPath, "error", err)
-		recordWalkFailure(walkFailures, logicalPath)
+		w.recordFailure(ctx, "lstat", logicalPath, physicalPath, err)
 		return nil
 	}
-
 	if info.Mode()&os.ModeSymlink != 0 {
-		resolved, err := fspath.EvalSymlinks(physicalPath)
-		if err != nil {
-			slog.WarnContext(ctx, "scanner: symlink resolve failed", "component", "scanner", "path", logicalPath, "physical_path", physicalPath, "error", err)
-			recordWalkFailure(walkFailures, logicalPath)
-			return nil
-		}
-		targetInfo, err := fspath.Stat(resolved)
-		if err != nil {
-			slog.WarnContext(ctx, "scanner: symlink stat failed", "component", "scanner", "path", logicalPath, "resolved_path", resolved, "error", err)
-			recordWalkFailure(walkFailures, logicalPath)
-			return nil
-		}
-		if targetInfo.IsDir() {
-			return walkLogicalTree(ctx, logicalPath, resolved, mode, visitedPhysicalDirs, ignoreRulesStack, filePaths, walkFailures, sidecars, readDir)
-		}
-		if mode == walkModeMovie && shouldSkipMovieSupplementalFile(logicalPath) {
-			return nil
-		}
-		mode.collectWalkFile(ctx, logicalPath, filePaths)
-		return nil
+		return w.followLink(ctx, logicalPath, physicalPath, rules, false)
 	}
-
 	if !info.IsDir() {
-		if mode == walkModeMovie && shouldSkipMovieSupplementalFile(logicalPath) {
+		w.collectFile(ctx, logicalPath)
+		return nil
+	}
+	// The parent directory was resolved before visiting its entries. Only
+	// walk roots and symlink targets need a separate full path resolution.
+	if !parentResolved {
+		physicalPath, err = canonicalWalkPath(physicalPath)
+		if err != nil {
+			w.recordFailure(ctx, "resolve directory", logicalPath, physicalPath, err)
 			return nil
 		}
-		mode.collectWalkFile(ctx, logicalPath, filePaths)
+	}
+	return w.directory(ctx, logicalPath, physicalPath, rules)
+}
+
+func (w *logicalTreeWalk) directory(ctx context.Context, logicalPath, physicalPath string, rules []ignoreRules) error {
+	if ctx != nil && ctx.Err() != nil {
+		return ctx.Err()
+	}
+	w.mu.Lock()
+	if _, seen := w.visited[physicalPath]; seen {
+		w.mu.Unlock()
+		return nil
+	}
+	w.visited[physicalPath] = struct{}{}
+	w.mu.Unlock()
+
+	if w.mode == walkModeMovie && shouldSkipMovieSupplementalDir(logicalPath) {
 		return nil
 	}
 
-	canonicalDir, err := canonicalWalkPath(physicalPath)
-	if err != nil {
-		slog.WarnContext(ctx, "scanner: canonical path resolution failed", "component", "scanner", "path", logicalPath, "physical_path", physicalPath, "error", err)
-		recordWalkFailure(walkFailures, logicalPath)
-		return nil
-	}
-	if _, seen := visitedPhysicalDirs[canonicalDir]; seen {
-		return nil
-	}
-	visitedPhysicalDirs[canonicalDir] = struct{}{}
-
-	if mode == walkModeMovie && shouldSkipMovieSupplementalDir(logicalPath) {
-		return nil
-	}
-
-	entries, err := readDirectoryWithRetry(ctx, physicalPath, readDir)
+	entries, err := w.listDirectory(ctx, logicalPath, physicalPath)
 	if err != nil {
 		if ctx != nil && ctx.Err() != nil {
 			return ctx.Err()
 		}
-		slog.WarnContext(ctx, "scanner: directory read failed", "component", "scanner", "path", logicalPath, "physical_path", physicalPath, "error", err)
-		recordWalkFailure(walkFailures, logicalPath)
+		w.recordFailure(ctx, "read directory", logicalPath, physicalPath, err)
 		return nil
 	}
-	if sidecars != nil {
-		sidecars.record(logicalPath, entries)
+	if w.sidecars != nil {
+		w.mu.Lock()
+		w.sidecars.record(logicalPath, entries)
+		w.mu.Unlock()
 	}
-
-	childRules, skip, err := dirIgnoreRules(ignoreRulesStack, logicalPath, physicalPath, entries)
+	childRules, skip, err := dirIgnoreRules(rules, logicalPath, physicalPath, entries)
 	if err != nil {
-		slog.WarnContext(ctx, "scanner: ignore file read failed", "component", "scanner", "path", logicalPath, "physical_path", physicalPath, "error", err)
-		recordWalkFailure(walkFailures, logicalPath)
+		w.recordFailure(ctx, "read ignore file", logicalPath, physicalPath, err)
 		return nil
 	}
 	if skip {
 		return nil
 	}
+	// Cap slice capacity so concurrent children appending new ignore rules
+	// allocate their own backing array instead of racing on childRules.
+	childRules = childRules[:len(childRules):len(childRules)]
+
+	var childTasks []walkTask
+	var localFiles []string
 	for _, entry := range entries {
-		if ctx != nil {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
+		if ctx != nil && ctx.Err() != nil {
+			return ctx.Err()
 		}
-
-		logicalChild := filepath.Join(logicalPath, entry.Name())
-		physicalChild := filepath.Join(physicalPath, entry.Name())
-		if ignoreRulesMatch(childRules, logicalChild, entry.IsDir()) {
+		name := entry.Name()
+		childLogical := filepath.Join(logicalPath, name)
+		if ignoreRulesMatch(childRules, childLogical, entry.IsDir()) {
 			continue
 		}
-
 		if entry.Type()&os.ModeSymlink != 0 {
-			resolved, err := fspath.EvalSymlinks(physicalChild)
-			if err != nil {
-				slog.WarnContext(ctx, "scanner: symlink resolve failed", "component", "scanner", "path", logicalChild, "physical_path", physicalChild, "error", err)
-				recordWalkFailure(walkFailures, logicalChild)
-				continue
-			}
-			targetInfo, err := fspath.Stat(resolved)
-			if err != nil {
-				slog.WarnContext(ctx, "scanner: symlink stat failed", "component", "scanner", "path", logicalChild, "resolved_path", resolved, "error", err)
-				recordWalkFailure(walkFailures, logicalChild)
-				continue
-			}
-			if targetInfo.IsDir() {
-				// Directory-only patterns apply once the link resolves to a directory.
-				if SkippedDirName(entry.Name()) || ignoreRulesMatch(childRules, logicalChild, true) {
-					continue
-				}
-				if err := walkLogicalTree(ctx, logicalChild, resolved, mode, visitedPhysicalDirs, childRules, filePaths, walkFailures, sidecars, readDir); err != nil {
-					return err
-				}
-				continue
-			}
-			if mode == walkModeMovie && shouldSkipMovieSupplementalFile(logicalChild) {
-				continue
-			}
-			mode.collectWalkFile(ctx, logicalChild, filePaths)
+			childTasks = append(childTasks, walkTask{
+				logicalPath:  childLogical,
+				physicalPath: filepath.Join(physicalPath, name),
+				rules:        childRules,
+				isSymlink:    true,
+				filterDir:    true,
+			})
 			continue
 		}
-
 		if entry.IsDir() {
-			if SkippedDirName(entry.Name()) {
+			if SkippedDirName(name) {
 				continue
 			}
-			if err := walkLogicalTree(ctx, logicalChild, physicalChild, mode, visitedPhysicalDirs, childRules, filePaths, walkFailures, sidecars, readDir); err != nil {
-				return err
-			}
+			// Parent physicalPath is already resolved and entry.IsDir() came
+			// from ReadDir d_type, so no redundant Lstat is needed.
+			childTasks = append(childTasks, walkTask{
+				logicalPath:    childLogical,
+				physicalPath:   filepath.Join(physicalPath, name),
+				rules:          childRules,
+				parentResolved: true,
+				knownDir:       true,
+			})
 			continue
 		}
-
-		if mode == walkModeMovie && shouldSkipMovieSupplementalFile(logicalChild) {
-			continue
+		if w.mode != walkModeMovie || !shouldSkipMovieSupplementalFile(childLogical) {
+			w.mode.collectWalkFile(ctx, childLogical, &localFiles)
 		}
-		mode.collectWalkFile(ctx, logicalChild, filePaths)
 	}
-
+	if len(localFiles) > 0 {
+		w.mu.Lock()
+		*w.files = append(*w.files, localFiles...)
+		w.mu.Unlock()
+	}
+	if len(childTasks) > 0 {
+		w.enqueue(ctx, childTasks)
+	}
 	return nil
+}
+
+func (w *logicalTreeWalk) listDirectory(ctx context.Context, logicalPath, physicalPath string) ([]os.DirEntry, error) {
+	if entries, ok := w.listings.get(logicalPath); ok {
+		return entries, nil
+	}
+	entries, err := readDirectoryWithRetry(ctx, physicalPath, w.readDir)
+	if err == nil && w.listings != nil {
+		w.listings.set(logicalPath, entries)
+	}
+	return entries, err
+}
+
+func (w *logicalTreeWalk) followLink(ctx context.Context, logicalPath, physicalPath string, rules []ignoreRules, filterDirectory bool) error {
+	resolved, err := canonicalWalkPath(physicalPath)
+	if err != nil {
+		w.recordFailure(ctx, "resolve symlink", logicalPath, physicalPath, err)
+		return nil
+	}
+	info, err := fspath.Stat(resolved)
+	if err != nil {
+		w.recordFailure(ctx, "stat symlink target", logicalPath, resolved, err)
+		return nil
+	}
+	if !info.IsDir() {
+		w.collectFile(ctx, logicalPath)
+		return nil
+	}
+	// Directory-only patterns apply once the link resolves to a directory.
+	if filterDirectory && (SkippedDirName(filepath.Base(logicalPath)) || ignoreRulesMatch(rules, logicalPath, true)) {
+		return nil
+	}
+	return w.directory(ctx, logicalPath, resolved, rules)
+}
+
+func (w *logicalTreeWalk) collectFile(ctx context.Context, path string) {
+	if w.mode != walkModeMovie || !shouldSkipMovieSupplementalFile(path) {
+		w.mu.Lock()
+		w.mode.collectWalkFile(ctx, path, w.files)
+		w.mu.Unlock()
+	}
+}
+
+func (w *logicalTreeWalk) recordFailure(ctx context.Context, operation, logicalPath, physicalPath string, err error) {
+	slog.WarnContext(ctx, "scanner: walk failed", "component", "scanner", "operation", operation, "path", logicalPath, "physical_path", physicalPath, "error", err)
+	w.mu.Lock()
+	recordWalkFailure(w.failures, logicalPath)
+	w.mu.Unlock()
 }
 
 // collectLogicalFilePaths walks the given roots and returns the media files
@@ -773,7 +956,7 @@ func collectLogicalFilePathsAndSidecars(ctx context.Context, walkRoots []string,
 			slog.InfoContext(ctx, "scanner: scope no longer exists under its library root; reconciling it as empty", "component", "scanner", "path", cleanRoot)
 			continue
 		}
-		rules, ignored, err := scanRootIgnoreRules(cleanRoot, libraryRoots)
+		rules, ignored, err := ancestorIgnoreRules(cleanRoot, libraryRoots, scanWalkListings(ctx).readAndRemember, false, nil)
 		if err != nil {
 			recordWalkFailure(&walkFailures, cleanRoot)
 			slog.WarnContext(ctx, "scanner: ignore ancestor read failed", "path", cleanRoot, "error", err)
@@ -957,6 +1140,9 @@ func (s *Scanner) scanPaths(
 	}
 
 	// Phase 2: Process files concurrently with a worker pool.
+	ctx, stopWrites := s.batchScanWrites(ctx)
+	defer stopWrites()
+	ctx, flushSeries := s.batchSeriesQueue(ctx, folder, firstScope(reconcileRoots))
 	var wg sync.WaitGroup
 	pathCh := make(chan string, s.workerCount())
 	var newCount, updatedCount, unchangedCount, noVideoCount, retiredCount, errorCount, processedCount atomic.Int64
@@ -964,6 +1150,7 @@ func (s *Scanner) scanPaths(
 	retiredCount.Add(int64(retiredNoVideo))
 	processedCount.Add(int64(knownNoVideo))
 	subtitleCache := newExternalSubtitleDirCache(folder.Type)
+	subtitleCache.walk = scanWalkListings(ctx)
 
 	for range s.workerCount() {
 		wg.Go(func() {
@@ -1031,6 +1218,9 @@ func (s *Scanner) scanPaths(
 	close(pathCh)
 	wg.Wait()
 	stopProgress()
+	if err := flushSeries(); err != nil {
+		return nil, err
+	}
 
 	result.New = int(newCount.Load())
 	result.Updated = int(updatedCount.Load())
@@ -2301,6 +2491,12 @@ func (scope presentStateScope) predicate() (string, []any) {
 // scans. Appending a concrete path predicate lets PostgreSQL use the folder/path
 // index instead of planning an optional filter over the whole library.
 func (s *Scanner) syncPresentState(ctx context.Context, folderID int, scope presentStateScope) error {
+	return retryPresentState(ctx, func() error {
+		return s.syncPresentStateOnce(ctx, folderID, scope)
+	})
+}
+
+func (s *Scanner) syncPresentStateOnce(ctx context.Context, folderID int, scope presentStateScope) error {
 	filePredicate, scopeArgs := scope.predicate()
 	args := append([]any{folderID}, scopeArgs...)
 
@@ -2350,54 +2546,14 @@ func (s *Scanner) syncPresentState(ctx context.Context, folderID int, scope pres
 		WHERE mf.media_folder_id = $1` + filePredicate + `
 		  AND mf.missing_since IS NULL
 		  AND mf.content_id IS NOT NULL
+		  AND NOT EXISTS (
+			SELECT 1 FROM media_item_libraries mil
+			WHERE mil.content_id = mf.content_id AND mil.media_folder_id = mf.media_folder_id
+		  )
 		ON CONFLICT (content_id, media_folder_id) DO NOTHING
 	`,
 		},
 	}
-
-	// target_episode selects the episodes in scope; candidate then re-joins
-	// every active file of those episodes so first_seen_at and the scan-run
-	// provenance aggregate over the whole episode, not just the scanned path.
-	// It returns the parent series of the genuinely new links.
-	restoreEpisodeMembershipsSQL := `
-		WITH target_episode AS (
-			SELECT DISTINCT mf.episode_id, mf.media_folder_id
-			FROM media_files mf
-			JOIN episodes e ON e.content_id = mf.episode_id
-			WHERE mf.media_folder_id = $1` + filePredicate + `
-			  AND mf.missing_since IS NULL
-			  AND mf.episode_id IS NOT NULL
-			  AND NOT EXISTS (
-				SELECT 1 FROM episode_libraries el
-				WHERE el.episode_id = mf.episode_id
-				  AND el.media_folder_id = mf.media_folder_id
-			  )
-		),
-		candidate AS (
-			SELECT target.episode_id,
-			       target.media_folder_id,
-			       MIN(mf.created_at) AS first_seen_at,
-			       (array_agg(mf.first_seen_scan_run_id ORDER BY mf.created_at ASC, mf.id ASC))[1] AS first_seen_scan_run_id
-			FROM target_episode target
-			JOIN media_files mf
-			  ON mf.episode_id = target.episode_id
-			 AND mf.media_folder_id = target.media_folder_id
-			 AND mf.missing_since IS NULL
-			GROUP BY target.episode_id, target.media_folder_id
-		),
-		inserted AS (
-			INSERT INTO episode_libraries (
-				episode_id, media_folder_id, first_seen_at, first_seen_scan_run_id
-			)
-			SELECT episode_id, media_folder_id, first_seen_at, first_seen_scan_run_id
-			FROM candidate
-			ON CONFLICT (episode_id, media_folder_id) DO NOTHING
-			RETURNING episode_id
-		)
-		SELECT COALESCE(array_agg(DISTINCT e.series_id), ARRAY[]::text[])
-		FROM inserted i
-		JOIN episodes e ON e.content_id = i.episode_id
-	`
 
 	// One transaction: a crash part-way through must not leave a row with some
 	// links cleared and its memberships unrepaired.
@@ -2413,7 +2569,7 @@ func (s *Scanner) syncPresentState(ctx context.Context, folderID int, scope pres
 		}
 	}
 	var linkedSeriesIDs []string
-	if err := tx.QueryRow(ctx, restoreEpisodeMembershipsSQL, args...).Scan(&linkedSeriesIDs); err != nil {
+	if err := tx.QueryRow(ctx, restoreEpisodeMembershipsSQL(filePredicate), args...).Scan(&linkedSeriesIDs); err != nil {
 		return fmt.Errorf("restoring episode folder memberships: %w", err)
 	}
 	spannedSeriesIDs, err := catalog.InsertSpannedEpisodeMemberships(ctx, tx, "mf.media_folder_id = $1"+filePredicate, args...)
@@ -3067,17 +3223,7 @@ func (s *Scanner) folderEnabledState(ctx context.Context, folderID int) (bool, e
 	if s == nil || s.folderRepo == nil || folderID <= 0 {
 		return true, nil
 	}
-	folder, err := s.folderRepo.GetByID(ctx, folderID)
-	switch {
-	case errors.Is(err, catalog.ErrFolderNotFound):
-		return false, err
-	case err != nil:
-		return false, err
-	case folder == nil:
-		return false, catalog.ErrFolderNotFound
-	default:
-		return folder.Enabled, nil
-	}
+	return s.folderRepo.IsEnabled(ctx, folderID)
 }
 
 // fileAction represents what happened when processing a file.
@@ -3175,8 +3321,9 @@ func (s *Scanner) processFile(
 				return actionUpdated, []string{"moved"}, nil
 			}
 		}
+		identity := newScanFileIdentity(filePath, folder.Type, assignment, existing)
 		currentExternalSubtitlePaths := externalSubtitleInfoPaths(loadExternalSubs())
-		updateReasons := scanStateUpdateReasons(existing, fileSize, fileModifiedAt, currentExternalSubtitlePaths, externalSubsChecked, assignment, groupAssignment, folder.Type, s.ffprobePath != "")
+		updateReasons := scanStateUpdateReasons(existing, fileSize, fileModifiedAt, currentExternalSubtitlePaths, externalSubsChecked, identity, groupAssignment, s.ffprobePath != "")
 		if shouldSkipStableConfirmedScanState(existing, existingContentStatuses[existing.ContentID], fileSize, fileModifiedAt, updateReasons, s.ffprobePath != "") {
 			return actionUnchanged, nil, nil
 		}
@@ -3196,7 +3343,7 @@ func (s *Scanner) processFile(
 				MediaFolderID: folder.ID,
 				FilePath:      filePath,
 			}
-			populateScanIdentity(&mf, filePath, folder.Type, assignment, groupAssignment, existing)
+			identity.populate(&mf, groupAssignment)
 			applied, persistErr := persistIdentityUpdate(&mf,
 				func(file models.MediaFile) (int, error) { return s.fileRepo.UpdateIdentity(ctx, file) },
 				func(file *models.MediaFile) error { return s.enqueueMetadataWork(ctx, folder, file) },
@@ -3241,7 +3388,7 @@ func (s *Scanner) processFile(
 			// it has is an identity or subtitle change to write.
 			if rejectionStands || len(updateReasons) > 1 {
 				mf := models.MediaFile{MediaFolderID: folder.ID, FilePath: filePath}
-				populateScanIdentity(&mf, filePath, folder.Type, assignment, groupAssignment, existing)
+				identity.populate(&mf, groupAssignment)
 				externalSubtitles, err := externalSubsToStore()
 				if err != nil {
 					return 0, nil, err
@@ -3287,7 +3434,7 @@ func (s *Scanner) processFile(
 			FileModifiedAt: &fileModifiedAt,
 			FileHash:       fileHash,
 		}
-		populateScanIdentity(&mf, filePath, folder.Type, assignment, groupAssignment, existing)
+		identity.populate(&mf, groupAssignment)
 
 		// Apply probe data if available.
 		if probe != nil {
@@ -3303,7 +3450,7 @@ func (s *Scanner) processFile(
 
 		mf.ExternalSubtitles = externalSubtitles
 
-		upserted, upsertErr := s.fileRepo.Upsert(ctx, mf)
+		upserted, upsertErr := s.upsertScannedFile(ctx, mf)
 		if upsertErr != nil {
 			return 0, nil, fmt.Errorf("upserting file %s: %w", filePath, upsertErr)
 		}
@@ -3373,7 +3520,8 @@ func (s *Scanner) processFile(
 	}
 	// This branch only runs when the path is absent from existingByPath, so
 	// there is no prior row to preserve import editions from.
-	populateScanIdentity(&mf, filePath, folder.Type, assignment, groupAssignment, nil)
+	identity := newScanFileIdentity(filePath, folder.Type, assignment, nil)
+	identity.populate(&mf, groupAssignment)
 
 	// Apply probe data if available.
 	if probe != nil {
@@ -3389,7 +3537,7 @@ func (s *Scanner) processFile(
 	mf.ExternalSubtitles = externalSubtitleModels(externalSubs)
 
 	// Upsert into DB.
-	upserted, upsertErr := s.fileRepo.Upsert(ctx, mf)
+	upserted, upsertErr := s.upsertScannedFile(ctx, mf)
 	if upsertErr != nil {
 		return 0, nil, fmt.Errorf("upserting file %s: %w", filePath, upsertErr)
 	}
@@ -3427,27 +3575,31 @@ func populateScanIdentity(
 	groupAssignment fileGroupAssignment,
 	existing *scanStateFile,
 ) {
-	if assignment.RootPath != "" {
-		mf.CanonicalRootPath = filepath.Clean(assignment.RootPath)
-	} else if root, ok := naming.DetectCanonicalRoot(filePath, folderType, assignment.LibraryRootPath); ok {
-		mf.CanonicalRootPath = filepath.Clean(root.RootPath)
+	identity := newScanFileIdentity(filePath, folderType, assignment, existing)
+	identity.populate(mf, groupAssignment)
+}
+
+// scanFileIdentity holds the name-derived values shared by the scan-state
+// comparison and any later write for this file.
+type scanFileIdentity struct {
+	filePath, folderType, libraryRootPath string
+	rootPath                              string
+	variant                               *naming.VariantHints
+	filename                              *naming.FilenameHints
+}
+
+func newScanFileIdentity(filePath, folderType string, assignment fileRootAssignment, existing *scanStateFile) scanFileIdentity {
+	identity := scanFileIdentity{
+		filePath: filePath, folderType: folderType, libraryRootPath: assignment.LibraryRootPath,
+		rootPath: assignment.RootPath,
 	}
-	mf.ObservedRootPath = filepath.Clean(groupAssignment.ObservedRootPath)
-	mf.ContentGroupKey = groupAssignment.ContentGroupKey
-	mf.GroupKeyVersion = groupAssignment.GroupKeyVersion
-	mf.BaseTitle = groupAssignment.BaseTitle
-	mf.BaseYear = groupAssignment.BaseYear
-	mf.BaseType = groupAssignment.BaseType
-	mf.IdentityConfidence = groupAssignment.Confidence
-	mf.IdentityJSON = append([]byte(nil), groupAssignment.EvidenceJSON...)
-	if filenameHints := naming.ParseFilename(filePath, folderType, assignment.LibraryRootPath); filenameHints != nil &&
-		filenameHints.Type == "series" && filenameHints.EpisodeNum > 0 {
-		mf.SeasonNumber = filenameHints.SeasonNum
-		mf.EpisodeNumber = filenameHints.EpisodeNum
+	if identity.rootPath == "" {
+		if root, ok := naming.DetectCanonicalRoot(filePath, folderType, assignment.LibraryRootPath); ok {
+			identity.rootPath = root.RootPath
+		}
 	}
-	variantHints := naming.ParseVariantHints(filePath, folderType, assignment.LibraryRootPath)
 	if existing != nil && existing.EditionSource == editionSourceImport && existing.EditionKey != "" {
-		variantHints = &naming.VariantHints{
+		identity.variant = &naming.VariantHints{
 			EditionRaw:            existing.EditionRaw,
 			EditionKey:            existing.EditionKey,
 			EditionSource:         existing.EditionSource,
@@ -3458,7 +3610,34 @@ func populateScanIdentity(
 			MultiEpisodeStart:     existing.MultiEpisodeStart,
 			MultiEpisodeEnd:       existing.MultiEpisodeEnd,
 		}
+	} else {
+		identity.variant = naming.ParseVariantHints(filePath, folderType, assignment.LibraryRootPath)
 	}
+	return identity
+}
+
+func (identity *scanFileIdentity) populate(mf *models.MediaFile, groupAssignment fileGroupAssignment) {
+	if identity.rootPath != "" {
+		mf.CanonicalRootPath = filepath.Clean(identity.rootPath)
+	}
+	mf.ObservedRootPath = filepath.Clean(groupAssignment.ObservedRootPath)
+	mf.ContentGroupKey = groupAssignment.ContentGroupKey
+	mf.GroupKeyVersion = groupAssignment.GroupKeyVersion
+	mf.BaseTitle = groupAssignment.BaseTitle
+	mf.BaseYear = groupAssignment.BaseYear
+	mf.BaseType = groupAssignment.BaseType
+	mf.IdentityConfidence = groupAssignment.Confidence
+	mf.IdentityJSON = append([]byte(nil), groupAssignment.EvidenceJSON...)
+	if !librarykind.IsMovie(identity.folderType) {
+		if identity.filename == nil {
+			identity.filename = naming.ParseFilename(identity.filePath, identity.folderType, identity.libraryRootPath)
+		}
+		if filename := identity.filename; filename != nil && filename.Type == seriesBaseType && filename.EpisodeNum > 0 {
+			mf.SeasonNumber = filename.SeasonNum
+			mf.EpisodeNumber = filename.EpisodeNum
+		}
+	}
+	variantHints := identity.variant
 	if variantHints != nil {
 		mf.EditionRaw = variantHints.EditionRaw
 		mf.EditionKey = variantHints.EditionKey
@@ -3526,9 +3705,8 @@ func scanStateUpdateReasons(
 	fileModifiedAt time.Time,
 	currentExternalSubtitlePaths []string,
 	externalSubtitlesChecked bool,
-	assignment fileRootAssignment,
+	identity scanFileIdentity,
 	groupAssignment fileGroupAssignment,
-	libraryType string,
 	canRepairProbe bool,
 ) []string {
 	if existing == nil {
@@ -3555,7 +3733,7 @@ func scanStateUpdateReasons(
 	} else if hasMissingExternalSubtitlePath(existing.ExternalSubtitlePaths) {
 		reasons = append(reasons, "external_subtitle_missing")
 	}
-	if scanStateRootAssignmentChanged(existing, assignment, libraryType) {
+	if scanStateRootAssignmentChanged(existing, identity) {
 		reasons = append(reasons, "root_assignment_changed")
 	}
 	if scanStateGroupAssignmentChanged(existing, groupAssignment) {
@@ -3903,6 +4081,10 @@ func (s *Scanner) enqueueMetadataWork(ctx context.Context, folder *models.MediaF
 		if strings.TrimSpace(file.ObservedRootPath) == "" {
 			return nil
 		}
+		if dirty, ok := ctx.Value(seriesQueueBatchKey{}).(*atomic.Bool); ok {
+			dirty.Store(true)
+			return nil
+		}
 		if err := s.metadataQueue.EnqueueSeriesRoot(ctx, folder.ID, file.ObservedRootPath); err != nil {
 			return err
 		}
@@ -4145,34 +4327,11 @@ func (s *Scanner) logRootInferenceDisagreements(assignments map[string]fileRootA
 	}
 }
 
-func scanStateRootAssignmentChanged(existing *scanStateFile, assignment fileRootAssignment, libraryType string) bool {
-	if existing == nil {
+func scanStateRootAssignmentChanged(existing *scanStateFile, identity scanFileIdentity) bool {
+	if existing == nil || filepath.Clean(existing.CanonicalRootPath) != filepath.Clean(identity.rootPath) {
 		return true
 	}
-	expectedRoot := assignment.RootPath
-	if expectedRoot == "" {
-		if root, ok := naming.DetectCanonicalRoot(existing.FilePath, libraryType, assignment.LibraryRootPath); ok {
-			expectedRoot = filepath.Clean(root.RootPath)
-		}
-	}
-	if filepath.Clean(existing.CanonicalRootPath) != filepath.Clean(expectedRoot) {
-		return true
-	}
-
-	hints := naming.ParseVariantHints(existing.FilePath, libraryType, assignment.LibraryRootPath)
-	if existing.EditionSource == editionSourceImport && existing.EditionKey != "" {
-		hints = &naming.VariantHints{
-			EditionRaw:            existing.EditionRaw,
-			EditionKey:            existing.EditionKey,
-			EditionSource:         existing.EditionSource,
-			EditionConfidence:     existing.EditionConfidence,
-			PresentationKind:      existing.PresentationKind,
-			PresentationGroupKey:  existing.PresentationGroupKey,
-			PresentationPartIndex: existing.PresentationPartIndex,
-			MultiEpisodeStart:     existing.MultiEpisodeStart,
-			MultiEpisodeEnd:       existing.MultiEpisodeEnd,
-		}
-	}
+	hints := identity.variant
 	if hints == nil {
 		hints = &naming.VariantHints{}
 	}

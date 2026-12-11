@@ -1263,41 +1263,25 @@ func scanCostLibraryBudget(kind string) scanCostBudget {
 			writes: map[string]scanCostTuples{
 				// legitimate: 1 last-scanned update; debt: 1 warning rewrite.
 				"media_folders": {upd: 2},
-				// debt: replace unchanged group-location pairs.
-				"media_group_locations": {ins: 40, del: 40},
 				// legitimate: one-time cleanup; the next sync deletes the rows of the four untagged titles, whose queued match failed
 				// and which the post-scan retry then matched without deleting the row.
 				"movie_match_queue": {del: 4},
-				// debt: replace unchanged observed locations.
-				"observed_media_locations": {ins: 40, del: 40},
-				// debt: replace unchanged groups.
-				"scanned_media_groups": {ins: 40, del: 40},
-				// debt: rewrite root last-seen state.
-				"scanned_media_roots": {upd: 40},
 				// legitimate: sighting writes; last_seen_at is a shown sighting time the admin Skipped Roots list sorts on.
 				"skipped_media_roots": {upd: 4},
 			},
-			statements:  map[string]int64{"finalize": 4, "match": 14, "other": 277},
-			folderReads: 6,
+			statements:  map[string]int64{"finalize": 4, "match": 12, "other": 67},
+			folderReads: 4,
 		}
 	}
 	return scanCostBudget{
 		writes: map[string]scanCostTuples{
 			// legitimate: 1 last-scanned update; debt: 1 warning rewrite.
 			"media_folders": {upd: 2},
-			// debt: replace unchanged group-location pairs.
-			"media_group_locations": {ins: 6, del: 6},
-			// debt: replace unchanged observed locations.
-			"observed_media_locations": {ins: 6, del: 6},
-			// debt: replace unchanged groups.
-			"scanned_media_groups": {ins: 6, del: 6},
-			// debt: rewrite root last-seen state.
-			"scanned_media_roots": {upd: 6},
 			// legitimate: sighting writes; last_seen_at is a shown sighting time the admin Skipped Roots list sorts on.
 			"skipped_media_roots": {upd: 1},
 		},
-		statements:  map[string]int64{"finalize": 4, "match": 14, "other": 107},
-		folderReads: 6,
+		statements:  map[string]int64{"finalize": 4, "match": 12, "other": 67},
+		folderReads: 4,
 	}
 }
 
@@ -1306,17 +1290,8 @@ func scanCostScopeBudget(kind string) scanCostBudget {
 	if kind == "movies" {
 		// The scope is one title's folder: its group and locations lie inside it.
 		return scanCostBudget{
-			writes: map[string]scanCostTuples{
-				// debt: replace the scope's unchanged group-location pair.
-				"media_group_locations": {ins: 1, del: 1},
-				// debt: replace the scope's unchanged observed location.
-				"observed_media_locations": {ins: 1, del: 1},
-				// debt: replace the scope's unchanged group.
-				"scanned_media_groups": {ins: 1, del: 1},
-				// debt: rewrite the scope's root last-seen state.
-				"scanned_media_roots": {upd: 1},
-			},
-			statements:  map[string]int64{"finalize": 2, "match": 7, "other": 56},
+			writes:      map[string]scanCostTuples{},
+			statements:  map[string]int64{"finalize": 2, "match": 5, "other": 46},
 			folderReads: 4,
 		}
 	}
@@ -1330,8 +1305,8 @@ func scanCostScopeBudget(kind string) scanCostBudget {
 			// debt: rewrite the ancestor series root's last-seen state.
 			"scanned_media_roots": {upd: 1},
 		},
-		statements:  map[string]int64{"finalize": 2, "match": 7, "other": 87},
-		folderReads: 6,
+		statements:  map[string]int64{"finalize": 2, "match": 5, "other": 80},
+		folderReads: 4,
 	}
 }
 
@@ -1367,7 +1342,7 @@ func scanCostCheckNoop(t testing.TB, label string, pass scanCostPass, files int,
 		t.Errorf("scan-cost %s drain polls: observed %d, want >= 1; drain statements=%d", label, pass.polls, tracer.statements["drain"])
 	}
 	// Each drain poll issues the same statements, so the drain budget is per poll.
-	const statementsPerPoll int64 = 3
+	const statementsPerPoll int64 = 1
 	scanCostCheckValue(t, label+" drain statements", tracer.statements["drain"], pass.polls*statementsPerPoll)
 }
 
@@ -1406,10 +1381,9 @@ func scanCostGate(t *testing.T, kind string) {
 // TestScanCostNoopRescanDB measures a whole-library ingest twice, then a
 // selective subtree ingest, on owned movie and series databases. Each no-op
 // pass pins outcomes, probes, provider calls, per-table writes, and per-phase
-// statements, including concurrent drain polls. The series case takes about 12 s
-// because its first pass waits out the executor's fixed 11 s TV settle window
-// (scopedTVDrainSettleWindow in internal/libraryingest/executor.go); the real
-// ingest path, not a shortened window, is what the gate measures.
+// statements, including concurrent drain polls. Completed directory scans flush
+// the TV queue's quiet window immediately rather than waiting out the fixed
+// settle window.
 func TestScanCostNoopRescanDB(t *testing.T) {
 	t.Run("movies", func(t *testing.T) {
 		scanCostGate(t, "movies")

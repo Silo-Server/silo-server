@@ -123,71 +123,80 @@ func (r *ScannedRootRepository) ListByFolder(
 }
 
 func (r *ScannedRootRepository) Upsert(ctx context.Context, root models.ScannedMediaRoot) error {
-	_, err := r.pool.Exec(ctx, `
-		INSERT INTO scanned_media_roots (
-			media_folder_id, root_path, state, inferred_type, type_confidence,
-			title, year, tmdb_id, imdb_id, tvdb_id, observed_file_count,
-			sample_file_path, evidence_json, override_source, first_seen_at, last_seen_at
-		)
-		VALUES (
-			$1, $2, $3, $4, $5,
-			$6, $7, $8, $9, $10, $11,
-			$12, COALESCE($13, '{}'::jsonb), $14, NOW(), NOW()
-		)
-		ON CONFLICT (media_folder_id, root_path) DO UPDATE SET
-			state = EXCLUDED.state,
-			inferred_type = EXCLUDED.inferred_type,
-			type_confidence = EXCLUDED.type_confidence,
-			title = EXCLUDED.title,
-			year = EXCLUDED.year,
-			tmdb_id = EXCLUDED.tmdb_id,
-			imdb_id = EXCLUDED.imdb_id,
-			tvdb_id = EXCLUDED.tvdb_id,
-			observed_file_count = EXCLUDED.observed_file_count,
-			sample_file_path = EXCLUDED.sample_file_path,
-			evidence_json = EXCLUDED.evidence_json,
-			override_source = EXCLUDED.override_source,
-			last_seen_at = NOW()
-	`,
-		root.MediaFolderID,
-		root.RootPath,
-		root.State,
-		root.InferredType,
-		root.TypeConfidence,
-		root.Title,
-		root.Year,
-		root.TmdbID,
-		root.ImdbID,
-		root.TvdbID,
-		root.ObservedFileCount,
-		root.SampleFilePath,
-		root.EvidenceJSON,
-		root.OverrideSource,
-	)
-	if err != nil {
-		return fmt.Errorf("upserting scanned media root: %w", err)
-	}
-	return nil
+	return r.UpsertMany(ctx, []models.ScannedMediaRoot{root})
 }
 
-func (r *ScannedRootRepository) UpsertMany(ctx context.Context, roots []models.ScannedMediaRoot) error {
-	if len(roots) == 0 {
+func (r *ScannedRootRepository) UpsertMany(ctx context.Context, rows []models.ScannedMediaRoot) error {
+	if len(rows) == 0 {
 		return nil
 	}
-
-	batch := &pgx.Batch{}
-	for _, root := range roots {
-		batch.Queue(`
-		INSERT INTO scanned_media_roots (
-			media_folder_id, root_path, state, inferred_type, type_confidence,
-			title, year, tmdb_id, imdb_id, tvdb_id, observed_file_count,
-			sample_file_path, evidence_json, override_source, first_seen_at, last_seen_at
+	mediaFolderID := make([]int, 0, len(rows))
+	rootPath := make([]string, 0, len(rows))
+	state := make([]string, 0, len(rows))
+	inferredType := make([]string, 0, len(rows))
+	typeConfidence := make([]string, 0, len(rows))
+	title := make([]string, 0, len(rows))
+	year := make([]int, 0, len(rows))
+	tmdbID := make([]string, 0, len(rows))
+	imdbID := make([]string, 0, len(rows))
+	tvdbID := make([]string, 0, len(rows))
+	observedFileCount := make([]int, 0, len(rows))
+	sampleFilePath := make([]string, 0, len(rows))
+	evidenceJSON := make([][]byte, 0, len(rows))
+	overrideSource := make([]string, 0, len(rows))
+	for _, row := range rows {
+		mediaFolderID = append(mediaFolderID, row.MediaFolderID)
+		rootPath = append(rootPath, row.RootPath)
+		state = append(state, row.State)
+		inferredType = append(inferredType, row.InferredType)
+		typeConfidence = append(typeConfidence, row.TypeConfidence)
+		title = append(title, row.Title)
+		year = append(year, row.Year)
+		tmdbID = append(tmdbID, row.TmdbID)
+		imdbID = append(imdbID, row.ImdbID)
+		tvdbID = append(tvdbID, row.TvdbID)
+		observedFileCount = append(observedFileCount, row.ObservedFileCount)
+		sampleFilePath = append(sampleFilePath, row.SampleFilePath)
+		evidenceJSON = append(evidenceJSON, row.EvidenceJSON)
+		overrideSource = append(overrideSource, row.OverrideSource)
+	}
+	_, err := r.pool.Exec(ctx, `
+		WITH incoming AS (
+			SELECT *
+			FROM unnest($1::integer[], $2::text[], $3::text[], $4::text[],
+			$5::text[], $6::text[], $7::integer[], $8::text[],
+			$9::text[], $10::text[], $11::integer[], $12::text[],
+			$13::jsonb[], $14::text[])
+			  AS rows(media_folder_id, root_path, state, inferred_type,
+			type_confidence, title, year, tmdb_id,
+			imdb_id, tvdb_id, observed_file_count, sample_file_path,
+			evidence_json, override_source)
 		)
-		VALUES (
-			$1, $2, $3, $4, $5,
-			$6, $7, $8, $9, $10, $11,
-			$12, COALESCE($13, '{}'::jsonb), $14, NOW(), NOW()
+		INSERT INTO scanned_media_roots AS stored (
+			media_folder_id, root_path, state, inferred_type,
+			type_confidence, title, year, tmdb_id,
+			imdb_id, tvdb_id, observed_file_count, sample_file_path,
+			evidence_json, override_source
 		)
+		SELECT media_folder_id, root_path, state, inferred_type,
+			type_confidence, title, year, tmdb_id,
+			imdb_id, tvdb_id, observed_file_count, sample_file_path,
+			COALESCE(evidence_json, '{}'::jsonb), override_source
+		FROM incoming
+		WHERE NOT EXISTS (
+			SELECT 1 FROM scanned_media_roots prior
+			WHERE prior.media_folder_id = incoming.media_folder_id
+			  AND prior.root_path = incoming.root_path
+			  AND (prior.state, prior.inferred_type, prior.type_confidence,
+				   prior.title, prior.year, prior.tmdb_id,
+				   prior.imdb_id, prior.tvdb_id, prior.observed_file_count,
+				   prior.sample_file_path, prior.evidence_json, prior.override_source)
+			       IS NOT DISTINCT FROM (incoming.state, incoming.inferred_type, incoming.type_confidence,
+				   incoming.title, incoming.year, incoming.tmdb_id,
+				   incoming.imdb_id, incoming.tvdb_id, incoming.observed_file_count,
+				   incoming.sample_file_path, COALESCE(incoming.evidence_json, '{}'::jsonb), incoming.override_source)
+		)
+		ORDER BY media_folder_id, root_path
 		ON CONFLICT (media_folder_id, root_path) DO UPDATE SET
 			state = EXCLUDED.state,
 			inferred_type = EXCLUDED.inferred_type,
@@ -202,30 +211,18 @@ func (r *ScannedRootRepository) UpsertMany(ctx context.Context, roots []models.S
 			evidence_json = EXCLUDED.evidence_json,
 			override_source = EXCLUDED.override_source,
 			last_seen_at = NOW()
-		`,
-			root.MediaFolderID,
-			root.RootPath,
-			root.State,
-			root.InferredType,
-			root.TypeConfidence,
-			root.Title,
-			root.Year,
-			root.TmdbID,
-			root.ImdbID,
-			root.TvdbID,
-			root.ObservedFileCount,
-			root.SampleFilePath,
-			root.EvidenceJSON,
-			root.OverrideSource,
-		)
-	}
-
-	results := r.pool.SendBatch(ctx, batch)
-	defer results.Close()
-	for range roots {
-		if _, err := results.Exec(); err != nil {
-			return fmt.Errorf("upserting scanned media roots: %w", err)
-		}
+		WHERE (stored.state, stored.inferred_type, stored.type_confidence,
+			stored.title, stored.year, stored.tmdb_id,
+			stored.imdb_id, stored.tvdb_id, stored.observed_file_count,
+			stored.sample_file_path, stored.evidence_json, stored.override_source)
+		   IS DISTINCT FROM (EXCLUDED.state, EXCLUDED.inferred_type, EXCLUDED.type_confidence,
+			EXCLUDED.title, EXCLUDED.year, EXCLUDED.tmdb_id,
+			EXCLUDED.imdb_id, EXCLUDED.tvdb_id, EXCLUDED.observed_file_count,
+			EXCLUDED.sample_file_path, EXCLUDED.evidence_json, EXCLUDED.override_source)
+	`, mediaFolderID, rootPath, state, inferredType, typeConfidence, title, year,
+		tmdbID, imdbID, tvdbID, observedFileCount, sampleFilePath, evidenceJSON, overrideSource)
+	if err != nil {
+		return fmt.Errorf("reconciling scanned media roots: %w", err)
 	}
 	return nil
 }

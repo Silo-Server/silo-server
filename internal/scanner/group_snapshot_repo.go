@@ -173,221 +173,140 @@ func escapeLikePattern(s string) string {
 	return s
 }
 
-func (r *ScannedGroupRepository) UpsertMany(ctx context.Context, groups []models.ScannedMediaGroup) error {
-	if len(groups) == 0 {
+func (r *ScannedGroupRepository) UpsertMany(ctx context.Context, rows []models.ScannedMediaGroup) error {
+	if len(rows) == 0 {
 		return nil
 	}
-	batch := &pgx.Batch{}
-	for _, group := range groups {
-		batch.Queue(`
-			INSERT INTO scanned_media_groups (
-				media_folder_id, group_key_version, content_group_key, state, inferred_type,
-				type_confidence, base_title, base_year, tmdb_id, imdb_id, tvdb_id, observed_file_count,
-				sample_file_path, sample_observed_root_path, evidence_json, override_source, first_seen_at, last_seen_at
-			)
-			VALUES (
-				$1, $2, $3, $4, $5,
-				$6, $7, $8, $9, $10, $11, $12,
-				$13, $14, COALESCE($15, '{}'::jsonb), $16, NOW(), NOW()
-			)
-			ON CONFLICT (media_folder_id, group_key_version, content_group_key) DO UPDATE SET
-				state = EXCLUDED.state,
-				inferred_type = EXCLUDED.inferred_type,
-				type_confidence = EXCLUDED.type_confidence,
-				base_title = EXCLUDED.base_title,
-				base_year = EXCLUDED.base_year,
-				tmdb_id = EXCLUDED.tmdb_id,
-				imdb_id = EXCLUDED.imdb_id,
-				tvdb_id = EXCLUDED.tvdb_id,
-				observed_file_count = EXCLUDED.observed_file_count,
-				sample_file_path = EXCLUDED.sample_file_path,
-				sample_observed_root_path = EXCLUDED.sample_observed_root_path,
-				evidence_json = EXCLUDED.evidence_json,
-				override_source = EXCLUDED.override_source,
-				last_seen_at = NOW()
-		`,
-			group.MediaFolderID,
-			group.GroupKeyVersion,
-			group.ContentGroupKey,
-			group.State,
-			group.InferredType,
-			group.TypeConfidence,
-			group.BaseTitle,
-			group.BaseYear,
-			group.TmdbID,
-			group.ImdbID,
-			group.TvdbID,
-			group.ObservedFileCount,
-			group.SampleFilePath,
-			group.SampleObservedRootPath,
-			group.EvidenceJSON,
-			group.OverrideSource,
-		)
-	}
-
-	results := r.pool.SendBatch(ctx, batch)
-	defer results.Close()
-	for range groups {
-		if _, err := results.Exec(); err != nil {
-			return fmt.Errorf("upserting scanned media groups: %w", err)
-		}
-	}
-	return nil
+	return r.reconcile(ctx, rows, 0, "")
 }
 
-func (r *ScannedGroupRepository) ReplaceForFolder(ctx context.Context, folderID int, groups []models.ScannedMediaGroup) error {
-	tx, err := r.pool.Begin(ctx)
+func (r *ScannedGroupRepository) ReplaceForFolder(ctx context.Context, folderID int, rows []models.ScannedMediaGroup) error {
+	return r.reconcile(ctx, rows, folderID, "")
+}
+
+func (r *ScannedGroupRepository) ReplaceInScope(ctx context.Context, folderID int, scopePath string, rows []models.ScannedMediaGroup) error {
+	return r.reconcile(ctx, rows, folderID, scopePath)
+}
+
+func (r *ScannedGroupRepository) reconcile(ctx context.Context, rows []models.ScannedMediaGroup, folderID int, scopePath string) error {
+	mediaFolderID := make([]int, 0, len(rows))
+	groupKeyVersion := make([]int, 0, len(rows))
+	contentGroupKey := make([]string, 0, len(rows))
+	state := make([]string, 0, len(rows))
+	inferredType := make([]string, 0, len(rows))
+	typeConfidence := make([]string, 0, len(rows))
+	baseTitle := make([]string, 0, len(rows))
+	baseYear := make([]int, 0, len(rows))
+	tmdbID := make([]string, 0, len(rows))
+	imdbID := make([]string, 0, len(rows))
+	tvdbID := make([]string, 0, len(rows))
+	observedFileCount := make([]int, 0, len(rows))
+	sampleFilePath := make([]string, 0, len(rows))
+	sampleObservedRootPath := make([]string, 0, len(rows))
+	evidenceJSON := make([][]byte, 0, len(rows))
+	overrideSource := make([]string, 0, len(rows))
+	for _, row := range rows {
+		mediaFolderID = append(mediaFolderID, row.MediaFolderID)
+		groupKeyVersion = append(groupKeyVersion, row.GroupKeyVersion)
+		contentGroupKey = append(contentGroupKey, row.ContentGroupKey)
+		state = append(state, row.State)
+		inferredType = append(inferredType, row.InferredType)
+		typeConfidence = append(typeConfidence, row.TypeConfidence)
+		baseTitle = append(baseTitle, row.BaseTitle)
+		baseYear = append(baseYear, row.BaseYear)
+		tmdbID = append(tmdbID, row.TmdbID)
+		imdbID = append(imdbID, row.ImdbID)
+		tvdbID = append(tvdbID, row.TvdbID)
+		observedFileCount = append(observedFileCount, row.ObservedFileCount)
+		sampleFilePath = append(sampleFilePath, row.SampleFilePath)
+		sampleObservedRootPath = append(sampleObservedRootPath, row.SampleObservedRootPath)
+		evidenceJSON = append(evidenceJSON, row.EvidenceJSON)
+		overrideSource = append(overrideSource, row.OverrideSource)
+	}
+	_, err := r.pool.Exec(ctx, reconcileScannedGroupsSQL, mediaFolderID, groupKeyVersion, contentGroupKey, state, inferredType, typeConfidence, baseTitle,
+		baseYear, tmdbID, imdbID, tvdbID, observedFileCount, sampleFilePath, sampleObservedRootPath,
+		evidenceJSON, overrideSource, folderID, scopePath)
 	if err != nil {
-		return fmt.Errorf("begin scanned group replace transaction: %w", err)
-	}
-	defer tx.Rollback(ctx) //nolint:errcheck
-
-	if _, err := tx.Exec(ctx, `DELETE FROM scanned_media_groups WHERE media_folder_id = $1`, folderID); err != nil {
-		return fmt.Errorf("clearing scanned media groups: %w", err)
-	}
-
-	batch := &pgx.Batch{}
-	for _, group := range groups {
-		batch.Queue(`
-			INSERT INTO scanned_media_groups (
-				media_folder_id, group_key_version, content_group_key, state, inferred_type,
-				type_confidence, base_title, base_year, tmdb_id, imdb_id, tvdb_id, observed_file_count,
-				sample_file_path, sample_observed_root_path, evidence_json, override_source, first_seen_at, last_seen_at
-			)
-			VALUES (
-				$1, $2, $3, $4, $5,
-				$6, $7, $8, $9, $10, $11, $12,
-				$13, $14, COALESCE($15, '{}'::jsonb), $16, NOW(), NOW()
-			)
-			ON CONFLICT (media_folder_id, group_key_version, content_group_key) DO UPDATE SET
-				state = EXCLUDED.state,
-				inferred_type = EXCLUDED.inferred_type,
-				type_confidence = EXCLUDED.type_confidence,
-				base_title = EXCLUDED.base_title,
-				base_year = EXCLUDED.base_year,
-				tmdb_id = EXCLUDED.tmdb_id,
-				imdb_id = EXCLUDED.imdb_id,
-				tvdb_id = EXCLUDED.tvdb_id,
-				observed_file_count = EXCLUDED.observed_file_count,
-				sample_file_path = EXCLUDED.sample_file_path,
-				sample_observed_root_path = EXCLUDED.sample_observed_root_path,
-				evidence_json = EXCLUDED.evidence_json,
-				override_source = EXCLUDED.override_source,
-				last_seen_at = NOW()
-		`,
-			group.MediaFolderID,
-			group.GroupKeyVersion,
-			group.ContentGroupKey,
-			group.State,
-			group.InferredType,
-			group.TypeConfidence,
-			group.BaseTitle,
-			group.BaseYear,
-			group.TmdbID,
-			group.ImdbID,
-			group.TvdbID,
-			group.ObservedFileCount,
-			group.SampleFilePath,
-			group.SampleObservedRootPath,
-			group.EvidenceJSON,
-			group.OverrideSource,
-		)
-	}
-	results := tx.SendBatch(ctx, batch)
-	for range groups {
-		if _, err := results.Exec(); err != nil {
-			_ = results.Close()
-			return fmt.Errorf("inserting scanned media groups: %w", err)
-		}
-	}
-	if err := results.Close(); err != nil {
-		return fmt.Errorf("closing scanned group batch: %w", err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("commit scanned group replace transaction: %w", err)
+		return fmt.Errorf("reconciling scanned media groups: %w", err)
 	}
 	return nil
 }
 
-func (r *ScannedGroupRepository) ReplaceInScope(
-	ctx context.Context,
-	folderID int,
-	scopePath string,
-	groups []models.ScannedMediaGroup,
-) error {
-	tx, err := r.pool.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("begin scanned group scoped replace transaction: %w", err)
-	}
-	defer tx.Rollback(ctx) //nolint:errcheck
-
-	if _, err := tx.Exec(ctx, `
-		DELETE FROM scanned_media_groups
-		WHERE media_folder_id = $1
-		  AND (sample_observed_root_path = $2 OR strpos(sample_observed_root_path, $2 || '/') = 1)
-	`, folderID, scopePath); err != nil {
-		return fmt.Errorf("clearing scanned media groups in scope: %w", err)
-	}
-
-	batch := &pgx.Batch{}
-	for _, group := range groups {
-		batch.Queue(`
-			INSERT INTO scanned_media_groups (
-				media_folder_id, group_key_version, content_group_key, state, inferred_type,
-				type_confidence, base_title, base_year, tmdb_id, imdb_id, tvdb_id, observed_file_count,
-				sample_file_path, sample_observed_root_path, evidence_json, override_source, first_seen_at, last_seen_at
-			)
-				VALUES (
-					$1, $2, $3, $4, $5,
-					$6, $7, $8, $9, $10, $11, $12,
-					$13, $14, COALESCE($15, '{}'::jsonb), $16, NOW(), NOW()
-				)
-				ON CONFLICT (media_folder_id, group_key_version, content_group_key) DO UPDATE SET
-					state = EXCLUDED.state,
-					inferred_type = EXCLUDED.inferred_type,
-					type_confidence = EXCLUDED.type_confidence,
-					base_title = EXCLUDED.base_title,
-					base_year = EXCLUDED.base_year,
-					tmdb_id = EXCLUDED.tmdb_id,
-					imdb_id = EXCLUDED.imdb_id,
-					tvdb_id = EXCLUDED.tvdb_id,
-					observed_file_count = EXCLUDED.observed_file_count,
-					sample_file_path = EXCLUDED.sample_file_path,
-					sample_observed_root_path = EXCLUDED.sample_observed_root_path,
-					evidence_json = EXCLUDED.evidence_json,
-					override_source = EXCLUDED.override_source,
-					last_seen_at = NOW()
-			`,
-			group.MediaFolderID,
-			group.GroupKeyVersion,
-			group.ContentGroupKey,
-			group.State,
-			group.InferredType,
-			group.TypeConfidence,
-			group.BaseTitle,
-			group.BaseYear,
-			group.TmdbID,
-			group.ImdbID,
-			group.TvdbID,
-			group.ObservedFileCount,
-			group.SampleFilePath,
-			group.SampleObservedRootPath,
-			group.EvidenceJSON,
-			group.OverrideSource,
+// Reconcile against one database snapshot so obsolete keys can be pruned
+// without locking unchanged entries or re-inserting their sightings.
+const reconcileScannedGroupsSQL = `
+		WITH incoming AS (
+			SELECT *
+			FROM unnest($1::integer[], $2::integer[], $3::text[], $4::text[],
+			$5::text[], $6::text[], $7::text[], $8::integer[],
+			$9::text[], $10::text[], $11::text[], $12::integer[],
+			$13::text[], $14::text[], $15::jsonb[], $16::text[])
+			  AS rows(media_folder_id, group_key_version, content_group_key, state,
+			inferred_type, type_confidence, base_title, base_year,
+			tmdb_id, imdb_id, tvdb_id, observed_file_count,
+			sample_file_path, sample_observed_root_path, evidence_json, override_source)
+		), removed AS (
+			DELETE FROM scanned_media_groups stale
+			WHERE stale.media_folder_id = $17
+			  AND ($18 = '' OR (stale.sample_observed_root_path = $18 OR strpos(stale.sample_observed_root_path, $18 || '/') = 1))
+			  AND NOT EXISTS (
+				SELECT 1 FROM incoming
+				WHERE incoming.media_folder_id = stale.media_folder_id
+				  AND incoming.group_key_version = stale.group_key_version
+				  AND incoming.content_group_key = stale.content_group_key
+			  )
 		)
-	}
-	results := tx.SendBatch(ctx, batch)
-	for range groups {
-		if _, err := results.Exec(); err != nil {
-			_ = results.Close()
-			return fmt.Errorf("inserting scanned media groups in scope: %w", err)
-		}
-	}
-	if err := results.Close(); err != nil {
-		return fmt.Errorf("closing scanned group scoped batch: %w", err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("commit scanned group scoped replace transaction: %w", err)
-	}
-	return nil
-}
+		INSERT INTO scanned_media_groups AS stored (
+			media_folder_id, group_key_version, content_group_key, state,
+			inferred_type, type_confidence, base_title, base_year,
+			tmdb_id, imdb_id, tvdb_id, observed_file_count,
+			sample_file_path, sample_observed_root_path, evidence_json, override_source
+		)
+		SELECT media_folder_id, group_key_version, content_group_key, state,
+			inferred_type, type_confidence, base_title, base_year,
+			tmdb_id, imdb_id, tvdb_id, observed_file_count,
+			sample_file_path, sample_observed_root_path, COALESCE(evidence_json, '{}'::jsonb), override_source
+		FROM incoming
+		WHERE NOT EXISTS (
+			SELECT 1 FROM scanned_media_groups prior
+			WHERE prior.media_folder_id = incoming.media_folder_id
+			  AND prior.group_key_version = incoming.group_key_version
+			  AND prior.content_group_key = incoming.content_group_key
+			  AND (prior.state, prior.inferred_type, prior.type_confidence,
+				   prior.base_title, prior.base_year, prior.tmdb_id,
+				   prior.imdb_id, prior.tvdb_id, prior.observed_file_count,
+				   prior.sample_file_path, prior.sample_observed_root_path, prior.evidence_json,
+				   prior.override_source)
+			       IS NOT DISTINCT FROM (incoming.state, incoming.inferred_type, incoming.type_confidence,
+				   incoming.base_title, incoming.base_year, incoming.tmdb_id,
+				   incoming.imdb_id, incoming.tvdb_id, incoming.observed_file_count,
+				   incoming.sample_file_path, incoming.sample_observed_root_path, COALESCE(incoming.evidence_json, '{}'::jsonb),
+				   incoming.override_source)
+		)
+		ORDER BY media_folder_id, group_key_version, content_group_key
+		ON CONFLICT (media_folder_id, group_key_version, content_group_key) DO UPDATE SET
+			state = EXCLUDED.state,
+			inferred_type = EXCLUDED.inferred_type,
+			type_confidence = EXCLUDED.type_confidence,
+			base_title = EXCLUDED.base_title,
+			base_year = EXCLUDED.base_year,
+			tmdb_id = EXCLUDED.tmdb_id,
+			imdb_id = EXCLUDED.imdb_id,
+			tvdb_id = EXCLUDED.tvdb_id,
+			observed_file_count = EXCLUDED.observed_file_count,
+			sample_file_path = EXCLUDED.sample_file_path,
+			sample_observed_root_path = EXCLUDED.sample_observed_root_path,
+			evidence_json = EXCLUDED.evidence_json,
+			override_source = EXCLUDED.override_source,
+			last_seen_at = NOW()
+		WHERE (stored.state, stored.inferred_type, stored.type_confidence,
+			stored.base_title, stored.base_year, stored.tmdb_id,
+			stored.imdb_id, stored.tvdb_id, stored.observed_file_count,
+			stored.sample_file_path, stored.sample_observed_root_path, stored.evidence_json,
+			stored.override_source)
+		   IS DISTINCT FROM (EXCLUDED.state, EXCLUDED.inferred_type, EXCLUDED.type_confidence,
+			EXCLUDED.base_title, EXCLUDED.base_year, EXCLUDED.tmdb_id,
+			EXCLUDED.imdb_id, EXCLUDED.tvdb_id, EXCLUDED.observed_file_count,
+			EXCLUDED.sample_file_path, EXCLUDED.sample_observed_root_path, EXCLUDED.evidence_json,
+			EXCLUDED.override_source)
+	`
