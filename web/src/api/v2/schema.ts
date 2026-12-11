@@ -130727,7 +130727,7 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
-        /** @description Optional ID of the profile that captured the report. It can be a child profile and may differ from the current viewer. An ID that is not a profile on this account is ignored. */
+        /** @description Optional ID of the profile that captured the report. It can be a child profile and may differ from the current viewer. If the manifest also names a profile, the two IDs must match or the upload is rejected. A matching ID that is not a profile on this account is ignored. */
         "X-Profile-Id"?: string;
       };
       path?: never;
@@ -131247,7 +131247,7 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
-        /** @description Optional ID of the profile that captured the report. It can be a child profile and may differ from the current viewer. An ID that is not a profile on this account is ignored. */
+        /** @description Optional ID of the profile that captured the report. It can be a child profile and may differ from the current viewer. If the manifest also names a profile, the two IDs must match or the upload is rejected. A matching ID that is not a profile on this account is ignored. */
         "X-Profile-Id"?: string;
       };
       path: {
