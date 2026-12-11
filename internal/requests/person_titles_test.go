@@ -100,6 +100,11 @@ func TestPersonMissingTitlesListsCreditsTheLibraryLacks(t *testing.T) {
 			if got := personTitleRows(titles); !reflect.DeepEqual(got, tc.want) {
 				t.Fatalf("titles =\n%+v\nwant\n%+v", got, tc.want)
 			}
+			// The library is matched by TMDB ID alone: a person page must not
+			// ask TMDB for every credit's IMDb and TVDB IDs.
+			if len(client.externalIDCalls) != 0 {
+				t.Fatalf("looked up external IDs for %v", client.externalIDCalls)
+			}
 		})
 	}
 }

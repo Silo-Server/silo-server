@@ -59,7 +59,11 @@ func (s *Service) PersonMissingTitles(ctx context.Context, viewer Viewer, tmdbPe
 		}
 		mediaType = normalized
 	}
-	ctx = withPolicyCache(ctx)
+	// A filmography can run to hundreds of titles: match the library by TMDB
+	// ID alone rather than one TMDB external-ID call per credit. A library
+	// title without a TMDB ID then lists as missing; requesting it is still
+	// refused as already available, since creation checks every ID.
+	ctx = withTMDBOnlyPresence(withPolicyCache(ctx))
 	if err := s.ensureProfileRequestsAllowed(ctx, viewer); err != nil {
 		return nil, err
 	}

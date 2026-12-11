@@ -243,9 +243,12 @@ Requests do not have to be on. With requests off the list stays, and items
 without an active request read `request.reason: requests_disabled`. Clients
 read `requests_enabled` from `GET /api/v2/requests/status` and, while it is
 false, show the titles without a request action and without linking to the
-request detail, which answers `409` while requests are off. A title is missing when no library on the server has it,
-so a title in a library the viewer cannot see appears in neither the library
-view nor this list. The viewer's rating ceiling hides titles above it, as on
+request detail, which answers `409` while requests are off. A title is missing when no library on the server has it
+under its TMDB ID, so a title in a library the viewer cannot see appears in
+neither the library view nor this list. The list matches by TMDB ID alone (one
+TMDB call per person, not one per credit), so a library title with no TMDB ID
+lists as missing; requesting it is refused as already available, because
+request creation checks the IMDb and TVDB IDs too. The viewer's rating ceiling hides titles above it, as on
 discovery.
 
 A profile blocked from requests is refused with `403`.
