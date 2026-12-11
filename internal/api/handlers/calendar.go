@@ -148,6 +148,11 @@ func (h *CalendarHandler) calendarScope(ctx context.Context, filter string, af c
 // calendarEvents runs the windowed query for a non-empty scope and groups the
 // events by the viewer's local day.
 func (h *CalendarHandler) calendarEvents(ctx context.Context, q CalendarQuery, af catalog.AccessFilter, scope calendarScope) (CalendarView, error) {
+	switch q.Filter {
+	case calendarFilterFollowing, calendarFilterFavorites, calendarFilterWatchlist:
+		// The profile's own records keep a movie the quality ceiling rules out.
+		af = af.ForPersonalRecords()
+	}
 	cf := catalog.CalendarFilter{
 		Start:              q.Start.AddDate(0, 0, -2),
 		End:                q.End.AddDate(0, 0, 2),
@@ -158,11 +163,6 @@ func (h *CalendarHandler) calendarEvents(ctx context.Context, q CalendarQuery, a
 		RestrictByIDs:      scope.restrict,
 		RestrictToIDs:      scope.ids,
 		LibraryID:          q.LibraryID,
-	}
-
-	if q.Filter == calendarFilterFavorites || q.Filter == calendarFilterWatchlist {
-		// The profile's own records keep a movie the quality ceiling rules out.
-		cf.MaxPlaybackQuality = ""
 	}
 
 	events, err := h.repo.ListEvents(ctx, cf)

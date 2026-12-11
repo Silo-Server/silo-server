@@ -34,14 +34,15 @@ func (calendarPersonalIDs) ListWatchedItemIDs(context.Context, int, string, []st
 }
 
 // The calendar applies the viewer's quality ceiling to movies, except on the
-// favorites and watchlist presets, which read the profile's own records.
+// following, favorites and watchlist presets, which read the profile's own
+// records.
 func TestCalendarAppliesQualityCeilingOutsideRecords(t *testing.T) {
 	for _, tc := range []struct {
 		filter string
 		want   string
 	}{
 		{calendarFilterAll, "1080p"},
-		{calendarFilterFollowing, "1080p"},
+		{calendarFilterFollowing, ""},
 		{calendarFilterFavorites, ""},
 		{calendarFilterWatchlist, ""},
 	} {
