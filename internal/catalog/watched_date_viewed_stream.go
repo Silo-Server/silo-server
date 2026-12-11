@@ -10,7 +10,6 @@ const (
 	// dateViewedStreamAlias names the relation a streamed date-viewed page
 	// reads its titles from; see dateViewedStreamSource.
 	dateViewedStreamAlias = "sort_viewed"
-	queryMatchAll         = "all"
 	queryOpIs             = "is"
 	mediaScopeManga       = "manga"
 )
@@ -197,9 +196,9 @@ func dateViewedStreamFrom(source, baseRelation string) string {
 }
 
 // streamsDateViewed reports whether a page of def can read the play stream of
-// dateViewedStreamSource: an episode page sorted by date viewed whose every
-// row must be watched. Only those rows have a viewed date, so the stream holds
-// every row the page can show. Other shapes keep the general plan.
+// dateViewedStreamSource: an episode page sorted by date viewed whose only
+// rule is watched is true. Only watched rows have a viewed date, so the stream
+// holds every row the page can show. Other shapes keep the general plan.
 //
 // Movies stay on the general plan. The stream walks plays until a page of the
 // scope's titles turns up, and most plays are episodes: on production a
@@ -213,7 +212,7 @@ func (e *QueryExecutor) streamsDateViewed(def QueryDefinition, scope string, acc
 	if !isEpisodeCatalogScope(scope) || access.UserID == 0 || strings.TrimSpace(access.ProfileID) == "" {
 		return false
 	}
-	return NormalizeQuerySort(def.Sort).Field == querySortDateViewed && requiresWatched(def)
+	return NormalizeQuerySort(def.Sort).Field == querySortDateViewed && watchedIsOnlyRule(def)
 }
 
 // limitsCandidates reports whether the rows are already limited to a candidate
@@ -234,33 +233,26 @@ func (e *QueryExecutor) limitsCandidates(access AccessFilter) bool {
 	return e.SourceWhere != "" || len(e.SourceOrder) > 0
 }
 
-// requiresWatched reports whether every row def matches must satisfy watched
-// is true: the rule sits in a group every row must match. It also refuses a
-// last_watched rule, whose history CTE the streamed plan does not carry.
-func requiresWatched(def QueryDefinition) bool {
-	groups := make([]QueryGroup, 0, len(def.Groups))
+// watchedIsOnlyRule reports whether watched is true is def's only rule. A
+// library and the media scope are not rules, so a library-scoped page still
+// streams. Any other rule keeps the general plan: a show, genre or year rule
+// that matches few of the profile's plays makes the stream read most of the
+// history before a page fills, while the general plan reads only the catalog
+// rows that rule leaves. On a synthetic 46,000-episode history one show's
+// page took 555 ms streamed against 66 ms on the general plan.
+func watchedIsOnlyRule(def QueryDefinition) bool {
+	var only *QueryRule
 	for _, group := range def.Groups {
-		for _, rule := range group.Rules {
-			if rule.Field == ruleFieldLastWatched {
+		for i := range group.Rules {
+			if only != nil {
 				return false
 			}
-		}
-		if len(group.Rules) > 0 {
-			groups = append(groups, group)
+			only = &group.Rules[i]
 		}
 	}
-	if def.Match != queryMatchAll && len(groups) > 1 {
+	if only == nil {
 		return false
 	}
-	for _, group := range groups {
-		if group.Match != queryMatchAll && len(group.Rules) > 1 {
-			continue
-		}
-		for _, rule := range group.Rules {
-			if value, ok := rule.Value.(bool); ok && value && rule.Field == displayFilterFieldWatched && rule.Op == queryOpIs {
-				return true
-			}
-		}
-	}
-	return false
+	value, ok := only.Value.(bool)
+	return ok && value && only.Field == displayFilterFieldWatched && only.Op == queryOpIs
 }

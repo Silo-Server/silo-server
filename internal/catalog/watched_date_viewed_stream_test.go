@@ -16,8 +16,8 @@ import (
 func TestDateViewedStreamSkipsCandidateSources(t *testing.T) {
 	def := QueryDefinition{
 		MediaScope: detailTypeEpisode,
-		Match:      queryMatchAll,
-		Groups:     []QueryGroup{{Match: queryMatchAll, Rules: []QueryRule{{Field: displayFilterFieldWatched, Op: queryOpIs, Value: true}}}},
+		Match:      "all",
+		Groups:     []QueryGroup{{Match: "all", Rules: []QueryRule{{Field: displayFilterFieldWatched, Op: queryOpIs, Value: true}}}},
 		Sort:       QuerySort{Field: querySortDateViewed, Order: "desc"},
 	}
 	access := AccessFilter{UserID: 1, ProfileID: "profile"}
@@ -58,6 +58,50 @@ func TestDateViewedStreamSkipsCandidateSources(t *testing.T) {
 			}
 			if got := strings.Contains(plan.countWhere(), "ANY(ARRAY("); got != tc.array {
 				t.Fatalf("count reads the history as an array = %v, want %v:\n%s", got, tc.array, plan.countWhere())
+			}
+		})
+	}
+}
+
+// Only a page whose one rule is watched is true streams. Any other rule keeps
+// the general plan: a rule that matches few of the profile's plays would make
+// the stream read most of the history before a page fills. A library is not a
+// rule, so the common request, a client's watched episodes in its TV library
+// with the rule alone in an "any" group, still streams.
+func TestDateViewedStreamOnlyWhenWatchedIsTheOnlyRule(t *testing.T) {
+	watched := QueryRule{Field: displayFilterFieldWatched, Op: queryOpIs, Value: true}
+	group := func(match string, rules ...QueryRule) QueryGroup { return QueryGroup{Match: match, Rules: rules} }
+	access := AccessFilter{UserID: 1, ProfileID: "profile"}
+	for _, tc := range []struct {
+		name    string
+		library []int
+		groups  []QueryGroup
+		streams bool
+	}{
+		{name: "watched alone", groups: []QueryGroup{group("all", watched)}, streams: true},
+		{name: "watched alone in an any group, one library", library: []int{1}, groups: []QueryGroup{group("any", watched)}, streams: true},
+		{name: "watched beside an empty group", groups: []QueryGroup{group("all", watched), group("all")}, streams: true},
+		{name: "one show", groups: []QueryGroup{group("all", watched, QueryRule{Field: ruleFieldShowTitle, Op: queryOpIs, Value: "Show"})}},
+		{name: "genre in its own group", groups: []QueryGroup{group("all", QueryRule{Field: "genre", Op: "contains", Value: "Drama"}), group("any", watched)}},
+		{name: "year", library: []int{1}, groups: []QueryGroup{group("all", QueryRule{Field: "year", Op: "gte", Value: 2000}), group("all", watched)}},
+		{name: "watched twice", groups: []QueryGroup{group("all", watched, watched)}},
+		{name: "unwatched", groups: []QueryGroup{group("all", QueryRule{Field: displayFilterFieldWatched, Op: queryOpIs, Value: false})}},
+		{name: "no rules"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			def := QueryDefinition{
+				LibraryIDs: tc.library,
+				MediaScope: detailTypeEpisode,
+				Match:      "all",
+				Groups:     tc.groups,
+				Sort:       QuerySort{Field: querySortDateViewed, Order: "desc"},
+			}
+			plan, err := (&QueryExecutor{}).buildPreviewPagePlan(def, access, 20, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if plan.streamsDateViewed != tc.streams {
+				t.Fatalf("streamsDateViewed = %v, want %v", plan.streamsDateViewed, tc.streams)
 			}
 		})
 	}

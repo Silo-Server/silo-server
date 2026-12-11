@@ -1015,11 +1015,12 @@ query cap, and requested sort. Changing these inputs starts a new traversal.
 cursor retains a resolved saved sort so later pages do not reread a changed
 preference. A nonexact total is an estimate or lower bound, not a verified final result count.
 
-Cursor pages of a plain `episode` query sorted by `date_viewed`, whose rules
-require `watched` to be `true`, do not count their result, because counting
-reads the profile's whole watch history. Such a query has the `watched is true`
-rule in a group every row must match and no `last_watched` rule, and it is not
-grouped by work. A personal smart collection whose rules have that shape pages
+Cursor pages of a plain `episode` query sorted by `date_viewed`, whose only
+rule is `watched is true`, do not count their result, because counting reads
+the profile's whole watch history. A library and the `episode` type are not
+rules, so a library-scoped query keeps this shape; any other rule, such as a
+show, genre or year, gives the query the general plan and its exact count. Such
+a query is not grouped by work. A personal smart collection whose rules have that shape pages
 the same way when nothing changes the collection's own query: no search, title
 prefix, rules, library, type, `query_limit`, or sort from the request, a saved
 sort, or the collection's default sort, and no display filter. The See all page
