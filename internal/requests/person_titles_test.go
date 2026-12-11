@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/metadata/tmdb"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -18,6 +20,14 @@ type creditsTMDBClient struct {
 	credits   []tmdb.PersonCredit
 	err       error
 	gotPerson int
+	// byTVDB answers FindTMDBID: TVDB ID -> TMDB ID.
+	byTVDB    map[string]int
+	findCalls int
+}
+
+func (f *creditsTMDBClient) FindTMDBID(_ context.Context, _ string, _ string, tvdbID string) (int, error) {
+	f.findCalls++
+	return f.byTVDB[tvdbID], nil
 }
 
 func (f *creditsTMDBClient) PersonCredits(_ context.Context, personID int) ([]tmdb.PersonCredit, error) {
@@ -102,8 +112,8 @@ func TestPersonMissingTitlesListsCreditsTheLibraryLacks(t *testing.T) {
 			}
 			// The library is matched by TMDB ID alone: a person page must not
 			// ask TMDB for every credit's IMDb and TVDB IDs.
-			if len(client.externalIDCalls) != 0 {
-				t.Fatalf("looked up external IDs for %v", client.externalIDCalls)
+			if len(client.externalIDCalls) != 0 || client.findCalls != 0 {
+				t.Fatalf("looked up external IDs for %v and made %d find calls", client.externalIDCalls, client.findCalls)
 			}
 		})
 	}
@@ -151,5 +161,63 @@ func TestPersonMissingTitlesOfAPersonTMDBDoesNotHave(t *testing.T) {
 	titles, err := newPersonTitlesService(store, client, &fakePresence{}).PersonMissingTitles(t.Context(), parentViewer, 9, "")
 	if err != nil || titles == nil || len(titles) != 0 {
 		t.Fatalf("titles = %+v, %v; want an empty list", titles, err)
+	}
+}
+
+// A series the library holds under its TVDB ID alone (TMDB had no link when
+// it was scanned) is in the library, not missing. Its TMDB ID is found from
+// whichever side is smaller: the library's titles without a TMDB ID, or the
+// person's credits the TMDB ID did not match.
+func TestPersonMissingTitlesKnowsSeriesHeldByTVDBID(t *testing.T) {
+	gap := func(contentID, tvdbID string) catalog.TitleWithoutTMDBID {
+		return catalog.TitleWithoutTMDBID{ContentID: contentID, TVDBID: tvdbID}
+	}
+	for _, tc := range []struct {
+		name          string
+		gaps          []catalog.TitleWithoutTMDBID
+		wantFind      int
+		wantExternals []int
+	}{
+		// One library title without a TMDB ID against two unmatched series:
+		// ask TMDB for that title's TMDB ID.
+		{"few library gaps", []catalog.TitleWithoutTMDBID{gap("s-held", "555")}, 1, nil},
+		// More such titles than unmatched series: ask TMDB for the two
+		// credits' TVDB IDs instead.
+		{"many library gaps", []catalog.TitleWithoutTMDBID{gap("s-held", "555"), gap("s-2", "556"), gap("s-3", "557")}, 0, []int{20, 21}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := &creditsTMDBClient{
+				credits: []tmdb.PersonCredit{
+					personCredit(20, "series", "Held By TVDB", "Lead"),
+					personCredit(21, "series", "Missing Series", "Lead"),
+					personCredit(30, "movie", "Missing Movie", "Lead"),
+				},
+				byTVDB: map[string]int{"555": 20},
+			}
+			client.externalIDsByID = map[int]*tmdb.ExternalIDs{20: {TVDBID: 555}, 21: {TVDBID: 999}}
+			presence := &fakePresence{
+				byTVDB:      map[MediaType]map[int]int{MediaTypeSeries: {555: 20}},
+				withoutTMDB: map[MediaType][]catalog.TitleWithoutTMDBID{MediaTypeSeries: tc.gaps},
+			}
+			store := newFakeStore()
+			store.settings.RequestsEnabled = true
+
+			titles, err := newPersonTitlesService(store, client, presence).PersonMissingTitles(t.Context(), parentViewer, 1, "")
+			if err != nil {
+				t.Fatalf("PersonMissingTitles: %v", err)
+			}
+			got := make([]int, 0, len(titles))
+			for _, title := range titles {
+				got = append(got, title.TMDBID)
+			}
+			slices.Sort(got)
+			if !reflect.DeepEqual(got, []int{21, 30}) {
+				t.Fatalf("missing = %v, want [21 30]", got)
+			}
+			externals := slices.Sorted(slices.Values(client.externalIDCalls))
+			if client.findCalls != tc.wantFind || !reflect.DeepEqual(externals, tc.wantExternals) {
+				t.Fatalf("find calls %d, external-ID calls %v; want %d, %v", client.findCalls, externals, tc.wantFind, tc.wantExternals)
+			}
+		})
 	}
 }

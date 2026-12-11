@@ -245,10 +245,13 @@ read `requests_enabled` from `GET /api/v2/requests/status` and, while it is
 false, show the titles without a request action and without linking to the
 request detail, which answers `409` while requests are off. A title is missing when no library on the server has it
 under its TMDB ID, so a title in a library the viewer cannot see appears in
-neither the library view nor this list. The list matches by TMDB ID alone (one
-TMDB call per person, not one per credit), so a library title with no TMDB ID
-lists as missing; requesting it is refused as already available, because
-request creation checks the IMDb and TVDB IDs too. The viewer's rating ceiling hides titles above it, as on
+neither the library view nor this list. The list matches by TMDB ID first. Credits
+left over are checked against library titles that have no TMDB ID (such as a
+series scanned from TVDB whose TVDB entry has no TMDB link), from whichever side
+is smaller, as TMDB list collections do: the library titles' TMDB IDs, or the
+credits' IMDb and TVDB IDs. A library where every title has a TMDB ID costs one
+TMDB call per person, not one per credit. The read writes no IDs back to the
+catalog. The viewer's rating ceiling hides titles above it, as on
 discovery.
 
 A profile blocked from requests is refused with `403`.

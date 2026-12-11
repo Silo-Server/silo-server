@@ -137,6 +137,25 @@ func (p *CatalogPresence) Lookup(ctx context.Context, mediaType MediaType, candi
 	return out, nil
 }
 
+// presenceGapLister lists the catalog titles known by IMDb or TVDB ID but not
+// by TMDB ID. *catalog.ItemRepository satisfies it.
+type presenceGapLister interface {
+	TitlesWithoutTMDBID(ctx context.Context, itemType string, limit int) ([]catalog.TitleWithoutTMDBID, error)
+}
+
+// TitlesWithoutTMDBID returns up to limit library titles of mediaType that a
+// TMDB ID cannot match, because they have none.
+func (p *CatalogPresence) TitlesWithoutTMDBID(ctx context.Context, mediaType MediaType, limit int) ([]catalog.TitleWithoutTMDBID, error) {
+	if p == nil {
+		return nil, nil
+	}
+	lister, ok := p.items.(presenceGapLister)
+	if !ok {
+		return nil, nil
+	}
+	return lister.TitlesWithoutTMDBID(ctx, string(mediaType), limit)
+}
+
 func (p *CatalogPresence) LookupTMDB(ctx context.Context, mediaType MediaType, tmdbIDs []int) (map[int]bool, error) {
 	candidates := make([]PresenceCandidate, 0, len(tmdbIDs))
 	for _, id := range tmdbIDs {

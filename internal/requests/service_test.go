@@ -15,6 +15,7 @@ import (
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 
 	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/metadata/tmdb"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -1934,6 +1935,14 @@ type fakePresence struct {
 	// seasonErr fails SeasonAvailability.
 	seasonErr     error
 	seasonLookups int
+	// withoutTMDB lists, by media type, the library titles known only by
+	// IMDb or TVDB ID.
+	withoutTMDB map[MediaType][]catalog.TitleWithoutTMDBID
+}
+
+func (f *fakePresence) TitlesWithoutTMDBID(_ context.Context, mediaType MediaType, limit int) ([]catalog.TitleWithoutTMDBID, error) {
+	titles := f.withoutTMDB[mediaType]
+	return titles[:min(limit, len(titles))], nil
 }
 
 func (f *fakePresence) SeasonAvailability(_ context.Context, seriesContentIDs []string) (map[string]map[int]SeasonCounts, error) {
