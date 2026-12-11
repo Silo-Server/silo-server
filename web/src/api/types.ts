@@ -2851,6 +2851,8 @@ export interface AdminSession {
   started_at: string;
   updated_at: string;
   position_seconds: number;
+  /** When position_seconds was observed; absent when the server does not know. */
+  position_updated_at?: string;
   is_paused: boolean;
   /** Number of the session's last lifecycle transition; absent before lifecycle numbers existed. */
   lifecycle_seq?: number | null;
