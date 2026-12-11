@@ -630,8 +630,23 @@ func download(ctx context.Context, client *http.Client, rawURL string, enforcePu
 		return nil, fmt.Errorf("image exceeds %d byte limit: %w", maxBytes, ErrRemoteTooLarge)
 	}
 
-	limited := io.LimitReader(resp.Body, maxBytes+1)
-	data, err := io.ReadAll(limited)
+	reader := io.LimitReader(resp.Body, maxBytes+1)
+	if reserve := metadata.ArtworkByteReservation(ctx); reserve != nil {
+		var reserved int64
+		if resp.ContentLength > 0 {
+			if err := reserve(ctx, resp.ContentLength); err != nil {
+				return nil, fmt.Errorf("reserve download budget: %w", err)
+			}
+			reserved = resp.ContentLength
+		}
+		reader = &budgetedReader{
+			r:        reader,
+			reserve:  func(n int64) error { return reserve(ctx, n) },
+			maxBytes: maxBytes,
+			reserved: reserved,
+		}
+	}
+	data, err := io.ReadAll(reader)
 	if err != nil {
 		return nil, fmt.Errorf("read body: %w", err)
 	}
@@ -640,6 +655,37 @@ func download(ctx context.Context, client *http.Client, rawURL string, enforcePu
 	}
 
 	return data, nil
+}
+
+// budgetedReader reserves memory against the artwork pipeline budget in bounded
+// chunks before pulling bytes off the response body, so chunked responses
+// without Content-Length cannot exceed the container's memory budget.
+type budgetedReader struct {
+	r        io.Reader
+	reserve  func(int64) error
+	maxBytes int64
+	read     int64
+	reserved int64
+}
+
+func (b *budgetedReader) Read(p []byte) (int, error) {
+	if len(p) == 0 {
+		return 0, nil
+	}
+	const maxChunk = 256 << 10
+	if len(p) > maxChunk {
+		p = p[:maxChunk]
+	}
+	want := min(b.read+int64(len(p)), b.maxBytes+1)
+	if want > b.reserved {
+		if err := b.reserve(want); err != nil {
+			return 0, err
+		}
+		b.reserved = want
+	}
+	n, err := b.r.Read(p)
+	b.read += int64(n)
+	return n, err
 }
 
 // maxIdleDownloadConnsPerHost is how many idle connections the download

@@ -543,8 +543,9 @@ type ImageVariantEncoder interface {
 // A provider's latency then overlaps other jobs' encodes, and the writes the
 // encodes after them. close waits for every stage to stop.
 type imageCachePipeline struct {
-	fetches chan struct{}
-	ready   chan imageCacheEncodeItem
+	fetches    chan struct{}
+	byteBudget *artworkPipelineByteBudget
+	ready      chan imageCacheEncodeItem
 	// stores is nil when the cacher cannot store apart from encoding.
 	stores   chan imageCacheStoreItem
 	encoders sync.WaitGroup
@@ -570,6 +571,7 @@ type imageCacheEncodeItem struct {
 	job      *models.MetadataImageCacheJob
 	deadline time.Time
 	src      imageCacheSource
+	lease    *artworkByteLease
 }
 
 // imageCacheStoreItem is an encoded job waiting for a store worker.
@@ -578,6 +580,7 @@ type imageCacheStoreItem struct {
 	job      *models.MetadataImageCacheJob
 	deadline time.Time
 	encoded  *EncodedImage
+	lease    *artworkByteLease
 }
 
 // startImageCachePipeline starts a run's pipeline with concurrency encoders,
@@ -594,8 +597,9 @@ func (p *ImageCacheProcessor) startImageCachePipeline(ctx context.Context, concu
 		concurrency = 4
 	}
 	pipe := &imageCachePipeline{
-		fetches: make(chan struct{}, min(32, max(8, 4*concurrency))),
-		ready:   make(chan imageCacheEncodeItem, max(concurrency, 4)),
+		fetches:    make(chan struct{}, min(32, max(8, 4*concurrency))),
+		byteBudget: newArtworkPipelineByteBudget(concurrency),
+		ready:      make(chan imageCacheEncodeItem, max(concurrency, 4)),
 	}
 	encoder, split := p.cacher.(ImageVariantEncoder)
 	if split {
@@ -716,12 +720,31 @@ loop:
 			tally.leave(job)
 			continue
 		}
+		lease, leaseErr := pipe.byteBudget.acquireLease(startCtx)
+		if leaseErr != nil {
+			<-pipe.fetches
+			tally.leave(jobs[i:]...)
+			break loop
+		}
+		if startCtx.Err() != nil {
+			lease.release()
+			<-pipe.fetches
+			tally.leave(jobs[i:]...)
+			break loop
+		}
+		if !p.enabled.Load() {
+			lease.release()
+			<-pipe.fetches
+			tally.leave(job)
+			continue
+		}
 		page.pending.Add(1)
 		go func() {
 			queued := false
 			defer func() {
 				<-pipe.fetches
 				if !queued {
+					lease.release()
 					page.pending.Done()
 				}
 			}()
@@ -739,12 +762,14 @@ loop:
 				tally.record(imageCacheProcessResult{outcome: imageCacheOutcomeDeferred})
 				return
 			}
-			src, done := p.fetchSource(jobCtx, job)
+			fetchCtx := WithArtworkByteReservation(jobCtx, lease.ensureCapacity)
+			src, done := p.fetchSource(fetchCtx, job)
 			if done != nil {
 				tally.record(*done)
 				return
 			}
-			pipe.ready <- imageCacheEncodeItem{page: page, job: job, deadline: deadline, src: src}
+			lease.finishFetch(int64(len(src.data)))
+			pipe.ready <- imageCacheEncodeItem{page: page, job: job, deadline: deadline, src: src, lease: lease}
 			queued = true
 		}()
 	}
@@ -775,6 +800,7 @@ func (p *ImageCacheProcessor) encodeFetched(ctx context.Context, item imageCache
 	queued := false
 	defer func() {
 		if !queued {
+			item.lease.release()
 			item.page.pending.Done()
 		}
 	}()
@@ -819,13 +845,15 @@ func (p *ImageCacheProcessor) encodeFetched(ctx context.Context, item imageCache
 	}
 	encoded, err := encoder.EncodeImageBytes(item.src.data, item.src.req)
 	// The encode's native memory is freed; the budget slot goes to the next
-	// encode while this one's writes wait.
+	// encode while this one's writes wait. Replace the raw source byte reserve
+	// with the encoded WebP size before handing the lease to a store worker.
 	release()
 	if err != nil {
 		tally.record(p.finishCachedSource(ctx, item.job, nil, err))
 		return
 	}
-	stores <- imageCacheStoreItem{page: item.page, job: item.job, deadline: item.deadline, encoded: encoded}
+	item.lease.adjustNonBlocking(encodedImageBytes(encoded))
+	stores <- imageCacheStoreItem{page: item.page, job: item.job, deadline: item.deadline, encoded: encoded, lease: item.lease}
 	queued = true
 }
 
@@ -834,7 +862,10 @@ func (p *ImageCacheProcessor) encodeFetched(ctx context.Context, item imageCache
 // per-job deadline expiration after fetching and encoding, or a storage
 // error, records a failed attempt with backoff.
 func (p *ImageCacheProcessor) storeEncoded(ctx context.Context, encoder ImageVariantEncoder, item imageCacheStoreItem) {
-	defer item.page.pending.Done()
+	defer func() {
+		item.lease.release()
+		item.page.pending.Done()
+	}()
 	jobCtx, cancel := context.WithDeadline(ctx, item.deadline)
 	defer cancel()
 	if jobCtx.Err() != nil {
