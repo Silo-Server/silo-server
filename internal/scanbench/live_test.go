@@ -270,7 +270,7 @@ func TestManifestFilePathUsesTheLibraryRoot(t *testing.T) {
 		{"/movies/Filmography/Title.mkv", "Filmography", "Title.mkv"},
 		{"/tv/Loose.mkv", "", "/tv/Loose.mkv"},
 	} {
-		folder, file := manifestFilePath(tc.path, []string{"/movies/Film", "/tv/", "/movies"})
+		folder, file := manifestFilePath(tc.path, []string{"/movies/Film", "/media/../tv/", "/./movies"})
 		if folder != tc.folder || file != tc.file {
 			t.Errorf("path %q mapped to %q / %q", tc.path, folder, file)
 		}

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -282,21 +283,21 @@ func loadLiveFiles(ctx context.Context, db liveSQL, ids []string, got map[string
 // The title folder is directly below the longest matching library root.
 // Keep disc and season directories in the relative file name. A file at
 // the root or outside every configured path has no title folder.
-func manifestFilePath(path string, roots []string) (string, string) {
-	path = strings.ReplaceAll(path, "\\", "/")
+func manifestFilePath(file string, roots []string) (string, string) {
+	file = path.Clean(strings.ReplaceAll(file, "\\", "/"))
 	prefix := ""
 	for _, root := range roots {
-		dir := strings.TrimRight(strings.ReplaceAll(root, "\\", "/"), "/") + "/"
-		if len(dir) > len(prefix) && strings.HasPrefix(path, dir) {
+		dir := strings.TrimSuffix(path.Clean(strings.ReplaceAll(root, "\\", "/")), "/") + "/"
+		if len(dir) > len(prefix) && strings.HasPrefix(file, dir) {
 			prefix = dir
 		}
 	}
 	if prefix != "" {
-		if folder, rel, ok := strings.Cut(path[len(prefix):], "/"); ok {
+		if folder, rel, ok := strings.Cut(file[len(prefix):], "/"); ok {
 			return folder, rel
 		}
 	}
-	return "", path
+	return "", file
 }
 
 func parseMovieQueueFailure(detail, fallbackKind, wantID string) (reason string, tieExpectedFirst bool) {
