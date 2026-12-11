@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "פג תוקף הצימוד הזה, הוא בוטל או שכבר נוצל. יש להתחיל שוב את ”הוספת Mac” בממשק הניהול."
+      "value": "פג תוקף הצימוד הזה, הוא בוטל או שכבר נוצל. יש לצמד שוב את ה-Mac דרך ממשק הניהול."
     }
   ],
   "error.not_acceptable": [
@@ -61154,12 +61154,6 @@
       "value": "האפליקציה Silo Node"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "הוספת Mac"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -61230,12 +61224,6 @@
     {
       "type": 0,
       "value": "יצירת צימוד"
-    }
-  ],
-  "web.admin.nodes.addMac.description": [
-    {
-      "type": 0,
-      "value": "אפשר להשתמש ב-Mac עם Apple silicon כצומת להמרת קידוד. ה-Mac ממיר וידאו בחומרה שלו."
     }
   ],
   "web.admin.nodes.addMac.downloadApp": [
@@ -61366,16 +61354,40 @@
       "value": "מסוף"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "הוספת Mac"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "החיבור הזה לא מוצפן. יש להשתמש בו רק ברשת מהימנה."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "קונטיינר של Silo"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "מחשב אחר מריץ את תמונת ה-Docker של Silo כצומת המרת קידוד. יש להזין את הכתובת שלו."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "אופן הפעלת הצומת"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "מחשב Mac עם Apple silicon"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "האפליקציה Silo Node מצמדת את ה-Mac לשרת הזה, וה-Mac ממיר וידאו עם החומרה שלו."
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [

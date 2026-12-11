@@ -22,6 +22,13 @@ pages. Percent signs and underscores are literal characters.
 | Stale IDs | Title, provider, provider ID, library name | Actionable provider IDs only |
 | Unmatched items | Title, type, status, library name | Optional `ignored` |
 
+The roots list holds one item per scanned group and is ordered by the group's
+`last_seen_at`, newest first: the last time a scan changed what it records for that
+group. A scan that finds a group unchanged leaves the time alone, except that a full
+scan can rewrite a group with files under two separate library paths, because each
+path infers the group from its own files. A group that no scan has changed since the
+upgrade keeps the time it was last seen before the upgrade.
+
 The web administration page loads diagnostics when their section opens. It requests
 more results through **Load more** and starts a new first page when the search changes.
 Unmatched items are the exception: they load with the page, for the section's count,

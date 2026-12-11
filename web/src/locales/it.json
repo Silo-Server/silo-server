@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Questo abbinamento è scaduto, è stato annullato o è già stato usato. Avvia di nuovo “Aggiungi un Mac” nell’area di amministrazione."
+      "value": "Questo abbinamento è scaduto, è stato annullato o è già stato usato. Abbina di nuovo il Mac dall’area di amministrazione."
     }
   ],
   "error.not_acceptable": [
@@ -61716,12 +61716,6 @@
       "value": "App Silo Node"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Aggiungi un Mac"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -61792,12 +61786,6 @@
     {
       "type": 0,
       "value": "Crea abbinamento"
-    }
-  ],
-  "web.admin.nodes.addMac.description": [
-    {
-      "type": 0,
-      "value": "Usa un Mac con Apple silicon come nodo di transcodifica. Converte i video con il proprio hardware."
     }
   ],
   "web.admin.nodes.addMac.downloadApp": [
@@ -61928,16 +61916,40 @@
       "value": "Terminale"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Aggiungi un Mac"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "Questa connessione non è crittografata. Usala solo su una rete attendibile."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Container Silo"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "Un’altra macchina esegue l’immagine Docker di Silo come nodo di transcodifica. Inserisci tu il suo indirizzo."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "Come viene eseguito il nodo"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Mac con Apple silicon"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "L’app Silo Node abbina il Mac a questo server e il Mac converte i video con il proprio hardware."
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [

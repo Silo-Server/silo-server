@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Această asociere a expirat, a fost anulată sau a fost deja folosită. Porniți din nou „Adăugați un Mac” din secțiunea de administrare."
+      "value": "Această asociere a expirat, a fost anulată sau a fost deja folosită. Asociați din nou computerul Mac din secțiunea de administrare."
     }
   ],
   "error.not_acceptable": [
@@ -61888,12 +61888,6 @@
       "value": "Aplicația Silo Node"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Adăugați un Mac"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -61964,12 +61958,6 @@
     {
       "type": 0,
       "value": "Creați asocierea"
-    }
-  ],
-  "web.admin.nodes.addMac.description": [
-    {
-      "type": 0,
-      "value": "Folosiți un Mac cu Apple silicon ca nod de transcodare. Acesta convertește video cu propriul hardware."
     }
   ],
   "web.admin.nodes.addMac.downloadApp": [
@@ -62100,16 +62088,40 @@
       "value": "Terminal"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Adăugați un Mac"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "Această conexiune nu este criptată. Folosiți-o doar într-o rețea în care aveți încredere."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Container Silo"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "Altă mașină rulează imaginea Docker Silo ca nod de transcodare. Introduceți adresa acesteia."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "Cum rulează nodul"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Mac cu Apple silicon"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Aplicația Silo Node asociază Mac-ul cu acest server, iar Mac-ul convertește video cu propriul hardware."
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [

@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Diese Kopplung ist abgelaufen, wurde abgebrochen oder bereits verwendet. Starte „Mac hinzufügen“ im Admin-Bereich erneut."
+      "value": "Diese Kopplung ist abgelaufen, wurde abgebrochen oder bereits verwendet. Kopple den Mac im Admin-Bereich erneut."
     }
   ],
   "error.not_acceptable": [
@@ -55457,12 +55457,6 @@
       "value": "App Silo Node"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Mac hinzufügen"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -55533,12 +55527,6 @@
     {
       "type": 0,
       "value": "Kopplung erstellen"
-    }
-  ],
-  "web.admin.nodes.addMac.description": [
-    {
-      "type": 0,
-      "value": "Verwende einen Mac mit Apple Silicon als Transkodierungsknoten. Er konvertiert Video mit seiner eigenen Hardware."
     }
   ],
   "web.admin.nodes.addMac.downloadApp": [
@@ -55665,16 +55653,40 @@
       "value": "Terminal"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Mac hinzufügen"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "Diese Verbindung ist nicht verschlüsselt. Verwende sie nur in einem Netzwerk, dem du vertraust."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Silo-Container"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "Ein anderer Rechner führt das Silo-Docker-Image als Transkodierknoten aus. Du gibst seine Adresse ein."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "Wie der Knoten läuft"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Mac mit Apple Silicon"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Die App Silo Node koppelt den Mac mit diesem Server, und der Mac konvertiert Video mit seiner eigenen Hardware."
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [
