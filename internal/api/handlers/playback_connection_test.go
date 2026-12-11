@@ -951,7 +951,7 @@ func checkPlanSummarySampleDedup(t *testing.T, reqCtx context.Context, h *Playba
 	if c, err := h.Connections.Connection(ctx, base.UserID, base.ConnectionDeviceID, base.ConnectionKey); err != nil || c == nil || c.PlaybackSample == nil || c.PlaybackSample.Kbps != 15000 {
 		t.Fatalf("legacy summary sample = %+v err=%v, want 15000", c, err)
 	}
-	if err := h.Connections.ReportProbe(ctx, base.UserID, base.ConnectionDeviceID, base.ConnectionKey, connectionstore.ProbeResult{Kbps: 12000, Bytes: 1_000_000, DurationMS: 600, Transport: "wifi", Manual: true}); err != nil {
+	if err := h.Connections.ReportProbe(ctx, base.UserID, base.ConnectionDeviceID, base.ConnectionKey, connectionstore.ProbeResult{Kbps: 12000, Bytes: 1_000_000, DurationMS: 600, Transport: "wifi", Manual: true}, 0); err != nil {
 		t.Fatal(err)
 	}
 	recordRouteEventV3(store, legacyRec, h.Connections)
@@ -991,7 +991,7 @@ func checkPlanSummaryEventIDRetryIdempotency(t *testing.T, reqCtx context.Contex
 	if err := h.ReportRouteEventV2(reqCtx, caller, cmd); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.Connections.ReportProbe(ctx, user, device, key, connectionstore.ProbeResult{Kbps: 12000, Bytes: 1_000_000, DurationMS: 600, Transport: "wifi", Manual: true}); err != nil {
+	if err := h.Connections.ReportProbe(ctx, user, device, key, connectionstore.ProbeResult{Kbps: 12000, Bytes: 1_000_000, DurationMS: 600, Transport: "wifi", Manual: true}, 0); err != nil {
 		t.Fatal(err)
 	}
 	// Retrying the same event_id after a lost 202 must not restore the cleared sample.

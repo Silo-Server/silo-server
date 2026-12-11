@@ -36,7 +36,7 @@ type PlaybackConnection struct {
 	AutoBudgetKbps *int                                 `json:"auto_budget_kbps,omitempty"`
 	Connection     string                               `json:"connection"`
 	LearnedLimit   NullableObject[PlaybackLearnedLimit] `json:"learned_limit" doc:"The learned limit on this connection; null when there is none."`
-	RetestAfter    *Instant                             `json:"retest_after,omitempty" doc:"With connection_recovery_v1: earliest time an automatic recovery quick speed test is due for a constrained connection."`
+	RetestAfter    *Instant                             `json:"retest_after,omitempty" doc:"With connection_recovery_v1: when an automatic quick speed test may next try to clear a first-strike learned_limit. Absent when there is no limit, the limit has escalated past its first strike, or it expires first."`
 }
 
 // NullableObject is an object or an explicit null. Huma cannot mark a

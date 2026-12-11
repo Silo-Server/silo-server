@@ -210,12 +210,9 @@ async function readServerReading(schedule: ProbeSchedule): Promise<ServerReading
       });
     }
   }
-  const limitSuppressed =
-    guard !== undefined &&
-    connection.learned_limit != null &&
-    Date.parse(connection.learned_limit.observed_at) <= guard.cutoffMs &&
-    guard.headroomKbps >= recoveryThresholdKbps(connection.learned_limit.kbps);
-  if (guard && !probeSuppressed && !limitSuppressed) {
+  // Only the stale probe is hidden: whether headroom clears a learned limit
+  // depends on its strike history, which only the server knows.
+  if (guard && !probeSuppressed) {
     // The server already reflects recovery or a newer observation.
     recoveredProbeGuard = undefined;
   }
@@ -239,13 +236,11 @@ async function readServerReading(schedule: ProbeSchedule): Promise<ServerReading
       lowerBound: reading.lowerBound,
     })),
   );
-  const activeLimit = connection.learned_limit != null && !limitSuppressed;
-  const rawRetestAfterMs = connection.retest_after
-    ? Date.parse(connection.retest_after)
-    : Number.NaN;
+  const activeLimit = connection.learned_limit != null;
+  // The server sends retest_after only with a learned limit it may still clear.
   const retestAfterMs =
-    (probeSuppressed || limitSuppressed) && !activeLimit ? Number.NaN : rawRetestAfterMs;
-  constrainedConnection = activeLimit || Number.isFinite(retestAfterMs);
+    activeLimit && connection.retest_after ? Date.parse(connection.retest_after) : Number.NaN;
+  constrainedConnection = activeLimit;
   // Two-way retest_after: before the deadline, do not re-probe early; once
   // reached, treat the connection as due for an automatic recovery quick probe.
   if (Number.isFinite(retestAfterMs)) {

@@ -45,7 +45,7 @@ func (h *PlaybackHandler) PlaybackConnection(ctx context.Context, device string,
 	settings := h.playbackConfig()
 	probe, sample := h.currentReadings(state.Probe, state.PlaybackSample)
 	state.AutoBudgetKbps = connectionstore.Budget(probe, sample, state.LearnedLimit, requestBitrateCapV3(ctx))
-	state.RetestAfter = connectionstore.RetestAfter(probe, sample, state.LearnedLimit, h.bandwidthProbeTargetKbps(ctx), !settings.AutomaticBandwidthProbeOff, settings.BandwidthProbeMaxAge())
+	state.RetestAfter = connectionstore.RetestAfter(probe, state.LearnedLimit, h.bandwidthProbeTargetKbps(ctx), !settings.AutomaticBandwidthProbeOff)
 	return state, nil
 }
 
@@ -417,7 +417,7 @@ func (h *PlaybackHandler) ReportPlaybackProbe(ctx context.Context, device string
 	if err != nil {
 		return err
 	}
-	return h.Connections.ReportProbe(ctx, user, device, key, result)
+	return h.Connections.ReportProbe(ctx, user, device, key, result, h.bandwidthProbeTargetKbps(ctx))
 }
 func (h *PlaybackHandler) AdminPlaybackConnections(ctx context.Context, user int, device string) ([]connectionstore.AdminConnection, error) {
 	return h.Connections.List(ctx, user, device)

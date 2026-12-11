@@ -2950,7 +2950,10 @@ Only a start or replan that the client sent with
 Learned limit TTLs escalate across repeated stall episodes within a 6-hour
 strike window (`20m` → `4h` → `24h`), with a 10-minute deduplication cooldown
 so multiple step-downs within one outage keep the same strike count while
-refreshing the lower limit and expiry. `observed_throughput_kbps` is the throughput
+refreshing the lower limit and expiry. Only a first-strike limit can be cleared
+automatically, by a recovery probe or by playback headroom; a limit on its
+second or third strike holds until it expires, a **Test speed** result beats
+it, or the viewer resets it. `observed_throughput_kbps` is the throughput
 the plan that kept buffering received, timed from first byte to last as
 `plan_summary` `throughput_kbps` is, even where the client sends no such
 sample; the server plans with, and records, the lower of it and
@@ -3034,7 +3037,8 @@ the rate the plan's media arrived at, becomes the connection's `playback_sample`
 when it is higher than the kept one or the kept one has outlived the reading
 lifetime; a **Test speed** result (`manual: true`) clears it. When a trusted
 single-entry plan reports `headroom_kbps` and `clean_played_ms >= 120000`, the
-server synchronously clears an active learned limit (keeping strike history) or
+server synchronously clears an active first-strike learned limit (keeping strike
+history) or
 invalidates a stale sub-target settled probe whenever that constraint predates
 the server-anchored clean interval (`observed_at` or `measured_at <=
 min(now(), plan_end_at) - clean_played_ms`) and `headroom_kbps >=

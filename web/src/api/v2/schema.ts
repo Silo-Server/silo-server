@@ -37652,7 +37652,7 @@ export interface components {
       probe?: components["schemas"]["PlaybackProbe"];
       /**
        * Format: date-time
-       * @description With connection_recovery_v1: earliest time an automatic recovery quick speed test is due for a constrained connection.
+       * @description With connection_recovery_v1: when an automatic quick speed test may next try to clear a first-strike learned_limit. Absent when there is no limit, the limit has escalated past its first strike, or it expires first.
        */
       retest_after?: string;
     };

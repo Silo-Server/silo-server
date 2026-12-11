@@ -76,6 +76,11 @@ describe("bandwidth-probe recovery scheduling", () => {
     };
   }
 
+  // A first-strike learned limit: the only state the server sends retest_after with.
+  function firstStrikeLimit(observedAt: string, expiresAt: string) {
+    return { kbps: 8_000, observed_at: observedAt, expires_at: expiresAt };
+  }
+
   it("defers automatic re-probing until retest_after and wakes up once the deadline arrives", async () => {
     let connectionCalls = 0;
     v2Mock.mockImplementation(async (endpoint: string) => {
@@ -90,7 +95,7 @@ describe("bandwidth-probe recovery scheduling", () => {
             measured_at: "2026-12-10T11:45:00Z",
             transport: "wifi",
           },
-          learned_limit: null,
+          learned_limit: firstStrikeLimit("2026-12-10T12:05:00Z", "2026-12-10T12:25:00Z"),
           // 15 minutes in the future from 12:00:00Z.
           retest_after: "2026-12-10T12:15:00Z",
         };
@@ -120,6 +125,10 @@ describe("bandwidth-probe recovery scheduling", () => {
   it("schedules the next retest_after wakeup after an automatic probe remains constrained", async () => {
     let probeCount = 0;
     let retestAfter: string | undefined = "2026-12-10T12:15:00Z";
+    let limit: ReturnType<typeof firstStrikeLimit> | null = firstStrikeLimit(
+      "2026-12-10T12:05:00Z",
+      "2026-12-10T12:25:00Z",
+    );
     let probeKbps = 10_000;
     let probeLowerBound = false;
 
@@ -134,21 +143,27 @@ describe("bandwidth-probe recovery scheduling", () => {
             measured_at: new Date(Date.now() - 5_000).toISOString(),
             transport: "wifi",
           },
-          learned_limit: null,
+          learned_limit: limit,
           ...(retestAfter ? { retest_after: retestAfter } : {}),
         };
       }
       if (endpoint === "POST /api/v2/playback/bandwidth-probe/results") {
         probeCount += 1;
         if (probeCount === 1) {
-          // First automatic recovery probe still measured low: server pushes retest_after out 30m.
+          // First automatic recovery probe still measured low, and the link stalled
+          // again: the server re-observed the limit and set a new retest_after 30m out.
           probeKbps = 12_000;
           probeLowerBound = false;
+          limit = firstStrikeLimit(
+            new Date(Date.now() + 20 * 60 * 1000).toISOString(),
+            new Date(Date.now() + 40 * 60 * 1000).toISOString(),
+          );
           retestAfter = new Date(Date.now() + 30 * 60 * 1000).toISOString();
         } else {
-          // Second automatic recovery probe succeeded: connection is unconstrained.
+          // Second automatic recovery probe succeeded: the server cleared the limit.
           probeKbps = 80_000;
           probeLowerBound = true;
+          limit = null;
           retestAfter = undefined;
         }
         return undefined;
@@ -199,7 +214,7 @@ describe("bandwidth-probe recovery scheduling", () => {
             measured_at: "2026-12-10T11:45:00Z",
             transport: "wifi",
           },
-          learned_limit: null,
+          learned_limit: firstStrikeLimit("2026-12-10T12:05:00Z", "2026-12-10T12:25:00Z"),
           retest_after: "2026-12-10T12:15:00Z",
         };
       }
@@ -243,7 +258,7 @@ describe("bandwidth-probe recovery scheduling", () => {
             measured_at: "2026-12-10T11:30:20Z",
             transport: "wifi",
           },
-          learned_limit: null,
+          learned_limit: firstStrikeLimit("2026-12-10T11:50:20Z", "2026-12-10T12:10:20Z"),
           // 20 seconds ahead of 12:00:00Z.
           retest_after: "2026-12-10T12:00:20Z",
         };
@@ -319,7 +334,6 @@ describe("bandwidth-probe recovery scheduling", () => {
             transport: "wifi",
           },
           learned_limit: null,
-          retest_after: "2026-12-10T12:20:00Z",
         };
       }
       if (endpoint === "POST /api/v2/playback/bandwidth-probe/results") return undefined;
@@ -350,6 +364,43 @@ describe("bandwidth-probe recovery scheduling", () => {
     mediaElementReleased(detachedVideo);
     await vi.advanceTimersByTimeAsync(200);
     expect(readMeasuredBandwidthKbps()).toBe(11_000);
+  });
+
+  it("keeps treating the connection as constrained when the server still holds the learned limit after recovery", async () => {
+    let connectionCalls = 0;
+    v2Mock.mockImplementation(async (endpoint: string) => {
+      if (endpoint === "GET /api/v2/playback/capabilities") return stubCapabilities();
+      if (endpoint === "GET /api/v2/playback/connection") {
+        connectionCalls += 1;
+        return {
+          connection: "remote",
+          probe: null,
+          // Observed before the clean interval, but past its first strike: the
+          // server keeps it, and sends no retest_after.
+          learned_limit: {
+            kbps: 8_000,
+            observed_at: "2026-12-10T11:50:00Z",
+            expires_at: "2026-12-10T15:50:00Z",
+          },
+        };
+      }
+      throw new Error(`unexpected ${endpoint}`);
+    });
+
+    scheduleBandwidthProbe(1_000);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(connectionCalls).toBe(1);
+
+    notePlaybackRecovery(40_000, 180_000, currentConnectionSource("plan-1"));
+    const detachedVideo = document.createElement("video");
+    // The first exit read still sees the limit, so the next exit checks again.
+    noteConstrainedPlayback();
+    mediaElementReleased(detachedVideo);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(connectionCalls).toBe(2);
+    mediaElementReleased(detachedVideo);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(connectionCalls).toBe(3);
   });
 
   it("scopes playback recovery invalidation to the source network and connection epoch", async () => {
