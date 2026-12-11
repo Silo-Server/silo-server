@@ -209,7 +209,7 @@ func (s *liveSampler) stop() {
 	<-s.doneCh
 }
 
-func (s *liveSampler) take() {
+func (s *liveSampler) take() liveSample {
 	sample := liveSample{t: time.Now()}
 	if s.cgDir != "" {
 		if kv := readKVFile(filepath.Join(s.cgDir, "cpu.stat")); kv != nil {
@@ -242,28 +242,23 @@ func (s *liveSampler) take() {
 	s.mu.Lock()
 	s.samples = append(s.samples, sample)
 	s.mu.Unlock()
+	return sample
 }
 
-func (s *liveSampler) summarize(from, to time.Time) (cpuS, peakWS, peakUnrec, peakRSS, peakHeap, netRXMiB float64, groupCPU map[string]float64) {
+func (s *liveSampler) summarize(startSample, endSample liveSample) (cpuS, peakWS, peakUnrec, peakRSS, peakHeap, netRXMiB float64, groupCPU map[string]float64) {
+	first, last := startSample, endSample
+	if last.t.Before(first.t) {
+		first, last = last, first
+	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	var win []liveSample
+	win := make([]liveSample, 0, len(s.samples)+2)
+	win = append(win, first, last)
 	for _, sm := range s.samples {
-		if !sm.t.Before(from.Add(-200*time.Millisecond)) && !sm.t.After(to.Add(200*time.Millisecond)) {
+		if !sm.t.Before(first.t) && !sm.t.After(last.t) {
 			win = append(win, sm)
 		}
 	}
-	if len(win) < 2 {
-		win = win[:0]
-		for _, sm := range s.samples {
-			if !sm.t.Before(from.Add(-2*time.Second)) && !sm.t.After(to.Add(2*time.Second)) {
-				win = append(win, sm)
-			}
-		}
-	}
-	if len(win) == 0 {
-		return
-	}
+	s.mu.Unlock()
 	const mib = 1024.0 * 1024.0
 	for _, sm := range win {
 		if ws := float64(sm.workingSet) / mib; ws > peakWS {
@@ -279,11 +274,6 @@ func (s *liveSampler) summarize(from, to time.Time) (cpuS, peakWS, peakUnrec, pe
 			peakHeap = hp
 		}
 	}
-	if len(win) < 2 {
-		return
-	}
-	slices.SortFunc(win, func(a, b liveSample) int { return a.t.Compare(b.t) })
-	first, last := win[0], win[len(win)-1]
 	if last.cpuUSec >= first.cpuUSec {
 		cpuS = float64(last.cpuUSec-first.cpuUSec) / 1e6
 	}

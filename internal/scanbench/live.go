@@ -294,7 +294,7 @@ func runLiveScanPhase(
 	beforeTuples, _ := queryTableTuplesLive(ctx, db)
 	beforeProm := scrapePromSnapshot(ctx, cfg.MetricsURL)
 	priorDone, _ := querySingleInt(ctx, db, `SELECT count(*) FROM scan_runs WHERE status IN ('completed','failed','cancelled')`)
-	sampler.take()
+	startSample := sampler.take()
 	tStart := time.Now()
 	libIDs, err := setupLiveLibraries(ctx, cfg, client)
 	if err != nil {
@@ -305,10 +305,10 @@ func runLiveScanPhase(
 		return nil, fmt.Errorf("wait scan+match: %w", err)
 	}
 	tEnd := time.Now()
-	sampler.take()
+	endSample := sampler.take()
 	afterTuples, _ := queryTableTuplesLive(ctx, db)
 	afterProm := scrapePromSnapshot(ctx, cfg.MetricsURL)
-	report.ScanAndMatch = buildLivePhase(sampler, tStart, tEnd, beforeProm, afterProm, beforeTuples, afterTuples)
+	report.ScanAndMatch = buildLivePhase(sampler, tStart, tEnd, startSample, endSample, beforeProm, afterProm, beforeTuples, afterTuples)
 	report.ScanSummary, _ = collectLiveScanSummary(ctx, db)
 	return libIDs, nil
 }
@@ -326,7 +326,7 @@ func runLiveArtworkPhase(
 	defer cancelPhase()
 	beforeTuples, _ := queryTableTuplesLive(ctx, db)
 	beforeProm := scrapePromSnapshot(ctx, cfg.MetricsURL)
-	sampler.take()
+	startSample := sampler.take()
 	tStart := time.Now()
 	_ = client.postJSON(ctx, "/api/v2/admin/tasks/cache_metadata_images/run", nil, nil)
 	scheduleProfile(phaseCtx, "artwork", 3*time.Second)
@@ -334,10 +334,10 @@ func runLiveArtworkPhase(
 		return fmt.Errorf("wait artwork cache: %w", err)
 	}
 	tEnd := time.Now()
-	sampler.take()
+	endSample := sampler.take()
 	afterTuples, _ := queryTableTuplesLive(ctx, db)
 	afterProm := scrapePromSnapshot(ctx, cfg.MetricsURL)
-	artPhase := buildLivePhase(sampler, tStart, tEnd, beforeProm, afterProm, beforeTuples, afterTuples)
+	artPhase := buildLivePhase(sampler, tStart, tEnd, startSample, endSample, beforeProm, afterProm, beforeTuples, afterTuples)
 	report.ArtworkCache = &artPhase
 	artSummary, _ := collectLiveArtworkSummary(ctx, db, cfg.ArtworkConfigOn)
 	report.Artwork = &artSummary
@@ -353,16 +353,16 @@ func runLivePeoplePhase(
 ) error {
 	beforeProm := scrapePromSnapshot(ctx, cfg.MetricsURL)
 	beforePeople, _ := queryPeopleCounts(ctx, db)
-	sampler.take()
+	startSample := sampler.take()
 	tStart := time.Now()
 	if err := waitOrSamplePeople(ctx, db, cfg); err != nil {
 		return err
 	}
 	tEnd := time.Now()
-	sampler.take()
+	endSample := sampler.take()
 	afterProm := scrapePromSnapshot(ctx, cfg.MetricsURL)
 	afterPeople, _ := queryPeopleCounts(ctx, db)
-	pPhase := buildLivePhase(sampler, tStart, tEnd, beforeProm, afterProm, nil, nil)
+	pPhase := buildLivePhase(sampler, tStart, tEnd, startSample, endSample, beforeProm, afterProm, nil, nil)
 	report.PeoplePhase = &pPhase
 	durMin := tEnd.Sub(tStart).Minutes()
 	deltaAttempted := afterPeople.attempted - beforePeople.attempted
@@ -415,7 +415,7 @@ func runLiveNoopPhase(
 	beforeTuples, _ := queryTableTuplesLive(ctx, db)
 	beforeProm := scrapePromSnapshot(ctx, cfg.MetricsURL)
 	priorDone, _ := querySingleInt(ctx, db, `SELECT count(*) FROM scan_runs WHERE status IN ('completed','failed','cancelled')`)
-	sampler.take()
+	startSample := sampler.take()
 	tStart := time.Now()
 	for _, id := range libIDs {
 		if err := client.postJSON(ctx, "/api/v2/scan", map[string]any{"library_id": id}, nil); err != nil {
@@ -426,10 +426,10 @@ func runLiveNoopPhase(
 		return fmt.Errorf("wait noop rescan: %w", err)
 	}
 	tEnd := time.Now()
-	sampler.take()
+	endSample := sampler.take()
 	afterTuples, _ := queryTableTuplesLive(ctx, db)
 	afterProm := scrapePromSnapshot(ctx, cfg.MetricsURL)
-	noopPhase := buildLivePhase(sampler, tStart, tEnd, beforeProm, afterProm, beforeTuples, afterTuples)
+	noopPhase := buildLivePhase(sampler, tStart, tEnd, startSample, endSample, beforeProm, afterProm, beforeTuples, afterTuples)
 	report.NoopRescan = &noopPhase
 	return nil
 }
@@ -807,11 +807,12 @@ func waitNewScanRunsComplete(ctx context.Context, db liveSQL, poll time.Duration
 func buildLivePhase(
 	sampler *liveSampler,
 	from, to time.Time,
+	startSample, endSample liveSample,
 	promBefore, promAfter promMetricsSnapshot,
 	tuplesBefore, tuplesAfter map[string]TupleDelta,
 ) LivePhaseMetrics {
 	wallS := to.Sub(from).Seconds()
-	cpuS, peakWS, peakUnrec, peakRSS, peakHeap, netRX, groupCPU := sampler.summarize(from, to)
+	cpuS, peakWS, peakUnrec, peakRSS, peakHeap, netRX, groupCPU := sampler.summarize(startSample, endSample)
 	avgCores := 0.0
 	if wallS > 0 && cpuS > 0 {
 		avgCores = cpuS / wallS

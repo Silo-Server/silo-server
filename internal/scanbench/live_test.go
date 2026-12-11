@@ -280,16 +280,18 @@ func TestExtractFolderKeyHandlesFlatAndSeasonSeriesLayouts(t *testing.T) {
 	}
 }
 
-func TestLiveSamplerSummarizesChronologicalEndpoints(t *testing.T) {
+func TestLiveSamplerSummarizesExplicitBoundarySamples(t *testing.T) {
 	start := time.Now()
 	const mib = 1024 * 1024
-	sampler := &liveSampler{samples: []liveSample{
-		{t: start.Add(time.Second), cpuUSec: 6_000_000, netRX: 8 * mib, groupCPUSec: map[string]float64{"api": 5}},
-		{t: start, cpuUSec: 2_000_000, netRX: 3 * mib, groupCPUSec: map[string]float64{"api": 2}},
-	}}
-	cpu, _, _, _, _, rx, group := sampler.summarize(start, start.Add(time.Second))
-	if cpu != 4 || rx != 5 || group["api"] != 3 {
-		t.Fatalf("got CPU %.1fs, network %.1f MiB and group CPU %v; want 4, 5, api:3", cpu, rx, group)
+	begin := liveSample{t: start, cpuUSec: 2_000_000, netRX: 3 * mib, siloRSS: 100 * mib, groupCPUSec: map[string]float64{"api": 2}}
+	mid := liveSample{t: start.Add(500 * time.Millisecond), cpuUSec: 4_000_000, netRX: 5 * mib, siloRSS: 250 * mib, groupCPUSec: map[string]float64{"api": 3}}
+	end := liveSample{t: start.Add(time.Second), cpuUSec: 6_000_000, netRX: 8 * mib, siloRSS: 150 * mib, groupCPUSec: map[string]float64{"api": 5}}
+	sampler := &liveSampler{samples: []liveSample{end, mid, begin}}
+	// Pass endpoints out of order too to confirm chronological normalization
+	// and retention of explicit boundary samples regardless of API latency.
+	cpu, _, _, peakRSS, _, rx, group := sampler.summarize(end, begin)
+	if cpu != 4 || rx != 5 || peakRSS != 250 || group["api"] != 3 {
+		t.Fatalf("got CPU %.1fs, network %.1f MiB, peakRSS %.0f MiB, group CPU %v; want 4, 5, 250, api:3", cpu, rx, peakRSS, group)
 	}
 }
 
