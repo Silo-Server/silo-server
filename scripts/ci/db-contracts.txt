@@ -1009,6 +1009,10 @@
 # A retried push attempt key migration keeps the key an earlier run built.
 ./internal/database TestPushAttemptKeyMigrationRetriesKeepTheBuiltKeyPostgres
 
+# A retried snapshot scope path index migration keeps the indexes an earlier run
+# built, in both directions.
+./internal/database TestSnapshotScopePathIndexesMigrationRetriesKeepTheBuiltIndexesPostgres
+
 # Stored sidecar subtitles take the scanner's reading of their names.
 ./internal/database TestPostgresExternalSubtitleNameBackfill
 
@@ -2123,12 +2127,17 @@
 # rows of its own scope (siblings, wildcard characters, "/" and an empty scope
 # included), and a scan that skips an equal row cannot lose it to a prune that
 # commits just after. Partial walks and single-file scans prune nothing; a
-# complete rescan prunes what it did not see.
+# complete rescan prunes what it did not see, a full scan writes the root it
+# inferred above its library folder, a subtree scan leaves the root above its
+# scope alone, and one Reconcile stamps all its rows with one time.
 ./internal/scanner TestSnapshotReconcileDB
 ./internal/scanner TestSnapshotReconcileWaitsForConcurrentPruneDB
 ./internal/scanner TestRescanRewritesChangedSnapshotsDB
 ./internal/scanner TestPartialWalkKeepsUnseenSnapshotsDB
 ./internal/scanner TestCompleteRescanPrunesUnseenSnapshotsDB
+./internal/scanner TestFullScanWritesRootPromotedAboveLibraryFolderDB
+./internal/scanner TestSubtreeScanKeepsRootAboveItsScopeDB
+./internal/scanner TestSnapshotUpsertStampsOneTimePerStatementDB
 
 # A scan-warning clear writes only when it changes a column, and a library scan
 # still clears the skipped row of a tagged root.

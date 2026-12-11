@@ -444,7 +444,7 @@ func TestSnapshotReconcileWaitsForConcurrentPruneDB(t *testing.T) {
 			continue
 		}
 		t.Run(a.table, func(t *testing.T) {
-			pool := newScannerTestPool(t)
+			pool := newSnapshotLockTestPool(t)
 			ctx := t.Context()
 			folderID := seedDeadRootTestFolder(t, pool, "movies", "Snapshot lock "+a.table)
 			const scope = "/lib/Show"
@@ -459,13 +459,14 @@ func TestSnapshotReconcileWaitsForConcurrentPruneDB(t *testing.T) {
 			if _, err := txA.Exec(ctx, snapshotFolderLockSQL(a.table), snapshotFolderLockArg(folderID)); err != nil {
 				t.Fatalf("take the folder lock: %v", err)
 			}
+			holder := backendPID(t, txA)
 			if err := a.deleteInTx(ctx, txA, folderID, scope); err != nil {
 				t.Fatalf("prune row R: %v", err)
 			}
 
 			done := make(chan error, 1)
 			go func() { done <- a.reconcile(ctx, pool, folderID, []snapshotSpec{row}, "") }()
-			awaitAdvisoryLockWait(t, pool, done)
+			awaitBlockedBy(t, pool, holder, done)
 			if err := txA.Commit(ctx); err != nil {
 				t.Fatalf("commit the prune: %v", err)
 			}
@@ -492,7 +493,7 @@ func TestSnapshotReconcileWaitsForConcurrentPruneDB(t *testing.T) {
 // lock it would return at once, with the added root still stored.
 func requireRootsDeleteMissingWaitsForFolderLock(t *testing.T) {
 	a := scannedRootSnapshotAdapter()
-	pool := newScannerTestPool(t)
+	pool := newSnapshotLockTestPool(t)
 	ctx := t.Context()
 	folderID := seedDeadRootTestFolder(t, pool, "movies", "Snapshot lock roots delete missing")
 	const seen, added = "/lib/Seen", "/lib/Added"
@@ -506,13 +507,14 @@ func requireRootsDeleteMissingWaitsForFolderLock(t *testing.T) {
 	if _, err := txA.Exec(ctx, snapshotFolderLockSQL(a.table), snapshotFolderLockArg(folderID)); err != nil {
 		t.Fatalf("take the folder lock: %v", err)
 	}
+	holder := backendPID(t, txA)
 	if _, err := txA.Exec(ctx, `INSERT INTO scanned_media_roots (media_folder_id, root_path) VALUES ($1, $2)`, folderID, added); err != nil {
 		t.Fatalf("add the unseen root: %v", err)
 	}
 
 	done := make(chan error, 1)
 	go func() { done <- NewScannedRootRepository(pool).DeleteMissingByFolder(ctx, folderID, []string{seen}) }()
-	awaitAdvisoryLockWait(t, pool, done)
+	awaitBlockedBy(t, pool, holder, done)
 	if err := txA.Commit(ctx); err != nil {
 		t.Fatalf("commit the added root: %v", err)
 	}
@@ -533,10 +535,44 @@ func requireRootsDeleteMissingWaitsForFolderLock(t *testing.T) {
 	}
 }
 
-// awaitAdvisoryLockWait polls pg_stat_activity until a backend waits on an
-// advisory lock. It fails the test when done delivers first: a Reconcile that
-// returned did not wait for the open prune.
-func awaitAdvisoryLockWait(t *testing.T, pool *pgxpool.Pool, done <-chan error) {
+// newSnapshotLockTestPool opens a pool that holds at least three connections
+// whatever pool_max_conns the test URL sets: a lock-wait test holds one in the
+// open transaction, blocks one in the write under test and polls on the third.
+func newSnapshotLockTestPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	config, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatalf("parse test database config: %v", err)
+	}
+	config.MaxConns = max(config.MaxConns, 3)
+	pool, err := pgxpool.NewWithConfig(context.Background(), config)
+	if err != nil {
+		t.Fatalf("connect test database: %v", err)
+	}
+	t.Cleanup(pool.Close)
+	return pool
+}
+
+// backendPID returns the PID of the backend that runs tx.
+func backendPID(t *testing.T, tx pgx.Tx) int {
+	t.Helper()
+	var pid int
+	if err := tx.QueryRow(t.Context(), `SELECT pg_backend_pid()`).Scan(&pid); err != nil {
+		t.Fatalf("read the holder's backend pid: %v", err)
+	}
+	return pid
+}
+
+// awaitBlockedBy polls pg_stat_activity until a backend waits on a lock the
+// holder backend holds. It counts no other waiter: CI runs the packages' tests
+// against one database, and other packages wait on locks too. It fails the test
+// when done delivers first: a Reconcile that returned did not wait for the open
+// prune.
+func awaitBlockedBy(t *testing.T, pool *pgxpool.Pool, holder int, done <-chan error) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
@@ -547,16 +583,14 @@ func awaitAdvisoryLockWait(t *testing.T, pool *pgxpool.Pool, done <-chan error) 
 		case err := <-done:
 			t.Fatalf("Reconcile returned (%v) before the concurrent prune committed, want it blocked on the folder lock", err)
 		case <-ctx.Done():
-			t.Fatalf("no backend waited on an advisory lock: %v", ctx.Err())
+			t.Fatalf("no backend waited for backend %d: %v", holder, ctx.Err())
 		case <-ticker.C:
 		}
-		var waiting int
-		if err := pool.QueryRow(ctx, `
-			SELECT count(*) FROM pg_stat_activity
-			WHERE datname = current_database() AND wait_event_type = 'Lock' AND wait_event = 'advisory'`).Scan(&waiting); err != nil {
+		var waiting bool
+		if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))`, holder).Scan(&waiting); err != nil {
 			t.Fatalf("read pg_stat_activity: %v", err)
 		}
-		if waiting > 0 {
+		if waiting {
 			return
 		}
 	}
@@ -599,7 +633,7 @@ func TestSnapshotScopeDeletesUsePathRangeDB(t *testing.T) {
 				seen[i] = snapshotSpec{path: scope + "/Season " + strconv.Itoa(i)}
 			}
 			raw := explainCustomPlanJSON(t, pool, a.deleteSQL, a.deleteArgs(folderID, scope, seen))
-			requirePlanBoundsPath(t, raw, a.table, a.idColumn)
+			requirePlanBoundsPath(t, raw, a.table, a.idColumn, "", "")
 		})
 	}
 }
@@ -674,6 +708,11 @@ func TestSnapshotDeletesPlanPerRunDB(t *testing.T) {
 	}
 	config.MaxConns = 1
 	config.ConnConfig.RuntimeParams["plan_cache_mode"] = "force_generic_plan"
+	// The check reads pg_prepared_statements, which only prepared statements
+	// fill: pin the mode and a positive cache whatever default_query_exec_mode
+	// the test URL sets (simple_protocol prepares nothing).
+	config.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeCacheStatement
+	config.ConnConfig.StatementCacheCapacity = 512
 	generic, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
 		t.Fatalf("open generic-plan pool: %v", err)
@@ -721,9 +760,16 @@ type snapshotReconcileRow struct {
 // folder and a scanner.
 func snapshotReconcileLibrary(t *testing.T, roots ...string) (*pgxpool.Pool, *models.MediaFolder, *Scanner) {
 	t.Helper()
+	return snapshotReconcileLibraryOfType(t, "movies", roots...)
+}
+
+// snapshotReconcileLibraryOfType seeds a library of folderType with roots and
+// returns its folder and a scanner.
+func snapshotReconcileLibraryOfType(t *testing.T, folderType string, roots ...string) (*pgxpool.Pool, *models.MediaFolder, *Scanner) {
+	t.Helper()
 	pool := newScannerTestPool(t)
-	folderID := seedDeadRootTestFolder(t, pool, "movies", fmt.Sprintf("Snapshot reconciliation %d", time.Now().UnixNano()))
-	folder := &models.MediaFolder{ID: folderID, Type: "movies", Paths: roots}
+	folderID := seedDeadRootTestFolder(t, pool, folderType, fmt.Sprintf("Snapshot reconciliation %d", time.Now().UnixNano()))
+	folder := &models.MediaFolder{ID: folderID, Type: folderType, Paths: roots}
 	return pool, folder, NewScanner(NewFileRepository(pool), "", nil, 2, false, time.Hour)
 }
 
@@ -917,6 +963,123 @@ func TestCompleteRescanPrunesUnseenSnapshotsDB(t *testing.T) {
 			}
 			if got := snapshotReconcileRootRows(t, pool, folder.ID, x); got != 1 {
 				t.Errorf("root snapshots at %s after the complete rescan = %d, want 1", x, got)
+			}
+		})
+	}
+}
+
+// TestFullScanWritesRootPromotedAboveLibraryFolderDB: an episode file with no
+// show title in its name, directly in a series library folder, has the library
+// folder as its candidate root (applyFilenameSeriesIdentity gives a titled
+// file its own root instead). Under a same-named tagged show folder, promotion
+// climbs past that root and infers the show folder. The full scan walked every
+// file that root counts, so it stores the root's snapshot, as it stored every
+// inferred root before scans filtered their writes by scope.
+func TestFullScanWritesRootPromotedAboveLibraryFolderDB(t *testing.T) {
+	show := filepath.Join(t.TempDir(), "The Bay (2019) {tvdb-368807}")
+	library := filepath.Join(show, "The Bay (2019)")
+	writeRelinkTestMedia(t, filepath.Join(library, "S01E01.mkv"), 1)
+	pool, folder, scan := snapshotReconcileLibraryOfType(t, "series", library)
+
+	result := snapshotReconcileScan(t, scan, folder)
+	var inferred []string
+	for _, observation := range result.RootObservations {
+		inferred = append(inferred, observation.RootPath)
+	}
+	if !slices.Contains(inferred, show) {
+		t.Fatalf("scan inferred roots %v, want %s among them: the library folder no longer resolves above itself", inferred, show)
+	}
+	if got := snapshotReconcileRootRows(t, pool, folder.ID, show); got != 1 {
+		t.Errorf("root snapshots at %s after the full scan = %d, want 1", show, got)
+	}
+}
+
+// snapshotReconcileRootFileCount returns observed_file_count of the root
+// snapshot stored at path and fails the test when there is none.
+func snapshotReconcileRootFileCount(t *testing.T, pool *pgxpool.Pool, folderID int, path string) int {
+	t.Helper()
+	var count int
+	if err := pool.QueryRow(t.Context(), `SELECT observed_file_count FROM scanned_media_roots WHERE media_folder_id = $1 AND root_path = $2`, folderID, path).Scan(&count); err != nil {
+		t.Fatalf("read the root snapshot at %s: %v", path, err)
+	}
+	return count
+}
+
+// TestSubtreeScanKeepsRootAboveItsScopeDB: a scan of one season's folder infers
+// the show's root from that season's files alone, so its file count is partial.
+// The subtree scan must leave the stored root as the full scan wrote it,
+// whether or not its own walk could read everything.
+func TestSubtreeScanKeepsRootAboveItsScopeDB(t *testing.T) {
+	for _, partialWalk := range []bool{false, true} {
+		name := "complete_walk"
+		if partialWalk {
+			name = "partial_walk"
+		}
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			show := filepath.Join(root, "Show")
+			season := filepath.Join(show, "Season 1")
+			writeRelinkTestMedia(t, filepath.Join(season, "Show S01E01.mkv"), 1)
+			writeRelinkTestMedia(t, filepath.Join(show, "Season 2", "Show S02E01.mkv"), 2)
+			pool, folder, scan := snapshotReconcileLibraryOfType(t, "series", root)
+			snapshotReconcileScan(t, scan, folder)
+			if got := snapshotReconcileRootFileCount(t, pool, folder.ID, show); got != 2 {
+				t.Fatalf("root snapshot at %s after the full scan counts %d files, want 2", show, got)
+			}
+
+			if partialWalk {
+				if err := os.Symlink(filepath.Join(root, "missing"), filepath.Join(season, "dangling")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := scan.ScanSubtree(t.Context(), folder, season); err != nil {
+				t.Fatalf("scan subtree: %v", err)
+			}
+			if got := snapshotReconcileRootFileCount(t, pool, folder.ID, show); got != 2 {
+				t.Errorf("root snapshot at %s after the subtree scan counts %d files, want 2: the scan wrote the root it inferred from one season", show, got)
+			}
+		})
+	}
+}
+
+// TestSnapshotUpsertStampsOneTimePerStatementDB: one Reconcile stamps every row
+// it writes with the same time, and a new row's first_seen_at equals its
+// last_seen_at. clock_timestamp() would give each row its own.
+func TestSnapshotUpsertStampsOneTimePerStatementDB(t *testing.T) {
+	const rows = 200
+	for _, a := range snapshotAdapters() {
+		t.Run(a.table, func(t *testing.T) {
+			pool := newScannerTestPool(t)
+			folderID := seedDeadRootTestFolder(t, pool, "movies", fmt.Sprintf("Snapshot stamp %s %d", a.table, time.Now().UnixNano()))
+			specs := make([]snapshotSpec, rows)
+			for i := range specs {
+				specs[i] = snapshotSpec{path: fmt.Sprintf("/lib/Show/Season %03d", i)}
+			}
+			requireSnapshotReconcile(t, a, pool, folderID, specs, "")
+			inserted := readSnapshotRows(t, pool, a, folderID)
+			if len(inserted) != rows {
+				t.Fatalf("%s rows = %d, want %d", a.table, len(inserted), rows)
+			}
+			stamp := inserted[specs[0].path].lastSeen
+			for path, state := range inserted {
+				if !state.firstSeen.Equal(stamp) || !state.lastSeen.Equal(stamp) {
+					t.Fatalf("%s %s first_seen_at %s last_seen_at %s, want both %s as in the batch's other rows", a.table, path, state.firstSeen, state.lastSeen, stamp)
+				}
+			}
+
+			for i := range specs {
+				specs[i].variant = 1
+			}
+			requireSnapshotReconcile(t, a, pool, folderID, specs, "")
+			updated := readSnapshotRows(t, pool, a, folderID)
+			restamp := updated[specs[0].path].lastSeen
+			if !restamp.After(stamp) {
+				t.Fatalf("%s last_seen_at after the update = %s, want after %s", a.table, restamp, stamp)
+			}
+			for path, state := range updated {
+				if !state.lastSeen.Equal(restamp) || !state.firstSeen.Equal(stamp) {
+					t.Fatalf("%s %s first_seen_at %s last_seen_at %s, want first_seen_at %s kept and last_seen_at %s as in the batch's other rows", a.table, path, state.firstSeen, state.lastSeen, stamp, restamp)
+				}
 			}
 		})
 	}

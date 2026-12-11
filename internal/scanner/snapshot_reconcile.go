@@ -192,11 +192,15 @@ func snapshotArrayParams(specs []snapshotColumnSpec, first int) string {
 // stored one out of ON CONFLICT, which would otherwise lock it. The conflict
 // WHERE stays as the guard for writers that take no folder lock (nodes that
 // predate it, during a rolling upgrade).
+// Both timestamps are statement_timestamp(): one value for every row of the
+// statement, and the same for first_seen_at and last_seen_at of a new row.
+// clock_timestamp() would give each row its own, and a new row a last_seen_at
+// after its first_seen_at.
 func renderSnapshotUpsert(table string, keys, values []snapshotColumnSpec) string {
 	all := append(append([]snapshotColumnSpec(nil), keys...), values...)
 	name := func(c snapshotColumnSpec) string { return c.name }
 	return "INSERT INTO " + table + " AS t (media_folder_id, " + snapshotJoin(all, ", ", name) + ", first_seen_at, last_seen_at)\n" +
-		"SELECT $1, " + snapshotJoin(all, ", ", snapshotColumnSpec.incoming) + ", clock_timestamp(), clock_timestamp()\n" +
+		"SELECT $1, " + snapshotJoin(all, ", ", snapshotColumnSpec.incoming) + ", statement_timestamp(), statement_timestamp()\n" +
 		"FROM unnest(" + snapshotArrayParams(all, 2) + ") AS i(" + snapshotJoin(all, ", ", name) + ")\n" +
 		"WHERE NOT EXISTS (\n" +
 		"\tSELECT 1 FROM " + table + " s\n" +
@@ -205,7 +209,7 @@ func renderSnapshotUpsert(table string, keys, values []snapshotColumnSpec) strin
 		"\t      IS NOT DISTINCT FROM (" + snapshotJoin(values, ", ", snapshotColumnSpec.incoming) + "))\n" +
 		"ON CONFLICT (media_folder_id, " + snapshotJoin(keys, ", ", name) + ") DO UPDATE SET\n" +
 		"\t" + snapshotJoin(values, ",\n\t", func(c snapshotColumnSpec) string { return c.name + " = EXCLUDED." + c.name }) + ",\n" +
-		"\tlast_seen_at = clock_timestamp()\n" +
+		"\tlast_seen_at = statement_timestamp()\n" +
 		"WHERE (" + snapshotJoin(values, ", ", func(c snapshotColumnSpec) string { return "t." + c.name }) + ")\n" +
 		"      IS DISTINCT FROM (" + snapshotJoin(values, ", ", func(c snapshotColumnSpec) string { return "EXCLUDED." + c.name }) + ")"
 }
