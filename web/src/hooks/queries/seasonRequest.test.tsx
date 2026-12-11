@@ -1,4 +1,4 @@
-import { focusManager, QueryClient } from "@tanstack/react-query";
+import { focusManager, QueryClient, useQuery } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setProfileId } from "@/api/client";
@@ -520,6 +520,43 @@ describe("useSeasonRequest", () => {
     act(() => job.settle(true));
     await mutationsSettled(queryClient);
     expect(queryClient.getQueryState(missing)?.isInvalidated).toBe(true);
+    queryClient.clear();
+  });
+
+  it("reads a season's missing episodes again when its first read was still running as the renumbering ended", async () => {
+    serveEpisodeOrder(stubServer({}));
+    const queryClient = newClient();
+    const missing = catalogKeys.itemUnavailableEpisodes("season-2");
+    let releaseFirst: (episodes: string[]) => void = () => {};
+    let reads = 0;
+    const save = renderHook(() => useSaveEpisodeOrder("series-1", "Series"), {
+      wrapper: wrapperFor(queryClient),
+    });
+    act(() => {
+      save.result.current.mutate({
+        etag: '"order#1"',
+        body: { provider: "tvdb", order_id: "absolute", file_order: "", layout: "seasons" },
+      });
+    });
+    await waitFor(() => expect(queryClient.isMutating()).toBe(1));
+    const list = renderHook(
+      () =>
+        useQuery({
+          queryKey: missing,
+          queryFn: () => {
+            reads += 1;
+            return reads === 1
+              ? new Promise<string[]>((resolve) => (releaseFirst = resolve))
+              : Promise.resolve(["renumbered"]);
+          },
+        }),
+      { wrapper: wrapperFor(queryClient) },
+    );
+    await waitFor(() => expect(reads).toBe(1));
+    act(() => job.settle(true));
+    await mutationsSettled(queryClient);
+    act(() => releaseFirst(["before renumbering"]));
+    await waitFor(() => expect(list.result.current.data).toEqual(["renumbered"]));
     queryClient.clear();
   });
 

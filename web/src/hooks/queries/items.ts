@@ -31,7 +31,14 @@ import { StaleApiRequestContextError } from "@/api/client";
 import { adminTaskJobFromV2 } from "@/api/v2/adminTasks";
 import { catalogItemDetailFromV2 } from "@/api/v2/catalog";
 import { watchDetailFromV2 } from "@/api/v2/watch";
-import { adminKeys, catalogKeys, episodeKeys, itemKeys, sectionKeys } from "./keys";
+import {
+  adminKeys,
+  catalogKeys,
+  episodeKeys,
+  isItemUnavailableEpisodesKey,
+  itemKeys,
+  sectionKeys,
+} from "./keys";
 import { toast } from "sonner";
 import { t } from "@/i18n";
 import {
@@ -123,7 +130,24 @@ export function invalidateSeriesEpisodes(queryClient: QueryClient, seriesId: str
     queryClient.invalidateQueries({ queryKey: episodeKeys.seasons(seriesId) }),
     queryClient.invalidateQueries({ queryKey: ["catalog", "series", seriesId, "seasons"] }),
     queryClient.invalidateQueries({ queryKey: episodeKeys.all }),
+    reloadUnavailableEpisodes(queryClient),
   ]);
+}
+
+/**
+ * Missing episodes carry the numbers a refresh or renumber changed. Their lists
+ * are keyed by season, which callers do not know. A first read still running
+ * started before the change, and invalidation would join it rather than read
+ * again, so it is cancelled first.
+ */
+async function reloadUnavailableEpisodes(queryClient: QueryClient) {
+  const filters = {
+    queryKey: catalogKeys.all,
+    predicate: (query: { queryKey: readonly unknown[] }) =>
+      isItemUnavailableEpisodesKey(query.queryKey),
+  };
+  await queryClient.cancelQueries(filters);
+  await queryClient.invalidateQueries(filters);
 }
 
 export function useRefreshItemMetadata() {

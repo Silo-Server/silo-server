@@ -14,7 +14,7 @@ import type { V2Body, V2Result } from "@/api/v2/request";
 import { useRealtimeEventsActions } from "@/components/realtimeEventsContext";
 import { t } from "@/i18n";
 import { invalidateSeriesEpisodes } from "./items";
-import { catalogKeys, isItemUnavailableEpisodesKey, requestKeys } from "./keys";
+import { requestKeys } from "./keys";
 
 export type EpisodeOrderState = V2Result<"GET /api/v2/admin/items/{id}/episode-order">;
 export type EpisodeOrderChoice = EpisodeOrderState["choice"];
@@ -206,12 +206,6 @@ function useRenumberingSave<B>(
         resetSeasonRequests(queryClient, contentId),
         queryClient.invalidateQueries({ queryKey: ["items", "detail", contentId] }),
         queryClient.invalidateQueries({ queryKey: ["catalog", "items", contentId, "detail"] }),
-        // Missing episodes carry the numbers the renumbering changed. Their
-        // lists are keyed by season, which this hook does not know.
-        queryClient.invalidateQueries({
-          queryKey: catalogKeys.all,
-          predicate: (query) => isItemUnavailableEpisodesKey(query.queryKey),
-        }),
         invalidateSeriesEpisodes(queryClient, contentId),
       ]);
     },

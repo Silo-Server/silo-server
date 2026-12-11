@@ -182,7 +182,10 @@ describe("item query helpers", () => {
     },
   ])("warns when the refresh succeeded but artwork caching did not finish", async (shape) => {
     const invalidateQueries = vi.fn().mockResolvedValue(undefined);
-    mocks.useQueryClient.mockReturnValue({ invalidateQueries });
+    mocks.useQueryClient.mockReturnValue({
+      invalidateQueries,
+      cancelQueries: vi.fn().mockResolvedValue(undefined),
+    });
 
     useRefreshItemMetadata();
     const options = mocks.useMutation.mock.calls[
@@ -232,6 +235,7 @@ describe("item query helpers", () => {
   ])("follows a replaced item only while $label", async ({ laterURL, follows }) => {
     mocks.useQueryClient.mockReturnValue({
       invalidateQueries: vi.fn().mockResolvedValue(undefined),
+      cancelQueries: vi.fn().mockResolvedValue(undefined),
     });
     window.history.pushState(null, "", "/item/movie-1?libraryId=5");
     const onReplaced = vi.fn();
