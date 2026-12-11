@@ -47749,7 +47749,7 @@
             "description": "The scanner's inference evidence, as recorded"
           },
           "first_seen_at": {
-            "description": "When a scan first recorded this group; for rows recorded before this release, the oldest sighting still stored",
+            "description": "When a scan first recorded this group's current snapshot; a group that a scan removed and a later scan records again starts over; for rows recorded before this release, the oldest sighting still stored",
             "examples": [
               "2026-01-02T03:04:05.678Z"
             ],
@@ -47771,7 +47771,7 @@
             "type": "string"
           },
           "last_seen_at": {
-            "description": "When a scan last changed what it records for this group; a scan that finds it unchanged leaves it alone; for rows unchanged since before this release, the last sighting",
+            "description": "When a scan last changed what it records for this group; a scan that finds it unchanged leaves it alone, except a group with files under two of the library paths, which every full scan rewrites; for rows unchanged since before this release, the last sighting",
             "examples": [
               "2026-01-02T03:04:05.678Z"
             ],
