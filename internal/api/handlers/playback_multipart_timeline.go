@@ -43,12 +43,14 @@ type multipartPartV3 struct {
 
 // multipartPartsV3 is file's presentation in part order. Its files are those
 // of the same episode (a split episode) or item, in the same media folder,
-// edition, presentation group, and part count, that access allows. A part
-// with several versions (cd1.mkv beside cd1.mp4) is represented by file
-// itself, else its lowest file ID, so a second version neither shifts the
-// parts nor counts as a missing one. It fails when a part is missing or a
-// part's duration is unknown, because a guessed timeline would seek into, or
-// save against, the wrong part.
+// edition, presentation group, and part count, and still present. A part's
+// duration is the longest of those versions whatever access allows, so the
+// saved position and resume, which run under different access filters, place
+// every part at the same offset. A part is represented by file itself, else
+// the lowest file ID that access allows, so a second version neither shifts
+// the parts nor counts as a missing one. It fails when a part has no such file
+// or no known duration, because a guessed timeline would seek into, or save
+// against, the wrong part.
 func (h *PlaybackHandler) multipartPartsV3(ctx context.Context, file *models.MediaFile, access catalog.AccessFilter) ([]multipartPartV3, error) {
 	if h == nil || h.FileVersionFetcher == nil || file == nil || file.PresentationPartTotal <= 1 {
 		return nil, errMultipartIncomplete
@@ -80,11 +82,14 @@ func (h *PlaybackHandler) multipartPartsV3(ctx context.Context, file *models.Med
 		if candidate == nil || candidate.MediaFolderID != file.MediaFolderID || candidate.EditionKey != file.EditionKey ||
 			candidate.PresentationGroupKey != file.PresentationGroupKey || candidate.PresentationPartTotal != total ||
 			candidate.PresentationPartIndex < 1 || candidate.PresentationPartIndex > total ||
-			!catalog.FileAllowedByAccess(candidate, access) && candidate != file {
+			candidate.MissingSince != nil && candidate != file {
 			continue
 		}
 		part := &parts[candidate.PresentationPartIndex-1]
 		part.duration = max(part.duration, float64(candidate.Duration))
+		if candidate != file && !catalog.FileAllowedByAccess(candidate, access) {
+			continue
+		}
 		if part.file == nil || candidate == file || part.file != file && candidate.ID < part.file.ID {
 			part.file = candidate
 		}
@@ -158,21 +163,30 @@ type progressFrame struct {
 // A Jellyfin-protocol play keeps the part's own timeline: its progress reports
 // are saved that way (jellycompat), so its stop must not save the other one.
 func (h *PlaybackHandler) sessionProgressFrame(ctx context.Context, session *playback.Session, file *models.MediaFile, local float64) (progressFrame, bool) {
+	frame, err := h.sessionProgressFrameErr(ctx, session, file, local)
+	return frame, err == nil
+}
+
+// sessionProgressFrameErr is sessionProgressFrame with the reason a part was
+// not placed: errMultipartIncomplete or errMultipartDuration when its timeline
+// is incomplete, and the lookup's own error when reading it failed, which a
+// stop that can be retried reports instead of finishing without its history.
+func (h *PlaybackHandler) sessionProgressFrameErr(ctx context.Context, session *playback.Session, file *models.MediaFile, local float64) (progressFrame, error) {
 	if file.PresentationPartTotal > 1 && (session == nil || !session.IsJellyfinCompat) {
-		playing, ok := h.sessionPlayingFile(ctx, session, file)
-		if !ok {
-			return progressFrame{}, false
+		playing, err := h.sessionPlayingFile(ctx, session, file)
+		if err != nil {
+			return progressFrame{}, err
 		}
 		file = playing
 	}
 	duration := float64(file.Duration)
 	thresholds := h.playbackThresholdsForFile(ctx, session, file, duration)
 	if file.PresentationPartTotal <= 1 || session != nil && session.IsJellyfinCompat {
-		return progressFrame{position: local, duration: duration, thresholds: thresholds}, true
+		return progressFrame{position: local, duration: duration, thresholds: thresholds}, nil
 	}
 	parts, err := h.multipartPartsV3(ctx, file, catalog.AccessFilter{})
 	if err != nil {
-		return progressFrame{}, false
+		return progressFrame{}, err
 	}
 	placement := placeMultipartPartV3(parts, file)
 	thresholds.WatchedFromSeconds = placement.total
@@ -185,7 +199,13 @@ func (h *PlaybackHandler) sessionProgressFrame(ctx context.Context, session *pla
 			thresholds.CreditsStartSeconds = 0
 		}
 	}
-	return progressFrame{position: placement.itemPosition(local), duration: placement.total, thresholds: thresholds}, true
+	return progressFrame{position: placement.itemPosition(local), duration: placement.total, thresholds: thresholds}, nil
+}
+
+// isMultipartTimelineIncomplete reports whether err says a part's timeline is
+// incomplete rather than that reading it failed.
+func isMultipartTimelineIncomplete(err error) bool {
+	return errors.Is(err, errMultipartIncomplete) || errors.Is(err, errMultipartDuration)
 }
 
 // sessionPlayingFile is the file whose clock session's position counts. The
@@ -194,18 +214,24 @@ func (h *PlaybackHandler) sessionProgressFrame(ctx context.Context, session *pla
 // than the one requested, and a position on that part placed at the requested
 // part's offset would save the wrong point. ok is false when the playing file
 // cannot be loaded.
-func (h *PlaybackHandler) sessionPlayingFile(ctx context.Context, session *playback.Session, file *models.MediaFile) (*models.MediaFile, bool) {
+func (h *PlaybackHandler) sessionPlayingFile(ctx context.Context, session *playback.Session, file *models.MediaFile) (*models.MediaFile, error) {
 	if session == nil || session.MediaFileID <= 0 || session.MediaFileID == file.ID {
-		return file, true
+		return file, nil
 	}
 	if h.fileResolver == nil {
-		return nil, false
+		return nil, errMultipartIncomplete
 	}
 	playing, err := h.fileResolver.GetByID(ctx, session.MediaFileID)
-	if err != nil || playing == nil {
-		return nil, false
+	if err != nil {
+		if isPlaybackFileLookupMissing(err) {
+			return nil, errMultipartIncomplete
+		}
+		return nil, err
 	}
-	return playing, true
+	if playing == nil {
+		return nil, errMultipartIncomplete
+	}
+	return playing, nil
 }
 
 // sessionScrobbleEvent is the watch-provider event for session's current

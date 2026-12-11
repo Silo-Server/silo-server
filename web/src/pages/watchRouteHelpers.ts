@@ -35,6 +35,35 @@ function multipartResumeFallbackFileId(item: WatchDetail): number | undefined {
   return lastFileId;
 }
 
+/**
+ * The index on toFileId of the audio track picked at index on fromFileId: the
+ * track with the same language, codec and channel count, else the same
+ * language. Undefined when nothing matches, so the server's audio preference
+ * decides rather than an ordinal that means another track there.
+ */
+function rebindAudioTrackIndex(
+  item: WatchDetail,
+  index: number | undefined,
+  fromFileId: number,
+  toFileId: number,
+): number | undefined {
+  if (index == null) return undefined;
+  const tracksOf = (fileId: number) =>
+    item.versions.find((version) => version.file_id === fileId)?.audio_tracks;
+  const picked = tracksOf(fromFileId)?.[index];
+  const candidates = tracksOf(toFileId);
+  if (!picked || !candidates) return undefined;
+  const exact = candidates.findIndex(
+    (track) =>
+      track.language === picked.language &&
+      track.codec === picked.codec &&
+      track.channels === picked.channels,
+  );
+  if (exact >= 0) return exact;
+  const sameLanguage = candidates.findIndex((track) => track.language === picked.language);
+  return sameLanguage >= 0 ? sameLanguage : undefined;
+}
+
 export interface WatchRouteRequest {
   contentId: string;
   fileId?: number;
@@ -400,12 +429,15 @@ export function buildWatchPageProps({
   const savedPosition = request.restart ? 0 : (item.user_data?.position_seconds ?? 0);
   // A multipart item saves one position across its parts; resume opens the
   // part it falls in, at the position inside that part.
-  const partResume = multipartResume(
-    item.playback_variants,
-    request.fileId ?? multipartResumeFallbackFileId(item),
-    savedPosition,
-  );
+  const resumeFromFileId = request.fileId ?? multipartResumeFallbackFileId(item);
+  const partResume = multipartResume(item.playback_variants, resumeFromFileId, savedPosition);
   const initialPosition = partResume?.position ?? savedPosition;
+  // An audio track picked before Play belongs to the file playback asked for.
+  // When resume opens another part, the same track there plays instead.
+  const explicitAudioTrackIndex =
+    partResume && resumeFromFileId != null && partResume.fileId !== resumeFromFileId
+      ? rebindAudioTrackIndex(item, request.audioTrackIndex, resumeFromFileId, partResume.fileId)
+      : request.audioTrackIndex;
 
   const resumeHints: ResumeHints | undefined =
     item.user_data?.last_file_id != null ||
@@ -451,7 +483,7 @@ export function buildWatchPageProps({
     // part than the one starting.
     forceInitialPosition: request.restart || partResume != null,
     qualityPreference,
-    explicitAudioTrackIndex: request.audioTrackIndex ?? null,
+    explicitAudioTrackIndex: explicitAudioTrackIndex ?? null,
     initialSubtitleTrackIndexByFileId: initialSubtitleTrackIndexes.start,
     initialBitmapSubtitleTrackIndexByFileId: initialSubtitleTrackIndexes.bitmap,
     preferredSubtitleLanguage,

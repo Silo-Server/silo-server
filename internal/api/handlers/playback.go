@@ -1187,8 +1187,13 @@ func (h *PlaybackHandler) persistStopAndHistory(ctx context.Context, session *pl
 
 	// A part of a multipart presentation is saved on its item's whole
 	// timeline; one that cannot be placed there is not saved at all.
-	frame, ok := h.sessionProgressFrame(ctx, session, file, session.Position)
-	if !ok {
+	frame, frameErr := h.sessionProgressFrameErr(ctx, session, file, session.Position)
+	if frameErr != nil {
+		// A failed lookup of the part's timeline is retried like a failed
+		// write, so the stop does not finish without its history.
+		if historyID != "" && !session.IsJellyfinCompat && !isMultipartTimelineIncomplete(frameErr) {
+			return watchstate.PlaybackStopResult{WatchStateErr: frameErr}
+		}
 		return watchstate.PlaybackStopResult{}
 	}
 	duration, position, thresholds := frame.duration, frame.position, frame.thresholds

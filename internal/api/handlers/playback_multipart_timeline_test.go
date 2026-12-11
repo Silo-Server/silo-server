@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 
@@ -111,5 +112,28 @@ func TestMultipartResumeFileV3SplitEpisode(t *testing.T) {
 	}
 	if part == nil || part.ID != 42 || local != 35 {
 		t.Fatalf("resume = %v at %v, want file 42 at 35", part, local)
+	}
+}
+
+type failingPlaybackFileVersionFetcher struct{}
+
+func (failingPlaybackFileVersionFetcher) GetByContentID(context.Context, string) ([]*models.MediaFile, error) {
+	return nil, errors.New("database unavailable")
+}
+
+func (failingPlaybackFileVersionFetcher) GetByEpisodeID(context.Context, string) ([]*models.MediaFile, error) {
+	return nil, errors.New("database unavailable")
+}
+
+// A stop that can be retried reports a failed read of the part's timeline
+// instead of finishing without its history.
+func TestPersistStopAndHistoryMultipartLookupFailureIsRetried(t *testing.T) {
+	handler, _ := newMultipartPersistHandler(t, splitEpisodeParts())
+	handler.FileVersionFetcher = failingPlaybackFileVersionFetcher{}
+	result := handler.persistStopAndHistory(withNativeStopHistory(context.Background(), "session-1", "stop-1"), &playback.Session{
+		ID: "session-1", UserID: 1, ProfileID: "profile-1", MediaFileID: 42, Position: 35,
+	})
+	if result.WatchStateErr == nil {
+		t.Fatalf("result = %+v, want a retryable error", result)
 	}
 }
