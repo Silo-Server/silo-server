@@ -146,11 +146,13 @@ describe("SeasonCarousel with missing and upcoming seasons", () => {
 
   it("reads a missing season's request state only once its card nears the viewport", () => {
     const observers: IntersectionObserverCallback[] = [];
+    const options: (IntersectionObserverInit | undefined)[] = [];
     vi.stubGlobal(
       "IntersectionObserver",
       class {
-        constructor(callback: IntersectionObserverCallback) {
+        constructor(callback: IntersectionObserverCallback, init?: IntersectionObserverInit) {
           observers.push(callback);
+          options.push(init);
         }
         observe() {}
         disconnect() {}
@@ -160,10 +162,15 @@ describe("SeasonCarousel with missing and upcoming seasons", () => {
     const forSeason = () => mocks.calls.filter((call) => call.seasonId === "season-2");
     expect(forSeason().some((call) => call.enabled)).toBe(false);
     expect(screen.queryByRole("button", { name: /request/i })).toBeNull();
-    expect(observers).toHaveLength(1);
+    expect(observers.length).toBeGreaterThan(0);
+    // It watches against the row, which clips its cards, reaching a row's
+    // width ahead along it.
+    const watching = options.at(-1);
+    expect((watching?.root as Element | null)?.classList.contains("embla__viewport")).toBe(true);
+    expect(watching?.rootMargin).toBe("0px 100%");
 
     act(() => {
-      observers[0]?.(
+      observers.at(-1)?.(
         [{ isIntersecting: true } as IntersectionObserverEntry],
         {} as IntersectionObserver,
       );

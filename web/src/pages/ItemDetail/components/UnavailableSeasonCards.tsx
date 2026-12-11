@@ -1,5 +1,5 @@
 import { CalendarClock, ChevronsLeftRight, ChevronsRightLeft, CircleAlert } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useContext, useState, type ReactNode } from "react";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
 import type { UnavailableSeason } from "@/hooks/queries/catalogRead";
 import { useSeasonRequest, type RefusedSeasons } from "@/hooks/queries/useRequests";
@@ -9,6 +9,7 @@ import { useT } from "@/i18n";
 import { formatDate } from "@/lib/datetime";
 import { seasonDisplayName } from "../itemDetailLayout";
 import { missingRequestState } from "../missingRequestState";
+import { SeasonRowViewport } from "../seasonRowViewport";
 import { useFocusOnMount } from "../useFoldedRuns";
 import { MissingRequestChip, UpcomingHatch } from "./UnavailableEpisodeCards";
 
@@ -125,13 +126,17 @@ export function UnavailableSeasonSlide({
   const name = seasonName(season);
   const requestable = Boolean(profile?.id) && Boolean(seriesId) && season.state === "missing";
   // An unfolded run can hold many seasons, so a card reads its request state
-  // only once it comes within a screen of the viewport, and keeps it after.
-  // Without IntersectionObserver every card reads at once.
+  // only once it comes within a row's width of the row's visible part, and
+  // keeps it after. The row clips its cards, so the card watches against the
+  // row itself; outside one, against the browser viewport. Without
+  // IntersectionObserver every card reads at once.
+  const row = useContext(SeasonRowViewport);
   const [near, setNear] = useState(() => typeof IntersectionObserver === "undefined");
   const nearRef = useIntersectionObserver({
     onIntersect: () => setNear(true),
     enabled: requestable && !near,
-    rootMargin: "100%",
+    root: row,
+    rootMargin: row ? "0px 100%" : "100%",
   });
   // A missing season is requested from its card, as from its page's stack.
   const seasonRequest = useSeasonRequest(

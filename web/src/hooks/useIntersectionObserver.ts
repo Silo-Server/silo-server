@@ -3,6 +3,8 @@ import { useCallback, useRef } from "react";
 interface UseIntersectionObserverOptions {
   onIntersect: () => void;
   enabled: boolean;
+  /** The scrolling element to watch against; the browser viewport when unset. */
+  root?: Element | null;
   rootMargin?: string;
   threshold?: number;
 }
@@ -10,6 +12,7 @@ interface UseIntersectionObserverOptions {
 export function useIntersectionObserver({
   onIntersect,
   enabled,
+  root = null,
   rootMargin = "600px",
   threshold = 0,
 }: UseIntersectionObserverOptions) {
@@ -35,12 +38,12 @@ export function useIntersectionObserver({
             callbackRef.current();
           }
         },
-        { rootMargin, threshold },
+        { root, rootMargin, threshold },
       );
 
       observerRef.current.observe(node);
     },
-    [enabled, rootMargin, threshold],
+    [enabled, root, rootMargin, threshold],
   );
 
   return sentinelRef;

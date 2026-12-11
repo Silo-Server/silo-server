@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { Check, ChevronLeft, ChevronRight } from "lucide-react";
 import type { Season } from "@/api/types";
 import { usePrefetchCatalogSeason, type UnavailableSeason } from "@/hooks/queries/catalogRead";
@@ -20,6 +20,7 @@ import {
   MissingSeasonRunSlide,
   UnavailableSeasonSlide,
 } from "./components/UnavailableSeasonCards";
+import { SeasonRowViewport } from "./seasonRowViewport";
 
 interface SeasonCarouselProps {
   /** The series, whose missing seasons can be requested from the row. */
@@ -214,6 +215,15 @@ export default function SeasonCarousel({
 export function SeasonRail({ count, children }: { count: number; children: ReactNode }) {
   const t = useT();
   const { emblaRef, canScrollPrev, canScrollNext, scrollPrev, scrollNext } = useCarouselEmbla();
+  // The row clips its cards, so a card that reads ahead watches against it.
+  const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
+  const viewportRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      emblaRef(node);
+      setViewport(node);
+    },
+    [emblaRef],
+  );
 
   return (
     <section className="group/carousel">
@@ -236,9 +246,9 @@ export function SeasonRail({ count, children }: { count: number; children: React
           </button>
         )}
 
-        <div ref={emblaRef} className="embla__viewport -mt-1 overflow-hidden pt-1 pb-5">
+        <div ref={viewportRef} className="embla__viewport -mt-1 overflow-hidden pt-1 pb-5">
           <ul role="list" className="embla__container flex cursor-grab list-none gap-4">
-            {children}
+            <SeasonRowViewport.Provider value={viewport}>{children}</SeasonRowViewport.Provider>
           </ul>
         </div>
 
