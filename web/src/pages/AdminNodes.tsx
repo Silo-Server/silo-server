@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { captureProfileRequestContext } from "@/api/client";
 import { V2ProblemError } from "@/api/v2/request";
 import { useT, type Translate } from "@/i18n";
@@ -106,7 +106,7 @@ import {
   nodeUsesVideoToolbox,
 } from "./adminNodesPresentation";
 import { NodeRoutingSettings } from "@/pages/admin-settings/NodeRoutingSettings";
-import { AddMacNode } from "@/components/admin/nodes/AddMacNode";
+import { AddMacNode, type AddMacStage } from "@/components/admin/nodes/AddMacNode";
 import { ChoiceOption } from "@/components/ChoiceOption";
 import { NodePathMappings } from "@/components/admin/nodes/NodePathMappings";
 import {
@@ -1084,6 +1084,7 @@ function NodeForm({
   canSetPathMappings,
   onClose,
   onCreated,
+  onSavingChange,
 }: {
   node: StreamNode | null;
   nodeType: NodeType;
@@ -1101,6 +1102,8 @@ function NodeForm({
   onClose: () => void;
   /** Called with the stored node after a create succeeds, once the form has closed. */
   onCreated?: (created: { id: string; name: string }) => void;
+  /** Reports whether a save is in flight. */
+  onSavingChange?: (saving: boolean) => void;
 }) {
   const t = useT();
   // Fields the node declares from its own environment: shown read-only, and
@@ -1187,6 +1190,7 @@ function NodeForm({
   const createMutation = useCreateNode();
   const updateMutation = useUpdateNode();
   const isPending = createMutation.isPending || updateMutation.isPending;
+  useEffect(() => onSavingChange?.(isPending), [isPending, onSavingChange]);
 
   const urlPlaceholder =
     nodeType === "proxy" ? "https://proxy1.example.com" : "http://10.0.0.5:8082";
@@ -1787,6 +1791,8 @@ export default function AdminNodes() {
   const { data: nodeCapabilities } = useAdminNodeCapabilities();
   const [keyTarget, setKeyTarget] = useState<NodeKeyTarget | null>(null);
   const [transcodeKind, setTranscodeKind] = useState<TranscodeNodeKind>("container");
+  const [macStage, setMacStage] = useState<AddMacStage>("form");
+  const [formSaving, setFormSaving] = useState(false);
   const canPairMac = nodeCapabilities?.mac_pairing === true;
   // Key controls appear only against a server that can issue keys.
   const canIssueKeys = nodeCapabilities?.node_keys === true;
@@ -1827,12 +1833,19 @@ export default function AdminNodes() {
     : (addingNodeType ?? "proxy");
   // Adding a transcode node offers a Mac as well, against a server that can pair one.
   const offerMac = canPairMac && editingNode === null && resolvedNodeType === "transcode";
+  const showMac = offerMac && transcodeKind === "mac";
+  // The choice stays put while either form is saving, so switching never drops
+  // a request in flight, and goes once a pairing exists.
+  const showKindPicker = offerMac && !(showMac && macStage === "paired");
+  const kindPickerDisabled = showMac ? macStage === "creating" : formSaving;
 
   function handleAdd(type: NodeType) {
     setFormVersion((version) => version + 1);
     setAddingNodeType(type);
     setEditingNode(null);
     setTranscodeKind("container");
+    setMacStage("form");
+    setFormSaving(false);
     setDialogOpen(true);
   }
 
@@ -1960,45 +1973,39 @@ export default function AdminNodes() {
                   : t("web.admin.nodes.formDialog.addTranscodeTitle")}
             </DialogTitle>
           </DialogHeader>
-          {offerMac && transcodeKind === "mac" ? (
+          {/* One picker in one place, so a radio keeps focus when the form below it changes. */}
+          {showKindPicker ? (
+            <TranscodeNodeKindPicker
+              kind={transcodeKind}
+              disabled={kindPickerDisabled}
+              onSelect={setTranscodeKind}
+            />
+          ) : null}
+          {showMac ? (
             <AddMacNode
               key={formVersion}
               defaultGroup={activeGroup ?? ""}
-              kindPicker={(disabled) => (
-                <TranscodeNodeKindPicker
-                  kind="mac"
-                  disabled={disabled}
-                  onSelect={setTranscodeKind}
-                />
-              )}
+              onStageChange={setMacStage}
               onClose={() => handleDialogChange(false)}
             />
           ) : (
-            <>
-              {offerMac ? (
-                <TranscodeNodeKindPicker
-                  kind="container"
-                  disabled={false}
-                  onSelect={setTranscodeKind}
-                />
-              ) : null}
-              <NodeForm
-                key={formVersion}
-                node={editingNode}
-                nodeType={resolvedNodeType}
-                defaultGroup={activeGroup ?? ""}
-                canSetSourceAccess={nodeCapabilities?.source_access === true}
-                canSetPathMappings={nodeCapabilities?.path_mappings === true}
-                onClose={() => handleDialogChange(false)}
-                // A new transcode node takes no work until it has a key, so offer
-                // one straight away.
-                onCreated={
-                  resolvedNodeType === "transcode" && canIssueKeys
-                    ? (created) => setKeyTarget({ node: created, rotate: false })
-                    : undefined
-                }
-              />
-            </>
+            <NodeForm
+              key={formVersion}
+              node={editingNode}
+              nodeType={resolvedNodeType}
+              defaultGroup={activeGroup ?? ""}
+              canSetSourceAccess={nodeCapabilities?.source_access === true}
+              canSetPathMappings={nodeCapabilities?.path_mappings === true}
+              onClose={() => handleDialogChange(false)}
+              // A new transcode node takes no work until it has a key, so offer
+              // one straight away.
+              onCreated={
+                resolvedNodeType === "transcode" && canIssueKeys
+                  ? (created) => setKeyTarget({ node: created, rotate: false })
+                  : undefined
+              }
+              onSavingChange={setFormSaving}
+            />
           )}
         </DialogContent>
       </Dialog>

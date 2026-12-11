@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import type { FormEvent, ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
+import type { FormEvent } from "react";
 import { Check, Copy, Download, Loader2 } from "lucide-react";
 
 import { useT, type Translate } from "@/i18n";
@@ -121,6 +121,12 @@ function PairingStatus({ pairing, name }: { pairing: NodePairing | undefined; na
 }
 
 /**
+ * Where the Mac form is: still being filled in, creating a pairing, or showing
+ * a created pairing.
+ */
+export type AddMacStage = "form" | "creating" | "paired";
+
+/**
  * The Mac side of Admin > Nodes > Add Transcode Node, rendered inside that
  * dialog: choose how the server and the Mac reach each other, create a
  * one-time pairing, and show its Terminal command and the same pairing as text
@@ -129,17 +135,17 @@ function PairingStatus({ pairing, name }: { pairing: NodePairing | undefined; na
  */
 export function AddMacNode({
   defaultGroup,
-  kindPicker,
+  onStageChange,
   onClose,
 }: {
   /** The group the node list shows, which the new node joins. */
   defaultGroup: string;
   /**
-   * The dialog's choice between a container and a Mac, shown above the form.
-   * It is held while a pairing is being created and gone once one exists, so
-   * a pairing's one-time secret is never left behind by switching away.
+   * Reports the stage, so the dialog can hold its choice between a container
+   * and a Mac while a pairing is being created and drop it once one exists: a
+   * pairing's one-time secret is never left behind by switching away.
    */
-  kindPicker: (disabled: boolean) => ReactNode;
+  onStageChange: (stage: AddMacStage) => void;
   onClose: () => void;
 }) {
   const t = useT();
@@ -152,6 +158,8 @@ export function AddMacNode({
   const [macAddress, setMacAddress] = useState("");
   const [created, setCreated] = useState<CreatedNodePairing | null>(null);
   const pairing = useNodePairing(created?.id ?? null);
+  const stage: AddMacStage = created ? "paired" : create.isPending ? "creating" : "form";
+  useEffect(() => onStageChange(stage), [stage, onStageChange]);
 
   const origin = typeof window === "undefined" ? "" : window.location.origin;
   const serverAddress = address ?? defaultServerAddress(connection, connections.data, origin);
@@ -215,7 +223,6 @@ export function AddMacNode({
 
   return created === null ? (
     <form onSubmit={submit} className="space-y-4">
-      {kindPicker(create.isPending)}
       <p className="text-muted-foreground text-sm">{t("web.admin.nodes.addMac.requirements")}</p>
       <div className="space-y-2">
         <Label htmlFor="add-mac-name">{t("web.admin.nodes.addMac.nameLabel")}</Label>
