@@ -121,6 +121,21 @@ describe("SeasonCarousel with missing and upcoming seasons", () => {
     expect(mocks.calls.find((call) => call.seasonId === "season-3")?.enabled ?? false).toBe(false);
   });
 
+  it("states no season total when the library's seasons could not be read", () => {
+    render(
+      <MemoryRouter>
+        <SeasonCarousel
+          seriesId="series-1"
+          seasons={[]}
+          seasonsKnown={false}
+          unavailable={[unavailable(2, "missing")]}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("button", { name: /request/i })).toBeTruthy();
+    expect(screen.queryByText(/total/i)).toBeNull();
+  });
+
   it("offers no Request again on a refused season after its run folds and unfolds", () => {
     mocks.refuse = true;
     renderRow([unavailable(2, "missing"), unavailable(3, "missing")]);

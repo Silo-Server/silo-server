@@ -327,6 +327,7 @@ export default function SeriesContent({
                 <SeasonCarousel
                   seriesId={item.content_id}
                   seasons={seasons}
+                  seasonsKnown={seasonsData !== undefined}
                   libraryId={libraryId}
                   unavailable={unavailableSeasons}
                   seriesPosterUrl={item.poster_url}

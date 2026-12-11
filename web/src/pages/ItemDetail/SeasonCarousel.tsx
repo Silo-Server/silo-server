@@ -26,6 +26,8 @@ interface SeasonCarouselProps {
   /** The series, whose missing seasons can be requested from the row. */
   seriesId?: string;
   seasons: Season[];
+  /** False when the library's seasons could not be read: the row then states no total. */
+  seasonsKnown?: boolean;
   /** The series page's library scope, kept on each season link. */
   libraryId?: number;
   /** Seasons the library has none of, shown among the others; consecutive missing ones fold. */
@@ -39,6 +41,7 @@ const NO_UNAVAILABLE: UnavailableSeason[] = [];
 export default function SeasonCarousel({
   seriesId,
   seasons,
+  seasonsKnown = true,
   libraryId,
   unavailable = NO_UNAVAILABLE,
   seriesPosterUrl,
@@ -77,7 +80,7 @@ export default function SeasonCarousel({
 
   return (
     // Only the seasons the library has count; missing and upcoming ones don't.
-    <SeasonRail count={seasons.length}>
+    <SeasonRail count={seasonsKnown ? seasons.length : undefined}>
       {entries.map((entry) => {
         if (entry.kind === "unavailable") return unavailableSlide(entry.season);
         if (entry.kind === "missingRun") {
@@ -212,7 +215,8 @@ export default function SeasonCarousel({
  * The drag-scrollable season row with hover arrows. Children are the season
  * slides, each an `<li className="embla__slide shrink-0">`.
  */
-export function SeasonRail({ count, children }: { count: number; children: ReactNode }) {
+/** count is the row's season total; leave it out when it is not known. */
+export function SeasonRail({ count, children }: { count?: number; children: ReactNode }) {
   const t = useT();
   const { emblaRef, canScrollPrev, canScrollNext, scrollPrev, scrollNext } = useCarouselEmbla();
   // The row clips its cards, so a card that reads ahead watches against it.
@@ -229,9 +233,11 @@ export function SeasonRail({ count, children }: { count: number; children: React
     <section className="group/carousel">
       <div className="mb-5 flex items-end justify-between gap-4">
         <h2 className="text-xl font-semibold">{t("web.detail.seasons.heading")}</h2>
-        <span className="text-muted-foreground text-sm">
-          {t("web.detail.seasons.totalCount", { count: count })}
-        </span>
+        {count !== undefined && (
+          <span className="text-muted-foreground text-sm">
+            {t("web.detail.seasons.totalCount", { count })}
+          </span>
+        )}
       </div>
 
       <div className="relative">
