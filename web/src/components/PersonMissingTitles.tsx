@@ -1,9 +1,10 @@
-import { useEffect, useRef } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef } from "react";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { CircleCheck, RefreshCw } from "lucide-react";
 
 import { getPersonMissingTitles } from "@/api/v2/people";
 import RequestPosterCard from "@/components/RequestPosterCard";
+import { RequestResultsLoadMore } from "@/components/RequestResultsGrid";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requestKeys } from "@/hooks/queries/keys";
@@ -32,20 +33,27 @@ export default function PersonMissingTitles({
   const { submit, isSubmitting } = useSubmitMediaRequest();
   const watchlist = useWatchlistTitleToggle();
   const featureStatus = useRequestFeatureStatus();
-  const query = useQuery({
+  const query = useInfiniteQuery({
     queryKey: requestKeys.personMissing(personId, mediaType),
-    queryFn: ({ signal }) => getPersonMissingTitles(personId, mediaType, { signal }),
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam, signal }) =>
+      getPersonMissingTitles(personId, mediaType, pageParam, { signal }),
+    // A cursor the list already visited would loop; stop there.
+    getNextPageParam: (last, _pages, _lastParam, params) =>
+      last.page?.next_cursor && !params.includes(last.page.next_cursor)
+        ? last.page.next_cursor
+        : undefined,
     staleTime: 5 * 60 * 1000,
     // A scan marks the list stale without reloading it; coming back to the
     // window picks that up.
     refetchOnWindowFocus: true,
   });
+  const items = useMemo(() => query.data?.pages.flatMap((page) => page.items) ?? [], [query.data]);
   // A list loaded while requests were off reads requests_disabled; once the
   // status says they are on, reload it (once per status answer, so a server
   // that still refuses cannot loop).
   const requestsOn = featureStatus.data?.requests_enabled === true;
-  const listSaysOff =
-    query.data?.items.some((item) => item.request.reason === "requests_disabled") ?? false;
+  const listSaysOff = items.some((item) => item.request.reason === "requests_disabled");
   const reloadedFor = useRef<number | null>(null);
   const { refetch } = query;
   useEffect(() => {
@@ -66,7 +74,9 @@ export default function PersonMissingTitles({
     );
   }
 
-  if (query.isError || !query.data) {
+  // A failed later page keeps the titles read so far; only a failed first
+  // page replaces the grid.
+  if (!query.data) {
     return (
       <div
         className="search-paint-surface flex flex-col items-center justify-center gap-3 rounded-2xl border px-4 py-16 text-center"
@@ -81,7 +91,7 @@ export default function PersonMissingTitles({
     );
   }
 
-  const { items, tmdb_linked: linked } = query.data;
+  const linked = query.data.pages[0]?.tmdb_linked ?? false;
   if (!linked || items.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed px-4 py-16 text-center">
@@ -124,6 +134,12 @@ export default function PersonMissingTitles({
           />
         ))}
       </div>
+      <RequestResultsLoadMore
+        hasNextPage={query.hasNextPage}
+        isFetchingNextPage={query.isFetchingNextPage}
+        isError={query.isFetchNextPageError}
+        onLoadMore={() => void query.fetchNextPage()}
+      />
     </div>
   );
 }

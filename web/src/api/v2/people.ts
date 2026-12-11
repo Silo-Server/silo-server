@@ -93,18 +93,19 @@ export function getPersonMissingTitlesCapability(options?: Pick<RequestInit, "si
 }
 
 /**
- * The person's TMDB movies and series the library does not have, as request
+ * A page of the person's TMDB movies and series the library does not have, as request
  * cards with the person's roles. Requests being off keeps the list; each card
  * without an active request then reads requests_disabled.
  */
 export function getPersonMissingTitles(
   id: string,
   mediaType: "movie" | "series" | undefined,
+  cursor: string | undefined,
   options?: Pick<RequestInit, "signal">,
 ): Promise<PersonMissingTitles> {
   return v2("GET /api/v2/catalog/people/{id}/missing-titles", {
     path: { id },
-    query: mediaType ? { media_type: mediaType } : undefined,
+    query: { media_type: mediaType, cursor },
     signal: options?.signal ?? undefined,
   }) as Promise<PersonMissingTitles>;
 }

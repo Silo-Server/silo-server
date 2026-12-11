@@ -26,11 +26,11 @@ vi.mock("@/hooks/useWatchlistTitleToggle", () => ({
   useWatchlistTitleToggle: () => ({ enabled: false, toggle: vi.fn(), isPending: () => false }),
 }));
 
-function title(reason?: string, status?: string): PersonMissingTitle {
+function title(reason?: string, status?: string, tmdbID = 949, name = "Heat"): PersonMissingTitle {
   return {
     media_type: "movie",
-    tmdb_id: 949,
-    title: "Heat",
+    tmdb_id: tmdbID,
+    title: name,
     year: 1995,
     availability: "missing",
     request: { requestable: !reason, reason, status },
@@ -50,6 +50,7 @@ function mount() {
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   vi.clearAllMocks();
   featureStatus.data = { requests_enabled: true };
 });
@@ -112,4 +113,36 @@ it("reloads a list cached while requests were off once requests are on", async (
 
   expect(await screen.findByRole("button", { name: /Heat/ })).toBeTruthy();
   expect(load).toHaveBeenCalledTimes(2);
+});
+
+it("reads the next page when the end of the grid comes into view", async () => {
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(private readonly callback: IntersectionObserverCallback) {}
+      observe() {
+        this.callback(
+          [{ isIntersecting: true } as IntersectionObserverEntry],
+          this as unknown as IntersectionObserver,
+        );
+      }
+      disconnect() {}
+    },
+  );
+  load
+    .mockResolvedValueOnce({
+      tmdb_linked: true,
+      items: [title()],
+      page: { has_more: true, next_cursor: "c1" },
+    })
+    .mockResolvedValue({
+      tmdb_linked: true,
+      items: [title(undefined, undefined, 500, "Ronin")],
+      page: { has_more: false },
+    });
+  mount();
+
+  expect(await screen.findByText("Ronin")).toBeTruthy();
+  expect(screen.getByText("Heat")).toBeTruthy();
+  expect(load).toHaveBeenLastCalledWith("7", undefined, "c1", expect.anything());
 });
