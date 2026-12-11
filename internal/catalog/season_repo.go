@@ -586,7 +586,7 @@ type FilelessSeasonSummary struct {
 // episode in any library, with their dated episodes split at today (a
 // calendar date). Episodes are counted as ListFilelessBySeasonID lists them.
 func (r *SeasonRepository) ListFilelessSummaries(ctx context.Context, seriesID string, today time.Time) ([]FilelessSeasonSummary, error) {
-	const query = `
+	query := `
 		SELECT s.season_number, MIN(e.air_date), MAX(e.air_date),
 		       COUNT(*) FILTER (WHERE e.air_date < $2::date),
 		       COUNT(*) FILTER (WHERE e.air_date >= $2::date)
@@ -596,13 +596,13 @@ func (r *SeasonRepository) ListFilelessSummaries(ctx context.Context, seriesID s
 		  AND s.season_number > 0
 		  AND NOT EXISTS (
 			SELECT 1
-			FROM episodes f
-			JOIN episode_libraries el ON el.episode_id = f.content_id
-			WHERE f.series_id = s.series_id AND f.season_number = s.season_number
+			FROM episodes
+			WHERE episodes.series_id = s.series_id AND episodes.season_number = s.season_number
+			  AND ` + episodeAvailabilityPredicate + `
 		  )
 		GROUP BY s.season_number
 		ORDER BY s.season_number ASC`
-	rows, err := r.pool.Query(ctx, query, seriesID, today.Format("2006-01-02"))
+	rows, err := r.pool.Query(ctx, query, seriesID, today.Format(time.DateOnly))
 	if err != nil {
 		return nil, fmt.Errorf("listing fileless seasons: %w", err)
 	}
