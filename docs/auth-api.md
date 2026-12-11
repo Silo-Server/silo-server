@@ -492,9 +492,11 @@ header itself, spend only the per-client budget. An exhausted budget answers 429
 A Jellyfin password sign-in (`POST /Users/AuthenticateByName`) is still admitted once that
 budget, or the proxy's share of it, is spent, when the device it names (the `DeviceId` of its
 `MediaBrowser` authorization) has signed in with a correct password, from the same address
-within 30 days, to the name whose budget the sign-in spends: the `Username` it sends, or the part
-before its last `#` when it has one (`alice` for `alice#Kids`). Admission follows the budget the
-attempt is charged to, never the account a lookup may resolve the typed name to. A name
+within 30 days, to the account whose own sign-in name is the name the sign-in spends the budget
+of: the `Username` it sends, or the part before its last `#` when it has one (`alice` for
+`alice#Kids`). A sign-in with any of the account's names (its username or email) makes the device
+known for all of them. Admission follows the budget the attempt is charged to, never the account a
+lookup may resolve the typed name to. A name
 keeps the 32 device and address pairs it signed in with most recently, apart from its 32 known
 addresses (`ratelimit.SignInTrustMaxAddresses`), so devices can neither grow the store without
 bound nor push out an address the name signs in from. Clients

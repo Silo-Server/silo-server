@@ -545,9 +545,9 @@ func signInDeviceSource(source, device string) string {
 }
 
 // KnowsSignInDevice reports whether device has signed in with a correct
-// password to one of names (a name and the account part a Jellyfin
-// "alice#Kids" signs in to, say) from ctx's client address within
-// ratelimit.SignInTrustTTL. The rate limiter admits such a Jellyfin sign-in
+// password, from ctx's client address within ratelimit.SignInTrustTTL, to
+// an account one of names is a sign-in name of: a success makes the device
+// known for all of the account's own names (its username and email). The rate limiter admits such a Jellyfin sign-in
 // past the per-address login request budget, so a household whose devices
 // sign in often from home is not refused there; the name's attempt budget
 // still counts the attempt. Keying on the device, which only the client

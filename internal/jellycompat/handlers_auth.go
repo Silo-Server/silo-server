@@ -268,10 +268,10 @@ func (h *AuthHandler) HandleAuthenticateByName(w http.ResponseWriter, r *http.Re
 // Jellyfin password sign-in once the budget is spent
 // (ratelimit.Middleware.AdmitOverEndpointBudget): the sign-in comes from a
 // device (the DeviceId of its MediaBrowser authorization) that signed in
-// with a correct password, from the same address, to the name whose budget
-// this sign-in spends (signInBudgetName: the part before the last '#'), so
-// a device known for one account never admits a sign-in that may resolve to
-// another (auth.Service.KnowsSignInDevice).
+// with a correct password, from the same address, to the account whose own
+// name is the one this sign-in spends the budget of (signInBudgetName: the
+// part before the last '#'), so a device known for one account never admits
+// a sign-in that may resolve to another (auth.Service.KnowsSignInDevice).
 // Infuse sends each sign-in several times at once and signs in again every
 // few minutes, so a household's devices would otherwise be refused there.
 // The name's attempt budget still counts the attempt.
