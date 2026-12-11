@@ -379,3 +379,53 @@ func TestInitialMatchFeatureShortRuntimeGuard(t *testing.T) {
 		})
 	}
 }
+
+func TestMovieRuntimeBeforeLiteralSpelling(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		title, other string
+		alias        bool
+	}{
+		{"Signal", "El Mensaje", true}, {"Nine", "9", false},
+	} {
+		t.Run(tc.title, func(t *testing.T) {
+			a := SearchResult{Name: tc.title, Year: 2022, Provider: testTMDBProvider, ProviderIDs: map[string]string{testTMDBProvider: "810001"}}
+			b := SearchResult{Name: tc.other, Year: 2022, Provider: testTMDBProvider, ProviderIDs: map[string]string{testTMDBProvider: "810002"}}
+			if tc.alias {
+				b.TitleLanguage = "es"
+				b.TitleAliases = []TitleAlias{{Title: tc.title, Language: "en"}}
+			}
+			tmdb := &stubRuntimeMetadataProvider{slug: testTMDBProvider, searchResults: []SearchResult{a, b},
+				metadata: map[string]*MetadataResult{
+					"810001": {HasMetadata: true, Title: a.Name, Year: 2022, Runtime: 145, ProviderIDs: a.ProviderIDs},
+					"810002": {HasMetadata: true, Title: b.Name, Year: 2022, Runtime: 85, ProviderIDs: b.ProviderIDs, TitleAliases: b.TitleAliases},
+				},
+			}
+			req := ProcessRequest{Mode: ModeInitialMatch, Language: "en", Hints: &MatchHints{Title: tc.title, Year: 2022, Type: "movie", DurationSeconds: 85 * 60}}
+			result, err := newTestHarness().service.ProcessWithProviders(t.Context(), req, []Provider{tmdb})
+			if err != nil || result == nil || !result.Updated || result.ContentID != "movie-tmdb-810002" {
+				t.Fatalf("expected the 85 minute film, got %+v, %v", result, err)
+			}
+		})
+	}
+}
+
+func TestScheduledRetryKeepsMovieRuntimeRejection(t *testing.T) {
+	t.Parallel()
+	h := newTestHarness()
+	const id = "local-runtime-retry"
+	if err := h.itemRepo.Upsert(t.Context(), &models.MediaItem{ContentID: id, Type: "movie", Status: "unmatched", Title: "Lake City", Year: 2011}); err != nil {
+		t.Fatal(err)
+	}
+	h.fileRepo.setGroupFiles(1, 1, "lake", &models.MediaFile{ID: 1, MediaFolderID: 1, FilePath: "Lake City (2011).mkv", Duration: 90 * 60})
+	h.fileRepo.contentIDs[1] = id
+	ids := map[string]string{testTMDBProvider: "810001"}
+	provider := &remoteStubProvider{slug: testTMDBProvider,
+		searchResults: []SearchResult{{Name: "Lake City", Year: 2011, Provider: testTMDBProvider, ProviderIDs: ids}},
+		metadata:      &MetadataResult{HasMetadata: true, Title: "Lake City", Year: 2011, Runtime: 14, ProviderIDs: ids},
+	}
+	result, err := h.service.ProcessWithProviders(t.Context(), ProcessRequest{Mode: ModeScheduledRefresh, ContentID: id}, []Provider{provider})
+	if err != nil || result == nil || result.Updated || result.Decision == nil || result.Decision.Rejection != MatchRejectionRuntimeMismatch {
+		t.Fatalf("scheduled retry accepted a short for a feature: %+v, %v", result, err)
+	}
+}

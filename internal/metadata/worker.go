@@ -375,9 +375,8 @@ func (w *MatchWorker) buildProcessRequestForGroup(ctx context.Context, represent
 		HintSource:                "scanner",
 		AlternateIdentities:       queuedMatchIdentityAlternates(representative, skeleton, libraryRoots...),
 	}
-	// A multipart file's duration covers only one part of the movie.
-	if skeleton.Type == matchContentTypeMovie && representative.PresentationKind != "multipart_movie" {
-		hints.DurationSeconds = int64(representative.Duration)
+	if skeleton.Type == matchContentTypeMovie {
+		hints.DurationSeconds = movieFileDuration(representative)
 	}
 
 	return ProcessRequest{
@@ -1655,6 +1654,9 @@ func matchFailureFromDecision(decision *MatchDecision) MatchFailure {
 			message = "no provider candidates returned"
 		case MatchOutcomeCandidateRejected:
 			message = "provider candidates did not meet the automatic match threshold"
+			if decision.Rejection == MatchRejectionRuntimeMismatch {
+				message = "the movie runtime differs from the video file duration"
+			}
 		case MatchOutcomeTrustedIDConflict:
 			message = "provider candidates conflicted with a trusted external ID"
 		case MatchOutcomeTrustedIDTypeMismatch:

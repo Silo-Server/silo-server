@@ -1107,10 +1107,22 @@ func tieBreakWinner(hints *MatchHints, scoredCandidates []scoredMatchCandidate) 
 // validators (movie runtime or series episode evidence) can decide without
 // risking a false positive from provider popularity ranking.
 func singleProviderExactTieWinner(hints *MatchHints, contenders []*MatchCandidate) (*MatchCandidate, bool) {
+	// With a measured runtime, let physical evidence decide the tie. A
+	// filename may use the other movie's spelling or a translated alias.
+	if isMovieTypeAlias(hints.Type) && hints.DurationSeconds >= minMovieRuntimeValidationSeconds {
+		return nil, false
+	}
 	hintLiteral := literalComparableTitle(hints.Title)
+	hintScoreTitle := normalizeTitleForScoring(hints.Title)
 	var literal []*MatchCandidate
 	for _, contender := range contenders {
-		if candidateSpellsTitle(*contender, hintLiteral) {
+		// Only break a tie between numeric spellings of the same title.
+		// A translated alias alone cannot establish that relationship.
+		exact, numeric := candidateTitleSpelling(*contender, hintLiteral, hintScoreTitle)
+		if !numeric {
+			return nil, false
+		}
+		if exact {
 			literal = append(literal, contender)
 		}
 	}
@@ -1171,24 +1183,27 @@ func normalizedMatchContentType(value string) string {
 	}
 }
 
-// candidateSpellsTitle reports whether the candidate's primary provider title
-// or original title equals literal, a literalComparableTitle result. Aliases
-// are left out even when a language-matching alias was promoted into Title: a
-// localized alias can spell another work's title.
-func candidateSpellsTitle(candidate MatchCandidate, literal string) bool {
+// Ignore aliases promoted into Title during localization. Compare the
+// provider's own title and the original title before and after folding numbers.
+func candidateTitleSpelling(candidate MatchCandidate, literal, normalized string) (exact, numeric bool) {
 	if literal == "" {
-		return false
+		return false, false
 	}
 	primary := candidate.primaryTitle
 	if primary == "" && len(candidate.TitleAliases) == 0 {
 		primary = candidate.Title
 	}
 	for _, title := range [2]string{primary, candidate.OriginalTitle} {
-		if strings.TrimSpace(title) != "" && literalComparableTitle(stripCandidateYearSuffix(title, candidate.Year, false)) == literal {
-			return true
+		if title == "" {
+			continue
 		}
+		title = stripCandidateYearSuffix(title, candidate.Year, false)
+		if literalComparableTitle(title) == literal {
+			return true, true
+		}
+		numeric = numeric || normalizeTitleForScoring(title) == normalized
 	}
-	return false
+	return false, numeric
 }
 
 func hasMostDetail(winner *MatchCandidate, contenders []*MatchCandidate) bool {
@@ -1383,7 +1398,7 @@ func candidatePrimaryProvider(candidate MatchCandidate) string {
 // existing item's identity. idOverrides carries identity-hint values that won
 // the pre-search conflict policy (e.g. NFO <uniqueid> on a manual refresh)
 // and takes precedence over the stored ids for anchoring.
-func selectRefreshMatchCandidate(existing *models.MediaItem, idOverrides map[string]string, candidates []MatchCandidate) (*MatchCandidate, bool) {
+func selectRefreshMatchCandidate(existing *models.MediaItem, idOverrides map[string]string, candidates []MatchCandidate, durationSeconds int64) (*MatchCandidate, bool) {
 	if existing == nil || len(candidates) == 0 {
 		return nil, false
 	}
@@ -1396,6 +1411,7 @@ func selectRefreshMatchCandidate(existing *models.MediaItem, idOverrides map[str
 		TvdbID: existing.TvdbID,
 		ImdbID: existing.ImdbID,
 	}
+	hints.DurationSeconds = durationSeconds
 	overrideHintIDs(hints, idOverrides)
 	return selectInitialMatchCandidate(hints, candidates, nil)
 }

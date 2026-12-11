@@ -538,6 +538,7 @@ type dedupLockRef struct {
 }
 
 type localProviderContext struct {
+	durationSeconds           int64
 	filePath                  string
 	representativeFilePath    string
 	observedRootPath          string
@@ -1220,6 +1221,7 @@ func (s *MetadataService) buildLocalProviderContext(ctx context.Context, content
 	}
 
 	return localProviderContext{
+		durationSeconds:           movieFileDuration(representativeFile),
 		filePath:                  representativeFilePath,
 		representativeFilePath:    representativeFilePath,
 		observedRootPath:          observedRootPath,
@@ -1604,6 +1606,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 	var matchDecision *MatchDecision
 	var providerMatchErrors []error
 	var explicitMovieIDs map[string]string
+	var movieDuration int64
 	// nfoReplacedTagIDs holds the folder- and filename-tag ids an NFO's id set
 	// (nfoHintIDs) replaced at initial match; they are rejected once an NFO id
 	// a remote provider returned (nfoVerifiedIDs) survives the lookups.
@@ -1645,6 +1648,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		suppressProviderIDValues(accumulatedIDs, req.recordedStaleProviderIDs)
 		// Capture explicit IDs before NFO hints or search results can add IDs.
 		if contentType == matchContentTypeMovie && req.Hints.DurationSeconds >= minMovieRuntimeValidationSeconds {
+			movieDuration = req.Hints.DurationSeconds
 			explicitMovieIDs = canonicalIdentityProviderIDs(accumulatedIDs)
 		}
 		// The folder- and filename-tag ids an NFO's ids may replace.
@@ -2025,6 +2029,12 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			localHints = nil
 		}
 		wonHints := applyLocalIdentityHints(ctx, localHints, accumulatedIDs, protectedKeys)
+		// A scoped retry of a rejected movie uses scheduled refresh. It
+		// must apply the same duration guard as the original queue attempt.
+		if req.Mode == ModeScheduledRefresh && contentType == matchContentTypeMovie && isProvisionalOwnershipStatus(existing.Status) {
+			movieDuration = localCtx.durationSeconds
+			explicitMovieIDs = canonicalIdentityProviderIDs(accumulatedIDs)
+		}
 		hinted := canonicalIdentityProviderIDs(wonHints)
 		if req.Mode == ModeManualRefresh && identityChoiceCorrects(hinted, stored) {
 			req.identityCorrection = true
@@ -2075,7 +2085,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		}
 		candidates := NormalizeCandidatesForLanguage(allResults, contentType, searchQuery.Language)
 		selectionItem := mediaItemWithProviderIDs(existing, accumulatedIDs)
-		if winner, ok := selectRefreshMatchCandidate(selectionItem, wonHints, candidates); ok && winner != nil {
+		if winner, ok := selectRefreshMatchCandidate(selectionItem, wonHints, candidates, movieDuration); ok && winner != nil {
 			maps.Copy(replacedProviderIDKeys,
 				applyCandidateProviderIDConsensus(accumulatedIDs, winner, quarantinedProviderIDKeys))
 		}
@@ -2235,35 +2245,22 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 	nfoIDsUnconfirmed := len(nfoReplacedTagIDs) > 0 && !nfoIDSurvived
 	nfoIDsUnchecked := nfoIDsUnconfirmed && hasTransientMatchError(providerMatchErrors)
 	nfoIDsRejected := nfoIDsUnconfirmed && anyProviderIDIn(provider404s.dropped, nfoVerifiedIDs)
-	if req.Mode == ModeInitialMatch && (localUnreadable || nfoIDsUnchecked || nfoIDsRejected) {
+	nfoRetry := req.Mode == ModeInitialMatch && (localUnreadable || nfoIDsUnchecked || nfoIDsRejected)
+	runtimeMismatch := movieFeatureShortMismatch(movieDuration, accumulator.Runtime) &&
+		!nfoIDSurvived && !anyProviderIDKept(accumulatedIDs, explicitMovieIDs)
+	if nfoRetry || runtimeMismatch {
 		upsertStaleProviderIDValues(ctx, s.staleIDRepo, req.ContentID, provider404s.stale)
 		if matchDecision == nil {
 			matchDecision = &MatchDecision{Threshold: automaticMatchAcceptanceFloor}
 		}
-		matchDecision.Outcome = MatchOutcomeProviderTransient
-		matchDecision.localSidecarUnreadable = localUnreadable
-		return &ProcessResult{Updated: false, Decision: matchDecision}, nil
-	}
-	// Guard untrusted title-only movie matches against unmistakable feature vs
-	// short-film contradictions once Phase 2 metadata supplies the runtime.
-	if req.Mode == ModeInitialMatch && contentType == matchContentTypeMovie &&
-		movieFeatureShortMismatch(req.Hints.DurationSeconds, accumulator.Runtime) &&
-		!nfoIDSurvived && !anyProviderIDKept(accumulatedIDs, explicitMovieIDs) {
-		slog.WarnContext(ctx, "metadata: rejecting untrusted movie match due to feature/short runtime contradiction",
-			"component", "metadata",
-			"content_id", req.ContentID,
-			"file_duration_seconds", req.Hints.DurationSeconds,
-			"metadata_runtime_minutes", accumulator.Runtime,
-			"provider_ids", accumulatedIDs,
-		)
-		upsertStaleProviderIDValues(ctx, s.staleIDRepo, req.ContentID, provider404s.stale)
-		if hasTransientMatchError(providerMatchErrors) && matchDecision.Outcome != MatchOutcomeMatched {
+		if nfoRetry || (hasTransientMatchError(providerMatchErrors) && matchDecision.Outcome != MatchOutcomeMatched) {
 			matchDecision.Outcome = MatchOutcomeProviderTransient
 		} else {
 			matchDecision.Outcome = MatchOutcomeCandidateRejected
 			matchDecision.Rejection = MatchRejectionRuntimeMismatch
 			matchDecision.RequiredScore = 0
 		}
+		matchDecision.localSidecarUnreadable = localUnreadable
 		return &ProcessResult{Updated: false, Decision: matchDecision}, nil
 	}
 	// Phase 3: Images — all ImageProviders run, collect all available images.
@@ -5422,7 +5419,7 @@ func (s *MetadataService) resolveSeriesRefreshProviderIDs(ctx context.Context, s
 	}
 	candidates := NormalizeCandidatesForLanguage(allResults, series.Type, searchQuery.Language)
 	selectionItem := mediaItemWithProviderIDs(series, accumulatedIDs)
-	if winner, ok := selectRefreshMatchCandidate(selectionItem, nil, candidates); ok && winner != nil {
+	if winner, ok := selectRefreshMatchCandidate(selectionItem, nil, candidates, 0); ok && winner != nil {
 		applyCandidateProviderIDConsensus(accumulatedIDs, winner, nil)
 	}
 	suppressProviderIDValues(accumulatedIDs, recordedStaleIDs)

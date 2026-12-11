@@ -182,7 +182,7 @@ func TestSelectRefreshMatchCandidate_TrustedIDCoverage(t *testing.T) {
 				ContentType: "movie",
 				ProviderIDs: tt.providerIDs,
 				Sources:     []string{"tmdb"},
-			}})
+			}}, 0)
 			if tt.wantMatch && (!ok || winner == nil) {
 				t.Fatalf("expected candidate to be accepted")
 			}

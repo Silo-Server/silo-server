@@ -321,6 +321,12 @@ func TestSelectInitialMatchCandidate_SingleProviderExactTie(t *testing.T) {
 				{Name: "Arrival", Year: 2016, Provider: testTVDBProvider, ProviderIDs: map[string]string{testTVDBProvider: "555"}}}},
 		{name: "fuzzy titles", hints: MatchHints{Title: "Arrival", Year: 2016, Type: "movie"},
 			results: []SearchResult{result("The Arrival", 2016, "1"), result("An Arrival", 2016, "2")}},
+		{name: "alias alone cannot establish numeric equivalence", hints: MatchHints{Title: "Signal", Year: 2022, Type: "movie"},
+			results: []SearchResult{
+				result("Signal", 2022, "810001"),
+				{Name: "El Mensaje", TitleLanguage: "es", Year: 2022, Provider: testTMDBProvider,
+					ProviderIDs: map[string]string{testTMDBProvider: "810002"}, TitleAliases: []TitleAlias{{Title: "Signal", Language: "en"}}},
+			}},
 		{name: "localized alias does not win literal spelling tie", hints: MatchHints{Title: "Nine", Year: 2009, Type: "movie"},
 			results: []SearchResult{
 				result("9", 2009, "12244"),

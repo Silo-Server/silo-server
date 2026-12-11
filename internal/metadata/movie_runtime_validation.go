@@ -8,7 +8,17 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/models"
 )
+
+// A multipart file's duration covers only one part of the movie.
+func movieFileDuration(file *models.MediaFile) int64 {
+	if file == nil || file.PresentationKind == "multipart_movie" {
+		return 0
+	}
+	return int64(file.Duration)
+}
 
 const (
 	// Movie runtime tie-breaking checks only a small ambiguous tie group so
@@ -22,6 +32,14 @@ type movieRuntimeCandidateValidation struct {
 	fits     bool
 	ruledOut bool
 	errs     []error
+}
+
+// EvaluateMovieRuntime evaluates a recorded duration without mutating the
+// original search hints. An offline replay supplies the same provider
+// responses that the service gets during a scan.
+func (hints MatchHints) EvaluateMovieRuntime(ctx context.Context, candidates []MatchCandidate, providers []Provider, language string, durationSeconds int64) (*MatchCandidate, []error) {
+	hints.DurationSeconds = durationSeconds
+	return ValidateMovieMatchByRuntime(ctx, &hints, candidates, providers, language)
 }
 
 // ValidateMovieMatchByRuntime uses the probed duration of the local video file
