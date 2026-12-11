@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Platnost tohoto párování vypršela, bylo zrušeno nebo už bylo použito. V administraci spusťte znovu „Přidat Mac“."
+      "value": "Platnost tohoto párování vypršela, bylo zrušeno nebo už bylo použito. Spusťte nové párování přes „Přidat překódování“ v administraci."
     }
   ],
   "error.not_acceptable": [

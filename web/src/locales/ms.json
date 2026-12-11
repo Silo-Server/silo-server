@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Penggandingan ini telah tamat tempoh, dibatalkan atau sudah digunakan. Mulakan “Tambah Mac” semula dalam halaman pentadbir."
+      "value": "Penggandingan ini telah tamat tempoh, dibatalkan atau sudah digunakan. Mulakan penggandingan baharu daripada “Tambah transkod” dalam Pentadbir."
     }
   ],
   "error.not_acceptable": [

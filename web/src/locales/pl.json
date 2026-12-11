@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "To parowanie wygasło, zostało anulowane lub zostało już użyte. Uruchom ponownie „Dodaj komputer Mac” w panelu administratora."
+      "value": "To parowanie wygasło, zostało anulowane lub zostało już użyte. Rozpocznij nowe parowanie, wybierając „Dodaj transkodowanie” w panelu administratora."
     }
   ],
   "error.not_acceptable": [

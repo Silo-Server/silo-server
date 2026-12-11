@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Diese Kopplung ist abgelaufen, wurde abgebrochen oder bereits verwendet. Starte „Mac hinzufügen“ im Admin-Bereich erneut."
+      "value": "Diese Kopplung ist abgelaufen, wurde abgebrochen oder bereits verwendet. Starte im Admin-Bereich über „Transkodierung hinzufügen“ eine neue Kopplung."
     }
   ],
   "error.not_acceptable": [

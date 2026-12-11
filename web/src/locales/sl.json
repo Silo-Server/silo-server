@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "To seznanjanje je poteklo, je bilo preklicano ali je bilo že uporabljeno. V skrbniškem vmesniku znova začnite „Dodaj Mac“."
+      "value": "To seznanjanje je poteklo, je bilo preklicano ali je bilo že uporabljeno. Novo seznanjanje začnite z možnostjo „Dodaj prekodiranje“ v skrbniškem vmesniku."
     }
   ],
   "error.not_acceptable": [

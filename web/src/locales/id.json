@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Penyandingan ini sudah kedaluwarsa, dibatalkan, atau sudah digunakan. Mulai “Tambahkan Mac” lagi di Admin."
+      "value": "Penyandingan ini sudah kedaluwarsa, dibatalkan, atau sudah digunakan. Mulai penyandingan baru dari “Tambahkan transkode” di Admin."
     }
   ],
   "error.not_acceptable": [

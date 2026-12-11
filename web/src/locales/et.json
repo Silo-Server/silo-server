@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "See sidumine on aegunud, tühistatud või juba kasutatud. Alustage halduses toimingut „Lisa Mac“ uuesti."
+      "value": "See sidumine on aegunud, tühistatud või juba kasutatud. Uue sidumise alustamiseks valige halduses „Lisa transkodeerimine“."
     }
   ],
   "error.not_acceptable": [

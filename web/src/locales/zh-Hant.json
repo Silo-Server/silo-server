@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "此配對已過期、已取消或已使用。請在管理介面中重新執行「新增 Mac」。"
+      "value": "此配對已過期、已取消或已使用。請在管理介面中透過「新增轉碼」開始新的配對。"
     }
   ],
   "error.not_acceptable": [

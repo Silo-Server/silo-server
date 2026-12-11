@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Esta vinculación caducó, se canceló o ya se usó. Vuelve a iniciar “Añadir un Mac” en la administración."
+      "value": "Esta vinculación caducó, se canceló o ya se usó. Inicia una nueva vinculación desde “Añadir transcodificación” en la administración."
     }
   ],
   "error.not_acceptable": [

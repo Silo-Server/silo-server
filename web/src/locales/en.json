@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "This pairing expired, was cancelled, or was already used. Start Add a Mac again in Admin."
+      "value": "This pairing expired, was cancelled, or was already used. Start a new pairing from Add Transcode in Admin."
     }
   ],
   "error.not_acceptable": [

@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Tämä laitepariliitos on vanhentunut, peruttu tai jo käytetty. Aloita ”Lisää Mac” uudelleen hallintapaneelissa."
+      "value": "Tämä laiteparin muodostus on vanhentunut, peruttu tai jo käytetty. Aloita uusi laiteparin muodostus hallintapaneelin kohdasta ”Lisää transkoodaus”."
     }
   ],
   "error.not_acceptable": [

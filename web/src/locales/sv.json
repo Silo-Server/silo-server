@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Den här parkopplingen har gått ut, avbrutits eller redan använts. Starta Lägg till en Mac igen i administrationen."
+      "value": "Den här parkopplingen har gått ut, avbrutits eller redan använts. Starta en ny parkoppling från Lägg till omkodning i administrationen."
     }
   ],
   "error.not_acceptable": [
