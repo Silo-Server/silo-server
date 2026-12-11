@@ -79,7 +79,10 @@ func TestLoginAccountNameWithHashDB(t *testing.T) {
 		t.Fatalf("%s with two profiles and no suffix: error = %v, want ErrProfileRequired", several.Username, err)
 	}
 
-	plain := account(fmt.Sprintf("jfplain-%d", suffix), "Main", "Kid")
+	plainName := fmt.Sprintf("jfplain-%d", suffix)
+	plain := account(plainName, "Main", "Kid", plainName)
+	signIn(plain.Username, plain, plainName)
+	signIn(plain.Email, plain, plainName)
 	signIn(plain.Username+"#Kid", plain, "Kid")
 
 	pinned := account(fmt.Sprintf("jfhashpin-%d#1234", suffix), "Main")

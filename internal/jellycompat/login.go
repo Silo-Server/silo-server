@@ -135,7 +135,7 @@ func (r *LoginResolver) Resolve(ctx context.Context, combinedUsername, password,
 		})
 	}
 
-	profile, err := selectProfile(accountUsername, requestedProfile, hasExplicitProfile, profiles)
+	profile, err := selectProfile(user.Username, requestedProfile, hasExplicitProfile, profiles)
 	if err != nil {
 		return nil, err
 	}
