@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Bu eşlemenin süresi doldu, eşleme iptal edildi ya da zaten kullanıldı. Yönetim panelinde “Mac ekle” işlemini yeniden başlatın."
+      "value": "Bu eşlemenin süresi doldu, eşleme iptal edildi ya da zaten kullanıldı. Mac’i Yönetim panelinden yeniden eşleyin."
     }
   ],
   "error.not_acceptable": [
@@ -55093,12 +55093,6 @@
       "value": "Silo Node uygulaması"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Mac ekle"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -55169,12 +55163,6 @@
     {
       "type": 0,
       "value": "Eşleme oluştur"
-    }
-  ],
-  "web.admin.nodes.addMac.description": [
-    {
-      "type": 0,
-      "value": "Apple silicon işlemcili bir Mac’i kod dönüştürme düğümü olarak kullanın. Mac, videoyu kendi donanımıyla dönüştürür."
     }
   ],
   "web.admin.nodes.addMac.downloadApp": [
@@ -55301,16 +55289,40 @@
       "value": "Terminal"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Mac ekle"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "Bu bağlantı şifrelenmemiş. Yalnızca güvendiğiniz bir ağda kullanın."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Silo kapsayıcısı"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "Başka bir makine, Silo Docker görüntüsünü dönüştürme düğümü olarak çalıştırır. Bu makinenin adresini siz girersiniz."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "Düğümün çalışma şekli"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Apple silicon’lı Mac"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Silo Node uygulaması Mac’i bu sunucuyla eşler ve Mac, videoyu kendi donanımıyla dönüştürür."
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [

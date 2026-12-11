@@ -256,8 +256,8 @@ type LibraryRoot struct {
 	SampleFilePath    string          `json:"sample_file_path,omitempty" example:"/media/movies/Heat (1995)/Heat.mkv"`
 	Evidence          json.RawMessage `json:"evidence_json,omitempty" doc:"The scanner's inference evidence, as recorded"`
 	OverrideSource    string          `json:"override_source,omitempty" doc:"Where the active identity came from when overridden"`
-	FirstSeenAt       Instant         `json:"first_seen_at" example:"2026-01-02T03:04:05.678Z"`
-	LastSeenAt        Instant         `json:"last_seen_at" example:"2026-01-02T03:04:05.678Z"`
+	FirstSeenAt       Instant         `json:"first_seen_at" doc:"When a scan first created this group's row; a scan that changes the group keeps it, and a group that a scan removed and a later scan records again gets a new row and a new time; for rows recorded before this release, the oldest sighting still stored" example:"2026-01-02T03:04:05.678Z"`
+	LastSeenAt        Instant         `json:"last_seen_at" doc:"When a scan last changed what it records for this group; a scan that finds it unchanged leaves it alone, except that a full scan can rewrite a group with files under two separate library paths; for rows unchanged since before this release, the last sighting" example:"2026-01-02T03:04:05.678Z"`
 	ActiveOverride    *RootOverride   `json:"active_override,omitempty" doc:"Absent when no operator override applies"`
 	ContentID         string          `json:"content_id,omitempty" doc:"The catalog item this root matched; absent when unmatched"`
 }

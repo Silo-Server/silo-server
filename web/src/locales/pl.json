@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "To parowanie wygasło, zostało anulowane lub zostało już użyte. Uruchom ponownie „Dodaj komputer Mac” w panelu administratora."
+      "value": "To parowanie wygasło, zostało anulowane lub zostało już użyte. Sparuj ponownie komputer Mac w panelu administratora."
     }
   ],
   "error.not_acceptable": [
@@ -68793,12 +68793,6 @@
       "value": "Aplikacja Silo Node"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Dodaj komputer Mac"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -68869,12 +68863,6 @@
     {
       "type": 0,
       "value": "Utwórz parowanie"
-    }
-  ],
-  "web.admin.nodes.addMac.description": [
-    {
-      "type": 0,
-      "value": "Użyj komputera Mac z procesorem Apple silicon jako węzła transkodowania. Konwertuje on wideo przy użyciu własnego sprzętu."
     }
   ],
   "web.admin.nodes.addMac.downloadApp": [
@@ -69005,16 +68993,40 @@
       "value": "Terminal"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Dodaj komputer Mac"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "To połączenie nie jest szyfrowane. Używaj go tylko w zaufanej sieci."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Kontener Silo"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "Inna maszyna uruchamia obraz Docker Silo jako węzeł transkodowania. Podajesz jej adres."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "Jak działa węzeł"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Komputer Mac z procesorem Apple silicon"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Aplikacja Silo Node paruje komputer Mac z tym serwerem, a komputer Mac konwertuje wideo za pomocą własnego sprzętu."
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [

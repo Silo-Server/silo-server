@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "⟦Ţĥîš þåîŕîñĝ éẋþîŕéđ, ŵåš çåñçéļļéđ, öŕ ŵåš åļŕéåđý ûšéđ. Šţåŕţ Åđđ å Ṁåç åĝåîñ îñ Åđɱîñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Ţĥîš þåîŕîñĝ éẋþîŕéđ, ŵåš çåñçéļļéđ, öŕ ŵåš åļŕéåđý ûšéđ. Þåîŕ ţĥé Ṁåç åĝåîñ ƒŕöɱ Åđɱîñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "error.not_acceptable": [
@@ -60817,12 +60817,6 @@
       "value": "⟦Šîļö Ñöđé åþþ~~~~~~⟧"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "⟦Åđđ å Ṁåç~~~~⟧"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -60893,12 +60887,6 @@
     {
       "type": 0,
       "value": "⟦Çŕéåţé þåîŕîñĝ~~~~~~⟧"
-    }
-  ],
-  "web.admin.nodes.addMac.description": [
-    {
-      "type": 0,
-      "value": "⟦Ûšé å Ṁåç ŵîţĥ Åþþļé šîļîçöñ åš å ţŕåñšçöđé ñöđé. Îţ çöñṽéŕţš ṽîđéö ŵîţĥ îţš öŵñ ĥåŕđŵåŕé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.nodes.addMac.downloadApp": [
@@ -61029,16 +61017,40 @@
       "value": "⟦Ţéŕɱîñåļ~~~~⟧"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "⟦Åđđ å Ṁåç~~~~⟧"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "⟦Ţĥîš çöññéçţîöñ îšñ'ţ éñçŕýþţéđ. Ûšé îţ öñļý öñ å ñéţŵöŕķ ýöû ţŕûšţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "⟦Šîļö çöñţåîñéŕ~~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "⟦Åñöţĥéŕ ɱåçĥîñé ŕûñš ţĥé Šîļö Đöçķéŕ îɱåĝé åš å ţŕåñšçöđé ñöđé. Ýöû éñţéŕ îţš åđđŕéšš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "⟦Ĥöŵ ţĥé ñöđé ŕûñš~~~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "⟦Ṁåç ŵîţĥ Åþþļé šîļîçöñ~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé Šîļö Ñöđé åþþ þåîŕš ţĥé Ṁåç ŵîţĥ ţĥîš šéŕṽéŕ, åñđ ţĥé Ṁåç çöñṽéŕţš ṽîđéö ŵîţĥ îţš öŵñ ĥåŕđŵåŕé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [

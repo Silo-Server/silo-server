@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Това сдвояване е изтекло, отменено или вече използвано. Започнете отново „Добавяне на Mac“ в администраторския панел."
+      "value": "Това сдвояване е изтекло, отменено или вече използвано. Сдвоете компютъра Mac отново от администраторския панел."
     }
   ],
   "error.not_acceptable": [
@@ -55713,12 +55713,6 @@
       "value": "Приложение Silo Node"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Добавяне на Mac"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -55789,12 +55783,6 @@
     {
       "type": 0,
       "value": "Създаване на сдвояване"
-    }
-  ],
-  "web.admin.nodes.addMac.description": [
-    {
-      "type": 0,
-      "value": "Използвайте Mac с Apple silicon като възел за транскодиране. Той конвертира видео със собствения си хардуер."
     }
   ],
   "web.admin.nodes.addMac.downloadApp": [
@@ -55925,16 +55913,40 @@
       "value": "Терминал"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Добавяне на Mac"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "Тази връзка не е шифрована. Използвайте я само в мрежа, на която имате доверие."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Контейнер Silo"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "Друга машина изпълнява образа на Silo за Docker като възел за транскодиране. Въвеждате адреса ѝ."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "Как работи възелът"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Mac с Apple silicon"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Приложението Silo Node сдвоява Mac с този сървър, а Mac конвертира видео със собствения си хардуер."
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [

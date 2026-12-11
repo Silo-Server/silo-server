@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "此配对已过期、已取消或已被使用。请在管理中重新开始添加Mac。"
+      "value": "此配对已过期、已取消或已被使用。请在管理中重新配对这台Mac。"
     }
   ],
   "error.not_acceptable": [
@@ -49913,12 +49913,6 @@
       "value": "Silo Node应用"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "添加Mac"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -49989,12 +49983,6 @@
     {
       "type": 0,
       "value": "创建配对"
-    }
-  ],
-  "web.admin.nodes.addMac.description": [
-    {
-      "type": 0,
-      "value": "将搭载Apple芯片的Mac用作转码节点。它会使用自身的硬件转换视频。"
     }
   ],
   "web.admin.nodes.addMac.downloadApp": [
@@ -50121,16 +50109,40 @@
       "value": "终端"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "添加Mac"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "此连接未加密。请仅在你信任的网络上使用。"
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Silo容器"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "另一台机器以转码节点的形式运行Silo Docker镜像。你需要输入它的地址。"
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "节点运行方式"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "搭载Apple芯片的Mac"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Silo Node应用会将Mac与此服务器配对，Mac使用自身的硬件转换视频。"
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [

@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Aquesta vinculació ha caducat, s’ha cancel·lat o ja s’ha utilitzat. Torna a començar amb Afegeix un Mac a l’administració."
+      "value": "Aquesta vinculació ha caducat, s’ha cancel·lat o ja s’ha utilitzat. Torna a vincular el Mac des de l’administració."
     }
   ],
   "error.not_acceptable": [
@@ -61972,12 +61972,6 @@
       "value": "Aplicació Silo Node"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Afegeix un Mac"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -62048,12 +62042,6 @@
     {
       "type": 0,
       "value": "Crea la vinculació"
-    }
-  ],
-  "web.admin.nodes.addMac.description": [
-    {
-      "type": 0,
-      "value": "Utilitza un Mac amb Apple silicon com a node de transcodificació. Converteix el vídeo amb el seu propi maquinari."
     }
   ],
   "web.admin.nodes.addMac.downloadApp": [
@@ -62180,16 +62168,40 @@
       "value": "Terminal"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Afegeix un Mac"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "Aquesta connexió no està xifrada. Utilitza-la només en una xarxa de confiança."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Contenidor de Silo"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "Una altra màquina executa la imatge de Docker de Silo com a node de transcodificació. Has d’introduir-ne l’adreça."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "Com s’executa el node"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Mac amb Apple silicon"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "L’aplicació Silo Node vincula el Mac amb aquest servidor, i el Mac converteix el vídeo amb el seu propi maquinari."
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [

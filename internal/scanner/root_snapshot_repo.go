@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -122,140 +121,32 @@ func (r *ScannedRootRepository) ListByFolder(
 	return roots, total, nil
 }
 
-func (r *ScannedRootRepository) Upsert(ctx context.Context, root models.ScannedMediaRoot) error {
-	return r.UpsertMany(ctx, []models.ScannedMediaRoot{root})
-}
-
-func (r *ScannedRootRepository) UpsertMany(ctx context.Context, rows []models.ScannedMediaRoot) error {
-	if len(rows) == 0 {
-		return nil
-	}
-	mediaFolderID := make([]int, 0, len(rows))
-	rootPath := make([]string, 0, len(rows))
-	state := make([]string, 0, len(rows))
-	inferredType := make([]string, 0, len(rows))
-	typeConfidence := make([]string, 0, len(rows))
-	title := make([]string, 0, len(rows))
-	year := make([]int, 0, len(rows))
-	tmdbID := make([]string, 0, len(rows))
-	imdbID := make([]string, 0, len(rows))
-	tvdbID := make([]string, 0, len(rows))
-	observedFileCount := make([]int, 0, len(rows))
-	sampleFilePath := make([]string, 0, len(rows))
-	evidenceJSON := make([][]byte, 0, len(rows))
-	overrideSource := make([]string, 0, len(rows))
-	for _, row := range rows {
-		mediaFolderID = append(mediaFolderID, row.MediaFolderID)
-		rootPath = append(rootPath, row.RootPath)
-		state = append(state, row.State)
-		inferredType = append(inferredType, row.InferredType)
-		typeConfidence = append(typeConfidence, row.TypeConfidence)
-		title = append(title, row.Title)
-		year = append(year, row.Year)
-		tmdbID = append(tmdbID, row.TmdbID)
-		imdbID = append(imdbID, row.ImdbID)
-		tvdbID = append(tvdbID, row.TvdbID)
-		observedFileCount = append(observedFileCount, row.ObservedFileCount)
-		sampleFilePath = append(sampleFilePath, row.SampleFilePath)
-		evidenceJSON = append(evidenceJSON, row.EvidenceJSON)
-		overrideSource = append(overrideSource, row.OverrideSource)
-	}
-	_, err := r.pool.Exec(ctx, `
-		WITH incoming AS (
-			SELECT *
-			FROM unnest($1::integer[], $2::text[], $3::text[], $4::text[],
-			$5::text[], $6::text[], $7::integer[], $8::text[],
-			$9::text[], $10::text[], $11::integer[], $12::text[],
-			$13::jsonb[], $14::text[])
-			  AS rows(media_folder_id, root_path, state, inferred_type,
-			type_confidence, title, year, tmdb_id,
-			imdb_id, tvdb_id, observed_file_count, sample_file_path,
-			evidence_json, override_source)
-		)
-		INSERT INTO scanned_media_roots AS stored (
-			media_folder_id, root_path, state, inferred_type,
-			type_confidence, title, year, tmdb_id,
-			imdb_id, tvdb_id, observed_file_count, sample_file_path,
-			evidence_json, override_source
-		)
-		SELECT media_folder_id, root_path, state, inferred_type,
-			type_confidence, title, year, tmdb_id,
-			imdb_id, tvdb_id, observed_file_count, sample_file_path,
-			COALESCE(evidence_json, '{}'::jsonb), override_source
-		FROM incoming
-		WHERE NOT EXISTS (
-			SELECT 1 FROM scanned_media_roots prior
-			WHERE prior.media_folder_id = incoming.media_folder_id
-			  AND prior.root_path = incoming.root_path
-			  AND (prior.state, prior.inferred_type, prior.type_confidence,
-				   prior.title, prior.year, prior.tmdb_id,
-				   prior.imdb_id, prior.tvdb_id, prior.observed_file_count,
-				   prior.sample_file_path, prior.evidence_json, prior.override_source)
-			       IS NOT DISTINCT FROM (incoming.state, incoming.inferred_type, incoming.type_confidence,
-				   incoming.title, incoming.year, incoming.tmdb_id,
-				   incoming.imdb_id, incoming.tvdb_id, incoming.observed_file_count,
-				   incoming.sample_file_path, COALESCE(incoming.evidence_json, '{}'::jsonb), incoming.override_source)
-		)
-		ORDER BY media_folder_id, root_path
-		ON CONFLICT (media_folder_id, root_path) DO UPDATE SET
-			state = EXCLUDED.state,
-			inferred_type = EXCLUDED.inferred_type,
-			type_confidence = EXCLUDED.type_confidence,
-			title = EXCLUDED.title,
-			year = EXCLUDED.year,
-			tmdb_id = EXCLUDED.tmdb_id,
-			imdb_id = EXCLUDED.imdb_id,
-			tvdb_id = EXCLUDED.tvdb_id,
-			observed_file_count = EXCLUDED.observed_file_count,
-			sample_file_path = EXCLUDED.sample_file_path,
-			evidence_json = EXCLUDED.evidence_json,
-			override_source = EXCLUDED.override_source,
-			last_seen_at = NOW()
-		WHERE (stored.state, stored.inferred_type, stored.type_confidence,
-			stored.title, stored.year, stored.tmdb_id,
-			stored.imdb_id, stored.tvdb_id, stored.observed_file_count,
-			stored.sample_file_path, stored.evidence_json, stored.override_source)
-		   IS DISTINCT FROM (EXCLUDED.state, EXCLUDED.inferred_type, EXCLUDED.type_confidence,
-			EXCLUDED.title, EXCLUDED.year, EXCLUDED.tmdb_id,
-			EXCLUDED.imdb_id, EXCLUDED.tvdb_id, EXCLUDED.observed_file_count,
-			EXCLUDED.sample_file_path, EXCLUDED.evidence_json, EXCLUDED.override_source)
-	`, mediaFolderID, rootPath, state, inferredType, typeConfidence, title, year,
-		tmdbID, imdbID, tvdbID, observedFileCount, sampleFilePath, evidenceJSON, overrideSource)
-	if err != nil {
-		return fmt.Errorf("reconciling scanned media roots: %w", err)
-	}
-	return nil
-}
-
-func (r *ScannedRootRepository) DeleteMissingInScope(ctx context.Context, folderID int, scopePath string, seenRoots []string) error {
-	if seenRoots == nil {
-		seenRoots = []string{}
-	}
-	scopePath = filepath.Clean(scopePath)
-	_, err := r.pool.Exec(ctx, `
-		DELETE FROM scanned_media_roots
-		WHERE media_folder_id = $1
-		  AND (root_path = $2 OR strpos(root_path, $2 || '/') = 1)
-		  AND NOT (root_path = ANY($3))
-	`, folderID, scopePath, seenRoots)
-	if err != nil {
-		return fmt.Errorf("deleting missing scanned roots in scope: %w", err)
-	}
-	return nil
+// Reconcile upserts the root snapshots of folderID that differ from the stored
+// ones. A row equal to the stored one is not touched: no new version, no row
+// lock, no timestamp change. A new or changed row is written with last_seen_at
+// set to the write time; first_seen_at keeps the first sighting. It never
+// deletes: DeleteMissingByFolder is the one root prune.
+func (r *ScannedRootRepository) Reconcile(ctx context.Context, folderID int, rows []models.ScannedMediaRoot) error {
+	return scannedRootSnapshot.reconcile(ctx, r.pool, folderID, rows, "")
 }
 
 // DeleteMissingByFolder removes scanned roots for a folder that were not seen
-// anywhere in the library during an authoritative full scan.
+// anywhere in the library during an authoritative full scan. Its batch takes the
+// table's folder lock, plans the delete for its own values (a cached generic
+// plan scans the whole seen-root array for every stored row) and then deletes.
 func (r *ScannedRootRepository) DeleteMissingByFolder(ctx context.Context, folderID int, seenRoots []string) error {
 	if seenRoots == nil {
 		seenRoots = []string{}
 	}
-	_, err := r.pool.Exec(ctx, `
+	batch := &pgx.Batch{}
+	batch.Queue(snapshotFolderLockSQL(scannedRootSnapshot.name), snapshotFolderLockArg(folderID))
+	batch.Queue(snapshotPlanPerRunSQL)
+	batch.Queue(`
 		DELETE FROM scanned_media_roots
 		WHERE media_folder_id = $1
 		  AND NOT (root_path = ANY($2))
 	`, folderID, seenRoots)
-	if err != nil {
+	if err := sendSnapshotBatch(ctx, r.pool, batch); err != nil {
 		return fmt.Errorf("deleting missing scanned roots by folder: %w", err)
 	}
 	return nil

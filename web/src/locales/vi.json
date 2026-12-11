@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Lượt ghép nối này đã hết hạn, đã bị hủy hoặc đã được dùng. Bắt đầu lại “Thêm máy Mac” trong phần Quản trị."
+      "value": "Lượt ghép nối này đã hết hạn, đã bị hủy hoặc đã được dùng. Ghép nối lại máy Mac từ phần Quản trị."
     }
   ],
   "error.not_acceptable": [
@@ -55781,12 +55781,6 @@
       "value": "Ứng dụng Silo Node"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Thêm máy Mac"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -55857,12 +55851,6 @@
     {
       "type": 0,
       "value": "Tạo lượt ghép nối"
-    }
-  ],
-  "web.admin.nodes.addMac.description": [
-    {
-      "type": 0,
-      "value": "Dùng máy Mac chip Apple silicon làm node chuyển mã. Máy Mac chuyển đổi video bằng phần cứng của chính nó."
     }
   ],
   "web.admin.nodes.addMac.downloadApp": [
@@ -55989,16 +55977,40 @@
       "value": "Terminal"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Thêm máy Mac"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "Kết nối này không được mã hóa. Chỉ dùng trên mạng mà bạn tin cậy."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Container Silo"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "Một máy khác chạy image Docker của Silo làm node chuyển mã. Bạn nhập địa chỉ của máy đó."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "Cách node chạy"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Máy Mac dùng Apple silicon"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Ứng dụng Silo Node ghép nối máy Mac với máy chủ này, và máy Mac chuyển đổi video bằng phần cứng của chính nó."
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [
