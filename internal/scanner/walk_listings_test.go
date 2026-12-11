@@ -1,10 +1,12 @@
 package scanner
 
 import (
+	"context"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -151,5 +153,37 @@ func TestWalkListingsConcurrentAccess(t *testing.T) {
 	if cache.totalEntries > cache.maxEntries || cache.totalBytes > cache.maxBytes {
 		t.Fatalf("bounds exceeded: entries=%d/%d bytes=%d/%d",
 			cache.totalEntries, cache.maxEntries, cache.totalBytes, cache.maxBytes)
+	}
+}
+
+func TestLogicalTreeWalkBoundsPendingQueue(t *testing.T) {
+	root := t.TempDir()
+	var want []string
+	for i := range 24 {
+		for j := range 6 {
+			dir := filepath.Join(root, fmt.Sprintf("show-%02d", i), fmt.Sprintf("season-%02d", j))
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			file := filepath.Join(dir, fmt.Sprintf("ep-%02d.mkv", j))
+			if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			want = append(want, file)
+		}
+	}
+	slices.Sort(want)
+
+	walk := newLogicalTreeWalk(walkModeVideo, map[string]struct{}{}, false, os.ReadDir, newWalkListings(), false)
+	walk.maxQueue = 4
+	if err := walk.run(context.Background(), walkTask{logicalPath: root, physicalPath: root}); err != nil {
+		t.Fatalf("walk.run: %v", err)
+	}
+	slices.Sort(walk.files)
+	if !slices.Equal(walk.files, want) {
+		t.Fatalf("discovered %d files, want %d", len(walk.files), len(want))
+	}
+	if walk.peakQueue > walk.maxQueue {
+		t.Fatalf("peakQueue = %d, exceeds maxQueue %d", walk.peakQueue, walk.maxQueue)
 	}
 }

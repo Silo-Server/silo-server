@@ -574,7 +574,10 @@ func readDirectoryWithRetry(ctx context.Context, path string, readDir func(strin
 	}
 }
 
-const parallelWalkWorkers = 32
+const (
+	parallelWalkWorkers  = 32
+	parallelWalkMaxQueue = 4096
+)
 
 type walkTask struct {
 	logicalPath    string
@@ -662,13 +665,15 @@ type logicalTreeWalk struct {
 	failures       []string
 	sidecars       SidecarListing
 
-	qMu     sync.Mutex
-	cond    *sync.Cond
-	queue   []walkTask
-	pending int
-	workers int
-	walkErr error
-	wg      sync.WaitGroup
+	qMu       sync.Mutex
+	cond      *sync.Cond
+	queue     []walkTask
+	maxQueue  int
+	peakQueue int
+	pending   int
+	workers   int
+	walkErr   error
+	wg        sync.WaitGroup
 }
 
 func newLogicalTreeWalk(mode walkMode, prior map[string]struct{}, recordSidecars bool, readDir func(string) ([]os.DirEntry, error), listings *walkListings, sequential bool) *logicalTreeWalk {
@@ -679,6 +684,7 @@ func newLogicalTreeWalk(mode walkMode, prior map[string]struct{}, recordSidecars
 		sequential: sequential,
 		prior:      prior,
 		claims:     make(map[string]string),
+		maxQueue:   parallelWalkMaxQueue,
 	}
 	if recordSidecars {
 		w.sidecars = make(SidecarListing)
@@ -715,6 +721,7 @@ func walkOrderBefore(a, b string) bool {
 func (w *logicalTreeWalk) run(ctx context.Context, root walkTask) error {
 	w.qMu.Lock()
 	w.queue = append(w.queue, root)
+	w.peakQueue = max(w.peakQueue, len(w.queue))
 	w.pending = 1
 	w.workers = 1
 	w.qMu.Unlock()
@@ -734,36 +741,36 @@ func (w *logicalTreeWalk) run(ctx context.Context, root walkTask) error {
 	return nil
 }
 
-// runInline runs child tasks in entry order: the sequential walk's
-// depth-first order.
-func (w *logicalTreeWalk) runInline(ctx context.Context, tasks []walkTask) error {
-	for _, task := range tasks {
-		if err := w.runTask(ctx, task); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func (w *logicalTreeWalk) enqueue(ctx context.Context, tasks []walkTask) {
-	if len(tasks) == 0 {
-		return
+// scheduleChild queues a child task when parallel queue capacity permits and
+// otherwise executes it inline on the current worker. This bounds w.queue
+// without blocking workers (preventing queue-full deadlocks) and runs entries
+// strictly depth-first when w.sequential is set.
+func (w *logicalTreeWalk) scheduleChild(ctx context.Context, task walkTask) error {
+	if w.sequential {
+		return w.runTask(ctx, task)
 	}
 	w.qMu.Lock()
 	if w.walkErr != nil {
+		err := w.walkErr
 		w.qMu.Unlock()
-		return
+		return err
 	}
-	w.queue = append(w.queue, tasks...)
-	w.pending += len(tasks)
-	want := min(parallelWalkWorkers, len(w.queue)+1)
-	spawn := max(0, want-w.workers)
-	w.workers += spawn
-	w.cond.Broadcast()
+	if len(w.queue) < w.maxQueue {
+		w.queue = append(w.queue, task)
+		w.peakQueue = max(w.peakQueue, len(w.queue))
+		w.pending++
+		want := min(parallelWalkWorkers, len(w.queue)+1)
+		spawn := max(0, want-w.workers)
+		w.workers += spawn
+		w.cond.Signal()
+		w.qMu.Unlock()
+		for range spawn {
+			w.wg.Go(func() { w.worker(ctx) })
+		}
+		return nil
+	}
 	w.qMu.Unlock()
-	for range spawn {
-		w.wg.Go(func() { w.worker(ctx) })
-	}
+	return w.runTask(ctx, task)
 }
 
 func (w *logicalTreeWalk) setErr(err error) {
@@ -792,6 +799,7 @@ func (w *logicalTreeWalk) worker(ctx context.Context) {
 		// LIFO keeps directory depth bounded while fanning out across siblings.
 		last := len(w.queue) - 1
 		task := w.queue[last]
+		w.queue[last] = walkTask{}
 		w.queue = w.queue[:last]
 		w.qMu.Unlock()
 
@@ -894,7 +902,6 @@ func (w *logicalTreeWalk) directory(ctx context.Context, logicalPath, physicalPa
 	// allocate their own backing array instead of racing on childRules.
 	childRules = childRules[:len(childRules):len(childRules)]
 
-	var childTasks []walkTask
 	var localFiles []string
 	for _, entry := range entries {
 		if ctx != nil && ctx.Err() != nil {
@@ -906,13 +913,15 @@ func (w *logicalTreeWalk) directory(ctx context.Context, logicalPath, physicalPa
 			continue
 		}
 		if entry.Type()&os.ModeSymlink != 0 {
-			childTasks = append(childTasks, walkTask{
+			if err := w.scheduleChild(ctx, walkTask{
 				logicalPath:  childLogical,
 				physicalPath: filepath.Join(physicalPath, name),
 				rules:        childRules,
 				isSymlink:    true,
 				filterDir:    true,
-			})
+			}); err != nil {
+				return err
+			}
 			continue
 		}
 		if entry.IsDir() {
@@ -921,13 +930,15 @@ func (w *logicalTreeWalk) directory(ctx context.Context, logicalPath, physicalPa
 			}
 			// Parent physicalPath is already resolved and entry.IsDir() came
 			// from ReadDir d_type, so no redundant Lstat is needed.
-			childTasks = append(childTasks, walkTask{
+			if err := w.scheduleChild(ctx, walkTask{
 				logicalPath:    childLogical,
 				physicalPath:   filepath.Join(physicalPath, name),
 				rules:          childRules,
 				parentResolved: true,
 				knownDir:       true,
-			})
+			}); err != nil {
+				return err
+			}
 			continue
 		}
 		if w.mode != walkModeMovie || !shouldSkipMovieSupplementalFile(childLogical) {
@@ -939,10 +950,6 @@ func (w *logicalTreeWalk) directory(ctx context.Context, logicalPath, physicalPa
 		w.files = append(w.files, localFiles...)
 		w.mu.Unlock()
 	}
-	if w.sequential {
-		return w.runInline(ctx, childTasks)
-	}
-	w.enqueue(ctx, childTasks)
 	return nil
 }
 
