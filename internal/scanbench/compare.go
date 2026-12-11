@@ -105,6 +105,14 @@ func comparePipelineReports(cb *compareBuilder, bp, cp *PipelineReport) error {
 	if bp == nil || cp == nil {
 		return errors.New("missing pipeline payload")
 	}
+	// Worker counts are tuning knobs. The input files, probe and provider
+	// behavior must represent the same work on both sides.
+	baseConfig, candidateConfig := bp.Config, cp.Config
+	baseConfig.Workers, baseConfig.MatchWorkers = 0, 0
+	candidateConfig.Workers, candidateConfig.MatchWorkers = 0, 0
+	if baseConfig != candidateConfig {
+		return fmt.Errorf("pipeline workloads differ: %+v vs %+v", bp.Config, cp.Config)
+	}
 	candByName := make(map[string]PipelineScenarioResult, len(cp.Scenarios))
 	for _, s := range cp.Scenarios {
 		candByName[s.Name] = s
@@ -117,6 +125,10 @@ func comparePipelineReports(cb *compareBuilder, bp, cp *PipelineReport) error {
 		if !ok {
 			missingFromCandidate = append(missingFromCandidate, bs.Name)
 			continue
+		}
+		if (bs.Accuracy == nil) != (cs.Accuracy == nil) || (bs.Accuracy != nil &&
+			(bs.Accuracy.ExpectedItems != cs.Accuracy.ExpectedItems || bs.Accuracy.ExpectedEpFiles != cs.Accuracy.ExpectedEpFiles)) {
+			return fmt.Errorf("expected titles or episodes differ for %s", bs.Name)
 		}
 		cb.add(bs.Name+" wall", "ms", bs.WallMS, cs.WallMS, false)
 		cb.add(bs.Name+" throughput", "files/s", bs.FilesPerSec, cs.FilesPerSec, true)

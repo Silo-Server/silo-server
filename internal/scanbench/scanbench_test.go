@@ -203,6 +203,29 @@ func TestComparePipelineReportsRequiresSameScenarios(t *testing.T) {
 	}
 }
 
+func TestComparePipelineRequiresSameWorkload(t *testing.T) {
+	base := &scanbench.Report{Kind: scanbench.ReportKindPipeline, Pipeline: &scanbench.PipelineReport{
+		Config:    scanbench.PipelineConfigSummary{Movies: 100, Workers: 4},
+		Scenarios: []scanbench.PipelineScenarioResult{{Name: "movies_first", Accuracy: &scanbench.PipelineAccuracy{ExpectedItems: 100}}},
+	}}
+	cand := &scanbench.Report{Kind: scanbench.ReportKindPipeline, Pipeline: &scanbench.PipelineReport{
+		Config:    scanbench.PipelineConfigSummary{Movies: 100, Workers: 8},
+		Scenarios: []scanbench.PipelineScenarioResult{{Name: "movies_first", Accuracy: &scanbench.PipelineAccuracy{ExpectedItems: 100}}},
+	}}
+	if _, err := scanbench.CompareReports(base, cand); err != nil {
+		t.Fatal(err)
+	}
+	cand.Pipeline.Config.Movies = 10
+	if _, err := scanbench.CompareReports(base, cand); err == nil {
+		t.Fatal("accepted a smaller workload")
+	}
+	cand.Pipeline.Config.Movies = 100
+	cand.Pipeline.Scenarios[0].Accuracy.ExpectedItems = 10
+	if _, err := scanbench.CompareReports(base, cand); err == nil {
+		t.Fatal("accepted different title totals")
+	}
+}
+
 func TestComparePipelineReportsIncludesWrongMatchesAndEpisodeLinks(t *testing.T) {
 	base := &scanbench.Report{Kind: scanbench.ReportKindPipeline, Pipeline: &scanbench.PipelineReport{
 		Scenarios: []scanbench.PipelineScenarioResult{{

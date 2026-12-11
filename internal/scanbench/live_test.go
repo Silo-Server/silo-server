@@ -274,7 +274,7 @@ func TestExtractFolderKeyHandlesFlatAndSeasonSeriesLayouts(t *testing.T) {
 		{path: "/movies/Film (2021)/Film (2021).mkv", kind: kindMovie, want: "Film (2021)"},
 	}
 	for _, tc := range cases {
-		if got := extractFolderKey(tc.path, tc.kind); got != tc.want {
+		if got := extractFolderKey(tc.path, tc.kind, nil); got != tc.want {
 			t.Errorf("extractFolderKey(%q, %q) = %q, want %q", tc.path, tc.kind, got, tc.want)
 		}
 	}
@@ -310,13 +310,13 @@ func (accuracyTestDB) close(context.Context) {}
 
 func TestLiveAccuracyCountsMissingManifestFolders(t *testing.T) {
 	manifest := filepath.Join(t.TempDir(), "titles.json")
-	const data = `{"movies": [{"id": 1, "folder": "First Film"}, {"id": 2, "folder": "Second Film"}],
+	const data = `{"movies": [{"id": 1, "folder": "First Film","files":{"Disc 1/First Film.mkv":{}}}, {"id": 2, "folder": "Second Film"}],
 		"series": [{"id": 3, "folder": "First Show"}]}`
 	if err := os.WriteFile(manifest, []byte(data), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	db := accuracyTestDB{catalog: []string{
-		`{"library":"1","path":"/media/movies/First Film/First Film.mkv","id":"1","kind":"movie","status":"matched"}`,
+		`{"library":"1","path":"/media/movies/First Film/Disc 1/First Film.mkv","id":"1","kind":"movie","status":"matched"}`,
 		`{"library":"1","path":"/media/movies/Other Film/Other Film.mkv","id":"4","kind":"movie","status":"matched"}`,
 	}}
 	report, err := scoreLiveAccuracy(t.Context(), db, manifest, []string{"1"})

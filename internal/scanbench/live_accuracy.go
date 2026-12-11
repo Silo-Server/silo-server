@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/naming"
@@ -80,7 +81,8 @@ const liveFilesSQL = `SELECT json_build_object(
  LEFT JOIN media_items m ON m.content_id=COALESCE(f.content_id,e.series_id)
  LEFT JOIN media_item_provider_ids p ON p.content_id=m.content_id AND p.provider='tmdb'
  LEFT JOIN movie_match_queue q ON q.media_file_id=f.id
- WHERE f.missing_since IS NULL AND f.extra_id IS NULL AND f.base_type IN ('movie','series')`
+ WHERE f.missing_since IS NULL AND f.extra_id IS NULL AND f.base_type IN ('movie','series')
+   AND f.media_folder_id IN (%s)`
 
 func scoreLiveAccuracy(ctx context.Context, db liveSQL, manifestPath string, libraryIDs []string) (*LiveAccuracyReport, error) {
 	data, err := os.ReadFile(manifestPath) //nolint:gosec // CLI manifest path supplied by operator.
@@ -102,7 +104,17 @@ func scoreLiveAccuracy(ctx context.Context, db liveSQL, manifestPath string, lib
 	if err != nil {
 		return nil, err
 	}
-	lines, err := db.queryLines(ctx, liveFilesSQL)
+	// Both the psql and pgx transports take a complete SQL statement.
+	// Format only validated numeric IDs and filter before serializing files.
+	ids := make([]string, len(libraryIDs))
+	for i, id := range libraryIDs {
+		n, err := strconv.ParseUint(id, 10, 63)
+		if err != nil || n == 0 || strconv.FormatUint(n, 10) != id {
+			return nil, fmt.Errorf("invalid library ID %q", id)
+		}
+		ids[i] = strconv.FormatUint(n, 10)
+	}
+	lines, err := db.queryLines(ctx, fmt.Sprintf(liveFilesSQL, strings.Join(ids, ",")))
 	if err != nil {
 		return nil, err
 	}
@@ -115,7 +127,11 @@ func scoreLiveAccuracy(ctx context.Context, db liveSQL, manifestPath string, lib
 		if !slices.Contains(libraryIDs, file.Library) {
 			continue
 		}
-		folder := extractFolderKey(file.Path, file.Kind)
+		folders := movies
+		if file.Kind == kindSeries {
+			folders = series
+		}
+		folder := extractFolderKey(file.Path, file.Kind, folders)
 		got[file.Kind][folder] = append(got[file.Kind][folder], file)
 	}
 	return &LiveAccuracyReport{
@@ -251,12 +267,21 @@ func writeCoverage(b *strings.Builder, a *LiveAccuracyKind) {
 
 var liveSeasonDirRe = regexp.MustCompile(`(?i)^(Season \d+|Specials)$`)
 
-func extractFolderKey(path, kind string) string {
+func extractFolderKey(path, kind string, folders map[string]manifestEntry) string {
 	parts := strings.Split(strings.ReplaceAll(path, "\\", "/"), "/")
 	clean := make([]string, 0, len(parts))
 	for _, p := range parts {
 		if p != "" {
 			clean = append(clean, p)
+		}
+	}
+	// Discs, releases and seasons can sit between a title and its files.
+	// Prefer a manifest path over a guess from the immediate parent.
+	for i := len(clean) - 2; i >= 0; i-- {
+		if entry, ok := folders[clean[i]]; ok {
+			if _, listed := entry.Files[strings.Join(clean[i+1:], "/")]; listed || entry.Files == nil {
+				return clean[i]
+			}
 		}
 	}
 	if kind == kindMovie {
