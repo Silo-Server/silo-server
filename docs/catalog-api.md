@@ -788,7 +788,10 @@ request page. A series without a TMDB ID answers `none`, and so does a series an
 episode order that can renumber its seasons (another order than the provider's default, another
 layout than the provider's seasons, or TVDB as the provider): its season numbers need not be
 TMDB's, so a request could name the wrong season. A stored order that only names which provider's
-numbers the file names follow, or that picks TMDB's default order by hand, keeps the request. The read takes the same
+numbers the file names follow, or that picks TMDB's default order by hand, keeps the request.
+Known limit: the answer follows the saved order as soon as an admin changes it, while a background
+refresh renumbers the catalog. Until that refresh finishes, or after it fails until a later refresh
+succeeds, the answer may reflect the saved order rather than the numbering the season shows. The read takes the same
 `library_id` parameter and visibility rules as the season itself, so a season the viewer cannot
 open answers 404. Clients read it only for a season with a missing card, treat a failure or 404 as
 `none`. After posting a request, whatever its outcome, they read every loaded season of the title
