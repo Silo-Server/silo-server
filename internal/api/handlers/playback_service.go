@@ -851,6 +851,9 @@ func (h *PlaybackHandler) ReportRouteEventV2(ctx context.Context, caller Playbac
 		record.ConnectionKey = h.sampleConnectionKeyV3(ctx, caller.UserID, record.ConnectionDeviceID, planIdentity)
 		record.ReceivedAt = time.Now().UTC()
 		record.SampleLifetime = h.playbackConfig().BandwidthProbeMaxAge()
+		if planIdentity != nil {
+			record.ObservedAt = planIdentity.ReadAt
+		}
 		h.preparePlanSummaryRecoveryV3(ctx, &record, planIdentity)
 		// Deduplicate plan_summary by event_id before applying synchronous
 		// connection updates so a retried report after a lost 202 never

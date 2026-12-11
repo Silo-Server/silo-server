@@ -303,7 +303,7 @@ func checkManualTest(t *testing.T, s *Store, pool *pgxpool.Pool, user int) {
 				t.Fatal(err)
 			}
 		}
-		if err := s.ReportSample(ctx, user, "device", "local", 90000, 7*24*time.Hour); err != nil {
+		if err := s.ReportSample(ctx, user, "device", "local", 90000, 7*24*time.Hour, time.Time{}); err != nil {
 			t.Fatal(err)
 		}
 		if err := s.ReportProbe(ctx, user, "device", "local", ProbeResult{Kbps: step.kbps, Bytes: 1, DurationMS: 1, Transport: "wifi", Manual: step.manual}, step.target); err != nil {
@@ -491,7 +491,7 @@ func TestReadingsDB(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if err := s.ReportSample(ctx, user, "device", "local", step.report, lifetime); err != nil {
+		if err := s.ReportSample(ctx, user, "device", "local", step.report, lifetime, time.Time{}); err != nil {
 			t.Fatal(err)
 		}
 		if c, err := s.Connection(ctx, user, "device", "local"); err != nil || c == nil || c.PlaybackSample == nil || c.PlaybackSample.Kbps != step.want {

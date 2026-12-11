@@ -643,7 +643,7 @@ func requireDirectReadingsV3(t *testing.T, pool *pgxpool.Pool, user int, connect
 	// (c) One API host with a pinned LAN route and a live direct path: the
 	// route keys as local and the path as direct, with different speeds stored
 	// for each. A regular start plans with local, a direct start with direct.
-	if err := connections.ReportSample(ctx, user, "tv-1", "local", 30000, 7*24*time.Hour); err != nil {
+	if err := connections.ReportSample(ctx, user, "tv-1", "local", 30000, 7*24*time.Hour, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	lan := clientip.SetContext(apimw.SetClaims(WithNativeAPIV2(ctx), &auth.Claims{UserID: user, Role: "user", TokenType: auth.TokenTypeAccess}), "192.168.1.10")
@@ -919,6 +919,9 @@ func TestRecoveryEndBoundV3(t *testing.T) {
 			v.CurrentPlanID, v.SupersededAt = "plan-2", &supersededAt
 		}), true, supersededAt},
 		{"superseded plan without recorded replan timestamp rejected", id(func(v *playback.AttemptPlanIdentityV3) { v.CurrentPlanID = "plan-2" }), false, time.Time{}},
+		{"plan adopted again after a replan replaced it anchors end to the first replacement", id(func(v *playback.AttemptPlanIdentityV3) {
+			v.SupersededAt = &supersededAt
+		}), true, supersededAt},
 		{"paused-timeout reaped attempt rejected", id(func(v *playback.AttemptPlanIdentityV3) {
 			v.SessionID, v.Stopped, v.StopID, v.StoppedAt = sessionID, true, pausedTimeoutStopID(sessionID), &stoppedAt
 		}), false, time.Time{}},
@@ -940,9 +943,18 @@ func checkPlanSummarySampleDedup(t *testing.T, reqCtx context.Context, h *Playba
 	t.Helper()
 	ctx := t.Context()
 	untrusted := &playback.AttemptPlanIdentityV3{Trusted: false}
+	dbNow := func() time.Time {
+		t.Helper()
+		var now time.Time
+		if err := h.Connections.Pool.QueryRow(ctx, `SELECT now()`).Scan(&now); err != nil {
+			t.Fatal(err)
+		}
+		return now
+	}
 	legacyRec := base
 	legacyRec.EventID = "44444444-4444-4444-8444-444444444444"
 	legacyRec.ReceivedAt = time.Now().UTC()
+	legacyRec.ObservedAt = dbNow()
 	legacyRec.Diagnostics = map[string]string{"throughput_kbps": "15000"}
 	h.applyPlanSummaryConnectionUpdatesV3(reqCtx, &legacyRec, untrusted)
 	if !legacyRec.SampleApplied {
@@ -958,10 +970,20 @@ func checkPlanSummarySampleDedup(t *testing.T, reqCtx context.Context, h *Playba
 	if c, err := h.Connections.Connection(ctx, base.UserID, base.ConnectionDeviceID, base.ConnectionKey); err != nil || c == nil || c.PlaybackSample != nil {
 		t.Fatalf("queued recordRouteEventV3 restored sample cleared by manual speed test: %+v err=%v", c, err)
 	}
+	// A retry whose synchronous write failed yields to the Test speed run
+	// after its summary arrived...
 	fallbackRec := legacyRec
 	fallbackRec.EventID = "55555555-5555-4555-8555-555555555555"
 	fallbackRec.SampleApplied = false
 	recordRouteEventV3(store, fallbackRec, h.Connections)
+	if c, err := h.Connections.Connection(ctx, base.UserID, base.ConnectionDeviceID, base.ConnectionKey); err != nil || c == nil || c.PlaybackSample != nil {
+		t.Fatalf("fallback sample write after a later manual speed test = %+v err=%v, want no sample", c, err)
+	}
+	// ...but writes a summary that arrived after it.
+	laterRec := fallbackRec
+	laterRec.EventID = "99999999-9999-4999-8999-999999999999"
+	laterRec.ObservedAt = dbNow()
+	recordRouteEventV3(store, laterRec, h.Connections)
 	if c, err := h.Connections.Connection(ctx, base.UserID, base.ConnectionDeviceID, base.ConnectionKey); err != nil || c == nil || c.PlaybackSample == nil || c.PlaybackSample.Kbps != 15000 {
 		t.Fatalf("fallback sample write = %+v err=%v, want 15000", c, err)
 	}

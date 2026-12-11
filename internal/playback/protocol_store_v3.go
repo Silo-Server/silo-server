@@ -306,8 +306,9 @@ type AttemptPlanIdentityV3 struct {
 	// when it is not currently paused.
 	PausedAt *time.Time
 	// SupersededAt is when a completed replan first replaced the reported plan
-	// with a different plan, or nil when the reported plan is still current or
-	// no replacing replan is recorded.
+	// with a different plan, or nil when none is recorded. It is set even when
+	// the plan was adopted again later: a summary names only the plan_id, so the
+	// first replacement bounds every adoption of it.
 	SupersededAt *time.Time
 	// ReadAt is the store's clock when this identity was read, so freshness
 	// checks compare against the same clock that recorded the timestamps above.
@@ -325,6 +326,10 @@ type RouteEventRecordV3 struct {
 	// EventPersisted reports that the handler already inserted the route event
 	// row for event_id deduplication, so the queued worker skips re-inserting it.
 	EventPersisted bool `json:"-"`
+	// ObservedAt is the plan store's clock when the summary arrived (the
+	// identity read's ReadAt). A sample write, synchronous or retried, yields
+	// to a speed test measured after it.
+	ObservedAt time.Time `json:"-"`
 	// SampleApplied reports that the synchronous plan_summary handler already
 	// persisted this event's playback sample, so the queued route-event writer
 	// must not write it a second time and overwrite a manual probe taken
@@ -624,7 +629,7 @@ func attemptIdentityFromRecordV3(record *AttemptRecordV3) *AttemptIdentityV3 {
 }
 
 func (s *MemoryPlanStoreV3) earliestSupersedingReplanLocked(record *AttemptRecordV3, planID string) *time.Time {
-	if record.SessionID == "" || record.CurrentPlanID == planID {
+	if record.SessionID == "" {
 		return nil
 	}
 	var startPlanID string

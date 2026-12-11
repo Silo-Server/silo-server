@@ -475,20 +475,29 @@ func (s *Store) ReportPlaybackRecovery(ctx context.Context, user int, device, ke
 
 // ReportSample keeps the best playback throughput on a connection: kbps
 // replaces the kept sample when it is at least as high, or when the kept one
-// is older than lifetime, the reading lifetime.
-func (s *Store) ReportSample(ctx context.Context, user int, device, key string, kbps int, lifetime time.Duration) error {
+// is older than lifetime, the reading lifetime. observedAt, on the database
+// clock, is when the reporting summary arrived. A row without a sample whose
+// probe was measured after then lost its sample to a Test speed run since, and
+// a late write must not undo that. A zero observedAt skips the check.
+func (s *Store) ReportSample(ctx context.Context, user int, device, key string, kbps int, lifetime time.Duration, observedAt time.Time) error {
 	if s == nil || device == "" || key == "" {
 		return nil
+	}
+	var observed *time.Time
+	if !observedAt.IsZero() {
+		observed = &observedAt
 	}
 	_, err := s.Pool.Exec(ctx, `
 		INSERT INTO playback_connections (user_id, device_id, connection_key, sample_kbps, sample_at, updated_at)
 		VALUES ($1, $2, $3, $4, now(), now())
 		ON CONFLICT (user_id, device_id, connection_key) DO UPDATE
 		SET sample_kbps = EXCLUDED.sample_kbps, sample_at = now(), updated_at = now()
-		WHERE playback_connections.sample_kbps IS NULL
-		   OR playback_connections.sample_kbps <= EXCLUDED.sample_kbps
-		   OR playback_connections.sample_at <= now() - $5::interval`,
-		user, device, key, kbps, lifetime)
+		WHERE (playback_connections.sample_kbps IS NULL
+		       OR playback_connections.sample_kbps <= EXCLUDED.sample_kbps
+		       OR playback_connections.sample_at <= now() - $5::interval)
+		  AND NOT (playback_connections.sample_kbps IS NULL
+		           AND COALESCE(playback_connections.measured_at > $6::timestamptz, false))`,
+		user, device, key, kbps, lifetime, observed)
 	return err
 }
 

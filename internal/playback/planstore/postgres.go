@@ -212,8 +212,9 @@ func (s *Postgres) getAttemptIdentity(ctx context.Context, predicate string, val
 // server-side playback-end bounds, in one statement: the stored value and the
 // row's current_replan_request_id decide the reported plan's entries and
 // whether they are trusted, while created_at, stopped_at, updated_at, any
-// paused lifecycle timestamp, and any completed replan replacing planID anchor
-// post-stall recovery cutoffs on the database clock.
+// paused lifecycle timestamp, and the first completed replan replacing planID
+// (even when planID was adopted again since) anchor post-stall recovery
+// cutoffs on the database clock.
 func (s *Postgres) getAttemptPlanIdentity(ctx context.Context, predicate string, value any, planID string) (*playback.AttemptPlanIdentityV3, error) {
 	var identity playback.AttemptPlanIdentityV3
 	var currentReplanRequestID string
@@ -225,24 +226,22 @@ func (s *Postgres) getAttemptPlanIdentity(ctx context.Context, predicate string,
 		       (SELECT lc.updated_at
 		        FROM playback_session_lifecycle lc
 		        WHERE lc.session_id = a.session_id AND lc.state = 'paused'),
-		       CASE WHEN a.current_plan_id = $2 THEN NULL ELSE (
-		           SELECT MIN(r.updated_at)
-		           FROM playback_v3_replans r
-		           WHERE r.session_id = a.session_id
-		             AND r.state = 'completed'
-		             AND COALESCE(r.response->'playback_plan'->>'plan_id', '') <> $2
-		             AND (
-		                 (r.base_replan_request_id = '' AND a.plan_attribution->'plans'->0->>'plan_id' = $2)
-		                 OR EXISTS (
-		                     SELECT 1
-		                     FROM playback_v3_replans prev
-		                     WHERE prev.session_id = a.session_id
-		                       AND prev.replan_request_id = r.base_replan_request_id
-		                       AND prev.state = 'completed'
-		                       AND prev.response->'playback_plan'->>'plan_id' = $2
-		                 )
-		             )
-		       ) END
+		       (SELECT MIN(r.updated_at)
+		        FROM playback_v3_replans r
+		        WHERE r.session_id = a.session_id
+		          AND r.state = 'completed'
+		          AND COALESCE(r.response->'playback_plan'->>'plan_id', '') <> $2
+		          AND (
+		              (r.base_replan_request_id = '' AND a.plan_attribution->'plans'->0->>'plan_id' = $2)
+		              OR EXISTS (
+		                  SELECT 1
+		                  FROM playback_v3_replans prev
+		                  WHERE prev.session_id = a.session_id
+		                    AND prev.replan_request_id = r.base_replan_request_id
+		                    AND prev.state = 'completed'
+		                    AND prev.response->'playback_plan'->>'plan_id' = $2
+		              )
+		          ))
 		FROM playback_v3_attempts a
 		WHERE `+predicate+` AND a.expires_at > NOW()`, value, planID).Scan(
 		&identity.PlaybackAttemptID, &identity.SessionID, &identity.UserID, &identity.ProfileID, &identity.Stopped,

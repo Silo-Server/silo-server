@@ -8005,7 +8005,7 @@ func recordRouteEventV3(store playback.PlanStoreV3, event playback.RouteEventRec
 			}
 			if !event.SampleApplied {
 				if kbps, ok := playbackThroughputKbpsV3(event.Diagnostics); ok {
-					if err := connections.ReportSample(ctx, event.UserID, event.ConnectionDeviceID, event.ConnectionKey, kbps, event.SampleLifetime); err != nil {
+					if err := connections.ReportSample(ctx, event.UserID, event.ConnectionDeviceID, event.ConnectionKey, kbps, event.SampleLifetime, event.ObservedAt); err != nil {
 						slog.Warn("playback connection sample write failed", "error", err)
 					}
 				}
@@ -8741,12 +8741,13 @@ func recoveryEndBoundV3(planIdentity *playback.AttemptPlanIdentityV3, planID str
 			endAt = *t
 		}
 	}
-	if planIdentity.CurrentPlanID != "" && planID != planIdentity.CurrentPlanID {
-		if planIdentity.SupersededAt == nil {
-			return time.Time{}, false
-		}
-		capEnd(planIdentity.SupersededAt)
+	if planIdentity.CurrentPlanID != "" && planID != planIdentity.CurrentPlanID && planIdentity.SupersededAt == nil {
+		return time.Time{}, false
 	}
+	// A plan_id adopted again after a replan replaced it is ambiguous: the
+	// first replacement bounds every adoption of it, never later than the
+	// summarized playback ended.
+	capEnd(planIdentity.SupersededAt)
 	capEnd(planIdentity.StoppedAt)
 	capEnd(planIdentity.PausedAt)
 	if endAt.IsZero() {
@@ -8807,7 +8808,7 @@ func (h *PlaybackHandler) applyPlanSummaryConnectionUpdatesV3(ctx context.Contex
 	updateCtx, cancel := context.WithTimeout(ctx, planSummaryConnectionUpdateTimeout)
 	defer cancel()
 	if kbps, ok := playbackThroughputKbpsV3(record.Diagnostics); ok {
-		if err := h.Connections.ReportSample(updateCtx, record.UserID, record.ConnectionDeviceID, record.ConnectionKey, kbps, record.SampleLifetime); err != nil {
+		if err := h.Connections.ReportSample(updateCtx, record.UserID, record.ConnectionDeviceID, record.ConnectionKey, kbps, record.SampleLifetime, record.ObservedAt); err != nil {
 			slog.WarnContext(ctx, "playback connection sample write failed", "error", err)
 		} else {
 			record.SampleApplied = true
