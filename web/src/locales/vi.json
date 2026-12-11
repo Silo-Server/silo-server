@@ -55865,6 +55865,12 @@
       "value": "Dùng máy Mac chip Apple silicon làm node chuyển mã. Máy Mac chuyển đổi video bằng phần cứng của chính nó."
     }
   ],
+  "web.admin.nodes.addMac.downloadApp": [
+    {
+      "type": 0,
+      "value": "Tải xuống Silo Node"
+    }
+  ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
     {
       "type": 0,

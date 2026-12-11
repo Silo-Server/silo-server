@@ -55773,6 +55773,12 @@
       "value": "Bruk en Mac med Apple-chip som transkodingsnode. Den konverterer video med sin egen maskinvare."
     }
   ],
+  "web.admin.nodes.addMac.downloadApp": [
+    {
+      "type": 0,
+      "value": "Last ned Silo Node"
+    }
+  ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
     {
       "type": 0,

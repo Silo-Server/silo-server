@@ -55725,6 +55725,12 @@
       "value": "Brug en Mac med Apple silicon som transkodningsnode. Den konverterer video med sin egen hardware."
     }
   ],
+  "web.admin.nodes.addMac.downloadApp": [
+    {
+      "type": 0,
+      "value": "Download Silo Node"
+    }
+  ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
     {
       "type": 0,

@@ -62056,6 +62056,12 @@
       "value": "Utilitza un Mac amb Apple silicon com a node de transcodificació. Converteix el vídeo amb el seu propi maquinari."
     }
   ],
+  "web.admin.nodes.addMac.downloadApp": [
+    {
+      "type": 0,
+      "value": "Baixa Silo Node"
+    }
+  ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
     {
       "type": 0,

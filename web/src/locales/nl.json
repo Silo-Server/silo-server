@@ -55457,6 +55457,12 @@
       "value": "Gebruik een Mac met Apple silicon als transcodeernode. Hij converteert video met zijn eigen hardware."
     }
   ],
+  "web.admin.nodes.addMac.downloadApp": [
+    {
+      "type": 0,
+      "value": "Silo Node downloaden"
+    }
+  ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
     {
       "type": 0,

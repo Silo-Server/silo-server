@@ -55821,6 +55821,12 @@
       "value": "Use a Mac with Apple silicon as a transcode node. It converts video with its own hardware."
     }
   ],
+  "web.admin.nodes.addMac.downloadApp": [
+    {
+      "type": 0,
+      "value": "Download Silo Node"
+    }
+  ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
     {
       "type": 0,

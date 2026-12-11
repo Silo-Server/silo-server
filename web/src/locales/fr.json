@@ -61764,6 +61764,12 @@
       "value": "Utilisez un Mac avec puce Apple comme nœud de transcodage. Il convertit la vidéo avec son propre matériel."
     }
   ],
+  "web.admin.nodes.addMac.downloadApp": [
+    {
+      "type": 0,
+      "value": "Télécharger Silo Node"
+    }
+  ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
     {
       "type": 0,

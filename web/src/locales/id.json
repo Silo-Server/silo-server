@@ -49613,6 +49613,12 @@
       "value": "Gunakan Mac dengan Apple silicon sebagai node transkode. Mac ini mengonversi video dengan perangkat kerasnya sendiri."
     }
   ],
+  "web.admin.nodes.addMac.downloadApp": [
+    {
+      "type": 0,
+      "value": "Unduh Silo Node"
+    }
+  ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
     {
       "type": 0,

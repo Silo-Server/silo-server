@@ -55177,6 +55177,12 @@
       "value": "Apple silicon işlemcili bir Mac’i kod dönüştürme düğümü olarak kullanın. Mac, videoyu kendi donanımıyla dönüştürür."
     }
   ],
+  "web.admin.nodes.addMac.downloadApp": [
+    {
+      "type": 0,
+      "value": "Silo Node uygulamasını indir"
+    }
+  ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
     {
       "type": 0,

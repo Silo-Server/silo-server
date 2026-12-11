@@ -68339,6 +68339,12 @@
       "value": "Použite Mac s čipom Apple silicon ako uzol na prekódovanie. Video konvertuje pomocou vlastného hardvéru."
     }
   ],
+  "web.admin.nodes.addMac.downloadApp": [
+    {
+      "type": 0,
+      "value": "Stiahnuť Silo Node"
+    }
+  ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
     {
       "type": 0,

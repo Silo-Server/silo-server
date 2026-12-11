@@ -50135,6 +50135,12 @@
       "value": "將搭載 Apple 晶片的 Mac 作為轉碼節點，以其本身的硬體轉換影片。"
     }
   ],
+  "web.admin.nodes.addMac.downloadApp": [
+    {
+      "type": 0,
+      "value": "下載 Silo Node"
+    }
+  ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
     {
       "type": 0,
