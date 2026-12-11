@@ -1791,6 +1791,7 @@ help. Delivered inside a `201` (start) or `200` (replan), never a 4xx.
 `source_metadata_incomplete`, `source_unavailable`, `source_unreadable`,
 `audio_conversion_unsupported`, `video_conversion_unsupported`,
 `dv_conversion_unsupported`, `transcoding_disabled`,
+`audio_transcoding_disabled` (also a session refusal, below),
 `subtitle_conversion_unsupported`, `bitrate_policy_unavailable` (no route fits
 the administrator's local or remote per-stream bitrate limit). `audio_conversion_unsupported` is not
 retryable when the selected audio track has no codec FFmpeg can name, and so
@@ -2418,7 +2419,12 @@ needs HLS and transcoding enabled on the server; otherwise the menu stays as
 it was. With transcoding off, for the server or the viewer's account, a source
 that needs a transcode is refused with `transcoding_disabled`, and the
 alternate-version fallback plays a version the device plays as it is, when
-there is one.
+there is one. When the viewer's account may not convert audio either (video
+and audio transcoding both off, the case session admission refuses), the
+planner passes over every route that converts audio, including a surround
+bitstream conversion. A version with no other route is refused with
+`audio_transcoding_disabled`, and the fallback moves on to a version whose
+audio the device plays as it is.
 
 | label | display_name | height | kbps |
 | --- | --- | --- | --- |

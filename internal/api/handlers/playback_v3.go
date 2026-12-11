@@ -8016,8 +8016,11 @@ type serverSettingsBatchGetter interface {
 // decision. Callers must not persist a policy terminal when the store is down.
 func (h *PlaybackHandler) plannerSettingsV3Result(ctx context.Context) (settings playback.PlannerSettingsV3, err error) {
 	settings.TranscodeEnabled = h.playbackConfig().TranscodeEnabled
-	viewerTranscodeDisabled := h.viewerTranscodeDisabledV3(ctx)
-	defer func() { settings.ViewerTranscodeDisabled = <-viewerTranscodeDisabled }()
+	viewerTranscode := h.viewerTranscodeDisabledV3(ctx)
+	defer func() {
+		disabled := <-viewerTranscode
+		settings.ViewerTranscodeDisabled, settings.ViewerAudioTranscodeDisabled = disabled.video, disabled.audio
+	}()
 	if h.SettingsRepo != nil {
 		keys := [...]string{
 			config.Allow4KTranscodeSettingKey,
@@ -8075,17 +8078,25 @@ type viewerLimitsReaderV3 interface {
 	LimitsForUser(ctx context.Context, userID int) (playback.SessionLimits, error)
 }
 
+// viewerTranscodeV3 is what session admission would refuse the requesting
+// account: a video transcode, and an audio conversion.
+type viewerTranscodeV3 struct {
+	video, audio bool
+}
+
 // viewerTranscodeDisabledV3 looks up, concurrently with the server settings,
-// whether the requesting account may start a video transcode. Admission is the
-// authority. A failed lookup plans as though the account may transcode: the
-// quality ladder stays advertised, and a version that needs a transcode is not
-// passed over for one that plays as it is, so admission refuses it.
-func (h *PlaybackHandler) viewerTranscodeDisabledV3(ctx context.Context) <-chan bool {
-	result := make(chan bool, 1)
+// whether the requesting account may start a video transcode or convert audio.
+// Admission is the authority, and refuses an audio conversion only when video
+// transcoding is off too. A failed lookup plans as though the account may
+// transcode: the quality ladder stays advertised, and a version that needs a
+// conversion is not passed over for one that plays as it is, so admission
+// refuses it.
+func (h *PlaybackHandler) viewerTranscodeDisabledV3(ctx context.Context) <-chan viewerTranscodeV3 {
+	result := make(chan viewerTranscodeV3, 1)
 	userID := apimw.GetUserID(ctx)
 	reader, ok := h.sessionMgr.(viewerLimitsReaderV3)
 	if userID <= 0 || !ok {
-		result <- false
+		result <- viewerTranscodeV3{}
 		return result
 	}
 	go func() {
@@ -8094,7 +8105,11 @@ func (h *PlaybackHandler) viewerTranscodeDisabledV3(ctx context.Context) <-chan 
 		if err != nil && ctx.Err() == nil {
 			slog.WarnContext(ctx, "load viewer playback limits for planning", "component", "playback", "user_id", userID, "error", err)
 		}
-		result <- err == nil && limits.TranscodingDisabled
+		if err != nil {
+			result <- viewerTranscodeV3{}
+			return
+		}
+		result <- viewerTranscodeV3{video: limits.TranscodingDisabled, audio: limits.TranscodingDisabled && limits.AudioTranscodingDisabled}
 	}()
 	return result
 }
