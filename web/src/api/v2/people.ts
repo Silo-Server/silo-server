@@ -2,7 +2,7 @@
  * Viewer-facing people reads and the coalescing refresh action on the v2
  * contract. Person IDs stay strings so links preserve their full precision.
  */
-import type { Person, UpdatePersonRequest } from "@/api/types";
+import type { Person, RequestMediaResult, UpdatePersonRequest } from "@/api/types";
 import { personFromV2 } from "@/api/v2/catalog";
 import { v2, type V2Result, type V2Query } from "@/api/v2/request";
 
@@ -70,4 +70,36 @@ export async function adminUpdatePerson(id: string, data: UpdatePersonRequest): 
       retryAuthentication: false,
     }),
   );
+}
+
+/** A title outside the library, as a Discover result with the person's roles on it. */
+export type PersonMissingTitle = RequestMediaResult & { roles: string[] };
+export interface PersonMissingTitles {
+  tmdb_linked: boolean;
+  items: PersonMissingTitle[];
+}
+
+/** Whether the server lists a person's titles that are not in the library. */
+export function getPersonMissingTitlesCapability(options?: Pick<RequestInit, "signal">) {
+  return v2("GET /api/v2/capabilities/person-missing-titles", {
+    signal: options?.signal ?? undefined,
+  });
+}
+
+/**
+ * The person's TMDB movies and series the library does not have, as request
+ * cards with the person's roles. Requests being off keeps the list; each card
+ * then reads requests_disabled.
+ */
+export function getPersonMissingTitles(
+  id: string,
+  mediaType: "movie" | "series" | undefined,
+  options?: Pick<RequestInit, "signal">,
+): Promise<PersonMissingTitles> {
+  // The wire media_type is the same "movie" | "series" union, typed as string.
+  return v2("GET /api/v2/catalog/people/{id}/missing-titles", {
+    path: { id },
+    query: mediaType ? { media_type: mediaType } : undefined,
+    signal: options?.signal ?? undefined,
+  }) as Promise<PersonMissingTitles>;
 }

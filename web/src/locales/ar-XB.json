@@ -143035,6 +143035,30 @@
       "value": "\u200F\u202ECouldn't load this person\u202C"
     }
   ],
+  "web.person.missingEmpty": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEverything this person worked on is already in the library.\u202C"
+    }
+  ],
+  "web.person.missingLoadFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECan't load the titles outside the library.\u202C"
+    }
+  ],
+  "web.person.missingRequestsOff": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequests are turned off on this server, so these titles can't be requested.\u202C"
+    }
+  ],
+  "web.person.missingUnlinked": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis person isn't linked to TMDB, so titles outside the library can't be listed.\u202C"
+    }
+  ],
   "web.person.notFoundTitle": [
     {
       "type": 0,
@@ -143093,6 +143117,18 @@
     {
       "type": 0,
       "value": "\u200F\u202EThis person isn't available\u202C"
+    }
+  ],
+  "web.person.viewInLibrary": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EIn library\u202C"
+    }
+  ],
+  "web.person.viewMissing": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENot in library\u202C"
     }
   ],
   "web.player.audioMenu.defaultBadge": [

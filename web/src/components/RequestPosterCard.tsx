@@ -42,6 +42,12 @@ type DiscoverProps = {
   onToggleWatchlist?: () => void;
   /** Disables the hover watchlist action while a change is in flight. */
   isWatchlistPending?: boolean;
+  /** Requests the title from a hover action; shown only while the title is requestable. */
+  onRequest?: () => void;
+  /** Shows the hover request action as sending. */
+  isRequesting?: boolean;
+  /** A line below the caption, such as the person's roles on a person page. */
+  detail?: string;
   /** When true, fills the parent (use inside grids). Default: the viewer's carousel card width. */
   fluid?: boolean;
 };
@@ -79,6 +85,9 @@ export default function RequestPosterCard(props: RequestPosterCardProps) {
       item={props.item}
       onToggleWatchlist={props.onToggleWatchlist}
       isWatchlistPending={props.isWatchlistPending}
+      onRequest={props.onRequest}
+      isRequesting={props.isRequesting}
+      detail={props.detail}
       fluid={props.fluid}
     />
   );
@@ -88,9 +97,15 @@ function DiscoverCard({
   item,
   onToggleWatchlist,
   isWatchlistPending,
+  onRequest,
+  isRequesting,
+  detail,
   fluid,
 }: Omit<DiscoverProps, "variant">) {
   const requestable = item.request.requestable;
+  // With requests off server-wide every card would carry the same badge;
+  // the surface says so once instead, and the posters stay undimmed.
+  const requestsOff = !requestable && item.request.reason === "requests_disabled";
   const availableInLibrary = item.availability === "available" && !item.request.status;
   const state: RequestDisplayState | undefined = item.request.status
     ? requestDisplayState(item.request.status, undefined, item.request.state)
@@ -106,11 +121,11 @@ function DiscoverCard({
       posterPath={item.poster_path}
       href={requestDetailHref(item.media_type, item.tmdb_id)}
       fluid={fluid}
-      dim={!requestable}
+      dim={!requestable && !requestsOff}
       badge={
         state ? (
           <RequestStatusBadge state={state} overlay className={BADGE_CLASS} />
-        ) : !requestable ? (
+        ) : !requestable && !requestsOff ? (
           <RequestReasonBadge reason={item.request.reason} overlay className={BADGE_CLASS} />
         ) : null
       }
@@ -124,7 +139,18 @@ function DiscoverCard({
           />
         ) : null
       }
-    />
+      centerAction={
+        requestable && onRequest ? (
+          <RequestAction title={item.title} pending={Boolean(isRequesting)} onRequest={onRequest} />
+        ) : null
+      }
+    >
+      {detail ? (
+        <p dir="auto" className={DETAIL_CLASS} title={detail}>
+          {detail}
+        </p>
+      ) : null}
+    </ExternalTitleCard>
   );
 }
 
@@ -208,6 +234,7 @@ function ExternalTitleCard({
   dim,
   badge,
   cornerAction,
+  centerAction,
   children,
 }: {
   title: string;
@@ -220,6 +247,8 @@ function ExternalTitleCard({
   badge?: ReactNode;
   /** A hover action in the poster's bottom-right corner, where library cards keep their menu. */
   cornerAction?: ReactNode;
+  /** A hover action centred on the poster, such as Request. */
+  centerAction?: ReactNode;
   /** Request details below the caption; pass null for none. */
   children?: ReactNode;
 }) {
@@ -254,6 +283,7 @@ function ExternalTitleCard({
             {badge}
           </div>
         ) : null}
+        {centerAction}
         {cornerAction ? (
           // eslint-disable-next-line silo/no-physical-direction -- on the poster artwork, which doesn't mirror; matches CardOverlays and CardWatchStatus
           <div className="absolute right-1.5 bottom-1.5 z-20 sm:right-2.5 sm:bottom-2.5">
