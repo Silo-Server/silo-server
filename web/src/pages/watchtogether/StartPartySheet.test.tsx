@@ -19,11 +19,12 @@ const mocks = vi.hoisted(() => ({
     room_access_token: "proof",
   })),
   stage: vi.fn(async () => ({})),
+  navigate: vi.fn(),
   policyFetching: false,
   resolveEpisodes: null as ((value: { episodes: EpisodeListItem[] }) => void) | null,
 }));
 
-vi.mock("@/hooks/useViewTransition", () => ({ useViewTransitionNavigate: () => vi.fn() }));
+vi.mock("@/hooks/useViewTransition", () => ({ useViewTransitionNavigate: () => mocks.navigate }));
 vi.mock("@/hooks/useAuth", () => ({ useOptionalAuth: () => null }));
 vi.mock("@/hooks/queries/settingValues", () => ({
   useSettingValue: () => ({
@@ -60,6 +61,7 @@ vi.mock("@/lib/watchTogetherActions", () => ({ copyWatchTogetherInvite: vi.fn(as
 
 beforeEach(() => {
   mocks.stage.mockClear();
+  mocks.navigate.mockClear();
   mocks.policyFetching = false;
   mocks.resolveEpisodes = null;
 });
@@ -221,4 +223,44 @@ it("opens the episode chooser on a library season when the page's season has no 
 
   expect(screen.getByRole("button", { name: "Season 1" })).toHaveAttribute("aria-pressed", "true");
   expect(vi.mocked(useSeasonEpisodes)).toHaveBeenLastCalledWith(series.content_id, 1);
+});
+
+it("suggests a missing season's pick with the poster of the library season it came from", async () => {
+  // The page is fileless season 3, so the chooser opens on library season 1.
+  vi.mocked(useSeasons).mockReturnValue({
+    data: {
+      seasons: seasons.map((s) => ({
+        ...s,
+        poster_url: `/season-${s.season_number}.jpg`,
+      })),
+    },
+  } as unknown as ReturnType<typeof useSeasons>);
+  const episode = { ...nextUpEpisode, content_id: "episode-s1e1", season_number: 1, files: [{}] };
+  vi.mocked(useSeasonEpisodes).mockReturnValue({
+    data: { episodes: [episode] },
+  } as unknown as ReturnType<typeof useSeasonEpisodes>);
+  const missingSeason = makeItemDetail("season", {
+    title: "Season 3",
+    poster_url: "/season-3.jpg",
+  });
+  render(
+    <StartPartySheet
+      open
+      onOpenChange={vi.fn()}
+      item={missingSeason}
+      defaultTarget={null}
+      seriesId={series.content_id}
+      initialSeasonNumber={3}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Choose" }));
+  fireEvent.click(screen.getByRole("button", { name: /Episode 3/ }));
+  fireEvent.click(screen.getByRole("radio", { name: /Everyone votes/ }));
+  fireEvent.click(createButton());
+
+  await waitFor(() => expect(mocks.navigate).toHaveBeenCalled());
+  expect(mocks.navigate.mock.calls[0]![1].state.suggestFirst).toMatchObject({
+    content_id: "episode-s1e1",
+    poster_url: "/season-1.jpg",
+  });
 });

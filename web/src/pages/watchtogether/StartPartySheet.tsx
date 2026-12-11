@@ -25,7 +25,7 @@ import { createWatchTogetherRoom, type WatchTogetherSelectionMode } from "@/lib/
 import { copyWatchTogetherInvite } from "@/lib/watchTogetherActions";
 import { decodeThumbhash } from "@/lib/thumbhash";
 import { SETTING_KEYS } from "@/lib/settingsContract";
-import type { EpisodeListItem, ItemDetail } from "@/api/types";
+import type { EpisodeListItem, ItemDetail, Season } from "@/api/types";
 import { rememberRecentRoom } from "./hooks/useRecentRooms";
 
 /** What the sheet will stage: a movie or one episode. */
@@ -91,7 +91,8 @@ function EpisodeChooser({
   initialSeasonNumber?: number;
   /** The series' episode labels: "air_date" names each game by its date. */
   episodeLabels?: string;
-  onPick: (episode: EpisodeListItem, seasonNumber: number) => void;
+  /** The season is the library season shown in the chooser, when the list has it. */
+  onPick: (episode: EpisodeListItem, seasonNumber: number, season?: Season) => void;
   onCancel: () => void;
 }) {
   const t = useT();
@@ -135,7 +136,13 @@ function EpisodeChooser({
             <li key={episode.content_id}>
               <button
                 type="button"
-                onClick={() => onPick(episode, season ?? episode.season_number)}
+                onClick={() =>
+                  onPick(
+                    episode,
+                    season ?? episode.season_number,
+                    seasonList.find((s) => s.season_number === season),
+                  )
+                }
                 className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-start hover:bg-white/[0.04]"
               >
                 <span
@@ -390,7 +397,11 @@ export function StartPartySheet({
               seriesId={seriesId}
               initialSeasonNumber={initialSeasonNumber}
               episodeLabels={item.episode_labels}
-              onPick={(episode, seasonNumber) => {
+              onPick={(episode, seasonNumber, season) => {
+                // From a season's page the pick can come from another season
+                // (a missing season's chooser opens on a library one), so it
+                // carries that season's artwork rather than the page's.
+                const artwork = item.type === "season" && season?.poster_url ? season : item;
                 setPicked({
                   content_id: episode.content_id,
                   title: episode.title,
@@ -401,8 +412,8 @@ export function StartPartySheet({
                     episode.episode_number,
                     episode.episode_number_end,
                   ),
-                  poster_url: item.poster_url,
-                  poster_thumbhash: item.poster_thumbhash,
+                  poster_url: artwork.poster_url,
+                  poster_thumbhash: artwork.poster_thumbhash,
                 });
                 setChoosing(false);
               }}
