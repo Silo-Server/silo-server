@@ -15,7 +15,8 @@ import (
 // picker shows as missing or upcoming: a listed season (not specials) with at
 // least one dated episode and no file in any library. A season with an aired
 // episode is missing; one whose dated episodes all air today or later is
-// upcoming. Skips unless SILO_TEST_DATABASE_URL names a migrated database.
+// upcoming. A season with no poster carries no thumbhash either, even when one
+// is stored. Skips unless SILO_TEST_DATABASE_URL names a migrated database.
 func TestSeriesUnavailableSeasonsDB(t *testing.T) {
 	f := newPagingIntegrationFixture(t)
 	ctx := t.Context()
@@ -71,13 +72,13 @@ func TestSeriesUnavailableSeasonsDB(t *testing.T) {
 	}
 	var lines []string
 	for _, s := range got {
-		lines = append(lines, fmt.Sprintf("%s S%d %q %s %s..%s aired=%d upcoming=%d %s",
+		lines = append(lines, fmt.Sprintf("%s S%d %q %s %s..%s aired=%d upcoming=%d thumbhash=%s",
 			s.ContentID[len(seriesID):], s.SeasonNumber, s.Title, s.State, s.FirstAirDate, s.LastAirDate, s.AiredEpisodeCount, s.UpcomingEpisodeCount, s.PosterThumbhash))
 	}
 	want := []string{
-		`-season-2 S2 "Season 2" missing 2021-01-01..2021-01-08 aired=2 upcoming=0 hash-2`,
-		`-season-3 S3 "Season 3" missing 2026-05-31..2026-06-07 aired=1 upcoming=1 hash-3`,
-		`-season-4 S4 "Season 4" upcoming 2026-06-01..2026-06-08 aired=0 upcoming=2 hash-4`,
+		`-season-2 S2 "Season 2" missing 2021-01-01..2021-01-08 aired=2 upcoming=0 thumbhash=`,
+		`-season-3 S3 "Season 3" missing 2026-05-31..2026-06-07 aired=1 upcoming=1 thumbhash=`,
+		`-season-4 S4 "Season 4" upcoming 2026-06-01..2026-06-08 aired=0 upcoming=2 thumbhash=`,
 	}
 	if fmt.Sprint(lines) != fmt.Sprint(want) {
 		t.Fatalf("unavailable seasons =\n%q\nwant\n%q", lines, want)

@@ -100,7 +100,6 @@ func (h *CatalogResourceHandler) SeriesUnavailableSeasons(ctx context.Context, v
 			ContentID:            season.ContentID,
 			SeasonNumber:         season.SeasonNumber,
 			Title:                season.Title,
-			PosterThumbhash:      season.PosterThumbhash,
 			State:                state,
 			FirstAirDate:         summary.FirstAirDate.Format(time.DateOnly),
 			LastAirDate:          summary.LastAirDate.Format(time.DateOnly),
@@ -109,6 +108,10 @@ func (h *CatalogResourceHandler) SeriesUnavailableSeasons(ctx context.Context, v
 		}
 		if season.PosterPath != "" {
 			view.PosterURL = posterURLs[sizedPosterPath(season.PosterPath, size)].URL
+		}
+		// The thumbhash is the poster's placeholder: without a poster it is omitted.
+		if view.PosterURL != "" {
+			view.PosterThumbhash = season.PosterThumbhash
 		}
 		out = append(out, view)
 	}
