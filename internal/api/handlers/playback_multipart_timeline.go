@@ -194,6 +194,12 @@ func (h *PlaybackHandler) sessionProgressFrameErr(ctx context.Context, session *
 	if file.PresentationPartTotal <= 1 || session != nil && session.IsJellyfinCompat {
 		return progressFrame{position: local, duration: duration, thresholds: thresholds}, nil
 	}
+	if !isMultipartVideoV3(file) {
+		// Only video parts are saved on the whole-item timeline. Another
+		// kind's part (a multipart audiobook, whose client owns its
+		// timeline) is never saved here, whatever the session decided.
+		return progressFrame{}, errMultipartIncomplete
+	}
 	parts, err := h.multipartPartsV3(ctx, file, catalog.AccessFilter{})
 	if err != nil {
 		return progressFrame{}, err
