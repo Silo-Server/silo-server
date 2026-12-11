@@ -101,6 +101,12 @@ func withTMDBOnlyPresence(ctx context.Context) context.Context {
 	return context.WithValue(ctx, tmdbOnlyPresenceKey{}, true)
 }
 
+// withFullPresence undoes withTMDBOnlyPresence for a lookup that must match
+// by IMDb and TVDB ID as well.
+func withFullPresence(ctx context.Context) context.Context {
+	return context.WithValue(ctx, tmdbOnlyPresenceKey{}, false)
+}
+
 func tmdbOnlyPresence(ctx context.Context) bool {
 	only, _ := ctx.Value(tmdbOnlyPresenceKey{}).(bool)
 	return only

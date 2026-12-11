@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"sync"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/access"
@@ -23,6 +24,21 @@ type creditsTMDBClient struct {
 	// byTVDB answers FindTMDBID: TVDB ID -> TMDB ID.
 	byTVDB    map[string]int
 	findCalls int
+	// certFails fails the rating lookup of these TMDB IDs; certAsked records
+	// every ID a rating was asked for.
+	certFails map[int]bool
+	certMu    sync.Mutex
+	certAsked []int
+}
+
+func (f *creditsTMDBClient) GetCertification(ctx context.Context, mediaType string, id int) (string, error) {
+	f.certMu.Lock()
+	f.certAsked = append(f.certAsked, id)
+	f.certMu.Unlock()
+	if f.certFails[id] {
+		return "", errors.New("tmdb unavailable")
+	}
+	return f.certTMDBClient.GetCertification(ctx, mediaType, id)
 }
 
 func (f *creditsTMDBClient) FindTMDBID(_ context.Context, _ string, _ string, tvdbID string) (int, error) {
@@ -142,6 +158,16 @@ func TestPersonMissingTitlesFollowsTheProfileLimits(t *testing.T) {
 		}
 	}
 
+	// Under a ceiling, only the titles the library lacks have their rating
+	// looked up, and a title whose rating cannot be fetched is hidden rather
+	// than failing the list.
+	client.credits = append(client.credits,
+		personCredit(40, "movie", "Owned", "Lead"),
+		personCredit(50, "movie", "Rating unavailable", "Lead"),
+	)
+	client.certs[40], client.certs[50] = "PG", "PG"
+	client.certFails = map[int]bool{50: true}
+	service = newPersonTitlesService(store, client, &fakePresence{available: map[MediaType]map[int]bool{MediaTypeMovie: {40: true}}})
 	service.SetEntitlementResolver(ratedCeiling{rating: "PG-13"})
 	titles, err := service.PersonMissingTitles(t.Context(), parentViewer, 1, "")
 	if err != nil {
@@ -149,6 +175,10 @@ func TestPersonMissingTitlesFollowsTheProfileLimits(t *testing.T) {
 	}
 	if len(titles) != 1 || titles[0].TMDBID != 30 {
 		t.Fatalf("titles under a PG-13 ceiling = %+v, want only 30", personTitleRows(titles))
+	}
+	slices.Sort(client.certAsked)
+	if want := []int{20, 30, 50}; !slices.Equal(client.certAsked, want) {
+		t.Fatalf("ratings asked for %v, want %v", client.certAsked, want)
 	}
 }
 
@@ -162,6 +192,27 @@ func TestPersonMissingTitlesOfAPersonTMDBDoesNotHave(t *testing.T) {
 	if err != nil || titles == nil || len(titles) != 0 {
 		t.Fatalf("titles = %+v, %v; want an empty list", titles, err)
 	}
+}
+
+// tvdbOnlyCatalog is a library holding one series, s-held, under TVDB ID 555
+// alone, with gaps as its series without a TMDB ID.
+type tvdbOnlyCatalog struct{ gaps []catalog.TitleWithoutTMDBID }
+
+func (c tvdbOnlyCatalog) LookupExternalIDs(_ context.Context, _ string, candidates []catalog.ExternalIDLookupCandidate) ([]catalog.ExternalIDMatchRow, error) {
+	var rows []catalog.ExternalIDMatchRow
+	for _, candidate := range candidates {
+		if candidate.TVDBID == "555" {
+			rows = append(rows, catalog.ExternalIDMatchRow{QueryTMDBID: candidate.TMDBID, MediaID: "s-held", MatchedProvider: "tvdb"})
+		}
+	}
+	return rows, nil
+}
+
+func (c tvdbOnlyCatalog) TitlesWithoutTMDBID(_ context.Context, itemType string, limit int) ([]catalog.TitleWithoutTMDBID, error) {
+	if itemType != string(MediaTypeSeries) {
+		return nil, nil
+	}
+	return c.gaps[:min(limit, len(c.gaps))], nil
 }
 
 // A series the library holds under its TVDB ID alone (TMDB had no link when
@@ -195,14 +246,15 @@ func TestPersonMissingTitlesKnowsSeriesHeldByTVDBID(t *testing.T) {
 				byTVDB: map[string]int{"555": 20},
 			}
 			client.externalIDsByID = map[int]*tmdb.ExternalIDs{20: {TVDBID: 555}, 21: {TVDBID: 999}}
-			presence := &fakePresence{
-				byTVDB:      map[MediaType]map[int]int{MediaTypeSeries: {555: 20}},
-				withoutTMDB: map[MediaType][]catalog.TitleWithoutTMDBID{MediaTypeSeries: tc.gaps},
-			}
+			backfill := &fakeTMDBBackfiller{}
+			presence := &CatalogPresence{items: tvdbOnlyCatalog{gaps: tc.gaps}, tmdbBackfill: backfill}
 			store := newFakeStore()
 			store.settings.RequestsEnabled = true
+			service := NewService(store, client, presence)
+			service.SetUserRepository(requestUserRepo{})
+			service.SetGroupPolicyProvider(requestGroupProvider{group: &access.GroupPolicy{RequestsAllowed: true}})
 
-			titles, err := newPersonTitlesService(store, client, presence).PersonMissingTitles(t.Context(), parentViewer, 1, "")
+			titles, err := service.PersonMissingTitles(t.Context(), parentViewer, 1, "")
 			if err != nil {
 				t.Fatalf("PersonMissingTitles: %v", err)
 			}
@@ -217,6 +269,10 @@ func TestPersonMissingTitlesKnowsSeriesHeldByTVDBID(t *testing.T) {
 			externals := slices.Sorted(slices.Values(client.externalIDCalls))
 			if client.findCalls != tc.wantFind || !reflect.DeepEqual(externals, tc.wantExternals) {
 				t.Fatalf("find calls %d, external-ID calls %v; want %d, %v", client.findCalls, externals, tc.wantFind, tc.wantExternals)
+			}
+			// Listing is a read: the TVDB match must not write a TMDB ID.
+			if backfill.contentID != "" {
+				t.Fatalf("wrote TMDB ID %d to %s", backfill.tmdbID, backfill.contentID)
 			}
 		})
 	}

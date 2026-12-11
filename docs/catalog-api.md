@@ -251,8 +251,10 @@ series scanned from TVDB whose TVDB entry has no TMDB link), from whichever side
 is smaller, as TMDB list collections do: the library titles' TMDB IDs, or the
 credits' IMDb and TVDB IDs. A library where every title has a TMDB ID costs one
 TMDB call per person, not one per credit. The read writes no IDs back to the
-catalog. The viewer's rating ceiling hides titles above it, as on
-discovery.
+catalog. The viewer's rating ceiling then hides titles above it, as on
+discovery; this costs one rating lookup per missing title, cached for every
+profile. A title whose rating cannot be fetched is hidden like an unrated one,
+rather than failing the list.
 
 A profile blocked from requests is refused with `403`.
 `GET /api/v2/capabilities/person-missing-titles`

@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strconv"
 
 	"golang.org/x/sync/errgroup"
 
+	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/metadata/tmdb"
 )
@@ -77,11 +79,14 @@ func (s *Service) PersonMissingTitles(ctx context.Context, viewer Viewer, tmdbPe
 		mediaType = normalized
 	}
 	// A filmography can run to hundreds of titles: match the library by TMDB
-	// ID alone rather than one TMDB external-ID call per credit. A library
-	// title without a TMDB ID then lists as missing; requesting it is still
-	// refused as already available, since creation checks every ID.
+	// ID rather than one TMDB external-ID call per credit, then check the
+	// rest against the library's titles without a TMDB ID (heldWithoutTMDBID).
 	ctx = withTMDBOnlyPresence(withPolicyCache(ctx))
 	if err := s.ensureProfileRequestsAllowed(ctx, viewer); err != nil {
+		return nil, err
+	}
+	ceiling, err := s.viewerContentCeiling(ctx, viewer)
+	if err != nil {
 		return nil, err
 	}
 
@@ -106,7 +111,9 @@ func (s *Service) PersonMissingTitles(ctx context.Context, viewer Viewer, tmdbPe
 	}
 	raw.TotalResults = len(raw.Results)
 
-	page, err := s.enrichPage(ctx, viewer, raw)
+	// The rating ceiling is applied last, so only titles the library lacks
+	// have their rating looked up.
+	page, err := s.enrichPageWithCeiling(ctx, viewer, raw, "")
 	if err != nil {
 		return nil, err
 	}
@@ -114,14 +121,57 @@ func (s *Service) PersonMissingTitles(ctx context.Context, viewer Viewer, tmdbPe
 	if err != nil {
 		return nil, err
 	}
-	out := make([]PersonTitle, 0, len(page.Results))
+	missing := make([]MediaResult, 0, len(page.Results))
 	for _, result := range page.Results {
-		if result.LibraryContentID != "" || held[personTitleKey{result.MediaType, result.TMDBID}] {
-			continue
+		if result.LibraryContentID == "" && !held[personTitleKey{result.MediaType, result.TMDBID}] {
+			missing = append(missing, result)
 		}
+	}
+	if ceiling != "" {
+		if missing, err = s.withinCeiling(ctx, missing, ceiling); err != nil {
+			return nil, err
+		}
+	}
+	out := make([]PersonTitle, 0, len(missing))
+	for _, result := range missing {
 		out = append(out, PersonTitle{MediaResult: result, Roles: roles[personTitleKey{result.MediaType, result.TMDBID}]})
 	}
 	return out, nil
+}
+
+// withinCeiling keeps the results rated at or under the viewer's ceiling. A
+// title whose rating cannot be fetched is hidden, as an unrated one is, so one
+// failed TMDB call costs that title rather than the whole list.
+func (s *Service) withinCeiling(ctx context.Context, results []MediaResult, ceiling string) ([]MediaResult, error) {
+	client, ok := s.tmdb.(TMDBCertificationClient)
+	if !ok {
+		return nil, errors.New("requests: tmdb client cannot resolve certifications")
+	}
+	allowed := make([]bool, len(results))
+	var group errgroup.Group
+	group.SetLimit(certificationHydrationConcurrency)
+	for i, result := range results {
+		group.Go(func() error {
+			cert, err := client.GetCertification(ctx, tmdbMediaType(result.MediaType), result.TMDBID)
+			if err != nil {
+				slog.WarnContext(ctx, "requests: person title rating lookup failed; hiding it", "component", "requests", "media_type", result.MediaType, "tmdb_id", result.TMDBID, "error", err)
+				return nil
+			}
+			allowed[i] = access.RatingAllowed(cert, ceiling)
+			return nil
+		})
+	}
+	_ = group.Wait()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	kept := results[:0]
+	for i, result := range results {
+		if allowed[i] {
+			kept = append(kept, result)
+		}
+	}
+	return kept, nil
 }
 
 // heldWithoutTMDBID finds, among results the TMDB ID did not match, the
@@ -214,7 +264,7 @@ func (s *Service) matchLibraryGaps(ctx context.Context, finder TMDBFindClient, m
 // request presence check does, and returns those the library holds. It
 // writes no TMDB ID back to the catalog: this is a read.
 func (s *Service) matchByOtherIDs(ctx context.Context, mediaType MediaType, tmdbIDs []int) ([]int, error) {
-	ctx = withoutPresenceBackfill(context.WithValue(ctx, tmdbOnlyPresenceKey{}, false))
+	ctx = withoutPresenceBackfill(withFullPresence(ctx))
 	matches, err := s.lookupAvailable(ctx, mediaType, tmdbIDs)
 	if err != nil {
 		return nil, err
