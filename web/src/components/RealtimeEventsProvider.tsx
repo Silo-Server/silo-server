@@ -120,7 +120,7 @@ const CATALOG_ITEM_CHANGED_EVENTS = new Set([
 ]);
 
 // Everything that shows a title's request state: the request list, title
-// pages, Discover, and request search results. The feature status and brand
+// pages, Discover, request search results, and a person's missing titles. The feature status and brand
 // lists don't depend on it.
 const REQUEST_STATE_QUERIES: QueryFilters[] = [
   { queryKey: requestKeys.mineAll() },
@@ -128,6 +128,7 @@ const REQUEST_STATE_QUERIES: QueryFilters[] = [
   { queryKey: requestKeys.discovery() },
   { queryKey: requestKeys.discoverBrowseAll() },
   { queryKey: requestKeys.searchAll() },
+  { queryKey: requestKeys.personMissingAll() },
 ];
 
 function isRequestNotification(notification: Pick<AppNotification, "type">) {
