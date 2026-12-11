@@ -181,6 +181,7 @@ func TestStoreLifecycle(t *testing.T) {
 	checkResetPreservesObservations(t, s, user)
 	checkManualTest(t, s, pool, user)
 	checkPlaybackRecovery(t, s, pool, user)
+	checkLateSample(t, s, pool, user)
 	if err := s.Observe(ctx, user, "device", "local", 44100); err != nil {
 		t.Fatal(err)
 	}
@@ -383,6 +384,62 @@ func checkPlaybackRecovery(t *testing.T, s *Store, pool *pgxpool.Pool, user int)
 		t.Fatalf("strike 2 recovery state = %+v (%v), want the limit kept", c, err)
 	}
 	checkRecoveredProbe(t, pool, user, 80000)
+}
+
+// checkLateSample: a summary's sample written after the summary arrived, as
+// a retry is, yields only to a Test speed that cleared the sample since. An
+// automatic probe or a recovery replacement in between does not block it.
+func checkLateSample(t *testing.T, s *Store, pool *pgxpool.Pool, user int) {
+	t.Helper()
+	ctx := t.Context()
+	dbNow := func() time.Time {
+		t.Helper()
+		var now time.Time
+		if err := pool.QueryRow(ctx, `SELECT now()`).Scan(&now); err != nil {
+			t.Fatal(err)
+		}
+		return now
+	}
+	sample := func(name, device string, kbps int, observedAt time.Time, want int) {
+		t.Helper()
+		if err := s.ReportSample(ctx, user, device, "local", kbps, 7*24*time.Hour, observedAt); err != nil {
+			t.Fatal(err)
+		}
+		c, err := s.Connection(ctx, user, device, "local")
+		if err != nil || c == nil || (want == 0) != (c.PlaybackSample == nil) || (c.PlaybackSample != nil && c.PlaybackSample.Kbps != want) {
+			t.Fatalf("%s: row %+v (%v), want sample %d", name, c, err, want)
+		}
+	}
+	slow := ProbeResult{Kbps: 10000, Bytes: 1000000, DurationMS: 800, Transport: "wifi"}
+
+	observed := dbNow()
+	if err := s.ReportProbe(ctx, user, "late-auto", "local", slow, 0); err != nil {
+		t.Fatal(err)
+	}
+	sample("automatic probe after the summary", "late-auto", 30000, observed, 30000)
+
+	if err := s.ReportProbe(ctx, user, "late-recovery", "local", slow, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE playback_connections SET measured_at = now() - interval '5 minutes' WHERE user_id = $1 AND device_id = 'late-recovery'`, user); err != nil {
+		t.Fatal(err)
+	}
+	observed = dbNow()
+	if err := s.ReportPlaybackRecovery(ctx, user, "late-recovery", "local", 80000, 2*time.Minute, 100000, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	sample("recovery replacement after the summary", "late-recovery", 30000, observed, 30000)
+
+	// A Test speed clears the sample; a summary that arrived after it writes a
+	// new one; a summary that arrived before it stays out, however high.
+	observed = dbNow()
+	manual := slow
+	manual.Manual = true
+	if err := s.ReportProbe(ctx, user, "late-auto", "local", manual, 0); err != nil {
+		t.Fatal(err)
+	}
+	sample("summary after the Test speed", "late-auto", 20000, dbNow(), 20000)
+	sample("summary from before the Test speed", "late-auto", 50000, observed, 20000)
 }
 
 // checkRecoveredProbe asserts that recovery replaced the stale settled probe

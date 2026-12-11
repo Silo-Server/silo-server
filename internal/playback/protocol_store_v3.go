@@ -328,7 +328,7 @@ type RouteEventRecordV3 struct {
 	EventPersisted bool `json:"-"`
 	// ObservedAt is the plan store's clock when the summary arrived (the
 	// identity read's ReadAt). A sample write, synchronous or retried, yields
-	// to a speed test measured after it.
+	// to a Test speed that cleared the sample after it.
 	ObservedAt time.Time `json:"-"`
 	// SampleApplied reports that the synchronous plan_summary handler already
 	// persisted this event's playback sample, so the queued route-event writer

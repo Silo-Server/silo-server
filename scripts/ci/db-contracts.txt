@@ -1393,6 +1393,7 @@
 ./internal/playback/planstore TestSummaryResolvesReplacedPlanDelivery
 ./internal/playback/planstore TestAttemptDesiredTracksRoundTrip
 ./internal/playback/planstore TestAttemptPlanAttributionHistoryDB
+./internal/playback/planstore TestAttemptPlanIdentitySupersededAcrossReadoptionDB
 ./internal/playback/planstore TestProgressCommitsLifecycleStateDB
 ./internal/playback/planstore TestExpirePausedAttemptDB
 ./internal/playback/planstore TestExpirePausedAttemptExemptionsDB

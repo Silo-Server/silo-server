@@ -332,19 +332,20 @@ func RetestAfter(probe *Probe, limit *Limit, targetKbps int, automatic bool) *ti
 }
 
 // ReportProbe stores a device's latest speed test on a connection. A manual
-// test clears the playback sample, and when faster than the learned limit
-// clears both the limit and its strike history. An automatic test keeps the
-// sample and clears a learned limit at no more than MaxAutoClearStrikes
-// (retaining strike history) when it beats the limit by at least 25%, or
-// reaches targetKbps, the probe target, while beating the limit: a quick test
-// that reaches the target stops there, so it cannot show more.
+// test clears the playback sample, recording when in sample_cleared_at, and
+// when faster than the learned limit clears both the limit and its strike
+// history. An automatic test keeps the sample and clears a learned limit at no
+// more than MaxAutoClearStrikes (retaining strike history) when it beats the
+// limit by at least 25%, or reaches targetKbps, the probe target, while beating
+// the limit: a quick test that reaches the target stops there, so it cannot
+// show more.
 func (s *Store) ReportProbe(ctx context.Context, user int, device, key string, result ProbeResult, targetKbps int) error {
 	if s == nil || device == "" || key == "" {
 		return nil
 	}
 	_, err := s.Pool.Exec(ctx, `
-		INSERT INTO playback_connections (user_id, device_id, connection_key, probe_kbps, probe_bytes, probe_duration_ms, probe_transport, probe_lower_bound, measured_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now(), now())
+		INSERT INTO playback_connections (user_id, device_id, connection_key, probe_kbps, probe_bytes, probe_duration_ms, probe_transport, probe_lower_bound, measured_at, updated_at, sample_cleared_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now(), now(), CASE WHEN $9 THEN now() END)
 		ON CONFLICT (user_id, device_id, connection_key) DO UPDATE
 		SET probe_kbps = $4, probe_bytes = $5, probe_duration_ms = $6, probe_transport = $7, probe_lower_bound = $8, measured_at = now(), updated_at = now(),
 		    limit_kbps = CASE
@@ -378,7 +379,8 @@ func (s *Store) ReportProbe(ctx context.Context, user int, device, key string, r
 		        WHEN $9 AND playback_connections.limit_kbps < $4 THEN NULL
 		        ELSE playback_connections.strike_observed_at END,
 		    sample_kbps = CASE WHEN $9 THEN NULL ELSE playback_connections.sample_kbps END,
-		    sample_at = CASE WHEN $9 THEN NULL ELSE playback_connections.sample_at END`,
+		    sample_at = CASE WHEN $9 THEN NULL ELSE playback_connections.sample_at END,
+		    sample_cleared_at = CASE WHEN $9 THEN now() ELSE playback_connections.sample_cleared_at END`,
 		user, device, key, result.Kbps, result.Bytes, result.DurationMS, result.Transport, result.LowerBound, result.Manual,
 		targetKbps, MaxAutoClearStrikes)
 	return err
@@ -476,9 +478,13 @@ func (s *Store) ReportPlaybackRecovery(ctx context.Context, user int, device, ke
 // ReportSample keeps the best playback throughput on a connection: kbps
 // replaces the kept sample when it is at least as high, or when the kept one
 // is older than lifetime, the reading lifetime. observedAt, on the database
-// clock, is when the reporting summary arrived. A row without a sample whose
-// probe was measured after then lost its sample to a Test speed run since, and
-// a late write must not undo that. A zero observedAt skips the check.
+// clock, is when the reporting summary arrived: a Test speed that cleared the
+// sample after then (sample_cleared_at) refuses the write, so a late or retried
+// summary cannot undo it. Automatic probes and playback recovery never set
+// sample_cleared_at. A manual test stored by a replica older than the column
+// does not set it either, which during a rolling deploy reopens only the
+// narrow race of a sample written late over that test. A zero observedAt skips
+// the check.
 func (s *Store) ReportSample(ctx context.Context, user int, device, key string, kbps int, lifetime time.Duration, observedAt time.Time) error {
 	if s == nil || device == "" || key == "" {
 		return nil
@@ -495,8 +501,7 @@ func (s *Store) ReportSample(ctx context.Context, user int, device, key string, 
 		WHERE (playback_connections.sample_kbps IS NULL
 		       OR playback_connections.sample_kbps <= EXCLUDED.sample_kbps
 		       OR playback_connections.sample_at <= now() - $5::interval)
-		  AND NOT (playback_connections.sample_kbps IS NULL
-		           AND COALESCE(playback_connections.measured_at > $6::timestamptz, false))`,
+		  AND NOT COALESCE(playback_connections.sample_cleared_at > $6::timestamptz, false)`,
 		user, device, key, kbps, lifetime, observed)
 	return err
 }
