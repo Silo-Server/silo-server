@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"net/http"
 	"os"
 	"os/exec"
@@ -20,8 +19,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-
-	"github.com/Silo-Server/silo-server/internal/naming"
 )
 
 type liveSQL interface {
@@ -509,190 +506,6 @@ func (c *liveAPIClient) postJSON(ctx context.Context, path string, reqBody, resp
 	return err
 }
 
-// --- Accuracy scoring against ground-truth titles.json ---
-
-type manifestFile struct {
-	Movies []manifestEntry `json:"movies"`
-	Series []manifestEntry `json:"series"`
-}
-
-type manifestEntry struct {
-	ID     json.RawMessage `json:"id"`
-	Title  string          `json:"title"`
-	Year   int             `json:"year"`
-	Folder string          `json:"folder"`
-}
-
-func rawIDString(raw json.RawMessage) string {
-	s := strings.TrimSpace(string(raw))
-	return strings.Trim(s, `"`)
-}
-
-var liveSeasonDirRe = regexp.MustCompile(`(?i)^(Season \d+|Specials)$`)
-
-func extractFolderKey(path, kind string) string {
-	parts := strings.Split(strings.ReplaceAll(path, "\\", "/"), "/")
-	clean := make([]string, 0, len(parts))
-	for _, p := range parts {
-		if p != "" {
-			clean = append(clean, p)
-		}
-	}
-	if kind == kindMovie {
-		if len(clean) >= 2 {
-			return clean[len(clean)-2]
-		}
-		return ""
-	}
-	if ctx := naming.ResolvePathContext(path, "series"); ctx != nil && ctx.RootPath != "" {
-		return filepath.Base(ctx.RootPath)
-	}
-	for i, p := range clean {
-		if liveSeasonDirRe.MatchString(p) && i > 0 {
-			return clean[i-1]
-		}
-	}
-	if len(clean) >= 2 {
-		return clean[len(clean)-2]
-	}
-	if len(clean) > 0 {
-		return clean[len(clean)-1]
-	}
-	return ""
-}
-
-func scoreLiveAccuracy(ctx context.Context, db liveSQL, manifestPath string) (*LiveAccuracyReport, error) {
-	data, err := os.ReadFile(manifestPath) //nolint:gosec // CLI manifest path supplied by operator.
-	if err != nil {
-		return nil, err
-	}
-	var mf manifestFile
-	if err := json.Unmarshal(data, &mf); err != nil {
-		return nil, err
-	}
-	wantMovies := make(map[string]string, len(mf.Movies))
-	for _, m := range mf.Movies {
-		if m.Folder != "" {
-			wantMovies[m.Folder] = rawIDString(m.ID)
-		}
-	}
-	wantSeries := make(map[string]string, len(mf.Series))
-	for _, s := range mf.Series {
-		if s.Folder != "" {
-			wantSeries[s.Folder] = rawIDString(s.ID)
-		}
-	}
-
-	lines, err := db.queryLines(ctx, `
-		SELECT f.file_path, COALESCE(m.tmdb_id::text, ''), m.type
-		FROM media_files f
-		JOIN media_items m ON m.content_id = f.content_id
-		WHERE f.missing_since IS NULL AND m.type IN ('movie', 'series')
-	`)
-	if err != nil {
-		return nil, err
-	}
-	gotMovies := make(map[string]string)
-	gotSeries := make(map[string]string)
-	for _, line := range lines {
-		parts := strings.Split(line, "\t")
-		if len(parts) != 3 {
-			continue
-		}
-		path, tmdb, typ := parts[0], parts[1], parts[2]
-		if typ == kindMovie {
-			gotMovies[extractFolderKey(path, kindMovie)] = tmdb
-		} else {
-			key := extractFolderKey(path, kindSeries)
-			if _, exists := gotSeries[key]; !exists || tmdb != "" {
-				gotSeries[key] = tmdb
-			}
-		}
-	}
-
-	report := &LiveAccuracyReport{}
-	if len(wantMovies) > 0 {
-		mAcc := scoreKindMap(gotMovies, wantMovies)
-		enrichUnmatchedMovieReasons(ctx, db, wantMovies, mAcc)
-		report.Movies = mAcc
-	}
-	if len(wantSeries) > 0 {
-		report.Series = scoreKindMap(gotSeries, wantSeries)
-	}
-	return report, nil
-}
-
-func scoreKindMap(got, want map[string]string) *LiveAccuracyKind {
-	acc := &LiveAccuracyKind{Total: len(want)}
-	for _, folder := range slices.Sorted(maps.Keys(want)) {
-		exp := want[folder]
-		actual := got[folder]
-		switch actual {
-		case "":
-			acc.Unmatched++
-		case exp:
-			acc.Correct++
-		default:
-			acc.Wrong++
-			if len(acc.WrongExamples) < 15 {
-				acc.WrongExamples = append(acc.WrongExamples, fmt.Sprintf("%s -> tmdb:%s (want %s)", folder, actual, exp))
-			}
-		}
-	}
-	if acc.Total > 0 {
-		acc.CorrectPct = round2(100 * float64(acc.Correct) / float64(acc.Total))
-	}
-	return acc
-}
-
-func parseMovieQueueFailure(detail, fallbackKind, wantID string) (reason string, tieExpectedFirst bool) {
-	reason = fallbackKind
-	var parsed struct {
-		Decision struct {
-			Rejection     string `json:"rejection"`
-			TopCandidates []struct {
-				ProviderIDs map[string]string `json:"provider_ids"`
-			} `json:"top_candidates"`
-		} `json:"decision"`
-	}
-	if json.Unmarshal([]byte(detail), &parsed) != nil {
-		return reason, false
-	}
-	if parsed.Decision.Rejection != "" {
-		reason = parsed.Decision.Rejection
-	}
-	if reason == "ambiguous" && wantID != "" && len(parsed.Decision.TopCandidates) > 0 {
-		tieExpectedFirst = parsed.Decision.TopCandidates[0].ProviderIDs[providerTMDB] == wantID
-	}
-	return reason, tieExpectedFirst
-}
-
-func enrichUnmatchedMovieReasons(ctx context.Context, db liveSQL, wantMovies map[string]string, acc *LiveAccuracyKind) {
-	lines, err := db.queryLines(ctx, `
-		SELECT COALESCE(q.failure_kind, ''), COALESCE(q.failure_detail::text, ''), f.file_path
-		FROM movie_match_queue q
-		JOIN media_files f ON f.id = q.media_file_id
-		WHERE q.failure_kind IS NOT NULL AND q.failure_kind <> ''
-	`)
-	if err != nil || len(lines) == 0 {
-		return
-	}
-	acc.UnmatchedReasons = make(map[string]int)
-	for _, line := range lines {
-		parts := strings.SplitN(line, "\t", 3)
-		if len(parts) != 3 {
-			continue
-		}
-		kind, detail, path := parts[0], parts[1], parts[2]
-		folder := extractFolderKey(path, kindMovie)
-		reason, tieFirst := parseMovieQueueFailure(detail, kind, wantMovies[folder])
-		if tieFirst {
-			acc.TieExpectedFirst++
-		}
-		acc.UnmatchedReasons[reason]++
-	}
-}
-
 type liveProfiler struct {
 	debugURL string
 	dir      string
@@ -866,10 +679,12 @@ func FormatLiveSummary(r *LiveReport) string {
 		if m := r.Accuracy.Movies; m != nil {
 			fmt.Fprintf(&b, "  Accuracy Movies:     %d/%d correct (%.2f%%), %d wrong, %d unmatched (ties with #1 expected: %d)\n",
 				m.Correct, m.Total, m.CorrectPct, m.Wrong, m.Unmatched, m.TieExpectedFirst)
+			writeCoverage(&b, m)
 		}
 		if s := r.Accuracy.Series; s != nil {
 			fmt.Fprintf(&b, "  Accuracy Series:     %d/%d correct (%.2f%%), %d wrong, %d unmatched\n",
 				s.Correct, s.Total, s.CorrectPct, s.Wrong, s.Unmatched)
+			writeCoverage(&b, s)
 		}
 	}
 	if len(r.PprofFiles) > 0 {

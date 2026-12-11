@@ -1,6 +1,7 @@
 package scanbench
 
 import (
+	"context"
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -149,29 +150,30 @@ type CategoryAccuracy struct {
 
 // MatchReport summarizes accuracy and speed across a MatchCorpus.
 type MatchReport struct {
-	CorpusName     string             `json:"corpus_name"`
-	CorpusVersion  int                `json:"corpus_version"`
-	Iterations     int                `json:"iterations"`
-	TotalCases     int                `json:"total_cases"`
-	ParsePassed    int                `json:"parse_passed"`
-	ParseFailed    int                `json:"parse_failed"`
-	PositiveCases  int                `json:"positive_cases"`
-	Correct        int                `json:"correct"`
-	Wrong          int                `json:"wrong"`
-	Unmatched      int                `json:"unmatched"`
-	NegativeCases  int                `json:"negative_cases"`
-	TrueNegatives  int                `json:"true_negatives"`
-	FalsePositives int                `json:"false_positives"`
-	Precision      float64            `json:"precision"`
-	Recall         float64            `json:"recall"`
-	F1             float64            `json:"f1"`
-	OverallPassPct float64            `json:"overall_pass_pct"`
-	ElapsedMS      float64            `json:"elapsed_ms"`
-	NSPerCase      float64            `json:"ns_per_case"`
-	CasesPerSec    float64            `json:"cases_per_sec"`
-	ByRejection    map[string]int     `json:"by_rejection,omitempty"`
-	ByCategory     []CategoryAccuracy `json:"by_category"`
-	Misses         []MatchMiss        `json:"misses,omitempty"`
+	CorpusName         string             `json:"corpus_name"`
+	CorpusVersion      int                `json:"corpus_version"`
+	Iterations         int                `json:"iterations"`
+	TotalCases         int                `json:"total_cases"`
+	RuntimeUnavailable int                `json:"runtime_unavailable,omitempty"`
+	ParsePassed        int                `json:"parse_passed"`
+	ParseFailed        int                `json:"parse_failed"`
+	PositiveCases      int                `json:"positive_cases"`
+	Correct            int                `json:"correct"`
+	Wrong              int                `json:"wrong"`
+	Unmatched          int                `json:"unmatched"`
+	NegativeCases      int                `json:"negative_cases"`
+	TrueNegatives      int                `json:"true_negatives"`
+	FalsePositives     int                `json:"false_positives"`
+	Precision          float64            `json:"precision"`
+	Recall             float64            `json:"recall"`
+	F1                 float64            `json:"f1"`
+	OverallPassPct     float64            `json:"overall_pass_pct"`
+	ElapsedMS          float64            `json:"elapsed_ms"`
+	NSPerCase          float64            `json:"ns_per_case"`
+	CasesPerSec        float64            `json:"cases_per_sec"`
+	ByRejection        map[string]int     `json:"by_rejection,omitempty"`
+	ByCategory         []CategoryAccuracy `json:"by_category"`
+	Misses             []MatchMiss        `json:"misses,omitempty"`
 }
 
 // LoadDefaultMatchCorpus parses the embedded curated corpus.
@@ -241,7 +243,56 @@ func EvaluateMatchCase(mc MatchCase) (
 	}
 	candidates := metadata.NormalizeCandidatesForLanguage(corpusSearchResults(mc.SearchResults), pathCtx.Type, mc.Language)
 	winner, matched, rejection, scored = metadata.EvaluateInitialMatch(hints, candidates, mc.ProviderPriority)
+	literal := winner != nil && slices.Contains(winner.MatchReasons, "literal_title_tie_break")
+	validator, supported := any(hints).(movieRuntimeEvaluator)
+	if supported && mc.DurationSeconds > 0 && (rejection == metadata.MatchRejectionAmbiguous || literal) {
+		var errs []error
+		winner, errs = validator.EvaluateMovieRuntime(context.Background(), candidates, corpusRuntimeProviders(mc.SearchResults), mc.Language, mc.DurationSeconds)
+		matched = winner != nil && len(errs) == 0
+		rejection = metadata.MatchRejectionAmbiguous
+		if matched {
+			rejection = ""
+		}
+	}
 	return pathCtx, variants, ids, winner, matched, rejection, scored
+}
+
+// The same harness also runs against revisions before the movie runtime
+// validator was introduced. Report that limitation instead of simulating it.
+type movieRuntimeEvaluator interface {
+	EvaluateMovieRuntime(context.Context, []metadata.MatchCandidate, []metadata.Provider, string, int64) (*metadata.MatchCandidate, []error)
+}
+
+type corpusProvider struct {
+	slug string
+	byID map[string]*metadata.MetadataResult
+}
+
+func (p *corpusProvider) Slug() string       { return p.slug }
+func (p *corpusProvider) Name() string       { return p.slug }
+func (p *corpusProvider) ForTypes() []string { return []string{kindMovie} }
+
+func (p *corpusProvider) GetMetadata(_ context.Context, req metadata.MetadataRequest) (*metadata.MetadataResult, error) {
+	return p.byID[req.ProviderIDs[p.slug]], nil
+}
+
+func corpusRuntimeProviders(results []CorpusSearchResult) []metadata.Provider {
+	byProvider := make(map[string]*corpusProvider)
+	var providers []metadata.Provider
+	for _, r := range results {
+		id := r.ProviderIDs[r.Provider]
+		if r.Provider == "" || id == "" {
+			continue
+		}
+		p := byProvider[r.Provider]
+		if p == nil {
+			p = &corpusProvider{slug: r.Provider, byID: make(map[string]*metadata.MetadataResult)}
+			providers = append(providers, p)
+			byProvider[r.Provider] = p
+		}
+		p.byID[id] = &metadata.MetadataResult{HasMetadata: true, Title: r.Name, Year: r.Year, Runtime: r.Runtime, ProviderIDs: r.ProviderIDs}
+	}
+	return providers
 }
 
 // RunMatchSuite evaluates every case in corpus (measuring speed across
@@ -278,7 +329,11 @@ func RunMatchSuite(corpus *MatchCorpus, iterations int) (*MatchReport, error) {
 	}
 
 	passed := 0
+	_, supportsRuntime := any(&metadata.MatchHints{}).(movieRuntimeEvaluator)
 	for _, mc := range corpus.Cases {
+		if !supportsRuntime && mc.DurationSeconds > 0 {
+			report.RuntimeUnavailable++
+		}
 		if scoreMatchCase(mc, report, categoryFor(mc.Category)) {
 			passed++
 		}
@@ -540,6 +595,9 @@ func FormatMatchSummary(r *MatchReport) string {
 		r.Correct, r.PositiveCases, r.Wrong, r.Unmatched, r.Precision*100, r.Recall*100, r.F1*100)
 	fmt.Fprintf(&b, "  Negative: %d/%d true negatives, %d false positives\n", r.TrueNegatives, r.NegativeCases, r.FalsePositives)
 	fmt.Fprintf(&b, "  Overall:  %.2f%% pass | Speed: %.1f us/case (%.0f cases/s)\n", r.OverallPassPct, r.NSPerCase/1000.0, r.CasesPerSec)
+	if r.RuntimeUnavailable > 0 {
+		fmt.Fprintf(&b, "  Runtime validation unavailable in this build. %d cases with durations used initial selection only.\n", r.RuntimeUnavailable)
+	}
 	if len(r.ByRejection) > 0 {
 		keys := make([]string, 0, len(r.ByRejection))
 		for k := range r.ByRejection {

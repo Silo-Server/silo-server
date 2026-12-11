@@ -316,17 +316,49 @@ func TestLiveAccuracyCountsMissingManifestFolders(t *testing.T) {
 		t.Fatal(err)
 	}
 	db := accuracyTestDB{catalog: []string{
-		"/media/movies/First Film/First Film.mkv\t1\tmovie",
-		"/media/movies/Other Film/Other Film.mkv\t4\tmovie",
+		`{"library":"1","path":"/media/movies/First Film/First Film.mkv","id":"1","kind":"movie","status":"matched"}`,
+		`{"library":"1","path":"/media/movies/Other Film/Other Film.mkv","id":"4","kind":"movie","status":"matched"}`,
 	}}
-	report, err := scoreLiveAccuracy(t.Context(), db, manifest)
+	report, err := scoreLiveAccuracy(t.Context(), db, manifest, []string{"1"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m := report.Movies; m == nil || m.Total != 2 || m.Correct != 1 || m.Unmatched != 1 || m.CorrectPct != 50 {
+	if m := report.Movies; m == nil || m.Total != 2 || m.Correct != 1 || m.Unmatched != 1 || m.CorrectPct != 50 || m.MissingFolders != 1 || m.UnexpectedMatches != 1 {
 		t.Fatalf("movies accuracy %+v, want one correct and one missing from two expected folders", m)
 	}
 	if s := report.Series; s == nil || s.Total != 1 || s.Unmatched != 1 || s.CorrectPct != 0 {
 		t.Fatalf("series accuracy %+v, want one missing folder and 0%% accuracy", s)
+	}
+}
+
+func TestLiveAccuracyChecksEveryFileInScannedLibraries(t *testing.T) {
+	manifest := filepath.Join(t.TempDir(), "titles.json")
+	const data = `{
+ "movies":[{"id":1,"folder":"Film"},{"id":2,"folder":"Second","files":{"A.mkv":{},"B.mkv":{}}}],
+ "series":[{"id":3,"folder":"Show","files":{"Show.S01E01.mkv":{"season":1,"episode":1},"Show.S01E02.mkv":{"season":1,"episode":2}}}]
+ }`
+	if err := os.WriteFile(manifest, []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	db := accuracyTestDB{catalog: []string{
+		`{"library":"1","kind":"movie","path":"/movies/Film/A.mkv","id":"9","status":"matched"}`,
+		`{"library":"1","kind":"movie","path":"/movies/Film/B.mkv","id":"1","status":"matched"}`,
+		`{"library":"1","kind":"movie","path":"/movies/Second/A.mkv","id":"2","status":"matched"}`,
+		`{"library":"4","kind":"movie","path":"/other/Second/B.mkv","id":"2","status":"matched"}`,
+		`{"library":"2","kind":"series","path":"/tv/Show/Show.S01E01.mkv","id":"3","status":"matched","season":1,"episode":2}`,
+		`{"library":"2","kind":"series","path":"/tv/Show/Show.S01E02.mkv","id":"3","status":"matched","season":1,"episode":1}`,
+	}}
+	for range 2 {
+		report, err := scoreLiveAccuracy(t.Context(), db, manifest, []string{"1", "2"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m := report.Movies; m.Wrong != 1 || m.Unmatched != 1 || m.MissingFiles != 1 || m.Correct != 0 {
+			t.Fatalf("movies %+v, want wrong version and missing variant", m)
+		}
+		if s := report.Series; s.Wrong != 1 || s.WrongEpisodes != 2 || s.Correct != 0 {
+			t.Fatalf("series %+v, want swapped episodes", s)
+		}
+		slices.Reverse(db.catalog)
 	}
 }

@@ -90,13 +90,15 @@ func (p ProviderCallStats) Total() int64 {
 
 // PipelineAccuracy records catalog match and episode link counts after a pass.
 type PipelineAccuracy struct {
-	ExpectedItems   int     `json:"expected_items"`
-	MatchedItems    int     `json:"matched_items"`
-	WrongItems      int     `json:"wrong_items,omitempty"`
-	UnmatchedItems  int     `json:"unmatched_items"`
-	MatchPct        float64 `json:"match_pct"`
-	ExpectedEpFiles int     `json:"expected_episode_files,omitempty"`
-	LinkedEpFiles   int     `json:"linked_episode_files,omitempty"`
+	ExpectedItems     int     `json:"expected_items"`
+	MatchedItems      int     `json:"matched_items"`
+	WrongItems        int     `json:"wrong_items,omitempty"`
+	UnmatchedItems    int     `json:"unmatched_items"`
+	MatchPct          float64 `json:"match_pct"`
+	ExpectedEpFiles   int     `json:"expected_episode_files,omitempty"`
+	LinkedEpFiles     int     `json:"linked_episode_files,omitempty"`
+	WrongEpFiles      int     `json:"wrong_episode_files,omitempty"`
+	UnexpectedMatches int     `json:"unexpected_matches,omitempty"`
 }
 
 // PipelineScenarioResult holds full timing, DB, probe, allocation, and accuracy
@@ -104,7 +106,7 @@ type PipelineAccuracy struct {
 type PipelineScenarioResult struct {
 	Name                string                `json:"name"`
 	Kind                string                `json:"kind"` // movies, series
-	Mode                string                `json:"mode"` // first, noop, incremental, subtree
+	Mode                string                `json:"mode"` // first, noop, incremental, subtree, new_season
 	FilesTotal          int                   `json:"files_total"`
 	FilesNew            int                   `json:"files_new"`
 	FilesUpdated        int                   `json:"files_updated"`
@@ -529,6 +531,17 @@ func runKindPipeline(
 		return nil, fmt.Errorf("subtree pass: %w", err)
 	}
 	out = append(out, subRes)
+	if kind == kindSeries {
+		scope, err := tree.addUnseenSeason(provider)
+		if err != nil {
+			return nil, fmt.Errorf("add season: %w", err)
+		}
+		fresh, err := measurePipelinePass(ctx, dbCfg, cfg, folder, tree, probePath, provider, kind, "new_season", scope)
+		if err != nil {
+			return nil, fmt.Errorf("new season pass: %w", err)
+		}
+		out = append(out, fresh)
+	}
 
 	return out, nil
 }
@@ -615,12 +628,9 @@ func measurePipelinePass(
 	afterProvider := provider.snapshot()
 
 	populateScenarioResult(&res, ingestRes, wall, afterProbes-beforeProbes, beforeProvider, afterProvider, tracer, beforeTuples, afterTuples, memBefore, memAfter)
-	if mode == "first" || mode == "incremental" {
-		acc, err := measurePipelineAccuracy(ctx, sampler, folder.ID, tree)
-		if err != nil {
-			return res, err
-		}
-		res.Accuracy = acc
+	res.Accuracy, err = measurePipelineAccuracy(ctx, sampler, folder.ID, tree)
+	if err != nil {
+		return res, err
 	}
 	return res, nil
 }
@@ -731,11 +741,18 @@ func wirePipelineExecutor(pool *pgxpool.Pool, ffprobePath string, provider metad
 	return exec
 }
 
+type episodePosition struct {
+	Season  int `json:"season"`
+	Episode int `json:"episode"`
+}
+
 type pipelineFileMatch struct {
-	filePath string
-	status   string
-	tmdbID   string
-	tvdbID   string
+	filePath    string
+	status      string
+	tmdbID      string
+	tvdbID      string
+	position    episodePosition
+	wrongSeries bool
 }
 
 func measurePipelineAccuracy(ctx context.Context, conn *pgx.Conn, folderID int, tree *SyntheticTree) (*PipelineAccuracy, error) {
@@ -746,9 +763,12 @@ func measurePipelineAccuracy(ctx context.Context, conn *pgx.Conn, folderID int, 
 	rows, err := conn.Query(ctx, `
 		SELECT f.file_path, mi.status,
 			COALESCE(mip_tmdb.provider_id, COALESCE(mi.tmdb_id::text, '')),
-			COALESCE(mip_tvdb.provider_id, '')
+			COALESCE(mip_tvdb.provider_id, ''),
+			COALESCE(e.season_number,0), COALESCE(e.episode_number,0),
+			e.content_id IS NOT NULL AND e.series_id <> mi.content_id
 		FROM media_files f
-		JOIN media_items mi ON mi.content_id = f.content_id
+		LEFT JOIN episodes e ON e.content_id = f.episode_id
+		JOIN media_items mi ON mi.content_id = COALESCE(f.content_id, e.series_id)
 		LEFT JOIN media_item_provider_ids mip_tmdb
 			ON mip_tmdb.content_id = mi.content_id AND mip_tmdb.provider = 'tmdb'
 		LEFT JOIN media_item_provider_ids mip_tvdb
@@ -762,7 +782,7 @@ func measurePipelineAccuracy(ctx context.Context, conn *pgx.Conn, folderID int, 
 	var matches []pipelineFileMatch
 	for rows.Next() {
 		var m pipelineFileMatch
-		if err := rows.Scan(&m.filePath, &m.status, &m.tmdbID, &m.tvdbID); err != nil {
+		if err := rows.Scan(&m.filePath, &m.status, &m.tmdbID, &m.tvdbID, &m.position.Season, &m.position.Episode, &m.wrongSeries); err != nil {
 			return nil, err
 		}
 		matches = append(matches, m)
@@ -770,61 +790,64 @@ func measurePipelineAccuracy(ctx context.Context, conn *pgx.Conn, folderID int, 
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	acc := scorePipelineIdentityMatches(tree, matches)
-	if tree.Kind == kindSeries {
-		if err := conn.QueryRow(ctx, `
-			SELECT COUNT(*) FROM media_files
-			WHERE media_folder_id = $1 AND missing_since IS NULL AND episode_id IS NOT NULL
-		`, folderID).Scan(&acc.LinkedEpFiles); err != nil {
-			return nil, err
-		}
-	}
-	return acc, nil
+	return scorePipelineIdentityMatches(tree, matches), nil
 }
 
 func scorePipelineIdentityMatches(tree *SyntheticTree, matches []pipelineFileMatch) *PipelineAccuracy {
-	acc := &PipelineAccuracy{
-		ExpectedItems:   tree.ExpectedItems,
-		ExpectedEpFiles: tree.ExpectedEps,
-	}
-	byFolder := make(map[string][]pipelineFileMatch, len(tree.Titles))
+	acc := &PipelineAccuracy{ExpectedItems: tree.ExpectedItems, ExpectedEpFiles: tree.ExpectedEps}
+	byPath := make(map[string]pipelineFileMatch, len(matches))
 	for _, m := range matches {
-		rel, err := filepath.Rel(tree.Root, m.filePath)
+		byPath[m.filePath] = m
+	}
+	// Start from the generator's paths and coordinates. A missing file must
+	// count even when another version in the same folder matched.
+	byFolder := make(map[string][]string, len(tree.Titles))
+	for _, path := range tree.Files {
+		rel, err := filepath.Rel(tree.Root, path)
 		if err != nil {
 			continue
 		}
 		folder, _, _ := strings.Cut(filepath.ToSlash(rel), "/")
-		if folder == "" || folder == "." || folder == ".." {
-			continue
-		}
-		byFolder[folder] = append(byFolder[folder], m)
+		byFolder[folder] = append(byFolder[folder], path)
 	}
 	for _, title := range tree.Titles {
-		wantIDs := title.providerIDs()
-		files := byFolder[title.Folder]
-		if len(files) == 0 {
-			acc.UnmatchedItems++
-			continue
-		}
-		allCorrect := true
-		anyWrong := false
-		for _, f := range files {
-			if f.status != "matched" {
-				allCorrect = false
+		paths := byFolder[title.Folder]
+		want := title.providerIDs()
+		correct, wrong := len(paths) > 0, false
+		for _, path := range paths {
+			got := byPath[path]
+			delete(byPath, path)
+			if got.status != statusMatched {
+				correct = false
 				continue
 			}
-			if !pipelineMatchMatchesExpected(title.Kind, wantIDs, f) {
-				allCorrect = false
-				anyWrong = true
+			same := pipelineMatchMatchesExpected(title.Kind, want, got)
+			wrong = wrong || !same
+			if title.Kind != kindSeries {
+				continue
+			}
+			switch {
+			case got.position.Episode == 0:
+				correct = false
+			case !same || got.wrongSeries || got.position != tree.episodes[path]:
+				acc.WrongEpFiles++
+				wrong = true
+			default:
+				acc.LinkedEpFiles++
 			}
 		}
 		switch {
-		case anyWrong:
+		case wrong:
 			acc.WrongItems++
-		case allCorrect:
+		case correct:
 			acc.MatchedItems++
 		default:
 			acc.UnmatchedItems++
+		}
+	}
+	for _, extra := range byPath {
+		if extra.status == statusMatched {
+			acc.UnexpectedMatches++
 		}
 	}
 	if acc.ExpectedItems > 0 {
@@ -870,7 +893,10 @@ func FormatPipelineSummary(r *PipelineReport) string {
 				extra += fmt.Sprintf(", %d wrong", s.Accuracy.WrongItems)
 			}
 			if s.Accuracy.ExpectedEpFiles > 0 {
-				extra += fmt.Sprintf(", episodes linked %d/%d", s.Accuracy.LinkedEpFiles, s.Accuracy.ExpectedEpFiles)
+				extra += fmt.Sprintf(", correct episode links %d/%d (%d wrong)", s.Accuracy.LinkedEpFiles, s.Accuracy.ExpectedEpFiles, s.Accuracy.WrongEpFiles)
+			}
+			if s.Accuracy.UnexpectedMatches > 0 {
+				extra += fmt.Sprintf(", %d unexpected matches", s.Accuracy.UnexpectedMatches)
 			}
 			fmt.Fprintf(&b, "      accuracy: %d/%d matched (%.1f%%), %d unmatched%s\n",
 				s.Accuracy.MatchedItems, s.Accuracy.ExpectedItems, s.Accuracy.MatchPct, s.Accuracy.UnmatchedItems, extra)

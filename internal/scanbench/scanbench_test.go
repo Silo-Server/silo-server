@@ -32,6 +32,17 @@ func TestDefaultMatchCorpusLoadsAndEvaluates(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RunMatchSuite: %v", err)
 	}
+	if res.RuntimeUnavailable == 0 {
+		for _, mc := range corpus.Cases {
+			if mc.DurationSeconds <= 0 || mc.ExpectMatch.Outcome != "matched" {
+				continue
+			}
+			winner, matched := runtimeSelection(mc)
+			if !matched || winner != mc.ExpectMatch.ID {
+				t.Errorf("%s: runtime selected %q, want %q", mc.ID, winner, mc.ExpectMatch.ID)
+			}
+		}
+	}
 	if res.TotalCases != len(corpus.Cases) {
 		t.Fatalf("TotalCases=%d, want %d", res.TotalCases, len(corpus.Cases))
 	}
@@ -44,6 +55,14 @@ func TestDefaultMatchCorpusLoadsAndEvaluates(t *testing.T) {
 	if res.Wrong != 0 {
 		t.Fatalf("expected 0 wrong matches on default corpus, got %d: %+v", res.Wrong, res.Misses)
 	}
+}
+
+func runtimeSelection(mc scanbench.MatchCase) (string, bool) {
+	_, _, _, winner, matched, _, _ := scanbench.EvaluateMatchCase(mc)
+	if winner == nil {
+		return "", false
+	}
+	return winner.ProviderIDs[mc.ExpectMatch.Provider], matched
 }
 
 func TestMatchOverallPassRequiresParseAndMatch(t *testing.T) {
@@ -226,5 +245,19 @@ func TestComparePipelineReportsIncludesWrongMatchesAndEpisodeLinks(t *testing.T)
 	}
 	if row, ok := byMetric["series-first eps linked"]; !ok || row.Base != 100 || row.Candidate != 80 || row.DirectionFlag != "worse" {
 		t.Fatalf("eps linked row = %+v (present=%v), want regression 100->80", row, ok)
+	}
+}
+
+func TestCompareLiveAccuracyRejectsDifferentScope(t *testing.T) {
+	makeReport := func(hash string, n int) *scanbench.Report {
+		return &scanbench.Report{Kind: scanbench.ReportKindLive, Live: &scanbench.LiveReport{Accuracy: &scanbench.LiveAccuracyReport{
+			ManifestSHA256: hash, Movies: &scanbench.LiveAccuracyKind{Total: 2, MissingFolders: n},
+		}}}
+	}
+	base := makeReport("one", 0)
+	for _, cand := range []*scanbench.Report{makeReport("one", 1), makeReport("two", 0)} {
+		if rows, err := scanbench.CompareReports(base, cand); err == nil || len(rows) != 0 {
+			t.Fatalf("incompatible live reports compared: %+v", rows)
+		}
 	}
 }

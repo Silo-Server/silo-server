@@ -110,20 +110,27 @@ type LivePeopleSummary struct {
 
 // LiveAccuracyKind holds ground-truth match scores for movies or series.
 type LiveAccuracyKind struct {
-	Total            int            `json:"total"`
-	Correct          int            `json:"correct"`
-	Wrong            int            `json:"wrong"`
-	Unmatched        int            `json:"unmatched"`
-	CorrectPct       float64        `json:"correct_pct"`
-	WrongExamples    []string       `json:"wrong_examples,omitempty"`
-	UnmatchedReasons map[string]int `json:"unmatched_reasons,omitempty"`
-	TieExpectedFirst int            `json:"tie_expected_first,omitempty"`
+	Total             int            `json:"total"`
+	Correct           int            `json:"correct"`
+	Wrong             int            `json:"wrong"`
+	Unmatched         int            `json:"unmatched"`
+	CorrectPct        float64        `json:"correct_pct"`
+	MissingFolders    int            `json:"missing_folders,omitempty"`
+	MissingFiles      int            `json:"missing_files,omitempty"`
+	UnexpectedFiles   int            `json:"unexpected_files,omitempty"`
+	UnexpectedMatches int            `json:"unexpected_matches,omitempty"`
+	FolderOnly        int            `json:"folder_only,omitempty"`
+	WrongEpisodes     int            `json:"wrong_episodes,omitempty"`
+	WrongExamples     []string       `json:"wrong_examples,omitempty"`
+	UnmatchedReasons  map[string]int `json:"unmatched_reasons,omitempty"`
+	TieExpectedFirst  int            `json:"tie_expected_first,omitempty"`
 }
 
 // LiveAccuracyReport summarizes ground-truth movie/series matching accuracy.
 type LiveAccuracyReport struct {
-	Movies *LiveAccuracyKind `json:"movies,omitempty"`
-	Series *LiveAccuracyKind `json:"series,omitempty"`
+	ManifestSHA256 string            `json:"manifest_sha256"`
+	Movies         *LiveAccuracyKind `json:"movies,omitempty"`
+	Series         *LiveAccuracyKind `json:"series,omitempty"`
 }
 
 // LiveReport is the structured result of a live Silo server benchmark.
@@ -218,7 +225,7 @@ func RunLiveBenchmark(ctx context.Context, cfg LiveConfig) (*LiveReport, error) 
 		}
 	}
 	if strings.TrimSpace(cfg.ManifestPath) != "" {
-		acc, err := scoreLiveAccuracy(ctx, db, cfg.ManifestPath)
+		acc, err := scoreLiveAccuracy(ctx, db, cfg.ManifestPath, libIDs)
 		if err != nil {
 			return nil, fmt.Errorf("score live accuracy: %w", err)
 		}

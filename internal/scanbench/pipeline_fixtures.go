@@ -72,6 +72,7 @@ type SyntheticTree struct {
 	ExpectedItems int
 	ExpectedEps   int
 	baseClipPath  string
+	episodes      map[string]episodePosition
 }
 
 const syntheticFakeProbeJSON = `{
@@ -116,6 +117,13 @@ const syntheticFakeProbeJSON = `{
   ]
 }`
 
+func (t *SyntheticTree) mediaExtension() string {
+	if t.baseClipPath != "" {
+		return ".mkv"
+	}
+	return ".mp4"
+}
+
 // BuildSyntheticTree generates a deterministic movie or series directory tree
 // under baseDir with realistic naming patterns (clean folders, untagged titles,
 // editions, multi-version, multi-part, external subtitles, trailers, specials,
@@ -129,11 +137,9 @@ func BuildSyntheticTree(baseDir, kind string, cfg PipelineConfig, baseClip strin
 		Kind:         kind,
 		Root:         root,
 		baseClipPath: baseClip,
+		episodes:     make(map[string]episodePosition),
 	}
-	ext := ".mp4"
-	if baseClip != "" {
-		ext = ".mkv"
-	}
+	ext := tree.mediaExtension()
 
 	switch kind {
 	case kindMovies:
@@ -265,9 +271,11 @@ func writeSyntheticShowEpisodes(tree *SyntheticTree, title SyntheticTitle, idx i
 			if title.MultiEpFirst && s == 1 && e == 1 {
 				suffix += "-E02"
 			}
-			if err := tree.writeMediaFile(filepath.Join(seasonDir, stem+suffix+ext)); err != nil {
+			path := filepath.Join(seasonDir, stem+suffix+ext)
+			if err := tree.writeMediaFile(path); err != nil {
 				return err
 			}
+			tree.episodes[path] = episodePosition{Season: s, Episode: e}
 			tree.ExpectedEps++
 		}
 	}
@@ -277,10 +285,7 @@ func writeSyntheticShowEpisodes(tree *SyntheticTree, title SyntheticTitle, idx i
 // AddIncrementalFiles simulates a library update with ~5% new movies or one
 // new episode for about a quarter of the series.
 func (t *SyntheticTree) AddIncrementalFiles(provider *benchProvider) (int, error) {
-	ext := ".mp4"
-	if t.baseClipPath != "" {
-		ext = ".mkv"
-	}
+	ext := t.mediaExtension()
 	added := 0
 	if t.Kind == kindMovies {
 		count := max(1, len(t.Titles)/20)
@@ -321,10 +326,27 @@ func (t *SyntheticTree) AddIncrementalFiles(provider *benchProvider) (int, error
 		if err := t.writeMediaFile(p); err != nil {
 			return added, err
 		}
+		t.episodes[p] = episodePosition{Season: 1, Episode: st.incrementalEpisode}
 		t.ExpectedEps++
 		added++
 	}
 	return added, nil
+}
+
+// addUnseenSeason puts a new show under the existing library root. The
+// scoped pass must link it before returning, even though the queued show
+// root is an ancestor of the season being scanned.
+func (t *SyntheticTree) addUnseenSeason(provider *benchProvider) (string, error) {
+	title := SyntheticTitle{Title: "New Arrival", Year: 2021, Kind: kindSeries, ID: "680001", Episodes: 4}
+	title.Folder = "New Arrival (2021) {tvdb-680001}"
+	ext := t.mediaExtension()
+	if err := writeSyntheticShowEpisodes(t, title, len(t.Titles), ext); err != nil {
+		return "", err
+	}
+	t.Titles = append(t.Titles, title)
+	t.ExpectedItems++
+	provider.addTitle(title)
+	return filepath.Join(t.Root, title.Folder, "Season 01"), nil
 }
 
 func (t *SyntheticTree) writeMediaFile(path string) error {

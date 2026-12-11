@@ -134,6 +134,7 @@ func TestScorePipelineIdentityMatchesDetectsSwappedIdentities(t *testing.T) {
 		{filePath: "/media/movies/Bench Movie A (2020)/Bench Movie A (2020).mkv", status: "matched", tmdbID: "500001"},
 		{filePath: "/media/movies/Bench Movie B (2021)/Bench Movie B (2021).mkv", status: "matched", tmdbID: "500000"},
 	}
+	tree.Files = []string{swapped[0].filePath, swapped[1].filePath}
 	acc := scorePipelineIdentityMatches(tree, swapped)
 	if acc.MatchedItems != 0 || acc.WrongItems != 2 || acc.MatchPct != 0 {
 		t.Fatalf("swapped accuracy = %+v, want 0 matched, 2 wrong, 0%%", acc)
@@ -146,5 +147,27 @@ func TestScorePipelineIdentityMatchesDetectsSwappedIdentities(t *testing.T) {
 	accOK := scorePipelineIdentityMatches(tree, correct)
 	if accOK.MatchedItems != 2 || accOK.WrongItems != 0 || accOK.MatchPct != 100 {
 		t.Fatalf("correct accuracy = %+v, want 2 matched, 0 wrong, 100%%", accOK)
+	}
+}
+
+func TestScorePipelineRejectsSwappedEpisodesAndMissingVersions(t *testing.T) {
+	const one, two = "/tv/Show/S01E01.mkv", "/tv/Show/S01E02.mkv"
+	tree := &SyntheticTree{Kind: kindSeries, Root: "/tv", ExpectedItems: 1, ExpectedEps: 2,
+		Titles: []SyntheticTitle{{Kind: kindSeries, Folder: "Show", ID: "42"}},
+		Files:  []string{one, two}, episodes: map[string]episodePosition{one: {1, 1}, two: {1, 2}}}
+	a := pipelineFileMatch{filePath: one, status: "matched", tvdbID: "42", position: episodePosition{1, 2}}
+	b := pipelineFileMatch{filePath: two, status: "matched", tvdbID: "42", position: episodePosition{1, 1}}
+	got := scorePipelineIdentityMatches(tree, []pipelineFileMatch{a, b})
+	if got.LinkedEpFiles != 0 || got.WrongEpFiles != 2 || got.WrongItems != 1 {
+		t.Fatalf("swapped episodes: %+v", got)
+	}
+	a.position, b.position = b.position, a.position
+	got = scorePipelineIdentityMatches(tree, []pipelineFileMatch{a})
+	if got.LinkedEpFiles != 1 || got.UnmatchedItems != 1 {
+		t.Fatalf("missing episode: %+v", got)
+	}
+	got = scorePipelineIdentityMatches(tree, []pipelineFileMatch{a, b})
+	if got.LinkedEpFiles != 2 || got.MatchedItems != 1 {
+		t.Fatalf("expected two correct links: %+v", got)
 	}
 }

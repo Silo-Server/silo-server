@@ -20,6 +20,8 @@ type CompareRow struct {
 	DirectionFlag string  `json:"direction"` // "better", "worse", "same"
 }
 
+const fileUnit = "files"
+
 type compareBuilder struct {
 	rows []CompareRow
 }
@@ -83,6 +85,9 @@ func compareMatchReports(cb *compareBuilder, bm, cm *MatchReport) error {
 	if bm == nil || cm == nil {
 		return errors.New("missing match payload")
 	}
+	if bm.RuntimeUnavailable > 0 || cm.RuntimeUnavailable > 0 {
+		cb.add("Runtime unavailable", "cases", float64(bm.RuntimeUnavailable), float64(cm.RuntimeUnavailable), false)
+	}
 	cb.add("Parse passed", "cases", float64(bm.ParsePassed), float64(cm.ParsePassed), true)
 	cb.add("Match correct", "cases", float64(bm.Correct), float64(cm.Correct), true)
 	cb.add("Match wrong", "cases", float64(bm.Wrong), float64(cm.Wrong), false)
@@ -144,11 +149,17 @@ func comparePipelineAccuracy(cb *compareBuilder, name string, base, cand *Pipeli
 	if base.WrongItems > 0 || cand.WrongItems > 0 {
 		cb.add(name+" wrong", "items", float64(base.WrongItems), float64(cand.WrongItems), false)
 	}
+	if base.UnexpectedMatches > 0 || cand.UnexpectedMatches > 0 {
+		cb.add(name+" unexpected matches", fileUnit, float64(base.UnexpectedMatches), float64(cand.UnexpectedMatches), false)
+	}
+	if base.WrongEpFiles > 0 || cand.WrongEpFiles > 0 {
+		cb.add(name+" wrong episode links", fileUnit, float64(base.WrongEpFiles), float64(cand.WrongEpFiles), false)
+	}
 	if base.ExpectedEpFiles == 0 && cand.ExpectedEpFiles == 0 {
 		return
 	}
 	cb.add(name+" ep link%", "%", pipelineEpLinkPct(base), pipelineEpLinkPct(cand), true)
-	cb.add(name+" eps linked", "files", float64(base.LinkedEpFiles), float64(cand.LinkedEpFiles), true)
+	cb.add(name+" eps linked", fileUnit, float64(base.LinkedEpFiles), float64(cand.LinkedEpFiles), true)
 }
 
 func pipelineEpLinkPct(acc *PipelineAccuracy) float64 {
@@ -185,20 +196,29 @@ func compareLiveReports(cb *compareBuilder, bl, cl *LiveReport) error {
 		cb.add("No-op rescan CPU", "s", bl.NoopRescan.CPUSec, cl.NoopRescan.CPUSec, false)
 		cb.add("No-op rescan DB writes", "tuples", float64(bl.NoopRescan.DBTuplesWritten), float64(cl.NoopRescan.DBTuplesWritten), false)
 	}
-	compareLiveAccuracy(cb, bl.Accuracy, cl.Accuracy)
-	return nil
+	return compareLiveAccuracy(cb, bl.Accuracy, cl.Accuracy)
 }
 
-func compareLiveAccuracy(cb *compareBuilder, ba, ca *LiveAccuracyReport) {
-	if ba == nil || ca == nil {
-		return
+func compareLiveAccuracy(cb *compareBuilder, ba, ca *LiveAccuracyReport) error {
+	if ba == nil && ca == nil {
+		return nil
+	}
+	if ba == nil || ca == nil || ba.ManifestSHA256 == "" || ba.ManifestSHA256 != ca.ManifestSHA256 {
+		return errors.New("live accuracy requires the same manifest on both runs")
+	}
+	if ba.Movies.scopeMismatch() || ca.Movies.scopeMismatch() || ba.Series.scopeMismatch() || ca.Series.scopeMismatch() {
+		return errors.New("live catalog and manifest differ in scope: check missing and unexpected files")
 	}
 	if ba.Movies != nil && ca.Movies != nil {
 		cb.add("Movies accuracy", "%", ba.Movies.CorrectPct, ca.Movies.CorrectPct, true)
+		cb.add("Movies wrong", "titles", float64(ba.Movies.Wrong), float64(ca.Movies.Wrong), false)
 	}
 	if ba.Series != nil && ca.Series != nil {
 		cb.add("Series accuracy", "%", ba.Series.CorrectPct, ca.Series.CorrectPct, true)
+		cb.add("Series wrong", "titles", float64(ba.Series.Wrong), float64(ca.Series.Wrong), false)
+		cb.add("Wrong episode links", fileUnit, float64(ba.Series.WrongEpisodes), float64(ca.Series.WrongEpisodes), false)
 	}
+	return nil
 }
 
 // FormatCompare renders comparison rows as aligned text or Markdown.

@@ -14,16 +14,22 @@ Commands assume the repository root is the cwd.
    selection against an embedded curated corpus (clean titles, same-title/year
    TMDB ties, remakes, year drift, no-year folders, diacritics/CJK, messy
    release names, editions, provider ID tags, TV numbering schemes, and
-   must-reject guardrails), or a custom `-corpus <file.json>`.
+   must-reject guardrails), or a custom `-corpus <file.json>`. For movie ties
+   with `duration_seconds`, the harness supplies the recorded provider
+   runtimes to the production validator. Builds without that validator
+   report how many cases used initial selection alone.
 2. **Subsystem micro-benchmarks (`go test -bench=. ./internal/scanbench/...`)**
    — measures pure CPU/alloc cost of `naming` parsing, match candidate scoring,
-   `imageutil` (`Thumbhash` + WebP Q90 variant ladders via libvips), and real
+   `imageutil` (`Thumbhash` + WebP variant ladders via libvips), and real
    `scanner.ProbeFile` (`ffprobe` subprocess overhead on MKV and MP4 clips).
 3. **In-process PostgreSQL pipeline (`scanbench pipeline`)** — drives the real
    `scanner.Scanner`, `metadata.MatchWorker`, `metadata.MetadataService` (with a
    deterministic in-memory provider), and `libraryingest.Executor` against an
-   isolated temporary PostgreSQL database across four passes per library kind:
-   `first`, `noop`, `incremental` (+5% new files), and `subtree`. Records wall
+   isolated temporary PostgreSQL database. After `first`, `noop`, `incremental`
+   and `subtree`, TV also runs `new_season` on an unseen show's season folder.
+   Every pass checks the whole library against generated paths, provider IDs,
+   seasons and episode numbers. Multi-episode files link to the first episode.
+   Records wall
    time, per-phase SQL statements, top queries, `pg_stat_user_tables` tuple
    writes, `ffprobe` call counts, provider RPC counts, Go heap/alloc deltas, and
    match accuracy. Supports `-real-probe`, `-cpuprofile`, and `-memprofile`.
@@ -79,6 +85,29 @@ go run ./cmd/scanbench compare -markdown scratch/baseline-match.json scratch/can
 Live runs require an explicit admin password, either through
 `SILO_BENCH_PASSWORD` or `-pass`. On a fresh server, the benchmark uses that
 password to create the administrator.
+
+## Live accuracy
+
+Pass the same manifest file to both runs. Include only the libraries and titles
+under test. Each entry identifies one title folder and its TMDB ID. To check for
+missing or extra files, include every primary video in a `files` object keyed by
+its path relative to that folder. For series, include the season number and first
+episode number for each file.
+
+```json
+{
+  "movies": [{"folder": "Film (2020)", "id": 1, "files": {"Film.mkv": {}}}],
+  "series": [{"folder": "Show", "id": 2, "files": {
+    "Season 01/Show.S01E01.mkv": {"season": 1, "episode": 1}
+  }}]
+}
+```
+
+A folder counts as correct only when every file agrees. Without a file list the
+report flags limited coverage and checks title IDs on observed files only. A
+missing folder or file stays in the totals. Unexpected files and matches appear
+separately. `scanbench compare` rejects reports with inconsistent manifest
+coverage or different manifest hashes.
 
 ## Complementary CI regression gate
 
