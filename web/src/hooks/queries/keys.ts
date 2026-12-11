@@ -179,6 +179,7 @@ export const requestKeys = {
   seasonState: (seriesId: string, seasonId: string, libraryId?: number) =>
     ["requests", "season-state", seriesId, seasonId, libraryId ?? "default"] as const,
   seasonStateTitle: (seriesId: string) => ["requests", "season-state", seriesId] as const,
+  seasonStateAll: () => ["requests", "season-state"] as const,
   // Prefixes for refreshing every params variant at once.
   discoverBrowseAll: () => ["requests", "discover", "browse"] as const,
   detailAll: () => ["requests", "detail"] as const,
