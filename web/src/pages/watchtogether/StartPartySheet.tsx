@@ -405,7 +405,8 @@ export function StartPartySheet({
                 const artwork = otherSeason
                   ? {
                       poster_url: season?.poster_url ?? "",
-                      poster_thumbhash: season?.poster_thumbhash ?? "",
+                      // A hash with no poster would be a placeholder nothing loads over.
+                      poster_thumbhash: season?.poster_url ? (season.poster_thumbhash ?? "") : "",
                     }
                   : item;
                 setPicked({

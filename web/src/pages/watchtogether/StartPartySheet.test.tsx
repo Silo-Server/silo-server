@@ -240,6 +240,11 @@ it.each([
     want: { poster_url: "", thumbhash: false },
   },
   {
+    name: "no placeholder when the library season's poster did not resolve",
+    libraryPoster: { poster_url: "", poster_thumbhash: pageThumbhash },
+    want: { poster_url: "", thumbhash: false },
+  },
+  {
     // The placeholder behind a poster belongs to that same poster.
     name: "no placeholder when the library season's poster has no thumbhash",
     libraryPoster: { poster_url: "/season-1.jpg", poster_thumbhash: "" },
