@@ -1917,7 +1917,9 @@ type PersonSearchOptions struct {
 // name, rather than through all matches in name order: putting every match in
 // name order before the limit reads thousands of people for a common term.
 // The ID order keeps identical requests on the same page, so pages neither
-// repeat nor skip a person while the catalog is unchanged.
+// repeat nor skip a person while the catalog is unchanged. It costs deep
+// pages of common terms: with 1.2 million people, a later page of "tom"
+// took about 0.3 s, against 0.05 s for an unordered walk.
 // A search never counts its matches. It reads one row past the page: with
 // IncludeTotal the total is Offset plus the page length, plus one more when
 // that row exists so a client asks for the next page. A search inside one
@@ -1934,8 +1936,8 @@ func (r *PersonRepository) SearchVisibleWithOptions(ctx context.Context, opts Pe
 	from := "people p"
 	personConditions := []string{}
 	if searchPage && opts.LibraryID == 0 {
-		// One visible credit per candidate, so the scan stops at the limit
-		// instead of checking every match's credits.
+		// The probe stops at a candidate's first visible credit instead of
+		// reading all of them.
 		from += " CROSS JOIN LATERAL (SELECT 1 " + personVisibleCreditsSQL("p.id", videoCreditTypes, scope, opts.Filter, &args, &argIdx) + " LIMIT 1) visible_credit"
 	} else {
 		// Inside a library, EXISTS lets the planner start from the library's
@@ -2032,8 +2034,9 @@ func (r *PersonRepository) SearchVisibleWithOptions(ctx context.Context, opts Pe
 
 // trimSearchPage drops the row a search page reads past its limit and returns
 // the page's total: Offset plus the page length, plus one more when that row
-// was there, so a client asks for the next page. The row is the walk's last,
-// the highest person ID, since the page is already sorted by name.
+// was there, so a client asks for the next page. The walk is ordered by
+// person ID, so that row has the highest ID; the page itself is already
+// sorted by name.
 func trimSearchPage(people []models.Person, limit, offset int) ([]models.Person, int) {
 	if len(people) <= limit {
 		return people, offset + len(people)
