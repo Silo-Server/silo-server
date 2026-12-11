@@ -9,6 +9,10 @@ import PersonMissingTitles from "./PersonMissingTitles";
 
 const load = vi.hoisted(() => vi.fn());
 const submit = vi.hoisted(() => vi.fn());
+const featureStatus = vi.hoisted(() => ({ data: { requests_enabled: true } }));
+vi.mock("@/hooks/queries/useRequests", () => ({
+  useRequestFeatureStatus: () => featureStatus,
+}));
 vi.mock("@/api/v2/people", async () => ({
   ...(await vi.importActual<typeof import("@/api/v2/people")>("@/api/v2/people")),
   getPersonMissingTitles: load,
@@ -20,14 +24,14 @@ vi.mock("@/hooks/useWatchlistTitleToggle", () => ({
   useWatchlistTitleToggle: () => ({ enabled: false, toggle: vi.fn(), isPending: () => false }),
 }));
 
-function title(reason?: string): PersonMissingTitle {
+function title(reason?: string, status?: string): PersonMissingTitle {
   return {
     media_type: "movie",
     tmdb_id: 949,
     title: "Heat",
     year: 1995,
     availability: "missing",
-    request: { requestable: !reason, reason },
+    request: { requestable: !reason, reason, status },
     roles: ["Vincent Hanna", "Producer"],
   } as PersonMissingTitle;
 }
@@ -45,6 +49,7 @@ function mount() {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  featureStatus.data.requests_enabled = true;
 });
 
 it("requests a missing title from its card", async () => {
@@ -66,4 +71,19 @@ it("lists titles without request actions or links when requests are off", async 
   expect(await screen.findByText("Heat")).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Heat/ })).toBeNull();
   expect(screen.queryAllByRole("link")).toHaveLength(0);
+});
+
+it("keeps already-requested titles from linking when requests are off", async () => {
+  // A title requested before requests were turned off reads already_requested,
+  // not requests_disabled, but its page is refused all the same.
+  featureStatus.data.requests_enabled = false;
+  load.mockResolvedValue({
+    tmdb_linked: true,
+    items: [title("already_requested", "pending")],
+  });
+  mount();
+
+  expect(await screen.findByText("Heat")).toBeTruthy();
+  expect(screen.queryAllByRole("link")).toHaveLength(0);
+  expect(screen.getByText(/Requests are turned off/)).toBeTruthy();
 });

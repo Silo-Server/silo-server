@@ -6,6 +6,7 @@ import RequestPosterCard from "@/components/RequestPosterCard";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requestKeys } from "@/hooks/queries/keys";
+import { useRequestFeatureStatus } from "@/hooks/queries/useRequests";
 import { useSubmitMediaRequest } from "@/hooks/useSubmitMediaRequest";
 import { useUICustomization } from "@/hooks/useUICustomization";
 import { useWatchlistTitleToggle } from "@/hooks/useWatchlistTitleToggle";
@@ -29,10 +30,14 @@ export default function PersonMissingTitles({
   const gridClasses = cardGridClasses(cardPresentation.poster_size);
   const { submit, isSubmitting } = useSubmitMediaRequest();
   const watchlist = useWatchlistTitleToggle();
+  const featureStatus = useRequestFeatureStatus();
   const query = useQuery({
     queryKey: requestKeys.personMissing(personId, mediaType),
     queryFn: ({ signal }) => getPersonMissingTitles(personId, mediaType, { signal }),
     staleTime: 5 * 60 * 1000,
+    // A scan marks the list stale without reloading it (each load asks TMDB
+    // about every credit); coming back to the window picks that up.
+    refetchOnWindowFocus: true,
   });
 
   if (query.isLoading) {
@@ -74,7 +79,11 @@ export default function PersonMissingTitles({
     );
   }
 
-  const requestsOff = items.some((item) => item.request.reason === "requests_disabled");
+  // A title requested before requests were turned off reads
+  // already_requested, so the feature status decides as well.
+  const requestsOff =
+    featureStatus.data?.requests_enabled === false ||
+    items.some((item) => item.request.reason === "requests_disabled");
 
   return (
     <div className="space-y-4">
@@ -88,6 +97,7 @@ export default function PersonMissingTitles({
             variant="discover"
             item={item}
             detail={item.roles.join(", ")}
+            linked={!requestsOff}
             onRequest={() => submit(item)}
             isRequesting={isSubmitting(item)}
             onToggleWatchlist={watchlist.enabled ? () => watchlist.toggle(item) : undefined}

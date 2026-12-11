@@ -48,6 +48,8 @@ type DiscoverProps = {
   isRequesting?: boolean;
   /** A line below the caption, such as the person's roles on a person page. */
   detail?: string;
+  /** Links the card to the title's request page. Default true; pass false when that page would refuse the viewer. */
+  linked?: boolean;
   /** When true, fills the parent (use inside grids). Default: the viewer's carousel card width. */
   fluid?: boolean;
 };
@@ -88,6 +90,7 @@ export default function RequestPosterCard(props: RequestPosterCardProps) {
       onRequest={props.onRequest}
       isRequesting={props.isRequesting}
       detail={props.detail}
+      linked={props.linked}
       fluid={props.fluid}
     />
   );
@@ -100,6 +103,7 @@ function DiscoverCard({
   onRequest,
   isRequesting,
   detail,
+  linked = true,
   fluid,
 }: Omit<DiscoverProps, "variant">) {
   const requestable = item.request.requestable;
@@ -120,7 +124,7 @@ function DiscoverCard({
       year={item.year}
       posterPath={item.poster_path}
       // The title page refuses discovery with requests off.
-      href={requestsOff ? undefined : requestDetailHref(item.media_type, item.tmdb_id)}
+      href={linked && !requestsOff ? requestDetailHref(item.media_type, item.tmdb_id) : undefined}
       fluid={fluid}
       dim={!requestable && !requestsOff}
       badge={
