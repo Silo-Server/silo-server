@@ -214,7 +214,7 @@ func TestSignInNameBudgetDB(t *testing.T) {
 	// The login request budget admits a sign-in from an address the typed
 	// name signs in from. Only a body naming one known name there qualifies,
 	// and the handler still reads the whole body.
-	t.Run("a known address is recognised from the sign-in body", func(t *testing.T) {
+	t.Run("a known address is recognized from the sign-in body", func(t *testing.T) {
 		defer limiter.expire()
 		home := clientip.SetContext(t.Context(), "192.0.2.77")
 		if _, _, err := svc.LoginWithProvider(home, "", user.Username, right, "test", ""); err != nil {
