@@ -225,42 +225,66 @@ it("opens the episode chooser on a library season when the page's season has no 
   expect(vi.mocked(useSeasonEpisodes)).toHaveBeenLastCalledWith(series.content_id, 1);
 });
 
-it("suggests a missing season's pick with the poster of the library season it came from", async () => {
-  // The page is fileless season 3, so the chooser opens on library season 1.
-  vi.mocked(useSeasons).mockReturnValue({
-    data: {
-      seasons: seasons.map((s) => ({
-        ...s,
-        poster_url: `/season-${s.season_number}.jpg`,
-      })),
-    },
-  } as unknown as ReturnType<typeof useSeasons>);
-  const episode = { ...nextUpEpisode, content_id: "episode-s1e1", season_number: 1, files: [{}] };
-  vi.mocked(useSeasonEpisodes).mockReturnValue({
-    data: { episodes: [episode] },
-  } as unknown as ReturnType<typeof useSeasonEpisodes>);
-  const missingSeason = makeItemDetail("season", {
-    title: "Season 3",
-    poster_url: "/season-3.jpg",
-  });
-  render(
-    <StartPartySheet
-      open
-      onOpenChange={vi.fn()}
-      item={missingSeason}
-      defaultTarget={null}
-      seriesId={series.content_id}
-      initialSeasonNumber={3}
-    />,
-  );
-  fireEvent.click(screen.getByRole("button", { name: "Choose" }));
-  fireEvent.click(screen.getByRole("button", { name: /Episode 3/ }));
-  fireEvent.click(screen.getByRole("radio", { name: /Everyone votes/ }));
-  fireEvent.click(createButton());
+const pageThumbhash = "MQiCBQAMaEN/eIU4SAAAAAAASBCJiIQIFQ==";
 
-  await waitFor(() => expect(mocks.navigate).toHaveBeenCalled());
-  expect(mocks.navigate.mock.calls[0]![1].state.suggestFirst).toMatchObject({
-    content_id: "episode-s1e1",
-    poster_url: "/season-1.jpg",
-  });
-});
+it.each([
+  {
+    name: "the poster of the library season it came from",
+    libraryPoster: { poster_url: "/season-1.jpg", poster_thumbhash: pageThumbhash },
+    want: { poster_url: "/season-1.jpg", thumbhash: true },
+  },
+  {
+    // The page's season-3 poster would misdescribe an S1 episode.
+    name: "no poster when the library season has none",
+    libraryPoster: { poster_url: "", poster_thumbhash: "" },
+    want: { poster_url: "", thumbhash: false },
+  },
+  {
+    // The placeholder behind a poster belongs to that same poster.
+    name: "no placeholder when the library season's poster has no thumbhash",
+    libraryPoster: { poster_url: "/season-1.jpg", poster_thumbhash: "" },
+    want: { poster_url: "/season-1.jpg", thumbhash: false },
+  },
+])(
+  "shows a missing season's pick from another season with $name",
+  async ({ libraryPoster, want }) => {
+    // The page is fileless season 3, so the chooser opens on library season 1.
+    vi.mocked(useSeasons).mockReturnValue({
+      data: { seasons: seasons.map((s) => ({ ...s, ...libraryPoster })) },
+    } as unknown as ReturnType<typeof useSeasons>);
+    const episode = { ...nextUpEpisode, content_id: "episode-s1e1", season_number: 1, files: [{}] };
+    vi.mocked(useSeasonEpisodes).mockReturnValue({
+      data: { episodes: [episode] },
+    } as unknown as ReturnType<typeof useSeasonEpisodes>);
+    const missingSeason = makeItemDetail("season", {
+      title: "Season 3",
+      season_number: 3,
+      poster_url: "/season-3.jpg",
+      poster_thumbhash: pageThumbhash,
+    });
+    render(
+      <StartPartySheet
+        open
+        onOpenChange={vi.fn()}
+        item={missingSeason}
+        defaultTarget={null}
+        seriesId={series.content_id}
+        initialSeasonNumber={3}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Choose" }));
+    fireEvent.click(screen.getByRole("button", { name: /Episode 3/ }));
+
+    const poster = document.querySelector<HTMLElement>(".media-card-image")!;
+    expect(poster.querySelector("img")?.getAttribute("src") ?? "").toBe(want.poster_url);
+    expect(poster.style.backgroundImage !== "").toBe(want.thumbhash);
+
+    fireEvent.click(screen.getByRole("radio", { name: /Everyone votes/ }));
+    fireEvent.click(createButton());
+    await waitFor(() => expect(mocks.navigate).toHaveBeenCalled());
+    expect(mocks.navigate.mock.calls[0]![1].state.suggestFirst).toMatchObject({
+      content_id: "episode-s1e1",
+      poster_url: want.poster_url,
+    });
+  },
+);

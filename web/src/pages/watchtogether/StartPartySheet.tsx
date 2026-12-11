@@ -234,12 +234,11 @@ export function StartPartySheet({
     }
   }, [open, refetchSavedPolicy]);
 
-  const thumbhash = target?.poster_thumbhash
-    ? decodeThumbhash(target.poster_thumbhash)
-    : item.poster_thumbhash
-      ? decodeThumbhash(item.poster_thumbhash)
-      : "";
-  const posterUrl = target?.poster_url ?? item.poster_url;
+  // The poster and its placeholder come from one source, so a placeholder
+  // never shows a different image than the poster loading over it.
+  const artwork = target?.poster_url !== undefined ? target : item;
+  const posterUrl = artwork.poster_url;
+  const thumbhash = artwork.poster_thumbhash ? decodeThumbhash(artwork.poster_thumbhash) : "";
 
   const create = useCallback(async () => {
     const draft = captureRoomCreationDraft(mode);
@@ -399,9 +398,16 @@ export function StartPartySheet({
               episodeLabels={item.episode_labels}
               onPick={(episode, seasonNumber, season) => {
                 // From a season's page the pick can come from another season
-                // (a missing season's chooser opens on a library one), so it
-                // carries that season's artwork rather than the page's.
-                const artwork = item.type === "season" && season?.poster_url ? season : item;
+                // (a missing season's chooser opens on a library one). It then
+                // carries only that season's artwork, or none: the page's
+                // poster would describe the wrong season.
+                const otherSeason = item.type === "season" && seasonNumber !== item.season_number;
+                const artwork = otherSeason
+                  ? {
+                      poster_url: season?.poster_url ?? "",
+                      poster_thumbhash: season?.poster_thumbhash ?? "",
+                    }
+                  : item;
                 setPicked({
                   content_id: episode.content_id,
                   title: episode.title,
