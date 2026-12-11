@@ -345,7 +345,9 @@ func resolveCompatToken(ctx context.Context, sessions *SessionStore, keyAuth *Ad
 // authenticated PlaybackInfo that is still live (staticStreamGrantIdle).
 // Clients behind one shared address (a household NAT, carrier-grade NAT) can
 // then reuse each other's live negotiation for that exact source. settings
-// may be nil, which refuses the address-only grant.
+// may be nil, which refuses the address-only grant. Subtitle stream routes get
+// the same address-bound grant whatever the setting; see
+// serveSubtitleAddressGrant.
 func PlaybackSessionAuth(sessions *SessionStore, playbackStore CompatPlaybackStore, keyAuth *AdminAPIKeyAuthenticator, settings SettingsReader) func(next http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -397,6 +399,15 @@ func PlaybackSessionAuth(sessions *SessionStore, playbackStore CompatPlaybackSto
 				if handled, tagSessionID, tagErr = servePlayTagGrant(next, w, r, sessions, playbackStore, keyAuth); handled {
 					return
 				}
+			}
+
+			// Jellyfin serves subtitle streams anonymously, so clients that
+			// hand a sidecar subtitle URL to the system player (Rivulet before
+			// 1.4.0, through AVPlayer) send no credential. Grant one bound to a
+			// live negotiation of this exact item and source from the same
+			// client address; see serveSubtitleAddressGrant.
+			if playbackStore != nil && isSubtitleStreamRequest(r) && serveSubtitleAddressGrant(next, w, r, sessions, playbackStore, keyAuth) {
+				return
 			}
 
 			// Findroid, and Jellyfin for Android TV when the tag does not
@@ -460,6 +471,45 @@ func addressStreamGrantEnabled(ctx context.Context, settings SettingsReader) boo
 	}
 	value, err := settings.Get(ctx, config.JellyfinCompatAddressStreamGrantSettingKey)
 	return err == nil && config.AdminSettingEnabled(config.JellyfinCompatAddressStreamGrantSettingKey, value)
+}
+
+// serveSubtitleAddressGrant answers a credential-less subtitle stream through
+// a live negotiation of the route's item and source that the same client
+// address made through the same connection path (streamGrantMatches), and
+// reports whether it answered. Unlike the static video stream's address-only
+// grant it needs no administrator setting: it serves only subtitle text of a
+// source someone at that address is playing, and the item and source IDs in
+// the path must both match the negotiation, so sequential source IDs alone
+// grant nothing. The grant also binds the handler to that play.
+func serveSubtitleAddressGrant(
+	next http.Handler, w http.ResponseWriter, r *http.Request,
+	sessions *SessionStore, playbackStore CompatPlaybackStore, keyAuth *AdminAPIKeyAuthenticator,
+) bool {
+	itemID := chi.URLParam(r, "routeItemId")
+	sourceID := chi.URLParam(r, "routeMediaSourceId")
+	clientIP := clientip.FromContext(r.Context())
+	peer := requestPeerHost(r)
+	if itemID == "" || sourceID == "" || clientIP == "" || peer == "" {
+		return false
+	}
+	for _, grant := range playbackStore.FindStreamGrants(itemID, sourceID, clientIP, peer, staticStreamGrantIdle) {
+		session, ok, err := resolveCompatToken(r.Context(), sessions, keyAuth, grant.CompatToken)
+		if err != nil {
+			writeSessionLookupFailed(w, r, grant.CompatToken, err)
+			return true
+		}
+		if !ok {
+			continue
+		}
+		slog.InfoContext(r.Context(), "jellycompat subtitle stream granted without credentials",
+			"play_session", playSessionFingerprint(grant.ID), "user_id", grant.UserID, "item_id", itemID, "media_source_id", sourceID, "client_ip", clientIP, "peer", peer, "negotiated_peer", grant.ClientPeer,
+			"client_name", grant.ClientName, "client_version", grant.ClientVersion)
+		// As with the static stream's address grant, the caller supplied no
+		// credential, so the owner's account budget is not spent.
+		serveWithSessionContext(next, w, r.WithContext(context.WithValue(r.Context(), compatPlaybackGrantKey, grant)), session)
+		return true
+	}
+	return false
 }
 
 // servePlaySessionGrant answers a request through the play session that
@@ -590,6 +640,31 @@ func isStaticStreamRequest(r *http.Request) bool {
 		}
 	}
 	return strings.EqualFold(newCaseInsensitiveQuery(query).Get("Static"), "true")
+}
+
+// compatSubtitleStreamRoutes are the subtitle stream routes, with and without
+// a start position in ticks, as the router registers them.
+var compatSubtitleStreamRoutes = [...]string{
+	"/Videos/{routeItemId}/{routeMediaSourceId}/Subtitles/{routeIndex}/stream.{routeFormat}",
+	"/Videos/{routeItemId}/{routeMediaSourceId}/Subtitles/{routeIndex}/{routeStartPositionTicks}/stream.{routeFormat}",
+}
+
+// isSubtitleStreamRequest reports a GET or HEAD of a subtitle stream route.
+func isSubtitleStreamRequest(r *http.Request) bool {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		return false
+	}
+	routeCtx := chi.RouteContext(r.Context())
+	if routeCtx == nil {
+		return false
+	}
+	pattern := routeCtx.RoutePattern()
+	for _, route := range compatSubtitleStreamRoutes {
+		if strings.HasSuffix(pattern, route) {
+			return true
+		}
+	}
+	return false
 }
 
 // requestPeerHost is the transport peer's host, before any forwarding header

@@ -754,8 +754,9 @@ registrations release their slots when the token next registers a profile.
 The quota is enforced across API processes.
 
 Media requests require a login/API token, an unexpired `PlaySessionId` grant,
-or, on a static video stream only, a per-play `tag`. With the setting below
-off, nothing else grants a media request.
+or, on a static video stream only, a per-play `tag`. Apart from the subtitle
+address grant described below, and with the setting below off, nothing else
+grants a media request.
 
 `PlaybackInfo` sets each `MediaSources[].ETag` to a per-play value: the play
 session ID in compact form (32 lowercase hex digits) followed by the source's
@@ -789,6 +790,19 @@ setting from the database, so a change applies on every API server without a
 restart, and requests that carry a credential never read it. An unreadable
 setting refuses the grant. Each grant is logged as `jellycompat static stream
 granted without credentials` with the negotiating client's name and version.
+
+Subtitle streams (`/Videos/{itemId}/{mediaSourceId}/Subtitles/{index}/stream.{format}`
+and its start-position form) get the same address-bound grant whatever that
+setting says. Jellyfin serves these routes without authentication, and clients
+that hand a sidecar subtitle URL to the system player, such as Rivulet before
+1.4.0 through AVPlayer, send no credential. A credential-less GET or HEAD of a
+subtitle stream is served as the caller of a live, authenticated `PlaybackInfo`
+for the item and source the path names, under the same address, connection
+path, two-hour activity and signed-in rules, and as that play. A subtitle
+grant does not cover the video stream. Its exposure is narrower than the
+static-stream grant's: anyone sharing the address who knows both IDs can read
+the subtitle tracks of the source being played, not the media file. Each grant
+is logged as `jellycompat subtitle stream granted without credentials`.
 
 A grant authorizes GET/HEAD for its negotiated item and source; catalog item and
 source IDs alone are not credentials. An invalid explicit token does not fall
