@@ -1912,35 +1912,35 @@ type PersonSearchOptions struct {
 //
 // A search term matches anywhere in the name, except that outside one item a
 // one- or two-character term in a script that separates words with spaces
-// matches only the start of the name or of a word after a space. Search pages page
-// through the visible matches in the order the database finds them, each page
-// sorted by name, rather than through all matches in name order: putting
-// every match in name order before the limit reads thousands of people for a
-// common term. The walk has no defined order, so a later page can repeat or
-// skip a person: a parallel plan can return a different page for each
-// identical request, and a plan change, a concurrent scan of people or an
-// updated row can shift the walk too. Ordering it by ID costs a common term
-// up to 0.3 s.
-// A search never counts its matches: with IncludeTotal the total is Offset
-// plus the page length, plus one more when the page is full so a client asks
-// for the next page. A search inside one item (ContentID) is the exception:
-// it pages in name order with an exact total.
+// matches only the start of the name or of a word after a space. Search pages
+// page through the visible matches in person ID order, each page sorted by
+// name, rather than through all matches in name order: putting every match in
+// name order before the limit reads thousands of people for a common term.
+// The ID order keeps identical requests on the same page, so pages neither
+// repeat nor skip a person while the catalog is unchanged.
+// A search never counts its matches. It reads one row past the page: with
+// IncludeTotal the total is Offset plus the page length, plus one more when
+// that row exists so a client asks for the next page. A search inside one
+// item (ContentID) is the exception: it pages in name order with an exact
+// total.
 func (r *PersonRepository) SearchVisibleWithOptions(ctx context.Context, opts PersonSearchOptions) ([]models.Person, int, error) {
 	args := []any{}
 	argIdx := 1
 	scope := personCreditScope{LibraryID: opts.LibraryID, ContentID: opts.ContentID, Listed: true}
 	// A search inside one item stays on the EXISTS form, name order and exact
 	// count below: the item's few credits are the cheap place to start, and
-	// the walk would check the credits of every name match instead. A library
-	// can hold most of the catalog, so a search inside one stays on the walk.
+	// the walk would check the credits of every name match instead.
 	searchPage := opts.Term != "" && !opts.Exact && opts.ContentID == ""
 	from := "people p"
 	personConditions := []string{}
-	if searchPage {
+	if searchPage && opts.LibraryID == 0 {
 		// One visible credit per candidate, so the scan stops at the limit
 		// instead of checking every match's credits.
 		from += " CROSS JOIN LATERAL (SELECT 1 " + personVisibleCreditsSQL("p.id", videoCreditTypes, scope, opts.Filter, &args, &argIdx) + " LIMIT 1) visible_credit"
 	} else {
+		// Inside a library, EXISTS lets the planner start from the library's
+		// credits, so a small library does not check the credits of every
+		// name match. A big library's later pages cost more than on the walk.
 		personConditions = append(personConditions, personCreditVisibleSQL("p.id", videoCreditTypes, scope, opts.Filter, &args, &argIdx))
 	}
 	addName := func(clause, value string) {
@@ -1989,13 +1989,20 @@ func (r *PersonRepository) SearchVisibleWithOptions(ctx context.Context, opts Pe
 	}
 	const columns = `p.id, p.name, p.sort_name, p.bio, p.birth_date, p.death_date, p.birthplace, p.homepage,
 	p.photo_path, p.photo_source_path, p.photo_thumbhash, p.tmdb_id, p.imdb_id, p.tvdb_id, p.plex_guid, p.created_at, p.updated_at, p.metadata_refresh_attempted_at`
-	args = append(args, limit, offset)
+	pageLimit := limit
+	if searchPage && limit > 0 {
+		// The row past the page tells a full last page from one with more
+		// matches after it.
+		pageLimit++
+	}
+	args = append(args, pageLimit, offset)
 	page := fmt.Sprintf(" LIMIT $%d OFFSET $%d", argIdx, argIdx+1)
 	query := `SELECT ` + columns + ` FROM ` + from + ` WHERE ` + where + ` ORDER BY p.name, p.id` + page
 	if searchPage {
-		// The page is sorted after the limit, in the database's collation
-		// like every other page.
-		query = `SELECT ` + columns + ` FROM (SELECT ` + columns + ` FROM ` + from + ` WHERE ` + where + page + `) p ORDER BY p.name, p.id`
+		// The walk follows person ID, so the same request returns the same
+		// page under any plan, a parallel one included. The page is sorted
+		// after the limit, in the database's collation like every other page.
+		query = `SELECT ` + columns + ` FROM (SELECT ` + columns + ` FROM ` + from + ` WHERE ` + where + ` ORDER BY p.id` + page + `) p ORDER BY p.name, p.id`
 	}
 	rows, err := r.pool.Query(ctx, query, plan(args)...)
 	if err != nil {
@@ -2013,13 +2020,31 @@ func (r *PersonRepository) SearchVisibleWithOptions(ctx context.Context, opts Pe
 	if err := rows.Err(); err != nil {
 		return nil, 0, err
 	}
-	if opts.IncludeTotal && searchPage {
-		total = offset + len(people)
-		if limit > 0 && len(people) == limit {
-			total++
+	if searchPage {
+		var estimate int
+		people, estimate = trimSearchPage(people, limit, offset)
+		if opts.IncludeTotal {
+			total = estimate
 		}
 	}
 	return people, total, nil
+}
+
+// trimSearchPage drops the row a search page reads past its limit and returns
+// the page's total: Offset plus the page length, plus one more when that row
+// was there, so a client asks for the next page. The row is the walk's last,
+// the highest person ID, since the page is already sorted by name.
+func trimSearchPage(people []models.Person, limit, offset int) ([]models.Person, int) {
+	if len(people) <= limit {
+		return people, offset + len(people)
+	}
+	last := 0
+	for i := range people {
+		if people[i].ID > people[last].ID {
+			last = i
+		}
+	}
+	return slices.Delete(people, last, last+1), offset + limit + 1
 }
 
 // spaceSeparatedTerm reports whether term has no letter from a script that

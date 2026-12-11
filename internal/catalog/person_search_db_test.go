@@ -210,29 +210,34 @@ func TestJellyfinPersonReadsMatchNativeVisibilityPostgres(t *testing.T) {
 		})
 	}
 
-	// Pages continue one walk while the plan holds, as it does for this
-	// small, unchanged fixture; PostgreSQL does not promise it in general.
-	t.Run("search pages hold every visible match once, each in name order", func(t *testing.T) {
-		seen := []int64{}
-		for offset, wantTotal := range map[int]int{0: 3, 2: 5, 4: 4} {
-			page, total, err := repo.SearchVisibleWithOptions(ctx, PersonSearchOptions{Term: prefix, Limit: 2, Offset: offset, Filter: restricted, IncludeTotal: true})
+	t.Run("search pages walk person IDs, each page in name order", func(t *testing.T) {
+		// Renaming the first person and back stores a new row version at the
+		// end of the table, where a walk in table order would find them last.
+		exec(`UPDATE people SET name = name || '.' WHERE id = $1`, ids[movieCast])
+		exec(`UPDATE people SET name = rtrim(name, '.') WHERE id = $1`, ids[movieCast])
+		// A page with more matches after it reports one more than it
+		// reached, so a client asks for the next page; the full last page
+		// and the empty page after it are exact.
+		for _, tc := range []struct {
+			offset, total int
+			want          []int64
+		}{
+			{0, 3, people(movieCast, seriesCast)},
+			{2, 4, people(guestStar, visibleAndHidden)},
+			{4, 4, people()},
+		} {
+			page, total, err := repo.SearchVisibleWithOptions(ctx, PersonSearchOptions{Term: prefix, Limit: 2, Offset: tc.offset, Filter: restricted, IncludeTotal: true})
 			if err != nil {
 				t.Fatal(err)
 			}
-			// A full page reports one more than it reached, so a client
-			// asks for the next page; the empty last page is exact.
-			if total != wantTotal || len(page) > 1 && page[0].Name >= page[1].Name {
-				t.Fatalf("offset %d: page %+v, total %d", offset, page, total)
-			}
+			got := []int64{}
 			for _, p := range page {
-				seen = append(seen, p.ID)
+				got = append(got, p.ID)
 			}
-		}
-		slices.Sort(seen)
-		want := people(movieCast, seriesCast, guestStar, visibleAndHidden)
-		slices.Sort(want)
-		if !slices.Equal(seen, want) {
-			t.Fatalf("pages held %v, want %v", seen, want)
+			slices.Sort(got)
+			if total != tc.total || !slices.Equal(got, tc.want) || len(page) > 1 && page[0].Name >= page[1].Name {
+				t.Fatalf("offset %d: page %+v, total %d", tc.offset, page, total)
+			}
 		}
 	})
 	t.Run("a one-letter term matches the start of a word", func(t *testing.T) {
