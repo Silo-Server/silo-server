@@ -1,6 +1,7 @@
 package scanner
 
 import (
+	"container/list"
 	"context"
 	"os"
 	"path/filepath"
@@ -13,16 +14,62 @@ import (
 
 type walkListingsKey struct{}
 
-// walkListings retains the listings of a video scan for its subtitle and
-// theme discovery. File scans and directories the walk skipped read directly.
-// Safe for concurrent use by parallel walk workers and file workers.
+// walkListingsMaxEntries and walkListingsMaxBytes bound how many ReadDir
+// entries one video scan retains for subtitle, theme, and symlink-rerun reuse.
+// Directories past the cap are evicted least-recently-used, and a single
+// directory larger than one quarter of either cap is skipped so one bloated
+// directory cannot exhaust heap or flush the rest of the cache; any miss falls
+// back to reading from disk.
+const (
+	walkListingsMaxEntries = 131072
+	walkListingsMaxBytes   = 16 << 20
+	walkListingsDirBytes   = 64
+	walkListingsEntryBytes = 128
+)
+
+type walkListingItem struct {
+	dir        string
+	entries    []os.DirEntry
+	entryCount int
+	byteSize   int
+}
+
+// walkListings retains bounded directory listings of a video scan for its
+// subtitle, theme, and symlink-rerun discovery. File scans, evicted entries,
+// and directories the walk skipped read directly from disk. Safe for
+// concurrent use by parallel walk workers and file workers.
 type walkListings struct {
-	mu      sync.RWMutex
-	entries map[string][]os.DirEntry
+	mu           sync.Mutex
+	maxEntries   int
+	maxBytes     int
+	totalEntries int
+	totalBytes   int
+	items        map[string]*list.Element
+	recent       *list.List
 }
 
 func newWalkListings() *walkListings {
-	return &walkListings{entries: make(map[string][]os.DirEntry)}
+	return newBoundedWalkListings(walkListingsMaxEntries, walkListingsMaxBytes)
+}
+
+func newBoundedWalkListings(maxEntries, maxBytes int) *walkListings {
+	return &walkListings{
+		maxEntries: maxEntries,
+		maxBytes:   maxBytes,
+		items:      make(map[string]*list.Element),
+		recent:     list.New(),
+	}
+}
+
+func walkListingCost(dir string, entries []os.DirEntry) (entryCount, byteSize int) {
+	// Charge empty directories one entry slot and base overhead so many empty
+	// directories are bounded by both caps.
+	entryCount = max(len(entries), 1)
+	byteSize = walkListingsDirBytes + len(dir)
+	for _, entry := range entries {
+		byteSize += walkListingsEntryBytes + len(entry.Name())
+	}
+	return entryCount, byteSize
 }
 
 func scanWalkListings(ctx context.Context) *walkListings {
@@ -37,19 +84,83 @@ func (l *walkListings) get(dir string) ([]os.DirEntry, bool) {
 	if l == nil {
 		return nil, false
 	}
-	l.mu.RLock()
-	entries, ok := l.entries[dir]
-	l.mu.RUnlock()
-	return entries, ok
+	l.mu.Lock()
+	elem, ok := l.items[dir]
+	if !ok {
+		l.mu.Unlock()
+		return nil, false
+	}
+	l.recent.MoveToFront(elem)
+	item, ok := elem.Value.(*walkListingItem)
+	l.mu.Unlock()
+	if !ok {
+		return nil, false
+	}
+	return item.entries, true
 }
 
 func (l *walkListings) set(dir string, entries []os.DirEntry) {
-	if l == nil {
+	if l == nil || l.maxEntries <= 0 || l.maxBytes <= 0 {
 		return
 	}
+	entryCount, byteSize := walkListingCost(dir, entries)
+	maxSingleEntries := l.maxEntries
+	if maxSingleEntries >= 4 {
+		maxSingleEntries /= 4
+	}
+	maxSingleBytes := l.maxBytes
+	if maxSingleBytes >= 4 {
+		maxSingleBytes /= 4
+	}
+
 	l.mu.Lock()
-	l.entries[dir] = entries
-	l.mu.Unlock()
+	defer l.mu.Unlock()
+
+	if entryCount > maxSingleEntries || byteSize > maxSingleBytes {
+		if existing, ok := l.items[dir]; ok {
+			l.removeLocked(existing)
+		}
+		return
+	}
+
+	if existing, ok := l.items[dir]; ok {
+		item, ok := existing.Value.(*walkListingItem)
+		if !ok {
+			l.removeLocked(existing)
+		} else {
+			l.totalEntries += entryCount - item.entryCount
+			l.totalBytes += byteSize - item.byteSize
+			item.entries = entries
+			item.entryCount = entryCount
+			item.byteSize = byteSize
+			l.recent.MoveToFront(existing)
+		}
+	}
+	if _, exists := l.items[dir]; !exists {
+		item := &walkListingItem{
+			dir:        dir,
+			entries:    entries,
+			entryCount: entryCount,
+			byteSize:   byteSize,
+		}
+		l.items[dir] = l.recent.PushFront(item)
+		l.totalEntries += entryCount
+		l.totalBytes += byteSize
+	}
+
+	for (l.totalEntries > l.maxEntries || l.totalBytes > l.maxBytes) && l.recent.Len() > 0 {
+		l.removeLocked(l.recent.Back())
+	}
+}
+
+func (l *walkListings) removeLocked(elem *list.Element) {
+	item, ok := l.recent.Remove(elem).(*walkListingItem)
+	if !ok {
+		return
+	}
+	delete(l.items, item.dir)
+	l.totalEntries -= item.entryCount
+	l.totalBytes -= item.byteSize
 }
 
 func (l *walkListings) read(dir string) ([]os.DirEntry, error) {
@@ -61,7 +172,10 @@ func (l *walkListings) read(dir string) ([]os.DirEntry, error) {
 
 // readAndRemember caches directory listings read during the walk and theme pass.
 func (l *walkListings) readAndRemember(dir string) ([]os.DirEntry, error) {
-	entries, err := l.read(dir)
+	if entries, ok := l.get(dir); ok {
+		return entries, nil
+	}
+	entries, err := fspath.ReadDir(dir)
 	if err == nil && l != nil {
 		l.set(dir, entries)
 	}
