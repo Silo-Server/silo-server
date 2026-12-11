@@ -1,0 +1,147 @@
+package scanbench
+
+import (
+	"context"
+	"encoding/json/v2"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestEnsureLiveAuthRequiresExplicitPassword(t *testing.T) {
+	setupPassword := make(chan string, 2)
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v2/system/setup", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprint(w, `{"needs_setup": true}`)
+	})
+	mux.HandleFunc("POST /api/v2/auth/setup", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Password string `json:"password"`
+		}
+		if err := json.UnmarshalRead(r.Body, &req); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		setupPassword <- req.Password
+		_, _ = fmt.Fprint(w, `{"access_token": "setup-token"}`)
+	})
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+	client := newLiveAPIClient(server.URL)
+	cfg := DefaultLiveConfig()
+	if err := ensureLiveAuth(t.Context(), client, cfg.Username, cfg.Password); err == nil {
+		t.Fatal("initial setup accepted the default config without an explicit password")
+	}
+	select {
+	case <-setupPassword:
+		t.Fatal("initial setup request was sent without an explicit password")
+	default:
+	}
+	const supplied = "explicit-test-password"
+	if err := ensureLiveAuth(t.Context(), client, cfg.Username, supplied); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case password := <-setupPassword:
+		if password != supplied || client.token != "setup-token" {
+			t.Fatal("initial setup did not use the supplied password or save the returned token")
+		}
+	default:
+		t.Fatal("expected an initial setup request")
+	}
+}
+
+func TestSetupLiveLibrariesReturnsScanRejection(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v2/libraries", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprint(w, `{"items": [{"id": "movies"}]}`)
+	})
+	mux.HandleFunc("POST /api/v2/scan", func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "scan rejected", http.StatusConflict)
+	})
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+	ids, err := setupLiveLibraries(t.Context(), LiveConfig{SkipCreate: true}, newLiveAPIClient(server.URL))
+	if err == nil || !strings.Contains(err.Error(), "library movies") || !strings.Contains(err.Error(), "HTTP 409") || len(ids) != 0 {
+		t.Fatalf("got IDs %v and error %v, want scan rejection for movies", ids, err)
+	}
+}
+
+func TestLiveProfilerWaitsForScheduledCaptures(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /debug/pprof/profile", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprint(w, "cpu profile fixture")
+	})
+	mux.HandleFunc("GET /debug/pprof/heap", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprint(w, "heap profile fixture")
+	})
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+	dir := t.TempDir()
+	profiles := liveProfiler{debugURL: server.URL, dir: dir}
+	profiles.schedule(t.Context(), "scan", time.Millisecond)
+	profiles.schedule(t.Context(), "artwork", time.Millisecond)
+	got := profiles.wait()
+	want := []string{
+		filepath.Join(dir, "cpu-artwork.pb.gz"), filepath.Join(dir, "cpu-scan.pb.gz"),
+		filepath.Join(dir, "heap-artwork.pb.gz"), filepath.Join(dir, "heap-scan.pb.gz"),
+	}
+	if !slices.Equal(slices.Sorted(slices.Values(got)), want) {
+		t.Fatalf("captured profiles %v, want %v", got, want)
+	}
+}
+
+func TestLiveSamplerSummarizesChronologicalEndpoints(t *testing.T) {
+	start := time.Now()
+	const mib = 1024 * 1024
+	sampler := &liveSampler{samples: []liveSample{
+		{t: start.Add(time.Second), cpuUSec: 6_000_000, netRX: 8 * mib, groupCPUSec: map[string]float64{"api": 5}},
+		{t: start, cpuUSec: 2_000_000, netRX: 3 * mib, groupCPUSec: map[string]float64{"api": 2}},
+	}}
+	cpu, _, _, _, _, rx, group := sampler.summarize(start, start.Add(time.Second))
+	if cpu != 4 || rx != 5 || group["api"] != 3 {
+		t.Fatalf("got CPU %.1fs, network %.1f MiB and group CPU %v; want 4, 5, api:3", cpu, rx, group)
+	}
+}
+
+type accuracyTestDB struct {
+	catalog []string
+}
+
+func (d accuracyTestDB) queryLines(_ context.Context, sql string) ([]string, error) {
+	if strings.Contains(sql, "FROM media_files") {
+		return d.catalog, nil
+	}
+	return nil, nil
+}
+
+func (accuracyTestDB) close(context.Context) {}
+
+func TestLiveAccuracyCountsMissingManifestFolders(t *testing.T) {
+	manifest := filepath.Join(t.TempDir(), "titles.json")
+	const data = `{"movies": [{"id": 1, "folder": "First Film"}, {"id": 2, "folder": "Second Film"}],
+		"series": [{"id": 3, "folder": "First Show"}]}`
+	if err := os.WriteFile(manifest, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	db := accuracyTestDB{catalog: []string{
+		"/media/movies/First Film/First Film.mkv\t1\tmovie",
+		"/media/movies/Other Film/Other Film.mkv\t4\tmovie",
+	}}
+	report, err := scoreLiveAccuracy(t.Context(), db, manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := report.Movies; m == nil || m.Total != 2 || m.Correct != 1 || m.Unmatched != 1 || m.CorrectPct != 50 {
+		t.Fatalf("movies accuracy %+v, want one correct and one missing from two expected folders", m)
+	}
+	if s := report.Series; s == nil || s.Total != 1 || s.Unmatched != 1 || s.CorrectPct != 0 {
+		t.Fatalf("series accuracy %+v, want one missing folder and 0%% accuracy", s)
+	}
+}

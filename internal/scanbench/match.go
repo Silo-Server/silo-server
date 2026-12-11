@@ -277,9 +277,13 @@ func RunMatchSuite(corpus *MatchCorpus, iterations int) (*MatchReport, error) {
 		return entry
 	}
 
+	passed := 0
 	for _, mc := range corpus.Cases {
-		scoreMatchCase(mc, report, categoryFor(mc.Category))
+		if scoreMatchCase(mc, report, categoryFor(mc.Category)) {
+			passed++
+		}
 	}
+	report.OverallPassPct = 100 * float64(passed) / float64(report.TotalCases)
 
 	start := time.Now()
 	for range iterations {
@@ -291,11 +295,12 @@ func RunMatchSuite(corpus *MatchCorpus, iterations int) (*MatchReport, error) {
 	return report, nil
 }
 
-func scoreMatchCase(mc MatchCase, report *MatchReport, cat *CategoryAccuracy) {
+func scoreMatchCase(mc MatchCase, report *MatchReport, cat *CategoryAccuracy) bool {
 	cat.Total++
 	pathCtx, variants, ids, winner, matched, rejection, scored := EvaluateMatchCase(mc)
 	parseErrs := checkParseExpectation(mc.ExpectParse, pathCtx, variants, ids)
-	if len(parseErrs) == 0 {
+	parsePassed := len(parseErrs) == 0
+	if parsePassed {
 		report.ParsePassed++
 		cat.ParsePassed++
 	} else {
@@ -316,10 +321,9 @@ func scoreMatchCase(mc MatchCase, report *MatchReport, cat *CategoryAccuracy) {
 	}
 
 	if strings.EqualFold(mc.ExpectMatch.Outcome, "unmatched") {
-		scoreNegativeCase(mc, pathCtx, winner, matched, rejLabel, scored, report, cat)
-		return
+		return scoreNegativeCase(mc, pathCtx, winner, matched, rejLabel, scored, report, cat) && parsePassed
 	}
-	scorePositiveCase(mc, pathCtx, winner, matched, rejLabel, scored, report, cat)
+	return scorePositiveCase(mc, pathCtx, winner, matched, rejLabel, scored, report, cat) && parsePassed
 }
 
 func resolveRejectionLabel(matched bool, rejection metadata.MatchRejection, numResults int) string {
@@ -344,7 +348,7 @@ func scoreNegativeCase(
 	scored []metadata.MatchCandidate,
 	report *MatchReport,
 	cat *CategoryAccuracy,
-) {
+) bool {
 	report.NegativeCases++
 	cat.NegativeCases++
 	if matched {
@@ -359,7 +363,7 @@ func scoreNegativeCase(
 			ParsedYear:  pathCtx.Year,
 			TopTwo:      topTwoSummaries(scored),
 		})
-		return
+		return false
 	}
 	if mc.ExpectMatch.Rejection != "" && string(mc.ExpectMatch.Rejection) != rejLabel {
 		report.Misses = append(report.Misses, MatchMiss{
@@ -372,10 +376,11 @@ func scoreNegativeCase(
 			Rejection:   rejLabel,
 			TopTwo:      topTwoSummaries(scored),
 		})
-		return
+		return false
 	}
 	report.TrueNegatives++
 	cat.TrueNegatives++
+	return true
 }
 
 func scorePositiveCase(
@@ -387,7 +392,7 @@ func scorePositiveCase(
 	scored []metadata.MatchCandidate,
 	report *MatchReport,
 	cat *CategoryAccuracy,
-) {
+) bool {
 	report.PositiveCases++
 	cat.PositiveCases++
 	if !matched {
@@ -403,7 +408,7 @@ func scorePositiveCase(
 			Rejection:   rejLabel,
 			TopTwo:      topTwoSummaries(scored),
 		})
-		return
+		return false
 	}
 	gotID := ""
 	if winner != nil {
@@ -412,7 +417,7 @@ func scorePositiveCase(
 	if gotID == mc.ExpectMatch.ID && gotID != "" {
 		report.Correct++
 		cat.Correct++
-		return
+		return true
 	}
 	report.Wrong++
 	cat.Wrong++
@@ -425,6 +430,7 @@ func scorePositiveCase(
 		ParsedYear:  pathCtx.Year,
 		TopTwo:      topTwoSummaries(scored),
 	})
+	return false
 }
 
 func finalizeMatchReport(
@@ -451,10 +457,6 @@ func finalizeMatchReport(
 	if report.Precision+report.Recall > 0 {
 		report.F1 = 2 * report.Precision * report.Recall / (report.Precision + report.Recall)
 	}
-	if report.TotalCases > 0 {
-		report.OverallPassPct = 100 * float64(report.Correct+report.TrueNegatives) / float64(report.TotalCases)
-	}
-
 	slices.Sort(catOrder)
 	report.ByCategory = make([]CategoryAccuracy, 0, len(catOrder))
 	for _, name := range catOrder {
@@ -550,7 +552,7 @@ func FormatMatchSummary(r *MatchReport) string {
 		}
 		fmt.Fprintf(&b, "  Rejections: %s\n", strings.Join(parts, ", "))
 	}
-	fmt.Fprintf(&b, "\n  %-22s %5s %7s %7s %7s %7s %8s\n", "Category", "Total", "Parse", "Right", "Wrong", "Unmatch", "Pass%")
+	fmt.Fprintf(&b, "\n  %-22s %5s %7s %7s %7s %7s %8s\n", "Category", "Total", "Parse", "Right", "Wrong", "Unmatch", "Match%")
 	for _, c := range r.ByCategory {
 		fmt.Fprintf(&b, "  %-22s %5d %4d/%-2d %7d %7d %7d %7.1f%%\n",
 			c.Category, c.Total, c.ParsePassed, c.Total, c.Correct+c.TrueNegatives, c.Wrong+c.FalsePositives, c.Unmatched, c.AccuracyPct)

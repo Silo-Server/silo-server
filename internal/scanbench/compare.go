@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 )
 
@@ -103,9 +104,13 @@ func comparePipelineReports(cb *compareBuilder, bp, cp *PipelineReport) error {
 	for _, s := range cp.Scenarios {
 		candByName[s.Name] = s
 	}
+	baseNames := make(map[string]bool, len(bp.Scenarios))
+	var missingFromCandidate []string
 	for _, bs := range bp.Scenarios {
+		baseNames[bs.Name] = true
 		cs, ok := candByName[bs.Name]
 		if !ok {
+			missingFromCandidate = append(missingFromCandidate, bs.Name)
 			continue
 		}
 		cb.add(bs.Name+" wall", "ms", bs.WallMS, cs.WallMS, false)
@@ -118,6 +123,17 @@ func comparePipelineReports(cb *compareBuilder, bp, cp *PipelineReport) error {
 		if bs.Accuracy != nil && cs.Accuracy != nil {
 			cb.add(bs.Name+" match%", "%", bs.Accuracy.MatchPct, cs.Accuracy.MatchPct, true)
 		}
+	}
+	var missingFromBaseline []string
+	for name := range candByName {
+		if !baseNames[name] {
+			missingFromBaseline = append(missingFromBaseline, name)
+		}
+	}
+	if len(missingFromCandidate) > 0 || len(missingFromBaseline) > 0 {
+		slices.Sort(missingFromBaseline)
+		slices.Sort(missingFromCandidate)
+		return fmt.Errorf("pipeline scenarios differ: missing from baseline %q, missing from candidate %q", missingFromBaseline, missingFromCandidate)
 	}
 	return nil
 }

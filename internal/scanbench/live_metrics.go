@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
@@ -279,6 +280,7 @@ func (s *liveSampler) summarize(from, to time.Time) (cpuS, peakWS, peakUnrec, pe
 	if len(win) < 2 {
 		return
 	}
+	slices.SortFunc(win, func(a, b liveSample) int { return a.t.Compare(b.t) })
 	first, last := win[0], win[len(win)-1]
 	if last.cpuUSec >= first.cpuUSec {
 		cpuS = float64(last.cpuUSec-first.cpuUSec) / 1e6
@@ -611,30 +613,21 @@ func scoreLiveAccuracy(ctx context.Context, db liveSQL, manifestPath string) (*L
 	}
 
 	report := &LiveAccuracyReport{}
-	if len(gotMovies) > 0 {
+	if len(wantMovies) > 0 {
 		mAcc := scoreKindMap(gotMovies, wantMovies)
 		enrichUnmatchedMovieReasons(ctx, db, wantMovies, mAcc)
 		report.Movies = mAcc
 	}
-	if len(gotSeries) > 0 {
+	if len(wantSeries) > 0 {
 		report.Series = scoreKindMap(gotSeries, wantSeries)
 	}
 	return report, nil
 }
 
 func scoreKindMap(got, want map[string]string) *LiveAccuracyKind {
-	acc := &LiveAccuracyKind{}
-	folders := make([]string, 0, len(got))
-	for f := range got {
-		folders = append(folders, f)
-	}
-	slices.Sort(folders)
-	for _, folder := range folders {
-		exp, ok := want[folder]
-		if !ok {
-			continue
-		}
-		acc.Total++
+	acc := &LiveAccuracyKind{Total: len(want)}
+	for _, folder := range slices.Sorted(maps.Keys(want)) {
+		exp := want[folder]
 		actual := got[folder]
 		switch actual {
 		case "":
@@ -700,6 +693,40 @@ func enrichUnmatchedMovieReasons(ctx context.Context, db liveSQL, wantMovies map
 		}
 		acc.UnmatchedReasons[reason]++
 	}
+}
+
+type liveProfiler struct {
+	debugURL string
+	dir      string
+	pending  sync.WaitGroup
+	mu       sync.Mutex
+	files    []string
+}
+
+func (p *liveProfiler) schedule(ctx context.Context, label string, delay time.Duration) {
+	if strings.TrimSpace(p.debugURL) == "" || strings.TrimSpace(p.dir) == "" {
+		return
+	}
+	p.pending.Go(func() {
+		timer := time.NewTimer(delay)
+		defer timer.Stop()
+		select {
+		case <-ctx.Done():
+			return
+		case <-timer.C:
+		}
+		// Go's pprof endpoint accepts only one CPU profile at a time.
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		if ctx.Err() == nil {
+			p.files = append(p.files, capturePprofPair(ctx, p.debugURL, p.dir, label)...)
+		}
+	})
+}
+
+func (p *liveProfiler) wait() []string {
+	p.pending.Wait()
+	return p.files
 }
 
 func capturePprofPair(ctx context.Context, debugURL, outDir, label string) []string {

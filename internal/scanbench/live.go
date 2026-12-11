@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -22,7 +21,7 @@ type LiveConfig struct {
 	DebugURL        string        // optional pprof listener URL (e.g. http://127.0.0.1:6060)
 	PprofDir        string        // directory to save CPU/heap pprof profiles when DebugURL is set
 	Username        string        // default "bench"
-	Password        string        // default "BenchPass123!"
+	Password        string        // required for login or initial setup
 	MoviesDir       string        // container-visible path to movies root
 	TVDir           string        // container-visible path to TV root
 	ManifestPath    string        // optional ground-truth titles.json for accuracy scoring
@@ -40,7 +39,6 @@ type LiveConfig struct {
 func DefaultLiveConfig() LiveConfig {
 	return LiveConfig{
 		Username:      "bench",
-		Password:      "BenchPass123!",
 		WaitArtwork:   true,
 		PeopleSample:  30 * time.Second,
 		RunNoopRescan: true,
@@ -187,26 +185,22 @@ func RunLiveBenchmark(ctx context.Context, cfg LiveConfig) (*LiveReport, error) 
 	sampler := startLiveSampler(cfg.Container, client)
 	defer sampler.stop()
 
-	var pprofMu sync.Mutex
-	var pprofFiles []string
-	triggerPprof := func(phaseLabel string) {
-		if strings.TrimSpace(cfg.DebugURL) == "" || strings.TrimSpace(cfg.PprofDir) == "" {
-			return
-		}
-		go func() {
-			files := capturePprofPair(ctx, cfg.DebugURL, cfg.PprofDir, phaseLabel)
-			pprofMu.Lock()
-			pprofFiles = append(pprofFiles, files...)
-			pprofMu.Unlock()
-		}()
+	profileCtx, cancelProfiles := context.WithCancel(ctx)
+	profiles := liveProfiler{debugURL: cfg.DebugURL, dir: cfg.PprofDir}
+	defer func() {
+		cancelProfiles()
+		profiles.wait()
+	}()
+	scheduleProfile := func(label string, delay time.Duration) {
+		profiles.schedule(profileCtx, label, delay)
 	}
 
-	libIDs, err := runLiveScanPhase(ctx, cfg, client, db, sampler, triggerPprof, report)
+	libIDs, err := runLiveScanPhase(ctx, cfg, client, db, sampler, scheduleProfile, report)
 	if err != nil {
 		return nil, err
 	}
 	if cfg.WaitArtwork {
-		if err := runLiveArtworkPhase(ctx, cfg, client, db, sampler, triggerPprof, report); err != nil {
+		if err := runLiveArtworkPhase(ctx, cfg, client, db, sampler, scheduleProfile, report); err != nil {
 			return nil, err
 		}
 	}
@@ -230,9 +224,7 @@ func RunLiveBenchmark(ctx context.Context, cfg LiveConfig) (*LiveReport, error) 
 	if cfg.ArtworkConfigOn != "" {
 		report.DiskMiB = measureConfigDisk(cfg.ArtworkConfigOn)
 	}
-	pprofMu.Lock()
-	report.PprofFiles = slices.Clone(pprofFiles)
-	pprofMu.Unlock()
+	report.PprofFiles = profiles.wait()
 	return report, nil
 }
 
@@ -248,8 +240,10 @@ func setupLiveLibraries(ctx context.Context, cfg LiveConfig, client *liveAPIClie
 		}
 		var libIDs []string
 		for _, lib := range libs.Items {
+			if err := client.postJSON(ctx, "/api/v2/scan", map[string]any{"library_id": lib.ID}, nil); err != nil {
+				return nil, fmt.Errorf("trigger scan for library %s: %w", lib.ID, err)
+			}
 			libIDs = append(libIDs, lib.ID)
-			_ = client.postJSON(ctx, "/api/v2/scan", map[string]any{"library_id": lib.ID}, nil)
 		}
 		return libIDs, nil
 	}
@@ -289,7 +283,7 @@ func runLiveScanPhase(
 	client *liveAPIClient,
 	db liveSQL,
 	sampler *liveSampler,
-	triggerPprof func(string),
+	scheduleProfile func(string, time.Duration),
 	report *LiveReport,
 ) ([]string, error) {
 	beforeTuples, _ := queryTableTuplesLive(ctx, db)
@@ -301,7 +295,7 @@ func runLiveScanPhase(
 	if err != nil {
 		return nil, err
 	}
-	time.AfterFunc(4*time.Second, func() { triggerPprof("scan") })
+	scheduleProfile("scan", 4*time.Second)
 	if err := waitScanAndMatchDrained(ctx, db, cfg.PollInterval, priorDone+max(1, len(libIDs))); err != nil {
 		return nil, fmt.Errorf("wait scan+match: %w", err)
 	}
@@ -320,7 +314,7 @@ func runLiveArtworkPhase(
 	client *liveAPIClient,
 	db liveSQL,
 	sampler *liveSampler,
-	triggerPprof func(string),
+	scheduleProfile func(string, time.Duration),
 	report *LiveReport,
 ) error {
 	beforeTuples, _ := queryTableTuplesLive(ctx, db)
@@ -328,7 +322,7 @@ func runLiveArtworkPhase(
 	sampler.take()
 	tStart := time.Now()
 	_ = client.postJSON(ctx, "/api/v2/admin/tasks/cache_metadata_images/run", nil, nil)
-	time.AfterFunc(3*time.Second, func() { triggerPprof("artwork") })
+	scheduleProfile("artwork", 3*time.Second)
 	if err := waitNonPersonArtworkDrained(ctx, db, cfg.PollInterval); err != nil {
 		return fmt.Errorf("wait artwork cache: %w", err)
 	}
@@ -451,6 +445,9 @@ func waitLiveReady(ctx context.Context, client *liveAPIClient) error {
 }
 
 func ensureLiveAuth(ctx context.Context, client *liveAPIClient, user, pass string) error {
+	if pass == "" {
+		return errors.New("admin password is required (use -pass or SILO_BENCH_PASSWORD)")
+	}
 	var setupState struct {
 		NeedsSetup bool `json:"needs_setup"`
 	}

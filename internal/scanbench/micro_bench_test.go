@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/artworkkey"
+	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/imageutil"
 	"github.com/Silo-Server/silo-server/internal/naming"
 	"github.com/Silo-Server/silo-server/internal/scanbench"
@@ -194,7 +195,7 @@ func BenchmarkProbeFile(b *testing.B) {
 		b.Fatal(err)
 	}
 	mp4Path := filepath.Join(dir, "clip.mp4")
-	cmd := exec.Command(ffmpegPath, "-y", "-hide_banner", "-loglevel", "error", "-i", mkvPath, "-c", "copy", "-movflags", "+faststart", mp4Path)
+	cmd := fspath.CommandContext(b.Context(), ffmpegPath, "-y", "-hide_banner", "-loglevel", "error", "-i", mkvPath, "-c", "copy", "-movflags", "+faststart", mp4Path)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		b.Fatalf("remux mp4: %v: %s", err, string(out))
 	}

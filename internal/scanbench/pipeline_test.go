@@ -6,11 +6,55 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/matroska"
+	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/scanner"
 )
+
+func TestSyntheticProviderIncludesIncrementalEpisodeBeforeScan(t *testing.T) {
+	cfg := DefaultPipelineConfig()
+	cfg.Series = 84
+	cfg.EpisodesPerSeries = 2
+	tree, err := BuildSyntheticTree(t.TempDir(), kindSeries, cfg, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider := newBenchProvider(tree.Titles, 0)
+	title := tree.Titles[20]
+	episodes, err := provider.GetEpisodes(t.Context(), metadata.EpisodesRequest{
+		ProviderIDs: title.providerIDs(), SeasonNumber: 1,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(episodes, func(ep metadata.EpisodeResult) bool { return ep.EpisodeNumber == 70 }) {
+		t.Fatalf("provider episodes %+v, missing planned S01E70", episodes)
+	}
+	added, err := tree.AddIncrementalFiles(provider)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if added != 21 || filepath.Base(tree.Files[len(tree.Files)-1]) != title.Title+" (2015) - S01E70.mp4" {
+		t.Fatalf("added %d, final file %s; want 21 additions ending at S01E70", added, tree.Files[len(tree.Files)-1])
+	}
+}
+
+func TestSyntheticCodesStayUniqueBeyondThreeLetters(t *testing.T) {
+	if got := syntheticCode(2); got != "Aad" {
+		t.Fatalf("syntheticCode(2) = %q, want Aad after reserved Aac", got)
+	}
+	seen := make(map[string]bool)
+	for i := range 20_000 {
+		code := syntheticCode(i)
+		if seen[code] {
+			t.Fatalf("syntheticCode(%d) reused %q", i, code)
+		}
+		seen[code] = true
+	}
+}
 
 func TestSyntheticMatroskaCopiesAreValidAndDistinct(t *testing.T) {
 	ffmpeg, err := exec.LookPath("ffmpeg")

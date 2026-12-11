@@ -2,6 +2,7 @@ package scanbench_test
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -42,6 +43,36 @@ func TestDefaultMatchCorpusLoadsAndEvaluates(t *testing.T) {
 	}
 	if res.Wrong != 0 {
 		t.Fatalf("expected 0 wrong matches on default corpus, got %d: %+v", res.Wrong, res.Misses)
+	}
+}
+
+func TestMatchOverallPassRequiresParseAndMatch(t *testing.T) {
+	positive := scanbench.MatchCase{
+		ID:          "positive",
+		LibraryType: "movies",
+		LibraryRoot: "/media/movies",
+		FilePath:    "/media/movies/Bench Film (2020)/Bench Film (2020).mkv",
+		SearchResults: []scanbench.CorpusSearchResult{{
+			Name: "Bench Film", Year: 2020, Provider: "tmdb", ProviderIDs: map[string]string{"tmdb": "123"},
+		}},
+		ExpectMatch: scanbench.MatchExpectation{Outcome: "matched", Provider: "tmdb", ID: "123"},
+	}
+	negative := positive
+	negative.ID = "negative"
+	negative.SearchResults = nil
+	negative.ExpectMatch = scanbench.MatchExpectation{Outcome: "unmatched"}
+	badPositive, badNegative := positive, negative
+	badPositive.ID, badNegative.ID = "bad-positive-parse", "bad-negative-parse"
+	badPositive.ExpectParse = &scanbench.ParseExpectation{Title: "Different Title"}
+	badNegative.ExpectParse = badPositive.ExpectParse
+	corpus := &scanbench.MatchCorpus{Cases: []scanbench.MatchCase{positive, negative, badPositive, badNegative}}
+	res, err := scanbench.RunMatchSuite(corpus, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.ParseFailed != 2 || res.Correct != 2 || res.TrueNegatives != 2 || res.OverallPassPct != 50 {
+		t.Fatalf("got parse failures %d, correct %d, true negatives %d, overall pass %v%%; want 2, 2, 2, 50%%",
+			res.ParseFailed, res.Correct, res.TrueNegatives, res.OverallPassPct)
 	}
 }
 
@@ -136,5 +167,19 @@ func TestReportRoundTripAndCompare(t *testing.T) {
 	out := scanbench.FormatCompare(gotBase, gotCand, rows, true)
 	if out == "" {
 		t.Fatal("expected markdown compare output")
+	}
+}
+
+func TestComparePipelineReportsRequiresSameScenarios(t *testing.T) {
+	base := &scanbench.Report{Kind: scanbench.ReportKindPipeline, Pipeline: &scanbench.PipelineReport{
+		Scenarios: []scanbench.PipelineScenarioResult{{Name: "movies-first"}, {Name: "movies-noop"}},
+	}}
+	candidate := &scanbench.Report{Kind: scanbench.ReportKindPipeline, Pipeline: &scanbench.PipelineReport{
+		Scenarios: []scanbench.PipelineScenarioResult{{Name: "movies-first"}, {Name: "series-first"}},
+	}}
+	rows, err := scanbench.CompareReports(base, candidate)
+	if err == nil || !strings.Contains(err.Error(), `missing from baseline ["series-first"]`) ||
+		!strings.Contains(err.Error(), `missing from candidate ["movies-noop"]`) || len(rows) != 0 {
+		t.Fatalf("comparison returned rows %+v, error %v; want both missing scenarios and no rows", rows, err)
 	}
 }

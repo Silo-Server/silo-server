@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
+	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/matroska"
 	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/scanner"
@@ -26,13 +28,14 @@ import (
 
 // SyntheticTitle defines one generated movie or series in a synthetic library.
 type SyntheticTitle struct {
-	Title        string
-	Year         int
-	Kind         string // "movie" or "series"
-	ID           string
-	HasAmbigTie  bool
-	Episodes     int
-	MultiEpFirst bool
+	Title              string
+	Year               int
+	Kind               string // "movie" or "series"
+	ID                 string
+	HasAmbigTie        bool
+	Episodes           int
+	MultiEpFirst       bool
+	incrementalEpisode int
 }
 
 func (t SyntheticTitle) providerIDs() map[string]string {
@@ -40,6 +43,22 @@ func (t SyntheticTitle) providerIDs() map[string]string {
 		return map[string]string{"tvdb": t.ID, providerTMDB: "9" + t.ID}
 	}
 	return map[string]string{providerTMDB: t.ID}
+}
+
+func (t SyntheticTitle) seasonCount() int {
+	if t.Episodes >= 8 {
+		return 2
+	}
+	return 1
+}
+
+func (t SyntheticTitle) episodesInSeason(season int) int {
+	seasons := t.seasonCount()
+	count := t.Episodes / seasons
+	if season == seasons {
+		count += t.Episodes % seasons
+	}
+	return count
 }
 
 // SyntheticTree holds a generated movie or series library on disk.
@@ -193,6 +212,7 @@ func movieVariantSuffixes(idx, total int) []string {
 func populateSyntheticSeries(tree *SyntheticTree, cfg PipelineConfig, ext string) error {
 	n := max(cfg.Series, 1)
 	eps := max(cfg.EpisodesPerSeries, 2)
+	incrementalSeries := max(1, n/4)
 	for i := range n {
 		title := SyntheticTitle{
 			Title:        "Bench Show " + syntheticCode(i),
@@ -201,6 +221,10 @@ func populateSyntheticSeries(tree *SyntheticTree, cfg PipelineConfig, ext string
 			ID:           strconv.Itoa(700000 + i),
 			Episodes:     eps,
 			MultiEpFirst: i == 0 && eps >= 4,
+		}
+		if i < incrementalSeries {
+			// The provider knows about this episode before the file arrives.
+			title.incrementalEpisode = max(50+i, title.episodesInSeason(1)+1)
 		}
 		tree.Titles = append(tree.Titles, title)
 		if err := writeSyntheticShowEpisodes(tree, title, i, ext); err != nil {
@@ -217,22 +241,12 @@ func writeSyntheticShowEpisodes(tree *SyntheticTree, title SyntheticTitle, idx i
 	if idx%4 == 3 {
 		folder += " {tvdb-" + title.ID + "}"
 	}
-	seasons := 1
-	if title.Episodes >= 8 {
-		seasons = 2
-	}
-	perSeason := title.Episodes / seasons
-	rem := title.Episodes % seasons
-	for s := 1; s <= seasons; s++ {
-		seasonEps := perSeason
-		if s == seasons {
-			seasonEps += rem
-		}
+	for s := 1; s <= title.seasonCount(); s++ {
 		seasonDir := filepath.Join(tree.Root, folder, fmt.Sprintf("Season %02d", s))
 		if idx == 0 && s == 1 {
 			tree.SubtreeScope = seasonDir
 		}
-		for e := 1; e <= seasonEps; e++ {
+		for e := 1; e <= title.episodesInSeason(s); e++ {
 			if title.MultiEpFirst && s == 1 && e == 2 {
 				continue
 			}
@@ -249,8 +263,8 @@ func writeSyntheticShowEpisodes(tree *SyntheticTree, title SyntheticTitle, idx i
 	return nil
 }
 
-// AddIncrementalFiles adds ~5% new movies (or 1 new episode per series) to
-// simulate an incremental library update.
+// AddIncrementalFiles simulates a library update with ~5% new movies or one
+// new episode for about a quarter of the series.
 func (t *SyntheticTree) AddIncrementalFiles(provider *benchProvider) (int, error) {
 	ext := ".mp4"
 	if t.baseClipPath != "" {
@@ -281,20 +295,17 @@ func (t *SyntheticTree) AddIncrementalFiles(provider *benchProvider) (int, error
 		return added, nil
 	}
 
-	// Series: add one new episode to the first 5 (or all) series in Season 01.
-	limit := min(len(t.Titles), max(1, len(t.Titles)/4))
-	for i := range limit {
-		st := &t.Titles[i]
-		st.Episodes++
-		provider.addTitle(*st)
+	for i, st := range t.Titles {
+		if st.incrementalEpisode == 0 {
+			continue
+		}
 		stem := fmt.Sprintf("%s (%d)", st.Title, st.Year)
 		folder := stem
 		if i%4 == 3 {
 			folder += " {tvdb-" + st.ID + "}"
 		}
 		seasonDir := filepath.Join(t.Root, folder, "Season 01")
-		nextEp := 50 + i
-		p := filepath.Join(seasonDir, fmt.Sprintf("%s - S01E%02d%s", stem, nextEp, ext))
+		p := filepath.Join(seasonDir, fmt.Sprintf("%s - S01E%02d%s", stem, st.incrementalEpisode, ext))
 		if err := t.writeMediaFile(p); err != nil {
 			return added, err
 		}
@@ -338,21 +349,23 @@ func (t *SyntheticTree) materializeMediaFile(path string, idx int) error {
 }
 
 func syntheticCode(index int) string {
-	for candidate, accepted := 0, 0; ; candidate++ {
-		code := string([]byte{
-			'A' + byte((candidate/676)%26),
-			'a' + byte((candidate/26)%26),
-			'a' + byte(candidate%26),
-		})
-		switch strings.ToLower(code) {
-		case "aac", "dts", "hdr", "sdr", "vff":
-			continue
+	const alphabet = "abcdefghijklmnopqrstuvwxyz"
+	const radix = len(alphabet)
+	// Skip strings that the naming parser treats as release tags.
+	for _, reserved := range [...]string{"aac", "dts", "hdr", "sdr", "vff"} {
+		position := int(reserved[0]-'a')*radix*radix + int(reserved[1]-'a')*radix + int(reserved[2]-'a')
+		if index >= position {
+			index++
 		}
-		if accepted == index {
-			return code
-		}
-		accepted++
 	}
+	var code []byte
+	for len(code) < 3 || index > 0 {
+		code = append(code, alphabet[index%radix])
+		index /= radix
+	}
+	slices.Reverse(code)
+	code[0] -= 'a' - 'A'
+	return string(code)
 }
 
 // GenerateBaseClip encodes a 5-second 1080p H.264/AAC clip for probe benchmarks.
@@ -371,7 +384,7 @@ func GenerateBaseClip(ctx context.Context, ffmpegPath, outPath string) error {
 		"-c:a", "aac", "-b:a", "96k",
 		outPath,
 	}
-	cmd := exec.CommandContext(ctx, ffmpegPath, args...) //nolint:gosec // Operator-configured ffmpeg binary path.
+	cmd := fspath.CommandContext(ctx, ffmpegPath, args...)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("generate base clip via %s: %w: %s", ffmpegPath, err, strings.TrimSpace(string(out)))
 	}
@@ -652,10 +665,7 @@ func (p *benchProvider) GetSeasons(ctx context.Context, req metadata.SeasonsRequ
 	if !ok {
 		return nil, nil
 	}
-	seasons := 1
-	if t.Episodes >= 8 {
-		seasons = 2
-	}
+	seasons := t.seasonCount()
 	out := make([]metadata.SeasonResult, 0, seasons)
 	for s := 1; s <= seasons; s++ {
 		out = append(out, metadata.SeasonResult{
@@ -675,19 +685,11 @@ func (p *benchProvider) GetEpisodes(ctx context.Context, req metadata.EpisodesRe
 	if !ok {
 		return nil, nil
 	}
-	seasons := 1
-	if t.Episodes >= 8 {
-		seasons = 2
-	}
+	seasons := t.seasonCount()
 	if req.SeasonNumber < 1 || req.SeasonNumber > seasons {
 		return nil, nil
 	}
-	perSeason := t.Episodes / seasons
-	count := perSeason
-	if req.SeasonNumber == seasons {
-		count += t.Episodes % seasons
-	}
-	// Include headroom for incremental episodes added at 50..70.
+	count := t.episodesInSeason(req.SeasonNumber)
 	out := make([]metadata.EpisodeResult, 0, count+1)
 	for e := 1; e <= count; e++ {
 		out = append(out, metadata.EpisodeResult{
@@ -696,14 +698,12 @@ func (p *benchProvider) GetEpisodes(ctx context.Context, req metadata.EpisodesRe
 			Title:         fmt.Sprintf("Episode %d", e),
 		})
 	}
-	if req.SeasonNumber == 1 {
-		for e := 50; e < 70; e++ {
-			out = append(out, metadata.EpisodeResult{
-				SeasonNumber:  1,
-				EpisodeNumber: e,
-				Title:         fmt.Sprintf("Episode %d", e),
-			})
-		}
+	if req.SeasonNumber == 1 && t.incrementalEpisode > 0 {
+		out = append(out, metadata.EpisodeResult{
+			SeasonNumber:  1,
+			EpisodeNumber: t.incrementalEpisode,
+			Title:         fmt.Sprintf("Episode %d", t.incrementalEpisode),
+		})
 	}
 	return out, nil
 }

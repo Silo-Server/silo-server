@@ -61,7 +61,7 @@ SILO_BENCH_DATABASE_URL="postgres://..." \
     -real-probe -cpuprofile scratch/pipe-cpu.pb.gz -memprofile scratch/pipe-heap.pb.gz \
     -label baseline-realprobe -out scratch/baseline-pipeline-realprobe.json
 
-# 4. Live Silo AIO container benchmark
+# 4. Live Silo AIO container benchmark (set SILO_BENCH_PASSWORD first)
 go run ./cmd/scanbench live \
   -url http://127.0.0.1:8080 \
   -container silo-bench \
@@ -75,6 +75,10 @@ go run ./cmd/scanbench live \
 go run ./cmd/scanbench compare scratch/baseline-pipeline.json scratch/candidate-pipeline.json
 go run ./cmd/scanbench compare -markdown scratch/baseline-match.json scratch/candidate-match.json
 ```
+
+Live runs require an explicit admin password, either through
+`SILO_BENCH_PASSWORD` or `-pass`. On a fresh server, the benchmark uses that
+password to create the administrator.
 
 ## Complementary CI regression gate
 

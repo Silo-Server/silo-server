@@ -67,12 +67,20 @@ Run "scanbench <subcommand> -h" for subcommand flags.
 `)
 }
 
+func printSummary(reportPath, summary string) {
+	output := os.Stdout
+	if reportPath == "-" {
+		output = os.Stderr
+	}
+	_, _ = fmt.Fprint(output, summary)
+}
+
 func runMatch(args []string) error {
 	fs := flag.NewFlagSet("match", flag.ContinueOnError)
 	corpusPath := fs.String("corpus", "", "path to match corpus JSON (defaults to embedded corpus)")
 	iters := fs.Int("iters", 200, "timing iterations over corpus")
 	label := fs.String("label", "", "optional label stored in JSON report")
-	outPath := fs.String("out", "", "write JSON report to path")
+	outPath := fs.String("out", "", "write JSON report to path (use - for stdout)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -85,7 +93,7 @@ func runMatch(args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Print(scanbench.FormatMatchSummary(res))
+	printSummary(*outPath, scanbench.FormatMatchSummary(res))
 	if *outPath != "" {
 		rep := scanbench.NewReport(scanbench.ReportKindMatch, *label, started)
 		rep.FinishedAt = time.Now().UTC()
@@ -117,7 +125,7 @@ func runPipeline(args []string) error {
 	cpuProf := fs.String("cpuprofile", "", "write Go CPU profile to path")
 	memProf := fs.String("memprofile", "", "write Go heap profile to path")
 	label := fs.String("label", "", "optional label stored in JSON report")
-	outPath := fs.String("out", "", "write JSON report to path")
+	outPath := fs.String("out", "", "write JSON report to path (use - for stdout)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -173,7 +181,7 @@ func runPipeline(args []string) error {
 		_ = f.Close()
 	}
 
-	fmt.Print(scanbench.FormatPipelineSummary(res))
+	printSummary(*outPath, scanbench.FormatPipelineSummary(res))
 	if *outPath != "" {
 		rep := scanbench.NewReport(scanbench.ReportKindPipeline, *label, started)
 		rep.FinishedAt = time.Now().UTC()
@@ -196,7 +204,7 @@ func runLive(args []string) error {
 	fs.StringVar(&cfg.DebugURL, "debug-url", "", "optional pprof listener URL (e.g. http://127.0.0.1:6060)")
 	fs.StringVar(&cfg.PprofDir, "pprof-dir", "", "directory to save pprof captures when -debug-url is set")
 	fs.StringVar(&cfg.Username, "user", cfg.Username, "admin username")
-	fs.StringVar(&cfg.Password, "pass", cfg.Password, "admin password")
+	fs.StringVar(&cfg.Password, "pass", "", "admin password (falls back to SILO_BENCH_PASSWORD)")
 	fs.StringVar(&cfg.MoviesDir, "movies-dir", "", "container-visible movies media root path")
 	fs.StringVar(&cfg.TVDir, "tv-dir", "", "container-visible TV media root path")
 	fs.StringVar(&cfg.ManifestPath, "manifest", "", "ground-truth titles.json path for match accuracy scoring")
@@ -209,9 +217,12 @@ func runLive(args []string) error {
 	fs.DurationVar(&cfg.PollInterval, "poll", cfg.PollInterval, "queue polling interval")
 	fs.StringVar(&cfg.ArtworkConfigOn, "config-dir", "", "host path to container /config directory for disk breakdown")
 	label := fs.String("label", "", "optional label stored in JSON report")
-	outPath := fs.String("out", "", "write JSON report to path")
+	outPath := fs.String("out", "", "write JSON report to path (use - for stdout)")
 	if err := fs.Parse(args); err != nil {
 		return err
+	}
+	if cfg.Password == "" {
+		cfg.Password = os.Getenv("SILO_BENCH_PASSWORD")
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -222,7 +233,7 @@ func runLive(args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Print(scanbench.FormatLiveSummary(res))
+	printSummary(*outPath, scanbench.FormatLiveSummary(res))
 	if *outPath != "" {
 		rep := scanbench.NewReport(scanbench.ReportKindLive, *label, started)
 		rep.FinishedAt = time.Now().UTC()
