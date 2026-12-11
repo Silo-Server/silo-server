@@ -274,26 +274,44 @@ func (h *AuthHandler) HandleAuthenticateByName(w http.ResponseWriter, r *http.Re
 // few minutes, so a household's devices would otherwise be refused there.
 // The name's attempt budget still counts the attempt.
 //
-// The name is the body's one "Username" field, in any letter case, as the
-// handler decodes it. A body that is not one JSON object, is larger than
-// the handler accepts, or names the field more than once is not admitted,
-// so the handler cannot sign in another name than the one checked. The body
-// is put back for the handler, read or not.
+// Only this route is admitted. The login budget is shared with native
+// sign-in, which runs the same check and is never admitted. The name is the
+// body's one "Username" field, in any letter case, as the handler decodes
+// it. A body that is not one JSON object, is larger than the handler
+// accepts, or names the field more than once is not admitted, so the
+// handler cannot sign in another name than the one checked. The body is put
+// back for the handler, read or not.
 func SignInAdmission(svc *auth.Service) func(*http.Request) bool {
 	return func(r *http.Request) bool {
-		if svc == nil || r.Body == nil || r.Body == http.NoBody {
+		if svc == nil {
 			return false
 		}
-		device := authorizationValue(r, "DeviceId")
-		if device == "" {
-			return false
-		}
-		name := peekSignInName(r)
-		if name == "" {
+		device, name, ok := signInAdmissionRequest(r)
+		if !ok {
 			return false
 		}
 		return svc.KnowsSignInDevice(r.Context(), device, name, signInBudgetName(name))
 	}
+}
+
+// authenticateByNamePath is the password sign-in route as the listener's
+// path normalization leaves it, without an /emby or /jellyfin prefix.
+const authenticateByNamePath = "/Users/AuthenticateByName"
+
+// signInAdmissionRequest is the device and name a Jellyfin password sign-in
+// asks SignInAdmission about, and false for any other request, such as a
+// native sign-in on the same budget, or one that names no device or name.
+func signInAdmissionRequest(r *http.Request) (device, name string, ok bool) {
+	if r.Method != http.MethodPost || !strings.EqualFold(r.URL.Path, authenticateByNamePath) ||
+		r.Body == nil || r.Body == http.NoBody {
+		return "", "", false
+	}
+	device = authorizationValue(r, "DeviceId")
+	if device == "" {
+		return "", "", false
+	}
+	name = peekSignInName(r)
+	return device, name, name != ""
 }
 
 // peekSignInName reads the body's one "Username" field (any letter case) and
