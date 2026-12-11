@@ -1,0 +1,64 @@
+package tmdb
+
+import (
+	"net/http"
+	"reflect"
+	"testing"
+)
+
+// The credits a person page lists come from TMDB's combined credits: one
+// card per title, with every role the person had on it, newest first. An
+// appearance as themselves (talk shows, award shows, "Self" cameos) is not
+// a part in the title, so it is left out.
+func TestPersonCreditsListsTheTitlesThePersonWorkedOn(t *testing.T) {
+	var gotPath string
+	client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		_, _ = w.Write([]byte(`{
+		  "cast": [
+		    {"id": 1399, "media_type": "tv", "name": "Game of Thrones", "first_air_date": "2011-04-17", "poster_path": "/got.jpg", "character": "Daenerys Targaryen", "genre_ids": [18]},
+		    {"id": 59941, "media_type": "tv", "name": "The Tonight Show", "first_air_date": "2014-02-17", "character": "Self - Guest", "genre_ids": [10767]},
+		    {"id": 2000, "media_type": "movie", "title": "Awards Night", "release_date": "2019-02-24", "character": "Herself"},
+		    {"id": 1234, "media_type": "movie", "title": "Terminator Genisys", "release_date": "2015-06-23", "character": "Sarah Connor", "popularity": 12.5, "vote_average": 5.9},
+		    {"id": 777, "media_type": "tv", "name": "Talk Hour", "first_air_date": "2020-01-01", "character": "Guest", "genre_ids": [10767]},
+		    {"id": 5555, "media_type": "movie", "title": "Untitled Project", "release_date": "", "character": "Lead"}
+		  ],
+		  "crew": [
+		    {"id": 1234, "media_type": "movie", "title": "Terminator Genisys", "release_date": "2015-06-23", "job": "Producer", "department": "Production"},
+		    {"id": 8888, "media_type": "movie", "title": "Thanked Film", "release_date": "2021-01-01", "job": "Thanks", "department": "Crew"},
+		    {"id": 9999, "media_type": "movie", "title": "Directed Film", "release_date": "2022-05-01", "job": "Director", "department": "Directing"}
+		  ]
+		}`))
+	})
+
+	credits, err := client.PersonCredits(t.Context(), 1223786)
+	if err != nil {
+		t.Fatalf("PersonCredits: %v", err)
+	}
+	if gotPath != "/person/1223786/combined_credits" {
+		t.Fatalf("requested %q", gotPath)
+	}
+	type row struct {
+		ID        int
+		MediaType string
+		Title     string
+		Year      int
+		Roles     []string
+	}
+	got := make([]row, 0, len(credits))
+	for _, c := range credits {
+		got = append(got, row{c.ID, c.MediaType, c.Title, c.Year, c.Roles})
+	}
+	want := []row{
+		{9999, "movie", "Directed Film", 2022, []string{"Director"}},
+		{1234, "movie", "Terminator Genisys", 2015, []string{"Sarah Connor", "Producer"}},
+		{1399, "series", "Game of Thrones", 2011, []string{"Daenerys Targaryen"}},
+		{5555, "movie", "Untitled Project", 0, []string{"Lead"}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("credits =\n%+v\nwant\n%+v", got, want)
+	}
+	if credits[2].PosterPath != "/got.jpg" {
+		t.Fatalf("poster paths not carried: %+v", credits)
+	}
+}

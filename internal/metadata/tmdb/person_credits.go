@@ -1,0 +1,163 @@
+package tmdb
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+)
+
+// PersonCredit is one movie or series a person worked on, with every role
+// they had on it: characters for cast credits, then jobs for crew credits.
+type PersonCredit struct {
+	MediaResult
+	Roles []string
+}
+
+// Talk shows, news and reality TV list people as themselves; a credit there
+// is an appearance, not a part in the title.
+var appearanceGenres = []int{10763, 10764, 10767}
+
+type personCreditEntry struct {
+	ID           int     `json:"id"`
+	MediaType    string  `json:"media_type"`
+	Title        string  `json:"title"`
+	Name         string  `json:"name"`
+	Overview     string  `json:"overview"`
+	PosterPath   string  `json:"poster_path"`
+	BackdropPath string  `json:"backdrop_path"`
+	ReleaseDate  string  `json:"release_date"`
+	FirstAirDate string  `json:"first_air_date"`
+	Popularity   float64 `json:"popularity"`
+	VoteAverage  float64 `json:"vote_average"`
+	GenreIDs     []int   `json:"genre_ids"`
+	Character    string  `json:"character"`
+	Job          string  `json:"job"`
+	Department   string  `json:"department"`
+}
+
+type personCreditsResponse struct {
+	Cast []personCreditEntry `json:"cast"`
+	Crew []personCreditEntry `json:"crew"`
+}
+
+// PersonCredits lists the movies and series a TMDB person is credited on,
+// one entry per title, newest first and undated titles last. Appearances as
+// themselves and "Thanks" crew credits are left out. Results are cached for
+// the response cache TTL.
+func (c *Client) PersonCredits(ctx context.Context, personID int) ([]PersonCredit, error) {
+	if personID <= 0 {
+		return nil, fmt.Errorf("tmdb: person id must be > 0 (got %d)", personID)
+	}
+	path := fmt.Sprintf("/person/%d/combined_credits", personID)
+	var credits []PersonCredit
+	if cached, ok := c.personCreditsCache.Get(path); ok {
+		credits = *cached
+	} else {
+		value, err := c.sharedFetch(ctx, "person_credits:"+path, func(ctx context.Context) (any, error) {
+			var resp personCreditsResponse
+			if err := c.doGet(ctx, path, &resp); err != nil {
+				return nil, err
+			}
+			credits := normalizePersonCredits(resp)
+			if c.responseCacheTTL > 0 {
+				c.personCreditsCache.Set(path, &credits, c.responseCacheTTL)
+			}
+			return credits, nil
+		})
+		if err != nil {
+			return nil, err
+		}
+		credits = value.([]PersonCredit)
+	}
+	out := make([]PersonCredit, len(credits))
+	for i, credit := range credits {
+		credit.Roles = slices.Clone(credit.Roles)
+		out[i] = credit
+	}
+	return out, nil
+}
+
+func normalizePersonCredits(resp personCreditsResponse) []PersonCredit {
+	type key struct {
+		mediaType string
+		id        int
+	}
+	index := map[key]int{}
+	var out []PersonCredit
+	add := func(entry personCreditEntry, role string) {
+		mediaType := ""
+		switch entry.MediaType {
+		case "movie":
+			mediaType = "movie"
+		case "tv":
+			mediaType = "series"
+		default:
+			return
+		}
+		if entry.ID <= 0 {
+			return
+		}
+		k := key{mediaType, entry.ID}
+		i, seen := index[k]
+		if !seen {
+			title, date := entry.Title, entry.ReleaseDate
+			if mediaType == "series" {
+				title, date = entry.Name, entry.FirstAirDate
+			}
+			index[k] = len(out)
+			out = append(out, PersonCredit{MediaResult: MediaResult{
+				ID: entry.ID, MediaType: mediaType, Title: title, Overview: entry.Overview,
+				PosterPath: entry.PosterPath, BackdropPath: entry.BackdropPath, ReleaseDate: date,
+				Year: releaseYear(date), Popularity: entry.Popularity, VoteAverage: entry.VoteAverage,
+			}})
+			i = len(out) - 1
+		}
+		if role = strings.TrimSpace(role); role != "" && !slices.Contains(out[i].Roles, role) {
+			out[i].Roles = append(out[i].Roles, role)
+		}
+	}
+	for _, entry := range resp.Cast {
+		if isAppearance(entry) {
+			continue
+		}
+		add(entry, entry.Character)
+	}
+	for _, entry := range resp.Crew {
+		if strings.EqualFold(entry.Job, "Thanks") {
+			continue
+		}
+		add(entry, entry.Job)
+	}
+	slices.SortStableFunc(out, func(a, b PersonCredit) int {
+		// Undated titles (announced, in development) sort last.
+		if (a.ReleaseDate == "") != (b.ReleaseDate == "") {
+			if a.ReleaseDate == "" {
+				return 1
+			}
+			return -1
+		}
+		if c := cmp.Compare(b.ReleaseDate, a.ReleaseDate); c != 0 {
+			return c
+		}
+		return cmp.Compare(b.Popularity, a.Popularity)
+	})
+	return out
+}
+
+// isAppearance reports a cast credit where the person plays themselves.
+func isAppearance(entry personCreditEntry) bool {
+	for _, genre := range entry.GenreIDs {
+		if slices.Contains(appearanceGenres, genre) {
+			return true
+		}
+	}
+	character := strings.ToLower(strings.TrimSpace(entry.Character))
+	for _, self := range []string{"self", "himself", "herself", "themselves", "themself"} {
+		if character == self || strings.HasPrefix(character, self+" ") || strings.HasPrefix(character, self+"(") {
+			return true
+		}
+	}
+	return false
+}

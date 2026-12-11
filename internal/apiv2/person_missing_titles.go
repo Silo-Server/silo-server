@@ -1,0 +1,115 @@
+package apiv2
+
+import (
+	"context"
+	"net/http"
+	"strconv"
+	"strings"
+
+	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
+)
+
+// PersonMissingTitlesInput names the person and narrows the list.
+type PersonMissingTitlesInput struct {
+	ID        ID     `path:"id" doc:"Person identifier" example:"7"`
+	MediaType string `query:"media_type" enum:"movie,series,all" default:"all" doc:"Restrict the list to movies or series" example:"all"`
+}
+
+// PersonMissingTitle is one title the person is credited on that the
+// library does not have, as a request card.
+type PersonMissingTitle struct {
+	RequestMediaResult
+	Roles []string `json:"roles" doc:"The person's roles on the title: characters played, then crew jobs. Empty, never null" example:"[\"Vincent Hanna\"]"`
+}
+
+// PersonMissingTitles is the listPersonMissingTitles response.
+type PersonMissingTitles struct {
+	TMDBLinked bool                 `json:"tmdb_linked" doc:"Whether the person has a TMDB ID. A person without one has no provider filmography, so items is empty" example:"true"`
+	Items      []PersonMissingTitle `json:"items" doc:"The person's movies and series the library does not have, newest first and undated titles last. Appearances as themselves are left out. Each carries its request state: with requests turned off it reads requests_disabled rather than the list going away. Empty, never null"`
+}
+
+// PersonMissingTitlesOutput wraps PersonMissingTitles.
+type PersonMissingTitlesOutput struct {
+	Body PersonMissingTitles
+}
+
+// PersonMissingTitlesCapability says whether listPersonMissingTitles answers.
+type PersonMissingTitlesCapability struct {
+	Capability
+}
+
+// PersonMissingTitlesCapabilityOutput is the getPersonMissingTitlesCapability response.
+type PersonMissingTitlesCapabilityOutput struct {
+	Status       int
+	ETag         string `header:"ETag"`
+	CacheControl string `header:"Cache-Control"`
+	Body         PersonMissingTitlesCapability
+}
+
+func registerPersonMissingTitles(reg *Registry) {
+	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/capabilities/person-missing-titles", "getPersonMissingTitlesCapability", "catalog",
+		"Discover listPersonMissingTitles, the person page's list of titles the library does not have.")),
+		reg.getPersonMissingTitlesCapability)
+
+	op := humaOp(http.MethodGet, Prefix+"/catalog/people/{id}/missing-titles", "listPersonMissingTitles", "catalog",
+		"The movies and series a person is credited on (cast or crew) that the library does not have, from TMDB, each with the request state the viewer would see on discovery. A profile blocked from requests is refused.")
+	Register(reg, Operation{Operation: op, Class: ClassProfileScoped, ServiceBacked: true}, reg.listPersonMissingTitles)
+}
+
+func (reg *Registry) getPersonMissingTitlesCapability(_ context.Context, _ *CapabilityInput) (*PersonMissingTitlesCapabilityOutput, error) {
+	configured := reg.deps.Requests != nil && reg.deps.People != nil
+	doc := PersonMissingTitlesCapability{Capability: Capability{State: configuredCapabilityState(configured)}}
+	return &PersonMissingTitlesCapabilityOutput{Body: doc}, nil
+}
+
+func (reg *Registry) listPersonMissingTitles(ctx context.Context, in *PersonMissingTitlesInput) (*PersonMissingTitlesOutput, error) {
+	people, p := reg.people()
+	if p != nil {
+		return nil, p
+	}
+	svc, viewer, p := reg.requestViewer(ctx)
+	if p != nil {
+		return nil, p
+	}
+	id, p := in.ID.positive(locationPathID)
+	if p != nil {
+		return nil, p
+	}
+	filter, p := reg.peopleAccessFilter(ctx)
+	if p != nil {
+		return nil, p
+	}
+	person, err := people.Person(ctx, int64(id), false, filter)
+	if err != nil {
+		return nil, serviceProblem(err)
+	}
+	out := PersonMissingTitles{Items: []PersonMissingTitle{}}
+	tmdbPersonID, err := strconv.Atoi(strings.TrimSpace(person.TmdbID))
+	if err != nil || tmdbPersonID <= 0 {
+		return &PersonMissingTitlesOutput{Body: out}, nil
+	}
+	out.TMDBLinked = true
+
+	mediaType := mediarequests.MediaType(in.MediaType)
+	if mediaType == "all" {
+		mediaType = ""
+	}
+	titles, err := svc.PersonMissingTitles(ctx, viewer, tmdbPersonID, mediaType)
+	if err != nil {
+		return nil, requestProblem(err)
+	}
+	results := make([]mediarequests.MediaResult, 0, len(titles))
+	for _, title := range titles {
+		results = append(results, title.MediaResult)
+	}
+	for i, result := range requestMediaResultsOf(results) {
+		out.Items = append(out.Items, PersonMissingTitle{RequestMediaResult: result, Roles: NonNil(titles[i].Roles)})
+	}
+	marks := make([]watchlistMark, 0, len(out.Items))
+	for i := range out.Items {
+		item := &out.Items[i]
+		marks = append(marks, watchlistMark{mediaType: item.MediaType, tmdbID: item.TMDBID, in: &item.InWatchlist})
+	}
+	reg.markInWatchlist(ctx, marks)
+	return &PersonMissingTitlesOutput{Body: out}, nil
+}
