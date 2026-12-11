@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Ez a párosítás lejárt, megszakították, vagy már felhasználták. Indítson új párosítást az adminisztrációs felületen az „Átkódolás hozzáadása” lehetőséggel."
+      "value": "Ez a párosítás lejárt, megszakították, vagy már felhasználták. Párosítsa újra a Mac gépet az adminisztrációs felületen."
     }
   ],
   "error.not_acceptable": [

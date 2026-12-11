@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Šīs savienošanas pārī derīguma termiņš ir beidzies, tā ir atcelta vai jau izmantota. Administrēšanas sadaļā sāciet jaunu savienošanu pārī ar darbību „Pievienot pārkodēšanu”."
+      "value": "Šīs savienošanas pārī derīguma termiņš ir beidzies, tā ir atcelta vai jau izmantota. Administrēšanas sadaļā vēlreiz savienojiet Mac datoru pārī."
     }
   ],
   "error.not_acceptable": [

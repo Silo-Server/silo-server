@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Denne sammenkoblingen er utløpt, ble avbrutt eller er allerede brukt. Start en ny sammenkobling fra «Legg til transkoding» i Admin."
+      "value": "Denne sammenkoblingen er utløpt, ble avbrutt eller er allerede brukt. Sammenkoble Macen på nytt fra Admin."
     }
   ],
   "error.not_acceptable": [

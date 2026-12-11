@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Deze koppeling is verlopen, geannuleerd of al gebruikt. Begin een nieuwe koppeling via “Transcodering toevoegen” in Beheer."
+      "value": "Deze koppeling is verlopen, geannuleerd of al gebruikt. Koppel de Mac opnieuw via Beheer."
     }
   ],
   "error.not_acceptable": [

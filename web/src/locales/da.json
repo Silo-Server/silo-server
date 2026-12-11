@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Denne parring er udløbet, annulleret eller allerede brugt. Start en ny parring fra ”Tilføj transkodning” under Admin."
+      "value": "Denne parring er udløbet, annulleret eller allerede brugt. Par Mac’en igen under Admin."
     }
   ],
   "error.not_acceptable": [

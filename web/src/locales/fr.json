@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Cette association a expiré, a été annulée ou a déjà été utilisée. Lancez une nouvelle association depuis « Ajouter un transcodage » dans l’administration."
+      "value": "Cette association a expiré, a été annulée ou a déjà été utilisée. Associez à nouveau le Mac depuis l’administration."
     }
   ],
   "error.not_acceptable": [

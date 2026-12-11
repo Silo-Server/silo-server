@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Questo abbinamento è scaduto, è stato annullato o è già stato usato. Avvia un nuovo abbinamento da “Aggiungi transcodifica” nell’area di amministrazione."
+      "value": "Questo abbinamento è scaduto, è stato annullato o è già stato usato. Abbina di nuovo il Mac dall’area di amministrazione."
     }
   ],
   "error.not_acceptable": [

@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Aquesta vinculació ha caducat, s’ha cancel·lat o ja s’ha utilitzat. Inicia una vinculació nova amb Afegeix transcodificació a l’administració."
+      "value": "Aquesta vinculació ha caducat, s’ha cancel·lat o ja s’ha utilitzat. Torna a vincular el Mac des de l’administració."
     }
   ],
   "error.not_acceptable": [

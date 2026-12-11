@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Šio susiejimo galiojimas baigėsi, jis buvo atšauktas arba jau panaudotas. Naują susiejimą pradėkite skiltyje „Administravimas“ mygtuku „Pridėti perkodavimą“."
+      "value": "Šio susiejimo galiojimas baigėsi, jis buvo atšauktas arba jau panaudotas. Susiekite „Mac“ kompiuterį iš naujo skiltyje „Administravimas“."
     }
   ],
   "error.not_acceptable": [

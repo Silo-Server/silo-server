@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Este pareamento expirou, foi cancelado ou já foi usado. Inicie um novo pareamento em “Adicionar transcodificação” na administração."
+      "value": "Este pareamento expirou, foi cancelado ou já foi usado. Pareie o Mac novamente na administração."
     }
   ],
   "error.not_acceptable": [

@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Această asociere a expirat, a fost anulată sau a fost deja folosită. Porniți o asociere nouă din „Adăugați transcodare” în secțiunea de administrare."
+      "value": "Această asociere a expirat, a fost anulată sau a fost deja folosită. Asociați din nou computerul Mac din secțiunea de administrare."
     }
   ],
   "error.not_acceptable": [

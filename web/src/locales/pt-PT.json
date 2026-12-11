@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Este emparelhamento expirou, foi cancelado ou já foi usado. Inicie um novo emparelhamento em Adicionar transcodificação, na administração."
+      "value": "Este emparelhamento expirou, foi cancelado ou já foi usado. Emparelhe novamente o Mac a partir de Administração."
     }
   ],
   "error.not_acceptable": [

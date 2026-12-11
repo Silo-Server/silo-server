@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Tämä laiteparin muodostus on vanhentunut, peruttu tai jo käytetty. Aloita uusi laiteparin muodostus hallintapaneelin kohdasta ”Lisää transkoodaus”."
+      "value": "Tämä laiteparin muodostus on vanhentunut, peruttu tai jo käytetty. Muodosta laitepari Macin kanssa uudelleen hallintapaneelista."
     }
   ],
   "error.not_acceptable": [

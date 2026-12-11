@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Ovo je uparivanje isteklo, otkazano je ili je već iskorišteno. Pokrenite novo uparivanje putem „Dodaj transkod“ u administraciji."
+      "value": "Ovo je uparivanje isteklo, otkazano je ili je već iskorišteno. Ponovno uparite Mac iz administracije."
     }
   ],
   "error.not_acceptable": [

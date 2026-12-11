@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Lượt ghép nối này đã hết hạn, đã bị hủy hoặc đã được dùng. Bắt đầu lượt ghép nối mới từ “Thêm chuyển mã” trong phần Quản trị."
+      "value": "Lượt ghép nối này đã hết hạn, đã bị hủy hoặc đã được dùng. Ghép nối lại máy Mac từ phần Quản trị."
     }
   ],
   "error.not_acceptable": [
