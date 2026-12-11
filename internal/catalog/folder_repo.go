@@ -546,6 +546,14 @@ func (r *FolderRepository) GetByID(ctx context.Context, id int) (*models.MediaFo
 	if err != nil {
 		return nil, err
 	}
+	// Entries are keyed by folder, so a refresh replaces its own entry. Drop
+	// other expired or superseded entries too, so a long ingest holds only
+	// folders read within the TTL.
+	for k, entry := range cache.folders {
+		if entry.revision != revision || !now.Before(entry.expires) {
+			delete(cache.folders, k)
+		}
+	}
 	cache.folders[key] = cachedFolder{folder: cloneCachedFolder(folder), expires: now.Add(folderReadCacheTTL), revision: revision}
 	return folder, nil
 }

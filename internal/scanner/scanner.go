@@ -587,6 +587,15 @@ type walkTask struct {
 }
 
 // Callers filter inherited patterns before resolving or entering a path.
+//
+// The walk lists directories in parallel. When two logical paths reach one
+// physical directory (a symlink alias), the sequential depth-first walk always
+// kept the path that sorts first, so cataloged logical paths stay stable from
+// scan to scan. Parallel workers can claim the directory in either order. A
+// claim race that the later path won is detected, and only then the walk
+// repeats in depth-first order, reusing the listings it already read. If every
+// alias collision kept the earlier path, the parallel result equals the
+// sequential one.
 func walkLogicalTree(
 	ctx context.Context,
 	logicalPath string,
@@ -599,44 +608,63 @@ func walkLogicalTree(
 	sidecars SidecarListing,
 	readDir func(string) ([]os.DirEntry, error),
 ) error {
-	startFiles := len(*filePaths)
-	startFailures := len(*walkFailures)
-	walk := &logicalTreeWalk{
-		mode:     mode,
-		visited:  visitedPhysicalDirs,
-		files:    filePaths,
-		failures: walkFailures,
-		sidecars: sidecars,
-		readDir:  readDir,
-		listings: scanWalkListings(ctx),
-	}
-	walk.cond = sync.NewCond(&walk.qMu)
-	err := walk.run(ctx, walkTask{
+	root := walkTask{
 		logicalPath:  logicalPath,
 		physicalPath: physicalPath,
 		rules:        ignoreRulesStack[:len(ignoreRulesStack):len(ignoreRulesStack)],
-	})
-	if err != nil {
+	}
+	listings := scanWalkListings(ctx)
+	if listings == nil {
+		// The ordered rerun reads the listings the parallel pass already read.
+		listings = newWalkListings()
+	}
+	walk := newLogicalTreeWalk(mode, visitedPhysicalDirs, sidecars != nil, readDir, listings, false)
+	if err := walk.run(ctx, root); err != nil {
 		return err
 	}
-	if len(*filePaths) > startFiles+1 {
-		slices.Sort((*filePaths)[startFiles:])
+	if walk.orderDependent {
+		slog.DebugContext(ctx, "scanner: symlink alias claimed out of order; repeating walk in depth-first order", "component", "scanner", "path", logicalPath)
+		walk = newLogicalTreeWalk(mode, visitedPhysicalDirs, sidecars != nil, readDir, listings, true)
+		if err := walk.runTask(ctx, root); err != nil {
+			return err
+		}
+		if ctx != nil && ctx.Err() != nil {
+			return ctx.Err()
+		}
 	}
-	if len(*walkFailures) > startFailures+1 {
-		slices.Sort((*walkFailures)[startFailures:])
+
+	for physical := range walk.claims {
+		visitedPhysicalDirs[physical] = struct{}{}
+	}
+	slices.Sort(walk.files)
+	*filePaths = append(*filePaths, walk.files...)
+	if walkFailures != nil {
+		slices.Sort(walk.failures)
+		*walkFailures = append(*walkFailures, walk.failures...)
+	}
+	if sidecars != nil {
+		sidecars.merge(walk.sidecars)
 	}
 	return nil
 }
 
 type logicalTreeWalk struct {
 	mode     walkMode
-	mu       sync.Mutex // protects visited, files, failures, sidecars
-	visited  map[string]struct{}
-	files    *[]string
-	failures *[]string
-	sidecars SidecarListing
 	readDir  func(string) ([]os.DirEntry, error)
 	listings *walkListings
+	// sequential runs child tasks inline in entry order: the depth-first
+	// order the deterministic rerun needs.
+	sequential bool
+	// prior holds physical directories that earlier walk roots claimed. It is
+	// read-only while this walk runs.
+	prior map[string]struct{}
+
+	mu             sync.Mutex        // protects the fields below
+	claims         map[string]string // physical directory -> logical path that claimed it
+	orderDependent bool              // a later logical path won a claim race
+	files          []string
+	failures       []string
+	sidecars       SidecarListing
 
 	qMu     sync.Mutex
 	cond    *sync.Cond
@@ -645,6 +673,47 @@ type logicalTreeWalk struct {
 	workers int
 	walkErr error
 	wg      sync.WaitGroup
+}
+
+func newLogicalTreeWalk(mode walkMode, prior map[string]struct{}, recordSidecars bool, readDir func(string) ([]os.DirEntry, error), listings *walkListings, sequential bool) *logicalTreeWalk {
+	w := &logicalTreeWalk{
+		mode:       mode,
+		readDir:    readDir,
+		listings:   listings,
+		sequential: sequential,
+		prior:      prior,
+		claims:     make(map[string]string),
+	}
+	if recordSidecars {
+		w.sidecars = make(SidecarListing)
+	}
+	w.cond = sync.NewCond(&w.qMu)
+	return w
+}
+
+// walkOrderBefore reports whether logical path a comes before b in the
+// sequential depth-first walk, which visits entries in os.ReadDir (name)
+// order: paths compare component by component, and an ancestor comes before
+// its descendants.
+func walkOrderBefore(a, b string) bool {
+	for {
+		ai := strings.IndexByte(a, filepath.Separator)
+		bi := strings.IndexByte(b, filepath.Separator)
+		ah, bh := a, b
+		if ai >= 0 {
+			ah = a[:ai]
+		}
+		if bi >= 0 {
+			bh = b[:bi]
+		}
+		if ah != bh {
+			return ah < bh
+		}
+		if ai < 0 || bi < 0 {
+			return ai < 0 && bi >= 0
+		}
+		a, b = a[ai+1:], b[bi+1:]
+	}
 }
 
 func (w *logicalTreeWalk) run(ctx context.Context, root walkTask) error {
@@ -665,6 +734,17 @@ func (w *logicalTreeWalk) run(ctx context.Context, root walkTask) error {
 	}
 	if ctx != nil && ctx.Err() != nil {
 		return ctx.Err()
+	}
+	return nil
+}
+
+// runInline runs child tasks in entry order: the sequential walk's
+// depth-first order.
+func (w *logicalTreeWalk) runInline(ctx context.Context, tasks []walkTask) error {
+	for _, task := range tasks {
+		if err := w.runTask(ctx, task); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -719,16 +799,7 @@ func (w *logicalTreeWalk) worker(ctx context.Context) {
 		w.queue = w.queue[:last]
 		w.qMu.Unlock()
 
-		var err error
-		switch {
-		case task.isSymlink:
-			err = w.followLink(ctx, task.logicalPath, task.physicalPath, task.rules, task.filterDir)
-		case task.knownDir:
-			err = w.directory(ctx, task.logicalPath, task.physicalPath, task.rules)
-		default:
-			err = w.path(ctx, task.logicalPath, task.physicalPath, task.rules, task.parentResolved)
-		}
-		if err != nil {
+		if err := w.runTask(ctx, task); err != nil {
 			w.setErr(err)
 		}
 
@@ -738,6 +809,17 @@ func (w *logicalTreeWalk) worker(ctx context.Context) {
 			w.cond.Broadcast()
 		}
 		w.qMu.Unlock()
+	}
+}
+
+func (w *logicalTreeWalk) runTask(ctx context.Context, task walkTask) error {
+	switch {
+	case task.isSymlink:
+		return w.followLink(ctx, task.logicalPath, task.physicalPath, task.rules, task.filterDir)
+	case task.knownDir:
+		return w.directory(ctx, task.logicalPath, task.physicalPath, task.rules)
+	default:
+		return w.path(ctx, task.logicalPath, task.physicalPath, task.rules, task.parentResolved)
 	}
 }
 
@@ -773,12 +855,18 @@ func (w *logicalTreeWalk) directory(ctx context.Context, logicalPath, physicalPa
 	if ctx != nil && ctx.Err() != nil {
 		return ctx.Err()
 	}
+	if _, seen := w.prior[physicalPath]; seen {
+		return nil
+	}
 	w.mu.Lock()
-	if _, seen := w.visited[physicalPath]; seen {
+	if owner, seen := w.claims[physicalPath]; seen {
+		if walkOrderBefore(logicalPath, owner) {
+			w.orderDependent = true
+		}
 		w.mu.Unlock()
 		return nil
 	}
-	w.visited[physicalPath] = struct{}{}
+	w.claims[physicalPath] = logicalPath
 	w.mu.Unlock()
 
 	if w.mode == walkModeMovie && shouldSkipMovieSupplementalDir(logicalPath) {
@@ -852,12 +940,13 @@ func (w *logicalTreeWalk) directory(ctx context.Context, logicalPath, physicalPa
 	}
 	if len(localFiles) > 0 {
 		w.mu.Lock()
-		*w.files = append(*w.files, localFiles...)
+		w.files = append(w.files, localFiles...)
 		w.mu.Unlock()
 	}
-	if len(childTasks) > 0 {
-		w.enqueue(ctx, childTasks)
+	if w.sequential {
+		return w.runInline(ctx, childTasks)
 	}
+	w.enqueue(ctx, childTasks)
 	return nil
 }
 
@@ -897,7 +986,7 @@ func (w *logicalTreeWalk) followLink(ctx context.Context, logicalPath, physicalP
 func (w *logicalTreeWalk) collectFile(ctx context.Context, path string) {
 	if w.mode != walkModeMovie || !shouldSkipMovieSupplementalFile(path) {
 		w.mu.Lock()
-		w.mode.collectWalkFile(ctx, path, w.files)
+		w.mode.collectWalkFile(ctx, path, &w.files)
 		w.mu.Unlock()
 	}
 }
@@ -905,7 +994,7 @@ func (w *logicalTreeWalk) collectFile(ctx context.Context, path string) {
 func (w *logicalTreeWalk) recordFailure(ctx context.Context, operation, logicalPath, physicalPath string, err error) {
 	slog.WarnContext(ctx, "scanner: walk failed", "component", "scanner", "operation", operation, "path", logicalPath, "physical_path", physicalPath, "error", err)
 	w.mu.Lock()
-	recordWalkFailure(w.failures, logicalPath)
+	w.failures = append(w.failures, logicalPath)
 	w.mu.Unlock()
 }
 

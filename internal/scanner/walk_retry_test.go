@@ -119,3 +119,56 @@ func TestDirectoryReadCancellationInterruptsBackoff(t *testing.T) {
 		t.Fatal("cancellation did not interrupt backoff")
 	}
 }
+
+// A symlink alias that sorts first must keep its logical path even when a
+// parallel worker claims the shared directory through the later path first.
+func TestWalkSymlinkAliasKeepsDepthFirstPath(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(root, "z", "real")
+	if err := os.MkdirAll(target, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(target, "movie.mkv"), []byte("media"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(root, "a"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, filepath.Join(root, "a", "link")); err != nil {
+		t.Fatal(err)
+	}
+
+	// Hold the listing of "a" until "z/real" has been claimed and listed, so
+	// the later logical path wins the parallel claim.
+	realListed := make(chan struct{})
+	var once sync.Once
+	readDir := func(path string) ([]os.DirEntry, error) {
+		switch path {
+		case target:
+			once.Do(func() { close(realListed) })
+		case filepath.Join(root, "a"):
+			select {
+			case <-realListed:
+			case <-time.After(10 * time.Second):
+				return nil, errors.New("z/real was never listed")
+			}
+		}
+		return os.ReadDir(path)
+	}
+	var files, failures []string
+	sidecars := make(SidecarListing)
+	err = walkLogicalTree(context.Background(), root, root, walkModeVideo, make(map[string]struct{}), nil, &files, &failures, sidecars, readDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{filepath.Join(root, "a", "link", "movie.mkv")}
+	if !reflect.DeepEqual(files, want) || len(failures) != 0 {
+		t.Fatalf("files=%v failures=%v; want %v and no failures", files, failures, want)
+	}
+	if _, ok := sidecars[target]; ok {
+		t.Fatalf("sidecars recorded the losing alias %s", target)
+	}
+}
