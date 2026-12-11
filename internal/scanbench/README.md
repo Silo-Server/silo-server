@@ -86,6 +86,13 @@ Live runs require an explicit admin password, either through
 `SILO_BENCH_PASSWORD` or `-pass`. On a fresh server, the benchmark uses that
 password to create the administrator.
 
+## Comparing offline matches
+
+Use the same named, versioned corpus and runtime validation coverage for both
+runs. The report hashes the parsed cases, including candidate order and
+expectations. JSON formatting, report labels and timing iterations can differ.
+Run `scanbench match` again to replace reports that lack `corpus_sha256`.
+
 ## Live accuracy
 
 Pass the same manifest file to both runs. Include only the libraries and titles

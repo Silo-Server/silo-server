@@ -85,7 +85,17 @@ func compareMatchReports(cb *compareBuilder, bm, cm *MatchReport) error {
 	if bm == nil || cm == nil {
 		return errors.New("missing match payload")
 	}
-	if bm.RuntimeUnavailable > 0 || cm.RuntimeUnavailable > 0 {
+	if bm.CorpusSHA256 == "" || cm.CorpusSHA256 == "" {
+		return errors.New("missing match corpus fingerprint: regenerate both reports with scanbench match")
+	}
+	if bm.CorpusName != cm.CorpusName || bm.CorpusVersion != cm.CorpusVersion || bm.CorpusSHA256 != cm.CorpusSHA256 ||
+		bm.TotalCases != cm.TotalCases || bm.PositiveCases != cm.PositiveCases || bm.NegativeCases != cm.NegativeCases {
+		return errors.New("match corpora differ: use the same corpus and case inputs for both runs")
+	}
+	if bm.RuntimeUnavailable != cm.RuntimeUnavailable {
+		return fmt.Errorf("movie runtime validation coverage differs: unavailable for %d vs %d cases", bm.RuntimeUnavailable, cm.RuntimeUnavailable)
+	}
+	if bm.RuntimeUnavailable > 0 {
 		cb.add("Runtime unavailable", "cases", float64(bm.RuntimeUnavailable), float64(cm.RuntimeUnavailable), false)
 	}
 	cb.add("Parse passed", "cases", float64(bm.ParsePassed), float64(cm.ParsePassed), true)

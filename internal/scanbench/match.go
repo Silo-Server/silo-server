@@ -2,7 +2,9 @@ package scanbench
 
 import (
 	"context"
+	"crypto/sha256"
 	_ "embed"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -152,6 +154,7 @@ type CategoryAccuracy struct {
 type MatchReport struct {
 	CorpusName         string             `json:"corpus_name"`
 	CorpusVersion      int                `json:"corpus_version"`
+	CorpusSHA256       string             `json:"corpus_sha256"`
 	Iterations         int                `json:"iterations"`
 	TotalCases         int                `json:"total_cases"`
 	RuntimeUnavailable int                `json:"runtime_unavailable,omitempty"`
@@ -305,7 +308,14 @@ func RunMatchSuite(corpus *MatchCorpus, iterations int) (*MatchReport, error) {
 		iterations = 1
 	}
 
+	// Hash the parsed cases before timing. JSON sorts provider ID map keys
+	// while preserving case order, provider priority and search result order.
+	digest := sha256.New()
+	if err := json.NewEncoder(digest).Encode(corpus.Cases); err != nil {
+		return nil, fmt.Errorf("encode match corpus for comparison: %w", err)
+	}
 	report := &MatchReport{
+		CorpusSHA256:  hex.EncodeToString(digest.Sum(nil)),
 		CorpusName:    corpus.Name,
 		CorpusVersion: corpus.Version,
 		Iterations:    iterations,

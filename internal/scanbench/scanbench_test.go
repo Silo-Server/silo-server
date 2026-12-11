@@ -128,35 +128,20 @@ func TestBuildSyntheticTree(t *testing.T) {
 }
 
 func TestReportRoundTripAndCompare(t *testing.T) {
+	corpus, err := scanbench.LoadDefaultMatchCorpus()
+	if err != nil {
+		t.Fatal(err)
+	}
+	corpus.Cases = corpus.Cases[:1]
 	base := scanbench.NewReport(scanbench.ReportKindMatch, "base", time.Now())
-	base.Match = &scanbench.MatchReport{
-		TotalCases:     50,
-		ParsePassed:    50,
-		PositiveCases:  45,
-		Correct:        40,
-		Unmatched:      5,
-		NegativeCases:  5,
-		TrueNegatives:  5,
-		Precision:      1.0,
-		Recall:         40.0 / 45.0,
-		F1:             2 * (40.0 / 45.0) / (1 + 40.0/45.0),
-		OverallPassPct: 90.0,
-		NSPerCase:      5000,
+	base.Match, err = scanbench.RunMatchSuite(corpus, 1)
+	if err != nil {
+		t.Fatal(err)
 	}
 	cand := scanbench.NewReport(scanbench.ReportKindMatch, "cand", time.Now())
-	cand.Match = &scanbench.MatchReport{
-		TotalCases:     50,
-		ParsePassed:    50,
-		PositiveCases:  45,
-		Correct:        44,
-		Unmatched:      1,
-		NegativeCases:  5,
-		TrueNegatives:  5,
-		Precision:      1.0,
-		Recall:         44.0 / 45.0,
-		F1:             2 * (44.0 / 45.0) / (1 + 44.0/45.0),
-		OverallPassPct: 98.0,
-		NSPerCase:      4000,
+	cand.Match, err = scanbench.RunMatchSuite(corpus, 2)
+	if err != nil {
+		t.Fatal(err)
 	}
 
 	dir := t.TempDir()
@@ -186,6 +171,41 @@ func TestReportRoundTripAndCompare(t *testing.T) {
 	out := scanbench.FormatCompare(gotBase, gotCand, rows, true)
 	if out == "" {
 		t.Fatal("expected markdown compare output")
+	}
+}
+
+func TestCompareMatchReportsRejectsChangedInputs(t *testing.T) {
+	corpus, err := scanbench.LoadDefaultMatchCorpus()
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := func() *scanbench.Report {
+		t.Helper()
+		report, err := scanbench.RunMatchSuite(corpus, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &scanbench.Report{Kind: scanbench.ReportKindMatch, Match: report}
+	}
+	base := run()
+	// Keep the name, version, case IDs, expectations and counts unchanged.
+	corpus.Cases[0].FilePath = "/media/movies/Another Film (1999)/Another Film (1999).mkv"
+	changed := run()
+	missing, unavailable := *base.Match, *base.Match
+	missing.CorpusSHA256 = ""
+	unavailable.RuntimeUnavailable++
+	for _, tc := range []struct {
+		name  string
+		match *scanbench.MatchReport
+	}{
+		{"different cases", changed.Match},
+		{"missing fingerprint", &missing},
+		{"different runtime coverage", &unavailable},
+	} {
+		candidate := &scanbench.Report{Kind: scanbench.ReportKindMatch, Match: tc.match}
+		if rows, err := scanbench.CompareReports(base, candidate); err == nil || len(rows) > 0 {
+			t.Errorf("%s: got %d comparison rows and error %v", tc.name, len(rows), err)
+		}
 	}
 }
 
