@@ -1,6 +1,7 @@
 package metadata
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"sync"
@@ -231,6 +232,9 @@ func ReadBoundedSize(r io.Reader, expected int64) (data []byte, exceeded bool, e
 			return nil, true, nil
 		}
 		if rerr == io.EOF {
+			if n < len(buf)-1 {
+				return bytes.Clone(buf[:n]), false, nil
+			}
 			return buf[:n], false, nil
 		}
 		if rerr != nil {

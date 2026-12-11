@@ -279,3 +279,26 @@ func TestArtworkPipelineByteBudgetIncrementalChunkedNoDeadlock(t *testing.T) {
 		t.Fatalf("leaked reserved bytes = %d, want 0", budget.used)
 	}
 }
+
+func TestReadBoundedSizeCopiesShortReads(t *testing.T) {
+	t.Parallel()
+
+	const expected = 2 << 20
+	shortPayload := []byte("truncated-body")
+	got, exceeded, err := ReadBoundedSize(bytes.NewReader(shortPayload), expected)
+	if err != nil || exceeded {
+		t.Fatalf("short read = (%d bytes, exceeded=%v, err=%v), want clean short read", len(got), exceeded, err)
+	}
+	if !bytes.Equal(got, shortPayload) {
+		t.Fatalf("short read payload = %q, want %q", got, shortPayload)
+	}
+	if cap(got) >= expected/2 {
+		t.Fatalf("short read retained cap %d (expected=%d), want right-sized copy", cap(got), expected)
+	}
+
+	exactPayload := bytes.Repeat([]byte("z"), 4096)
+	gotExact, exceeded, err := ReadBoundedSize(bytes.NewReader(exactPayload), int64(len(exactPayload)))
+	if err != nil || exceeded || !bytes.Equal(gotExact, exactPayload) {
+		t.Fatalf("exact read = (%d bytes, exceeded=%v, err=%v), want exact match", len(gotExact), exceeded, err)
+	}
+}
