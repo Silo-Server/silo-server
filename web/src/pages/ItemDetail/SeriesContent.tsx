@@ -137,7 +137,9 @@ export default function SeriesContent({
   const singleSeasonUnavailableCards = useUnavailableEpisodeCards(
     singleSeason ? { ...singleSeason, series_id: item.content_id } : { content_id: "" },
     singleSeasonEpisodes,
-    singleSeasonEpisodesQuery.isLoading,
+    // A failed episode list keeps its "No episodes" fallback rather than a
+    // grid of gaps alone, as the season page holds them behind its error.
+    singleSeasonEpisodesQuery.isLoading || singleSeasonEpisodesQuery.error != null,
     libraryId,
     item.episode_labels,
   );
