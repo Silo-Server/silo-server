@@ -593,9 +593,9 @@ type walkTask struct {
 // kept the path that sorts first, so cataloged logical paths stay stable from
 // scan to scan. Parallel workers can claim the directory in either order. A
 // claim race that the later path won is detected, and only then the walk
-// repeats in depth-first order, reusing the listings it already read. If every
-// alias collision kept the earlier path, the parallel result equals the
-// sequential one.
+// repeats in depth-first order (reusing cached listings when the caller
+// enabled a walk listing cache). If every alias collision kept the earlier
+// path, the parallel result equals the sequential one.
 func walkLogicalTree(
 	ctx context.Context,
 	logicalPath string,
@@ -614,10 +614,6 @@ func walkLogicalTree(
 		rules:        ignoreRulesStack[:len(ignoreRulesStack):len(ignoreRulesStack)],
 	}
 	listings := scanWalkListings(ctx)
-	if listings == nil {
-		// The ordered rerun reads the listings the parallel pass already read.
-		listings = newWalkListings()
-	}
 	walk := newLogicalTreeWalk(mode, visitedPhysicalDirs, sidecars != nil, readDir, listings, false)
 	if err := walk.run(ctx, root); err != nil {
 		return err
