@@ -9331,7 +9331,9 @@ func (s *MetadataService) folderTypeForSkeleton(ctx context.Context, folderID in
 		return "", nil
 	}
 
-	folder, err := s.folderRepo.GetByID(ctx, folderID)
+	// Bypass any ingest folder-read cache so skeleton-creation write guards
+	// always observe live folder enabled/deletion state across nodes.
+	folder, err := s.folderRepo.GetByID(catalog.WithoutFolderReadCache(ctx), folderID)
 	if err != nil {
 		return "", fmt.Errorf("loading folder context for skeleton: %w", err)
 	}

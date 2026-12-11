@@ -1277,6 +1277,9 @@ func scanCostLibraryBudget(kind string) scanCostBudget {
 		writes: map[string]scanCostTuples{
 			// legitimate: 1 last-scanned update; debt: 1 warning rewrite.
 			"media_folders": {upd: 2},
+			// legitimate: one-time cleanup; the next sync deletes the row of the untagged show, whose queued match failed
+			// and which the post-scan retry then matched without deleting the row.
+			"series_root_match_queue": {del: 1},
 			// legitimate: sighting writes; last_seen_at is a shown sighting time the admin Skipped Roots list sorts on.
 			"skipped_media_roots": {upd: 1},
 		},
