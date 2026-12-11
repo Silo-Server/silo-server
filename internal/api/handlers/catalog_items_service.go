@@ -409,7 +409,9 @@ func (h *CatalogResourceHandler) ItemUnavailableEpisodes(ctx context.Context, v 
 // SeasonRequestTitle resolves a season item (stored or synthetic) the viewer
 // can see to the series a request for the season names: its content ID,
 // external identifiers, title and year, and the season number. Missing
-// identifiers stay zero; the request state then has nothing to offer.
+// identifiers stay zero; the request state then has nothing to offer. A series
+// with its own episode order gets no identifiers either: its season numbers
+// need not be TMDB's, so a request could name the wrong season.
 func (h *CatalogResourceHandler) SeasonRequestTitle(ctx context.Context, v ItemViewer, id string) (mediarequests.SeasonRequestTitle, error) {
 	const failed = "Failed to read the season's request state"
 	if h.items.seasonRepo == nil {
@@ -439,7 +441,15 @@ func (h *CatalogResourceHandler) SeasonRequestTitle(ctx context.Context, v ItemV
 		}
 		return mediarequests.SeasonRequestTitle{}, apiError(http.StatusInternalServerError, "internal_error", failed)
 	}
-	out := mediarequests.SeasonRequestTitle{SeriesContentID: seriesID, Season: number, IMDbID: strings.TrimSpace(series.ImdbID), Title: series.Title}
+	out := mediarequests.SeasonRequestTitle{SeriesContentID: seriesID, Season: number, Title: series.Title}
+	ownOrder, err := h.items.itemRepo.HasOwnEpisodeOrder(ctx, seriesID)
+	if err != nil {
+		return mediarequests.SeasonRequestTitle{}, apiError(http.StatusInternalServerError, "internal_error", failed)
+	}
+	if ownOrder {
+		return out, nil
+	}
+	out.IMDbID = strings.TrimSpace(series.ImdbID)
 	// A stored TMDB ID can carry a slug ("1931-show-name").
 	out.TMDBID, _ = strconv.Atoi(catalog.NormalizeTMDBID(series.TmdbID))
 	if tvdb, err := strconv.Atoi(strings.TrimSpace(series.TvdbID)); err == nil && tvdb > 0 {
