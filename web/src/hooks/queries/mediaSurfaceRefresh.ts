@@ -68,6 +68,12 @@ interface InvalidateMediaSurfaceOptions {
    * library. See holdCatalogListsForFirstReads.
    */
   skipFirstReadHold?: boolean;
+  /**
+   * The refresh follows a change to the viewer's own state (watched, progress,
+   * favourites, history) rather than to the catalog, so lists that only the
+   * catalog changes, such as a series' unavailable seasons, stay as they are.
+   */
+  personalStateOnly?: boolean;
 }
 
 const MEDIA_SURFACE_REFRESH_DELAY_MS = 600;
@@ -440,6 +446,9 @@ function shouldInvalidateMediaSurfaceQuery(
   if (options.skipItemQueries && options.itemId && queryKey.includes(options.itemId)) {
     return false;
   }
+  if (options.personalStateOnly && isSeriesUnavailableSeasonsKey(queryKey)) {
+    return false;
+  }
 
   if (options.itemId) {
     const targetItemId = getQueryKeyItemId(queryKey);
@@ -483,6 +492,17 @@ function shouldInvalidateMediaSurfaceQuery(
   }
 
   return isWatchedKey(queryKey, options);
+}
+
+// A series' seasons the library has none of: catalog state, which the viewer's
+// own watched state or progress never changes.
+function isSeriesUnavailableSeasonsKey(queryKey: readonly unknown[]): boolean {
+  return (
+    queryKey[0] === "catalog" &&
+    queryKey[1] === "series" &&
+    queryKey[3] === "seasons" &&
+    queryKey[4] === "unavailable"
+  );
 }
 
 // isItemKeyedListQuery reports a list of a series' or season's children, keyed
@@ -717,6 +737,11 @@ function refetchLetterIndexesWhenDone(
   return new Set(running);
 }
 
+/**
+ * Coalesces refreshes after a viewer's own state changes (watched, progress,
+ * favourites, watchlist, not interested). Catalog changes call
+ * invalidateMediaSurfaceQueries directly.
+ */
 export function scheduleMediaSurfaceInvalidation(
   queryClient: QueryClient,
   options: InvalidateMediaSurfaceOptions = {},
@@ -759,6 +784,8 @@ export function scheduleMediaSurfaceInvalidation(
     // A later event without a series (one whose lookup failed, say) mustn't
     // drop the series an earlier event for the same item named.
     seriesId: options.seriesId ?? existing?.options.seriesId,
+    // Every scheduled refresh follows a viewer's own state change.
+    personalStateOnly: true,
   };
   const now = Date.now();
   const deadline = existing?.deadline ?? now + MEDIA_SURFACE_REFRESH_MAX_WAIT_MS;

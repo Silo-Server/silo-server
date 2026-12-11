@@ -77,7 +77,10 @@ export function useDismissHomeItem() {
       toast.error(error instanceof Error ? error.message : t("web.home.dismiss.undoFailed"));
     },
     onSuccess: async (_data, variables) => {
-      await invalidateMediaSurfaceQueries(queryClient, { itemId: variables.itemId });
+      await invalidateMediaSurfaceQueries(queryClient, {
+        itemId: variables.itemId,
+        personalStateOnly: true,
+      });
       bumpHomeRefreshSignal(queryClient);
     },
   });
@@ -93,7 +96,10 @@ export function useDismissHomeItem() {
     },
     onSuccess: async (_data, variables) => {
       removeItemFromHomeSectionCaches(queryClient, variables.itemId, variables.surface);
-      await invalidateMediaSurfaceQueries(queryClient, { itemId: variables.itemId });
+      await invalidateMediaSurfaceQueries(queryClient, {
+        itemId: variables.itemId,
+        personalStateOnly: true,
+      });
       bumpHomeRefreshSignal(queryClient);
       toast.success(dismissalSuccessLabel(variables), {
         action: {

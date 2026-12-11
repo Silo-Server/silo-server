@@ -23,6 +23,8 @@ describe("media surface refresh for an event's series", () => {
     const seasonDetailKey = catalogKeys.itemDetail("season-2");
     const shownEpisodeKey = catalogKeys.itemDetail("episode-1");
     const otherSeriesKey = catalogKeys.itemDetail("series-9");
+    const unavailableSeasonsKey = catalogKeys.seriesUnavailableSeasons("series-1", "2027-01-06");
+    queryClient.setQueryData(unavailableSeasonsKey, []);
     queryClient.setQueryData(seriesDetailKey, { content_id: "series-1", type: "series" });
     queryClient.setQueryData(seasonsKey, {
       seasons: [
@@ -49,6 +51,8 @@ describe("media surface refresh for an event's series", () => {
     expect(queryClient.getQueryState(seasonsKey)?.isInvalidated).toBe(true);
     expect(queryClient.getQueryState(seasonEpisodesKey)?.isInvalidated).toBe(true);
     expect(queryClient.getQueryState(seasonDetailKey)?.isInvalidated).toBe(true);
+    // A refresh that may follow a catalog change rereads the seasons the library lacks.
+    expect(queryClient.getQueryState(unavailableSeasonsKey)?.isInvalidated).toBe(true);
     // The series' other episodes don't change with this one.
     expect(queryClient.getQueryState(shownEpisodeKey)?.isInvalidated).toBe(false);
     expect(queryClient.getQueryState(otherSeriesKey)?.isInvalidated).toBe(false);
@@ -65,6 +69,25 @@ describe("media surface refresh for an event's series", () => {
     await vi.advanceTimersByTimeAsync(700);
 
     expect(queryClient.getQueryState(seriesKey)?.isInvalidated).toBe(true);
+  });
+
+  it("leaves the seasons the library lacks alone when a viewer marks an episode watched", async () => {
+    vi.useFakeTimers();
+    const queryClient = new QueryClient();
+    const seasonsKey = catalogKeys.seriesSeasons("series-1");
+    const unavailableSeasonsKey = catalogKeys.seriesUnavailableSeasons("series-1", "2027-01-06");
+    queryClient.setQueryData(seasonsKey, { seasons: [{ content_id: "season-1" }] });
+    queryClient.setQueryData(unavailableSeasonsKey, []);
+
+    scheduleMediaSurfaceInvalidation(queryClient, {
+      itemId: "episode-1",
+      seriesId: "series-1",
+      watchedKeys: [["catalog", "series", "series-1", "seasons"]],
+    });
+    await vi.advanceTimersByTimeAsync(3100);
+
+    expect(queryClient.getQueryState(seasonsKey)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(unavailableSeasonsKey)?.isInvalidated).toBe(false);
   });
 
   it("adds the named series and its cached seasons to an item's related IDs", () => {
