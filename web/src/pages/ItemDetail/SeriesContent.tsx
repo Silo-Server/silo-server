@@ -283,7 +283,8 @@ export default function SeriesContent({
             </Suspense>
           ) : null}
 
-          {(seasonsLoading || seasons.length > 0) && (
+          {/* The row also shows missing seasons alone, when the library's seasons read failed. */}
+          {(seasonsLoading || seasons.length > 0 || unavailableSeasons.length > 0) && (
             <div
               className={cn(
                 "page-shell series-detail-navigation",
