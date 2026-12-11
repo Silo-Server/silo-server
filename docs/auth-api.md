@@ -489,10 +489,13 @@ Direct connections and requests through a network access provider, whose plugin 
 header itself, spend only the per-client budget. An exhausted budget answers 429 with
 `Retry-After`.
 
-A request on the `login` budget is still admitted once that budget, or the proxy's share of
-it, is spent, when its JSON body names one `username` (in any letter case, as native,
-Jellyfin and Audiobookshelf sign-in send it) that is known to sign in from the request's
-address ([Sign-in attempts per name](#sign-in-attempts-per-name)). Clients such as Infuse
+A password sign-in on the `login` budget (native `login` or Jellyfin
+`POST /Users/AuthenticateByName`) is still admitted once that budget, or the proxy's share of
+it, is spent, when its JSON body names one `username` (in any letter case) that is known to
+sign in from the request's address
+([Sign-in attempts per name](#sign-in-attempts-per-name)). For a Jellyfin `alice#Kids`,
+`alice` being known is enough. An authenticated request, such as directory linking, is never
+admitted. Clients such as Infuse
 sign in again every few minutes, several times at once, and a household's devices share one
 address, so its correct sign-ins would otherwise be refused here. The name's attempt budget
 still counts every admitted attempt, so this does not add guesses at that name, and only
@@ -595,10 +598,13 @@ the limit.
 
 Each distinct password counts once per window. Clients such as Infuse send every sign-in
 several times at once and keep retrying a stale password every few minutes, and counting
-each copy would lock names nobody is guessing at. A sign-in identifies the password it
-tries by a keyed hash of the name, the password and its role (the full password, or the
-fallback without its `#PIN` part), and a budget that already counted that hash in its
-current window lets the repeat through without counting it again. The password is still
+each copy would lock names nobody is guessing at. A sign-in identifies each password check
+by a keyed hash of the budget's name, the name the account is looked up by, the password, its
+role (the full password, the fallback without its `#PIN` part, or a directory password being
+linked) and the provider asked for (none when the name is routed, or the installation a link
+names), so the same password checked against another provider or account is another
+attempt. A budget that already counted that hash in its current window lets the repeat
+through without counting it again. The password is still
 checked, so a repeat of a wrong password answers 401 every time. A locked name or address
 refuses repeats like any other attempt. Every distinct password still costs one attempt, so
 the bounds above are unchanged, and the hash depends only on what was typed, so a name with

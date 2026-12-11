@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -191,7 +192,10 @@ func (c *signInFoldCache) put(names, folded []string) {
 // key, the client address it came from, and whether an attempt spent the
 // name's own budget.
 type signInSpend struct {
-	name      string
+	name string
+	// lookup is the name the sign-in looks an account up by: loginName when
+	// it differs from name, else name.
+	lookup    string
 	key       string
 	source    string
 	spentName bool
@@ -212,8 +216,13 @@ func (s *Service) newSignInSpend(ctx context.Context, name, loginName string) *s
 		names = append(names, loginName)
 	}
 	keys, folded := s.signInNameKeys(ctx, names...)
+	lookup := name
+	if loginName != "" {
+		lookup = loginName
+	}
 	return &signInSpend{
 		name:    name,
+		lookup:  lookup,
 		key:     keys[0],
 		source:  signInSource(ctx),
 		folded:  folded,
@@ -249,37 +258,45 @@ func signInSource(ctx context.Context) string {
 
 // Roles of a password in a sign-in, kept apart in its attempt ID: a
 // compatibility sign-in's fallback goes to the local provider only, while
-// its full password may go to a directory.
+// its full password may go to a directory, and linking checks a directory
+// password for an account that is already signed in.
 const (
 	signInPasswordRole = "password"
 	signInFallbackRole = "fallback"
+	signInLinkRole     = "link"
 )
 
 // signInAttemptIDLabel derives the attempt ID key from the token signing
 // secret; changing it makes every stored ID unmatched once.
 const signInAttemptIDLabel = "silo sign-in attempt id v1"
 
-// signInAttemptID identifies password, tried in role at the name keyed
-// nameKey, so the name's budget counts it once per window
+// signInAttemptID identifies one password check that spends spend's
+// budget, so the budget counts it once per window
 // (SignInAttemptLimiter.Reserve): a client that sends each sign-in several
 // times at once, or keeps retrying a stale password, spends one attempt,
-// while every distinct password still spends one. It is a keyed hash whose
-// key derives from the server's token signing secret, which the limiter's
-// store (Redis) never holds, so the IDs it keeps until the window ends
-// cannot be tested against guesses offline, and it is truncated to 128
-// bits. It depends only on what was typed, so it treats a name with no
-// account like any other. It is "" when the server has no signing secret:
-// every copy then counts.
-func (s *Service) signInAttemptID(nameKey, role, password string) string {
+// while every distinct check still spends one. A check is the password, its
+// role, the provider the caller asked for ("" when the name is routed, or
+// the installation a link names), and the name the account is looked up by,
+// which can differ from the budget's name (a Jellyfin "bob#x"): one password
+// checked against another provider or account is another attempt.
+//
+// It is a keyed hash whose key derives from the server's token signing
+// secret, which the limiter's store (Redis) never holds, so the IDs it keeps
+// until the window ends cannot be tested against guesses offline, and it is
+// truncated to 128 bits. It depends only on what was sent, so it treats a
+// name with no account like any other. It is "" when the server has no
+// signing secret: every copy then counts.
+func (s *Service) signInAttemptID(spend *signInSpend, role, provider, password string) string {
 	if s.jwt == nil || len(s.jwt.secret) == 0 {
 		return ""
 	}
 	derive := hmac.New(sha256.New, s.jwt.secret)
 	derive.Write([]byte(signInAttemptIDLabel))
 	mac := hmac.New(sha256.New, derive.Sum(nil))
-	for _, part := range []string{nameKey, role, password} {
+	for _, part := range []string{spend.key, spend.lookup, role, provider, password} {
+		// Length-prefixed, so no two checks hash the same input.
+		mac.Write(binary.BigEndian.AppendUint64(nil, uint64(len(part))))
 		mac.Write([]byte(part))
-		mac.Write([]byte{0})
 	}
 	return hex.EncodeToString(mac.Sum(nil)[:16])
 }
@@ -489,17 +506,21 @@ const maxSignInNameBodyBytes = 64 << 10
 // that signs in from r's client address (SignInAttemptLimiter.Trust): the
 // account signed in or refreshed a session from there recently. The rate
 // limiter admits such a sign-in past the per-address login request budget
-// (ratelimit.Middleware.AdmitOverEndpointBudget), so a household whose
-// clients sign in often from home is not refused there. Guessing stays
-// bounded by the name's own attempt budget and the address's, which still
-// count the attempt, and only names known at the address skip the request
-// budget, so it does not help guessing at many names.
+// (ratelimit.Middleware.AdmitOverEndpointBudget, which never admits an
+// authenticated request), so a household whose clients sign in often from
+// home is not refused there. Guessing stays bounded by the name's own
+// attempt budget and the address's, which still count the attempt, and only
+// names known at the address skip the request budget, so it does not help
+// guessing at many names.
 //
-// The name is the body's one "username" field, in any letter case, which
-// the native, Jellyfin and Audiobookshelf sign-ins all send. A body that is
-// not JSON, is too large, or names more than one such field is not
-// admitted, so the handler cannot sign in a name other than the one checked
-// here. The body is put back for the handler, read or not.
+// The name is the body's one "username" field, in any letter case, as the
+// native and Jellyfin sign-ins send it. A body that is not JSON, is too
+// large, or names more than one such field is not admitted, so the handler
+// cannot sign in a name other than the one checked here. A Jellyfin
+// "alice#Kids" signs in to the account named before the last '#', whose
+// name becomes known, so that part is checked too; the sign-in still spends
+// the budget of the name it signs in with. The body is put back for the
+// handler, read or not.
 func (s *Service) KnowsSignInAddress(r *http.Request) bool {
 	if s.signInAttempts == nil || r.Body == nil || r.Body == http.NoBody {
 		return false
@@ -513,11 +534,22 @@ func (s *Service) KnowsSignInAddress(r *http.Request) bool {
 	if name == "" {
 		return false
 	}
-	keys, folded := s.signInNameKeys(ctx, name)
+	names := []string{name}
+	if i := strings.LastIndex(name, "#"); i > 0 && i < len(name)-1 {
+		if account := strings.TrimSpace(name[:i]); account != "" {
+			names = append(names, account)
+		}
+	}
+	keys, folded := s.signInNameKeys(ctx, names...)
 	if !folded {
 		return false
 	}
-	return s.signInAttempts.Known(ctx, keys[0], source)
+	for _, key := range keys {
+		if s.signInAttempts.Known(ctx, key, source) {
+			return true
+		}
+	}
+	return false
 }
 
 // peekSignInName reads the body's one "username" field (any letter case)

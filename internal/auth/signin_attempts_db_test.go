@@ -196,8 +196,8 @@ func TestSignInNameBudgetDB(t *testing.T) {
 
 	// Infuse sends each sign-in several times at once and keeps retrying a
 	// stale password. Every copy of one password, on either surface, must
-	// spend one attempt, and every distinct password one of its own, or
-	// guessing would go uncounted.
+	// spend one attempt, and every distinct password check one of its own,
+	// or guessing would go uncounted.
 	t.Run("copies of one password spend one attempt", func(t *testing.T) {
 		limiter.once = true
 		defer func() { limiter.once = false; limiter.expire() }()
@@ -205,7 +205,11 @@ func TestSignInNameBudgetDB(t *testing.T) {
 			wantInvalid(t, native(user.Username, wrong))
 			wantInvalid(t, compat(user.Username, wrong))
 		}
-		for i := range limiter.max - 1 {
+		// The same password checked through a provider the caller names is
+		// another check, so it spends another attempt.
+		_, _, err := svc.LoginWithProvider(t.Context(), LocalProviderID, user.Username, wrong, "test", "192.0.2.10")
+		wantInvalid(t, err)
+		for i := range limiter.max - 2 {
 			wantInvalid(t, native(user.Username, wrong+strconv.Itoa(i)))
 		}
 		wantThrottled(t, native(user.Username, right))
@@ -226,6 +230,7 @@ func TestSignInNameBudgetDB(t *testing.T) {
 			want bool
 		}{
 			{"192.0.2.77", `{"Username":" ` + strings.ToUpper(user.Username) + `","Pw":"x"}`, true},
+			{"192.0.2.77", `{"Username":"` + user.Username + `#Kids","Pw":"x"}`, true},
 			{"192.0.2.78", `{"username":"` + user.Username + `","password":"x"}`, false},
 			{"192.0.2.77", `{"username":"` + env.name("no-such-account") + `"}`, false},
 			{"192.0.2.77", `{"Username":"` + user.Username + `","username":"` + user.Username + `"}`, false},

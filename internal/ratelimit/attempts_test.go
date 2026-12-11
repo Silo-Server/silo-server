@@ -93,9 +93,11 @@ func TestAttemptLimiterCountsEachAttemptOnce(t *testing.T) {
 	for label, tc := range map[string]struct {
 		l       *AttemptLimiter
 		advance func(time.Duration)
+		// seenTTL is the stored attempt IDs' time to live, where it shows.
+		seenTTL func() time.Duration
 	}{
-		"memory": {memory, clock.Advance},
-		"redis":  {NewRedisAttemptLimiter(client, policy), mr.FastForward},
+		"memory": {memory, clock.Advance, nil},
+		"redis":  {NewRedisAttemptLimiter(client, policy), mr.FastForward, func() time.Duration { return mr.TTL(redisAttemptSeenKey("k")) }},
 	} {
 		t.Run(label, func(t *testing.T) {
 			ctx := context.Background()
@@ -117,6 +119,12 @@ func TestAttemptLimiterCountsEachAttemptOnce(t *testing.T) {
 
 			for range 5 {
 				reserve("a", true)
+			}
+			// The IDs expire with their window rather than outliving it.
+			if tc.seenTTL != nil {
+				if ttl := tc.seenTTL(); ttl <= 0 || ttl > policy.Window {
+					t.Fatalf("attempt IDs expire in %v, want within the %v window", ttl, policy.Window)
+				}
 			}
 			lockWith("b", "a", "b", "c")
 			reserve("a", false)
