@@ -25,9 +25,17 @@ func TestIntersectAccessLibraries(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := IntersectAccess(AccessFilter{AllowedLibraryIDs: tc.viewer}, AccessFilter{AllowedLibraryIDs: tc.owner}).AllowedLibraryIDs
+			viewer := AccessFilter{AllowedLibraryIDs: tc.viewer, DisabledLibraryIDs: []int{7}}
+			intersected := IntersectAccess(viewer, AccessFilter{AllowedLibraryIDs: tc.owner})
+			got := intersected.AllowedLibraryIDs
 			if (got == nil) != (tc.want == nil) || !reflect.DeepEqual(append([]int{}, got...), append([]int{}, tc.want...)) {
 				t.Fatalf("AllowedLibraryIDs = %#v, want %#v", got, tc.want)
+			}
+			// The owner limits which titles list, not which files the
+			// viewer may play under a quality ceiling.
+			files := intersected.playableFileAccess()
+			if !reflect.DeepEqual(files.AllowedLibraryIDs, tc.viewer) || !reflect.DeepEqual(files.DisabledLibraryIDs, viewer.DisabledLibraryIDs) {
+				t.Fatalf("playable file libraries = %#v / %#v, want the viewer's %#v / %#v", files.AllowedLibraryIDs, files.DisabledLibraryIDs, tc.viewer, viewer.DisabledLibraryIDs)
 			}
 		})
 	}
