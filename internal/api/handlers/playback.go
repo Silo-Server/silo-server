@@ -566,8 +566,10 @@ func (h *PlaybackHandler) ensurePlaybackProbe(ctx context.Context, file *models.
 // (transcodeManifestURL), because a playlist's relative URIs inherit the path
 // but not the query: echoed onto every segment line, the ~1 KB token turned a
 // two-hour title's media playlist into several MB, past the 4 MiB Roku accepts
-// and re-fetched about once a second. The proxy/node path keeps the token in
-// the URL path too (see the proxy server).
+// and re-fetched about once a second. A session whose client negotiated
+// hls_variable_substitution_v1 keeps the query form (transcodeManifestURL).
+// The proxy/node path keeps the token in the URL path too (see the proxy
+// server).
 const streamTokenParam = "st"
 
 // streamTokenFromRequest returns the stream token a native serve request

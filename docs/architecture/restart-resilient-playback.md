@@ -344,7 +344,9 @@ package.
   (`/playback/transcode/{sid}/st/{st}/master.m3u8`, `transcodeManifestURL`):
   repeated on every segment line, the ~1 KB token pushed long titles' playlists
   past the 4 MiB a Roku accepts. Relative URIs inherit the path, so segments
-  still carry it; `?st=` HLS URLs keep working.
+  still carry it; `?st=` HLS URLs keep working, and an attempt that listed
+  `hls_variable_substitution_v1` still gets one, since its playlist names the
+  token once.
 - Jellycompat folds the recipe into its durable compat store
   (`PlaybackSession.Recipe`) since Jellyfin clients cannot round-trip a native
   token (`internal/jellycompat/...`).
@@ -643,6 +645,11 @@ sequenceDiagram
         S-->>C: bytes
     end
 ```
+
+A client that listed `hls_variable_substitution_v1` gets
+`/playback/transcode/{sid}/master.m3u8?st=TOKEN` instead; its media playlist
+defines the token once (`EXT-X-DEFINE`) and each segment URI's `?st=` refers to
+that variable.
 
 The hot path touches neither Postgres nor the lease — it is an in-memory map
 hit. `st` is verified only to decode a card if reconstruct is needed; a live
