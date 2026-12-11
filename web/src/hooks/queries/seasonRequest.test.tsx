@@ -7,6 +7,7 @@ import { catalogKeys, requestKeys } from "./keys";
 import {
   body,
   click,
+  json,
   label,
   mutationsSettled,
   newClient,
@@ -16,7 +17,13 @@ import {
   wrapperFor,
   type StateAnswer,
 } from "./seasonRequest.test-support";
+import { useSaveEpisodeOrder } from "./episodeOrder";
 import { useSeasonRequest } from "./useRequests";
+
+// The renumbering job a saved episode order queues never ends here.
+vi.mock("@/components/realtimeEventsContext", () => ({
+  useRealtimeEventsActions: () => ({ awaitAdminJob: () => new Promise(() => {}) }),
+}));
 
 describe("useSeasonRequest", () => {
   beforeEach(() => {
@@ -419,6 +426,46 @@ describe("useSeasonRequest", () => {
     act(() => server.settlePost("ok"));
     await mutationsSettled(queryClient);
     expect(server.count("POST")).toBe(1);
+    queryClient.clear();
+  });
+  it("offers no Request after an episode order is saved until a fresh read answers", async () => {
+    const states: Record<string, StateAnswer> = { "season-2": "requestable" };
+    const server = stubServer(states);
+    const serve = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = input instanceof Request ? input : null;
+      const url = String(request ? request.url : input);
+      if ((request?.method ?? init?.method) === "PUT" && url.includes("/episode-order")) {
+        return json({ id: "job-1", kind: "item_refresh", state: "queued" }, 202);
+      }
+      return serve(input, init);
+    });
+    const queryClient = newClient();
+    const { result } = renderSeason(queryClient, 2);
+    await waitFor(() => expect(result.current.kind).toBe("requestable"));
+    const save = renderHook(() => useSaveEpisodeOrder("series-1", "Series"), {
+      wrapper: wrapperFor(queryClient),
+    });
+
+    // The season is renumbered: the cached request would ask for another season.
+    states["season-2"] = "none";
+    server.hangNext.add("season-2");
+    const reads = server.count("GET season-2");
+    act(() => {
+      save.result.current.mutate({
+        etag: '"order#1"',
+        body: { provider: "tvdb", order_id: "absolute", file_order: "", layout: "seasons" },
+      });
+    });
+    await waitFor(() => expect(server.count("GET season-2")).toBe(reads + 1));
+    expect(result.current.kind).toBe("none");
+    act(() => server.releaseHung());
+    await waitFor(() =>
+      expect(
+        queryClient.getQueryState(requestKeys.seasonState("series-1", "season-2"))?.status,
+      ).toBe("success"),
+    );
+    expect(result.current.kind).toBe("none");
     queryClient.clear();
   });
 });
