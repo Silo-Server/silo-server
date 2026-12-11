@@ -8883,7 +8883,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Whether the server lists a season's upcoming and missing episodes (listCatalogItemUnavailableEpisodes) and answers a season's request state (getCatalogItemRequestState), so season pages can show them among the episodes the library has. */
+    /** Whether the server lists a season's upcoming and missing episodes (listCatalogItemUnavailableEpisodes) and answers a season's request state (getCatalogItemRequestState), so season pages can show them among the episodes the library has. state is disabled while an administrator has turned the feature off (catalog.show_unavailable_episodes); the list then answers no episodes and the request state none. */
     get: operations["getUnavailableEpisodesCapability"];
     put?: never;
     post?: never;

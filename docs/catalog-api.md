@@ -795,6 +795,12 @@ title held until a later read answers.
 `state: available` on servers that offer the list and the request state. A client checks it before
 calling either and shows no such cards on servers without it.
 
+The administrator setting `catalog.show_unavailable_episodes` (default `true`) turns the feature
+off server-wide. Off, the capability reports `state: disabled`, the list answers no episodes and
+the request state answers `none`, without a restart. A client already holding an `available`
+answer gets nothing new from those reads, so no card appears whenever it reads the capability
+again.
+
 ## External IDs on cards
 
 Movie and series cards carry `imdb_id`, `tmdb_id`, and `tvdb_id`, the same IDs

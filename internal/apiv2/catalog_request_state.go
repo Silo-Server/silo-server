@@ -53,7 +53,7 @@ func (reg *Registry) getCatalogItemRequestState(ctx context.Context, in *Catalog
 		return nil, serviceProblem(err)
 	}
 	out := &CatalogItemRequestStateOutput{Body: CatalogItemRequestState{State: string(mediarequests.SeasonRequestNone), SeasonNumber: title.Season}}
-	if reg.deps.Requests == nil {
+	if reg.deps.Requests == nil || !reg.unavailableEpisodesShown(ctx) {
 		return out, nil
 	}
 	requests, requestViewer, p := reg.requestViewer(ctx)

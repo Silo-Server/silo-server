@@ -1076,6 +1076,12 @@ catalog read return only the versions stored in the `library_id` it was given.
 It is server-wide, applies without a restart, and never affects playback; see
 "Library-scoped version lists" in [catalog-api.md](catalog-api.md).
 
+`catalog.show_unavailable_episodes` (default `true`) shows title pages' missing
+and upcoming episodes, those a library has no file for. Off, the
+unavailable-episodes capability reports `disabled` and its lists answer
+nothing. It is server-wide and applies without a restart; see "Upcoming and
+missing episodes" in [catalog-api.md](catalog-api.md).
+
 `catalog.extra_rating_sources` (default empty) lists, comma-separated, the
 external rating sources clients show in addition to IMDb and TMDB, which always
 show. The sources are the ones metadata plugins declare (see "Rating sources"

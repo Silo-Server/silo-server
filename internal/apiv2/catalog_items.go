@@ -1398,6 +1398,9 @@ func (reg *Registry) listCatalogItemUnavailableEpisodes(ctx context.Context, in 
 	if p != nil {
 		return nil, p
 	}
+	if !reg.unavailableEpisodesShown(ctx) {
+		return &EpisodeCollectionOutput{Body: EpisodeCollection{Collection: NewCollection([]Episode{})}}, nil
+	}
 	viewer, p := reg.itemViewer(ctx, in.Artwork(), in.LibraryID, in.FileID)
 	if p != nil {
 		return nil, p
