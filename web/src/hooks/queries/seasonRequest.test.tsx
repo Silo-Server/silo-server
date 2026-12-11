@@ -533,7 +533,12 @@ describe("useSeasonRequest", () => {
     states["season-2"] = "none";
     server.hangNext.add("season-2");
     const reads = server.count("GET season-2");
-    const sent = { provider: "tvdb", order_id: "absolute", file_order: "", layout: "seasons" };
+    const sent = {
+      provider: "tvdb",
+      order_id: "absolute",
+      file_order: "",
+      layout: "seasons" as const,
+    };
     let stored: string | null = null;
     await act(async () => {
       stored = await storedDespiteError(queryClient, "series-1", '"order#1"', sent);
