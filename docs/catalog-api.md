@@ -782,7 +782,8 @@ update, so a season page can read it on every view. `requestable` promises that 
 the library, the season is not complete there and no active request covers it, and the profile
 may request it now, as the series request page decides it. One exception: the read does not know
 TMDB's season list, so a season TMDB does not list (yet, or under another number) can answer
-`requestable`, and `createRequest` then refuses it with a 4xx. A profile with an age-rating limit
+`requestable`. `createRequest` then refuses it with a 4xx when it can read the series from TMDB;
+when that TMDB read fails, it accepts the request for the named season. A profile with an age-rating limit
 always gets `none`, because checking the title's certification needs TMDB; it requests from the
 request page. A series without a TMDB ID answers `none`, and so does a series an admin gave an
 episode order that can renumber its seasons (another order than the provider's default, another

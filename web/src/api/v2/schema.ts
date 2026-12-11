@@ -9087,7 +9087,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Whether the viewer can request a season item's season, has it requested already, or neither, with the createRequest body that requests it. It never offers more than the series' request detail (getRequestMediaDetail) offers for that season, except a season TMDB does not list, which createRequest then refuses, and it may offer less. It reads the server's own data only, so a season page can read it on every view. Covered by the unavailable-episodes capability. */
+    /** Whether the viewer can request a season item's season, has it requested already, or neither, with the createRequest body that requests it. It never offers more than the series' request detail (getRequestMediaDetail) offers for that season, except a season TMDB does not list, which createRequest then refuses when it can read the series from TMDB (when that read fails, it accepts the request for the named season), and it may offer less. It reads the server's own data only, so a season page can read it on every view. Covered by the unavailable-episodes capability. */
     get: operations["getCatalogItemRequestState"];
     put?: never;
     post?: never;
@@ -29974,7 +29974,7 @@ export interface components {
        */
       season_number: number;
       /**
-       * @description requestable: the series is in the library, the season is not complete and no active request covers it, and the profile may request it now, by POSTing request to createRequest. The read does not know TMDB's season list, so createRequest can still refuse a season TMDB does not list. requested: the title's active request covers the season. none: nothing to offer (requests off or not allowed for this profile, the profile has an age-rating limit, missing seasons not requestable, the season complete, another season of the title already requested, the series has no TMDB ID, or an admin chose an episode order that can renumber its seasons: another order than the provider's default, another layout than its seasons, or TVDB as the provider; file naming alone or TMDB's default order picked by hand keeps the request).
+       * @description requestable: the series is in the library, the season is not complete and no active request covers it, and the profile may request it now, by POSTing request to createRequest. The read does not know TMDB's season list, so createRequest can still refuse a season TMDB does not list when it can read the series from TMDB; when that read fails, it accepts the request for the named season. requested: the title's active request covers the season. none: nothing to offer (requests off or not allowed for this profile, the profile has an age-rating limit, missing seasons not requestable, the season complete, another season of the title already requested, the series has no TMDB ID, or an admin chose an episode order that can renumber its seasons: another order than the provider's default, another layout than its seasons, or TVDB as the provider; file naming alone or TMDB's default order picked by hand keeps the request).
        * @example requestable
        * @enum {string}
        */
