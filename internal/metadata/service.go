@@ -507,9 +507,10 @@ type MetadataService struct {
 	// chainCache caches resolved provider chains keyed by "folderID:contentLevel".
 	// Chains are static between admin edits, so a short TTL avoids thousands of
 	// redundant DB queries per batch.
-	chainCacheMu  sync.RWMutex
-	chainCache    map[string]chainCacheEntry
-	chainCacheTTL time.Duration
+	chainCacheMu    sync.RWMutex
+	chainCache      map[string]chainCacheEntry
+	chainCacheTTL   time.Duration
+	staticProviders []Provider
 }
 
 type chainCacheEntry struct {
@@ -685,6 +686,9 @@ func (s *MetadataService) SetImageResolver(r interface {
 // Provider chains are determined by admin configuration and change rarely, so
 // caching avoids repeated DB queries when processing batches of files.
 func (s *MetadataService) resolveChainCached(ctx context.Context, folderID int, contentLevel string) ([]Provider, error) {
+	if len(s.staticProviders) > 0 {
+		return s.staticProviders, nil
+	}
 	if folderID <= 0 {
 		if folderIDs := itemChainScopeFolders(ctx); len(folderIDs) > 0 {
 			return s.resolveLibrariesChain(ctx, folderIDs, contentLevel)
@@ -1506,6 +1510,19 @@ func identityCorrectionRejectsLiveAnchor(
 		}
 	}
 	return true
+}
+
+// SetStaticProviders overrides plugin chain resolution with an explicit
+// provider list and language for offline harnesses and benchmarks.
+func (s *MetadataService) SetStaticProviders(language string, providers ...Provider) {
+	if s == nil {
+		return
+	}
+	s.staticProviders = slices.Clone(providers)
+	s.hooks.process = func(ctx context.Context, req ProcessRequest) (*ProcessResult, error) {
+		req.Language = language
+		return s.ProcessWithProviders(ctx, req, s.staticProviders)
+	}
 }
 
 // ProcessWithProviders runs the pipeline with explicit providers (for testing).

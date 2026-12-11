@@ -869,6 +869,23 @@ func selectInitialMatchCandidate(hints *MatchHints, candidates []MatchCandidate,
 	return winner, ok
 }
 
+// EvaluateInitialMatch scores and ranks candidates against hints using the
+// production automatic-selection rules, returning the accepted winner (if any),
+// whether it matched, the rejection rule when none was accepted, and the
+// annotated candidates ordered by descending score.
+func EvaluateInitialMatch(hints *MatchHints, candidates []MatchCandidate, providerPriority []string) (*MatchCandidate, bool, MatchRejection, []MatchCandidate) {
+	winner, ok, rejection := selectInitialMatch(hints, candidates, providerPriority)
+	annotated := make([]MatchCandidate, len(candidates))
+	for i, candidate := range candidates {
+		annotateCandidateMatch(&candidate, hints)
+		annotated[i] = candidate
+	}
+	sort.SliceStable(annotated, func(i, j int) bool {
+		return annotated[i].MatchScore > annotated[j].MatchScore
+	})
+	return winner, ok, rejection.rule, annotated
+}
+
 // selectInitialMatch chooses the automatic winner like
 // selectInitialMatchCandidate and, when it chooses none, reports which rule
 // rejected the candidates so the match queue can explain the failure.

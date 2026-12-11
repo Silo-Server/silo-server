@@ -1,0 +1,140 @@
+package scanbench_test
+
+import (
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/Silo-Server/silo-server/internal/scanbench"
+)
+
+func TestDefaultMatchCorpusLoadsAndEvaluates(t *testing.T) {
+	corpus, err := scanbench.LoadDefaultMatchCorpus()
+	if err != nil {
+		t.Fatalf("LoadDefaultMatchCorpus: %v", err)
+	}
+	if len(corpus.Cases) < 30 {
+		t.Fatalf("expected rich default corpus, got %d cases", len(corpus.Cases))
+	}
+	seenIDs := make(map[string]struct{}, len(corpus.Cases))
+	for _, mc := range corpus.Cases {
+		if mc.ID == "" {
+			t.Fatal("match case has empty id")
+		}
+		if _, dup := seenIDs[mc.ID]; dup {
+			t.Fatalf("duplicate match case id %q", mc.ID)
+		}
+		seenIDs[mc.ID] = struct{}{}
+	}
+
+	res, err := scanbench.RunMatchSuite(corpus, 2)
+	if err != nil {
+		t.Fatalf("RunMatchSuite: %v", err)
+	}
+	if res.TotalCases != len(corpus.Cases) {
+		t.Fatalf("TotalCases=%d, want %d", res.TotalCases, len(corpus.Cases))
+	}
+	if res.ParseFailed != 0 {
+		t.Fatalf("expected 0 parse failures on default corpus, got %d: %+v", res.ParseFailed, res.Misses)
+	}
+	if res.FalsePositives != 0 {
+		t.Fatalf("expected 0 false positives on negative guardrail cases, got %d: %+v", res.FalsePositives, res.Misses)
+	}
+	if res.Wrong != 0 {
+		t.Fatalf("expected 0 wrong matches on default corpus, got %d: %+v", res.Wrong, res.Misses)
+	}
+}
+
+func TestBuildSyntheticTree(t *testing.T) {
+	cfg := scanbench.DefaultPipelineConfig()
+	cfg.Movies = 15
+	cfg.Series = 4
+	cfg.EpisodesPerSeries = 8
+
+	dir := t.TempDir()
+	movies, err := scanbench.BuildSyntheticTree(dir, "movies", cfg, "")
+	if err != nil {
+		t.Fatalf("BuildSyntheticTree movies: %v", err)
+	}
+	if movies.ExpectedItems != 15 {
+		t.Fatalf("ExpectedItems=%d want 15", movies.ExpectedItems)
+	}
+	// 15 movies + 1 extra version (2160p) + 1 extra part (cd2) = 17 video files.
+	if len(movies.Files) != 17 {
+		t.Fatalf("movie files=%d want 17", len(movies.Files))
+	}
+
+	series, err := scanbench.BuildSyntheticTree(dir, "series", cfg, "")
+	if err != nil {
+		t.Fatalf("BuildSyntheticTree series: %v", err)
+	}
+	if series.ExpectedItems != 4 {
+		t.Fatalf("series ExpectedItems=%d want 4", series.ExpectedItems)
+	}
+	// 4*8 = 32 episodes, minus 1 because show 0 combines S01E01-E02 into one file -> 31 files.
+	if len(series.Files) != 31 {
+		t.Fatalf("series files=%d want 31", len(series.Files))
+	}
+}
+
+func TestReportRoundTripAndCompare(t *testing.T) {
+	base := scanbench.NewReport(scanbench.ReportKindMatch, "base", time.Now())
+	base.Match = &scanbench.MatchReport{
+		TotalCases:     50,
+		ParsePassed:    50,
+		PositiveCases:  45,
+		Correct:        40,
+		Unmatched:      5,
+		NegativeCases:  5,
+		TrueNegatives:  5,
+		Precision:      1.0,
+		Recall:         40.0 / 45.0,
+		F1:             2 * (40.0 / 45.0) / (1 + 40.0/45.0),
+		OverallPassPct: 90.0,
+		NSPerCase:      5000,
+	}
+	cand := scanbench.NewReport(scanbench.ReportKindMatch, "cand", time.Now())
+	cand.Match = &scanbench.MatchReport{
+		TotalCases:     50,
+		ParsePassed:    50,
+		PositiveCases:  45,
+		Correct:        44,
+		Unmatched:      1,
+		NegativeCases:  5,
+		TrueNegatives:  5,
+		Precision:      1.0,
+		Recall:         44.0 / 45.0,
+		F1:             2 * (44.0 / 45.0) / (1 + 44.0/45.0),
+		OverallPassPct: 98.0,
+		NSPerCase:      4000,
+	}
+
+	dir := t.TempDir()
+	basePath := filepath.Join(dir, "base.json")
+	candPath := filepath.Join(dir, "cand.json")
+	if err := scanbench.WriteReport(basePath, base); err != nil {
+		t.Fatalf("WriteReport base: %v", err)
+	}
+	if err := scanbench.WriteReport(candPath, cand); err != nil {
+		t.Fatalf("WriteReport cand: %v", err)
+	}
+	gotBase, err := scanbench.LoadReport(basePath)
+	if err != nil {
+		t.Fatalf("LoadReport base: %v", err)
+	}
+	gotCand, err := scanbench.LoadReport(candPath)
+	if err != nil {
+		t.Fatalf("LoadReport cand: %v", err)
+	}
+	rows, err := scanbench.CompareReports(gotBase, gotCand)
+	if err != nil {
+		t.Fatalf("CompareReports: %v", err)
+	}
+	if len(rows) == 0 {
+		t.Fatal("expected non-empty compare rows")
+	}
+	out := scanbench.FormatCompare(gotBase, gotCand, rows, true)
+	if out == "" {
+		t.Fatal("expected markdown compare output")
+	}
+}

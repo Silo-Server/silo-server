@@ -1,0 +1,200 @@
+package scanbench
+
+import (
+	"errors"
+	"fmt"
+	"math"
+	"strings"
+)
+
+// CompareRow represents one metric comparison between base and candidate reports.
+type CompareRow struct {
+	Metric        string  `json:"metric"`
+	Unit          string  `json:"unit,omitempty"`
+	Base          float64 `json:"base"`
+	Candidate     float64 `json:"candidate"`
+	Delta         float64 `json:"delta"`
+	DeltaPct      float64 `json:"delta_pct"`
+	HigherIsGood  bool    `json:"higher_is_good"`
+	DirectionFlag string  `json:"direction"` // "better", "worse", "same"
+}
+
+type compareBuilder struct {
+	rows []CompareRow
+}
+
+func (cb *compareBuilder) add(metric, unit string, base, cand float64, higherGood bool) {
+	delta := cand - base
+	pct := 0.0
+	if base != 0 {
+		pct = 100 * delta / math.Abs(base)
+	}
+	dir := "same"
+	if math.Abs(delta) > 1e-6 {
+		if (delta > 0) == higherGood {
+			dir = "better"
+		} else {
+			dir = "worse"
+		}
+	}
+	cb.rows = append(cb.rows, CompareRow{
+		Metric:        metric,
+		Unit:          unit,
+		Base:          base,
+		Candidate:     cand,
+		Delta:         delta,
+		DeltaPct:      pct,
+		HigherIsGood:  higherGood,
+		DirectionFlag: dir,
+	})
+}
+
+// CompareReports compares two scanbench Reports of the same kind and returns
+// row-by-row deltas.
+func CompareReports(base, cand *Report) ([]CompareRow, error) {
+	if base == nil || cand == nil {
+		return nil, errors.New("both base and candidate reports are required")
+	}
+	if base.Kind != cand.Kind {
+		return nil, fmt.Errorf("report kinds differ: base=%q candidate=%q", base.Kind, cand.Kind)
+	}
+	var cb compareBuilder
+	switch base.Kind {
+	case ReportKindMatch:
+		if err := compareMatchReports(&cb, base.Match, cand.Match); err != nil {
+			return nil, err
+		}
+	case ReportKindPipeline:
+		if err := comparePipelineReports(&cb, base.Pipeline, cand.Pipeline); err != nil {
+			return nil, err
+		}
+	case ReportKindLive:
+		if err := compareLiveReports(&cb, base.Live, cand.Live); err != nil {
+			return nil, err
+		}
+	default:
+		return nil, fmt.Errorf("unsupported report kind %q", base.Kind)
+	}
+	return cb.rows, nil
+}
+
+func compareMatchReports(cb *compareBuilder, bm, cm *MatchReport) error {
+	if bm == nil || cm == nil {
+		return errors.New("missing match payload")
+	}
+	cb.add("Parse passed", "cases", float64(bm.ParsePassed), float64(cm.ParsePassed), true)
+	cb.add("Match correct", "cases", float64(bm.Correct), float64(cm.Correct), true)
+	cb.add("Match wrong", "cases", float64(bm.Wrong), float64(cm.Wrong), false)
+	cb.add("Match unmatched", "cases", float64(bm.Unmatched), float64(cm.Unmatched), false)
+	cb.add("False positives", "cases", float64(bm.FalsePositives), float64(cm.FalsePositives), false)
+	cb.add("Precision", "%", bm.Precision*100, cm.Precision*100, true)
+	cb.add("Recall", "%", bm.Recall*100, cm.Recall*100, true)
+	cb.add("F1", "%", bm.F1*100, cm.F1*100, true)
+	cb.add("Overall pass", "%", bm.OverallPassPct, cm.OverallPassPct, true)
+	cb.add("Eval speed", "us/case", bm.NSPerCase/1000, cm.NSPerCase/1000, false)
+	return nil
+}
+
+func comparePipelineReports(cb *compareBuilder, bp, cp *PipelineReport) error {
+	if bp == nil || cp == nil {
+		return errors.New("missing pipeline payload")
+	}
+	candByName := make(map[string]PipelineScenarioResult, len(cp.Scenarios))
+	for _, s := range cp.Scenarios {
+		candByName[s.Name] = s
+	}
+	for _, bs := range bp.Scenarios {
+		cs, ok := candByName[bs.Name]
+		if !ok {
+			continue
+		}
+		cb.add(bs.Name+" wall", "ms", bs.WallMS, cs.WallMS, false)
+		cb.add(bs.Name+" throughput", "files/s", bs.FilesPerSec, cs.FilesPerSec, true)
+		cb.add(bs.Name+" probes", "calls", float64(bs.Probes), float64(cs.Probes), false)
+		cb.add(bs.Name+" provider RPCs", "calls", float64(bs.ProviderCalls.Total()), float64(cs.ProviderCalls.Total()), false)
+		cb.add(bs.Name+" DB stmts", "stmts", float64(bs.DBStatementsTotal), float64(cs.DBStatementsTotal), false)
+		cb.add(bs.Name+" DB writes", "tuples", float64(bs.DBTuplesWritten), float64(cs.DBTuplesWritten), false)
+		cb.add(bs.Name+" Go alloc", "MB", float64(bs.GoAllocBytes)/(1024*1024), float64(cs.GoAllocBytes)/(1024*1024), false)
+		if bs.Accuracy != nil && cs.Accuracy != nil {
+			cb.add(bs.Name+" match%", "%", bs.Accuracy.MatchPct, cs.Accuracy.MatchPct, true)
+		}
+	}
+	return nil
+}
+
+func compareLiveReports(cb *compareBuilder, bl, cl *LiveReport) error {
+	if bl == nil || cl == nil {
+		return errors.New("missing live payload")
+	}
+	cb.add("Scan+Match wall", "s", bl.ScanAndMatch.WallS, cl.ScanAndMatch.WallS, false)
+	cb.add("Scan+Match CPU", "s", bl.ScanAndMatch.CPUSec, cl.ScanAndMatch.CPUSec, false)
+	cb.add("Scan+Match peak unrec", "MiB", bl.ScanAndMatch.PeakUnreclaimMiB, cl.ScanAndMatch.PeakUnreclaimMiB, false)
+	cb.add("Scan+Match probes", "exits", float64(bl.ScanAndMatch.ProbeExits), float64(cl.ScanAndMatch.ProbeExits), false)
+	cb.add("Scan+Match DB writes", "tuples", float64(bl.ScanAndMatch.DBTuplesWritten), float64(cl.ScanAndMatch.DBTuplesWritten), false)
+	cb.add("Scan failures", "runs", float64(bl.ScanSummary.ScanRunsFailed), float64(cl.ScanSummary.ScanRunsFailed), false)
+	if bl.ArtworkCache != nil && cl.ArtworkCache != nil {
+		cb.add("Artwork wall", "s", bl.ArtworkCache.WallS, cl.ArtworkCache.WallS, false)
+		cb.add("Artwork CPU", "s", bl.ArtworkCache.CPUSec, cl.ArtworkCache.CPUSec, false)
+		cb.add("Artwork peak unrec", "MiB", bl.ArtworkCache.PeakUnreclaimMiB, cl.ArtworkCache.PeakUnreclaimMiB, false)
+		cb.add("Artwork net RX", "MiB", bl.ArtworkCache.NetRXMiB, cl.ArtworkCache.NetRXMiB, false)
+	}
+	if bl.Artwork != nil && cl.Artwork != nil {
+		cb.add("Artwork disk", "MiB", bl.Artwork.ArtworkDiskMiB, cl.Artwork.ArtworkDiskMiB, false)
+	}
+	if bl.People != nil && cl.People != nil {
+		cb.add("People rate", "/min", bl.People.ObservedPerMin, cl.People.ObservedPerMin, true)
+	}
+	if bl.NoopRescan != nil && cl.NoopRescan != nil {
+		cb.add("No-op rescan wall", "s", bl.NoopRescan.WallS, cl.NoopRescan.WallS, false)
+		cb.add("No-op rescan CPU", "s", bl.NoopRescan.CPUSec, cl.NoopRescan.CPUSec, false)
+		cb.add("No-op rescan DB writes", "tuples", float64(bl.NoopRescan.DBTuplesWritten), float64(cl.NoopRescan.DBTuplesWritten), false)
+	}
+	compareLiveAccuracy(cb, bl.Accuracy, cl.Accuracy)
+	return nil
+}
+
+func compareLiveAccuracy(cb *compareBuilder, ba, ca *LiveAccuracyReport) {
+	if ba == nil || ca == nil {
+		return
+	}
+	if ba.Movies != nil && ca.Movies != nil {
+		cb.add("Movies accuracy", "%", ba.Movies.CorrectPct, ca.Movies.CorrectPct, true)
+	}
+	if ba.Series != nil && ca.Series != nil {
+		cb.add("Series accuracy", "%", ba.Series.CorrectPct, ca.Series.CorrectPct, true)
+	}
+}
+
+// FormatCompare renders comparison rows as aligned text or Markdown.
+func FormatCompare(base, cand *Report, rows []CompareRow, markdown bool) string {
+	var b strings.Builder
+	baseLabel := base.Label
+	if baseLabel == "" {
+		baseLabel = base.Revision
+	}
+	candLabel := cand.Label
+	if candLabel == "" {
+		candLabel = cand.Revision
+	}
+	if markdown {
+		fmt.Fprintf(&b, "| Metric | %s | %s | Delta | Change |\n", baseLabel, candLabel)
+		fmt.Fprintf(&b, "|---|---:|---:|---:|---:|\n")
+		for _, r := range rows {
+			fmt.Fprintf(&b, "| %s (%s) | %.2f | %.2f | %+.2f | %+.1f%% (%s) |\n",
+				r.Metric, r.Unit, r.Base, r.Candidate, r.Delta, r.DeltaPct, r.DirectionFlag)
+		}
+		return b.String()
+	}
+
+	fmt.Fprintf(&b, "Compare [%s]: %s (%s) -> %s (%s)\n", base.Kind, baseLabel, base.Revision, candLabel, cand.Revision)
+	fmt.Fprintf(&b, "  %-30s %12s %12s %12s %10s  %s\n", "Metric", "Base", "Candidate", "Delta", "Delta%", "Status")
+	for _, r := range rows {
+		label := r.Metric
+		if r.Unit != "" {
+			label += " (" + r.Unit + ")"
+		}
+		fmt.Fprintf(&b, "  %-30s %12.2f %12.2f %+12.2f %+9.1f%%  %s\n",
+			label, r.Base, r.Candidate, r.Delta, r.DeltaPct, r.DirectionFlag)
+	}
+	return b.String()
+}
