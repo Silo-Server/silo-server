@@ -439,7 +439,8 @@ defines their sequenced bodies, their `200` receipts, and their replay rules.
 Progress `position` is the source position: the player position plus
 `timeline_offset_seconds` (§5). The position also feeds resume and history
 unless the session was started with `progress_persistence: "client"` (§2.2) or
-plays one part of a multipart item. Every later `DELETE` for a session answers
+plays one part of a multipart item without listing `multipart_item_timeline_v1`
+(a multipart audiobook never saves a part's position). Every later `DELETE` for a session answers
 `200` with `outcome: "replayed"` and the stored receipt.
 
 Both can answer these errors:
