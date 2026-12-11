@@ -216,7 +216,7 @@ func (f *fakeCatalog) SeriesUnavailableSeasons(_ context.Context, _ handlers.Ite
 	}
 	f.lastToday = today
 	return []handlers.UnavailableSeasonView{
-		{ContentID: "season-tvdb-371980-2", SeasonNumber: 2, Title: "Season 2", PosterThumbhash: "3OcRJYB4d3h/iIeHeEh3eIhw+j2w", State: handlers.UnavailableSeasonMissing,
+		{ContentID: "season-tvdb-371980-2", SeasonNumber: 2, Title: "Season 2", PosterURL: "https://images.example/season.webp", PosterThumbhash: "3OcRJYB4d3h/iIeHeEh3eIhw+j2w", State: handlers.UnavailableSeasonMissing,
 			FirstAirDate: "2025-01-17", LastAirDate: "2025-03-21", AiredEpisodeCount: 9},
 		{ContentID: "season-tvdb-371980-3", SeasonNumber: 3, Title: "Season 3", State: handlers.UnavailableSeasonUpcoming,
 			FirstAirDate: "2027-01-16", LastAirDate: "2027-03-20", UpcomingEpisodeCount: 10},
