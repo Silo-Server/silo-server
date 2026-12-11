@@ -65,14 +65,21 @@ describe("SeasonContent", () => {
   });
 
   // The editor's season picker lists only seasons with files, so a missing or
-  // upcoming season would open on another season and save to it.
-  it("offers no Edit Metadata on a season the library has no episodes of", () => {
-    const props = renderSeason(0);
-    expect(props?.canCurateMetadata).toBe(true);
-    expect(props?.onEditMetadata).toBeUndefined();
-  });
+  // upcoming season would open on another season and save to it; a refresh
+  // needs a file to scan, so the server answers 409 for one.
+  it.each(["onEditMetadata", "onRefresh"])(
+    "offers no %s on a season the library has no episodes of",
+    (action) => {
+      const props = renderSeason(0);
+      expect(props?.canCurateMetadata).toBe(true);
+      expect(props?.[action]).toBeUndefined();
+    },
+  );
 
-  it("offers Edit Metadata on a season with library episodes", () => {
-    expect(renderSeason(3)?.onEditMetadata).toBeTypeOf("function");
-  });
+  it.each(["onEditMetadata", "onRefresh"])(
+    "offers %s on a season with library episodes",
+    (action) => {
+      expect(renderSeason(3)?.[action]).toBeTypeOf("function");
+    },
+  );
 });

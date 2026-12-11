@@ -49,9 +49,10 @@ export default function SeasonContent({
   const { profile: currentProfile } = useCurrentProfile();
   const canCurateMetadata = canCurateMetadataForUser(user, currentProfile);
   const [editOpen, setEditOpen] = useState(false);
-  // The editor's season picker lists only seasons with files, so a season the
-  // library has no episodes of (a missing or upcoming one) would open the
-  // editor on another season and save to it. Such a season offers no editor.
+  // A season the library has no episodes of (a missing or upcoming one)
+  // offers no editor and no refresh: the editor's season picker lists only
+  // seasons with files, so it would open on another season and save to it,
+  // and a refresh needs a file to scan, so the server refuses it (409).
   const canEditMetadata = canCurateMetadata && item.episode_count !== 0;
   const refreshMetadataMutation = useRefreshItemMetadata();
 
@@ -198,7 +199,7 @@ export default function SeasonContent({
               playHref={firstEpisode ? `/watch/${firstEpisode.content_id}` : undefined}
               playLabel={t("web.detail.actions.playFirstEpisode")}
               onRefresh={
-                canCurateMetadata
+                canEditMetadata
                   ? (mode) =>
                       refreshMetadataMutation.mutate({
                         item,
