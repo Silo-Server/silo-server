@@ -186,13 +186,13 @@ func RunLiveBenchmark(ctx context.Context, cfg LiveConfig) (*LiveReport, error) 
 	defer sampler.stop()
 
 	profileCtx, cancelProfiles := context.WithCancel(ctx)
-	profiles := liveProfiler{debugURL: cfg.DebugURL, dir: cfg.PprofDir}
+	profiles := newLiveProfiler(cfg.DebugURL, cfg.PprofDir)
 	defer func() {
 		cancelProfiles()
 		profiles.wait()
 	}()
-	scheduleProfile := func(label string, delay time.Duration) {
-		profiles.schedule(profileCtx, label, delay)
+	scheduleProfile := func(phaseCtx context.Context, label string, delay time.Duration) {
+		profiles.schedule(profileCtx, phaseCtx, label, delay)
 	}
 
 	libIDs, err := runLiveScanPhase(ctx, cfg, client, db, sampler, scheduleProfile, report)
@@ -283,9 +283,11 @@ func runLiveScanPhase(
 	client *liveAPIClient,
 	db liveSQL,
 	sampler *liveSampler,
-	scheduleProfile func(string, time.Duration),
+	scheduleProfile func(context.Context, string, time.Duration),
 	report *LiveReport,
 ) ([]string, error) {
+	phaseCtx, cancelPhase := context.WithCancel(ctx)
+	defer cancelPhase()
 	beforeTuples, _ := queryTableTuplesLive(ctx, db)
 	beforeProm := scrapePromSnapshot(ctx, cfg.MetricsURL)
 	priorDone, _ := querySingleInt(ctx, db, `SELECT count(*) FROM scan_runs WHERE status IN ('completed','failed','cancelled')`)
@@ -295,7 +297,7 @@ func runLiveScanPhase(
 	if err != nil {
 		return nil, err
 	}
-	scheduleProfile("scan", 4*time.Second)
+	scheduleProfile(phaseCtx, "scan", 4*time.Second)
 	if err := waitScanAndMatchDrained(ctx, db, cfg.PollInterval, priorDone+max(1, len(libIDs))); err != nil {
 		return nil, fmt.Errorf("wait scan+match: %w", err)
 	}
@@ -314,15 +316,17 @@ func runLiveArtworkPhase(
 	client *liveAPIClient,
 	db liveSQL,
 	sampler *liveSampler,
-	scheduleProfile func(string, time.Duration),
+	scheduleProfile func(context.Context, string, time.Duration),
 	report *LiveReport,
 ) error {
+	phaseCtx, cancelPhase := context.WithCancel(ctx)
+	defer cancelPhase()
 	beforeTuples, _ := queryTableTuplesLive(ctx, db)
 	beforeProm := scrapePromSnapshot(ctx, cfg.MetricsURL)
 	sampler.take()
 	tStart := time.Now()
 	_ = client.postJSON(ctx, "/api/v2/admin/tasks/cache_metadata_images/run", nil, nil)
-	scheduleProfile("artwork", 3*time.Second)
+	scheduleProfile(phaseCtx, "artwork", 3*time.Second)
 	if err := waitNonPersonArtworkDrained(ctx, db, cfg.PollInterval); err != nil {
 		return fmt.Errorf("wait artwork cache: %w", err)
 	}
@@ -574,7 +578,7 @@ func waitPeopleDrained(ctx context.Context, db liveSQL, poll time.Duration) erro
 		remaining, err := querySingleInt(ctx, db, `
 			SELECT count(*) FROM people
 			WHERE metadata_refresh_attempted_at IS NULL
-			  AND (tmdb_id IS NOT NULL OR imdb_id IS NOT NULL OR tvdb_id IS NOT NULL)
+			  AND (COALESCE(tmdb_id, '') <> '' OR COALESCE(imdb_id, '') <> '' OR COALESCE(tvdb_id, '') <> '')
 		`)
 		if err != nil {
 			return err

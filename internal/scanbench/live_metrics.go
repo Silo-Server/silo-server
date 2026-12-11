@@ -698,12 +698,21 @@ func enrichUnmatchedMovieReasons(ctx context.Context, db liveSQL, wantMovies map
 type liveProfiler struct {
 	debugURL string
 	dir      string
+	sem      chan struct{}
 	pending  sync.WaitGroup
 	mu       sync.Mutex
 	files    []string
 }
 
-func (p *liveProfiler) schedule(ctx context.Context, label string, delay time.Duration) {
+func newLiveProfiler(debugURL, dir string) *liveProfiler {
+	return &liveProfiler{
+		debugURL: debugURL,
+		dir:      dir,
+		sem:      make(chan struct{}, 1),
+	}
+}
+
+func (p *liveProfiler) schedule(runCtx, phaseCtx context.Context, label string, delay time.Duration) {
 	if strings.TrimSpace(p.debugURL) == "" || strings.TrimSpace(p.dir) == "" {
 		return
 	}
@@ -711,22 +720,40 @@ func (p *liveProfiler) schedule(ctx context.Context, label string, delay time.Du
 		timer := time.NewTimer(delay)
 		defer timer.Stop()
 		select {
-		case <-ctx.Done():
+		case <-phaseCtx.Done():
+			return
+		case <-runCtx.Done():
 			return
 		case <-timer.C:
 		}
-		// Go's pprof endpoint accepts only one CPU profile at a time.
-		p.mu.Lock()
-		defer p.mu.Unlock()
-		if ctx.Err() == nil {
-			p.files = append(p.files, capturePprofPair(ctx, p.debugURL, p.dir, label)...)
+		// Go's pprof endpoint accepts only one CPU profile at a time. Skip the
+		// capture if its phase already finished while waiting for the previous
+		// phase's capture to release the slot.
+		select {
+		case p.sem <- struct{}{}:
+			defer func() { <-p.sem }()
+		case <-phaseCtx.Done():
+			return
+		case <-runCtx.Done():
+			return
+		}
+		if phaseCtx.Err() != nil || runCtx.Err() != nil {
+			return
+		}
+		captured := capturePprofPair(runCtx, p.debugURL, p.dir, label)
+		if len(captured) > 0 {
+			p.mu.Lock()
+			p.files = append(p.files, captured...)
+			p.mu.Unlock()
 		}
 	})
 }
 
 func (p *liveProfiler) wait() []string {
 	p.pending.Wait()
-	return p.files
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.Clone(p.files)
 }
 
 func capturePprofPair(ctx context.Context, debugURL, outDir, label string) []string {

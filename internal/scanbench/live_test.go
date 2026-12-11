@@ -84,9 +84,9 @@ func TestLiveProfilerWaitsForScheduledCaptures(t *testing.T) {
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
 	dir := t.TempDir()
-	profiles := liveProfiler{debugURL: server.URL, dir: dir}
-	profiles.schedule(t.Context(), "scan", time.Millisecond)
-	profiles.schedule(t.Context(), "artwork", time.Millisecond)
+	profiles := newLiveProfiler(server.URL, dir)
+	profiles.schedule(t.Context(), t.Context(), "scan", time.Millisecond)
+	profiles.schedule(t.Context(), t.Context(), "artwork", time.Millisecond)
 	got := profiles.wait()
 	want := []string{
 		filepath.Join(dir, "cpu-artwork.pb.gz"), filepath.Join(dir, "cpu-scan.pb.gz"),
@@ -94,6 +94,74 @@ func TestLiveProfilerWaitsForScheduledCaptures(t *testing.T) {
 	}
 	if !slices.Equal(slices.Sorted(slices.Values(got)), want) {
 		t.Fatalf("captured profiles %v, want %v", got, want)
+	}
+}
+
+func TestLiveProfilerSkipsCaptureIfPhaseEndsWhileSlotBusy(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /debug/pprof/profile", func(w http.ResponseWriter, _ *http.Request) {
+		select {
+		case <-started:
+		default:
+			close(started)
+		}
+		<-release
+		_, _ = fmt.Fprint(w, "cpu profile fixture")
+	})
+	mux.HandleFunc("GET /debug/pprof/heap", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprint(w, "heap profile fixture")
+	})
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+
+	dir := t.TempDir()
+	profiles := newLiveProfiler(server.URL, dir)
+	scanCtx, cancelScan := context.WithCancel(t.Context())
+	defer cancelScan()
+	profiles.schedule(t.Context(), scanCtx, "scan", 0)
+	<-started
+
+	// Artwork phase starts and finishes while scan still holds the pprof slot.
+	artCtx, cancelArt := context.WithCancel(t.Context())
+	profiles.schedule(t.Context(), artCtx, "artwork", 0)
+	cancelArt()
+	close(release)
+
+	got := profiles.wait()
+	want := []string{
+		filepath.Join(dir, "cpu-scan.pb.gz"),
+		filepath.Join(dir, "heap-scan.pb.gz"),
+	}
+	if !slices.Equal(slices.Sorted(slices.Values(got)), want) {
+		t.Fatalf("captured profiles %v, want only scan profiles %v", got, want)
+	}
+}
+
+type captureQueryDB struct {
+	sqls []string
+}
+
+func (d *captureQueryDB) queryLines(_ context.Context, sql string) ([]string, error) {
+	d.sqls = append(d.sqls, sql)
+	return []string{"0"}, nil
+}
+
+func (*captureQueryDB) close(context.Context) {}
+
+func TestWaitPeopleDrainedRequiresNonEmptyExternalID(t *testing.T) {
+	db := &captureQueryDB{}
+	if err := waitPeopleDrained(t.Context(), db, time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	if len(db.sqls) != 1 {
+		t.Fatalf("got %d queries, want 1", len(db.sqls))
+	}
+	for _, want := range []string{"COALESCE(tmdb_id, '') <> ''", "COALESCE(imdb_id, '') <> ''", "COALESCE(tvdb_id, '') <> ''"} {
+		if !strings.Contains(db.sqls[0], want) {
+			t.Fatalf("query %q missing %q", db.sqls[0], want)
+		}
 	}
 }
 
