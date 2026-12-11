@@ -54,7 +54,8 @@ type SignInAttemptLimiter interface {
 	// Trust records that the names keyed nameKeys sign in from source.
 	// A source may also name one client: the address, a NUL, then the
 	// client's device ID (signInDeviceSource). That entry is known only for
-	// that device and counts within the name's cap of known addresses.
+	// that device; a name keeps its devices under a cap of their own, apart
+	// from its addresses.
 	Trust(ctx context.Context, nameKeys []string, source string)
 	// Known reports whether the name keyed nameKey signs in from source.
 	Known(ctx context.Context, nameKey, source string) bool
@@ -536,9 +537,9 @@ func signInDevice(ctx context.Context) string {
 }
 
 // signInDeviceSource is the trust source of one device at the address
-// source (SignInAttemptLimiter.Trust): an entry in the name's own set of
-// known addresses, under the same cap, so devices cannot grow the store
-// without bound.
+// source (SignInAttemptLimiter.Trust). The limiter keeps such entries in a
+// capped set per name apart from its addresses, so devices can neither grow
+// the store without bound nor evict an address the name signs in from.
 func signInDeviceSource(source, device string) string {
 	return source + "\x00" + device
 }

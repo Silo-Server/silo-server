@@ -141,7 +141,7 @@ func (l *SignInLimiter) Trust(ctx context.Context, nameKeys []string, source str
 	entries := make([]signInTrustEntry, 0, len(nameKeys))
 	for _, nameKey := range nameKeys {
 		if pair := signInSourcePair(nameKey, source); pair != "" {
-			entries = append(entries, signInTrustEntry{nameKey: nameKey, pair: pair})
+			entries = append(entries, signInTrustEntry{nameKey: signInTrustSet(nameKey, source), pair: pair})
 		}
 	}
 	if len(entries) == 0 {
@@ -157,7 +157,18 @@ func (l *SignInLimiter) Trust(ctx context.Context, nameKeys []string, source str
 // Known reports whether source is an address nameKey signs in from (Trust).
 func (l *SignInLimiter) Known(ctx context.Context, nameKey, source string) bool {
 	pair := signInSourcePair(nameKey, source)
-	return pair != "" && l.known(ctx, signInTrustEntry{nameKey: nameKey, pair: pair})
+	return pair != "" && l.known(ctx, signInTrustEntry{nameKey: signInTrustSet(nameKey, source), pair: pair})
+}
+
+// signInTrustSet is the set a source's entry for nameKey lives in. A source
+// that names a client keeps it apart from the name's addresses, with a cap
+// of its own, so a household's many devices cannot evict an address the
+// name signs in from, which keeps its own budget while the name is locked.
+func signInTrustSet(nameKey, source string) string {
+	if strings.Contains(source, "\x00") {
+		return nameKey + ":devices"
+	}
+	return nameKey
 }
 
 // known reports whether entry's address is known for its name. A backend
