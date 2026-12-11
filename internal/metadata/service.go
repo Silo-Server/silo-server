@@ -5810,13 +5810,10 @@ func (s *MetadataService) ownedEpisodeIDs(ctx context.Context, seriesID string) 
 	return ids
 }
 
-// enqueueOwnedEpisodeStills queues the still of every owned episode whose
-// still is not cached yet. A series match stores every provider episode without
-// queueing the stills of those no library holds a file for, so linking or
-// renumbering owes those episodes this job. Relying on uncached status rather
-// than an ownership diff keeps transient enqueue failures retryable on later
-// link checks; EnqueueBatch deduplicates jobs that are already queued, running,
-// or waiting on failure backoff.
+// Reconcile the sources of owned stills on every link pass. A cached path
+// can refer to an older source if the episode had no file during a refresh,
+// or if a previous enqueue failed. EnqueueBatch leaves completed jobs for
+// the same source alone and retries a changed source.
 func (s *MetadataService) enqueueOwnedEpisodeStills(ctx context.Context, seriesID string) {
 	if s == nil || s.imageCacheJobs == nil || s.episodeRepo == nil || s.itemRepo == nil || !s.autoCacheImages.Load() {
 		return
@@ -5829,7 +5826,7 @@ func (s *MetadataService) enqueueOwnedEpisodeStills(ctx context.Context, seriesI
 	}
 	var pending []*models.Episode
 	for _, episode := range owned {
-		if episode == nil || !isCacheableImageSourcePath(episode.StillSourcePath) || isCachedImagePath(episode.StillPath) {
+		if episode == nil || !isCacheableImageSourcePath(episode.StillSourcePath) {
 			continue
 		}
 		pending = append(pending, episode)
@@ -5857,6 +5854,7 @@ func (s *MetadataService) enqueueOwnedEpisodeStills(ctx context.Context, seriesI
 	}
 	fallbackProvider := primaryProviderID(providerIDs)
 	inputs := make([]EnqueueImageCacheJobInput, 0, len(pending))
+	var cachedLocal []EnqueueImageCacheJobInput
 	for _, episode := range pending {
 		var providerID, providerContentID string
 		if isLocalImageSourcePath(episode.StillSourcePath) {
@@ -5867,7 +5865,20 @@ func (s *MetadataService) enqueueOwnedEpisodeStills(ctx context.Context, seriesI
 			}
 			providerContentID = findContentID(series, providerID)
 		}
-		inputs = append(inputs, episodeStillJobInput(seriesID, providerID, providerContentID, episode))
+		job := episodeStillJobInput(seriesID, providerID, providerContentID, episode)
+		// Let the queue compare sources before probing an entire series of
+		// cached sidecars on a network mount. Explicit rereads still copy now.
+		if !job.RequeueSucceeded && isLocalImageSourcePath(job.SourcePath) && !ExplicitRereadRequested(ctx) {
+			cachedLocal = append(cachedLocal, job)
+			continue
+		}
+		inputs = append(inputs, job)
+	}
+	if len(cachedLocal) != 0 && s.autoCacheImages.Load() {
+		if _, err := s.imageCacheJobs.EnqueueBatch(ctx, cachedLocal); err != nil {
+			slog.WarnContext(ctx, "metadata: failed to check cached local stills", "component", "metadata",
+				"series_id", seriesID, "error", err)
+		}
 	}
 	if err := s.enqueueSeriesChildImages(ctx, seriesID, inputs); err != nil {
 		slog.WarnContext(ctx, "metadata: failed to queue stills of newly linked episodes", "component", "metadata",
@@ -6760,12 +6771,6 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		childArt.wrote(season.ContentID)
 		queueSeasonImages(season)
 	}
-	// Only a change to a cached source needs ownership before the write.
-	// Decide which stills to queue after all the new sources are visible.
-	ownedBefore := sync.OnceValue(func() map[string]struct{} {
-		return s.ownedEpisodeIDs(ctx, seriesID)
-	})
-	replacingStills := make(map[string]bool)
 	var stills []*models.Episode
 	addEpisodeImageJob := func(episode *models.Episode) {
 		if episode == nil {
@@ -7476,25 +7481,10 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 				if !planned {
 					incomingStill = episodeArtwork.providerPath(ImageStill, ep.StillPath, existingEpisode.StillSourcePath)
 				}
-				// No replacement job runs while the episode has no file. A
-				// cached path for an older source would also hide the new
-				// still from enqueueOwnedEpisodeStills when a file returns.
-				cachedStill := existingEpisode.StillPath
-				if !stillLocked && !keepStill && isCachedImagePath(cachedStill) && incomingStill != existingEpisode.StillSourcePath &&
-					isCacheableImageSourcePath(incomingStill) {
-					owned := ownedBefore()
-					if _, ok := owned[existingEpisode.ContentID]; owned != nil && !ok {
-						cachedStill = ""
-					} else {
-						// Once we keep an old cached path, the replacement must
-						// run even if the file disappears during the write.
-						replacingStills[existingEpisode.ContentID] = true
-					}
-				}
 				nextPath, nextThumbhash, nextSourcePath := preserveCachedArtwork(
 					incomingStill,
 					ep.StillThumbhash,
-					cachedStill,
+					existingEpisode.StillPath,
 					existingEpisode.StillSourcePath,
 					existingEpisode.StillThumbhash,
 					s.autoCacheImages.Load(),
@@ -7755,12 +7745,12 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		}
 	}
 
-	// A file linked during the write may have seen the old cached path and
-	// skipped the download. Later links can see and queue the new source.
+	// A link during the write could only queue the previous source. Check
+	// ownership after writing so either the refresh or the link sees both.
 	if len(stills) != 0 {
 		owned := s.ownedEpisodeIDs(ctx, seriesID)
 		for _, episode := range stills {
-			if _, ok := owned[episode.ContentID]; owned != nil && !ok && !replacingStills[episode.ContentID] {
+			if _, ok := owned[episode.ContentID]; owned != nil && !ok {
 				continue
 			}
 			providerID, providerContentID := keyAttribution(episode.StillSourcePath)
@@ -8215,9 +8205,7 @@ func (s *MetadataService) withSeriesEpisodeWork(ctx context.Context, seriesID st
 }
 
 // linkSeriesFilesAndQueueStills links the series' files to episodes, then
-// queues stills for any owned episodes whose still is not cached yet: a series
-// match stores every provider episode without a still job for those no library
-// holds a file for.
+// checks the sources of the stills that now have a file.
 func (s *MetadataService) linkSeriesFilesAndQueueStills(ctx context.Context, seriesID string, suppressMissing bool) error {
 	if s == nil || s.imageCacheJobs == nil || !s.autoCacheImages.Load() || s.hooks.linkSeriesFilesToEpisodes != nil {
 		return s.linkSeriesFilesToEpisodesWithOptions(ctx, seriesID, suppressMissing)

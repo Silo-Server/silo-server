@@ -112,10 +112,10 @@ func TestPersistQueuesStillsOnlyForOwnedEpisodes(t *testing.T) {
 		}
 	}
 
-	// Episode 2 loses its last file. Its old cache entry must not hide
-	// the new provider still when it gains a file again.
-	stored := episodeRepo.episodes[episodeKey(seriesID, 1, 2)]
-	stored.StillPath, stored.StillThumbhash = "cached/old.webp", "old"
+	// An old copy remains visible while the source changes. The file
+	// disappears before the new still is queued, then returns during
+	// another write. Both the link and the refresh must compare sources.
+	episodeRepo.episodes[episodeKey(seriesID, 1, 2)].StillPath = "cached/old.webp"
 	delete(owned.owned, episodeTwo)
 	secondStill = "tvdb://stills/replacement.jpg"
 	enqueuer.inputs = nil
@@ -123,42 +123,24 @@ func TestPersistQueuesStillsOnlyForOwnedEpisodes(t *testing.T) {
 	if got := stillJobEpisodes(enqueuer.inputs); !slices.Equal(got, []int{1}) {
 		t.Fatalf("still jobs while episode 2 has no file = %v", got)
 	}
-	owned.owned[episodeTwo] = true
-	enqueuer.inputs = nil
-	service.enqueueOwnedEpisodeStills(t.Context(), seriesID)
-	checkReplacement := func(requireRequeue bool) {
+	checkSource := func(want string) {
 		t.Helper()
 		if !slices.ContainsFunc(enqueuer.inputs, func(in EnqueueImageCacheJobInput) bool {
-			return in.TargetContentID == episodeTwo && in.SourcePath == secondStill && (!requireRequeue || in.RequeueSucceeded)
+			return in.TargetContentID == episodeTwo && in.SourcePath == want && !in.RequeueSucceeded
 		}) {
-			t.Fatalf("missing replacement %s after link change: %+v", secondStill, enqueuer.inputs)
+			t.Fatalf("missing source check for %s: %+v", want, enqueuer.inputs)
 		}
 	}
-	checkReplacement(true)
-
-	// The link can also finish after the refresh reads ownership but
-	// before it saves the new source. The link sees the old cached still.
-	delete(owned.owned, episodeTwo)
-	episodeRepo.episodes[episodeKey(seriesID, 1, 2)].StillPath = "cached/replacement.webp"
-	secondStill = "tvdb://stills/new.jpg"
+	previous := secondStill
+	secondStill = "tvdb://stills/latest.jpg"
 	enqueuer.inputs = nil
 	owned.beforeWrite = func() {
 		owned.owned[episodeTwo] = true
 		service.enqueueOwnedEpisodeStills(t.Context(), seriesID)
 	}
 	persist()
-	checkReplacement(false)
-
-	// A link can also disappear after the refresh decides to
-	// keep serving the cached still until the replacement arrives.
-	episodeRepo.episodes[episodeKey(seriesID, 1, 2)].StillPath = "cached/new.webp"
-	secondStill = "tvdb://stills/latest.jpg"
-	owned.beforeWrite = func() { delete(owned.owned, episodeTwo) }
-	enqueuer.inputs = nil
-	persist()
-	owned.owned[episodeTwo] = true
-	service.enqueueOwnedEpisodeStills(t.Context(), seriesID)
-	checkReplacement(false)
+	checkSource(previous)
+	checkSource(secondStill)
 }
 
 type flakyImageCacheJobEnqueuer struct {
@@ -189,8 +171,7 @@ func (r *emptyUnlinkedFileRepo) ListBySeriesUnlinked(context.Context, string) ([
 }
 
 // If enqueueSeriesChildImages fails after linking, a later ensure call still
-// retries the missing still job even when the episode is already owned and no
-// unlinked files remain, while skipping episodes whose still is already cached.
+// retries both a replacement and an uncached still even if no files remain to link.
 func TestEnsureSeriesEpisodeLinksRetriesFailedStillEnqueue(t *testing.T) {
 	const seriesID = "series-tvdb-789"
 	service, _, _, episodeRepo := newSeasonEpisodeServiceForTest(seriesID)
@@ -215,7 +196,7 @@ func TestEnsureSeriesEpisodeLinksRetriesFailedStillEnqueue(t *testing.T) {
 		SeasonNumber:    1,
 		EpisodeNumber:   1,
 		StillPath:       "/api/v2/images/cached/ep1.webp",
-		StillSourcePath: "file:///media/Show/S01E01-thumb.jpg",
+		StillSourcePath: "tvdb://stills/replacement.jpg",
 	}
 	episodeRepo.episodes[ep2] = &models.Episode{
 		ContentID:       ep2,
@@ -228,7 +209,7 @@ func TestEnsureSeriesEpisodeLinksRetriesFailedStillEnqueue(t *testing.T) {
 	owned.owned[ep1] = true
 	owned.owned[ep2] = true
 
-	// First pass: EnqueueBatch fails transiently; ep2 remains owned and uncached.
+	// The first enqueue fails after both files have already linked.
 	if err := service.ensureSeriesEpisodeLinksCore(context.Background(), seriesID); err != nil {
 		t.Fatalf("first ensureSeriesEpisodeLinksCore: %v", err)
 	}
@@ -236,13 +217,18 @@ func TestEnsureSeriesEpisodeLinksRetriesFailedStillEnqueue(t *testing.T) {
 		t.Fatalf("first pass queued %d jobs despite transient failure, want 0", len(enqueuer.inputs))
 	}
 
-	// Second pass: no unlinked files remain and ep2 is already owned, yet its
-	// uncached still is retried while already-cached ep1 is skipped.
+	// On retry, the queue checks the replacement source for episode 1.
+	// Only the uncached episode needs to force a previously completed job.
 	if err := service.ensureSeriesEpisodeLinksCore(context.Background(), seriesID); err != nil {
 		t.Fatalf("second ensureSeriesEpisodeLinksCore: %v", err)
 	}
-	if got, want := stillJobEpisodes(enqueuer.inputs), []int{2}; !slices.Equal(got, want) {
+	if got, want := stillJobEpisodes(enqueuer.inputs), []int{1, 2}; !slices.Equal(got, want) {
 		t.Fatalf("retried still jobs = %v, want %v", got, want)
+	}
+	for _, in := range enqueuer.inputs {
+		if in.RequeueSucceeded != (in.TargetContentID == ep2) || (in.TargetContentID == ep1 && in.SourcePath != "tvdb://stills/replacement.jpg") {
+			t.Fatalf("unexpected replacement policy: %+v", in)
+		}
 	}
 }
 
