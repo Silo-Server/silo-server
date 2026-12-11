@@ -220,6 +220,37 @@ the person without `prefetch` when the user actually opens them.
 the server accepts the parameter. Check it first: `/api/v2` rejects unknown query
 parameters, so an older server answers a prefetch read with `422`.
 
+## A person's titles outside the library
+
+`GET /api/v2/catalog/people/{id}/missing-titles` (`listPersonMissingTitles`)
+lists the movies and series a person is credited on at TMDB that the library
+does not have. The person must be visible under the person-detail rule above;
+otherwise it answers `404`. A person without a TMDB ID answers
+`tmdb_linked: false` with no items, and so does a TMDB ID that TMDB no longer
+knows.
+
+The list keeps the credits a library title would record for the person: cast
+billed in the top 20, crew in directing, writing, and production, and series
+creators. Appearances as themselves (talk shows, news, reality, and roles named
+"Self") are left out. Each item is a request card (`RequestMediaResult`) with
+`roles`, the person's characters and then crew jobs. `media_type` narrows the
+list to `movie` or `series`; the default `all` keeps both. Items are newest
+first, undated titles last.
+
+Requests do not have to be on. With requests off the list stays and every item
+reads `request.reason: requests_disabled`; clients show the titles without a
+request action and without linking to the request detail, which answers `409`
+while requests are off. A title is missing when no library on the server has it,
+so a title in a library the viewer cannot see appears in neither the library
+view nor this list. The viewer's rating ceiling hides titles above it, as on
+discovery.
+
+A profile blocked from requests is refused with `403`.
+`GET /api/v2/capabilities/person-missing-titles`
+(`getPersonMissingTitlesCapability`) is `available` when the server can answer
+the list, and its `allowed` is `false` for such a profile. Clients offer the view
+only when the capability is available and allowed and the person has a TMDB ID.
+
 ## Filter values
 
 `GET /api/v2/catalog/filters` (`getCatalogFilters`) lists the facet values of a
