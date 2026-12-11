@@ -87,7 +87,10 @@ describe("useCatalogItemUnavailableEpisodes", () => {
   it("shows nothing once a capability refresh fails, even with a cached yes", async () => {
     stubServer({ capability: "fail", list: "ok" });
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    queryClient.setQueryData(catalogKeys.unavailableEpisodesCapability(), true);
+    queryClient.setQueryData(catalogKeys.unavailableEpisodesCapability(), {
+      episodes: true,
+      seasons: true,
+    });
     queryClient.setQueryData(catalogKeys.itemUnavailableEpisodes("season-1"), {
       episodes: [listed],
     });
