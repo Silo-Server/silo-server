@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Tämä laitepariliitos on vanhentunut, peruttu tai jo käytetty. Aloita ”Lisää Mac” uudelleen hallintapaneelissa."
+      "value": "Tämä laiteparin muodostus on vanhentunut, peruttu tai jo käytetty. Muodosta laitepari Macin kanssa uudelleen hallintapaneelista."
     }
   ],
   "error.not_acceptable": [
@@ -1191,6 +1191,30 @@
     {
       "type": 0,
       "value": "Uudet julkaisut"
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "Nimikkeet, joita joku on pyytänyt ja jotka ovat nyt kirjastossa."
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "Äskettäin pyydetyt"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "Pyytämäsi nimikkeet, jotka ovat nyt kirjastossa."
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "Omat pyyntösi"
     }
   ],
   "home.recipe.returningShowsDefault.description": [
@@ -2115,6 +2139,276 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "profiles.farm.alpaca": [
+    {
+      "type": 0,
+      "value": "Alpakka"
+    }
+  ],
+  "profiles.farm.amina": [
+    {
+      "type": 0,
+      "value": "Amina, jolla on oranssi hijab"
+    }
+  ],
+  "profiles.farm.animals": [
+    {
+      "type": 0,
+      "value": "Eläimet"
+    }
+  ],
+  "profiles.farm.apple": [
+    {
+      "type": 0,
+      "value": "Omena"
+    }
+  ],
+  "profiles.farm.arun": [
+    {
+      "type": 0,
+      "value": "Arun, jolla on sininen lippalakki"
+    }
+  ],
+  "profiles.farm.barn": [
+    {
+      "type": 0,
+      "value": "Lato"
+    }
+  ],
+  "profiles.farm.bea": [
+    {
+      "type": 0,
+      "value": "Bea, jolla on punainen hiuspanta"
+    }
+  ],
+  "profiles.farm.buildings": [
+    {
+      "type": 0,
+      "value": "Rakennukset"
+    }
+  ],
+  "profiles.farm.carrot": [
+    {
+      "type": 0,
+      "value": "Porkkana"
+    }
+  ],
+  "profiles.farm.cat": [
+    {
+      "type": 0,
+      "value": "Navettakissa"
+    }
+  ],
+  "profiles.farm.corn": [
+    {
+      "type": 0,
+      "value": "Maissi"
+    }
+  ],
+  "profiles.farm.cow": [
+    {
+      "type": 0,
+      "value": "Lehmä"
+    }
+  ],
+  "profiles.farm.dev": [
+    {
+      "type": 0,
+      "value": "Dev, jolla on violetti turbaani"
+    }
+  ],
+  "profiles.farm.donkey": [
+    {
+      "type": 0,
+      "value": "Aasi"
+    }
+  ],
+  "profiles.farm.duck": [
+    {
+      "type": 0,
+      "value": "Ankka"
+    }
+  ],
+  "profiles.farm.farmers": [
+    {
+      "type": 0,
+      "value": "Viljelijät"
+    }
+  ],
+  "profiles.farm.farmhouse": [
+    {
+      "type": 0,
+      "value": "Maalaistalo"
+    }
+  ],
+  "profiles.farm.goat": [
+    {
+      "type": 0,
+      "value": "Vuohi"
+    }
+  ],
+  "profiles.farm.hana": [
+    {
+      "type": 0,
+      "value": "Hana, jolla on keltainen lippa"
+    }
+  ],
+  "profiles.farm.harvest": [
+    {
+      "type": 0,
+      "value": "Sato"
+    }
+  ],
+  "profiles.farm.harvester": [
+    {
+      "type": 0,
+      "value": "Leikkuupuimuri"
+    }
+  ],
+  "profiles.farm.hen": [
+    {
+      "type": 0,
+      "value": "Kana"
+    }
+  ],
+  "profiles.farm.horse": [
+    {
+      "type": 0,
+      "value": "Hevonen"
+    }
+  ],
+  "profiles.farm.june": [
+    {
+      "type": 0,
+      "value": "June, jolla on olkihattu"
+    }
+  ],
+  "profiles.farm.kit": [
+    {
+      "type": 0,
+      "value": "Kit, jolla on sinivihreä pipo"
+    }
+  ],
+  "profiles.farm.loader": [
+    {
+      "type": 0,
+      "value": "Pienkuormaaja"
+    }
+  ],
+  "profiles.farm.lou": [
+    {
+      "type": 0,
+      "value": "Lou, jolla on vihreät silmälasit"
+    }
+  ],
+  "profiles.farm.luis": [
+    {
+      "type": 0,
+      "value": "Luis, jolla on cowboyhattu"
+    }
+  ],
+  "profiles.farm.machines": [
+    {
+      "type": 0,
+      "value": "Koneet"
+    }
+  ],
+  "profiles.farm.malik": [
+    {
+      "type": 0,
+      "value": "Malik, jolla on rastat"
+    }
+  ],
+  "profiles.farm.max": [
+    {
+      "type": 0,
+      "value": "Max, jolla on punaiset kiharat"
+    }
+  ],
+  "profiles.farm.mei": [
+    {
+      "type": 0,
+      "value": "Mei, jolla on hopeiset hiukset"
+    }
+  ],
+  "profiles.farm.otis": [
+    {
+      "type": 0,
+      "value": "Otis, jolla on valkoiset viikset"
+    }
+  ],
+  "profiles.farm.pickup": [
+    {
+      "type": 0,
+      "value": "Avolava-auto"
+    }
+  ],
+  "profiles.farm.pig": [
+    {
+      "type": 0,
+      "value": "Sika"
+    }
+  ],
+  "profiles.farm.pumpkin": [
+    {
+      "type": 0,
+      "value": "Kurpitsa"
+    }
+  ],
+  "profiles.farm.rabbit": [
+    {
+      "type": 0,
+      "value": "Kani"
+    }
+  ],
+  "profiles.farm.rosa": [
+    {
+      "type": 0,
+      "value": "Rosa, jolla on punaiset silmälasit"
+    }
+  ],
+  "profiles.farm.samir": [
+    {
+      "type": 0,
+      "value": "Samir, jolla on harmaa parta"
+    }
+  ],
+  "profiles.farm.sheep": [
+    {
+      "type": 0,
+      "value": "Lammas"
+    }
+  ],
+  "profiles.farm.sheepdog": [
+    {
+      "type": 0,
+      "value": "Paimenkoira"
+    }
+  ],
+  "profiles.farm.silo": [
+    {
+      "type": 0,
+      "value": "Viljasiilo"
+    }
+  ],
+  "profiles.farm.tala": [
+    {
+      "type": 0,
+      "value": "Tala, jolla on palmikko"
+    }
+  ],
+  "profiles.farm.tractor": [
+    {
+      "type": 0,
+      "value": "Traktori"
+    }
+  ],
+  "profiles.farm.windmill": [
+    {
+      "type": 0,
+      "value": "Tuulimylly"
     }
   ],
   "requests.error.create": [
@@ -26438,6 +26732,12 @@
     {
       "type": 0,
       "value": "Yritä nyt uudelleen"
+    }
+  ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "Elokuvan kesto poikkeaa liikaa videotiedoston pituudesta."
     }
   ],
   "web.admin.common.libraryEditor.matcher.score": [
@@ -55647,12 +55947,6 @@
       "value": "Silo Node -sovellus"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Lisää Mac"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -55725,10 +56019,10 @@
       "value": "Luo laitepariliitos"
     }
   ],
-  "web.admin.nodes.addMac.description": [
+  "web.admin.nodes.addMac.downloadApp": [
     {
       "type": 0,
-      "value": "Käytä Apple silicon -sirulla varustettua Macia transkoodaussolmuna. Se muuntaa videota omalla laitteistollaan."
+      "value": "Lataa Silo Node -sovellus"
     }
   ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
@@ -55849,16 +56143,40 @@
       "value": "Pääte"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Lisää Mac"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "Tätä yhteyttä ei ole salattu. Käytä sitä vain luotetussa verkossa."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Silo-kontti"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "Toinen kone suorittaa Silon Docker-levykuvaa transkoodaussolmuna. Annat sen osoitteen."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "Miten solmu toimii"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Mac, jossa on Apple silicon"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Silo Node -sovellus muodostaa laiteparin Macista ja tästä palvelimesta, ja Mac muuntaa videota omalla laitteistollaan."
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [
@@ -103019,6 +103337,12 @@
       "value": "Katselulistalla"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "Avainsana"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -124034,6 +124358,12 @@
       "value": "Valittu katseluhistoriasi perusteella"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "Pyytämäsi kohteet, jotka ovat nyt kirjastossa"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -124188,6 +124518,12 @@
       "value": "Uusimmat julkaisupäivän mukaan"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Kaikkien pyynnöt, nyt kirjastossa"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -124202,6 +124538,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Kunkin katsojan omat pyynnöt, nyt kirjastossa"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -125524,10 +125866,22 @@
       "value": "Nimikkeet julkaisupäivän mukaan, uusimmat ensin."
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Kaikkien pyynnöt, nyt kirjastossa."
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "Valittu kunkin katsojan omasta katseluhistoriasta."
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Kunkin katsojan omat pyynnöt, nyt kirjastossa."
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -125734,10 +126088,22 @@
       "value": "Uutuudet"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Äskettäin pyydetyt"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "Suositeltua sinulle"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Omat pyyntösi"
     }
   ],
   "web.home.rows.kinds.retiredAward": [
@@ -138900,7 +139266,7 @@
   "web.profiles.editor.presetsHint": [
     {
       "type": 0,
-      "value": "Valitse DiceBear-tyyli, sekoita hauskoja vaihtoehtoja tai jätä tyhjäksi, jolloin käytetään nimikirjaimia. Oma kuva ohittaa valmiit avatarit."
+      "value": "Valitse avatar tai jätä tyhjäksi, jolloin näytetään nimikirjaimet."
     }
   ],
   "web.profiles.editor.presetsShowing": [

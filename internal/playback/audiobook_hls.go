@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/fspath"
+	"github.com/Silo-Server/silo-server/internal/mediacontainer"
 	"github.com/Silo-Server/silo-server/internal/nodesource"
 )
 
@@ -90,7 +91,7 @@ func writeAudiobookConcatList(opts TranscodeOpts) error {
 func audiobookConcatEntry(input string) (string, error) {
 	if !fspath.IsRelayed(input) {
 		fileURL, err := fspath.FFConcatFileURL(input)
-		return "file " + fileURL + "\n", err
+		return "file " + fileURL + "\n" + mediacontainer.LocalConcatEntryOptions(), err
 	}
 	if strings.ContainsAny(input, "'\\\n\r\x00") {
 		return "", errors.New("a relayed input must be a plain URL")
@@ -121,13 +122,13 @@ func buildAudiobookHLSArgs(opts TranscodeOpts) []string {
 	}
 	// The list is a local file; relayed entries add the relay's protocols,
 	// and the list's own demuxer is the only one its input may use.
-	listInput := []string{"-protocol_whitelist", "file"}
+	listInput := []string{ffmpegProtocolWhitelistArg, ffmpegProtocolFile, ffmpegFormatWhitelistArg, ffmpegConcatDemuxer}
 	if audiobookRelayed(opts) {
-		listInput = []string{"-protocol_whitelist", "file," + nodesource.ProtocolWhitelist, "-format_whitelist", "concat"}
+		listInput = []string{ffmpegProtocolWhitelistArg, ffmpegProtocolFile + "," + nodesource.ProtocolWhitelist, ffmpegFormatWhitelistArg, ffmpegConcatDemuxer}
 	}
 	args = append(args, listInput...)
 	args = append(args,
-		"-f", "concat", "-safe", "0",
+		"-f", ffmpegConcatDemuxer, "-safe", "0",
 		"-i", filepath.Join(opts.OutputDir, audiobookConcatListName),
 		"-map_metadata", "-1",
 		"-map_chapters", "-1",

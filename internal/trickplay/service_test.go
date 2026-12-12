@@ -89,6 +89,16 @@ func (q *fakeQueue) Reconcile(context.Context, Recipe, string, int) (ReconcileSt
 	return ReconcileStats{}, nil
 }
 
+func (q *fakeQueue) RecordSidecarCheck(context.Context, int, string, SidecarCheck) (bool, error) {
+	return true, nil
+}
+
+func (q *fakeQueue) AbandonUpload(context.Context, int, string) (bool, error) { return true, nil }
+
+func (q *fakeQueue) Park(context.Context, int, string, string, SidecarCheck) (bool, error) {
+	return true, nil
+}
+
 type fakeStore struct {
 	mu   sync.Mutex
 	keys []string

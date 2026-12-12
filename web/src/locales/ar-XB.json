@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "\u200F\u202EThis pairing expired, was cancelled, or was already used. Start Add a Mac again in Admin.\u202C"
+      "value": "\u200F\u202EThis pairing expired, was cancelled, or was already used. Pair the Mac again from Admin.\u202C"
     }
   ],
   "error.not_acceptable": [
@@ -1191,6 +1191,30 @@
     {
       "type": 0,
       "value": "\u200F\u202ENew Releases\u202C"
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETitles anyone requested that are now in the library.\u202C"
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERecently Requested\u202C"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETitles you requested that are now in the library.\u202C"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour Requests\u202C"
     }
   ],
   "home.recipe.returningShowsDefault.description": [
@@ -2123,6 +2147,276 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "profiles.farm.alpaca": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAlpaca\u202C"
+    }
+  ],
+  "profiles.farm.amina": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAmina in an orange hijab\u202C"
+    }
+  ],
+  "profiles.farm.animals": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAnimals\u202C"
+    }
+  ],
+  "profiles.farm.apple": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EApple\u202C"
+    }
+  ],
+  "profiles.farm.arun": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EArun in a blue cap\u202C"
+    }
+  ],
+  "profiles.farm.barn": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBarn\u202C"
+    }
+  ],
+  "profiles.farm.bea": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBea with a red headband\u202C"
+    }
+  ],
+  "profiles.farm.buildings": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBuildings\u202C"
+    }
+  ],
+  "profiles.farm.carrot": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECarrot\u202C"
+    }
+  ],
+  "profiles.farm.cat": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBarn cat\u202C"
+    }
+  ],
+  "profiles.farm.corn": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECorn\u202C"
+    }
+  ],
+  "profiles.farm.cow": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECow\u202C"
+    }
+  ],
+  "profiles.farm.dev": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDev in a purple turban\u202C"
+    }
+  ],
+  "profiles.farm.donkey": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDonkey\u202C"
+    }
+  ],
+  "profiles.farm.duck": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDuck\u202C"
+    }
+  ],
+  "profiles.farm.farmers": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFarmers\u202C"
+    }
+  ],
+  "profiles.farm.farmhouse": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFarmhouse\u202C"
+    }
+  ],
+  "profiles.farm.goat": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EGoat\u202C"
+    }
+  ],
+  "profiles.farm.hana": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHana in a yellow visor\u202C"
+    }
+  ],
+  "profiles.farm.harvest": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHarvest\u202C"
+    }
+  ],
+  "profiles.farm.harvester": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECombine harvester\u202C"
+    }
+  ],
+  "profiles.farm.hen": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHen\u202C"
+    }
+  ],
+  "profiles.farm.horse": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHorse\u202C"
+    }
+  ],
+  "profiles.farm.june": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EJune in a straw hat\u202C"
+    }
+  ],
+  "profiles.farm.kit": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EKit in a teal beanie\u202C"
+    }
+  ],
+  "profiles.farm.loader": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESkid-steer loader\u202C"
+    }
+  ],
+  "profiles.farm.lou": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELou with green glasses\u202C"
+    }
+  ],
+  "profiles.farm.luis": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELuis in a cowboy hat\u202C"
+    }
+  ],
+  "profiles.farm.machines": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMachines\u202C"
+    }
+  ],
+  "profiles.farm.malik": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMalik with locs\u202C"
+    }
+  ],
+  "profiles.farm.max": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMax with red curls\u202C"
+    }
+  ],
+  "profiles.farm.mei": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMei with silver hair\u202C"
+    }
+  ],
+  "profiles.farm.otis": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOtis with a white mustache\u202C"
+    }
+  ],
+  "profiles.farm.pickup": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPickup truck\u202C"
+    }
+  ],
+  "profiles.farm.pig": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPig\u202C"
+    }
+  ],
+  "profiles.farm.pumpkin": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPumpkin\u202C"
+    }
+  ],
+  "profiles.farm.rabbit": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERabbit\u202C"
+    }
+  ],
+  "profiles.farm.rosa": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERosa with red glasses\u202C"
+    }
+  ],
+  "profiles.farm.samir": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESamir with a gray beard\u202C"
+    }
+  ],
+  "profiles.farm.sheep": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESheep\u202C"
+    }
+  ],
+  "profiles.farm.sheepdog": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESheepdog\u202C"
+    }
+  ],
+  "profiles.farm.silo": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EGrain silo\u202C"
+    }
+  ],
+  "profiles.farm.tala": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETala with a braid\u202C"
+    }
+  ],
+  "profiles.farm.tractor": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETractor\u202C"
+    }
+  ],
+  "profiles.farm.windmill": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWindmill\u202C"
     }
   ],
   "requests.error.create": [
@@ -27962,6 +28256,12 @@
     {
       "type": 0,
       "value": "\u200F\u202ERetry now\u202C"
+    }
+  ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe movie’s runtime differs too much from the length of the video file.\u202C"
     }
   ],
   "web.admin.common.libraryEditor.matcher.score": [
@@ -58867,12 +59167,6 @@
       "value": "\u200F\u202ESilo Node app\u202C"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EAdd a Mac\u202C"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -58945,10 +59239,10 @@
       "value": "\u200F\u202ECreate pairing\u202C"
     }
   ],
-  "web.admin.nodes.addMac.description": [
+  "web.admin.nodes.addMac.downloadApp": [
     {
       "type": 0,
-      "value": "\u200F\u202EUse a Mac with Apple silicon as a transcode node. It converts video with its own hardware.\u202C"
+      "value": "\u200F\u202EDownload Silo Node\u202C"
     }
   ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
@@ -59073,16 +59367,40 @@
       "value": "\u200F\u202ETerminal\u202C"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EAdd a Mac\u202C"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "\u200F\u202EThis connection isn't encrypted. Use it only on a network you trust.\u202C"
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo container\u202C"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAnother machine runs the Silo Docker image as a transcode node. You enter its address.\u202C"
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHow the node runs\u202C"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMac with Apple silicon\u202C"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe Silo Node app pairs the Mac with this server, and the Mac converts video with its own hardware.\u202C"
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [
@@ -108055,6 +108373,12 @@
       "value": "\u200F\u202EIn watchlist\u202C"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EKeyword\u202C"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -130052,6 +130376,12 @@
       "value": "\u200F\u202EPicked from your watch history\u202C"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWhat you requested that is now in the library\u202C"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -130214,6 +130544,12 @@
       "value": "\u200F\u202ENewest by release date\u202C"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEveryone's requests, now in the library\u202C"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -130228,6 +130564,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEach viewer's requests, now in the library\u202C"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -131586,10 +131928,22 @@
       "value": "\u200F\u202ETitles by release date, newest first.\u202C"
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEveryone's requests, now in the library.\u202C"
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "\u200F\u202EPicked from each viewer's own watch history.\u202C"
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEach viewer's requests, now in the library.\u202C"
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -131796,10 +132150,22 @@
       "value": "\u200F\u202ENew releases\u202C"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERecently requested\u202C"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "\u200F\u202ERecommended for you\u202C"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour requests\u202C"
     }
   ],
   "web.home.rows.kinds.retiredAward": [
@@ -145614,7 +145980,7 @@
   "web.profiles.editor.presetsHint": [
     {
       "type": 0,
-      "value": "\u200F\u202EPick a DiceBear style, shuffle fun options, or leave it blank to keep initials. A custom upload overrides presets.\u202C"
+      "value": "\u200F\u202ESelect an avatar or leave it blank to show initials.\u202C"
     }
   ],
   "web.profiles.editor.presetsShowing": [

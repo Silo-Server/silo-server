@@ -63,6 +63,32 @@ func TestValidateCatalogQueryRequest_RejectsPersonalizedSortWithoutProfileScoped
 	}
 }
 
+// /catalog/query and the personal sources, such as the watchlist, take a
+// keyword rule, and refuse one with no keyword.
+func TestValidateCatalogRequestsTakeKeywordRules(t *testing.T) {
+	rule := func(value any) QueryDefinition {
+		return QueryDefinition{Match: "all", Groups: []QueryGroup{{Match: "all", Rules: []QueryRule{{Field: "keyword", Op: "is", Value: value}}}}}
+	}
+	validate := map[string]func(CatalogRequest) error{
+		"query": func(req CatalogRequest) error {
+			req.Source = CatalogSourceQuery
+			return validateCatalogQueryRequest(req, true)
+		},
+		"watchlist": func(req CatalogRequest) error {
+			req.Source = CatalogSourceWatchlist
+			return validateCatalogPersonalRequest(req, true)
+		},
+	}
+	for source, check := range validate {
+		if err := check(CatalogRequest{Query: rule("anime")}); err != nil {
+			t.Errorf("%s: keyword rule refused: %v", source, err)
+		}
+		if err := check(CatalogRequest{Query: rule("  ")}); err == nil {
+			t.Errorf("%s: blank keyword accepted", source)
+		}
+	}
+}
+
 type recordingFacetFetcher struct {
 	mu               sync.Mutex
 	peopleKinds      []models.PersonKind

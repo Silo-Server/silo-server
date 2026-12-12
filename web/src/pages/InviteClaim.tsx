@@ -17,7 +17,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { AuthBackground } from "@/components/auth/AuthBackground";
 import { AuthLanguagePicker } from "@/components/auth/AuthLanguagePicker";
-import { clearHouseholdSetupDone, setTourSuppressed } from "@/lib/onboarding";
+import { clearHouseholdSetupDone } from "@/lib/onboarding";
 import { buildInviteDeepLink, detectMobilePlatform } from "@/lib/appDeepLink";
 import { Smartphone } from "lucide-react";
 import { toast } from "sonner";
@@ -247,7 +247,6 @@ function ClaimForm({ token }: { token: string }) {
       setPassword("");
       setConfirmPassword("");
       clearHouseholdSetupDone();
-      if (!invitation.show_tour) setTourSuppressed();
       navigate("/household-setup", { replace: true });
     } catch (error: unknown) {
       if (controller.signal.aborted || !isSessionIdentityCurrent(identity)) return;

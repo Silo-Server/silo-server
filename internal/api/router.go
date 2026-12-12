@@ -572,11 +572,8 @@ func newChiRouter(deps Dependencies) chi.Router {
 	// profile, which withholds admin powers from a profile-less admin
 	// request. Wired with checkPrimaryProfile; nil disables that check.
 	var householdRequiresProfile apimw.HouseholdProfileRequirement
-	// lookupProfile resolves a profile for the given user, returning nil when it
-	// does not exist. Shared by the acting-admin primary check and the
-	// diagnostics profile-attribution validator so both read profile state
-	// (IsPrimary, IsChild) the same way.
-	var lookupProfile func(ctx context.Context, userID int, profileID string) (*userstore.Profile, error)
+	// Both the acting admin check and diagnostics attribution use the account's profile store.
+	var lookupProfile diagnostics.ProfileLookup
 	if deps.UserStoreProvider != nil {
 		userStores := deps.UserStoreProvider
 		lookupProfile = func(ctx context.Context, userID int, profileID string) (*userstore.Profile, error) {
@@ -684,23 +681,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			diagnosticsStore,
 			slog.Default(),
 		)
-		if lookupProfile != nil {
-			// Attribute reports only to a profile that belongs to the account and
-			// is not a child profile; child profiles must not perform diagnostics
-			// actions per the design, so reject their attribution here.
-			diagnosticsService.SetProfileAttributionValidator(diagnostics.NewProfileAttributionValidator(
-				func(ctx context.Context, userID int, profileID string) (bool, bool, error) {
-					profile, err := lookupProfile(ctx, userID, profileID)
-					if err != nil {
-						return false, false, err
-					}
-					if profile == nil {
-						return false, false, nil
-					}
-					return true, profile.IsChild, nil
-				},
-			))
-		}
+		diagnosticsService.SetProfileLookup(lookupProfile)
 		diagnosticsHandler = handlers.NewDiagnosticsHandler(
 			diagnosticsService,
 		)
@@ -1234,7 +1215,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 					return strings.TrimSpace(enabled) != "false"
 				},
 			}
-			onboardingHandler = handlers.NewOnboardingHandler(deps.UserStoreProvider, onboardingGates)
+			onboardingHandler = handlers.NewOnboardingHandler(deps.UserStoreProvider, onboardingGates, invitations.NewRepository(deps.DB))
 		}
 
 		autoscanRepo := autoscan.NewRepository(deps.DB, deps.SecretCipher)
@@ -2361,6 +2342,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 		sectionFetcher.RatingSources = deps.RatingSources
 		if watchlistTitles != nil {
 			sectionFetcher.WatchlistPromoter = watchlistTitles
+		}
+		if requestSvc != nil {
+			sectionFetcher.RequestedTitles = requestSvc
 		}
 		sectionFetcher.CollectionRepo = catalog.NewLibraryCollectionRepository(deps.DB)
 		sectionFetcher.NextUpRepo = catalog.NewNextUpRepository(deps.DB, deps.UserStoreProvider)
@@ -3505,7 +3489,11 @@ func newChiRouter(deps Dependencies) chi.Router {
 	if sectionHandler != nil {
 		v2deps.HomeSections = sectionHandler
 	}
-	v2deps.Recipes = &handlers.RecipeHandler{}
+	recipeHandler := &handlers.RecipeHandler{}
+	if requestSvc != nil {
+		recipeHandler.RequestsEnabled = requestSvc.RequestsEnabled
+	}
+	v2deps.Recipes = recipeHandler
 	if personalDataHandler != nil && itemsHandler != nil {
 		v2deps.PersonalLists = personalDataHandler
 		v2deps.NotInterested = personalDataHandler

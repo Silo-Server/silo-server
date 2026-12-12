@@ -34,7 +34,8 @@ type Library struct {
 	ChapterThumbnailsEnabled   bool     `json:"chapter_thumbnails_enabled" example:"false"`
 	ChapterThumbnailsSupported bool     `json:"chapter_thumbnails_supported" doc:"Whether the server can produce chapter thumbnails (public asset storage is configured)" example:"true"`
 	IntroDetectionEnabled      bool     `json:"intro_detection_enabled" example:"false"`
-	TrickplayEnabled           bool     `json:"trickplay_enabled" doc:"Generate seek-bar preview images for the library's video files" example:"false"`
+	TrickplayEnabled           bool     `json:"trickplay_enabled" doc:"Seek-bar preview images for the library's video files" example:"false"`
+	TrickplayGenerate          bool     `json:"trickplay_generate" doc:"Make seek-bar previews with FFmpeg for files without a usable sidecar (a Jellyfin .trickplay folder or an Emby/Roku .bif file beside the video); false imports sidecars only" example:"true"`
 	TrickplaySupported         bool     `json:"trickplay_supported" doc:"Whether the server can produce seek-bar previews (public asset storage is configured)" example:"true"`
 	BoxSetsEnabled             bool     `json:"box_sets_enabled" doc:"Gather the movies TMDB lists in one collection (a franchise such as Harry Potter) into a box set, shown on movie pages and, when box_sets_in_search is true, in search; library browse still lists each movie. Movie and mixed libraries only" example:"false"`
 	BoxSetMinMovies            int      `json:"box_set_min_movies" doc:"The fewest of a collection's movies the library must hold for them to form a box set" example:"2"`
@@ -58,7 +59,8 @@ type LibraryCreate struct {
 	MetadataLanguage         string   `json:"metadata_language,omitempty" pattern:"^(?:[a-z]{2})?$" doc:"Lowercase ISO 639-1 code from the supported list; empty or omitted means en" example:"en"`
 	ChapterThumbnailsEnabled bool     `json:"chapter_thumbnails_enabled,omitempty" doc:"Requires public asset storage" example:"false"`
 	IntroDetectionEnabled    bool     `json:"intro_detection_enabled,omitempty" example:"false"`
-	TrickplayEnabled         bool     `json:"trickplay_enabled,omitempty" doc:"Generate seek-bar preview images; requires public asset storage" example:"false"`
+	TrickplayEnabled         bool     `json:"trickplay_enabled,omitempty" doc:"Seek-bar preview images; requires public asset storage" example:"false"`
+	TrickplayGenerate        *bool    `json:"trickplay_generate,omitempty" doc:"Make seek-bar previews with FFmpeg for files without a usable sidecar; omitted means true, false imports sidecars only" example:"true"`
 	BoxSetsEnabled           bool     `json:"box_sets_enabled,omitempty" doc:"Group movies of one TMDB collection into a box set; movie and mixed libraries only" example:"false"`
 	BoxSetMinMovies          int      `json:"box_set_min_movies,omitempty" minimum:"2" maximum:"10" doc:"The fewest of a collection's movies that form a box set; default 2" example:"2"`
 	BoxSetsInSearch          *bool    `json:"box_sets_in_search,omitempty" doc:"List matching box sets in search; omitted means true" example:"true"`
@@ -77,7 +79,8 @@ type LibraryUpdate struct {
 	AutoTranslateMetadata    *bool     `json:"auto_translate_metadata,omitempty" nullable:"false" example:"false"`
 	ChapterThumbnailsEnabled *bool     `json:"chapter_thumbnails_enabled,omitempty" nullable:"false" example:"false"`
 	IntroDetectionEnabled    *bool     `json:"intro_detection_enabled,omitempty" nullable:"false" example:"false"`
-	TrickplayEnabled         *bool     `json:"trickplay_enabled,omitempty" nullable:"false" doc:"Generate seek-bar preview images; turning it off deletes the library's previews" example:"false"`
+	TrickplayEnabled         *bool     `json:"trickplay_enabled,omitempty" nullable:"false" doc:"Seek-bar preview images; turning it off deletes the library's previews" example:"false"`
+	TrickplayGenerate        *bool     `json:"trickplay_generate,omitempty" nullable:"false" doc:"Make seek-bar previews with FFmpeg for files without a usable sidecar; false imports sidecars only and keeps previews FFmpeg already made" example:"true"`
 	BoxSetsEnabled           *bool     `json:"box_sets_enabled,omitempty" nullable:"false" doc:"Group movies of one TMDB collection into a box set; movie and mixed libraries only. Turning it on looks up the collections of the library's movies in the background" example:"true"`
 	BoxSetMinMovies          *int      `json:"box_set_min_movies,omitempty" nullable:"false" minimum:"2" maximum:"10" doc:"The fewest of a collection's movies that form a box set" example:"2"`
 	BoxSetsInSearch          *bool     `json:"box_sets_in_search,omitempty" nullable:"false" doc:"List matching box sets in search" example:"true"`
@@ -256,8 +259,8 @@ type LibraryRoot struct {
 	SampleFilePath    string          `json:"sample_file_path,omitempty" example:"/media/movies/Heat (1995)/Heat.mkv"`
 	Evidence          json.RawMessage `json:"evidence_json,omitempty" doc:"The scanner's inference evidence, as recorded"`
 	OverrideSource    string          `json:"override_source,omitempty" doc:"Where the active identity came from when overridden"`
-	FirstSeenAt       Instant         `json:"first_seen_at" example:"2026-01-02T03:04:05.678Z"`
-	LastSeenAt        Instant         `json:"last_seen_at" example:"2026-01-02T03:04:05.678Z"`
+	FirstSeenAt       Instant         `json:"first_seen_at" doc:"When a scan first created this group's row; a scan that changes the group keeps it, and a group that a scan removed and a later scan records again gets a new row and a new time; for rows recorded before this release, the oldest sighting still stored" example:"2026-01-02T03:04:05.678Z"`
+	LastSeenAt        Instant         `json:"last_seen_at" doc:"When a scan last changed what it records for this group; a scan that finds it unchanged leaves it alone, except that a full scan can rewrite a group with files under two separate library paths; for rows unchanged since before this release, the last sighting" example:"2026-01-02T03:04:05.678Z"`
 	ActiveOverride    *RootOverride   `json:"active_override,omitempty" doc:"Absent when no operator override applies"`
 	ContentID         string          `json:"content_id,omitempty" doc:"The catalog item this root matched; absent when unmatched"`
 }
@@ -1099,6 +1102,7 @@ func (reg *Registry) createLibrary(ctx context.Context, in *LibraryCreateInput) 
 		TrailerKinds:             in.Body.TrailerKinds,
 		RealtimeMonitoring:       in.Body.RealtimeMonitoring,
 		TrickplayEnabled:         in.Body.TrickplayEnabled,
+		TrickplayGenerate:        in.Body.TrickplayGenerate,
 		BoxSetsEnabled:           in.Body.BoxSetsEnabled,
 		BoxSetMinMovies:          in.Body.BoxSetMinMovies,
 		BoxSetsInSearch:          in.Body.BoxSetsInSearch,
@@ -1138,6 +1142,7 @@ func (reg *Registry) updateLibrary(ctx context.Context, in *LibraryUpdateInput) 
 		TrailerKinds:             in.Body.TrailerKinds,
 		RealtimeMonitoring:       in.Body.RealtimeMonitoring,
 		TrickplayEnabled:         in.Body.TrickplayEnabled,
+		TrickplayGenerate:        in.Body.TrickplayGenerate,
 		BoxSetsEnabled:           in.Body.BoxSetsEnabled,
 		BoxSetMinMovies:          in.Body.BoxSetMinMovies,
 		BoxSetsInSearch:          in.Body.BoxSetsInSearch,
@@ -1567,6 +1572,7 @@ func libraryOf(v handlers.LibraryView) Library {
 		ChapterThumbnailsSupported: v.ChapterThumbnailsSupported,
 		IntroDetectionEnabled:      v.IntroDetectionEnabled,
 		TrickplayEnabled:           v.TrickplayEnabled,
+		TrickplayGenerate:          v.TrickplayGenerate,
 		TrickplaySupported:         v.TrickplaySupported,
 		BoxSetsEnabled:             v.BoxSetsEnabled,
 		BoxSetMinMovies:            v.BoxSetMinMovies,

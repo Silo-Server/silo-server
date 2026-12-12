@@ -6,11 +6,14 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
@@ -49,6 +52,196 @@ func TestServiceEnsureClientIgnoresEnumValuesTheServerDoesNotKnow(t *testing.T) 
 	}
 	if len(host.stopped) != 0 || len(host.started) != 0 {
 		t.Fatalf("stopped = %v, started %d times; want the running client kept", host.stopped, len(host.started))
+	}
+}
+
+type cloningManifestClient struct {
+	fakePluginClient
+	manifestReads atomic.Int64
+}
+
+func (c *cloningManifestClient) Manifest() *pluginv1.PluginManifest {
+	c.manifestReads.Add(1)
+	return proto.CloneOf(c.manifest)
+}
+
+func settledInstallation(tb testing.TB) (*Service, *fakeServiceInstallationStore, *cloningManifestClient, string) {
+	tb.Helper()
+	manifest := &pluginv1.PluginManifest{
+		PluginId: "silo.metadb", Version: "0.0.36", SiloApiVersion: DefaultSiloAPIVersion,
+		Checksum:           "sha256-placeholder",
+		SupportedPlatforms: []*pluginv1.SupportedPlatform{{Os: "darwin", Arch: "arm64"}},
+		Capabilities: []*pluginv1.CapabilityDescriptor{{
+			Type: "metadata_provider.v1", Id: "metadb", DisplayName: "MetaDB",
+		}},
+	}
+	installPath := writeInstalledPluginManifest(tb, manifest)
+	manifestPath := InstalledManifestPath(installPath)
+	settled := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(manifestPath, settled, settled); err != nil {
+		tb.Fatal(err)
+	}
+	installation := &Installation{
+		ID: 3, PluginID: manifest.GetPluginId(), Version: manifest.GetVersion(),
+		InstallPath: installPath, Enabled: true,
+	}
+	store := newFakeServiceInstallationStore(installation)
+	client := &cloningManifestClient{fakePluginClient: fakePluginClient{manifest: manifest}}
+	host := &countingHerdHost{current: map[int]pluginClient{3: client}, startResult: client}
+	service := &Service{installations: store, host: host}
+	service.running.store(3, runtimeOf(installation))
+	if _, err := service.ensureClient(context.Background(), 3); err != nil {
+		tb.Fatal(err)
+	}
+	if _, ok := service.verifiedManifests[3]; !ok {
+		tb.Fatal("matching settled manifest was not remembered")
+	}
+	return service, store, client, manifestPath
+}
+
+func TestEnsureClientReusesVerifiedClientConcurrently(t *testing.T) {
+	service, _, client, _ := settledInstallation(t)
+	lock := service.runtimeLock(3)
+	lock.Lock()
+
+	const callers = 16
+	done := make(chan struct{})
+	defer func() {
+		lock.Unlock()
+		<-done
+	}()
+	go func() {
+		defer close(done)
+		var wg sync.WaitGroup
+		for range callers {
+			wg.Go(func() {
+				got, err := service.ensureClient(t.Context(), 3)
+				if err != nil || got != client {
+					t.Errorf("ensureClient() = (%v, %v), want the verified client", got, err)
+				}
+			})
+		}
+		wg.Wait()
+	}()
+	waitForLifecycleTestSignal(t, done)
+	if got := client.manifestReads.Load(); got != 1 {
+		t.Fatalf("Manifest() calls = %d, want only the initial verification", got)
+	}
+}
+
+func TestEnsureClientDropsVerificationOnLifecycleChanges(t *testing.T) {
+	service, store, client, _ := settledInstallation(t)
+	ctx := t.Context()
+	service.InvalidateInstallationCache()
+	if _, err := service.IsInstallationEnabled(ctx, 3); err != nil {
+		t.Fatal(err)
+	}
+	if got := service.recentlyVerifiedClient(3); got != nil {
+		t.Fatal("the old verification survived reloading the installation row")
+	}
+	if _, err := service.ensureClient(ctx, 3); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.Start(ctx, 3); err != nil {
+		t.Fatal(err)
+	}
+	if got := service.recentlyVerifiedClient(3); got != nil {
+		t.Fatal("the old verification survived Start")
+	}
+	if got, err := service.ensureClient(ctx, 3); err != nil || got != client {
+		t.Fatalf("ensureClient() = (%v, %v), want the running client", got, err)
+	}
+	if err := service.Stop(3); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := service.verifiedManifests[3]; ok {
+		t.Fatal("the old verification survived Stop")
+	}
+	for range 2 { // Launch and verify the replacement.
+		if _, err := service.ensureClient(ctx, 3); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := store.Update(ctx, 3, UpdateInstallationInput{Enabled: new(false)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.StopUnlessEnabled(ctx, 3); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := service.ensureClient(ctx, 3); got != nil || !errors.Is(err, ErrInstallationDisabled) {
+		t.Fatalf("ensureClient() after disable = (%v, %v), want ErrInstallationDisabled", got, err)
+	}
+}
+
+func TestServiceEnsureClientRereadsRewrittenInstalledManifest(t *testing.T) {
+	service, _, client, manifestPath := settledInstallation(t)
+	host := service.host.(*countingHerdHost)
+	expireVerification := func() {
+		// Expire the verification without making the test wait for wall time.
+		verified := service.verifiedManifests[3]
+		verified.checkedAt = time.Now().Add(-manifestVerificationTTL)
+		service.verifiedManifests[3] = verified
+	}
+	expireVerification()
+	if got, err := service.ensureClient(t.Context(), 3); err != nil || got != client {
+		t.Fatalf("ensureClient() after expiry = (%v, %v), want the unchanged client", got, err)
+	}
+	if got := service.recentlyVerifiedClient(3); got != client {
+		t.Fatal("checking the unchanged manifest did not refresh the verification")
+	}
+
+	drifted := proto.CloneOf(client.manifest)
+	// Same byte length as "metadata" so the test also proves a same-size,
+	// preserved-mtime in-place rewrite is caught when the TTL expires.
+	drifted.Category = "drifted!"
+	driftedBytes, err := protojson.Marshal(drifted)
+	if err != nil {
+		t.Fatalf("protojson.Marshal() returned error: %v", err)
+	}
+	origInfo, err := os.Stat(manifestPath)
+	if err != nil {
+		t.Fatalf("Stat(manifest.json) returned error: %v", err)
+	}
+	if err := os.WriteFile(manifestPath, driftedBytes, 0o644); err != nil {
+		t.Fatalf("WriteFile(manifest.json) returned error: %v", err)
+	}
+	if err := os.Chtimes(manifestPath, origInfo.ModTime(), origInfo.ModTime()); err != nil {
+		t.Fatalf("Chtimes(manifest.json) returned error: %v", err)
+	}
+	expireVerification()
+	host.startResult = &fakePluginClient{manifest: drifted}
+	if got, err := service.ensureClient(t.Context(), 3); err != nil || got != host.startResult {
+		t.Fatalf("ensureClient() after same-size same-mtime rewrite = (%v, %v), want the replacement", got, err)
+	}
+	// Fresh mtime (within manifestMTimeSettle) is not cached yet.
+	now := time.Now()
+	if err := os.Chtimes(manifestPath, now, now); err != nil {
+		t.Fatalf("Chtimes(manifest.json) returned error: %v", err)
+	}
+	if _, err := service.ensureClient(t.Context(), 3); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := service.verifiedManifests[3]; ok {
+		t.Fatal("verified a manifest whose mtime is still settling")
+	}
+}
+
+func BenchmarkEnsureClient(b *testing.B) {
+	for _, name := range []string{"verified", "serialized"} {
+		b.Run(name, func(b *testing.B) {
+			service, _, _, _ := settledInstallation(b)
+			if name == "serialized" {
+				// A zero-generation row can use a client with no recorded
+				// runtime, but it must resolve through singleflight and stat.
+				service.running.delete(3)
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				if _, err := service.ensureClient(b.Context(), 3); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
 	}
 }
 
@@ -409,7 +602,7 @@ func (s *fakeServiceInstallationStore) GetArchive(_ context.Context, installatio
 	return nil, ErrArchiveNotFound
 }
 
-func writeInstalledPluginManifest(t *testing.T, manifest *pluginv1.PluginManifest) string {
+func writeInstalledPluginManifest(t testing.TB, manifest *pluginv1.PluginManifest) string {
 	t.Helper()
 
 	installDir := t.TempDir()

@@ -189,9 +189,10 @@ func TestSummarizeRunReportsNonExitWaitErrorsAlongsideMissingPins(t *testing.T) 
 	}
 }
 
-// cloneEnv drops the wrapper's own variables and repoints a database variable
-// only when it names the template, however its host, port and options are
-// spelled.
+// cloneEnv drops the wrapper's own variables, hands the test binary the template
+// and the run token under names that do not start the wrapper, and repoints a
+// database variable only when it names the template, however its host, port and
+// options are spelled.
 func TestCloneEnv(t *testing.T) {
 	const template = "postgres://u:p@localhost:5432/silo_test?sslmode=disable"
 	const clone = "postgres://u:p@localhost:5432/dbpins_x?sslmode=disable"
@@ -206,6 +207,8 @@ func TestCloneEnv(t *testing.T) {
 		"SILO_TEST_DATABASE_URL=" + clone,
 		"SILO_SUBTITLE_STORAGE_TEST_DATABASE_URL=" + clone,
 		"OTHER=" + template,
+		"DBPINS_TEST_TEMPLATE_URL=" + template,
+		"DBPINS_TEST_RUN=0123abcd",
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("env = %q, want %q", got, want)

@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/Silo-Server/silo-server/internal/mediacontainer"
 )
 
 // at is a frame tagged for sample, logged at pts in the list's timeline.
@@ -55,9 +57,10 @@ func TestRunSheetsRepairsMissingSamples(t *testing.T) {
 	if len(*calls) != 3 || !strings.Contains(strings.Join((*calls)[2], " "), "-skip_frame:v nokey") {
 		t.Fatalf("runs %q, want a probe, the list, and a keyframes-only repair", *calls)
 	}
+	wantEntryOpts := "option protocol_whitelist file\noption format_whitelist " + strings.Join(mediacontainer.Demuxers(), ",") + "\n"
 	want := "ffconcat version 1.0\n" +
-		"file 'file:/media/a.mkv'\nfile_packet_meta sample 15\ninpoint 15\noutpoint 25\n" +
-		"file 'file:/media/a.mkv'\nfile_packet_meta sample 35\ninpoint 35\noutpoint 45\n"
+		"file 'file:/media/a.mkv'\n" + wantEntryOpts + "file_packet_meta sample 15\ninpoint 15\noutpoint 25\n" +
+		"file 'file:/media/a.mkv'\n" + wantEntryOpts + "file_packet_meta sample 35\ninpoint 35\noutpoint 45\n"
 	if len(repair.lists) != 1 || repair.lists[0] != want {
 		t.Fatalf("repair list %q, want %q", repair.lists, want)
 	}
