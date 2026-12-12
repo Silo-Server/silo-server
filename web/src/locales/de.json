@@ -23372,7 +23372,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Dieses Konto kann sich nicht mit einem Passwort anmelden und kann daher nicht als Notfallkonto dienen. Lege ein Passwort dafür fest."
+      "value": "Dieses Konto kann sich nicht mit einem Passwort anmelden und kann daher nicht als Notfallkonto dienen."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -23811,6 +23811,12 @@
     {
       "type": 0,
       "value": " kann sich mit einem Silo-Passwort anmelden."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Bitte den Server-Eigentümer, ein Silo-Passwort für dein Konto festzulegen."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -79382,6 +79388,18 @@
     {
       "type": 0,
       "value": "Löschen fehlgeschlagen."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "Auf diesem Server werden noch Anfragen bearbeitet. Warte, bis sie abgeschlossen sind, oder deaktiviere zuerst den Server: Beim Löschen eines deaktivierten Servers werden sie als fehlgeschlagen markiert, damit sie erneut versucht werden können."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "Routing-Regeln senden noch Anfragen an diesen Server. Leite sie an einen anderen Server um, bevor du ihn löschst. Beim Standard-Routing sind diese Regeln pausiert: Wechsle zum erweiterten Routing, um sie zu ändern."
     }
   ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [

@@ -32524,7 +32524,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "لا يمكن لهذا الحساب تسجيل الدخول بكلمة مرور، لذا لا يمكنه العمل كحساب طوارئ. عيّن كلمة مرور له."
+      "value": "لا يمكن لهذا الحساب تسجيل الدخول بكلمة مرور، لذا لا يمكنه العمل كحساب طوارئ."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -32991,6 +32991,12 @@
     {
       "type": 0,
       "value": " تسجيل الدخول بكلمة مرور Silo."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "اطلب من مالك الخادم تعيين كلمة مرور Silo لحسابك."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -107388,6 +107394,18 @@
     {
       "type": 0,
       "value": "فشل الحذف."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "لا تزال هناك طلبات قيد التنفيذ على هذا الخادم. انتظر حتى تكتمل، أو عطّل الخادم أولًا: يؤدي حذف خادم معطّل إلى تغيير حالتها إلى «فشل» حتى تمكن إعادة محاولتها."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "لا تزال قواعد التوجيه ترسل الطلبات إلى هذا الخادم. وجّهها إلى مكان آخر قبل حذفه. في «التوجيه القياسي» تكون هذه القواعد متوقفة مؤقتًا: انتقل إلى «التوجيه المتقدم» لتغييرها."
     }
   ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [

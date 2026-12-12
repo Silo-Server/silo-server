@@ -23364,7 +23364,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Този акаунт не може да влиза с парола, затова не може да служи като авариен. Задайте му парола."
+      "value": "Този акаунт не може да влиза с парола, затова не може да служи като авариен."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -23827,6 +23827,12 @@
     {
       "type": 0,
       "value": " може да влиза с парола за Silo."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Помолете собственика на сървъра да зададе парола за Silo за вашия акаунт."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -79762,6 +79768,18 @@
     {
       "type": 0,
       "value": "Неуспешно изтриване."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "В този сървър все още има заявки в процес на изпълнение. Изчакайте да завършат или първо деактивирайте сървъра: при изтриване на деактивиран сървър заявките се отбелязват като неуспешни, за да могат да се опитат отново."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "Правила за маршрутизиране все още изпращат заявки към този сървър. Насочете ги другаде, преди да го изтриете. В режим „Стандартно маршрутизиране“ тези правила са спрени: превключете към „Разширено маршрутизиране“, за да ги промените."
     }
   ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [

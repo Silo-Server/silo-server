@@ -25662,7 +25662,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "החשבון הזה לא יכול להתחבר עם סיסמה, ולכן הוא לא יכול לשמש כחשבון חירום. יש להגדיר לו סיסמה."
+      "value": "החשבון הזה לא יכול להתחבר עם סיסמה, ולכן הוא לא יכול לשמש כחשבון חירום."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -26141,6 +26141,12 @@
     {
       "type": 0,
       "value": " יכול להתחבר עם סיסמה של Silo."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "יש לבקש מהבעלים של השרת להגדיר סיסמה של Silo לחשבון שלך."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -86325,6 +86331,18 @@
     {
       "type": 0,
       "value": "המחיקה נכשלה."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "עדיין יש בשרת הזה בקשות בתהליך. יש להמתין לסיומן, או להשבית קודם את השרת: מחיקה של שרת מושבת מסמנת אותן כבקשות שנכשלו, כך שאפשר יהיה לנסות אותן שוב."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "כללי ניתוב עדיין שולחים בקשות לשרת הזה. יש להפנות אותם ליעד אחר לפני מחיקת השרת. במצב ”ניתוב רגיל” הכללים האלה מושהים: יש לעבור למצב ”ניתוב מתקדם” כדי לשנות אותם."
     }
   ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [

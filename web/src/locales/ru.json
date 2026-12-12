@@ -28674,7 +28674,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Этот аккаунт не может входить по паролю, поэтому не может служить для аварийного доступа. Задайте для него пароль."
+      "value": "Этот аккаунт не может входить по паролю, поэтому не может служить для аварийного доступа."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -29153,6 +29153,12 @@
     {
       "type": 0,
       "value": " может входить с паролем Silo."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Попросите владельца сервера задать пароль Silo для вашего аккаунта."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -95643,6 +95649,18 @@
     {
       "type": 0,
       "value": "Не удалось удалить."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "Запросы на этом сервере ещё выполняются. Дождитесь их завершения или сначала отключите сервер: при удалении отключённого сервера они помечаются как неудачные, чтобы их можно было повторить."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "Правила маршрутизации всё ещё отправляют запросы на этот сервер. Перенаправьте их на другой сервер, прежде чем удалять этот. При стандартной маршрутизации эти правила приостановлены: чтобы изменить их, переключитесь на расширенную маршрутизацию."
     }
   ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [
