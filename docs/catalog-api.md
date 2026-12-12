@@ -1026,6 +1026,27 @@ query cap, and requested sort. Changing these inputs starts a new traversal.
 cursor retains a resolved saved sort so later pages do not reread a changed
 preference. A nonexact total is an estimate or lower bound, not a verified final result count.
 
+For an `episode` query sorted by `date_viewed` with only the `watched is true`
+rule, cursor pages read plays in order. Counting all matches would read the
+profile's entire history. A library filter still allows this shortcut. A
+`name_prefix`, another rule, a search or grouping by work keeps the usual
+count behavior.
+
+This also applies to a personal smart collection with that query when the
+request adds no search, title prefix, rules, library, type, `query_limit` or
+sort, and no saved sort, collection default sort or display filter overrides
+the query. The See all page of a custom filter or genre row with that query
+works the same way. Manual and library collections, a person's titles,
+personal lists and See all pages for recently added, recently released and
+random rows keep the usual count behavior.
+
+When the client requests a total, a streamed page reports the position after
+the page (including any `seek`), plus one if more rows remain. Only a first
+page that holds the whole result returns `total_exact: true`. Later pages
+report an estimate because a rewatch can move an episode ahead of the cursor.
+With `skip_total=true`, streamed pages return `total: 0` and
+`total_exact: false`.
+
 SQL query continuation retains the complete typed ordering tuple, including the
 unique item identity and explicit null ordering. Page rows and an optional count
 share one PostgreSQL snapshot. Later pages read live data: an insertion cutoff

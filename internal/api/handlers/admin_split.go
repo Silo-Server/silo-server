@@ -16,6 +16,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/api/middleware"
+	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/catalog/filesplit"
 	"github.com/Silo-Server/silo-server/internal/catalog/reattribute"
@@ -47,6 +48,15 @@ type AdminSplitHandler struct {
 	folderRepo   *catalog.FolderRepository
 	overrideRepo *scanner.MediaIdentityOverrideRepository
 	recsStaler   metadata.RecommendationStaler // may be nil
+	eventBus     cache.EventBus                // may be nil
+}
+
+// SetEventBus installs the bus that tells other API nodes which items a split
+// or merge changed, so their cached home rows drop them.
+func (h *AdminSplitHandler) SetEventBus(bus cache.EventBus) {
+	if h != nil {
+		h.eventBus = bus
+	}
 }
 
 // SetRecommendationStaler installs what marks recommendations stale after a
@@ -277,6 +287,9 @@ func (h *AdminSplitHandler) SplitAdminItem(ctx context.Context, sourceID string,
 			"progress_moved", report.ProgressMoved,
 		)
 		metadata.MarkRecommendationsStale(ctx, h.recsStaler, metadata.MovedStateTargets(report, target.contentID, episodePairs)...)
+		// The source can lose its last file in a library, so a cached row
+		// for that library may list a title it no longer holds.
+		publishCatalogItemChanged(ctx, h.eventBus, sourceID, target.contentID)
 		h.runPostSplitFollowUps(ctx, sourceID, target, moved)
 	}
 
@@ -317,10 +330,14 @@ func (h *AdminSplitHandler) MergeAdminItem(ctx context.Context, sourceID, into s
 		"source_content_id", sourceID,
 		"target_content_id", into,
 	)
+	// The source item is gone; cached rows that list it must not keep it.
+	publishCatalogItemChanged(ctx, h.eventBus, sourceID, into)
 	if h.refresher != nil {
 		if err := h.refresher.RefreshItem(context.WithoutCancel(ctx), into); err != nil {
 			slog.WarnContext(ctx, "admin merge: target refresh failed", "component", "api", "content_id", into, "error", err)
 		}
+		// A row rebuilt during the refresh holds the target's old values.
+		publishCatalogItemChanged(ctx, h.eventBus, into)
 	}
 	return into, nil
 }
@@ -636,19 +653,27 @@ func (h *AdminSplitHandler) runPostSplitFollowUps(origin context.Context, source
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(origin), 10*time.Minute)
 		defer cancel()
 
+		// Identify can rebind the target onto an existing item and write the
+		// metadata there.
+		identifiedID := ""
 		if h.metadata != nil && len(target.providerIDs) > 0 {
 			folderIDStr := ""
 			if len(folderIDs) == 1 {
 				folderIDStr = fmt.Sprintf("%d", folderIDs[0])
 			}
-			if _, err := h.metadata.Process(ctx, metadata.ProcessRequest{
+			result, err := h.metadata.Process(ctx, metadata.ProcessRequest{
 				ContentID:   target.contentID,
 				ProviderIDs: target.providerIDs,
 				FolderID:    folderIDStr,
 				Mode:        metadata.ModeIdentify,
-			}); err != nil {
+			})
+			if err != nil {
 				slog.Warn("admin split: target identify failed (will retry via refresh debt)",
 					"content_id", target.contentID, "error", err)
+			}
+			// Identify reports a committed rebind even if a later write failed.
+			if result != nil {
+				identifiedID = result.ContentID
 			}
 		}
 		if h.refresher != nil {
@@ -671,6 +696,9 @@ func (h *AdminSplitHandler) runPostSplitFollowUps(origin context.Context, source
 				}
 			}
 		}
+		// A row rebuilt while these ran holds the items' values from before
+		// the identify and refresh.
+		publishCatalogItemChanged(ctx, h.eventBus, sourceID, target.contentID, identifiedID)
 	}()
 }
 

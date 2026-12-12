@@ -210,12 +210,82 @@ func TestJellyfinPersonReadsMatchNativeVisibilityPostgres(t *testing.T) {
 		})
 	}
 
-	t.Run("paging keeps the visible total", func(t *testing.T) {
-		page, total, err := repo.SearchVisibleWithOptions(ctx, PersonSearchOptions{Term: prefix, Limit: 2, Offset: 1, Filter: restricted, IncludeTotal: true})
+	t.Run("search pages walk person IDs, each page in name order", func(t *testing.T) {
+		// The first three IDs now sort as B, C, Z. The first page must
+		// drop C (the extra ID), keeping B and Z in that order.
+		exec(`UPDATE people SET name = $2 WHERE id = $1`, ids[movieCast], "Z "+prefix)
+		defer exec(`UPDATE people SET name = $2 WHERE id = $1`, ids[movieCast], "A "+prefix)
+		// A page with more matches after it reports one more than it
+		// reached, so a client asks for the next page; the full last page
+		// and the empty page after it are exact.
+		for _, tc := range []struct {
+			offset, total int
+			want          []int64
+		}{
+			{0, 3, people(seriesCast, movieCast)},
+			{2, 4, people(guestStar, visibleAndHidden)},
+			{4, 4, people()},
+		} {
+			page, total, err := repo.SearchVisibleWithOptions(ctx, PersonSearchOptions{Term: prefix, Limit: 2, Offset: tc.offset, Filter: restricted, IncludeTotal: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := []int64{}
+			for _, p := range page {
+				got = append(got, p.ID)
+			}
+			if total != tc.total || !slices.Equal(got, tc.want) {
+				t.Fatalf("offset %d: page %+v, total %d", tc.offset, page, total)
+			}
+		}
+	})
+	t.Run("a one-letter term matches the start of a word", func(t *testing.T) {
+		// Every fixture name holds an "e" in "person", but only the person
+		// lettered E has a word starting with it.
+		filter := AccessFilter{AllowedLibraryIDs: []int{movies, tv}}
+		page, total, err := repo.SearchVisibleWithOptions(ctx, PersonSearchOptions{Term: "e", Limit: 20, Filter: filter, IncludeTotal: true})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if total != 4 || len(page) != 2 || page[0].ID != ids[seriesCast] || page[1].ID != ids[guestStar] {
+		if total != 1 || len(page) != 1 || page[0].ID != ids[aboveLimitOnly] {
+			t.Fatalf("page %+v, total %d", page, total)
+		}
+	})
+	t.Run("a two-character Chinese or Korean term still matches inside a name", func(t *testing.T) {
+		// These names run together, so the given name follows the family
+		// name with no space before it.
+		filter := AccessFilter{AllowedLibraryIDs: []int{movies, tv}}
+		for i, tc := range []struct{ name, term string }{{"王小明", "小明"}, {"김민수", "민수"}} {
+			personID := baseID + 500 + int64(i)
+			t.Cleanup(func() {
+				_, _ = pool.Exec(context.Background(), `DELETE FROM item_people WHERE person_id = $1`, personID)
+				_, _ = pool.Exec(context.Background(), `DELETE FROM people WHERE id = $1`, personID)
+			})
+			exec(`INSERT INTO people(id,name) VALUES($1,$2)`, personID, tc.name)
+			exec(`INSERT INTO item_people(id,content_id,person_id,kind) VALUES($1,$2,$1,1)`, personID, movie)
+			page, _, err := repo.SearchVisibleWithOptions(ctx, PersonSearchOptions{Term: tc.term, Limit: 20, Filter: filter})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(page) != 1 || page[0].ID != personID {
+				t.Fatalf("%s: page %+v", tc.term, page)
+			}
+		}
+	})
+	t.Run("a search inside one item counts exactly", func(t *testing.T) {
+		// Both the count and the page need to work without a description cache.
+		cfg := pool.Config()
+		cfg.ConnConfig.DescriptionCacheCapacity = 0
+		uncached, err := pgxpool.NewWithConfig(ctx, cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer uncached.Close()
+		page, total, err := NewPersonRepository(uncached).SearchVisibleWithOptions(ctx, PersonSearchOptions{Term: prefix, ContentID: movie, Limit: 1, Offset: 1, IncludeTotal: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if total != 2 || len(page) != 1 || page[0].ID != ids[visibleAndHidden] {
 			t.Fatalf("page %+v, total %d", page, total)
 		}
 	})

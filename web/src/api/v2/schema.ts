@@ -2469,6 +2469,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/admin/insights/problems": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read closed playback sessions that failed to start, ended before a picture or buffered heavily, and the starts the server refused, grouped by client, platform, device, play method or adaptation reason. */
+    get: operations["getAdminInsightsProblems"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/admin/insights/titles": {
     parameters: {
       query?: never;
@@ -21358,6 +21375,8 @@ export interface components {
       library: boolean;
       /** @description Long-term per-node daily egress archive survives past the 31-day minute-sample window */
       node_egress_daily: boolean;
+      /** @description The Problems read (getAdminInsightsProblems) is served */
+      problems: boolean;
       /** @description Activity, Devices, Titles and title detail accept profile_id together with user_id */
       profile_filter: boolean;
       /** @description Opaque revision of this document */
@@ -21685,6 +21704,14 @@ export interface components {
        */
       titles: number;
     };
+    AdminInsightsNotSupportedReason: {
+      /** @description Up to 10 client names the refusals came from */
+      clients: string[];
+      /** Format: int64 */
+      count: number;
+      /** @description Refusal reason code */
+      reason: string;
+    };
     AdminInsightsPeakStreamsPoint: {
       /**
        * Format: date
@@ -21832,6 +21859,223 @@ export interface components {
       plays: number;
       /** Format: int64 */
       watch_seconds: number;
+    };
+    AdminInsightsProblemRefusal: {
+      client_name: string;
+      /**
+       * Format: int64
+       * @description Refused starts with the same viewer, profile, title, reason and client
+       */
+      count: number;
+      device_model: string;
+      device_platform: string;
+      /** @enum {string} */
+      kind: "fault" | "not_supported" | "policy";
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      last_at: string;
+      media_item_id: string;
+      media_type: string;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      profile_id: string;
+      profile_name: string;
+      /** @description Refusal reason code */
+      reason: string;
+      title: string;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      user_id: string;
+      user_name: string;
+    };
+    AdminInsightsProblems: {
+      coverage: components["schemas"]["AdminInsightsProblemsCoverage"];
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      from: string;
+      /** @enum {string} */
+      group_by: "client" | "platform" | "device" | "play_method" | "adaptation_reason";
+      /** @description Most sessions first, at most 200 */
+      groups: components["schemas"]["AdminInsightsProblemsGroup"][];
+      /** @description More than 200 groups matched; groups holds the 200 with the most sessions */
+      groups_truncated: boolean;
+      /** @description Each not-supported refusal reason in the window, most frequent first */
+      not_supported_reasons: components["schemas"]["AdminInsightsNotSupportedReason"][];
+      /** @description The newest 100 sessions that failed to start, ended before a picture or buffered heavily, newest first */
+      problems: components["schemas"]["AdminInsightsProblemSession"][];
+      /** @description More than 100 problems matched; problems holds the newest 100 */
+      problems_truncated: boolean;
+      /** @description The newest 100 refusal groups of every kind, newest first */
+      refusals: components["schemas"]["AdminInsightsProblemRefusal"][];
+      /** @description More than 100 refusal groups matched; refusals holds the newest 100 */
+      refusals_truncated: boolean;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      to: string;
+      totals: components["schemas"]["AdminInsightsProblemsTotals"];
+      tz: string;
+    };
+    AdminInsightsProblemsCoverage: {
+      /**
+       * Format: int64
+       * @description Sessions whose app reported a first frame
+       */
+      pictured_sessions: number;
+      /**
+       * Format: date-time
+       * @description Start of the 90 day retention window for refused starts
+       */
+      refusals_since: string;
+      /**
+       * Format: int64
+       * @description Sessions whose app reported a first frame, a failure or a playback summary
+       */
+      reporting_sessions: number;
+      /**
+       * Format: date-time
+       * @description When the oldest stored plan row was created. Null when none is stored
+       */
+      reports_since: string | null;
+      /**
+       * Format: int64
+       * @description Closed sessions in scope: those whose history row has an end reason
+       */
+      sessions: number;
+      /**
+       * Format: int64
+       * @description Sessions with no first frame, plan failure or playback summary from the player. These never count as failed starts.
+       */
+      unreported_sessions: number;
+      /**
+       * Format: int64
+       * @description Sessions with a Silo Web summary from a player that does not mark how it counted stall time; its numbers are left out
+       */
+      unverified_web_sessions: number;
+    };
+    AdminInsightsProblemSession: {
+      /** @description Why that plan's route adapts; empty when none or not recorded */
+      adaptation_reasons: string[];
+      client_name: string;
+      device_model: string;
+      device_platform: string;
+      end_reason: string;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      ended_at: string;
+      /** Format: int64 */
+      episode_number: number | null;
+      /** @description The failure class the player supplied for the plan shown in this row, or null if it supplied none for that plan. */
+      failure_classification: string | null;
+      /** @enum {string} */
+      kind: "failed_start" | "heavy_buffering" | "ended_before_picture";
+      media_item_id: string;
+      /** @description episode, movie or another item type; empty when the item is gone */
+      media_type: string;
+      /** @description The play method of the plan that carries the evidence; empty when it was not recorded */
+      play_method: string;
+      /**
+       * Format: int64
+       * @description The evidence plan's verified played time in the session
+       */
+      played_ms: number;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      profile_id: string;
+      profile_name: string;
+      /** Format: int64 */
+      season_number: number | null;
+      /** @description The episode's series; empty for other items */
+      series_title: string;
+      /** @description Playback history session id; read the session with getAdminPlaybackHistoryEntry */
+      session_id: string;
+      /** Format: int64 */
+      stall_count: number;
+      /**
+       * Format: int64
+       * @description The evidence plan's verified stall time in the session
+       */
+      stall_total_ms: number;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      started_at: string;
+      title: string;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      user_id: string;
+      user_name: string;
+    };
+    AdminInsightsProblemsGroup: {
+      /** Format: int64 */
+      ended_before_picture: number;
+      /** Format: int64 */
+      failed_starts: number;
+      /** Format: int64 */
+      heavy_buffering: number;
+      /** @description The group's client name, platform, device model, play method or adaptation reason */
+      key: string;
+      /** Format: int64 */
+      pictured_sessions: number;
+      /**
+       * Format: int64
+       * @description Refused starts that are server faults; zero for play method and adaptation reason groups
+       */
+      refused_starts: number;
+      /** Format: int64 */
+      sessions: number;
+      /** Format: int64 */
+      unverified_web_sessions: number;
+    };
+    AdminInsightsProblemsRefusedStarts: {
+      /**
+       * Format: int64
+       * @description Refused starts that point at the server or its media, counted as problems
+       */
+      fault: number;
+      /**
+       * Format: int64
+       * @description Refused starts for a route the client or the file cannot take, counted beside the problems
+       */
+      not_supported: number;
+      /**
+       * Format: int64
+       * @description Refused starts for a limit or setting the admin chose, counted beside the problems
+       */
+      policy: number;
+    };
+    AdminInsightsProblemsTotals: {
+      /**
+       * Format: int64
+       * @description Sessions that reported, showed no picture and did not fail; not counted in problems
+       */
+      ended_before_picture: number;
+      /** Format: int64 */
+      failed_starts: number;
+      /** Format: int64 */
+      heavy_buffering: number;
+      /**
+       * Format: int64
+       * @description failed_starts + heavy_buffering + refused_starts.fault
+       */
+      problems: number;
+      refused_starts: components["schemas"]["AdminInsightsProblemsRefusedStarts"];
     };
     AdminInsightsProtocolBucket: {
       /**
@@ -66888,6 +67132,141 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["AdminInsightsPeople"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getAdminInsightsProblems: {
+    parameters: {
+      query?: {
+        /** @description Restrict to plans adapted for this reason, matched like play_method. Leaves refused starts out */
+        adaptation_reason?: string;
+        /** @description Restrict to one client name, as a group row names it; Unknown matches sessions and refusals that report none */
+        client_name?: string;
+        /** @description Restrict to sessions with a plan reported by this device model, as a group row names it */
+        device_model?: string;
+        /** @description Restrict to one device platform, as a group row names it */
+        device_platform?: string;
+        /** @description Inclusive local start date (YYYY-MM-DD in tz), required when range=custom */
+        from_date?: string;
+        /** @description Group rows by client name, device platform, device model, play method or adaptation reason. With play_method or adaptation_reason a session counts under each group one of its plans belongs to, so rows can add up to more than the totals, and no refused starts are shown. Those groups hold the keys unknown (the route was not recorded) and, for adaptation_reason, none (the plan was not adapted) */
+        group_by?: "client" | "platform" | "device" | "play_method" | "adaptation_reason";
+        /** @description Restrict to media belonging to this library */
+        library_id?: string;
+        /** @description Restrict to the plan that carries the evidence being counted: the stalled plan for heavy buffering, the failed plan for a failed start, any plan otherwise. Leaves refused starts out */
+        play_method?: "direct" | "remux" | "transcode";
+        /** @description Restrict to this household profile of user_id; requires user_id */
+        profile_id?: string;
+        /** @description Preset time window or custom */
+        range?: "7d" | "30d" | "90d" | "1y" | "all" | "custom";
+        /** @description Invalidate cached insights aggregates before reading; ignored for scoped API keys */
+        refresh?: boolean;
+        /** @description Inclusive local end date (YYYY-MM-DD in tz), required when range=custom */
+        to_date?: string;
+        /** @description IANA timezone identifier */
+        tz?: string;
+        /** @description Restrict to this login account */
+        user_id?: string;
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminInsightsProblems"];
         };
       };
       /** @description Bad Request */

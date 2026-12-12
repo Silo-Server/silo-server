@@ -2351,8 +2351,13 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	}
 	requestedFile = h.ensurePlaybackProbe(r.Context(), requestedFile)
 	timings.mark("file_load_probe")
+	// The exact app identity is logged with every decision so a route or
+	// terminal reported against one build is attributable without asking the
+	// user which version they are running. It is read before the first
+	// refusal below, which records who was refused.
+	clientInfo := playbackClientInfoForStartV3(r, req.ClientPlaybackContext)
 	if refusal := h.noLegalRouteV3(r.Context()); refusal != nil {
-		return h.refuseStartV3(r.Context(), userID, profileID, req, requestDigests, requestedFile.ID, requestedFile.ID, refusal)
+		return h.refuseStartV3(r.Context(), userID, profileID, req, requestDigests, requestedFile.ID, requestedFile.ID, startRefusalSubjectV3{client: clientInfo, mediaItemID: playbackProgressTarget(requestedFile)}, refusal)
 	}
 	audioIndex, audioDegraded, err := resolveV3AudioIndex(requestedFile, req.AudioTrackID, req.AudioTrackIndex)
 	if err != nil {
@@ -2465,10 +2470,7 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	warnings = append(warnings, pass.warnings...)
 	timings.mark("planning")
 	result := pass.result
-	// The exact app identity is logged with every decision so a route or
-	// terminal reported against one build is attributable without asking the
-	// user which version they are running.
-	clientInfo := playbackClientInfoForStartV3(r, req.ClientPlaybackContext)
+	refusalSubject := startRefusalSubjectV3{client: clientInfo, mediaItemID: playbackProgressTarget(effectiveFile), settingsDependent: result.SettingsDependentRefusal}
 	if result.Terminal != nil {
 		slog.InfoContext(r.Context(), "playback plan decided", append([]any{
 			logComponentKey, playbackLogValueV3,
@@ -2478,7 +2480,7 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 			"file_id", effectiveFile.ID,
 			"quality_preference", req.QualityPreference,
 		}, clientInfo.LogAttrs()...)...)
-		response, persistErr := h.persistTerminalStartDecisionV3(r.Context(), userID, profileID, req, requestDigests, requestedFile.ID, effectiveFile.ID, playback.NewTerminalResponseV3(result.Terminal.Reason, result.Terminal.Message, result.Terminal.Retryable))
+		response, persistErr := h.persistTerminalStartDecisionV3(r.Context(), userID, profileID, req, requestDigests, requestedFile.ID, effectiveFile.ID, refusalSubject, playback.NewTerminalResponseV3(result.Terminal.Reason, result.Terminal.Message, result.Terminal.Retryable))
 		if persistErr != nil {
 			return playback.DecisionResponseV3{}, playbackPersistenceOperationError(persistErr)
 		}
@@ -2491,7 +2493,7 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	// decision is logged or a session is opened, so the logged route is the one
 	// that will actually run.
 	if pass.escalateErr != nil {
-		persistedResponse, persistErr := h.startFailureDecisionV3(r.Context(), userID, profileID, req, requestDigests, requestedFile.ID, effectiveFile.ID, pass.escalateErr)
+		persistedResponse, persistErr := h.startFailureDecisionV3(r.Context(), userID, profileID, req, requestDigests, requestedFile.ID, effectiveFile.ID, refusalSubject, pass.escalateErr)
 		if persistErr != nil {
 			return playback.DecisionResponseV3{}, playbackPersistenceOperationError(persistErr)
 		}
@@ -2549,7 +2551,7 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 		default:
 			slog.InfoContext(r.Context(), "protocol v3 planned playback failed", failureAttrs...)
 		}
-		return h.refuseStartV3(r.Context(), userID, profileID, req, requestDigests, requestedFile.ID, effectiveFile.ID, statusErr)
+		return h.refuseStartV3(r.Context(), userID, profileID, req, requestDigests, requestedFile.ID, effectiveFile.ID, refusalSubject, statusErr)
 	}
 	timings.mark("response_ready")
 	return response, nil
@@ -2832,7 +2834,7 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 	}
 	h.enqueuePlaybackStartSideEffectsV3(r.Context(), session, effectiveFile, preferenceFile, userID, profileID, nil)
 	h.prefetchSubtitlesV3(session.ID, effectiveFile, req, result)
-	h.enqueueRouteEventV3(playback.RouteEventRecordV3{RouteEventV3: playback.RouteEventV3{ProtocolVersion: playback.ProtocolV3, PlaybackAttemptID: req.PlaybackAttemptID, SessionID: session.ID, PlanID: result.Plan.PlanID, Event: playback.RouteEventPlanSelectedV3, AppliedQuirkIDs: appliedQuirkIDsV3(result.Plan), QuirkRegistryRevision: appliedQuirkRevisionV3(result.Plan), OutputContextID: req.ClientPlaybackContext.Output.OutputContextID}, UserID: userID, ProfileID: profileID, ClientName: clientInfo.Name, ClientVersion: clientInfo.Version, ClientBuild: clientInfo.Build, ClientChannel: clientInfo.Channel, ClientModel: req.ClientPlaybackContext.Device.Model})
+	h.enqueueRouteEventV3(playback.RouteEventRecordV3{RouteEventV3: playback.RouteEventV3{ProtocolVersion: playback.ProtocolV3, PlaybackAttemptID: req.PlaybackAttemptID, SessionID: session.ID, PlanID: result.Plan.PlanID, Event: playback.RouteEventPlanSelectedV3, AppliedQuirkIDs: appliedQuirkIDsV3(result.Plan), QuirkRegistryRevision: appliedQuirkRevisionV3(result.Plan), OutputContextID: req.ClientPlaybackContext.Output.OutputContextID}, UserID: userID, ProfileID: profileID, ClientName: clientInfo.Name, ClientVersion: clientInfo.Version, ClientBuild: clientInfo.Build, ClientChannel: clientInfo.Channel, ClientModel: req.ClientPlaybackContext.Device.Model, RouteSnapshot: &playback.PlanRouteSnapshotV3{PlayMethod: string(result.PlayMethod), AdaptationReasons: frozenRecipe.AdaptationReasons}})
 	return response, nil
 }
 
@@ -6940,7 +6942,7 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 			event = playback.RouteEventRuntimeCorrectionSucceededV3
 			clientModel = start.ClientPlaybackContext.Device.Model
 		}
-		h.enqueueRouteEventV3(playback.RouteEventRecordV3{RouteEventV3: playback.RouteEventV3{ProtocolVersion: playback.ProtocolV3, PlaybackAttemptID: req.PlaybackAttemptID, SessionID: session.ID, PlanID: result.Plan.PlanID, PlanAttemptID: req.PlanAttemptID, PlanAttemptKey: playback.PlanAttemptKeyV3(*result.Plan, start.ClientPlaybackContext.Output.OutputContextID, nil), Event: event, FallbackReason: req.Failure.Classification, AppliedQuirkIDs: appliedQuirkIDsV3(result.Plan), QuirkRegistryRevision: appliedQuirkRevisionV3(result.Plan), OutputContextID: start.ClientPlaybackContext.Output.OutputContextID}, UserID: session.UserID, ProfileID: session.ProfileID, ClientName: session.ClientName, ClientVersion: session.ClientVersion, ClientBuild: session.ClientBuild, ClientChannel: session.ClientChannel, ClientModel: clientModel})
+		h.enqueueRouteEventV3(playback.RouteEventRecordV3{RouteEventV3: playback.RouteEventV3{ProtocolVersion: playback.ProtocolV3, PlaybackAttemptID: req.PlaybackAttemptID, SessionID: session.ID, PlanID: result.Plan.PlanID, PlanAttemptID: req.PlanAttemptID, PlanAttemptKey: playback.PlanAttemptKeyV3(*result.Plan, start.ClientPlaybackContext.Output.OutputContextID, nil), Event: event, FallbackReason: req.Failure.Classification, AppliedQuirkIDs: appliedQuirkIDsV3(result.Plan), QuirkRegistryRevision: appliedQuirkRevisionV3(result.Plan), OutputContextID: start.ClientPlaybackContext.Output.OutputContextID}, UserID: session.UserID, ProfileID: session.ProfileID, ClientName: session.ClientName, ClientVersion: session.ClientVersion, ClientBuild: session.ClientBuild, ClientChannel: session.ClientChannel, ClientModel: clientModel, RouteSnapshot: &playback.PlanRouteSnapshotV3{PlayMethod: string(result.PlayMethod), AdaptationReasons: artifactRecipe.AdaptationReasons}})
 	}
 	transport.rollback = func() {
 		originalRollback()
@@ -7889,14 +7891,18 @@ func (h *PlaybackHandler) StartV3Maintenance(ctx context.Context) {
 			case <-ctx.Done():
 				return
 			case now := <-ticker.C:
+				// Each job gets its own deadline, so a plan-outcome backlog that
+				// uses up the store's cleanup cannot skip connection retention.
 				cleanupCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 				if _, err := h.PlanStoreV3.CleanupExpired(cleanupCtx, now); err != nil {
 					slog.Warn("playback v3 cleanup failed", "error", err)
 				}
-				if err := h.Connections.Cleanup(cleanupCtx); err != nil {
-					slog.WarnContext(cleanupCtx, "playback connection retention failed", "error", err)
-				}
 				cancel()
+				retentionCtx, cancelRetention := context.WithTimeout(context.Background(), 30*time.Second)
+				if err := h.Connections.Cleanup(retentionCtx); err != nil {
+					slog.WarnContext(retentionCtx, "playback connection retention failed", "error", err)
+				}
+				cancelRetention()
 			}
 		}
 	}()
@@ -7967,6 +7973,9 @@ func (h *PlaybackHandler) enqueueRouteEventV3(event playback.RouteEventRecordV3)
 			return
 		}
 		slog.Warn("playback route event dropped", "event", event.Event, "playback_attempt_id", event.PlaybackAttemptID)
+		if _, carriesEvidence := playback.PlanOutcomeFromRouteEvent(event); carriesEvidence {
+			playback.RecordEvidenceLost(playback.EvidenceLostQueueFull)
+		}
 	}
 }
 
@@ -7987,6 +7996,9 @@ func recordRouteEventV3(store playback.PlanStoreV3, event playback.RouteEventRec
 		inserted, err = store.RecordRouteEvent(ctx, event)
 		if err != nil {
 			slog.Warn("playback route event write failed", "error", err, "event", event.Event)
+			if _, carriesEvidence := playback.PlanOutcomeFromRouteEvent(event); carriesEvidence {
+				playback.RecordEvidenceLost(playback.EvidenceLostEventWriteFailed)
+			}
 			return
 		}
 	}
@@ -8024,6 +8036,30 @@ func recordRouteEventV3(store playback.PlanStoreV3, event playback.RouteEventRec
 				}
 			}
 		}
+		foldPlanOutcomeV3(store, event)
+	}
+}
+
+// planOutcomeFoldTimeout bounds the plan outcome fold. The fold runs last and
+// on a context of its own: the raw write and the lookups above may have used
+// up the two seconds they share, and the fold must neither wait on them nor
+// hold the queue behind a slow statement.
+const planOutcomeFoldTimeout = time.Second
+
+// foldPlanOutcomeV3 merges a newly stored route event into its plan's outcome
+// row for the admin Problems view. A failure loses only that evidence: it logs
+// and counts, and the raw row, the metrics and the Auto-planning sample the
+// event already fed stay.
+func foldPlanOutcomeV3(store playback.PlanStoreV3, event playback.RouteEventRecordV3) {
+	outcome, ok := playback.PlanOutcomeFromRouteEvent(event)
+	if !ok {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), planOutcomeFoldTimeout)
+	defer cancel()
+	if err := store.RecordPlanOutcome(ctx, outcome); err != nil {
+		slog.Warn("playback plan outcome fold failed", "error", err, "event", event.Event)
+		playback.RecordEvidenceLost(playback.EvidenceLostFoldFailed)
 	}
 }
 
@@ -8322,7 +8358,47 @@ func sessionStartErrorV3(err error) *transportErrorV3 {
 	}
 }
 
-func (h *PlaybackHandler) persistTerminalStartDecisionV3(ctx context.Context, userID int, profileID string, req playback.StartRequestV3, requestDigests playbackStartRequestDigestsV3, requestedFileID, effectiveFileID int, response playback.DecisionResponseV3) (playback.DecisionResponseV3, error) {
+// startRefusalSubjectV3 is what a refused start's row records about the ask:
+// the client that made it and the catalog item it was for. The rest of the row
+// comes from the start request and the refusal itself.
+type startRefusalSubjectV3 struct {
+	client            playback.ClientInfo
+	mediaItemID       string
+	settingsDependent bool
+}
+
+// startRefusalWriteTimeout bounds a refusal row's insert, which runs on the
+// request path of a start that is already refused.
+const startRefusalWriteTimeout = time.Second
+
+// recordStartRefusalV3 stores one row for a start the server refused after it
+// saved the attempt. The insert runs on its own short context and can only be
+// lost: a failure logs and counts, and never changes the start's answer.
+func (h *PlaybackHandler) recordStartRefusalV3(ctx context.Context, userID int, profileID string, req playback.StartRequestV3, requestedFileID, effectiveFileID int, subject startRefusalSubjectV3, reason string) {
+	fileID := effectiveFileID
+	if fileID == 0 {
+		fileID = requestedFileID
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), startRefusalWriteTimeout)
+	defer cancel()
+	err := h.PlanStoreV3.RecordStartRefusal(ctx, playback.StartRefusalV3{
+		UserID:            userID,
+		ProfileID:         profileID,
+		MediaItemID:       subject.mediaItemID,
+		SettingsDependent: subject.settingsDependent,
+		MediaFileID:       fileID,
+		Reason:            reason,
+		ClientName:        subject.client.Name,
+		DevicePlatform:    subject.client.DevicePlatform,
+		DeviceModel:       req.ClientPlaybackContext.Device.Model,
+	})
+	if err != nil {
+		slog.WarnContext(ctx, "playback start refusal write failed", "error", err, "reason", reason, "playback_attempt_id", req.PlaybackAttemptID)
+		playback.RecordEvidenceLost(playback.EvidenceLostRefusalWriteFailed)
+	}
+}
+
+func (h *PlaybackHandler) persistTerminalStartDecisionV3(ctx context.Context, userID int, profileID string, req playback.StartRequestV3, requestDigests playbackStartRequestDigestsV3, requestedFileID, effectiveFileID int, subject startRefusalSubjectV3, response playback.DecisionResponseV3) (playback.DecisionResponseV3, error) {
 	record := playback.AttemptRecordV3{
 		PlaybackAttemptID:    req.PlaybackAttemptID,
 		UserID:               userID,
@@ -8336,6 +8412,11 @@ func (h *PlaybackHandler) persistTerminalStartDecisionV3(ctx context.Context, us
 		ExpiresAt:            time.Now().Add(playback.MaxTokenTTL),
 	}
 	if err := h.PlanStoreV3.SaveAttempt(ctx, record); err == nil {
+		// Only the request whose own save stored the refusal records it; a
+		// replay below, or a lost race, belongs to the first request.
+		if response.Terminal != nil {
+			h.recordStartRefusalV3(ctx, userID, profileID, req, requestedFileID, effectiveFileID, subject, response.Terminal.Reason)
+		}
 		return response, nil
 	} else if !errors.Is(err, playback.ErrPlaybackAttemptExistsV3) && !errors.Is(err, playback.ErrIdempotencyKeyReusedV3) {
 		return playback.DecisionResponseV3{}, err
@@ -8359,19 +8440,26 @@ func (h *PlaybackHandler) persistTerminalStartDecisionV3(ctx context.Context, us
 	return h.gateReplayV3(ctx, userID, decisionResponseFromAttemptV3(existing))
 }
 
-func (h *PlaybackHandler) startFailureDecisionV3(ctx context.Context, userID int, profileID string, req playback.StartRequestV3, requestDigests playbackStartRequestDigestsV3, requestedFileID, effectiveFileID int, failure *transportErrorV3) (playback.DecisionResponseV3, error) {
+func (h *PlaybackHandler) startFailureDecisionV3(ctx context.Context, userID int, profileID string, req playback.StartRequestV3, requestDigests playbackStartRequestDigestsV3, requestedFileID, effectiveFileID int, subject startRefusalSubjectV3, failure *transportErrorV3) (playback.DecisionResponseV3, error) {
 	response := playback.NewTerminalResponseV3(failure.reason, failure.message, failure.retryable)
-	return h.persistTerminalStartDecisionV3(ctx, userID, profileID, req, requestDigests, requestedFileID, effectiveFileID, response)
+	return h.persistTerminalStartDecisionV3(ctx, userID, profileID, req, requestDigests, requestedFileID, effectiveFileID, subject, response)
 }
 
 // refuseStartV3 answers a start that failed: the 503 for a failure whose cause
 // is a dependency that is temporarily down, with no decision stored, or else the
 // stored terminal decision.
-func (h *PlaybackHandler) refuseStartV3(ctx context.Context, userID int, profileID string, req playback.StartRequestV3, requestDigests playbackStartRequestDigestsV3, requestedFileID, effectiveFileID int, failure *transportErrorV3) (playback.DecisionResponseV3, error) {
+func (h *PlaybackHandler) refuseStartV3(ctx context.Context, userID int, profileID string, req playback.StartRequestV3, requestDigests playbackStartRequestDigestsV3, requestedFileID, effectiveFileID int, subject startRefusalSubjectV3, failure *transportErrorV3) (playback.DecisionResponseV3, error) {
 	if failure.dependencyUnavailable {
 		return playback.DecisionResponseV3{}, dependencyUnavailableErrorV3(failure.message)
 	}
-	response, err := h.startFailureDecisionV3(ctx, userID, profileID, req, requestDigests, requestedFileID, effectiveFileID, failure)
+	if failure.attemptPersisted {
+		// The start's own attempt row is already saved, so the terminal save
+		// below collides with it and records nothing; the refusal is written
+		// here, with the transport's reason and not the replayed
+		// session_expired.
+		h.recordStartRefusalV3(ctx, userID, profileID, req, requestedFileID, effectiveFileID, subject, failure.reason)
+	}
+	response, err := h.startFailureDecisionV3(ctx, userID, profileID, req, requestDigests, requestedFileID, effectiveFileID, subject, failure)
 	if err != nil {
 		return playback.DecisionResponseV3{}, playbackPersistenceOperationError(err)
 	}
@@ -8851,7 +8939,7 @@ var diagnosticKeysV3 = map[string]struct{}{
 	"correction_id": {}, "correction_stage": {},
 	"network_transport": {}, "network_metered": {}, "network_validated": {},
 	bandwidthEstimateLogKeyV3: {}, linkDownstreamLogKeyV3: {},
-	"target_source_position_seconds": {}, "reason": {},
+	"target_source_position_seconds": {}, "reason": {}, playback.StallBasisKey: {},
 }
 
 func validRouteEventV3(event playback.RouteEventV3) bool {
