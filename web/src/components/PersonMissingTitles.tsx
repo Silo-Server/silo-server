@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef } from "react";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleCheck, RefreshCw } from "lucide-react";
 
 import { getPersonMissingTitles } from "@/api/v2/people";
@@ -56,7 +56,8 @@ export default function PersonMissingTitles({
   const requestsOn = featureStatus.data?.requests_enabled === true;
   const listSaysOff = items.some((item) => item.request.reason === "requests_disabled");
   const reloadedFor = useRef<string | null>(null);
-  const { refetch, isFetchNextPageError, error } = query;
+  // Read during render, so a scan marking the list stale re-renders it.
+  const { refetch, isFetchNextPageError, error, isStale } = query;
   const reloadKey = `${personId}:${mediaType ?? "all"}:${featureStatus.dataUpdatedAt}`;
   useEffect(() => {
     if (!requestsOn || !listSaysOff || reloadedFor.current === reloadKey) {
@@ -66,14 +67,28 @@ export default function PersonMissingTitles({
     void refetch();
   }, [requestsOn, listSaysOff, reloadKey, refetch]);
   // A cursor the server refuses (the viewer's access changed since the first
-  // page) cannot be retried: start the list again from the first page.
+  // page) cannot be retried: drop the pages and start from the first one, so
+  // a failed restart shows the load error rather than the refused cursor.
+  // That happens once per list on its own; a server that keeps refusing
+  // leaves the retry, which starts over again, to the viewer.
+  const queryClient = useQueryClient();
+  const listKey = `${personId}:${mediaType ?? "all"}`;
+  const restartedFor = useRef<string | null>(null);
   const cursorRefused =
     isFetchNextPageError &&
     error instanceof V2ProblemError &&
     error.problemType === "invalid_cursor";
+  const startOver = useCallback(() => {
+    void queryClient.resetQueries({
+      queryKey: requestKeys.personMissing(personId, mediaType),
+      exact: true,
+    });
+  }, [queryClient, personId, mediaType]);
   useEffect(() => {
-    if (cursorRefused) void refetch();
-  }, [cursorRefused, refetch]);
+    if (!cursorRefused || restartedFor.current === listKey) return;
+    restartedFor.current = listKey;
+    startOver();
+  }, [cursorRefused, listKey, startOver]);
 
   if (query.isLoading) {
     return (
@@ -139,7 +154,10 @@ export default function PersonMissingTitles({
             linked={canRequest}
             onRequest={canRequest ? () => submit(item) : undefined}
             isRequesting={isSubmitting(item)}
-            onToggleWatchlist={watchlist.enabled ? () => watchlist.toggle(item) : undefined}
+            // Watchlist titles are refused while requests are off.
+            onToggleWatchlist={
+              canRequest && watchlist.enabled ? () => watchlist.toggle(item) : undefined
+            }
             isWatchlistPending={watchlist.isPending(item)}
             fluid
           />
@@ -148,12 +166,18 @@ export default function PersonMissingTitles({
       {/* Reading the next page during a refresh would cancel the refresh and
           mix old and new pages, so the end of the grid waits for it, as it
           does while a refused cursor restarts the list. */}
-      {(query.isFetching && !query.isFetchingNextPage) || cursorRefused ? null : (
+      {query.isFetching && !query.isFetchingNextPage ? null : (
         <LoadMoreOnScroll
           hasNextPage={query.hasNextPage}
           isFetchingNextPage={query.isFetchingNextPage}
           isError={isFetchNextPageError}
-          onLoadMore={() => void query.fetchNextPage()}
+          onLoadMore={() => {
+            if (cursorRefused) startOver();
+            // A list a scan marked stale reloads before it grows: reading the
+            // next page alone would mark the earlier pages fresh.
+            else if (isStale) void refetch();
+            else void query.fetchNextPage();
+          }}
           errorMessage={t("web.requests.results.loadMoreFailed")}
           showSpinner
         />

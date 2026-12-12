@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, notifyManager } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import type { PersonMissingTitle } from "@/api/v2/people";
 import { V2ProblemError } from "@/api/v2/request";
 import { requestKeys } from "@/hooks/queries/keys";
@@ -24,8 +24,13 @@ vi.mock("@/api/v2/people", async () => ({
 vi.mock("@/hooks/useSubmitMediaRequest", () => ({
   useSubmitMediaRequest: () => ({ submit, isSubmitting: () => false }),
 }));
+const watchlist = vi.hoisted(() => ({ enabled: false }));
 vi.mock("@/hooks/useWatchlistTitleToggle", () => ({
-  useWatchlistTitleToggle: () => ({ enabled: false, toggle: vi.fn(), isPending: () => false }),
+  useWatchlistTitleToggle: () => ({
+    enabled: watchlist.enabled,
+    toggle: vi.fn(),
+    isPending: () => false,
+  }),
 }));
 
 function title(reason?: string, status?: string, tmdbID = 949, name = "Heat"): PersonMissingTitle {
@@ -91,6 +96,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
   featureStatus.data = { requests_enabled: true };
+  watchlist.enabled = false;
 });
 
 it("requests a missing title from its card", async () => {
@@ -203,12 +209,90 @@ it("does not read the next page while the list is refreshing", async () => {
   stubIntersecting();
   const client = newClient();
   cache(client, undefined, { items: [title()], page: { has_more: true, next_cursor: "c1" } }, 0);
-  load.mockReturnValue(new Promise(() => {}));
+  let finishRefresh: (page: object) => void = () => {};
+  load
+    .mockReturnValueOnce(new Promise((resolve) => (finishRefresh = resolve)))
+    .mockResolvedValue({ tmdb_linked: true, items: [], page: { has_more: false } });
   mount(client);
 
-  await screen.findByText("Heat");
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  await waitFor(() => expect(load).toHaveBeenCalledTimes(1));
+  expect(load).toHaveBeenLastCalledWith("7", undefined, undefined, expect.anything());
+  finishRefresh({
+    tmdb_linked: true,
+    items: [title()],
+    page: { has_more: true, next_cursor: "c2" },
+  });
+  // Paging resumes from the refreshed page's cursor.
+  await waitFor(() =>
+    expect(load).toHaveBeenLastCalledWith("7", undefined, "c2", expect.anything()),
+  );
   expect(load).not.toHaveBeenCalledWith("7", undefined, "c1", expect.anything());
+});
+
+it("refreshes a list a scan marked stale before reading its next page", async () => {
+  // Reading the next page would mark the whole list fresh and keep a title
+  // the scan added to the library on the earlier page.
+  const sentinels: IntersectionObserverCallback[] = [];
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(callback: IntersectionObserverCallback) {
+        sentinels.push(callback);
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  // Deliver the scan's stale mark at once rather than on the next timer tick.
+  notifyManager.setScheduler((notify) => notify());
+  onTestFinished(() => notifyManager.setScheduler((notify) => setTimeout(notify, 0)));
+  const client = newClient();
+  cache(client, undefined, { items: [title()], page: { has_more: true, next_cursor: "c1" } });
+  load.mockResolvedValue({ tmdb_linked: true, items: [], page: { has_more: false } });
+  mount(client);
+  await screen.findByText("Heat");
+  await act(() =>
+    client.invalidateQueries({ queryKey: requestKeys.personMissingAll(), refetchType: "none" }),
+  );
+
+  sentinels.at(-1)?.(
+    [{ isIntersecting: true } as IntersectionObserverEntry],
+    {} as IntersectionObserver,
+  );
+
+  await waitFor(() => expect(load).toHaveBeenCalled());
+  expect(load.mock.calls[0]?.[2]).toBeUndefined();
+});
+
+it("starts over from scratch when the first page fails after a refused cursor", async () => {
+  stubIntersecting();
+  const refused = new V2ProblemError("op", {
+    type: "https://siloserver.org/docs/api/v2/problems/invalid_cursor",
+    title: "Invalid cursor",
+    status: 400,
+  } as never);
+  load
+    .mockResolvedValueOnce({
+      tmdb_linked: true,
+      items: [title()],
+      page: { has_more: true, next_cursor: "c1" },
+    })
+    .mockRejectedValueOnce(refused)
+    .mockRejectedValue(new Error("offline"));
+  mount();
+
+  expect(await screen.findByRole("alert")).toBeTruthy();
+  expect(load.mock.calls.filter((call) => call[2] === "c1")).toHaveLength(1);
+});
+
+it("offers the watchlist bookmark only while requests are on", async () => {
+  // The watchlist of missing titles is refused while requests are off.
+  watchlist.enabled = true;
+  load.mockResolvedValue({ tmdb_linked: true, items: [title("requests_disabled")] });
+  mount();
+
+  expect(await screen.findByText("Heat")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /watchlist/i })).toBeNull();
 });
 
 it("starts again from the first page when the server refuses the cursor", async () => {
