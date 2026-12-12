@@ -221,6 +221,22 @@ func autoContributedKind(kind MarkerKind) bool {
 	return slices.Contains(AutoContributedKinds(), kind)
 }
 
+const copiedIntroAlgorithm = "episode-version-copy:v1"
+
+var introChapterAlgorithms = []string{chapterAlgorithm, legacyChapterSilenceAlgorithm, chapterSilenceAlgorithm}
+
+// A stored chapter may predate the check for a recap missing from the
+// file. A version copy does not retain its source's chapters, so there's
+// no way to check that copy. Keep both out of automatic sharing even if
+// the provider accepts their confidence. See localMarkerCandidateSQL.
+func unverifiedIntro(file *models.MediaFile, seg segmentData) bool {
+	if seg.kind != MarkerKindIntro || seg.algorithm == nil {
+		return false
+	}
+	return *seg.algorithm == copiedIntroAlgorithm ||
+		(slices.Contains(introChapterAlgorithms, *seg.algorithm) && LeadingRecapEnd(file.Chapters, *seg.start) > 0)
+}
+
 func (s *ContributionService) submitters() []Submitter {
 	if s == nil || s.registry == nil {
 		return nil
@@ -539,7 +555,7 @@ func (s *ContributionService) contributeSegment(
 		if seg.confidence != nil {
 			confidence = *seg.confidence
 		}
-		if confidence < cfg.ContributeMinConfidence {
+		if confidence < cfg.ContributeMinConfidence || unverifiedIntro(file, seg) {
 			return ContributionOutcome{}, false
 		}
 	}
