@@ -984,10 +984,20 @@ Unknown rule fields and unsupported operators return `422`.
 
 `name_prefix` matches the start of the key title sorting uses: the sort title,
 or the title when no sort title is set. "The Hobbit" with sort title
-"Hobbit, The" matches `h`, not `t` or `the`. Jellyfin's `NameStartsWith`
-follows the same rule, except in an Episode browse, which matches the
-episode's title. Recently added TV also matches an episode's own title so
-episode cards can be found by name.
+"Hobbit, The" matches `h`, not `t` or `the`. `name_prefix=#` lists the
+titles the [letter index](#letter-index) files under `#`: those whose
+key starts with anything but a letter A to Z after the index folds accents,
+such as a digit, a symbol, or another script.
+
+Recently added TV matches either the series sort key or the episode title.
+For example, `name_prefix=#` can return the episode "Alpha" from the series
+"1923". PostgreSQL cursor searches with `q` and no rule groups currently
+ignore `name_prefix` for every prefix, including `#`.
+
+Jellyfin item and episode browses also treat `NameStartsWith=#` as the
+`#` group. An Episode browse matches the episode's own title. Genre,
+studio, season, person, and collection (BoxSet name) lists still match
+`#` as written.
 
 Both operations return shared catalog cards, `page.next_cursor`, `page.has_more`,
 `total`, `total_exact`, and `window_cursor`. Send `next_cursor` unchanged as
@@ -1014,6 +1024,27 @@ query cap, and requested sort. Changing these inputs starts a new traversal.
 `skip_total` may change between windows without invalidating the cursor. The
 cursor retains a resolved saved sort so later pages do not reread a changed
 preference. A nonexact total is an estimate or lower bound, not a verified final result count.
+
+For an `episode` query sorted by `date_viewed` with only the `watched is true`
+rule, cursor pages read plays in order. Counting all matches would read the
+profile's entire history. A library filter still allows this shortcut. A
+`name_prefix`, another rule, a search or grouping by work keeps the usual
+count behavior.
+
+This also applies to a personal smart collection with that query when the
+request adds no search, title prefix, rules, library, type, `query_limit` or
+sort, and no saved sort, collection default sort or display filter overrides
+the query. The See all page of a custom filter or genre row with that query
+works the same way. Manual and library collections, a person's titles,
+personal lists and See all pages for recently added, recently released and
+random rows keep the usual count behavior.
+
+When the client requests a total, a streamed page reports the position after
+the page (including any `seek`), plus one if more rows remain. Only a first
+page that holds the whole result returns `total_exact: true`. Later pages
+report an estimate because a rewatch can move an episode ahead of the cursor.
+With `skip_total=true`, streamed pages return `total: 0` and
+`total_exact: false`.
 
 SQL query continuation retains the complete typed ordering tuple, including the
 unique item identity and explicit null ordering. Page rows and an optional count
@@ -1231,9 +1262,9 @@ A title files under the first character of its title sort key, the same key
 "The Hobbit" with sort title "Hobbit, The" files under H. Accented Latin
 initials fold to their base letter ("Élite" under E). Digits, symbols, and
 other scripts file under `#`. A letter missing from the list has no titles.
-The folding is the index's own: `name_prefix` still matches the characters
-as written, so `name_prefix=e` leaves out "Élite", and `#` has no
-`name_prefix` equivalent.
+`name_prefix=#` lists exactly the titles under `#`. The folding is
+otherwise the index's own: a letter `name_prefix` still matches the characters
+as written, so `name_prefix=e` leaves out "Élite".
 
 `position` is the zero-based index of the letter's first title in
 `queryCatalogItems` with the same scope and rules, `sort: "title"`, the same

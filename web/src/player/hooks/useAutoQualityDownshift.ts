@@ -224,7 +224,15 @@ export function useAutoQualityDownshift(options: Options) {
         if (output.type === "notice") latest.current.onNotice(output.key);
       },
       now(),
-      (plan, summary) => latest.current.onSummary?.(plan, summary, pageEnding.current),
+      // `stall_basis` tells the server this player ends the wait of a start it
+      // leaves paused uncounted (START_SETTLED_PAUSED_EVENT); older bundles
+      // omit it.
+      (plan, summary) =>
+        latest.current.onSummary?.(
+          plan,
+          { ...summary, stall_basis: "playing" },
+          pageEnding.current,
+        ),
       (kbps) => latest.current.onKeptEstimate?.(kbps),
       () => latest.current.throughputKbps?.(),
       () => latest.current.onCleanWindowRestart?.(),

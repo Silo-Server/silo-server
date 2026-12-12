@@ -643,6 +643,40 @@ func settledIntroState(season []Candidate) *SeasonState {
 		InputSignature: groupInputSignature(group), Status: seasonStatusComplete}
 }
 
+// Episode 3 already named its opening. The season was settled before
+// "03 - OP" became an anchor, so its opening flag alone cannot trigger
+// another comparison. Episode 2 shares only episode 1's theme.
+func TestRunEpisodesRevisitsNewlyRecognizedOpening(t *testing.T) {
+	cfg := DefaultConfig("ffmpeg")
+	season := []Candidate{
+		{FileID: 1, EpisodeID: "ep1", EpisodeNumber: 1, DurationSeconds: 1422, CodecAudio: "aac", Chapters: []models.MediaChapter{chapter("03 - OP", 20, 45)}},
+		{FileID: 2, EpisodeID: "ep2", EpisodeNumber: 2, DurationSeconds: 1422, CodecAudio: "aac"},
+		{FileID: 3, EpisodeID: "ep3", EpisodeNumber: 3, DurationSeconds: 1422, CodecAudio: "aac", Chapters: []models.MediaChapter{chapter("OP", 0, 90)}},
+	}
+	shared := randomPoints(400, 5600, 1)
+	repo := &fakeIntroRepository{
+		enabledLibraries:   1,
+		eligibleCandidates: season,
+		// The stored digest covers the original chapter titles and bounds.
+		seasonState: &SeasonState{Status: seasonStatusComplete, InputSignature: InputSignature(season) + ":chapters=6511d3dd1a861e44:opening-named"},
+		fingerprints: map[int]*Fingerprint{
+			1: cachedFingerprint(season[0], cfg, pointsSharing(900, 1, shared, 100)),
+			2: cachedFingerprint(season[1], cfg, pointsSharing(900, 2, shared, 107)),
+			3: cachedFingerprint(season[2], cfg, randomPoints(900, 3, 0)),
+		},
+	}
+	analyzer := &Analyzer{repo: repo, extractor: &fakeFingerprintExtractor{}, config: cfg, logger: slog.New(slog.DiscardHandler)}
+	if _, err := analyzer.RunEpisodes(t.Context(), EpisodeMarkerKinds{Intro: true}, func(float64, string) {}); err != nil {
+		t.Fatal(err)
+	}
+	for _, patch := range repo.patches {
+		if patch.FileID == 2 && patch.Algorithm == ChromaprintAnchorAlgorithm {
+			return
+		}
+	}
+	t.Fatalf("episode 2 did not get the newly recognized opening: %+v", repo.patches)
+}
+
 // An episode whose intro a person set is held out of its season's comparison,
 // but its bounds place the intro of the one episode left: that episode gets
 // the part of the shared audio the person marked, moved to where the audio

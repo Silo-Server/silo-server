@@ -57,6 +57,12 @@ type PlaybackMediaHandlers struct {
 	Segment       http.Handler
 	Subtitle      http.Handler
 	SubtitleFonts SubtitleFontService
+	// ReferenceManifest and ReferenceSegment serve the HLS routes that carry
+	// the stream reference as a path segment. Each is the same handler as
+	// Manifest or Segment, observed under its own route pattern; nil uses
+	// Manifest or Segment.
+	ReferenceManifest http.Handler
+	ReferenceSegment  http.Handler
 }
 
 type SubtitleFontService interface {
@@ -93,6 +99,13 @@ func registerPlaybackDelivery(reg *Registry) {
 	if reg.deps.PlaybackMedia != nil {
 		handlers = *reg.deps.PlaybackMedia
 	}
+	if handlers.ReferenceManifest == nil {
+		handlers.ReferenceManifest = handlers.Manifest
+	}
+	if handlers.ReferenceSegment == nil {
+		handlers.ReferenceSegment = handlers.Segment
+	}
+	segmentMedia := []string{"video/mp4", "video/mp2t", playbackSubtitleVTT, playbackMediaBinary, "multipart/byteranges"}
 	for _, route := range []struct {
 		method, path, id, protocol string
 		handler                    http.Handler
@@ -103,14 +116,21 @@ func registerPlaybackDelivery(reg *Registry) {
 		{http.MethodHead, "/stream/{session_id}", "headPlaybackMedia", playbackMediaBytesProtocol, handlers.Original, nil, true},
 		{http.MethodGet, "/playback/transcode/{session_id}/master.m3u8", "getPlaybackManifest", "hls", handlers.Manifest, []string{"application/vnd.apple.mpegurl"}, false},
 		{http.MethodHead, "/playback/transcode/{session_id}/master.m3u8", playbackManifestHead, "hls", handlers.Manifest, nil, false},
-		{http.MethodGet, "/playback/transcode/{session_id}/segment/{name}", playbackSegmentOperation, "hls", handlers.Segment, []string{"video/mp4", "video/mp2t", playbackSubtitleVTT, playbackMediaBinary, "multipart/byteranges"}, true},
+		{http.MethodGet, "/playback/transcode/{session_id}/segment/{name}", playbackSegmentOperation, "hls", handlers.Segment, segmentMedia, true},
+		{http.MethodGet, "/playback/transcode/{session_id}/st/{st}/master.m3u8", playbackManifestReferenceOperation, "hls", handlers.ReferenceManifest, []string{"application/vnd.apple.mpegurl"}, false},
+		{http.MethodHead, "/playback/transcode/{session_id}/st/{st}/master.m3u8", playbackManifestReferenceHead, "hls", handlers.ReferenceManifest, nil, false},
+		{http.MethodGet, "/playback/transcode/{session_id}/st/{st}/segment/{name}", playbackSegmentReferenceOperation, "hls", handlers.ReferenceSegment, segmentMedia, true},
 		{http.MethodGet, "/stream/{session_id}/subtitles/{track}", playbackSubtitleOperation, "subtitle-sidecar", handlers.Subtitle, []string{playbackSubtitleVTT, playbackSubtitleSSA, playbackSubtitleSubrip, playbackMediaBinary}, false},
 		{http.MethodHead, "/stream/{session_id}/subtitles/{track}", playbackSubtitleHead, "subtitle-sidecar", handlers.Subtitle, nil, false},
 	} {
 		params := []*huma.Param{
 			{Name: "session_id", In: playbackParamPath, Required: true, Schema: &huma.Schema{Type: huma.TypeString, MinLength: new(1)}},
 			{Name: playbackAccountToken, In: playbackParamQuery, Description: "Media-element fallback for the account bearer token when an Authorization header cannot be set. Header-authenticated media requires the Authorization header and the profile selector.", Schema: &huma.Schema{Type: huma.TypeString}},
-			{Name: "st", In: playbackParamQuery, Description: "Signed stream reference the plan URL carries; it reconstructs the session after a restart. Without an Authorization header or token, it alone authorizes this session's media as the account and profile it names, while the login session that started playback is active; viewer authorization still applies. Omitted for header-authenticated media.", Schema: &huma.Schema{Type: huma.TypeString}},
+		}
+		if strings.Contains(route.path, "/st/{st}/") {
+			params = append(params, &huma.Param{Name: "st", In: playbackParamPath, Required: true, Description: "Signed stream reference the plan's HLS URL carries, as a path segment so that the playlist's relative URIs inherit it and no segment line repeats it. It has the meaning and authority of the st query parameter on the other delivery routes.", Schema: &huma.Schema{Type: huma.TypeString, MinLength: new(1)}})
+		} else {
+			params = append(params, &huma.Param{Name: "st", In: playbackParamQuery, Description: "Signed stream reference the plan URL carries; it reconstructs the session after a restart. Without an Authorization header or token, it alone authorizes this session's media as the account and profile it names, while the login session that started playback is active; viewer authorization still applies. Omitted for header-authenticated media. For HLS served through the API, new plans use the path form (getPlaybackManifestByReference) unless deliveries.hls.features includes hls_variable_substitution_v1 or client_playback_context.output.sink_type is cast. Those attempts keep the query form. Older URLs with st in the query still work. A media proxy serving signed HLS URLs uses its own path form even for Cast.", Schema: &huma.Schema{Type: huma.TypeString}})
 		}
 		if route.protocol == playbackMediaBytesProtocol {
 			params = append(params, &huma.Param{Name: playback.RemuxRangeQueryParam, In: playbackParamQuery, Description: "Set to refuse by the server on a server_remux_progressive URL whose attempt listed progressive_range_refusal_v1 in deliveries.progressive.features. A progressive remux streams from its seek origin and cannot resume: with it, a GET whose Range starts past byte 0 (or is a suffix range) answers 409 before the remux starts, and the client reopens the stream at its current position. Without it such a range streams from the origin with 200.", Schema: &huma.Schema{Type: huma.TypeString, Enum: []any{playback.RemuxRangeRefuse}}})
@@ -118,10 +138,11 @@ func registerPlaybackDelivery(reg *Registry) {
 		if route.protocol == "hls" {
 			params = append(params, &huma.Param{Name: playback.TransportQueryParam, In: playbackParamQuery, Description: "Opaque transport generation the plan's HLS URL carries, when the attempt listed hls_transport_marker_v1 in deliveries.hls.features, and the playlist echoes into its URIs; clients must not compose, strip or move it. When the session has a recorded current transport, a request naming a transport a replan replaced answers 404 playback_transport_superseded. A session rebuilt from its recipe (after a server restart, or on a server that did not hold it) has none until its next replan and serves the request as if the marker were absent. Absent, the request is served by the session's current transport.", Schema: &huma.Schema{Type: huma.TypeString}})
 		}
-		if route.id == playbackSegmentOperation {
+		if route.id == playbackSegmentOperation || route.id == playbackSegmentReferenceOperation {
 			params = append(params, &huma.Param{Name: playbackSegmentName, In: playbackParamPath, Required: true, Description: "Segment name from the media playlist. sub_NNNNN.vtt names a WebVTT subtitle rendition segment, answered from the cues already produced; one the transcode does not reach in time is an empty WebVTT document. sub_<track>_NNNNN.vtt names a segment of the on-demand rendition of container track <track> (hls_subtitle_renditions_all_v1), read from the source when it is requested.", Schema: &huma.Schema{Type: huma.TypeString, MinLength: new(1)}})
 		}
-		if route.id == playbackManifestOperation || route.id == playbackManifestHead {
+		if route.id == playbackManifestOperation || route.id == playbackManifestHead ||
+			route.id == playbackManifestReferenceOperation || route.id == playbackManifestReferenceHead {
 			params = append(params, &huma.Param{Name: playback.SubtitleRenditionQueryParam, In: playbackParamQuery, Description: "Set by the multivariant playlist of a plan with subtitle.hls_rendition: video selects the media playlist, subtitles the WebVTT subtitle playlist. Absent, such a plan's manifest is the multivariant playlist.", Schema: &huma.Schema{Type: huma.TypeString, Enum: []any{"video", "subtitles"}}},
 				&huma.Param{Name: playback.SubtitleRenditionTrackQueryParam, In: playbackParamQuery, Description: "Set with silo_rendition=subtitles by the multivariant playlist of a plan with on-demand renditions (hls_subtitle_renditions_all_v1): the container track number whose WebVTT playlist to answer.", Schema: &huma.Schema{Type: huma.TypeString, Pattern: "^[1-9][0-9]{0,19}$"}})
 		}

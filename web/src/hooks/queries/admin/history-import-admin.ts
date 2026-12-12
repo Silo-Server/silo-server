@@ -1,4 +1,14 @@
-import { useMutation, useQuery, useQueryClient, useInfiniteQuery } from "@tanstack/react-query";
+import { importStartOptions } from "@/hooks/queries/history-import-start";
+import { latestImportRun } from "@/api/v2/historyImportTypes";
+import {
+  type QueryClient,
+  skipToken,
+  useQueries,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  useInfiniteQuery,
+} from "@tanstack/react-query";
 import {
   adminImportScope,
   importAuthority,
@@ -103,14 +113,23 @@ export function useDeleteAdminMapping() {
 /** A mapping or source to import, with an optional lookback window in hours. */
 export type AdminRunStart = { id: number; lookbackHours?: number };
 
+function recordRunResponse(client: QueryClient, scope: string, run: AdminImportRun) {
+  client.setQueryData<AdminImportRun>(
+    [...adminKeys.historyImportAdminRun(run.id), scope],
+    (current) => latestImportRun(current, { ...current, ...run }),
+  );
+}
+
 export function useCreateAdminRunForMapping() {
   const queryClient = useQueryClient();
   const scope = adminImportScope();
   return useMutation({
+    ...importStartOptions(scope),
     retry: false,
     mutationFn: ({ id, lookbackHours }: AdminRunStart) => createAdminImportRun(id, lookbackHours),
-    onSuccess: (run) => {
-      queryClient.setQueryData([...adminKeys.historyImportAdminRun(run.id), scope], run);
+    onSuccess: (response, _, start) => {
+      const run = start.reconcile(response);
+      recordRunResponse(queryClient, scope, run);
       toast.success(t("web.admin.historyImport.toast.importQueued"));
       queryClient.invalidateQueries({ queryKey: ["admin", "historyImportAdminRuns"] });
       queryClient.invalidateQueries({ queryKey: ["admin", "historyImportMappings"] });
@@ -127,15 +146,12 @@ export function useAdminBulkRun() {
   const queryClient = useQueryClient();
   const scope = adminImportScope();
   return useMutation({
+    ...importStartOptions(scope),
     retry: false,
     mutationFn: ({ id, lookbackHours }: AdminRunStart) => bulkAdminImportRuns(id, lookbackHours),
-    onSuccess: (data) => {
+    onSuccess: (data, _, start) => {
       for (const outcome of data.outcomes)
-        if (outcome.run)
-          queryClient.setQueryData(
-            [...adminKeys.historyImportAdminRun(outcome.run.id), scope],
-            outcome.run,
-          );
+        if (outcome.run) recordRunResponse(queryClient, scope, start.reconcile(outcome.run));
       toast.success(
         t("web.admin.historyImport.toast.bulkQueued", {
           accepted: data.accepted,
@@ -187,10 +203,19 @@ export function useAdminHistoryImportRuns(sourceId?: number, enabled = true) {
         page.items.map(async (run) => {
           if (!importRunActive(run)) return run;
           const key = [...adminKeys.historyImportAdminRun(run.id), scope];
-          const previous = queryClient.getQueryData<AdminImportRun>(key);
-          const latest = await getAdminImportRun(run.id, previous?.location, profileContext);
-          queryClient.setQueryData(key, latest);
-          return latest;
+          // Register the list row before its first GET so events can update it
+          // even while this monitor or a sibling is still loading.
+          const previous =
+            queryClient.getQueryData<AdminImportRun>(key) ??
+            queryClient.setQueryData<AdminImportRun>(key, run);
+          const response = await getAdminImportRun(run.id, previous?.location, profileContext);
+          return (
+            queryClient.setQueryData<AdminImportRun>(key, (current) => ({
+              ...latestImportRun(current, response, previous),
+              location: response.location,
+              retryAfterMs: response.retryAfterMs,
+            })) ?? response
+          );
         }),
       );
       return { ...page, items };
@@ -201,8 +226,19 @@ export function useAdminHistoryImportRuns(sourceId?: number, enabled = true) {
     staleTime: 5000,
     refetchInterval: (query) => adminImportRunsPollInterval(query.state),
   });
+  // Events update only the monitors. Writing to the infinite query would
+  // restart its poll timer and race with retained pages during pagination.
+  const rows = query.data?.pages.flatMap((page) => page.items);
+  const ids = [...new Set(rows?.filter(importRunActive).map((run) => run.id))];
+  const monitors = useQueries({
+    queries: ids.map((id) => ({
+      queryKey: [...adminKeys.historyImportAdminRun(id), scope],
+      queryFn: skipToken,
+    })),
+  });
+  const live = new Map(ids.map((id, i) => [id, monitors[i]?.data as AdminImportRun | undefined]));
   return {
-    data: query.data?.pages.flatMap((page) => page.items),
+    data: rows?.map((row) => (row.terminal ? row : (live.get(row.id) ?? row))),
     error: query.error,
     hasNextPage: query.hasNextPage,
     fetchNextPage: query.fetchNextPage,
@@ -217,7 +253,7 @@ export function useCancelAdminRun() {
     retry: false,
     mutationFn: cancelAdminImportRun,
     onSuccess: (run) => {
-      queryClient.setQueryData([...adminKeys.historyImportAdminRun(run.id), scope], run);
+      recordRunResponse(queryClient, scope, run);
       toast.success(
         importRunActive(run)
           ? t("web.admin.historyImport.toast.cancelRequested")

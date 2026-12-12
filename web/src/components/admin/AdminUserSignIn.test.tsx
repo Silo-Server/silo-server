@@ -167,6 +167,7 @@ function mount(
           user={user}
           manageable={options.manageable ?? true}
           viewerIsOwner={options.viewerIsOwner ?? true}
+          canManagePassword={options.manageable ?? true}
         />
       </MemoryRouter>
     </QueryClientProvider>,
