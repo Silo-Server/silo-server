@@ -6187,21 +6187,28 @@ func (h *PlaybackHandler) planReplanV3(r *http.Request, p replanPlanningV3, star
 	input.CueIndexedSubtitleTracks = p.renditionTracks.cueIndexedSubtitleTracks(effectiveFile, start)
 	result, toneMapCapabilityErr := h.planPlaybackWithCapabilitiesV3(r.Context(), input)
 	if p.operation == playback.ReplanOperationOutputChangeV3 && result.Terminal != nil && effectiveFile.ID != p.currentEffectiveFile.ID {
+		// Retrying the mounted file can replace the audio refusal with a
+		// video refusal. Keep the language for the subsequent version search.
+		if result.Terminal.Reason == playback.TerminalAudioTranscodingDisabledV3 {
+			p.audioLanguage = p.selectedAudioLanguage(effectiveFile, audioIndex)
+		}
 		// Returning to the requested edition is speculative during an output
 		// refresh. Any terminal from that probe must fall back to the edition
 		// already playing, not only HDR/alternate-selection terminals: its audio,
 		// subtitle, or delivery constraints may still differ from the active file.
-		start = currentEffectiveStart
-		start.FileID = p.currentEffectiveFile.ID
-		effectiveFile = p.currentEffectiveFile
-		var err error
-		audioIndex, audioDegraded, err = resolveV3AudioIndex(effectiveFile, start.AudioTrackID, start.AudioTrackIndex)
+		mountedAudio, degraded, err := resolveV3AudioIndex(p.currentEffectiveFile, currentEffectiveStart.AudioTrackID, currentEffectiveStart.AudioTrackIndex)
 		if err != nil {
 			return replanPassV3{}, &transportErrorV3{reason: trackUnavailableReasonV3, message: err.Error()}
 		}
-		input = h.plannerInputV3(r.Context(), p.planningV3, start, effectiveFile, audioIndex)
-		input.CueIndexedSubtitleTracks = p.renditionTracks.cueIndexedSubtitleTracks(effectiveFile, start)
-		result, toneMapCapabilityErr = h.planPlaybackWithCapabilitiesV3(r.Context(), input)
+		if p.audioLanguage == "" || fallbackAudioLanguageV3(p.currentEffectiveFile, mountedAudio) == p.audioLanguage {
+			start = currentEffectiveStart
+			start.FileID = p.currentEffectiveFile.ID
+			effectiveFile = p.currentEffectiveFile
+			audioIndex, audioDegraded = mountedAudio, degraded
+			input = h.plannerInputV3(r.Context(), p.planningV3, start, effectiveFile, audioIndex)
+			input.CueIndexedSubtitleTracks = p.renditionTracks.cueIndexedSubtitleTracks(effectiveFile, start)
+			result, toneMapCapabilityErr = h.planPlaybackWithCapabilitiesV3(r.Context(), input)
+		}
 	}
 	planned := replanPassV3{alternateCandidateV3: alternateCandidateV3{file: effectiveFile, request: start, audioIndex: audioIndex, result: result, toneMapErr: toneMapCapabilityErr}, audioDegraded: audioDegraded}
 	if start.AllowsAlternateVersions() && result.AnotherVersionMayPlay() && replanAllowsAlternateFileV3(p.operation) {

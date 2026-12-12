@@ -248,19 +248,49 @@ func TestAudioChangeOnAlternateCanReturnToRequestedVersion(t *testing.T) {
 	}
 }
 
+func languageVersionV3(t *testing.T, id, rate int, language, codec string) *models.MediaFile {
+	t.Helper()
+	file := v3HandlerFixtureFile(t)
+	file.ID, file.Bitrate, file.VideoTracks[0].Bitrate = id, rate, rate
+	file.CodecAudio, file.AudioTracks[0].Codec, file.AudioTracks[0].Language = codec, codec, language
+	return file
+}
+
+func TestOutputChangeKeepsLanguageWhenMountedVideoIsUnsupported(t *testing.T) {
+	limits := playback.SessionLimits{TranscodingDisabled: true, AudioTranscodingDisabled: true}
+	source := languageVersionV3(t, 42, 8000, "es", "ac3")
+	mounted := languageVersionV3(t, 82, 7000, "es", "aac")
+	mounted.CodecVideo, mounted.VideoTracks[0].Codec, mounted.VideoTracks[0].Profile, mounted.VideoTracks[0].Level = "hevc", "hevc", "main", 120
+	request := v3HandlerStartRequest()
+	next := request.Capabilities
+	request.Capabilities.CodecsVideo = []string{"h264", "hevc"}
+	request.Capabilities.CodecsVideoHardware = []string{"h264", "hevc"}
+	decode := next.VideoDecode[0]
+	decode.Codec, decode.Profiles, decode.Levels = "hevc", []string{"main"}, []int{120}
+	request.Capabilities.VideoDecode = append(request.Capabilities.VideoDecode, decode)
+	handler, played := startWithAudioLimitsV3(t, limits, request, source, source, mounted, languageVersionV3(t, 84, 5000, "en", "aac"), languageVersionV3(t, 85, 4000, "es", "aac"))
+	if played.PlaybackPlan == nil || played.PlaybackPlan.EffectiveMediaFileID != mounted.ID {
+		t.Fatal("expected Spanish HEVC before the output change")
+	}
+	change := autoAudioQualityChangeV3(request, played.PlaybackPlan).Request
+	change.Operation, change.Capabilities, change.BandwidthCapKbps = playback.ReplanOperationOutputChangeV3, next, nil
+	change.ClientPlaybackContext.Output.OutputContextID = "route-2"
+	replan := replanPlaybackDecisionV2(t, handler, played.SessionID, change)
+	if replan.PlaybackPlan == nil {
+		t.Fatalf("expected Spanish H.264, got %+v", replan.Terminal)
+	}
+	if got := replan.PlaybackPlan.EffectiveMediaFileID; got != 85 {
+		t.Fatalf("played file %d, want Spanish H.264 on file 85", got)
+	}
+}
+
 func TestAutoKeepsLanguageWhenSkippingForbiddenAudioConversion(t *testing.T) {
 	large := v3HandlerFixtureFile(t)
 	large.AudioTracks[0].Language = "es"
-	version := func(id, rate int, language, codec string) *models.MediaFile {
-		file := v3HandlerFixtureFile(t)
-		file.ID, file.Bitrate, file.VideoTracks[0].Bitrate = id, rate, rate
-		file.CodecAudio, file.AudioTracks[0].Codec, file.AudioTracks[0].Language = codec, codec, language
-		return file
-	}
-	versions := []*models.MediaFile{large, version(83, 7000, "es", "ac3"), version(84, 5000, "en", "aac"), version(85, 4000, "es", "aac")}
+	versions := []*models.MediaFile{large, languageVersionV3(t, 83, 7000, "es", "ac3"), languageVersionV3(t, 84, 5000, "en", "aac"), languageVersionV3(t, 85, 4000, "es", "aac")}
 	limits := playback.SessionLimits{TranscodingDisabled: true, AudioTranscodingDisabled: true}
 	t.Run("replan remembers the selected language if the original disappears", func(t *testing.T) {
-		english, surround, spanish := version(82, 7000, "en", "aac"), version(83, 5500, "es", "ac3"), versions[3]
+		english, surround, spanish := languageVersionV3(t, 82, 7000, "en", "aac"), languageVersionV3(t, 83, 5500, "es", "ac3"), versions[3]
 		request := v3HandlerStartRequest()
 		request.AudioTrackIndex, request.BandwidthCapKbps = new(0), new(7500)
 		request.QualityPreference = playback.QualityAutoV3
@@ -278,10 +308,10 @@ func TestAutoKeepsLanguageWhenSkippingForbiddenAudioConversion(t *testing.T) {
 		}
 	})
 	t.Run("subtitle fallback also keeps the selected language", func(t *testing.T) {
-		source := version(42, 32000, "es", "aac")
+		source := languageVersionV3(t, 42, 32000, "es", "aac")
 		source.CodecVideo, source.VideoTracks[0].Codec = "hevc", "hevc"
-		english := version(82, 7500, "en", "aac")
-		surround := version(83, 7000, "es", "ac3")
+		english := languageVersionV3(t, 82, 7500, "en", "aac")
+		surround := languageVersionV3(t, 83, 7000, "es", "ac3")
 		for _, file := range []*models.MediaFile{source, surround} {
 			file.ExternalSubtitles = []models.ExternalSubtitle{{Path: writePlaybackTestMediaFile(t, "movie.srt"), Language: "es", Format: "srt"}}
 		}
@@ -296,11 +326,11 @@ func TestAutoKeepsLanguageWhenSkippingForbiddenAudioConversion(t *testing.T) {
 		}
 	})
 	t.Run("ordinary fallback after Auto runs out of copies", func(t *testing.T) {
-		source := version(42, 32000, "es", "aac")
+		source := languageVersionV3(t, 42, 32000, "es", "aac")
 		source.CodecVideo, source.VideoTracks[0].Codec = "hevc", "hevc"
 		// Auto tries the higher bitrate Spanish copy first. Ordinary fallback
 		// tries the higher resolution English copy first.
-		surround := version(83, 7000, "es", "ac3")
+		surround := languageVersionV3(t, 83, 7000, "es", "ac3")
 		surround.Resolution = "720p"
 		request := v3HandlerStartRequest()
 		request.QualityPreference = playback.QualityAutoV3
