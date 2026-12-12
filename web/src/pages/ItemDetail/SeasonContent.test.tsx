@@ -144,6 +144,8 @@ describe("SeasonContent", () => {
     const retry = await screen.findByRole("button", { name: "Try again" });
     expect(screen.queryByText("Pilot")).toBeNull();
 
+    // A second click before the timeout settles must not replace that request.
+    fireEvent.click(retry);
     fireEvent.click(retry);
     await screen.findByText(/server isn't responding/i);
     expect(screen.queryByText("Pilot")).toBeNull();

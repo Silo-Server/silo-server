@@ -239,7 +239,7 @@ export default function SeasonContent({
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => void refetchEpisodes()}
+                  onClick={() => void refetchEpisodes({ cancelRefetch: false })}
                 >
                   {t("common.tryAgain")}
                 </Button>
