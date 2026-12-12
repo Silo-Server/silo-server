@@ -57,7 +57,7 @@ func (h *AdminSplitHandler) splitSeriesMatch(ctx context.Context, source *models
 		providerIDs: ids,
 		created:     !choice.Existing,
 		matchPlugin: choice.Provider,
-		relatedIDs:  choice.RelatedIDs,
+		relatedIDs:  maps.Clone(choice.RelatedIDs),
 		title:       choice.Title,
 		year:        choice.Year,
 	}
@@ -107,9 +107,9 @@ func checkMatchSelection(ctx context.Context, tx pgx.Tx, sourceID string, folder
 	return nil
 }
 
-func checkMatchProvider(ctx context.Context, tx pgx.Tx, sourceID string, folderID int, provider string) error {
+func checkMatchProvider(ctx context.Context, tx pgx.Tx, sourceID string, folderID int, target *splitTarget) error {
 	conflict := apiError(http.StatusConflict, "conflict", "Library provider settings changed or are busy. Retry the match.")
-	exclusive, err := metadata.SeriesProviderExclusiveTx(ctx, tx, sourceID, folderID, provider)
+	exclusive, err := metadata.SeriesProviderExclusiveTx(ctx, tx, sourceID, folderID, target.matchPlugin, target.relatedIDs)
 	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "55P03" {
 		return conflict
 	}

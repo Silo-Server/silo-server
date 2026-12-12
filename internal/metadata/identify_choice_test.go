@@ -58,6 +58,30 @@ func TestSharedSeriesChoice(t *testing.T) {
 	}
 }
 
+func TestSharedSeriesConflictingSpecialistIDs(t *testing.T) {
+	h := newTestHarness()
+	item := &models.MediaItem{Type: "series", ContentID: "local-shared"}
+	repo := newFakeProviderIDRepo()
+	h.service.providerIDRepo = repo
+	repo.byContentID[item.ContentID] = []*models.MediaItemProviderID{{Provider: "external", ProviderID: "42"}, {Provider: "league", ProviderID: "7"}}
+	first := &searchMetadataProvider{slug: "external", metadataResult: &MetadataResult{HasMetadata: true, Title: "Races", ProviderIDs: map[string]string{"external": "42"}}}
+	expires := time.Now().Add(time.Hour)
+	h.service.chainCache = map[string]chainCacheEntry{
+		"1:series": {providers: []Provider{first, &searchMetadataProvider{slug: "league"}}, expiresAt: expires},
+		"2:series": {expiresAt: expires},
+	}
+	for _, league := range []string{"7", "8"} {
+		ids := map[string]string{"external": "42", "league": league}
+		target, err := h.service.PrepareSeriesMatch(t.Context(), item, 1, []int{1, 2}, ids)
+		if league == "7" && (err != nil || target != nil) {
+			t.Fatalf("confirmation should keep sharing: %+v, %v", target, err)
+		}
+		if league == "8" && !errors.Is(err, ErrAmbiguousSeriesMatch) {
+			t.Fatalf("one matching ID hid a conflicting league: %+v, %v", target, err)
+		}
+	}
+}
+
 func TestSharedSeriesChoiceChecksDetailOwner(t *testing.T) {
 	h := newTestHarness()
 	remote := &searchMetadataProvider{slug: "tvdb"}

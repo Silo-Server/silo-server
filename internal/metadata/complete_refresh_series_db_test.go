@@ -277,6 +277,14 @@ func testCompleteRefreshSeriesTarget(t *testing.T, dsn string, nonce int64, idPa
 		t.Fatalf("stale refresh reached the new owner: %q, %v", h.refreshed.contentID, err)
 	}
 	wantLinked("after stale refresh")
+	if req.RequestedType == "series" {
+		// Simulate an interrupted job after the unlink committed, before
+		// the scan started. Requeueing the same payload must finish it.
+		files := scanner.NewFileRepository(h.pool)
+		if err := files.ClearSeriesForRefresh(ctx, folder.ID, req.ScanPath, req.CanonicalRootPath, seriesID); err != nil {
+			t.Fatal(err)
+		}
+	}
 	result, err := h.refresh.Execute(ctx, *req, nil)
 	if err != nil {
 		t.Fatalf("complete refresh: %v", err)

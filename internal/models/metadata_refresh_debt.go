@@ -6,6 +6,7 @@ import "time"
 type MetadataRefreshDebt struct {
 	TargetType     string
 	ContentID      string
+	MatchFolderID  int // zero for ordinary refreshes
 	Priority       int
 	ReasonMask     int64
 	NextRefreshAt  time.Time

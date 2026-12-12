@@ -98,13 +98,20 @@ func (r *GroupClaimRepository) ClaimAndRelinkFiles(
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 
-	if _, err := tx.Exec(ctx, `
+	// A library correction can transfer the group after the matcher read
+	// its owner. Stop before restoring stale membership or linking files.
+	claim, err := tx.Exec(ctx, `
 		INSERT INTO media_item_groups (media_folder_id, group_key_version, content_group_key, content_id)
 		VALUES ($1, $2, $3, $4)
 		ON CONFLICT (media_folder_id, group_key_version, content_group_key)
 		DO UPDATE SET last_seen_at = NOW()
-	`, folderID, groupKeyVersion, contentGroupKey, contentID); err != nil {
+		WHERE media_item_groups.content_id = EXCLUDED.content_id
+	`, folderID, groupKeyVersion, contentGroupKey, contentID)
+	if err != nil {
 		return 0, fmt.Errorf("claiming content group: %w", err)
+	}
+	if claim.RowsAffected() == 0 {
+		return 0, errors.New("content group owner changed during match")
 	}
 
 	if _, err := tx.Exec(ctx, `

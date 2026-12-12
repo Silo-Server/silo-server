@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -18,10 +19,10 @@ import (
 var ErrRefreshDebtNotFound = errors.New("metadata refresh debt not found")
 
 const metadataRefreshDebtColumns = `target_type, content_id, priority, reason_mask, next_refresh_at,
-	claimed_at, lease_expires_at, last_attempt_at, last_success_at, attempt_count, last_error, updated_at`
+	claimed_at, lease_expires_at, last_attempt_at, last_success_at, attempt_count, last_error, updated_at, COALESCE(match_folder_id, 0)`
 
 const metadataRefreshDebtReturningColumns = `d.target_type, d.content_id, d.priority, d.reason_mask, d.next_refresh_at,
-	d.claimed_at, d.lease_expires_at, d.last_attempt_at, d.last_success_at, d.attempt_count, d.last_error, d.updated_at`
+	d.claimed_at, d.lease_expires_at, d.last_attempt_at, d.last_success_at, d.attempt_count, d.last_error, d.updated_at, COALESCE(d.match_folder_id, 0)`
 
 // RefreshDebtLeaseDuration is how long a claim on a due refresh debt row lasts.
 // A row whose lease expires unsettled can be claimed again by any node.
@@ -72,6 +73,11 @@ const metadataRefreshDebtEnabledAccessPredicate = `(
 		))
 	)`
 
+const matchFolderAvailable = `(d.match_folder_id IS NULL OR EXISTS (
+	SELECT 1 FROM media_item_libraries l JOIN media_folders f ON f.id=l.media_folder_id
+	WHERE l.content_id=d.content_id AND l.media_folder_id=d.match_folder_id AND f.enabled
+))`
+
 type RefreshDebtRepository struct {
 	pool *pgxpool.Pool
 }
@@ -102,6 +108,7 @@ func scanRefreshDebt(row pgx.Row) (*models.MetadataRefreshDebt, error) {
 		&debt.AttemptCount,
 		&debt.LastError,
 		&debt.UpdatedAt,
+		&debt.MatchFolderID,
 	); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrRefreshDebtNotFound
@@ -154,16 +161,32 @@ func (r *RefreshDebtRepository) UpsertDebt(ctx context.Context, contentID string
 	return r.UpsertTargetDebt(ctx, RefreshTargetItem, contentID, priority, reasonMask, nextRefreshAt)
 }
 
+type matchRefreshKey struct{}
+
+// WithNewMatchRefresh ties Identify and its immediate retry to the marker
+// written by this split. Older refreshes have no key or a different one.
+func WithNewMatchRefresh(ctx context.Context) context.Context {
+	return context.WithValue(ctx, matchRefreshKey{}, uuid.NewString())
+}
+
+func matchRefreshID(ctx context.Context) any {
+	return ctx.Value(matchRefreshKey{})
+}
+
 // RecordMatchRefreshTx gives an admin's split a durable recovery path if
 // the server stops before Identify finishes. A successful Identify settles
 // the debt. A delegated curator's work must never become automatic work.
-func RecordMatchRefreshTx(ctx context.Context, tx pgx.Tx, contentID string) error {
+func RecordMatchRefreshTx(ctx context.Context, tx pgx.Tx, contentID string, folderID int) error {
 	if _, delegated := access.MetadataCurationScopeFrom(ctx); delegated {
 		return nil
 	}
 	const recoveryDelay = 5 * time.Minute
-	mask := RefreshDebtReasonEpisodeIncomplete
-	_, err := tx.Exec(ctx, upsertTargetDebtSQL, RefreshTargetItem, contentID, refreshDebtPriority(mask), mask, time.Now().UTC().Add(recoveryDelay))
+	requestID := matchRefreshID(ctx)
+	if requestID == nil {
+		return errors.New("missing match refresh request ID")
+	}
+	mask := refreshDebtReasonSavedMatch
+	_, err := tx.Exec(ctx, upsertTargetDebtSQL, RefreshTargetItem, contentID, refreshDebtPriority(mask), mask, time.Now().UTC().Add(recoveryDelay), folderID, requestID)
 	return err
 }
 
@@ -174,9 +197,13 @@ const upsertTargetDebtSQL = `
 			priority,
 			reason_mask,
 			next_refresh_at,
+			match_folder_id,
+			match_request_id,
 			updated_at
-		) VALUES ($1, $2, $3, $4, $5, NOW())
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
 		ON CONFLICT (target_type, content_id) DO UPDATE SET
+			match_folder_id = COALESCE(EXCLUDED.match_folder_id, metadata_refresh_debt.match_folder_id),
+			match_request_id = COALESCE(EXCLUDED.match_request_id, metadata_refresh_debt.match_request_id),
 			priority = GREATEST(metadata_refresh_debt.priority, EXCLUDED.priority),
 			reason_mask = metadata_refresh_debt.reason_mask | EXCLUDED.reason_mask,
 			next_refresh_at = LEAST(metadata_refresh_debt.next_refresh_at, EXCLUDED.next_refresh_at),
@@ -193,7 +220,7 @@ func (r *RefreshDebtRepository) UpsertTargetDebt(ctx context.Context, targetType
 		return nil
 	}
 
-	_, err := r.pool.Exec(ctx, upsertTargetDebtSQL, targetType, contentID, priority, reasonMask, nextRefreshAt.UTC())
+	_, err := r.pool.Exec(ctx, upsertTargetDebtSQL, targetType, contentID, priority, reasonMask, nextRefreshAt.UTC(), nil, nil)
 	if err != nil {
 		return fmt.Errorf("upserting metadata refresh debt: %w", err)
 	}
@@ -289,6 +316,7 @@ func (r *RefreshDebtRepository) ClaimDue(ctx context.Context, limit int) ([]*mod
 			WHERE d.next_refresh_at <= NOW()
 			  AND (d.lease_expires_at IS NULL OR d.lease_expires_at < NOW())
 			  AND `+metadataRefreshDebtEnabledAccessPredicate+`
+			  AND `+matchFolderAvailable+`
 			ORDER BY d.priority DESC, d.next_refresh_at ASC, d.updated_at ASC
 			LIMIT $1
 			FOR UPDATE SKIP LOCKED
@@ -348,10 +376,19 @@ func (r *RefreshDebtRepository) PruneDisabledLibraryDebt(ctx context.Context) er
 		return err
 	}
 
+	// Losing the library that requested a match must not erase unrelated
+	// debt for another enabled library. The two writes affect disjoint rows.
 	if _, err := r.pool.Exec(ctx, `
+		WITH retained AS (
+			UPDATE metadata_refresh_debt d
+			SET match_folder_id=NULL, match_request_id=NULL, reason_mask=reason_mask & ~$1::bigint, updated_at=NOW()
+			WHERE NOT `+matchFolderAvailable+`
+			  AND d.reason_mask <> $1 AND `+metadataRefreshDebtEnabledAccessPredicate+`
+		)
 		DELETE FROM metadata_refresh_debt d
 		WHERE NOT `+metadataRefreshDebtEnabledAccessPredicate+`
-	`); err != nil {
+		   OR (d.reason_mask = $1 AND NOT `+matchFolderAvailable+`)
+	`, refreshDebtReasonSavedMatch); err != nil {
 		return fmt.Errorf("pruning disabled-library metadata refresh debt: %w", err)
 	}
 	return nil
@@ -374,7 +411,8 @@ func (r *RefreshDebtRepository) DeleteTargetDebt(ctx context.Context, targetType
 	_, err := r.pool.Exec(ctx, `
 		DELETE FROM metadata_refresh_debt
 		WHERE target_type = $1 AND content_id = $2
-	`, targetType, contentID)
+		  AND (match_request_id IS NULL OR match_request_id = $3)
+	`, targetType, contentID, matchRefreshID(ctx))
 	if err != nil {
 		return fmt.Errorf("deleting metadata refresh debt: %w", err)
 	}
@@ -539,7 +577,8 @@ func (r *RefreshDebtRepository) MarkTargetFailure(
 			attempt_count = GREATEST(metadata_refresh_debt.attempt_count, EXCLUDED.attempt_count),
 			last_error = EXCLUDED.last_error,
 			updated_at = NOW()
-	`, targetType, contentID, priority, reasonMask, nextRefreshAt.UTC(), attemptCount, strings.TrimSpace(lastError))
+		WHERE metadata_refresh_debt.match_request_id IS NULL OR metadata_refresh_debt.match_request_id = $8
+	`, targetType, contentID, priority, reasonMask, nextRefreshAt.UTC(), attemptCount, strings.TrimSpace(lastError), matchRefreshID(ctx))
 	if err != nil {
 		return fmt.Errorf("marking metadata refresh debt failure: %w", err)
 	}
@@ -596,9 +635,12 @@ func (r *RefreshDebtRepository) MarkTargetSuccess(
 			claimed_at = NULL,
 			lease_expires_at = NULL,
 			last_success_at = NOW(),
+			match_folder_id = NULL,
+			match_request_id = NULL,
 			last_error = '',
 			updated_at = NOW()
-	`, targetType, contentID, priority, reasonMask, nextRefreshAt.UTC())
+		WHERE metadata_refresh_debt.match_request_id IS NULL OR metadata_refresh_debt.match_request_id = $6
+	`, targetType, contentID, priority, reasonMask, nextRefreshAt.UTC(), matchRefreshID(ctx))
 	if err != nil {
 		return fmt.Errorf("marking metadata refresh debt success: %w", err)
 	}
@@ -736,8 +778,11 @@ func (r *RefreshDebtRepository) markTargetSuccessBatch(ctx context.Context, targ
 			claimed_at = NULL,
 			lease_expires_at = NULL,
 			last_success_at = NOW(),
+			match_folder_id = NULL,
+			match_request_id = NULL,
 			last_error = '',
 			updated_at = NOW()
+		WHERE metadata_refresh_debt.match_request_id IS NULL
 	`, targetType, ids, priorities, reasonMasks, nextRefreshAts)
 	if err != nil {
 		return fmt.Errorf("marking metadata refresh debt success: %w", err)

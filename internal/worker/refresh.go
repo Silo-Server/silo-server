@@ -11,8 +11,9 @@ import (
 
 // RefreshCandidate identifies a metadata target ready for scheduled refresh.
 type RefreshCandidate struct {
-	TargetType string
-	ContentID  string
+	TargetType    string
+	ContentID     string
+	MatchFolderID int
 	// ClaimedAt identifies the claim that returned this candidate, so the
 	// claim can be renewed without taking over a later one.
 	ClaimedAt time.Time
@@ -51,8 +52,9 @@ func (w *RefreshWorker) FindCandidates(ctx context.Context, limit int) ([]Refres
 			continue
 		}
 		candidate := RefreshCandidate{
-			TargetType: debt.TargetType,
-			ContentID:  debt.ContentID,
+			TargetType:    debt.TargetType,
+			ContentID:     debt.ContentID,
+			MatchFolderID: debt.MatchFolderID,
 		}
 		if debt.ClaimedAt != nil {
 			candidate.ClaimedAt = *debt.ClaimedAt

@@ -45,7 +45,7 @@ func (s *MetadataService) PrepareSeriesMatch(ctx context.Context, source *models
 	}
 	anchor, anchored := contentid.ForSeries(providerIDsStruct(chosen))
 	if anchored && confirmsSource(anchor, chosen) {
-		return nil, nil
+		return nil, checkSharedConfirmation(ids, stored, current)
 	}
 	chain, err := s.resolveChainCached(ctx, folderID, matchContentTypeSeries)
 	if err != nil {
@@ -56,7 +56,7 @@ func (s *MetadataService) PrepareSeriesMatch(ctx context.Context, source *models
 		return nil, err
 	}
 	if !anchored && provider != "" && !contentid.IsProviderAnchored(source.ContentID) && stored[provider] == ids[provider] {
-		return nil, nil
+		return nil, checkSharedConfirmation(ids, stored, current)
 	}
 	detail, chosen, err := verifySeriesChoice(ctx, chain, ids, s.resolveFolderLanguage(ctx, folderID))
 	if err != nil {
@@ -66,7 +66,7 @@ func (s *MetadataService) PrepareSeriesMatch(ctx context.Context, source *models
 	// search cross-reference. Use only the IDs established by the lookup.
 	anchor, anchored = contentid.ForSeries(providerIDsStruct(chosen))
 	if anchored && confirmsSource(anchor, chosen) {
-		return nil, nil
+		return nil, checkSharedConfirmation(ids, stored, current)
 	}
 	if chosen[provider] == "" {
 		provider = ""
@@ -76,7 +76,7 @@ func (s *MetadataService) PrepareSeriesMatch(ctx context.Context, source *models
 		// Without that confirmation, falling through would edit both libraries.
 		for key, id := range chosen {
 			if id != "" && stored[key] == id && !contentid.IsProviderAnchored(source.ContentID) {
-				return nil, nil
+				return nil, checkSharedConfirmation(ids, stored, current)
 			}
 		}
 		return nil, ErrAmbiguousSeriesMatch
@@ -105,6 +105,21 @@ func (s *MetadataService) PrepareSeriesMatch(ctx context.Context, source *models
 		target.Existing = true
 	}
 	return target, nil
+}
+
+// One agreeing ID cannot authorize overwriting a different claim on
+// the shared source. Compare the whole choice before shared Identify.
+func checkSharedConfirmation(ids, stored, current map[string]string) error {
+	for key, id := range ids {
+		old := stored[key]
+		if current[key] != "" {
+			old = current[key]
+		}
+		if old != "" && old != id {
+			return ErrAmbiguousSeriesMatch
+		}
+	}
+	return nil
 }
 
 // An earlier Identify can have put the specialist ID on the TV series.
@@ -144,7 +159,8 @@ func (s *MetadataService) separateSeriesProvider(ctx context.Context, folderID i
 // SeriesProviderExclusiveTx rechecks separateSeriesProvider after the
 // provider lookup. Folder locks fence chain inserts through their foreign
 // key. NOWAIT lets a concurrent settings edit win without a deadlock.
-func SeriesProviderExclusiveTx(ctx context.Context, tx pgx.Tx, source string, selected int, provider string) (bool, error) {
+// It removes claims still used by another library from the transfer set.
+func SeriesProviderExclusiveTx(ctx context.Context, tx pgx.Tx, source string, selected int, provider string, related map[string]string) (bool, error) {
 	if _, err := tx.Exec(ctx, `
 		SELECT f.id FROM media_folders f JOIN media_item_libraries l ON l.media_folder_id=f.id
 		WHERE l.content_id=$1 ORDER BY f.id FOR UPDATE OF f NOWAIT`, source); err != nil {
@@ -198,8 +214,14 @@ func SeriesProviderExclusiveTx(ctx context.Context, tx pgx.Tx, source string, se
 					return false, nil
 				}
 			}
-		} else if slices.Contains(c.Keys, provider) {
-			return false, nil
+		} else {
+			for _, key := range c.Keys {
+				if key == provider {
+					return false, nil
+				}
+				// This library still uses the related ID on the source.
+				delete(related, key)
+			}
 		}
 	}
 	return found, nil

@@ -3757,16 +3757,25 @@ func (r *FileRepository) ClearSeriesForRefresh(ctx context.Context, folderID int
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	var owned bool
+	var owned, cleared bool
 	err = tx.QueryRow(ctx, `
-		SELECT COALESCE(bool_and(content_id=$4),false) FROM (
+		SELECT COALESCE(bool_and(content_id=$4),false),
+		       count(*)>0 AND count(content_id)=0 AND EXISTS (
+		           SELECT FROM media_item_libraries WHERE media_folder_id=$1 AND content_id=$4
+		       )
+		FROM (
 			SELECT content_id FROM media_files
 			WHERE media_folder_id=$1 AND missing_since IS NULL AND extra_id IS NULL
 			  AND (file_path=$2 OR file_path LIKE $3)
 			ORDER BY id FOR UPDATE
-		) AS files`, folderID, pathPrefix, pathPrefixLike(pathPrefix), seriesID).Scan(&owned)
+		) AS files`, folderID, pathPrefix, pathPrefixLike(pathPrefix), seriesID).Scan(&owned, &cleared)
 	if err != nil {
 		return fmt.Errorf("checking series refresh ownership: %w", err)
+	}
+	// A requeued job can resume after its own unlink. There must still be
+	// files and membership in this library, and no replacement owner.
+	if cleared && seriesID != "" {
+		return nil
 	}
 	if !owned || seriesID == "" {
 		return errors.New("series refresh scope changed since the request was queued")

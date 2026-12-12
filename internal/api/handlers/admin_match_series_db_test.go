@@ -250,15 +250,18 @@ func checkMatchRetry(t *testing.T, h *AdminMatchHandler, svc *fakeMatchMetadataS
 		t.Errorf("other library offline: got %v, want conflict", err)
 	}
 	setOffline(false)
+	configureRelatedProvider(t, h.Split.pool, tv, *req.LibraryID, source, req.ProviderIDs["meta"], svc)
 	result, err := h.ApplyAdminItemMatch(ctx, source, req)
 	if err != nil || result.ContentID != destination || svc.retryID != destination {
 		t.Fatalf("apply = %+v, retry = %q, error = %v", result, svc.retryID, err)
 	}
+	checkConcurrentMatchWrites(t, h.Split.pool, *req.LibraryID, source, destination)
 	// Neither the fake Identify nor its retry writes debt. Recovery must
 	// already have been persisted by the transaction that moved the files.
 	var recovery bool
 	err = h.Split.pool.QueryRow(ctx, `SELECT EXISTS (SELECT FROM metadata_refresh_debt
-		WHERE target_type='item' AND content_id=$1 AND next_refresh_at > now())`, destination).Scan(&recovery)
+		WHERE target_type='item' AND content_id=$1 AND match_folder_id=$2 AND match_request_id IS NOT NULL
+		AND last_error='' AND next_refresh_at BETWEEN now() AND now()+interval '10 minutes')`, destination, *req.LibraryID).Scan(&recovery)
 	if err != nil || !recovery {
 		t.Errorf("saved match lacks a recovery request: %v", err)
 	}
@@ -334,5 +337,49 @@ func checkChainEdit(t *testing.T, h *AdminMatchHandler, svc *fakeMatchMetadataSe
 	var owner string
 	if err := pool.QueryRow(ctx, `SELECT content_id FROM media_item_provider_ids WHERE provider='meta' AND provider_id=$1`, req.ProviderIDs["meta"]).Scan(&owner); err != nil || owner != source {
 		t.Errorf("provider moved to %q: %v", owner, err)
+	}
+}
+
+func configureRelatedProvider(t *testing.T, pool *pgxpool.Pool, tv, selected int, source, id string, svc *fakeMatchMetadataService) {
+	t.Helper()
+	ctx := t.Context()
+	var plugin int
+	if err := pool.QueryRow(ctx, `SELECT plugin_installation_id FROM library_provider_chains WHERE media_folder_id=$1 AND capability_id='meta'`, selected).Scan(&plugin); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO plugin_capabilities(plugin_installation_id, capability_id, capability_type, metadata)
+		VALUES ($1,'external','metadata_provider.v1','{}')`, plugin); err != nil {
+		t.Fatal(err)
+	}
+	if err := metadata.NewChainRepository(pool).SetChain(ctx, tv, []metadata.ChainEntry{{PluginInstallationID: plugin, CapabilityID: "external", ContentLevel: "series", Enabled: true}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO media_item_provider_ids(content_id,item_type,provider,provider_id) VALUES ($1,'series','external',$2)`, source, id); err != nil {
+		t.Fatal(err)
+	}
+	svc.splitChoice.RelatedIDs = map[string]string{"external": id}
+}
+
+func checkConcurrentMatchWrites(t *testing.T, pool *pgxpool.Pool, folder int, source, destination string) {
+	t.Helper()
+	ctx := t.Context()
+	var retained bool
+	if err := pool.QueryRow(ctx, `SELECT EXISTS(SELECT FROM media_item_provider_ids WHERE provider='external' AND content_id=$1)`, source).Scan(&retained); err != nil || !retained {
+		t.Errorf("remaining library lost its provider ID: %v", err)
+	}
+	// The matcher read the previous owner just before the split committed.
+	if _, err := catalog.NewGroupClaimRepository(pool).ClaimAndRelinkFiles(ctx, folder, 1, "races", source); err == nil {
+		t.Error("matcher accepted a stale group owner")
+	}
+	// These calls settle work started before the correction.
+	debts := metadata.NewRefreshDebtRepository(pool)
+	if err := debts.MarkSuccess(ctx, destination, 100, metadata.RefreshDebtReasonProviderArtwork, time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if err := debts.MarkFailure(ctx, destination, 100, metadata.RefreshDebtReasonRefreshFailure, time.Now().Add(time.Hour), 1, "old failure"); err != nil {
+		t.Fatal(err)
+	}
+	if err := debts.DeleteDebt(ctx, destination); err != nil {
+		t.Fatal(err)
 	}
 }

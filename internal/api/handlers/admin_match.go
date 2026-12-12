@@ -186,6 +186,7 @@ func (h *AdminMatchHandler) ApplyAdminItemMatch(ctx context.Context, contentID s
 		return AdminMatchApplyResult{}, err
 	}
 	if h.Split != nil && req.LibraryID != nil && item.Type == itemTypeSeries {
+		ctx = metadata.WithNewMatchRefresh(ctx)
 		targetID, err := h.Split.splitSeriesMatch(ctx, item, folderID, providerIDs)
 		if err != nil {
 			return AdminMatchApplyResult{}, splitTransactionError(ctx, err)
