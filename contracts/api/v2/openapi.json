@@ -44090,7 +44090,7 @@
             "type": "string"
           },
           "watchlist_requests": {
-            "description": "Whether adding a title the library doesn't have to the watchlist also requests it (or follows its request) for this viewer: requests and watchlist requests are on for the server, the profile has not opted out, and the viewer may request.",
+            "description": "Whether adding a title the library doesn't have to the watchlist also requests it (or follows its request) for this viewer, as does adding a library title held only above the viewer's playback quality limit while it has no open request: requests and watchlist requests are on for the server, the profile has not opted out, and the viewer may request.",
             "type": "boolean"
           },
           "watchlist_titles_supported": {
@@ -49395,7 +49395,7 @@
             "type": "string"
           },
           "library_content_id": {
-            "description": "The catalog item once the media is in the library",
+            "description": "The catalog item once the media is in the library in a version within the requester's playback quality limit",
             "type": "string"
           },
           "media_type": {
@@ -59360,7 +59360,7 @@
         "additionalProperties": false,
         "properties": {
           "availability": {
-            "description": "missing or available in this server's catalog",
+            "description": "missing or available in this server's catalog: in any enabled library, whatever the viewer's library access, counting only versions within the viewer's playback quality limit (a title held only in 4K is missing for a viewer limited to Standard)",
             "examples": [
               "missing"
             ],
@@ -59605,7 +59605,7 @@
         "additionalProperties": false,
         "properties": {
           "availability": {
-            "description": "missing or available in this server's catalog",
+            "description": "missing or available in this server's catalog: in any enabled library, whatever the viewer's library access, counting only versions within the viewer's playback quality limit (a title held only in 4K is missing for a viewer limited to Standard)",
             "examples": [
               "missing"
             ],
@@ -59709,7 +59709,7 @@
             "type": "string"
           },
           "availability": {
-            "description": "Whether every aired episode is in the library",
+            "description": "Whether every aired episode is in the library in a version within the viewer's playback quality limit",
             "enum": [
               "missing",
               "partial",
@@ -59835,7 +59835,7 @@
             "type": "integer"
           },
           "episodes_available": {
-            "description": "Episodes with a file in an enabled library",
+            "description": "Episodes with a file in an enabled library within the requester's playback quality limit",
             "examples": [
               4
             ],
@@ -277302,7 +277302,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Add a title to the acting profile's watchlist. A title the library has goes onto the library watchlist; otherwise it is kept by TMDB ID and, when watchlist requests apply, requested or followed. Automatic retries are unsafe because provider, refresh and request effects are not change-gated.",
+        "summary": "Add a title to the acting profile's watchlist. A title the library has goes onto the library watchlist; otherwise it is kept by TMDB ID. When watchlist requests apply, a title outside the library is requested, or its open request followed; a library title held only above the viewer's playback quality limit is requested only while it has no open request. Automatic retries are unsafe because provider, refresh and request effects are not change-gated.",
         "tags": [
           "watchlist"
         ],
@@ -277454,7 +277454,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Remove the item from the acting profile's watchlist. An absent entry succeeds and changes nothing, so a retry repeats no change or notification; it cannot resend notifications an interrupted earlier call never sent.",
+        "summary": "Remove the item from the acting profile's watchlist, withdrawing a request the watchlist made for its title while nothing has been sent for it. An absent entry succeeds and changes nothing, so a retry repeats no change or notification; it cannot resend notifications an interrupted earlier call never sent.",
         "tags": [
           "watchlist"
         ],

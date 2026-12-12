@@ -3449,7 +3449,7 @@ func (r *ItemRepository) LookupTMDBIDs(ctx context.Context, mediaType string, tm
 			candidates = append(candidates, ExternalIDLookupCandidate{TMDBID: id})
 		}
 	}
-	rows, err := r.LookupExternalIDs(ctx, mediaType, candidates)
+	rows, err := r.LookupExternalIDs(ctx, mediaType, candidates, "")
 	if err != nil {
 		return nil, err
 	}
@@ -3465,7 +3465,19 @@ func (r *ItemRepository) LookupTMDBIDs(ctx context.Context, mediaType string, tm
 	return out, nil
 }
 
-func lookupExternalIDsSQL() string {
+func lookupExternalIDsSQL(maxPlaybackQuality string) string {
+	playable := ""
+	if ceiling := MediaFileQualityCeilingSQL("f", maxPlaybackQuality); ceiling != "" {
+		playable = `
+			  AND EXISTS (
+				SELECT 1 FROM media_files f
+				JOIN media_folders ff ON ff.id = f.media_folder_id AND ff.enabled = true
+				WHERE f.content_id = mi.content_id
+				  AND f.missing_since IS NULL
+				  AND f.extra_id IS NULL
+				  AND ` + ceiling + `
+			  )`
+	}
 	return `
 		WITH requested(query_tmdb_id, provider, provider_id, ord) AS (
 			SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::int[])
@@ -3485,7 +3497,7 @@ func lookupExternalIDsSQL() string {
 			 )
 			JOIN media_item_libraries mil ON mil.content_id = mi.content_id
 			JOIN media_folders mf ON mf.id = mil.media_folder_id
-			WHERE mf.enabled = true
+			WHERE mf.enabled = true` + playable + `
 		),
 		provider_matches AS (
 			SELECT r.query_tmdb_id, mi.content_id, r.provider, mil.media_folder_id::text, mi.title, r.ord,
@@ -3500,7 +3512,7 @@ func lookupExternalIDsSQL() string {
 			JOIN media_items mi ON mi.content_id = mip.content_id AND mi.type = $5
 			JOIN media_item_libraries mil ON mil.content_id = mi.content_id
 			JOIN media_folders mf ON mf.id = mil.media_folder_id
-			WHERE mf.enabled = true
+			WHERE mf.enabled = true` + playable + `
 		)
 		-- Every match, best first per query_tmdb_id. LookupExternalIDs keeps
 		-- the first one that names the requested title.
@@ -3514,10 +3526,17 @@ func lookupExternalIDsSQL() string {
 		ORDER BY query_tmdb_id, provider_rank ASC, ord ASC, content_id ASC, media_folder_id ASC`
 }
 
+// LookupExternalIDs matches request candidates to catalog items by TMDB, TVDB
+// or IMDb ID in an enabled library, one row per candidate at most. A
+// non-empty maxPlaybackQuality matches a title only when an enabled library
+// holds a present file of it within that ceiling (access.QualityAllowed), so a
+// title held only in 4K is not in the library for a Standard viewer. Empty
+// matches on library membership alone.
 func (r *ItemRepository) LookupExternalIDs(
 	ctx context.Context,
 	mediaType string,
 	candidates []ExternalIDLookupCandidate,
+	maxPlaybackQuality string,
 ) ([]ExternalIDMatchRow, error) {
 	if len(candidates) == 0 {
 		return nil, nil
@@ -3548,7 +3567,7 @@ func (r *ItemRepository) LookupExternalIDs(
 		return nil, nil
 	}
 
-	rows, err := r.pool.Query(ctx, lookupExternalIDsSQL(), queryTMDBIDs, providers, providerIDs, ordinals, mediaType)
+	rows, err := r.pool.Query(ctx, lookupExternalIDsSQL(maxPlaybackQuality), queryTMDBIDs, providers, providerIDs, ordinals, mediaType)
 	if err != nil {
 		return nil, fmt.Errorf("lookup external ids: %w", err)
 	}

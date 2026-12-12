@@ -15448,7 +15448,7 @@ export interface paths {
     /** Add the item to the acting profile's watchlist. Adding an item already there succeeds and changes nothing, so a retry repeats no change or notification; it cannot resend notifications an interrupted earlier call never sent. */
     put: operations["addToWatchlist"];
     post?: never;
-    /** Remove the item from the acting profile's watchlist. An absent entry succeeds and changes nothing, so a retry repeats no change or notification; it cannot resend notifications an interrupted earlier call never sent. */
+    /** Remove the item from the acting profile's watchlist, withdrawing a request the watchlist made for its title while nothing has been sent for it. An absent entry succeeds and changes nothing, so a retry repeats no change or notification; it cannot resend notifications an interrupted earlier call never sent. */
     delete: operations["deleteWatchlistEntry"];
     options?: never;
     head?: never;
@@ -15497,7 +15497,7 @@ export interface paths {
       cookie?: never;
     };
     get?: never;
-    /** Add a title to the acting profile's watchlist. A title the library has goes onto the library watchlist; otherwise it is kept by TMDB ID and, when watchlist requests apply, requested or followed. Automatic retries are unsafe because provider, refresh and request effects are not change-gated. */
+    /** Add a title to the acting profile's watchlist. A title the library has goes onto the library watchlist; otherwise it is kept by TMDB ID. When watchlist requests apply, a title outside the library is requested, or its open request followed; a library title held only above the viewer's playback quality limit is requested only while it has no open request. Automatic retries are unsafe because provider, refresh and request effects are not change-gated. */
     put: operations["addWatchlistTitle"];
     post?: never;
     /** Remove a title from the acting profile's watchlist by its current or a former TMDB ID, from the library watchlist too, and withdraw the request the watchlist made for it while nothing has been sent. An absent entry succeeds, but automatic retries can repeat provider and refresh effects. */
@@ -33385,7 +33385,7 @@ export interface components {
        * @enum {string}
        */
       state: "available" | "disabled" | "not_configured" | "unsupported";
-      /** @description Whether adding a title the library doesn't have to the watchlist also requests it (or follows its request) for this viewer: requests and watchlist requests are on for the server, the profile has not opted out, and the viewer may request. */
+      /** @description Whether adding a title the library doesn't have to the watchlist also requests it (or follows its request) for this viewer, as does adding a library title held only above the viewer's playback quality limit while it has no open request: requests and watchlist requests are on for the server, the profile has not opted out, and the viewer may request. */
       watchlist_requests: boolean;
       /** @description Whether the server keeps watchlist entries for titles the library doesn't have: the /watchlist/titles operations, and in_watchlist on discovery results and the title detail. False while requests are disabled, when those operations answer 409 capability_disabled, and for a profile blocked from requests, when they answer 403; the entries are kept. */
       watchlist_titles_supported: boolean;
@@ -35773,7 +35773,7 @@ export interface components {
       is_anime: boolean;
       /** @description Admins only, and left out of the admin request list for API keys with scopes: why the last submission to a download server failed. It can name servers and routing rules */
       last_error?: string;
-      /** @description The catalog item once the media is in the library */
+      /** @description The catalog item once the media is in the library in a version within the requester's playback quality limit */
       library_content_id?: string;
       /**
        * @description movie or series
@@ -39999,7 +39999,7 @@ export interface components {
     };
     RequestMediaDetail: {
       /**
-       * @description missing or available in this server's catalog
+       * @description missing or available in this server's catalog: in any enabled library, whatever the viewer's library access, counting only versions within the viewer's playback quality limit (a title held only in 4K is missing for a viewer limited to Standard)
        * @example missing
        */
       availability: string;
@@ -40117,7 +40117,7 @@ export interface components {
     };
     RequestMediaResult: {
       /**
-       * @description missing or available in this server's catalog
+       * @description missing or available in this server's catalog: in any enabled library, whatever the viewer's library access, counting only versions within the viewer's playback quality limit (a title held only in 4K is missing for a viewer limited to Standard)
        * @example missing
        */
       availability: string;
@@ -40177,7 +40177,7 @@ export interface components {
        */
       air_date?: string;
       /**
-       * @description Whether every aired episode is in the library
+       * @description Whether every aired episode is in the library in a version within the viewer's playback quality limit
        * @example partial
        * @enum {string}
        */
@@ -40248,7 +40248,7 @@ export interface components {
       episodes_aired: number;
       /**
        * Format: int64
-       * @description Episodes with a file in an enabled library
+       * @description Episodes with a file in an enabled library within the requester's playback quality limit
        * @example 4
        */
       episodes_available: number;

@@ -255,6 +255,36 @@ func (h *PersonalDataHandler) accessibleLibraryItem(ctx context.Context, viewer 
 	return visible[0], nil
 }
 
+// LibraryWatchlistTitles reports which titles have a library item the viewer
+// may open on their library watchlist, matched by TMDB ID. A request card for
+// a title held only above the viewer's playback quality limit carries no
+// library item, so it learns its membership this way.
+func (h *PersonalDataHandler) LibraryWatchlistTitles(ctx context.Context, viewer PersonalListViewer, keys []watchlist.TitleKey) (map[watchlist.TitleKey]bool, error) {
+	titles, err := h.titlesOrError()
+	if err != nil {
+		return nil, err
+	}
+	on, err := titles.OnLibraryWatchlist(ctx, viewer.watchlistViewer(), keys)
+	if err != nil {
+		return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to check watchlist")
+	}
+	return on, nil
+}
+
+// WatchlistItemTitle returns a library movie or series' media type and every
+// TMDB ID it has carried, so removing the item can withdraw its title's
+// watchlist request. Any other item, or no watchlist titles, returns nothing.
+func (h *PersonalDataHandler) WatchlistItemTitle(ctx context.Context, itemID string) (string, []int, error) {
+	if h.watchlistTitles == nil {
+		return "", nil, nil
+	}
+	mediaType, tmdbIDs, err := h.watchlistTitles.ItemTMDBIDs(ctx, itemID)
+	if err != nil {
+		return "", nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to read the item's provider IDs")
+	}
+	return mediaType, tmdbIDs, nil
+}
+
 // WatchlistTitleOff reports whether the title is off the viewer's watchlist
 // in both forms: no entry for it outside the library, and no library
 // watchlist entry for the one library item the viewer may see that has it.

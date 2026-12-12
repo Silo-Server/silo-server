@@ -51,6 +51,12 @@ type WatchlistTitleService interface {
 	// watchlist both as an entry and, once the library has it, as a library
 	// watchlist item.
 	WatchlistTitleOff(ctx context.Context, viewer handlers.PersonalListViewer, snap watchlist.Snapshot) (bool, error)
+	// LibraryWatchlistTitles answers which titles have a library item the
+	// viewer may open on their library watchlist, by TMDB ID.
+	LibraryWatchlistTitles(ctx context.Context, viewer handlers.PersonalListViewer, keys []watchlist.TitleKey) (map[watchlist.TitleKey]bool, error)
+	// WatchlistItemTitle answers a library movie or series' media type and
+	// every TMDB ID it has carried; nothing for any other item.
+	WatchlistItemTitle(ctx context.Context, itemID string) (string, []int, error)
 }
 
 // WatchlistRequestService is the slice of *requests.Service the watchlist
@@ -140,7 +146,7 @@ func registerWatchlistTitles(reg *Registry) {
 	})
 
 	add := humaOp(http.MethodPut, Prefix+"/watchlist/titles/{media_type}/{tmdb_id}", opAddWatchlistTitle, "watchlist",
-		"Add a title to the acting profile's watchlist. A title the library has goes onto the library watchlist; otherwise it is kept by TMDB ID and, when watchlist requests apply, requested or followed. Automatic retries are unsafe because provider, refresh and request effects are not change-gated.")
+		"Add a title to the acting profile's watchlist. A title the library has goes onto the library watchlist; otherwise it is kept by TMDB ID. When watchlist requests apply, a title outside the library is requested, or its open request followed; a library title held only above the viewer's playback quality limit is requested only while it has no open request. Automatic retries are unsafe because provider, refresh and request effects are not change-gated.")
 	add.Errors = []int{http.StatusNotFound, http.StatusConflict}
 	Register(reg, Operation{Operation: add, Class: ClassProfileScoped, ServiceBacked: true, DemoRestricted: true, RetrySafety: RetrySafetyNonRetryable}, reg.addWatchlistTitle)
 
@@ -265,39 +271,98 @@ func (reg *Registry) addWatchlistTitle(ctx context.Context, in *WatchlistTitleIn
 	title := requestTitleOf(snap)
 	var state mediarequests.RequestState
 	if added.ItemID != "" {
-		// The library has it: nothing to request, only the state to report.
-		states, err := reg.deps.WatchlistRequests.WatchlistRequestStates(ctx, rv, []mediarequests.WatchlistTitle{title})
-		if err != nil {
+		if state, err = reg.libraryTitleState(ctx, rv, title, added.ItemID); err != nil {
 			return nil, requestProblem(err)
 		}
-		state = states[mediarequests.WatchlistKey{MediaType: title.MediaType, TMDBID: title.TMDBID}]
-	} else {
-		if state, err = reg.deps.WatchlistRequests.RequestFromWatchlist(ctx, rv, title); err != nil {
-			return nil, requestProblem(err)
-		}
-		// A delete of the same title can run between the save and the
-		// request: it withdraws, then removes the entry. Rechecking the entry
-		// after requesting, with the delete withdrawing again after its
-		// removal, leaves no request behind whichever way the two interleave.
-		off, err := reg.deps.WatchlistTitles.WatchlistTitleOff(ctx, viewer, snap)
-		if err != nil {
-			return nil, serviceProblem(err)
-		}
-		if off {
-			if err := reg.withdrawWatchlistRequests(ctx, rv, snap.MediaType, append([]int{snap.TMDBID}, snap.FormerTMDBIDs...)); err != nil {
-				return nil, requestProblem(err)
-			}
-			states, err := reg.deps.WatchlistRequests.WatchlistRequestStates(ctx, rv, []mediarequests.WatchlistTitle{title})
-			if err != nil {
-				return nil, requestProblem(err)
-			}
-			state = states[mediarequests.WatchlistKey{MediaType: title.MediaType, TMDBID: title.TMDBID}]
+	}
+	// A library item the viewer can open may still be held only above their
+	// playback quality limit, and then it is requested like any other title.
+	// An open request hides whether it is, so the add leaves that title alone.
+	if added.ItemID == "" || state.Requestable {
+		var p *Problem
+		if state, p = reg.requestWatchlistTitle(ctx, viewer, rv, snap, title); p != nil {
+			return nil, p
 		}
 	}
 	return &WatchlistTitleEntryOutput{Body: WatchlistTitleEntry{
 		MediaType: snap.MediaType, TMDBID: snap.TMDBID, AddedAt: NewInstant(added.AddedAt),
 		ItemID: ID(added.ItemID), Request: requestMediaStateOf(state),
 	}}, nil
+}
+
+// watchlistTitleState is the viewer's request state for one title.
+func (reg *Registry) watchlistTitleState(ctx context.Context, rv mediarequests.Viewer, title mediarequests.WatchlistTitle) (mediarequests.RequestState, error) {
+	states, err := reg.deps.WatchlistRequests.WatchlistRequestStates(ctx, rv, []mediarequests.WatchlistTitle{title})
+	if err != nil {
+		return mediarequests.RequestState{}, err
+	}
+	return states[mediarequests.WatchlistKey{MediaType: title.MediaType, TMDBID: title.TMDBID}], nil
+}
+
+// libraryTitleState is the viewer's request state for a title the add put on
+// the library watchlist. The item can carry a TMDB ID the title has since
+// moved from, which the title's own ID misses, so a version the viewer may
+// play or an open request under any of the item's IDs makes it
+// unrequestable, a playable version first.
+func (reg *Registry) libraryTitleState(ctx context.Context, rv mediarequests.Viewer, title mediarequests.WatchlistTitle, itemID string) (mediarequests.RequestState, error) {
+	state, err := reg.watchlistTitleState(ctx, rv, title)
+	if err != nil || !state.Requestable {
+		return state, err
+	}
+	mediaType, tmdbIDs, err := reg.deps.WatchlistTitles.WatchlistItemTitle(ctx, itemID)
+	if err != nil {
+		return state, err
+	}
+	var own []mediarequests.WatchlistTitle
+	for _, id := range tmdbIDs {
+		if id != title.TMDBID {
+			own = append(own, mediarequests.WatchlistTitle{MediaType: mediarequests.MediaType(mediaType), TMDBID: id})
+		}
+	}
+	if len(own) == 0 {
+		return state, nil
+	}
+	states, err := reg.deps.WatchlistRequests.WatchlistRequestStates(ctx, rv, own)
+	if err != nil {
+		return state, err
+	}
+	for _, s := range states {
+		if s.Requestable {
+			continue
+		}
+		if s.Status == "" {
+			return s, nil
+		}
+		state = s
+	}
+	return state, nil
+}
+
+// requestWatchlistTitle applies watchlist requests to a title just saved to
+// the watchlist and returns its request state.
+func (reg *Registry) requestWatchlistTitle(ctx context.Context, viewer handlers.PersonalListViewer, rv mediarequests.Viewer, snap watchlist.Snapshot, title mediarequests.WatchlistTitle) (mediarequests.RequestState, *Problem) {
+	state, err := reg.deps.WatchlistRequests.RequestFromWatchlist(ctx, rv, title)
+	if err != nil {
+		return state, requestProblem(err)
+	}
+	// A delete of the same title can run between the save and the
+	// request: it withdraws, then removes the entry. Rechecking the entry
+	// after requesting, with the delete withdrawing again after its
+	// removal, leaves no request behind whichever way the two interleave.
+	off, err := reg.deps.WatchlistTitles.WatchlistTitleOff(ctx, viewer, snap)
+	if err != nil {
+		return state, serviceProblem(err)
+	}
+	if !off {
+		return state, nil
+	}
+	if err := reg.withdrawWatchlistRequests(ctx, rv, snap.MediaType, append([]int{snap.TMDBID}, snap.FormerTMDBIDs...)); err != nil {
+		return state, requestProblem(err)
+	}
+	if state, err = reg.watchlistTitleState(ctx, rv, title); err != nil {
+		return state, requestProblem(err)
+	}
+	return state, nil
 }
 
 // watchlistTitleSnapshot resolves what the add stores: a title a watchlist
@@ -418,9 +483,19 @@ func watchlistMarksOf(results []RequestMediaResult) []watchlistMark {
 	return marks
 }
 
-// markInWatchlist sets in_watchlist on a page of results from two reads: the
-// watchlist titles by TMDB ID, and the library watchlist by catalog item. A
-// failure is logged and leaves the flags false; it never fails the page.
+// playbackQualityLimited reports whether the viewer has a playback quality
+// limit, the only reason a result in the library can lack its catalog item.
+// An unresolved scope counts as limited.
+func playbackQualityLimited(ctx context.Context) bool {
+	scope, ok := scopeFrom(ctx)
+	return !ok || access.NormalizePlaybackQuality(scope.MaxPlaybackQuality) != ""
+}
+
+// markInWatchlist sets in_watchlist on a page of results: the watchlist titles
+// by TMDB ID, the library watchlist by catalog item, and, for a result
+// without its catalog item (held only above the viewer's playback quality
+// limit), the library watchlist through the title's library item. A failure
+// is logged and leaves the flags false; it never fails the page.
 func (reg *Registry) markInWatchlist(ctx context.Context, marks []watchlistMark) {
 	if reg.deps.WatchlistTitles == nil || len(marks) == 0 {
 		return
@@ -444,7 +519,27 @@ func (reg *Registry) markInWatchlist(ctx context.Context, marks []watchlistMark)
 		slog.WarnContext(ctx, "reading watchlist membership for request results failed", "component", "watchlist", "error", err)
 		return
 	}
+	// A result held only above the viewer's playback quality limit carries no
+	// catalog item; its title's library item may still be on the watchlist.
+	var fallback []watchlist.TitleKey
 	for _, m := range marks {
-		*m.in = onTitles[watchlist.TitleKey{MediaType: m.mediaType, TMDBID: m.tmdbID}] || (m.itemID != "" && onItems[m.itemID])
+		key := watchlist.TitleKey{MediaType: m.mediaType, TMDBID: m.tmdbID}
+		*m.in = onTitles[key] || (m.itemID != "" && onItems[m.itemID])
+		if !*m.in && m.itemID == "" && m.tmdbID > 0 {
+			fallback = append(fallback, key)
+		}
+	}
+	if len(fallback) == 0 || !playbackQualityLimited(ctx) {
+		return
+	}
+	onLibrary, err := reg.deps.WatchlistTitles.LibraryWatchlistTitles(ctx, viewer, fallback)
+	if err != nil {
+		slog.WarnContext(ctx, "reading library watchlist membership for request results failed", "component", "watchlist", "error", err)
+		return
+	}
+	for _, m := range marks {
+		if onLibrary[watchlist.TitleKey{MediaType: m.mediaType, TMDBID: m.tmdbID}] {
+			*m.in = true
+		}
 	}
 }

@@ -11,6 +11,7 @@ import {
   PERSONAL_STATE_WRITE_TIMEOUT_MS,
   personalStateMutationOptions,
 } from "./personalStateWrites";
+import { invalidateRequestSurfaces } from "./useRequests";
 
 export function useToggleWatchlist(itemId: string) {
   const queryClient = useQueryClient();
@@ -60,12 +61,17 @@ export function useToggleWatchlist(itemId: string) {
           : t("web.library.watchlist.added"),
       );
     },
-    onSettled: () => {
+    onSettled: (_data, _err, currentlyInWatchlist) => {
       scheduleMediaSurfaceInvalidation(queryClient, {
         itemId,
         skipItemDetail: true,
         skipSimilarItems: true,
       });
+      // Removing a title held only above the viewer's playback quality limit
+      // withdraws the request the watchlist made for it.
+      if (currentlyInWatchlist) {
+        invalidateRequestSurfaces(queryClient);
+      }
     },
   });
 }

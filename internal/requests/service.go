@@ -662,7 +662,8 @@ func (s *Service) GetDetail(ctx context.Context, viewer Viewer, mediaType MediaT
 		return nil, err
 	}
 
-	primaryPresence, err := s.lookupAvailable(ctx, mediaType, []int{raw.ID})
+	quality := s.viewerPresenceQuality(ctx, viewer)
+	primaryPresence, err := s.lookupAvailable(ctx, mediaType, []int{raw.ID}, quality)
 	if err != nil {
 		return nil, err
 	}
@@ -680,7 +681,7 @@ func (s *Service) GetDetail(ctx context.Context, viewer Viewer, mediaType MediaT
 	available := primaryMatch.Available
 	var seasons []RequestSeason
 	if mediaType == MediaTypeSeries {
-		counts, err := s.seasonCounts(ctx, primaryMatch)
+		counts, err := s.seasonCounts(ctx, primaryMatch, quality)
 		if err != nil {
 			return nil, err
 		}
@@ -789,7 +790,8 @@ func (s *Service) CreateRequest(ctx context.Context, viewer Viewer, input Create
 	}
 	tvdbLookupFailed := s.enrichExternalIDs(ctx, &normalized)
 
-	matches, err := s.lookupPresence(ctx, normalized.MediaType, []PresenceCandidate{createPresenceCandidate(normalized)})
+	quality := s.viewerPresenceQuality(ctx, viewer)
+	matches, err := s.lookupPresence(ctx, normalized.MediaType, []PresenceCandidate{createPresenceCandidate(normalized)}, quality)
 	if err != nil {
 		return nil, err
 	}
@@ -843,7 +845,7 @@ func (s *Service) CreateRequest(ctx context.Context, viewer Viewer, input Create
 	if normalized.MediaType == MediaTypeSeries && !normalized.WholeSeries {
 		// A series partly in the library can still be requested for the
 		// seasons it is missing.
-		seasons, err := s.resolveRequestedSeasons(ctx, normalized.Seasons, detail, match)
+		seasons, err := s.resolveRequestedSeasons(ctx, normalized.Seasons, detail, match, quality)
 		if err != nil {
 			return nil, err
 		}
@@ -1028,66 +1030,95 @@ func (s *Service) attachTargets(ctx context.Context, reqs ...*Request) error {
 	return nil
 }
 
+// attachLibraryContent attaches each request's library match and season
+// progress, judged by the versions its requester may play. A ceiling that
+// cannot be read counts every version: this only shapes what the list shows.
 func (s *Service) attachLibraryContent(ctx context.Context, reqs ...*Request) error {
 	if s == nil || s.presence == nil || len(reqs) == 0 {
 		return nil
 	}
-
-	type requestKey struct {
-		mediaType MediaType
-		tmdbID    int
+	// A failed season read still returns the matches read before it.
+	states, err := s.libraryStates(ctx, reqs, true)
+	for req, state := range states {
+		if state.match.Available && strings.TrimSpace(state.match.ContentID) != "" {
+			req.LibraryContentID = state.match.ContentID
+		}
+		if state.seasonsRead {
+			req.SeasonProgress = state.progress
+		}
 	}
+	return err
+}
 
-	candidatesByType := map[MediaType][]PresenceCandidate{}
-	requestsByKey := map[requestKey][]*Request{}
-	seen := map[requestKey]bool{}
+// libraryState is one request's library match and, for a season request
+// whose series is in, its season progress; seasonsRead is false when no
+// season counts were read for it.
+type libraryState struct {
+	match       PresenceMatch
+	progress    []SeasonProgress
+	seasonsRead bool
+}
+
+// libraryStates reads the library state of each request by the versions its
+// requester may play, with one presence lookup per media type and requester
+// ceiling, and one season lookup per such group holding season requests. A
+// request whose requester's ceiling cannot be read is left out, unless
+// countEvery is set, which counts every version for it. When a season lookup
+// fails, the states read so far come back with the error.
+func (s *Service) libraryStates(ctx context.Context, reqs []*Request, countEvery bool) (map[*Request]libraryState, error) {
+	type group struct {
+		mediaType MediaType
+		quality   string
+	}
+	ctx = withPolicyCache(ctx)
+	byGroup := map[group][]*Request{}
 	for _, req := range reqs {
 		if req == nil || req.TMDBID <= 0 {
 			continue
 		}
-		key := requestKey{mediaType: req.MediaType, tmdbID: req.TMDBID}
-		requestsByKey[key] = append(requestsByKey[key], req)
-		if seen[key] {
+		quality, ok := s.requesterPresenceQuality(ctx, *req)
+		if !ok && !countEvery {
 			continue
 		}
-		seen[key] = true
-		candidatesByType[req.MediaType] = append(candidatesByType[req.MediaType], requestPresenceCandidate(*req))
+		key := group{mediaType: req.MediaType, quality: quality}
+		byGroup[key] = append(byGroup[key], req)
 	}
-
-	// Season requests whose series is in the library, by series content ID,
-	// so one query reads every series' season counts.
-	seasonRequests := map[string][]*Request{}
-	for mediaType, candidates := range candidatesByType {
-		matches, err := s.lookupPresence(ctx, mediaType, candidates)
+	seasons, _ := s.presence.(SeasonPresenceResolver)
+	out := make(map[*Request]libraryState, len(reqs))
+	for key, members := range byGroup {
+		// Every request's candidate goes in: requests of one title can carry
+		// different TVDB or IMDb IDs, and the library may match only one.
+		candidates := make([]PresenceCandidate, 0, len(members))
+		for _, req := range members {
+			candidates = append(candidates, requestPresenceCandidate(*req))
+		}
+		matches, err := s.lookupPresence(ctx, key.mediaType, candidates, key.quality)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		for tmdbID, match := range matches {
-			if !match.Available || strings.TrimSpace(match.ContentID) == "" {
-				continue
-			}
-			for _, req := range requestsByKey[requestKey{mediaType: mediaType, tmdbID: tmdbID}] {
-				req.LibraryContentID = match.ContentID
-				if req.MediaType == MediaTypeSeries && len(req.Seasons) > 0 {
-					seasonRequests[match.ContentID] = append(seasonRequests[match.ContentID], req)
-				}
+		// Season requests whose series is in the library, by series content ID.
+		seasonRequests := map[string][]*Request{}
+		for _, req := range members {
+			match := matches[req.TMDBID]
+			out[req] = libraryState{match: match}
+			if seasons != nil && isSeasonRequest(*req) && match.Available && strings.TrimSpace(match.ContentID) != "" {
+				seasonRequests[match.ContentID] = append(seasonRequests[match.ContentID], req)
 			}
 		}
-	}
-	resolver, ok := s.presence.(SeasonPresenceResolver)
-	if !ok || len(seasonRequests) == 0 {
-		return nil
-	}
-	bySeries, err := resolver.SeasonAvailability(ctx, slices.Collect(maps.Keys(seasonRequests)))
-	if err != nil {
-		return err
-	}
-	for series, reqs := range seasonRequests {
-		for _, req := range reqs {
-			req.SeasonProgress = seasonProgress(req.Seasons, bySeries[series])
+		if len(seasonRequests) == 0 {
+			continue
+		}
+		bySeries, err := seasons.SeasonAvailability(ctx, slices.Collect(maps.Keys(seasonRequests)), key.quality)
+		if err != nil {
+			return out, err
+		}
+		for series, group := range seasonRequests {
+			for _, req := range group {
+				out[req] = libraryState{match: out[req].match, progress: seasonProgress(req.Seasons, bySeries[series]), seasonsRead: true}
+			}
 		}
 	}
-	return nil
+	return out, nil
 }
 
 // withLibraryContent attaches the library match and season progress to a
@@ -1742,11 +1773,24 @@ func (s *Service) EffectivePolicy(ctx context.Context, userID int) (EffectivePol
 	return policy, err
 }
 
-// policyCache shares a viewer's resolved policy across the page enrichments
-// of one call (DiscoverAll's sections, a detail and its recommendations).
+// policyCache shares a viewer's resolved policy, and each person's presence
+// quality, across the page enrichments of one call (DiscoverAll's sections, a
+// detail and its recommendations) or the requests of one batch.
 type policyCache struct {
-	mu     sync.Mutex
-	byUser map[int]EffectivePolicy
+	mu        sync.Mutex
+	byUser    map[int]EffectivePolicy
+	qualities map[requesterKey]knownQuality
+}
+
+type requesterKey struct {
+	userID    int
+	profileID string
+}
+
+// knownQuality is a presenceQuality answer, ok false when it failed.
+type knownQuality struct {
+	quality string
+	ok      bool
 }
 
 type policyCacheKey struct{}
@@ -1755,7 +1799,7 @@ func withPolicyCache(ctx context.Context) context.Context {
 	if _, ok := ctx.Value(policyCacheKey{}).(*policyCache); ok {
 		return ctx
 	}
-	return context.WithValue(ctx, policyCacheKey{}, &policyCache{byUser: map[int]EffectivePolicy{}})
+	return context.WithValue(ctx, policyCacheKey{}, &policyCache{byUser: map[int]EffectivePolicy{}, qualities: map[requesterKey]knownQuality{}})
 }
 
 // LayeredPolicy is the request policy an account gets, without its usage:
@@ -1899,8 +1943,9 @@ func (s *Service) enrichPageWithCeiling(ctx context.Context, viewer Viewer, raw 
 	available := map[MediaType]map[int]PresenceMatch{}
 	active := map[MediaType]map[int]*Request{}
 	following := map[MediaType]map[int]bool{}
+	quality := s.viewerPresenceQuality(ctx, viewer)
 	for mediaType, ids := range idsByType {
-		presence, err := s.lookupAvailable(ctx, mediaType, ids)
+		presence, err := s.lookupAvailable(ctx, mediaType, ids, quality)
 		if err != nil {
 			return nil, err
 		}
@@ -1949,11 +1994,69 @@ func (s *Service) enrichPageWithCeiling(ctx context.Context, viewer Viewer, raw 
 	return out, nil
 }
 
-func (s *Service) lookupPresence(ctx context.Context, mediaType MediaType, candidates []PresenceCandidate) (map[int]PresenceMatch, error) {
+// lookupPresence reports which candidates are in the library for a person
+// whose playback-quality ceiling is quality (see presenceQuality): only a
+// title with a version they may play counts. Empty quality counts any version.
+func (s *Service) lookupPresence(ctx context.Context, mediaType MediaType, candidates []PresenceCandidate, quality string) (map[int]PresenceMatch, error) {
 	if s.presence == nil {
 		return map[int]PresenceMatch{}, nil
 	}
-	return s.presence.Lookup(ctx, mediaType, candidates)
+	return s.presence.Lookup(ctx, mediaType, candidates, quality)
+}
+
+// presenceQuality is the playback-quality ceiling presence is judged under for
+// a person: a title is in the library for them only with a version they may
+// play, so one held only in 4K is missing for a Standard account or profile.
+// A profile that no longer exists is judged by its account's ceiling. ok is
+// false, with a warning logged, when the ceiling could not be read; each
+// caller decides what that means. A ctx from withPolicyCache reads each
+// person's ceiling once per call.
+func (s *Service) presenceQuality(ctx context.Context, userID int, profileID string) (quality string, ok bool) {
+	cache, _ := ctx.Value(policyCacheKey{}).(*policyCache)
+	key := requesterKey{userID: userID, profileID: profileID}
+	if cache != nil {
+		cache.mu.Lock()
+		defer cache.mu.Unlock()
+		if known, seen := cache.qualities[key]; seen {
+			return known.quality, known.ok
+		}
+	}
+	ok = true
+	if s.entitlements != nil {
+		ceiling, err := s.entitlements.MaxPlaybackQuality(ctx, userID, profileID)
+		if errors.Is(err, access.ErrProfileNotFound) && profileID != "" {
+			// A deleted profile's requests outlive it; its account's limit
+			// judges them from then on.
+			ceiling, err = s.entitlements.MaxPlaybackQuality(ctx, userID, "")
+		}
+		if err != nil {
+			ok = false
+			slog.WarnContext(ctx, "requests: playback quality lookup failed", "component", "requests",
+				"user_id", userID, "profile_id", profileID, "err", err)
+		} else {
+			quality = access.NormalizePlaybackQuality(ceiling)
+		}
+	}
+	if cache != nil {
+		cache.qualities[key] = knownQuality{quality: quality, ok: ok}
+	}
+	return quality, ok
+}
+
+// errRequesterQualityUnknown defers a submission whose library check needs
+// the requester's playback-quality ceiling while it cannot be read.
+var errRequesterQualityUnknown = errors.New("requester playback quality could not be read")
+
+// requesterPresenceQuality is presenceQuality for req's requester.
+func (s *Service) requesterPresenceQuality(ctx context.Context, req Request) (string, bool) {
+	return s.presenceQuality(ctx, req.RequestedByUserID, req.RequestedByProfileID)
+}
+
+// viewerPresenceQuality is presenceQuality for a viewer's own reads. A ceiling
+// that cannot be read counts every version, so a read never fails on it.
+func (s *Service) viewerPresenceQuality(ctx context.Context, viewer Viewer) string {
+	quality, _ := s.presenceQuality(ctx, viewer.UserID, viewer.ProfileID)
+	return quality
 }
 
 func requestPresenceCandidate(req Request) PresenceCandidate {
@@ -2047,7 +2150,7 @@ func tmdbMediaType(mediaType MediaType) string {
 	return "movie"
 }
 
-func (s *Service) lookupAvailable(ctx context.Context, mediaType MediaType, ids []int) (map[int]PresenceMatch, error) {
+func (s *Service) lookupAvailable(ctx context.Context, mediaType MediaType, ids []int, quality string) (map[int]PresenceMatch, error) {
 	if s.presence == nil {
 		return map[int]PresenceMatch{}, nil
 	}
@@ -2058,7 +2161,7 @@ func (s *Service) lookupAvailable(ctx context.Context, mediaType MediaType, ids 
 		}
 	}
 	candidates = s.hydratePresenceCandidates(ctx, mediaType, candidates)
-	matches, err := s.lookupPresence(ctx, mediaType, candidates)
+	matches, err := s.lookupPresence(ctx, mediaType, candidates, quality)
 	if err != nil {
 		return nil, err
 	}
@@ -2261,7 +2364,11 @@ func (s *Service) submitApprovedRequest(ctx context.Context, req Request, actor 
 		// a server whose plugin takes seasons; any other would add the whole
 		// series (see moreSeasonsRequestable). Otherwise it waits for the
 		// library, even when the server was set up after it was made.
-		matches, err := s.lookupPresence(ctx, req.MediaType, []PresenceCandidate{requestPresenceCandidate(req)})
+		quality, ok := s.requesterPresenceQuality(ctx, req)
+		if !ok {
+			return nil, errRequesterQualityUnknown
+		}
+		matches, err := s.lookupPresence(ctx, req.MediaType, []PresenceCandidate{requestPresenceCandidate(req)}, quality)
 		if err != nil {
 			return nil, err
 		}
@@ -2277,7 +2384,7 @@ func (s *Service) submitApprovedRequest(ctx context.Context, req Request, actor 
 			if !retrying {
 				// Seasons that reached the library since the request was made
 				// need no download: the reconcile pass completes the request.
-				fulfilled, _, err := s.requestFulfilled(ctx, req, match)
+				fulfilled, _, err := s.requestFulfilled(ctx, req, match, quality)
 				if err != nil {
 					return nil, err
 				}
@@ -2293,6 +2400,14 @@ func (s *Service) submitApprovedRequest(ctx context.Context, req Request, actor 
 				}
 			}
 			missingSeasons = true
+		} else if quality != "" {
+			// A forced 4K delivery can be above the requester's ceiling.
+			// On retry the server receiving the failed tier must still
+			// support seasons, even when no playable copy matched.
+			missingSeasons, err = s.deliveredSome(ctx, req.ID)
+			if err != nil {
+				return nil, err
+			}
 		}
 	}
 	claimed, ok, err := s.store.ClaimSubmission(ctx, req.ID, submitLease)
@@ -2367,18 +2482,6 @@ func (s *Service) submitClaimed(ctx context.Context, req Request, actor Viewer, 
 		// retries with backoff, and goes through once the connection is fixed.
 		return nil, errors.New(s.unusableRouterMessage(ctx, fc, req.MediaType))
 	}
-	if missingSeasons {
-		// missingSeasonsDeliverable checked every series connection (except
-		// on a retry of a request that delivered a quality); this guards the
-		// plugin actually chosen.
-		ok, err := s.routerSupportsSeasons(ctx, fc, installationID, capabilityID)
-		if err != nil {
-			return nil, err
-		}
-		if !ok {
-			return nil, errMissingSeasonsUnsupported("The request backend")
-		}
-	}
 	allowed, resolved := s.allowedQualities(ctx, req, fc.settings)
 	if !fc.settings.ForceDualQuality {
 		allowed = filterUnconfiguredOptionalQualities(allowed, conns)
@@ -2386,6 +2489,17 @@ func (s *Service) submitClaimed(ctx context.Context, req Request, actor Viewer, 
 	plan, done, err := s.planSubmission(ctx, req, actor, allowed, resolved && !s.skippedRouterConnection(ctx, fc, req.MediaType))
 	if done != nil || err != nil {
 		return done, err
+	}
+	if missingSeasons {
+		// Check only a backend that will receive a submission. A retry
+		// can finish by dropping a failed tier that is no longer wanted.
+		ok, err := s.routerSupportsSeasons(ctx, fc, installationID, capabilityID)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return nil, errMissingSeasonsUnsupported("The request backend")
+		}
 	}
 	s.populateRequesterIdentity(ctx, &req)
 	targets, msg, err := s.router.Fulfill(ctx, installationID, capabilityID, req, plan.want, conns)
@@ -2754,8 +2868,8 @@ func (s *Service) recordTargets(ctx context.Context, req Request, actor Viewer, 
 		}
 		// The plugin has already acted, so a completion that does not stand,
 		// or that could not be checked, is recorded as queued rather than
-		// dropped; reconcile completes it once the seasons are in.
-		status = completion.reported(ctx, s, StatusQueued, status)
+		// dropped; reconcile completes it once the library has what was asked for.
+		status = completion.reported(ctx, s, rt.Quality, StatusQueued, status)
 		message := rt.Message
 		if status == StatusFailed {
 			message = explainSubmissionFailure(req, message)
@@ -2768,7 +2882,7 @@ func (s *Service) recordTargets(ctx context.Context, req Request, actor Viewer, 
 		})
 	}
 	if completion.err != nil {
-		slog.WarnContext(ctx, "requests: could not check the requested seasons; holding the target", "component", "requests",
+		slog.WarnContext(ctx, "requests: could not check the library for a reported completion; holding the target", "component", "requests",
 			"request_id", req.ID, "err", completion.err)
 	}
 	for _, q := range plan.want {
@@ -2901,7 +3015,8 @@ const (
 // completeWaitingFromLibrary completes pending and recently failed requests
 // whose title has reached the library. Nothing is in flight for them, so they
 // run in their own rotation, apart from the requests that need router calls,
-// and one batched presence lookup per media type covers the whole batch.
+// and one batched presence lookup per media type and requester
+// playback-quality limit covers the whole batch.
 func (s *Service) completeWaitingFromLibrary(ctx context.Context, limit int, result *ReconcileResult) error {
 	waiting, err := s.store.ListLibraryWaitCandidates(ctx, limit)
 	if err != nil {
@@ -2931,54 +3046,24 @@ func (s *Service) completeWaitingFromLibrary(ctx context.Context, limit int, res
 	return nil
 }
 
-// presentRequests reports which requests are fulfilled by the library, with
-// one presence lookup per media type and one season lookup for every season
-// request: the title is in, or, for a season request, every requested season
-// is complete.
+// presentRequests reports which requests are fulfilled by the library for
+// their requester (see libraryStates): the title is in with a version the
+// requester may play, or, for a season request, every requested season is
+// complete in such versions. A request whose requester's ceiling cannot be
+// read counts as not present, so nothing completes or retires on a guess; the
+// next pass asks again.
 func (s *Service) presentRequests(ctx context.Context, reqs []*Request) (map[string]bool, error) {
-	byType := map[MediaType][]*Request{}
-	for _, req := range reqs {
-		if req != nil && req.TMDBID > 0 {
-			byType[req.MediaType] = append(byType[req.MediaType], req)
-		}
-	}
-	out := make(map[string]bool, len(reqs))
-	// Season requests whose series is in the library, by series content ID.
-	seasonRequests := map[string][]*Request{}
-	for mediaType, group := range byType {
-		candidates := make([]PresenceCandidate, 0, len(group))
-		for _, req := range group {
-			candidates = append(candidates, requestPresenceCandidate(*req))
-		}
-		matches, err := s.lookupPresence(ctx, mediaType, candidates)
-		if err != nil {
-			return nil, err
-		}
-		for _, req := range group {
-			match := matches[req.TMDBID]
-			if req.MediaType != MediaTypeSeries || len(req.Seasons) == 0 {
-				out[req.ID] = match.Available
-				continue
-			}
-			out[req.ID] = false
-			if match.Available && match.ContentID != "" {
-				seasonRequests[match.ContentID] = append(seasonRequests[match.ContentID], req)
-			}
-		}
-	}
-	resolver, ok := s.presence.(SeasonPresenceResolver)
-	if !ok || len(seasonRequests) == 0 {
-		return out, nil
-	}
-	bySeries, err := resolver.SeasonAvailability(ctx, slices.Collect(maps.Keys(seasonRequests)))
+	states, err := s.libraryStates(ctx, reqs, false)
 	if err != nil {
 		return nil, err
 	}
-	for series, group := range seasonRequests {
-		for _, req := range group {
-			progress := seasonProgress(req.Seasons, bySeries[series])
-			out[req.ID] = seasonsDelivered(progress, req.Status == StatusCompleted)
+	out := make(map[string]bool, len(states))
+	for req, state := range states {
+		if !isSeasonRequest(*req) {
+			out[req.ID] = state.match.Available
+			continue
 		}
+		out[req.ID] = state.seasonsRead && seasonsDelivered(state.progress, req.Status == StatusCompleted)
 	}
 	return out, nil
 }
@@ -2987,7 +3072,7 @@ func (s *Service) presentRequests(ctx context.Context, reqs []*Request) (map[str
 // whether its title is already in the library.
 func (s *Service) reconcileRequest(ctx context.Context, req Request, fc *fulfillContext, present bool) (reconcileChange, error) {
 	if present {
-		// The presence check is quality-agnostic (TMDB id only), so it must not
+		// Presence matches the title, not a target's quality, so it must not
 		// force-complete a request whose targets are still in flight — that would
 		// orphan in-progress downloads. Only take the shortcut for requests with
 		// no live target (pending, failed, waiting for the library without a
@@ -3070,8 +3155,9 @@ func (s *Service) reconcileRequest(ctx context.Context, req Request, fc *fulfill
 // status back (its server was skipped or failed, or the call did) keeps it
 // until it goes stale; see settleUnansweredDownload. Both reconcile and the
 // download refresh pass apply statuses here. A completion the plugin reports
-// for a season request stands only once the requested seasons are in the
-// library (see completionCheck); until then the target keeps its status and
+// does not always stand: a season request waits for its seasons, and a title
+// held only above the requester's ceiling for a version they may play (see
+// completionCheck); until then the target keeps its status and
 // only the raw status is written. When the library cannot be read, the other
 // statuses are still applied and the error is returned afterwards.
 func (s *Service) applyTargetStatuses(ctx context.Context, check *completionCheck, targets []Target, statuses []RouterTargetStatus) (reconcileChange, error) {
@@ -3091,7 +3177,9 @@ func (s *Service) applyTargetStatuses(ctx context.Context, check *completionChec
 			continue
 		}
 		status := target.Status
-		if newStatus := check.reported(ctx, s, target.Status, st.Status); newStatus != "" && newStatus != target.Status {
+		newStatus := check.reported(ctx, s, target.Quality, target.Status, st.Status)
+		switch {
+		case newStatus != "" && newStatus != target.Status:
 			_, err := s.store.UpdateTargetStatus(ctx, target.ID, newStatus, "", st.ExternalStatus, st.Message, Viewer{})
 			if errors.Is(err, ErrInvalidState) {
 				// Another pass finished the target since it was read.
@@ -3102,7 +3190,7 @@ func (s *Service) applyTargetStatuses(ctx context.Context, check *completionChec
 			}
 			status = newStatus
 			change = mergeReconcileChange(change, newStatus)
-		} else if st.ExternalStatus != "" && st.ExternalStatus != target.ExternalStatus {
+		case st.ExternalStatus != "" && st.ExternalStatus != target.ExternalStatus:
 			// The server's own state moved without changing the target's
 			// status (say, a download went from importing to stalled). Keep
 			// the raw status in step with the progress shown beside it.
@@ -3352,9 +3440,9 @@ const ExternalStatusPresenceConfirmed = "presence_confirmed"
 //
 // A queued target is closed out once it has gone stalledTargetHorizon without
 // a status change. A downloading target can be stuck the same way (see
-// stalledDownloadHorizon), but it may also be a real download that the
-// quality-agnostic presence check must not orphan, so it is closed out only
-// when all of these hold (see downloadRetirable):
+// stalledDownloadHorizon), but it may also be a real download that presence,
+// which matches the title and not a target's quality, must not orphan, so it
+// is closed out only when all of these hold (see downloadRetirable):
 //   - it has gone stalledDownloadHorizon without a status change;
 //   - it has no download progress on record, which only a plugin that
 //     reports progress keeps, and which an unanswered check clears;

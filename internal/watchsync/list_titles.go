@@ -53,6 +53,10 @@ type WatchlistTitles interface {
 	AddWatchlistTitle(ctx context.Context, userID int, profileID string, title WatchlistTitle, addedAt time.Time, request bool) (bool, error)
 	// RemoveWatchlistTitle takes the profile's entry for the title off.
 	RemoveWatchlistTitle(ctx context.Context, userID int, profileID string, title WatchlistTitle) error
+	// WithdrawLibraryItemRequest withdraws the request the profile's
+	// watchlist made for a library item's title, before the item leaves the
+	// watchlist.
+	WithdrawLibraryItemRequest(ctx context.Context, userID int, profileID string, itemID string) error
 	// RequestQueuedWatchlistTitles applies watchlist requests, in order, to
 	// the listed titles, so a title a request quota refused at import is
 	// requested on a later run.
@@ -412,7 +416,10 @@ func (s *Service) listTitlesSince(ctx context.Context, conn Connection, b listBi
 func (s *Service) removeLocalListItem(ctx context.Context, store userstore.UserStore, conn Connection, b listBinding, state ListItemState) error {
 	title, ok := watchlistTitleFromListItemID(state.MediaItemID)
 	if !ok {
-		return b.localRemove(ctx, store, conn.ProfileID, state.MediaItemID)
+		if b.kind != ListKindWatchlist {
+			return b.localRemove(ctx, store, conn.ProfileID, state.MediaItemID)
+		}
+		return s.removeLibraryWatchlistItem(ctx, store, conn, b, state.MediaItemID)
 	}
 	titles := s.watchlistTitles(b)
 	if titles == nil {
@@ -427,16 +434,52 @@ func (s *Service) removeLocalListItem(ctx context.Context, store userstore.UserS
 	return err
 }
 
+// removeLibraryWatchlistItem takes a library item off the watchlist after
+// withdrawing the request the watchlist made for its title: a title held only
+// above the viewer's playback quality limit sits on the library watchlist with
+// one. The withdrawal goes first, so a failure leaves the item for the next
+// run, and again once the item is gone, for a request an overlapping add made
+// in between, as removing the title does. An item already off the watchlist
+// touches no request.
+func (s *Service) removeLibraryWatchlistItem(ctx context.Context, store userstore.UserStore, conn Connection, b listBinding, itemID string) error {
+	titles := s.watchlistTitles(b)
+	if titles == nil {
+		return fmt.Errorf("watchlist titles are not available yet to remove %s", itemID)
+	}
+	listed, err := store.InWatchlist(ctx, conn.ProfileID, itemID)
+	if err != nil {
+		return err
+	}
+	if !listed {
+		return nil
+	}
+	if err := titles.WithdrawLibraryItemRequest(ctx, conn.UserID, conn.ProfileID, itemID); err != nil {
+		return err
+	}
+	if err := b.localRemove(ctx, store, conn.ProfileID, itemID); err != nil {
+		return err
+	}
+	still, err := store.InWatchlist(ctx, conn.ProfileID, itemID)
+	if err != nil {
+		return err
+	}
+	if still {
+		return nil
+	}
+	return titles.WithdrawLibraryItemRequest(ctx, conn.UserID, conn.ProfileID, itemID)
+}
+
 // removePromotedListTitle takes the one library item with the title's IDs off
 // the library watchlist, where promotion moves the entry. The row's IDs find
-// it after promotion deleted the title's own. Several items are left alone,
-// as promotion leaves them. It reports whether it removed one.
+// it after promotion deleted the title's own, and it withdraws the item's
+// watchlist request as any library item removal does. Several items are left
+// alone, as promotion leaves them. It reports whether it removed one.
 func (s *Service) removePromotedListTitle(ctx context.Context, store userstore.UserStore, conn Connection, b listBinding, titles WatchlistTitles, title WatchlistTitle, state ListItemState) (bool, error) {
 	promoted, err := titles.PromotedWatchlistItems(ctx, conn.UserID, conn.ProfileID, title, state.keptTitleIDs())
 	if err != nil || len(promoted) != 1 {
 		return false, err
 	}
-	return true, b.localRemove(ctx, store, conn.ProfileID, promoted[0])
+	return true, s.removeLibraryWatchlistItem(ctx, store, conn, b, promoted[0])
 }
 
 // heldTitleIDs returns every ID ("tmdb:550", "imdb:tt0137523") the titles

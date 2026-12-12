@@ -1784,8 +1784,13 @@
 ./internal/backup TestBeforeUpgradeDestinationsDB
 ./internal/backup TestBeforeUpgradeRetriesDB
 ./internal/catalog TestExternalIDLookupSkipsItemsWithAnotherTMDBIDDB
+./internal/catalog TestExternalIDLookupUnderQualityCeilingDB
 ./internal/catalog TestResolveProviderAliasesSkipsItemsWithAnotherTMDBIDDB
 ./internal/watchlist TestLibraryMatchesUsesTheTitlesRetainedIDsDB
+# A request card for a title held only above the viewer's playback quality
+# limit carries no library item; its title still reads as on the watchlist
+# through that item's library watchlist entry.
+./internal/watchlist TestOnLibraryWatchlistFindsTheTitlesLibraryItemDB
 
 # After TMDB repointed a movie and promotion moved its entry onto the library
 # item with the new ID, sync still finds that item through the IDs its row

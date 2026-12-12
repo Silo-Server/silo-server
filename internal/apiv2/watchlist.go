@@ -2,9 +2,12 @@ package apiv2
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 
+	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	"github.com/Silo-Server/silo-server/internal/imagesize"
+	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -65,7 +68,7 @@ func registerWatchlist(reg *Registry) {
 		"Add the item to the acting profile's watchlist. Adding an item already there succeeds and changes nothing, so a retry repeats no change or notification; it cannot resend notifications an interrupted earlier call never sent.")),
 		reg.addToWatchlist)
 	Register(reg, viewerNoContentMutation(humaOp(http.MethodDelete, Prefix+"/watchlist/{item_id}", "deleteWatchlistEntry", "watchlist",
-		"Remove the item from the acting profile's watchlist. An absent entry succeeds and changes nothing, so a retry repeats no change or notification; it cannot resend notifications an interrupted earlier call never sent.")),
+		"Remove the item from the acting profile's watchlist, withdrawing a request the watchlist made for its title while nothing has been sent for it. An absent entry succeeds and changes nothing, so a retry repeats no change or notification; it cannot resend notifications an interrupted earlier call never sent.")),
 		reg.deleteWatchlistEntry)
 }
 
@@ -159,8 +162,83 @@ func (reg *Registry) deleteWatchlistEntry(ctx context.Context, in *WatchlistItem
 	if p != nil {
 		return nil, p
 	}
-	if err := reg.deps.PersonalLists.RemoveFromWatchlist(ctx, viewer, string(in.ItemID)); err != nil {
+	itemID := string(in.ItemID)
+	var withdraw func() *Problem
+	if reg.deps.WatchlistTitles != nil && reg.deps.WatchlistRequests != nil {
+		// An absent entry makes this delete a no-op. Removing it anyway
+		// could erase a later add and leave its request open.
+		on, err := reg.libraryWatchlistHas(ctx, viewer, itemID)
+		if err != nil {
+			return nil, serviceProblem(err)
+		}
+		if !on {
+			return nil, nil
+		}
+		withdraw, p = reg.watchlistItemWithdrawal(ctx, viewer, itemID)
+		if p != nil {
+			return nil, p
+		}
+	}
+	if withdraw != nil {
+		if p := withdraw(); p != nil {
+			return nil, p
+		}
+	}
+	if err := reg.deps.PersonalLists.RemoveFromWatchlist(ctx, viewer, itemID); err != nil {
 		return nil, serviceProblem(err)
 	}
+	// An add of the same title can request between the first withdrawal and
+	// the removal; with the entry gone, withdrawing again leaves no request
+	// behind, as the title delete does.
+	if withdraw != nil {
+		if p := reg.withdrawAfterRemoval(ctx, viewer, itemID, withdraw); p != nil {
+			return nil, p
+		}
+	}
 	return nil, nil
+}
+
+// withdrawAfterRemoval withdraws again once the item is off the library
+// watchlist. A failed recheck is logged rather than failing the removal that
+// already happened.
+func (reg *Registry) withdrawAfterRemoval(ctx context.Context, viewer handlers.PersonalListViewer, itemID string, withdraw func() *Problem) *Problem {
+	on, err := reg.libraryWatchlistHas(ctx, viewer, itemID)
+	if err != nil {
+		slog.WarnContext(ctx, "rechecking the library watchlist after a removal failed; its watchlist request may stay open",
+			"component", "watchlist", "item_id", itemID, "error", err)
+		return nil
+	}
+	if on {
+		return nil
+	}
+	return withdraw()
+}
+
+// watchlistItemWithdrawal prepares the withdrawal for a listed item.
+// Run it first so a failure leaves the entry for a retry.
+func (reg *Registry) watchlistItemWithdrawal(ctx context.Context, viewer handlers.PersonalListViewer, itemID string) (func() *Problem, *Problem) {
+	mediaType, tmdbIDs, err := reg.deps.WatchlistTitles.WatchlistItemTitle(ctx, itemID)
+	if err != nil {
+		return nil, serviceProblem(err)
+	}
+	if len(tmdbIDs) == 0 {
+		return nil, nil
+	}
+	// The withdrawal only touches the profile's own unsent watchlist request,
+	// so the account and profile are all it needs.
+	rv := mediarequests.Viewer{UserID: viewer.UserID, ProfileID: viewer.ProfileID}
+	return func() *Problem {
+		if err := reg.withdrawWatchlistRequests(ctx, rv, mediaType, tmdbIDs); err != nil {
+			return requestProblem(err)
+		}
+		return nil
+	}, nil
+}
+
+// libraryWatchlistHas reports whether the item is on the viewer's library
+// watchlist. Unlike the entry read, it promotes nothing, so a delete never
+// adds first.
+func (reg *Registry) libraryWatchlistHas(ctx context.Context, viewer handlers.PersonalListViewer, itemID string) (bool, error) {
+	_, onItems, err := reg.deps.WatchlistTitles.WatchlistMembership(ctx, viewer, nil, []string{itemID})
+	return onItems[itemID], err
 }

@@ -62,7 +62,7 @@ type FeatureStatus struct {
 	WatchlistTitlesSupported bool `json:"watchlist_titles_supported" doc:"Whether the server keeps watchlist entries for titles the library doesn't have: the /watchlist/titles operations, and in_watchlist on discovery results and the title detail. False while requests are disabled, when those operations answer 409 capability_disabled, and for a profile blocked from requests, when they answer 403; the entries are kept."`
 	// WatchlistRequests is the effective watchlist-requests setting for the
 	// viewer.
-	WatchlistRequests bool `json:"watchlist_requests" doc:"Whether adding a title the library doesn't have to the watchlist also requests it (or follows its request) for this viewer: requests and watchlist requests are on for the server, the profile has not opted out, and the viewer may request."`
+	WatchlistRequests bool `json:"watchlist_requests" doc:"Whether adding a title the library doesn't have to the watchlist also requests it (or follows its request) for this viewer, as does adding a library title held only above the viewer's playback quality limit while it has no open request: requests and watchlist requests are on for the server, the profile has not opted out, and the viewer may request."`
 	// DiscoverRowsSupported advertises the admin-defined Discover layout.
 	DiscoverRowsSupported bool `json:"discover_rows_supported" doc:"Whether the Discover page follows an admin-defined layout: listDiscoverSections may hold rows beyond the six built-in ones, in any order, and lists every row in row_order; getDiscoverRow pages any title row."`
 	// RemoveFailedSupported advertises DELETE /requests/{id}.

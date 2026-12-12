@@ -10,8 +10,10 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
+	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/metadata/tmdb"
 	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
+	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/watchlist"
 )
 
@@ -33,6 +35,37 @@ type fakeWatchlistTitles struct {
 	// readdedConcurrently makes a delete see the title back on the
 	// watchlist after its removal, as an add running alongside it would.
 	readdedConcurrently bool
+	// itemTitles holds each library item's media type and TMDB IDs.
+	itemTitles map[string]watchlist.TitleKey
+	// library is the library watchlist membership reads, when set.
+	library         *fakePersonalLists
+	afterMembership func()
+}
+
+func (f *fakeWatchlistTitles) LibraryWatchlistTitles(_ context.Context, viewer handlers.PersonalListViewer, keys []watchlist.TitleKey) (map[watchlist.TitleKey]bool, error) {
+	out := map[watchlist.TitleKey]bool{}
+	if f.library == nil {
+		return out, nil
+	}
+	for item, key := range f.itemTitles {
+		if !slices.Contains(keys, key) {
+			continue
+		}
+		for _, e := range f.library.watchlist {
+			if e.ProfileID == viewer.ProfileID && e.MediaItemID == item {
+				out[key] = true
+			}
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeWatchlistTitles) WatchlistItemTitle(_ context.Context, itemID string) (string, []int, error) {
+	k, ok := f.itemTitles[itemID]
+	if !ok {
+		return "", nil, nil
+	}
+	return k.MediaType, []int{k.TMDBID}, nil
 }
 
 func (f *fakeWatchlistTitles) ListWatchlistTitlesPage(_ context.Context, viewer handlers.PersonalListViewer, after *watchlist.PageKey, limit int) ([]watchlist.Entry, error) {
@@ -60,7 +93,7 @@ func (f *fakeWatchlistTitles) FindWatchlistTitle(_ context.Context, mediaType st
 func (f *fakeWatchlistTitles) AddWatchlistTitle(_ context.Context, viewer handlers.PersonalListViewer, snap watchlist.Snapshot) (handlers.WatchlistTitleAdded, error) {
 	f.viewers = append(f.viewers, viewer)
 	f.added = append(f.added, snap)
-	if f.itemID == "" && !f.removedConcurrently {
+	if !f.removedConcurrently {
 		if f.onList == nil {
 			f.onList = map[watchlist.TitleKey]bool{}
 		}
@@ -85,14 +118,25 @@ func (f *fakeWatchlistTitles) WatchlistTitleOff(_ context.Context, _ handlers.Pe
 	return !f.onList[key], nil
 }
 
-func (f *fakeWatchlistTitles) WatchlistMembership(_ context.Context, _ handlers.PersonalListViewer, keys []watchlist.TitleKey, _ []string) (map[watchlist.TitleKey]bool, map[string]bool, error) {
+func (f *fakeWatchlistTitles) WatchlistMembership(_ context.Context, viewer handlers.PersonalListViewer, keys []watchlist.TitleKey, itemIDs []string) (map[watchlist.TitleKey]bool, map[string]bool, error) {
 	on := map[watchlist.TitleKey]bool{}
 	for _, k := range keys {
 		if f.known[k] != nil || f.onList[k] {
 			on[k] = true
 		}
 	}
-	return on, map[string]bool{}, nil
+	onItems := map[string]bool{}
+	if f.library != nil {
+		for _, e := range f.library.watchlist {
+			if e.ProfileID == viewer.ProfileID && slices.Contains(itemIDs, e.MediaItemID) {
+				onItems[e.MediaItemID] = true
+			}
+		}
+	}
+	if f.afterMembership != nil {
+		f.afterMembership()
+	}
+	return on, onItems, nil
 }
 
 // fakeWatchlistRequests is a WatchlistRequestService with a fixed ceiling
@@ -102,9 +146,20 @@ type fakeWatchlistRequests struct {
 	ceiling  string
 	details  map[int]*tmdb.MediaDetail
 
+	// available holds the TMDB IDs the library has in a version the
+	// viewer may play.
+	available map[int]bool
+	// openRequest holds the TMDB IDs someone else has an open request for.
+	openRequest map[int]bool
+
 	requested   []mediarequests.WatchlistTitle
 	withdrawn   []int
 	withdrawErr map[int]error
+	// open holds the TMDB IDs with an open watchlist request, which a
+	// withdrawal closes. requestAfterWithdraw opens one after the first
+	// withdrawal, as an add running alongside a delete would.
+	open                 map[int]bool
+	requestAfterWithdraw int
 }
 
 func (f *fakeWatchlistRequests) WatchlistCeiling(context.Context, mediarequests.Viewer) (string, error) {
@@ -129,13 +184,26 @@ func (f *fakeWatchlistRequests) RequestFromWatchlist(_ context.Context, _ mediar
 
 func (f *fakeWatchlistRequests) WithdrawWatchlistRequest(_ context.Context, _ mediarequests.Viewer, _ mediarequests.MediaType, tmdbID int) error {
 	f.withdrawn = append(f.withdrawn, tmdbID)
+	delete(f.open, tmdbID)
+	if f.requestAfterWithdraw == tmdbID {
+		f.requestAfterWithdraw = 0
+		f.open[tmdbID] = true
+	}
 	return f.withdrawErr[tmdbID]
 }
 
 func (f *fakeWatchlistRequests) WatchlistRequestStates(_ context.Context, _ mediarequests.Viewer, titles []mediarequests.WatchlistTitle) (map[mediarequests.WatchlistKey]mediarequests.RequestState, error) {
 	out := map[mediarequests.WatchlistKey]mediarequests.RequestState{}
 	for _, t := range titles {
-		out[mediarequests.WatchlistKey{MediaType: t.MediaType, TMDBID: t.TMDBID}] = mediarequests.RequestState{Requestable: true}
+		state := mediarequests.RequestState{Requestable: true}
+		if f.available[t.TMDBID] {
+			state = mediarequests.RequestState{Reason: "already_available"}
+		}
+		// As the service does, an open request is reported before availability.
+		if f.openRequest[t.TMDBID] {
+			state = mediarequests.RequestState{Status: mediarequests.StatusPending, Reason: "already_requested"}
+		}
+		out[mediarequests.WatchlistKey{MediaType: t.MediaType, TMDBID: t.TMDBID}] = state
 	}
 	return out, nil
 }
@@ -220,4 +288,153 @@ func TestDeleteWatchlistTitleKeepsRequestOfConcurrentReadd(t *testing.T) {
 	if !slices.Equal(reqs.withdrawn, []int{949}) {
 		t.Fatalf("withdrawn = %v, want only the withdrawal before the removal", reqs.withdrawn)
 	}
+}
+
+// A title the viewer can open in the library is requested from the watchlist
+// only when no version there is within their playback quality limit, as a
+// movie held only in 4K is for a viewer limited to Standard.
+func TestAddWatchlistTitleInLibraryRequestsOnlyWhenNotAvailableToTheViewer(t *testing.T) {
+	heat := map[int]*tmdb.MediaDetail{949: {MediaType: "movie", ID: 949, Title: "Heat", Year: 1995}}
+	for _, tc := range []struct {
+		name      string
+		available bool
+		open      bool
+		// itemTMDB is the TMDB ID the library item carries, 949 when unset.
+		itemTMDB  int
+		itemAvail bool
+		itemOpen  bool
+		want      int
+	}{
+		{name: "available to the viewer", available: true, want: 0},
+		{name: "available to the viewer with another's open request", available: true, open: true, want: 0},
+		{name: "held only above the viewer's limit", want: 1},
+		// TMDB moved the title to 949 while the library copy still carries
+		// its former ID: the copy the viewer may play is found by the item.
+		{name: "library copy under a former TMDB ID the viewer may play", itemTMDB: 100, itemAvail: true, want: 0},
+		{name: "library copy under a former TMDB ID held above the limit", itemTMDB: 100, want: 1},
+		{name: "library copy under a former TMDB ID with an open request", itemTMDB: 100, itemOpen: true, want: 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			itemTMDB := tc.itemTMDB
+			if itemTMDB == 0 {
+				itemTMDB = 949
+			}
+			titles := &fakeWatchlistTitles{itemID: "item-heat", itemTitles: map[string]watchlist.TitleKey{"item-heat": {MediaType: "movie", TMDBID: itemTMDB}}}
+			reqs := &fakeWatchlistRequests{details: heat, available: map[int]bool{949: tc.available, 100: tc.itemAvail}, openRequest: map[int]bool{949: tc.open, 100: tc.itemOpen}}
+			h := newTestHandler(t, watchlistTitlesDeps(titles, reqs))
+			rec := do(t, h, http.MethodPut, "/api/v2/watchlist/titles/movie/949", "", viewerHeaders())
+			if rec.Code != http.StatusOK {
+				t.Fatalf("%d %s", rec.Code, rec.Body.String())
+			}
+			if len(reqs.requested) != tc.want || len(reqs.withdrawn) != 0 {
+				t.Fatalf("requested = %v withdrawn = %v; want %d requests and none withdrawn", reqs.requested, reqs.withdrawn, tc.want)
+			}
+		})
+	}
+}
+
+// Removing a library item from the watchlist withdraws the request the
+// watchlist made for its title, as removing the title does: a title held only
+// above the viewer's playback quality limit sits on the library watchlist
+// with a request. Removing an item that is not there changes nothing.
+func TestDeleteWatchlistItemWithdrawsItsWatchlistRequest(t *testing.T) {
+	titles := &fakeWatchlistTitles{itemTitles: map[string]watchlist.TitleKey{
+		"series:c":     {MediaType: "series", TMDBID: 949},
+		"series:other": {MediaType: "series", TMDBID: 950},
+	}}
+	reqs := &fakeWatchlistRequests{}
+	lists := &fakePersonalLists{watchlist: watchlistRows()}
+	titles.library = lists
+	deps := watchlistTitlesDeps(titles, reqs)
+	deps.PersonalLists = lists
+	h := newTestHandler(t, deps)
+
+	// An add running alongside requests after the first withdrawal; the
+	// delete still leaves no request behind.
+	reqs.open = map[int]bool{949: true}
+	reqs.requestAfterWithdraw = 949
+	if rec := do(t, h, http.MethodDelete, "/api/v2/watchlist/series:c", "", viewerHeaders()); rec.Code != http.StatusNoContent {
+		t.Fatalf("%d %s", rec.Code, rec.Body.String())
+	}
+	if reqs.open[949] {
+		t.Fatalf("the watchlist request for 949 is still open (withdrawn = %v)", reqs.withdrawn)
+	}
+	if slices.ContainsFunc(lists.watchlist, func(e userstore.WatchlistEntry) bool { return e.MediaItemID == "series:c" && e.ProfileID == "p-owner" }) {
+		t.Fatal("series:c is still on the watchlist")
+	}
+
+	// Not on the watchlist: no request or follow is touched.
+	reqs.withdrawn = nil
+	for _, item := range []string{"series:other", "series:c"} {
+		if rec := do(t, h, http.MethodDelete, "/api/v2/watchlist/"+item, "", viewerHeaders()); rec.Code != http.StatusNoContent {
+			t.Fatalf("%s: %d %s", item, rec.Code, rec.Body.String())
+		}
+	}
+	if len(reqs.withdrawn) != 0 {
+		t.Fatalf("withdrawn = %v, want none for items not on the watchlist", reqs.withdrawn)
+	}
+
+	// The delete has observed absence when another add finishes. It must
+	// leave the new entry and its pending request together.
+	titles.afterMembership = func() {
+		titles.afterMembership = nil
+		lists.watchlist = watchlistRows()
+		reqs.open[949] = true
+	}
+	if rec := do(t, h, http.MethodDelete, "/api/v2/watchlist/series:c", "", viewerHeaders()); rec.Code != http.StatusNoContent {
+		t.Fatalf("%d %s", rec.Code, rec.Body.String())
+	}
+	if !reqs.open[949] || !slices.ContainsFunc(lists.watchlist, func(e userstore.WatchlistEntry) bool { return e.MediaItemID == "series:c" && e.ProfileID == "p-owner" }) {
+		t.Fatal("delete of an absent item interfered with a later add")
+	}
+}
+
+// A result held only above the viewer's playback quality limit carries no
+// catalog item, yet reads as on the watchlist when its title's library item
+// is there.
+func TestRequestResultWithoutCatalogItemReadsItsLibraryWatchlistEntry(t *testing.T) {
+	lists := &fakePersonalLists{watchlist: []userstore.WatchlistEntry{{ProfileID: "p-owner", MediaItemID: "movie:heat", AddedAt: "2026-01-02T03:04:05Z"}}}
+	deps := requestDeps(fixtureRequests())
+	deps.PersonalLists = lists
+	deps.WatchlistTitles = &fakeWatchlistTitles{
+		itemTitles: map[string]watchlist.TitleKey{"movie:heat": {MediaType: "movie", TMDBID: 949}},
+		library:    lists,
+	}
+	for _, tc := range []struct {
+		name    string
+		quality string
+		want    bool
+	}{
+		// Only a limited viewer can have such a result, so only they look.
+		{"viewer limited to Standard", "1080p", true},
+		{"viewer without a limit", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			deps.ViewerAccess = apimw.NewViewerAccessMiddleware(qualityResolver{quality: tc.quality})
+			h := newTestHandler(t, deps)
+			rec := do(t, h, http.MethodGet, "/api/v2/requests/search?q=heat", "", viewerHeaders())
+			if rec.Code != http.StatusOK {
+				t.Fatalf("%d %s", rec.Code, rec.Body.String())
+			}
+			var page struct {
+				Results []struct {
+					TMDBID      int  `json:"tmdb_id"`
+					InWatchlist bool `json:"in_watchlist"`
+				} `json:"results"`
+			}
+			decodeBody(t, rec.Body, &page)
+			if len(page.Results) != 1 || page.Results[0].InWatchlist != tc.want {
+				t.Fatalf("results = %+v, want in_watchlist %v", page.Results, tc.want)
+			}
+		})
+	}
+}
+
+// qualityResolver gives every viewer the same playback quality limit.
+type qualityResolver struct{ quality string }
+
+func (r qualityResolver) Resolve(ctx context.Context, in access.ResolveInput) (access.Scope, error) {
+	scope, err := fakeResolver{}.Resolve(ctx, in)
+	scope.MaxPlaybackQuality = r.quality
+	return scope, err
 }
