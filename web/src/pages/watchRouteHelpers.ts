@@ -355,7 +355,8 @@ export function buildWatchPageProps({
   const preferredSubtitleLanguage =
     request.prePlaySubtitleMode === "off"
       ? ""
-      : request.prePlaySubtitleMode === "explicit"
+      : request.prePlaySubtitleMode === "explicit" &&
+          requestSubtitleSelection?.language !== UNTAGGED_SUBTITLE_LANGUAGE
         ? (requestSubtitleSelection?.language ?? null)
         : basePreferredSubtitleLanguage;
   const subtitleMode =

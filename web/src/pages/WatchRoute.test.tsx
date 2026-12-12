@@ -394,6 +394,11 @@ describe("initial subtitle track", () => {
       ],
     } satisfies FileVersion;
     const otherVersion = { ...version, file_id: 8 };
+    const taggedVersion = {
+      ...version,
+      file_id: 9,
+      subtitle_tracks: [{ ...untitled, index: 2, language: "fr" }],
+    };
     const props = buildWatchPageProps({
       request: createWatchRouteRequest({
         contentId: "movie-1",
@@ -407,11 +412,14 @@ describe("initial subtitle track", () => {
           track_index: 3,
         },
       }),
-      item: makeWatchDetail({ versions: [version, otherVersion] }),
+      item: makeWatchDetail({ versions: [version, otherVersion, taggedVersion] }),
       currentProfile: profile,
     });
 
-    expect(props.initialSubtitleTrackIndexByFileId).toEqual({ 7: 1, 8: 0 });
+    // A pick with no language leaves the profile language available for
+    // subtitle search and versions without the selected track.
+    expect(props.preferredSubtitleLanguage).toBe("fr");
+    expect(props.initialSubtitleTrackIndexByFileId).toEqual({ 7: 1, 8: 0, 9: 0 });
   });
 
   it.each([
