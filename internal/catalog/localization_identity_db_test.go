@@ -43,7 +43,7 @@ func TestUpsertForIdentitySkipsAReplacedIdentityDB(t *testing.T) {
 	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, id) })
 	repo := NewMediaItemLocalizationRepository(pool)
 	stale := &models.MediaItemLocalization{ContentID: id, Language: "fr", Title: "Mauvais", LogoPath: "tmdb/movie/100/logo/original.webp"}
-	if written, err := repo.UpsertForIdentity(ctx, stale, ItemIdentity{Tmdb: "100"}); err != nil || !written {
+	if written, err := repo.UpsertForIdentity(ctx, stale, ItemIdentity{Tmdb: "100"}, false); err != nil || !written {
 		t.Fatalf("write for the held identity: written=%v err=%v", written, err)
 	}
 
@@ -70,7 +70,7 @@ func TestUpsertForIdentitySkipsAReplacedIdentityDB(t *testing.T) {
 	}
 	done := make(chan result, 1)
 	go func() {
-		written, err := repo.UpsertForIdentity(ctx, stale, ItemIdentity{Tmdb: "100"})
+		written, err := repo.UpsertForIdentity(ctx, stale, ItemIdentity{Tmdb: "100"}, false)
 		done <- result{written, err}
 	}()
 	// Commit only once the refresh's write waits on the correction's lock.

@@ -1351,6 +1351,9 @@
 ./internal/catalog TestPlainAITranslationFillsOnlyEmptyFields
 ./internal/catalog TestAITranslationOfChangedSourceIsDropped
 
+# Item refreshes preserve AI provenance until localized provider text replaces it.
+./internal/metadata TestRefreshKeepsItemLocalizationProvenanceDB
+
 # A provider refresh with no translation clears only a copy of the base item's text.
 ./internal/catalog TestProviderUpsertClearsCopiedBaseTextOnly
 

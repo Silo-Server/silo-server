@@ -41,7 +41,7 @@ func (r *MediaItemLocalizationRepository) Upsert(ctx context.Context, loc *model
 	_, err := r.pool.Exec(ctx, fmt.Sprintf(itemLocalizationUpsertSQL, `VALUES (
 			$1, $2, $3, $4, $5, $6,
 			$7, $8, $9, $10, $11, $12, $13, $14
-		)`), itemLocalizationUpsertArgs(loc)...)
+		)`), itemLocalizationUpsertArgs(loc, false)...)
 	if err != nil {
 		return fmt.Errorf("upserting media item localization: %w", err)
 	}
@@ -55,20 +55,21 @@ type ItemIdentity struct{ Tmdb, Tvdb, Imdb string }
 // UpsertForIdentity is Upsert for a write that fetched the localization under
 // identity. It lands only while the item still holds that identity, and
 // reports whether it did. A correction that committed in between replaced the
-// identity and cleared the rows; the old title's text and artwork stay out.
+// identity and cleared the old title's localized text and artwork.
+// textLocked protects the stored AI overview and tagline when the write lands.
 // The item row is share-locked first, as the correction's transaction locks
 // it before its localization rows, so the check and the write see one
 // identity: a correction still in flight is waited for and then re-checked.
-func (r *MediaItemLocalizationRepository) UpsertForIdentity(ctx context.Context, loc *models.MediaItemLocalization, identity ItemIdentity) (bool, error) {
+func (r *MediaItemLocalizationRepository) UpsertForIdentity(ctx context.Context, loc *models.MediaItemLocalization, identity ItemIdentity, textLocked bool) (bool, error) {
 	if loc == nil || loc.ContentID == "" || loc.Language == "" {
 		return false, errors.New("invalid media item localization")
 	}
-	args := append(itemLocalizationUpsertArgs(loc), identity.Tmdb, identity.Tvdb, identity.Imdb)
+	args := append(itemLocalizationUpsertArgs(loc, textLocked), identity.Tmdb, identity.Tvdb, identity.Imdb)
 	tag, err := r.pool.Exec(ctx, fmt.Sprintf(itemLocalizationUpsertSQL, `SELECT
 			$1, $2, $3, $4, $5, $6,
 			$7, $8, $9, $10, $11, $12, $13, $14
 		FROM media_items
-		WHERE content_id = $1 AND tmdb_id = $15 AND tvdb_id = $16 AND imdb_id = $17
+		WHERE content_id = $1 AND tmdb_id = $16 AND tvdb_id = $17 AND imdb_id = $18
 		FOR SHARE`), args...)
 	if err != nil {
 		return false, fmt.Errorf("upserting media item localization: %w", err)
@@ -76,11 +77,11 @@ func (r *MediaItemLocalizationRepository) UpsertForIdentity(ctx context.Context,
 	return tag.RowsAffected() > 0, nil
 }
 
-func itemLocalizationUpsertArgs(loc *models.MediaItemLocalization) []any {
+func itemLocalizationUpsertArgs(loc *models.MediaItemLocalization, textLocked bool) []any {
 	return []any{loc.ContentID, loc.Language, loc.Title, loc.SortTitle, loc.Overview, loc.Tagline,
 		loc.PosterPath, loc.PosterSourcePath, loc.PosterThumbhash,
 		loc.BackdropPath, loc.BackdropSourcePath, loc.BackdropThumbhash,
-		loc.LogoPath, loc.LogoSourcePath}
+		loc.LogoPath, loc.LogoSourcePath, textLocked}
 }
 
 // itemLocalizationUpsertSQL takes the row source: a VALUES list, or a SELECT
@@ -100,10 +101,12 @@ const itemLocalizationUpsertSQL = `
 					AND media_item_localizations.overview = (SELECT mi.overview FROM media_items mi WHERE mi.content_id = EXCLUDED.content_id)
 					THEN ''
 				WHEN media_item_localizations.overview_source = 'manual' OR EXCLUDED.overview = ''
+					OR ($15 AND media_item_localizations.overview_source = 'ai')
 					THEN media_item_localizations.overview
 				ELSE EXCLUDED.overview END,
 			overview_source = CASE
 				WHEN media_item_localizations.overview_source = 'manual' OR EXCLUDED.overview = ''
+					OR ($15 AND media_item_localizations.overview_source = 'ai')
 					THEN media_item_localizations.overview_source
 				ELSE 'provider' END,
 			tagline = CASE
@@ -111,10 +114,12 @@ const itemLocalizationUpsertSQL = `
 					AND media_item_localizations.tagline = (SELECT mi.tagline FROM media_items mi WHERE mi.content_id = EXCLUDED.content_id)
 					THEN ''
 				WHEN media_item_localizations.tagline_source = 'manual' OR EXCLUDED.tagline = ''
+					OR ($15 AND media_item_localizations.tagline_source = 'ai')
 					THEN media_item_localizations.tagline
 				ELSE EXCLUDED.tagline END,
 			tagline_source = CASE
 				WHEN media_item_localizations.tagline_source = 'manual' OR EXCLUDED.tagline = ''
+					OR ($15 AND media_item_localizations.tagline_source = 'ai')
 					THEN media_item_localizations.tagline_source
 				ELSE 'provider' END,
 			poster_path = EXCLUDED.poster_path,

@@ -222,7 +222,7 @@ type metadataSeasonRepo interface {
 
 type metadataItemLocalizationRepo interface {
 	Get(ctx context.Context, contentID, language string) (*models.MediaItemLocalization, error)
-	UpsertForIdentity(ctx context.Context, loc *models.MediaItemLocalization, identity catalog.ItemIdentity) (bool, error)
+	UpsertForIdentity(ctx context.Context, loc *models.MediaItemLocalization, identity catalog.ItemIdentity, textLocked bool) (bool, error)
 	ClearMatchText(ctx context.Context, contentID string, keepTitle, keepText bool) error
 }
 
@@ -3810,6 +3810,7 @@ func (s *MetadataService) mergeAndPersist(
 		if localMetadataUnreadableLevels(ctx)&localArtworkItem != 0 {
 			copiesOf = nil
 		}
+		textLocked := isFieldLocked(locked, FieldOverview)
 		loc := buildItemLocalizationRecord(
 			existingLoc, contentID, req.Language, contentType, localizedItemText(fetchedText, accumulator, locked), copiesOf,
 			images, mergeMode, req.Language, fallbackLanguage,
@@ -3818,7 +3819,7 @@ func (s *MetadataService) mergeAndPersist(
 		)
 		// The row describes the identity this write stored. A correction
 		// that committed since has cleared the rows, and this one stays out.
-		written, err := s.itemLocalizationRepo.UpsertForIdentity(ctx, loc, catalog.ItemIdentity{Tmdb: item.TmdbID, Tvdb: item.TvdbID, Imdb: item.ImdbID})
+		written, err := s.itemLocalizationRepo.UpsertForIdentity(ctx, loc, catalog.ItemIdentity{Tmdb: item.TmdbID, Tvdb: item.TvdbID, Imdb: item.ImdbID}, textLocked)
 		if err != nil {
 			return nil, fmt.Errorf("upserting item localization: %w", err)
 		}
@@ -6292,10 +6293,9 @@ func dropAIText(value *string, source string) {
 
 // localizedItemText is the text a non-canonical write stores in the item's
 // localization row: the text fetched in the request language, except that a
-// locked field keeps the stored canonical value, as the base item does. A
-// provider's fallback title (the original title, for want of one in the
-// request language) is no translation, so the row keeps what it has or falls
-// back to the base title.
+// locked field uses the stored canonical value. The upsert preserves locked
+// AI text using the current row. A provider's fallback title is omitted so
+// the row keeps its localized title or falls back to the base title.
 func localizedItemText(fetched, canonical *MetadataResult, locked []MetadataField) *MetadataResult {
 	text := *fetched
 	if text.TitleIsFallback {
@@ -6343,10 +6343,8 @@ func buildItemLocalizationRecord(
 		*loc = *existing
 		loc.ContentID = contentID
 		loc.Language = language
-		// AI text is not dropped here, unlike seasons and episodes: a locked
-		// field passes the canonical value as accumulator, so a dropped field
-		// would fill with canonical text. A nil canonical leaves stored copies
-		// alone.
+		dropAIText(&loc.Overview, loc.OverviewSource)
+		dropAIText(&loc.Tagline, loc.TaglineSource)
 		if canonical != nil {
 			clearCanonicalCopy(&loc.Title, canonical.Title)
 			clearCanonicalCopy(&loc.SortTitle, canonical.SortTitle)
