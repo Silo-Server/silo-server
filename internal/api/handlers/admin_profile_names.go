@@ -21,12 +21,22 @@ const adminHistoryProfileNameSQL = `COALESCE(NULLIF(up.name, ''), NULLIF(h.profi
 // row: the profile as up, and its latest recorded history name as pn. The
 // history lookup is skipped while the profile still has a name.
 func insightsProfileJoinSQL(alias string, outsidePostgres bool) string {
-	return adminProfileJoinSQL(alias, outsidePostgres) + `
+	return adminProfileJoinSQL(alias, outsidePostgres) + insightsRecordedProfileJoinSQL(alias, false)
+}
+
+// People search also needs the last nonempty recorded name when a current
+// name exists. Other reads only need it as a fallback.
+func insightsRecordedProfileJoinSQL(alias string, searching bool) string {
+	guard := ""
+	if !searching {
+		guard = "AND COALESCE(up.name, '') = ''"
+	}
+	return `
 		LEFT JOIN LATERAL (
 			SELECT p.profile_name
 			FROM admin_playback_history p
-			WHERE COALESCE(up.name, '') = ''
-			  AND p.user_id = ` + alias + `.user_id AND p.profile_id = ` + alias + `.profile_id AND p.profile_name <> ''
+			WHERE p.user_id = ` + alias + `.user_id AND p.profile_id = ` + alias + `.profile_id AND p.profile_name <> ''
+			  ` + guard + `
 			ORDER BY p.ended_at DESC
 			LIMIT 1
 		) pn ON TRUE`

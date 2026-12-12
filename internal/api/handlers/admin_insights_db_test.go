@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -240,6 +241,7 @@ func assertHistoryNamesProfilesAsTheyAreNowDB(t *testing.T, pool *pgxpool.Pool, 
 	if names["p-alice"] != "Alicia" || names["p-kids"] != "Kids" {
 		t.Fatalf("people profile names = %v, want p-alice as Alicia and p-kids as Kids", names)
 	}
+	assertPeopleRenameSearchDB(t, pool)
 
 	// A legacy Postgres profile can have the same ID as a SQLite profile.
 	// Its name must not replace the recorded name or match a history search.
@@ -259,6 +261,46 @@ func assertHistoryNamesProfilesAsTheyAreNowDB(t *testing.T, pool *pgxpool.Pool, 
 	}, false)
 	if err != nil || len(people.Accounts) != 0 {
 		t.Errorf("SQLite People matched inactive Postgres name, err=%v", err)
+	}
+}
+
+func assertPeopleRenameSearchDB(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	ctx := t.Context()
+	// Unlike "Alice", the recorded name "Kids" cannot match the username.
+	if _, err := pool.Exec(ctx, `INSERT INTO user_profiles (id, user_id, name)
+		SELECT 'p-kids', id, 'Junior' FROM users WHERE username = 'alice'`); err != nil {
+		t.Fatal(err)
+	}
+	provider, err := NewAdminInsightsProvider(ctx, pool, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer provider.Close()
+	h := &AdminHandler{pool: pool, InsightsSource: provider}
+	search := func(term string) *AdminInsightsPeople {
+		t.Helper()
+		got, err := h.ReadAdminInsightsPeople(ctx, AdminInsightsPeopleQuery{
+			AdminInsightsWindowQuery: AdminInsightsWindowQuery{Range: "7d", TZ: "UTC"},
+			Search:                   term,
+		}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	all := search("")
+	idx := slices.IndexFunc(all.Accounts, func(a AdminInsightsPersonAccount) bool { return a.Username == "alice" })
+	if idx < 0 || !slices.ContainsFunc(all.Accounts[idx].Profiles, func(p AdminInsightsPersonProfile) bool {
+		return p.ProfileID == "p-kids" && p.ProfileName == "Junior"
+	}) {
+		t.Fatalf("missing renamed profile in %+v", all.Accounts)
+	}
+	for _, term := range []string{"junior", " KiD "} {
+		got := search(term)
+		if got.TotalAccounts != 1 || len(got.Accounts) != 1 || !reflect.DeepEqual(got.Accounts[0], all.Accounts[idx]) {
+			t.Errorf("search %q returned %+v, want the full account with its current profile names", term, got.Accounts)
+		}
 	}
 }
 

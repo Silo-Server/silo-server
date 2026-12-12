@@ -2611,7 +2611,9 @@ window. The implementation and its edge cases are documented in
   `library_id`, `search`, `sort` (`watch_time`, `plays`, `direct_pct`, `completion_pct`,
   `last_seen`), `dir` (`asc`, `desc`), `limit` (1..100), and `offset`, returning account
   rollups with `total_watch_seconds`, nested household profiles, and live session indicators.
-  An account or profile appears when it has any session in the window. `top_profiles` ranks
+  An account or profile appears when it has any session in the window. Search matches the
+  username, a profile's displayed name or its latest nonempty name recorded in playback
+  history. A match returns the whole account with its profiles. `top_profiles` ranks
   up to 10 profiles across all accounts by plays, whatever the sort, search or page.
 - `GET /api/v2/admin/insights/titles` (`getAdminInsightsTitles`) accepts optional
   `library_id`, `user_id`, `profile_id`, `sort` (`plays`, `watch_time`, `viewers`) and `limit`
