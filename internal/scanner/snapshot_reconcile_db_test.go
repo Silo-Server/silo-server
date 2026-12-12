@@ -1333,3 +1333,41 @@ func TestScanFileKeepsSharedSnapshotsDB(t *testing.T) {
 	}
 	check()
 }
+
+func TestScanFileRefreshesGroupOverrideDB(t *testing.T) {
+	ctx := t.Context()
+	root := t.TempDir()
+	path := filepath.Join(root, "Harbor (2025)", "Harbor (2025).mkv")
+	writeRelinkTestMedia(t, path, 1)
+	pool, folder, scan := snapshotReconcileLibraryOfType(t, "movies", root)
+	snapshotReconcileScan(t, scan, folder)
+	group := func() models.ScannedMediaGroup {
+		t.Helper()
+		rows, _, err := NewScannedGroupRepository(pool).ListByFolder(ctx, folder.ID, "", "", 10, 0)
+		if err != nil || len(rows) != 1 {
+			t.Fatalf("want one group, got %v, %v", rows, err)
+		}
+		return rows[0]
+	}
+	initial := group()
+	overrides := NewMediaGroupOverrideRepository(pool)
+	if err := overrides.Upsert(ctx, models.MediaGroupOverride{
+		MediaFolderID: folder.ID, GroupKeyVersion: initial.GroupKeyVersion,
+		ContentGroupKey: initial.ContentGroupKey, ForcedTmdbID: "123",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	snapshotReconcileScan(t, scan, folder)
+	if got := group(); got.TmdbID != "123" {
+		t.Fatalf("manual match missing: %+v", got)
+	}
+	if err := overrides.Delete(ctx, folder.ID, initial.GroupKeyVersion, initial.ContentGroupKey); err != nil {
+		t.Fatal(err)
+	}
+	if err := scan.ScanFile(ctx, path, folder); err != nil {
+		t.Fatal(err)
+	}
+	if got := group(); got.TmdbID != initial.TmdbID || got.OverrideSource != initial.OverrideSource {
+		t.Errorf("removed match retained: tmdb=%q, source=%q", got.TmdbID, got.OverrideSource)
+	}
+}

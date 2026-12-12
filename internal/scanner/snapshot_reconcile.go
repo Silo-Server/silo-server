@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -17,8 +18,9 @@ import (
 
 // The four scan snapshot tables (scanned_media_groups, observed_media_locations,
 // media_group_locations and scanned_media_roots) are reconciled by directory
-// scans and seeded by single-file scans. One batch per call takes the table's folder lock,
-// upserts only the rows that differ from the stored ones and, for a pruning
+// scans and seeded by single-file scans. A file scan takes the four folder locks
+// in one batch, in root, group, location and group-location order. A directory
+// scan takes one table's folder lock per batch, upserts changed rows and, for a pruning
 // call, deletes the stored rows of one scope that the scan did not see. A full
 // scan also sweeps the first three with DeleteOutsideRoots, which takes the same
 // folder lock and deletes the rows outside every library path that no file
@@ -143,16 +145,30 @@ type snapshotTable[T any] struct {
 	keys      []snapshotColumn[T]
 	values    []snapshotColumn[T]
 
-	insertSQL string
+	fileSQL   string
 	upsertSQL string
 	deleteSQL string
 }
 
 func newSnapshotTable[T any](name, scopeColumn string, scopePath func(*T) string, keys, values []snapshotColumn[T]) snapshotTable[T] {
 	table := snapshotTable[T]{name: name, scopeColumn: scopeColumn, scopePath: scopePath, keys: keys, values: values}
-	insert := renderSnapshotInsert(name, table.keySpecs(), table.valueSpecs())
-	table.insertSQL = insert + "ON CONFLICT DO NOTHING"
-	table.upsertSQL = insert + renderSnapshotUpsert(name, table.keySpecs(), table.valueSpecs())
+	keySpecs, valueSpecs := table.keySpecs(), table.valueSpecs()
+	insert := renderSnapshotInsert(name, keySpecs, valueSpecs)
+	table.upsertSQL = insert + renderSnapshotUpsert(name, keySpecs, valueSpecs)
+	table.fileSQL = insert + "ON CONFLICT DO NOTHING"
+	if name == "scanned_media_groups" {
+		// An operator can add, change or remove a match between scans. Refresh
+		// that identity without replacing evidence gathered from all siblings.
+		identity := slices.DeleteFunc(valueSpecs, func(c snapshotColumnSpec) bool {
+			switch c.name {
+			case "observed_file_count", "sample_file_path", "sample_observed_root_path", "evidence_json":
+				return true
+			}
+			return false
+		})
+		table.fileSQL = insert + renderSnapshotUpsert(name, keySpecs, identity) +
+			" AND (t.override_source = 'manual' OR EXCLUDED.override_source = 'manual')"
+	}
 	if scopeColumn != "" {
 		table.deleteSQL = renderSnapshotDelete(name, scopeColumn, table.keySpecs())
 	}
@@ -194,7 +210,7 @@ func snapshotArrayParams(specs []snapshotColumnSpec, first int) string {
 	return strings.Join(parts, ", ")
 }
 
-// renderSnapshotInsert is shared by the insert-only and upsert statements.
+// renderSnapshotInsert is shared by file and directory scans.
 // $1 is the folder ID and $2... the column arrays, keys first. Both timestamps
 // use statement_timestamp() so every new row gets the same first and last sighting.
 func renderSnapshotInsert(table string, keys, values []snapshotColumnSpec) string {
@@ -266,19 +282,19 @@ func (tb snapshotTable[T]) deleteArgs(folderID int, scope string, rows []T) []an
 // existing counts, samples or primary groups.
 func seedFileSnapshots(ctx context.Context, pool *pgxpool.Pool, folderID int, roots []models.ScannedMediaRoot, groups groupInferenceResult) error {
 	batch := &pgx.Batch{}
-	scannedRootSnapshot.queueInsert(batch, folderID, roots)
-	scannedGroupSnapshot.queueInsert(batch, folderID, groups.ScannedGroups)
-	observedLocationSnapshot.queueInsert(batch, folderID, groups.Locations)
-	groupLocationSnapshot.queueInsert(batch, folderID, groups.GroupLocations)
+	scannedRootSnapshot.queueFileSnapshot(batch, folderID, roots)
+	scannedGroupSnapshot.queueFileSnapshot(batch, folderID, groups.ScannedGroups)
+	observedLocationSnapshot.queueFileSnapshot(batch, folderID, groups.Locations)
+	groupLocationSnapshot.queueFileSnapshot(batch, folderID, groups.GroupLocations)
 	return sendSnapshotBatch(ctx, pool, batch)
 }
 
-func (tb snapshotTable[T]) queueInsert(batch *pgx.Batch, folderID int, rows []T) {
+func (tb snapshotTable[T]) queueFileSnapshot(batch *pgx.Batch, folderID int, rows []T) {
 	if len(rows) == 0 {
 		return
 	}
 	batch.Queue(snapshotFolderLockSQL(tb.name), snapshotFolderLockArg(folderID))
-	batch.Queue(tb.insertSQL, tb.upsertArgs(folderID, rows)...)
+	batch.Queue(tb.fileSQL, tb.upsertArgs(folderID, rows)...)
 }
 
 // reconcile makes the stored rows of folderID match rows in one batch, which
