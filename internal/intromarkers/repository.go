@@ -81,6 +81,9 @@ const candidateFileColumns = `
 	       mf.intro_markers_source,
 	       mf.intro_markers_confidence,
 	       mf.intro_markers_algorithm,
+	       mf.intro_markers_detected_at,
+	       CASE WHEN mf.intro_markers_source IN ('plugin', 'online') AND jsonb_array_length(mf.marker_segments) >= 2
+	            THEN mf.marker_segments END,
 	       mf.credits_start,
 	       mf.credits_end,
 	       mf.credits_markers_source,
@@ -482,6 +485,8 @@ func scanCandidates(rows pgx.Rows, extra ...any) ([]Candidate, error) {
 			&c.IntroMarkersSource,
 			&c.IntroMarkersConfidence,
 			&c.IntroMarkersAlgorithm,
+			&c.IntroMarkersDetectedAt,
+			&c.ProviderIntros,
 			&c.CreditsStart,
 			&c.CreditsEnd,
 			&c.CreditsMarkersSource,

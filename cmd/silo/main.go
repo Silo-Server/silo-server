@@ -1077,6 +1077,11 @@ func main() {
 			log.Fatalf("failed to run migrations: %v", migErr)
 		}
 		slog.Info("database migrations applied")
+	} else if bc.Mode == "frontend" {
+		// Frontends serve catalog requests but leave migrations to the primary.
+		if err := catalog.CheckRuleFunctions(ctx, pool); err != nil {
+			log.Fatalf("frontend requires the smart collection migrations on the primary: %v", err)
+		}
 	}
 
 	// Step 3: Load settings from DB. settingsRepo is the encrypting decorator so
