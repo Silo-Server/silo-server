@@ -16,14 +16,32 @@ var replacements = [...]string{
 	"farm-cat", "farm-duck", "farm-goat", "farm-donkey", "farm-rabbit", "farm-alpaca",
 }
 
-var retiredPreset = regexp.MustCompile(`^(avatar-[1-8]|dicebear:[[:space:]]*(identicon|initials|bottts-neutral|fun-emoji|pixel-art-neutral)[[:space:]]*:[[:space:]]*[a-zA-Z0-9-]{1,64})$`)
+var legacySeed = regexp.MustCompile(`^[a-zA-Z0-9-]{1,64}$`)
+
+func retiredPreset(id string) bool {
+	switch id {
+	case "avatar-1", "avatar-2", "avatar-3", "avatar-4", "avatar-5", "avatar-6", "avatar-7", "avatar-8":
+		return true
+	}
+	value, ok := strings.CutPrefix(id, "dicebear:")
+	if !ok {
+		return false
+	}
+	// The old API trimmed Unicode whitespace for validation but stored the original fields.
+	style, seed, _ := strings.Cut(value, ":")
+	switch strings.TrimSpace(style) {
+	case "identicon", "initials", "bottts-neutral", "fun-emoji", "pixel-art-neutral":
+		return legacySeed.MatchString(strings.TrimSpace(seed))
+	}
+	return false
+}
 
 // Reference maps stored references and writes from older clients to the
 // same preset without rewriting profiles on read. Uploads and empty values
 // retain their original meaning. Unknown IDs never become paths.
 func Reference(profileID, ref string) string {
 	id := strings.TrimPrefix(strings.TrimSpace(ref), PresetPrefix)
-	if retiredPreset.MatchString(id) {
+	if retiredPreset(id) {
 		id = replacements[crc32.ChecksumIEEE([]byte(profileID))%uint32(len(replacements))]
 	}
 	if knownPreset(id) {

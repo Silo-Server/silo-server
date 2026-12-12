@@ -134,7 +134,11 @@ func TestAvatarWritesFollowTheHouseholdRule(t *testing.T) {
 // third-party URL from it.
 func TestProfileAvatarPresetCompatibility(t *testing.T) {
 	h := &ProfileHandler{}
-	for _, raw := range []string{"preset:dicebear:identicon:swift-fox", "dicebear:fun-emoji:cow", "avatar-1", "preset:avatar-8"} {
+	for _, raw := range []string{
+		"preset:dicebear:identicon:swift-fox", "dicebear:fun-emoji:cow",
+		"preset:dicebear:\u00a0initials\u2003:\u202fcow",
+		"avatar-1", "preset:avatar-8",
+	} {
 		for id, animal := range map[string]string{"profile-1": "horse", "profile-2": "cat"} {
 			profile := userstore.Profile{ID: id, Avatar: raw}
 			v := h.profileResponseWith(t.Context(), profile, profilePreferences{})
