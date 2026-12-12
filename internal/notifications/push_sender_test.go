@@ -527,14 +527,14 @@ func TestPushSenderParksDisabledDeployment(t *testing.T) {
 }
 
 func TestPushRetirementUsesProviderReasonBeforeLegacyMessage(t *testing.T) {
-	seen := time.UnixMilli(2000)
+	seen := time.UnixMilli(2000).Add(time.Microsecond)
 	for _, tc := range []struct {
 		platform, code, reason, message string
 		invalidated                     int64
 		retire                          bool
 	}{
 		{PushPlatformApple, "apns_rejected", "", "APNs rejected the notification: ExpiredToken", 0, true},
-		{PushPlatformApple, "apns_rejected", "Unregistered", "", 1000, false},
+		{PushPlatformApple, "apns_rejected", "Unregistered", "", 2000, false},
 		{PushPlatformApple, "apns_rejected", "Unregistered", "", 3000, true},
 		{PushPlatformAndroid, "fcm_rejected", "UNREGISTERED", "", 0, true},
 		{PushPlatformAndroid, "fcm_rejected", "SENDER_ID_MISMATCH", "FCM rejected the notification: UNREGISTERED", 0, false},
@@ -548,5 +548,34 @@ func TestPushRetirementUsesProviderReasonBeforeLegacyMessage(t *testing.T) {
 		if shouldRetireDevice(device, 422, response) != tc.retire {
 			t.Errorf("wrong device action for %+v", tc)
 		}
+	}
+}
+
+type relaySnapshotReader struct {
+	mapSettingStore
+	err error
+}
+
+func (r relaySnapshotReader) GetMany(_ context.Context, _ ...string) (map[string]string, error) {
+	return r.mapSettingStore, r.err
+}
+
+func TestPushSenderReadsOneRelaySnapshot(t *testing.T) {
+	ctx := context.Background()
+	values := mapSettingStore{SettingPushRelayAPIKey: "old", SettingPushRelayDeploymentID: "old-id"}
+	reader := &relaySnapshotReader{mapSettingStore: values}
+	settings := NewSettings(reader)
+	// Only the deployment ID is in the per-setting cache when a replica
+	// replaces both persisted fields.
+	_ = settings.PushRelayDeploymentID(ctx)
+	values[SettingPushRelayDeploymentID], values[SettingPushRelayAPIKey] = "new-id", "new"
+	sender := newPushSender(nil, nil, nil, settings)
+	current, err := sender.prepareRelayCredential(ctx)
+	if err != nil || current.DeploymentID != "new-id" || current.APIKey != "new" {
+		t.Fatal("relay identity and capability must come from the same read")
+	}
+	reader.err = errors.New("unavailable")
+	if _, err := sender.prepareRelayCredential(ctx); err == nil {
+		t.Fatal("used a partial snapshot after a read failure")
 	}
 }

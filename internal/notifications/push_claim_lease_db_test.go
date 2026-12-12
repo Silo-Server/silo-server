@@ -178,7 +178,7 @@ func TestPushSendRunsInsideTheClaimLeaseDB(t *testing.T) {
 // The old deployment may have accepted the first POST. A retry is safe only
 // while the original ledger can still decide it.
 func TestPushRetryKeepsRelayOwnerDB(t *testing.T) {
-	for _, tc := range []string{"same", "replacement", "rejected replay", "expired", "legacy"} {
+	for _, tc := range []string{"same", "replacement", "rejected replay", "expired", "legacy", "refreshed", "changed token"} {
 		t.Run(tc, func(t *testing.T) {
 			ctx := context.Background()
 			h := newPushLeaseHarness(t)
@@ -207,6 +207,19 @@ func TestPushRetryKeepsRelayOwnerDB(t *testing.T) {
 				store.values[SettingPushRelayDeploymentID] = "replacement"
 				h.sender.settings = NewSettings(store)
 			}
+			if tc == "refreshed" || tc == "changed token" {
+				token := strings.Repeat("a", 64)
+				if tc == "changed token" {
+					token = strings.Repeat("b", 64)
+				}
+				_, err := h.repo.UpsertApple(ctx, ApplePushDeviceRegistration{
+					UserID: h.account, ProfileID: "default", DeviceID: h.prefix + "-phone", APNsToken: token,
+					APNsEnvironment: APNsEnvironmentSandbox, APNsTopic: ApplePushTopicSilo, PushMode: PushModePrivatePush,
+				}, h.sender.cipher)
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
 			update := "next_retry_at=now()-interval '1 second'"
 			if tc == "expired" {
 				update += ", relay_started_at=now()-interval '24 hours'"
@@ -222,7 +235,7 @@ func TestPushRetryKeepsRelayOwnerDB(t *testing.T) {
 				t.Fatalf("reclaim %v: %v", rows, err)
 			}
 			result := h.sender.processAttempt(ctx, rows[0])
-			if tc == "same" {
+			if tc == "same" || tc == "refreshed" {
 				if result == nil || result.Outcome != PushOutcomeDelivered || calls != 2 {
 					t.Fatalf("same ledger result %+v calls %d", result, calls)
 				}
@@ -264,5 +277,32 @@ func TestPushRetirementMatchesRegistrationDB(t *testing.T) {
 				t.Fatalf("enabled %t, code %v", enabled, code)
 			}
 		})
+	}
+}
+
+func TestPushRetryAfterRejectedFirstSubmissionDB(t *testing.T) {
+	h := newPushLeaseHarness(t)
+	ctx := context.Background()
+	relay := &rejectingRelay{t: t, accepted: "fresh.capability", rejectCode: "unauthorized"}
+	sender, store := newRejectedCredentialSender(t, relay)
+	h.sender.settings = sender.settings
+	h.sender.lastRelayReplacement = h.sender.now() // Simulate the replacement cooldown.
+	h.relay = relay.roundTrip
+	claim := h.claim(t, h.prefix+"-rejected")
+	if row := h.sender.processAttempt(ctx, claim); row == nil || row.Outcome != PushOutcomeRetrying {
+		t.Fatalf("first attempt %+v", row)
+	}
+	store.values[SettingPushRelayDeploymentID] = "deployment-fresh"
+	store.values[SettingPushRelayAPIKey] = relay.accepted
+	h.sender.settings = NewSettings(store)
+	if _, err := h.pool.Exec(ctx, "UPDATE push_delivery_attempts SET next_retry_at=now()-interval '1 second' WHERE id=$1", claim.ID); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := h.repo.ClaimDuePushAttempts(ctx, 1)
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("reclaimed %v: %v", rows, err)
+	}
+	if row := h.sender.processAttempt(ctx, rows[0]); row == nil || row.Outcome != PushOutcomeDelivered || len(relay.sendAuth) != 2 {
+		t.Fatalf("retry %+v sends %d", row, len(relay.sendAuth))
 	}
 }

@@ -379,7 +379,8 @@ func (r *PushDeviceRepository) claimPushAttempts(ctx context.Context, query stri
 func (r *PushDeviceRepository) bindRelay(ctx context.Context, attempt PushDeliveryAttempt, prior, owner string) (bool, error) {
 	tag, err := r.pool.Exec(ctx, `
 		UPDATE push_delivery_attempts
-		SET relay_owner = $3, relay_started_at = COALESCE(relay_started_at, now())
+		SET relay_owner = $3,
+            relay_started_at = CASE WHEN $3 = '' THEN NULL ELSE COALESCE(relay_started_at, now()) END
         WHERE id = $1 AND outcome = 'retrying' AND next_retry_at = $2 AND next_retry_at > now()
           AND relay_owner = $4
           AND (relay_started_at IS NULL OR relay_started_at > now() - interval '23 hours 55 minutes')`,

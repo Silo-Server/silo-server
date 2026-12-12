@@ -611,6 +611,7 @@
 ./internal/notifications TestPushLateFinishAfterReclaimLeavesTheNewClaimDB
 ./internal/notifications TestPushRetryKeepsRelayOwnerDB
 ./internal/notifications TestPushRetirementMatchesRegistrationDB
+./internal/notifications TestPushRetryAfterRejectedFirstSubmissionDB
 ./internal/notifications TestWebPushLateFinishAfterReclaimLeavesTheNewClaimDB
 
 # Session-less Android push retirement is ordered against registration by generation.
