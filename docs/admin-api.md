@@ -2198,10 +2198,12 @@ session recorded before watch time was measured only knows where it ended
 (`end_position_seconds`), so its end position is capped at its wall-clock length;
 that estimate still counts pauses and seeks.
 
-A profile lists under its current display name (`user_profiles.name`), so a
-rename shows at once. A profile that no longer exists lists under the name on
-its most recent `admin_playback_history` row with a nonempty profile name, and
-under its profile id when it has no such row. Ties are broken on a stable key
+A profile lists under its current display name (`user_profiles.name`). The
+leaderboard is cached for five minutes, so a rename can take that long to
+show. A profile that no longer exists lists under the name on its most recent
+`admin_playback_history` row with a nonempty profile name, and under its
+profile id when it has no such row; so does every profile when
+`userdb.backend=sqlite` keeps profiles outside Postgres. Ties are broken on a stable key
 (`media_item_id`, or `user_id`/`profile_id`) so equal rows keep their order
 between refreshes. No poster URLs are returned — the bar-list widgets do not need them, and it keeps
 the query cheap.
@@ -2446,9 +2448,12 @@ lists with an empty `username`; an item no longer in the catalog lists with an e
 `media_title` and `media_type`. `profile_name` is the profile's current display name, so
 renaming a profile renames it on the attempts recorded before the rename, and `search`
 matches the same name. The stored row keeps the name the profile had when the attempt
-ended; a deleted profile lists under that name, or under its profile id when none was
-recorded. Insights (people, title viewers, problems and refused starts) name profiles the
-same way. A missing database returns 503; storage errors are
+ended; an attempt by a deleted profile lists under that name, or under its profile id when
+none was recorded. With `userdb.backend=sqlite`, profiles are not in Postgres and every
+attempt lists under its stored name. Insights names profiles the same way: problem
+sessions per attempt, and people, title viewers and refused starts by the current name or,
+for a deleted profile, the latest stored one. Insights reads served from its cache can
+show the earlier name until the cache refreshes. A missing database returns 503; storage errors are
 masked as 500.
 
 `ended_after` and `ended_before`

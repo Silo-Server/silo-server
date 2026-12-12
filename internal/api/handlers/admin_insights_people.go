@@ -170,7 +170,8 @@ func insightsPeopleProfilesSQL(with, counted string) string {
 // Admin screens show a profile's current name for its whole history, so a
 // rename reaches the plays recorded before it. The name stored on a history
 // row is the fallback once the profile is deleted, and the profile id is the
-// last resort.
+// last resort. With userdb.backend=sqlite the profiles are not in
+// user_profiles, so every read takes the fallback.
 
 // adminHistoryProfileJoinSQL joins the profile behind history row h as up.
 const adminHistoryProfileJoinSQL = `LEFT JOIN user_profiles up ON up.user_id = h.user_id AND up.id = h.profile_id`
