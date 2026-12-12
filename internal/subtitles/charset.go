@@ -85,7 +85,9 @@ func damagedUTF8(data []byte) bool {
 // read rather than file structure such as ASS headers. Data the cue parser
 // cannot read is used whole.
 func cueText(format SubtitleFormat, data []byte) []byte {
-	cues, err := ParseCuesForFormat(format, data)
+	// Keep the original empty-line boundaries for encoding detection.
+	// Changing the sample can change delivered bytes under the same revision.
+	cues, err := parseCuesForFormat(format, data, false)
 	if err != nil || len(cues) == 0 {
 		return data
 	}
