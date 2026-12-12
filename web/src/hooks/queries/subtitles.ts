@@ -1,4 +1,10 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+  type QueryFilters,
+} from "@tanstack/react-query";
 import { toast } from "sonner";
 import { t } from "@/i18n";
 
@@ -167,18 +173,20 @@ export function useSubtitleProviderStatus() {
   });
 }
 
-function refreshSubtitlePreference(client: QueryClient, prefId: string) {
-  // Play uses prefetched defaults immediately, even during a refetch. Drop
-  // the movie or series and any pending prefetch whose series is still unknown.
-  client.removeQueries({
+async function refreshSubtitlePreference(client: QueryClient, prefId: string) {
+  const watch: QueryFilters = {
     queryKey: [...itemKeys.all, "watchDetail"],
-    type: "inactive",
     predicate: ({ state }) => {
       const detail = state.data as WatchDetail | undefined;
       return !detail || detail.content_id === prefId || detail.series_id === prefId;
     },
-  });
-  void invalidateItemDetails(client);
+  };
+  // Play starts from cached data even during a refetch. Discard prefetches,
+  // but keep a mounted player's data while refreshing it. A first read can
+  // predate the save and would otherwise be reused by invalidateQueries.
+  client.removeQueries({ ...watch, type: "inactive" });
+  await client.cancelQueries(watch);
+  await Promise.all([client.invalidateQueries(watch), invalidateItemDetails(client)]);
 }
 
 /**
@@ -206,7 +214,7 @@ export function useDeleteSubtitlePreference() {
     // Not awaited: the write has landed, and a caller waiting on mutateAsync
     // to learn that should not also wait for these refetches.
     onSuccess: (_, prefId) => {
-      refreshSubtitlePreference(queryClient, prefId);
+      void refreshSubtitlePreference(queryClient, prefId);
       // The player and the settings screens read these keys through the
       // effective endpoint, so the cleared rows have to leave that cache too.
       void queryClient.invalidateQueries({ queryKey: [...settingsKeys.all, "values"] });
@@ -270,7 +278,7 @@ export function useSetSubtitlePreference() {
     },
     // Not awaited, as in useDeleteSubtitlePreference.
     onSuccess: (_, { prefId }) => {
-      refreshSubtitlePreference(queryClient, prefId);
+      void refreshSubtitlePreference(queryClient, prefId);
     },
     onError: (err) => {
       toastSettingWriteError(err, t("web.common.toast.subtitles.savePreferenceFailed"));

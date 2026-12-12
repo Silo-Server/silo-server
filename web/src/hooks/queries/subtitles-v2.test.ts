@@ -147,23 +147,50 @@ it("saves an untagged item-page pick with no subtitle language", async () => {
   ]);
 });
 
-it("does not start Play with the series language cleared by an untagged pick", async () => {
-  mocks.capture.mockReturnValue({ profileId: "p-owner" });
-  mocks.v2.mockResolvedValue(undefined);
-  const client = new QueryClient();
-  const wrapper = ({ children }: { children: ReactNode }) =>
-    createElement(QueryClientProvider, { client }, children);
-  const key = itemKeys.watchDetail("episode-2", 7);
-  client.setQueryData(key, { series_id: "series", effective_subtitle_language: "es" });
-  const { result } = renderHook(useSetSubtitlePreference, { wrapper });
-  await result.current.mutateAsync({
-    prefId: "series",
-    selection: { source: "external", language: "unknown", codec: "srt", label: "", track_index: 3 },
-  });
+it.each(["prefetched", "playing", "loading"])(
+  "refreshes the cleared series language for a %s episode",
+  async (state) => {
+    mocks.capture.mockReturnValue({ profileId: "p-owner" });
+    const client = new QueryClient();
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(QueryClientProvider, { client }, children);
+    const key = itemKeys.watchDetail("episode-2", 7);
+    if (state === "loading") {
+      // Play started a read just before the save completed.
+      mocks.v2.mockReturnValueOnce(new Promise(() => {}));
+    } else {
+      client.setQueryData(key, { series_id: "series", effective_subtitle_language: "es" });
+    }
+    const useEpisode = () => useWatchDetail("episode-2", 7);
+    const playing = state === "prefetched" ? null : renderHook(useEpisode, { wrapper });
+    const { result } = renderHook(useSetSubtitlePreference, { wrapper });
+    mocks.v2.mockResolvedValueOnce(undefined).mockResolvedValue({
+      content_id: "episode-2",
+      series_id: "series",
+      versions: [],
+      subtitles: [],
+      effective_subtitle_language: "fr",
+    });
+    await result.current.mutateAsync({
+      prefId: "series",
+      selection: {
+        source: "external",
+        language: "unknown",
+        codec: "srt",
+        label: "",
+        track_index: 3,
+      },
+    });
 
-  // Play can start with cached data even while a stale query refetches.
-  mocks.v2.mockResolvedValue({ versions: [], subtitles: [], effective_subtitle_language: "fr" });
-  const watch = renderHook(() => useWatchDetail("episode-2", 7), { wrapper });
-  expect(watch.result.current.data?.effective_subtitle_language).not.toBe("es");
-  await waitFor(() => expect(watch.result.current.data?.effective_subtitle_language).toBe("fr"));
-});
+    if (playing) {
+      await waitFor(() =>
+        expect(playing.result.current.data?.effective_subtitle_language).toBe("fr"),
+      );
+      playing.unmount();
+    }
+    // Play can start with cached data even while a stale query refetches.
+    const watch = renderHook(useEpisode, { wrapper });
+    expect(watch.result.current.data?.effective_subtitle_language).not.toBe("es");
+    await waitFor(() => expect(watch.result.current.data?.effective_subtitle_language).toBe("fr"));
+  },
+);
