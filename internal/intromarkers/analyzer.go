@@ -1593,6 +1593,7 @@ func (a *Analyzer) analyzeGroup(ctx context.Context, group candidateGroup, opts 
 	fingerprintsComplete := counts.failed == 0 && counts.deferred == 0
 	complete := fingerprintsComplete && !group.HeldOut
 	segments := group.seasonIntros(inputs, manualInputs, a.config, complete)
+	var corrected map[int]bool
 	writeFailures := 0
 	for _, input := range inputs {
 		candidate := input.Candidate
@@ -1634,6 +1635,10 @@ func (a *Analyzer) analyzeGroup(ctx context.Context, group candidateGroup, opts 
 			summary.ChromaprintMarkersWritten++
 			if displaced {
 				summary.DisplacedChapterIntrosWithdrawn++
+				if corrected == nil {
+					corrected = make(map[int]bool)
+				}
+				corrected[candidate.FileID] = true
 			}
 			if segment.Algorithm == ChromaprintAnchorAlgorithm {
 				summary.AnchorMarkersWritten++
@@ -1648,6 +1653,11 @@ func (a *Analyzer) analyzeGroup(ctx context.Context, group candidateGroup, opts 
 	}
 	if opts.persistState {
 		settle(status)
+		if len(corrected) > 0 {
+			// Save the markers we actually wrote. A later refresh can put
+			// the rejected chapter back without changing the file.
+			state.InputSignature = groupInputSignatureAfter(group, corrected)
+		}
 		// A settled group is skipped until its inputs change, so a failed
 		// write leaves it failed, to be analyzed again by the next run.
 		if writeFailures > 0 {
@@ -1674,6 +1684,10 @@ func (a *Analyzer) analyzeGroup(ctx context.Context, group candidateGroup, opts 
 // again (#5628 review). A group whose files all have audio keeps its
 // signature.
 func groupInputSignature(group candidateGroup) string {
+	return groupInputSignatureAfter(group, nil)
+}
+
+func groupInputSignatureAfter(group candidateGroup, corrected map[int]bool) string {
 	signature := InputSignature(group.Candidates)
 	if group.HeldOut {
 		signature += ":held-out"
@@ -1692,7 +1706,7 @@ func groupInputSignature(group candidateGroup) string {
 	if digest := chapterDigest(group.Candidates); digest != "" {
 		signature += ":chapters=" + digest
 	}
-	signature += group.introReviewSignature()
+	signature += group.introReviewSignature(corrected)
 	if group.OpeningNamed {
 		signature += ":opening-named"
 	}

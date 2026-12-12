@@ -126,14 +126,14 @@ func (g candidateGroup) seasonIntros(inputs, manualInputs []fingerprintInput, cf
 
 // A provider refresh can change a pair without changing the file.
 // Revisit only groups with new evidence or a newly suspect chapter.
-func (g candidateGroup) introReviewSignature() string {
+func (g candidateGroup) introReviewSignature(corrected map[int]bool) string {
 	var parts []string
 	for _, c := range g.Candidates {
 		if r := c.recap; r.prefix > 0 {
 			parts = append(parts, fmt.Sprintf("recap:%d:%.3f:%.3f:%.3f", c.FileID, r.prefix, r.chapter.Start, r.chapter.End))
-		} else if chapterClassIntro(c) || c.holdsDisplacedCorrection() {
-			// Keep this part stable across the correction. Chapter metadata
-			// already contributes its own digest.
+		} else if corrected[c.FileID] || c.holdsDisplacedCorrection() {
+			parts = append(parts, fmt.Sprintf("displaced:%d", c.FileID))
+		} else if chapterClassIntro(c) {
 			parts = append(parts, fmt.Sprintf("chapter:%d", c.FileID))
 		}
 		if c.providerIntro() {

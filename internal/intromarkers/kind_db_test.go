@@ -407,6 +407,15 @@ func TestCorrectDisplacedIntroOnEachComparedVersion(t *testing.T) {
 	}
 
 	check()
+	// A forced refresh on an older server can put the displaced chapter
+	// back without changing the episode, its chapters or the season state.
+	wrote, err := scanner.NewFileRepository(pool).UpsertMarkers(ctx, source, scanner.MarkerUpdate{
+		MarkersSource: models.MarkerSourceScanner, MarkersAlgorithm: ChapterAlgorithm,
+		MarkersConfidence: new(0.95), IntroStart: new(102.0), IntroEnd: new(152.0),
+	})
+	if err != nil || !wrote {
+		t.Fatalf("restoring old chapter: wrote=%t, err=%v", wrote, err)
+	}
 	scanIntroFiles(t, pool, a, ids)
 	check()
 	var ep string

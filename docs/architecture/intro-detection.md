@@ -436,8 +436,11 @@ tombstone is no marker to clients, as a manual clear is.
   re-run every season comparison over cached fingerprints.
 - The intro signature identifies files with a scanner chapter or a copy.
   This gives groups containing those files one more comparison using cached
-  fingerprints. A displacement correction keeps the same entry, so a
-  scheduled scan can skip the group while its inputs stay the same.
+  fingerprints. The scanner records which files it corrected so the next
+  scheduled scan can skip the group while those corrections are in place.
+  An older server can restore a rejected chapter or copy during a rolling
+  upgrade or rollback. The next complete comparison on an upgraded server
+  detects that change and can repair it from the cached fingerprints.
 - A season group whose stored state settled it is skipped while its input
   signature is unchanged. The database clears a file's derived markers when
   its identity changes (hash, size, modification time, duration, item,
