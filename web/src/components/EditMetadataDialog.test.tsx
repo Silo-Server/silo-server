@@ -135,4 +135,42 @@ describe("EditMetadataPanel", () => {
     expect(screen.queryByRole("button", { name: "Save Changes" })).not.toBeInTheDocument();
     expect(v2Recorder.writes()).toHaveLength(0);
   });
+
+  it("saves custom tags with no lock, offering the tags already in use", async () => {
+    v2Recorder.answer("GET /api/v2/catalog/custom-tags", {
+      items: [
+        { tag: "Gore", title_count: 3 },
+        { tag: "Late night", title_count: 1 },
+      ],
+    });
+    v2Recorder.answer("PATCH /api/v2/admin/items/{id}/metadata", movie);
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <EditMetadataPanel item={movie} sectionRequest={{ section: "tags" }} />
+      </QueryClientProvider>,
+    );
+    const field = screen.getByLabelText("Custom tags");
+    fireEvent.focus(field);
+    expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual([
+      "Gore",
+      "Late night",
+    ]);
+    // Picking a suggestion adds it; typed text is added with Enter.
+    fireEvent.change(field, { target: { value: "go" } });
+    fireEvent.click(screen.getByRole("option", { name: "Gore" }));
+    fireEvent.change(field, { target: { value: "Comfort" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    fireEvent.change(field, { target: { value: "comfort" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    fireEvent.click(await screen.findByRole("button", { name: "Save Changes" }));
+
+    await vi.waitFor(() =>
+      expect(v2Recorder.callsOf("PATCH /api/v2/admin/items/{id}/metadata")).toHaveLength(1),
+    );
+    expect(v2Recorder.callsOf("PATCH /api/v2/admin/items/{id}/metadata")[0]?.body).toEqual({
+      custom_tags: ["Gore", "Comfort"],
+    });
+  });
 });

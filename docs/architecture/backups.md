@@ -1354,7 +1354,7 @@ backup. `is_owner` and `break_glass` are never carried.
 **Profile fields:** name, avatar, `is_primary`, PIN hash, and every field the
 access resolver (`internal/access/resolver.go`) reads to decide access:
 `is_child`, `max_content_rating`, `max_advisory_age`, `require_advisory_age`,
-`requests_blocked`, `library_restrictions_enabled`, the allowed libraries
+`requests_blocked`, `excluded_tags`, `library_restrictions_enabled`, the allowed libraries
 (`user_profile_allowed_libraries`), and `max_playback_quality`. The PIN
 revision is not carried; a restored profile starts its own. A profile restored
 as the account's primary drops its library limit, since the primary profile
@@ -2138,7 +2138,8 @@ neither list.
   both sides have, a
   protection or restriction lifted or loosened (its PIN, becoming the
   primary profile, child profile, rating or advisory-age ceiling, block
-  from requests, library restriction, playback-quality ceiling), or a
+  from requests, an excluded custom tag, library restriction,
+  playback-quality ceiling), or a
   looser request policy
   (requests at all, without limit, more titles or over a shorter window,
   or with automatic approval, as `requests.LayeredPolicy` resolves it from

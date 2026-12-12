@@ -121044,6 +121044,12 @@
       "value": "เพิ่มประเทศ…"
     }
   ],
+  "web.item.editMetadata.addCustomTag": [
+    {
+      "type": 0,
+      "value": "เพิ่มแท็ก…"
+    }
+  ],
   "web.item.editMetadata.addGenre": [
     {
       "type": 0,
@@ -121090,6 +121096,18 @@
     {
       "type": 0,
       "value": "ประเทศ"
+    }
+  ],
+  "web.item.editMetadata.customTags": [
+    {
+      "type": 0,
+      "value": "แท็กที่กำหนดเอง"
+    }
+  ],
+  "web.item.editMetadata.customTagsHint": [
+    {
+      "type": 0,
+      "value": "ป้ายกำกับของคุณเอง การรีเฟรชข้อมูลเมตาจะไม่เปลี่ยนแท็กเหล่านี้ และโปรไฟล์ซ่อนเรื่องที่มีแท็กเหล่านี้ได้"
     }
   ],
   "web.item.editMetadata.episodeNumber": [
@@ -129010,6 +129028,12 @@
       "value": "อนุญาตเรื่องในคอลเลกชันไม่ได้"
     }
   ],
+  "web.profiles.allowances.hiddenByTag": [
+    {
+      "type": 0,
+      "value": "ซ่อนเพราะมีแท็ก"
+    }
+  ],
   "web.profiles.allowances.noLibraryAccess": [
     {
       "type": 0,
@@ -129690,6 +129714,64 @@
       "value": "กำหนดค่าพื้นที่จัดเก็บอวตารแบบส่วนตัวใน S3 เพื่อเปิดใช้อวตารโปรไฟล์ที่อัปโหลด"
     }
   ],
+  "web.profiles.excludedTags.hint": [
+    {
+      "type": 0,
+      "value": "โปรไฟล์นี้จะดูหรือเล่นเรื่องที่มีแท็กที่กำหนดเองแท็กใดแท็กหนึ่งต่อไปนี้ไม่ได้"
+    }
+  ],
+  "web.profiles.excludedTags.loadFailed": [
+    {
+      "type": 0,
+      "value": "โหลดแท็กที่กำหนดเองไม่ได้"
+    }
+  ],
+  "web.profiles.excludedTags.noTags": [
+    {
+      "type": 0,
+      "value": "ยังไม่มีเรื่องใดที่มีแท็กที่กำหนดเอง เพิ่มแท็กได้ในหน้าแก้ไขข้อมูลเมตาของเรื่อง ใต้หัวข้อแท็กและประเภท"
+    }
+  ],
+  "web.profiles.excludedTags.required": [
+    {
+      "type": 0,
+      "value": "เลือกแท็กอย่างน้อย 1 แท็ก"
+    }
+  ],
+  "web.profiles.excludedTags.search": [
+    {
+      "type": 0,
+      "value": "ค้นหาแท็ก"
+    }
+  ],
+  "web.profiles.excludedTags.title": [
+    {
+      "type": 0,
+      "value": "ซ่อนเรื่องที่มีแท็ก"
+    }
+  ],
+  "web.profiles.excludedTags.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "number"
+            },
+            {
+              "type": 0,
+              "value": " เรื่อง"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.profiles.helpers.access.advisoryAgeMax": [
     {
       "type": 0,
@@ -129728,6 +129810,32 @@
     {
       "type": 0,
       "value": "คุณภาพใดก็ได้"
+    }
+  ],
+  "web.profiles.helpers.access.hiddenTags": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ซ่อน "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " แท็ก"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.helpers.access.libraries": [

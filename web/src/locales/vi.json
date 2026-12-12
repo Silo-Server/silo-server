@@ -131235,6 +131235,12 @@
       "value": "Thêm quốc gia…"
     }
   ],
+  "web.item.editMetadata.addCustomTag": [
+    {
+      "type": 0,
+      "value": "Thêm thẻ…"
+    }
+  ],
   "web.item.editMetadata.addGenre": [
     {
       "type": 0,
@@ -131281,6 +131287,18 @@
     {
       "type": 0,
       "value": "Quốc gia"
+    }
+  ],
+  "web.item.editMetadata.customTags": [
+    {
+      "type": 0,
+      "value": "Thẻ tùy chỉnh"
+    }
+  ],
+  "web.item.editMetadata.customTagsHint": [
+    {
+      "type": 0,
+      "value": "Nhãn do bạn tự đặt. Làm mới siêu dữ liệu không bao giờ thay đổi chúng, và hồ sơ có thể ẩn các tựa mang các nhãn này."
     }
   ],
   "web.item.editMetadata.episodeNumber": [
@@ -139703,6 +139721,12 @@
       "value": "Không thể cho phép các nội dung của bộ sưu tập"
     }
   ],
+  "web.profiles.allowances.hiddenByTag": [
+    {
+      "type": 0,
+      "value": "Bị ẩn do một thẻ"
+    }
+  ],
   "web.profiles.allowances.noLibraryAccess": [
     {
       "type": 0,
@@ -140443,6 +140467,76 @@
       "value": "Cấu hình bộ nhớ S3 riêng tư cho ảnh đại diện để bật ảnh đại diện hồ sơ tải lên."
     }
   ],
+  "web.profiles.excludedTags.hint": [
+    {
+      "type": 0,
+      "value": "Hồ sơ này không thể xem hoặc phát các tựa mang bất kỳ thẻ tùy chỉnh nào trong số này."
+    }
+  ],
+  "web.profiles.excludedTags.loadFailed": [
+    {
+      "type": 0,
+      "value": "Không thể tải các thẻ tùy chỉnh."
+    }
+  ],
+  "web.profiles.excludedTags.noTags": [
+    {
+      "type": 0,
+      "value": "Chưa có tựa nào có thẻ tùy chỉnh. Thẻ được thêm trong mục Chỉnh sửa siêu dữ liệu của một tựa, tại Thẻ và thể loại."
+    }
+  ],
+  "web.profiles.excludedTags.required": [
+    {
+      "type": 0,
+      "value": "Chọn ít nhất một thẻ."
+    }
+  ],
+  "web.profiles.excludedTags.search": [
+    {
+      "type": 0,
+      "value": "Tìm kiếm thẻ"
+    }
+  ],
+  "web.profiles.excludedTags.title": [
+    {
+      "type": 0,
+      "value": "Ẩn các tựa có thẻ"
+    }
+  ],
+  "web.profiles.excludedTags.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "number"
+            },
+            {
+              "type": 0,
+              "value": " tựa"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "number"
+            },
+            {
+              "type": 0,
+              "value": " tựa"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.profiles.helpers.access.advisoryAgeMax": [
     {
       "type": 0,
@@ -140477,6 +140571,48 @@
     {
       "type": 0,
       "value": "Mọi chất lượng"
+    }
+  ],
+  "web.profiles.helpers.access.hiddenTags": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ẩn "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " thẻ"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ẩn "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " thẻ"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.helpers.access.libraries": [

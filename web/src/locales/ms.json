@@ -119554,6 +119554,12 @@
       "value": "Tambah negara…"
     }
   ],
+  "web.item.editMetadata.addCustomTag": [
+    {
+      "type": 0,
+      "value": "Tambah tag…"
+    }
+  ],
   "web.item.editMetadata.addGenre": [
     {
       "type": 0,
@@ -119600,6 +119606,18 @@
     {
       "type": 0,
       "value": "Negara"
+    }
+  ],
+  "web.item.editMetadata.customTags": [
+    {
+      "type": 0,
+      "value": "Tag tersuai"
+    }
+  ],
+  "web.item.editMetadata.customTagsHint": [
+    {
+      "type": 0,
+      "value": "Label anda sendiri. Muat semula metadata tidak sekali-kali mengubahnya, dan profil boleh menyembunyikan tajuk yang mempunyai label ini."
     }
   ],
   "web.item.editMetadata.episodeNumber": [
@@ -127420,6 +127438,12 @@
       "value": "Gagal membenarkan tajuk dalam koleksi"
     }
   ],
+  "web.profiles.allowances.hiddenByTag": [
+    {
+      "type": 0,
+      "value": "Disembunyikan oleh tag"
+    }
+  ],
   "web.profiles.allowances.noLibraryAccess": [
     {
       "type": 0,
@@ -128084,6 +128108,64 @@
       "value": "Konfigurasikan storan avatar S3 peribadi untuk mendayakan avatar profil yang dimuat naik."
     }
   ],
+  "web.profiles.excludedTags.hint": [
+    {
+      "type": 0,
+      "value": "Profil ini tidak boleh melihat atau memainkan tajuk yang mempunyai mana-mana tag tersuai ini."
+    }
+  ],
+  "web.profiles.excludedTags.loadFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memuatkan tag tersuai."
+    }
+  ],
+  "web.profiles.excludedTags.noTags": [
+    {
+      "type": 0,
+      "value": "Belum ada tajuk yang mempunyai tag tersuai. Tag ditambah dalam Sunting metadata bagi tajuk, di bawah Tag & genre."
+    }
+  ],
+  "web.profiles.excludedTags.required": [
+    {
+      "type": 0,
+      "value": "Pilih sekurang-kurangnya satu tag."
+    }
+  ],
+  "web.profiles.excludedTags.search": [
+    {
+      "type": 0,
+      "value": "Cari tag"
+    }
+  ],
+  "web.profiles.excludedTags.title": [
+    {
+      "type": 0,
+      "value": "Sembunyikan tajuk dengan tag"
+    }
+  ],
+  "web.profiles.excludedTags.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "number"
+            },
+            {
+              "type": 0,
+              "value": " tajuk"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.profiles.helpers.access.advisoryAgeMax": [
     {
       "type": 0,
@@ -128118,6 +128200,32 @@
     {
       "type": 0,
       "value": "Sebarang kualiti"
+    }
+  ],
+  "web.profiles.helpers.access.hiddenTags": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Menyembunyikan "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " tag"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.helpers.access.libraries": [

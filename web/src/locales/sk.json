@@ -154271,6 +154271,12 @@
       "value": "Pridať krajinu…"
     }
   ],
+  "web.item.editMetadata.addCustomTag": [
+    {
+      "type": 0,
+      "value": "Pridať značku…"
+    }
+  ],
   "web.item.editMetadata.addGenre": [
     {
       "type": 0,
@@ -154317,6 +154323,18 @@
     {
       "type": 0,
       "value": "Krajiny"
+    }
+  ],
+  "web.item.editMetadata.customTags": [
+    {
+      "type": 0,
+      "value": "Vlastné značky"
+    }
+  ],
+  "web.item.editMetadata.customTagsHint": [
+    {
+      "type": 0,
+      "value": "Vaše vlastné označenia. Aktualizácia metadát ich nikdy nezmení a profil môže skryť tituly, ktoré ich majú."
     }
   ],
   "web.item.editMetadata.episodeNumber": [
@@ -163883,6 +163901,12 @@
       "value": "Nepodarilo sa povoliť tituly z kolekcie"
     }
   ],
+  "web.profiles.allowances.hiddenByTag": [
+    {
+      "type": 0,
+      "value": "Skryté značkou"
+    }
+  ],
   "web.profiles.allowances.noLibraryAccess": [
     {
       "type": 0,
@@ -164771,6 +164795,100 @@
       "value": "Ak chcete povoliť nahrané avatary profilov, nakonfigurujte súkromné úložisko avatarov S3."
     }
   ],
+  "web.profiles.excludedTags.hint": [
+    {
+      "type": 0,
+      "value": "Tento profil nemôže zobraziť ani prehrať tituly, ktoré majú niektorú z týchto vlastných značiek."
+    }
+  ],
+  "web.profiles.excludedTags.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nepodarilo sa načítať vlastné značky."
+    }
+  ],
+  "web.profiles.excludedTags.noTags": [
+    {
+      "type": 0,
+      "value": "Zatiaľ žiadny titul nemá vlastné značky. Značky sa pridávajú pri titule v okne Upraviť metadáta, v sekcii Značky a žánre."
+    }
+  ],
+  "web.profiles.excludedTags.required": [
+    {
+      "type": 0,
+      "value": "Vyberte aspoň jednu značku."
+    }
+  ],
+  "web.profiles.excludedTags.search": [
+    {
+      "type": 0,
+      "value": "Hľadať značky"
+    }
+  ],
+  "web.profiles.excludedTags.title": [
+    {
+      "type": 0,
+      "value": "Skryť tituly so značkami"
+    }
+  ],
+  "web.profiles.excludedTags.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "number"
+            },
+            {
+              "type": 0,
+              "value": " titul"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "number"
+            },
+            {
+              "type": 0,
+              "value": " tituly"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "number"
+            },
+            {
+              "type": 0,
+              "value": " titulu"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "number"
+            },
+            {
+              "type": 0,
+              "value": " titulov"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.profiles.helpers.access.advisoryAgeMax": [
     {
       "type": 0,
@@ -164805,6 +164923,80 @@
     {
       "type": 0,
       "value": "Ľubovoľná kvalita"
+    }
+  ],
+  "web.profiles.helpers.access.hiddenTags": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Skrýva "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " značku"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Skrýva "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " značky"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Skrýva "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " značky"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Skrýva "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " značiek"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.helpers.access.libraries": [

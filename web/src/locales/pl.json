@@ -154415,6 +154415,12 @@
       "value": "Dodaj kraj…"
     }
   ],
+  "web.item.editMetadata.addCustomTag": [
+    {
+      "type": 0,
+      "value": "Dodaj tag…"
+    }
+  ],
   "web.item.editMetadata.addGenre": [
     {
       "type": 0,
@@ -154461,6 +154467,18 @@
     {
       "type": 0,
       "value": "Kraje"
+    }
+  ],
+  "web.item.editMetadata.customTags": [
+    {
+      "type": 0,
+      "value": "Własne tagi"
+    }
+  ],
+  "web.item.editMetadata.customTagsHint": [
+    {
+      "type": 0,
+      "value": "Twoje własne etykiety. Odświeżenie metadanych nigdy ich nie zmienia, a profil może ukryć tytuły, które je mają."
     }
   ],
   "web.item.editMetadata.episodeNumber": [
@@ -164011,6 +164029,12 @@
       "value": "Nie udało się zezwolić na tytuły z kolekcji"
     }
   ],
+  "web.profiles.allowances.hiddenByTag": [
+    {
+      "type": 0,
+      "value": "Ukryte przez tag"
+    }
+  ],
   "web.profiles.allowances.noLibraryAccess": [
     {
       "type": 0,
@@ -164899,6 +164923,100 @@
       "value": "Skonfiguruj prywatny magazyn S3 na awatary, aby włączyć przesyłanie awatarów profili."
     }
   ],
+  "web.profiles.excludedTags.hint": [
+    {
+      "type": 0,
+      "value": "Ten profil nie może wyświetlać ani odtwarzać tytułów, które mają którykolwiek z tych własnych tagów."
+    }
+  ],
+  "web.profiles.excludedTags.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się wczytać własnych tagów."
+    }
+  ],
+  "web.profiles.excludedTags.noTags": [
+    {
+      "type": 0,
+      "value": "Żaden tytuł nie ma jeszcze własnych tagów. Tagi dodaje się w oknie Edytuj metadane danego tytułu, w sekcji Tagi i gatunki."
+    }
+  ],
+  "web.profiles.excludedTags.required": [
+    {
+      "type": 0,
+      "value": "Wybierz co najmniej jeden tag."
+    }
+  ],
+  "web.profiles.excludedTags.search": [
+    {
+      "type": 0,
+      "value": "Szukaj tagów"
+    }
+  ],
+  "web.profiles.excludedTags.title": [
+    {
+      "type": 0,
+      "value": "Ukryj tytuły z tagami"
+    }
+  ],
+  "web.profiles.excludedTags.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "number"
+            },
+            {
+              "type": 0,
+              "value": " tytuł"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "number"
+            },
+            {
+              "type": 0,
+              "value": " tytuły"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "number"
+            },
+            {
+              "type": 0,
+              "value": " tytułów"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "number"
+            },
+            {
+              "type": 0,
+              "value": " tytułu"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.profiles.helpers.access.advisoryAgeMax": [
     {
       "type": 0,
@@ -164933,6 +165051,80 @@
     {
       "type": 0,
       "value": "Dowolna jakość"
+    }
+  ],
+  "web.profiles.helpers.access.hiddenTags": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ukrywa "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " tag"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ukrywa "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " tagi"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ukrywa "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " tagów"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ukrywa "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " tagu"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.helpers.access.libraries": [

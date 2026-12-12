@@ -885,9 +885,10 @@ answers `403` otherwise.
 
 - `GET /api/v2/catalog/items/{id}/title-allowances` lists every other profile
   on the account with its `state` for the movie or series: `within_limits`,
-  `allowed`, `allowed_by_collection`, `above_limit` (can be allowed), or
-  `no_library_access`. An episode or season answers `422` with the field code
-  `not_a_title`.
+  `allowed`, `allowed_by_collection`, `above_limit` (can be allowed),
+  `no_library_access`, or `hidden_by_tag` (the title carries a custom tag the
+  profile excludes, which no allowance lifts). An episode or season answers
+  `422` with the field code `not_a_title`.
 - `PUT` and `DELETE /api/v2/profiles/{id}/allowed-titles/{item_id}` add and
   remove one allowance; both answer `204` and repeat safely. `PUT` refuses with
   `422 validation_failed` and one field error whose `code` names the reason:
@@ -1675,6 +1676,40 @@ household manager can also keep a profile out of requests and request
 discovery with `requests_allowed` (boolean, default `true`); see
 [media requests](architecture/media-requests.md#who-can-request). Detect it with
 `requests_allowed_supported` on the `listProfiles` response.
+
+### Custom tags
+
+Custom tags are free-text labels an admin puts on a movie or series. No
+metadata provider writes them, so a refresh, Reset to Provider, and a rematch
+to another provider id keep them; merging two items keeps the tags of both.
+
+- Write them with `custom_tags` on `updateAdminItemMetadata` (an array; an empty
+  array clears them). Each tag is trimmed with inner whitespace collapsed, and
+  tags that differ only in case are kept once, in the first spelling. At most 50
+  tags of at most 64 characters each. Seasons, episodes and other item types
+  have none. `getAdminCatalogCapabilities` reports `custom_tags` when the server
+  accepts the member.
+- The item detail carries `custom_tags` only for a viewer who curates metadata
+  (`ViewerCurates`), as it does other curator-only fields; it is absent when
+  the item has none.
+- `listCatalogCustomTags` (`GET /api/v2/catalog/custom-tags`) returns the tags
+  on the movies and series the active profile can see, one entry per tag
+  whatever its spelling, each with `title_count`, most used first, and at most
+  the 1,000 most used. It feeds the metadata editor's suggestions and the
+  profile editor's tag picker.
+
+A household manager can hide every title carrying any of a profile's
+`excluded_tags` (an array on the v2 profile operations, with the same bounds).
+Tags match without regard to case. A series' tags hide its seasons and
+episodes. The limit applies everywhere the content-rating ceiling does, through
+`catalog.ApplyMaturityLimits`, and a title allowance never lifts it: an
+allowance lifts only the rating and advisory-age limits. Only a household
+manager can set or clear the field, and changing it bumps the account's access
+policy revision. Media-request discovery and the TMDB watchlist cannot apply
+it, because their titles come from TMDB and carry no tags; opening the library
+item they link to answers `404` for a hidden title. Detect support with
+`excluded_tags_supported` on the `listProfiles` response, and do not send the
+member to a server that does not report it.
 
 ## Ratings on title pages
 

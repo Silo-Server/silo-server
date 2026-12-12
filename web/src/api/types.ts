@@ -257,6 +257,11 @@ export interface Profile {
    * server that predates the switch, which allows every profile.
    */
   requests_allowed?: boolean;
+  /**
+   * Custom tags whose titles the profile cannot see. Absent on a server that
+   * predates custom tags.
+   */
+  excluded_tags?: string[];
   quality_preference: string;
   language: string;
   preferred_metadata_language?: string;
@@ -1293,6 +1298,8 @@ export interface ItemDetail {
   studios: string[];
   networks: string[];
   countries: string[];
+  /** A movie's or series' custom tags; sent only to metadata curators. */
+  custom_tags?: string[];
   locked_fields?: number[];
   release_date: string | null;
   first_air_date: string | null;

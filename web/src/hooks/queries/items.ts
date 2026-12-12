@@ -349,6 +349,7 @@ export interface UpdateItemMetadataRequest {
   studios?: string[];
   networks?: string[];
   countries?: string[];
+  custom_tags?: string[];
   release_date?: string | null;
   first_air_date?: string | null;
   last_air_date?: string | null;
@@ -389,6 +390,7 @@ function applySavedMetadata(current: ItemDetail, updated: ItemDetail): ItemDetai
     studios: updated.studios,
     networks: updated.networks,
     countries: updated.countries,
+    custom_tags: updated.custom_tags,
     release_date: updated.release_date,
     first_air_date: updated.first_air_date,
     last_air_date: updated.last_air_date,
@@ -425,10 +427,12 @@ export function useUpdateItemMetadata(contentId: string) {
     // entries immediately so a failed follow-up refetch cannot leave stale locks
     // behind for the next toggle or edit. Returning the refetch keeps the save
     // pending until the refetch finishes.
-    onSuccess: (updated) => {
+    onSuccess: (updated, data) => {
       updateCatalogItemDetail(queryClient, contentId, (current) =>
         applySavedMetadata(current, updated),
       );
+      if (data.custom_tags)
+        void queryClient.invalidateQueries({ queryKey: catalogKeys.customTags });
       toast.success(t("web.item.toast.metadataSaved"));
       return invalidateMediaSurfaceQueries(queryClient, { itemId: contentId }).then(() => {
         bumpHomeRefreshSignal(queryClient);

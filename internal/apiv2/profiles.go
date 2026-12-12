@@ -30,28 +30,29 @@ type Profile struct {
 	ID   ID     `json:"id" example:"1"`
 	Name string `json:"name" example:"Alice"`
 	ProfileAvatar
-	HasPIN                     bool    `json:"has_pin" example:"false"`
-	IsChild                    bool    `json:"is_child" example:"false"`
-	IsPrimary                  bool    `json:"is_primary" doc:"The household parent (not the server admin role)" example:"true"`
-	MaxContentRating           string  `json:"max_content_rating" doc:"Content-rating ceiling; empty means none" example:"PG-13"`
-	MaxAdvisoryAge             *int    `json:"max_advisory_age" nullable:"true" minimum:"1" maximum:"21" doc:"Advisory-age limit: titles whose advisory age (for example Common Sense Media's 13+) is above it are hidden from the profile. Titles with no advisory age are limited by max_content_rating alone unless require_advisory_age is set; null means no limit" example:"12"`
-	RequireAdvisoryAge         bool    `json:"require_advisory_age" doc:"Hide titles with no advisory age as well, so the profile sees only titles an advisory service rated at or under max_advisory_age. Advisory ages are looked up over time, so on a large library a profile with this set starts with few titles. No effect without max_advisory_age" example:"false"`
-	RequestsAllowed            bool    `json:"requests_allowed" doc:"Whether the profile may make and follow requests and use request discovery. False keeps it out of those even when the account may request; it can still list, read and cancel the requests it made before. The account's own requests switch still applies on top. Set by the household manager" example:"true"`
-	QualityPreference          string  `json:"quality_preference" doc:"Free-form until the vocabulary is ratified (#135). Canonical values today: auto, 720p, 1080p, 2160p, 4k; original is a deprecated alias of auto; empty when unset" example:"auto"`
-	Language                   string  `json:"language" pattern:"^(?:[a-z]{2,3}(?:-[0-9A-Za-z]{1,8})*|x(?:-[0-9A-Za-z]{1,8})+)?$" doc:"Preferred audio language: BCP 47 tag, ISO 639-1 where one exists (en, pt-BR), or x-silo-original for each item's original language; empty inherits" example:"en"`
-	PreferredMetadataLanguage  string  `json:"preferred_metadata_language" pattern:"^(?:[a-z]{2,3}(?:-[0-9A-Za-z]{1,8})*|x(?:-[0-9A-Za-z]{1,8})+)?$" doc:"Metadata language: BCP 47 tag (en, pt-BR), or x-silo-original for each item's original language; empty inherits the library's" example:"en"`
-	SubtitleLanguage           string  `json:"subtitle_language" pattern:"^(?:[a-z]{2,3}(?:-[0-9A-Za-z]{1,8})*|x(?:-[0-9A-Za-z]{1,8})+)?$" doc:"Preferred subtitle language: BCP 47 tag, ISO 639-1 where one exists (en, pt-BR); empty inherits" example:"en"`
-	SubtitleMode               string  `json:"subtitle_mode" doc:"Free-form until the vocabulary is ratified (#135). Canonical values today: auto, always, off, default, forced_only; empty when unset" example:"auto"`
-	AutoSkipIntro              bool    `json:"auto_skip_intro" example:"true"`
-	AutoSkipCredits            bool    `json:"auto_skip_credits" example:"false"`
-	AutoSkipRecap              bool    `json:"auto_skip_recap" example:"false"`
-	AutoPlayNextPreview        bool    `json:"auto_play_next_preview" example:"false"`
-	ShowForcedSubtitles        bool    `json:"show_forced_subtitles" example:"false"`
-	LibraryRestrictionsEnabled bool    `json:"library_restrictions_enabled" doc:"Whether the profile is limited to allowed_library_ids within its account's libraries. The primary profile is never limited: it sees every library its account can access and hides libraries through its settings instead" example:"false"`
-	AllowedLibraryIDs          []ID    `json:"allowed_library_ids" doc:"Libraries the profile may see when restrictions are enabled" example:"[\"1\",\"2\"]"`
-	MaxPlaybackQuality         string  `json:"max_playback_quality" doc:"Playback ceiling. Canonical values: 1080p, 2160p; empty means none. Older profiles may carry other stored values" example:"1080p"`
-	CreatedAt                  Instant `json:"created_at" example:"2026-01-02T03:04:05.000Z"`
-	UpdatedAt                  Instant `json:"updated_at" example:"2026-01-02T03:04:05.000Z"`
+	HasPIN                     bool     `json:"has_pin" example:"false"`
+	IsChild                    bool     `json:"is_child" example:"false"`
+	IsPrimary                  bool     `json:"is_primary" doc:"The household parent (not the server admin role)" example:"true"`
+	MaxContentRating           string   `json:"max_content_rating" doc:"Content-rating ceiling; empty means none" example:"PG-13"`
+	MaxAdvisoryAge             *int     `json:"max_advisory_age" nullable:"true" minimum:"1" maximum:"21" doc:"Advisory-age limit: titles whose advisory age (for example Common Sense Media's 13+) is above it are hidden from the profile. Titles with no advisory age are limited by max_content_rating alone unless require_advisory_age is set; null means no limit" example:"12"`
+	RequireAdvisoryAge         bool     `json:"require_advisory_age" doc:"Hide titles with no advisory age as well, so the profile sees only titles an advisory service rated at or under max_advisory_age. Advisory ages are looked up over time, so on a large library a profile with this set starts with few titles. No effect without max_advisory_age" example:"false"`
+	RequestsAllowed            bool     `json:"requests_allowed" doc:"Whether the profile may make and follow requests and use request discovery. False keeps it out of those even when the account may request; it can still list, read and cancel the requests it made before. The account's own requests switch still applies on top. Set by the household manager" example:"true"`
+	ExcludedTags               []string `json:"excluded_tags" doc:"Custom tags the profile may not see: a movie or series carrying any of them is hidden from it, with its seasons and episodes, whatever its rating and whatever title allowances say. Matched without regard to case. Each tag is trimmed, and tags that differ only in case are kept once. Set by the household manager; empty means none" example:"[\"Gore\"]"`
+	QualityPreference          string   `json:"quality_preference" doc:"Free-form until the vocabulary is ratified (#135). Canonical values today: auto, 720p, 1080p, 2160p, 4k; original is a deprecated alias of auto; empty when unset" example:"auto"`
+	Language                   string   `json:"language" pattern:"^(?:[a-z]{2,3}(?:-[0-9A-Za-z]{1,8})*|x(?:-[0-9A-Za-z]{1,8})+)?$" doc:"Preferred audio language: BCP 47 tag, ISO 639-1 where one exists (en, pt-BR), or x-silo-original for each item's original language; empty inherits" example:"en"`
+	PreferredMetadataLanguage  string   `json:"preferred_metadata_language" pattern:"^(?:[a-z]{2,3}(?:-[0-9A-Za-z]{1,8})*|x(?:-[0-9A-Za-z]{1,8})+)?$" doc:"Metadata language: BCP 47 tag (en, pt-BR), or x-silo-original for each item's original language; empty inherits the library's" example:"en"`
+	SubtitleLanguage           string   `json:"subtitle_language" pattern:"^(?:[a-z]{2,3}(?:-[0-9A-Za-z]{1,8})*|x(?:-[0-9A-Za-z]{1,8})+)?$" doc:"Preferred subtitle language: BCP 47 tag, ISO 639-1 where one exists (en, pt-BR); empty inherits" example:"en"`
+	SubtitleMode               string   `json:"subtitle_mode" doc:"Free-form until the vocabulary is ratified (#135). Canonical values today: auto, always, off, default, forced_only; empty when unset" example:"auto"`
+	AutoSkipIntro              bool     `json:"auto_skip_intro" example:"true"`
+	AutoSkipCredits            bool     `json:"auto_skip_credits" example:"false"`
+	AutoSkipRecap              bool     `json:"auto_skip_recap" example:"false"`
+	AutoPlayNextPreview        bool     `json:"auto_play_next_preview" example:"false"`
+	ShowForcedSubtitles        bool     `json:"show_forced_subtitles" example:"false"`
+	LibraryRestrictionsEnabled bool     `json:"library_restrictions_enabled" doc:"Whether the profile is limited to allowed_library_ids within its account's libraries. The primary profile is never limited: it sees every library its account can access and hides libraries through its settings instead" example:"false"`
+	AllowedLibraryIDs          []ID     `json:"allowed_library_ids" doc:"Libraries the profile may see when restrictions are enabled" example:"[\"1\",\"2\"]"`
+	MaxPlaybackQuality         string   `json:"max_playback_quality" doc:"Playback ceiling. Canonical values: 1080p, 2160p; empty means none. Older profiles may carry other stored values" example:"1080p"`
+	CreatedAt                  Instant  `json:"created_at" example:"2026-01-02T03:04:05.000Z"`
+	UpdatedAt                  Instant  `json:"updated_at" example:"2026-01-02T03:04:05.000Z"`
 }
 
 // ProfileUpdate is the updateProfile body. Every member is optional: omitted
@@ -65,6 +66,7 @@ type ProfileUpdate struct {
 	MaxAdvisoryAge             Patch[int]    `json:"max_advisory_age,omitzero" minimum:"1" maximum:"21" doc:"Advisory-age limit: titles whose advisory age (for example Common Sense Media's 13+) is above it are hidden from the profile. Titles with no advisory age are limited by max_content_rating alone unless require_advisory_age is set; null removes it" example:"12"`
 	RequireAdvisoryAge         *bool         `json:"require_advisory_age,omitempty" nullable:"false" doc:"Hide titles with no advisory age as well, so the profile sees only titles an advisory service rated at or under max_advisory_age. Advisory ages are looked up over time, so on a large library a profile with this set starts with few titles. No effect without max_advisory_age" example:"true"`
 	RequestsAllowed            *bool         `json:"requests_allowed,omitempty" nullable:"false" doc:"Whether the profile may make and follow requests and use request discovery. False keeps it out of those even when the account may request; it can still list, read and cancel the requests it made before. The account's own requests switch still applies on top. Set by the household manager" example:"false"`
+	ExcludedTags               *[]string     `json:"excluded_tags,omitempty" nullable:"false" maxItems:"50" doc:"Replaces the excluded tags. Custom tags the profile may not see: a movie or series carrying any of them is hidden from it, with its seasons and episodes, whatever its rating and whatever title allowances say. Matched without regard to case. Each tag is trimmed, and tags that differ only in case are kept once. Set by the household manager. At most 50 tags of at most 64 characters; an empty array clears them" example:"[\"Gore\"]"`
 	QualityPreference          *string       `json:"quality_preference,omitempty" nullable:"false" maxLength:"32" doc:"Free-form until the vocabulary is ratified (#135); v1 never validated it. Canonical values today: auto, 720p, 1080p, 2160p, 4k; original is a deprecated alias of auto" example:"auto"`
 	Language                   Patch[string] `json:"language,omitzero" pattern:"^[\\s\\v\\x85\\p{Z}]*(?:[A-Za-z]{2,3}(?:[-_][0-9A-Za-z]{1,8})*|[XxIi](?:[-_][0-9A-Za-z]{1,8})+)?[\\s\\v\\x85\\p{Z}]*$" doc:"Preferred audio language: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; x-silo-original picks each item's original language; null inherits" example:"en"`
 	PreferredMetadataLanguage  Patch[string] `json:"preferred_metadata_language,omitzero" pattern:"^[\\s\\v\\x85\\p{Z}]*(?:[A-Za-z]{2,3}(?:[-_][0-9A-Za-z]{1,8})*|[XxIi](?:[-_][0-9A-Za-z]{1,8})+)?[\\s\\v\\x85\\p{Z}]*$" doc:"Metadata language: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; x-silo-original picks each item's original language; null inherits the library's" example:"en"`
@@ -141,7 +143,9 @@ type ProfileCollection struct {
 	RequireAdvisoryAgeSupported bool `json:"require_advisory_age_supported" doc:"Whether profiles accept require_advisory_age and the server enforces it" example:"true"`
 	// RequestsAllowedSupported is the same kind of flag for requests_allowed.
 	RequestsAllowedSupported bool `json:"requests_allowed_supported" doc:"Whether profiles accept requests_allowed and the server enforces it" example:"true"`
-	FarmAvatarsSupported     bool `json:"farm_avatars_supported" doc:"Whether profile writes accept the bundled preset:farm- avatar references" example:"true"`
+	// ExcludedTagsSupported is the same kind of flag for excluded_tags.
+	ExcludedTagsSupported bool `json:"excluded_tags_supported" doc:"Whether profiles accept excluded_tags and the server enforces it" example:"true"`
+	FarmAvatarsSupported  bool `json:"farm_avatars_supported" doc:"Whether profile writes accept the bundled preset:farm- avatar references" example:"true"`
 	// MaxProfiles is the household limit createProfile enforces, so a client
 	// can stop offering a new profile the server would refuse.
 	MaxProfiles *int `json:"max_profiles,omitempty" nullable:"false" minimum:"1" doc:"How many profiles this account may have, from its effective access policy; createProfile answers 409 once the household holds this many. Omitted on a remote-playback handoff, which lists only its own profile and cannot create one, and when the server could not read the limit; in that second case a client keeps offering new profiles and createProfile stays the check" example:"5"`
@@ -157,27 +161,28 @@ type ProfileCollectionOutput struct {
 // else off or empty). No member admits null: there is nothing to clear on a
 // profile that does not exist yet.
 type ProfileCreate struct {
-	Name                       string  `json:"name" minLength:"1" maxLength:"64" doc:"Display name; leading and trailing spaces are trimmed" example:"Alice"`
-	Avatar                     *string `json:"avatar,omitempty" nullable:"false" doc:"Preset avatar reference" example:"preset:farm-cow"`
-	PIN                        *string `json:"pin,omitempty" nullable:"false" minLength:"1" maxLength:"72" doc:"PIN, 1 to 72 bytes" example:"1234"`
-	IsChild                    *bool   `json:"is_child,omitempty" nullable:"false" example:"false"`
-	MaxContentRating           *string `json:"max_content_rating,omitempty" nullable:"false" doc:"Content-rating ceiling" example:"PG-13"`
-	MaxAdvisoryAge             *int    `json:"max_advisory_age,omitempty" nullable:"false" minimum:"1" maximum:"21" doc:"Advisory-age limit: titles whose advisory age (for example Common Sense Media's 13+) is above it are hidden from the profile. Titles with no advisory age are limited by max_content_rating alone unless require_advisory_age is set" example:"12"`
-	RequireAdvisoryAge         *bool   `json:"require_advisory_age,omitempty" nullable:"false" doc:"Hide titles with no advisory age as well, so the profile sees only titles an advisory service rated at or under max_advisory_age. Advisory ages are looked up over time, so on a large library a profile with this set starts with few titles. No effect without max_advisory_age" example:"true"`
-	RequestsAllowed            *bool   `json:"requests_allowed,omitempty" nullable:"false" doc:"Whether the profile may make and follow requests and use request discovery. False keeps it out of those even when the account may request; it can still list, read and cancel the requests it made before. The account's own requests switch still applies on top. Set by the household manager. Omitted means allowed" example:"false"`
-	QualityPreference          *string `json:"quality_preference,omitempty" nullable:"false" maxLength:"32" doc:"Free-form until the vocabulary is ratified (#135); v1 never validated it. Canonical values today: auto, 720p, 1080p, 2160p, 4k; original is a deprecated alias of auto" example:"auto"`
-	Language                   *string `json:"language,omitempty" nullable:"false" pattern:"^[\\s\\v\\x85\\p{Z}]*(?:[A-Za-z]{2,3}(?:[-_][0-9A-Za-z]{1,8})*|[XxIi](?:[-_][0-9A-Za-z]{1,8})+)?[\\s\\v\\x85\\p{Z}]*$" doc:"Preferred audio language: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; x-silo-original picks each item's original language; omitted or empty inherits" example:"en"`
-	PreferredMetadataLanguage  *string `json:"preferred_metadata_language,omitempty" nullable:"false" pattern:"^[\\s\\v\\x85\\p{Z}]*(?:[A-Za-z]{2,3}(?:[-_][0-9A-Za-z]{1,8})*|[XxIi](?:[-_][0-9A-Za-z]{1,8})+)?[\\s\\v\\x85\\p{Z}]*$" doc:"Metadata language: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; x-silo-original picks each item's original language; omitted or empty inherits the library's" example:"en"`
-	SubtitleLanguage           *string `json:"subtitle_language,omitempty" nullable:"false" pattern:"^[\\s\\v\\x85\\p{Z}]*(?:[A-Za-z]{2,3}(?:[-_][0-9A-Za-z]{1,8})*|[XxIi](?:[-_][0-9A-Za-z]{1,8})+)?[\\s\\v\\x85\\p{Z}]*$" doc:"Preferred subtitle language: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; omitted or empty inherits" example:"en"`
-	SubtitleMode               *string `json:"subtitle_mode,omitempty" nullable:"false" maxLength:"32" doc:"Free-form until the vocabulary is ratified (#135); v1 never validated it. Canonical values today: auto, always, off, default, forced_only" example:"auto"`
-	AutoSkipIntro              *bool   `json:"auto_skip_intro,omitempty" nullable:"false" example:"true"`
-	AutoSkipCredits            *bool   `json:"auto_skip_credits,omitempty" nullable:"false" example:"false"`
-	AutoSkipRecap              *bool   `json:"auto_skip_recap,omitempty" nullable:"false" example:"false"`
-	AutoPlayNextPreview        *bool   `json:"auto_play_next_preview,omitempty" nullable:"false" example:"false"`
-	ShowForcedSubtitles        *bool   `json:"show_forced_subtitles,omitempty" nullable:"false" doc:"Defaults to true when omitted" example:"true"`
-	LibraryRestrictionsEnabled *bool   `json:"library_restrictions_enabled,omitempty" nullable:"false" doc:"Limits the profile to allowed_library_ids. Must be false or omitted on an account's first profile, which becomes its primary profile" example:"false"`
-	AllowedLibraryIDs          *[]ID   `json:"allowed_library_ids,omitempty" nullable:"false" doc:"Unique library identifiers the profile may see when restrictions are enabled. Must be empty on an account's first profile, which becomes its primary profile, even with restrictions off" example:"[\"1\",\"2\"]"`
-	MaxPlaybackQuality         *string `json:"max_playback_quality,omitempty" nullable:"false" enum:"1080p,2160p" doc:"Playback ceiling" example:"1080p"`
+	Name                       string   `json:"name" minLength:"1" maxLength:"64" doc:"Display name; leading and trailing spaces are trimmed" example:"Alice"`
+	Avatar                     *string  `json:"avatar,omitempty" nullable:"false" doc:"Preset avatar reference" example:"preset:farm-cow"`
+	PIN                        *string  `json:"pin,omitempty" nullable:"false" minLength:"1" maxLength:"72" doc:"PIN, 1 to 72 bytes" example:"1234"`
+	IsChild                    *bool    `json:"is_child,omitempty" nullable:"false" example:"false"`
+	MaxContentRating           *string  `json:"max_content_rating,omitempty" nullable:"false" doc:"Content-rating ceiling" example:"PG-13"`
+	MaxAdvisoryAge             *int     `json:"max_advisory_age,omitempty" nullable:"false" minimum:"1" maximum:"21" doc:"Advisory-age limit: titles whose advisory age (for example Common Sense Media's 13+) is above it are hidden from the profile. Titles with no advisory age are limited by max_content_rating alone unless require_advisory_age is set" example:"12"`
+	RequireAdvisoryAge         *bool    `json:"require_advisory_age,omitempty" nullable:"false" doc:"Hide titles with no advisory age as well, so the profile sees only titles an advisory service rated at or under max_advisory_age. Advisory ages are looked up over time, so on a large library a profile with this set starts with few titles. No effect without max_advisory_age" example:"true"`
+	RequestsAllowed            *bool    `json:"requests_allowed,omitempty" nullable:"false" doc:"Whether the profile may make and follow requests and use request discovery. False keeps it out of those even when the account may request; it can still list, read and cancel the requests it made before. The account's own requests switch still applies on top. Set by the household manager. Omitted means allowed" example:"false"`
+	ExcludedTags               []string `json:"excluded_tags,omitempty" nullable:"false" maxItems:"50" doc:"Custom tags the profile may not see: a movie or series carrying any of them is hidden from it, with its seasons and episodes, whatever its rating and whatever title allowances say. Matched without regard to case. Each tag is trimmed, and tags that differ only in case are kept once. Set by the household manager. At most 50 tags of at most 64 characters; omitted means none" example:"[\"Gore\"]"`
+	QualityPreference          *string  `json:"quality_preference,omitempty" nullable:"false" maxLength:"32" doc:"Free-form until the vocabulary is ratified (#135); v1 never validated it. Canonical values today: auto, 720p, 1080p, 2160p, 4k; original is a deprecated alias of auto" example:"auto"`
+	Language                   *string  `json:"language,omitempty" nullable:"false" pattern:"^[\\s\\v\\x85\\p{Z}]*(?:[A-Za-z]{2,3}(?:[-_][0-9A-Za-z]{1,8})*|[XxIi](?:[-_][0-9A-Za-z]{1,8})+)?[\\s\\v\\x85\\p{Z}]*$" doc:"Preferred audio language: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; x-silo-original picks each item's original language; omitted or empty inherits" example:"en"`
+	PreferredMetadataLanguage  *string  `json:"preferred_metadata_language,omitempty" nullable:"false" pattern:"^[\\s\\v\\x85\\p{Z}]*(?:[A-Za-z]{2,3}(?:[-_][0-9A-Za-z]{1,8})*|[XxIi](?:[-_][0-9A-Za-z]{1,8})+)?[\\s\\v\\x85\\p{Z}]*$" doc:"Metadata language: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; x-silo-original picks each item's original language; omitted or empty inherits the library's" example:"en"`
+	SubtitleLanguage           *string  `json:"subtitle_language,omitempty" nullable:"false" pattern:"^[\\s\\v\\x85\\p{Z}]*(?:[A-Za-z]{2,3}(?:[-_][0-9A-Za-z]{1,8})*|[XxIi](?:[-_][0-9A-Za-z]{1,8})+)?[\\s\\v\\x85\\p{Z}]*$" doc:"Preferred subtitle language: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; omitted or empty inherits" example:"en"`
+	SubtitleMode               *string  `json:"subtitle_mode,omitempty" nullable:"false" maxLength:"32" doc:"Free-form until the vocabulary is ratified (#135); v1 never validated it. Canonical values today: auto, always, off, default, forced_only" example:"auto"`
+	AutoSkipIntro              *bool    `json:"auto_skip_intro,omitempty" nullable:"false" example:"true"`
+	AutoSkipCredits            *bool    `json:"auto_skip_credits,omitempty" nullable:"false" example:"false"`
+	AutoSkipRecap              *bool    `json:"auto_skip_recap,omitempty" nullable:"false" example:"false"`
+	AutoPlayNextPreview        *bool    `json:"auto_play_next_preview,omitempty" nullable:"false" example:"false"`
+	ShowForcedSubtitles        *bool    `json:"show_forced_subtitles,omitempty" nullable:"false" doc:"Defaults to true when omitted" example:"true"`
+	LibraryRestrictionsEnabled *bool    `json:"library_restrictions_enabled,omitempty" nullable:"false" doc:"Limits the profile to allowed_library_ids. Must be false or omitted on an account's first profile, which becomes its primary profile" example:"false"`
+	AllowedLibraryIDs          *[]ID    `json:"allowed_library_ids,omitempty" nullable:"false" doc:"Unique library identifiers the profile may see when restrictions are enabled. Must be empty on an account's first profile, which becomes its primary profile, even with restrictions off" example:"[\"1\",\"2\"]"`
+	MaxPlaybackQuality         *string  `json:"max_playback_quality,omitempty" nullable:"false" enum:"1080p,2160p" doc:"Playback ceiling" example:"1080p"`
 }
 
 // ProfileCreateInput is the createProfile request.
@@ -731,6 +736,7 @@ func (reg *Registry) listProfiles(ctx context.Context, _ *struct{}) (*ProfileCol
 		MaxAdvisoryAgeSupported:     true,
 		RequireAdvisoryAgeSupported: true,
 		RequestsAllowedSupported:    true,
+		ExcludedTagsSupported:       true,
 		FarmAvatarsSupported:        true,
 		MaxProfiles:                 maxProfiles,
 	}}, nil
@@ -815,6 +821,7 @@ func (c ProfileCreate) toRequest() (handlers.ProfileCreateRequest, *Problem) {
 		MaxAdvisoryAge:             number(c.MaxAdvisoryAge),
 		RequireAdvisoryAge:         flag(c.RequireAdvisoryAge),
 		RequestsBlocked:            c.RequestsAllowed != nil && !*c.RequestsAllowed,
+		ExcludedTags:               c.ExcludedTags,
 		QualityPreference:          str(c.QualityPreference),
 		Language:                   str(c.Language),
 		PreferredMetadataLanguage:  str(c.PreferredMetadataLanguage),
@@ -984,6 +991,7 @@ func (u ProfileUpdate) toRequest() (handlers.ProfileUpdateRequest, *Problem) {
 		MaxAdvisoryAge:             advisoryAgePatch(u.MaxAdvisoryAge),
 		RequireAdvisoryAge:         u.RequireAdvisoryAge,
 		RequestsBlocked:            negate(u.RequestsAllowed),
+		ExcludedTags:               u.ExcludedTags,
 		QualityPreference:          u.QualityPreference,
 		Language:                   clear(u.Language),
 		PreferredMetadataLanguage:  clear(u.PreferredMetadataLanguage),
@@ -1076,6 +1084,7 @@ func profileOf(v handlers.ProfileView) (Profile, *Problem) {
 		MaxAdvisoryAge:             advisoryAgeOf(v.MaxAdvisoryAge),
 		RequireAdvisoryAge:         v.RequireAdvisoryAge,
 		RequestsAllowed:            !v.RequestsBlocked,
+		ExcludedTags:               NonNil(v.ExcludedTags),
 		QualityPreference:          v.QualityPreference,
 		Language:                   v.Language,
 		PreferredMetadataLanguage:  v.PreferredMetadataLanguage,

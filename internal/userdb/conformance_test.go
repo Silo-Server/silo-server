@@ -58,6 +58,10 @@ func TestSQLiteProfilePINRevision(t *testing.T) {
 	storetest.RunProfilePINRevision(t, newConformanceStore)
 }
 
+func TestSQLiteProfileExcludedTags(t *testing.T) {
+	storetest.RunProfileExcludedTags(t, newConformanceStore)
+}
+
 func TestSQLiteProfilePINRevisionTransactions(t *testing.T) {
 	storetest.RunProfilePINRevisionTransactions(t, newConformanceStore)
 }

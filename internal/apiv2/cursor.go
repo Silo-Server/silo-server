@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -105,6 +106,10 @@ func scopeDigest(scope access.Scope) string {
 	// policy revision, so the allowed titles key the digest themselves.
 	if len(scope.AllowedTitleIDs) > 0 {
 		parts = append(parts, "allowed="+strings.Join(scope.AllowedTitleIDs, ","))
+	}
+	// Same rule: excluding a tag changes which rows a page holds.
+	if len(scope.ExcludedTags) > 0 {
+		parts = append(parts, "excludedtags="+fmt.Sprintf("%q", access.TagKeys(scope.ExcludedTags)))
 	}
 	canonical := strings.Join(parts, "\x00")
 	sum := sha256.Sum256([]byte(canonical))

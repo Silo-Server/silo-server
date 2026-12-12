@@ -111,14 +111,30 @@ type MaturityLimits struct {
 	//
 	// omitempty for the same reason as MaxAdvisoryAge.
 	AllowedTitleIDs []string `json:",omitempty"`
+	// ExcludedTags are the profile's excluded custom tags, one spelling per
+	// TagKey (DistinctTags): a movie or series carrying any of them is hidden, and so
+	// is every season and episode of such a series. A title allowance does
+	// not lift it; allowances answer rating limits only. Build it with
+	// WithExcludedTags.
+	//
+	// omitempty for the same reason as MaxAdvisoryAge.
+	ExcludedTags []string `json:",omitempty"`
+}
+
+// WithExcludedTags returns the limits excluding tags, one spelling per
+// TagKey in TagKey order, so two spellings of one tag key and render alike.
+// The spellings are kept because the SQL lowercases both sides itself.
+func (m MaturityLimits) WithExcludedTags(tags []string) MaturityLimits {
+	m.ExcludedTags = DistinctTags(tags)
+	return m
 }
 
 // WithAllowedTitles returns the limits carrying ids as their allowed titles
-// when the limits restrict anything, and unchanged otherwise: an allowance
-// above no limit means nothing, and leaving it out keeps unrestricted scopes
+// when a rating limit is set (RatingActive), and unchanged otherwise: an
+// allowance above no rating limit means nothing, and leaving it out keeps unrestricted scopes
 // and their cache keys exactly as they were.
 func (m MaturityLimits) WithAllowedTitles(ids []string) MaturityLimits {
-	if !m.Active() || len(ids) == 0 {
+	if !m.RatingActive() || len(ids) == 0 {
 		m.AllowedTitleIDs = nil
 		return m
 	}
@@ -136,6 +152,12 @@ func (m MaturityLimits) HidesUnadvised() bool {
 
 // Active reports whether the limits restrict anything at all.
 func (m MaturityLimits) Active() bool {
+	return m.RatingActive() || len(m.ExcludedTags) > 0
+}
+
+// RatingActive reports whether a rating limit is set: a content-rating
+// ceiling or an advisory-age limit, the limits a title allowance lifts.
+func (m MaturityLimits) RatingActive() bool {
 	return HasCeiling(m.MaxContentRating) || m.MaxAdvisoryAge > 0
 }
 

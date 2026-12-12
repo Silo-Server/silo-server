@@ -247,13 +247,17 @@ type ItemDetail struct {
 	Studios          []string     `json:"studios"`
 	Networks         []string     `json:"networks"`
 	Countries        []string     `json:"countries,omitempty"`
-	LockedFields     []int        `json:"locked_fields,omitempty"`
-	FirstAirDate     *string      `json:"first_air_date,omitempty"`
-	LastAirDate      *string      `json:"last_air_date,omitempty"`
-	ReleaseDate      *string      `json:"release_date,omitempty"`
-	AirTime          *string      `json:"air_time,omitempty"`
-	AirTimezone      *string      `json:"air_timezone,omitempty"`
-	ShowStatus       string       `json:"show_status,omitempty"`
+	// CustomTags are the movie's or series' custom tags. Only a viewer who
+	// curates the item's metadata gets them (AttachCustomTags), and /api/v1
+	// never does (json:"-").
+	CustomTags   []string `json:"-"`
+	LockedFields []int    `json:"locked_fields,omitempty"`
+	FirstAirDate *string  `json:"first_air_date,omitempty"`
+	LastAirDate  *string  `json:"last_air_date,omitempty"`
+	ReleaseDate  *string  `json:"release_date,omitempty"`
+	AirTime      *string  `json:"air_time,omitempty"`
+	AirTimezone  *string  `json:"air_timezone,omitempty"`
+	ShowStatus   string   `json:"show_status,omitempty"`
 
 	// Presigned image URLs.
 	PosterURL         string `json:"poster_url,omitempty"`
@@ -5669,4 +5673,18 @@ func (s *DetailService) episodeOrderSummary(ctx context.Context, seriesID string
 		return nil
 	}
 	return &o
+}
+
+// AttachCustomTags loads a movie's or series' custom tags into detail, for a
+// viewer who curates its metadata. Other item types carry none.
+func (s *DetailService) AttachCustomTags(ctx context.Context, detail *ItemDetail) error {
+	if s == nil || s.itemRepo == nil || detail == nil || (detail.Type != AdminCatalogTypeMovie && detail.Type != AdminCatalogTypeSeries) {
+		return nil
+	}
+	tags, err := s.itemRepo.CustomTags(ctx, detail.ContentID)
+	if err != nil {
+		return err
+	}
+	detail.CustomTags = tags
+	return nil
 }

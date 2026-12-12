@@ -120332,6 +120332,12 @@
       "value": "국가 추가…"
     }
   ],
+  "web.item.editMetadata.addCustomTag": [
+    {
+      "type": 0,
+      "value": "태그 추가…"
+    }
+  ],
   "web.item.editMetadata.addGenre": [
     {
       "type": 0,
@@ -120378,6 +120384,18 @@
     {
       "type": 0,
       "value": "국가"
+    }
+  ],
+  "web.item.editMetadata.customTags": [
+    {
+      "type": 0,
+      "value": "사용자 지정 태그"
+    }
+  ],
+  "web.item.editMetadata.customTagsHint": [
+    {
+      "type": 0,
+      "value": "직접 붙이는 라벨이에요. 메타데이터를 새로고침해도 바뀌지 않고, 프로필에서 이 태그가 붙은 작품을 숨길 수 있어요."
     }
   ],
   "web.item.editMetadata.episodeNumber": [
@@ -128238,6 +128256,12 @@
       "value": "컬렉션의 작품을 허용하지 못했어요"
     }
   ],
+  "web.profiles.allowances.hiddenByTag": [
+    {
+      "type": 0,
+      "value": "태그로 숨겨짐"
+    }
+  ],
   "web.profiles.allowances.noLibraryAccess": [
     {
       "type": 0,
@@ -128910,6 +128934,68 @@
       "value": "업로드한 프로필 아바타를 사용하려면 비공개 S3 아바타 저장소를 구성하세요."
     }
   ],
+  "web.profiles.excludedTags.hint": [
+    {
+      "type": 0,
+      "value": "이 프로필에서는 이 사용자 지정 태그 중 하나라도 붙은 작품을 보거나 재생할 수 없어요."
+    }
+  ],
+  "web.profiles.excludedTags.loadFailed": [
+    {
+      "type": 0,
+      "value": "사용자 지정 태그를 불러올 수 없어요."
+    }
+  ],
+  "web.profiles.excludedTags.noTags": [
+    {
+      "type": 0,
+      "value": "아직 사용자 지정 태그가 붙은 작품이 없어요. 태그는 작품의 메타데이터 편집에서 태그 및 장르 아래에 추가할 수 있어요."
+    }
+  ],
+  "web.profiles.excludedTags.required": [
+    {
+      "type": 0,
+      "value": "태그를 하나 이상 선택하세요."
+    }
+  ],
+  "web.profiles.excludedTags.search": [
+    {
+      "type": 0,
+      "value": "태그 검색"
+    }
+  ],
+  "web.profiles.excludedTags.title": [
+    {
+      "type": 0,
+      "value": "태그로 작품 숨기기"
+    }
+  ],
+  "web.profiles.excludedTags.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "작품 "
+            },
+            {
+              "type": 1,
+              "value": "number"
+            },
+            {
+              "type": 0,
+              "value": "개"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.profiles.helpers.access.advisoryAgeMax": [
     {
       "type": 0,
@@ -128948,6 +129034,32 @@
     {
       "type": 0,
       "value": "모든 화질"
+    }
+  ],
+  "web.profiles.helpers.access.hiddenTags": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "태그 "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "개 숨김"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.helpers.access.libraries": [

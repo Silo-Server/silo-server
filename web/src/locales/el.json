@@ -131465,6 +131465,12 @@
       "value": "Προσθήκη χώρας…"
     }
   ],
+  "web.item.editMetadata.addCustomTag": [
+    {
+      "type": 0,
+      "value": "Προσθήκη ετικέτας…"
+    }
+  ],
   "web.item.editMetadata.addGenre": [
     {
       "type": 0,
@@ -131511,6 +131517,18 @@
     {
       "type": 0,
       "value": "Χώρες"
+    }
+  ],
+  "web.item.editMetadata.customTags": [
+    {
+      "type": 0,
+      "value": "Προσαρμοσμένες ετικέτες"
+    }
+  ],
+  "web.item.editMetadata.customTagsHint": [
+    {
+      "type": 0,
+      "value": "Δικές σας ετικέτες. Η ανανέωση των μεταδεδομένων δεν τις αλλάζει ποτέ, και ένα προφίλ μπορεί να αποκρύψει τους τίτλους που τις φέρουν."
     }
   ],
   "web.item.editMetadata.episodeNumber": [
@@ -139961,6 +139979,12 @@
       "value": "Αποτυχία άδειας για τους τίτλους της συλλογής"
     }
   ],
+  "web.profiles.allowances.hiddenByTag": [
+    {
+      "type": 0,
+      "value": "Απόκρυψη λόγω ετικέτας"
+    }
+  ],
   "web.profiles.allowances.noLibraryAccess": [
     {
       "type": 0,
@@ -140705,6 +140729,76 @@
       "value": "Ρυθμίστε ιδιωτικό χώρο αποθήκευσης S3 για εικόνες προφίλ, ώστε να ενεργοποιηθεί η μεταφόρτωση εικόνων προφίλ."
     }
   ],
+  "web.profiles.excludedTags.hint": [
+    {
+      "type": 0,
+      "value": "Αυτό το προφίλ δεν μπορεί να βλέπει ούτε να αναπαράγει τίτλους που φέρουν οποιαδήποτε από αυτές τις προσαρμοσμένες ετικέτες."
+    }
+  ],
+  "web.profiles.excludedTags.loadFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η φόρτωση των προσαρμοσμένων ετικετών."
+    }
+  ],
+  "web.profiles.excludedTags.noTags": [
+    {
+      "type": 0,
+      "value": "Κανένας τίτλος δεν έχει ακόμα προσαρμοσμένες ετικέτες. Οι ετικέτες προστίθενται στο παράθυρο «Επεξεργασία μεταδεδομένων» ενός τίτλου, στην ενότητα «Ετικέτες και είδη»."
+    }
+  ],
+  "web.profiles.excludedTags.required": [
+    {
+      "type": 0,
+      "value": "Επιλέξτε τουλάχιστον μία ετικέτα."
+    }
+  ],
+  "web.profiles.excludedTags.search": [
+    {
+      "type": 0,
+      "value": "Αναζήτηση ετικετών"
+    }
+  ],
+  "web.profiles.excludedTags.title": [
+    {
+      "type": 0,
+      "value": "Απόκρυψη τίτλων με ετικέτες"
+    }
+  ],
+  "web.profiles.excludedTags.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "number"
+            },
+            {
+              "type": 0,
+              "value": " τίτλος"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "number"
+            },
+            {
+              "type": 0,
+              "value": " τίτλοι"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.profiles.helpers.access.advisoryAgeMax": [
     {
       "type": 0,
@@ -140739,6 +140833,48 @@
     {
       "type": 0,
       "value": "Οποιαδήποτε ποιότητα"
+    }
+  ],
+  "web.profiles.helpers.access.hiddenTags": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Απόκρυψη "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ετικέτας"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Απόκρυψη "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ετικετών"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.helpers.access.libraries": [

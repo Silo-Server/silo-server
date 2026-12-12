@@ -104,6 +104,14 @@ func (h *AdminHandler) UpdateCatalogItemMetadata(ctx context.Context, contentID 
 		}
 	}
 
+	if req.CustomTags != nil {
+		tags, apiErr := normalizeTagsField("custom_tags", *req.CustomTags)
+		if apiErr != nil {
+			return nil, apiErr
+		}
+		req.CustomTags = &tags
+	}
+
 	upd := catalog.MetadataUpdate{
 		Title: req.Title, SortTitle: req.SortTitle, OriginalTitle: req.OriginalTitle,
 		Overview: req.Overview, Tagline: req.Tagline, ContentRating: req.ContentRating,
@@ -117,6 +125,7 @@ func (h *AdminHandler) UpdateCatalogItemMetadata(ctx context.Context, contentID 
 		ImdbID: req.ImdbID, TmdbID: req.TmdbID, TvdbID: req.TvdbID,
 		SeasonNumber: req.SeasonNumber, EpisodeNumber: req.EpisodeNumber,
 		LockedFields: req.LockedFields,
+		CustomTags:   req.CustomTags,
 		Clear:        cleared,
 	}
 
@@ -125,9 +134,17 @@ func (h *AdminHandler) UpdateCatalogItemMetadata(ctx context.Context, contentID 
 		if errors.Is(err, access.ErrMetadataCurationScope) {
 			return nil, metadataCurationForbidden()
 		}
+		if errors.Is(err, catalog.ErrCustomTagsUnsupported) {
+			return nil, customTagsUnsupported()
+		}
 		if !errors.Is(err, catalog.ErrItemNotFound) {
 			slog.ErrorContext(ctx, "admin: update item metadata failed", "component", "api", "content_id", contentID, "error", err)
 			return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to update metadata")
+		}
+		// The catalog already refused custom tags on a season or episode, so
+		// this ID names nothing.
+		if upd.CustomTags != nil {
+			return nil, apiError(http.StatusNotFound, "not_found", "Item not found")
 		}
 		if err := h.DetailSvc.UpdateSeasonMetadata(ctx, contentID, &upd); err != nil {
 			if !errors.Is(err, catalog.ErrSeasonNotFound) {
@@ -158,5 +175,13 @@ func (h *AdminHandler) UpdateCatalogItemMetadata(ctx context.Context, contentID 
 		slog.ErrorContext(ctx, "admin: fetch updated detail failed", "component", "api", "content_id", contentID, "error", err)
 		return nil, apiError(http.StatusInternalServerError, "internal_error", "Updated but failed to fetch result")
 	}
+	if err := h.DetailSvc.AttachCustomTags(ctx, detail); err != nil {
+		slog.ErrorContext(ctx, "admin: fetch updated custom tags failed", "component", "api", "content_id", contentID, "error", err)
+		return nil, apiError(http.StatusInternalServerError, "internal_error", "Updated but failed to fetch result")
+	}
 	return detail, nil
+}
+
+func customTagsUnsupported() error {
+	return fieldError("custom_tags", "Only movies and series have custom tags")
 }

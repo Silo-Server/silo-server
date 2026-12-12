@@ -6,6 +6,8 @@
 ./internal/scanbench TestLiveArtworkLargeSelectionDB
 
 # Library visibility, rating ceilings, mixed catalogs, and section results.
+./internal/catalog TestExcludedCustomTagsHideTitlesPostgres
+./internal/catalog TestCustomTagsSurviveMetadataRefreshPostgres
 ./internal/catalog TestDualLibraryItemDeniedByDisabledLibraryDB
 ./internal/catalog TestEpisodeOpensUnderEveryLibraryOfItsSeriesDB
 ./internal/catalog TestGetBySeriesAndFileNumberDB
@@ -1611,6 +1613,7 @@
 
 # Household PIN proof must still match when the protected write transaction starts.
 ./internal/userstore/pgstore TestPostgresProfilePINRevisionTransactions
+./internal/userstore/pgstore TestPostgresProfileExcludedTags
 
 # Personal collection list reads remember counts and collages with no source
 # until the membership revision or the viewer's access changes.

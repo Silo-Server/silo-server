@@ -10500,6 +10500,20 @@ func (s *MetadataService) rebindItemOnto(ctx context.Context, fromContentID, toC
 			args: []any{fromContentID, toContentID},
 		},
 		{
+			// Custom tags are curator data no provider restores, and a
+			// profile's excluded tags read them: the survivor keeps both
+			// rows' tags.
+			name: "keep custom tags",
+			sql: `
+				UPDATE media_items dest
+				SET custom_tags = ` + mergedCustomTagsSQL + `
+				FROM media_items src
+				WHERE dest.content_id = $2 AND src.content_id = $1
+				  AND src.custom_tags <> '{}'
+			`,
+			args: []any{fromContentID, toContentID},
+		},
+		{
 			name: "delete orphaned skeleton",
 			sql: `
 				DELETE FROM media_items

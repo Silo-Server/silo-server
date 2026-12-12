@@ -25,7 +25,7 @@ func scanProfile(scanner interface {
 	var createdAt, updatedAt time.Time
 	err := scanner.Scan(append([]any{
 		&p.ID, &p.Name, &p.Avatar, &p.PINHash, &p.IsChild, &p.IsPrimary, &p.MaxContentRating, &p.MaxAdvisoryAge,
-		&p.RequireAdvisoryAge, &p.RequestsBlocked,
+		&p.RequireAdvisoryAge, &p.RequestsBlocked, &p.ExcludedTags,
 		&p.QualityPreference, &p.Language, &p.PreferredMetadataLanguage, &p.SubtitleLanguage, &p.SubtitleMode,
 		&p.AutoSkipIntro, &p.AutoSkipCredits, &p.AutoSkipRecap, &p.AutoPlayNextPreview,
 		&p.LibraryRestrictionsEnabled,
@@ -85,14 +85,14 @@ func createProfile(
 			quality_preference, language, preferred_metadata_language, subtitle_language, subtitle_mode,
 			auto_skip_intro, auto_skip_credits, auto_skip_recap, auto_play_next_preview,
 			library_restrictions_enabled,
-			show_forced_subtitles, max_playback_quality, created_at, updated_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9::smallint, 0), $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25)`,
+			show_forced_subtitles, max_playback_quality, created_at, updated_at, excluded_tags
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9::smallint, 0), $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26)`,
 		p.ID, userID, p.Name, p.Avatar, p.PINHash, p.IsChild, p.IsPrimary, p.MaxContentRating, p.MaxAdvisoryAge,
 		p.RequireAdvisoryAge, p.RequestsBlocked,
 		p.QualityPreference, p.Language, p.PreferredMetadataLanguage, p.SubtitleLanguage, p.SubtitleMode,
 		p.AutoSkipIntro, p.AutoSkipCredits, p.AutoSkipRecap, p.AutoPlayNextPreview,
 		p.LibraryRestrictionsEnabled,
-		p.ShowForcedSubtitles, p.MaxPlaybackQuality, p.CreatedAt, p.UpdatedAt,
+		p.ShowForcedSubtitles, p.MaxPlaybackQuality, p.CreatedAt, p.UpdatedAt, nonNilTags(p.ExcludedTags),
 	)
 	if err != nil {
 		return fmt.Errorf("inserting profile %s: %w", p.ID, err)
@@ -130,7 +130,7 @@ func QueueProfile(batch *pgx.Batch, userID int, id string) func(pgx.BatchResults
 // ascending id order, so a profile costs one statement.
 var profileByIDQuery = `
 	SELECT id, name, avatar, pin_hash, is_child, is_primary, max_content_rating, COALESCE(max_advisory_age, 0),
-	       require_advisory_age, requests_blocked,
+	       require_advisory_age, requests_blocked, excluded_tags,
 	       quality_preference, language, preferred_metadata_language, subtitle_language, subtitle_mode,
 	       auto_skip_intro, auto_skip_credits, auto_skip_recap, auto_play_next_preview, library_restrictions_enabled,
 	       show_forced_subtitles, max_playback_quality, pin_revision, created_at, updated_at,
@@ -266,7 +266,7 @@ func profileFromRow(row pgx.Row, id string) (*userstore.Profile, error) {
 func (s *PostgresUserStore) ListProfiles(ctx context.Context) ([]userstore.Profile, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT id, name, avatar, pin_hash, is_child, is_primary, max_content_rating, COALESCE(max_advisory_age, 0),
-		       require_advisory_age, requests_blocked,
+		       require_advisory_age, requests_blocked, excluded_tags,
 		       quality_preference, language, preferred_metadata_language, subtitle_language, subtitle_mode,
 		       auto_skip_intro, auto_skip_credits, auto_skip_recap, auto_play_next_preview, library_restrictions_enabled,
 		       show_forced_subtitles, max_playback_quality, pin_revision, created_at, updated_at
@@ -313,6 +313,7 @@ func updateProfile(
 		u.MaxAdvisoryAge != nil ||
 		u.RequireAdvisoryAge != nil ||
 		u.RequestsBlocked != nil ||
+		u.ExcludedTags != nil ||
 		u.LibraryRestrictionsEnabled != nil ||
 		u.AllowedLibraryIDs != nil ||
 		u.MaxPlaybackQuality != nil
@@ -356,6 +357,9 @@ func updateProfile(
 	}
 	if u.RequestsBlocked != nil {
 		addArg("requests_blocked", *u.RequestsBlocked)
+	}
+	if u.ExcludedTags != nil {
+		addArg("excluded_tags", nonNilTags(*u.ExcludedTags))
 	}
 	if u.QualityPreference != nil {
 		addArg("quality_preference", *u.QualityPreference)
@@ -712,6 +716,7 @@ type RestoredProfile struct {
 	MaxAdvisoryAge             int
 	RequireAdvisoryAge         bool
 	RequestsBlocked            bool
+	ExcludedTags               []string
 	LibraryRestrictionsEnabled bool
 	AllowedLibraryIDs          []int
 	MaxPlaybackQuality         string
@@ -754,11 +759,20 @@ func CreateRestoredProfileInTx(ctx context.Context, tx pgx.Tx, userID int, p Res
 	}
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO user_profiles (id, user_id, name, avatar, pin_hash, is_child, is_primary, max_content_rating, max_advisory_age,
-			require_advisory_age, requests_blocked, library_restrictions_enabled, max_playback_quality)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9::smallint, 0), $10, $11, $12, $13)`,
+			require_advisory_age, requests_blocked, library_restrictions_enabled, max_playback_quality, excluded_tags)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9::smallint, 0), $10, $11, $12, $13, $14)`,
 		p.ID, userID, p.Name, p.Avatar, p.PINHash, p.IsChild, primary, p.MaxContentRating, p.MaxAdvisoryAge,
-		p.RequireAdvisoryAge, p.RequestsBlocked, p.LibraryRestrictionsEnabled, p.MaxPlaybackQuality); err != nil {
+		p.RequireAdvisoryAge, p.RequestsBlocked, p.LibraryRestrictionsEnabled, p.MaxPlaybackQuality, nonNilTags(p.ExcludedTags)); err != nil {
 		return false, fmt.Errorf("inserting restored profile: %w", err)
 	}
 	return primary, replaceProfileAllowedLibraries(ctx, tx, userID, p.ID, p.AllowedLibraryIDs)
+}
+
+// nonNilTags binds tags as a text[]: the column is NOT NULL, and pgx binds a
+// nil slice as NULL.
+func nonNilTags(tags []string) []string {
+	if tags == nil {
+		return []string{}
+	}
+	return tags
 }

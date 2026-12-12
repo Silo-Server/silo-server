@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -202,7 +203,7 @@ func TestListProfiles(t *testing.T) {
 	if rec.Code != 200 {
 		t.Fatal(rec.Body.String())
 	}
-	want := `{"items":[{"id":"p-owner","name":"Laura","avatar":"preset:farm-cow","avatar_url":"/profile-avatars/farm-cow.png","avatar_source":"preset","has_pin":false,"is_child":false,"is_primary":true,"max_content_rating":"","max_advisory_age":null,"require_advisory_age":false,"requests_allowed":true,"quality_preference":"auto","language":"en","preferred_metadata_language":"","subtitle_language":"","subtitle_mode":"auto","auto_skip_intro":true,"auto_skip_credits":false,"auto_skip_recap":false,"auto_play_next_preview":false,"show_forced_subtitles":false,"library_restrictions_enabled":false,"allowed_library_ids":["3"],"max_playback_quality":"1080p","created_at":"2026-01-02T03:04:05.000Z","updated_at":"2026-01-02T03:04:05.000Z"}],"avatar_upload_enabled":true,"max_advisory_age_supported":true,"require_advisory_age_supported":true,"requests_allowed_supported":true,"farm_avatars_supported":true}` + "\n"
+	want := `{"items":[{"id":"p-owner","name":"Laura","avatar":"preset:farm-cow","avatar_url":"/profile-avatars/farm-cow.png","avatar_source":"preset","has_pin":false,"is_child":false,"is_primary":true,"max_content_rating":"","max_advisory_age":null,"require_advisory_age":false,"requests_allowed":true,"excluded_tags":[],"quality_preference":"auto","language":"en","preferred_metadata_language":"","subtitle_language":"","subtitle_mode":"auto","auto_skip_intro":true,"auto_skip_credits":false,"auto_skip_recap":false,"auto_play_next_preview":false,"show_forced_subtitles":false,"library_restrictions_enabled":false,"allowed_library_ids":["3"],"max_playback_quality":"1080p","created_at":"2026-01-02T03:04:05.000Z","updated_at":"2026-01-02T03:04:05.000Z"}],"avatar_upload_enabled":true,"max_advisory_age_supported":true,"require_advisory_age_supported":true,"requests_allowed_supported":true,"excluded_tags_supported":true,"farm_avatars_supported":true}` + "\n"
 	if rec.Body.String() != want {
 		t.Fatalf("body = %s", rec.Body.String())
 	}
@@ -561,5 +562,48 @@ func TestProfileRequestsAllowed(t *testing.T) {
 	rec = do(t, h, http.MethodPost, "/api/v2/profiles", `{"name":"Kid","requests_allowed":false}`, with(auth, "X-Profile-Id", "p-owner"))
 	if rec.Code != 201 || !profiles.lastCreate.Request.RequestsBlocked {
 		t.Fatalf("create with requests_allowed false: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// excluded_tags always renders as an array; on update omitted leaves the
+// tags alone, an array replaces them, [] clears them, and null is rejected.
+// listProfiles reports the capability.
+func TestProfileExcludedTags(t *testing.T) {
+	view := fixtureProfileView()
+	view.ExcludedTags = []string{"Gore"}
+	profiles := &fakeProfiles{view: view}
+	h := newTestHandler(t, pilotDeps(nil, profiles))
+	auth := bearer(memberToken)
+
+	rec := do(t, h, http.MethodPatch, "/api/v2/profiles/p-owner", `{"is_child":true}`, auth)
+	if rec.Code != 200 || profiles.last.Request.ExcludedTags != nil {
+		t.Fatalf("omitted excluded_tags: %d, request %v", rec.Code, profiles.last.Request.ExcludedTags)
+	}
+	if !strings.Contains(rec.Body.String(), `"excluded_tags":["Gore"],`) {
+		t.Fatalf("stored tags not rendered: %s", rec.Body.String())
+	}
+	for body, want := range map[string][]string{`{"excluded_tags":["Gore","Late night"]}`: {"Gore", "Late night"}, `{"excluded_tags":[]}`: {}} {
+		rec = do(t, h, http.MethodPatch, "/api/v2/profiles/p-owner", body, auth)
+		if got := profiles.last.Request.ExcludedTags; rec.Code != 200 || got == nil || !slices.Equal(*got, want) {
+			t.Fatalf("%s: %d, request %v", body, rec.Code, got)
+		}
+	}
+	for _, body := range []string{`{"excluded_tags":null}`, `{"excluded_tags":"Gore"}`} {
+		p := requireProblem(t, do(t, h, http.MethodPatch, "/api/v2/profiles/p-owner", body, auth), TypeValidationFailed)
+		if len(p.Errors) != 1 || p.Errors[0].Location != "body.excluded_tags" {
+			t.Errorf("%s: errors = %+v", body, p.Errors)
+		}
+	}
+
+	rec = do(t, h, http.MethodPost, "/api/v2/profiles", `{"name":"Kid","excluded_tags":["Gore"]}`, with(auth, "X-Profile-Id", "p-owner"))
+	if rec.Code != 201 || !slices.Equal(profiles.lastCreate.Request.ExcludedTags, []string{"Gore"}) {
+		t.Fatalf("create: %d %s", rec.Code, rec.Body.String())
+	}
+
+	view.ExcludedTags = nil
+	profiles.view = view
+	rec = do(t, h, http.MethodGet, "/api/v2/profiles", "", auth)
+	if !strings.Contains(rec.Body.String(), `"excluded_tags":[],`) || !strings.Contains(rec.Body.String(), `"excluded_tags_supported":true`) {
+		t.Fatalf("list: %s", rec.Body.String())
 	}
 }

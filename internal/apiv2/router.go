@@ -211,6 +211,7 @@ type Dependencies struct {
 	EbookConfig              EbookConfigService
 	EbookProgress            EbookProgressService
 	AdminItemMetadata        AdminItemMetadataService
+	CatalogCustomTags        CatalogCustomTagService
 	AdminEpisodeOrders       AdminEpisodeOrderService
 	AdminCustomSeasons       AdminCustomSeasonsService
 	AdminImagePresigner      AdminImagePresigner

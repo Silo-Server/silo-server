@@ -892,6 +892,20 @@ func nonNilStringSlice(values []string) []string {
 	return values
 }
 
+// CustomTags returns the item's custom tags; none for an item that has none
+// or does not exist.
+func (r *ItemRepository) CustomTags(ctx context.Context, contentID string) ([]string, error) {
+	var tags []string
+	err := r.pool.QueryRow(ctx, `SELECT custom_tags FROM media_items WHERE content_id = $1`, contentID).Scan(&tags)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reading custom tags of %s: %w", contentID, err)
+	}
+	return tags, nil
+}
+
 // GetByID retrieves a media item by its content ID.
 func (r *ItemRepository) GetByID(ctx context.Context, contentID string) (*models.MediaItem, error) {
 	query := `SELECT ` + itemColumns + ` FROM media_items WHERE content_id = $1`
@@ -3043,6 +3057,7 @@ func (r *ItemRepository) UpdateMetadataTx(ctx context.Context, tx pgx.Tx, conten
 	addStringArray("studios", upd.Studios)
 	addStringArray("networks", upd.Networks)
 	addStringArray("countries", upd.Countries)
+	addStringArray("custom_tags", upd.CustomTags)
 	addString("release_date", upd.ReleaseDate)
 	addString("first_air_date", upd.FirstAirDate)
 	addString("last_air_date", upd.LastAirDate)

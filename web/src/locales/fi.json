@@ -131127,6 +131127,12 @@
       "value": "Lisää maa…"
     }
   ],
+  "web.item.editMetadata.addCustomTag": [
+    {
+      "type": 0,
+      "value": "Lisää tunniste…"
+    }
+  ],
   "web.item.editMetadata.addGenre": [
     {
       "type": 0,
@@ -131173,6 +131179,18 @@
     {
       "type": 0,
       "value": "Maat"
+    }
+  ],
+  "web.item.editMetadata.customTags": [
+    {
+      "type": 0,
+      "value": "Omat tunnisteet"
+    }
+  ],
+  "web.item.editMetadata.customTagsHint": [
+    {
+      "type": 0,
+      "value": "Omat tunnisteesi. Metatietojen päivitys ei koskaan muuta niitä, ja profiili voi piilottaa nimikkeet, joissa niitä on."
     }
   ],
   "web.item.editMetadata.episodeNumber": [
@@ -139567,6 +139585,12 @@
       "value": "Kokoelman nimikkeiden salliminen epäonnistui"
     }
   ],
+  "web.profiles.allowances.hiddenByTag": [
+    {
+      "type": 0,
+      "value": "Piilotettu tunnisteen vuoksi"
+    }
+  ],
   "web.profiles.allowances.noLibraryAccess": [
     {
       "type": 0,
@@ -140311,6 +140335,76 @@
       "value": "Ota ladatut profiilikuvat käyttöön määrittämällä avatareille yksityinen S3-tallennustila."
     }
   ],
+  "web.profiles.excludedTags.hint": [
+    {
+      "type": 0,
+      "value": "Tämä profiili ei näe eikä voi toistaa nimikkeitä, joissa on jokin näistä omista tunnisteista."
+    }
+  ],
+  "web.profiles.excludedTags.loadFailed": [
+    {
+      "type": 0,
+      "value": "Omien tunnisteiden lataaminen epäonnistui."
+    }
+  ],
+  "web.profiles.excludedTags.noTags": [
+    {
+      "type": 0,
+      "value": "Millään nimikkeellä ei ole vielä omia tunnisteita. Tunnisteet lisätään nimikkeen kohdassa Muokkaa metatietoja, osiossa Tunnisteet ja lajityypit."
+    }
+  ],
+  "web.profiles.excludedTags.required": [
+    {
+      "type": 0,
+      "value": "Valitse vähintään yksi tunniste."
+    }
+  ],
+  "web.profiles.excludedTags.search": [
+    {
+      "type": 0,
+      "value": "Hae tunnisteita"
+    }
+  ],
+  "web.profiles.excludedTags.title": [
+    {
+      "type": 0,
+      "value": "Nimikkeiden piilotus tunnisteiden perusteella"
+    }
+  ],
+  "web.profiles.excludedTags.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "number"
+            },
+            {
+              "type": 0,
+              "value": " nimike"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "number"
+            },
+            {
+              "type": 0,
+              "value": " nimikettä"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.profiles.helpers.access.advisoryAgeMax": [
     {
       "type": 0,
@@ -140345,6 +140439,40 @@
     {
       "type": 0,
       "value": "Mikä tahansa laatu"
+    }
+  ],
+  "web.profiles.helpers.access.hiddenTags": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " piilotettava tunniste"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " piilotettavaa tunnistetta"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.helpers.access.libraries": [

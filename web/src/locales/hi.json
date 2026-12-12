@@ -130161,6 +130161,12 @@
       "value": "देश जोड़ें…"
     }
   ],
+  "web.item.editMetadata.addCustomTag": [
+    {
+      "type": 0,
+      "value": "टैग जोड़ें…"
+    }
+  ],
   "web.item.editMetadata.addGenre": [
     {
       "type": 0,
@@ -130207,6 +130213,18 @@
     {
       "type": 0,
       "value": "देश"
+    }
+  ],
+  "web.item.editMetadata.customTags": [
+    {
+      "type": 0,
+      "value": "कस्टम टैग"
+    }
+  ],
+  "web.item.editMetadata.customTagsHint": [
+    {
+      "type": 0,
+      "value": "आपके अपने लेबल। मेटाडेटा रीफ़्रेश करने से ये कभी नहीं बदलते, और कोई प्रोफ़ाइल इन टैग वाले टाइटल छिपा सकती है।"
     }
   ],
   "web.item.editMetadata.episodeNumber": [
@@ -138533,6 +138551,12 @@
       "value": "कलेक्शन के टाइटल की अनुमति नहीं दी जा सकी"
     }
   ],
+  "web.profiles.allowances.hiddenByTag": [
+    {
+      "type": 0,
+      "value": "किसी टैग की वजह से छिपा है"
+    }
+  ],
   "web.profiles.allowances.noLibraryAccess": [
     {
       "type": 0,
@@ -139273,6 +139297,76 @@
       "value": "अपलोड किए गए प्रोफ़ाइल अवतार चालू करने के लिए निजी S3 अवतार स्टोरेज कॉन्फ़िगर करें।"
     }
   ],
+  "web.profiles.excludedTags.hint": [
+    {
+      "type": 0,
+      "value": "इस प्रोफ़ाइल में इनमें से किसी भी कस्टम टैग वाले टाइटल न दिखते हैं, न चलाए जा सकते हैं।"
+    }
+  ],
+  "web.profiles.excludedTags.loadFailed": [
+    {
+      "type": 0,
+      "value": "कस्टम टैग लोड नहीं किए जा सके।"
+    }
+  ],
+  "web.profiles.excludedTags.noTags": [
+    {
+      "type": 0,
+      "value": "अभी तक किसी टाइटल में कस्टम टैग नहीं हैं। टैग किसी टाइटल के “मेटाडेटा एडिट करें” में, “टैग और शैलियाँ” के अंदर जोड़े जाते हैं।"
+    }
+  ],
+  "web.profiles.excludedTags.required": [
+    {
+      "type": 0,
+      "value": "कम से कम एक टैग चुनें।"
+    }
+  ],
+  "web.profiles.excludedTags.search": [
+    {
+      "type": 0,
+      "value": "टैग खोजें"
+    }
+  ],
+  "web.profiles.excludedTags.title": [
+    {
+      "type": 0,
+      "value": "टैग वाले टाइटल छिपाएँ"
+    }
+  ],
+  "web.profiles.excludedTags.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "number"
+            },
+            {
+              "type": 0,
+              "value": " टाइटल"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "number"
+            },
+            {
+              "type": 0,
+              "value": " टाइटल"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.profiles.helpers.access.advisoryAgeMax": [
     {
       "type": 0,
@@ -139307,6 +139401,40 @@
     {
       "type": 0,
       "value": "कोई भी क्वालिटी"
+    }
+  ],
+  "web.profiles.helpers.access.hiddenTags": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "छिपाए गए टैग: "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "छिपाए गए टैग: "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.helpers.access.libraries": [

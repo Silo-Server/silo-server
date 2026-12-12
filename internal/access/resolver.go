@@ -335,7 +335,7 @@ func ProfileMaturity(profile *userstore.Profile, allowUnrated bool) MaturityLimi
 		AllowUnratedContent: allowUnrated,
 		MaxAdvisoryAge:      profile.MaxAdvisoryAge,
 		RequireAdvisoryAge:  profile.RequireAdvisoryAge && profile.MaxAdvisoryAge > 0,
-	}.WithAllowedTitles(profile.AllowedTitleIDs)
+	}.WithExcludedTags(profile.ExcludedTags).WithAllowedTitles(profile.AllowedTitleIDs)
 }
 
 // ProfileLibraries is the libraries a profile may see under its account's

@@ -34,7 +34,11 @@ type Profile struct {
 	// RequestsBlocked keeps the profile out of requests and request discovery
 	// even when its account may request. Stored as a block, not an allow, so
 	// the zero value of a profile built anywhere keeps today's behavior.
-	RequestsBlocked            bool
+	RequestsBlocked bool
+	// ExcludedTags are custom tags the profile may not see: a movie or series
+	// carrying one is hidden from it (see access.MaturityLimits.ExcludedTags).
+	// Stored as normalized by access.NormalizeTags; empty means none.
+	ExcludedTags               []string
 	QualityPreference          string
 	Language                   string
 	PreferredMetadataLanguage  string // ISO 639-1; "" = inherit library metadata language
@@ -98,7 +102,9 @@ type UpdateProfileInput struct {
 	// RequireAdvisoryAge: nil leaves it untouched.
 	RequireAdvisoryAge *bool
 	// RequestsBlocked: nil leaves it untouched.
-	RequestsBlocked            *bool
+	RequestsBlocked *bool
+	// ExcludedTags: nil leaves them untouched, and an empty list clears them.
+	ExcludedTags               *[]string
 	QualityPreference          *string
 	Language                   *string
 	PreferredMetadataLanguage  *string

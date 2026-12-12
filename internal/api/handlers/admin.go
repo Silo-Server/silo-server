@@ -764,6 +764,9 @@ type UpdateItemMetadataRequest struct {
 	SeasonNumber     *int      `json:"season_number"`
 	EpisodeNumber    *int      `json:"episode_number"`
 	LockedFields     *[]int    `json:"locked_fields"`
+	// CustomTags replaces a movie's or series' custom tags. /api/v1 is
+	// frozen, so only v2 sets it (json:"-").
+	CustomTags *[]string `json:"-"`
 }
 
 // --- Server Settings endpoints ---

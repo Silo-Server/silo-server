@@ -52,6 +52,8 @@ export interface ProfileList {
   farm_avatars_supported: boolean;
   /** Whether the server accepts and enforces `requests_allowed`. */
   requests_allowed_supported: boolean;
+  /** Whether the server accepts and enforces `excluded_tags`. */
+  excluded_tags_supported: boolean;
   /**
    * The household profile limit createProfile enforces, or null when the
    * server did not report one (an older server, or a limit it could not
@@ -78,6 +80,7 @@ export function profileFromV2(profile: components["schemas"]["Profile"]): Profil
     max_advisory_age: profile.max_advisory_age ?? null,
     require_advisory_age: profile.require_advisory_age ?? false,
     requests_allowed: profile.requests_allowed ?? true,
+    excluded_tags: profile.excluded_tags ?? [],
     quality_preference: profile.quality_preference,
     language: profile.language,
     preferred_metadata_language: profile.preferred_metadata_language,
@@ -133,6 +136,7 @@ export async function listProfiles(): Promise<ProfileList> {
     farm_avatars_supported: list.farm_avatars_supported === true,
     // Absent on a server that predates the per-profile requests switch.
     requests_allowed_supported: list.requests_allowed_supported === true,
+    excluded_tags_supported: list.excluded_tags_supported === true,
     // Absent on a server that predates reporting the profile limit.
     max_profiles: list.max_profiles ?? null,
   };
@@ -199,6 +203,7 @@ export function useProfiles(options?: { enabled?: boolean; refetchOnWindowFocus?
     requireAdvisoryAgeSupported: query.data?.require_advisory_age_supported ?? false,
     farmAvatarsSupported: query.data?.farm_avatars_supported ?? false,
     requestsAllowedSupported: query.data?.requests_allowed_supported ?? false,
+    excludedTagsSupported: query.data?.excluded_tags_supported ?? false,
     maxProfiles: query.data?.max_profiles ?? null,
   };
 }
@@ -240,6 +245,7 @@ export function useUpdateProfile() {
           require_advisory_age_supported: current?.require_advisory_age_supported ?? false,
           farm_avatars_supported: current?.farm_avatars_supported ?? false,
           requests_allowed_supported: current?.requests_allowed_supported ?? false,
+          excluded_tags_supported: current?.excluded_tags_supported ?? false,
           max_profiles: current?.max_profiles ?? null,
         };
       });
@@ -266,6 +272,7 @@ export function useUploadProfileAvatar(profileContext?: ProfileRequestContextSna
         require_advisory_age_supported: current?.require_advisory_age_supported ?? false,
         farm_avatars_supported: current?.farm_avatars_supported ?? false,
         requests_allowed_supported: current?.requests_allowed_supported ?? false,
+        excluded_tags_supported: current?.excluded_tags_supported ?? false,
         max_profiles: current?.max_profiles ?? null,
       }));
       toast.success(t("web.common.toast.profiles.avatarUpdated"));

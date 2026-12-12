@@ -3332,6 +3332,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 	v2deps.AdminResourceSampler = deps.ResourceSampler
 	v2deps.AdminCatalogSearch = adminHandler
 	v2deps.AdminItemMetadata = adminHandler
+	if itemRepo != nil {
+		v2deps.CatalogCustomTags = itemRepo
+	}
 	if orders, ok := deps.MetadataService.(apiv2.AdminEpisodeOrderService); ok {
 		v2deps.AdminEpisodeOrders = orders
 	}
