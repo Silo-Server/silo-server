@@ -110,12 +110,34 @@ func TestListPersonMissingTitlesPages(t *testing.T) {
 
 	for name, url := range map[string]string{
 		"another media type": path + "?limit=1&media_type=movie&cursor=" + first.Page.NextCursor,
-		"another person":     Prefix + "/catalog/people/9/missing-titles?limit=1&cursor=" + first.Page.NextCursor,
 		"tampered":           path + "?limit=1&cursor=x" + first.Page.NextCursor,
 	} {
 		if rec := do(t, handler, http.MethodGet, url, "", requestOwner); rec.Code != http.StatusBadRequest {
 			t.Fatalf("%s cursor: status %d, want 400; body %s", name, rec.Code, rec.Body.String())
 		}
+	}
+
+	// A corrected TMDB ID is another filmography: the old cursor is refused.
+	relinked := NewHandler(personMissingDeps(&fakeRequests{}, &fakeCatalogActions{tmdbID: "2000"}))
+	if rec := do(t, relinked, http.MethodGet, path+"?limit=1&cursor="+first.Page.NextCursor, "", requestOwner); rec.Code != http.StatusBadRequest {
+		t.Fatalf("cursor after the TMDB ID changed: status %d, want 400; body %s", rec.Code, rec.Body.String())
+	}
+
+	// Without a signing secret the list cannot page: the capability says so,
+	// and a blocked profile is still told it is refused.
+	unsigned := func(svc *fakeRequests) http.Handler {
+		deps := personMissingDeps(svc, &fakeCatalogActions{})
+		deps.CursorSecret = nil
+		return NewHandler(deps)
+	}
+	var capability PersonMissingTitlesCapability
+	rec = do(t, unsigned(&fakeRequests{}), http.MethodGet, Prefix+"/capabilities/person-missing-titles", "", requestOwner)
+	decodeBody(t, rec.Body, &capability)
+	if capability.State == StateAvailable {
+		t.Fatalf("capability without a signing secret = %s", rec.Body.String())
+	}
+	if rec := do(t, unsigned(&fakeRequests{profileBlocked: true}), http.MethodGet, path, "", requestOwner); rec.Code != http.StatusForbidden {
+		t.Fatalf("blocked profile without a signing secret: status %d, want 403", rec.Code)
 	}
 }
 

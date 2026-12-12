@@ -25,8 +25,9 @@ type fakeCatalogActions struct {
 	lastMediaScope string
 	refreshed      []int64
 	personReads    []bool
-	// noTMDB serves people without a TMDB ID.
+	// noTMDB serves people without a TMDB ID; tmdbID, when set, replaces it.
 	noTMDB bool
+	tmdbID string
 }
 
 func (f *fakeCatalogActions) TrailerRefreshCapability() handlers.TrailerRefreshCapabilityView {
@@ -115,6 +116,9 @@ func (f *fakeCatalogActions) Person(_ context.Context, id int64, queueRefresh bo
 	person := fakePerson(id)
 	if f.noTMDB {
 		person.TmdbID = ""
+	}
+	if f.tmdbID != "" {
+		person.TmdbID = f.tmdbID
 	}
 	return person, nil
 }

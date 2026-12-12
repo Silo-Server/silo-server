@@ -346,15 +346,26 @@ func TestPersonMissingTitlesPages(t *testing.T) {
 		}
 		last := page.Titles[len(page.Titles)-1].Key()
 		query.After = &last
+		owned.got = nil
+	}
+	// The last page checked the library for its own titles only.
+	for _, candidate := range owned.got {
+		if candidate.TMDBID != 3 && candidate.TMDBID != 5 {
+			t.Fatalf("last page checked the library for %d, which is before its cursor", candidate.TMDBID)
+		}
 	}
 	if want := [][]int{{1, 4}, {3, 5}}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("pages = %v, want %v", got, want)
 	}
 
-	client = &creditsTMDBClient{
-		certTMDBClient: certTMDBClient{certs: map[int]string{1: "PG", 3: "PG", 4: "R", 5: "PG"}},
-		credits:        credits,
+	// Older titles enough that a page cannot need them all.
+	certs := map[int]string{1: "PG", 3: "PG", 4: "R", 5: "PG"}
+	longer := slices.Clone(credits)
+	for id := 100; id < 112; id++ {
+		longer = append(longer, datedCredit(id, "movie", "2000-01-01"))
+		certs[id] = "PG"
 	}
+	client = &creditsTMDBClient{certTMDBClient: certTMDBClient{certs: certs}, credits: longer}
 	service = newPersonTitlesService(store, client, owned)
 	service.SetEntitlementResolver(ratedCeiling{rating: "PG-13"})
 	page, err := service.PersonMissingTitles(t.Context(), parentViewer, PersonTitlesQuery{TMDBPersonID: 1, Limit: 1})
@@ -364,7 +375,9 @@ func TestPersonMissingTitlesPages(t *testing.T) {
 	if !reflect.DeepEqual(ids(page), []int{1}) || !page.More {
 		t.Fatalf("first rated page = %v more=%v, want [1] more=true", ids(page), page.More)
 	}
-	if slices.Contains(client.certAsked, 5) {
-		t.Fatalf("rated %v for a one-title page; 5 is past the page", client.certAsked)
+	// One round of concurrent lookups fills the page and its probe; the
+	// rest of the filmography, the undated 5 included, is not rated.
+	if len(client.certAsked) != certificationHydrationConcurrency || slices.Contains(client.certAsked, 5) {
+		t.Fatalf("rated %v for a one-title page", client.certAsked)
 	}
 }

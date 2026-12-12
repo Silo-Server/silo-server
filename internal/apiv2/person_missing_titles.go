@@ -65,7 +65,7 @@ func registerPersonMissingTitles(reg *Registry) {
 // getPersonMissingTitlesCapability answers allowed=false to a profile blocked
 // from requests, which listPersonMissingTitles refuses.
 func (reg *Registry) getPersonMissingTitlesCapability(ctx context.Context, _ *CapabilityInput) (*PersonMissingTitlesCapabilityOutput, error) {
-	configured := reg.deps.Requests != nil && reg.deps.People != nil
+	configured := reg.deps.Requests != nil && reg.deps.People != nil && len(reg.deps.CursorSecret) > 0
 	doc := PersonMissingTitlesCapability{Capability: Capability{State: configuredCapabilityState(configured)}}
 	if configured {
 		svc, viewer, p := reg.requestViewer(ctx)
@@ -90,21 +90,19 @@ type personMissingPosition struct {
 }
 
 // personMissingScope binds a cursor to the viewer, its access policy, the
-// person, and the media type filter.
-func personMissingScope(ctx context.Context, viewer mediarequests.Viewer, personID int, mediaType string) CursorScope {
+// person and their TMDB ID (a corrected ID is another filmography), and the
+// media type filter.
+func personMissingScope(ctx context.Context, viewer mediarequests.Viewer, personID, tmdbPersonID int, mediaType string) CursorScope {
 	return CursorScope{
 		OperationID: "listPersonMissingTitles",
 		Security:    strconv.Itoa(viewer.UserID) + "/" + viewer.ProfileID + "/" + viewerScopeDigest(ctx),
-		Filter:      strconv.Itoa(personID) + "/" + mediaType,
+		Filter:      strconv.Itoa(personID) + "/" + strconv.Itoa(tmdbPersonID) + "/" + mediaType,
 		Sort:        "-release_date,media_type,tmdb_id",
 		Tiebreaker:  "tmdb_id",
 	}
 }
 
 func (reg *Registry) listPersonMissingTitles(ctx context.Context, cursors *Cursors, in *PersonMissingTitlesInput) (*PersonMissingTitlesOutput, error) {
-	if p := cursors.Unconfigured(); p != nil {
-		return nil, p
-	}
 	people, p := reg.people()
 	if p != nil {
 		return nil, p
@@ -130,14 +128,8 @@ func (reg *Registry) listPersonMissingTitles(ctx context.Context, cursors *Curso
 	if !allowed {
 		return nil, requestProblem(mediarequests.ErrForbidden)
 	}
-	scope := personMissingScope(ctx, viewer, id, in.MediaType)
-	var after *mediarequests.PersonTitleKey
-	if in.Cursor != "" {
-		var pos personMissingPosition
-		if p := cursors.Decode(scope, in.Cursor, &pos); p != nil {
-			return nil, p
-		}
-		after = &mediarequests.PersonTitleKey{ReleaseDate: pos.ReleaseDate, MediaType: mediarequests.MediaType(pos.MediaType), TMDBID: pos.TMDBID}
+	if p := cursors.Unconfigured(); p != nil {
+		return nil, p
 	}
 	person, err := people.Person(ctx, int64(id), false, filter)
 	if err != nil {
@@ -149,6 +141,15 @@ func (reg *Registry) listPersonMissingTitles(ctx context.Context, cursors *Curso
 		return &PersonMissingTitlesOutput{Body: out}, nil
 	}
 	out.TMDBLinked = true
+	scope := personMissingScope(ctx, viewer, id, tmdbPersonID, in.MediaType)
+	var after *mediarequests.PersonTitleKey
+	if in.Cursor != "" {
+		var pos personMissingPosition
+		if p := cursors.Decode(scope, in.Cursor, &pos); p != nil {
+			return nil, p
+		}
+		after = &mediarequests.PersonTitleKey{ReleaseDate: pos.ReleaseDate, MediaType: mediarequests.MediaType(pos.MediaType), TMDBID: pos.TMDBID}
+	}
 
 	mediaType := mediarequests.MediaType(in.MediaType)
 	if mediaType == "all" {

@@ -65,7 +65,15 @@ type PersonTitleKey struct {
 
 // Key is the title's place in the list.
 func (t PersonTitle) Key() PersonTitleKey {
-	return PersonTitleKey{ReleaseDate: t.ReleaseDate, MediaType: t.MediaType, TMDBID: t.TMDBID}
+	return resultKey(t.MediaResult)
+}
+
+func resultKey(result MediaResult) PersonTitleKey {
+	return titleKey(result.MediaType, result.ReleaseDate, result.TMDBID)
+}
+
+func titleKey(mediaType MediaType, releaseDate string, tmdbID int) PersonTitleKey {
+	return PersonTitleKey{ReleaseDate: releaseDate, MediaType: mediaType, TMDBID: tmdbID}
 }
 
 func comparePersonTitleKeys(a, b PersonTitleKey) int {
@@ -110,29 +118,21 @@ type PersonTitlesPage struct {
 // what is missing. A profile blocked from requests is kept out, as it is from
 // discovery, and the viewer's rating ceiling hides titles above it.
 func (s *Service) PersonMissingTitles(ctx context.Context, viewer Viewer, query PersonTitlesQuery) (PersonTitlesPage, error) {
-	titles, more, err := s.personMissingTitles(ctx, viewer, query)
-	if err != nil {
-		return PersonTitlesPage{}, err
-	}
-	return PersonTitlesPage{Titles: titles, More: more}, nil
-}
-
-func (s *Service) personMissingTitles(ctx context.Context, viewer Viewer, query PersonTitlesQuery) ([]PersonTitle, bool, error) {
 	tmdbPersonID, mediaType := query.TMDBPersonID, query.MediaType
 	if s == nil || s.store == nil || s.tmdb == nil {
-		return nil, false, errors.New("request service is not configured")
+		return PersonTitlesPage{}, errors.New("request service is not configured")
 	}
 	client, ok := s.tmdb.(TMDBPersonCreditsClient)
 	if !ok {
-		return nil, false, errors.New("requests: tmdb client cannot list person credits")
+		return PersonTitlesPage{}, errors.New("requests: tmdb client cannot list person credits")
 	}
 	if tmdbPersonID <= 0 {
-		return nil, false, fmt.Errorf("%w: tmdb person id is required", ErrInvalidInput)
+		return PersonTitlesPage{}, fmt.Errorf("%w: tmdb person id is required", ErrInvalidInput)
 	}
 	if mediaType != "" {
 		normalized, err := normalizeMediaType(mediaType)
 		if err != nil {
-			return nil, false, err
+			return PersonTitlesPage{}, err
 		}
 		mediaType = normalized
 	}
@@ -141,27 +141,32 @@ func (s *Service) personMissingTitles(ctx context.Context, viewer Viewer, query 
 	// rest against the library's titles without a TMDB ID (heldWithoutTMDBID).
 	ctx = withTMDBOnlyPresence(withPolicyCache(ctx))
 	if err := s.ensureProfileRequestsAllowed(ctx, viewer); err != nil {
-		return nil, false, err
+		return PersonTitlesPage{}, err
 	}
 	ceiling, err := s.viewerContentCeiling(ctx, viewer)
 	if err != nil {
-		return nil, false, err
+		return PersonTitlesPage{}, err
 	}
 
 	credits, err := client.PersonCredits(ctx, tmdbPersonID)
 	if errors.Is(err, tmdb.ErrNotFound) {
 		// The stored TMDB ID is stale (merged or removed on TMDB): there is
 		// no filmography to list.
-		return []PersonTitle{}, false, nil
+		return PersonTitlesPage{Titles: []PersonTitle{}}, nil
 	}
 	if err != nil {
-		return nil, false, err
+		return PersonTitlesPage{}, err
 	}
 	raw := &tmdb.MediaPage{Page: 1, TotalPages: 1}
 	roles := make(map[personTitleKey][]string, len(credits))
 	for _, credit := range credits {
 		creditType, err := normalizeMediaType(MediaType(credit.MediaType))
 		if err != nil || (mediaType != "" && creditType != mediaType) {
+			continue
+		}
+		// Titles up to the cursor were on earlier pages: skip the library
+		// and request checks for them.
+		if query.After != nil && comparePersonTitleKeys(titleKey(creditType, credit.ReleaseDate, credit.ID), *query.After) <= 0 {
 			continue
 		}
 		raw.Results = append(raw.Results, credit.MediaResult)
@@ -173,40 +178,35 @@ func (s *Service) personMissingTitles(ctx context.Context, viewer Viewer, query 
 	// have their rating looked up.
 	page, err := s.enrichPageWithCeiling(ctx, viewer, raw, "")
 	if err != nil {
-		return nil, false, err
+		return PersonTitlesPage{}, err
 	}
 	held, err := s.heldWithoutTMDBID(ctx, page.Results)
 	if err != nil {
-		return nil, false, err
+		return PersonTitlesPage{}, err
 	}
 	var missing []MediaResult
 	for _, result := range page.Results {
 		if result.LibraryContentID != "" || held[personTitleKey{result.MediaType, result.TMDBID}] {
 			continue
 		}
-		key := PersonTitleKey{ReleaseDate: result.ReleaseDate, MediaType: result.MediaType, TMDBID: result.TMDBID}
-		if query.After == nil || comparePersonTitleKeys(key, *query.After) > 0 {
-			missing = append(missing, result)
-		}
+		missing = append(missing, result)
 	}
 	slices.SortFunc(missing, func(a, b MediaResult) int {
-		return comparePersonTitleKeys(
-			PersonTitleKey{ReleaseDate: a.ReleaseDate, MediaType: a.MediaType, TMDBID: a.TMDBID},
-			PersonTitleKey{ReleaseDate: b.ReleaseDate, MediaType: b.MediaType, TMDBID: b.TMDBID})
+		return comparePersonTitleKeys(resultKey(a), resultKey(b))
 	})
-	page.Results, err = s.takePage(ctx, missing, ceiling, query.Limit)
+	missing, err = s.takePage(ctx, missing, ceiling, query.Limit)
 	if err != nil {
-		return nil, false, err
+		return PersonTitlesPage{}, err
 	}
-	more := query.Limit > 0 && len(page.Results) > query.Limit
-	if more {
-		page.Results = page.Results[:query.Limit]
+	out := PersonTitlesPage{More: query.Limit > 0 && len(missing) > query.Limit}
+	if out.More {
+		missing = missing[:query.Limit]
 	}
-	out := make([]PersonTitle, 0, len(page.Results))
-	for _, result := range page.Results {
-		out = append(out, PersonTitle{MediaResult: result, Roles: roles[personTitleKey{result.MediaType, result.TMDBID}]})
+	out.Titles = make([]PersonTitle, 0, len(missing))
+	for _, result := range missing {
+		out.Titles = append(out.Titles, PersonTitle{MediaResult: result, Roles: roles[personTitleKey{result.MediaType, result.TMDBID}]})
 	}
-	return out, more, nil
+	return out, nil
 }
 
 // takePage returns up to limit+1 of results (all of them when limit is 0),
@@ -225,7 +225,9 @@ func (s *Service) takePage(ctx context.Context, results []MediaResult, ceiling s
 	}
 	kept := make([]MediaResult, 0, limit+1)
 	for len(results) > 0 && len(kept) <= limit {
-		batch := results[:min(limit+1-len(kept), len(results))]
+		// Rate at least a full round of concurrent lookups at a time, so the
+		// last few titles of a page are not rated one by one.
+		batch := results[:min(max(limit+1-len(kept), certificationHydrationConcurrency), len(results))]
 		results = results[len(batch):]
 		allowed, err := s.withinCeiling(ctx, batch, ceiling)
 		if err != nil {

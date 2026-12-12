@@ -229,11 +229,12 @@ otherwise it answers `404`. A person without a TMDB ID answers
 `tmdb_linked: false` with no items. A TMDB ID that TMDB no longer knows answers
 `tmdb_linked: true` with no items.
 
-The list keeps the credits a library title would record for the person: cast
-billed in the top 20, crew in directing, writing, and production, and series
-creators. A series credit for fewer than three episodes (a guest role, one
-episode's director) is left out, since the library keeps only a series' regular
-cast and crew. Appearances as themselves (talk shows, news, reality, and roles named
+The list approximates, from the person's TMDB filmography, the credits a library
+title would record for them: cast billed in the top 20, crew in directing,
+writing, and production, and series creators. Series cast carry no billing on
+the filmography, so a series credit for fewer than three episodes (a guest
+role, one episode's director) is left out instead, since the library keeps only
+a series' regular cast and crew; creators are kept regardless. Appearances as themselves (talk shows, news, reality, and roles named
 "Self") are left out. Each item is a request card (`RequestMediaResult`) with
 `roles`, the person's characters and then crew jobs. `media_type` narrows the
 list to `movie` or `series`; the default `all` keeps both. Items are newest
