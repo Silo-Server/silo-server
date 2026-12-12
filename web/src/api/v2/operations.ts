@@ -589,6 +589,10 @@ export const v2Operations = {
   "GET /api/v2/playback/sessions/{session_id}/control/ws": "connectPlaybackControlSocket",
   "GET /api/v2/playback/transcode/{session_id}/master.m3u8": "getPlaybackManifest",
   "GET /api/v2/playback/transcode/{session_id}/segment/{name}": "getPlaybackSegment",
+  "GET /api/v2/playback/transcode/{session_id}/st/{st}/master.m3u8":
+    "getPlaybackManifestByReference",
+  "GET /api/v2/playback/transcode/{session_id}/st/{st}/segment/{name}":
+    "getPlaybackSegmentByReference",
   "GET /api/v2/plugin-content/capabilities": "getPluginContentCapabilities",
   "GET /api/v2/policy/capability": "getPolicyCapability",
   "GET /api/v2/profile/export": "exportProfile",
@@ -706,6 +710,8 @@ export const v2Operations = {
   "HEAD /api/v2/ebooks/{content_id}/files/{file_id}/read": "headEbookFile",
   "HEAD /api/v2/overlay-images/{ref}": "headOverlayImage",
   "HEAD /api/v2/playback/transcode/{session_id}/master.m3u8": "headPlaybackManifest",
+  "HEAD /api/v2/playback/transcode/{session_id}/st/{st}/master.m3u8":
+    "headPlaybackManifestByReference",
   "HEAD /api/v2/stream/{session_id}": "headPlaybackMedia",
   "HEAD /api/v2/stream/{session_id}/subtitles/{track}": "headPlaybackSubtitle",
   "PATCH /api/v2/admin/ai/providers/{id}": "updateAdminAIProvider",

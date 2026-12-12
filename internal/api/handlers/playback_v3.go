@@ -261,6 +261,13 @@ type mediaAuthModeV3 struct {
 	// credential-sized query once through EXT-X-DEFINE. It changes playlist
 	// text only, so it is not part of plan identity.
 	hlsVariableSubstitution bool
+	// hlsQueryStreamToken puts the stream token of the plan's API-local HLS
+	// URL in the ?st= query instead of the path (transcodeManifestURL). It
+	// holds for hls_variable_substitution_v1 and for a Cast output
+	// (playback.CastSinkV3): a Cast sender reads the token it signs sidecar
+	// subtitle URLs with from the plan URL's query. Like the playlist form, it
+	// changes the stream URL only, so it is not part of plan identity.
+	hlsQueryStreamToken bool
 	// progressiveRangeRefusal is the progressive delivery's
 	// progressive_range_refusal_v1 feature: a progressive remux URL
 	// carries playback.RemuxRangeQueryParam, so the stream refuses a
@@ -281,9 +288,10 @@ type mediaAuthModeV3 struct {
 
 // withNativeDeliveryFeaturesV3 adds the request's delivery opt-ins to mode:
 // the hls playlist-substitution form, the hls transport marker, and the
-// progressive range refusal.
+// progressive range refusal, and keeps a Cast output's HLS token in the query.
 func withNativeDeliveryFeaturesV3(mode mediaAuthModeV3, req playback.StartRequestV3) mediaAuthModeV3 {
 	mode.hlsVariableSubstitution = playback.HLSVariableSubstitutionV3(req)
+	mode.hlsQueryStreamToken = mode.hlsVariableSubstitution || playback.CastSinkV3(req)
 	mode.progressiveRangeRefusal = playback.ProgressiveRangeRefusalV3(req)
 	mode.hlsTransportMarker = playback.HLSTransportMarkerV3(req)
 	return mode
@@ -4815,7 +4823,7 @@ func (h *PlaybackHandler) prepareLocalTransportV3(r *http.Request, session *play
 	if mode.headerAuth {
 		sessionRecipe = sessionRecipeCardV3(card, session, result)
 	} else {
-		url = appendStreamToken(url, h.signSessionToken(card, mode.headerAuth))
+		url = transcodeManifestURL(session.ID, h.signSessionToken(card, mode.headerAuth), mode.hlsQueryStreamToken)
 	}
 	committed := false
 	previousNodeURL, previousTransportID := h.liveTranscodeRouteV3(session)
@@ -5084,7 +5092,7 @@ func (h *PlaybackHandler) prepareRemoteTransportV3(r *http.Request, session *pla
 	accessPath := netaccess.PathFromContext(r.Context())
 	switch {
 	case !mode.headerAuth:
-		url = h.buildProxyManifestURL(card, nodePlan.ProxyNode, mode.headerAuth, accessPath, directMediaFromContext(r.Context()))
+		url = h.buildProxyManifestURL(card, nodePlan.ProxyNode, mode.headerAuth, mode.hlsQueryStreamToken, accessPath, directMediaFromContext(r.Context()))
 		servedByProxy = nodePlan.ProxyNode != nil && strings.HasPrefix(url, "http")
 	case mode.proxyEgress:
 		url, servedByProxy, priorGrant = h.grantManifestURLWithPriorV3(r.Context(), card, nodePlan.ProxyNode, accessPath, directMediaFromContext(r.Context()), !mode.freshStart)
