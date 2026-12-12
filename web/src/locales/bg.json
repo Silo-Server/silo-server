@@ -3669,6 +3669,18 @@
       "value": "Включване на бързите действия на картите"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "Показва на постера на сериал или сезон колко епизода има, преди да започнете да го гледате."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "Брой епизоди на незапочнати сериали"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -144861,6 +144873,12 @@
       "value": "Не можаха да се нулират бързите бутони"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "Не можа да се запази тази настройка"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -144951,6 +144969,12 @@
     {
       "type": 0,
       "value": " е включена."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "Не можа да се зареди тази настройка. Опреснете страницата, за да опитате отново."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [

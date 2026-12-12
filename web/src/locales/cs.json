@@ -3735,6 +3735,18 @@
       "value": "Rychlé akce na kartách zapnuty"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "Zobrazí na plakátu seriálu nebo řady počet dílů, dokud ho nezačnete sledovat."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "Počty dílů u nezačatých seriálů"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -169433,6 +169445,12 @@
       "value": "Nepodařilo se obnovit zkratky"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nepodařilo se uložit toto nastavení"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -169523,6 +169541,12 @@
     {
       "type": 0,
       "value": "."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "Nepodařilo se načíst toto nastavení. Obnovte stránku a zkuste to znovu."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [

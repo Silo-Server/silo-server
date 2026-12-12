@@ -3669,6 +3669,18 @@
       "value": "Snabbåtgärder på kort aktiverade"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "Visa hur många avsnitt en serie eller säsong har på dess affisch innan du börjar titta på den."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "Antal avsnitt på ej påbörjade serier"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -144251,6 +144263,12 @@
       "value": "Det gick inte att återställa genvägar"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att spara inställningen"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -144341,6 +144359,12 @@
     {
       "type": 0,
       "value": " är på."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att läsa in inställningen. Uppdatera sidan för att försöka igen."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [

@@ -3669,6 +3669,18 @@
       "value": "Genveje på kort slået til"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "Vis på plakaten, hvor mange afsnit en serie eller sæson har, før du begynder at se den."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "Antal afsnit på serier, du ikke er begyndt på"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -144181,6 +144193,12 @@
       "value": "Kunne ikke nulstille genveje"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke gemme denne indstilling"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -144271,6 +144289,12 @@
     {
       "type": 0,
       "value": " er slået til."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke indlæse denne indstilling. Opdater siden for at prøve igen."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [

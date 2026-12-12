@@ -3689,6 +3689,18 @@
       "value": "कार्ड के क्विक ऐक्शन चालू"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "किसी सीरीज़ या सीज़न को देखना शुरू करने से पहले, उसके पोस्टर पर दिखाएँ कि उसमें कितने एपिसोड हैं।"
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "शुरू न की गई सीरीज़ पर एपिसोड की संख्या"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -143599,6 +143611,12 @@
       "value": "शॉर्टकट रीसेट नहीं किए जा सके"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "यह सेटिंग सेव नहीं की जा सकी"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -143689,6 +143707,12 @@
     {
       "type": 0,
       "value": " चालू होने तक छिपा है।"
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "यह सेटिंग लोड नहीं की जा सकी। फिर से कोशिश करने के लिए पेज रीफ़्रेश करें।"
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [

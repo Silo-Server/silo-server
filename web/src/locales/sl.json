@@ -3735,6 +3735,18 @@
       "value": "Hitra dejanja na karticah omogočena"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "Na plakatu serije ali sezone prikaži, koliko epizod ima, preden jo začnete gledati."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "Število epizod pri nezačetih serijah"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -169104,6 +169116,12 @@
       "value": "Ni bilo mogoče ponastaviti bližnjic"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "Ni bilo mogoče shraniti te nastavitve"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -169194,6 +169212,12 @@
     {
       "type": 0,
       "value": "."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "Ni bilo mogoče naložiti te nastavitve. Osvežite stran, da poskusite znova."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [

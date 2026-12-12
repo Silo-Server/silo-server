@@ -3677,6 +3677,18 @@
       "value": "Snelle acties op kaarten ingeschakeld"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "Toon op de poster van een serie of seizoen hoeveel afleveringen die heeft voordat je begint met kijken."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "Aantal afleveringen bij niet-begonnen series"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -143555,6 +143567,12 @@
       "value": "Kan snelknoppen niet resetten"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "Kan deze instelling niet opslaan"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -143645,6 +143663,12 @@
     {
       "type": 0,
       "value": " aan staat."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "Kan deze instelling niet laden. Vernieuw de pagina om het opnieuw te proberen."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [

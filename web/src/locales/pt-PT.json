@@ -3702,6 +3702,18 @@
       "value": "Ações rápidas dos cartões ativadas"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "Mostrar o número de episódios de uma série ou temporada no respetivo cartaz antes de começar a vê-la."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "Número de episódios em séries não iniciadas"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -156817,6 +156829,12 @@
       "value": "Não foi possível repor os atalhos"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "Não foi possível guardar esta definição"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -156907,6 +156925,12 @@
     {
       "type": 0,
       "value": " estiver ativada."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "Não foi possível carregar esta definição. Atualize a página para tentar novamente."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [

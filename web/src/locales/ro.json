@@ -3702,6 +3702,18 @@
       "value": "Acțiuni rapide pe carduri activate"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "Afișează pe afișul unui serial sau al unui sezon câte episoade are, înainte să începeți să-l vizionați."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "Numărul de episoade pentru serialele neîncepute"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -156977,6 +156989,12 @@
       "value": "Nu s-au putut reseta comenzile rapide"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut salva această setare"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -157067,6 +157085,12 @@
     {
       "type": 0,
       "value": " este activată."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut încărca această setare. Reîmprospătați pagina pentru a încerca din nou."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [

@@ -3644,6 +3644,18 @@
       "value": "启用卡片快捷操作"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "在你开始观看前，在剧集或季的海报上显示其集数。"
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "未开始剧集的集数"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -133186,6 +133198,12 @@
       "value": "无法重置快捷方式"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "无法保存此设置项"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -133276,6 +133294,12 @@
     {
       "type": 0,
       "value": "徽章时隐藏。"
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "无法加载此设置项。请刷新页面重试。"
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [

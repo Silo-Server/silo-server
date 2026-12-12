@@ -3702,6 +3702,18 @@
       "value": "Brze radnje na karticama uključene"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "Prikazuje broj epizoda serije ili sezone na njezinu posteru prije nego što je počnete gledati."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "Broj epizoda na nezapočetim serijama"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -156817,6 +156829,12 @@
       "value": "Nije moguće vratiti prečace na zadano"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nije moguće spremiti ovu postavku"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -156907,6 +156925,12 @@
     {
       "type": 0,
       "value": "."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "Nije moguće učitati ovu postavku. Osvježite stranicu da biste pokušali ponovno."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [

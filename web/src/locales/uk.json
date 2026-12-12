@@ -3771,6 +3771,18 @@
       "value": "Швидкі дії на картках увімкнено"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "Показувати на постері серіалу або сезону кількість епізодів, доки ви не почнете його дивитися."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "Кількість епізодів на непочатих серіалах"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -169072,6 +169084,12 @@
       "value": "Не вдалося скинути швидкі кнопки"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "Не вдалося зберегти цей параметр"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -169162,6 +169180,12 @@
     {
       "type": 0,
       "value": "."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "Не вдалося завантажити цей параметр. Оновіть сторінку, щоб спробувати ще раз."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [

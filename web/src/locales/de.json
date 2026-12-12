@@ -3677,6 +3677,18 @@
       "value": "Schnellaktionen auf Karten aktiviert"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "Zeigt auf dem Poster einer Serie oder Staffel an, wie viele Folgen sie hat, bevor du sie zu schauen beginnst."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "Folgenanzahl bei nicht begonnenen Serien"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -143774,6 +143786,12 @@
       "value": "Schnellaktionen konnten nicht zurückgesetzt werden"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "Die Einstellung konnte nicht gespeichert werden"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -143864,6 +143882,12 @@
     {
       "type": 0,
       "value": "“ eingeschaltet ist."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "Die Einstellung konnte nicht geladen werden. Lade die Seite neu, um es erneut zu versuchen."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [

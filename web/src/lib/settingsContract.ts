@@ -9,7 +9,7 @@
  */
 
 export const SETTINGS_API_VERSION = 1;
-export const SETTINGS_REVISION = 32;
+export const SETTINGS_REVISION = 33;
 
 export interface SettingSuggestedOption {
   value: string;
@@ -313,6 +313,8 @@ export const SETTING_KEYS = {
   UI_CARD_QUICK_ACTIONS: "ui.card_quick_actions",
   /** Card quick actions enabled */
   UI_CARD_QUICK_ACTIONS_ENABLED: "ui.card_quick_actions_enabled",
+  /** Episode counts on unstarted shows */
+  UI_CARD_UNSTARTED_EPISODE_COUNTS: "ui.card_unstarted_episode_counts",
   /** Custom CSS */
   UI_CUSTOM_CSS: "ui.custom_css",
   /** Custom theme variables */
@@ -1507,6 +1509,23 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     defaultValue: null,
     label: "Card quick actions enabled",
     description: "Show the selected favorite and watched shortcuts on media cards.",
+    category: "appearance",
+    control: "switch",
+    platforms: ["web"],
+  },
+  "ui.card_unstarted_episode_counts": {
+    key: "ui.card_unstarted_episode_counts",
+    type: "boolean",
+    nullable: false,
+    persistence: "remote",
+    introducedIn: 33,
+    scopes: ["profile"],
+    scopeIntroducedIn: [33],
+    resolutionOrder: ["profile", "default"],
+    defaultValue: false,
+    label: "Episode counts on unstarted shows",
+    description:
+      "Show how many episodes a series or season has on its poster before you start watching it.",
     category: "appearance",
     control: "switch",
     platforms: ["web"],

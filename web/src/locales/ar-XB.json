@@ -3693,6 +3693,18 @@
       "value": "\u200F\u202ECard quick actions enabled\u202C"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EShow how many episodes a series or season has on its poster before you start watching it.\u202C"
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEpisode counts on unstarted shows\u202C"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -151519,6 +151531,12 @@
       "value": "\u200F\u202ECouldn't reset shortcuts\u202C"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn't save this setting\u202C"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -151613,6 +151631,12 @@
     {
       "type": 0,
       "value": "\u202E badge is on.\u202C"
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn't load this setting. Refresh the page to try again.\u202C"
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [

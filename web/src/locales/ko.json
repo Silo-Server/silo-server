@@ -3644,6 +3644,18 @@
       "value": "카드 빠른 작업 사용"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "보기 시작하기 전의 시리즈나 시즌 포스터에 에피소드 수를 표시해요."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "보지 않은 시리즈의 에피소드 수"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -132850,6 +132862,12 @@
       "value": "바로가기를 초기화할 수 없어요"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "이 설정을 저장할 수 없어요"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -132940,6 +132958,12 @@
     {
       "type": 0,
       "value": " 배지가 켜져 있는 동안 숨겨져요."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "이 설정을 불러올 수 없어요. 페이지를 새로고침해 다시 시도해 주세요."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [

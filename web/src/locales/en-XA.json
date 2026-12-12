@@ -3721,6 +3721,18 @@
       "value": "⟦Çåŕđ ǫûîçķ åçţîöñš éñåƀļéđ~~~~~~~~~~~⟧"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "⟦Šĥöŵ ĥöŵ ɱåñý éþîšöđéš å šéŕîéš öŕ šéåšöñ ĥåš öñ îţš þöšţéŕ ƀéƒöŕé ýöû šţåŕţ ŵåţçĥîñĝ îţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "⟦Éþîšöđé çöûñţš öñ ûñšţåŕţéđ šĥöŵš~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -156903,6 +156915,12 @@
       "value": "⟦Çöûļđñ'ţ ŕéšéţ šĥöŕţçûţš~~~~~~~~~~⟧"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ'ţ šåṽé ţĥîš šéţţîñĝ~~~~~~~~~~~⟧"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -156997,6 +157015,12 @@
     {
       "type": 0,
       "value": " ƀåđĝé îš öñ.~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ'ţ ļöåđ ţĥîš šéţţîñĝ. Ŕéƒŕéšĥ ţĥé þåĝé ţö ţŕý åĝåîñ.~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [

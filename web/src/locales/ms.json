@@ -3636,6 +3636,18 @@
       "value": "Tindakan pantas kad didayakan"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "Tunjukkan bilangan episod siri atau musim pada posternya sebelum anda mula menontonnya."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "Bilangan episod pada siri yang belum dimulakan"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -132108,6 +132120,12 @@
       "value": "Tidak dapat menetapkan semula pintasan"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat menyimpan tetapan ini"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -132198,6 +132216,12 @@
     {
       "type": 0,
       "value": " hidup."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memuatkan tetapan ini. Muat semula halaman untuk mencuba lagi."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [

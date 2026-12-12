@@ -3702,6 +3702,18 @@
       "value": "Accions ràpides de les targetes activades"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "Mostra al pòster quants episodis té una sèrie o una temporada abans que la comencis a veure."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "Nombre d’episodis a les sèries no començades"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -156911,6 +156923,12 @@
       "value": "No s’han pogut restablir les dreceres"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "No s’ha pogut desar aquesta opció"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -157001,6 +157019,12 @@
     {
       "type": 0,
       "value": " estigui activat."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "No s’ha pogut carregar aquesta opció. Actualitza la pàgina per tornar-ho a provar."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [

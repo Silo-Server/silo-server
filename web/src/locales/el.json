@@ -3669,6 +3669,18 @@
       "value": "Ενεργοποίηση γρήγορων ενεργειών καρτών"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "Εμφάνιση του αριθμού επεισοδίων μιας σειράς ή σεζόν στην αφίσα της πριν αρχίσετε να την παρακολουθείτε."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "Αριθμός επεισοδίων σε σειρές που δεν έχετε ξεκινήσει"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -145051,6 +145063,12 @@
       "value": "Δεν ήταν δυνατή η επαναφορά των συντομεύσεων"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η αποθήκευση αυτής της ρύθμισης"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -145141,6 +145159,12 @@
     {
       "type": 0,
       "value": "."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η φόρτωση αυτής της ρύθμισης. Ανανεώστε τη σελίδα για να δοκιμάσετε ξανά."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [

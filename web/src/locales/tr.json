@@ -3689,6 +3689,18 @@
       "value": "Kart hızlı eylemleri açık"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "İzlemeye başlamadan önce bir dizinin veya sezonun kaç bölümü olduğunu posterinde gösterir."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "Başlanmamış dizilerde bölüm sayıları"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -142789,6 +142801,12 @@
       "value": "Kısayollar sıfırlanamadı"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "Bu ayar kaydedilemedi"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -142879,6 +142897,12 @@
     {
       "type": 0,
       "value": " rozeti açıkken gizlenir."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "Bu ayar yüklenemedi. Tekrar denemek için sayfayı yenileyin."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [

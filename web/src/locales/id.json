@@ -3636,6 +3636,18 @@
       "value": "Tindakan cepat kartu aktif"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "Tampilkan jumlah episode serial atau musim di posternya sebelum Anda mulai menontonnya."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "Jumlah episode pada serial yang belum ditonton"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -132250,6 +132262,12 @@
       "value": "Tidak dapat menyetel ulang pintasan"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat menyimpan pengaturan ini"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -132340,6 +132358,12 @@
     {
       "type": 0,
       "value": " aktif."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memuat pengaturan ini. Muat ulang halaman untuk mencoba lagi."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [

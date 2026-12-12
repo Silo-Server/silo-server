@@ -3718,6 +3718,18 @@
       "value": "Kartīšu ātrās darbības ieslēgtas"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "Rāda seriāla vai sezonas epizožu skaitu uz tā plakāta, pirms sākat to skatīties."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "Epizožu skaits neiesāktiem seriāliem"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -158855,6 +158867,12 @@
       "value": "Neizdevās atiestatīt īsinājumus"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās saglabāt šo iestatījumu"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -158945,6 +158963,12 @@
     {
       "type": 0,
       "value": "”."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās ielādēt šo iestatījumu. Atsvaidziniet lapu, lai mēģinātu vēlreiz."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [

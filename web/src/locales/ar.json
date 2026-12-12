@@ -3783,6 +3783,18 @@
       "value": "تفعيل الإجراءات السريعة للبطاقات"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "عرض عدد حلقات المسلسل أو الموسم على ملصقه قبل أن تبدأ مشاهدته."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "عدد الحلقات في المسلسلات التي لم تبدأها"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -189896,6 +189908,12 @@
       "value": "تعذّرت إعادة تعيين الاختصارات"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "تعذّر حفظ هذا الإعداد"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -189986,6 +190004,12 @@
     {
       "type": 0,
       "value": "."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "تعذّر تحميل هذا الإعداد. حدّث الصفحة وحاول مرة أخرى."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [

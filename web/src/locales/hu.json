@@ -3669,6 +3669,18 @@
       "value": "Kártyagyorsműveletek engedélyezve"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "Egy sorozat vagy évad epizódjainak számát jeleníti meg a borítóján, amíg el nem kezdi nézni."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "Epizódszám a még el nem kezdett sorozatokon"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -143957,6 +143969,12 @@
       "value": "Nem sikerült visszaállítani a gyorsgombokat"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült menteni ezt a beállítást"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -144047,6 +144065,12 @@
     {
       "type": 0,
       "value": " összevont jelvény be van kapcsolva."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült betölteni ezt a beállítást. Az újrapróbálkozáshoz frissítse az oldalt."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [

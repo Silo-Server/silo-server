@@ -3644,6 +3644,18 @@
       "value": "啟用卡片快速動作"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "在你開始觀看前，於影集或季的海報上顯示集數。"
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "未開始觀看的影集顯示集數"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -133672,6 +133684,12 @@
       "value": "無法重設快捷按鈕"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "無法儲存此設定"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -133766,6 +133784,12 @@
     {
       "type": 0,
       "value": " 標記時會隱藏。"
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "無法載入此設定。請重新整理頁面再試一次。"
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [

@@ -3751,6 +3751,18 @@
       "value": "Kortelių spartieji veiksmai įjungti"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "Rodyti serialo ar sezono epizodų skaičių ant plakato, kol nepradėjote jo žiūrėti."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "Epizodų skaičius nepradėtuose serialuose"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -171016,6 +171028,12 @@
       "value": "Nepavyko atkurti sparčiųjų mygtukų"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko išsaugoti šio nustatymo"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -171106,6 +171124,12 @@
     {
       "type": 0,
       "value": "“."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko įkelti šio nustatymo. Atnaujinkite puslapį, kad bandytumėte dar kartą."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [

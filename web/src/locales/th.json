@@ -3636,6 +3636,18 @@
       "value": "การแสดงการทำงานด่วนบนการ์ด"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "แสดงจำนวนตอนของซีรีส์หรือซีซั่นบนโปสเตอร์ก่อนที่คุณจะเริ่มดู"
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "จำนวนตอนของซีรีส์ที่ยังไม่ได้เริ่มดู"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -133734,6 +133746,12 @@
       "value": "รีเซ็ตทางลัดไม่ได้"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "บันทึกการตั้งค่านี้ไม่ได้"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -133824,6 +133842,12 @@
     {
       "type": 0,
       "value": " เปิดอยู่"
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "โหลดการตั้งค่านี้ไม่ได้ รีเฟรชหน้าเพื่อลองอีกครั้ง"
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [

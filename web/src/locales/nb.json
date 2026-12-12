@@ -3669,6 +3669,18 @@
       "value": "Hurtighandlinger på kort aktivert"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "Vis hvor mange episoder en serie eller sesong har, på plakaten før du begynner å se den."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "Antall episoder på serier du ikke har begynt på"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -144323,6 +144335,12 @@
       "value": "Kunne ikke tilbakestille snarveiene"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke lagre denne innstillingen"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -144413,6 +144431,12 @@
     {
       "type": 0,
       "value": " er på."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke laste inn denne innstillingen. Last inn siden på nytt for å prøve igjen."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [

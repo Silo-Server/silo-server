@@ -1,6 +1,6 @@
 {
   "api_version": 1,
-  "revision": 32,
+  "revision": 33,
   "option_sets": {
     "playback_audio_languages": {
       "type": "language_tag",
@@ -1285,6 +1285,21 @@
       "description": "Show overlay badges on media cards.",
       "recommended_control": "switch",
       "notes": "null means the profile has not chosen whether overlay badges are enabled, so the server-wide default from the overlay-config endpoint applies. An explicit profile choice overrides the server-wide default in either direction."
+    },
+    {
+      "key": "ui.card_unstarted_episode_counts",
+      "introduced_in": 33,
+      "persistence": "remote",
+      "allowed_scopes": ["profile"],
+      "resolution_order": ["profile", "default"],
+      "value_schema": { "type": "boolean" },
+      "default_value": false,
+      "platforms": ["web"],
+      "category": "appearance",
+      "label": "Episode counts on unstarted shows",
+      "description": "Show how many episodes a series or season has on its poster before you start watching it.",
+      "recommended_control": "switch",
+      "notes": "Off: a poster's top-right corner shows the episodes left only once the profile has watched an episode of that series or season. On: a series or season the profile has not started shows its episode count there too, from the same unplayed_count the card carries. The watched check and badges are unaffected. Default false because a count on every new show is clutter most viewers do not want."
     },
     {
       "key": "ui.card_quick_actions",

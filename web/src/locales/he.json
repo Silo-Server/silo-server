@@ -3693,6 +3693,18 @@
       "value": "הפעלת פעולות מהירות בכרטיסים"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "הצגת מספר הפרקים של סדרה או עונה על הפוסטר שלה לפני שמתחילים לצפות בה."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "מספר הפרקים בסדרות שלא התחלת"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -155142,6 +155154,12 @@
       "value": "לא ניתן היה לאפס את הקיצורים"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לשמור את ההגדרה הזו"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -155232,6 +155250,12 @@
     {
       "type": 0,
       "value": " מופעל."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לטעון את ההגדרה הזו. אפשר לרענן את הדף כדי לנסות שוב."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [

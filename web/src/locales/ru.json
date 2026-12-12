@@ -3783,6 +3783,18 @@
       "value": "Быстрые действия на карточках включены"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "Показывать на постере сериала или сезона количество серий, пока вы не начали смотреть."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "Количество серий у неначатых сериалов"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -170498,6 +170510,12 @@
       "value": "Не удалось сбросить короткие кнопки"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось сохранить эту настройку"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -170588,6 +170606,12 @@
     {
       "type": 0,
       "value": "»."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось загрузить эту настройку. Обновите страницу, чтобы повторить попытку."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [
