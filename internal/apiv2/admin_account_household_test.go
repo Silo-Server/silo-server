@@ -45,9 +45,9 @@ func (f *accountAvatars) UploadAvatar(ctx context.Context, up handlers.ProfileAv
 	return f.fakeProfiles.UploadAvatar(ctx, up)
 }
 
-func (f *accountAvatars) DeleteAvatar(ctx context.Context, userID int, profileID string) (handlers.ProfileView, error) {
-	f.deleteUser = userID
-	return f.fakeProfiles.DeleteAvatar(ctx, userID, profileID)
+func (f *accountAvatars) DeleteAvatar(ctx context.Context, cmd handlers.ProfileAvatarDeleteCommand) (handlers.ProfileView, error) {
+	f.deleteUser = cmd.UserID
+	return f.fakeProfiles.DeleteAvatar(ctx, cmd)
 }
 
 // recordingAllowances records the last allowance call.

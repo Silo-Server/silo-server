@@ -481,6 +481,8 @@ func (qb *QueryBuilder) buildRule(rule QueryRule) (string, error) {
 		return qb.buildTextRuleClause(qb.alias+".episode_series_title", rule)
 	case ruleFieldDecade:
 		return qb.buildDecadeClause(rule)
+	case ruleFieldKeyword:
+		return qb.buildKeywordClause(queryColumnSQL(qb.alias, def.columnSQL), rule)
 	case querySortRuntime, querySortRatingTMDb, querySortRatingRTCritic, querySortRatingRTAudience:
 		return qb.buildNumericRuleClause(queryColumnSQL(qb.alias, def.columnSQL), rule)
 	case "resolution":
@@ -1953,6 +1955,26 @@ func (qb *QueryBuilder) ebookPlaysSortPlan() (string, []string, []any) {
 func (qb *QueryBuilder) lastAirDateSortPlan() (string, []string) {
 	expr := queryColumnSQL(qb.alias, latestAvailableAirDateColumn)
 	return expr, nil // denormalized column — no JOIN required
+}
+
+// buildKeywordClause matches one of a title's keywords whole, the way a
+// title "is" rule compares text: a title matches "is anime" whether its
+// metadata wrote "anime" or "Anime". The keywords GIN index serves only exact
+// containment, so this reads each candidate's keywords; the rule's other
+// conditions and the library scope bound the candidates. is_not also matches
+// a title with no keywords.
+func (qb *QueryBuilder) buildKeywordClause(column string, rule QueryRule) (string, error) {
+	match, arg, err := textRuleClause("keyword", QueryRule{Field: rule.Field, Op: "is", Value: rule.Value}, qb.argIdx)
+	if err != nil {
+		return "", err
+	}
+	qb.args = append(qb.args, arg)
+	qb.argIdx++
+	clause := fmt.Sprintf("EXISTS (SELECT 1 FROM unnest(%s) AS keyword WHERE %s)", column, match)
+	if rule.Op == "is_not" {
+		return "NOT " + clause, nil
+	}
+	return clause, nil
 }
 
 func (qb *QueryBuilder) buildEqualityClause(column string, isArray bool, value any, negate bool) string {

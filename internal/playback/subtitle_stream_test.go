@@ -17,10 +17,15 @@ func TestStreamExtractSubtitleBoundsWindow(t *testing.T) {
 	if err != nil {
 		t.Skip("ffmpeg is required to verify subtitle window timestamps")
 	}
-	source := filepath.Join(t.TempDir(), "captions.srt")
+	dir := t.TempDir()
+	srt := filepath.Join(dir, "captions.srt")
 	const input = "1\n00:00:00,000 --> 00:00:05,000\nBefore window\n\n2\n00:13:20,000 --> 00:13:25,000\nInside window\n\n3\n00:16:40,000 --> 00:16:45,000\nAfter window\n"
-	if err := os.WriteFile(source, []byte(input), 0o600); err != nil {
+	if err := os.WriteFile(srt, []byte(input), 0o600); err != nil {
 		t.Fatal(err)
+	}
+	source := filepath.Join(dir, "captions.mkv")
+	if out, err := exec.CommandContext(t.Context(), bin, "-v", "error", "-i", srt, "-c:s", "copy", source).CombinedOutput(); err != nil {
+		t.Fatalf("mux test subtitles: %v (%s)", err, out)
 	}
 	var output bytes.Buffer
 	if err := StreamExtractSubtitle(t.Context(), StreamExtractOpts{

@@ -683,6 +683,24 @@ cancels or removes while requests are turned off. Any other profile on an admin'
 such as a child profile, is a requester like any other: it reads, cancels and
 removes its own account's requests, including ones its household's other profiles made.
 
+## Home rows
+
+Two Home row kinds list requested titles that are in the library:
+`requested_by_you` (the viewing profile's own requests, account and profile
+both matching) and `recently_requested` (every account's). Both read the newest
+200 active requests that can be available (completed ones, and season requests
+past pending, so a backlog of pending requests can't push titles out), newest
+first, keep those whose state is `available` (the
+same `Request.State` the request pages show, so a season request counts once
+its seasons are in), and list each title once
+(`Service.AvailableRequestedContentIDs`). The section fetcher then applies the
+viewer's library access, rating ceiling and the row's limit, so a title the
+viewer cannot open never shows, and the row never names who asked. Neither row
+uses the shared section cache. The read never writes: a match by TVDB or IMDb
+ID leaves the TMDB ID backfill to the request pages and the reconcile pass.
+While requests are off, both rows are empty and the Add row gallery leaves
+them out.
+
 ## Admin queue
 
 The admin queue groups requests by what an admin does next, from status and

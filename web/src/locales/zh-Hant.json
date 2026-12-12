@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "此配對已過期、已取消或已使用。請在管理介面中重新執行「新增 Mac」。"
+      "value": "此配對已過期、已取消或已使用。請在管理介面中重新配對這台 Mac。"
     }
   ],
   "error.not_acceptable": [
@@ -1191,6 +1191,30 @@
     {
       "type": 0,
       "value": "最新發行"
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "任何人請求過、現已加入媒體庫的作品。"
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "最近請求"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "你請求過、現已加入媒體庫的作品。"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "你的請求"
     }
   ],
   "home.recipe.returningShowsDefault.description": [
@@ -2104,6 +2128,276 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "profiles.farm.alpaca": [
+    {
+      "type": 0,
+      "value": "羊駝"
+    }
+  ],
+  "profiles.farm.amina": [
+    {
+      "type": 0,
+      "value": "戴橘色頭巾的 Amina"
+    }
+  ],
+  "profiles.farm.animals": [
+    {
+      "type": 0,
+      "value": "動物"
+    }
+  ],
+  "profiles.farm.apple": [
+    {
+      "type": 0,
+      "value": "蘋果"
+    }
+  ],
+  "profiles.farm.arun": [
+    {
+      "type": 0,
+      "value": "戴藍色棒球帽的 Arun"
+    }
+  ],
+  "profiles.farm.barn": [
+    {
+      "type": 0,
+      "value": "穀倉"
+    }
+  ],
+  "profiles.farm.bea": [
+    {
+      "type": 0,
+      "value": "戴紅色髮帶的 Bea"
+    }
+  ],
+  "profiles.farm.buildings": [
+    {
+      "type": 0,
+      "value": "建築"
+    }
+  ],
+  "profiles.farm.carrot": [
+    {
+      "type": 0,
+      "value": "胡蘿蔔"
+    }
+  ],
+  "profiles.farm.cat": [
+    {
+      "type": 0,
+      "value": "穀倉貓"
+    }
+  ],
+  "profiles.farm.corn": [
+    {
+      "type": 0,
+      "value": "玉米"
+    }
+  ],
+  "profiles.farm.cow": [
+    {
+      "type": 0,
+      "value": "乳牛"
+    }
+  ],
+  "profiles.farm.dev": [
+    {
+      "type": 0,
+      "value": "戴紫色纏頭巾的 Dev"
+    }
+  ],
+  "profiles.farm.donkey": [
+    {
+      "type": 0,
+      "value": "驢子"
+    }
+  ],
+  "profiles.farm.duck": [
+    {
+      "type": 0,
+      "value": "鴨子"
+    }
+  ],
+  "profiles.farm.farmers": [
+    {
+      "type": 0,
+      "value": "農夫"
+    }
+  ],
+  "profiles.farm.farmhouse": [
+    {
+      "type": 0,
+      "value": "農舍"
+    }
+  ],
+  "profiles.farm.goat": [
+    {
+      "type": 0,
+      "value": "山羊"
+    }
+  ],
+  "profiles.farm.hana": [
+    {
+      "type": 0,
+      "value": "戴黃色遮陽帽的 Hana"
+    }
+  ],
+  "profiles.farm.harvest": [
+    {
+      "type": 0,
+      "value": "收成"
+    }
+  ],
+  "profiles.farm.harvester": [
+    {
+      "type": 0,
+      "value": "聯合收割機"
+    }
+  ],
+  "profiles.farm.hen": [
+    {
+      "type": 0,
+      "value": "母雞"
+    }
+  ],
+  "profiles.farm.horse": [
+    {
+      "type": 0,
+      "value": "馬"
+    }
+  ],
+  "profiles.farm.june": [
+    {
+      "type": 0,
+      "value": "戴草帽的 June"
+    }
+  ],
+  "profiles.farm.kit": [
+    {
+      "type": 0,
+      "value": "戴藍綠色毛帽的 Kit"
+    }
+  ],
+  "profiles.farm.loader": [
+    {
+      "type": 0,
+      "value": "滑移式裝載機"
+    }
+  ],
+  "profiles.farm.lou": [
+    {
+      "type": 0,
+      "value": "戴綠色眼鏡的 Lou"
+    }
+  ],
+  "profiles.farm.luis": [
+    {
+      "type": 0,
+      "value": "戴牛仔帽的 Luis"
+    }
+  ],
+  "profiles.farm.machines": [
+    {
+      "type": 0,
+      "value": "機具"
+    }
+  ],
+  "profiles.farm.malik": [
+    {
+      "type": 0,
+      "value": "綁著雷鬼辮的 Malik"
+    }
+  ],
+  "profiles.farm.max": [
+    {
+      "type": 0,
+      "value": "一頭紅色捲髮的 Max"
+    }
+  ],
+  "profiles.farm.mei": [
+    {
+      "type": 0,
+      "value": "一頭銀髮的 Mei"
+    }
+  ],
+  "profiles.farm.otis": [
+    {
+      "type": 0,
+      "value": "留著白色八字鬍的 Otis"
+    }
+  ],
+  "profiles.farm.pickup": [
+    {
+      "type": 0,
+      "value": "小貨卡"
+    }
+  ],
+  "profiles.farm.pig": [
+    {
+      "type": 0,
+      "value": "豬"
+    }
+  ],
+  "profiles.farm.pumpkin": [
+    {
+      "type": 0,
+      "value": "南瓜"
+    }
+  ],
+  "profiles.farm.rabbit": [
+    {
+      "type": 0,
+      "value": "兔子"
+    }
+  ],
+  "profiles.farm.rosa": [
+    {
+      "type": 0,
+      "value": "戴紅色眼鏡的 Rosa"
+    }
+  ],
+  "profiles.farm.samir": [
+    {
+      "type": 0,
+      "value": "留著灰色鬍子的 Samir"
+    }
+  ],
+  "profiles.farm.sheep": [
+    {
+      "type": 0,
+      "value": "綿羊"
+    }
+  ],
+  "profiles.farm.sheepdog": [
+    {
+      "type": 0,
+      "value": "牧羊犬"
+    }
+  ],
+  "profiles.farm.silo": [
+    {
+      "type": 0,
+      "value": "穀物筒倉"
+    }
+  ],
+  "profiles.farm.tala": [
+    {
+      "type": 0,
+      "value": "綁著辮子的 Tala"
+    }
+  ],
+  "profiles.farm.tractor": [
+    {
+      "type": 0,
+      "value": "曳引機"
+    }
+  ],
+  "profiles.farm.windmill": [
+    {
+      "type": 0,
+      "value": "風車"
     }
   ],
   "requests.error.create": [
@@ -24239,6 +24533,12 @@
     {
       "type": 0,
       "value": "立即重試"
+    }
+  ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "電影的片長與影片檔案的長度相差過多。"
     }
   ],
   "web.admin.common.libraryEditor.matcher.score": [
@@ -50039,12 +50339,6 @@
       "value": "Silo Node App"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "新增 Mac"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -50117,10 +50411,10 @@
       "value": "建立配對"
     }
   ],
-  "web.admin.nodes.addMac.description": [
+  "web.admin.nodes.addMac.downloadApp": [
     {
       "type": 0,
-      "value": "將搭載 Apple 晶片的 Mac 作為轉碼節點，以其本身的硬體轉換影片。"
+      "value": "下載 Silo Node"
     }
   ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
@@ -50241,16 +50535,40 @@
       "value": "終端機"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "新增 Mac"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "此連線未加密。請只在你信任的網路上使用。"
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Silo 容器"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "另一部機器以轉碼節點的形式執行 Silo Docker 映像檔。你需要輸入該機器的位址。"
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "節點的執行方式"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "搭載 Apple 晶片的 Mac"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Silo Node App 會將 Mac 與此伺服器配對，Mac 會以自身的硬體轉換影片。"
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [
@@ -95244,6 +95562,12 @@
       "value": "在待看清單中"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "關鍵字"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -114131,6 +114455,12 @@
       "value": "根據你的觀看記錄挑選"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "你請求過、現已加入媒體庫的內容"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -114274,6 +114604,12 @@
       "value": "依上映日期排序的最新作品"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "所有人的請求，現已加入媒體庫"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -114288,6 +114624,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "每位觀眾各自的請求，現已加入媒體庫"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -115591,10 +115933,22 @@
       "value": "依上映日期排序的作品，最新的在前。"
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "所有人的請求，現已加入媒體庫。"
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "根據每位觀眾自己的觀看記錄挑選。"
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "每位觀眾各自的請求，現已加入媒體庫。"
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -115801,10 +116155,22 @@
       "value": "最新上映"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "最近請求"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "為你推薦"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "你的請求"
     }
   ],
   "web.home.rows.kinds.retiredAward": [
@@ -128167,7 +128533,7 @@
   "web.profiles.editor.presetsHint": [
     {
       "type": 0,
-      "value": "選擇 DiceBear 樣式、隨機播放有趣的選項，或留空以保留姓名縮寫。自訂上傳會覆寫預設頭像。"
+      "value": "選擇頭像，或留空以顯示姓名縮寫。"
     }
   ],
   "web.profiles.editor.presetsShowing": [

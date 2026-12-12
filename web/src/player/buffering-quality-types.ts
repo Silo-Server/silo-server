@@ -100,6 +100,11 @@ export interface BufferingEvent {
    * its estimate is not kept. It still rearms like a failed replan.
    */
   unsent?: boolean;
+  /**
+   * On `pause`: the media reached its end. That is no viewer's pause, so the
+   * clean window the plan played stays whole for its summary.
+   */
+  ended?: boolean;
 }
 
 /** The last action on a plan, as `plan_summary` reports it. */
@@ -127,4 +132,8 @@ export interface BufferingSummary {
    * player adds it when it can measure it; the controller never does.
    */
   throughput_kbps?: number;
+  /** Continuous playing time since plan adoption or last counted stall. */
+  clean_played_ms?: number;
+  /** Conservative post-stall link headroom for clearing learned limits / slow probes. */
+  headroom_kbps?: number;
 }
