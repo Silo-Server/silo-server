@@ -752,8 +752,8 @@ export function VideoPlayer({
   const autoEnterPictureInPictureAttemptedRef = useRef(false);
   const autoSkippedRecapKeyRef = useRef<string | null>(null);
   const lastInputWasKeyboardRef = useRef(false);
-  // A seek from the end holds the original finish until its new stream is
-  // accepted. Only that seek can restore the finish if the server refuses it.
+  // A seek from the end holds the original finish until the stream changes.
+  // Only that seek can restore the finish if the server refuses it.
   const endStateRef = useRef<"playing" | "ended" | { revision: number }>("playing");
   const [refusedEndSeek, setRefusedEndSeek] = useState<{ revision: number } | null>(null);
   const [hasEnded, setHasEnded] = useState(false);
@@ -1837,10 +1837,9 @@ export function VideoPlayer({
       }
       noteViewerSeek(seconds);
       const finish = (ok: boolean) => {
-        if (!ok) releasePendingSeek(seconds);
-        if (seekFromEnd && endStateRef.current === seekFromEnd) {
-          if (ok) resumeAfterEnd();
-          else setRefusedEndSeek(seekFromEnd);
+        if (!ok) {
+          releasePendingSeek(seconds);
+          if (seekFromEnd && endStateRef.current === seekFromEnd) setRefusedEndSeek(seekFromEnd);
         }
         return ok;
       };
@@ -1851,7 +1850,7 @@ export function VideoPlayer({
         throw error;
       });
     },
-    [noteViewerSeek, onReanchorSeek, releasePendingSeek, resumeAfterEnd],
+    [noteViewerSeek, onReanchorSeek, releasePendingSeek],
   );
   const reanchorAtRef = useRef(reanchorAt);
   reanchorAtRef.current = reanchorAt;
@@ -2727,16 +2726,15 @@ export function VideoPlayer({
     onEndedRef.current = onEnded;
   }, [onEnded]);
 
-  // A queued quality or track change can take over a seek and decline the
-  // separate reanchor. Restore the end only if the original stream survives.
+  // The seek can resolve before React replaces the transport. Ignore the old
+  // stream's end until its replacement commits, even if a queued quality or
+  // track change took over the seek and declined the separate reanchor.
   useEffect(() => {
+    const held = endStateRef.current;
+    if (typeof held === "object" && held.revision !== planRevision) resumeAfterEnd();
     if (!refusedEndSeek || replanSeekChangeInFlight) return;
     setRefusedEndSeek(null);
     if (endStateRef.current !== refusedEndSeek) return;
-    if (planRevision !== refusedEndSeek.revision) {
-      resumeAfterEnd();
-      return;
-    }
     endStateRef.current = "ended";
     setHasEnded(true);
     onEndedRef.current?.();

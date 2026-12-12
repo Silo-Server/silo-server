@@ -174,6 +174,7 @@ vi.mock("hls.js", () => ({
     static Events = {
       ERROR: "error",
       MANIFEST_PARSED: "manifestParsed",
+      MEDIA_ENDED: "mediaEnded",
       BUFFER_APPENDED: "bufferAppended",
       FRAG_LOADING: "fragLoading",
       FRAG_LOADED: "fragLoaded",
@@ -1679,13 +1680,16 @@ describe("VideoPlayer session end", () => {
 
   afterEach(() => {
     cleanup();
+    hlsJS.supported = false;
+    hlsJS.latest = null;
     vi.restoreAllMocks();
   });
 
   it.each(["accepted", "refused", "queued"])(
-    "suspends episode end during a %s seek",
+    "suspends episode end during a seek (%s)",
     async (outcome) => {
-      const accepted = outcome === "accepted";
+      hlsJS.supported = true;
+      vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("");
       const onEnded = vi.fn();
       const onPlaybackStateChange = vi.fn();
       let finishSeek!: (ok: boolean) => void;
@@ -1697,8 +1701,7 @@ describe("VideoPlayer session end", () => {
       );
       const { container, rerenderPlayer } = renderPlayer({
         plan: fixturePlanV3({
-          ...directPlan,
-          delivery: "server_remux_progressive",
+          stream: { ...directPlan.stream, protocol: "hls", url: "/stream/master.m3u8" },
           timeline: { ...directPlan.timeline, can_seek_anywhere: false },
         }),
         replanning: outcome === "queued",
@@ -1707,7 +1710,9 @@ describe("VideoPlayer session end", () => {
         onEnded,
       });
       const video = container.querySelector("video")!;
-      fireEvent.ended(video);
+      await waitFor(() => expect(hlsJS.latest).not.toBeNull());
+      const original = hlsJS.latest!;
+      act(() => original.emit("mediaEnded", { stalled: true }));
       expect(onPlaybackStateChange).toHaveBeenLastCalledWith(
         expect.objectContaining({ ended: true }),
       );
@@ -1719,19 +1724,21 @@ describe("VideoPlayer session end", () => {
       expect(onPlaybackStateChange).toHaveBeenLastCalledWith(
         expect.objectContaining({ ended: false }),
       );
-      if (accepted) {
-        // The original stream can report its end through both HLS and the element.
+      fireEvent.ended(video);
+      expect(onEnded).toHaveBeenCalledOnce();
+      await act(async () => finishSeek(outcome === "accepted"));
+      if (outcome !== "refused") {
+        // Acceptance can precede the transport switch. The old stream can
+        // still report its end through HLS or the element in that gap.
         fireEvent.ended(video);
         expect(onEnded).toHaveBeenCalledOnce();
-      }
-      await act(async () => finishSeek(accepted));
-      if (outcome === "queued") {
-        // A queued quality change can take the seek instead of a separate reanchor.
-        expect(onEnded).toHaveBeenCalledOnce();
         rerenderPlayer({ replanning: false, planRevision: 2 });
+        await waitFor(() => expect(hlsJS.latest).not.toBe(original));
         expect(onEnded).toHaveBeenCalledOnce();
+        fireEvent.ended(video);
+        expect(onEnded).toHaveBeenCalledTimes(2);
+        act(() => hlsJS.latest?.emit("mediaEnded", { stalled: true }));
       }
-      if (outcome !== "refused") fireEvent.ended(video);
       expect(onEnded).toHaveBeenCalledTimes(2);
       expect(onPlaybackStateChange).toHaveBeenLastCalledWith(
         expect.objectContaining({ ended: true }),
