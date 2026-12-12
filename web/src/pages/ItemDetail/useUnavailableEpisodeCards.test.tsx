@@ -229,6 +229,15 @@ describe("useUnavailableEpisodeCards", () => {
     expect(container.querySelector('img[src="/series-poster.webp"]')).toBeNull();
   });
 
+  it("reads the series poster once the season's own poster fails to load", () => {
+    const { container } = render(<Grid item={{ ...season, poster_url: "/season-poster.webp" }} />);
+    expect(fixture.detailReads.includes("series-1")).toBe(false);
+    fireEvent.error(container.querySelector('img[src*="/still-9"]')!);
+    fireEvent.error(container.querySelector('img[src="/season-poster.webp"]')!);
+    expect(fixture.detailReads.includes("series-1")).toBe(true);
+    expect(container.querySelector('img[src="/series-poster.webp"]')).not.toBeNull();
+  });
+
   it("shows no episode still until the profile's spoiler settings have loaded", () => {
     mocks.spoilers = { hideImages: false, hideOverviews: false, unresolved: true };
     const { container, unmount } = render(<Grid />);

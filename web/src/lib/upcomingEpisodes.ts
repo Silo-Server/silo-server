@@ -62,7 +62,13 @@ export function groupMissingRuns<T extends { episode_number: number }>(
 
 /** An image to show, and what to show instead if it fails to load. */
 export type UnavailableArtwork =
-  | { kind: "still" | "season" | "series"; url: string; fallback: UnavailableArtwork }
+  | {
+      kind: "still" | "season" | "series";
+      url: string;
+      fallback: UnavailableArtwork;
+      /** Called when this image fails to load, before the card moves to its fallback. */
+      onFail?: () => void;
+    }
   | { kind: "blank" };
 
 /**
@@ -74,24 +80,32 @@ export type UnavailableArtwork =
  * (still_is_episode_still false) does not count as the episode's own.
  * `hideStills` is the profile's spoiler preference for unwatched episode
  * images, which every episode without a file is: the card then starts at the
- * season poster.
+ * season poster. `onSeasonPosterFail` lets the page fetch the series poster
+ * only once a season poster has failed.
  */
 export function unavailableArtwork(
   episode: EpisodeListItem,
   seasonPosterUrl: string | undefined,
   seriesPosterUrl: string | undefined,
-  { hideStills = false }: { hideStills?: boolean } = {},
+  {
+    hideStills = false,
+    onSeasonPosterFail,
+  }: { hideStills?: boolean; onSeasonPosterFail?: () => void } = {},
 ): UnavailableArtwork {
-  const candidates: { kind: "still" | "season" | "series"; url: string | undefined | null }[] = [
+  const candidates: {
+    kind: "still" | "season" | "series";
+    url: string | undefined | null;
+    onFail?: () => void;
+  }[] = [
     {
       kind: "still",
       url: !hideStills && episode.still_is_episode_still !== false ? episode.still_url : undefined,
     },
-    { kind: "season", url: seasonPosterUrl },
+    { kind: "season", url: seasonPosterUrl, onFail: onSeasonPosterFail },
     { kind: "series", url: seriesPosterUrl },
   ];
   return candidates.reduceRight<UnavailableArtwork>(
-    (fallback, { kind, url }) => (url ? { kind, url, fallback } : fallback),
+    (fallback, { kind, url, onFail }) => (url ? { kind, url, fallback, onFail } : fallback),
     { kind: "blank" },
   );
 }
