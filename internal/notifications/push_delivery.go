@@ -48,8 +48,9 @@ type PushDeliveryAttempt struct {
 	// claimedAt is when this process received the claim, on its own
 	// monotonic clock: a send starts only while enough of the lease is left
 	// (pushSendBudget).
-	claimedAt  time.Time
-	relayOwner *string
+	claimedAt    time.Time
+	relayOwner   *string
+	relayExpired bool
 }
 
 // newPushDeliveryAttempts builds the pending outbox rows fanning one delivery
@@ -70,10 +71,16 @@ func newPushDeliveryAttempts(deliveryID string, devices []PushDevice) []PushDeli
 	return attempts
 }
 
-const pushAttemptReturning = `
-		RETURNING id, notification_delivery_id, push_device_id, trigger_type, provider, platform,
-		          attempt_number, attempted_at, next_retry_at, outcome, relay_request_id,
-		          upstream_status, upstream_reason, failure_message, created_at, updated_at, relay_owner`
+// Use the database clock both when claiming work and just before dispatch.
+// A claim can cross the replay deadline while waiting for credentials.
+const relayWindowOpenSQL = `(relay_started_at IS NULL OR relay_started_at > now() - interval '23 hours 55 minutes')`
+
+const pushAttemptColumns = `id, notification_delivery_id, push_device_id, trigger_type, provider, platform,
+	attempt_number, attempted_at, next_retry_at, outcome, relay_request_id,
+	upstream_status, upstream_reason, failure_message, created_at, updated_at, relay_owner,
+	NOT ` + relayWindowOpenSQL + ` AS relay_expired`
+
+const pushAttemptReturning = " RETURNING " + pushAttemptColumns
 
 func scanPushDeliveryAttempts(rows pgx.Rows) ([]PushDeliveryAttempt, error) {
 	defer rows.Close()
@@ -98,6 +105,7 @@ func scanPushDeliveryAttempts(rows pgx.Rows) ([]PushDeliveryAttempt, error) {
 			&attempt.CreatedAt,
 			&attempt.UpdatedAt,
 			&attempt.relayOwner,
+			&attempt.relayExpired,
 		); err != nil {
 			return nil, fmt.Errorf("scan push attempt: %w", err)
 		}
@@ -274,13 +282,7 @@ func (r *PushDeviceRepository) EnqueueTestAttempt(ctx context.Context, platform 
 }
 
 func (r *PushDeviceRepository) GetPushAttempt(ctx context.Context, id string) (*PushDeliveryAttempt, error) {
-	rows, err := r.pool.Query(ctx, `SELECT * FROM (
-		SELECT id, notification_delivery_id, push_device_id, trigger_type, provider, platform,
-		       attempt_number, attempted_at, next_retry_at, outcome, relay_request_id,
-		       upstream_status, upstream_reason, failure_message, created_at, updated_at, relay_owner
-		FROM push_delivery_attempts
-		WHERE id = $1
-	) attempt`, id)
+	rows, err := r.pool.Query(ctx, `SELECT `+pushAttemptColumns+` FROM push_delivery_attempts WHERE id = $1`, id)
 	if err != nil {
 		return nil, fmt.Errorf("get push attempt: %w", err)
 	}
@@ -383,7 +385,7 @@ func (r *PushDeviceRepository) bindRelay(ctx context.Context, attempt PushDelive
             relay_started_at = CASE WHEN $3 = '' THEN NULL ELSE COALESCE(relay_started_at, now()) END
         WHERE id = $1 AND outcome = 'retrying' AND next_retry_at = $2 AND next_retry_at > now()
           AND relay_owner = $4
-          AND (relay_started_at IS NULL OR relay_started_at > now() - interval '23 hours 55 minutes')`,
+          AND `+relayWindowOpenSQL,
 		attempt.ID, attempt.NextRetryAt, owner, prior)
 	return tag.RowsAffected() == 1, err
 }

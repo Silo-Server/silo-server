@@ -178,11 +178,15 @@ func TestPushSendRunsInsideTheClaimLeaseDB(t *testing.T) {
 // The old deployment may have accepted the first POST. A retry is safe only
 // while the original ledger can still decide it.
 func TestPushRetryKeepsRelayOwnerDB(t *testing.T) {
-	for _, tc := range []string{"same", "replacement", "rejected replay", "expired", "legacy", "refreshed", "changed token"} {
+	for _, tc := range []string{"same", "replacement", "rejected replay", "disabled replay", "expires after claim", "legacy", "refreshed", "changed token"} {
 		t.Run(tc, func(t *testing.T) {
 			ctx := context.Background()
 			h := newPushLeaseHarness(t)
 			relay := &rejectingRelay{t: t, accepted: "fresh.capability", rejectCode: "unauthorized"}
+			if tc == "disabled replay" {
+				relay.rejectCode = relayCodeDeploymentDisabled
+			}
+			rejected := tc == "rejected replay" || tc == "disabled replay"
 			sender, store := newRejectedCredentialSender(t, relay)
 			h.sender.settings = sender.settings
 			calls := 0
@@ -194,7 +198,7 @@ func TestPushRetryKeepsRelayOwnerDB(t *testing.T) {
 				if calls == 1 {
 					return nil, errors.New("lost response")
 				}
-				if tc == "rejected replay" {
+				if rejected {
 					return relay.roundTrip(req)
 				}
 				return relayResponse(200, "{}"), nil
@@ -226,21 +230,8 @@ func TestPushRetryKeepsRelayOwnerDB(t *testing.T) {
 				WHERE id=$1 RETURNING last_failure_at`, h.device.ID).Scan(&failureAt); err != nil {
 				t.Fatal(err)
 			}
-			update := "next_retry_at=now()-interval '1 second'"
-			if tc == "expired" {
-				update += ", relay_started_at=now()-interval '24 hours'"
-			}
-			if tc == "legacy" {
-				update += ", attempt_number=0, relay_owner=NULL, relay_started_at=NULL"
-			}
-			if _, err := h.pool.Exec(ctx, "UPDATE push_delivery_attempts SET "+update+" WHERE id=$1", claim.ID); err != nil {
-				t.Fatal(err)
-			}
-			rows, err := h.repo.ClaimDuePushAttempts(ctx, 10)
-			if err != nil || len(rows) != 1 {
-				t.Fatalf("reclaim %v: %v", rows, err)
-			}
-			result := h.sender.processAttempt(ctx, rows[0])
+			retry := h.reclaimLostPush(t, claim.ID, tc)
+			result := h.sender.processAttempt(ctx, retry)
 			wantDelivery := tc == "same" || tc == "refreshed"
 			h.checkRetryDeviceHistory(t, failureAt, wantDelivery)
 			if wantDelivery {
@@ -250,7 +241,7 @@ func TestPushRetryKeepsRelayOwnerDB(t *testing.T) {
 				return
 			}
 			want := 1
-			if tc == "rejected replay" {
+			if rejected {
 				want = 2
 			}
 			if calls != want || result == nil || result.Outcome != PushOutcomeFailed || result.UpstreamReason == nil || *result.UpstreamReason != "delivery_unknown" {
@@ -258,6 +249,29 @@ func TestPushRetryKeepsRelayOwnerDB(t *testing.T) {
 			}
 		})
 	}
+}
+
+func (h *pushLeaseHarness) reclaimLostPush(t *testing.T, id, scenario string) PushDeliveryAttempt {
+	t.Helper()
+	ctx := t.Context()
+	update := "next_retry_at=now()-interval '1 second'"
+	if scenario == "legacy" {
+		update += ", attempt_number=0, relay_owner=NULL, relay_started_at=NULL"
+	}
+	if _, err := h.pool.Exec(ctx, "UPDATE push_delivery_attempts SET "+update+" WHERE id=$1", id); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := h.repo.ClaimDuePushAttempts(ctx, 10)
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("reclaim %v: %v", rows, err)
+	}
+	if scenario == "expires after claim" {
+		// The preflight check passed. The reservation must still reject a late send.
+		if _, err := h.pool.Exec(ctx, `UPDATE push_delivery_attempts SET relay_started_at=now()-interval '24 hours' WHERE id=$1`, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return rows[0]
 }
 
 func (h *pushLeaseHarness) checkRetryDeviceHistory(t *testing.T, failureAt time.Time, delivered bool) {
@@ -347,5 +361,54 @@ func TestPushAdoptsAdminReplacementOnFirstRejectionDB(t *testing.T) {
 	row := h.sender.processAttempt(context.Background(), claim)
 	if row == nil || row.Outcome != PushOutcomeDelivered || len(relay.sendAuth) != 2 || relay.registrations != 0 {
 		t.Fatalf("result %+v, sends %d, automatic registrations %d", row, len(relay.sendAuth), relay.registrations)
+	}
+}
+
+// Clearing the credential prevents the next POST. It cannot settle a POST
+// that may already have reached the relay before the worker lost its lease.
+func TestPushReclaimWithoutRelayCredentialDB(t *testing.T) {
+	const unavailable = "relay_credential_unavailable"
+	bound, unbound := "bound", ""
+	for _, tc := range []struct {
+		name        string
+		owner       *string
+		age         string
+		completed   int
+		wantOutcome string
+		wantReason  string
+	}{
+		{"legacy", nil, "", 0, PushOutcomeFailed, "delivery_unknown"},
+		{"expired", &bound, "24 hours", 1, PushOutcomeFailed, "delivery_unknown"},
+		{"recoverable", &bound, "1 minute", 1, PushOutcomeRetrying, unavailable},
+		{"exhausted", &bound, "1 minute", pushMaxAttempts - 1, PushOutcomeFailed, "delivery_unknown"},
+		{"never sent", &unbound, "", pushMaxAttempts - 1, PushOutcomeFailed, unavailable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			h := newPushLeaseHarness(t)
+			h.sender.settings = NewSettings(mapSettingReader{SettingPushRelayReregister: "true"})
+			h.relay = func(*http.Request) (*http.Response, error) {
+				t.Fatal("unexpected relay call after clearing the credential")
+				return nil, nil
+			}
+			claim := h.claim(t, h.prefix+"-cleared")
+			if _, err := h.pool.Exec(ctx, `UPDATE push_delivery_attempts
+				SET relay_owner=$2, relay_started_at=now()-NULLIF($3, '')::interval,
+				    attempt_number=$4, next_retry_at=now()-interval '1 second'
+				WHERE id=$1`, claim.ID, tc.owner, tc.age, tc.completed); err != nil {
+				t.Fatal(err)
+			}
+			rows, err := h.repo.ClaimDuePushAttempts(ctx, 1)
+			if err != nil || len(rows) != 1 {
+				t.Fatalf("reclaim = %v, %v", rows, err)
+			}
+			row := h.sender.processAttempt(ctx, rows[0])
+			if row == nil || row.UpstreamReason == nil {
+				t.Fatal("missing durable attempt result")
+			}
+			if row.Outcome != tc.wantOutcome || *row.UpstreamReason != tc.wantReason {
+				t.Fatalf("got %s with %s, want %s with %s", row.Outcome, *row.UpstreamReason, tc.wantOutcome, tc.wantReason)
+			}
+		})
 	}
 }

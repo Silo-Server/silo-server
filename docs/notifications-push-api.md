@@ -27,11 +27,14 @@ still match. A concurrent rotation, replacement or clear takes precedence.
 If the relay rejects the first submission before dispatch, the worker can record
 a replacement deployment before trying again.
 
-A reclaimed attempt with an unknown owner, a changed destination or less than
-five minutes left in the 24 hour replay window ends with `delivery_unknown`.
 An earlier server may have sent a claimed row even when its attempt count is
-zero. Pending rows that have never been claimed remain eligible. Drain old
-senders before switching the queue to the new version.
+zero. On reclaim, an unknown owner or five minutes or less left in the 24 hour
+replay window ends the attempt with `delivery_unknown` before credential lookup.
+A changed destination also stops replay. A worker with a known owner can retry
+a temporary credential failure. If it exhausts its retries without reaching
+the original ledger, the result is `delivery_unknown`. An attempt that never
+submitted a push keeps its credential error. Drain old senders before switching
+the queue to the new version.
 
 A terminal provider rejection ends that attempt. Only a device rejection for
 the same registration can disable the device. The server reads

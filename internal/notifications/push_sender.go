@@ -229,6 +229,11 @@ func newPushSender(devices *PushDeviceRepository, deliveries *DeliveryRepository
 }
 
 func (s *pushSender) processAttempt(ctx context.Context, attempt PushDeliveryAttempt) *PushDeliveryAttempt {
+	// An old claim without an owner or outside the replay window cannot be
+	// recovered, even if the administrator restores the credential.
+	if attempt.relayOwner == nil || attempt.relayExpired {
+		return s.failUnknown(ctx, attempt)
+	}
 	device, loginLive, err := s.devices.getPushDeviceByID(ctx, attempt.PushDeviceID)
 	if err != nil || device == nil {
 		if err == nil {
@@ -314,7 +319,17 @@ func (s *pushSender) processAttempt(ctx context.Context, attempt PushDeliveryAtt
 		nextRetry := time.Now().Add(delay)
 		return s.finalizeResult(ctx, attempt, PushOutcomeRetrying, result.UpstreamReason, result.Message, statusPtr, result.RelayRequestID, &nextRetry, result.deviceResult)
 	}
+	// A local error or a 401 before ledger lookup cannot settle a previous
+	// submission. Allow transient errors to retry above while budget remains.
+	if *attempt.relayOwner != "" && (result.deviceResult == nil || result.HTTPStatus == http.StatusUnauthorized) {
+		return s.failUnknown(ctx, attempt)
+	}
 	return s.finalizeResult(ctx, attempt, PushOutcomeFailed, result.UpstreamReason, result.Message, statusPtr, result.RelayRequestID, nil, result.deviceResult)
+}
+
+func (s *pushSender) failUnknown(ctx context.Context, attempt PushDeliveryAttempt) *PushDeliveryAttempt {
+	result := uncertainSend()
+	return s.finalize(ctx, attempt, PushOutcomeFailed, result.UpstreamReason, result.Message, &result.HTTPStatus, "", nil)
 }
 
 func (s *pushSender) finalize(ctx context.Context, attempt PushDeliveryAttempt, outcome string, reason, message string, statusPtr *int, relayRequestID string, nextRetryAt *time.Time) *PushDeliveryAttempt {
