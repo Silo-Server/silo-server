@@ -87,3 +87,46 @@ func TestArtworkWaitsForTheCurrentTaskBeforeCheckingItsQueue(t *testing.T) {
 		})
 	}
 }
+
+// The task API truncates timestamps to milliseconds. A very short run
+// can start and finish in the same millisecond the previous one ended.
+func TestArtworkSameMillisecondCompletion(t *testing.T) {
+	for _, code := range []int{http.StatusOK, http.StatusConflict} {
+		t.Run(http.StatusText(code), func(t *testing.T) {
+			const instant = "2026-01-02T00:00:01.000Z"
+			var reads atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch {
+				case r.Method == http.MethodPost:
+					w.WriteHeader(code)
+					if code == http.StatusOK {
+						_, _ = fmt.Fprint(w, strings.Replace(runningArtwork, "2026-01-02T00:01:00.000Z", instant, 1))
+					}
+				case reads.Add(1) <= 2:
+					// The first poll still has the old execution, which started earlier.
+					_, _ = fmt.Fprint(w, previousArtwork)
+				case reads.Load() == 3:
+					_, _ = fmt.Fprintf(w, `{"state":"idle","last_execution":{"started_at":%q,"completed_at":%q,"status":"completed"}}`, instant, instant)
+				default:
+					http.Error(w, "polled past the completed run", http.StatusBadRequest)
+				}
+			}))
+			defer server.Close()
+			client := newLiveAPIClient(server.URL)
+			before, err := readArtworkTask(t.Context(), client)
+			if err != nil {
+				t.Fatal(err)
+			}
+			run, err := startArtworkTask(t.Context(), client, before)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := waitArtworkTask(t.Context(), client, time.Millisecond, run); err != nil {
+				t.Fatal(err)
+			}
+			if reads.Load() != 3 {
+				t.Fatal("accepted the previous execution")
+			}
+		})
+	}
+}

@@ -65,12 +65,9 @@ func waitArtworkTask(ctx context.Context, client *liveAPIClient, poll time.Durat
 			// A competing start won between the initial read and our POST.
 			run = task
 		}
-		last := task.LastExecution
-		if (task.State == artworkTaskIdle || task.StartedAt.After(run.StartedAt)) &&
-			!last.StartedAt.IsZero() && !last.StartedAt.Before(run.StartedAt) &&
-			last.CompletedAt.After(run.LastExecution.CompletedAt) {
-			if last.Status != "completed" {
-				return fmt.Errorf("artwork task ended with status %q", last.Status)
+		if task.hasResultFor(run) {
+			if task.LastExecution.Status != "completed" {
+				return fmt.Errorf("artwork task ended with status %q", task.LastExecution.Status)
 			}
 			return nil
 		}
@@ -80,4 +77,17 @@ func waitArtworkTask(ctx context.Context, client *liveAPIClient, poll time.Durat
 		case <-time.After(poll):
 		}
 	}
+}
+
+func (task artworkTask) hasResultFor(run artworkTask) bool {
+	// The worker publishes its result and returns to idle under the same
+	// lock. While this reservation is active, the result belongs to an
+	// earlier run. Once it ends, consecutive runs can share a millisecond
+	// because the API truncates timestamps to that precision.
+	if task.State != artworkTaskIdle && !task.StartedAt.After(run.StartedAt) {
+		return false
+	}
+	last := task.LastExecution
+	return !last.StartedAt.IsZero() && !last.StartedAt.Before(run.StartedAt) &&
+		!last.StartedAt.Before(run.LastExecution.CompletedAt) && !last.CompletedAt.Before(last.StartedAt)
 }
