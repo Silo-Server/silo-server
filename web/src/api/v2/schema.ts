@@ -22982,7 +22982,7 @@ export interface components {
        *       "Gore"
        *     ]
        */
-      custom_tags?: string[];
+      custom_tags?: string[] | null;
       /** Format: int64 */
       episode_number?: number | null;
       /** @description Null clears the stored date */
