@@ -728,10 +728,16 @@ func (h *PlaybackHandler) attemptSessionV2(ctx context.Context, record *playback
 	session.DisableProgressPersistence = record.NormalizedRequest.ProgressPersistence == playback.ProgressPersistenceClientV3
 	if !session.DisableProgressPersistence && h.fileResolver != nil {
 		file, err := h.fileResolver.GetByID(ctx, record.EffectiveMediaFileID)
+		needsCheck := !playback.HasFeatureV3(record.NormalizedRequest.ClientFeatures, playback.FeatureMultipartItemTimelineV3)
+		if needsCheck && err != nil && !isPlaybackFileLookupMissing(err) && ctx.Err() == nil {
+			// A detached writer used to get a second read. Retry the eligibility
+			// check here so a transient error cannot drop an ordinary sample.
+			file, err = h.fileResolver.GetByID(ctx, record.EffectiveMediaFileID)
+		}
 		switch {
 		case err == nil:
 			session.DisableProgressPersistence = !sessionKeepsMultipartProgressV3(file, record.NormalizedRequest.ClientFeatures)
-		case !isPlaybackFileLookupMissing(err) && !playback.HasFeatureV3(record.NormalizedRequest.ClientFeatures, playback.FeatureMultipartItemTimelineV3):
+		case needsCheck && !isPlaybackFileLookupMissing(err):
 			return nil, fmt.Errorf("load played file %d: %w", record.EffectiveMediaFileID, err)
 		}
 	}

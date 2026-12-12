@@ -53,7 +53,7 @@ describe("multipartResume", () => {
     expect(multipartResume(variants, 11, 155)).toEqual({ fileId: 21, position: 35 });
   });
 
-  it("selects a copy that reaches the saved point in the next part", () => {
+  it("selects a copy that reaches the saved point unless the viewer pinned a file", () => {
     const copies = [
       {
         variant_id: "movie",
@@ -73,6 +73,14 @@ describe("multipartResume", () => {
       },
     ];
     expect(multipartResume(copies, 11, 210)).toEqual({ fileId: 22, position: 90 });
+    expect(multipartResume(copies, 21, 210, { versionPicked: true })).toEqual({
+      fileId: 21,
+      position: 0,
+    });
+    expect(multipartResume(copies, 21, 210, { explicitFile: false })).toEqual({
+      fileId: 22,
+      position: 90,
+    });
   });
 
   it("keeps the requested version of the part it falls in", () => {

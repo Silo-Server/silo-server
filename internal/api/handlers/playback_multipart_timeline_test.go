@@ -251,15 +251,29 @@ func TestMultipartResumeChoosesVersionContainingPosition(t *testing.T) {
 	short.ID, short.Duration = 40, 60
 	files[40] = &short
 	handler, _ := newMultipartPersistHandler(t, files)
-	part, local, err := handler.multipartResumeFileV3(t.Context(), files[41], 210, catalog.AccessFilter{})
-	if err != nil || part == nil || part.ID != 42 || local != 90 {
-		t.Fatalf("resume at %v (err %v), want 90 on the longer second part", local, err)
+	for _, id := range []int{41, 40} {
+		part, local, err := handler.multipartResumeFileV3(t.Context(), files[id], 210, catalog.AccessFilter{})
+		if err != nil || part == nil || part.ID != 42 || local != 90 {
+			t.Fatalf("resume at %v (err %v), want 90 on the longer second part", local, err)
+		}
 	}
 }
 
+func TestMultipartResumeLookupFailure(t *testing.T) {
+	files := splitEpisodeParts()
+	h, _ := newMultipartPersistHandler(t, files)
+	h.FileVersionFetcher = failingPlaybackFileVersionFetcher{}
+	r := httptest.NewRequest("POST", "/", nil).WithContext(newAuthorizedPlaybackContext())
+	req := v3HandlerStartRequest()
+	req.ClientFeatures = append(req.ClientFeatures, playback.FeatureMultipartItemTimelineV3)
+	_, _, _, err := h.applyStartResumeV3(r, req, files[41], files[41], 0, new(155.0))
+	assertPlaybackOperationError(t, err, 503, "unavailable")
+}
+
 func TestMultipartResumeFallback(t *testing.T) {
-	for _, short := range []bool{false, true} {
-		t.Run(fmt.Sprintf("short=%t", short), func(t *testing.T) {
+	for _, scenario := range []string{"subtitle", "short", "audio only"} {
+		t.Run(scenario, func(t *testing.T) {
+			short := scenario == "short"
 			f := newVersionChangeFixtureV3(t, func(f *versionChangeFixtureV3) {
 				for i, file := range []*models.MediaFile{f.source, f.alternate} {
 					file.PresentationKind, file.PresentationGroupKey = "multipart_movie", "movie"
@@ -269,7 +283,10 @@ func TestMultipartResumeFallback(t *testing.T) {
 				high := *f.source
 				high.ID, high.PresentationPartIndex = 70, 2
 				high.ExternalSubtitles = nil
-				if short {
+				if scenario == "audio only" {
+					high.AudioTracks = high.AudioTracks[:1]
+					f.startRequest.SubtitleTrackID, f.startRequest.SubtitleTrackIndex = "", nil
+				} else if short {
 					// Only the larger copy stretches as far as this resume point.
 					f.alternate.Duration = 30
 					f.startRequest.SubtitleTrackID, f.startRequest.SubtitleTrackIndex = "", nil
@@ -285,13 +302,86 @@ func TestMultipartResumeFallback(t *testing.T) {
 			})
 			f.handler.waitForPlaybackStartSideEffectsV3(t.Context(), f.started.SessionID)
 			plan := f.started.PlaybackPlan
-			if short {
+			switch scenario {
+			case "audio only":
+				if plan.EffectiveMediaFileID != f.alternate.ID || selectedTrackIDV3(plan.SelectedTracks.Audio) != playback.TrackIDV3(f.alternate.ID, "audio", 0) {
+					t.Fatalf("fallback selected %s, want Japanese on the lower bitrate copy", selectedTrackIDV3(plan.SelectedTracks.Audio))
+				}
+			case "short":
 				if plan.EffectiveMediaFileID == f.alternate.ID {
 					t.Fatalf("seek to %v on a 30 second copy", plan.Timeline.SourceStartSeconds)
 				}
-			} else if plan.EffectiveMediaFileID != f.alternate.ID || plan.SelectedTracks.Subtitle == nil {
-				t.Fatalf("fallback picked %d with subtitle %v", plan.EffectiveMediaFileID, plan.SelectedTracks.Subtitle)
+			default:
+				if plan.EffectiveMediaFileID != f.alternate.ID || plan.SelectedTracks.Subtitle == nil {
+					t.Fatalf("fallback picked %d with subtitle %v", plan.EffectiveMediaFileID, plan.SelectedTracks.Subtitle)
+				}
 			}
 		})
+	}
+}
+
+type transientPlayedFileResolver struct {
+	file   *models.MediaFile
+	failed bool
+}
+
+func (r *transientPlayedFileResolver) GetByID(context.Context, int) (*models.MediaFile, error) {
+	if !r.failed {
+		r.failed = true
+		return nil, errors.New("lookup interrupted")
+	}
+	return r.file, nil
+}
+
+func TestDetachedProgressRetriesPlayedFile(t *testing.T) {
+	f := newPlaybackServiceFixture(t)
+	if err := f.manager.StopSession(f.session.ID); err != nil {
+		t.Fatal(err)
+	}
+	store := newPlaybackTestStore(t)
+	f.handler.StoreProvider = testUserStoreProvider{store: store}
+	f.handler.fileResolver = &transientPlayedFileResolver{file: &models.MediaFile{ID: 100, ContentID: "movie-1", Duration: 120}}
+	if _, err := f.handler.ApplyProgressV2(f.ctx, f.caller, f.session.ID, PlaybackProgressCommand{Sequence: 1, Position: 35}); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := store.GetProgress(t.Context(), "profile-1", "movie-1")
+	if err != nil || saved == nil || saved.PositionSeconds != 35 {
+		t.Fatalf("saved progress = %v (%v), want 35", saved, err)
+	}
+}
+
+func TestMultipartReplanPastRequestedCopy(t *testing.T) {
+	f := newVersionChangeFixtureV3(t, func(f *versionChangeFixtureV3) {
+		for _, file := range []*models.MediaFile{f.source, f.alternate} {
+			file.PresentationKind, file.PresentationGroupKey = "multipart_movie", "movie"
+			file.PresentationPartIndex, file.PresentationPartTotal = 2, 2
+		}
+		f.source.Duration, f.alternate.Duration = 60, 120
+		f.startRequest.SubtitleTrackID, f.startRequest.SubtitleTrackIndex = "", nil
+		f.startRequest.StartPosition = new(0.0)
+		f.startRequest.BandwidthEstimateKbps = new(12000)
+	})
+	f.handler.waitForPlaybackStartSideEffectsV3(t.Context(), f.started.SessionID)
+	plan := f.started.PlaybackPlan
+	if plan.EffectiveMediaFileID != f.alternate.ID {
+		t.Fatalf("expected the lower bitrate version, got %d", plan.EffectiveMediaFileID)
+	}
+	record, err := f.handler.PlanStoreV3.GetAttempt(t.Context(), f.started.SessionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest("POST", "/", nil).WithContext(newAuthorizedPlaybackContext())
+	next, _, _, failure := f.handler.executeReplanV3(r, record, playback.ReplanRequestV3{
+		Operation: playback.ReplanOperationQualityChangeV3, PositionSeconds: 90, QualityPreference: "original",
+		ProtocolVersion: playback.ProtocolV3, PlaybackAttemptID: f.startRequest.PlaybackAttemptID, ClientFeatures: f.startRequest.ClientFeatures,
+		ReplanRequestID: "multipart-quality", FailedPlanID: plan.PlanID, PlanAttemptID: "multipart-quality-attempt",
+		PlanAttemptKey: plan.PlanAttemptKey, AttemptCount: 1, SelectedTracks: plan.SelectedTracks,
+		Capabilities: f.startRequest.Capabilities, ClientPlaybackContext: f.startRequest.ClientPlaybackContext,
+	})
+	if failure != nil || next.PlaybackPlan == nil {
+		t.Fatalf("replan failed: %v", failure)
+	}
+	if id := next.PlaybackPlan.EffectiveMediaFileID; id != f.alternate.ID {
+		t.Fatalf("replan returned file %d at %v beyond its end", id, next.PlaybackPlan.Timeline.SourceStartSeconds)
 	}
 }

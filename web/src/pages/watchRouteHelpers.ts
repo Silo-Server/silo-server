@@ -438,6 +438,7 @@ export function buildWatchPageProps({
   const resumeFromFileId = request.fileId ?? multipartResumeFallbackFileId(item);
   const partResume = multipartResume(item.playback_variants, resumeFromFileId, savedPosition, {
     explicitFile: request.fileId != null,
+    versionPicked: request.versionPicked,
     savedDuration: item.user_data?.duration_seconds,
   });
   // A part whose timeline can't be mapped leaves the position to the server,

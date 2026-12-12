@@ -125,7 +125,11 @@ export function multipartResume(
   variants: PlaybackVariant[] | undefined,
   fileId: number | null | undefined,
   itemPosition: number,
-  { explicitFile = true, savedDuration }: { explicitFile?: boolean; savedDuration?: number } = {},
+  {
+    explicitFile = true,
+    savedDuration,
+    versionPicked,
+  }: { explicitFile?: boolean; savedDuration?: number; versionPicked?: boolean } = {},
 ): { fileId: number; position: number } | null {
   const timeline = partSpans(variants, fileId);
   if (!timeline || (explicitFile && itemPosition <= 0)) return null;
@@ -143,11 +147,13 @@ export function multipartResume(
   const targetFileId = target === requested ? (fileId as number) : span.defaultFileId;
   if (targetFileId == null) return null;
   const position = Math.min(itemPosition - span.start, span.duration);
-  // The default copy of another part may end before the saved point.
+  // A remembered file can be shorter than the copy that actually played.
   const preferred = span.versions.find((v) => v.file_id === targetFileId);
-  if (target !== requested && preferred && preferred.duration <= position) {
+  if (preferred && position > 0 && preferred.duration <= position) {
+    if (versionPicked && target === requested) return { fileId: targetFileId, position: 0 };
     const longer = span.versions.find((v) => v.duration > position);
     if (longer) return { fileId: longer.file_id, position };
+    return null;
   }
   return { fileId: targetFileId, position };
 }

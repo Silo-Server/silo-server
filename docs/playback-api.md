@@ -320,6 +320,11 @@ reply was lost. An attempt started with `progress_persistence: "client"`
 records no resume position; multi-part audiobooks use it and report their
 global position through `POST /api/v2/sync/progress`.
 
+For multipart movies and split episodes, list `multipart_item_timeline_v1` in
+`client_features` at start to save progress and history for the whole item.
+Report positions within the playing file, including the final sample on stop.
+See [multipart video](progress-api.md#multipart-video) for resume and completion.
+
 Stop accepts `{installation_id, stop_id}` plus an optional final sample
 `{sequence, position, is_paused}`; `sequence` and `position` appear together or
 not at all. `stop_id` is a canonical UUID the client mints once and keeps on
