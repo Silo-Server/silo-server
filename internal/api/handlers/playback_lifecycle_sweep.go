@@ -156,7 +156,8 @@ func loadLifecycleCandidates(ctx context.Context, pool *pgxpool.Pool, now time.T
 				a.session_id IS NOT NULL AS attempt_found, a.session_id IS NOT NULL AND a.stopped_at IS NULL AS attempt_live,
 				-- A native play whose last report was a pause is the paused timeout's.
 				COALESCE(`+playback.SharedProgressSQL+` < NOW() - $8::interval, FALSE)
-					AND NOT COALESCE((a.last_sample->>'is_paused')::boolean, FALSE) AS stalled,
+					AND NOT COALESCE((a.last_sample->>'is_paused')::boolean, FALSE)
+					AND (lc.frontend <> 'native' OR (lc.state = 'playing' AND lc.updated_at <= NOW() - $10::interval)) AS stalled,
 				COALESCE((a.stop_receipt->>'finalized')::boolean, FALSE) AS finalized, COALESCE(a.stop_receipt->>'stop_id', '') AS stop_id,
 				r.id IS NOT NULL AS reported, r.id IS NOT NULL AND r.closed_at IS NULL AS reported_open,
 				COALESCE(r.current_position_seconds, 0) AS reported_position, COALESCE(r.time_listening_seconds, 0)::double precision AS reported_listening,
@@ -183,7 +184,7 @@ func loadLifecycleCandidates(ctx context.Context, pool *pgxpool.Pool, now time.T
 		  AND ($9::text = '' OR session_id > NULLIF($9::text, '')::uuid)
 		ORDER BY live.session_id
 		LIMIT $6`, now, now.Add(-lifecycleHeldGrace), lifecycleABSGrace, lifecyclePausedGrace, lifecyclePlayingGrace, lifecycleSweepBatch,
-		lifecycleReportedGrace, playback.NoProgressSessionGrace+playback.SharedProgressMargin, after)
+		lifecycleReportedGrace, playback.NoProgressSessionGrace+playback.SharedProgressMargin, after, playback.SharedProgressMargin)
 	if err != nil {
 		return nil, err
 	}
@@ -236,7 +237,12 @@ func (h *PlaybackHandler) expireIdleNativeSession(ctx context.Context, c lifecyc
 	if !h.saveUnheldMedia(ctx, c.sessionID, delivered) {
 		return
 	}
-	if c.stalled && hasShared {
+	// A client that lost contact can recover from an ordinary idle expiry.
+	// Only a client still in contact needs the terminal stalled response.
+	if delivered.Contact.After(idleBefore) || c.activity.After(idleBefore) {
+		if !c.stalled || !hasShared {
+			return
+		}
 		ended, err := shared.ExpireStalled(ctx, c.sessionID, stalledStopID(c.sessionID))
 		if err != nil {
 			slog.WarnContext(ctx, "lifecycle sweep could not check a stalled session", "component", "api", "session", c.sessionID, "error", err)
@@ -244,11 +250,7 @@ func (h *PlaybackHandler) expireIdleNativeSession(ctx context.Context, c lifecyc
 		}
 		if ended {
 			h.finishExpiredNativeSession(ctx, c.sessionID)
-			return
 		}
-	}
-	// Anything a node served is contact, as a report is.
-	if delivered.Contact.After(idleBefore) || c.activity.After(idleBefore) {
 		return
 	}
 	expirer, ok := h.PlanStoreV3.(interface {

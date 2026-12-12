@@ -100,7 +100,8 @@ session whose last accepted progress sample was a pause (below):
 | 5 minutes (`NoProgressSlotGrace`) | The session stops counting toward its account's stream limit. It stays held and resumable, keeps its encoder and transcode slot, and counts again once it progresses |
 | 30 minutes (`NoProgressSessionGrace`), plus 1 for shared saves (`SharedProgressMargin`) | The session ends, and its encoder and transcode slot are freed |
 
-Nothing else resets it. A repeated position, a larger jump, a resume, a ping, a playlist, a
+A confirmed native pause also protects the play until the next state change.
+Nothing else resets the progress clock. A repeated position, a larger jump, a resume, a ping, a playlist, a
 replan or an open response that sends nothing does not, so reporting alone cannot keep
 a ghost stream (#666, #5497). The contact rules can end a session sooner.
 
@@ -121,7 +122,7 @@ instead of starting a new attempt that would stall again.
 
 - Body bytes of a successful (2xx) direct, remux or Audiobookshelf response
   (`httpstream.NotifyDelivery`): the first ones, and about every 10 seconds while more
-  flow. An Audiobookshelf response counts only on a server that holds the session.
+  flow. A server can record delivery even when it holds no session copy.
 - An HLS media segment, once, with its first bytes, served or relayed. A Jellyfin
   segment counts even when the server relaying it holds no copy. A segment whose index
   is among the last four distinct ones sent for the session
@@ -138,11 +139,12 @@ hours without another request, so media alone would end a play that is being wat
 For a play sent as one response, `SessionManager.TouchPosition` also counts a report
 that shows playback moving forward:
 
-- It covers direct play, progressive remux and Audiobookshelf plays. HLS plays, copied
+- It covers direct play (including Audiobookshelf) and progressive remux. HLS plays, copied
   or transcoded, count only media: their clients fetch as they play, and a stuck one can
   hold an encoder (#666).
 - `WatchTime` decides what playback can explain: forward, while playing, and at most
-  twice real time plus 2 seconds between two reports. The first report a server sees,
+  three times real time plus 2 seconds between reports. The progress clock accepts
+  the fastest player speed. Watch history still uses twice real time. The first report a server sees,
   a repeated position, movement while paused (up to the report that resumes), a rewind
   and a larger jump do not count. The report of a pause can, for what was played before
   it, and so can a jump small enough to have been played.
@@ -162,11 +164,13 @@ that shows playback moving forward:
 
 ### Node records
 
-Proxy nodes apply the media rules and keep two records per session in Redis for 6 minutes
+Proxy nodes apply the media rules and keep two records per session in Redis for 36 minutes
 (`nodesessions.RecordDelivery`): media, and everything else, which is contact only. The
 reaper reads them for every session without progress for a minute, and does not end one
 for lack of progress while that read fails. A node from before the split writes every
-delivery to the media record.
+delivery to the legacy record, which the server reads with its original 6 minute lifetime.
+A server may first check a play with no local copy after 31 minutes, so the new records
+outlast both the progress and paused contact limits.
 
 ### One shared time per play
 
@@ -185,10 +189,13 @@ A server's copy can only suggest the 30-minute end. While the session is still i
 contact, the shared time decides:
 
 - **Native and Audiobookshelf** plays go through `ExpireStalled`, which locks the
-  attempt, reads the lifecycle row, and stops the attempt in the same transaction, so a
-  play ends once. Recent progress on any server, an unknown time, a paused last sample
-  or an error keeps the play and the copy. The attempt's sample decides, not the copy's
-  pause state, which can be stale when reports reach another server. Only without a
+  attempt and takes a shared lock on the lifecycle row before stopping the attempt.
+  A busy row can wait for the next sweep. One batch query first filters out copies
+  that paused or progressed on another server. Recent progress, an unknown time,
+  a paused last sample, a confirmed pause or an error keeps the play and the copy.
+  A native play gets one minute after a resume to deliver media or report movement.
+  The lifecycle transition time marks the resume, so repeated reports cannot extend
+  that minute. Only without a
   shared store does the copy's own pause state keep it (`pausedLeftToTimeout`). That copy can be the only one: a server can relay media without
   one. A stale copy goes when its own contact stops, and until then keeps its encoder
   and transcode slot.
@@ -208,7 +215,7 @@ Without a shared store, the server's own copy decides at 30 minutes. `SaveProgre
   these rules and nothing has saved one since, or its start could not be recorded. The
   contact rules still apply.
 - A player that needs no media for 31 minutes loses its session although its viewer may
-  still be playing, if its position does not count either: it plays faster than twice
+  still be playing, if its position does not count either: it plays faster than three times
   real time, sends no reports, or its runtime is unknown or shorter than the media. An
   HLS play that buffered that far ahead does too. A native client's next report answers
   `410 playback_session_ended`, and it leaves playback; the viewer starts it again.

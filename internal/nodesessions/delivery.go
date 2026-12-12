@@ -11,27 +11,22 @@ import (
 )
 
 const (
-	// deliveryKeyPrefix names the record of media that is playback progress.
-	// A node from before contactKeyPrefix writes it for every playback
-	// response, so its plays are kept as they were.
-	deliveryKeyPrefix = "silo:playback-delivery:"
+	// Keep the old TTL separate. A record's remaining lifetime tells us
+	// when delivery happened, so changing it under the same key would
+	// age a live stream by half an hour during an upgrade.
+	legacyDeliveryKeyPrefix = "silo:playback-delivery:"
+	legacyDeliveryWindow    = 6 * time.Minute
+	deliveryKeyPrefix       = "silo:playback-progress:"
 
 	// contactKeyPrefix names the record of any other playback response: a
 	// playlist, an init segment, or a segment the client fetched before. The
 	// client is there, but nothing says it is playing.
 	contactKeyPrefix = "silo:playback-contact:"
 
-	// DeliveryWindow is how long one recorded media delivery stays readable.
-	// The API reads it on every sweep, so it only has to outlast the gap
-	// between sweeps; it is kept longer than the API's five-minute idle grace
-	// for remote-transport sessions so that a late or failed sweep still finds
-	// the last delivery and ends the session one grace after it.
-	DeliveryWindow = 6 * time.Minute
-
-	// segmentMemory is how long a session's segments are remembered after its
-	// last one. It outlasts the 31 minutes a play without progress has, so a
-	// segment repeated slowly is still a repeat.
-	segmentMemory = 36 * time.Minute
+	// DeliveryWindow outlasts both the paused contact grace and the shared
+	// progress grace. After a restart the first lookup for a session with
+	// no local copy can be 31 minutes after its last saved progress.
+	DeliveryWindow = 36 * time.Minute
 
 	// deliveryWriteInterval throttles writes per session: the proxy reports
 	// every chunk of media it sends, and one write per interval is enough to
@@ -114,7 +109,7 @@ func (tr *Tracker) mediaProgressLocked(sessionID string, segment int, now time.T
 }
 
 // pruneDeliveredLocked drops throttle entries whose Redis record has expired,
-// and the segments of sessions not served for segmentMemory.
+// and the segments of sessions not served for DeliveryWindow.
 func (tr *Tracker) pruneDeliveredLocked(now time.Time) {
 	for key, last := range tr.delivered {
 		if now.Sub(last) > DeliveryWindow {
@@ -122,7 +117,7 @@ func (tr *Tracker) pruneDeliveredLocked(now time.Time) {
 		}
 	}
 	for id, recent := range tr.recentMedia {
-		if now.Sub(recent.seen) > segmentMemory {
+		if now.Sub(recent.seen) > DeliveryWindow {
 			delete(tr.recentMedia, id)
 		}
 	}
@@ -143,9 +138,11 @@ func RecentDeliveries(ctx context.Context, rdb *redis.Client, sessionIDs []strin
 		return nil, nil
 	}
 	pipe := rdb.Pipeline()
+	legacy := make([]*redis.DurationCmd, len(sessionIDs))
 	media := make([]*redis.DurationCmd, len(sessionIDs))
 	contact := make([]*redis.DurationCmd, len(sessionIDs))
 	for i, id := range sessionIDs {
+		legacy[i] = pipe.PTTL(ctx, legacyDeliveryKeyPrefix+id)
 		media[i] = pipe.PTTL(ctx, deliveryKeyPrefix+id)
 		contact[i] = pipe.PTTL(ctx, contactKeyPrefix+id)
 	}
@@ -153,18 +150,21 @@ func RecentDeliveries(ctx context.Context, rdb *redis.Client, sessionIDs []strin
 		return nil, err
 	}
 	now := time.Now()
-	recorded := func(cmd *redis.DurationCmd) time.Time {
+	recorded := func(cmd *redis.DurationCmd, window time.Duration) time.Time {
 		// PTTL is negative for a missing key or one without an expiry; neither
 		// is a delivery record this package wrote.
 		remaining := cmd.Val()
 		if remaining <= 0 {
 			return time.Time{}
 		}
-		return now.Add(-max(DeliveryWindow-remaining, 0))
+		return now.Add(-max(window-remaining, 0))
 	}
 	recent := make(map[string]Delivery)
 	for i, id := range sessionIDs {
-		delivery := Delivery{Media: recorded(media[i]), Contact: recorded(contact[i])}
+		delivery := Delivery{Media: recorded(media[i], DeliveryWindow), Contact: recorded(contact[i], DeliveryWindow)}
+		if at := recorded(legacy[i], legacyDeliveryWindow); at.After(delivery.Media) {
+			delivery.Media = at
+		}
 		if delivery.Media.After(delivery.Contact) {
 			delivery.Contact = delivery.Media
 		}

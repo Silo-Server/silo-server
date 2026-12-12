@@ -28050,7 +28050,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Tento účet sa nemôže prihlásiť heslom, preto nemôže slúžiť ako núdzový. Nastavte mu heslo."
+      "value": "Tento účet sa nemôže prihlásiť heslom, preto nemôže slúžiť ako núdzový."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -28529,6 +28529,12 @@
     {
       "type": 0,
       "value": " sa môže prihlásiť heslom pre Silo."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Požiadajte vlastníka servera, aby pre váš účet nastavil heslo pre Silo."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -161969,6 +161975,12 @@
     {
       "type": 0,
       "value": "Správca ukončil túto reláciu prehrávania."
+    }
+  ],
+  "web.player.session.endedNoProgress": [
+    {
+      "type": 0,
+      "value": "Prehrávanie sa zastavilo, pretože sa príliš dlho neposúvalo."
     }
   ],
   "web.player.session.endedPausedTimeout": [

@@ -42,7 +42,9 @@ func (p *positionProgress) observe(report PositionReport, now time.Time) bool {
 		p.window += secondsBetween(p.watch.Until, now)
 	}
 	before := p.watch.PlayedSeconds
-	p.watch.Observe(report.Position, report.Paused, now)
+	// Players offer up to 3x. History uses a more conservative seek threshold.
+	const maxPlaybackRate = 3.0
+	p.watch.observeAtRate(report.Position, report.Paused, now, maxPlaybackRate)
 	if !playing || p.window < positionMinWindow {
 		return false
 	}

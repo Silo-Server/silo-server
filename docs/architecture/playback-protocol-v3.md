@@ -368,7 +368,7 @@ for the session does not count; a loop over five or more segments still does.
 
 Reports answered `applied` show playback moving forward when, over at least 5
 seconds of playing, added up across pauses, the position advances by at least a
-quarter of that time. An advance between two reports of more than twice the time
+quarter of that time. An advance between two reports of more than three times the time
 between them plus 2 seconds is a seek and adds nothing. The position must also be
 within the runtime the plan's source gives; without one, no report counts. This keeps a
 client that has already downloaded the rest of its file. The server goes by when
@@ -391,8 +391,9 @@ playlist, a control-socket frame or any other activity below.
   progress on every server is counted, the session ends, however often its
   client reports. The 90-second window does not extend this. Its progress,
   replan and media requests then answer `410 playback_session_ended` (step 3).
-- A session whose latest accepted progress report said paused is not ended this
-  way. The paused timeout (§6.3) decides when it ends, with its setting (which
+- A pause in the latest accepted report or a confirmed remote pause protects
+  the session from this end. After a resume the server allows a minute for
+  media or a moving position to reach the shared store. The paused timeout (§6.3) decides when it ends, with its setting (which
   can be off or longer than 30 minutes) and its Watch Together, Cast and
   audio-only exemptions, and the 30-minute paused window above still ends it
   once its client stops reporting.
@@ -416,10 +417,11 @@ When a proxy node serves the media, this server does not see the media
 requests. Instead the node records delivery in Redis as bytes of a playlist,
 segment, or progressive response with a 2xx status reach the client, and a long
 progressive response keeps counting while it flows. Media that is playback
-progress goes to `silo:playback-delivery:{session_id}`; a playlist, an init
+progress goes to `silo:playback-progress:{session_id}`; a playlist, an init
 segment or a segment sent again goes to `silo:playback-contact:{session_id}`.
 Both count as activity. The node writes at most once every 20 seconds per session, and a record
-expires six minutes after its last write. Delivery writes use a two-second
+expires 36 minutes after its last write. Older nodes use the six minute
+`silo:playback-delivery:{session_id}` record. Delivery writes use a two-second
 deadline that also bounds socket I/O, even when Redis socket timeouts are
 disabled. On every sweep this server reads the records of its proxy-served
 sessions and counts a live record as activity at
@@ -427,7 +429,7 @@ the time it was written. Such a session therefore ends five minutes after its
 last delivery or other activity, give or take the 20-second write interval and
 the sweep interval, or after the paused grace if its last progress report was a
 pause. A record lives longer than five minutes so that even a late sweep still
-finds the last delivery. The pause state still comes only from progress reports.
+finds the last delivery. The paused timeout still requires a paused progress report.
 A client that fetches media without reporting progress, such as a Cast receiver
 whose sender phone went to sleep, therefore keeps its session while it plays.
 If Redis cannot be read, the sweep falls back to the other activity. Sessions

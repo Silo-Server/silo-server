@@ -23384,7 +23384,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Denne kontoen kan ikke logge på med passord, så den kan ikke fungere som nødkonto. Angi et passord for den."
+      "value": "Denne kontoen kan ikke logge på med passord, så den kan ikke fungere som nødkonto."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -23827,6 +23827,12 @@
     {
       "type": 0,
       "value": " kan logge på med et Silo-passord."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Be serverens eier om å angi et Silo-passord for kontoen din."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -137553,6 +137559,12 @@
     {
       "type": 0,
       "value": "En administrator avsluttet denne avspillingsøkten."
+    }
+  ],
+  "web.player.session.endedNoProgress": [
+    {
+      "type": 0,
+      "value": "Avspillingen stoppet fordi den sto fast for lenge."
     }
   ],
   "web.player.session.endedPausedTimeout": [

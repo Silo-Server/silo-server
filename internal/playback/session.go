@@ -1102,8 +1102,8 @@ func (m *SessionManager) UpdateProgress(sessionID string, position float64, isPa
 // leaves the listening baseline where it was, so the next rise is still
 // capped by all the time since the last one. A client that has not reported a
 // total is measured from its position instead, as UpdateProgress does.
-// A report also counts as playback progress as TouchPosition's do: an
-// Audiobookshelf play, the only kind that reports this way, is direct play.
+// For direct Audiobookshelf playback a moving position also counts as
+// progress. An HLS transcode needs delivered segments.
 func (m *SessionManager) UpdateProgressReported(sessionID string, position, total float64) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -1118,7 +1118,7 @@ func (m *SessionManager) UpdateProgressReported(sessionID string, position, tota
 	s.streamRevision++
 	m.touchSessionLocked(s)
 	s.PositionAt = s.UpdatedAt
-	if s.position.observe(PositionReport{Position: position, Runtime: s.TimelineDuration}, s.UpdatedAt) {
+	if s.OutputProtocol != OutputProtocolHLS && s.position.observe(PositionReport{Position: position, Runtime: s.TimelineDuration}, s.UpdatedAt) {
 		s.progressLocked(s.UpdatedAt)
 	}
 	switch {

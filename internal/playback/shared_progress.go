@@ -183,12 +183,12 @@ func (m *SessionManager) expireStalled(activeIdle, pausedIdle, startupIdle time.
 	m.mu.RLock()
 	store, stopID := m.sharedProgress, m.sharedProgressStopID
 	now := time.Now()
-	candidates := make(map[*Session]string)
+	candidates := make(map[string]*Session)
 	if store != nil {
 		for id, s := range m.sessions {
 			if !s.IsJellyfinCompat && !unread[s] && playbackStalled(s, now, NoProgressSessionGrace) &&
 				!m.idleLocked(s, now, activeIdle, pausedIdle, startupIdle) {
-				candidates[s] = id
+				candidates[id] = s
 			}
 		}
 	}
@@ -198,14 +198,31 @@ func (m *SessionManager) expireStalled(activeIdle, pausedIdle, startupIdle time.
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), stalledClaimTimeout)
 	defer cancel()
-	over := make(map[*Session]bool, len(candidates))
-	for s, id := range candidates {
+	ids := make([]string, 0, len(candidates))
+	for id := range candidates {
+		ids = append(ids, id)
+	}
+	if filter, ok := store.(interface {
+		StalledCandidates(context.Context, []string) ([]string, error)
+	}); ok {
+		filtered, err := filter.StalledCandidates(ctx, ids)
+		if err != nil {
+			slog.Warn("could not select stalled playback sessions", "component", "playback", "error", err)
+			return nil
+		}
+		ids = filtered
+	}
+	over := make(map[*Session]bool, len(ids))
+	for _, id := range ids {
+		if ctx.Err() != nil {
+			break
+		}
 		ended, err := store.ExpireStalled(ctx, id, stopID(id))
 		if err != nil {
 			slog.Warn("could not check a stalled playback session; keeping it", "component", "playback", "error", err, "session", id, "playback_session_id", id)
 			continue
 		}
-		over[s] = ended
+		over[candidates[id]] = ended
 	}
 	return over
 }

@@ -23416,7 +23416,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "इस खाते से पासवर्ड से साइन इन नहीं किया जा सकता, इसलिए यह ब्रेक-ग्लास खाते का काम नहीं कर सकता। इसके लिए पासवर्ड सेट करें।"
+      "value": "इस खाते से पासवर्ड से साइन इन नहीं किया जा सकता, इसलिए यह ब्रेक-ग्लास खाते का काम नहीं कर सकता।"
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -23855,6 +23855,12 @@
     {
       "type": 0,
       "value": " के लिए Silo पासवर्ड से साइन इन किया जा सकता है।"
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "अपने खाते के लिए Silo पासवर्ड सेट करने को सर्वर के मालिक से कहें।"
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -136817,6 +136823,12 @@
     {
       "type": 0,
       "value": "एडमिनिस्ट्रेटर ने यह प्लेबैक सेशन खत्म कर दिया।"
+    }
+  ],
+  "web.player.session.endedNoProgress": [
+    {
+      "type": 0,
+      "value": "प्लेबैक बहुत देर तक अटका रहा, इसलिए उसे बंद कर दिया गया।"
     }
   ],
   "web.player.session.endedPausedTimeout": [

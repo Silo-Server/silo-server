@@ -25637,7 +25637,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Acest cont nu se poate conecta cu o parolă, deci nu poate funcționa ca acces de urgență. Setați o parolă pentru el."
+      "value": "Acest cont nu se poate conecta cu o parolă, deci nu poate funcționa ca cont de urgență."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -26100,6 +26100,12 @@
     {
       "type": 0,
       "value": " se poate conecta cu o parolă Silo."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Solicitați proprietarului serverului să seteze o parolă Silo pentru contul dvs."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -149718,6 +149724,12 @@
     {
       "type": 0,
       "value": "Un administrator a încheiat această sesiune de redare."
+    }
+  ],
+  "web.player.session.endedNoProgress": [
+    {
+      "type": 0,
+      "value": "Redarea s-a oprit deoarece a rămas blocată prea mult timp."
     }
   ],
   "web.player.session.endedPausedTimeout": [

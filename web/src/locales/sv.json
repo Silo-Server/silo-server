@@ -23368,7 +23368,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Det här kontot kan inte logga in med lösenord och kan därför inte fungera som nödåtkomstkonto. Ange ett lösenord för kontot."
+      "value": "Det här kontot kan inte logga in med lösenord och kan därför inte fungera som nödåtkomstkonto."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -23811,6 +23811,12 @@
     {
       "type": 0,
       "value": " kan logga in med ett Silo-lösenord."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Be serverns ägare att ange ett Silo-lösenord för ditt konto."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -137473,6 +137479,12 @@
     {
       "type": 0,
       "value": "En administratör avslutade den här uppspelningssessionen."
+    }
+  ],
+  "web.player.session.endedNoProgress": [
+    {
+      "type": 0,
+      "value": "Uppspelningen stoppades eftersom den hade fastnat för länge."
     }
   ],
   "web.player.session.endedPausedTimeout": [

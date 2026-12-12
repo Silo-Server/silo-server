@@ -23344,7 +23344,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Dit account kan niet inloggen met een wachtwoord en kan dus niet als noodaccount dienen. Stel er een wachtwoord voor in."
+      "value": "Dit account kan niet inloggen met een wachtwoord en kan dus niet als noodaccount dienen."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -23783,6 +23783,12 @@
     {
       "type": 0,
       "value": " kan inloggen met een Silo-wachtwoord."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Vraag de eigenaar van de server om een Silo-wachtwoord voor je account in te stellen."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -136777,6 +136783,12 @@
     {
       "type": 0,
       "value": "Een beheerder heeft deze afspeelsessie beëindigd."
+    }
+  ],
+  "web.player.session.endedNoProgress": [
+    {
+      "type": 0,
+      "value": "Het afspelen is gestopt omdat het te lang vastliep."
     }
   ],
   "web.player.session.endedPausedTimeout": [

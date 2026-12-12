@@ -19,18 +19,20 @@ func TestOnlyPlaybackMovingThePositionIsProgress(t *testing.T) {
 		previous, report PositionReport
 		want             bool
 	}{
-		"played":                  {at(100), at(110), true},
-		"played at double speed":  {at(100), at(120), true},
-		"played, then paused":     {at(100), paused(108), true},
-		"same position":           {at(100), at(100), false},
-		"creeping while stuck":    {at(100), at(100.5), false},
-		"rewound":                 {at(100), at(50), false},
-		"jumped ahead":            {at(100), at(400), false},
-		"moved while paused":      {paused(100), paused(110), false},
-		"resumed":                 {paused(100), at(110), false},
-		"played up to the end":    {at(3590), at(3600), true},
-		"went on past the end":    {at(3600), at(3610), false},
-		"played, runtime unknown": {PositionReport{Position: 100}, PositionReport{Position: 110}, false},
+		"played":                    {at(100), at(110), true},
+		"played at double speed":    {at(100), at(120), true},
+		"maximum player speed":      {at(100), at(130), true},
+		"seek beyond maximum speed": {at(100), at(133), false},
+		"played, then paused":       {at(100), paused(108), true},
+		"same position":             {at(100), at(100), false},
+		"creeping while stuck":      {at(100), at(100.5), false},
+		"rewound":                   {at(100), at(50), false},
+		"jumped ahead":              {at(100), at(400), false},
+		"moved while paused":        {paused(100), paused(110), false},
+		"resumed":                   {paused(100), at(110), false},
+		"played up to the end":      {at(3590), at(3600), true},
+		"went on past the end":      {at(3600), at(3610), false},
+		"played, runtime unknown":   {PositionReport{Position: 100}, PositionReport{Position: 110}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var p positionProgress
@@ -245,6 +247,10 @@ func TestListeningReportsAreProgressWhileThePositionMoves(t *testing.T) {
 		}
 		if moves(9015, 45) {
 			t.Fatal("a position that did not move counted")
+		}
+		session.OutputProtocol = OutputProtocolHLS
+		if moves(9030, 60) {
+			t.Fatal("an HLS sync counted without media")
 		}
 	})
 }

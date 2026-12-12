@@ -157,7 +157,7 @@ import {
   setWatchTogetherGuestControl,
 } from "@/lib/watchTogetherActions";
 import { toast } from "sonner";
-import { codeNumber, numberText, useServerText, useT, type Translate } from "@/i18n";
+import { codeNumber, numberText, useT, type Translate } from "@/i18n";
 import { joinList } from "@/lib/appLocale";
 import { MediaDataMeter } from "../media-data-meter";
 import {
@@ -646,9 +646,6 @@ export function VideoPlayer({
   // rebuilds those callbacks nor re-runs the effects that hold them.
   const tRef = useRef(t);
   tRef.current = t;
-  const serverText = useServerText();
-  const serverTextRef = useRef(serverText);
-  serverTextRef.current = serverText;
   const playerConfig = usePlayerConfig();
   const isDetached = displayMode !== "foreground";
   const isDetachedRef = useRef(isDetached);
@@ -2350,16 +2347,9 @@ export function VideoPlayer({
           id: SESSION_ENDED_TOAST_ID,
         });
       } else if (endReason === "no_progress") {
-        // web.player.session.endedNoProgress is not in the catalog yet:
-        // serverText shows the English below until a sync adds it.
-        toast.info(
-          serverTextRef.current(
-            "web.player.session.endedNoProgress",
-            undefined,
-            "Playback stopped because it stalled for too long.",
-          ),
-          { id: SESSION_ENDED_TOAST_ID },
-        );
+        toast.info(tRef.current("web.player.session.endedNoProgress"), {
+          id: SESSION_ENDED_TOAST_ID,
+        });
       } else if (!adminEndNoticeShownRef.current) {
         toast.info(tRef.current("web.player.session.endedByAdmin"), {
           id: SESSION_ENDED_TOAST_ID,

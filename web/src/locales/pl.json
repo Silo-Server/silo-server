@@ -28710,7 +28710,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "To konto nie może logować się hasłem, więc nie może pełnić roli konta awaryjnego. Ustaw dla niego hasło."
+      "value": "To konto nie może logować się hasłem, więc nie może pełnić roli konta awaryjnego."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -29173,6 +29173,12 @@
     {
       "type": 0,
       "value": " może logować się hasłem Silo."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Poproś właściciela serwera o ustawienie hasła Silo dla twojego konta."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -162097,6 +162103,12 @@
     {
       "type": 0,
       "value": "Osoba administrująca zakończyła tę sesję odtwarzania."
+    }
+  ],
+  "web.player.session.endedNoProgress": [
+    {
+      "type": 0,
+      "value": "Odtwarzanie zatrzymano, ponieważ zbyt długo nie postępowało."
     }
   ],
   "web.player.session.endedPausedTimeout": [

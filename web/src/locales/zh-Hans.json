@@ -21315,7 +21315,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "此账户无法使用密码登录，因此不能作为应急账户。请为它设置密码。"
+      "value": "此账户无法使用密码登录，因此不能作为应急账户。"
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -21758,6 +21758,12 @@
     {
       "type": 0,
       "value": "可以使用Silo密码登录。"
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "请让服务器所有者为你的账户设置Silo密码。"
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -126751,6 +126757,12 @@
     {
       "type": 0,
       "value": "管理员已结束此播放会话。"
+    }
+  ],
+  "web.player.session.endedNoProgress": [
+    {
+      "type": 0,
+      "value": "卡顿时间过长，播放已停止。"
     }
   ],
   "web.player.session.endedPausedTimeout": [

@@ -13,7 +13,8 @@ import (
 // play without media ends: it judges the play by the latest media any of them
 // saved and stops the attempt in the same step. Media inside the limit and its
 // margin, an unknown time, and a last accepted report that was a pause (the
-// paused timeout's to end) keep the play. A recent resume or report does not.
+// paused timeout's to end) keep the play. A resume gets one save margin
+// for new media or moving reports.
 func TestExpireStalledDB(t *testing.T) {
 	const grace, margin = playback.NoProgressSessionGrace, playback.SharedProgressMargin
 	const over = grace + margin + time.Minute
@@ -21,29 +22,36 @@ func TestExpireStalledDB(t *testing.T) {
 		state            string
 		progress         time.Duration // age of the last media; zero is unknown
 		noRow, noAttempt bool
+		justResumed      bool
 		pausedReport     bool // the attempt's last accepted sample is a pause
 		want             bool
 	}{
-		"no media, just resumed":      {state: "playing", progress: over, want: true},
-		"no media, paused":            {state: "paused", progress: over, pausedReport: true},
-		"inside the margin":           {state: "playing", progress: grace + margin/2},
-		"media from another server":   {state: "playing", progress: time.Minute},
-		"progress unknown":            {state: "playing"},
-		"no lifecycle row":            {noRow: true},
-		"no attempt, no media":        {state: "playing", progress: over, noAttempt: true, want: true},
-		"no attempt, already stopped": {state: "stopped", noAttempt: true, want: true},
-		"no attempt, some media":      {state: "playing", progress: time.Minute, noAttempt: true},
+		"no media, just resumed":        {state: "playing", progress: over, justResumed: true},
+		"no media after resume grace":   {state: "playing", progress: over, want: true},
+		"confirmed pause before report": {state: "paused", progress: over},
+		"no media, paused":              {state: "paused", progress: over, pausedReport: true},
+		"inside the margin":             {state: "playing", progress: grace + margin/2},
+		"media from another server":     {state: "playing", progress: time.Minute},
+		"progress unknown":              {state: "playing"},
+		"no lifecycle row":              {noRow: true},
+		"no attempt, no media":          {state: "playing", progress: over, noAttempt: true, want: true},
+		"no attempt, already stopped":   {state: "stopped", noAttempt: true, want: true},
+		"no attempt, some media":        {state: "playing", progress: time.Minute, noAttempt: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx, pool, store, session := newLifecycleAttemptDB(t)
 			if _, err := store.ApplyProgress(ctx, session, playback.ProgressSampleV3{Sequence: 1, Position: 42, IsPaused: tc.pausedReport}); err != nil {
 				t.Fatal(err)
 			}
+			transitionAge := over
+			if tc.justResumed {
+				transitionAge = 0
+			}
 			if _, err := pool.Exec(ctx, `UPDATE playback_session_lifecycle SET state = COALESCE(NULLIF($2, ''), state),
 				end_reason = CASE WHEN $2 = 'stopped' THEN 'stopped' END,
 				activity_at = CASE WHEN $3::float8 > 0 THEN NOW() - make_interval(secs => $3) END,
-				updated_at = NOW() WHERE session_id = $1`,
-				session, tc.state, tc.progress.Seconds()); err != nil {
+				updated_at = NOW() - make_interval(secs => $4) WHERE session_id = $1`,
+				session, tc.state, tc.progress.Seconds(), transitionAge.Seconds()); err != nil {
 				t.Fatal(err)
 			}
 			if tc.noRow {
@@ -55,6 +63,10 @@ func TestExpireStalledDB(t *testing.T) {
 				if _, err := pool.Exec(ctx, `DELETE FROM playback_v3_attempts WHERE session_id = $1`, session); err != nil {
 					t.Fatal(err)
 				}
+			}
+			ids, err := store.StalledCandidates(ctx, []string{session})
+			if err != nil || (len(ids) == 1) != tc.want {
+				t.Fatalf("stalled candidates = %v, %v; want selected %v", ids, err, tc.want)
 			}
 			stopID := uuid.NewString()
 			got, err := store.ExpireStalled(ctx, session, stopID)
@@ -117,6 +129,24 @@ func TestReportsAreNotSharedProgressDB(t *testing.T) {
 		if err := store.SaveProgress(ctx, map[string]time.Duration{session: age, "not-a-uuid": 0, uuid.NewString(): 0}); err != nil {
 			t.Fatal(err)
 		}
+	}
+	// The resume margin must have passed so the row lock alone keeps it.
+	if _, err := pool.Exec(ctx, `UPDATE playback_session_lifecycle SET updated_at=NOW()-interval '5 minutes' WHERE session_id=$1`, session); err != nil {
+		t.Fatal(err)
+	}
+	writer, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = writer.Rollback(ctx) }()
+	if _, err := writer.Exec(ctx, `UPDATE playback_session_lifecycle SET activity_at=NOW() WHERE session_id=$1`, session); err != nil {
+		t.Fatal(err)
+	}
+	if ended, err := store.ExpireStalled(ctx, session, uuid.NewString()); err != nil || ended {
+		t.Fatalf("expiry during save = %v, %v", ended, err)
+	}
+	if err := writer.Rollback(ctx); err != nil {
+		t.Fatal(err)
 	}
 	save(time.Minute)
 	if !fresh() {

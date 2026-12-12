@@ -387,8 +387,9 @@ media reaching the client or, except for the HLS deliveries, reports that show
 playback moving forward. After 5 minutes without it, a session stops counting
 toward the account's stream limit until it progresses again. After 30 minutes
 (about 31 when servers share a database), the server ends the session, however
-often its client reports. A session whose last accepted sample was paused is
-not ended this way: the paused timeout above decides, with its setting (off, or
+often its client reports. After a resume the server allows a minute for new media or a moving
+position to reach the shared store. A paused sample or a confirmed remote
+pause protects the play from this end. For a paused sample, the paused timeout above decides, with its setting (off, or
 longer than 30 minutes) and its Watch Together, Cast and audio-only exemptions,
 and the idle expiry ends it once its client stops reporting. A session ended
 for lack of progress is stopped under a fifth server-minted `stop_id` and

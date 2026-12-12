@@ -495,6 +495,10 @@ func TestLifecycleSweepEndsStalledPlaysDB(t *testing.T) {
 		insert("paused", limit+time.Minute):  false,
 		insert("playing", 0):                 false,
 	}
+	offline := insert("playing", limit+time.Minute)
+	if _, err := pool.Exec(ctx, `UPDATE playback_v3_attempts SET updated_at=NOW()-interval '1 hour' WHERE session_id=$1`, offline); err != nil {
+		t.Fatal(err)
+	}
 	served := insert("playing", limit+time.Minute)
 	polling := insert("playing", limit+time.Minute)
 	want[served], want[polling] = false, true
@@ -509,6 +513,10 @@ func TestLifecycleSweepEndsStalledPlaysDB(t *testing.T) {
 	h.AdminStore = NewPGPlaybackAdminStore(pool, nil)
 	h.StreamDeny = relayStreamDeny(t)
 	h.sweepLifecycle(ctx, pool, time.Now())
+	var offlineStop string
+	if err := pool.QueryRow(ctx, `SELECT stop_id::text FROM playback_v3_attempts WHERE session_id=$1`, offline).Scan(&offlineStop); err != nil || offlineStop != expiredStopID(offline) {
+		t.Fatalf("offline play stopped with %q, %v; want recoverable expiry", offlineStop, err)
+	}
 	for id, ended := range want {
 		var stopID *string
 		if err := pool.QueryRow(ctx, `SELECT stop_id::text FROM playback_v3_attempts WHERE session_id = $1`, id).Scan(&stopID); err != nil {

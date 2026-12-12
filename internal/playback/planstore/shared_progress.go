@@ -66,6 +66,38 @@ func (s *Postgres) ProgressAge(ctx context.Context, sessionID string) (time.Dura
 	return time.Duration(*seconds * float64(time.Second)), true, nil
 }
 
+// A confirmed pause updates the lifecycle even before the next report.
+// On resume, allow one save margin for media or a second position sample.
+// Only state transitions change updated_at, so heartbeats cannot extend it.
+const stalledLifecycleSQL = `lc.activity_at <= NOW() - make_interval(secs => $2)
+	AND lc.state <> 'stopped' AND (lc.frontend <> 'native' OR
+		(lc.state = 'playing' AND lc.updated_at <= NOW() - make_interval(secs => $3)))`
+
+// StalledCandidates skips transactions for copies that have paused or
+// progressed elsewhere. ExpireStalled rechecks each survivor under lock.
+func (s *Postgres) StalledCandidates(ctx context.Context, ids []string) ([]string, error) {
+	valid := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if isUUID(id) {
+			valid = append(valid, id)
+		}
+	}
+	if len(valid) == 0 {
+		return nil, nil
+	}
+	rows, err := s.db.Query(ctx, `
+		SELECT candidate_id::text FROM unnest($1::uuid[]) ids(candidate_id)
+		LEFT JOIN playback_session_lifecycle lc ON lc.session_id = candidate_id
+		LEFT JOIN playback_v3_attempts a ON a.session_id = candidate_id AND a.expires_at > NOW()
+		WHERE a.stopped_at IS NOT NULL OR (a.session_id IS NULL AND lc.state = 'stopped')
+			OR (NOT COALESCE((a.last_sample->>'is_paused')::boolean, FALSE) AND `+stalledLifecycleSQL+`)`,
+		valid, (playback.NoProgressSessionGrace + playback.SharedProgressMargin).Seconds(), playback.SharedProgressMargin.Seconds())
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
 // ExpireStalled ends a native or Audiobookshelf play under stopID only if no
 // server has seen it progress for playback.NoProgressSessionGrace plus
 // playback.SharedProgressMargin, by the database's clock.
@@ -107,9 +139,9 @@ func (s *Postgres) ExpireStalled(ctx context.Context, sessionID, stopID string) 
 	var state string
 	var stalled bool
 	err = tx.QueryRow(ctx, `
-		SELECT lc.state, COALESCE(`+playback.SharedProgressSQL+` <= clock_timestamp() - make_interval(secs => $2), FALSE)
-		FROM playback_session_lifecycle lc WHERE lc.session_id = $1`, sessionID,
-		(playback.NoProgressSessionGrace+playback.SharedProgressMargin).Seconds()).Scan(&state, &stalled)
+		SELECT lc.state, COALESCE(`+stalledLifecycleSQL+`, FALSE)
+		FROM playback_session_lifecycle lc WHERE lc.session_id = $1 FOR SHARE SKIP LOCKED`, sessionID,
+		(playback.NoProgressSessionGrace+playback.SharedProgressMargin).Seconds(), playback.SharedProgressMargin.Seconds()).Scan(&state, &stalled)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return false, nil

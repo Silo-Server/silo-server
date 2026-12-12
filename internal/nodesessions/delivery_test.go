@@ -134,6 +134,31 @@ func TestDeliveryRecordsTellMediaFromContact(t *testing.T) {
 			requireDelivery(t, rdb, name, tc.media)
 		})
 	}
+	t.Run("legacy delivery", func(t *testing.T) {
+		if err := rdb.Set(t.Context(), legacyDeliveryKeyPrefix+"old", 1, 5*time.Minute).Err(); err != nil {
+			t.Fatal(err)
+		}
+		recent, err := RecentDeliveries(t.Context(), rdb, []string{"old"})
+		if age := time.Since(recent["old"].Media); err != nil || age < time.Minute || age > 2*time.Minute {
+			t.Fatalf("legacy delivery age = %v, %v", age, err)
+		}
+	})
+	t.Run("first sweep after restart", func(t *testing.T) {
+		tracker := NewTracker(rdb, "http://proxy", "proxy", "proxy")
+		tracker.RecordDelivery("playing", 7)
+		tracker.RecordDelivery("paused", httpstream.NotMedia)
+		tracker.deliveryWrites.Wait()
+		mr.FastForward(25 * time.Minute)
+		recent, err := RecentDeliveries(t.Context(), rdb, []string{"playing", "paused"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, at := range []time.Time{recent["playing"].Media, recent["paused"].Contact} {
+			if age := time.Since(at); age < 25*time.Minute || age > 26*time.Minute {
+				t.Fatalf("delivery age = %v, want 25m", age)
+			}
+		}
+	})
 	t.Run("same segments again", func(t *testing.T) {
 		const id = "stuck"
 		tracker := NewTracker(rdb, "http://proxy", "proxy", "proxy")
@@ -169,7 +194,7 @@ func TestSegmentMemoryOutlivesAStalledPlay(t *testing.T) {
 	if tracker.mediaProgressLocked("stuck", 7, now) {
 		t.Fatal("the same segment 32 minutes later is progress")
 	}
-	tracker.pruneDeliveredLocked(now.Add(segmentMemory + time.Second))
+	tracker.pruneDeliveredLocked(now.Add(DeliveryWindow + time.Second))
 	if len(tracker.recentMedia) != 0 {
 		t.Fatal("a session nobody is served stays tracked")
 	}
