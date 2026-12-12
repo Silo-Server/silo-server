@@ -15,16 +15,29 @@ import (
 type TranscodePool struct {
 	nodes []*Node
 	mu    sync.RWMutex
-	// unreachable holds the normalized URLs of nodes marked unreachable by
-	// MarkUnreachable. The mark has to outlive SetNodes, which the node
-	// configuration reconciliation calls every few seconds with the database
-	// rows, and those still carry the last sweep's verdict. A successful
-	// health result for the node, or the node leaving the pool, clears it.
-	unreachable map[string]struct{}
+	// unreachable holds one mark per normalized endpoint. Each mark remembers
+	// the node identities present under it: pending identities stay unhealthy,
+	// while recovered identities stay recorded so a pool reload does not fence
+	// them again. A new identity at the endpoint joins the pending set. The
+	// mark has to outlive SetNodes, whose database rows still carry the last
+	// sweep's verdict.
+	unreachable map[string]*unreachableMark
 	// keyCheck, when set, reports whether a node id has a usable key (the
 	// credential registry's HasKey). Without it each node's KeyIssued stands
 	// in, which only a pool reload updates.
 	keyCheck atomic.Pointer[func(nodeID int) bool]
+}
+
+type unreachableIdentity struct {
+	id  int
+	url string
+}
+
+type unreachableMark struct {
+	markedAt time.Time
+	// members maps every identity seen under this mark to whether it still
+	// needs a health request sent after markedAt.
+	members map[unreachableIdentity]bool
 }
 
 // NewTranscodePool creates an empty transcode pool.
@@ -41,19 +54,35 @@ func NewTranscodePool() *TranscodePool {
 func (p *TranscodePool) SetNodes(nodes []*Node) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	present := make(map[string]struct{}, len(nodes))
+	present := make(map[unreachableIdentity]struct{}, len(nodes))
 	for _, n := range nodes {
 		if n != nil {
 			n.URL = normalizeNodeURL(n.URL)
 			applyPhysicalGPUKeys(n)
-			present[n.URL] = struct{}{}
-			if _, marked := p.unreachable[n.URL]; marked {
-				n.Healthy = false
+			identity := unreachableIdentity{id: n.ID, url: n.URL}
+			present[identity] = struct{}{}
+			if mark := p.unreachable[n.URL]; mark != nil {
+				pending, known := mark.members[identity]
+				if !known {
+					mark.members[identity] = true
+					pending = true
+				}
+				if pending {
+					n.Healthy = false
+				}
 			}
 		}
 	}
-	for url := range p.unreachable {
-		if _, ok := present[url]; !ok {
+	for url, mark := range p.unreachable {
+		pending := false
+		for identity, needsCheck := range mark.members {
+			if _, ok := present[identity]; !ok {
+				delete(mark.members, identity)
+				continue
+			}
+			pending = pending || needsCheck
+		}
+		if !pending {
 			delete(p.unreachable, url)
 		}
 	}
@@ -149,8 +178,8 @@ func (p *TranscodePool) Nodes() []*Node {
 func (p *TranscodePool) ApplyHealth(id int, checkedURL string, healthy bool, activeJobs, egressKbps int, advertisedHash string, lastStats []byte, networkAccess netaccess.NodeNetworkAccess, checkedAt time.Time) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	healthy = p.acceptHealthLocked(id, checkedURL, healthy, checkedAt)
 	applyNodeHealth(p.nodes, id, checkedURL, healthy, activeJobs, egressKbps, advertisedHash, lastStats, networkAccess, nil, checkedAt)
-	p.clearUnreachableLocked(id, checkedURL, healthy)
 }
 
 // ApplyHealthReport is ApplyHealth for a whole report, drain state included.
@@ -158,24 +187,47 @@ func (p *TranscodePool) ApplyHealthReport(id int, checkedURL string, report Heal
 	drainState := report.DrainState.normalized()
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	report.Healthy = p.acceptHealthLocked(id, checkedURL, report.Healthy, checkedAt)
 	applyNodeHealth(p.nodes, id, checkedURL, report.Healthy, report.ActiveJobs, report.EgressKbps, report.CapabilitiesHash, report.LastStats, report.NetworkAccess, &drainState, checkedAt)
-	p.clearUnreachableLocked(id, checkedURL, report.Healthy)
 }
 
-// clearUnreachableLocked lifts the unreachable mark on checkedURL after a
-// healthy result. Cleared only by a result about the node now at that URL: a
-// late result for a removed or repointed node says nothing about its
-// replacement. The caller holds p.mu.
-func (p *TranscodePool) clearUnreachableLocked(id int, checkedURL string, healthy bool) {
+// acceptHealthLocked keeps a healthy result from lifting a newer unreachable
+// mark. A result can clear its identity's pending state only when its request
+// was sent after the mark and it is about the node now at that URL; a late
+// result for a removed or repointed node says nothing about its replacement.
+// The endpoint mark remains until every current identity has recovered. The
+// caller holds p.mu.
+func (p *TranscodePool) acceptHealthLocked(id int, checkedURL string, healthy bool, checkedAt time.Time) bool {
 	if !healthy {
-		return
+		return false
 	}
 	for _, n := range p.nodes {
 		if n != nil && n.ID == id && sameNodeURL(n.URL, checkedURL) {
-			delete(p.unreachable, normalizeNodeURL(checkedURL))
-			return
+			url := normalizeNodeURL(checkedURL)
+			mark := p.unreachable[url]
+			if mark == nil {
+				return true
+			}
+			identity := unreachableIdentity{id: id, url: url}
+			pending, known := mark.members[identity]
+			if !known {
+				mark.members[identity] = true
+				pending = true
+			}
+			if pending && !checkedAt.After(mark.markedAt) {
+				return false
+			}
+			mark.members[identity] = false
+			for _, needsCheck := range mark.members {
+				if needsCheck {
+					return true
+				}
+			}
+			delete(p.unreachable, url)
+			return true
 		}
 	}
+	return healthy
 }
 
 // ApplyCapabilities records a freshly fetched capability report by swapping the
