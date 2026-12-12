@@ -3144,13 +3144,10 @@ func (s *Scanner) ScanFile(ctx context.Context, filePath string, folder *models.
 		// Nothing was cataloged, so no root or group is recorded for the path.
 		return s.reconcileRetiredNoVideoFile(ctx, folder, cleanFile, existingByPath[filePath])
 	}
-	if err := s.reconcileScannedRoots(ctx, folder.ID, "", rootInference.Snapshots); err != nil {
-		return fmt.Errorf("reconciling scanned root for file: %w", err)
+	if err := seedFileSnapshots(ctx, s.fileRepo.Pool(), folder.ID, rootInference.Snapshots, groupInference, existingByPath[filePath]); err != nil {
+		return fmt.Errorf("recording snapshots for file: %w", err)
 	}
 	scopePath := filepath.Dir(filePath)
-	if err := s.reconcileScannedGroups(ctx, folder.ID, "", "", groupInference); err != nil {
-		return fmt.Errorf("reconciling scanned groups for file: %w", err)
-	}
 	if err := s.syncPresentFileState(ctx, folder.ID, filePath); err != nil {
 		return fmt.Errorf("syncing present library state for file: %w", err)
 	}
@@ -4264,10 +4261,8 @@ func (s *Scanner) enqueueMetadataWork(ctx context.Context, folder *models.MediaF
 // snapshots for media that is still there.
 // A subtree scan passes its scope as writeScope, whether or not its walk was
 // complete: it infers a group above the scope from the walked files only, and
-// writing that row would replace its file count with a partial one. Full and
-// single file scans pass none, as reconcileScannedRoots does. A single-file scan
-// infers from that file alone, so it still writes one file's counts over its
-// group and location; the next full scan writes the full counts back.
+// writing that row would replace its file count with a partial one. Full scans
+// pass no scope. Single-file scans use seedFileSnapshots instead.
 func (s *Scanner) reconcileScannedGroups(
 	ctx context.Context,
 	folderID int,
@@ -4309,8 +4304,7 @@ func (s *Scanner) reconcileScannedGroups(
 // walk was complete: it infers the root above the scope from the walked files
 // only, and writing that row would replace its file count with a partial one.
 // A full library scan walked every file of each root it infers, including one
-// promoted above the configured library folder, and a single file scan writes
-// only its own root, so both pass no scope.
+// promoted above the configured library folder, so it passes no scope.
 func (s *Scanner) reconcileScannedRoots(
 	ctx context.Context,
 	folderID int,

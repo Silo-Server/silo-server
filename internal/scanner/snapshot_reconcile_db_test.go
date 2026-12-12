@@ -1285,3 +1285,502 @@ func TestLibraryPathReplacementPrunesRemovedPathSnapshotsDB(t *testing.T) {
 		}
 	})
 }
+
+// A file override puts the third episode in a separate group at the same
+// location. Scanning the second must neither replace the first as the sample
+// nor make its group the only one at that location.
+func TestScanFileKeepsSharedSnapshotsDB(t *testing.T) {
+	ctx := t.Context()
+	root := t.TempDir()
+	show := filepath.Join(root, "Show")
+	episode := func(n int) string { return filepath.Join(show, "Season 1", fmt.Sprintf("Show S01E%02d.mkv", n)) }
+	for n := 1; n <= 3; n++ {
+		writeRelinkTestMedia(t, episode(n), byte(n))
+	}
+	pool, folder, scan := snapshotReconcileLibraryOfType(t, "series", root)
+	if err := NewMediaIdentityOverrideRepository(pool).Upsert(ctx, models.MediaIdentityOverride{
+		MediaFolderID: folder.ID, Scope: "file", FilePath: episode(3), ForcedTitle: "Other", ForcedTvdbID: "123",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	snapshotReconcileScan(t, scan, folder)
+	var lastSeen time.Time
+	check := func() {
+		t.Helper()
+		if got := snapshotReconcileRootFileCount(t, pool, folder.ID, show); got != 3 {
+			t.Errorf("root file count = %d, want 3", got)
+		}
+		location, err := NewObservedLocationRepository(pool).Get(ctx, folder.ID, show)
+		if err != nil || location == nil {
+			t.Fatalf("read location: %v, %v", location, err)
+		}
+		if !lastSeen.IsZero() && !location.LastSeenAt.Equal(lastSeen) {
+			t.Error("unchanged split location was rewritten")
+		}
+		lastSeen = location.LastSeenAt
+		if location.ObservedFileCount != 3 || location.SampleFilePath != episode(1) ||
+			location.ContentGroupCount != 2 || location.PrimaryContentGroupKey != "" || location.PrimaryGroupKeyVersion != 0 {
+			t.Errorf("want three files, first episode sample and two groups without a primary, got %+v", location)
+		}
+		groups, _, err := NewScannedGroupRepository(pool).ListByFolder(ctx, folder.ID, "", "", 10, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.ContainsFunc(groups, func(g models.ScannedMediaGroup) bool {
+			return g.SampleFilePath == episode(1) && g.ObservedFileCount == 2
+		}) {
+			t.Errorf("want a two-file group with first episode sample, got %+v", groups)
+		}
+	}
+	check()
+	// A directory scan writes locations and links in separate transactions.
+	// Even if it stopped before linking the second group, overrides must
+	// remain blocked by the two groups in media_files.
+	if _, err := pool.Exec(ctx, `DELETE FROM media_group_locations WHERE media_folder_id = $1`, folder.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := scan.ScanFile(ctx, episode(2), folder); err != nil {
+		t.Fatal(err)
+	}
+	check()
+
+	// An interrupted walk may have written the second group's file but
+	// left both the original primary and the original set of links.
+	if _, err := pool.Exec(ctx, `UPDATE observed_media_locations l
+		SET content_group_count = 1, primary_group_key_version = f.group_key_version,
+			primary_content_group_key = f.content_group_key
+		FROM media_files f WHERE l.media_folder_id = $1 AND f.media_folder_id = $1 AND f.file_path = $2`,
+		folder.ID, episode(2)); err != nil {
+		t.Fatal(err)
+	}
+	lastSeen = time.Time{}
+	if err := scan.ScanFile(ctx, episode(2), folder); err != nil {
+		t.Fatal(err)
+	}
+	check()
+}
+
+func TestScanFileRefreshesGroupOverrideDB(t *testing.T) {
+	ctx := t.Context()
+	root := t.TempDir()
+	path := filepath.Join(root, "Harbor (2025)", "Harbor (2025).mkv")
+	writeRelinkTestMedia(t, path, 1)
+	pool, folder, scan := snapshotReconcileLibraryOfType(t, "movies", root)
+	snapshotReconcileScan(t, scan, folder)
+	group := func() models.ScannedMediaGroup {
+		t.Helper()
+		rows, _, err := NewScannedGroupRepository(pool).ListByFolder(ctx, folder.ID, "", "", 10, 0)
+		if err != nil || len(rows) != 1 {
+			t.Fatalf("want one group, got %v, %v", rows, err)
+		}
+		return rows[0]
+	}
+	initial := group()
+	overrides := NewMediaGroupOverrideRepository(pool)
+	if err := overrides.Upsert(ctx, models.MediaGroupOverride{
+		MediaFolderID: folder.ID, GroupKeyVersion: initial.GroupKeyVersion,
+		ContentGroupKey: initial.ContentGroupKey, ForcedTmdbID: "123",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	snapshotReconcileScan(t, scan, folder)
+	if got := group(); got.TmdbID != "123" {
+		t.Fatalf("manual match missing: %+v", got)
+	}
+	if err := overrides.Delete(ctx, folder.ID, initial.GroupKeyVersion, initial.ContentGroupKey); err != nil {
+		t.Fatal(err)
+	}
+	if err := scan.ScanFile(ctx, path, folder); err != nil {
+		t.Fatal(err)
+	}
+	if got := group(); got.TmdbID != initial.TmdbID || got.OverrideSource != initial.OverrideSource {
+		t.Errorf("removed match retained: tmdb=%q, source=%q", got.TmdbID, got.OverrideSource)
+	}
+}
+
+func TestScanFileSurfacesConflictingTitleDB(t *testing.T) {
+	ctx := t.Context()
+	root := t.TempDir()
+	dir := filepath.Join(root, "On Fire (2024)")
+	first := filepath.Join(dir, "On Fire (2024).mkv")
+	writeRelinkTestMedia(t, first, 1)
+	pool, folder, scan := snapshotReconcileLibraryOfType(t, "movies", root)
+	snapshotReconcileScan(t, scan, folder)
+	second := filepath.Join(dir, "Soul on Fire (2025).mkv")
+	writeRelinkTestMedia(t, second, 2)
+	if err := scan.ScanFile(ctx, second, folder); err != nil {
+		t.Fatal(err)
+	}
+	groups, _, err := NewScannedGroupRepository(pool).ListByFolder(ctx, folder.ID, "", "", 10, 0)
+	if err != nil || len(groups) != 1 {
+		t.Fatalf("want one group, got %v, %v", groups, err)
+	}
+	if groups[0].State != "ambiguous" {
+		t.Errorf("conflicting title left group %q", groups[0].State)
+	}
+	location, err := NewObservedLocationRepository(pool).Get(ctx, folder.ID, dir)
+	if err != nil || location == nil || location.State != "ambiguous" {
+		t.Errorf("want ambiguous location, got %+v, %v", location, err)
+	}
+	if err := NewMediaIdentityOverrideRepository(pool).Upsert(ctx, models.MediaIdentityOverride{
+		MediaFolderID: folder.ID, Scope: "file", FilePath: second, ForcedTitle: "Other", ForcedTmdbID: "123",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{second, first} {
+		if err := scan.ScanFile(ctx, path, folder); err != nil {
+			t.Fatal(err)
+		}
+	}
+	current, _, err := NewScannedGroupRepository(pool).ListByFolder(ctx, folder.ID, "", "", 10, 0)
+	if err != nil || !slices.ContainsFunc(current, func(g models.ScannedMediaGroup) bool {
+		return g.ContentGroupKey == groups[0].ContentGroupKey && g.State == groupStateResolved
+	}) {
+		t.Errorf("original movie should be resolved after its conflicting sibling leaves: %v", err)
+	}
+
+}
+
+func TestScanFileChangesGroupDB(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		wantGroups int
+	}{
+		{"reclassify only file", 1},
+		{"add file in another group", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			root := t.TempDir()
+			dir := filepath.Join(root, "Show")
+			first := filepath.Join(dir, "Season 1", "Show S01E01.mkv")
+			writeRelinkTestMedia(t, first, 1)
+			pool, folder, scan := snapshotReconcileLibraryOfType(t, "series", root)
+			snapshotReconcileScan(t, scan, folder)
+			target := first
+			if tc.wantGroups == 2 {
+				target = filepath.Join(dir, "Season 1", "Show S01E02.mkv")
+				writeRelinkTestMedia(t, target, 2)
+			}
+			if err := NewMediaIdentityOverrideRepository(pool).Upsert(ctx, models.MediaIdentityOverride{
+				MediaFolderID: folder.ID, Scope: "file", FilePath: target, ForcedTitle: "Other", ForcedTvdbID: "123",
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if err := scan.ScanFile(ctx, target, folder); err != nil {
+				t.Fatal(err)
+			}
+			location, err := NewObservedLocationRepository(pool).Get(ctx, folder.ID, dir)
+			if err != nil || location == nil || location.ContentGroupCount != tc.wantGroups ||
+				(location.PrimaryContentGroupKey != "") != (tc.wantGroups == 1) || location.State != groupStateResolved {
+				t.Errorf("want %d resolved groups and a primary only for a single group, got %+v, %v", tc.wantGroups, location, err)
+			}
+			if tc.wantGroups == 2 {
+				// Moving the other episode into the same group removes the split.
+				if err := NewMediaIdentityOverrideRepository(pool).Upsert(ctx, models.MediaIdentityOverride{
+					MediaFolderID: folder.ID, Scope: "file", FilePath: first, ForcedTitle: "Other", ForcedTvdbID: "123",
+				}); err != nil {
+					t.Fatal(err)
+				}
+				if err := scan.ScanFile(ctx, first, folder); err != nil {
+					t.Fatal(err)
+				}
+				location, err = NewObservedLocationRepository(pool).Get(ctx, folder.ID, dir)
+				if err != nil || location == nil || location.ContentGroupCount != 1 || location.PrimaryContentGroupKey == "" {
+					t.Errorf("want one override target after both files move, got %+v, %v", location, err)
+				}
+			}
+		})
+	}
+}
+
+func fileScanGroups(t *testing.T, pool *pgxpool.Pool, folderID int) []models.ScannedMediaGroup {
+	t.Helper()
+	groups, _, err := NewScannedGroupRepository(pool).ListByFolder(t.Context(), folderID, "", "", 10, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return groups
+}
+
+func TestScanFileRetiresEmptyConflictDB(t *testing.T) {
+	ctx := t.Context()
+	root := t.TempDir()
+	dir := filepath.Join(root, "On Fire (2024)")
+	first := filepath.Join(dir, "On Fire (2024).mkv")
+	conflict := filepath.Join(dir, "Soul on Fire (2025).mkv")
+	writeRelinkTestMedia(t, first, 1)
+	pool, folder, scan := snapshotReconcileLibraryOfType(t, "movies", root)
+	snapshotReconcileScan(t, scan, folder)
+	writeRelinkTestMedia(t, conflict, 2)
+	if err := scan.ScanFile(ctx, conflict, folder); err != nil {
+		t.Fatal(err)
+	}
+	if groups := fileScanGroups(t, pool, folder.ID); len(groups) != 1 || groups[0].State != groupStateAmbiguous {
+		t.Fatalf("expected one ambiguous group, got %+v", groups)
+	}
+	for _, path := range []string{first, conflict} {
+		if err := NewMediaIdentityOverrideRepository(pool).Upsert(ctx, models.MediaIdentityOverride{
+			MediaFolderID: folder.ID, Scope: "file", FilePath: path, ForcedTitle: "Other", ForcedTmdbID: "123",
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := scan.ScanFile(ctx, path, folder); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if groups := fileScanGroups(t, pool, folder.ID); len(groups) != 1 || groups[0].TmdbID != "123" {
+		t.Fatalf("expected only the new override target, got %+v", groups)
+	}
+}
+
+func TestScanFileOverlappingGroupChangeDB(t *testing.T) {
+	ctx := t.Context()
+	root := t.TempDir()
+	dir := snapshotReconcileMovie(t, root, "Harbor (2025)", 1)
+	path := filepath.Join(dir, "Harbor (2025).mkv")
+	pool, folder, scan := snapshotReconcileLibraryOfType(t, "movies", root)
+	snapshotReconcileScan(t, scan, folder)
+
+	// Pause the file scan between its file write and its snapshot batch.
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	if _, err := tx.Exec(ctx, snapshotFolderLockSQL("scanned_media_roots"), snapshotFolderLockArg(folder.ID)); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- scan.ScanFile(ctx, path, folder) }()
+	awaitBlockedBy(t, pool, backendPID(t, tx), done)
+	if _, err := tx.Exec(ctx, `UPDATE media_files SET content_group_key = 'newer', group_key_version = 2
+		WHERE media_folder_id = $1 AND file_path = $2`, folder.ID, path); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	got, err := NewObservedLocationRepository(pool).Get(ctx, folder.ID, dir)
+	if err != nil || got == nil || got.ContentGroupCount != 1 || got.PrimaryGroupKeyVersion != 2 || got.PrimaryContentGroupKey != "newer" {
+		t.Errorf("stale scan displaced the current primary: %+v, %v", got, err)
+	}
+}
+
+func TestScanFileRetiresReplacedConflictDB(t *testing.T) {
+	ctx := t.Context()
+	root := t.TempDir()
+	dir := filepath.Join(root, "On Fire (2024)")
+	old := filepath.Join(dir, "Soul on Fire (2025).mkv")
+	writeRelinkTestMedia(t, old, 1)
+	pool, folder, scan := snapshotReconcileLibraryOfType(t, "movies", root)
+	snapshotReconcileScan(t, scan, folder)
+	groups := fileScanGroups(t, pool, folder.ID)
+	if len(groups) != 1 || groups[0].State != groupStateAmbiguous {
+		t.Fatalf("expected one ambiguous group, got %+v", groups)
+	}
+	if err := os.Remove(old); err != nil {
+		t.Fatal(err)
+	}
+	if err := scan.ScanFile(ctx, old, folder); err != nil {
+		t.Fatal(err)
+	}
+	next := filepath.Join(dir, "Other (2025).mkv")
+	writeRelinkTestMedia(t, next, 2)
+	if err := NewMediaIdentityOverrideRepository(pool).Upsert(ctx, models.MediaIdentityOverride{
+		MediaFolderID: folder.ID, Scope: "file", FilePath: next, ForcedTitle: "Other", ForcedTmdbID: "123",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := scan.ScanFile(ctx, next, folder); err != nil {
+		t.Fatal(err)
+	}
+	if got := fileScanGroups(t, pool, folder.ID); len(got) != 1 || got[0].SampleFilePath != next {
+		t.Errorf("want only the replacement group, got %d groups", len(got))
+	}
+}
+
+func TestScanFileRepairsSplitSampleDB(t *testing.T) {
+	ctx := t.Context()
+	root := t.TempDir()
+	const title = "On Fire (2024)"
+	a := snapshotReconcileMovie(t, filepath.Join(root, "A"), title, 1)
+	b := snapshotReconcileMovie(t, filepath.Join(root, "B"), title, 2)
+	pool, folder, scan := snapshotReconcileLibraryOfType(t, "movies", root)
+	snapshotReconcileScan(t, scan, folder)
+	for i, dir := range []string{a, b} {
+		conflict := filepath.Join(dir, "Soul on Fire (2025).mkv")
+		writeRelinkTestMedia(t, conflict, byte(i+3))
+		if err := scan.ScanFile(ctx, conflict, folder); err != nil {
+			t.Fatal(err)
+		}
+	}
+	groups := fileScanGroups(t, pool, folder.ID)
+	if len(groups) != 1 || groups[0].State != groupStateAmbiguous {
+		t.Fatalf("expected one ambiguous group, got %+v", groups)
+	}
+	if groups[0].SampleObservedRootPath == b {
+		a, b = b, a
+	}
+
+	// A directory scan splits both roots but stops before updating locations.
+	// Scanning B must clear A's primary even with no usable replacement.
+	if _, err := pool.Exec(ctx, `UPDATE media_files SET content_group_key = 'other'
+		WHERE media_folder_id = $1 AND file_path IN ($2, $3)`, folder.ID,
+		filepath.Join(a, "Soul on Fire (2025).mkv"), filepath.Join(b, "Soul on Fire (2025).mkv")); err != nil {
+		t.Fatal(err)
+	}
+	if err := scan.ScanFile(ctx, filepath.Join(b, title+".mkv"), folder); err != nil {
+		t.Fatal(err)
+	}
+	location, err := NewObservedLocationRepository(pool).Get(ctx, folder.ID, a)
+	if err != nil || location == nil || location.ContentGroupCount != 2 || location.PrimaryContentGroupKey != "" {
+		t.Errorf("split sample root still allows an override: %+v, %v", location, err)
+	}
+	// Rescanning the conflicting file rejoins B's group, making B usable.
+	if err := scan.ScanFile(ctx, filepath.Join(b, "Soul on Fire (2025).mkv"), folder); err != nil {
+		t.Fatal(err)
+	}
+	requireAmbiguousTarget(t, pool, groups[0], b)
+}
+
+func TestScanFileAmbiguityTargetsCurrentGroupDB(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		empty       bool
+		splitBefore bool
+		splitAfter  bool
+		retry       bool
+		stale       bool
+	}{
+		{name: "sample moves after conflict"},
+		{name: "another root has a stale primary", stale: true, splitAfter: true},
+		{name: "retry after file changed groups", retry: true},
+		{name: "empty group refills", empty: true},
+		{name: "sample stays in a split location", splitBefore: true},
+		{name: "another group splits the sample location", splitAfter: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			root := t.TempDir()
+			title := "On Fire (2024)"
+			a := filepath.Join(root, "A", title, title+".mkv")
+			b := filepath.Join(root, "B", title, title+".mkv")
+			writeRelinkTestMedia(t, a, 1)
+			if !tc.empty {
+				writeRelinkTestMedia(t, b, 2)
+			}
+			if tc.stale {
+				writeRelinkTestMedia(t, filepath.Join(root, "C", title, title+".mkv"), 5)
+			}
+			pool, folder, scan := snapshotReconcileLibraryOfType(t, "movies", root)
+			snapshotReconcileScan(t, scan, folder)
+			initial := fileScanGroups(t, pool, folder.ID)
+			if len(initial) != 1 {
+				t.Fatalf("expected a shared group, got %d", len(initial))
+			}
+			if initial[0].SampleFilePath == b {
+				a, b = b, a
+			}
+			scanConflict := func() {
+				t.Helper()
+				conflict := filepath.Join(filepath.Dir(b), "Soul on Fire (2025).mkv")
+				writeRelinkTestMedia(t, conflict, 3)
+				if err := scan.ScanFile(ctx, conflict, folder); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.splitBefore || tc.splitAfter {
+				// Add a second group beside the sample without moving it.
+				a = filepath.Join(filepath.Dir(a), "Separate (2024).mkv")
+				writeRelinkTestMedia(t, a, 4)
+			}
+			if !tc.empty && !tc.splitBefore {
+				scanConflict()
+			}
+			before := fileScanGroups(t, pool, folder.ID)[0]
+			if tc.stale {
+				// The scan saved a second group in B but not its location.
+				if _, err := pool.Exec(ctx, `UPDATE media_files SET content_group_key = 'other'
+					WHERE media_folder_id = $1 AND file_path = $2`, folder.ID, b); err != nil {
+					t.Fatal(err)
+				}
+				b = filepath.Join(root, "C", title, title+".mkv")
+			}
+			if tc.splitAfter {
+				// A directory scan can stop after saving samples but before links.
+				if _, err := pool.Exec(ctx, `DELETE FROM media_group_locations WHERE media_folder_id = $1 AND observed_root_path = $2`, folder.ID, filepath.Dir(a)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := NewMediaIdentityOverrideRepository(pool).Upsert(ctx, models.MediaIdentityOverride{MediaFolderID: folder.ID, Scope: "file", FilePath: a, ForcedTitle: "Other", ForcedTmdbID: "123"}); err != nil {
+				t.Fatal(err)
+			}
+			if tc.retry {
+				// The only remaining root has a stale primary. The repair
+				// must update both the sample and the override target.
+				if _, err := pool.Exec(ctx, `UPDATE observed_media_locations SET primary_content_group_key = 'stale'
+					WHERE media_folder_id = $1 AND observed_root_path = $2`, folder.ID, filepath.Dir(b)); err != nil {
+					t.Fatal(err)
+				}
+				// The file write committed, but the snapshot batch did not.
+				// The retry no longer sees the original key in media_files.
+				if _, err := pool.Exec(ctx, `UPDATE media_files SET content_group_key = 'v1|movie|anchor|tmdb-123'
+					WHERE media_folder_id = $1 AND file_path = $2`, folder.ID, a); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := scan.ScanFile(ctx, a, folder); err != nil {
+				t.Fatal(err)
+			}
+			if tc.empty || tc.splitBefore {
+				scanConflict()
+			}
+			requireAmbiguousTarget(t, pool, before, filepath.Dir(b))
+		})
+	}
+}
+
+func requireAmbiguousTarget(t *testing.T, pool *pgxpool.Pool, before models.ScannedMediaGroup, root string) {
+	t.Helper()
+	ctx := t.Context()
+	group, err := NewScannedGroupRepository(pool).Get(ctx, before.MediaFolderID, before.GroupKeyVersion, before.ContentGroupKey)
+	if err != nil || group == nil || group.State != groupStateAmbiguous {
+		t.Fatalf("missing ambiguous group: %+v, %v", group, err)
+	}
+	if group.SampleObservedRootPath != root || !group.LastSeenAt.After(before.LastSeenAt) {
+		t.Errorf("want a new sample at %q, got %q at %s", root, group.SampleObservedRootPath, group.LastSeenAt)
+	}
+	location, err := NewObservedLocationRepository(pool).Get(ctx, before.MediaFolderID, root)
+	if err != nil || location == nil || location.PrimaryContentGroupKey != group.ContentGroupKey {
+		t.Errorf("sample does not target its group: %+v, %v", location, err)
+	}
+}
+
+func TestScanFileRefreshesSoleReplacementDB(t *testing.T) {
+	ctx := t.Context()
+	root := t.TempDir()
+	dir := filepath.Join(root, "Harbor (2025) {tmdb-123}")
+	old := filepath.Join(dir, "Harbor (2025) {imdb-tt1111111}.mkv")
+	writeRelinkTestMedia(t, old, 1)
+	pool, folder, scan := snapshotReconcileLibraryOfType(t, "movies", root)
+	snapshotReconcileScan(t, scan, folder)
+	if err := os.Remove(old); err != nil {
+		t.Fatal(err)
+	}
+	if err := scan.ScanFile(ctx, old, folder); err != nil {
+		t.Fatal(err)
+	}
+	replacement := filepath.Join(dir, "Harbor (2025) {imdb-tt2222222}.mkv")
+	writeRelinkTestMedia(t, replacement, 2)
+	if err := scan.ScanFile(ctx, replacement, folder); err != nil {
+		t.Fatal(err)
+	}
+	groups, _, err := NewScannedGroupRepository(pool).ListByFolder(ctx, folder.ID, "", "", 10, 0)
+	if err != nil || len(groups) != 1 || groups[0].ImdbID != "tt2222222" || groups[0].SampleFilePath != replacement {
+		t.Fatalf("want the replacement's IMDb ID and sample, got %+v, %v", groups, err)
+	}
+}

@@ -16,9 +16,10 @@ import (
 )
 
 // The four scan snapshot tables (scanned_media_groups, observed_media_locations,
-// media_group_locations and scanned_media_roots) are written through Reconcile
-// on their repositories. One batch per call takes the table's folder lock,
-// upserts only the rows that differ from the stored ones and, for a pruning
+// media_group_locations and scanned_media_roots) are reconciled by directory
+// scans and seeded by single-file scans. A file scan takes the four folder locks
+// in one batch, in root, group, location and group-location order. A directory
+// scan takes one table's folder lock per batch, upserts changed rows and, for a pruning
 // call, deletes the stored rows of one scope that the scan did not see. A full
 // scan also sweeps the first three with DeleteOutsideRoots, which takes the same
 // folder lock and deletes the rows outside every library path that no file
@@ -143,17 +144,48 @@ type snapshotTable[T any] struct {
 	keys      []snapshotColumn[T]
 	values    []snapshotColumn[T]
 
+	fileSQL   string
 	upsertSQL string
 	deleteSQL string
 }
 
 func newSnapshotTable[T any](name, scopeColumn string, scopePath func(*T) string, keys, values []snapshotColumn[T]) snapshotTable[T] {
 	table := snapshotTable[T]{name: name, scopeColumn: scopeColumn, scopePath: scopePath, keys: keys, values: values}
-	table.upsertSQL = renderSnapshotUpsert(name, table.keySpecs(), table.valueSpecs())
+	keySpecs, valueSpecs := table.keySpecs(), table.valueSpecs()
+	insert := renderSnapshotInsert(name, keySpecs, valueSpecs)
+	table.upsertSQL = insert + renderSnapshotUpsert(name, keySpecs, valueSpecs)
+	table.fileSQL = insert + fileSnapshotConflict(name, keySpecs, valueSpecs)
 	if scopeColumn != "" {
-		table.deleteSQL = renderSnapshotDelete(name, scopeColumn, table.keySpecs())
+		table.deleteSQL = renderSnapshotDelete(name, scopeColumn, keySpecs)
 	}
 	return table
+}
+
+// A file can reveal a conflict or carry a manual correction. A resolved
+// automatic identity can replace another only if no sibling can disagree.
+func fileSnapshotConflict(table string, keys, values []snapshotColumnSpec) string {
+	if table == "scanned_media_groups" {
+		// Refresh an operator's match (including its removal) without
+		// replacing the sample and evidence collected across all files.
+		var identity []snapshotColumnSpec
+		for _, column := range values {
+			switch column.name {
+			case "observed_file_count", "sample_file_path", "sample_observed_root_path", "evidence_json":
+				continue
+			}
+			identity = append(identity, column)
+		}
+		return renderSnapshotUpsert(table, keys, identity) + `
+			AND (t.override_source = 'manual' OR EXCLUDED.override_source = 'manual'
+				OR EXCLUDED.state = 'ambiguous'
+				OR NOT EXISTS (
+					SELECT 1 FROM media_files f
+					WHERE f.media_folder_id = t.media_folder_id AND f.group_key_version = t.group_key_version
+						AND f.content_group_key = t.content_group_key AND f.missing_since IS NULL
+						AND f.file_path <> EXCLUDED.sample_file_path
+				))`
+	}
+	return "ON CONFLICT DO NOTHING"
 }
 
 func (tb snapshotTable[T]) keySpecs() []snapshotColumnSpec {
@@ -191,22 +223,23 @@ func snapshotArrayParams(specs []snapshotColumnSpec, first int) string {
 	return strings.Join(parts, ", ")
 }
 
-// renderSnapshotUpsert renders Statement 1. $1 is the folder ID and $2... the
-// column arrays, keys first. The NOT EXISTS filter keeps a row equal to the
-// stored one out of ON CONFLICT, which would otherwise lock it. The conflict
-// WHERE stays as the guard for writers that take no folder lock (nodes that
-// predate it, during a rolling upgrade).
-// Both timestamps are statement_timestamp(): one value for every row of the
-// statement, and the same for first_seen_at and last_seen_at of a new row.
-// clock_timestamp() would give each row its own, and a new row a last_seen_at
-// after its first_seen_at.
-func renderSnapshotUpsert(table string, keys, values []snapshotColumnSpec) string {
+// renderSnapshotInsert is shared by file and directory scans.
+// $1 is the folder ID and $2... the column arrays, keys first. Both timestamps
+// use statement_timestamp() so every new row gets the same first and last sighting.
+func renderSnapshotInsert(table string, keys, values []snapshotColumnSpec) string {
 	all := append(append([]snapshotColumnSpec(nil), keys...), values...)
 	name := func(c snapshotColumnSpec) string { return c.name }
 	return "INSERT INTO " + table + " AS t (media_folder_id, " + snapshotJoin(all, ", ", name) + ", first_seen_at, last_seen_at)\n" +
 		"SELECT $1, " + snapshotJoin(all, ", ", snapshotColumnSpec.incoming) + ", statement_timestamp(), statement_timestamp()\n" +
-		"FROM unnest(" + snapshotArrayParams(all, 2) + ") AS i(" + snapshotJoin(all, ", ", name) + ")\n" +
-		"WHERE NOT EXISTS (\n" +
+		"FROM unnest(" + snapshotArrayParams(all, 2) + ") AS i(" + snapshotJoin(all, ", ", name) + ")\n"
+}
+
+// renderSnapshotUpsert adds the update policy to the insert. The NOT EXISTS
+// filter keeps an equal row out of ON CONFLICT, which would otherwise lock it.
+// The conflict WHERE guards against older nodes that take no folder lock.
+func renderSnapshotUpsert(table string, keys, values []snapshotColumnSpec) string {
+	name := func(c snapshotColumnSpec) string { return c.name }
+	return "WHERE NOT EXISTS (\n" +
 		"\tSELECT 1 FROM " + table + " s\n" +
 		"\tWHERE s.media_folder_id = $1 AND " + snapshotJoin(keys, " AND ", func(c snapshotColumnSpec) string { return "s." + c.name + " = i." + c.name }) + "\n" +
 		"\t  AND (" + snapshotJoin(values, ", ", func(c snapshotColumnSpec) string { return "s." + c.name }) + ")\n" +
@@ -255,6 +288,145 @@ func (tb snapshotTable[T]) deleteArgs(folderID int, scope string, rows []T) []an
 		args = append(args, column.array(rows))
 	}
 	return args
+}
+
+// seedFileSnapshots records newly discovered roots and groups for matching.
+// One file cannot describe its siblings, so only a directory scan may replace
+// existing file counts and usable samples. A conflict can invalidate a primary group.
+func seedFileSnapshots(ctx context.Context, pool *pgxpool.Pool, folderID int, roots []models.ScannedMediaRoot, groups groupInferenceResult, previous *scanStateFile) error {
+	batch := &pgx.Batch{}
+	scannedRootSnapshot.queueFileSnapshot(batch, folderID, roots)
+	scannedGroupSnapshot.queueFileSnapshot(batch, folderID, groups.ScannedGroups)
+	observedLocationSnapshot.queueFileSnapshot(batch, folderID, groups.Locations)
+	groupLocationSnapshot.queueFileSnapshot(batch, folderID, groups.GroupLocations)
+	for _, current := range groups.ScannedGroups {
+		queueSnapshotRepair(batch, folderID, current, previous)
+	}
+	return sendSnapshotBatch(ctx, pool, batch)
+}
+
+func queueSnapshotRepair(batch *pgx.Batch, folderID int, current models.ScannedMediaGroup, previous *scanStateFile) {
+	var previousVersion int
+	var previousKey string
+	if previous != nil {
+		previousVersion, previousKey = previous.GroupKeyVersion, previous.ContentGroupKey
+	}
+	batch.Queue(fileSnapshotRepairSQL, folderID, current.SampleObservedRootPath, previousVersion, previousKey, current.State)
+}
+
+// Catalog Health submits a group's sample root. Check the scanned root and
+// any affected ambiguous sample roots against the same view of media_files.
+// Another scan may have committed file changes without updating locations.
+// Old links survive retries, and the sample itself can predate those links.
+const fileSnapshotRepairSQL = `WITH candidates AS (
+	SELECT $3::int AS group_key_version, $4::text AS content_group_key WHERE $4 <> ''
+	UNION
+	SELECT group_key_version, content_group_key FROM media_group_locations
+	WHERE media_folder_id = $1 AND observed_root_path = $2
+	UNION
+	SELECT group_key_version, content_group_key FROM scanned_media_groups
+	WHERE media_folder_id = $1 AND state = 'ambiguous' AND sample_observed_root_path = $2
+), affected AS (
+	SELECT g.group_key_version, g.content_group_key, g.sample_observed_root_path, g.state,
+		EXISTS (
+			SELECT 1 FROM media_files f
+			WHERE f.media_folder_id = $1 AND f.file_path = g.sample_file_path
+				AND f.observed_root_path = g.sample_observed_root_path AND f.missing_since IS NULL
+				AND f.group_key_version = g.group_key_version AND f.content_group_key = g.content_group_key
+		) AS present
+	FROM candidates JOIN scanned_media_groups g USING (group_key_version, content_group_key)
+	WHERE g.media_folder_id = $1
+), roots AS (
+	SELECT $2::text AS observed_root_path
+	UNION
+	SELECT sample_observed_root_path FROM affected WHERE state = 'ambiguous'
+), membership AS MATERIALIZED (
+	SELECT r.observed_root_path, m.groups,
+		CASE WHEN m.groups = 1 THEN m.version ELSE 0 END AS version,
+		CASE WHEN m.groups = 1 THEN m.key ELSE '' END AS key
+	FROM roots r CROSS JOIN LATERAL (
+		SELECT count(DISTINCT (group_key_version, content_group_key)) AS groups,
+			min(group_key_version) AS version, min(content_group_key) AS key
+		FROM media_files WHERE media_folder_id = $1 AND observed_root_path = r.observed_root_path
+			AND missing_since IS NULL
+	) m
+), invalid AS MATERIALIZED (
+	SELECT a.*, m.groups FROM affected a
+	LEFT JOIN membership m ON m.observed_root_path = a.sample_observed_root_path
+	WHERE NOT a.present OR (a.state = 'ambiguous' AND (m.groups <> 1 OR NOT EXISTS (
+		SELECT 1 FROM observed_media_locations l
+		WHERE l.media_folder_id = $1 AND l.observed_root_path = a.sample_observed_root_path
+	)))
+), retired AS (
+	-- A different title can take over the root without reusing the filename.
+	DELETE FROM scanned_media_groups g USING invalid a
+	WHERE g.media_folder_id = $1 AND g.group_key_version = a.group_key_version
+		AND g.content_group_key = a.content_group_key AND a.state = 'ambiguous' AND NOT a.present
+		AND (a.groups = 1 OR EXISTS (
+			SELECT 1 FROM media_files f WHERE f.media_folder_id = $1
+				AND f.file_path = g.sample_file_path AND f.missing_since IS NULL
+		))
+		AND NOT EXISTS (
+			SELECT 1 FROM media_files f WHERE f.media_folder_id = $1
+				AND f.group_key_version = a.group_key_version AND f.content_group_key = a.content_group_key
+				AND f.missing_since IS NULL
+		)
+), chosen AS MATERIALIZED (
+	-- Another location may also have a stale primary. Check its
+	-- files once per root, then repair it with the chosen sample.
+	SELECT a.group_key_version, a.content_group_key, pick.*
+	FROM invalid a CROSS JOIN LATERAL (
+		SELECT member.file_path, member.observed_root_path, membership.groups
+		FROM (
+			SELECT observed_root_path, min(file_path) AS file_path FROM media_files
+			WHERE media_folder_id = $1 AND group_key_version = a.group_key_version
+				AND content_group_key = a.content_group_key AND missing_since IS NULL
+			GROUP BY observed_root_path
+		) member
+		CROSS JOIN LATERAL (
+			SELECT count(DISTINCT (group_key_version, content_group_key)) AS groups
+			FROM media_files WHERE media_folder_id = $1 AND observed_root_path = member.observed_root_path
+				AND missing_since IS NULL
+		) membership
+		LEFT JOIN observed_media_locations l ON l.media_folder_id = $1
+			AND l.observed_root_path = member.observed_root_path
+		WHERE NOT a.present OR (membership.groups = 1 AND l.observed_root_path IS NOT NULL)
+		ORDER BY l.observed_root_path IS NULL, membership.groups <> 1, member.file_path
+		LIMIT 1
+	) pick
+), targets AS (
+	SELECT observed_root_path, groups, version, key FROM membership
+	UNION
+	SELECT observed_root_path, groups,
+		CASE WHEN groups = 1 THEN group_key_version ELSE 0 END AS version,
+		CASE WHEN groups = 1 THEN content_group_key ELSE '' END AS key
+	FROM chosen
+), repaired AS (
+	UPDATE observed_media_locations l
+	SET content_group_count = c.groups, primary_group_key_version = c.version, primary_content_group_key = c.key,
+		evidence_json = jsonb_set(l.evidence_json, '{group_count}', to_jsonb(c.groups)),
+		state = CASE WHEN c.observed_root_path = $2 AND $5 = 'ambiguous' THEN $5 ELSE l.state END,
+		last_seen_at = statement_timestamp()
+	FROM targets c
+	WHERE l.media_folder_id = $1 AND l.observed_root_path = c.observed_root_path
+		AND ((l.content_group_count, l.primary_group_key_version, l.primary_content_group_key)
+			IS DISTINCT FROM (c.groups, c.version, c.key)
+			OR (c.observed_root_path = $2 AND $5 = 'ambiguous' AND l.state <> 'ambiguous'))
+)
+UPDATE scanned_media_groups g
+SET sample_file_path = c.file_path, sample_observed_root_path = c.observed_root_path,
+	last_seen_at = statement_timestamp()
+FROM chosen c
+WHERE g.media_folder_id = $1 AND g.group_key_version = c.group_key_version
+	AND g.content_group_key = c.content_group_key
+	AND (g.sample_file_path, g.sample_observed_root_path) <> (c.file_path, c.observed_root_path)`
+
+func (tb snapshotTable[T]) queueFileSnapshot(batch *pgx.Batch, folderID int, rows []T) {
+	if len(rows) == 0 {
+		return
+	}
+	batch.Queue(snapshotFolderLockSQL(tb.name), snapshotFolderLockArg(folderID))
+	batch.Queue(tb.fileSQL, tb.upsertArgs(folderID, rows)...)
 }
 
 // reconcile makes the stored rows of folderID match rows in one batch, which
