@@ -293,3 +293,16 @@ func TestWatchTonightFillsPagePastMissingEpisode(t *testing.T) {
 		})
 	}
 }
+
+func TestWatchTonightMissingProgressLeavesRoomForNextUp(t *testing.T) {
+	a, b := "a", "b"
+	h := &RecommendationsHandler{
+		storeProvider:       &pagedProgressStore{entries: []userstore.WatchProgress{{MediaItemID: "missing"}}},
+		Fetcher:             stubDiscoverFetcher{items: []*models.MediaItem{{ContentID: a, Type: "episode"}, {ContentID: b, Type: "episode"}}},
+		WatchTonightFetcher: droppedPrefixFetcher{nextUp: []sections.SectionItemMeta{{SeriesID: &a}, {SeriesID: &b}}},
+	}
+	view, err := h.WatchTonight(t.Context(), 7, "p1", catalog.AccessFilter{}, 2)
+	if err != nil || len(view.Items) != 2 {
+		t.Fatalf("want both Next Up cards, got %v, %v", view.Items, err)
+	}
+}

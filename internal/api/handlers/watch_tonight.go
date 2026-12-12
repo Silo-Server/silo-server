@@ -340,11 +340,10 @@ func (h *RecommendationsHandler) liveContinueWatchingProgress(ctx context.Contex
 				entries = filtered
 			}
 		}
-		// Check availability before a page can hide later entries, including
-		// when a short final page overflows the remaining slots. A failed
-		// lookup still goes through the normal enrichment error handling.
+		// Even a short page can displace a playable Next Up card when the
+		// sources are ranked together. Let enrichment handle lookup errors.
 		var visible map[string]*models.MediaItem
-		if h.Fetcher != nil && len(entries) > 0 && (raw == limit || len(kept)+len(entries) > limit) {
+		if h.Fetcher != nil && len(entries) > 0 {
 			ids := make([]string, len(entries))
 			for i, entry := range entries {
 				ids[i] = entry.MediaItemID
