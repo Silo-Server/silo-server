@@ -994,7 +994,7 @@ starting another.
 
 `POST /Users/AuthenticateByName` selects the same profile whether the account
 signs in with its username or email address. Without a `#profile` suffix, it
-it selects the profile named after the account's username and rejects
+selects the profile named after the account's username and rejects
 ambiguous matches. If none matches, sign-in requires exactly one profile
 without a PIN. An explicit suffix selects the named profile. Only local
 accounts can use `password#PIN` to sign in to a PIN-protected profile.
