@@ -583,6 +583,9 @@ func fileUpsertArgs(ctx context.Context, mf models.MediaFile) ([]any, error) {
 		mf.ProbeFailedAt,
 		nilIfZeroFloat(mf.PreciseDuration),
 		audioDetailsJSON,
+		// Only new rows inherit the refresh. A rescan cannot take over
+		// the job ID already recorded when the file was unlinked.
+		nilIfEmpty(scanbatch.RefreshJobID(ctx)),
 	}, nil
 }
 
@@ -598,7 +601,7 @@ const fileUpsertInsert = `INSERT INTO media_files (
 		presentation_kind, presentation_group_key, presentation_part_index, presentation_part_total,
 		multi_episode_start, multi_episode_end,
 		probe_source, probe_updated_at, missing_since, first_seen_scan_run_id, probe_failed_at,
-		precise_duration, audio_details
+		precise_duration, audio_details, refresh_unlink_job_id
 	)`
 
 const fileUpsertValues = ` VALUES (
@@ -613,7 +616,7 @@ const fileUpsertValues = ` VALUES (
 		$43, $44, $45, $46,
 		$47, $48,
 		$49, $50, $51, $52, $53,
-		$54, $55
+		$54, $55, $56
 	)`
 
 const fileUpsertConflict = `
@@ -3738,10 +3741,65 @@ func (r *FileRepository) ClearContentLinksByPathPrefix(ctx context.Context, fold
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 
+	cleared, err := clearContentLinksByPathPrefix(ctx, tx, folderID, pathPrefix, "")
+	if err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return 0, fmt.Errorf("commit clearing media file content links transaction: %w", err)
+	}
+	return cleared, nil
+}
+
+// ClearSeriesForRefresh verifies the queued owner before clearing claims or
+// links. Lock files in the same order as Match Item. The snapshot also keeps
+// a newly scanned file out of the later UPDATE if it was not checked here.
+func (r *FileRepository) ClearSeriesForRefresh(ctx context.Context, folderID int, pathPrefix, root, seriesID, jobID string) error {
+	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var owned, resumable bool
+	err = tx.QueryRow(ctx, `
+		SELECT COALESCE(bool_and(content_id IS NOT DISTINCT FROM $4), false),
+		       count(content_id) < count(*) AND $5::text <> ''
+		       AND bool_and(refresh_unlink_job_id IS NOT DISTINCT FROM $5
+		                    AND (content_id IS NULL OR content_id=$4))
+		       AND EXISTS (
+		           SELECT FROM media_item_libraries WHERE media_folder_id=$1 AND content_id=$4
+		       )
+		FROM (
+			SELECT content_id, refresh_unlink_job_id FROM media_files
+			WHERE media_folder_id=$1 AND missing_since IS NULL AND extra_id IS NULL
+			  AND (file_path=$2 OR file_path LIKE $3)
+			ORDER BY id FOR UPDATE
+		) AS files`, folderID, pathPrefix, pathPrefixLike(pathPrefix), seriesID, jobID).Scan(&owned, &resumable)
+	if err != nil {
+		return fmt.Errorf("checking series refresh ownership: %w", err)
+	}
+	// A scan can stop after relinking only some files. While any remain
+	// unlinked, only the job that cleared them can resume the scan.
+	if resumable && seriesID != "" {
+		return nil
+	}
+	if !owned || seriesID == "" {
+		return errors.New("series refresh scope changed since the request was queued")
+	}
+	if err := catalog.ClearSeriesClaimsTx(ctx, tx, folderID, pathPrefix, root, seriesID); err != nil {
+		return err
+	}
+	if _, err := clearContentLinksByPathPrefix(ctx, tx, folderID, pathPrefix, jobID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+func clearContentLinksByPathPrefix(ctx context.Context, tx pgx.Tx, folderID int, pathPrefix, jobID string) (int, error) {
 	var cleared int
 	var oldEpisodeIDs []string
 	var affectedSeriesIDs []string
-	err = tx.QueryRow(ctx, `
+	err := tx.QueryRow(ctx, `
 		WITH previous AS (
 			SELECT id, media_folder_id, episode_id AS old_episode_id
 			FROM media_files
@@ -3752,12 +3810,14 @@ func (r *FileRepository) ClearContentLinksByPathPrefix(ctx context.Context, fold
 				content_id IS NOT NULL OR
 				episode_id IS NOT NULL OR
 				season_number IS NOT NULL OR
-				episode_number IS NOT NULL
+				episode_number IS NOT NULL OR
+				($4::text <> '' AND extra_id IS NULL)
 			  )
 		),
 		cleared AS (
 			UPDATE media_files
 			SET content_id = NULL,
+				refresh_unlink_job_id = NULLIF($4, ''),
 				episode_id = NULL,
 				season_number = NULL,
 				episode_number = NULL,
@@ -3777,7 +3837,7 @@ func (r *FileRepository) ClearContentLinksByPathPrefix(ctx context.Context, fold
 		FROM cleared c
 		JOIN previous p ON p.id = c.id
 		LEFT JOIN episodes e ON e.content_id = p.old_episode_id
-	`, folderID, pathPrefix, pathPrefixLike(pathPrefix)).Scan(&cleared, &oldEpisodeIDs, &affectedSeriesIDs)
+	`, folderID, pathPrefix, pathPrefixLike(pathPrefix), jobID).Scan(&cleared, &oldEpisodeIDs, &affectedSeriesIDs)
 	if err != nil {
 		return 0, fmt.Errorf("clearing media file content links by path prefix: %w", err)
 	}
@@ -3793,9 +3853,6 @@ func (r *FileRepository) ClearContentLinksByPathPrefix(ctx context.Context, fold
 		if err := catalog.RecomputeSeriesEpisodeMembershipDenorms(ctx, tx, affectedSeriesIDs); err != nil {
 			return 0, err
 		}
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return 0, fmt.Errorf("commit clearing media file content links transaction: %w", err)
 	}
 	return cleared, nil
 }

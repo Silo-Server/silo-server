@@ -170,7 +170,7 @@ type metadataScannedRootRepo interface {
 type metadataGroupClaimRepo interface {
 	Get(ctx context.Context, folderID int, groupKeyVersion int, contentGroupKey string) (*models.MediaItemGroup, error)
 	ClaimGroup(ctx context.Context, folderID int, groupKeyVersion int, contentGroupKey, contentID string) error
-	ClaimAndRelinkFiles(ctx context.Context, folderID int, groupKeyVersion int, contentGroupKey, contentID string) (int, error)
+	ClaimAndRelinkFiles(ctx context.Context, folderID int, groupKeyVersion int, contentGroupKey, contentID string, current *models.MediaFile) error
 }
 
 type metadataScannedGroupRepo interface {
@@ -1847,7 +1847,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		if len(req.durableProviderIDs) > 0 {
 			// A stored item keeps its durable identity; local metadata for
 			// another title is left out (identify_sticky.go).
-			skipLocalProvider, err = s.localIdentityConflict(ctx, req.Mode, req.ContentID, localHints, canonicalIdentityProviderIDs(req.durableProviderIDs), req.recordedStaleProviderIDs)
+			skipLocalProvider, err = s.localIdentityConflict(ctx, req.Mode, req.ContentID, localHints, req.durableProviderIDs, req.durableProviderIDs, req.recordedStaleProviderIDs)
 			if err != nil {
 				return nil, err
 			}
@@ -2198,7 +2198,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			stored = accumulatedIDs
 		}
 		localHints := collectLocalIdentityHints(ctx, itemChain, searchQuery, req.recordedStaleProviderIDs)
-		skipLocalProvider, err = s.localIdentityConflict(ctx, req.Mode, req.ContentID, localHints, stored, req.recordedStaleProviderIDs)
+		skipLocalProvider, err = s.localIdentityConflict(ctx, req.Mode, req.ContentID, localHints, stored, req.durableProviderIDs, req.recordedStaleProviderIDs)
 		if err != nil {
 			return nil, err
 		}
@@ -4329,13 +4329,35 @@ func (s *MetadataService) RefreshScheduledItem(ctx context.Context, contentID st
 // a recovery that fails hands the slot back instead of leaving the viewer
 // blocked for a week over trailers nobody ever stored.
 func (s *MetadataService) RefreshScheduledTarget(ctx context.Context, targetType, contentID string) error {
+	return s.RefreshScheduledTargetForLibrary(ctx, targetType, contentID, 0, "")
+}
+
+// RefreshScheduledTargetForLibrary keeps a saved match on the provider chain
+// chosen by the administrator. Ordinary scheduled work uses all owning libraries.
+func (s *MetadataService) RefreshScheduledTargetForLibrary(ctx context.Context, targetType, contentID string, folderID int, requestID string) error {
+	// A claimed batch can wait behind other provider calls. The match
+	// may have finished, moved or lost its library in the meantime.
+	if folderID > 0 {
+		if requestID == "" || s.dbPool == nil {
+			return errors.New("missing saved match claim")
+		}
+		var current bool
+		err := s.dbPool.QueryRow(ctx, `SELECT EXISTS (
+			SELECT FROM metadata_refresh_debt d WHERE d.target_type=$1 AND d.content_id=$2
+			  AND d.match_folder_id=$3 AND d.match_request_id=$4 AND `+matchFolderAvailable+`
+		)`, targetType, contentID, folderID, requestID).Scan(&current)
+		if err != nil || !current {
+			return err
+		}
+		ctx = context.WithValue(ctx, matchRefreshKey{}, requestID)
+	}
 	ctx = withCountedRefreshAttempt(ctx, targetType, contentID)
 	if NormalizeRefreshTargetType(targetType) == RefreshTargetItem {
 		if claim := s.adoptTrailersRefreshClaim(ctx, contentID); claim != nil {
-			return claim.run(ctx)
+			return claim.run(ctx, folderID)
 		}
 	}
-	return s.refreshTarget(ctx, targetType, contentID, 0, ModeScheduledRefresh, false, false)
+	return s.refreshTarget(ctx, targetType, contentID, folderID, ModeScheduledRefresh, false, false)
 }
 
 // trailersRefreshRecovery is an inherited trailer-refresh cooldown claim, held
@@ -4387,13 +4409,13 @@ func (s *MetadataService) adoptTrailersRefreshClaim(ctx context.Context, content
 // slot on the same failures the original request's hook covered — including a
 // videos write that failed and was only logged, which leaves the refresh
 // "successful" while storing none of the trailers the cooldown was charged for.
-func (r *trailersRefreshRecovery) run(ctx context.Context) error {
+func (r *trailersRefreshRecovery) run(ctx context.Context, folderID int) error {
 	var videoPersistErr atomic.Pointer[error]
 	refreshCtx := withVideoPersistFailureObserver(ctx, func(persistErr error) {
 		videoPersistErr.CompareAndSwap(nil, &persistErr)
 	})
 
-	err := r.service.refreshTarget(refreshCtx, RefreshTargetItem, r.contentID, 0, ModeScheduledRefresh, false, false)
+	err := r.service.refreshTarget(refreshCtx, RefreshTargetItem, r.contentID, folderID, ModeScheduledRefresh, false, false)
 	releaseErr := err
 	if releaseErr == nil {
 		if stored := videoPersistErr.Load(); stored != nil {
@@ -4469,7 +4491,7 @@ func (s *MetadataService) RequestStaleMetadataRefresh(ctx context.Context, targe
 	if err != nil && !errors.Is(err, ErrRefreshDebtNotFound) {
 		return err
 	}
-	if debt != nil && isParkedEpisodeDebt(debt.ReasonMask, debt.AttemptCount) {
+	if debt != nil && (debt.MatchFolderID != 0 || isParkedEpisodeDebt(debt.ReasonMask, debt.AttemptCount)) {
 		return nil
 	}
 	return s.queueStaleMetadataRefresh(ctx, targetType, contentID)
@@ -4908,7 +4930,9 @@ func (s *MetadataService) refreshDebtTargetIsDue(ctx context.Context, targetType
 		}
 		return false, err
 	}
-	if debt == nil {
+	// The scheduled worker carries the selected library for a saved
+	// match. An unscoped page view must not take over that retry.
+	if debt == nil || debt.MatchFolderID != 0 {
 		return false, nil
 	}
 	if debt.LeaseExpiresAt != nil && !debt.LeaseExpiresAt.Before(now) {
@@ -5249,6 +5273,9 @@ func (s *MetadataService) syncRefreshDebtFailure(ctx context.Context, contentID 
 	if err != nil {
 		return err
 	}
+	// A newly split target can still be pending and owe no other
+	// metadata. Keep its recovery request until a refresh succeeds.
+	reasonMask |= existingReasonMask & refreshDebtReasonSavedMatch
 	if itemHasEpisodeMetadataDebt(item) && hasRefreshDebtReason(existingReasonMask, RefreshDebtReasonEpisodeIncomplete) {
 		reasonMask |= RefreshDebtReasonEpisodeIncomplete
 	}
@@ -9662,14 +9689,8 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 		}
 		if claimedGroup != nil {
 			if existing, ok := s.confirmedOwnershipItem(ctx, claimedGroup.ContentID); ok {
-				if _, linkErr := s.claimGroupAndRelink(ctx, folderID, groupKeyVersion, contentGroupKey, contentRootPath, existing.ContentID); linkErr != nil {
+				if linkErr := s.claimGroupAndRelink(ctx, file, folderID, groupKeyVersion, contentGroupKey, contentRootPath, existing.ContentID); linkErr != nil {
 					return nil, fmt.Errorf("claiming confirmed content group: %w", linkErr)
-				}
-				if linkErr := s.fileRepo.UpdateContentID(ctx, file.ID, file.FilePath, existing.ContentID); linkErr != nil {
-					return nil, fmt.Errorf("linking file to confirmed group item: %w", linkErr)
-				}
-				if err := s.upsertLibraryMembership(ctx, existing.ContentID, folderID); err != nil {
-					s.logLibraryMembershipError("upserting confirmed group membership", existing.ContentID, folderID, err)
 				}
 				res.ContentID = existing.ContentID
 				return res, nil
@@ -9770,16 +9791,20 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 			}
 		}
 		if existing != nil {
-			if isConfirmedOwnershipStatus(existing.Status) {
-				if _, linkErr := s.claimGroupAndRelink(ctx, folderID, groupKeyVersion, contentGroupKey, contentRootPath, existing.ContentID); linkErr != nil {
+			if isConfirmedOwnershipStatus(existing.Status) && s.groupClaimRepo != nil && contentGroupKey != "" {
+				if linkErr := s.claimGroupAndRelink(ctx, file, folderID, groupKeyVersion, contentGroupKey, contentRootPath, existing.ContentID); linkErr != nil {
 					return nil, fmt.Errorf("claiming existing group: %w", linkErr)
 				}
-			}
-			if linkErr := s.fileRepo.UpdateContentID(ctx, file.ID, file.FilePath, existing.ContentID); linkErr != nil {
-				return nil, fmt.Errorf("linking file to existing item: %w", linkErr)
-			}
-			if err := s.upsertLibraryMembership(ctx, existing.ContentID, folderID); err != nil {
-				s.logLibraryMembershipError("upserting existing external-id membership", existing.ContentID, folderID, err)
+			} else {
+				if isConfirmedOwnershipStatus(existing.Status) && contentRootPath != "" {
+					s.claimRoot(ctx, folderID, contentRootPath, existing.ContentID)
+				}
+				if linkErr := s.fileRepo.UpdateContentID(ctx, file.ID, file.FilePath, existing.ContentID); linkErr != nil {
+					return nil, fmt.Errorf("linking file to existing item: %w", linkErr)
+				}
+				if err := s.upsertLibraryMembership(ctx, existing.ContentID, folderID); err != nil {
+					s.logLibraryMembershipError("upserting existing external-id membership", existing.ContentID, folderID, err)
+				}
 			}
 			res.ContentID = existing.ContentID
 			return res, nil
@@ -10074,20 +10099,16 @@ func (s *MetadataService) claimConfirmedSeriesRootOwnership(
 }
 
 func (s *MetadataService) claimGroupAndRelink(
-	ctx context.Context,
-	folderID int,
-	groupKeyVersion int,
-	contentGroupKey string,
-	rootPath string,
-	contentID string,
-) (int, error) {
-	if s != nil && s.rootClaimRepo != nil && rootPath != "" {
+	ctx context.Context, file *models.MediaFile, folderID, groupKeyVersion int,
+	contentGroupKey, rootPath, contentID string,
+) error {
+	if err := s.groupClaimRepo.ClaimAndRelinkFiles(ctx, folderID, groupKeyVersion, contentGroupKey, contentID, file); err != nil {
+		return err
+	}
+	if rootPath != "" {
 		s.claimRoot(ctx, folderID, rootPath, contentID)
 	}
-	if s == nil || s.groupClaimRepo == nil || contentGroupKey == "" {
-		return 0, nil
-	}
-	return s.groupClaimRepo.ClaimAndRelinkFiles(ctx, folderID, groupKeyVersion, contentGroupKey, contentID)
+	return nil
 }
 
 // updateItemStatus sets the status field on a media_items row that is not
