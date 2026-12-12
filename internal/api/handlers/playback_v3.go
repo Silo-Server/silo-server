@@ -257,9 +257,10 @@ type mediaAuthModeV3 struct {
 	proxyEgress bool
 	// hlsVariableSubstitution is the hls delivery's
 	// hls_variable_substitution_v1 feature on /api/v2: a playlist the server
-	// rewrites (FFmpeg's real playlist, a relayed node playlist) may carry a
-	// credential-sized query once through EXT-X-DEFINE. It changes playlist
-	// text only, so it is not part of plan identity.
+	// builds or rewrites (the synthetic or keyframe playlist, FFmpeg's real
+	// playlist, a relayed node playlist) may carry a credential-sized query
+	// once through EXT-X-DEFINE. It changes playlist text only, so it is not
+	// part of plan identity.
 	hlsVariableSubstitution bool
 	// progressiveRangeRefusal is the progressive delivery's
 	// progressive_range_refusal_v1 feature: a progressive remux URL

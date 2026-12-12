@@ -143,7 +143,7 @@ These are the protocol-v3 feature strings this server version advertises:
 | `hls_subtitle_renditions_v1` | An opted-in client receives a `server_transcode_hls` plan's embedded text subtitle as a WebVTT `SUBTITLES` rendition of the plan's HLS stream (`subtitle.hls_rendition`) instead of a sidecar artifact (§8) |
 | `hls_remux_subtitle_renditions_v1` | Only with `hls_subtitle_renditions_v1`. The client also receives a `server_remux_hls` plan's embedded text subtitle as `subtitle.hls_rendition`, on a subtitle playlist that follows the remux's keyframe-cut segments; without it a remux keeps its sidecar (§8) |
 | `hls_copy_mpegts_v1` | Sent by the client in `deliveries.hls.features` rather than `client_features`. The client's `server_remux_hls` plans that copy H.264 or HEVC are packaged as MPEG-TS instead of fragmented MP4, marked by `effective_recipe.segment_container: "mpegts"` (§5) |
-| `hls_variable_substitution_v1` | Sent by the client in `deliveries.hls.features` rather than `client_features`. Playlists the server rewrites may then carry a repeated media credential once through HLS variable substitution (`EXT-X-DEFINE`); without it they keep literal URIs (§4.2) |
+| `hls_variable_substitution_v1` | Sent by the client in `deliveries.hls.features` rather than `client_features`. HLS media playlists may then carry a repeated media credential once through HLS variable substitution (`EXT-X-DEFINE`); without it every playlist keeps literal URIs (§4.2) |
 | `codec_channel_ceilings_v1` | The server honors a delivery's `max_channels_by_codec` (§3). A client that needs a ceiling for one codec only (stereo AAC beside E-AC-3 5.1) sends it there instead of narrowing `max_channels` for every codec |
 | `native_embedded_limitations_v1` | The server honors `limitations` on a `native_embedded` entry and keeps the tracks that player would show wrongly off the native route (§8). A client whose native route needs a limitation must not send that entry to a server without this feature: an older server rejects the field or ignores it and plans those tracks native |
 | `hls_subtitle_renditions_all_v1` | Only with `hls_subtitle_renditions_v1` (and `hls_remux_subtitle_renditions_v1` for a remux). Every embedded text track the source's index can read, up to 64, becomes a WebVTT rendition of the HLS plan's stream, read on demand; those inventory rows carry `hls_rendition`, and switching among them keeps the stream (§8) |
@@ -1126,28 +1126,31 @@ A media playlist whose segment URIs would repeat a credential-sized query (the
 HLS variable substitution: an `EXT-X-DEFINE` at `EXT-X-VERSION:8`, referenced
 as `{$name}` in each URI. The resolved URIs are byte-identical to the literal
 form. Without it a long title's playlist exceeds 4 MiB, which some players
-(Roku) refuse.
+(Roku) refuse. Every playlist uses it only when the start listed
+`hls_variable_substitution_v1` in
+`client_playback_context.deliveries.hls.features`. Without the feature every
+playlist stays literal, for players without `EXT-X-DEFINE` support: clients
+that parse playlists themselves, and native TV players such as webOS's and
+Tizen AVPlay.
 
 - The playlists the server builds itself (the synthetic VOD playlist of an
-  encoded transcode, the complete keyframe playlist of a copy remux, and the
-  subtitle-rendition media playlists) use `silo_query` for every client once
-  the saving reaches 64 KiB.
-- The playlists it rewrites use it only when the start listed
-  `hls_variable_substitution_v1` in
-  `client_playback_context.deliveries.hls.features`: FFmpeg's real copy or
-  sliding playlist (`silo_query`), and a transcode node's playlist relayed by
-  the API (`silo_st`, the token the API adds). There the decision depends only
-  on the value (each URI must save at least 64 bytes), never on how many
-  segments the playlist lists yet, so a still-growing EVENT playlist keeps one
-  form from its first fetch even when its final length is unknown. Without the
-  feature these stay literal, for clients that parse playlists themselves
-  without `EXT-X-DEFINE` support. The capabilities `features` list it. Like the
-  attempt-sticky client features, it is fixed at start: a replan's hls
-  delivery features can neither add nor drop it, because a reused HLS
-  transport keeps serving the form it was built with. It changes playlist text
-  only, so it is not part of plan identity. It rides the stream token and
-  recipe card (the `hvs` claim), so the relay and a restarted server keep the
-  negotiated form.
+  encoded transcode and the complete keyframe playlist of a copy remux) use
+  `silo_query` once the saving reaches 64 KiB.
+- The playlists it rewrites, FFmpeg's real copy or sliding playlist
+  (`silo_query`) and a transcode node's playlist relayed by the API
+  (`silo_st`, the token the API adds), decide by the value alone (each URI
+  must save at least 64 bytes), never by how many segments the playlist lists
+  yet, so a still-growing EVENT playlist keeps one form from its first fetch
+  even when its final length is unknown.
+- A subtitle-rendition media playlist takes the form of the video playlist it
+  follows.
+
+The capabilities `features` list `hls_variable_substitution_v1`. Like the
+attempt-sticky client features, it is fixed at start: a replan's hls delivery
+features can neither add nor drop it, because a reused HLS transport keeps
+serving the form it was built with. It changes playlist text only, so it is
+not part of plan identity. It rides the stream token and recipe card (the
+`hvs` claim), so the relay and a restarted server keep the negotiated form.
 
 A playlist served larger than 3.5 MiB is logged with its session id.
 

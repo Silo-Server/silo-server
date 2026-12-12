@@ -613,7 +613,7 @@ func (s *TranscodeSession) notePlannedSegmentRequest(segNum int) {
 // manifest returns the plan as a complete VOD playlist for the session's
 // segment files, in the same shape as GenerateFullManifest.
 func (p *copySegmentPlan) manifest(opts TranscodeOpts, segPrefix, rawQuery string) []byte {
-	queryDefinition, suffix, queryVersion := syntheticManifestQuery(len(p.durations), rawQuery)
+	queryDefinition, suffix, queryVersion := syntheticManifestQuery(len(p.durations), rawQuery, opts.HLSVariableSubstitution)
 	segExt := hlsSegmentExtension(opts)
 	fmp4 := videoUsesFMP4(opts)
 	hlsVersion := 3

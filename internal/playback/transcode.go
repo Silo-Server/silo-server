@@ -300,9 +300,10 @@ type TranscodeOpts struct {
 	FFmpegLogSink   FFmpegLogSink
 
 	// HLSVariableSubstitution is the client's hls_variable_substitution_v1
-	// delivery feature: FFmpeg's real playlist carries a credential-sized
-	// query once through EXT-X-DEFINE instead of on every segment URI. It
-	// changes playlist text only, never media bytes.
+	// delivery feature: the playlists the server builds and FFmpeg's real
+	// playlist carry a credential-sized query once through EXT-X-DEFINE
+	// instead of on every segment URI. Without it every playlist stays
+	// literal. It changes playlist text only, never media bytes.
 	HLSVariableSubstitution bool
 	// PrepareProgressSink receives PrepareFile's live encode progress. Like
 	// the log sink it is process-local and never frozen into a recipe.
@@ -5212,7 +5213,7 @@ func (s *TranscodeSession) generateSyntheticPlaylist(segPrefix, rawQuery, namePr
 	}
 	segCount := syntheticSegmentCount(totalDur, segDur)
 
-	queryDefinition, suffix, queryVersion := syntheticManifestQuery(segCount, rawQuery)
+	queryDefinition, suffix, queryVersion := syntheticManifestQuery(segCount, rawQuery, opts.HLSVariableSubstitution)
 
 	hlsVersion := 3
 	if initMap {
