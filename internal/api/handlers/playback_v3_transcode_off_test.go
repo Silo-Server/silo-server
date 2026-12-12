@@ -259,6 +259,21 @@ func TestAutoKeepsLanguageWhenSkippingForbiddenAudioConversion(t *testing.T) {
 	}
 	versions := []*models.MediaFile{large, version(83, 7000, "es", "ac3"), version(84, 5000, "en", "aac"), version(85, 4000, "es", "aac")}
 	limits := playback.SessionLimits{TranscodingDisabled: true, AudioTranscodingDisabled: true}
+	t.Run("ordinary fallback after Auto runs out of copies", func(t *testing.T) {
+		source := version(42, 32000, "es", "aac")
+		source.CodecVideo, source.VideoTracks[0].Codec = "hevc", "hevc"
+		// Auto tries the higher bitrate Spanish copy first. Ordinary fallback
+		// tries the higher resolution English copy first.
+		surround := version(83, 7000, "es", "ac3")
+		surround.Resolution = "720p"
+		request := v3HandlerStartRequest()
+		request.QualityPreference = playback.QualityAutoV3
+		request.BandwidthCapKbps = new(7500)
+		_, played := startWithAudioLimitsV3(t, limits, request, source, source, surround, versions[2])
+		if played.PlaybackPlan != nil {
+			t.Fatalf("played file %d despite no compatible Spanish copy", played.PlaybackPlan.EffectiveMediaFileID)
+		}
+	})
 	for _, operation := range []string{"start", "quality change"} {
 		t.Run(operation, func(t *testing.T) {
 			request := v3HandlerStartRequest()

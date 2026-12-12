@@ -286,14 +286,6 @@ func withoutObservedEstimateV3(req playback.StartRequestV3) playback.StartReques
 	return req
 }
 
-// lowerBufferedVersionForIntent is lowerBufferedVersion for a replan with the
-// attempt's desired tracks: a candidate gets the viewer's chosen audio and
-// subtitle. The mounted file supplies the bitrate and track context, and the
-// requested edition anchors discovery if playback is already on an alias.
-func (h *PlaybackHandler) lowerBufferedVersionForIntent(r *http.Request, req playback.StartRequestV3, base, edition *models.MediaFile, audio int, settings playback.PlannerSettingsV3, desired *playback.DesiredTracksV3) (*models.MediaFile, playback.StartRequestV3, int) {
-	return h.lowerBufferedVersion(r, req, base, edition, audio, planningV3{plannerRequestedFile: base, settings: settings}, desired)
-}
-
 func bufferedVersionBudgetV3(req playback.StartRequestV3) int {
 	var budget int
 	if req.BandwidthEstimateKbps != nil {
@@ -315,7 +307,11 @@ func bufferedVersionBudgetV3(req playback.StartRequestV3) int {
 // version plays as it is, then the highest bitrate. Candidate planning proves
 // that the client can copy the video, including HDR, audio and subtitle
 // constraints; a matching bitrate alone is insufficient.
-func (h *PlaybackHandler) lowerBufferedVersion(r *http.Request, req playback.StartRequestV3, base, edition *models.MediaFile, audio int, p planningV3, desired *playback.DesiredTracksV3) (*models.MediaFile, playback.StartRequestV3, int) {
+// The mounted file supplies the bitrate and track context. The requested
+// edition anchors discovery when playback is already on an alias. Carry an
+// audio refusal into the ordinary fallback search in the same pass.
+func (h *PlaybackHandler) lowerBufferedVersion(r *http.Request, req playback.StartRequestV3, base, edition *models.MediaFile, audio int, p *planningV3, desired *playback.DesiredTracksV3) (*models.MediaFile, playback.StartRequestV3, int) {
+	p.audioLanguage = ""
 	if req.QualityPreference != playback.QualityAutoV3 || !req.AllowsAlternateVersions() {
 		return base, req, audio
 	}
@@ -367,7 +363,6 @@ func (h *PlaybackHandler) lowerBufferedVersion(r *http.Request, req playback.Sta
 		}
 		return cmp.Compare(b.bitrate, a.bitrate)
 	})
-	var audioLanguage string
 	for _, version := range fitting {
 		candidate := version.file
 		next, nextAudio, ok := h.bufferedCandidateTracksV3(r, req, base, candidate, audio, desired)
@@ -378,16 +373,16 @@ func (h *PlaybackHandler) lowerBufferedVersion(r *http.Request, req playback.Sta
 			continue
 		}
 		if p.preferredAudio != nil {
-			nextAudio = h.alternateStartAudioV3(r.Context(), p, next, candidate)
+			nextAudio = h.alternateStartAudioV3(r.Context(), *p, next, candidate)
 		}
-		if audioLanguage != "" && fallbackAudioLanguageV3(candidate, nextAudio) != audioLanguage {
+		if p.audioLanguage != "" && fallbackAudioLanguageV3(candidate, nextAudio) != p.audioLanguage {
 			continue
 		}
 		result, _ := h.planPlaybackWithCapabilitiesV3(r.Context(), h.plannerInputV3(r.Context(), planningV3{plannerRequestedFile: base, settings: p.settings}, next, candidate, nextAudio))
 		if result.Terminal != nil && result.Terminal.Reason == playback.TerminalAudioTranscodingDisabledV3 {
 			// As in ordinary fallback, a smaller copy must keep the selected
 			// language when it replaces a route that cannot convert audio.
-			audioLanguage = fallbackAudioLanguageV3(base, audio)
+			p.audioLanguage = fallbackAudioLanguageV3(base, audio)
 		}
 		if result.Plan != nil && result.Plan.Delivery != playback.DeliveryTranscodeHLSV3 {
 			return candidate, next, nextAudio
