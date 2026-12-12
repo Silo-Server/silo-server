@@ -300,32 +300,16 @@ func seedFileSnapshots(ctx context.Context, pool *pgxpool.Pool, folderID int, ro
 	observedLocationSnapshot.queueFileSnapshot(batch, folderID, groups.Locations)
 	groupLocationSnapshot.queueFileSnapshot(batch, folderID, groups.GroupLocations)
 	for _, current := range groups.ScannedGroups {
-		queueLocationRepair(batch, folderID, current, previous)
-		queueSampleRepair(batch, folderID, current.SampleObservedRootPath)
-		if previous != nil && previous.ObservedRootPath != "" && previous.ObservedRootPath != current.SampleObservedRootPath {
-			queueSampleRepair(batch, folderID, previous.ObservedRootPath)
-		}
+		queueLocationRepair(batch, folderID, current)
+		queueSampleRepair(batch, folderID, current.SampleObservedRootPath, previous)
 	}
 	return sendSnapshotBatch(ctx, pool, batch)
 }
 
-// Recount from present files when a file joins or leaves a group, or the
-// saved primary is uncertain. Directory scans write links separately, so
-// the links can identify a suspect primary but cannot prove uniqueness.
-func queueLocationRepair(batch *pgx.Batch, folderID int, current models.ScannedMediaGroup, previous *scanStateFile) {
-	changed := previous == nil || previous.GroupKeyVersion != current.GroupKeyVersion ||
-		previous.ContentGroupKey != current.ContentGroupKey || previous.ObservedRootPath != current.SampleObservedRootPath
-	batch.Queue(`WITH candidate AS (
-			SELECT 1 FROM observed_media_locations l
-			WHERE l.media_folder_id = $1 AND l.observed_root_path = $2
-				AND ($6 OR (l.primary_group_key_version, l.primary_content_group_key) <> ($3, $4)
-					OR ($5 = 'ambiguous' AND l.state <> 'ambiguous')
-					OR EXISTS (
-						SELECT 1 FROM media_group_locations link
-						WHERE link.media_folder_id = $1 AND link.observed_root_path = $2
-							AND (link.group_key_version, link.content_group_key) <> ($3, $4)
-					))
-		), membership AS (
+// A directory scan can stop after writing files but before updating either
+// snapshot. Only present files establish whether a root has a unique group.
+func queueLocationRepair(batch *pgx.Batch, folderID int, current models.ScannedMediaGroup) {
+	batch.Queue(`WITH membership AS (
 			SELECT count(*) AS groups
 			FROM (
 				SELECT $3::int, $4::text
@@ -333,8 +317,6 @@ func queueLocationRepair(batch *pgx.Batch, folderID int, current models.ScannedM
 				SELECT f.group_key_version, f.content_group_key FROM media_files f
 				WHERE f.media_folder_id = $1 AND f.observed_root_path = $2 AND f.missing_since IS NULL
 			) present_groups
-			WHERE EXISTS (SELECT 1 FROM candidate)
-			HAVING count(*) > 0
 		), desired AS (
 			SELECT groups, CASE WHEN groups = 1 THEN $3 ELSE 0 END AS version,
 				CASE WHEN groups = 1 THEN $4 ELSE '' END AS key
@@ -350,24 +332,37 @@ func queueLocationRepair(batch *pgx.Batch, folderID int, current models.ScannedM
 			AND ((l.content_group_count, l.primary_group_key_version, l.primary_content_group_key)
 				IS DISTINCT FROM (d.groups, d.version, d.key)
 				OR ($5 = 'ambiguous' AND l.state <> 'ambiguous'))`,
-		folderID, current.SampleObservedRootPath, current.GroupKeyVersion, current.ContentGroupKey, current.State, changed)
+		folderID, current.SampleObservedRootPath, current.GroupKeyVersion, current.ContentGroupKey, current.State)
 }
 
 // Catalog Health submits the sample root. A split can invalidate the sample
-// of a different group. Read the links at this root, including the ones from
-// before a retry, since the file row may already have its new group key.
-func queueSampleRepair(batch *pgx.Batch, folderID int, root string) {
-	batch.Queue(`WITH affected AS (
-			SELECT g.group_key_version, g.content_group_key, g.sample_file_path, g.sample_observed_root_path, g.state,
+// of a different group. Old links survive a retry after the file write.
+// Also check ambiguous samples directly in case the directory scan that
+// recorded them stopped before writing the links.
+func queueSampleRepair(batch *pgx.Batch, folderID int, root string, previous *scanStateFile) {
+	var previousVersion int
+	var previousKey string
+	if previous != nil {
+		previousVersion, previousKey = previous.GroupKeyVersion, previous.ContentGroupKey
+	}
+	batch.Queue(`WITH candidates AS (
+			SELECT $3::int AS group_key_version, $4::text AS content_group_key WHERE $4 <> ''
+			UNION
+			SELECT group_key_version, content_group_key FROM media_group_locations
+			WHERE media_folder_id = $1 AND observed_root_path = $2
+			UNION
+			SELECT group_key_version, content_group_key FROM scanned_media_groups
+			WHERE media_folder_id = $1 AND state = 'ambiguous' AND sample_observed_root_path = $2
+		), affected AS (
+			SELECT g.group_key_version, g.content_group_key, g.sample_observed_root_path, g.state,
 				EXISTS (
 					SELECT 1 FROM media_files f
 					WHERE f.media_folder_id = $1 AND f.file_path = g.sample_file_path
 						AND f.observed_root_path = g.sample_observed_root_path AND f.missing_since IS NULL
 						AND f.group_key_version = g.group_key_version AND f.content_group_key = g.content_group_key
 				) AS present
-			FROM media_group_locations link
-			JOIN scanned_media_groups g USING (media_folder_id, group_key_version, content_group_key)
-			WHERE link.media_folder_id = $1 AND link.observed_root_path = $2
+			FROM candidates JOIN scanned_media_groups g USING (group_key_version, content_group_key)
+			WHERE g.media_folder_id = $1
 		), invalid AS MATERIALIZED (
 			SELECT * FROM affected a
 			WHERE NOT a.present OR (a.state = 'ambiguous' AND NOT EXISTS (
@@ -392,7 +387,7 @@ func queueSampleRepair(batch *pgx.Batch, folderID int, root string) {
 			LIMIT 1
 		) pick
 		WHERE g.media_folder_id = $1 AND g.group_key_version = a.group_key_version
-			AND g.content_group_key = a.content_group_key`, folderID, root)
+			AND g.content_group_key = a.content_group_key`, folderID, root, previousVersion, previousKey)
 }
 
 func (tb snapshotTable[T]) queueFileSnapshot(batch *pgx.Batch, folderID int, rows []T) {

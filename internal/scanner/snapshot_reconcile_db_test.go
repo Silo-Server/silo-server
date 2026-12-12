@@ -1343,6 +1343,21 @@ func TestScanFileKeepsSharedSnapshotsDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	check()
+
+	// An interrupted walk may have written the second group's file but
+	// left both the original primary and the original set of links.
+	if _, err := pool.Exec(ctx, `UPDATE observed_media_locations l
+		SET content_group_count = 1, primary_group_key_version = f.group_key_version,
+			primary_content_group_key = f.content_group_key
+		FROM media_files f WHERE l.media_folder_id = $1 AND f.media_folder_id = $1 AND f.file_path = $2`,
+		folder.ID, episode(2)); err != nil {
+		t.Fatal(err)
+	}
+	lastSeen = time.Time{}
+	if err := scan.ScanFile(ctx, episode(2), folder); err != nil {
+		t.Fatal(err)
+	}
+	check()
 }
 
 func TestScanFileRefreshesGroupOverrideDB(t *testing.T) {
@@ -1536,6 +1551,12 @@ func TestScanFileAmbiguityTargetsCurrentGroupDB(t *testing.T) {
 				scanConflict()
 			}
 			before := list()[0]
+			if tc.splitAfter {
+				// A directory scan can stop after saving samples but before links.
+				if _, err := pool.Exec(ctx, `DELETE FROM media_group_locations WHERE media_folder_id = $1 AND observed_root_path = $2`, folder.ID, filepath.Dir(a)); err != nil {
+					t.Fatal(err)
+				}
+			}
 			if err := NewMediaIdentityOverrideRepository(pool).Upsert(ctx, models.MediaIdentityOverride{MediaFolderID: folder.ID, Scope: "file", FilePath: a, ForcedTitle: "Other", ForcedTmdbID: "123"}); err != nil {
 				t.Fatal(err)
 			}
