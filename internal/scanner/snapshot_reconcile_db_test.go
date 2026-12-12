@@ -1494,6 +1494,46 @@ func TestScanFileChangesGroupDB(t *testing.T) {
 	}
 }
 
+func fileScanGroups(t *testing.T, pool *pgxpool.Pool, folderID int) []models.ScannedMediaGroup {
+	t.Helper()
+	groups, _, err := NewScannedGroupRepository(pool).ListByFolder(t.Context(), folderID, "", "", 10, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return groups
+}
+
+func TestScanFileRetiresEmptyConflictDB(t *testing.T) {
+	ctx := t.Context()
+	root := t.TempDir()
+	dir := filepath.Join(root, "On Fire (2024)")
+	first := filepath.Join(dir, "On Fire (2024).mkv")
+	conflict := filepath.Join(dir, "Soul on Fire (2025).mkv")
+	writeRelinkTestMedia(t, first, 1)
+	pool, folder, scan := snapshotReconcileLibraryOfType(t, "movies", root)
+	snapshotReconcileScan(t, scan, folder)
+	writeRelinkTestMedia(t, conflict, 2)
+	if err := scan.ScanFile(ctx, conflict, folder); err != nil {
+		t.Fatal(err)
+	}
+	if groups := fileScanGroups(t, pool, folder.ID); len(groups) != 1 || groups[0].State != groupStateAmbiguous {
+		t.Fatalf("expected one ambiguous group, got %+v", groups)
+	}
+	for _, path := range []string{first, conflict} {
+		if err := NewMediaIdentityOverrideRepository(pool).Upsert(ctx, models.MediaIdentityOverride{
+			MediaFolderID: folder.ID, Scope: "file", FilePath: path, ForcedTitle: "Other", ForcedTmdbID: "123",
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := scan.ScanFile(ctx, path, folder); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if groups := fileScanGroups(t, pool, folder.ID); len(groups) != 1 || groups[0].TmdbID != "123" {
+		t.Fatalf("expected only the new override target, got %+v", groups)
+	}
+}
+
 func TestScanFileAmbiguityTargetsCurrentGroupDB(t *testing.T) {
 	for _, tc := range []struct {
 		name        string
@@ -1501,8 +1541,10 @@ func TestScanFileAmbiguityTargetsCurrentGroupDB(t *testing.T) {
 		splitBefore bool
 		splitAfter  bool
 		retry       bool
+		stale       bool
 	}{
 		{name: "sample moves after conflict"},
+		{name: "another root has a stale primary", stale: true, splitAfter: true},
 		{name: "retry after file changed groups", retry: true},
 		{name: "empty group refills", empty: true},
 		{name: "sample stays in a split location", splitBefore: true},
@@ -1518,16 +1560,12 @@ func TestScanFileAmbiguityTargetsCurrentGroupDB(t *testing.T) {
 			if !tc.empty {
 				writeRelinkTestMedia(t, b, 2)
 			}
+			if tc.stale {
+				writeRelinkTestMedia(t, filepath.Join(root, "C", title, title+".mkv"), 5)
+			}
 			pool, folder, scan := snapshotReconcileLibraryOfType(t, "movies", root)
 			snapshotReconcileScan(t, scan, folder)
-			list := func() []models.ScannedMediaGroup {
-				groups, _, err := NewScannedGroupRepository(pool).ListByFolder(ctx, folder.ID, "", "", 10, 0)
-				if err != nil {
-					t.Fatal(err)
-				}
-				return groups
-			}
-			initial := list()
+			initial := fileScanGroups(t, pool, folder.ID)
 			if len(initial) != 1 {
 				t.Fatalf("expected a shared group, got %d", len(initial))
 			}
@@ -1550,7 +1588,15 @@ func TestScanFileAmbiguityTargetsCurrentGroupDB(t *testing.T) {
 			if !tc.empty && !tc.splitBefore {
 				scanConflict()
 			}
-			before := list()[0]
+			before := fileScanGroups(t, pool, folder.ID)[0]
+			if tc.stale {
+				// The scan saved a second group in B but not its location.
+				if _, err := pool.Exec(ctx, `UPDATE media_files SET content_group_key = 'other'
+					WHERE media_folder_id = $1 AND file_path = $2`, folder.ID, b); err != nil {
+					t.Fatal(err)
+				}
+				b = filepath.Join(root, "C", title, title+".mkv")
+			}
 			if tc.splitAfter {
 				// A directory scan can stop after saving samples but before links.
 				if _, err := pool.Exec(ctx, `DELETE FROM media_group_locations WHERE media_folder_id = $1 AND observed_root_path = $2`, folder.ID, filepath.Dir(a)); err != nil {
@@ -1574,7 +1620,7 @@ func TestScanFileAmbiguityTargetsCurrentGroupDB(t *testing.T) {
 			if tc.empty || tc.splitBefore {
 				scanConflict()
 			}
-			for _, group := range list() {
+			for _, group := range fileScanGroups(t, pool, folder.ID) {
 				if group.ContentGroupKey == initial[0].ContentGroupKey && group.State == groupStateAmbiguous {
 					if !group.LastSeenAt.After(before.LastSeenAt) {
 						t.Error("sample changed without advancing last_seen_at")

@@ -370,20 +370,44 @@ func queueSampleRepair(batch *pgx.Batch, folderID int, root string, previous *sc
 				WHERE l.media_folder_id = $1 AND l.observed_root_path = a.sample_observed_root_path
 					AND l.primary_group_key_version = a.group_key_version AND l.primary_content_group_key = a.content_group_key
 			))
+		), retired AS (
+			-- An empty ambiguous group would submit its former sample's
+			-- root as an override for the group that now owns that file.
+			DELETE FROM scanned_media_groups g USING invalid a
+			WHERE g.media_folder_id = $1 AND g.group_key_version = a.group_key_version
+				AND g.content_group_key = a.content_group_key AND a.state = 'ambiguous' AND NOT a.present
+				AND EXISTS (
+					SELECT 1 FROM media_files f WHERE f.media_folder_id = $1
+						AND f.file_path = g.sample_file_path AND f.missing_since IS NULL
+				)
+				AND NOT EXISTS (
+					SELECT 1 FROM media_files f WHERE f.media_folder_id = $1
+						AND f.group_key_version = a.group_key_version AND f.content_group_key = a.content_group_key
+						AND f.missing_since IS NULL
+				)
 		)
 		UPDATE scanned_media_groups g
 		SET sample_file_path = pick.file_path, sample_observed_root_path = pick.observed_root_path,
 			last_seen_at = statement_timestamp()
 		FROM invalid a CROSS JOIN LATERAL (
-			SELECT f.file_path, f.observed_root_path
-			FROM media_files f
-			LEFT JOIN observed_media_locations l ON l.media_folder_id = f.media_folder_id
-				AND l.observed_root_path = f.observed_root_path
-				AND l.primary_group_key_version = f.group_key_version AND l.primary_content_group_key = f.content_group_key
-			WHERE f.media_folder_id = $1 AND f.group_key_version = a.group_key_version
-				AND f.content_group_key = a.content_group_key AND f.missing_since IS NULL
-				AND (NOT a.present OR l.observed_root_path IS NOT NULL)
-			ORDER BY l.observed_root_path IS NULL, f.file_path
+			SELECT member.file_path, member.observed_root_path
+			FROM (
+				SELECT observed_root_path, min(file_path) AS file_path FROM media_files
+				WHERE media_folder_id = $1 AND group_key_version = a.group_key_version
+					AND content_group_key = a.content_group_key AND missing_since IS NULL
+				GROUP BY observed_root_path
+			) member
+			LEFT JOIN observed_media_locations l ON l.media_folder_id = $1
+				AND l.observed_root_path = member.observed_root_path
+			WHERE (NOT a.present AND COALESCE(l.primary_content_group_key, '') = '')
+				OR (l.primary_group_key_version = a.group_key_version AND l.primary_content_group_key = a.content_group_key
+					AND NOT EXISTS (
+					SELECT 1 FROM media_files sibling
+					WHERE sibling.media_folder_id = $1 AND sibling.observed_root_path = member.observed_root_path
+						AND sibling.missing_since IS NULL AND (sibling.group_key_version, sibling.content_group_key)
+							<> (a.group_key_version, a.content_group_key)
+				))
+			ORDER BY COALESCE(l.primary_content_group_key, '') = '', member.file_path
 			LIMIT 1
 		) pick
 		WHERE g.media_folder_id = $1 AND g.group_key_version = a.group_key_version
