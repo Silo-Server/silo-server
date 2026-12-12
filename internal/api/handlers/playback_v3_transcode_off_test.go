@@ -248,6 +248,44 @@ func TestAudioChangeOnAlternateCanReturnToRequestedVersion(t *testing.T) {
 	}
 }
 
+func TestAutoKeepsLanguageWhenSkippingForbiddenAudioConversion(t *testing.T) {
+	large := v3HandlerFixtureFile(t)
+	large.AudioTracks[0].Language = "es"
+	version := func(id, rate int, language, codec string) *models.MediaFile {
+		file := v3HandlerFixtureFile(t)
+		file.ID, file.Bitrate, file.VideoTracks[0].Bitrate = id, rate, rate
+		file.CodecAudio, file.AudioTracks[0].Codec, file.AudioTracks[0].Language = codec, codec, language
+		return file
+	}
+	versions := []*models.MediaFile{large, version(83, 7000, "es", "ac3"), version(84, 5000, "en", "aac"), version(85, 4000, "es", "aac")}
+	limits := playback.SessionLimits{TranscodingDisabled: true, AudioTranscodingDisabled: true}
+	for _, operation := range []string{"start", "quality change"} {
+		t.Run(operation, func(t *testing.T) {
+			request := v3HandlerStartRequest()
+			request.AudioTrackIndex = new(0)
+			request.QualityPreference = playback.QualityAutoV3
+			if operation == "start" {
+				request.BandwidthCapKbps = new(7500)
+			}
+			handler, played := startWithAudioLimitsV3(t, limits, request, large, versions...)
+			if operation == "quality change" {
+				if played.PlaybackPlan == nil || played.PlaybackPlan.EffectiveMediaFileID != large.ID {
+					t.Fatal("expected the full bitrate Spanish version before the cap")
+				}
+				change := autoAudioQualityChangeV3(request, played.PlaybackPlan).Request
+				change.BandwidthCapKbps = new(7500)
+				played = replanPlaybackDecisionV2(t, handler, played.SessionID, change)
+			}
+			if played.PlaybackPlan == nil {
+				t.Fatalf("expected Spanish AAC, got %+v", played.Terminal)
+			}
+			if got := played.PlaybackPlan.EffectiveMediaFileID; got != 85 {
+				t.Fatalf("played file %d, want Spanish AAC on file 85", got)
+			}
+		})
+	}
+}
+
 func spanishTrackChangeV3(request playback.StartRequestV3, plan *playback.PlanV3) playback.ReplanRequestV3 {
 	return playback.ReplanRequestV3{
 		ProtocolVersion: playback.ProtocolV3, Operation: playback.ReplanOperationTrackChangeV3,

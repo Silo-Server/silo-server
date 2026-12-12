@@ -294,6 +294,19 @@ func (h *PlaybackHandler) lowerBufferedVersionForIntent(r *http.Request, req pla
 	return h.lowerBufferedVersion(r, req, base, edition, audio, planningV3{plannerRequestedFile: base, settings: settings}, desired)
 }
 
+func bufferedVersionBudgetV3(req playback.StartRequestV3) int {
+	var budget int
+	if req.BandwidthEstimateKbps != nil {
+		budget = playback.StreamBudgetKbpsV3(*req.BandwidthEstimateKbps)
+	}
+	if req.BandwidthCapKbps != nil && *req.BandwidthCapKbps > 0 {
+		if budget <= 0 || *req.BandwidthCapKbps < budget {
+			budget = *req.BandwidthCapKbps
+		}
+	}
+	return budget
+}
+
 // An Auto budget, whatever set it (a speed test, the connection's reading, a
 // viewer's bitrate cap, a stall, or a learned limit), first tries a lower
 // original of the same edition: it costs the server nothing and keeps its
@@ -306,15 +319,7 @@ func (h *PlaybackHandler) lowerBufferedVersion(r *http.Request, req playback.Sta
 	if req.QualityPreference != playback.QualityAutoV3 || !req.AllowsAlternateVersions() {
 		return base, req, audio
 	}
-	var budget int
-	if req.BandwidthEstimateKbps != nil {
-		budget = playback.StreamBudgetKbpsV3(*req.BandwidthEstimateKbps)
-	}
-	if req.BandwidthCapKbps != nil && *req.BandwidthCapKbps > 0 {
-		if budget <= 0 || *req.BandwidthCapKbps < budget {
-			budget = *req.BandwidthCapKbps
-		}
-	}
+	budget := bufferedVersionBudgetV3(req)
 	if budget <= 0 {
 		return base, req, audio
 	}
@@ -362,6 +367,7 @@ func (h *PlaybackHandler) lowerBufferedVersion(r *http.Request, req playback.Sta
 		}
 		return cmp.Compare(b.bitrate, a.bitrate)
 	})
+	var audioLanguage string
 	for _, version := range fitting {
 		candidate := version.file
 		next, nextAudio, ok := h.bufferedCandidateTracksV3(r, req, base, candidate, audio, desired)
@@ -374,7 +380,15 @@ func (h *PlaybackHandler) lowerBufferedVersion(r *http.Request, req playback.Sta
 		if p.preferredAudio != nil {
 			nextAudio = h.alternateStartAudioV3(r.Context(), p, next, candidate)
 		}
+		if audioLanguage != "" && fallbackAudioLanguageV3(candidate, nextAudio) != audioLanguage {
+			continue
+		}
 		result, _ := h.planPlaybackWithCapabilitiesV3(r.Context(), h.plannerInputV3(r.Context(), planningV3{plannerRequestedFile: base, settings: p.settings}, next, candidate, nextAudio))
+		if result.Terminal != nil && result.Terminal.Reason == playback.TerminalAudioTranscodingDisabledV3 {
+			// As in ordinary fallback, a smaller copy must keep the selected
+			// language when it replaces a route that cannot convert audio.
+			audioLanguage = fallbackAudioLanguageV3(base, audio)
+		}
 		if result.Plan != nil && result.Plan.Delivery != playback.DeliveryTranscodeHLSV3 {
 			return candidate, next, nextAudio
 		}

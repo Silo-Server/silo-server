@@ -2194,6 +2194,13 @@ func (f alternateFallbackV3) isRequestedEdition(file *models.MediaFile) bool {
 	return f.requestedEdition != nil && file.ID == f.requestedEdition.ID
 }
 
+func fallbackAudioLanguageV3(file *models.MediaFile, index int) string {
+	if index < 0 || index >= len(file.AudioTracks) {
+		return ""
+	}
+	return lang.PrimaryLanguage(file.AudioTracks[index].Language)
+}
+
 // planAlternateVersionV3 replaces planned, which the planner refused for a
 // reason another version can avoid, with the first authorized version that
 // plans. A version that drops the viewer's subtitle is held back in case none
@@ -2204,8 +2211,8 @@ func (h *PlaybackHandler) planAlternateVersionV3(ctx context.Context, f alternat
 	// Audio permission alone blocked this track. A copy in another language
 	// cannot replace it, even when the client can decode that copy.
 	audioRefused := planned.result.Terminal != nil && planned.result.Terminal.Reason == playback.TerminalAudioTranscodingDisabledV3
-	if audioRefused && planned.audioIndex >= 0 && planned.audioIndex < len(planned.file.AudioTracks) {
-		f.audioLanguage = lang.PrimaryLanguage(planned.file.AudioTracks[planned.audioIndex].Language)
+	if audioRefused {
+		f.audioLanguage = fallbackAudioLanguageV3(planned.file, planned.audioIndex)
 	}
 	var firstFailure, droppedSubtitle *alternateCandidateV3
 	for _, alternate := range f.alternates {
@@ -2219,6 +2226,10 @@ func (h *PlaybackHandler) planAlternateVersionV3(ctx context.Context, f alternat
 		}
 		switch {
 		case candidate.result.Terminal != nil:
+			// A video refusal can also lead to a copy that needs audio conversion.
+			if candidate.result.Terminal.Reason == playback.TerminalAudioTranscodingDisabledV3 {
+				f.audioLanguage = fallbackAudioLanguageV3(planned.file, planned.audioIndex)
+			}
 			if firstFailure == nil {
 				firstFailure = &candidate
 			}
@@ -2278,8 +2289,7 @@ func (h *PlaybackHandler) planAlternateCandidateV3(ctx context.Context, f altern
 		candidate.result = playback.PlannerResultV3{Terminal: &playback.TerminalV3{Reason: terminalSubtitleUnavailableInVersionV3, Message: message, Retryable: false}}
 		return candidate, subtitleDropped, true
 	}
-	if f.audioLanguage != "" && (candidate.audioIndex < 0 || candidate.audioIndex >= len(file.AudioTracks) ||
-		lang.PrimaryLanguage(file.AudioTracks[candidate.audioIndex].Language) != f.audioLanguage) {
+	if f.audioLanguage != "" && fallbackAudioLanguageV3(file, candidate.audioIndex) != f.audioLanguage {
 		return alternateCandidateV3{}, false, false
 	}
 	if err := preflightPlaybackFile(ctx, file, h.MissingMarker, h.EventsHub); err != nil {
