@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"maps"
 	"slices"
 	"strconv"
 
@@ -33,6 +32,7 @@ type TMDBFindClient interface {
 // a TMDB ID. Detected by type assertion; *CatalogPresence implements it.
 type presenceGaps interface {
 	TitlesWithoutTMDBID(ctx context.Context, mediaType MediaType, limit int) ([]catalog.TitleWithoutTMDBID, error)
+	LookupWithoutTMDBID(ctx context.Context, mediaType MediaType, candidates []PresenceCandidate) (map[int]PresenceMatch, error)
 }
 
 // PersonTitle is a title a person is credited on, with the roles they had on
@@ -360,7 +360,7 @@ func (s *Service) heldWithoutTMDBID(ctx context.Context, results []MediaResult) 
 		if finder, ok := s.tmdb.(TMDBFindClient); ok && len(titles) <= len(unmatched) {
 			found, err = s.matchLibraryGaps(ctx, finder, mediaType, titles, unmatched)
 		} else {
-			found, err = s.matchByOtherIDs(ctx, mediaType, unmatched)
+			found, err = s.matchByOtherIDs(ctx, gaps, mediaType, unmatched)
 		}
 		if err != nil {
 			return nil, err
@@ -411,19 +411,21 @@ func (s *Service) matchLibraryGaps(ctx context.Context, finder TMDBFindClient, m
 	return availableIDs(matches), nil
 }
 
-// matchByOtherIDs looks the TMDB IDs up with their IMDb and TVDB IDs, as the
-// request presence check does, and returns those the library holds under a
-// title without a TMDB ID. The presence check also accepts a series sharing
-// the TVDB ID under another TMDB ID, but the TMDB ID already decided such a
-// title, so it does not count here. It writes no TMDB ID back to the
-// catalog: this is a read.
-func (s *Service) matchByOtherIDs(ctx context.Context, mediaType MediaType, tmdbIDs []int) ([]int, error) {
+// matchByOtherIDs looks the TMDB IDs up with their IMDb and TVDB IDs among
+// the library titles without a TMDB ID, and returns those the library holds.
+// Unlike the request presence check it skips a series that shares a TVDB ID
+// but has another TMDB ID: the TMDB ID already decided that title. It writes
+// no TMDB ID back to the catalog: this is a read.
+func (s *Service) matchByOtherIDs(ctx context.Context, gaps presenceGaps, mediaType MediaType, tmdbIDs []int) ([]int, error) {
+	candidates := make([]PresenceCandidate, 0, len(tmdbIDs))
+	for _, id := range tmdbIDs {
+		candidates = append(candidates, PresenceCandidate{TMDBID: id})
+	}
 	ctx = withoutPresenceBackfill(withFullPresence(ctx))
-	matches, err := s.lookupAvailable(ctx, mediaType, tmdbIDs)
+	matches, err := gaps.LookupWithoutTMDBID(ctx, mediaType, s.hydratePresenceCandidates(ctx, mediaType, candidates))
 	if err != nil {
 		return nil, err
 	}
-	maps.DeleteFunc(matches, func(_ int, match PresenceMatch) bool { return match.ItemHasTMDBID })
 	return availableIDs(matches), nil
 }
 

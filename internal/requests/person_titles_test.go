@@ -320,20 +320,43 @@ func TestPersonMissingTitlesReportsTMDBUnavailable(t *testing.T) {
 
 // tvdbOnlyCatalog is a library holding one series, s-held, under TVDB ID 555
 // alone, with gaps as its series without a TMDB ID. With heldTMDBID, s-held
-// also has a TMDB ID of its own, another one than the credit's.
+// also has a TMDB ID of its own, another one than the credit's. With
+// imdbTwin, a second entry, s-twin, holds the series under IMDb ID tt555
+// alone.
 type tvdbOnlyCatalog struct {
 	gaps       []catalog.TitleWithoutTMDBID
 	heldTMDBID bool
+	imdbTwin   bool
+}
+
+// match returns the entry a candidate names, a TVDB match first as in the
+// catalog query, among all entries or only those without a TMDB ID.
+func (c tvdbOnlyCatalog) match(candidate catalog.ExternalIDLookupCandidate, withoutTMDBID bool) (catalog.ExternalIDMatchRow, bool) {
+	if candidate.TVDBID == "555" && (!withoutTMDBID || !c.heldTMDBID) {
+		return catalog.ExternalIDMatchRow{QueryTMDBID: candidate.TMDBID, MediaID: "s-held", MatchedProvider: "tvdb"}, true
+	}
+	if c.imdbTwin && candidate.IMDbID == "tt555" {
+		return catalog.ExternalIDMatchRow{QueryTMDBID: candidate.TMDBID, MediaID: "s-twin", MatchedProvider: "imdb"}, true
+	}
+	return catalog.ExternalIDMatchRow{}, false
+}
+
+func (c tvdbOnlyCatalog) lookup(candidates []catalog.ExternalIDLookupCandidate, withoutTMDBID bool) []catalog.ExternalIDMatchRow {
+	var rows []catalog.ExternalIDMatchRow
+	for _, candidate := range candidates {
+		if row, ok := c.match(candidate, withoutTMDBID); ok {
+			rows = append(rows, row)
+		}
+	}
+	return rows
 }
 
 func (c tvdbOnlyCatalog) LookupExternalIDs(_ context.Context, _ string, candidates []catalog.ExternalIDLookupCandidate) ([]catalog.ExternalIDMatchRow, error) {
-	var rows []catalog.ExternalIDMatchRow
-	for _, candidate := range candidates {
-		if candidate.TVDBID == "555" {
-			rows = append(rows, catalog.ExternalIDMatchRow{QueryTMDBID: candidate.TMDBID, MediaID: "s-held", MatchedProvider: "tvdb", ItemHasTMDBID: c.heldTMDBID})
-		}
-	}
-	return rows, nil
+	return c.lookup(candidates, false), nil
+}
+
+func (c tvdbOnlyCatalog) LookupExternalIDsWithoutTMDBID(_ context.Context, _ string, candidates []catalog.ExternalIDLookupCandidate) ([]catalog.ExternalIDMatchRow, error) {
+	return c.lookup(candidates, true), nil
 }
 
 func (c tvdbOnlyCatalog) TitlesWithoutTMDBID(_ context.Context, itemType string, limit int) ([]catalog.TitleWithoutTMDBID, error) {
@@ -348,7 +371,8 @@ func (c tvdbOnlyCatalog) TitlesWithoutTMDBID(_ context.Context, itemType string,
 // whichever side is smaller: the library's titles without a TMDB ID, or the
 // person's credits the TMDB ID did not match. A series sharing the TVDB ID
 // but holding another TMDB ID is another TMDB entry, so the credit stays
-// missing whichever side the lookup works from.
+// missing whichever side the lookup works from, unless another library
+// entry without a TMDB ID holds it.
 func TestPersonMissingTitlesKnowsSeriesHeldByTVDBID(t *testing.T) {
 	gap := func(contentID, tvdbID string) catalog.TitleWithoutTMDBID {
 		return catalog.TitleWithoutTMDBID{ContentID: contentID, TVDBID: tvdbID}
@@ -357,21 +381,26 @@ func TestPersonMissingTitlesKnowsSeriesHeldByTVDBID(t *testing.T) {
 		name          string
 		gaps          []catalog.TitleWithoutTMDBID
 		heldTMDBID    bool
+		imdbTwin      bool
 		wantMissing   []int
 		wantFind      int
 		wantExternals []int
 	}{
 		// One library title without a TMDB ID against two unmatched series:
 		// ask TMDB for that title's TMDB ID.
-		{"few library gaps", []catalog.TitleWithoutTMDBID{gap("s-held", "555")}, false, []int{21, 30}, 1, nil},
+		{"few library gaps", []catalog.TitleWithoutTMDBID{gap("s-held", "555")}, false, false, []int{21, 30}, 1, nil},
 		// More such titles than unmatched series: ask TMDB for the two
 		// credits' TVDB IDs instead.
-		{"many library gaps", []catalog.TitleWithoutTMDBID{gap("s-held", "555"), gap("s-2", "556"), gap("s-3", "557")}, false, []int{21, 30}, 0, []int{20, 21}},
+		{"many library gaps", []catalog.TitleWithoutTMDBID{gap("s-held", "555"), gap("s-2", "556"), gap("s-3", "557")}, false, false, []int{21, 30}, 0, []int{20, 21}},
 		// The series sharing credit 20's TVDB ID has its own TMDB ID, so it
 		// is no gap: with no gaps the credit is missing, and other gaps that
 		// send the lookup through the credits' TVDB IDs must not change that.
-		{"held under another TMDB ID, no gaps", nil, true, []int{20, 21, 30}, 0, nil},
-		{"held under another TMDB ID, many gaps", []catalog.TitleWithoutTMDBID{gap("s-2", "556"), gap("s-3", "557"), gap("s-4", "558")}, true, []int{20, 21, 30}, 0, []int{20, 21}},
+		{"held under another TMDB ID, no gaps", nil, true, false, []int{20, 21, 30}, 0, nil},
+		{"held under another TMDB ID, many gaps", []catalog.TitleWithoutTMDBID{gap("s-2", "556"), gap("s-3", "557"), gap("s-4", "558")}, true, false, []int{20, 21, 30}, 0, []int{20, 21}},
+		// A second entry holds the series by IMDb ID alone: it is held even
+		// though the entry sharing its TVDB ID has another TMDB ID and would
+		// win a lookup across every entry.
+		{"held by IMDb beside an entry with another TMDB ID", []catalog.TitleWithoutTMDBID{{ContentID: "s-twin", IMDbID: "tt555"}, gap("s-2", "556"), gap("s-3", "557")}, true, true, []int{21, 30}, 0, []int{20, 21}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			client := &creditsTMDBClient{
@@ -382,9 +411,9 @@ func TestPersonMissingTitlesKnowsSeriesHeldByTVDBID(t *testing.T) {
 				},
 				byTVDB: map[string]int{"555": 20},
 			}
-			client.externalIDsByID = map[int]*tmdb.ExternalIDs{20: {TVDBID: 555}, 21: {TVDBID: 999}}
+			client.externalIDsByID = map[int]*tmdb.ExternalIDs{20: {TVDBID: 555, IMDbID: "tt555"}, 21: {TVDBID: 999}}
 			backfill := &fakeTMDBBackfiller{}
-			presence := &CatalogPresence{items: tvdbOnlyCatalog{gaps: tc.gaps, heldTMDBID: tc.heldTMDBID}, tmdbBackfill: backfill}
+			presence := &CatalogPresence{items: tvdbOnlyCatalog{gaps: tc.gaps, heldTMDBID: tc.heldTMDBID, imdbTwin: tc.imdbTwin}, tmdbBackfill: backfill}
 			store := newFakeStore()
 			store.settings.RequestsEnabled = true
 			service := NewService(store, client, presence)

@@ -3430,9 +3430,6 @@ type ExternalIDMatchRow struct {
 	MatchedProvider string
 	LibraryID       string
 	Title           string
-	// ItemHasTMDBID reports whether the matched item has a bare numeric TMDB
-	// ID of its own, as TitlesWithoutTMDBID defines it.
-	ItemHasTMDBID bool
 }
 
 // LookupTMDBIDs returns one row per matching media item that has its tmdb_id
@@ -3468,15 +3465,22 @@ func (r *ItemRepository) LookupTMDBIDs(ctx context.Context, mediaType string, tm
 	return out, nil
 }
 
-// itemHasTMDBIDSQL is true when media item mi has a bare numeric TMDB ID in
-// its own column or a provider ID row: the titles TitlesWithoutTMDBID leaves
-// out.
-const itemHasTMDBIDSQL = `(COALESCE(mi.tmdb_id, '') ~ '^[0-9]+$' OR EXISTS (
+// withoutTMDBIDSQL keeps media item mi only when it has no bare numeric TMDB
+// ID in its own column or a provider ID row, as TitlesWithoutTMDBID lists.
+const withoutTMDBIDSQL = `
+			  AND COALESCE(mi.tmdb_id, '') !~ '^[0-9]+$'
+			  AND NOT EXISTS (
 				SELECT 1 FROM media_item_provider_ids tmdb
 				WHERE tmdb.content_id = mi.content_id AND tmdb.provider = 'tmdb'
-				  AND tmdb.provider_id ~ '^[0-9]+$'))`
+				  AND tmdb.provider_id ~ '^[0-9]+$')`
 
-func lookupExternalIDsSQL() string {
+// lookupExternalIDsSQL is the LookupExternalIDs query. With withoutTMDBID it
+// matches only items without a TMDB ID of their own.
+func lookupExternalIDsSQL(withoutTMDBID bool) string {
+	itemFilter := ""
+	if withoutTMDBID {
+		itemFilter = withoutTMDBIDSQL
+	}
 	return fmt.Sprintf(`
 		WITH requested(query_tmdb_id, provider, provider_id, ord) AS (
 			SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::int[])
@@ -3485,8 +3489,7 @@ func lookupExternalIDsSQL() string {
 			SELECT r.query_tmdb_id, mi.content_id, r.provider, mil.media_folder_id::text, mi.title, r.ord,
 			       CASE r.provider WHEN 'tmdb' THEN 0 WHEN 'tvdb' THEN 1 WHEN 'imdb' THEN 2 ELSE 3 END AS provider_rank,
 			       COALESCE(mi.tmdb_id, '') AS item_tmdb_id, COALESCE(mi.tvdb_id, '') AS item_tvdb_id,
-			       COALESCE(mi.imdb_id, '') AS item_imdb_id,
-			       %s AS item_has_tmdb_id
+			       COALESCE(mi.imdb_id, '') AS item_imdb_id
 			FROM requested r
 			JOIN media_items mi
 			  ON mi.type = $5
@@ -3497,14 +3500,13 @@ func lookupExternalIDsSQL() string {
 			 )
 			JOIN media_item_libraries mil ON mil.content_id = mi.content_id
 			JOIN media_folders mf ON mf.id = mil.media_folder_id
-			WHERE mf.enabled = true
+			WHERE mf.enabled = true%[1]s
 		),
 		provider_matches AS (
 			SELECT r.query_tmdb_id, mi.content_id, r.provider, mil.media_folder_id::text, mi.title, r.ord,
 			       CASE r.provider WHEN 'tmdb' THEN 0 WHEN 'tvdb' THEN 1 WHEN 'imdb' THEN 2 ELSE 3 END AS provider_rank,
 			       COALESCE(mi.tmdb_id, '') AS item_tmdb_id, COALESCE(mi.tvdb_id, '') AS item_tvdb_id,
-			       COALESCE(mi.imdb_id, '') AS item_imdb_id,
-			       %s AS item_has_tmdb_id
+			       COALESCE(mi.imdb_id, '') AS item_imdb_id
 			FROM requested r
 			JOIN media_item_provider_ids mip
 			  ON mip.provider = r.provider
@@ -3513,24 +3515,45 @@ func lookupExternalIDsSQL() string {
 			JOIN media_items mi ON mi.content_id = mip.content_id AND mi.type = $5
 			JOIN media_item_libraries mil ON mil.content_id = mi.content_id
 			JOIN media_folders mf ON mf.id = mil.media_folder_id
-			WHERE mf.enabled = true
+			WHERE mf.enabled = true%[1]s
 		)
 		-- Every match, best first per query_tmdb_id. LookupExternalIDs keeps
 		-- the first one that names the requested title.
 		SELECT query_tmdb_id, content_id, provider, media_folder_id, title, ord,
-		       item_tmdb_id, item_tvdb_id, item_imdb_id, item_has_tmdb_id
+		       item_tmdb_id, item_tvdb_id, item_imdb_id
 		FROM (
 			SELECT * FROM direct_matches
 			UNION ALL
 			SELECT * FROM provider_matches
 		) matches
-		ORDER BY query_tmdb_id, provider_rank ASC, ord ASC, content_id ASC, media_folder_id ASC`, itemHasTMDBIDSQL, itemHasTMDBIDSQL)
+		ORDER BY query_tmdb_id, provider_rank ASC, ord ASC, content_id ASC, media_folder_id ASC`, itemFilter)
 }
 
 func (r *ItemRepository) LookupExternalIDs(
 	ctx context.Context,
 	mediaType string,
 	candidates []ExternalIDLookupCandidate,
+) ([]ExternalIDMatchRow, error) {
+	return r.lookupExternalIDs(ctx, mediaType, candidates, false)
+}
+
+// LookupExternalIDsWithoutTMDBID is LookupExternalIDs among the items that
+// have no TMDB ID of their own, the titles TitlesWithoutTMDBID lists. An
+// item with another TMDB ID never wins a candidate here, so a candidate it
+// shares a TVDB ID with can still match an item that has no TMDB ID.
+func (r *ItemRepository) LookupExternalIDsWithoutTMDBID(
+	ctx context.Context,
+	mediaType string,
+	candidates []ExternalIDLookupCandidate,
+) ([]ExternalIDMatchRow, error) {
+	return r.lookupExternalIDs(ctx, mediaType, candidates, true)
+}
+
+func (r *ItemRepository) lookupExternalIDs(
+	ctx context.Context,
+	mediaType string,
+	candidates []ExternalIDLookupCandidate,
+	withoutTMDBID bool,
 ) ([]ExternalIDMatchRow, error) {
 	if len(candidates) == 0 {
 		return nil, nil
@@ -3561,7 +3584,7 @@ func (r *ItemRepository) LookupExternalIDs(
 		return nil, nil
 	}
 
-	rows, err := r.pool.Query(ctx, lookupExternalIDsSQL(), queryTMDBIDs, providers, providerIDs, ordinals, mediaType)
+	rows, err := r.pool.Query(ctx, lookupExternalIDsSQL(withoutTMDBID), queryTMDBIDs, providers, providerIDs, ordinals, mediaType)
 	if err != nil {
 		return nil, fmt.Errorf("lookup external ids: %w", err)
 	}
@@ -3574,7 +3597,7 @@ func (r *ItemRepository) LookupExternalIDs(
 		var ord int32
 		var itemTMDB, itemTVDB, itemIMDb string
 		if err := rows.Scan(&row.QueryTMDBID, &row.MediaID, &row.MatchedProvider, &row.LibraryID, &row.Title,
-			&ord, &itemTMDB, &itemTVDB, &itemIMDb, &row.ItemHasTMDBID); err != nil {
+			&ord, &itemTMDB, &itemTVDB, &itemIMDb); err != nil {
 			return nil, fmt.Errorf("scanning external id lookup row: %w", err)
 		}
 		if matched[row.QueryTMDBID] {
