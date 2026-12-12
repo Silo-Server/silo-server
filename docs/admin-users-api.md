@@ -151,8 +151,11 @@ holding the old ETag gets 412 instead of writing the deleted library back.
 
 Account editor and list rows carry `password_login` and `password_change_required`.
 `password_login` is true while the account can sign in with a local password: local
-password sign-in is on for it and it has a password. Linking an external sign-in
-identity turns it off unless the account is break-glass. Setting a password on
+password sign-in is on for it and it has a password. Linking OIDC or LDAP turns it off
+unless the account is break-glass. Clearing `break_glass` also turns it off for a
+[usable provider link](architecture/external-sign-in.md#local-password-policy)
+unless the account must replace a temporary password or the same update sets a
+password. Setting a password on
 update turns local password sign-in back on, so `password_login` is true afterwards;
 this is how an administrator recovers an account whose provider is gone, and
 clients keep the set-password action for accounts where it is false. Only the server

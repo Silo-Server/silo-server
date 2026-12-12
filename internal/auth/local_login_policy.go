@@ -285,6 +285,14 @@ func signInProviderEnabled(ctx context.Context, db plugins.SignInQuerier, public
 	return len(providers) > 0, err
 }
 
+func currentSignInProviders(ctx context.Context, db plugins.SignInQuerier) ([]int, error) {
+	publicURL, err := readServerSetting(ctx, db, config.ServerPublicURLSettingKey)
+	if err != nil {
+		return nil, err
+	}
+	return signInProviders(ctx, db, publicURL)
+}
+
 // signInProviders answers the installations that can sign people in, by the
 // rule signInProviderEnabled states: an enabled installation with an enabled
 // OIDC or LDAP binding, and for an OpenID Connect binding a public URL. The
@@ -452,11 +460,7 @@ func (s *IdentityService) LocalPasswordOffAccounts(ctx context.Context, q LocalP
 		matching = saved
 	}
 	page.EmailAutoMatch = matching
-	publicURL, err := readServerSetting(ctx, s.pool, config.ServerPublicURLSettingKey)
-	if err != nil {
-		return page, err
-	}
-	providers, err := signInProviders(ctx, s.pool, publicURL)
+	providers, err := currentSignInProviders(ctx, s.pool)
 	if err != nil {
 		return page, err
 	}
@@ -511,11 +515,13 @@ func usableBreakGlass(user *models.User) bool {
 // (input nil deletes it) that would remove the last usable break-glass admin
 // while local password sign-in is off. It runs in the account mutation's
 // transaction and takes the settings lock, so a concurrent settings write
-// cannot turn local sign-in off in between.
+// cannot turn local sign-in off in between. When the account loses break-glass
+// status, it also applies the linked provider's password policy to input.
 func EnsureBreakGlassAfterAdminChange(ctx context.Context, tx pgx.Tx, current *models.User, input *models.UpdateUserInput) error {
-	if !usableBreakGlass(current) {
+	if current == nil || !current.BreakGlass || !current.HasLocalPassword() {
 		return nil
 	}
+	checkLink := false
 	if input != nil {
 		after := *current
 		if input.BreakGlass != nil {
@@ -536,15 +542,48 @@ func EnsureBreakGlassAfterAdminChange(ctx context.Context, tx pgx.Tx, current *m
 		if usableBreakGlass(&after) {
 			return nil
 		}
+		// Setting a password explicitly enables local sign-in. A temporary
+		// password must remain usable until the account replaces it.
+		checkLink = !after.BreakGlass && input.LocalPasswordLoginEnabled == nil && !current.PasswordChangeRequired
+	}
+	guardLastAdmin := usableBreakGlass(current)
+	if !guardLastAdmin && !checkLink {
+		return nil
 	}
 	if err := lockServerSettings(ctx, tx); err != nil {
 		return err
 	}
+	if guardLastAdmin {
+		if err := ensureOtherBreakGlassAdmin(ctx, tx, current.ID); err != nil {
+			return err
+		}
+	}
+	if !checkLink {
+		return nil
+	}
+	providers, err := currentSignInProviders(ctx, tx)
+	if err != nil || len(providers) == 0 {
+		return err
+	}
+	var linked bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM plugin_auth_identities
+		WHERE user_id = $1 AND plugin_installation_id = ANY($2)
+		AND NOT (last_check_status = ANY($3) OR pending_refusal = ANY($3)))`,
+		current.ID, providers, refusalStatuses).Scan(&linked); err != nil {
+		return fmt.Errorf("checking for a linked sign-in provider: %w", err)
+	}
+	if linked {
+		input.LocalPasswordLoginEnabled = new(false)
+	}
+	return nil
+}
+
+func ensureOtherBreakGlassAdmin(ctx context.Context, tx pgx.Tx, excludeID int) error {
 	allowed, err := localPasswordLoginAllowed(ctx, tx)
 	if err != nil || allowed {
 		return err
 	}
-	count, err := usableBreakGlassCount(ctx, tx, current.ID)
+	count, err := usableBreakGlassCount(ctx, tx, excludeID)
 	if err != nil {
 		return err
 	}
