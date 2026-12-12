@@ -389,6 +389,7 @@ function EpisodeList({
                   <ArtworkImg src={ep.still_url} className="h-full w-full object-cover" />
                   {opened.includes(ep.content_id) && (
                     <EpisodeStillLock
+                      libraryId={libraryId}
                       contentId={ep.content_id}
                       seriesImagesLocked={seriesImagesLocked}
                     />
@@ -528,14 +529,21 @@ function EpisodeEditDialog({
 // The still's own lock, on the episode row. A series' "Lock all artwork"
 // covers it too; that lock is changed on the Artwork tab.
 function EpisodeStillLock({
+  libraryId,
   contentId,
   seriesImagesLocked,
 }: {
+  libraryId?: number;
   contentId: string;
   seriesImagesLocked: boolean;
 }) {
   const t = useT();
-  const { data: episode, isError, isFetching, refetch } = useCatalogItemDetail(contentId);
+  const {
+    data: episode,
+    isError,
+    isFetching,
+    refetch,
+  } = useCatalogItemDetail(contentId, libraryId);
   if (!episode && !isError) return null;
   const episodeImagesLocked = episode?.locked_fields?.includes(FIELD_IMAGES) ?? false;
   return (

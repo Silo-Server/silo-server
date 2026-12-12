@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 
 	"github.com/jackc/pgx/v5"
@@ -39,14 +40,10 @@ func (h *AdminSplitHandler) splitSeriesMatch(ctx context.Context, source *models
 	if len(selected) == 0 {
 		return "", errInvalidMatchLibrary
 	}
-	if choice.Provider != "" {
-		// Only the verified provider identifies this split. Its detail
-		// response supplies cross-references, not unverified request keys.
-		for key := range ids {
-			if key != choice.Provider && !slices.Contains(contentid.AnchorPrecedence(source.Type), key) {
-				delete(ids, key)
-			}
-		}
+	if choice.VerifiedIDs != nil {
+		// Identify must use the same IDs that selected the destination.
+		clear(ids)
+		maps.Copy(ids, choice.VerifiedIDs)
 	}
 	target := splitTarget{
 		contentID:   choice.ContentID,

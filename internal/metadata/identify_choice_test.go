@@ -31,6 +31,10 @@ func TestSharedSeriesChoice(t *testing.T) {
 		t.Fatalf("same show needs no split: %+v, %v", target, err)
 	}
 
+	league.metadataResult.ProviderIDs = map[string]string{"league": "7", "tvdb": "22"}
+	if target, err = h.service.PrepareSeriesMatch(t.Context(), tv, 2, folders, ids); err != nil || target == nil || target.VerifiedIDs["tvdb"] != "22" || target.ContentID != "series-tvdb-22" {
+		t.Fatalf("missing search anchor on detail = %+v, %v", target, err)
+	}
 	ids["tvdb"] = "22"
 	if target, err = h.service.PrepareSeriesMatch(t.Context(), tv, 2, folders, ids); err != nil || target == nil || target.ContentID != "series-tvdb-22" || target.Provider != "league" {
 		t.Fatalf("league with TVDB reference = %+v, %v", target, err)

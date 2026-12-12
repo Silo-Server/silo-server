@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/contentid"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -108,6 +109,24 @@ func (s *MetadataService) localIdentityConflict(ctx context.Context, mode Refres
 	// another case than the sanitized one the file declares.
 	stored = canonicalIdentityProviderIDs(stored)
 	suppressProviderIDValues(stored, stale)
+	// A local item chosen by a specialist provider can have an identity
+	// without any canonical IDs. The old NFO cannot confirm that choice.
+	if len(stored) == 0 && contentid.IsLocal(contentID) {
+		chosen, err := s.identityChosen(ctx, contentID)
+		if err != nil || !chosen {
+			return false, err
+		}
+		durable, err := s.loadDurableProviderIDs(ctx, contentID)
+		if err != nil {
+			return false, err
+		}
+		suppressProviderIDValues(durable, stale)
+		for _, key := range providerIDLookupKeys(durable) {
+			if !slices.Contains(trustedSearchIDKeys, key) {
+				return true, nil
+			}
+		}
+	}
 	if !identityChoiceCorrects(declared, stored) {
 		// The file confirms or extends the stored identity.
 		return false, nil

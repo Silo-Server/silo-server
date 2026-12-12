@@ -21,7 +21,8 @@ type SeriesMatchTarget struct {
 	Existing  bool
 	// RelatedIDs holds only additional IDs confirmed by this provider
 	// that still belong to the source from a previous Identify.
-	RelatedIDs map[string]string
+	RelatedIDs  map[string]string
+	VerifiedIDs map[string]string
 }
 
 // PrepareSeriesMatch resolves a correction before the split commits any files
@@ -63,6 +64,13 @@ func (s *MetadataService) PrepareSeriesMatch(ctx context.Context, source *models
 	}
 	target.Title, target.Year = detail.Title, detail.Year
 	if target.Provider != "" {
+		// Detail may carry an anchor the search result omitted. Use it
+		// both when choosing an existing owner and when rechecking it.
+		maps.Copy(chosen, canonicalIdentityProviderIDs(detail.ProviderIDs))
+		target.VerifiedIDs = chosen
+		if id, ok := contentid.ForSeries(providerIDsStruct(chosen)); ok {
+			target.ContentID = id
+		}
 		for _, key := range providerIDLookupKeys(detail.ProviderIDs) {
 			if key == target.Provider || slices.Contains(trustedSearchIDKeys, key) || stored[key] != detail.ProviderIDs[key] {
 				continue
@@ -72,6 +80,9 @@ func (s *MetadataService) PrepareSeriesMatch(ctx context.Context, source *models
 			}
 			target.RelatedIDs[key] = stored[key]
 		}
+	}
+	if target.ContentID == source.ContentID {
+		return nil, nil
 	}
 	owner, err := s.findExistingByProviderIDs(ctx, chosen, source.Type, source.ContentID)
 	if err != nil {
