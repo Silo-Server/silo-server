@@ -31,8 +31,8 @@ import (
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/directconn"
 	"github.com/Silo-Server/silo-server/internal/keptsub"
+	"github.com/Silo-Server/silo-server/internal/lang"
 	"github.com/Silo-Server/silo-server/internal/logredact"
-	"github.com/Silo-Server/silo-server/internal/mediatrack"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/netaccess"
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
@@ -2174,7 +2174,7 @@ type alternateFallbackV3 struct {
 	accessFilter catalog.AccessFilter
 	// alternates are the versions to try, in order.
 	alternates []*models.MediaFile
-	// A track change must not silently replace the language the viewer picked.
+	// The language of the track that would have needed audio conversion.
 	audioLanguage string
 	// mapTracks moves the viewer's audio and subtitle selection onto candidate
 	// by editing request. A start and a replan move it from different files.
@@ -2201,6 +2201,12 @@ func (f alternateFallbackV3) isRequestedEdition(file *models.MediaFile) bool {
 // the subtitle comes first. When none plays, keep the audio permission
 // refusal of the planned file or report the first alternate's failure.
 func (h *PlaybackHandler) planAlternateVersionV3(ctx context.Context, f alternateFallbackV3, planned alternateCandidateV3) (chosen alternateCandidateV3, subtitleDegraded, subtitleNotShown bool) {
+	// Audio permission alone blocked this track. A copy in another language
+	// cannot replace it, even when the client can decode that copy.
+	audioRefused := planned.result.Terminal != nil && planned.result.Terminal.Reason == playback.TerminalAudioTranscodingDisabledV3
+	if audioRefused && planned.audioIndex >= 0 && planned.audioIndex < len(planned.file.AudioTracks) {
+		f.audioLanguage = lang.PrimaryLanguage(planned.file.AudioTracks[planned.audioIndex].Language)
+	}
 	var firstFailure, droppedSubtitle *alternateCandidateV3
 	for _, alternate := range f.alternates {
 		// Parts of a presentation share the item and edition, but play different content.
@@ -2240,7 +2246,7 @@ func (h *PlaybackHandler) planAlternateVersionV3(ctx context.Context, f alternat
 	switch {
 	case droppedSubtitle != nil:
 		return *droppedSubtitle, true, false
-	case planned.result.Terminal != nil && planned.result.Terminal.Reason == playback.TerminalAudioTranscodingDisabledV3:
+	case audioRefused:
 		// This file would play except for the account's audio permission.
 		// A failed sibling must not replace the refusal admission would give.
 		return planned, false, false
@@ -2264,10 +2270,6 @@ func (h *PlaybackHandler) planAlternateCandidateV3(ctx context.Context, f altern
 	candidate = alternateCandidateV3{file: file, request: request}
 	var err error
 	candidate.audioIndex, subtitleDropped, err = f.mapTracks(file, &candidate.request)
-	if f.audioLanguage != "" && (candidate.audioIndex < 0 || candidate.audioIndex >= len(file.AudioTracks) ||
-		!mediatrack.LangMatch(file.AudioTracks[candidate.audioIndex].Language, f.audioLanguage)) {
-		return alternateCandidateV3{}, false, false
-	}
 	if err != nil {
 		message := f.selectionUnavailableMessage
 		if message == "" {
@@ -2275,6 +2277,10 @@ func (h *PlaybackHandler) planAlternateCandidateV3(ctx context.Context, f altern
 		}
 		candidate.result = playback.PlannerResultV3{Terminal: &playback.TerminalV3{Reason: terminalSubtitleUnavailableInVersionV3, Message: message, Retryable: false}}
 		return candidate, subtitleDropped, true
+	}
+	if f.audioLanguage != "" && (candidate.audioIndex < 0 || candidate.audioIndex >= len(file.AudioTracks) ||
+		lang.PrimaryLanguage(file.AudioTracks[candidate.audioIndex].Language) != f.audioLanguage) {
+		return alternateCandidateV3{}, false, false
 	}
 	if err := preflightPlaybackFile(ctx, file, h.MissingMarker, h.EventsHub); err != nil {
 		return alternateCandidateV3{}, false, false
@@ -6182,16 +6188,12 @@ func (h *PlaybackHandler) planReplanAlternateV3(r *http.Request, p replanPlannin
 	ctx := r.Context()
 	accessFilter := requestAccessFilter(r)
 	alternates, alternateErr := h.findAlternateFiles(ctx, p.requestedFile, accessFilter)
-	var audioLanguage string
 	switch {
 	case p.operation == playback.ReplanOperationTrackChangeV3 && planned.result.Terminal.Reason == playback.TerminalAudioTranscodingDisabledV3:
 		// A track change starts on the mounted version. The requested file,
 		// excluded by sibling discovery, may carry the new track without conversion.
 		if p.requestedFile.ID != planned.file.ID && p.requestedFile.MissingSince == nil && catalog.FileAllowedByAccess(p.requestedFile, accessFilter) {
 			alternates = append([]*models.MediaFile{p.requestedFile}, alternates...)
-		}
-		if p.desired != nil && p.desired.Audio != nil {
-			audioLanguage = p.desired.Audio.Track.Language
 		}
 	case p.keptActiveEditionForSubtitle:
 		// The requested edition was passed over only to keep the subtitle;
@@ -6224,7 +6226,6 @@ func (h *PlaybackHandler) planReplanAlternateV3(r *http.Request, p replanPlannin
 			return candidateAudioIndex, subtitleDropped, err
 		},
 		selectionUnavailableMessage: "The selected subtitle track is unavailable in the fallback media version.",
-		audioLanguage:               audioLanguage,
 		requestedEdition:            p.requestedFile,
 	}, planned)
 	if chosen.result.Terminal != nil {

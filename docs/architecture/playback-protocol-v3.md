@@ -2448,8 +2448,9 @@ there is one. When the viewer's account may not convert audio either (video
 and audio transcoding both off, the case session admission refuses), the
 planner passes over every route that converts audio, including a surround
 bitstream conversion. A version with no other route is refused with
-`audio_transcoding_disabled`, and the fallback moves on to a version whose
-audio the device plays as it is.
+`audio_transcoding_disabled`, and the fallback looks for a version whose
+audio the device plays as it is. When the refused track has a known
+language, the replacement must keep that language.
 
 | label | display_name | height | kbps |
 | --- | --- | --- | --- |

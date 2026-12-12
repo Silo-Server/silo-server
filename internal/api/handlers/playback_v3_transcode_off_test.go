@@ -182,6 +182,43 @@ func TestStartV3AudioTranscodingOffPlaysAnotherVersion(t *testing.T) {
 	})
 }
 
+func TestAudioRefusalSkipsVersionsWithoutSelectedLanguage(t *testing.T) {
+	original, english, spanish := v3HandlerFixtureFile(t), v3HandlerFixtureFile(t), v3HandlerFixtureFile(t)
+	english.ID, spanish.ID, spanish.Resolution = 84, 85, "720p"
+	english.AudioTracks[0].Language = "en"
+	spanish.AudioTracks[0].Language = "es"
+	original.AudioTracks = append(english.AudioTracks, models.AudioTrack{Language: "es", Codec: "ac3", Channels: 2})
+	limits := playback.SessionLimits{TranscodingDisabled: true, AudioTranscodingDisabled: true}
+	check := func(t *testing.T, response playback.DecisionResponseV3) {
+		t.Helper()
+		if response.PlaybackPlan == nil {
+			t.Fatalf("expected Spanish AAC, got %+v", response.Terminal)
+		}
+		if got := response.PlaybackPlan.EffectiveMediaFileID; got != spanish.ID {
+			t.Fatalf("played file %d, want Spanish AAC on file %d", got, spanish.ID)
+		}
+	}
+	t.Run("explicit start", func(t *testing.T) {
+		request := v3HandlerStartRequest()
+		request.AudioTrackIndex = new(1)
+		_, response := startWithAudioLimitsV3(t, limits, request, original, original, english, spanish)
+		check(t, response)
+	})
+	t.Run("local track change", func(t *testing.T) {
+		request := v3HandlerStartRequest()
+		handler, started := startWithAudioLimitsV3(t, limits, request, original, original, english, spanish)
+		plan := started.PlaybackPlan
+		if plan == nil || plan.EffectiveMediaFileID != original.ID {
+			t.Fatalf("expected English on the original file, got terminal %+v", started.Terminal)
+		}
+		change := spanishTrackChangeV3(request, plan)
+		change.Operation = playback.ReplanOperationFailureRecoveryV3
+		change.Failure = playback.FailureV3{Classification: "audio_track_changed"}
+		response := replanPlaybackDecisionV2(t, handler, started.SessionID, change)
+		check(t, response)
+	})
+}
+
 func TestAudioChangeOnAlternateCanReturnToRequestedVersion(t *testing.T) {
 	original, alternate, englishOnly := v3HandlerFixtureFile(t), v3HandlerFixtureFile(t), v3HandlerFixtureFile(t)
 	alternate.ID, englishOnly.ID, englishOnly.Resolution = 84, 85, "720p"
@@ -204,18 +241,20 @@ func TestAudioChangeOnAlternateCanReturnToRequestedVersion(t *testing.T) {
 	}
 
 	// The viewer picks Spanish. Only the originally requested file has it in AAC.
-	change := playback.ReplanRequestV3{
+	replanned := replanPlaybackDecisionV2(t, handler, played.SessionID, spanishTrackChangeV3(request, plan))
+	plan = replanned.PlaybackPlan
+	if plan == nil || plan.EffectiveMediaFileID != original.ID || plan.SelectedTracks.Audio == nil || plan.SelectedTracks.Audio.ID != playback.TrackIDV3(original.ID, "audio", 1) {
+		t.Fatalf("want Spanish AAC on the requested file, got terminal %+v", replanned.Terminal)
+	}
+}
+
+func spanishTrackChangeV3(request playback.StartRequestV3, plan *playback.PlanV3) playback.ReplanRequestV3 {
+	return playback.ReplanRequestV3{
 		ProtocolVersion: playback.ProtocolV3, Operation: playback.ReplanOperationTrackChangeV3,
 		PlaybackAttemptID: request.PlaybackAttemptID, ReplanRequestID: "select-spanish",
 		FailedPlanID: plan.PlanID, PlanAttemptID: "spanish-attempt", PlanAttemptKey: plan.PlanAttemptKey,
 		AttemptCount: 1, Capabilities: request.Capabilities, ClientPlaybackContext: request.ClientPlaybackContext,
-		SelectedTracks: playback.SelectedTracksV3{Audio: &playback.TrackIdentityV3{ID: playback.TrackIDV3(alternate.ID, "audio", 1), Index: new(1)}},
-	}
-	caller := PlaybackCaller{UserID: 1, ProfileID: "profile-1", InstallationID: serviceInstallation}
-	replanned, err := handler.ReplanPlaybackV2(newAuthorizedPlaybackContext(), caller, played.SessionID, PlaybackReplanCommand{Request: change, Digest: "spanish-digest"})
-	plan = replanned.PlaybackPlan
-	if err != nil || plan == nil || plan.EffectiveMediaFileID != original.ID || plan.SelectedTracks.Audio == nil || plan.SelectedTracks.Audio.ID != playback.TrackIDV3(original.ID, "audio", 1) {
-		t.Fatalf("want Spanish AAC on the requested file, got error %v, terminal %+v", err, replanned.Terminal)
+		SelectedTracks: playback.SelectedTracksV3{Audio: &playback.TrackIdentityV3{ID: playback.TrackIDV3(plan.EffectiveMediaFileID, "audio", 1), Index: new(1)}},
 	}
 }
 
