@@ -207,6 +207,28 @@ func TestPersonMissingTitlesOfAPersonTMDBDoesNotHave(t *testing.T) {
 	}
 }
 
+// TMDB failing is an outage the viewer can retry, not an empty filmography:
+// the credits call failing, or every rating a page looked up failing.
+func TestPersonMissingTitlesReportsTMDBUnavailable(t *testing.T) {
+	store := newFakeStore()
+	store.settings.RequestsEnabled = true
+	down := &creditsTMDBClient{err: errors.New("tmdb: 502 bad gateway")}
+	if _, err := listMissing(newPersonTitlesService(store, down, &fakePresence{}), parentViewer, 1, ""); !errors.Is(err, ErrTMDBUnavailable) {
+		t.Fatalf("credits failing: err = %v, want ErrTMDBUnavailable", err)
+	}
+
+	client := &creditsTMDBClient{
+		certTMDBClient: certTMDBClient{certs: map[int]string{20: "PG", 30: "PG"}},
+		credits:        []tmdb.PersonCredit{personCredit(20, "movie", "A", "Lead"), personCredit(30, "movie", "B", "Lead")},
+		certFails:      map[int]bool{20: true, 30: true},
+	}
+	service := newPersonTitlesService(store, client, &fakePresence{})
+	service.SetEntitlementResolver(ratedCeiling{rating: "PG-13"})
+	if _, err := listMissing(service, parentViewer, 1, ""); !errors.Is(err, ErrTMDBUnavailable) {
+		t.Fatalf("every rating failing: err = %v, want ErrTMDBUnavailable", err)
+	}
+}
+
 // tvdbOnlyCatalog is a library holding one series, s-held, under TVDB ID 555
 // alone, with gaps as its series without a TMDB ID.
 type tvdbOnlyCatalog struct{ gaps []catalog.TitleWithoutTMDBID }
@@ -301,7 +323,7 @@ func TestPersonMissingTitlesRatingsStopWhenCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	results := []MediaResult{{MediaType: MediaTypeMovie, TMDBID: 1}, {MediaType: MediaTypeMovie, TMDBID: 2}}
-	if _, err := service.withinCeiling(ctx, results, "PG-13"); !errors.Is(err, context.Canceled) {
+	if _, _, err := service.withinCeiling(ctx, results, "PG-13"); !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v, want context.Canceled", err)
 	}
 	if len(client.certAsked) != 0 {

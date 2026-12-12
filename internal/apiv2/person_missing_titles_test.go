@@ -2,6 +2,7 @@ package apiv2
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"reflect"
 	"testing"
@@ -81,6 +82,13 @@ func TestListPersonMissingTitles(t *testing.T) {
 		Prefix+"/catalog/people/7/missing-titles", "", requestOwner)
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("blocked profile, unlinked person: status %d, want 403; body %s", rec.Code, rec.Body.String())
+	}
+
+	// TMDB failing is a retryable dependency outage, not an internal error.
+	rec = do(t, NewHandler(personMissingDeps(&fakeRequests{err: fmt.Errorf("%w: 502", mediarequests.ErrTMDBUnavailable)}, &fakeCatalogActions{})), http.MethodGet,
+		Prefix+"/catalog/people/7/missing-titles", "", requestOwner)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("tmdb down: status %d, want 503; body %s", rec.Code, rec.Body.String())
 	}
 }
 

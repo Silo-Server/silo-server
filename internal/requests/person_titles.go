@@ -155,6 +155,9 @@ func (s *Service) PersonMissingTitles(ctx context.Context, viewer Viewer, query 
 		return PersonTitlesPage{Titles: []PersonTitle{}}, nil
 	}
 	if err != nil {
+		if ctx.Err() == nil {
+			err = fmt.Errorf("%w: %w", ErrTMDBUnavailable, err)
+		}
 		return PersonTitlesPage{}, err
 	}
 	raw := &tmdb.MediaPage{Page: 1, TotalPages: 1}
@@ -213,6 +216,7 @@ func (s *Service) PersonMissingTitles(ctx context.Context, viewer Viewer, query 
 // the extra one telling the caller a next page exists. Under a rating
 // ceiling it rates results in order, in rounds of what the page still needs
 // (at least one round of concurrent lookups), stopping once the page is full.
+// A page whose every lookup failed is a TMDB outage, not an empty page.
 func (s *Service) takePage(ctx context.Context, results []MediaResult, ceiling string, limit int) ([]MediaResult, error) {
 	if ceiling == "" {
 		if limit > 0 && len(results) > limit+1 {
@@ -221,32 +225,39 @@ func (s *Service) takePage(ctx context.Context, results []MediaResult, ceiling s
 		return results, nil
 	}
 	if limit <= 0 {
-		return s.withinCeiling(ctx, results, ceiling)
+		limit = len(results)
 	}
-	kept := make([]MediaResult, 0, limit+1)
+	kept := make([]MediaResult, 0, min(limit+1, len(results)))
+	asked, failed := 0, 0
 	for len(results) > 0 && len(kept) <= limit {
 		// Rate at least a full round of concurrent lookups at a time, so the
 		// last few titles of a page are not rated one by one.
 		batch := results[:min(max(limit+1-len(kept), certificationHydrationConcurrency), len(results))]
 		results = results[len(batch):]
-		allowed, err := s.withinCeiling(ctx, batch, ceiling)
+		allowed, batchFailed, err := s.withinCeiling(ctx, batch, ceiling)
 		if err != nil {
 			return nil, err
 		}
 		kept = append(kept, allowed...)
+		asked, failed = asked+len(batch), failed+batchFailed
+	}
+	if asked > 0 && failed == asked {
+		return nil, fmt.Errorf("%w: every rating lookup failed", ErrTMDBUnavailable)
 	}
 	return kept, nil
 }
 
-// withinCeiling keeps the results rated at or under the viewer's ceiling. A
-// title whose rating cannot be fetched is hidden, as an unrated one is, so one
-// failed TMDB call costs that title rather than the whole list.
-func (s *Service) withinCeiling(ctx context.Context, results []MediaResult, ceiling string) ([]MediaResult, error) {
+// withinCeiling keeps the results rated at or under the viewer's ceiling,
+// and counts the lookups that failed. A title whose rating cannot be fetched
+// is hidden, as an unrated one is, so one failed TMDB call costs that title
+// rather than the whole list.
+func (s *Service) withinCeiling(ctx context.Context, results []MediaResult, ceiling string) ([]MediaResult, int, error) {
 	client, ok := s.tmdb.(TMDBCertificationClient)
 	if !ok {
-		return nil, errors.New("requests: tmdb client cannot resolve certifications")
+		return nil, 0, errors.New("requests: tmdb client cannot resolve certifications")
 	}
 	allowed := make([]bool, len(results))
+	lookedUp := make([]bool, len(results))
 	var group errgroup.Group
 	group.SetLimit(certificationHydrationConcurrency)
 	for i, result := range results {
@@ -257,35 +268,39 @@ func (s *Service) withinCeiling(ctx context.Context, results []MediaResult, ceil
 		}
 		group.Go(func() error {
 			if ctx.Err() == nil {
-				allowed[i] = ratedWithin(ctx, client, result, ceiling)
+				allowed[i], lookedUp[i] = ratedWithin(ctx, client, result, ceiling)
 			}
 			return nil
 		})
 	}
 	_ = group.Wait()
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	kept := results[:0]
+	failed := 0
 	for i, result := range results {
 		if allowed[i] {
 			kept = append(kept, result)
 		}
+		if !lookedUp[i] {
+			failed++
+		}
 	}
-	return kept, nil
+	return kept, failed, nil
 }
 
-// ratedWithin reports whether result's rating is at or under ceiling. A
-// failed lookup reads as not allowed.
-func ratedWithin(ctx context.Context, client TMDBCertificationClient, result MediaResult, ceiling string) bool {
+// ratedWithin reports whether result's rating is at or under ceiling, and
+// whether the lookup succeeded. A failed lookup reads as not allowed.
+func ratedWithin(ctx context.Context, client TMDBCertificationClient, result MediaResult, ceiling string) (allowed, lookedUp bool) {
 	cert, err := client.GetCertification(ctx, tmdbMediaType(result.MediaType), result.TMDBID)
 	if err != nil {
 		if ctx.Err() == nil {
 			slog.WarnContext(ctx, "requests: person title rating lookup failed; hiding it", "component", "requests", "media_type", result.MediaType, "tmdb_id", result.TMDBID, "error", err)
 		}
-		return false
+		return false, false
 	}
-	return access.RatingAllowed(cert, ceiling)
+	return access.RatingAllowed(cert, ceiling), true
 }
 
 // heldWithoutTMDBID finds, among results the TMDB ID did not match, the
