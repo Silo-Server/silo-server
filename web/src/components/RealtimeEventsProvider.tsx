@@ -1060,12 +1060,10 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
     // A suspended page (a phone browser in the background) runs no timers, so
     // the grace timer may not have closed the socket. Frames were probably
     // missed, and the socket may have died without a close event: replace it.
-    let replacingSocket = false;
     if (hiddenAt !== null && Date.now() - hiddenAt >= HIDDEN_EVENTS_SOCKET_GRACE_MS) {
       shouldCatchUpOnFocusRef.current = true;
       accessMayHaveChangedRef.current = true;
       if (socketRef.current) {
-        replacingSocket = true;
         watchStateMissedFramesRef.current = true;
         setSocketGeneration((generation) => generation + 1);
       }
@@ -1074,12 +1072,9 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
     // hello that may never come, and so does a catch-up for a socket that
     // turned out dead after the return. Until a socket is up again, an
     // access change can still go unannounced, so the gap stays open for the
-    // reconnect's hello as well.
+    // reconnect's hello as well, which closes it (a socket that is up has
+    // already had its hello, so the gap is never open then).
     if ((hiddenAt !== null || shouldCatchUpOnFocusRef.current) && accessMayHaveChangedRef.current) {
-      const socket = socketRef.current;
-      const socketUp =
-        !replacingSocket && socket?.readyState === WebSocket.OPEN && helloReceivedRef.current;
-      if (socketUp) accessMayHaveChangedRef.current = false;
       void recoverPersonMissingAfterSocketGap(queryClient);
     }
     if (hiddenAt !== null && droppedSinceCatchUpRef.current) {
