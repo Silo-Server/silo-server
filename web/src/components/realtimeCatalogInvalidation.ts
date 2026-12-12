@@ -25,13 +25,15 @@ export interface CatalogInvalidationOptions {
 }
 
 /**
- * Reads the named series' season request states again. A read still in flight
- * started before the change: one off screen, or a season's first read (an
- * invalidation restarts only a read that already has an answer), is
- * cancelled so its answer cannot settle the state.
+ * Reads the season request states of the named series and seasons again (a
+ * season's key holds both ids). A read still in flight started before the
+ * change: one off screen, or a season's first read (an invalidation restarts
+ * only a read that already has an answer), is cancelled so its answer cannot
+ * settle the state.
  */
-async function rereadSeasonStates(queryClient: QueryClient, seriesIds: ReadonlySet<string>) {
-  const named = (query: Query) => seriesIds.has(String(query.queryKey[2]));
+async function rereadSeasonStates(queryClient: QueryClient, itemIds: ReadonlySet<string>) {
+  const named = (query: Query) =>
+    itemIds.has(String(query.queryKey[2])) || itemIds.has(String(query.queryKey[3]));
   const queryKey = requestKeys.seasonStateAll();
   await queryClient.cancelQueries({
     queryKey,
@@ -69,11 +71,12 @@ export function invalidateCatalogState(
   }).then(() => {
     bumpHomeRefreshSignal(queryClient);
   });
-  // A corrected match can give a series another TMDB ID, which the request its
-  // season pages offer names: read the series' season request states again.
-  const seriesIds = new Set(itemIds);
-  if (itemId) seriesIds.add(itemId);
-  if (seriesIds.size > 0) void rereadSeasonStates(queryClient, seriesIds);
+  // A corrected match can give a series another TMDB ID, and a season edit
+  // another number, which the request its season page offers names: read the
+  // request states of the series and seasons named again.
+  const named = new Set(itemIds);
+  if (itemId) named.add(itemId);
+  if (named.size > 0) void rereadSeasonStates(queryClient, named);
   if (includeLibraryLists) {
     void queryClient.invalidateQueries({
       queryKey: adminKeys.libraries(),

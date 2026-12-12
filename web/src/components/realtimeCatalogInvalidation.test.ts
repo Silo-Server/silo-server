@@ -77,9 +77,12 @@ describe("createCatalogInvalidationScheduler", () => {
     expect(queryClient.getQueryState(other)?.isInvalidated).toBe(false);
   });
 
-  it("invalidates the season request states of every series a coalesced window names", async () => {
+  it("invalidates the season request states of every series and season a coalesced window names", async () => {
     const queryClient = new QueryClient();
-    const keys = ["series-1", "series-2"].map((id) => requestKeys.seasonState(id, `${id}-s1`));
+    // series-3's season is named by its own id, as a season's number edit does.
+    const keys = ["series-1", "series-2", "series-3"].map((id) =>
+      requestKeys.seasonState(id, `${id}-s1`),
+    );
     const scheduler = createCatalogInvalidationScheduler(queryClient, WINDOW_MS);
     scheduler.schedule({ allowDashboardRefetch: false });
     await vi.advanceTimersByTimeAsync(0);
@@ -89,6 +92,7 @@ describe("createCatalogInvalidationScheduler", () => {
     scheduler.schedule({ libraryId: 3, allowDashboardRefetch: false });
     scheduler.schedule({ itemId: "series-1", allowDashboardRefetch: false });
     scheduler.schedule({ itemId: "series-2", allowDashboardRefetch: false });
+    scheduler.schedule({ itemId: "series-3-s1", allowDashboardRefetch: false });
     await vi.advanceTimersByTimeAsync(WINDOW_MS);
 
     for (const key of keys) expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
