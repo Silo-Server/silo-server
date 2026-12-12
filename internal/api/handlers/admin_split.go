@@ -203,6 +203,13 @@ func prepareSplit(ctx context.Context, tx pgx.Tx, sourceItem *models.MediaItem, 
 	// Files lock before their parent items, the order scanner writers use
 	// (episode linking updates a series' files, then the series row); the
 	// reverse order deadlocks with them.
+	if matchFolder != 0 {
+		// Lock in file ID order before locking the parents, including the
+		// files that must remain playable on the source until commit.
+		if _, err := tx.Exec(ctx, `SELECT id FROM media_files WHERE content_id=$1 ORDER BY id FOR UPDATE`, sourceID); err != nil {
+			return nil, err
+		}
+	}
 	moved, err := loadSelectedSplitFiles(ctx, tx, sourceID, req.FileIDs)
 	if err != nil {
 		return nil, err

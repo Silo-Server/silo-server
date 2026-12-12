@@ -1,6 +1,7 @@
 package metadata
 
 import (
+	"maps"
 	"testing"
 	"time"
 
@@ -80,5 +81,28 @@ func TestSharedSeriesChoiceChecksDetailOwner(t *testing.T) {
 	remote.metadataResult.ProviderIDs = map[string]string{"tmdb": "33", "tvdb": "11"}
 	if target, err = h.service.PrepareSeriesMatch(t.Context(), tv, 1, folders, search); err != nil || target != nil {
 		t.Fatalf("TMDB detail confirms the shared series: %+v, %v", target, err)
+	}
+}
+
+func TestSeriesMatchLookupIDs(t *testing.T) {
+	for _, tc := range []struct {
+		name, provider, want string
+		search, detail       map[string]string
+	}{
+		{"unconfirmed TVDB", "tmdb", "series-tmdb-33", map[string]string{"tmdb": "33", "tvdb": "22"}, map[string]string{"tmdb": "33"}},
+		{"IMDb via TMDB", "tmdb", "series-tmdb-33", map[string]string{"imdb": "tt1234567"}, map[string]string{"tmdb": "33", "imdb": "tt1234567"}},
+		{"shared specialist", "league", "series-tvdb-22", map[string]string{"league": "7", "tvdb": "22"}, map[string]string{"league": "7", "tvdb": "22"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newTestHarness()
+			p := &searchMetadataProvider{slug: tc.provider, metadataResult: &MetadataResult{HasMetadata: true, Title: "Other", ProviderIDs: tc.detail}}
+			entry := chainCacheEntry{providers: []Provider{p}, expiresAt: time.Now().Add(time.Hour)}
+			h.service.chainCache = map[string]chainCacheEntry{"1:series": entry, "2:series": entry}
+			src := &models.MediaItem{ContentID: "series-tvdb-11", Type: "series", TvdbID: "11"}
+			target, err := h.service.PrepareSeriesMatch(t.Context(), src, 1, []int{1, 2}, tc.search)
+			if err != nil || target == nil || target.ContentID != tc.want || target.Provider != "" || !maps.Equal(target.VerifiedIDs, tc.detail) {
+				t.Fatalf("verified match = %+v, error %v", target, err)
+			}
+		})
 	}
 }

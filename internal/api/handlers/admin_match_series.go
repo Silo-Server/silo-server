@@ -113,6 +113,9 @@ func checkMatchOwner(ctx context.Context, tx pgx.Tx, target splitTarget) error {
 	if err != nil {
 		return err
 	}
+	if id := stored[target.matchPlugin]; id != "" && id != target.providerIDs[target.matchPlugin] {
+		return apiError(http.StatusConflict, "conflict", "The destination series already has a different ID for the selected provider")
+	}
 	if !catalog.IdentityProviderIDsContradict(target.itemType, target.providerIDs, stored) {
 		for key, id := range target.providerIDs {
 			if stored[key] == id && (key == target.matchPlugin || slices.Contains(contentid.AnchorPrecedence(target.itemType), key)) {
@@ -129,7 +132,7 @@ func moveMatchClaims(ctx context.Context, tx pgx.Tx, sourceID string, target spl
 		WHERE g.media_folder_id=$2 AND g.content_id=$3
 		  AND EXISTS (SELECT 1 FROM media_files f WHERE f.media_folder_id=g.media_folder_id
 		    AND f.group_key_version=g.group_key_version AND f.content_group_key=g.content_group_key
-		    AND f.content_id=$1 AND f.missing_since IS NULL)
+		    AND f.content_id=$1)
 		  AND NOT EXISTS (SELECT 1 FROM media_files f WHERE f.media_folder_id=g.media_folder_id
 		    AND f.group_key_version=g.group_key_version AND f.content_group_key=g.content_group_key
 		    AND f.content_id IS DISTINCT FROM $1 AND f.missing_since IS NULL)`, target.contentID, folderID, sourceID); err != nil {
@@ -144,6 +147,13 @@ func moveMatchClaims(ctx context.Context, tx pgx.Tx, sourceID string, target spl
 	// Move only this exact provider identity. Other IDs, edits and aliases
 	// remain with the original show. A concurrent third owner aborts the move.
 	key := target.matchPlugin
+	// Drop the alias only if this exact claim is leaving the source.
+	if _, err := tx.Exec(ctx, `DELETE FROM media_item_aliases a
+		USING media_item_provider_ids p
+		WHERE a.content_id=$1 AND a.provider=$2 AND p.content_id=a.content_id
+		  AND p.provider=a.provider AND p.provider_id=$3`, sourceID, key, target.providerIDs[key]); err != nil {
+		return err
+	}
 	tag, err := tx.Exec(ctx, `
 		INSERT INTO media_item_provider_ids(content_id,item_type,provider,provider_id)
 		VALUES ($1,'series',$2,$3)
@@ -158,10 +168,10 @@ func moveMatchClaims(ctx context.Context, tx pgx.Tx, sourceID string, target spl
 	}
 	for provider, id := range target.relatedIDs {
 		if _, err := tx.Exec(ctx, `UPDATE media_item_provider_ids SET content_id=$1,updated_at=now()
-			WHERE content_id=$2 AND provider=$3 AND provider_id=$4`, target.contentID, sourceID, provider, id); err != nil {
+			WHERE content_id=$2 AND provider=$3 AND provider_id=$4
+			  AND NOT EXISTS (SELECT 1 FROM media_item_provider_ids WHERE content_id=$1 AND provider=$3)`, target.contentID, sourceID, provider, id); err != nil {
 			return err
 		}
 	}
-	_, err = tx.Exec(ctx, `DELETE FROM media_item_aliases WHERE content_id=$1 AND provider=$2`, sourceID, key)
-	return err
+	return nil
 }

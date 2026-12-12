@@ -3,7 +3,6 @@ package metadata
 import (
 	"context"
 	"errors"
-	"maps"
 	"slices"
 	"strings"
 
@@ -34,11 +33,11 @@ func (s *MetadataService) PrepareSeriesMatch(ctx context.Context, source *models
 	}
 	chosen := canonicalIdentityProviderIDs(ids)
 	current := canonicalIdentityProviderIDs(itemIdentityProviderIDs(source, stored))
-	confirmsSource := func(anchor string) bool {
+	confirmsSource := func(anchor string, chosen map[string]string) bool {
 		return anchor == source.ContentID || (len(current) > 0 && !identityChoiceCorrects(chosen, current))
 	}
 	anchor, anchored := contentid.ForSeries(providerIDsStruct(chosen))
-	if anchored && confirmsSource(anchor) {
+	if anchored && confirmsSource(anchor, chosen) {
 		return nil, nil
 	}
 	chain, err := s.resolveChainCached(ctx, folderID, matchContentTypeSeries)
@@ -52,18 +51,20 @@ func (s *MetadataService) PrepareSeriesMatch(ctx context.Context, source *models
 	if !anchored && !contentid.IsProviderAnchored(source.ContentID) && stored[provider] == ids[provider] {
 		return nil, nil
 	}
-	if provider != "" {
-		chosen[provider] = ids[provider]
-	}
-	detail, err := verifySeriesChoice(ctx, chain, chosen, s.resolveFolderLanguage(ctx, folderID))
+	detail, chosen, err := verifySeriesChoice(ctx, chain, ids, s.resolveFolderLanguage(ctx, folderID))
 	if err != nil {
 		return nil, err
 	}
-	// A TMDB search, for example, may reveal the stronger TVDB ID only
-	// on detail. Use that identity for both owners and the locked split.
-	maps.Copy(chosen, canonicalIdentityProviderIDs(detail.ProviderIDs))
+	// A TMDB lookup can supply a stronger TVDB ID, or omit an unverified
+	// search cross-reference. Use only the IDs established by the lookup.
 	anchor, anchored = contentid.ForSeries(providerIDsStruct(chosen))
-	if anchored && confirmsSource(anchor) {
+	if anchored && confirmsSource(anchor, chosen) {
+		return nil, nil
+	}
+	if chosen[provider] == "" {
+		provider = ""
+	}
+	if !anchored && provider == "" {
 		return nil, nil
 	}
 	target := &SeriesMatchTarget{
@@ -126,28 +127,55 @@ func (s *MetadataService) separateSeriesProvider(ctx context.Context, folderID i
 	return provider, nil
 }
 
-// A search result may have disappeared since the dialog opened. Use the
-// provider's detail lookup, since a plugin can support search by title only.
-func verifySeriesChoice(ctx context.Context, chain []Provider, ids map[string]string, language string) (*MetadataResult, error) {
+// A provider can resolve its own ID even when the same provider is used
+// elsewhere. That does not give us permission to move its claim. Ask named
+// providers first, then try a cross-ID lookup (e.g. IMDb through TMDB).
+func verifySeriesChoice(ctx context.Context, chain []Provider, ids map[string]string, language string) (*MetadataResult, map[string]string, error) {
+	crossIDs := providerIDLookupKeys(canonicalIdentityProviderIDs(ids))
 	var failure error
-	for _, p := range chain {
-		mp, ok := p.(MetadataProvider)
-		if !ok || ids[p.Slug()] == "" {
-			continue
-		}
-		result, err := mp.GetMetadata(ctx, MetadataRequest{ContentType: matchContentTypeSeries, ProviderIDs: maps.Clone(ids), Language: language})
-		if err != nil {
-			failure = err
-			continue
-		}
-		if result != nil && result.HasMetadata && strings.TrimSpace(result.Title) != "" &&
-			(result.ProviderIDs[p.Slug()] == "" || result.ProviderIDs[p.Slug()] == ids[p.Slug()]) &&
-			!identityProviderIDsContradict(matchContentTypeSeries, ids, result.ProviderIDs) {
-			return result, nil
+	for _, direct := range []bool{true, false} {
+		for _, p := range chain {
+			mp, ok := p.(MetadataProvider)
+			_, local := p.(IdentityHintProvider)
+			named := ids[p.Slug()] != ""
+			if !ok || local || named != direct {
+				continue
+			}
+			key := p.Slug()
+			if !direct {
+				if len(crossIDs) == 0 {
+					continue
+				}
+				key = crossIDs[0]
+			}
+			detail, verified, err := lookupSeriesChoice(ctx, mp, key, ids, language)
+			if err != nil {
+				failure = err
+			} else if detail != nil {
+				return detail, verified, nil
+			}
 		}
 	}
-	if failure != nil {
-		return nil, failure
+	if failure == nil {
+		failure = errors.New("could not confirm the chosen series with its metadata provider")
 	}
-	return nil, errors.New("could not confirm the chosen series with its metadata provider")
+	return nil, nil, failure
+}
+
+// Query by one ID so a second, unconfirmed ID cannot pick the destination.
+func lookupSeriesChoice(ctx context.Context, p MetadataProvider, key string, ids map[string]string, language string) (*MetadataResult, map[string]string, error) {
+	result, err := p.GetMetadata(ctx, MetadataRequest{
+		ContentType: matchContentTypeSeries, Language: language,
+		ProviderIDs: map[string]string{key: ids[key]},
+	})
+	if err != nil || result == nil || !result.HasMetadata || strings.TrimSpace(result.Title) == "" {
+		return nil, nil, err
+	}
+	if (result.ProviderIDs[key] != "" && result.ProviderIDs[key] != ids[key]) ||
+		identityProviderIDsContradict(matchContentTypeSeries, ids, result.ProviderIDs) {
+		return nil, nil, nil
+	}
+	verified := canonicalIdentityProviderIDs(result.ProviderIDs)
+	verified[key] = ids[key]
+	return result, verified, nil
 }

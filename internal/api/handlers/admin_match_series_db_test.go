@@ -18,9 +18,8 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
-// Earlier Identify passes may already have assigned the league ID to the TV
-// item. The group must follow the files before Identify looks up that ID again.
-func TestMatchSharedSeriesInLibraryDB(t *testing.T) {
+func matchTestPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("SILO_TEST_DATABASE_URL is not set")
@@ -31,6 +30,14 @@ func TestMatchSharedSeriesInLibraryDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
+	return pool
+}
+
+// Earlier Identify passes may already have assigned the league ID to the TV
+// item. The group must follow the files before Identify looks up that ID again.
+func TestMatchSharedSeriesInLibraryDB(t *testing.T) {
+	ctx := t.Context()
+	pool := matchTestPool(t)
 	suffix := strconv.FormatInt(time.Now().UnixNano(), 10)
 	folder, tv := matchSeriesLibraries(t, pool, suffix)
 	folders := catalog.NewFolderRepository(pool)
@@ -70,6 +77,10 @@ func TestMatchSharedSeriesInLibraryDB(t *testing.T) {
 		VALUES ($1,'00000000-0000-4000-8000-000000000001',$2,123,600)`, user, first)
 	exec(`INSERT INTO user_watch_history (id,user_id,profile_id,media_item_id,completed)
 		VALUES (gen_random_uuid()::text,$1,'00000000-0000-4000-8000-000000000001',$2,true)`, user, second)
+	exec(`INSERT INTO media_files (content_id,media_folder_id,file_path,content_group_key,missing_since)
+		VALUES ($1,$2,$3,'missing',now())`, source, folder.ID, file+".missing")
+	exec(`INSERT INTO media_item_groups(media_folder_id,group_key_version,content_group_key,content_id)
+		VALUES ($1,1,'missing',$2)`, folder.ID, source)
 	svc := &fakeMatchMetadataService{splitChoice: &metadata.SeriesMatchTarget{Title: "Races", Provider: "meta"}, processResult: &metadata.ProcessResult{ContentID: source, Updated: true}}
 	items := catalog.NewItemRepository(pool)
 	h := NewAdminMatchHandler(items, &PoolFolderLookup{Pool: pool}, svc)
@@ -82,7 +93,7 @@ func TestMatchSharedSeriesInLibraryDB(t *testing.T) {
 	svc.processResult = &metadata.ProcessResult{}
 	req := AdminMatchApplyRequest{LibraryID: &folder.ID, ProviderIDs: ids}
 	exec(`UPDATE media_files SET missing_since=now() WHERE media_folder_id=$1`, tv.ID)
-	_, err = h.ApplyAdminItemMatch(ctx, source, req)
+	_, err := h.ApplyAdminItemMatch(ctx, source, req)
 	if problem, ok := errors.AsType[*APIError](err); !ok || problem.Status != http.StatusConflict {
 		t.Errorf("other library offline: got %v, want conflict", err)
 	}
@@ -105,10 +116,11 @@ func TestMatchSharedSeriesInLibraryDB(t *testing.T) {
             WHERE f.media_folder_id=$1 AND f.content_id=$2 AND p.provider='meta' AND p.provider_id=$3)
         AND EXISTS (SELECT 1 FROM media_files f JOIN media_item_groups g USING (media_folder_id,content_group_key,content_id)
             WHERE f.media_folder_id=$4 AND f.content_id=$5)
+        AND EXISTS (SELECT 1 FROM media_item_groups WHERE media_folder_id=$1 AND content_group_key='missing' AND content_id=$2)
         AND NOT EXISTS (SELECT 1 FROM media_item_libraries WHERE media_folder_id=$1 AND content_id=$5)`,
 		folder.ID, destination, suffix, tv.ID, source).Scan(&ok)
 	if err != nil || !ok {
-		t.Fatalf("split left wrong ownership: %v", err)
+		t.Errorf("split left wrong ownership: %v", err)
 	}
 	err = pool.QueryRow(ctx, `SELECT
 		EXISTS (SELECT 1 FROM user_watch_progress p JOIN episodes e ON e.content_id=p.media_item_id
@@ -150,4 +162,42 @@ func matchSeriesLibraries(t *testing.T, pool *pgxpool.Pool, suffix string) (Libr
 		t.Fatal(err)
 	}
 	return folder, tv
+}
+
+func TestExistingMatchOwnerDB(t *testing.T) {
+	ctx := t.Context()
+	tx, err := matchTestPool(t).Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	suffix := strconv.FormatInt(time.Now().UnixNano(), 10)
+	from, to := "from-"+suffix, "to-"+suffix
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := tx.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO media_items (content_id,type,title,status,tvdb_id)
+		VALUES ($1,'series','TV','matched','11'),($2,'series','Sports','matched','22')`, from, to)
+	exec(`INSERT INTO media_item_provider_ids(content_id,item_type,provider,provider_id)
+		VALUES ($1,'series','league',$1),($2,'series','league',$2),($1,'series','extra',$1),($2,'series','extra',$2)`, from, to)
+	exec(`INSERT INTO media_item_aliases (content_id,title,kind,provider) VALUES ($1,'TV alias','alternate','league')`, from)
+	target := splitTarget{itemType: "series", contentID: to, matchPlugin: "league", providerIDs: map[string]string{"tvdb": "22", "league": from}}
+	if err := checkMatchOwner(ctx, tx, target); err == nil {
+		t.Error("accepted a destination with another league ID")
+	}
+	target.providerIDs["league"] = to
+	if err := moveMatchClaims(ctx, tx, from, target, 0); err != nil {
+		t.Fatal(err)
+	}
+	var retained bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM media_item_aliases WHERE content_id=$1)`, from).Scan(&retained); err != nil || !retained {
+		t.Errorf("removed alias of the league left on the source: %v", err)
+	}
+	target.relatedIDs = map[string]string{"extra": from}
+	if err := moveMatchClaims(ctx, tx, from, target, 0); err != nil {
+		t.Fatalf("different related ID on destination: %v", err)
+	}
 }

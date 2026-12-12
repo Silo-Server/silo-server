@@ -39,7 +39,7 @@ type MatchGroupLookup interface {
 // admin match endpoints.
 type MatchMetadataService interface {
 	PrepareSeriesMatch(context.Context, *models.MediaItem, int, []int, map[string]string) (*metadata.SeriesMatchTarget, error)
-	RequestStaleMetadataRefresh(context.Context, string, string) error
+	RequestMatchRefresh(context.Context, string) error
 	SearchAndNormalize(ctx context.Context, query metadata.SearchQuery, folderID int) ([]metadata.MatchCandidate, error)
 	Process(ctx context.Context, req metadata.ProcessRequest) (*metadata.ProcessResult, error)
 }
@@ -214,7 +214,7 @@ func (h *AdminMatchHandler) ApplyAdminItemMatch(ctx context.Context, contentID s
 		}
 		retryCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
-		if retryErr := h.metadata.RequestStaleMetadataRefresh(retryCtx, metadata.RefreshTargetItem, contentID); retryErr != nil {
+		if retryErr := h.metadata.RequestMatchRefresh(retryCtx, contentID); retryErr != nil {
 			slog.WarnContext(ctx, "admin match: could not queue split target refresh", "content_id", contentID, "error", retryErr)
 		}
 		publishCatalogItemChanged(ctx, h.EventBus, item.ContentID, contentID)

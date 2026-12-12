@@ -69,7 +69,7 @@ func (f *fakeMatchMetadataService) PrepareSeriesMatch(_ context.Context, _ *mode
 	return nil, nil
 }
 
-func (f *fakeMatchMetadataService) RequestStaleMetadataRefresh(_ context.Context, _ string, id string) error {
+func (f *fakeMatchMetadataService) RequestMatchRefresh(_ context.Context, id string) error {
 	f.retryID = id
 	return nil
 }
