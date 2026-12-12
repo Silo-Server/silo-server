@@ -1110,6 +1110,13 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
     }
     shouldCatchUpOnFocusRef.current = false;
     droppedSinceCatchUpRef.current = false;
+    // A person's missing list answers for the profile's rating limit, which
+    // may have changed while the socket was down: lists not on screen reload
+    // when next shown rather than serving their cached pages.
+    void queryClient.invalidateQueries({
+      queryKey: requestKeys.personMissingAll(),
+      refetchType: "none",
+    });
     void queryClient.refetchQueries({
       type: "active",
       predicate: (query) => !isDashboardQueryKey(query.queryKey),

@@ -1823,7 +1823,12 @@ describe("RealtimeEventsProvider", () => {
     });
 
     it("closes the socket after the grace period and catches up once on return", async () => {
-      const { refetchQueries, show } = await mount();
+      const queryClient = new QueryClient();
+      // An access change missed meanwhile can reach a person's missing list
+      // the page is not showing; it reloads when shown again.
+      const missingKey = requestKeys.personMissing("7", "movie");
+      queryClient.setQueryData(missingKey, { pages: [], pageParams: [] });
+      const { refetchQueries, show } = await mount(queryClient);
       const socket = FakeWebSocket.instances[0]!;
       const hiddenAt = Date.now();
 
@@ -1840,6 +1845,7 @@ describe("RealtimeEventsProvider", () => {
       expect(refetchQueries).toHaveBeenCalledTimes(1);
       expect(refetchQueries).toHaveBeenCalledWith(catchUp);
       expect(mockState.refreshAccount).toHaveBeenCalledTimes(1);
+      expect(queryClient.getQueryState(missingKey)?.isInvalidated).toBe(true);
     });
 
     it("catches up after a long suspension even when the grace timer never ran", async () => {
