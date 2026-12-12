@@ -91,3 +91,181 @@ func TestStartV3TranscodingOffPlaysAnotherVersion(t *testing.T) {
 		})
 	}
 }
+
+// With video and audio transcoding both off for the account, admission refuses
+// a plan that converts audio, so the version fallback passes over a version
+// whose audio needs converting for one that plays as it is (#5740). An account
+// that may convert audio still gets the first version that plays.
+func TestStartV3AudioTranscodingOffPlaysAnotherVersion(t *testing.T) {
+	videoTrack := func(codec, profile string, level, width, height, kbps int) models.VideoTrack {
+		return models.VideoTrack{
+			Codec: codec, Profile: profile, Level: level, Width: width, Height: height,
+			FrameRate: "24000/1001", Bitrate: kbps, BitDepth: 8, VideoRange: "SDR", VideoRangeType: "SDR",
+		}
+	}
+	source := v3HandlerFixtureFile(t)
+	source.CodecVideo, source.Resolution, source.Bitrate = "hevc", "2160p", 32_000
+	source.VideoTracks = []models.VideoTrack{videoTrack("hevc", "main", 150, 3840, 2160, 32_000)}
+	// The device decodes this version's picture but not its AC-3 audio.
+	surroundValue := *v3HandlerFixtureFile(t)
+	surround := &surroundValue
+	surround.ID = 84
+	surround.CodecAudio, surround.AudioChannels = "ac3", 6
+	surround.AudioTracks = []models.AudioTrack{{Codec: "ac3", Channels: 6, Layout: "5.1(side)", Default: true}}
+	// The device plays this version as it is.
+	plainValue := *v3HandlerFixtureFile(t)
+	plain := &plainValue
+	plain.ID = 85
+	plain.Resolution, plain.Bitrate = "720p", 4_000
+	plain.VideoTracks = []models.VideoTrack{videoTrack("h264", "high", 31, 1280, 720, 4_000)}
+
+	noConversion := playback.SessionLimits{TranscodingDisabled: true, AudioTranscodingDisabled: true}
+
+	t.Run("audio conversion off passes over the version that converts audio", func(t *testing.T) {
+		_, played := startWithAudioLimitsV3(t, noConversion, v3HandlerStartRequest(), source, source, surround, plain)
+		if played.PlaybackPlan == nil || played.PlaybackPlan.EffectiveMediaFileID != plain.ID || played.PlaybackPlan.Delivery != playback.DeliveryOriginalHTTPV3 {
+			t.Fatalf("start = plan %+v terminal %+v; want version %d as it is", played.PlaybackPlan, played.Terminal, plain.ID)
+		}
+	})
+	t.Run("audio conversion allowed plays the first version that plays", func(t *testing.T) {
+		_, played := startWithAudioLimitsV3(t, playback.SessionLimits{TranscodingDisabled: true}, v3HandlerStartRequest(), source, source, surround, plain)
+		if played.PlaybackPlan == nil || played.PlaybackPlan.EffectiveMediaFileID != surround.ID {
+			t.Fatalf("start = plan %+v terminal %+v; want version %d with its audio converted", played.PlaybackPlan, played.Terminal, surround.ID)
+		}
+	})
+	t.Run("a requested version that converts audio gives way to one that plays as it is", func(t *testing.T) {
+		_, played := startWithAudioLimitsV3(t, noConversion, v3HandlerStartRequest(), surround, surround, plain)
+		if played.PlaybackPlan == nil || played.PlaybackPlan.EffectiveMediaFileID != plain.ID || played.PlaybackPlan.Delivery != playback.DeliveryOriginalHTTPV3 {
+			t.Fatalf("start = plan %+v terminal %+v; want version %d as it is", played.PlaybackPlan, played.Terminal, plain.ID)
+		}
+	})
+	t.Run("a failed video alternate keeps the requested audio refusal", func(t *testing.T) {
+		_, refused := startWithAudioLimitsV3(t, noConversion, v3HandlerStartRequest(), surround, surround, source)
+		if refused.Terminal == nil || refused.Terminal.Reason != playback.AdmissionReasonAudioTranscodingDisabled {
+			t.Fatalf("start = plan %+v terminal %+v; want terminal %s", refused.PlaybackPlan, refused.Terminal, playback.AdmissionReasonAudioTranscodingDisabled)
+		}
+	})
+
+	t.Run("a different part is not another version", func(t *testing.T) {
+		first, second := *surround, *plain
+		first.PresentationKind, second.PresentationKind = "multipart", "multipart"
+		first.PresentationGroupKey, second.PresentationGroupKey = "movie-1", "movie-1"
+		first.PresentationPartIndex, second.PresentationPartIndex = 1, 2
+		first.PresentationPartTotal, second.PresentationPartTotal = 2, 2
+		_, refused := startWithAudioLimitsV3(t, noConversion, v3HandlerStartRequest(), &first, &first, &second)
+		if refused.Terminal == nil || refused.Terminal.Reason != playback.AdmissionReasonAudioTranscodingDisabled {
+			t.Fatalf("start = plan %+v terminal %+v; want an audio refusal on part one", refused.PlaybackPlan, refused.Terminal)
+		}
+	})
+	t.Run("auto can play the second track of a smaller version", func(t *testing.T) {
+		large, small := *surround, *plain
+		ac3 := models.AudioTrack{Language: "en", Codec: "ac3", Channels: 2, Layout: "stereo", Default: true}
+		large.AudioChannels, large.AudioTracks = 2, []models.AudioTrack{ac3}
+		small.CodecAudio = "ac3"
+		small.AudioTracks = []models.AudioTrack{ac3, {Language: "en", Codec: "aac", Channels: 2, Layout: "stereo"}}
+		request := v3HandlerStartRequest()
+		request.QualityPreference = playback.QualityAutoV3
+		request.BandwidthCapKbps = new(5000)
+		handler, played := startWithAudioLimitsV3(t, noConversion, request, &large, &large, &small)
+		plan := played.PlaybackPlan
+		if plan == nil || plan.EffectiveMediaFileID != small.ID || plan.SelectedTracks.Audio == nil || plan.SelectedTracks.Audio.Index == nil || *plan.SelectedTracks.Audio.Index != 1 {
+			t.Fatalf("start = plan %+v terminal %+v; want AAC on the smaller version", plan, played.Terminal)
+		}
+
+		// Echo the selected tracks. A quality change must not restore the
+		// unplayable AC-3 choice from the original version.
+		caller := PlaybackCaller{UserID: 1, ProfileID: "profile-1", InstallationID: serviceInstallation}
+		repl, err := handler.ReplanPlaybackV2(newAuthorizedPlaybackContext(), caller, played.SessionID, autoAudioQualityChangeV3(request, plan))
+		if err != nil || repl.PlaybackPlan == nil || repl.PlaybackPlan.EffectiveMediaFileID != small.ID || repl.PlaybackPlan.SelectedTracks.Audio == nil || repl.PlaybackPlan.SelectedTracks.Audio.Index == nil || *repl.PlaybackPlan.SelectedTracks.Audio.Index != 1 {
+			t.Fatalf("quality change error %v, terminal %+v; want AAC on the smaller version", err, repl.Terminal)
+		}
+	})
+}
+
+func autoAudioQualityChangeV3(request playback.StartRequestV3, plan *playback.PlanV3) PlaybackReplanCommand {
+	change := playback.ReplanRequestV3{
+		ProtocolVersion: playback.ProtocolV3, Operation: playback.ReplanOperationQualityChangeV3,
+		PlaybackAttemptID: request.PlaybackAttemptID, ReplanRequestID: "audio-quality-change",
+		FailedPlanID: plan.PlanID, PlanAttemptID: "audio-quality-attempt", PlanAttemptKey: plan.PlanAttemptKey,
+		AttemptCount: 1, QualityPreference: playback.QualityAutoV3, BandwidthCapKbps: new(5100),
+		SelectedTracks: plan.SelectedTracks, ClientFeatures: request.ClientFeatures,
+		Capabilities: request.Capabilities, ClientPlaybackContext: request.ClientPlaybackContext,
+	}
+	return PlaybackReplanCommand{Request: change, Digest: "audio-quality-digest"}
+}
+
+func startWithAudioLimitsV3(t *testing.T, limits playback.SessionLimits, request playback.StartRequestV3, requested *models.MediaFile, versions ...*models.MediaFile) (*PlaybackHandler, playback.DecisionResponseV3) {
+	t.Helper()
+	handler := audioLimitsHandlerV3(limits, requested, versions...)
+	request.FileID = requested.ID
+	request.ClientPlaybackContext.Deliveries[playback.DeliveryClassProgressiveV3] = playback.DeliveryCapabilityV3{Enabled: true, SupportedOnDevice: true}
+	request.ClientPlaybackContext.Deliveries[playback.DeliveryClassHLSV3] = playback.DeliveryCapabilityV3{
+		Enabled: true, SupportedOnDevice: true, Containers: []string{"hls"},
+		VideoCodecs: []string{"h264"}, AudioDecodeCodecs: []string{"aac"},
+	}
+	response, err := handler.StartPlaybackV2(newAuthorizedPlaybackContext(), PlaybackCaller{UserID: 1, ProfileID: "profile-1", InstallationID: serviceInstallation}, request)
+	if err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	return handler, response
+}
+
+func audioLimitsHandlerV3(limits playback.SessionLimits, requested *models.MediaFile, versions ...*models.MediaFile) *PlaybackHandler {
+	sessions := playback.NewSessionManager(0, 0)
+	sessions.SetLimitProvider(func(context.Context, int) (playback.SessionLimits, error) { return limits, nil })
+	files := make(map[int]*models.MediaFile, len(versions))
+	for _, file := range versions {
+		files[file.ID] = file
+	}
+	handler := newKeyedPlaybackHandler(sessions, mapPlaybackFileResolver{files: files})
+	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{requested.ContentID: versions}}
+	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true", config.PlaybackPreferLowerVersionTranscodeSettingKey: "false"}}
+	handler.PlaybackConfig = func() config.PlaybackConfig {
+		return config.PlaybackConfig{TranscodeEnabled: true, Routing: config.DefaultPlaybackRoutingPolicy()}
+	}
+	presetLocalRegistryV3(handler, playback.NewTransformationRegistryV3([]playback.TransformationSpecV3{
+		{Name: playback.TransformationAudioToAACV3, RecipeVersion: playback.TransformationAudioToAACRecipeVersionV3, Available: true},
+	}))
+	handler.ItemAccess = allowAllPlaybackItemAccess{}
+	handler.InstallationID = serviceInstallation
+	return handler
+}
+
+// A worker can serve HLS but not the progressive copy. If that HLS
+// route needs audio conversion, the original AAC sibling should play.
+func TestStartV3WorkerRemuxFallsBackWhenAudioConversionIsDisabled(t *testing.T) {
+	handler, input, _ := copyOnlyEscalationFixtureV3(t)
+	file := input.RequestedFile
+	file.CodecAudio, file.AudioChannels = "ac3", 6
+	file.AudioTracks = []models.AudioTrack{{Codec: "ac3", Channels: 6, Layout: "5.1(side)", Default: true}}
+	plain := v3HandlerFixtureFile(t)
+	plain.ID = 85
+	plain.Resolution, plain.Bitrate = "720p", 3000
+	// This intermediate version needs a progressive remux. The client
+	// cannot play HEVC over HLS, so only the last version is usable.
+	intermediate := v3HandlerFixtureFile(t)
+	intermediate.ID, intermediate.Container, intermediate.CodecVideo = 84, "mkv", "hevc"
+	intermediate.FilePath = writePlaybackTestMediaFile(t, "copy.mkv")
+	intermediate.VideoTracks[0].Codec = "hevc"
+	intermediate.VideoTracks[0].Profile = "main"
+	intermediate.VideoTracks[0].Level = 120
+	handler.fileResolver = testPlaybackFileResolver{file: file}
+	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{file.ContentID: {file, intermediate, plain}}}
+	handler.ItemAccess = allowAllPlaybackItemAccess{}
+	sessions := playback.NewSessionManager(0, 0)
+	sessions.SetLimitProvider(func(context.Context, int) (playback.SessionLimits, error) {
+		return playback.SessionLimits{TranscodingDisabled: true, AudioTranscodingDisabled: true}, nil
+	})
+	handler.sessionMgr = sessions
+	request := input.Request
+	request.ClientFeatures = append(request.ClientFeatures, playback.FeatureHeaderAuthenticatedMediaV3)
+	request.Capabilities.CodecsVideo = []string{"h264", "hevc"}
+	request.Capabilities.CodecsVideoHardware = []string{"h264", "hevc"}
+	request.Capabilities.VideoDecode = append(request.Capabilities.VideoDecode, playback.VideoDecodeCapabilityV3{Codec: "hevc", Profiles: []string{"main"}, Levels: []int{120}, BitDepths: []int{8}, MaxWidth: 1920, MaxHeight: 1080, MaxFrameRate: 60, MaxBitrateKbps: 20000, Hardware: true})
+	request.Capabilities.CodecsAudio = []string{"aac", "ac3"}
+	request.ClientPlaybackContext.Deliveries[playback.DeliveryClassHLSV3] = playback.DeliveryCapabilityV3{Enabled: true, SupportedOnDevice: true, VideoCodecs: []string{"h264"}, AudioDecodeCodecs: []string{"aac"}}
+	played, err := handler.startPlaybackV2ForTest(t, request)
+	if err != nil || played.PlaybackPlan == nil || played.PlaybackPlan.EffectiveMediaFileID != plain.ID {
+		t.Fatalf("start error %v, terminal %+v, want AAC alternate", err, played.Terminal)
+	}
+}

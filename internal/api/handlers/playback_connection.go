@@ -286,6 +286,14 @@ func withoutObservedEstimateV3(req playback.StartRequestV3) playback.StartReques
 	return req
 }
 
+// lowerBufferedVersionForIntent is lowerBufferedVersion for a replan with the
+// attempt's desired tracks: a candidate gets the viewer's chosen audio and
+// subtitle. The mounted file supplies the bitrate and track context, and the
+// requested edition anchors discovery if playback is already on an alias.
+func (h *PlaybackHandler) lowerBufferedVersionForIntent(r *http.Request, req playback.StartRequestV3, base, edition *models.MediaFile, audio int, settings playback.PlannerSettingsV3, desired *playback.DesiredTracksV3) (*models.MediaFile, playback.StartRequestV3, int) {
+	return h.lowerBufferedVersion(r, req, base, edition, audio, planningV3{plannerRequestedFile: base, settings: settings}, desired)
+}
+
 // An Auto budget, whatever set it (a speed test, the connection's reading, a
 // viewer's bitrate cap, a stall, or a learned limit), first tries a lower
 // original of the same edition: it costs the server nothing and keeps its
@@ -294,15 +302,7 @@ func withoutObservedEstimateV3(req playback.StartRequestV3) playback.StartReques
 // version plays as it is, then the highest bitrate. Candidate planning proves
 // that the client can copy the video, including HDR, audio and subtitle
 // constraints; a matching bitrate alone is insufficient.
-func (h *PlaybackHandler) lowerBufferedVersion(r *http.Request, req playback.StartRequestV3, base *models.MediaFile, audio int, settings playback.PlannerSettingsV3) (*models.MediaFile, playback.StartRequestV3, int) {
-	return h.lowerBufferedVersionForIntent(r, req, base, base, audio, settings, nil)
-}
-
-// lowerBufferedVersionForIntent is lowerBufferedVersion for a replan with the
-// attempt's desired tracks: a candidate gets the viewer's chosen audio and
-// subtitle. The mounted file supplies the bitrate and track context, and the
-// requested edition anchors discovery if playback is already on an alias.
-func (h *PlaybackHandler) lowerBufferedVersionForIntent(r *http.Request, req playback.StartRequestV3, base, edition *models.MediaFile, audio int, settings playback.PlannerSettingsV3, desired *playback.DesiredTracksV3) (*models.MediaFile, playback.StartRequestV3, int) {
+func (h *PlaybackHandler) lowerBufferedVersion(r *http.Request, req playback.StartRequestV3, base, edition *models.MediaFile, audio int, p planningV3, desired *playback.DesiredTracksV3) (*models.MediaFile, playback.StartRequestV3, int) {
 	if req.QualityPreference != playback.QualityAutoV3 || !req.AllowsAlternateVersions() {
 		return base, req, audio
 	}
@@ -371,7 +371,10 @@ func (h *PlaybackHandler) lowerBufferedVersionForIntent(r *http.Request, req pla
 		if err := preflightPlaybackFile(r.Context(), candidate, h.MissingMarker, h.EventsHub); err != nil {
 			continue
 		}
-		result, _ := h.planPlaybackWithCapabilitiesV3(r.Context(), h.plannerInputV3(r.Context(), planningV3{plannerRequestedFile: base, settings: settings}, next, candidate, nextAudio))
+		if p.preferredAudio != nil {
+			nextAudio = h.alternateStartAudioV3(r.Context(), p, next, candidate)
+		}
+		result, _ := h.planPlaybackWithCapabilitiesV3(r.Context(), h.plannerInputV3(r.Context(), planningV3{plannerRequestedFile: base, settings: p.settings}, next, candidate, nextAudio))
 		if result.Plan != nil && result.Plan.Delivery != playback.DeliveryTranscodeHLSV3 {
 			return candidate, next, nextAudio
 		}

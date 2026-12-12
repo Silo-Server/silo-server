@@ -216,24 +216,22 @@ func trackIdentityIndexV3(identity *playback.TrackIdentityV3, file *models.Media
 	return -1
 }
 
-// startIntentV3 is what a start asked for on the requested file, captured
-// before any version fallback remaps it.
+// startIntentV3 records the viewer's selection across version changes.
 type startIntentV3 struct {
-	// audioIndex is the audio resolved on the requested file, from the
-	// request or the viewer's preferences.
-	audioIndex int
+	// An explicit or saved choice stays on the requested file. An automatic
+	// choice may be refined on the version the server selects.
+	audio *playback.DesiredAudioTrackV3
 	// subtitle is the subtitle the request named, or nil when it named none.
 	subtitle *playback.TrackIdentityV3
 }
 
-// startDesiredTracksV3 is a new attempt's intent: the audio resolved on the
-// requested file before any version fallback, and the subtitle the client
-// asked for there or, when it asked for none, the one the plan selected.
+// startDesiredTracksV3 records the chosen audio and the subtitle the
+// client asked for or, when it asked for none, the one the plan selected.
 func (h *PlaybackHandler) startDesiredTracksV3(ctx context.Context, requestedFile *models.MediaFile, intent startIntentV3, effectiveFile *models.MediaFile, plan *playback.PlanV3, recipe playback.ExecutableRecipeV3) *playback.DesiredTracksV3 {
 	if plan == nil {
 		return nil
 	}
-	desired := &playback.DesiredTracksV3{PlanID: plan.PlanID, Audio: playback.DesiredAudioFromFile(requestedFile, intent.audioIndex)}
+	desired := &playback.DesiredTracksV3{PlanID: plan.PlanID, Audio: intent.audio}
 	subtitleFile, subtitleIndex := requestedFile, trackIdentityIndexV3(intent.subtitle, requestedFile, "subtitle")
 	if intent.subtitle == nil {
 		subtitleFile, subtitleIndex = effectiveFile, trackIdentityIndexV3(plan.SelectedTracks.Subtitle, effectiveFile, "subtitle")
