@@ -40,7 +40,7 @@ import (
 // today) could never be shared across them.
 const (
 	// resolvedListTTL is the hard expiry. Past it, a generation-scoped or
-	// short-lived entry, a row with episodes, or a row with maturity limits
+	// short-lived entry, a collection, a row with episodes or maturity limits
 	// must be rebuilt synchronously; any other entry is served stale while one
 	// background rebuild runs, up to resolvedListMaxStale (see
 	// resolvedListEntry.servableUntil and resolvedListStaleBound).
@@ -162,8 +162,10 @@ func resolvedListServesStale(key string, ttl time.Duration, items []*models.Medi
 // title's rating without evicting the rows that show it, and only a rebuild
 // applies the new rating, so such a viewer must not see a list older than the
 // TTL. Such an entry is also swept from memory at its hard expiry.
-func resolvedListStaleBound(filter catalog.AccessFilter) time.Duration {
-	if filter.Active() {
+func resolvedListStaleBound(sectionType SectionType, filter catalog.AccessFilter) time.Duration {
+	// A smart collection's library rules live in its stored query, outside
+	// the row config. Let the collection loader evaluate them at expiry.
+	if filter.Active() || sectionType == SectionCollection {
 		return 0
 	}
 	return resolvedListMaxStale
@@ -184,7 +186,15 @@ func (f *Fetcher) staleListLibraryAccessCheck(resolved ResolvedSection, libraryI
 			}
 			ids = append(ids, item.ContentID)
 		}
-		conditions, args, from := contentIDScopeConditions(ids, libraryID, libraryIDs, ParseConfigFilters(resolved.Config), filter)
+		cfg := ParseConfigFilters(resolved.Config)
+		scope := libraryIDs
+		if libraryID == nil && (resolved.SectionType == SectionGenre || resolved.SectionType == SectionCustomFilter) {
+			// The query executor requires a single membership common to
+			// the viewer and the row.
+			scope = narrowLibraryScope(scope, cfg.LibraryIDs())
+			cfg.FilterLibraryID, cfg.FilterLibraryIDs = nil, nil
+		}
+		conditions, args, from := contentIDScopeConditions(ids, libraryID, scope, cfg, filter)
 		query := `SELECT count(*) FROM unnest($1::text[]) AS req(content_id)
 			JOIN ` + from + ` ON mi.content_id = req.content_id
 			WHERE ` + strings.Join(conditions, " AND ")
@@ -387,6 +397,9 @@ func getOrRefreshChecked(ctx context.Context, key string, now time.Time, emptyTT
 			if check != nil && !now.Before(entry.expiresAt) {
 				var err error
 				valid, err = check(ctx, entry.items)
+				if err == nil && !valid {
+					rejectResolvedList(key, now)
+				}
 				if err != nil {
 					valid = false
 					if ctx.Err() == nil {
@@ -400,6 +413,18 @@ func getOrRefreshChecked(ctx context.Context, key string, now time.Time, emptyTT
 		}
 	}
 	return blockingResolvedListRebuild(ctx, key, now, emptyTTL, maxStale, loader)
+}
+
+// A refresh can publish its earlier snapshot during the membership query.
+// Discard it and fence any load still running, just as an item eviction does.
+// A later reader may already have rebuilt the row after this request began.
+func rejectResolvedList(key string, now time.Time) {
+	resolvedListCacheMu.Lock()
+	defer resolvedListCacheMu.Unlock()
+	if current, ok := resolvedListCache[key]; ok && !current.builtAt.After(now) {
+		delete(resolvedListCache, key)
+		resolvedListEvictionEpoch.Add(1)
+	}
 }
 
 // blockingResolvedListRebuild rebuilds the entry for key, using singleflight so

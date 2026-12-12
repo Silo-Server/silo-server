@@ -1149,11 +1149,11 @@ func TestResolvedListCacheBlocksPastExpiryForScanAndShortLivedRows(t *testing.T)
 	// at that expiry too, not kept for the stale window.
 	limited := catalog.AccessFilter{MaturityLimits: access.MaturityLimits{MaxContentRating: "PG"}}
 	trending := resolvedListCacheKey(ResolvedSection{SectionType: SectionTrendingOnServer, ItemLimit: 20}, nil, []int{1}, limited)
-	if _, _, err := getOrRefresh(t.Context(), trending, base, 0, resolvedListStaleBound(limited), staticLoader(mediaItems("old"), nil)); err != nil {
+	if _, _, err := getOrRefresh(t.Context(), trending, base, 0, resolvedListStaleBound(SectionTrendingOnServer, limited), staticLoader(mediaItems("old"), nil)); err != nil {
 		t.Fatal(err)
 	}
 	expired := base.Add(resolvedListTTL)
-	items, _, err := getOrRefresh(t.Context(), trending, expired, 0, resolvedListStaleBound(limited), staticLoader(mediaItems("fresh"), nil))
+	items, _, err := getOrRefresh(t.Context(), trending, expired, 0, resolvedListStaleBound(SectionTrendingOnServer, limited), staticLoader(mediaItems("fresh"), nil))
 	if err != nil || !slices.Equal(itemIDs(items), []string{"fresh"}) {
 		t.Fatalf("maturity-limited row past expiry = %v, %v; want [fresh]", itemIDs(items), err)
 	}
@@ -1285,5 +1285,26 @@ func TestStaleCheckUsesConcurrentRefresh(t *testing.T) {
 	}
 	if err != nil || !slices.Equal(itemIDs(items), []string{"fresh"}) || atomic.LoadInt64(&loads) != 0 {
 		t.Fatalf("got %v, %v, %d redundant loads; want [fresh] and no extra load", itemIDs(items), err, loads)
+	}
+}
+
+// A load that read a removed title can finish before the reader that
+// detected the removal gets to the blocking path.
+func TestRejectedStaleRowDiscardsEarlierRefresh(t *testing.T) {
+	resetResolvedListCacheForTest()
+	defer resetResolvedListCacheForTest()
+	now := time.Now()
+	const key = "rejected"
+	store := func(at time.Time) {
+		resolvedListSet(key, mediaItems("removed"), 1, at, resolvedListTTL, resolvedListMaxStale, resolvedListEvictionEpoch.Load(), resolvedListCatalogRevision.Load())
+	}
+	store(now.Add(-20 * time.Minute))
+	check := func(context.Context, []*models.MediaItem) (bool, error) {
+		store(now.Add(-time.Second))
+		return false, nil
+	}
+	items, _, err := getOrRefreshChecked(t.Context(), key, now, 0, resolvedListMaxStale, staticLoader(mediaItems("replacement"), nil), check)
+	if err != nil || !slices.Equal(itemIDs(items), []string{"replacement"}) {
+		t.Fatalf("got %v, %v; want [replacement]", itemIDs(items), err)
 	}
 }

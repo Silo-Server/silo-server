@@ -117,3 +117,33 @@ func TestExpiredEpisodeRowUsesEpisodeMembershipDB(t *testing.T) {
 	exec(`DELETE FROM episode_libraries WHERE episode_id = $1`, second)
 	check(built.Add(20*time.Minute), first)
 }
+
+// Only the shared library belongs to both the viewer and the custom row.
+func TestExpiredCustomRowUsesLibraryIntersectionDB(t *testing.T) {
+	resetResolvedListCacheForTest()
+	t.Cleanup(resetResolvedListCacheForTest)
+	pool, prefix := mediaScopeTestPool(t)
+	exec := seedExec(t, pool)
+	viewerOnly := seedScopeLibrary(t, pool, prefix, "movies")
+	shared := seedScopeLibrary(t, pool, prefix, "movies")
+	rowOnly := seedScopeLibrary(t, pool, prefix, "movies")
+	id := prefix + "movie"
+	exec(`INSERT INTO media_items (content_id, type, title, status, genres, year) VALUES ($1, 'movie', $1, 'matched', '{}'::text[], 9999)`, id)
+	exec(scopeMembershipSQL, id, shared)
+	row := ResolvedSection{SectionType: SectionCustomFilter, ItemLimit: 20, Config: mustJSON(t, map[string]any{"media_scope": "movie", "library_ids": []int{shared, rowOnly}, "sort": map[string]string{"field": "title", "order": "desc"}})}
+	f := NewFetcher(pool)
+	filter := catalog.AccessFilter{AllowedLibraryIDs: []int{viewerOnly, shared}}
+	check := func(now time.Time, want ...string) {
+		t.Helper()
+		f.Clock = fixedClock(now)
+		got, err := f.FetchOne(t.Context(), row, nil, filter.AllowedLibraryIDs, 7, "p1", filter)
+		if err != nil || !slices.Equal(contentIDs(got.Items), want) {
+			t.Fatalf("custom row = %v, %v; want %v", contentIDs(got.Items), err, want)
+		}
+	}
+	built := time.Now()
+	check(built, id)
+	exec(`UPDATE media_item_libraries SET media_folder_id = $2 WHERE content_id = $1`, id, viewerOnly)
+	exec(scopeMembershipSQL, id, rowOnly)
+	check(built.Add(20 * time.Minute))
+}

@@ -88,7 +88,8 @@ server to move to.
   or ranking. Past 15 minutes, the server checks the whole row against
   current library membership for every viewer. It rebuilds the row if any
   title has left, so See All never mistakes a shortened page for the end
-  of the list. Rows with episodes or maturity limits expire at 15 minutes.
+  of the list. Collection rows, rows containing episodes and rows for
+  profiles with maturity limits expire at 15 minutes.
 - Keep every Redis channel name under `silo:`. A Redis ACL user can be granted
   channels by pattern (`&silo:*`), and a node that is refused a subscription
   exits at startup.
