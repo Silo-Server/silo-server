@@ -1447,6 +1447,8 @@
 ./internal/playback/planstore TestAttemptPlanIdentitySupersededAcrossReadoptionDB
 ./internal/playback/planstore TestProgressCommitsLifecycleStateDB
 ./internal/playback/planstore TestExpireStalledDB
+./internal/playback/planstore TestProgressSaveSkipsBusyPlayDB
+./internal/playback/planstore TestStalledAudiobookshelfPlayClosesDB
 ./internal/playback/planstore TestReportsAreNotSharedProgressDB
 ./internal/api/handlers TestLifecycleSweepEndsStalledPlaysDB
 ./internal/api/handlers TestLifecycleSweepOffersJellyfinPlaysWithoutMediaDB

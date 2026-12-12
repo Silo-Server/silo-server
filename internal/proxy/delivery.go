@@ -72,6 +72,10 @@ func (d *deliveryRecorder) wroteBody(n int64) {
 	}
 	d.delivered = true
 	d.record(d.sessionID, d.segment)
+	if d.segment >= 0 {
+		// Other responses can evict this index while this body is in flight.
+		d.segment = httpstream.NotMedia
+	}
 }
 
 // deliveredMedia reports whether the response to r has sent playback media

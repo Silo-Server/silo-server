@@ -836,7 +836,9 @@ type endingStore struct {
 	*playback.MemoryPlanStoreV3
 }
 
-func (endingStore) SaveProgress(context.Context, map[string]time.Duration) error { return nil }
+func (endingStore) SaveProgress(context.Context, map[string]time.Duration) (map[string]bool, error) {
+	return nil, nil
+}
 
 func (endingStore) ProgressAge(context.Context, string) (time.Duration, bool, error) {
 	return 0, false, nil

@@ -1,6 +1,7 @@
 package planstore
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -13,7 +14,7 @@ import (
 // play without media ends: it judges the play by the latest media any of them
 // saved and stops the attempt in the same step. Media inside the limit and its
 // margin, an unknown time, and a last accepted report that was a pause (the
-// paused timeout's to end) keep the play. A resume gets one save margin
+// paused timeout's to end) keep the play. A resume gets time
 // for new media or moving reports.
 func TestExpireStalledDB(t *testing.T) {
 	const grace, margin = playback.NoProgressSessionGrace, playback.SharedProgressMargin
@@ -22,21 +23,22 @@ func TestExpireStalledDB(t *testing.T) {
 		state            string
 		progress         time.Duration // age of the last media; zero is unknown
 		noRow, noAttempt bool
-		justResumed      bool
+		resumeAge        time.Duration
 		pausedReport     bool // the attempt's last accepted sample is a pause
 		want             bool
 	}{
-		"no media, just resumed":        {state: "playing", progress: over, justResumed: true},
-		"no media after resume grace":   {state: "playing", progress: over, want: true},
-		"confirmed pause before report": {state: "paused", progress: over},
-		"no media, paused":              {state: "paused", progress: over, pausedReport: true},
-		"inside the margin":             {state: "playing", progress: grace + margin/2},
-		"media from another server":     {state: "playing", progress: time.Minute},
-		"progress unknown":              {state: "playing"},
-		"no lifecycle row":              {noRow: true},
-		"no attempt, no media":          {state: "playing", progress: over, noAttempt: true, want: true},
-		"no attempt, already stopped":   {state: "stopped", noAttempt: true, want: true},
-		"no attempt, some media":        {state: "playing", progress: time.Minute, noAttempt: true},
+		"no media, just resumed":         {state: "playing", progress: over, resumeAge: time.Second},
+		"buffered HLS tail after resume": {state: "playing", progress: over, resumeAge: 90 * time.Second},
+		"no media after resume grace":    {state: "playing", progress: over, want: true},
+		"confirmed pause before report":  {state: "paused", progress: over},
+		"no media, paused":               {state: "paused", progress: over, pausedReport: true},
+		"inside the margin":              {state: "playing", progress: grace + margin/2},
+		"media from another server":      {state: "playing", progress: time.Minute},
+		"progress unknown":               {state: "playing"},
+		"no lifecycle row":               {noRow: true},
+		"no attempt, no media":           {state: "playing", progress: over, noAttempt: true, want: true},
+		"no attempt, already stopped":    {state: "stopped", noAttempt: true, want: true},
+		"no attempt, some media":         {state: "playing", progress: time.Minute, noAttempt: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx, pool, store, session := newLifecycleAttemptDB(t)
@@ -44,8 +46,8 @@ func TestExpireStalledDB(t *testing.T) {
 				t.Fatal(err)
 			}
 			transitionAge := over
-			if tc.justResumed {
-				transitionAge = 0
+			if tc.resumeAge > 0 {
+				transitionAge = tc.resumeAge
 			}
 			if _, err := pool.Exec(ctx, `UPDATE playback_session_lifecycle SET state = COALESCE(NULLIF($2, ''), state),
 				end_reason = CASE WHEN $2 = 'stopped' THEN 'stopped' END,
@@ -126,7 +128,7 @@ func TestReportsAreNotSharedProgressDB(t *testing.T) {
 
 	save := func(age time.Duration) {
 		t.Helper()
-		if err := store.SaveProgress(ctx, map[string]time.Duration{session: age, "not-a-uuid": 0, uuid.NewString(): 0}); err != nil {
+		if _, err := store.SaveProgress(ctx, map[string]time.Duration{session: age, "not-a-uuid": 0, uuid.NewString(): 0}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -163,5 +165,56 @@ func TestReportsAreNotSharedProgressDB(t *testing.T) {
 	}
 	if _, ok, err := store.ProgressAge(ctx, session); err != nil || ok {
 		t.Fatalf("a stopped session's progress = %v, %v; want it unknown", ok, err)
+	}
+}
+
+func TestProgressSaveSkipsBusyPlayDB(t *testing.T) {
+	ctx, pool, store, busy := newLifecycleAttemptDB(t)
+	_, _, _, playing := newLifecycleAttemptDB(t)
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `UPDATE playback_session_lifecycle SET watch='{}' WHERE session_id=$1`, busy); err != nil {
+		t.Fatal(err)
+	}
+	limited, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	saved, err := store.SaveProgress(limited, map[string]time.Duration{busy: 0, playing: 0})
+	if err != nil {
+		t.Fatalf("busy row blocked a different play: %v", err)
+	}
+	if saved[busy] || !saved[playing] {
+		t.Fatalf("wrong progress acknowledgements: %v", saved)
+	}
+	if _, ok, err := store.ProgressAge(ctx, playing); err != nil || !ok {
+		t.Fatalf("other play lost its progress: known=%v err=%v", ok, err)
+	}
+}
+
+func TestStalledAudiobookshelfPlayClosesDB(t *testing.T) {
+	ctx, pool, store, session := newLifecycleAttemptDB(t)
+	if _, err := pool.Exec(ctx, `DELETE FROM playback_v3_attempts WHERE session_id=$1`, session); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE playback_session_lifecycle SET frontend='abs', activity_at=now()-interval '1 hour' WHERE session_id=$1`, session); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO media_items(content_id,type,title) VALUES($1,'audiobook','Book')`, session); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id=$1`, session) })
+	if _, err := pool.Exec(ctx, `INSERT INTO abs_playback_sessions(id,user_id,profile_id,content_id,media_file_id,play_method)
+		SELECT session_id::text,user_id,profile_id,session_id::text,media_file_id,2
+		FROM playback_session_lifecycle WHERE session_id=$1`, session); err != nil {
+		t.Fatal(err)
+	}
+	if ended, err := store.ExpireStalled(ctx, session, uuid.NewString()); err != nil || !ended {
+		t.Fatalf("ended=%v err=%v", ended, err)
+	}
+	var closed bool
+	if err := pool.QueryRow(ctx, `SELECT closed_at IS NOT NULL FROM abs_playback_sessions WHERE id=$1`, session).Scan(&closed); err != nil || !closed {
+		t.Fatalf("stalled book is still available for another segment: closed=%v err=%v", closed, err)
 	}
 }

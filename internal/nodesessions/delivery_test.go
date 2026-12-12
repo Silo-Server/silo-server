@@ -134,6 +134,14 @@ func TestDeliveryRecordsTellMediaFromContact(t *testing.T) {
 			requireDelivery(t, rdb, name, tc.media)
 		})
 	}
+	t.Run("older API sees current media", func(t *testing.T) {
+		tracker := NewTracker(rdb, "http://proxy", "proxy", "proxy")
+		tracker.RecordDelivery("receiver", 3)
+		tracker.deliveryWrites.Wait()
+		if ttl := mr.TTL(legacyDeliveryKeyPrefix + "receiver"); ttl != legacyDeliveryWindow {
+			t.Fatalf("older API sees a delivery lifetime of %s, want %s", ttl, legacyDeliveryWindow)
+		}
+	})
 	t.Run("legacy delivery", func(t *testing.T) {
 		if err := rdb.Set(t.Context(), legacyDeliveryKeyPrefix+"old", 1, 5*time.Minute).Err(); err != nil {
 			t.Fatal(err)
@@ -166,6 +174,7 @@ func TestDeliveryRecordsTellMediaFromContact(t *testing.T) {
 		tracker.RecordDelivery(id, 8)
 		requireDelivery(t, rdb, id, true)
 		mr.Del(deliveryKeyPrefix + id)
+		mr.Del(legacyDeliveryKeyPrefix + id)
 		// Let the throttle of the media record pass.
 		tracker.mu.Lock()
 		clear(tracker.delivered)

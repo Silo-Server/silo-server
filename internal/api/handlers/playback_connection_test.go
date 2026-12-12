@@ -925,6 +925,10 @@ func TestRecoveryEndBoundV3(t *testing.T) {
 		{"paused-timeout reaped attempt rejected", id(func(v *playback.AttemptPlanIdentityV3) {
 			v.SessionID, v.Stopped, v.StopID, v.StoppedAt = sessionID, true, pausedTimeoutStopID(sessionID), &stoppedAt
 		}), false, time.Time{}},
+		{"stalled attempt cannot prove recent recovery", id(func(v *playback.AttemptPlanIdentityV3) {
+			v.CreatedAt = now.Add(-time.Hour)
+			v.SessionID, v.Stopped, v.StopID, v.StoppedAt = sessionID, true, stalledStopID(sessionID), &stoppedAt
+		}), false, time.Time{}},
 		{"idle-expired reaped attempt rejected", id(func(v *playback.AttemptPlanIdentityV3) {
 			v.SessionID, v.Stopped, v.StopID, v.StoppedAt = sessionID, true, expiredStopID(sessionID), &stoppedAt
 		}), false, time.Time{}},

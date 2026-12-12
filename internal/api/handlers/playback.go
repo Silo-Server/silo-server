@@ -2592,7 +2592,7 @@ func (h *PlaybackHandler) HandleGetTranscodeSegment(w http.ResponseWriter, r *ht
 		// Whichever path below serves or relays the segment, it is playback
 		// progress once its bytes are out. A name without an index is an init
 		// segment, which a player that is playing follows with media.
-		w = httpstream.NotifyDelivery(w, r, func() { h.sessionMgr.TouchPlayback(sessionID, requestedSegment) })
+		w = httpstream.NotifySegmentDelivery(w, r, func() { h.sessionMgr.TouchPlayback(sessionID, requestedSegment) })
 	}
 
 	transcodeSession := h.tm.GetTranscodeSession(sessionID)

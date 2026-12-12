@@ -170,7 +170,10 @@ reaper reads them for every session without progress for a minute, and does not 
 for lack of progress while that read fails. A node from before the split writes every
 delivery to the legacy record, which the server reads with its original 6 minute lifetime.
 A server may first check a play with no local copy after 31 minutes, so the new records
-outlast both the progress and paused contact limits.
+outlast both the progress and paused contact limits. New nodes also write the
+legacy record for media so an older API can still see delivery during an upgrade.
+If only the node loses its Redis connection, the API cannot distinguish an
+unreported delivery from a stall.
 
 ### One shared time per play
 
@@ -188,16 +191,20 @@ recorded.
 A server's copy can only suggest the 30-minute end. While the session is still in
 contact, the shared time decides:
 
-- **Native and Audiobookshelf** plays go through `ExpireStalled`, which locks the
+- **Native and Audiobookshelf** plays go through `ExpireStalled`. It locks a native
   attempt and takes a shared lock on the lifecycle row before stopping the attempt.
+  For Audiobookshelf it closes the book session under the lifecycle lock so a
+  later request cannot start another transcode.
   A busy row can wait for the next sweep. One batch query first filters out copies
   that paused or progressed on another server. Recent progress, an unknown time,
   a paused last sample, a confirmed pause or an error keeps the play and the copy.
-  A native play gets one minute after a resume to deliver media or report movement.
+  A native play gets five minutes after a resume to deliver media or report movement.
+  The web player can have two minutes of HLS buffered. Playing that at 0.5× takes
+  four minutes, and a delivery can take another minute to reach the shared store.
   The lifecycle transition time marks the resume, so repeated reports cannot extend
-  that minute. Only without a
-  shared store does the copy's own pause state keep it (`pausedLeftToTimeout`). That copy can be the only one: a server can relay media without
-  one. A stale copy goes when its own contact stops, and until then keeps its encoder
+  that window. Without a shared store the reaper uses the copy's pause state
+  (`pausedLeftToTimeout`) and has no resume window. A server can relay media
+  without holding a copy. A stale copy goes when its own contact stops, and until then keeps its encoder
   and transcode slot.
 - **Jellyfin** plays go through `ClaimNativeSessionExpiry` with `ByProgress`. It locks
   the play row and then the lifecycle row, whose latest version it judges, so progress
@@ -207,7 +214,9 @@ contact, the shared time decides:
   same checks for native and Jellyfin plays after reading the node records.
 
 Without a shared store, the server's own copy decides at 30 minutes. `SaveProgress` and
-`saveWatch` lock lifecycle rows in session order, so they cannot deadlock.
+`saveWatch` lock lifecycle rows in session order. `SaveProgress` skips busy rows and
+retries their progress on the next sweep. The sweep also saves node media for
+each page of unheld sessions in one query.
 
 ### Limits
 
@@ -236,8 +245,6 @@ Without a shared store, the server's own copy decides at 30 minutes. `SaveProgre
 - If an end cannot stop its attempt but still records the play as stopped, a copy still
   in contact elsewhere stays until that contact stops or the attempt expires. That
   predates these rules.
-- An Audiobookshelf play has no attempt to lock, so its check and its end are separate
-  steps. One no server holds ends as described below.
 - A Jellyfin candidate whose contact stopped is judged by `UpdatedAt` on the play row.
   Reports and segments rarely write it, so after a play moves to another server, the old
   server's copy can still retire it. That predates these rules.

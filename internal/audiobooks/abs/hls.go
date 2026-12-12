@@ -223,7 +223,7 @@ func (h *Handler) EnableHLS(ctx context.Context, cfg HLSConfig) <-chan struct{} 
 	}); ok {
 		hooks.AddFinishHook(func(_ context.Context, sess *playback.Session) { s.end(sess.ID) })
 		// Off the expiry sweep's goroutine: a close waits for FFmpeg to exit.
-		hooks.AddExpirationHook(func(sess *playback.Session) { go s.end(sess.ID) })
+		hooks.AddExpirationHook(func(sess *playback.Session) { go s.expire(sess) })
 	}
 	go s.sweep(ctx, s.store)
 	return tm.StartShutdownCleanup(ctx)
@@ -499,7 +499,7 @@ func (h *Handler) handleHLSFile(w http.ResponseWriter, r *http.Request) {
 		defer h.endNativePlaybackTransport(sid)
 	}
 	if h.deps.NativeSessions != nil {
-		w = httpstream.NotifyDelivery(w, r, func() { h.deps.NativeSessions.TouchPlayback(sid, segment) })
+		w = httpstream.NotifySegmentDelivery(w, r, func() { h.deps.NativeSessions.TouchPlayback(sid, segment) })
 	}
 	h.serveSegmentFrom(w, r, sess, files, segment)
 }
@@ -710,6 +710,22 @@ func (s *hlsStreams) clearStartID(sid string) {
 	s.mu.Lock()
 	delete(s.startIDs, sid)
 	s.mu.Unlock()
+}
+
+// expire drops the local transcode on every reap. A stalled play whose
+// Audiobookshelf session was closed by the shared claim also releases its node.
+func (s *hlsStreams) expire(sess *playback.Session) {
+	s.end(sess.ID)
+	if !sess.ExpiredStalled || s.nodes == nil || s.store == nil || sess.OutputProtocol != playback.OutputProtocolHLS {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	row, err := s.store.GetTranscodePlaybackSession(ctx, sess.ID)
+	if err == nil && row.ClosedAt != nil {
+		row.TranscodeNodeURL = row.Executor.NodeURL
+		s.stopRemoteSession(ctx, row.ABSPlaybackSession)
+	}
 }
 
 // end closes this server's transcode of session sid, if it has one. The

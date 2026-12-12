@@ -18,8 +18,9 @@ func isUUID(id string) bool { return uuid.Validate(id) == nil }
 // SaveProgress records on each session's lifecycle row how long ago it made
 // progress. A session whose ID is not a UUID has no row. Like every statement
 // that locks several lifecycle rows, it locks them in session order, so two of
-// them cannot deadlock.
-func (s *Postgres) SaveProgress(ctx context.Context, ages map[string]time.Duration) error {
+// them cannot deadlock. A busy row waits for a later sweep. Return the IDs
+// written so the caller retries only outstanding progress.
+func (s *Postgres) SaveProgress(ctx context.Context, ages map[string]time.Duration) (map[string]bool, error) {
 	ids := make([]string, 0, len(ages))
 	seconds := make([]float64, 0, len(ages))
 	for id, age := range ages {
@@ -30,19 +31,29 @@ func (s *Postgres) SaveProgress(ctx context.Context, ages map[string]time.Durati
 		seconds = append(seconds, age.Seconds())
 	}
 	if len(ids) == 0 {
-		return nil
+		return nil, nil
 	}
-	_, err := s.db.Exec(ctx, `
+	rows, err := s.db.Query(ctx, `
 		WITH locked AS MATERIALIZED (
 			SELECT lc.session_id, v.age FROM playback_session_lifecycle lc
 			JOIN unnest($1::uuid[], $2::float8[]) AS v(session_id, age) ON lc.session_id = v.session_id
 			WHERE lc.state <> 'stopped'
-			ORDER BY lc.session_id FOR UPDATE OF lc
+			ORDER BY lc.session_id FOR UPDATE OF lc SKIP LOCKED
 		)
 		UPDATE playback_session_lifecycle lc
 		SET activity_at = GREATEST(lc.activity_at, NOW() - make_interval(secs => locked.age))
-		FROM locked WHERE lc.session_id = locked.session_id AND lc.state <> 'stopped'`, ids, seconds)
-	return err
+		FROM locked WHERE lc.session_id = locked.session_id AND lc.state <> 'stopped'
+		RETURNING lc.session_id::text`, ids, seconds)
+	if err != nil {
+		return nil, err
+	}
+	saved := make(map[string]bool, len(ids))
+	var id string
+	_, err = pgx.ForEachRow(rows, []any{&id}, func() error {
+		saved[id] = true
+		return nil
+	})
+	return saved, err
 }
 
 // ProgressAge reads how long ago the play last made progress on any server.
@@ -67,7 +78,7 @@ func (s *Postgres) ProgressAge(ctx context.Context, sessionID string) (time.Dura
 }
 
 // A confirmed pause updates the lifecycle even before the next report.
-// On resume, allow one save margin for media or a second position sample.
+// Allow a resumed player to consume buffered media before its next request.
 // Only state transitions change updated_at, so heartbeats cannot extend it.
 const stalledLifecycleSQL = `lc.activity_at <= NOW() - make_interval(secs => $2)
 	AND lc.state <> 'stopped' AND (lc.frontend <> 'native' OR
@@ -91,7 +102,7 @@ func (s *Postgres) StalledCandidates(ctx context.Context, ids []string) ([]strin
 		LEFT JOIN playback_v3_attempts a ON a.session_id = candidate_id AND a.expires_at > NOW()
 		WHERE a.stopped_at IS NOT NULL OR (a.session_id IS NULL AND lc.state = 'stopped')
 			OR (NOT COALESCE((a.last_sample->>'is_paused')::boolean, FALSE) AND `+stalledLifecycleSQL+`)`,
-		valid, (playback.NoProgressSessionGrace + playback.SharedProgressMargin).Seconds(), playback.SharedProgressMargin.Seconds())
+		valid, (playback.NoProgressSessionGrace + playback.SharedProgressMargin).Seconds(), playback.ResumeProgressGrace.Seconds())
 	if err != nil {
 		return nil, err
 	}
@@ -106,8 +117,8 @@ func (s *Postgres) StalledCandidates(ctx context.Context, ids []string) ([]strin
 // the lifecycle row is read by a second statement, which sees progress saved
 // while this one waited. An attempt whose last accepted sample is paused is
 // kept: the paused timeout, with its setting and exemptions, decides when it
-// ends. A play without an attempt (Audiobookshelf) has nothing to stop here,
-// and its caller records the end. It reports whether the play is over.
+// ends. For Audiobookshelf the open book session is what lets a request
+// start a new transcode. Close it under the same lifecycle lock.
 func (s *Postgres) ExpireStalled(ctx context.Context, sessionID, stopID string) (bool, error) {
 	if !isUUID(stopID) {
 		return false, playback.ErrInvalidStopIDV3
@@ -136,12 +147,12 @@ func (s *Postgres) ExpireStalled(ctx context.Context, sessionID, stopID string) 
 	if paused {
 		return false, nil
 	}
-	var state string
+	var state, frontend string
 	var stalled bool
 	err = tx.QueryRow(ctx, `
-		SELECT lc.state, COALESCE(`+stalledLifecycleSQL+`, FALSE)
+		SELECT lc.state, lc.frontend, COALESCE(`+stalledLifecycleSQL+`, FALSE)
 		FROM playback_session_lifecycle lc WHERE lc.session_id = $1 FOR SHARE SKIP LOCKED`, sessionID,
-		(playback.NoProgressSessionGrace+playback.SharedProgressMargin).Seconds(), playback.SharedProgressMargin.Seconds()).Scan(&state, &stalled)
+		(playback.NoProgressSessionGrace+playback.SharedProgressMargin).Seconds(), playback.ResumeProgressGrace.Seconds()).Scan(&state, &frontend, &stalled)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return false, nil
@@ -149,7 +160,17 @@ func (s *Postgres) ExpireStalled(ctx context.Context, sessionID, stopID string) 
 		return false, err
 	}
 	if !hasAttempt {
-		return stalled || state == "stopped", nil
+		if !stalled || frontend != "abs" {
+			return stalled || state == "stopped", nil
+		}
+		if _, err := tx.Exec(ctx, `UPDATE abs_playback_sessions SET closed_at = NOW()
+			WHERE id = $1 AND client_session_id IS NULL AND closed_at IS NULL`, sessionID); err != nil {
+			return false, err
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return false, err
+		}
+		return true, nil
 	}
 	if !stalled {
 		return false, nil

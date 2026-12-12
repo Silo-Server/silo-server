@@ -88,7 +88,14 @@ func (tr *Tracker) RecordDelivery(sessionID string, segment int) {
 		// A failed write is retried after the interval like any other: the record
 		// outlives several missed writes, and retrying on every chunk of media
 		// would flood a Redis that is already failing.
-		if err := tr.rdb.Set(ctx, key, 1, DeliveryWindow).Err(); err != nil {
+		pipe := tr.rdb.Pipeline()
+		pipe.Set(ctx, key, 1, DeliveryWindow)
+		// An older API still relies on this record during a rolling upgrade.
+		// Mirror media only, since new readers treat the old key as progress.
+		if key == deliveryKeyPrefix+sessionID {
+			pipe.Set(ctx, legacyDeliveryKeyPrefix+sessionID, 1, legacyDeliveryWindow)
+		}
+		if _, err := pipe.Exec(ctx); err != nil {
 			slog.Debug("playback delivery record failed", "component", "nodesessions", "error", err, "session", sessionID)
 		}
 	})

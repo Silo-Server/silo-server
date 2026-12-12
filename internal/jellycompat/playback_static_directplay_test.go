@@ -148,4 +148,15 @@ func TestHandleVideoStreamDeliveryIsPlaybackProgress(t *testing.T) {
 	if len(sessions.delivered) != 1 || sessions.delivered[0] != playback.WholeStream {
 		t.Fatalf("delivered %v, want one whole stream", sessions.delivered)
 	}
+	handler.sessionMgr = &lostTransportManager{sessions}
+	sessions.delivered = nil
+	if rec := serveStaticStream(handler, encodedID, query); rec.Code != 200 || len(sessions.delivered) != 1 {
+		t.Fatalf("delivery after local copy disappeared: status %d, reported %v", rec.Code, sessions.delivered)
+	}
 }
+
+// The copy may disappear between route selection and opening the response.
+// The bytes still need to reach the shared progress clock.
+type lostTransportManager struct{ *testCompatSessionManager }
+
+func (*lostTransportManager) BeginTransport(string) error { return playback.ErrSessionNotFound }

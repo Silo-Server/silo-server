@@ -133,3 +133,13 @@ func TestDeliveryKeepsRecordingWhileALongResponseFlows(t *testing.T) {
 		t.Fatalf("recorded delivery %d times over %d bytes, want at least %d (one per %d-byte slice)", got, size, want, meterChunk)
 	}
 }
+
+func TestOneSegmentResponseOnlyReportsProgressOnce(t *testing.T) {
+	var segments []int
+	d := deliveryRecorder{sessionID: "play", segment: 7, record: func(_ string, segment int) { segments = append(segments, segment) }}
+	d.wroteBody(64)
+	d.wroteBody(64)
+	if len(segments) != 2 || segments[0] != 7 || segments[1] != httpstream.NotMedia {
+		t.Fatalf("delivery records = %v, want segment then contact", segments)
+	}
+}

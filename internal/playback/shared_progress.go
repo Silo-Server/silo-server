@@ -19,6 +19,10 @@ const (
 	// NoProgressSessionGrace.
 	SharedProgressMargin = time.Minute
 
+	// ResumeProgressGrace lets the web player use up to two minutes of
+	// buffered HLS at 0.5x, plus the time needed to save the next delivery.
+	ResumeProgressGrace = 4*time.Minute + SharedProgressMargin
+
 	// unheldProgressWindow is how long after its last media or report a session
 	// this server holds no copy of is still tracked. It outlasts the time a
 	// stalled play has, so a segment repeated slowly is still a repeat.
@@ -42,8 +46,8 @@ const SharedProgressSQL = `(CASE WHEN lc.state <> 'stopped' THEN lc.activity_at 
 // the store applies them to its own clock, and server clocks need not agree.
 type SharedProgressStore interface {
 	// SaveProgress records how long ago each session last made progress. It
-	// never moves a play's progress back.
-	SaveProgress(ctx context.Context, ages map[string]time.Duration) error
+	// never moves a play's progress back. Only returned IDs were saved.
+	SaveProgress(ctx context.Context, ages map[string]time.Duration) (map[string]bool, error)
 	// ExpireStalled ends a play that is not Jellyfin's under stopID if no
 	// server has seen it make progress, checking and ending it in one step,
 	// and reports whether the play is over: this call ended it, or it was
@@ -116,13 +120,18 @@ func (m *SessionManager) saveProgress() {
 	m.mu.Lock()
 	store := m.sharedProgress
 	now := time.Now()
-	saving := make(map[*savedProgress]time.Time)
+	type pendingSave struct {
+		id       string
+		progress *savedProgress
+		at       time.Time
+	}
+	var saving []pendingSave
 	ages := make(map[string]time.Duration)
 	collect := func(id string, p *savedProgress) {
 		if !p.at.After(p.savedAt) || now.Sub(p.savedAt) < progressSaveInterval {
 			return
 		}
-		saving[p] = p.at
+		saving = append(saving, pendingSave{id, p, p.at})
 		age := max(now.Sub(p.at), 0)
 		if other, ok := ages[id]; !ok || age < other {
 			ages[id] = age
@@ -146,14 +155,17 @@ func (m *SessionManager) saveProgress() {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), stalledClaimTimeout)
 	defer cancel()
-	if err := store.SaveProgress(ctx, ages); err != nil {
+	saved, err := store.SaveProgress(ctx, ages)
+	if err != nil {
 		slog.Warn("could not save playback progress for other servers", "component", "playback", "error", err, "sessions", len(ages))
 		return
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	for p, at := range saving {
-		p.savedAt = at
+	for _, save := range saving {
+		if saved[save.id] {
+			save.progress.savedAt = save.at
+		}
 	}
 }
 

@@ -3,6 +3,7 @@ package httpstream
 import (
 	"io"
 	"net/http"
+	"sync"
 	"time"
 )
 
@@ -30,6 +31,12 @@ func NotifyDelivery(w http.ResponseWriter, r *http.Request, delivered func()) ht
 		return w
 	}
 	return &deliveryWriter{ResponseWriter: w, delivered: delivered}
+}
+
+// NotifySegmentDelivery counts the first successful write only. Other
+// requests can evict this index from the recent history during a slow send.
+func NotifySegmentDelivery(w http.ResponseWriter, r *http.Request, delivered func()) http.ResponseWriter {
+	return NotifyDelivery(w, r, sync.OnceFunc(delivered))
 }
 
 type deliveryWriter struct {

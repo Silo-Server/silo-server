@@ -20,9 +20,13 @@ type fakeSharedProgress struct {
 	onAsk   func()
 }
 
-func (f *fakeSharedProgress) SaveProgress(_ context.Context, ages map[string]time.Duration) error {
+func (f *fakeSharedProgress) SaveProgress(_ context.Context, ages map[string]time.Duration) (map[string]bool, error) {
 	f.saved = append(f.saved, ages)
-	return f.saveErr
+	saved := make(map[string]bool, len(ages))
+	for id := range ages {
+		saved[id] = true
+	}
+	return saved, f.saveErr
 }
 
 func (f *fakeSharedProgress) ExpireStalled(_ context.Context, sessionID, stopID string) (bool, error) {

@@ -742,11 +742,11 @@ func (h *PlaybackHandler) HandleVideoStream(w http.ResponseWriter, r *http.Reque
 	// a long-lived direct-play range transfer emits no progress reports, and
 	// without the transport marker stale cleanup reaps the session mid-stream.
 	if h.sessionMgr != nil && playSession.UpstreamSessionID != "" {
-		if err := h.sessionMgr.BeginTransport(playSession.UpstreamSessionID); err == nil {
-			upstreamSessionID := playSession.UpstreamSessionID
-			w = httpstream.NotifyDelivery(w, r, func() {
-				h.sessionMgr.TouchPlayback(upstreamSessionID, playback.WholeStream)
-			})
+		upstreamSessionID := playSession.UpstreamSessionID
+		w = httpstream.NotifyDelivery(w, r, func() {
+			h.sessionMgr.TouchPlayback(upstreamSessionID, playback.WholeStream)
+		})
+		if err := h.sessionMgr.BeginTransport(upstreamSessionID); err == nil {
 			defer func() {
 				_ = h.sessionMgr.EndTransport(upstreamSessionID)
 			}()
@@ -1235,7 +1235,7 @@ func (h *PlaybackHandler) HandleHLSSegment(w http.ResponseWriter, r *http.Reques
 	// not contact, which only reports and pings refresh.
 	if requestedSegment >= 0 {
 		upstreamSessionID := playSession.UpstreamSessionID
-		w = httpstream.NotifyDelivery(w, r, func() {
+		w = httpstream.NotifySegmentDelivery(w, r, func() {
 			h.sessionMgr.TouchPlayback(upstreamSessionID, requestedSegment)
 		})
 	}
