@@ -270,7 +270,8 @@ same TVDB ID but another TMDB ID can list here as missing. Requesting it answers
 `409` (already available) when a download server that takes series cannot fetch
 single seasons, or when the library already has every season asked for (every
 aired season when none is named); otherwise the request asks for the seasons the
-library lacks. The viewer's rating ceiling then hides titles above it, as on
+library lacks. When TMDB details cannot be read, a named season is requested as
+given, even when the library already has it. The viewer's rating ceiling then hides titles above it, as on
 discovery. A page looks up ratings in order, a few at a time, and stops once
 it is full, so it does not rate the rest of the filmography, though a page
 whose titles are mostly above the ceiling keeps rating until it fills or the
