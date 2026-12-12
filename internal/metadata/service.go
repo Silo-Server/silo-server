@@ -11737,15 +11737,14 @@ func contentIDPreferenceOrder(providerID string) []string {
 	}
 }
 
-// primaryProviderID picks the most common provider ID for S3 key construction.
+// A plain image URL carries no provider. Pick a stable cache destination
+// even if only custom IDs or empty legacy columns are available.
 func primaryProviderID(ids map[string]string) string {
-	for _, key := range []string{"tmdb", "tvdb", "imdb"} {
-		if ids[key] != "" {
-			return key
-		}
+	if primary := imageCachePrimaryProvider(ids["tmdb"], ids["tvdb"], ids["imdb"]); primary != "" {
+		return primary
 	}
-	for k := range ids {
-		return k
+	if keys := providerIDLookupKeys(ids); len(keys) > 0 {
+		return keys[0]
 	}
 	return "unknown"
 }

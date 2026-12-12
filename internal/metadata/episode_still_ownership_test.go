@@ -266,11 +266,19 @@ func TestLinkSkipsCurrentStillJobsDB(t *testing.T) {
 			StillPath: "cached/old.webp", StillSourcePath: fmt.Sprintf("tvdb://stills/%d.jpg", n),
 		}
 		episodes.episodes[ep.ContentID] = ep
-		if n == 1 {
+		provider := testTVDBProvider
+		switch n {
+		case 1:
 			ep.StillSourcePath = "file:///media/Show/S01E01-thumb.jpg"
+			provider = localSourceProviderID(ep.StillSourcePath)
+		case 2:
+			// No provider IDs and no plugin scheme: empty ID columns
+			// must not change the cache destination between passes.
+			ep.StillSourcePath = "https://example.org/stills/2.jpg"
+			provider = "unknown"
 		}
 		if n < 8 {
-			seed = append(seed, episodeStillJobInput(seriesID, "tvdb", seriesID, ep))
+			seed = append(seed, episodeStillJobInput(seriesID, provider, seriesID, ep))
 		}
 		if n == 6 {
 			ep.StillSourcePath = "tvdb://stills/replacement.jpg"
