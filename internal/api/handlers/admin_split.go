@@ -273,11 +273,12 @@ func (h *AdminSplitHandler) moveSplit(ctx context.Context, sourceItem *models.Me
 		return AdminSplitResult{}, splitTransactionError(ctx, err)
 	}
 	moveResult, err := filesplit.Move(ctx, tx, filesplit.Options{
-		FromContentID: sourceID,
-		ToContentID:   target.contentID,
-		ItemType:      sourceItem.Type,
-		Files:         moved,
-		HistoryMode:   mode,
+		FromContentID:      sourceID,
+		ToContentID:        target.contentID,
+		ItemType:           sourceItem.Type,
+		Files:              moved,
+		HistoryMode:        mode,
+		MatchLocalEpisodes: matchFolder != 0,
 	})
 	if err != nil {
 		slog.ErrorContext(ctx, "admin split: moving files", "component", "api", "target", target.contentID, "error", err)

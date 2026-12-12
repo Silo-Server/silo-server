@@ -39,18 +39,35 @@ func TestSharedSeriesChoice(t *testing.T) {
 	if target, err = h.service.PrepareSeriesMatch(t.Context(), tv, 2, folders, ids); err != nil || target == nil || target.ContentID != "series-tvdb-22" || target.Provider != "league" {
 		t.Fatalf("league with TVDB reference = %+v, %v", target, err)
 	}
+}
 
+func TestSharedSeriesChoiceChecksDetailOwner(t *testing.T) {
+	h := newTestHarness()
+	remote := &searchMetadataProvider{slug: "tvdb"}
+	h.service.chainCache = map[string]chainCacheEntry{
+		"1:series": {providers: []Provider{remote}, expiresAt: time.Now().Add(time.Hour)},
+	}
+	repo := newFakeProviderIDRepo()
+	h.service.providerIDRepo = repo
+	tv := &models.MediaItem{ContentID: "series-tvdb-11", Type: "series", TvdbID: "11"}
+	folders := []int{1, 2}
 	// A cross-reference on a different show must not receive the files or history.
 	other := &models.MediaItem{ContentID: "series-tvdb-44", Type: "series", TvdbID: "44", TmdbID: "33", Status: "matched"}
 	h.itemRepo.items[other.ContentID] = other
 	repo.byContentID[other.ContentID] = []*models.MediaItemProviderID{{Provider: "tmdb", ProviderID: "33"}}
 	choice := map[string]string{"tvdb": "22", "tmdb": "33"}
-	if target, err = h.service.PrepareSeriesMatch(t.Context(), tv, 1, folders, choice); err == nil || target != nil {
+	target, err := h.service.PrepareSeriesMatch(t.Context(), tv, 1, folders, choice)
+	if err == nil || target != nil {
 		t.Fatalf("unconfirmed result allowed split: %+v, %v", target, err)
 	}
 	remote.metadataResult = &MetadataResult{HasMetadata: true, Title: "Documentary", ProviderIDs: choice}
 	if target, err = h.service.PrepareSeriesMatch(t.Context(), tv, 1, folders, choice); err != nil || target == nil || target.ContentID != "series-tvdb-22" || target.Existing {
 		t.Fatalf("conflicting cross ID chose %+v, %v", target, err)
+	}
+
+	unmatched := &models.MediaItem{ContentID: "local-unmatched", Type: "series"}
+	if target, err = h.service.PrepareSeriesMatch(t.Context(), unmatched, 1, folders, choice); err != nil || target == nil || target.ContentID != "series-tvdb-22" {
+		t.Fatalf("first match should affect only the selected library: %+v, %v", target, err)
 	}
 
 	// TMDB search can omit the stronger TVDB ID until the detail lookup.

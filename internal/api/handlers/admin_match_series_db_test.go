@@ -2,6 +2,8 @@ package handlers
 
 import (
 	"context"
+	"errors"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -13,6 +15,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/contentid"
 	"github.com/Silo-Server/silo-server/internal/metadata"
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 // Earlier Identify passes may already have assigned the league ID to the TV
@@ -29,31 +32,11 @@ func TestMatchSharedSeriesInLibraryDB(t *testing.T) {
 	}
 	t.Cleanup(pool.Close)
 	suffix := strconv.FormatInt(time.Now().UnixNano(), 10)
-	plugin := insertMetadataProvider(t, pool, "test.series."+suffix)
+	folder, tv := matchSeriesLibraries(t, pool, suffix)
 	folders := catalog.NewFolderRepository(pool)
-	queue := &flakyScanQueue{calls: 1}
-	libraries := &LibraryHandler{folderRepo: folders, ChainRepo: metadata.NewChainRepository(pool), ScanQueue: queue}
-	root := t.TempDir()
-	sports := LibraryCreateRequest{Name: "Racing " + suffix, Type: "series", Paths: []string{root}, Providers: map[string][]ProviderChainEntryInput{
-		"series": {{PluginInstallationID: plugin, CapabilityID: "meta", Enabled: true}},
-	}}
-	// Failing to save a chain leaves the path available and queues no scan.
-	sports.Providers["series"][0].PluginInstallationID = -1
-	if _, err := libraries.CreateLibrary(ctx, sports); err == nil || len(queue.queued) != 0 {
-		t.Fatal("invalid chain published a library")
-	}
-	sports.Providers["series"][0].PluginInstallationID = plugin
-	folder, err := libraries.CreateLibrary(ctx, sports)
-	if err != nil {
-		t.Fatal(err)
-	}
-	tv, err := folders.Create(ctx, catalog.CreateFolderInput{Type: "series", Name: "TV " + suffix, Paths: []string{t.TempDir()}})
-	if err != nil {
-		t.Fatal(err)
-	}
 	tvdb := "9" + suffix[len(suffix)-8:]
 	source := "series-tvdb-" + tvdb
-	file := filepath.Join(root, "Races", "Race S2025E01.mkv")
+	file := filepath.Join(folder.Paths[0], "Races", "Race S2025E01-E02.mkv")
 	destination := contentid.ForLocal(file)
 	t.Cleanup(func() {
 		bg := context.Background()
@@ -76,6 +59,17 @@ func TestMatchSharedSeriesInLibraryDB(t *testing.T) {
 	exec(`INSERT INTO media_item_roots(media_folder_id,canonical_root_path,content_id) VALUES ($1,$2,$3)`, folder.ID, file, source)
 	exec(`INSERT INTO media_item_provider_ids(content_id,provider,provider_id,item_type) VALUES($1,'meta',$2,'series')`, source, suffix)
 	ids := map[string]string{"meta": suffix}
+	// This file serves two episodes. Both have state before the split.
+	user := insertTestUser(t, pool, "series-split-"+suffix, []int{tv.ID, folder.ID})
+	first, second := source+"-a", source+"-b"
+	exec(`INSERT INTO episodes (content_id,series_id,season_number,episode_number)
+		VALUES ($1,$3,2025,1),($2,$3,2025,2)`, first, second, source)
+	exec(`UPDATE media_files SET episode_id=$1,season_number=2025,episode_number=1,
+		multi_episode_start=1,multi_episode_end=2 WHERE media_folder_id=$2`, first, folder.ID)
+	exec(`INSERT INTO user_watch_progress (user_id,profile_id,media_item_id,position_seconds,duration_seconds)
+		VALUES ($1,'00000000-0000-4000-8000-000000000001',$2,123,600)`, user, first)
+	exec(`INSERT INTO user_watch_history (id,user_id,profile_id,media_item_id,completed)
+		VALUES (gen_random_uuid()::text,$1,'00000000-0000-4000-8000-000000000001',$2,true)`, user, second)
 	svc := &fakeMatchMetadataService{splitChoice: &metadata.SeriesMatchTarget{Title: "Races", Provider: "meta"}, processResult: &metadata.ProcessResult{ContentID: source, Updated: true}}
 	items := catalog.NewItemRepository(pool)
 	h := NewAdminMatchHandler(items, &PoolFolderLookup{Pool: pool}, svc)
@@ -87,6 +81,12 @@ func TestMatchSharedSeriesInLibraryDB(t *testing.T) {
 	// to the new series. The source no longer belongs to this library.
 	svc.processResult = &metadata.ProcessResult{}
 	req := AdminMatchApplyRequest{LibraryID: &folder.ID, ProviderIDs: ids}
+	exec(`UPDATE media_files SET missing_since=now() WHERE media_folder_id=$1`, tv.ID)
+	_, err = h.ApplyAdminItemMatch(ctx, source, req)
+	if problem, ok := errors.AsType[*APIError](err); !ok || problem.Status != http.StatusConflict {
+		t.Errorf("other library offline: got %v, want conflict", err)
+	}
+	exec(`UPDATE media_files SET missing_since=NULL WHERE media_folder_id=$1`, tv.ID)
 	result, err := h.ApplyAdminItemMatch(ctx, source, req)
 	if err != nil || result.ContentID != destination || svc.retryID != destination {
 		t.Fatalf("apply = %+v, retry = %q, error = %v", result, svc.retryID, err)
@@ -110,7 +110,44 @@ func TestMatchSharedSeriesInLibraryDB(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("split left wrong ownership: %v", err)
 	}
+	err = pool.QueryRow(ctx, `SELECT
+		EXISTS (SELECT 1 FROM user_watch_progress p JOIN episodes e ON e.content_id=p.media_item_id
+			JOIN media_files f ON f.episode_id=e.content_id
+			WHERE p.user_id=$1 AND p.position_seconds=123 AND e.series_id=$2 AND e.episode_number=1)
+		AND EXISTS (SELECT 1 FROM user_watch_history h JOIN episodes e ON e.content_id=h.media_item_id
+			WHERE h.user_id=$1 AND h.completed AND e.series_id=$2 AND e.episode_number=2)`, user, destination).Scan(&ok)
+	if err != nil || !ok {
+		t.Fatalf("episode progress or history did not follow the moved file: %v", err)
+	}
 	if _, err := h.ApplyAdminItemMatch(ctx, source, req); err == nil {
 		t.Fatal("stale apply changed the TV series")
 	}
+}
+
+func matchSeriesLibraries(t *testing.T, pool *pgxpool.Pool, suffix string) (LibraryView, *models.MediaFolder) {
+	t.Helper()
+	ctx := t.Context()
+	plugin := insertMetadataProvider(t, pool, "test.series."+suffix)
+	folders := catalog.NewFolderRepository(pool)
+	queue := &flakyScanQueue{calls: 1}
+	libraries := &LibraryHandler{folderRepo: folders, ChainRepo: metadata.NewChainRepository(pool), ScanQueue: queue}
+	root := t.TempDir()
+	sports := LibraryCreateRequest{Name: "Racing " + suffix, Type: "series", Paths: []string{root}, Providers: map[string][]ProviderChainEntryInput{
+		"series": {{PluginInstallationID: plugin, CapabilityID: "meta", Enabled: true}},
+	}}
+	// Failing to save a chain leaves the path available and queues no scan.
+	sports.Providers["series"][0].PluginInstallationID = -1
+	if _, err := libraries.CreateLibrary(ctx, sports); err == nil || len(queue.queued) != 0 {
+		t.Fatal("invalid chain published a library")
+	}
+	sports.Providers["series"][0].PluginInstallationID = plugin
+	folder, err := libraries.CreateLibrary(ctx, sports)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tv, err := folders.Create(ctx, catalog.CreateFolderInput{Type: "series", Name: "TV " + suffix, Paths: []string{t.TempDir()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return folder, tv
 }

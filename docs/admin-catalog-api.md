@@ -886,13 +886,19 @@ returned `content_id` differs from the path ID when the item moved: a `local-`
 item takes its provider-anchored ID, and an item whose match the choice
 corrects moves to the ID its new identity derives (see
 [deterministic content IDs](architecture/deterministic-content-id.md#re-anchor-on-a-corrected-match)).
-For a shared series, a correction in one library can split its files into
-another series. This includes a provider such as Sportarr when only that
-library uses it instead of the TV providers. The selected library's files,
-group and root claims, and history attributable to those files move
-together. The original ID still serves the other libraries. Follow the
-returned ID in the selected library and invalidate cached details for both
-IDs. Apply records the
+For a shared series, applying a new identity with `library_id` moves that
+library's files to a separate series. This applies to a first match and
+to a different TV provider match. Confirming the same identity keeps the
+series shared. A specialist result without a TV provider ID can separate
+the files when only the selected library uses that provider in place of
+the TV providers. If no other library has a playable copy,
+the split returns `409` instead of changing the whole series.
+
+The files, group and root claims, and attributable history move together.
+Episode state follows an episode when no other present file still serves
+it on the original series. The original series ID still serves the other
+libraries. Follow the returned ID in the selected library and invalidate
+cached details for both IDs. Apply records the
 choice on the item: later refreshes keep it when a local `.nfo` names another
 title, instead of re-matching to the file's `<uniqueid>`. Neither web mutation automatically retries or refreshes
 and replays authentication.

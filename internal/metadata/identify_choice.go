@@ -38,13 +38,8 @@ func (s *MetadataService) PrepareSeriesMatch(ctx context.Context, source *models
 		return anchor == source.ContentID || (len(current) > 0 && !identityChoiceCorrects(chosen, current))
 	}
 	anchor, anchored := contentid.ForSeries(providerIDsStruct(chosen))
-	if anchored {
-		if confirmsSource(anchor) {
-			return nil, nil
-		}
-		if len(current) == 0 && len(stored) == 0 && !contentid.IsProviderAnchored(source.ContentID) {
-			return nil, nil
-		}
+	if anchored && confirmsSource(anchor) {
+		return nil, nil
 	}
 	chain, err := s.resolveChainCached(ctx, folderID, matchContentTypeSeries)
 	if err != nil {
@@ -54,7 +49,7 @@ func (s *MetadataService) PrepareSeriesMatch(ctx context.Context, source *models
 	if err != nil || (!anchored && provider == "") {
 		return nil, err
 	}
-	if !anchored && !contentid.IsProviderAnchored(source.ContentID) && (len(stored) == 0 || stored[provider] == ids[provider]) {
+	if !anchored && !contentid.IsProviderAnchored(source.ContentID) && stored[provider] == ids[provider] {
 		return nil, nil
 	}
 	if provider != "" {

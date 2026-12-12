@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"net/http"
 	"slices"
 
 	"github.com/jackc/pgx/v5"
@@ -96,7 +97,7 @@ func checkMatchSelection(ctx context.Context, tx pgx.Tx, sourceID string, folder
 		return err
 	}
 	if total != len(files) || !current || !other {
-		return errInvalidMatchLibrary
+		return apiError(http.StatusConflict, "conflict", "The match requires available files in both the selected library and another library")
 	}
 	return nil
 }
