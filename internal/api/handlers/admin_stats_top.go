@@ -249,10 +249,10 @@ func queryAdminTopActivity(ctx context.Context, db adminTopActivityQuerier, days
 	}
 	titleRows.Close()
 
-	// Profile display names live in the per-user stores, not in
-	// user_watch_history, so they are read back from the most recent admin
-	// playback-history row for that profile with a nonempty name. A profile
-	// whose rows are all unnamed, or that has none, falls back to its id.
+	// A profile lists under its current name. One that no longer exists, or
+	// whose store is not user_profiles, lists under the name on its most
+	// recent admin playback-history row with a nonempty name, and under its
+	// id when its rows are all unnamed or it has none.
 	//
 	// The ranking groups on (user_id, profile_id) alone: a profile that was
 	// renamed mid-window would otherwise split into two rows. The name lookup
@@ -286,21 +286,13 @@ func queryAdminTopActivity(ctx context.Context, db adminTopActivityQuerier, days
 		SELECT r.user_id,
 		       COALESCE(u.username, '') AS username,
 		       r.profile_id,
-		       COALESCE(pn.profile_name, r.profile_id) AS profile_name,
+		       `+insightsProfileNameSQL("r")+` AS profile_name,
 		       r.plays,
 		       COALESCE(w.total_seconds, 0)::bigint AS total_seconds
 		FROM ranked r
 		LEFT JOIN users u ON u.id = r.user_id
 		LEFT JOIN watched w ON w.user_id = r.user_id AND w.profile_id = r.profile_id
-		LEFT JOIN LATERAL (
-			SELECT p.profile_name
-			FROM admin_playback_history p
-			WHERE p.user_id = r.user_id
-			  AND p.profile_id = r.profile_id
-			  AND p.profile_name <> ''
-			ORDER BY p.ended_at DESC
-			LIMIT 1
-		) pn ON TRUE
+		`+insightsProfileJoinSQL("r")+`
 		ORDER BY r.plays DESC, total_seconds DESC, r.user_id, r.profile_id
 	`, days, limit)
 	if err != nil {

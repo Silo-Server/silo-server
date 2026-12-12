@@ -24350,7 +24350,7 @@ export interface components {
        */
       played_seconds: number | null;
       profile_id: string;
-      /** @description Profile display name at the time of playback; the profile id when none was recorded */
+      /** @description Current display name of the profile; the name recorded at playback when the current name is unavailable (the profile no longer exists, or userdb.backend=sqlite keeps profiles outside Postgres), or the profile id when neither is known */
       profile_name: string;
       /** @description API node identity that finalized or synced the session; null on pre-upgrade rows */
       reporting_node: string | null;

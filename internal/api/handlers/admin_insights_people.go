@@ -156,25 +156,49 @@ func insightsPeopleProfilesSQL(with, counted string) string {
 		)
 		SELECT
 			g.user_id, COALESCE(u.username, ''), COALESCE(u.role, ''),
-			g.profile_id, COALESCE(pn.profile_name, g.profile_id),
+			g.profile_id, ` + insightsProfileNameSQL("g") + `,
 			g.plays, g.sessions, g.movies, g.episodes, g.watch_seconds,
 			g.measured_sessions, g.route_facts_sessions,
 			g.direct_plays, g.remux_plays, g.transcode_plays, g.completed_plays,
 			g.last_seen_at
 		FROM grouped g
 		LEFT JOIN users u ON u.id = g.user_id
-		LEFT JOIN LATERAL (` + insightsProfileNameSQL("g") + `) pn ON TRUE
+		` + insightsProfileJoinSQL("g") + `
 	`
 }
 
-// insightsProfileNameSQL reads a profile's latest recorded display name from
-// history: profile names live in the per-user stores, not in Postgres.
+// Admin screens show a profile's current name for its whole history, so a
+// rename reaches the plays recorded before it. The name stored on a history
+// row is the fallback once the profile is deleted, and the profile id is the
+// last resort. With userdb.backend=sqlite the profiles are not in
+// user_profiles, so every read takes the fallback.
+
+// adminHistoryProfileJoinSQL joins the profile behind history row h as up.
+const adminHistoryProfileJoinSQL = `LEFT JOIN user_profiles up ON up.user_id = h.user_id AND up.id = h.profile_id`
+
+// adminHistoryProfileNameSQL is the display name of history row h. It needs
+// adminHistoryProfileJoinSQL in the same FROM clause.
+const adminHistoryProfileNameSQL = `COALESCE(NULLIF(up.name, ''), NULLIF(h.profile_name, ''), h.profile_id)`
+
+// insightsProfileJoinSQL joins the names for a (user_id, profile_id) group
+// row: the profile as up, and its latest recorded history name as pn. The
+// history lookup is skipped while the profile still has a name.
+func insightsProfileJoinSQL(alias string) string {
+	return `LEFT JOIN user_profiles up ON up.user_id = ` + alias + `.user_id AND up.id = ` + alias + `.profile_id
+		LEFT JOIN LATERAL (
+			SELECT p.profile_name
+			FROM admin_playback_history p
+			WHERE COALESCE(up.name, '') = ''
+			  AND p.user_id = ` + alias + `.user_id AND p.profile_id = ` + alias + `.profile_id AND p.profile_name <> ''
+			ORDER BY p.ended_at DESC
+			LIMIT 1
+		) pn ON TRUE`
+}
+
+// insightsProfileNameSQL is the display name of a group row. It needs
+// insightsProfileJoinSQL in the same FROM clause.
 func insightsProfileNameSQL(alias string) string {
-	return `SELECT p.profile_name
-		FROM admin_playback_history p
-		WHERE p.user_id = ` + alias + `.user_id AND p.profile_id = ` + alias + `.profile_id AND p.profile_name <> ''
-		ORDER BY p.ended_at DESC
-		LIMIT 1`
+	return `COALESCE(NULLIF(up.name, ''), pn.profile_name, ` + alias + `.profile_id)`
 }
 
 func queryInsightsPeopleProfiles(

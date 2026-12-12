@@ -21397,7 +21397,7 @@
             "type": "string"
           },
           "profile_name": {
-            "description": "Profile display name at the time of playback; the profile id when none was recorded",
+            "description": "Current display name of the profile; the name recorded at playback when the current name is unavailable (the profile no longer exists, or userdb.backend=sqlite keeps profiles outside Postgres), or the profile id when neither is known",
             "type": "string"
           },
           "reporting_node": {

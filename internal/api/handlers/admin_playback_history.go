@@ -275,7 +275,7 @@ func buildAdminPlaybackHistoryWhere(filter AdminPlaybackHistoryFilter, after *Ad
 			COALESCE(ep.title, mi.title, '') ILIKE $%d ESCAPE '\'
 			OR COALESCE(sm.title, '') ILIKE $%d ESCAPE '\'
 			OR COALESCE(u.username, '') ILIKE $%d ESCAPE '\'
-			OR COALESCE(h.profile_name, '') ILIKE $%d ESCAPE '\'
+			OR `+adminHistoryProfileNameSQL+` ILIKE $%d ESCAPE '\'
 			OR COALESCE(h.client_name, '') ILIKE $%d ESCAPE '\'
 			OR COALESCE(h.device_platform, '') ILIKE $%d ESCAPE '\'
 			OR COALESCE(host(h.client_ip), '') ILIKE $%d ESCAPE '\'
@@ -298,7 +298,7 @@ const adminPlaybackHistorySelectSQL = `
 		h.user_id,
 		COALESCE(u.username, ''),
 		h.profile_id,
-		COALESCE(NULLIF(h.profile_name, ''), h.profile_id),
+		` + adminHistoryProfileNameSQL + `,
 		h.media_item_id,
 		h.media_file_id,
 		COALESCE(ep.title, mi.title, ''),
@@ -362,6 +362,7 @@ const adminPlaybackHistorySelectSQL = `
 		NULLIF(BTRIM(COALESCE(lib.name, '')), '')
 	FROM admin_playback_history h
 	LEFT JOIN users u ON u.id = h.user_id
+	` + adminHistoryProfileJoinSQL + `
 	LEFT JOIN media_items mi ON mi.content_id = h.media_item_id
 	LEFT JOIN episodes ep ON ep.content_id = h.media_item_id
 	LEFT JOIN media_items sm ON sm.content_id = ep.series_id

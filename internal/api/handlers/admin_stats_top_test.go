@@ -35,7 +35,7 @@ func TestAdminTopActivityCountsFinishedPlayback(t *testing.T) {
 	// The rankings are global, so other rows in the shared test database could
 	// crowd the fixtures out of the top results. Empty temp tables shadow the
 	// real ones for this transaction and vanish on rollback.
-	for _, table := range []string{"users", "media_items", "episodes", "user_watch_history", "admin_playback_history"} {
+	for _, table := range []string{"users", "user_profiles", "media_items", "episodes", "user_watch_history", "admin_playback_history"} {
 		if _, err := tx.Exec(ctx, `CREATE TEMP TABLE `+table+` (LIKE public.`+table+` INCLUDING DEFAULTS) ON COMMIT DROP`); err != nil {
 			t.Fatal(err)
 		}
@@ -84,6 +84,18 @@ func TestAdminTopActivityCountsFinishedPlayback(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// The profile was renamed after its last finished session (#3450).
+	if _, err := tx.Exec(ctx, `INSERT INTO user_profiles(id, user_id, name) VALUES($2, $1, 'Renamed')`, userID, profileID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO admin_playback_history
+			(session_id, user_id, profile_id, profile_name, media_item_id, media_file_id, play_method, started_at, ended_at)
+		VALUES ('top-marks-session', $1, $2, 'Before rename', 'top-marks-played', 1, 'direct', now() - interval '2 hours', now() - interval '1 hour')`,
+		userID, profileID); err != nil {
+		t.Fatal(err)
+	}
+
 	activity, err := queryAdminTopActivity(ctx, tx, 7, adminTopActivityMaxLimit)
 	if err != nil {
 		t.Fatal(err)
@@ -97,5 +109,7 @@ func TestAdminTopActivityCountsFinishedPlayback(t *testing.T) {
 	}
 	if len(activity.Profiles) != 1 || activity.Profiles[0].Plays != 4 {
 		t.Errorf("profiles = %+v, want one profile with 4 plays", activity.Profiles)
+	} else if got := activity.Profiles[0].ProfileName; got != "Renamed" {
+		t.Errorf("profile name = %q, want the profile's current name", got)
 	}
 }

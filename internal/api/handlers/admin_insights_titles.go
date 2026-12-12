@@ -380,17 +380,17 @@ func queryInsightsTitleViewers(ctx context.Context, tx pgx.Tx, scope insightsPla
 			GROUP BY user_id, profile_id
 			HAVING COUNT(*) FILTER (WHERE is_play) > 0
 		)
-		SELECT g.user_id, COALESCE(u.username, ''), g.profile_id, COALESCE(pn.profile_name, g.profile_id),
+		SELECT g.user_id, COALESCE(u.username, ''), g.profile_id, %[3]s,
 			g.plays, g.completed_plays, g.watch_seconds, g.last_played_at, g.furthest_position,
 			COALESCE(g.last_item_id, ''), COALESCE(ep.season_number, 0), COALESCE(ep.episode_number, 0), COALESCE(ep.title, ''),
 			(ep.content_id IS NOT NULL)
 		FROM grouped g
 		LEFT JOIN users u ON u.id = g.user_id
 		LEFT JOIN episodes ep ON ep.content_id = g.last_item_id
-		LEFT JOIN LATERAL (%[3]s) pn ON TRUE
+		%[5]s
 		ORDER BY g.last_played_at DESC, g.user_id, g.profile_id
 		LIMIT $%[4]d
-	`, insightsIsPlaySQL("vr"), counted, insightsProfileNameSQL("g"), len(args)), args...)
+	`, insightsIsPlaySQL("vr"), counted, insightsProfileNameSQL("g"), len(args), insightsProfileJoinSQL("g")), args...)
 	if err != nil {
 		return fmt.Errorf("querying insights title viewers: %w", err)
 	}

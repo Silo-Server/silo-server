@@ -62,7 +62,7 @@ type AdminPlaybackHistoryEntry struct {
 	UserID             ID       `json:"user_id"`
 	Username           string   `json:"username" doc:"Empty when the account no longer exists"`
 	ProfileID          string   `json:"profile_id"`
-	ProfileName        string   `json:"profile_name" doc:"Profile display name at the time of playback; the profile id when none was recorded"`
+	ProfileName        string   `json:"profile_name" doc:"Current display name of the profile; the name recorded at playback when the current name is unavailable (the profile no longer exists, or userdb.backend=sqlite keeps profiles outside Postgres), or the profile id when neither is known"`
 	MediaItemID        string   `json:"media_item_id" doc:"Catalog content id; empty when the attempt was not attributed to an item"`
 	MediaFileID        ID       `json:"media_file_id"`
 	MediaTitle         string   `json:"media_title" doc:"Episode or item title; empty when the item is no longer in the catalog"`
