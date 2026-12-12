@@ -21902,7 +21902,7 @@ export interface components {
       sessions: number;
       /**
        * Format: int64
-       * @description Sessions without a player report, excluded from failed starts
+       * @description Sessions with no first frame, plan failure or playback summary from the player. These never count as failed starts.
        */
       unreported_sessions: number;
       /**
@@ -21925,7 +21925,7 @@ export interface components {
       ended_at: string;
       /** Format: int64 */
       episode_number: number | null;
-      /** @description The failure class supplied by the player, or null when none was supplied */
+      /** @description The failure class the player supplied for the plan shown in this row, or null if it supplied none for that plan. */
       failure_classification: string | null;
       /** @enum {string} */
       kind: "failed_start" | "heavy_buffering" | "ended_before_picture";

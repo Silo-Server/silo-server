@@ -13,6 +13,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   markAdminInsightsRefresh,
@@ -75,8 +76,14 @@ export default function AdminInsights() {
   );
   const detail = useMemo(() => parseInsightsDetailState(searchParams), [searchParams]);
 
-  const capabilities = useAdminInsightsCapabilities();
-  const hasProblems = capabilities.data?.problems === true;
+  const {
+    data: capabilities,
+    isPending: capabilitiesPending,
+    isError: capabilitiesFailed,
+    refetch: refetchCapabilities,
+  } = useAdminInsightsCapabilities();
+  const hasProblems = capabilities?.problems === true;
+  const checkingProblems = filters.tab === "problems" && capabilitiesPending;
   const activeTab: InsightsTab =
     filters.tab === "problems" && !hasProblems ? DEFAULT_INSIGHTS_TAB : filters.tab;
   const { data: libraries = [] } = useAdminLibraries();
@@ -156,7 +163,7 @@ export default function AdminInsights() {
     setIsRefreshing(true);
     try {
       if (activeTab === "activity") {
-        await refetchSessions();
+        await Promise.all([refetchSessions(), capabilitiesFailed && refetchCapabilities()]);
       } else {
         markAdminInsightsRefresh();
         await queryClient.invalidateQueries({ queryKey: adminKeys.insightsRoot() });
@@ -174,7 +181,7 @@ export default function AdminInsights() {
       refreshStartRef.current = null;
       setIsRefreshing(false);
     }
-  }, [activeTab, queryClient, refetchSessions]);
+  }, [activeTab, capabilitiesFailed, queryClient, refetchCapabilities, refetchSessions]);
 
   const timezoneOptions = useMemo(() => {
     const opts = new Set<string>([browserTz, "UTC"]);
@@ -471,7 +478,9 @@ export default function AdminInsights() {
           </div>
 
           <TabsContent value="activity" className="mt-0 space-y-5">
-            {activeTab === "activity" && !(filters.tab === "problems" && capabilities.isPending) ? (
+            {checkingProblems ? (
+              <Skeleton className="h-64 rounded-2xl" aria-busy="true" />
+            ) : activeTab === "activity" ? (
               <LiveActivityTab />
             ) : null}
           </TabsContent>

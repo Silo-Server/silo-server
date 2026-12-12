@@ -15087,7 +15087,7 @@
             ]
           },
           "failure_classification": {
-            "description": "The failure class supplied by the player, or null when none was supplied",
+            "description": "The failure class the player supplied for the plan shown in this row, or null if it supplied none for that plan.",
             "type": [
               "string",
               "null"
@@ -15332,7 +15332,7 @@
             "type": "integer"
           },
           "unreported_sessions": {
-            "description": "Sessions without a player report, excluded from failed starts",
+            "description": "Sessions with no first frame, plan failure or playback summary from the player. These never count as failed starts.",
             "format": "int64",
             "type": "integer"
           },
