@@ -84,7 +84,7 @@ type AdminTopActivity struct {
 
 // AdminTopActivitySource returns cached or freshly queried leaderboards.
 type AdminTopActivitySource interface {
-	Get(ctx context.Context, days, limit int) (*AdminTopActivity, error)
+	Get(ctx context.Context, days, limit int, outsidePostgres bool) (*AdminTopActivity, error)
 	Invalidate()
 }
 
@@ -129,18 +129,21 @@ func NewAdminTopActivityProvider(ctx context.Context, pool *pgxpool.Pool, bus ca
 }
 
 // Get returns the cached leaderboards when available, otherwise queries Postgres.
-func (p *AdminTopActivityProvider) Get(ctx context.Context, days, limit int) (*AdminTopActivity, error) {
+func (p *AdminTopActivityProvider) Get(ctx context.Context, days, limit int, outsidePostgres bool) (*AdminTopActivity, error) {
 	if p == nil || p.pool == nil {
 		return nil, fmt.Errorf("admin top activity provider is not configured")
 	}
 	days = clampQueryInt(days, adminTopActivityMinDays, adminTopActivityMaxDays)
 	limit = clampQueryInt(limit, adminTopActivityMinLimit, adminTopActivityMaxLimit)
 	key := adminTopActivityCachePrefix + strconv.Itoa(days) + "&limit=" + strconv.Itoa(limit)
+	if outsidePostgres {
+		key += "&profiles=sqlite"
+	}
 	if activity, ok := p.cache.Get(key); ok {
 		return activity, nil
 	}
 
-	activity, err := queryAdminTopActivity(ctx, p.pool, days, limit)
+	activity, err := queryAdminTopActivity(ctx, p.pool, days, limit, outsidePostgres)
 	if err != nil {
 		return nil, err
 	}
@@ -164,16 +167,15 @@ func (p *AdminTopActivityProvider) Close() {
 	p.cache.Close()
 }
 
-func queryAdminTopActivity(ctx context.Context, db adminTopActivityQuerier, days, limit int) (*AdminTopActivity, error) {
+func queryAdminTopActivity(ctx context.Context, db adminTopActivityQuerier, days, limit int, outsidePostgres bool) (*AdminTopActivity, error) {
 	if db == nil {
 		return nil, fmt.Errorf("database not configured")
 	}
 
 	activity := &AdminTopActivity{
-		Days:     days,
-		Limit:    limit,
-		Titles:   []AdminTopTitle{},
-		Profiles: []AdminTopProfile{},
+		Days:   days,
+		Limit:  limit,
+		Titles: []AdminTopTitle{},
 	}
 
 	// Episodes roll up to their series: a season binge should read as one show,
@@ -249,6 +251,14 @@ func queryAdminTopActivity(ctx context.Context, db adminTopActivityQuerier, days
 	}
 	titleRows.Close()
 
+	activity.Profiles, err = queryAdminTopProfiles(ctx, db, days, limit, outsidePostgres)
+	if err != nil {
+		return nil, err
+	}
+	return activity, nil
+}
+
+func queryAdminTopProfiles(ctx context.Context, db adminTopActivityQuerier, days, limit int, outsidePostgres bool) ([]AdminTopProfile, error) {
 	// A profile lists under its current name. One that no longer exists, or
 	// whose store is not user_profiles, lists under the name on its most
 	// recent admin playback-history row with a nonempty name, and under its
@@ -257,7 +267,7 @@ func queryAdminTopActivity(ctx context.Context, db adminTopActivityQuerier, days
 	// The ranking groups on (user_id, profile_id) alone: a profile that was
 	// renamed mid-window would otherwise split into two rows. The name lookup
 	// and the watched-seconds aggregate run after the limit, once per surviving
-	// profile rather than once per history row. As above, total_seconds is
+	// profile rather than once per history row. The total_seconds field is
 	// watched time from finalized playback sessions.
 	profileRows, err := db.Query(ctx, `
 		WITH ranked AS (
@@ -292,7 +302,7 @@ func queryAdminTopActivity(ctx context.Context, db adminTopActivityQuerier, days
 		FROM ranked r
 		LEFT JOIN users u ON u.id = r.user_id
 		LEFT JOIN watched w ON w.user_id = r.user_id AND w.profile_id = r.profile_id
-		`+insightsProfileJoinSQL("r")+`
+		`+insightsProfileJoinSQL("r", outsidePostgres)+`
 		ORDER BY r.plays DESC, total_seconds DESC, r.user_id, r.profile_id
 	`, days, limit)
 	if err != nil {
@@ -300,6 +310,7 @@ func queryAdminTopActivity(ctx context.Context, db adminTopActivityQuerier, days
 	}
 	defer profileRows.Close()
 
+	profiles := []AdminTopProfile{}
 	for profileRows.Next() {
 		var profile AdminTopProfile
 		if err := profileRows.Scan(
@@ -312,11 +323,11 @@ func queryAdminTopActivity(ctx context.Context, db adminTopActivityQuerier, days
 		); err != nil {
 			return nil, fmt.Errorf("scanning top profile: %w", err)
 		}
-		activity.Profiles = append(activity.Profiles, profile)
+		profiles = append(profiles, profile)
 	}
 	if err := profileRows.Err(); err != nil {
 		return nil, fmt.Errorf("iterating top profiles: %w", err)
 	}
 
-	return activity, nil
+	return profiles, nil
 }

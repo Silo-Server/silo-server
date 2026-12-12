@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
@@ -209,7 +210,7 @@ func assertHistoryNamesProfilesAsTheyAreNowDB(t *testing.T, pool *pgxpool.Pool, 
 		SELECT 'p-alice', id, 'Alicia' FROM users WHERE username = 'alice'`); err != nil {
 		t.Fatal(err)
 	}
-	renamed, err := h.ListAdminPlaybackHistoryPage(ctx, AdminPlaybackHistoryFilter{Search: "alicia"}, nil, 50)
+	renamed, err := h.ListAdminPlaybackHistoryPage(ctx, AdminPlaybackHistoryFilter{Search: "alicia", ClientName: "Silo Apple"}, nil, 50)
 	if err != nil || len(renamed.Items) == 0 {
 		t.Fatalf("search for the new name found %d plays, err=%v", len(renamed.Items), err)
 	}
@@ -238,6 +239,26 @@ func assertHistoryNamesProfilesAsTheyAreNowDB(t *testing.T, pool *pgxpool.Pool, 
 	}
 	if names["p-alice"] != "Alicia" || names["p-kids"] != "Kids" {
 		t.Fatalf("people profile names = %v, want p-alice as Alicia and p-kids as Kids", names)
+	}
+
+	// A legacy Postgres profile can have the same ID as a SQLite profile.
+	// Its name must not replace the recorded name or match a history search.
+	sqlite := &AdminHandler{pool: pool, Config: &config.Config{}}
+	sqlite.Config.UserDB.Backend = "sqlite"
+	page, err := sqlite.ListAdminPlaybackHistoryPage(ctx, AdminPlaybackHistoryFilter{Search: "alicia"}, nil, 50)
+	if err != nil || len(page.Items) != 0 {
+		t.Errorf("search for inactive Postgres name found %d plays, err=%v", len(page.Items), err)
+	}
+	entry, err := sqlite.ReadAdminPlaybackHistoryEntry(ctx, renamed.Items[0].SessionID)
+	if err != nil || entry == nil || entry.ProfileName != "Alice" {
+		t.Errorf("SQLite history entry = %+v, err=%v, want recorded name Alice", entry, err)
+	}
+	people, err = sqlite.ReadAdminInsightsPeople(ctx, AdminInsightsPeopleQuery{
+		AdminInsightsWindowQuery: AdminInsightsWindowQuery{Range: "7d", TZ: "UTC"},
+		Search:                   "alicia",
+	}, false)
+	if err != nil || len(people.Accounts) != 0 {
+		t.Errorf("SQLite People matched inactive Postgres name, err=%v", err)
 	}
 }
 

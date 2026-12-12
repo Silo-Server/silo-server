@@ -390,7 +390,7 @@ func queryInsightsTitleViewers(ctx context.Context, tx pgx.Tx, scope insightsPla
 		%[5]s
 		ORDER BY g.last_played_at DESC, g.user_id, g.profile_id
 		LIMIT $%[4]d
-	`, insightsIsPlaySQL("vr"), counted, insightsProfileNameSQL("g"), len(args), insightsProfileJoinSQL("g")), args...)
+	`, insightsIsPlaySQL("vr"), counted, insightsProfileNameSQL("g"), len(args), insightsProfileJoinSQL("g", scope.profilesOutsidePostgres)), args...)
 	if err != nil {
 		return fmt.Errorf("querying insights title viewers: %w", err)
 	}

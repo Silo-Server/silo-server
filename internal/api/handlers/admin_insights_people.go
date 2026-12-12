@@ -34,7 +34,7 @@ func queryAdminInsightsPeopleSnapshot(ctx context.Context, pool *pgxpool.Pool, q
 	}
 	resolveAllTimeBounds(&win, oldestHist)
 	// People covers every account; it takes no account or profile filter.
-	scope := newInsightsPlaysScope(win, AdminInsightsWindowQuery{LibraryID: q.LibraryID})
+	scope := newInsightsPlaysScope(win, AdminInsightsWindowQuery{LibraryID: q.LibraryID, profilesOutsidePostgres: q.profilesOutsidePostgres})
 	whereSQL, whereArgs := buildInsightsHistoryWhere(win, q.LibraryID, 0, "")
 
 	out := &AdminInsightsPeople{
@@ -131,7 +131,7 @@ func queryInsightsLiveUsers(ctx context.Context, tx pgx.Tx, libraryID int) (map[
 // insightsPeopleProfilesSQL groups the window's sessions by profile. A
 // profile appears when it has any session in the window; its play counts may
 // be zero when it only continued a viewing begun before the window.
-func insightsPeopleProfilesSQL(with, counted string) string {
+func insightsPeopleProfilesSQL(with, counted string, outsidePostgres bool) string {
 	return with + `,
 		counted AS (
 			SELECT vr.*, ` + insightsIsPlaySQL("vr") + ` AS is_play FROM vr WHERE ` + counted + `
@@ -163,42 +163,8 @@ func insightsPeopleProfilesSQL(with, counted string) string {
 			g.last_seen_at
 		FROM grouped g
 		LEFT JOIN users u ON u.id = g.user_id
-		` + insightsProfileJoinSQL("g") + `
+		` + insightsProfileJoinSQL("g", outsidePostgres) + `
 	`
-}
-
-// Admin screens show a profile's current name for its whole history, so a
-// rename reaches the plays recorded before it. The name stored on a history
-// row is the fallback once the profile is deleted, and the profile id is the
-// last resort. With userdb.backend=sqlite the profiles are not in
-// user_profiles, so every read takes the fallback.
-
-// adminHistoryProfileJoinSQL joins the profile behind history row h as up.
-const adminHistoryProfileJoinSQL = `LEFT JOIN user_profiles up ON up.user_id = h.user_id AND up.id = h.profile_id`
-
-// adminHistoryProfileNameSQL is the display name of history row h. It needs
-// adminHistoryProfileJoinSQL in the same FROM clause.
-const adminHistoryProfileNameSQL = `COALESCE(NULLIF(up.name, ''), NULLIF(h.profile_name, ''), h.profile_id)`
-
-// insightsProfileJoinSQL joins the names for a (user_id, profile_id) group
-// row: the profile as up, and its latest recorded history name as pn. The
-// history lookup is skipped while the profile still has a name.
-func insightsProfileJoinSQL(alias string) string {
-	return `LEFT JOIN user_profiles up ON up.user_id = ` + alias + `.user_id AND up.id = ` + alias + `.profile_id
-		LEFT JOIN LATERAL (
-			SELECT p.profile_name
-			FROM admin_playback_history p
-			WHERE COALESCE(up.name, '') = ''
-			  AND p.user_id = ` + alias + `.user_id AND p.profile_id = ` + alias + `.profile_id AND p.profile_name <> ''
-			ORDER BY p.ended_at DESC
-			LIMIT 1
-		) pn ON TRUE`
-}
-
-// insightsProfileNameSQL is the display name of a group row. It needs
-// insightsProfileJoinSQL in the same FROM clause.
-func insightsProfileNameSQL(alias string) string {
-	return `COALESCE(NULLIF(up.name, ''), pn.profile_name, ` + alias + `.profile_id)`
 }
 
 func queryInsightsPeopleProfiles(
@@ -211,7 +177,7 @@ func queryInsightsPeopleProfiles(
 ) (map[int]*AdminInsightsPersonAccount, error) {
 	var args []any
 	with, counted := scope.viewingRowsSQL(&args)
-	rows, err := tx.Query(ctx, insightsPeopleProfilesSQL(with, counted), args...)
+	rows, err := tx.Query(ctx, insightsPeopleProfilesSQL(with, counted, scope.profilesOutsidePostgres), args...)
 	if err != nil {
 		return nil, fmt.Errorf("querying insights people: %w", err)
 	}

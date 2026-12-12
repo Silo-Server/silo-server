@@ -582,7 +582,7 @@ func (p *AdminInsightsProvider) People(ctx context.Context, q AdminInsightsPeopl
 	// Cache the full sorted snapshot (independent of limit/offset) so paging
 	// past the first page reads from the same snapshot without skipping or
 	// duplicating accounts across concurrent plays.
-	key := fmt.Sprintf("%speople:r=%s:tz=%s:lib=%d:s=%s:d=%s", adminInsightsCacheKeyPrefix, normalizeInsightsRange(q.Range), normalizeInsightsTZ(q.TZ), q.LibraryID, strings.TrimSpace(q.Sort), strings.TrimSpace(q.Dir))
+	key := fmt.Sprintf("%speople:external=%t:r=%s:tz=%s:lib=%d:s=%s:d=%s", adminInsightsCacheKeyPrefix, q.profilesOutsidePostgres, normalizeInsightsRange(q.Range), normalizeInsightsTZ(q.TZ), q.LibraryID, strings.TrimSpace(q.Sort), strings.TrimSpace(q.Dir))
 	full, err := cachedInsightsRead(ctx, p, key, func(ctx context.Context) (*AdminInsightsPeople, error) {
 		return queryAdminInsightsPeopleSnapshot(ctx, p.pool, q)
 	})
@@ -644,7 +644,7 @@ func (p *AdminInsightsProvider) Problems(ctx context.Context, q AdminInsightsPro
 	if err != nil {
 		return nil, err
 	}
-	key := fmt.Sprintf("%sproblems:%s:g=%s", adminInsightsCacheKeyPrefix, insightsScopeKey(q.AdminInsightsWindowQuery), groupBy)
+	key := fmt.Sprintf("%sproblems:external=%t:%s:g=%s", adminInsightsCacheKeyPrefix, q.profilesOutsidePostgres, insightsScopeKey(q.AdminInsightsWindowQuery), groupBy)
 	return cachedInsightsRead(ctx, p, key, func(ctx context.Context) (*AdminInsightsProblems, error) {
 		return queryAdminInsightsProblems(ctx, p.pool, q)
 	})

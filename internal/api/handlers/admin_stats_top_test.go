@@ -96,7 +96,7 @@ func TestAdminTopActivityCountsFinishedPlayback(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	activity, err := queryAdminTopActivity(ctx, tx, 7, adminTopActivityMaxLimit)
+	activity, err := queryAdminTopActivity(ctx, tx, 7, adminTopActivityMaxLimit, false)
 	if err != nil {
 		t.Fatal(err)
 	}
