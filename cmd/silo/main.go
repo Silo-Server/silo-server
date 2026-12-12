@@ -4927,6 +4927,14 @@ func main() {
 		},
 	}}
 
+	// Requests can publish an edit after appCancel stops the recorder.
+	if facetSnapshots != nil {
+		cleanupSteps = append(cleanupSteps, shutdownCleanupStep{
+			run:    facetSnapshots.Flush,
+			logErr: func(err error) { slog.Error("facet snapshot shutdown flush failed", "error", err) },
+		})
+	}
+
 	// 2. Clean up stale sessions.
 	if sessionCleaner != nil {
 		cleanupSteps = append(cleanupSteps, shutdownCleanupStep{

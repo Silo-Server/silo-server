@@ -188,11 +188,6 @@ func (s *FacetSnapshots) Run(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			<-done
-			flushCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-			if err := s.recordChanges(flushCtx); err != nil {
-				slog.WarnContext(flushCtx, "facet snapshots: recording final changes failed", "component", "catalog", "err", err)
-			}
-			cancel()
 			return
 		case <-retry.C:
 		case <-s.wake:
@@ -201,6 +196,15 @@ func (s *FacetSnapshots) Run(ctx context.Context) {
 			slog.WarnContext(ctx, "facet snapshots: recording changed libraries failed", "component", "catalog", "err", err)
 		}
 	}
+}
+
+// Flush persists events left by producers that finished after Run stopped.
+// Call it after draining HTTP requests, while the application pool is open.
+func (s *FacetSnapshots) Flush(ctx context.Context) error {
+	if s == nil {
+		return nil
+	}
+	return s.recordChanges(ctx)
 }
 
 // recordChanges starts the delay with the first event in a burst. Only
@@ -214,16 +218,27 @@ func (s *FacetSnapshots) recordChanges(ctx context.Context) error {
 	libs, items := s.changedLibs, s.changedItems
 	s.changedLibs, s.changedItems = map[int]struct{}{}, map[string]struct{}{}
 	s.marksMu.Unlock()
-	_, err := s.pool.Exec(ctx, `
-		INSERT INTO catalog_facet_snapshots (media_folder_id, changed_at)
-		SELECT f.id, now()
-		FROM media_folders f
-		WHERE f.id = ANY($1::int[])
-		   OR f.id IN (SELECT mil.media_folder_id FROM media_item_libraries mil WHERE mil.content_id = ANY($2::text[]))
-		ORDER BY f.id
-		ON CONFLICT (media_folder_id) DO UPDATE
-		SET changed_at = EXCLUDED.changed_at
-		WHERE catalog_facet_snapshots.changed_at IS NULL`, slices.Collect(maps.Keys(libs)), slices.Collect(maps.Keys(items)))
+	// A build can hold a status row while copying its values. Give up
+	// the connection promptly on contention, including when the builder
+	// and recorder reach two shared libraries in different orders.
+	recordCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	err := pgx.BeginFunc(recordCtx, s.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(recordCtx, "SET LOCAL lock_timeout = '100ms'"); err != nil {
+			return err
+		}
+		_, err := tx.Exec(recordCtx, `
+			INSERT INTO catalog_facet_snapshots (media_folder_id, changed_at)
+			SELECT f.id, now()
+			FROM media_folders f
+			WHERE f.id = ANY($1::int[])
+			   OR f.id IN (SELECT mil.media_folder_id FROM media_item_libraries mil WHERE mil.content_id = ANY($2::text[]))
+			ORDER BY f.id
+			ON CONFLICT (media_folder_id) DO UPDATE
+			SET changed_at = EXCLUDED.changed_at
+			WHERE catalog_facet_snapshots.changed_at IS NULL`, slices.Collect(maps.Keys(libs)), slices.Collect(maps.Keys(items)))
+		return err
+	})
 	if err != nil {
 		s.marksMu.Lock()
 		maps.Copy(s.changedLibs, libs)
