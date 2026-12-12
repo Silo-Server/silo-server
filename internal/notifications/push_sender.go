@@ -3,6 +3,8 @@ package notifications
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Silo-Server/silo-server/internal/telemetry"
 
@@ -53,6 +56,7 @@ const (
 	// relayCodeIdempotencyKeyReuse is the relay's 422 code for a retry whose
 	// payload differs from the one recorded under its idempotency key.
 	relayCodeIdempotencyKeyReuse = "idempotency_key_reuse"
+	relayCodeDeliveryUnknown     = "delivery_unknown"
 
 	// relayTargetRecheck is how long sends to a relay that rejected the push
 	// target fields omit them before trying again.
@@ -72,13 +76,26 @@ func pushRetryDelay(completedAttempt int) (time.Duration, bool) {
 	return pushRetrySchedule[completedAttempt] - pushRetrySchedule[completedAttempt-1], true
 }
 
-func pushRetryDelayWithHint(completedAttempt int, retryAfter time.Duration) (time.Duration, bool) {
-	delay, more := pushRetryDelay(completedAttempt)
-	// Retry-After can lengthen the wait but never shorten the schedule: a 429
-	// asking for a few seconds would otherwise use up every attempt within a
-	// few sweeps. The relay retains idempotency state for 24 hours, so stay
-	// safely inside that window even when APNs asks for longer.
-	return max(delay, min(retryAfter, pushRelayMaxRetryAfter)), more
+// PostgreSQL decides whether the retry fits after locking the claim.
+// Keep the interim diagnostic separate from the terminal outcome in case
+// an admission refusal leaves an earlier dispatch unresolved.
+type pushRetry struct {
+	delay     time.Duration
+	notBefore *time.Time
+	reason    string
+	message   string
+}
+
+func planPushRetry(completed int, result pushSendResult) *pushRetry {
+	delay, more := pushRetryDelay(completed)
+	if !more || !retryableHTTPStatus(result.HTTPStatus) {
+		return nil
+	}
+	hint, date := retryAfterHint(result.retryAfter)
+	if hint > pushRelayMaxRetryAfter {
+		return nil
+	}
+	return &pushRetry{delay: max(delay, hint), notBefore: date}
 }
 
 func terminalAPNsDeviceRejection(status int, code, message string) bool {
@@ -88,7 +105,7 @@ func terminalAPNsDeviceRejection(status int, code, message string) bool {
 	const prefix = "APNs rejected the notification:"
 	reason := strings.TrimSpace(strings.TrimPrefix(message, prefix))
 	switch reason {
-	case "BadDeviceToken", "InvalidToken", "DeviceTokenNotForTopic", "Unregistered":
+	case "BadDeviceToken", "InvalidToken", "DeviceTokenNotForTopic", "Unregistered", "ExpiredToken":
 		return true
 	default:
 		return false
@@ -108,11 +125,24 @@ func terminalFCMDeviceRejection(status int, code, message string) bool {
 	return reason == "UNREGISTERED"
 }
 
-func terminalDeviceRejection(platform string, status int, code, message string) bool {
-	if platform == PushPlatformAndroid {
-		return terminalFCMDeviceRejection(status, code, message)
+func shouldRetireDevice(device *PushDevice, status int, response pushRelayErrorResponse) bool {
+	e := response.Error
+	reason := e.ProviderReason
+	if reason == "" {
+		reason = e.Message
 	}
-	return terminalAPNsDeviceRejection(status, code, message)
+	// Old relays carry the reason only in the message. A new relay can
+	// explicitly preserve the device even on a terminal request error.
+	if e.DeviceAction != "" && e.DeviceAction != "retire" {
+		return false
+	}
+	if device.Platform == PushPlatformAndroid {
+		return terminalFCMDeviceRejection(status, e.Code, reason)
+	}
+	if e.InvalidatedAtMS > 0 && device.LastSeenAt != nil && device.LastSeenAt.After(time.UnixMilli(e.InvalidatedAtMS)) {
+		return false
+	}
+	return terminalAPNsDeviceRejection(status, e.Code, reason)
 }
 
 // pushRelayTarget names the deployment and profile a push belongs to, so a
@@ -152,24 +182,6 @@ type pushRelayFcmRequest struct {
 	pushRelayTarget
 }
 
-type pushRelayErrorResponse struct {
-	Error struct {
-		Code      string `json:"code"`
-		Message   string `json:"message"`
-		RequestID string `json:"request_id"`
-	} `json:"error"`
-}
-
-type pushSendResult struct {
-	OK             bool
-	HTTPStatus     int
-	RetryAfter     time.Duration
-	RelayRequestID string
-	UpstreamReason string
-	Message        string
-	TerminalDevice bool
-}
-
 type pushSender struct {
 	devices             *PushDeviceRepository
 	deliveries          *DeliveryRepository
@@ -194,9 +206,7 @@ type pushSender struct {
 }
 
 func newPushSender(devices *PushDeviceRepository, deliveries *DeliveryRepository, cipher *secret.Cipher, settings *Settings) *pushSender {
-	// The Worker allows APNs up to 10 seconds. Leave enough room for edge
-	// routing and response processing so Silo receives the relay's classified
-	// outcome instead of manufacturing an ambiguous client-side timeout.
+	// Leave time beyond the Worker's 12 second budget for routing and the reply.
 	client := newNotificationHTTPClient(nil, pushRelayRequestTimeout)
 	return &pushSender{
 		devices:             devices,
@@ -212,10 +222,18 @@ func newPushSender(devices *PushDeviceRepository, deliveries *DeliveryRepository
 }
 
 func (s *pushSender) processAttempt(ctx context.Context, attempt PushDeliveryAttempt) *PushDeliveryAttempt {
+	// An old claim without an owner or outside the replay window cannot be
+	// recovered, even if the administrator restores the credential.
+	if attempt.relayOwner == nil {
+		return s.finalize(ctx, attempt, PushOutcomeFailed, uncertainSend(), nil)
+	}
+	if attempt.relayExpired {
+		return s.failLocally(ctx, attempt, "replay_window_expired", "relay replay window expired")
+	}
 	device, loginLive, err := s.devices.getPushDeviceByID(ctx, attempt.PushDeviceID)
 	if err != nil || device == nil {
 		if err == nil {
-			return s.finalize(ctx, attempt, PushOutcomeFailed, "", "push device deleted", nil, "", nil)
+			return s.failLocally(ctx, attempt, "", "push device deleted")
 		}
 		if ctx.Err() == nil {
 			s.logger.WarnContext(ctx, "push device lookup failed", "attempt_id", attempt.ID, "error", err)
@@ -227,12 +245,12 @@ func (s *pushSender) processAttempt(ctx context.Context, attempt PushDeliveryAtt
 		deliveryEnabled = s.settings.AndroidPushDeliveryEnabled(ctx)
 	}
 	if !device.Enabled || device.PushMode != PushModePrivatePush || !deliveryEnabled {
-		return s.finalize(ctx, attempt, PushOutcomeFailed, "delivery_disabled", "push delivery disabled", nil, "", nil)
+		return s.failLocally(ctx, attempt, "delivery_disabled", "push delivery disabled")
 	}
 	// The attempt may have been queued while the login was live; retries run for
 	// half an hour after that.
 	if !loginLive {
-		return s.finalize(ctx, attempt, PushOutcomeFailed, "login_session_ended", "login session ended", nil, "", nil)
+		return s.failLocally(ctx, attempt, "login_session_ended", "login session ended")
 	}
 	if attempt.NotificationDeliveryID != nil {
 		row, err := s.deliveries.GetRowByID(ctx, *attempt.NotificationDeliveryID)
@@ -246,12 +264,12 @@ func (s *pushSender) processAttempt(ctx context.Context, attempt PushDeliveryAtt
 			return nil
 		}
 		if row == nil {
-			return s.finalize(ctx, attempt, PushOutcomeFailed, "delivery_missing", "delivery row missing", nil, "", nil)
+			return s.failLocally(ctx, attempt, "delivery_missing", "delivery row missing")
 		}
 		// A device re-registered under another profile, or under one with the
 		// same ID on another account, no longer gets the old owner's delivery.
 		if row.UserID != device.UserID || row.ProfileID != device.ProfileID {
-			return s.finalize(ctx, attempt, PushOutcomeFailed, "device_reassigned", "push device reassigned", nil, "", nil)
+			return s.failLocally(ctx, attempt, "device_reassigned", "push device reassigned")
 		}
 	}
 
@@ -261,7 +279,7 @@ func (s *pushSender) processAttempt(ctx context.Context, attempt PushDeliveryAtt
 	}
 	token, err := s.cipher.Decrypt(ciphertext, aad)
 	if err != nil {
-		return s.finalize(ctx, attempt, PushOutcomeFailed, "decrypt_failed", "push token decrypt failed", nil, "", nil)
+		return s.failLocally(ctx, attempt, "decrypt_failed", "push token decrypt failed")
 	}
 	left := webhookClaimLease - time.Since(attempt.claimedAt)
 	if left < pushSendBudget {
@@ -276,49 +294,60 @@ func (s *pushSender) processAttempt(ctx context.Context, attempt PushDeliveryAtt
 	sendCtx, cancel := context.WithTimeout(ctx, left-pushFinalizeMargin)
 	result := s.send(sendCtx, attempt, device, token)
 	cancel()
-	attemptNumber := attempt.AttemptNumber + 1
-	if result.OK {
-		updated, _ := s.devices.FinalizePushAttempt(ctx, attempt, PushOutcomeDelivered, attemptNumber,
-			result.RelayRequestID, &result.HTTPStatus, result.UpstreamReason, "", nil, nil)
-		// A reclaimed attempt's result is the new claim's to record.
-		if updated != nil {
-			_ = s.devices.RecordPushSuccess(ctx, device.ID)
+	if result.claimUnavailable {
+		// As with a failed device lookup, let the sweep reclaim the lease.
+		return nil
+	}
+	if result.evidence == relayReplayStopped {
+		if *attempt.relayOwner == "" {
+			return s.failLocally(ctx, attempt, "device_changed", "push destination changed before submission")
 		}
-		return updated
+		return s.failLocally(ctx, attempt, "relay_reservation_unavailable", "relay reservation unavailable")
 	}
-
-	statusPtr := (*int)(nil)
-	if result.HTTPStatus > 0 {
-		statusPtr = &result.HTTPStatus
+	if result.OK {
+		return s.finalize(ctx, attempt, PushOutcomeDelivered, result, nil)
 	}
-	code := result.UpstreamReason
-	if code == "" {
-		code = result.Message
+	retry := planPushRetry(attempt.AttemptNumber+1, result)
+	// Schedule from the current refusal. Only a proven stop before dispatch
+	// lets us carry a previous provider answer through this claim.
+	if result.evidence == relayAdmissionLimited || result.evidence == relayNotDispatched {
+		if prior := attempt.priorRelayResult(); prior.evidence == relayLedgerAnswer {
+			result = prior
+		}
 	}
-	if code == "" {
-		code = "push_delivery_failed"
+	if retry != nil {
+		retry.reason, retry.message = result.UpstreamReason, result.Message
 	}
-	// The device's failure, and its disabling for a rejected token, commit
-	// with the attempt's outcome and only under its claim: a send counts once,
-	// and a rejected device can't stay enabled after its attempt failed.
-	failure := &pushDeviceFailure{deviceID: device.ID, code: code, disable: result.TerminalDevice}
-	delay, more := pushRetryDelayWithHint(attemptNumber, result.RetryAfter)
-	if more && !result.TerminalDevice && retryableHTTPStatus(result.HTTPStatus) {
-		nextRetry := time.Now().Add(delay)
-		return s.finalizeFailure(ctx, attempt, PushOutcomeRetrying, result.UpstreamReason, result.Message, statusPtr, result.RelayRequestID, &nextRetry, failure)
+	// Once retries end, an admission failure cannot settle a previous POST.
+	if result.evidence == relayDispatchUncertain || (*attempt.relayOwner != "" && result.evidence != relayLedgerAnswer) {
+		result = result.asDeliveryUnknown()
 	}
-	return s.finalizeFailure(ctx, attempt, PushOutcomeFailed, result.UpstreamReason, result.Message, statusPtr, result.RelayRequestID, nil, failure)
+	return s.finalize(ctx, attempt, PushOutcomeFailed, result, retry)
 }
 
-func (s *pushSender) finalize(ctx context.Context, attempt PushDeliveryAttempt, outcome string, reason, message string, statusPtr *int, relayRequestID string, nextRetryAt *time.Time) *PushDeliveryAttempt {
-	return s.finalizeFailure(ctx, attempt, outcome, reason, message, statusPtr, relayRequestID, nextRetryAt, nil)
+func (s *pushSender) failLocally(ctx context.Context, attempt PushDeliveryAttempt, reason, message string) *PushDeliveryAttempt {
+	result := pushSendResult{UpstreamReason: reason, Message: message}
+	// A local stop explains why we cannot replay. It cannot settle an
+	// earlier submission whose response the worker never recorded.
+	bound := attempt.relayOwner != nil && *attempt.relayOwner != ""
+	if bound {
+		result = attempt.stoppedReplay(message)
+	}
+	row := s.finalize(ctx, attempt, PushOutcomeFailed, result, nil)
+	if row != nil && bound {
+		logger := s.logger
+		if attempt.UpstreamReason != nil && relayAdmissionRefusal(result.HTTPStatus, *attempt.UpstreamReason) {
+			logger = logger.With("limiter", *attempt.UpstreamReason)
+		}
+		logger.InfoContext(ctx, "push replay stopped", "attempt_id", attempt.ID, "reason", reason)
+	}
+	return row
 }
 
-// finalizeFailure is finalize that also records failure on the device in the
-// same transaction, when the attempt still holds its claim.
-func (s *pushSender) finalizeFailure(ctx context.Context, attempt PushDeliveryAttempt, outcome string, reason, message string, statusPtr *int, relayRequestID string, nextRetryAt *time.Time, failure *pushDeviceFailure) *PushDeliveryAttempt {
-	attemptNumber := attempt.AttemptNumber + 1
-	updated, err := s.devices.FinalizePushAttempt(ctx, attempt, outcome, attemptNumber, relayRequestID, statusPtr, reason, message, nextRetryAt, failure)
+func (s *pushSender) finalize(ctx context.Context, attempt PushDeliveryAttempt, outcome string, result pushSendResult, retry *pushRetry) *PushDeliveryAttempt {
+	ctx, cancel := context.WithDeadline(ctx, attempt.claimedAt.Add(webhookClaimLease))
+	defer cancel()
+	updated, err := s.devices.FinalizePushAttempt(ctx, attempt, outcome, result, retry)
 	if err != nil && ctx.Err() == nil {
 		s.logger.WarnContext(ctx, "finalize push attempt failed", "attempt_id", attempt.ID, "error", err)
 	}
@@ -330,26 +359,70 @@ func (s *pushSender) send(ctx context.Context, attempt PushDeliveryAttempt, devi
 	defer func() { finishObservation(deliveryObservationError(ctx, result.OK)) }()
 	credential, err := s.prepareRelayCredential(ctx)
 	if err != nil {
-		return pushSendResult{HTTPStatus: http.StatusServiceUnavailable, Message: err.Error(), UpstreamReason: "relay_credential_unavailable"}
+		return pushSendResult{evidence: relayNotDispatched, HTTPStatus: http.StatusServiceUnavailable, Message: err.Error(), UpstreamReason: "relay_credential_unavailable"}
 	}
 	target, identityKnown := s.relayTarget(ctx, device)
-	result = s.sendWithCapability(ctx, attempt, device, token, target, credential.RelayURL, credential.APIKey)
+	result = s.sendWithCapability(ctx, attempt, device, token, target, credential)
 	if result.HTTPStatus == http.StatusUnauthorized {
-		recovered, err := s.recoverRelayCredential(ctx, credential, result.UpstreamReason)
-		if err != nil {
-			if result.UpstreamReason == relayCodeDeploymentDisabled {
-				return result
-			}
-			return pushSendResult{HTTPStatus: http.StatusServiceUnavailable, Message: err.Error(), UpstreamReason: "relay_credential_unavailable"}
-		}
-		result = s.sendWithCapability(ctx, attempt, device, token, target, recovered.RelayURL, recovered.APIKey)
+		result = s.recoverSend(ctx, attempt, device, token, target, credential, result)
 	}
 	if !identityKnown && relayRecordedOtherTarget(result) {
 		// The relay may have recorded this attempt with the target the failed
 		// identity lookup could not name, so a later retry can still match it.
-		return pushSendResult{HTTPStatus: http.StatusServiceUnavailable, Message: "server identity unavailable", UpstreamReason: "server_identity_unavailable"}
+		return pushSendResult{
+			evidence: relayNotDispatched, HTTPStatus: http.StatusServiceUnavailable, RelayRequestID: result.RelayRequestID,
+			Message: "server identity unavailable", UpstreamReason: "server_identity_unavailable",
+		}
 	}
 	return result
+}
+
+// The same attempt may be replayed through a renewed capability but never
+// through a replacement ledger or registration. Keep only an opaque digest.
+func relayOwner(c PushRelayCredential, device *PushDevice) string {
+	identity := c.DeploymentID
+	if identity == "" {
+		identity = c.APIKey
+	}
+	parts := []string{c.RelayURL, identity, device.ServerDeviceID, device.APNsTokenHash,
+		device.FCMTokenHash, device.APNsEnvironment, device.APNsTopic}
+	digest := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
+	return hex.EncodeToString(digest[:])
+}
+
+func (s *pushSender) reserveRelay(ctx context.Context, attempt PushDeliveryAttempt, owner string, device *PushDevice) *pushSendResult {
+	if s.devices == nil {
+		return nil
+	}
+	if attempt.relayOwner != nil && (*attempt.relayOwner == "" || *attempt.relayOwner == owner) {
+		ok, err := s.devices.bindRelay(ctx, attempt, *attempt.relayOwner, owner, device)
+		if err != nil {
+			return &pushSendResult{claimUnavailable: true}
+		}
+		if ok {
+			return nil
+		}
+	}
+	return &pushSendResult{evidence: relayReplayStopped}
+}
+
+func (s *pushSender) recoverSend(ctx context.Context, attempt PushDeliveryAttempt, device *PushDevice,
+	token string, target pushRelayTarget, credential PushRelayCredential, failed pushSendResult) pushSendResult {
+	// A definitive rejection of the first submission releases its reservation
+	// even if credential recovery fails. A 401 on replay cannot do that.
+	if s.devices != nil && attempt.relayOwner != nil && *attempt.relayOwner == "" {
+		if ok, err := s.devices.bindRelay(ctx, attempt, relayOwner(credential, device), "", device); err != nil || !ok {
+			return pushSendResult{claimUnavailable: true}
+		}
+	}
+	recovered, err := s.recoverRelayCredential(ctx, credential, failed.UpstreamReason)
+	if err != nil {
+		if failed.UpstreamReason == relayCodeDeploymentDisabled {
+			return failed
+		}
+		return pushSendResult{evidence: relayNotDispatched, HTTPStatus: http.StatusServiceUnavailable, Message: err.Error(), UpstreamReason: "relay_credential_unavailable"}
+	}
+	return s.sendWithCapability(ctx, attempt, device, token, target, recovered)
 }
 
 // relayTarget names this deployment and the device's profile. A delivery's
@@ -379,12 +452,34 @@ func (s *pushSender) relayTarget(ctx context.Context, device *PushDevice) (targe
 
 // relayTargetID applies the relay's opaque-ID length rule in bytes, which is
 // never fewer than the UTF-16 units the relay counts.
-func relayTargetID(id string) bool { return id != "" && len(id) <= 128 }
+func relayTargetID(id string) bool {
+	return id != "" && len(id) <= 128 && strings.TrimSpace(id) == id && utf8.ValidString(id)
+}
+
+// Production settings support a single SELECT for the whole credential.
+// Per-key caches can mix the old deployment ID with a replacement capability.
+func (s *pushSender) relaySnapshot(ctx context.Context) (PushRelayCredential, error) {
+	reader, ok := s.settings.reader.(interface {
+		GetMany(context.Context, ...string) (map[string]string, error)
+	})
+	if !ok {
+		return LoadPushRelayCredential(ctx, s.settings), nil
+	}
+	values, err := reader.GetMany(ctx, SettingPushRelayURL, SettingPushRelayDeploymentID,
+		SettingPushRelayAPIKey, SettingPushRelayExpiresAt, SettingPushRelayKeyPrefix, SettingPushRelayReregister)
+	if err != nil {
+		return PushRelayCredential{}, err
+	}
+	return credentialFromValues(values), nil
+}
 
 func (s *pushSender) prepareRelayCredential(ctx context.Context) (PushRelayCredential, error) {
 	s.renewMu.Lock()
 	defer s.renewMu.Unlock()
-	current := LoadPushRelayCredential(ctx, s.settings)
+	current, err := s.relaySnapshot(ctx)
+	if err != nil {
+		return PushRelayCredential{}, err
+	}
 	relayURL, err := NormalizePushRelayURL(current.RelayURL, s.developmentRelayURL)
 	if err != nil {
 		return PushRelayCredential{}, err
@@ -410,7 +505,7 @@ func (s *pushSender) prepareRelayCredential(ctx context.Context) (PushRelayCrede
 	if RelayCredentialNeedsRenewal(s.now(), current.ExpiresAt, current.DeploymentID) {
 		result, err := RenewRelayCredential(ctx, s.settings, s.client, current)
 		if err == nil {
-			return result.Credential, nil
+			return s.adoptStoredRelayCredential(result.Credential)
 		}
 		if code, rejected := relayCredentialRejection(err); rejected {
 			return s.handleRelayRejectionLocked(ctx, current, code)
@@ -458,7 +553,10 @@ func (s *pushSender) recoverRelayCredential(ctx context.Context, failed PushRela
 	s.renewMu.Lock()
 	defer s.renewMu.Unlock()
 
-	current := LoadPushRelayCredential(ctx, s.settings)
+	current, err := s.relaySnapshot(ctx)
+	if err != nil {
+		return PushRelayCredential{}, err
+	}
 	if current.Parked() {
 		return PushRelayCredential{}, ErrRelayReregistrationRequired
 	}
@@ -477,7 +575,7 @@ func (s *pushSender) recoverRelayCredential(ctx context.Context, failed PushRela
 	}
 	result, err := RenewRelayCredential(ctx, s.settings, s.client, current)
 	if err == nil {
-		return result.Credential, nil
+		return s.adoptStoredRelayCredential(result.Credential)
 	}
 	if rejectionCode, rejected := relayCredentialRejection(err); rejected {
 		// Past the renewal grace, or no longer the relay's current
@@ -568,17 +666,33 @@ func relayCredentialRejection(err error) (string, bool) {
 // other one. The relay answers a retry that differs with 422
 // idempotency_key_reuse, so the attempt is resent once with the other choice,
 // which the relay replays or resumes instead of delivering again.
-func (s *pushSender) sendWithCapability(ctx context.Context, attempt PushDeliveryAttempt, device *PushDevice, token string, target pushRelayTarget, relayURL, apiKey string) pushSendResult {
+func (s *pushSender) sendWithCapability(ctx context.Context, attempt PushDeliveryAttempt, device *PushDevice, token string, target pushRelayTarget, credential PushRelayCredential) pushSendResult {
+	// A compatibility retry can follow a long wait for the first response.
+	// Recheck the claim and destination before each POST. Keep the original
+	// claim intact for decisions about first submissions.
+	owner := relayOwner(credential, device)
+	reservation := attempt
+	post := func(fields pushRelayTarget) pushSendResult {
+		if failure := s.reserveRelay(ctx, reservation, owner, device); failure != nil {
+			return *failure
+		}
+		reservation.relayOwner = &owner
+		return s.postRelay(ctx, attempt, device, token, fields, credential.RelayURL, credential.APIKey)
+	}
 	sent := target
-	if sent != (pushRelayTarget{}) && s.relayLacksTarget(relayURL) {
+	if sent != (pushRelayTarget{}) && s.relayLacksTarget(credential.RelayURL) {
 		sent = pushRelayTarget{}
 	}
-	result := s.postRelay(ctx, attempt, device, token, sent, relayURL, apiKey)
+	result := post(sent)
 	switch {
 	case sent != (pushRelayTarget{}) && relayRejectedTarget(result):
-		s.markRelayLacksTarget(relayURL)
+		s.markRelayLacksTarget(credential.RelayURL)
 		s.logger.InfoContext(ctx, "push relay does not accept server_id and profile_id yet; sending without them")
-		return s.postRelay(ctx, attempt, device, token, pushRelayTarget{}, relayURL, apiKey)
+		return post(pushRelayTarget{})
+	case relayRecordedOtherTarget(result) && attempt.relayOwner != nil && *attempt.relayOwner == "":
+		// A stored payload contradicts the fresh claim. A second POST could
+		// be refused before lookup and mistakenly free that existing key.
+		return result.asDeliveryUnknown()
 	case target != (pushRelayTarget{}) && relayRecordedOtherTarget(result):
 		other := pushRelayTarget{}
 		if sent == (pushRelayTarget{}) {
@@ -586,7 +700,7 @@ func (s *pushSender) sendWithCapability(ctx context.Context, attempt PushDeliver
 		}
 		// A relay that refuses the fields never recorded them, so its answer
 		// says nothing about the payload the 422 was about.
-		if retry := s.postRelay(ctx, attempt, device, token, other, relayURL, apiKey); !relayRejectedTarget(retry) {
+		if retry := post(other); !relayRejectedTarget(retry) {
 			return retry
 		}
 	}
@@ -667,10 +781,13 @@ func (s *pushSender) postRelay(ctx context.Context, attempt PushDeliveryAttempt,
 	// retry. The relay can then distinguish a safe retry from a new delivery and
 	// refuse to resend an ambiguous APNs outcome.
 	req.Header.Set("Idempotency-Key", attempt.ID)
+	// net/http may transparently replay a rewindable POST with this header.
+	// A refusal of that replay would say nothing about the first dispatch.
+	req.GetBody = nil
 
 	resp, err := s.client.Do(req)
 	if err != nil {
-		return pushSendResult{Message: classifyWebhookError(err), UpstreamReason: "relay_unreachable"}
+		return pushSendResult{evidence: relayDispatchUncertain, Message: classifyWebhookError(err), UpstreamReason: "relay_unreachable"}
 	}
 	defer func() { _ = resp.Body.Close() }()
 
@@ -682,33 +799,14 @@ func (s *pushSender) postRelay(ctx context.Context, attempt PushDeliveryAttempt,
 		}
 		return pushSendResult{
 			OK:             true,
+			evidence:       relayLedgerAnswer,
 			HTTPStatus:     resp.StatusCode,
 			RelayRequestID: parsed.RequestID,
+			deviceResult:   &pushDeviceResult{device: device},
 		}
 	}
 
-	var parsed pushRelayErrorResponse
-	data, _ := io.ReadAll(io.LimitReader(resp.Body, 16<<10))
-	_ = json.Unmarshal(data, &parsed)
-	code := parsed.Error.Code
-	if code == "" {
-		code = fmt.Sprintf("http_%d", resp.StatusCode)
-	}
-	message := parsed.Error.Message
-	if message == "" {
-		message = http.StatusText(resp.StatusCode)
-	}
-	if message == "" {
-		message = fmt.Sprintf("HTTP %d", resp.StatusCode)
-	}
-	return pushSendResult{
-		HTTPStatus:     resp.StatusCode,
-		RetryAfter:     parseRetryAfter(resp.Header.Get("Retry-After"), time.Now()),
-		RelayRequestID: parsed.Error.RequestID,
-		UpstreamReason: code,
-		Message:        strings.TrimSpace(message),
-		TerminalDevice: terminalDeviceRejection(device.Platform, resp.StatusCode, code, message),
-	}
+	return relaySendFailure(resp, device)
 }
 
 // PushDispatcher implements the channel Dispatcher interface for Apple push

@@ -99,7 +99,16 @@ func (h *LibraryHandler) CreateLibrary(ctx context.Context, req LibraryCreateReq
 		return LibraryView{}, err
 	}
 
-	folder, err := h.folderRepo.Create(ctx, catalog.CreateFolderInput{
+	var entries []metadata.ChainEntry
+	if req.Providers != nil {
+		if h.ChainRepo == nil {
+			return LibraryView{}, apiError(http.StatusServiceUnavailable, "unavailable", "Provider chain management is not configured")
+		}
+		entries = providerChainEntries(req.Providers)
+	} else if h.ChainRepo != nil {
+		entries = h.seedDefaultChain(ctx, req.Type)
+	}
+	folder, err := h.folderRepo.CreateWithSetup(ctx, catalog.CreateFolderInput{
 		Paths:                    req.Paths,
 		Type:                     req.Type,
 		Name:                     req.Name,
@@ -113,6 +122,11 @@ func (h *LibraryHandler) CreateLibrary(ctx context.Context, req LibraryCreateReq
 		BoxSetsEnabled:           req.BoxSetsEnabled,
 		BoxSetMinMovies:          req.BoxSetMinMovies,
 		BoxSetsInSearch:          req.BoxSetsInSearch,
+	}, func(tx pgx.Tx, id int) error {
+		if len(entries) == 0 {
+			return nil
+		}
+		return metadata.SetChainTx(ctx, tx, id, entries)
 	})
 	if err != nil {
 		if errors.Is(err, catalog.ErrDuplicatePath) {
@@ -121,7 +135,7 @@ func (h *LibraryHandler) CreateLibrary(ctx context.Context, req LibraryCreateReq
 		slog.ErrorContext(ctx, "creating library", "component", "api", "error", err)
 		return LibraryView{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to create library")
 	}
-	h.afterLibraryCreated(ctx, folder, req.Type)
+	h.afterLibraryCreated(ctx, folder)
 	return h.toLibraryResponseWithPoster(ctx, folder), nil
 }
 
@@ -156,7 +170,7 @@ func (h *LibraryHandler) LibrarySectionsRestored(ctx context.Context, id int) er
 // as it always was: each step is best effort and its failure is logged. A
 // restore uses setUpNewLibrary instead, which returns failures so they are
 // retried.
-func (h *LibraryHandler) afterLibraryCreated(ctx context.Context, folder *models.MediaFolder, libraryType string) {
+func (h *LibraryHandler) afterLibraryCreated(ctx context.Context, folder *models.MediaFolder) {
 	h.pokeRealtimeMonitor()
 	if folder.TrickplayEnabled {
 		h.reconcileTrickplay()
@@ -177,16 +191,6 @@ func (h *LibraryHandler) afterLibraryCreated(ctx context.Context, folder *models
 		}
 		if _, seedErr := h.SectionRepo.CreateGeneratedHomeLibraryRecentSections(ctx, folder.ID, folder.Name, folder.Type); seedErr != nil {
 			slog.WarnContext(ctx, "seed generated home sections for new library", "component", "api", "library_id", folder.ID, "error", seedErr)
-		}
-	}
-
-	// Seed default provider chain from plugin manifest defaults.
-	if h.ChainRepo != nil {
-		entries := h.seedDefaultChain(ctx, libraryType)
-		if len(entries) > 0 {
-			if seedErr := h.ChainRepo.SetChain(ctx, folder.ID, entries); seedErr != nil {
-				slog.WarnContext(ctx, "seed default chain failed", "component", "api", "folder_id", folder.ID, "error", seedErr)
-			}
 		}
 	}
 
@@ -1756,12 +1760,7 @@ func (h *LibraryHandler) LibraryProviders(ctx context.Context, id int) (map[stri
 	return levels, nil
 }
 
-// SetLibraryProviders replaces the library's whole provider chain and wakes
-// the matcher.
-func (h *LibraryHandler) SetLibraryProviders(ctx context.Context, id int, levels map[string][]ProviderChainEntryInput) error {
-	if err := h.providerChainLibrary(ctx, id, "set"); err != nil {
-		return err
-	}
+func providerChainEntries(levels map[string][]ProviderChainEntryInput) []metadata.ChainEntry {
 	var entries []metadata.ChainEntry
 	for level, inputs := range levels {
 		for _, input := range inputs {
@@ -1775,7 +1774,16 @@ func (h *LibraryHandler) SetLibraryProviders(ctx context.Context, id int, levels
 			})
 		}
 	}
-	if err := h.ChainRepo.SetChain(ctx, id, entries); err != nil {
+	return entries
+}
+
+// SetLibraryProviders replaces the library's whole provider chain and wakes
+// the matcher.
+func (h *LibraryHandler) SetLibraryProviders(ctx context.Context, id int, levels map[string][]ProviderChainEntryInput) error {
+	if err := h.providerChainLibrary(ctx, id, "set"); err != nil {
+		return err
+	}
+	if err := h.ChainRepo.SetChain(ctx, id, providerChainEntries(levels)); err != nil {
 		slog.ErrorContext(ctx, "setting provider chain", "component", "api", "error", err)
 		return apiError(http.StatusInternalServerError, "internal_error", "Failed to set provider chain")
 	}

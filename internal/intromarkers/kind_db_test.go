@@ -3,6 +3,8 @@ package intromarkers
 import (
 	"context"
 	"fmt"
+	"log/slog"
+	"math"
 	"os"
 	"slices"
 	"testing"
@@ -12,6 +14,8 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/database"
 	"github.com/Silo-Server/silo-server/internal/mediaartifact"
+	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/scanner"
 	"github.com/Silo-Server/silo-server/migrations"
 )
 
@@ -170,4 +174,156 @@ func TestEligibleCandidatePagesHoldWholeSeasonsPostgres(t *testing.T) {
 		}
 		after = next
 	}
+}
+
+// The first release lost its logo and recap but retained their chapter
+// times. A second file has both online timings. A third really includes
+// the recap. A repeat scan must keep the correct theme on each copy.
+func TestReconcileRecapOffsetIntrosPostgres(t *testing.T) {
+	pool := movieTestPool(t)
+	ctx := t.Context()
+	ids := seedSilenceBackfillFixture(t, pool)
+	// This fixture uses one bigint beyond the fingerprint table's integer key.
+	if err := pool.QueryRow(ctx, `UPDATE media_files SET id = DEFAULT WHERE id = $1 RETURNING id`, ids[2]).Scan(&ids[2]); err != nil {
+		t.Fatal(err)
+	}
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`UPDATE media_files SET codec_audio='aac',
+	    chapters='[{"title":"Studio Logo","start_seconds":0,"end_seconds":12},
+	               {"title":"Recap","start_seconds":12,"end_seconds":90},
+	               {"title":"Scene","start_seconds":90,"end_seconds":102},
+	               {"title":"Intro","start_seconds":102,"end_seconds":152}]',
+	    intro_start=102,intro_end=156,intro_markers_algorithm='chapter:silence:v2',
+	    intro_markers_confidence=0.98 WHERE id=ANY($1)`, ids)
+	exec(`UPDATE media_files SET chapters='[]',intro_markers_source='plugin',intro_markers_algorithm='introdb:v4',
+	    intro_start=30,intro_end=80,marker_segments='[{"kind":"intro","start_seconds":30,"end_seconds":80},
+	    {"kind":"intro","start_seconds":120,"end_seconds":170}]' WHERE id=$1`, ids[1])
+
+	// A second copy has no named chapters and only the displaced online
+	// timing. Its audio must independently confirm the correction.
+	var copyID int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_files (media_folder_id,file_path,episode_id,season_number,episode_number,
+	    file_size,file_hash,duration,codec_audio,intro_start,intro_end,intro_markers_source,intro_markers_algorithm,intro_markers_confidence)
+	    SELECT media_folder_id,file_path||'.copy',episode_id,season_number,episode_number,
+	    file_size,'copy',duration,codec_audio,102,152,'plugin','introdb:v4',1 FROM media_files WHERE id=$1 RETURNING id`, ids[0]).Scan(&copyID); err != nil {
+		t.Fatal(err)
+	}
+	ids = append(ids, copyID)
+
+	// Refresh the copy that includes the recap. Its silence extension
+	// matches the later timing, but only the audio can decide between cuts.
+	pair := scanner.MarkerUpdate{MarkersSource: models.MarkerSourcePlugin, MarkersConfidence: new(0.6),
+		Segments: []models.MarkerSegment{
+			{Kind: "intro", StartSeconds: 12, EndSeconds: 62},
+			{Kind: "intro", StartSeconds: 102, EndSeconds: 152},
+		}}
+	if wrote, err := scanner.NewFileRepository(pool).UpsertMarkers(ctx, ids[2], pair); err != nil || !wrote {
+		t.Fatalf("provider refresh blocked by a chapter after a recap: wrote=%t, err=%v", wrote, err)
+	}
+
+	cfg := DefaultConfig("ffmpeg")
+	cfg.SilenceRefinementEnabled = false
+	repo := NewRepository(pool)
+	theme := randomPoints(400, 5600, 1)
+	// The synthetic points are independent. Align the shared theme on the
+	// same coarse sampling step so comparison can find the intact cut too.
+	positions := []int{92, 236, 820, 100}
+	for i, id := range ids {
+		c := Candidate{FileID: id}
+		if err := pool.QueryRow(ctx, `SELECT file_hash, file_size, duration FROM media_files WHERE id=$1`, id).
+			Scan(&c.FileHash, &c.FileSize, &c.DurationSeconds); err != nil {
+			t.Fatal(err)
+		}
+		fp := cachedFingerprint(c, cfg, pointsSharing(1400, uint64(i+1), theme, positions[i]))
+		if err := repo.UpsertFingerprint(ctx, *fp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a := &Analyzer{repo: repo, extractor: &fakeFingerprintExtractor{}, config: cfg, logger: slog.New(slog.DiscardHandler)}
+	var snapshot []Candidate
+	for pass := range 2 {
+		snapshot = scanIntroFiles(t, pool, a, ids)
+		if pass == 0 {
+			// The scan read a provider marker on the extra copy. Another
+			// comparison has now corrected it before this scan can write.
+			checkConcurrentIntroPatch(t, repo, snapshot, copyID)
+		}
+		for i, id := range ids {
+			var start, end float64
+			var ranges int
+			if err := pool.QueryRow(ctx, `SELECT intro_start,intro_end,jsonb_array_length(marker_segments) FROM media_files WHERE id=$1`, id).Scan(&start, &end, &ranges); err != nil {
+				t.Fatal(err)
+			}
+			want := []float64{12, 30, 102, 13}[i]
+			if math.Abs(start-want) > 2 || math.Abs(end-want-50) > 5 || ranges > 1 {
+				t.Errorf("file %d has %.3f–%.3f (%d segments), want one intro near %.0f–%.0f", id, start, end, ranges, want, want+50)
+			}
+		}
+	}
+	// A scheduled comparison can finish after an episode refresh wrote a
+	// different result with the same detector on the same file.
+	before := snapshot[0]
+	if !before.holdsRecapCorrection() {
+		t.Fatal("expected a stored recap correction")
+	}
+	if wrote, err := repo.PatchMarker(ctx, MarkerPatch{Kind: kindIntro, FileID: before.FileID, ExpectedFile: before.expectedFile(),
+		Source: models.MarkerSourceScanner, Algorithm: ChromaprintRecapAlgorithm, Start: 14, End: 64, Confidence: 0.9}); err != nil || !wrote {
+		t.Fatalf("refresh correction: wrote=%t, err=%v", wrote, err)
+	}
+	if cleared, err := repo.WithdrawMarker(ctx, MarkerWithdrawal{Kind: kindIntro, FileID: before.FileID,
+		Algorithm: ChromaprintRecapAlgorithm, ExpectedFile: before.expectedFile()}); err != nil || cleared {
+		t.Fatalf("stale withdrawal of refreshed correction: cleared=%t, err=%v", cleared, err)
+	}
+
+	// A later probe supplies corrected chapter metadata. It should regain
+	// precedence once the chapter no longer matches the displaced cut.
+	exec(`UPDATE media_files SET chapters='[{"title":"Intro","start_seconds":11,"end_seconds":62}]' WHERE id=$1`, ids[0])
+	scanIntroFiles(t, pool, a, ids)
+	var start float64
+	if err := pool.QueryRow(ctx, `SELECT intro_start FROM media_files WHERE id=$1`, ids[0]).Scan(&start); err != nil || start != 11 {
+		t.Fatalf("updated chapter: start=%v, err=%v", start, err)
+	}
+}
+
+func checkConcurrentIntroPatch(t *testing.T, repo *Repository, snapshot []Candidate, copyID int) {
+	t.Helper()
+	i := slices.IndexFunc(snapshot, func(c Candidate) bool { return c.FileID == copyID })
+	if i < 0 || !snapshot[i].providerIntro() {
+		t.Fatal("expected to start with a provider intro")
+	}
+	patch := MarkerPatch{Kind: kindIntro, FileID: copyID, ExpectedFile: snapshot[i].expectedFile(),
+		Source: models.MarkerSourceScanner, Algorithm: ChromaprintAlgorithm, Start: 102, End: 152, Confidence: 0.65}
+	if wrote, err := repo.PatchMarker(t.Context(), patch); err != nil || wrote {
+		t.Fatalf("stale comparison overwrote the newer correction: wrote=%t, err=%v", wrote, err)
+	}
+}
+
+func scanIntroFiles(t *testing.T, pool *pgxpool.Pool, a *Analyzer, ids []int) []Candidate {
+	t.Helper()
+	ctx := t.Context()
+	// Restrict the scheduled scan to this fixture's page.
+	rows, err := pool.Query(ctx, baseCandidateSelect+" AND mf.id = ANY($1) ORDER BY mf.id", ids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := scanCandidates(rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, jobs := a.checkEpisodePage(ctx, EpisodeMarkerKinds{Intro: true}, false, files)
+	if len(page.Errors) > 0 {
+		t.Fatal(page.Errors)
+	}
+	for _, job := range jobs {
+		summary, err := a.analyzeJob(ctx, job, analyzeGroupOptions{persistState: true, unsettledFileIDs: job.unsettledFileIDs})
+		if err != nil || len(summary.Errors) > 0 {
+			t.Fatalf("analyze group: %v, %v", err, summary.Errors)
+		}
+	}
+	return files
 }

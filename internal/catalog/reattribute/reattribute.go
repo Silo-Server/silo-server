@@ -257,6 +257,13 @@ func movePairs(ctx context.Context, tx pgx.Tx, pairs []IDPair, report *Report) (
 	}
 	report.PlaybackSessionLog += int(tag.RowsAffected())
 
+	if _, err := tx.Exec(ctx, `
+		UPDATE playback_start_refusals r SET media_item_id = p.to_id
+		FROM `+pairsCTE+` WHERE r.media_item_id = p.from_id
+	`, fromIDs, toIDs); err != nil {
+		return fmt.Errorf("reattribute: playback_start_refusals pairs: %w", err)
+	}
+
 	tag, err = tx.Exec(ctx, `
 		UPDATE user_downloads t SET media_item_id = p.to_id
 		FROM `+pairsCTE+` WHERE t.media_item_id = p.from_id
@@ -539,6 +546,13 @@ func moveFileSubset(ctx context.Context, tx pgx.Tx, opts Options, report *Report
 		return fmt.Errorf("reattribute: admin_playback_history subset: %w", err)
 	}
 	report.PlaybackSessionLog = int(tag.RowsAffected())
+
+	if _, err := tx.Exec(ctx, `
+		UPDATE playback_start_refusals SET media_item_id = $3
+		WHERE media_item_id = $1 AND media_file_id = ANY($2::bigint[])
+	`, opts.FromContentID, opts.MovedFileIDs, opts.ToContentID); err != nil {
+		return fmt.Errorf("reattribute: playback_start_refusals subset: %w", err)
+	}
 
 	// Downloads: exact (history rows and managed offline downloads).
 	tag, err = tx.Exec(ctx, `
