@@ -50,6 +50,11 @@ export function invalidateCatalogState(
   }).then(() => {
     bumpHomeRefreshSignal(queryClient);
   });
+  // A corrected match can give a series another TMDB ID, which the request its
+  // season pages offer names: read the series' season request states again.
+  if (itemId) {
+    void queryClient.invalidateQueries({ queryKey: requestKeys.seasonStateTitle(itemId) });
+  }
   if (includeLibraryLists) {
     void queryClient.invalidateQueries({
       queryKey: adminKeys.libraries(),

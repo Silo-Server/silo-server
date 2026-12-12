@@ -60,6 +60,23 @@ describe("createCatalogInvalidationScheduler", () => {
     expect(queryClient.getQueryState(sectionKey)?.isInvalidated).toBe(true);
   });
 
+  // A corrected match can give the series another TMDB ID, which the request
+  // a season page offers names; that request is read again.
+  it("invalidates the changed series' season request states", async () => {
+    const queryClient = new QueryClient();
+    const changed = requestKeys.seasonState("series-1", "season-1");
+    const other = requestKeys.seasonState("series-2", "season-9");
+    queryClient.setQueryData(changed, { state: "requestable" });
+    queryClient.setQueryData(other, { state: "requestable" });
+    const scheduler = createCatalogInvalidationScheduler(queryClient, WINDOW_MS);
+
+    scheduler.schedule({ itemId: "series-1", allowDashboardRefetch: false });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(queryClient.getQueryState(changed)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(other)?.isInvalidated).toBe(false);
+  });
+
   it("coalesces a burst into a single trailing sweep", async () => {
     const queryClient = new QueryClient();
     const invalidateQueries = vi.spyOn(queryClient, "invalidateQueries");
