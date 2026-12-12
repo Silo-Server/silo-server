@@ -332,7 +332,14 @@ func (s *pushSender) processAttempt(ctx context.Context, attempt PushDeliveryAtt
 }
 
 func (s *pushSender) failLocally(ctx context.Context, attempt PushDeliveryAttempt, reason, message string) *PushDeliveryAttempt {
-	return s.finalize(ctx, attempt, PushOutcomeFailed, pushSendResult{UpstreamReason: reason, Message: message}, nil)
+	result := pushSendResult{UpstreamReason: reason, Message: message}
+	// A local stop explains why we cannot replay. It cannot settle an
+	// earlier submission whose response the worker never recorded.
+	if attempt.relayOwner != nil && *attempt.relayOwner != "" {
+		result = uncertainSend()
+		result.Message = message
+	}
+	return s.finalize(ctx, attempt, PushOutcomeFailed, result, nil)
 }
 
 func (s *pushSender) finalize(ctx context.Context, attempt PushDeliveryAttempt, outcome string, result pushSendResult, nextRetryAt *time.Time) *PushDeliveryAttempt {
@@ -352,7 +359,7 @@ func (s *pushSender) send(ctx context.Context, attempt PushDeliveryAttempt, devi
 	}
 	target, identityKnown := s.relayTarget(ctx, device)
 	owner := relayOwner(credential, device)
-	if failure := s.reserveRelay(ctx, attempt, owner); failure != nil {
+	if failure := s.reserveRelay(ctx, attempt, owner, device.LastSeenAt); failure != nil {
 		return *failure
 	}
 	result = s.sendWithCapability(ctx, attempt, device, token, target, credential.RelayURL, credential.APIKey)
@@ -384,12 +391,12 @@ func uncertainSend() pushSendResult {
 	return pushSendResult{HTTPStatus: http.StatusConflict, UpstreamReason: relayCodeDeliveryUnknown, Message: relayCodeDeliveryUnknown}
 }
 
-func (s *pushSender) reserveRelay(ctx context.Context, attempt PushDeliveryAttempt, owner string) *pushSendResult {
+func (s *pushSender) reserveRelay(ctx context.Context, attempt PushDeliveryAttempt, owner string, seenAt *time.Time) *pushSendResult {
 	if s.devices == nil {
 		return nil
 	}
 	if attempt.relayOwner != nil && (*attempt.relayOwner == "" || *attempt.relayOwner == owner) {
-		ok, err := s.devices.bindRelay(ctx, attempt, *attempt.relayOwner, owner)
+		ok, err := s.devices.bindRelay(ctx, attempt, *attempt.relayOwner, owner, seenAt)
 		if err != nil {
 			return &pushSendResult{claimUnavailable: true}
 		}
@@ -406,7 +413,7 @@ func (s *pushSender) recoverSend(ctx context.Context, attempt PushDeliveryAttemp
 	// A definitive rejection of the first submission releases its reservation
 	// even if credential recovery fails. A 401 on replay cannot do that.
 	if s.devices != nil && attempt.relayOwner != nil && *attempt.relayOwner == "" {
-		if ok, err := s.devices.bindRelay(ctx, attempt, owner, ""); err != nil || !ok {
+		if ok, err := s.devices.bindRelay(ctx, attempt, owner, "", nil); err != nil || !ok {
 			return pushSendResult{claimUnavailable: true}
 		}
 	}
@@ -417,7 +424,7 @@ func (s *pushSender) recoverSend(ctx context.Context, attempt PushDeliveryAttemp
 		}
 		return pushSendResult{HTTPStatus: http.StatusServiceUnavailable, Message: err.Error(), UpstreamReason: "relay_credential_unavailable"}
 	}
-	if failure := s.reserveRelay(ctx, attempt, relayOwner(recovered, device)); failure != nil {
+	if failure := s.reserveRelay(ctx, attempt, relayOwner(recovered, device), device.LastSeenAt); failure != nil {
 		return *failure
 	}
 	return s.sendWithCapability(ctx, attempt, device, token, target, recovered.RelayURL, recovered.APIKey)

@@ -19,9 +19,9 @@ token.
 ## Mobile delivery retries
 
 The server sends each alert with its attempt ID as the relay idempotency key.
-The first worker to submit an attempt records the start time and a digest of the
-relay origin, deployment and device registration under the current database
-claim. The worker must still hold a live claim after acquiring the row locks
+Before the first POST, the worker saves the start time, the registration's
+`last_seen_at` and a digest of the relay origin, deployment and destination.
+The worker must still hold a live claim after acquiring the row locks
 to reserve a send or record its result. If the lease expires, the retry
 worker can reclaim the attempt and consult the original relay ledger.
 
@@ -31,7 +31,7 @@ still match. A concurrent rotation, replacement or clear takes precedence.
 A first submission rejected before dispatch can move to a replacement
 deployment. For a 401 the sender releases the reservation before credential
 recovery. For a 429 from the relay's ingress, deployment or device limiter,
-it clears the owner and start time in the same transaction that schedules
+it clears the owner and both timestamps in the transaction that schedules
 the retry. The retry keeps the original key and respects `Retry-After`.
 A provider limit, an unrecognized 429 or a refusal on replay keeps the
 original owner. The sender controls each POST so a transparent HTTP retry
@@ -40,19 +40,26 @@ cannot hide a lost reply behind a later refusal.
 An earlier server may have sent a claimed row even when its attempt count is
 zero. On reclaim, an unknown owner or five minutes or less left in the 24 hour
 replay window ends the attempt with `delivery_unknown` before credential lookup.
-A changed destination also stops replay. A worker with a known owner can retry
-a temporary credential failure. If it exhausts its retries without reaching
-the original ledger, the result is `delivery_unknown`. This also applies when
-the first delivery POST loses its reply on the last available try. An attempt
-that never submitted a push keeps its credential error. Drain old senders
-before switching the queue to the new version.
+The worker also stops if the destination changed. If the device now belongs
+to another account or profile, an unsent attempt records `device_reassigned`.
+An attempt with an outstanding submission records
+`delivery_unknown` and keeps the local reason in the failure message.
+
+A worker with a known owner can retry a temporary credential failure. If it
+exhausts its retries without reaching the original ledger, the result is
+`delivery_unknown`. The same applies if the first POST loses its reply on
+the last available try. An attempt that never submitted a push keeps its
+credential error. Drain old senders before switching the queue to the new
+version.
 
 A terminal provider rejection ends that attempt. Only a device rejection for
 the same registration can disable the device. The server reads
 `provider_reason`, `device_action` and the optional APNs `invalidated_at_ms`
-from the relay error, with a fallback to older relay messages. A newer
-registration survives a delayed provider response. Only acceptance and a
-matching APNs or FCM rejection update device history.
+from the relay error, with a fallback to older relay messages. If the app
+registers the same token again, the sender can still retrieve the result for
+the original key. A cached reply settles the attempt. The worker updates
+device history or disables a device only if its registration still matches
+the original timestamp and destination.
 
 A replay can fail before the relay consults its ledger. For example, an
 ingress limit can return 429 even if the original push was accepted. When

@@ -615,6 +615,8 @@
 ./internal/notifications TestPushLostFirstReplyOnLastAttemptDB
 ./internal/notifications TestPushFinalReplayEvidenceDB
 ./internal/notifications TestPushRetryAfterRelayLimitDB
+./internal/notifications TestPushCachedFCMRejectionDB
+./internal/notifications TestPushReassignedBeforeReplayDB
 ./internal/notifications TestPushRetirementMatchesRegistrationDB
 ./internal/notifications TestPushRetryAfterRejectedFirstSubmissionDB
 ./internal/notifications TestPushAdoptsAdminReplacementOnFirstRejectionDB

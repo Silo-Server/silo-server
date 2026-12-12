@@ -48,9 +48,10 @@ type PushDeliveryAttempt struct {
 	// claimedAt is when this process received the claim, on its own
 	// monotonic clock: a send starts only while enough of the lease is left
 	// (pushSendBudget).
-	claimedAt    time.Time
-	relayOwner   *string
-	relayExpired bool
+	claimedAt         time.Time
+	relayOwner        *string
+	relayDeviceSeenAt *time.Time
+	relayExpired      bool
 }
 
 // newPushDeliveryAttempts builds the pending outbox rows fanning one delivery
@@ -77,7 +78,7 @@ const relayWindowOpenSQL = `(relay_started_at IS NULL OR relay_started_at > cloc
 
 const pushAttemptColumns = `id, notification_delivery_id, push_device_id, trigger_type, provider, platform,
 	attempt_number, attempted_at, next_retry_at, outcome, relay_request_id,
-	upstream_status, upstream_reason, failure_message, created_at, updated_at, relay_owner,
+	upstream_status, upstream_reason, failure_message, created_at, updated_at, relay_owner, relay_device_seen_at,
 	NOT ` + relayWindowOpenSQL + ` AS relay_expired`
 
 const pushAttemptReturning = " RETURNING " + pushAttemptColumns
@@ -105,6 +106,7 @@ func scanPushDeliveryAttempts(rows pgx.Rows) ([]PushDeliveryAttempt, error) {
 			&attempt.CreatedAt,
 			&attempt.UpdatedAt,
 			&attempt.relayOwner,
+			&attempt.relayDeviceSeenAt,
 			&attempt.relayExpired,
 		); err != nil {
 			return nil, fmt.Errorf("scan push attempt: %w", err)
@@ -389,16 +391,22 @@ const livePushClaimSQL = `id = (
 
 // Bind before network I/O. An abandoned claim may already have dispatched,
 // even if its attempt count is still zero. Keep the original start time on
-// retry, leaving a margin inside the relay's 24 hour replay window.
-func (r *PushDeviceRepository) bindRelay(ctx context.Context, attempt PushDeliveryAttempt, prior, owner string) (bool, error) {
+// retry, leaving a margin inside the relay's 24 hour replay window. A
+// replay can return the first response, so keep that registration's timestamp
+// even when the app has registered the same token again.
+func (r *PushDeviceRepository) bindRelay(ctx context.Context, attempt PushDeliveryAttempt, prior, owner string, seenAt *time.Time) (bool, error) {
 	tag, err := r.pool.Exec(ctx, `
 		UPDATE push_delivery_attempts
 		SET relay_owner = $3,
-            relay_started_at = CASE WHEN $3 = '' THEN NULL ELSE COALESCE(relay_started_at, now()) END
+            relay_started_at = CASE WHEN $3 = '' THEN NULL ELSE COALESCE(relay_started_at, now()) END,
+            relay_device_seen_at = CASE
+                WHEN $3 = '' THEN NULL
+                WHEN relay_owner = '' THEN $5
+                ELSE relay_device_seen_at END
         WHERE `+livePushClaimSQL+`
           AND relay_owner = $4
           AND `+relayWindowOpenSQL,
-		attempt.ID, attempt.NextRetryAt, owner, prior)
+		attempt.ID, attempt.NextRetryAt, owner, prior, seenAt)
 	return tag.RowsAffected() == 1, err
 }
 
@@ -453,6 +461,7 @@ func (r *PushDeviceRepository) FinalizePushAttempt(ctx context.Context, claimed 
 		    failure_message = left(NULLIF($9, ''), 256),
 		    relay_owner = CASE WHEN $10 THEN '' ELSE relay_owner END,
 		    relay_started_at = CASE WHEN $10 THEN NULL ELSE relay_started_at END,
+		    relay_device_seen_at = CASE WHEN $10 THEN NULL ELSE relay_device_seen_at END,
 		    updated_at = now()
 		WHERE `+livePushClaimSQL+pushAttemptReturning,
 		claimed.ID, claimed.NextRetryAt, outcome, claimed.AttemptNumber+1, nextRetryAt,
@@ -479,7 +488,7 @@ func (r *PushDeviceRepository) FinalizePushAttempt(ctx context.Context, claimed 
             WHERE id = $1 AND last_seen_at IS NOT DISTINCT FROM $5
               AND COALESCE(apns_token_hash, '') = $6 AND COALESCE(fcm_token_hash, '') = $7
               AND COALESCE(apns_environment, '') = $8 AND COALESCE(apns_topic, '') = $9`,
-			device.ID, outcome == PushOutcomeDelivered, result.code, result.disable, device.LastSeenAt,
+			device.ID, outcome == PushOutcomeDelivered, result.code, result.disable, attempts[0].relayDeviceSeenAt,
 			device.APNsTokenHash, device.FCMTokenHash, device.APNsEnvironment, device.APNsTopic); err != nil {
 			return nil, fmt.Errorf("record push result: %w", err)
 		}

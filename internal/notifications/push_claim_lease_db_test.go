@@ -70,7 +70,7 @@ func (h *pushLeaseHarness) claim(t *testing.T, id string) PushDeliveryAttempt {
 		t.Fatalf("seed delivery: %v", err)
 	}
 	if _, err := h.pool.Exec(ctx, `INSERT INTO push_delivery_attempts (id, notification_delivery_id, push_device_id, trigger_type, provider, platform, attempt_number, outcome)
-		VALUES ($1, $1, $2, 'delivery', 'silo_relay', 'apple', 0, 'pending')`, id, h.device.ID); err != nil {
+		VALUES ($1, $1, $2, 'delivery', 'silo_relay', $3, 0, 'pending')`, id, h.device.ID, h.device.Platform); err != nil {
 		t.Fatalf("queue attempt: %v", err)
 	}
 	claimed, err := h.repo.ClaimPendingPushForDelivery(ctx, id)
@@ -257,7 +257,7 @@ func TestPushRetryKeepsRelayOwnerDB(t *testing.T) {
 			retry := h.reclaimLostPush(t, claim.ID, tc)
 			result := h.sender.processAttempt(ctx, retry)
 			wantDelivery := tc == "same" || tc == "refreshed"
-			h.checkRetryDeviceHistory(t, failureAt, wantDelivery)
+			h.checkRetryDeviceHistory(t, failureAt, tc == "same")
 			if wantDelivery {
 				if result == nil || result.Outcome != PushOutcomeDelivered || calls != 2 {
 					t.Fatalf("same ledger result %+v calls %d", result, calls)
@@ -322,7 +322,81 @@ func (h *pushLeaseHarness) checkRetryDeviceHistory(t *testing.T, failureAt time.
 		return
 	}
 	if code == nil || *code != "newer" || failedAt == nil || !failedAt.Equal(failureAt) {
-		t.Fatal("replay without a device result changed device history")
+		t.Fatal("replay changed the failure history of the current registration")
+	}
+}
+
+// A cached provider reply describes the registration used by the first POST.
+// Refreshing a token can leave both the device ID and the destination unchanged.
+func TestPushCachedFCMRejectionDB(t *testing.T) {
+	ctx := t.Context()
+	h := newPushLeaseHarness(t)
+	register := func() *PushDevice {
+		t.Helper()
+		device, err := registerLegacyMobile(t, h.repo, PushPlatformAndroid, h.account, "default", h.prefix+"-android", PushModePrivatePush)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return device
+	}
+	h.device = register()
+	claim := h.claim(t, h.prefix+"-cached")
+	calls := 0
+	h.relay = func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path != relayFcmSendPath || r.Header.Get("Idempotency-Key") != claim.ID {
+			t.Fatal("expected the same FCM attempt")
+		}
+		calls++
+		if calls == 1 {
+			return nil, errors.New("lost rejection")
+		}
+		return relayResponse(422, `{"error":{"code":"fcm_rejected","provider_reason":"UNREGISTERED","device_action":"retire"}}`), nil
+	}
+	if first := h.sender.processAttempt(ctx, claim); first == nil || first.Outcome != PushOutcomeRetrying {
+		t.Fatalf("lost response: %+v", first)
+	}
+	if refreshed := register(); refreshed.ID != h.device.ID || refreshed.LastSeenAt.Equal(*h.device.LastSeenAt) {
+		t.Fatal("expected a refreshed registration on the same device")
+	}
+	failureAt := h.seedDeviceFailure(t)
+	result := h.sender.processAttempt(ctx, h.reclaimLostPush(t, claim.ID, ""))
+	if calls != 2 || result == nil || result.Outcome != PushOutcomeFailed || result.UpstreamReason == nil || *result.UpstreamReason != "fcm_rejected" {
+		t.Fatalf("cached rejection: %+v after %d POSTs", result, calls)
+	}
+	device, _, err := h.repo.getPushDeviceByID(ctx, h.device.ID)
+	if err != nil || device == nil || !device.Enabled {
+		t.Errorf("cached rejection retired the refreshed registration: %v", err)
+	}
+	h.checkRetryDeviceHistory(t, failureAt, false)
+}
+
+func TestPushReassignedBeforeReplayDB(t *testing.T) {
+	ctx := t.Context()
+	h := newPushLeaseHarness(t)
+	claim := h.claim(t, h.prefix+"-reassigned")
+	calls := 0
+	h.relay = func(*http.Request) (*http.Response, error) {
+		calls++
+		return nil, errors.New("lost response")
+	}
+	if first := h.sender.processAttempt(ctx, claim); first == nil || first.Outcome != PushOutcomeRetrying {
+		t.Fatalf("lost response: %+v", first)
+	}
+	fresh := h.claim(t, h.prefix+"-unsent")
+	if _, err := h.pool.Exec(ctx, `UPDATE push_devices SET profile_id='sibling' WHERE id=$1`, h.device.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		attempt PushDeliveryAttempt
+		reason  string
+	}{
+		{fresh, "device_reassigned"},
+		{h.reclaimLostPush(t, claim.ID, ""), "delivery_unknown"},
+	} {
+		row := h.sender.processAttempt(ctx, tc.attempt)
+		if calls != 1 || row == nil || row.Outcome != PushOutcomeFailed || row.UpstreamReason == nil || *row.UpstreamReason != tc.reason {
+			t.Fatalf("expected %s without another POST, got %+v after %d POSTs", tc.reason, row, calls)
+		}
 	}
 }
 
@@ -592,7 +666,7 @@ func TestPushRetryAfterRelayLimitDB(t *testing.T) {
 				t.Fatalf("expected scheduled retry respecting Retry-After, got %+v", row)
 			}
 			var released bool
-			if err := h.pool.QueryRow(ctx, `SELECT relay_owner='' AND relay_started_at IS NULL
+			if err := h.pool.QueryRow(ctx, `SELECT relay_owner='' AND relay_started_at IS NULL AND relay_device_seen_at IS NULL
 				FROM push_delivery_attempts WHERE id=$1`, claim.ID).Scan(&released); err != nil {
 				t.Fatal(err)
 			}
