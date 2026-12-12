@@ -56,6 +56,7 @@ func TestAPIKeyScopesAllow(t *testing.T) {
 		{"monitor insights devices", monitor, http.MethodGet, "/api/v2/admin/insights/devices?range=30d", true},
 		{"monitor insights bandwidth", monitor, http.MethodGet, "/api/v2/admin/insights/bandwidth?range=90d", true},
 		{"monitor insights titles", monitor, http.MethodGet, "/api/v2/admin/insights/titles?sort=viewers", true},
+		{"monitor insights problems", monitor, http.MethodGet, "/api/v2/admin/insights/problems?range=30d", true},
 		{"monitor insights title detail", monitor, http.MethodGet, "/api/v2/admin/insights/titles/series-1?range=30d", true},
 		{"monitor insights title denies nested path", monitor, http.MethodGet, "/api/v2/admin/insights/titles/series-1/extra", false},
 		{"monitor insights denies unknown tab", monitor, http.MethodGet, "/api/v2/admin/insights/other", false},

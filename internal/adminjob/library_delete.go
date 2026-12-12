@@ -4,12 +4,20 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
+	"strconv"
+	"time"
 
+	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/sections"
 )
 
 const JobTypeDeleteLibrary = "delete_library"
+
+// libraryRemovedPublishTimeout bounds the scan_complete publish after a
+// deletion.
+const libraryRemovedPublishTimeout = 5 * time.Second
 
 type DeleteLibraryRequest struct {
 	LibraryID   int    `json:"library_id"`
@@ -44,17 +52,20 @@ type LibraryDeleteExecutor struct {
 	folderRepo      *catalog.FolderRepository
 	sectionRepo     *sections.Repository
 	settingsCleaner LibrarySettingsCleaner
+	eventBus        cache.EventBus
 }
 
 func NewLibraryDeleteExecutor(
 	folderRepo *catalog.FolderRepository,
 	sectionRepo *sections.Repository,
 	settingsCleaner LibrarySettingsCleaner,
+	eventBus cache.EventBus,
 ) *LibraryDeleteExecutor {
 	return &LibraryDeleteExecutor{
 		folderRepo:      folderRepo,
 		sectionRepo:     sectionRepo,
 		settingsCleaner: settingsCleaner,
+		eventBus:        eventBus,
 	}
 }
 
@@ -73,6 +84,9 @@ func (e *LibraryDeleteExecutor) Execute(
 	if progress != nil {
 		progress(0, 5, "Counting library contents")
 	}
+	// Deletion commits in batches. A retry can find the folder gone if the
+	// previous worker exited after committing but before it published.
+	defer e.publishLibraryRemoved(ctx, req.LibraryID)
 
 	stats, err := e.folderRepo.DeleteWithStats(ctx, req.LibraryID, func(current, total int, message string) {
 		if progress != nil {
@@ -128,4 +142,27 @@ func decodeDeleteLibraryRequest(data json.RawMessage) (DeleteLibraryRequest, err
 		return req, fmt.Errorf("invalid delete library request payload: %w", err)
 	}
 	return req, nil
+}
+
+// publishLibraryRemoved tells every node that the library's titles left the
+// catalog, as after a scan that removed them, so cached home rows that may
+// still list those titles are rebuilt at their expiry instead of being served
+// stale. A redundant event can also schedule collection and audiobook
+// statistics refreshes. Both schedulers coalesce library changes.
+func (e *LibraryDeleteExecutor) publishLibraryRemoved(ctx context.Context, libraryID int) {
+	if e.eventBus == nil {
+		return
+	}
+	// The deletion has already run, so the publish doesn't follow the job's
+	// cancellation. The event bus's sockets don't honor this deadline; the
+	// Redis URL's read and write timeouts bound a stalled bus instead, as for
+	// every other publish on it.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), libraryRemovedPublishTimeout)
+	defer cancel()
+	if err := e.eventBus.Publish(ctx, cache.ChannelCatalog, cache.Event{
+		Type:    cache.EventScanComplete,
+		Payload: strconv.Itoa(libraryID),
+	}); err != nil {
+		slog.WarnContext(ctx, "library delete: failed to publish scan_complete", "library_id", libraryID, "error", err)
+	}
 }

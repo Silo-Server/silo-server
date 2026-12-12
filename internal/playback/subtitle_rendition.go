@@ -958,6 +958,13 @@ func splitSubtitleRenditionQuery(rawQuery string) (rendition, rest string) {
 	return splitQueryParam(rawQuery, SubtitleRenditionQueryParam)
 }
 
+// WithoutQueryParam removes parameter key from a raw query, keeping every
+// other parameter byte-for-byte.
+func WithoutQueryParam(rawQuery, key string) string {
+	_, rest := splitQueryParam(rawQuery, key)
+	return rest
+}
+
 // splitQueryParam removes parameter key from a raw query, keeping every other
 // parameter byte-for-byte, and returns its value.
 func splitQueryParam(rawQuery, key string) (value, rest string) {

@@ -13732,6 +13732,10 @@
             "description": "Long-term per-node daily egress archive survives past the 31-day minute-sample window",
             "type": "boolean"
           },
+          "problems": {
+            "description": "The Problems read (getAdminInsightsProblems) is served",
+            "type": "boolean"
+          },
           "profile_filter": {
             "description": "Activity, Devices, Titles and title detail accept profile_id together with user_id",
             "type": "boolean"
@@ -13763,6 +13767,7 @@
           "library",
           "breakdowns",
           "ai_usage",
+          "problems",
           "revision",
           "state",
           "allowed"
@@ -14567,6 +14572,32 @@
         ],
         "type": "object"
       },
+      "AdminInsightsNotSupportedReason": {
+        "additionalProperties": false,
+        "properties": {
+          "clients": {
+            "description": "Up to 10 client names the refusals came from",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "reason": {
+            "description": "Refusal reason code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "count",
+          "clients"
+        ],
+        "type": "object"
+      },
       "AdminInsightsPeakStreamsPoint": {
         "additionalProperties": false,
         "properties": {
@@ -14930,6 +14961,504 @@
           "label_date",
           "plays",
           "watch_seconds"
+        ],
+        "type": "object"
+      },
+      "AdminInsightsProblemRefusal": {
+        "additionalProperties": false,
+        "properties": {
+          "client_name": {
+            "type": "string"
+          },
+          "count": {
+            "description": "Refused starts with the same viewer, profile, title, reason and client",
+            "format": "int64",
+            "type": "integer"
+          },
+          "device_model": {
+            "type": "string"
+          },
+          "device_platform": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "fault",
+              "not_supported",
+              "policy"
+            ],
+            "type": "string"
+          },
+          "last_at": {
+            "description": "RFC 3339 instant in UTC with millisecond precision",
+            "format": "date-time",
+            "pattern": "^(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[2-9])-",
+            "patternDescription": "a non-zero RFC 3339 instant",
+            "type": "string"
+          },
+          "media_item_id": {
+            "type": "string"
+          },
+          "media_type": {
+            "type": "string"
+          },
+          "profile_id": {
+            "description": "Opaque identifier",
+            "examples": [
+              "1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "profile_name": {
+            "type": "string"
+          },
+          "reason": {
+            "description": "Refusal reason code",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "user_id": {
+            "description": "Opaque identifier",
+            "examples": [
+              "1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "user_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "kind",
+          "count",
+          "last_at",
+          "media_item_id",
+          "media_type",
+          "title",
+          "user_id",
+          "user_name",
+          "profile_id",
+          "profile_name",
+          "client_name",
+          "device_platform",
+          "device_model"
+        ],
+        "type": "object"
+      },
+      "AdminInsightsProblemSession": {
+        "additionalProperties": false,
+        "properties": {
+          "adaptation_reasons": {
+            "description": "Why that plan's route adapts; empty when none or not recorded",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "client_name": {
+            "type": "string"
+          },
+          "device_model": {
+            "type": "string"
+          },
+          "device_platform": {
+            "type": "string"
+          },
+          "end_reason": {
+            "type": "string"
+          },
+          "ended_at": {
+            "description": "RFC 3339 instant in UTC with millisecond precision",
+            "format": "date-time",
+            "pattern": "^(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[2-9])-",
+            "patternDescription": "a non-zero RFC 3339 instant",
+            "type": "string"
+          },
+          "episode_number": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "failure_classification": {
+            "description": "The failure class the player supplied for the plan shown in this row, or null if it supplied none for that plan.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "enum": [
+              "failed_start",
+              "heavy_buffering",
+              "ended_before_picture"
+            ],
+            "type": "string"
+          },
+          "media_item_id": {
+            "type": "string"
+          },
+          "media_type": {
+            "description": "episode, movie or another item type; empty when the item is gone",
+            "type": "string"
+          },
+          "play_method": {
+            "description": "The play method of the plan that carries the evidence; empty when it was not recorded",
+            "type": "string"
+          },
+          "played_ms": {
+            "description": "The evidence plan's verified played time in the session",
+            "format": "int64",
+            "type": "integer"
+          },
+          "profile_id": {
+            "description": "Opaque identifier",
+            "examples": [
+              "1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "profile_name": {
+            "type": "string"
+          },
+          "season_number": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "series_title": {
+            "description": "The episode's series; empty for other items",
+            "type": "string"
+          },
+          "session_id": {
+            "description": "Playback history session id; read the session with getAdminPlaybackHistoryEntry",
+            "type": "string"
+          },
+          "stall_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "stall_total_ms": {
+            "description": "The evidence plan's verified stall time in the session",
+            "format": "int64",
+            "type": "integer"
+          },
+          "started_at": {
+            "description": "RFC 3339 instant in UTC with millisecond precision",
+            "format": "date-time",
+            "pattern": "^(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[2-9])-",
+            "patternDescription": "a non-zero RFC 3339 instant",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "user_id": {
+            "description": "Opaque identifier",
+            "examples": [
+              "1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "user_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "session_id",
+          "started_at",
+          "ended_at",
+          "media_item_id",
+          "media_type",
+          "title",
+          "series_title",
+          "season_number",
+          "episode_number",
+          "user_id",
+          "user_name",
+          "profile_id",
+          "profile_name",
+          "client_name",
+          "device_platform",
+          "device_model",
+          "play_method",
+          "adaptation_reasons",
+          "end_reason",
+          "played_ms",
+          "stall_total_ms",
+          "stall_count",
+          "failure_classification"
+        ],
+        "type": "object"
+      },
+      "AdminInsightsProblems": {
+        "additionalProperties": false,
+        "properties": {
+          "coverage": {
+            "$ref": "#/components/schemas/AdminInsightsProblemsCoverage"
+          },
+          "from": {
+            "description": "RFC 3339 instant in UTC with millisecond precision",
+            "format": "date-time",
+            "pattern": "^(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[2-9])-",
+            "patternDescription": "a non-zero RFC 3339 instant",
+            "type": "string"
+          },
+          "group_by": {
+            "enum": [
+              "client",
+              "platform",
+              "device",
+              "play_method",
+              "adaptation_reason"
+            ],
+            "type": "string"
+          },
+          "groups": {
+            "description": "Most sessions first, at most 200",
+            "items": {
+              "$ref": "#/components/schemas/AdminInsightsProblemsGroup"
+            },
+            "type": "array"
+          },
+          "groups_truncated": {
+            "description": "More than 200 groups matched; groups holds the 200 with the most sessions",
+            "type": "boolean"
+          },
+          "not_supported_reasons": {
+            "description": "Each not-supported refusal reason in the window, most frequent first",
+            "items": {
+              "$ref": "#/components/schemas/AdminInsightsNotSupportedReason"
+            },
+            "type": "array"
+          },
+          "problems": {
+            "description": "The newest 100 sessions that failed to start, ended before a picture or buffered heavily, newest first",
+            "items": {
+              "$ref": "#/components/schemas/AdminInsightsProblemSession"
+            },
+            "type": "array"
+          },
+          "problems_truncated": {
+            "description": "More than 100 problems matched; problems holds the newest 100",
+            "type": "boolean"
+          },
+          "refusals": {
+            "description": "The newest 100 refusal groups of every kind, newest first",
+            "items": {
+              "$ref": "#/components/schemas/AdminInsightsProblemRefusal"
+            },
+            "type": "array"
+          },
+          "refusals_truncated": {
+            "description": "More than 100 refusal groups matched; refusals holds the newest 100",
+            "type": "boolean"
+          },
+          "to": {
+            "description": "RFC 3339 instant in UTC with millisecond precision",
+            "format": "date-time",
+            "pattern": "^(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[2-9])-",
+            "patternDescription": "a non-zero RFC 3339 instant",
+            "type": "string"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/AdminInsightsProblemsTotals"
+          },
+          "tz": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "tz",
+          "coverage",
+          "totals",
+          "not_supported_reasons",
+          "group_by",
+          "groups",
+          "groups_truncated",
+          "problems",
+          "problems_truncated",
+          "refusals",
+          "refusals_truncated"
+        ],
+        "type": "object"
+      },
+      "AdminInsightsProblemsCoverage": {
+        "additionalProperties": false,
+        "properties": {
+          "pictured_sessions": {
+            "description": "Sessions whose app reported a first frame",
+            "format": "int64",
+            "type": "integer"
+          },
+          "refusals_since": {
+            "description": "Start of the 90 day retention window for refused starts",
+            "format": "date-time",
+            "pattern": "^(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[2-9])-",
+            "patternDescription": "a non-zero RFC 3339 instant",
+            "type": "string"
+          },
+          "reporting_sessions": {
+            "description": "Sessions whose app reported a first frame, a failure or a playback summary",
+            "format": "int64",
+            "type": "integer"
+          },
+          "reports_since": {
+            "description": "When the oldest stored plan row was created. Null when none is stored",
+            "format": "date-time",
+            "pattern": "^(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[2-9])-",
+            "patternDescription": "a non-zero RFC 3339 instant",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sessions": {
+            "description": "Closed sessions in scope: those whose history row has an end reason",
+            "format": "int64",
+            "type": "integer"
+          },
+          "unreported_sessions": {
+            "description": "Sessions with no first frame, plan failure or playback summary from the player. These never count as failed starts.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "unverified_web_sessions": {
+            "description": "Sessions with a Silo Web summary from a player that does not mark how it counted stall time; its numbers are left out",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sessions",
+          "reporting_sessions",
+          "pictured_sessions",
+          "unreported_sessions",
+          "unverified_web_sessions",
+          "reports_since",
+          "refusals_since"
+        ],
+        "type": "object"
+      },
+      "AdminInsightsProblemsGroup": {
+        "additionalProperties": false,
+        "properties": {
+          "ended_before_picture": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "failed_starts": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "heavy_buffering": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "key": {
+            "description": "The group's client name, platform, device model, play method or adaptation reason",
+            "type": "string"
+          },
+          "pictured_sessions": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "refused_starts": {
+            "description": "Refused starts that are server faults; zero for play method and adaptation reason groups",
+            "format": "int64",
+            "type": "integer"
+          },
+          "sessions": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "unverified_web_sessions": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "sessions",
+          "pictured_sessions",
+          "failed_starts",
+          "ended_before_picture",
+          "heavy_buffering",
+          "unverified_web_sessions",
+          "refused_starts"
+        ],
+        "type": "object"
+      },
+      "AdminInsightsProblemsRefusedStarts": {
+        "additionalProperties": false,
+        "properties": {
+          "fault": {
+            "description": "Refused starts that point at the server or its media, counted as problems",
+            "format": "int64",
+            "type": "integer"
+          },
+          "not_supported": {
+            "description": "Refused starts for a route the client or the file cannot take, counted beside the problems",
+            "format": "int64",
+            "type": "integer"
+          },
+          "policy": {
+            "description": "Refused starts for a limit or setting the admin chose, counted beside the problems",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "fault",
+          "not_supported",
+          "policy"
+        ],
+        "type": "object"
+      },
+      "AdminInsightsProblemsTotals": {
+        "additionalProperties": false,
+        "properties": {
+          "ended_before_picture": {
+            "description": "Sessions that reported, showed no picture and did not fail; not counted in problems",
+            "format": "int64",
+            "type": "integer"
+          },
+          "failed_starts": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "heavy_buffering": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "problems": {
+            "description": "failed_starts + heavy_buffering + refused_starts.fault",
+            "format": "int64",
+            "type": "integer"
+          },
+          "refused_starts": {
+            "$ref": "#/components/schemas/AdminInsightsProblemsRefusedStarts"
+          }
+        },
+        "required": [
+          "problems",
+          "failed_starts",
+          "refused_starts",
+          "heavy_buffering",
+          "ended_before_picture"
         ],
         "type": "object"
       },
@@ -102798,6 +103327,328 @@
           }
         ],
         "summary": "Read account and household profile viewing leaderboards over the requested range.",
+        "tags": [
+          "admin-observability"
+        ],
+        "x-silo-class": "acting_admin",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/admin/insights/problems": {
+      "get": {
+        "operationId": "getAdminInsightsProblems",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Preset time window or custom",
+            "explode": false,
+            "in": "query",
+            "name": "range",
+            "schema": {
+              "default": "30d",
+              "description": "Preset time window or custom",
+              "enum": [
+                "7d",
+                "30d",
+                "90d",
+                "1y",
+                "all",
+                "custom"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Inclusive local start date (YYYY-MM-DD in tz), required when range=custom",
+            "explode": false,
+            "in": "query",
+            "name": "from_date",
+            "schema": {
+              "description": "Inclusive local start date (YYYY-MM-DD in tz), required when range=custom",
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Inclusive local end date (YYYY-MM-DD in tz), required when range=custom",
+            "explode": false,
+            "in": "query",
+            "name": "to_date",
+            "schema": {
+              "description": "Inclusive local end date (YYYY-MM-DD in tz), required when range=custom",
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "IANA timezone identifier",
+            "explode": false,
+            "in": "query",
+            "name": "tz",
+            "schema": {
+              "default": "UTC",
+              "description": "IANA timezone identifier",
+              "maxLength": 128,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Restrict to media belonging to this library",
+            "explode": false,
+            "in": "query",
+            "name": "library_id",
+            "schema": {
+              "description": "Restrict to media belonging to this library",
+              "examples": [
+                "1"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Restrict to this login account",
+            "explode": false,
+            "in": "query",
+            "name": "user_id",
+            "schema": {
+              "description": "Restrict to this login account",
+              "examples": [
+                "1"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Restrict to this household profile of user_id; requires user_id",
+            "explode": false,
+            "in": "query",
+            "name": "profile_id",
+            "schema": {
+              "description": "Restrict to this household profile of user_id; requires user_id",
+              "maxLength": 1024,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Restrict to one client name, as a group row names it; Unknown matches sessions and refusals that report none",
+            "explode": false,
+            "in": "query",
+            "name": "client_name",
+            "schema": {
+              "description": "Restrict to one client name, as a group row names it; Unknown matches sessions and refusals that report none",
+              "maxLength": 1024,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Restrict to one device platform, as a group row names it",
+            "explode": false,
+            "in": "query",
+            "name": "device_platform",
+            "schema": {
+              "description": "Restrict to one device platform, as a group row names it",
+              "maxLength": 1024,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Restrict to sessions with a plan reported by this device model, as a group row names it",
+            "explode": false,
+            "in": "query",
+            "name": "device_model",
+            "schema": {
+              "description": "Restrict to sessions with a plan reported by this device model, as a group row names it",
+              "maxLength": 1024,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Restrict to the plan that carries the evidence being counted: the stalled plan for heavy buffering, the failed plan for a failed start, any plan otherwise. Leaves refused starts out",
+            "explode": false,
+            "in": "query",
+            "name": "play_method",
+            "schema": {
+              "description": "Restrict to the plan that carries the evidence being counted: the stalled plan for heavy buffering, the failed plan for a failed start, any plan otherwise. Leaves refused starts out",
+              "enum": [
+                "direct",
+                "remux",
+                "transcode"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Restrict to plans adapted for this reason, matched like play_method. Leaves refused starts out",
+            "explode": false,
+            "in": "query",
+            "name": "adaptation_reason",
+            "schema": {
+              "description": "Restrict to plans adapted for this reason, matched like play_method. Leaves refused starts out",
+              "maxLength": 128,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Group rows by client name, device platform, device model, play method or adaptation reason. With play_method or adaptation_reason a session counts under each group one of its plans belongs to, so rows can add up to more than the totals, and no refused starts are shown. Those groups hold the keys unknown (the route was not recorded) and, for adaptation_reason, none (the plan was not adapted)",
+            "explode": false,
+            "in": "query",
+            "name": "group_by",
+            "schema": {
+              "default": "client",
+              "description": "Group rows by client name, device platform, device model, play method or adaptation reason. With play_method or adaptation_reason a session counts under each group one of its plans belongs to, so rows can add up to more than the totals, and no refused starts are shown. Those groups hold the keys unknown (the route was not recorded) and, for adaptation_reason, none (the plan was not adapted)",
+              "enum": [
+                "client",
+                "platform",
+                "device",
+                "play_method",
+                "adaptation_reason"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Invalidate cached insights aggregates before reading; ignored for scoped API keys",
+            "explode": false,
+            "in": "query",
+            "name": "refresh",
+            "schema": {
+              "default": false,
+              "description": "Invalidate cached insights aggregates before reading; ignored for scoped API keys",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminInsightsProblems"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Read closed playback sessions that failed to start, ended before a picture or buffered heavily, and the starts the server refused, grouped by client, platform, device, play method or adaptation reason.",
         "tags": [
           "admin-observability"
         ],
@@ -240801,7 +241652,7 @@
             }
           },
           {
-            "description": "Signed stream reference the plan URL carries; it reconstructs the session after a restart. Without an Authorization header or token, it alone authorizes this session's media as the account and profile it names, while the login session that started playback is active; viewer authorization still applies. Omitted for header-authenticated media.",
+            "description": "Signed stream reference the plan URL carries; it reconstructs the session after a restart. Without an Authorization header or token, it alone authorizes this session's media as the account and profile it names, while the login session that started playback is active; viewer authorization still applies. Omitted for header-authenticated media. For HLS served through the API, new plans use the path form (getPlaybackManifestByReference) unless deliveries.hls.features includes hls_variable_substitution_v1 or client_playback_context.output.sink_type is cast. Those attempts keep the query form. Older URLs with st in the query still work. A media proxy serving signed HLS URLs uses its own path form even for Cast.",
             "in": "query",
             "name": "st",
             "schema": {
@@ -241021,7 +241872,7 @@
             }
           },
           {
-            "description": "Signed stream reference the plan URL carries; it reconstructs the session after a restart. Without an Authorization header or token, it alone authorizes this session's media as the account and profile it names, while the login session that started playback is active; viewer authorization still applies. Omitted for header-authenticated media.",
+            "description": "Signed stream reference the plan URL carries; it reconstructs the session after a restart. Without an Authorization header or token, it alone authorizes this session's media as the account and profile it names, while the login session that started playback is active; viewer authorization still applies. Omitted for header-authenticated media. For HLS served through the API, new plans use the path form (getPlaybackManifestByReference) unless deliveries.hls.features includes hls_variable_substitution_v1 or client_playback_context.output.sink_type is cast. Those attempts keep the query form. Older URLs with st in the query still work. A media proxy serving signed HLS URLs uses its own path form even for Cast.",
             "in": "query",
             "name": "st",
             "schema": {
@@ -241234,10 +242085,822 @@
             }
           },
           {
-            "description": "Signed stream reference the plan URL carries; it reconstructs the session after a restart. Without an Authorization header or token, it alone authorizes this session's media as the account and profile it names, while the login session that started playback is active; viewer authorization still applies. Omitted for header-authenticated media.",
+            "description": "Signed stream reference the plan URL carries; it reconstructs the session after a restart. Without an Authorization header or token, it alone authorizes this session's media as the account and profile it names, while the login session that started playback is active; viewer authorization still applies. Omitted for header-authenticated media. For HLS served through the API, new plans use the path form (getPlaybackManifestByReference) unless deliveries.hls.features includes hls_variable_substitution_v1 or client_playback_context.output.sink_type is cast. Those attempts keep the query form. Older URLs with st in the query still work. A media proxy serving signed HLS URLs uses its own path form even for Cast.",
             "in": "query",
             "name": "st",
             "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Opaque transport generation the plan's HLS URL carries, when the attempt listed hls_transport_marker_v1 in deliveries.hls.features, and the playlist echoes into its URIs; clients must not compose, strip or move it. When the session has a recorded current transport, a request naming a transport a replan replaced answers 404 playback_transport_superseded. A session rebuilt from its recipe (after a server restart, or on a server that did not hold it) has none until its next replan and serves the request as if the marker were absent. Absent, the request is served by the session's current transport.",
+            "in": "query",
+            "name": "silo_transport",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Segment name from the media playlist. sub_NNNNN.vtt names a WebVTT subtitle rendition segment, answered from the cues already produced; one the transcode does not reach in time is an empty WebVTT document. sub_\u003ctrack\u003e_NNNNN.vtt names a segment of the on-demand rendition of container track \u003ctrack\u003e (hls_subtitle_renditions_all_v1), read from the source when it is requested.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Unmodified-Since",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Range",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Range",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-None-Match",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Modified-Since",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional. When present, it must name a profile of the authenticated account.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "multipart/byteranges": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "text/vtt": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "video/mp2t": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "video/mp4": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Playback bytes or HEAD metadata",
+            "headers": {
+              "Accept-Ranges": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Length": {
+                "schema": {
+                  "format": "int64",
+                  "type": "integer"
+                }
+              },
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Last-Modified": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "206": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "multipart/byteranges": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "text/vtt": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "video/mp2t": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "video/mp4": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Requested byte range",
+            "headers": {
+              "Content-Range": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "The authorized representation has not changed"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "410": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Gone"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Failed"
+          },
+          "416": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Requested Range Not Satisfiable",
+            "headers": {
+              "Content-Range": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "playback"
+        ],
+        "x-silo-class": "profile_scoped",
+        "x-silo-raw-protocol": "hls",
+        "x-silo-raw-reason": "Token-authorized media retains native byte, range, HEAD and HLS semantics without JSON buffering.",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/playback/transcode/{session_id}/st/{st}/master.m3u8": {
+      "get": {
+        "operationId": "getPlaybackManifestByReference",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Media-element fallback for the account bearer token when an Authorization header cannot be set. Header-authenticated media requires the Authorization header and the profile selector.",
+            "in": "query",
+            "name": "token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Signed stream reference the plan's HLS URL carries, as a path segment so that the playlist's relative URIs inherit it and no segment line repeats it. It has the meaning and authority of the st query parameter on the other delivery routes.",
+            "in": "path",
+            "name": "st",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Opaque transport generation the plan's HLS URL carries, when the attempt listed hls_transport_marker_v1 in deliveries.hls.features, and the playlist echoes into its URIs; clients must not compose, strip or move it. When the session has a recorded current transport, a request naming a transport a replan replaced answers 404 playback_transport_superseded. A session rebuilt from its recipe (after a server restart, or on a server that did not hold it) has none until its next replan and serves the request as if the marker were absent. Absent, the request is served by the session's current transport.",
+            "in": "query",
+            "name": "silo_transport",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Set by the multivariant playlist of a plan with subtitle.hls_rendition: video selects the media playlist, subtitles the WebVTT subtitle playlist. Absent, such a plan's manifest is the multivariant playlist.",
+            "in": "query",
+            "name": "silo_rendition",
+            "schema": {
+              "enum": [
+                "video",
+                "subtitles"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Set with silo_rendition=subtitles by the multivariant playlist of a plan with on-demand renditions (hls_subtitle_renditions_all_v1): the container track number whose WebVTT playlist to answer.",
+            "in": "query",
+            "name": "silo_track",
+            "schema": {
+              "pattern": "^[1-9][0-9]{0,19}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional. When present, it must name a profile of the authenticated account.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.apple.mpegurl": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Playback bytes or HEAD metadata",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Length": {
+                "schema": {
+                  "format": "int64",
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "410": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Gone"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "playback"
+        ],
+        "x-silo-class": "profile_scoped",
+        "x-silo-raw-protocol": "hls",
+        "x-silo-raw-reason": "Token-authorized media retains native byte, range, HEAD and HLS semantics without JSON buffering.",
+        "x-silo-service-backed": true
+      },
+      "head": {
+        "operationId": "headPlaybackManifestByReference",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Media-element fallback for the account bearer token when an Authorization header cannot be set. Header-authenticated media requires the Authorization header and the profile selector.",
+            "in": "query",
+            "name": "token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Signed stream reference the plan's HLS URL carries, as a path segment so that the playlist's relative URIs inherit it and no segment line repeats it. It has the meaning and authority of the st query parameter on the other delivery routes.",
+            "in": "path",
+            "name": "st",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Opaque transport generation the plan's HLS URL carries, when the attempt listed hls_transport_marker_v1 in deliveries.hls.features, and the playlist echoes into its URIs; clients must not compose, strip or move it. When the session has a recorded current transport, a request naming a transport a replan replaced answers 404 playback_transport_superseded. A session rebuilt from its recipe (after a server restart, or on a server that did not hold it) has none until its next replan and serves the request as if the marker were absent. Absent, the request is served by the session's current transport.",
+            "in": "query",
+            "name": "silo_transport",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Set by the multivariant playlist of a plan with subtitle.hls_rendition: video selects the media playlist, subtitles the WebVTT subtitle playlist. Absent, such a plan's manifest is the multivariant playlist.",
+            "in": "query",
+            "name": "silo_rendition",
+            "schema": {
+              "enum": [
+                "video",
+                "subtitles"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Set with silo_rendition=subtitles by the multivariant playlist of a plan with on-demand renditions (hls_subtitle_renditions_all_v1): the container track number whose WebVTT playlist to answer.",
+            "in": "query",
+            "name": "silo_track",
+            "schema": {
+              "pattern": "^[1-9][0-9]{0,19}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional. When present, it must name a profile of the authenticated account.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Playback bytes or HEAD metadata",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Length": {
+                "schema": {
+                  "format": "int64",
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "410": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Gone"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "playback"
+        ],
+        "x-silo-class": "profile_scoped",
+        "x-silo-raw-protocol": "hls",
+        "x-silo-raw-reason": "Token-authorized media retains native byte, range, HEAD and HLS semantics without JSON buffering.",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/playback/transcode/{session_id}/st/{st}/segment/{name}": {
+      "get": {
+        "operationId": "getPlaybackSegmentByReference",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Media-element fallback for the account bearer token when an Authorization header cannot be set. Header-authenticated media requires the Authorization header and the profile selector.",
+            "in": "query",
+            "name": "token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Signed stream reference the plan's HLS URL carries, as a path segment so that the playlist's relative URIs inherit it and no segment line repeats it. It has the meaning and authority of the st query parameter on the other delivery routes.",
+            "in": "path",
+            "name": "st",
+            "required": true,
+            "schema": {
+              "minLength": 1,
               "type": "string"
             }
           },
@@ -261967,7 +263630,7 @@
             }
           },
           {
-            "description": "Signed stream reference the plan URL carries; it reconstructs the session after a restart. Without an Authorization header or token, it alone authorizes this session's media as the account and profile it names, while the login session that started playback is active; viewer authorization still applies. Omitted for header-authenticated media.",
+            "description": "Signed stream reference the plan URL carries; it reconstructs the session after a restart. Without an Authorization header or token, it alone authorizes this session's media as the account and profile it names, while the login session that started playback is active; viewer authorization still applies. Omitted for header-authenticated media. For HLS served through the API, new plans use the path form (getPlaybackManifestByReference) unless deliveries.hls.features includes hls_variable_substitution_v1 or client_playback_context.output.sink_type is cast. Those attempts keep the query form. Older URLs with st in the query still work. A media proxy serving signed HLS URLs uses its own path form even for Cast.",
             "in": "query",
             "name": "st",
             "schema": {
@@ -262555,7 +264218,7 @@
             }
           },
           {
-            "description": "Signed stream reference the plan URL carries; it reconstructs the session after a restart. Without an Authorization header or token, it alone authorizes this session's media as the account and profile it names, while the login session that started playback is active; viewer authorization still applies. Omitted for header-authenticated media.",
+            "description": "Signed stream reference the plan URL carries; it reconstructs the session after a restart. Without an Authorization header or token, it alone authorizes this session's media as the account and profile it names, while the login session that started playback is active; viewer authorization still applies. Omitted for header-authenticated media. For HLS served through the API, new plans use the path form (getPlaybackManifestByReference) unless deliveries.hls.features includes hls_variable_substitution_v1 or client_playback_context.output.sink_type is cast. Those attempts keep the query form. Older URLs with st in the query still work. A media proxy serving signed HLS URLs uses its own path form even for Cast.",
             "in": "query",
             "name": "st",
             "schema": {
@@ -262847,7 +264510,7 @@
             }
           },
           {
-            "description": "Signed stream reference the plan URL carries; it reconstructs the session after a restart. Without an Authorization header or token, it alone authorizes this session's media as the account and profile it names, while the login session that started playback is active; viewer authorization still applies. Omitted for header-authenticated media.",
+            "description": "Signed stream reference the plan URL carries; it reconstructs the session after a restart. Without an Authorization header or token, it alone authorizes this session's media as the account and profile it names, while the login session that started playback is active; viewer authorization still applies. Omitted for header-authenticated media. For HLS served through the API, new plans use the path form (getPlaybackManifestByReference) unless deliveries.hls.features includes hls_variable_substitution_v1 or client_playback_context.output.sink_type is cast. Those attempts keep the query form. Older URLs with st in the query still work. A media proxy serving signed HLS URLs uses its own path form even for Cast.",
             "in": "query",
             "name": "st",
             "schema": {
@@ -263127,7 +264790,7 @@
             }
           },
           {
-            "description": "Signed stream reference the plan URL carries; it reconstructs the session after a restart. Without an Authorization header or token, it alone authorizes this session's media as the account and profile it names, while the login session that started playback is active; viewer authorization still applies. Omitted for header-authenticated media.",
+            "description": "Signed stream reference the plan URL carries; it reconstructs the session after a restart. Without an Authorization header or token, it alone authorizes this session's media as the account and profile it names, while the login session that started playback is active; viewer authorization still applies. Omitted for header-authenticated media. For HLS served through the API, new plans use the path form (getPlaybackManifestByReference) unless deliveries.hls.features includes hls_variable_substitution_v1 or client_playback_context.output.sink_type is cast. Those attempts keep the query form. Older URLs with st in the query still work. A media proxy serving signed HLS URLs uses its own path form even for Cast.",
             "in": "query",
             "name": "st",
             "schema": {

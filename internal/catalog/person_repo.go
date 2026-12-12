@@ -1933,15 +1933,45 @@ type PersonSearchOptions struct {
 }
 
 // SearchVisibleWithOptions lists the people the viewer can see through a
-// credit on a video item, ordered by name. Visibility is the person-detail
-// rule (GetVisible), narrowed to videoCreditTypes, so an episode credit counts
-// when the viewer can see the parent series.
+// credit on a video item, each page ordered by name. Visibility is the
+// person-detail rule (GetVisible), narrowed to videoCreditTypes, so an episode
+// credit counts when the viewer can see the parent series.
+//
+// A search term matches anywhere in the name, except that outside one item a
+// one- or two-character term in a script that separates words with spaces
+// matches only the start of the name or of a word after a space. Search pages
+// page through the visible matches in person ID order, each page sorted by
+// name, rather than through all matches in name order: putting every match in
+// name order before the limit reads thousands of people for a common term.
+// The ID order keeps identical requests on the same page, so pages neither
+// repeat nor skip a person while the catalog is unchanged. It costs deep
+// pages of common terms: with 1.2 million people, a later page of "tom"
+// took about 0.3 s, against 0.05 s for an unordered walk.
+// A search with IncludeTotal reads one row past the page instead of counting
+// every match. The total is Offset plus the page length, plus one more when
+// that row exists so a client asks for the next page. A search inside one
+// item (ContentID) is the exception: it pages in name order with an exact
+// total.
 func (r *PersonRepository) SearchVisibleWithOptions(ctx context.Context, opts PersonSearchOptions) ([]models.Person, int, error) {
 	args := []any{}
 	argIdx := 1
 	scope := personCreditScope{LibraryID: opts.LibraryID, ContentID: opts.ContentID, Listed: true}
-	visible := personCreditVisibleSQL("p.id", videoCreditTypes, scope, opts.Filter, &args, &argIdx)
+	// A search inside one item stays on the EXISTS form, name order and exact
+	// count below: the item's few credits are the cheap place to start, and
+	// the walk would check the credits of every name match instead.
+	searchPage := opts.Term != "" && !opts.Exact && opts.ContentID == ""
+	from := "people p"
 	personConditions := []string{}
+	if searchPage && opts.LibraryID == 0 {
+		// The probe stops at a candidate's first visible credit instead of
+		// reading all of them.
+		from += " CROSS JOIN LATERAL (SELECT 1 " + personVisibleCreditsSQL("p.id", videoCreditTypes, scope, opts.Filter, &args, &argIdx) + " LIMIT 1) visible_credit"
+	} else {
+		// Inside a library, EXISTS lets the planner start from the library's
+		// credits, so a small library does not check the credits of every
+		// name match. A big library's later pages cost more than on the walk.
+		personConditions = append(personConditions, personCreditVisibleSQL("p.id", videoCreditTypes, scope, opts.Filter, &args, &argIdx))
+	}
 	addName := func(clause, value string) {
 		personConditions = append(personConditions, fmt.Sprintf(clause, argIdx))
 		args = append(args, value)
@@ -1950,6 +1980,14 @@ func (r *PersonRepository) SearchVisibleWithOptions(ctx context.Context, opts Pe
 	switch {
 	case opts.Exact:
 		addName("LOWER(p.name) = LOWER($%d)", opts.Term)
+	case searchPage && utf8.RuneCountInString(opts.Term) <= 2 && spaceSeparatedTerm(opts.Term):
+		// A substring this short matches most names and gives the trigram
+		// index nothing to narrow; the start of the name or of a word after
+		// a space does. A search inside one item checks only its few
+		// credits, so it keeps matching anywhere.
+		personConditions = append(personConditions, fmt.Sprintf("(p.name ILIKE $%d OR p.name ILIKE $%d)", argIdx, argIdx+1))
+		args = append(args, opts.Term+"%", "% "+opts.Term+"%")
+		argIdx += 2
 	case opts.Term != "":
 		addName("p.name ILIKE '%%' || $%d || '%%'", opts.Term)
 	}
@@ -1962,20 +2000,40 @@ func (r *PersonRepository) SearchVisibleWithOptions(ctx context.Context, opts Pe
 	if opts.NameStartsWithOrGreater != "" {
 		addName("LOWER(p.name) >= LOWER($%d)", opts.NameStartsWithOrGreater)
 	}
-	personConditions = append(personConditions, visible)
 	where := strings.Join(personConditions, " AND ")
-	limit, offset, includeTotal := opts.Limit, opts.Offset, opts.IncludeTotal
+	limit, offset := max(opts.Limit, 0), max(opts.Offset, 0)
+	// A term can match a handful of names or most of the table, so each
+	// search is planned for its own term using the pool's supported mode.
+	plan := func(args []any) []any {
+		if opts.Term == "" {
+			return args
+		}
+		return facetPlanArgs(r.pool, args)
+	}
 	var total int
-	if includeTotal {
-		if err := r.pool.QueryRow(ctx, "SELECT COUNT(*) FROM people p WHERE "+where, args...).Scan(&total); err != nil {
+	if opts.IncludeTotal && !searchPage {
+		if err := r.pool.QueryRow(ctx, "SELECT COUNT(*) FROM "+from+" WHERE "+where, plan(args)...).Scan(&total); err != nil {
 			return nil, 0, err
 		}
 	}
-	args = append(args, max(limit, 0), max(offset, 0))
-	query := `SELECT p.id, p.name, p.sort_name, p.bio, p.birth_date, p.death_date, p.birthplace, p.homepage,
-	p.photo_path, p.photo_source_path, p.photo_thumbhash, p.tmdb_id, p.imdb_id, p.tvdb_id, p.plex_guid, p.created_at, p.updated_at, p.metadata_refresh_attempted_at
-	FROM people p WHERE ` + where + fmt.Sprintf(" ORDER BY p.name, p.id LIMIT $%d OFFSET $%d", argIdx, argIdx+1)
-	rows, err := r.pool.Query(ctx, query, args...)
+	const columns = `p.id, p.name, p.sort_name, p.bio, p.birth_date, p.death_date, p.birthplace, p.homepage,
+	p.photo_path, p.photo_source_path, p.photo_thumbhash, p.tmdb_id, p.imdb_id, p.tvdb_id, p.plex_guid, p.created_at, p.updated_at, p.metadata_refresh_attempted_at`
+	pageLimit := limit
+	if searchPage && opts.IncludeTotal && limit > 0 {
+		// The row past the page tells a full last page from one with more
+		// matches after it.
+		pageLimit++
+	}
+	args = append(args, pageLimit, offset)
+	page := fmt.Sprintf(" LIMIT $%d OFFSET $%d", argIdx, argIdx+1)
+	query := `SELECT ` + columns + ` FROM ` + from + ` WHERE ` + where + ` ORDER BY p.name, p.id` + page
+	if searchPage {
+		// The walk follows person ID, so the same request returns the same
+		// page under any plan, a parallel one included. The page is sorted
+		// after the limit, in the database's collation like every other page.
+		query = `SELECT ` + columns + ` FROM (SELECT ` + columns + ` FROM ` + from + ` WHERE ` + where + ` ORDER BY p.id` + page + `) p ORDER BY p.name, p.id`
+	}
+	rows, err := r.pool.Query(ctx, query, plan(args)...)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -1988,7 +2046,44 @@ func (r *PersonRepository) SearchVisibleWithOptions(ctx context.Context, opts Pe
 		}
 		people = append(people, p)
 	}
-	return people, total, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+	if searchPage && opts.IncludeTotal {
+		people, total = trimSearchPage(people, limit, offset)
+	}
+	return people, total, nil
+}
+
+// trimSearchPage drops the row a search page reads past its limit and returns
+// the page's total: Offset plus the page length, plus one more when that row
+// was there, so a client asks for the next page. The walk is ordered by
+// person ID, so that row has the highest ID; the page itself is already
+// sorted by name.
+func trimSearchPage(people []models.Person, limit, offset int) ([]models.Person, int) {
+	if len(people) <= limit {
+		return people, offset + len(people)
+	}
+	last := 0
+	for i := range people {
+		if people[i].ID > people[last].ID {
+			last = i
+		}
+	}
+	return slices.Delete(people, last, last+1), offset + limit + 1
+}
+
+// spaceSeparatedTerm reports whether term has no letter from a script that
+// writes a name without spaces between its parts. A two-character Chinese,
+// Japanese or Korean given name sits in the middle of the name, so such a
+// term keeps matching anywhere.
+func spaceSeparatedTerm(term string) bool {
+	for _, r := range term {
+		if unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Hangul, unicode.Thai, unicode.Lao, unicode.Khmer, unicode.Myanmar) {
+			return false
+		}
+	}
+	return true
 }
 
 // EnsureAccessible requires a credit on a visible video item before serving

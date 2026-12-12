@@ -315,3 +315,28 @@ func TestCompatDetailBatchesMatchPerItemDB(t *testing.T) {
 		f.batched.batch, f.batched.perItem = 0, 0
 	}
 }
+
+type failingSeriesResolver struct{ latestTestImageResolver }
+
+func (r failingSeriesResolver) ResolveImageURL(ctx context.Context, path, variant string) string {
+	if path == "tvdb://broken" {
+		panic("synthetic resolver failure")
+	}
+	return r.latestTestImageResolver.ResolveImageURL(ctx, path, variant)
+}
+
+func TestCompatEpisodeDetailPanicIsolationDB(t *testing.T) {
+	f := newLatestParityFixture(t, 0, 2, 1)
+	broken, healthy := f.series[0]+"-e1", f.series[1]+"-e1"
+	f.exec(t, `UPDATE episodes SET still_path = 'tvdb://broken' WHERE content_id = $1`, broken)
+	// Unlike Latest, the detail path scans the full file row.
+	f.exec(t, `UPDATE media_files SET file_size = 1000 WHERE media_folder_id = $1`, f.tvLib)
+	f.handler.detailSvc.SetImageResolver(failingSeriesResolver{})
+	got, err := f.handler.content.GetItemDetailsByIDs(t.Context(), f.session, []string{broken, healthy}, nil, detailBatchOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got[broken] != nil || got[healthy] == nil {
+		t.Fatalf("expected only the healthy series to return details, got %v", got)
+	}
+}

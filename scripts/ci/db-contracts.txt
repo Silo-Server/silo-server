@@ -19,6 +19,7 @@
 ./internal/catalog TestCatalogSearchSortsByProfilePlaysDB
 ./internal/catalog TestCatalogQuerySortsDateViewedUnwatchedLastDB
 ./internal/catalog TestCatalogQuerySortsSeriesByEpisodeDateViewedDB
+./internal/catalog TestCatalogStreamsWatchedEpisodesByDateViewedDB
 ./internal/catalog TestCatalogVideoAddedCursorPagesDB
 ./internal/catalog TestListResolutionsOrdersHighestFirstDB
 ./internal/catalog TestLibraryCollectionDrawsFromItsRulesLibrariesDB
@@ -39,6 +40,10 @@
 ./internal/sections TestCompatibilityRecentlyAddedReturnsFlatDistinctSeries
 ./internal/sections TestRecentlyReleasedOrdersByReleaseDate
 ./internal/sections TestSectionsSkipItemsInNoLibraryPostgres
+./internal/sections TestStaleRowDropsTitlesOutsideViewerLibrariesDB
+./internal/sections TestStaleRowRefillsRemovedCardsDB
+./internal/sections TestExpiredEpisodeRowUsesEpisodeMembershipDB
+./internal/sections TestExpiredCustomRowUsesLibraryIntersectionDB
 ./internal/sections TestMediaScopeRowsMatchSeeAllPostgres
 ./internal/sections TestCustomRowHiddenRatingSortMatchesSeeAllPostgres
 ./internal/sections TestCustomRowHiddenRatingSortKeepsLibraryDateAddedPostgres
@@ -823,6 +828,7 @@
 ./internal/metadata TestCanonicalizeMediaItemReferencesMergesNotificationMutesPostgres
 ./internal/catalog/reattribute TestMovePairsMovesNotificationMutesDB
 ./internal/catalog/reattribute TestMovedHistoryKeepsItsCutoffsDB
+./internal/catalog/reattribute TestMoveStartRefusalsDB
 ./internal/metadata TestRenameContentIDKeepsUnmarkOnLeftoverCutoffDB
 ./internal/requests TestEditorIntegrationsDatabase
 ./internal/requests TestDeleteServerWithLiveTargetsDatabase
@@ -1357,6 +1363,7 @@
 ./internal/metadata TestMatchQueuesSkipIgnoredItemsDB
 ./internal/metadata TestRefreshLeavesIgnoredItemAloneDB
 ./internal/adminjob TestLibraryRefreshSkipsIgnoredItemsDB
+./internal/adminjob TestLibraryDeleteRetryPublishesAfterCommitDB
 
 # A played mark later in the same second as a history removal stays visible.
 ./internal/userstore/pgstore TestImportedWritesAfterSameSecondRemovalDB
@@ -2092,6 +2099,9 @@
 # it, and the tag follows the stored path only.
 ./internal/jellycompat TestItemImageTagsAgreeAcrossResponsesDB
 
+# One series failing during artwork resolution leaves other episode details intact.
+./internal/jellycompat TestCompatEpisodeDetailPanicIsolationDB
+
 # Localized image candidates: every language a slot can show, by the catalog's own
 # lock, sidecar and parent-image rules.
 ./internal/catalog TestLocalizedSlotPathsDB
@@ -2148,6 +2158,26 @@
 ./internal/metadata TestLocalArtworkReplayAfterDrainDB
 ./internal/metadata TestExplicitRereadStartsFreshCopyDB
 ./internal/worker TestHeartbeatWritesBuildRevisionDB
+
+# Admin Problems view evidence: each stored route event that carries evidence
+# folds into its plan's row, in any arrival order and once per event, and a
+# failed fold leaves the raw row, the metrics and the Auto-planning sample alone.
+./internal/api/handlers TestPlanOutcomeFoldDB
+
+# A start the server refuses after saving its attempt stores one refusal row
+# with the client, device and reason; a replay and a 503 store none; a failed
+# insert counts the loss and keeps the answer.
+./internal/api/handlers TestStartRefusalRowsDB
+
+# Retention for that evidence: refusal rows and plan rows with no history row go
+# after 90 days and nothing else does; the cursor resumes, ties at a batch
+# boundary stay in one batch, and only one replica works at a time.
+./internal/playback/planstore TestPlanOutcomeCleanupDB
+
+# The Problems read classifies closed sessions from history and plan rows: a
+# silent app is never a failed start, unverified web summaries feed no stall
+# numbers, a plan pools its adoptions, and only server faults join the headline.
+./internal/api/handlers TestAdminInsightsProblemsClassifierDB
 
 # A scan writes a scan snapshot row only when it changed, deletes only the unseen
 # rows of its own scope (siblings, wildcard characters, "/" and an empty scope
