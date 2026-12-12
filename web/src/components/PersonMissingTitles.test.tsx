@@ -6,7 +6,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 import type { PersonMissingTitle } from "@/api/v2/people";
 import { V2ProblemError } from "@/api/v2/request";
-import { requestKeys } from "@/hooks/queries/keys";
+import { personKeys, requestKeys } from "@/hooks/queries/keys";
 import PersonMissingTitles from "./PersonMissingTitles";
 
 const load = vi.hoisted(() => vi.fn());
@@ -265,35 +265,45 @@ it.each([
   expect(load.mock.calls.map((call) => call[2])).toEqual([undefined]);
 });
 
-const refusedAccess = () =>
+const refused = (problem: string, status: number) =>
   new V2ProblemError("op", {
-    type: "https://siloserver.org/docs/api/v2/problems/permission_denied",
-    title: "Request access denied.",
-    status: 403,
+    type: `https://siloserver.org/docs/api/v2/problems/${problem}`,
+    title: problem,
+    status,
   } as never);
 
 it.each([
-  ["its next page", { has_more: true, next_cursor: "c1" }, false],
-  ["a refresh", { has_more: false }, true],
-])("drops the titles when the server refuses the profile on %s", async (_case, page, refresh) => {
-  // A request block made while no event reached this page: the titles read
-  // so far go, and the check deciding whether the view shows is read again.
-  stubIntersecting();
-  const client = newClient();
-  client.setQueryData(requestKeys.personMissingCapability(), { allowed: true });
-  load
-    .mockResolvedValueOnce({ tmdb_linked: true, items: [title()], page })
-    .mockRejectedValue(refusedAccess());
-  mount(client);
-  await screen.findByText("Heat");
-  if (refresh) {
-    await act(() => client.invalidateQueries({ queryKey: requestKeys.personMissingAll() }));
-  }
+  ["its next page", "permission_denied", 403, { has_more: true, next_cursor: "c1" }, false],
+  ["a refresh", "permission_denied", 403, { has_more: false }, true],
+  ["its next page", "not_found", 404, { has_more: true, next_cursor: "c1" }, false],
+])(
+  "drops the titles when the server refuses %s with %s",
+  async (_case, problem, status, page, refresh) => {
+    // A request block, or a person the profile can no longer see, that no
+    // event reported: the titles read so far go for good, even if a retry
+    // then fails another way, and what decides the view is read again.
+    stubIntersecting();
+    const client = newClient();
+    client.setQueryData(requestKeys.personMissingCapability(), { allowed: true });
+    client.setQueryData(personKeys.detail("7"), { id: 7 });
+    load
+      .mockResolvedValueOnce({ tmdb_linked: true, items: [title()], page })
+      .mockRejectedValueOnce(refused(problem, status))
+      .mockRejectedValue(new Error("offline"));
+    mount(client);
+    await screen.findByText("Heat");
+    if (refresh) {
+      await act(() => client.invalidateQueries({ queryKey: requestKeys.personMissingAll() }));
+    }
 
-  await waitFor(() => expect(screen.queryByText("Heat")).toBeNull());
-  expect(screen.getByRole("alert")).toBeTruthy();
-  expect(client.getQueryState(requestKeys.personMissingCapability())?.isInvalidated).toBe(true);
-});
+    await waitFor(() => expect(screen.queryByText("Heat")).toBeNull());
+    const reread = status === 403 ? requestKeys.personMissingCapability() : personKeys.detail("7");
+    expect(client.getQueryState(reread)?.isInvalidated).toBe(true);
+    await userEvent.click(await screen.findByRole("button", { name: /retry|try again/i }));
+    await waitFor(() => expect(load.mock.calls.length).toBeGreaterThan(2));
+    expect(screen.queryByText("Heat")).toBeNull();
+  },
+);
 
 it("loads a new list when the person's TMDB link changes", async () => {
   // A list cached for the person's old TMDB match is not theirs any more.

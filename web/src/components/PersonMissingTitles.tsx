@@ -8,7 +8,7 @@ import RequestPosterCard from "@/components/RequestPosterCard";
 import { LoadMoreOnScroll } from "@/components/LoadMoreOnScroll";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { requestKeys } from "@/hooks/queries/keys";
+import { personKeys, requestKeys } from "@/hooks/queries/keys";
 import { useRequestFeatureStatus } from "@/hooks/queries/useRequests";
 import { useSubmitMediaRequest } from "@/hooks/useSubmitMediaRequest";
 import { useUICustomization } from "@/hooks/useUICustomization";
@@ -92,19 +92,29 @@ export default function PersonMissingTitles({
     restartedFor.current = listKey;
     startOver();
   }, [cursorRefused, listKey, startOver]);
-  // A refusal of the profile itself (a request block no event reported) ends
-  // the list: the titles read so far go, and the check deciding whether the
-  // view shows at all is read again, cancelling a read that predates it.
-  const accessRefused =
-    query.isError && error instanceof V2ProblemError && error.problemType === "permission_denied";
+  // A refusal of the list itself (a request block, or a person the profile
+  // can no longer see, that no event reported) drops the titles read so far,
+  // so no later failure brings them back, and what decides whether the view
+  // shows is read again: the request-block check, or the person.
+  const refusal =
+    query.isError &&
+    error instanceof V2ProblemError &&
+    (error.problemType === "permission_denied" || error.problemType === "not_found")
+      ? error.problemType
+      : null;
   const { errorUpdatedAt } = query;
+  const hasPages = query.data !== undefined;
   useEffect(() => {
-    if (!accessRefused) return;
-    const capability = { queryKey: requestKeys.personMissingCapability() };
-    void queryClient
-      .cancelQueries(capability)
-      .then(() => queryClient.invalidateQueries(capability));
-  }, [accessRefused, errorUpdatedAt, queryClient]);
+    if (!refusal) return;
+    if (hasPages) startOver();
+    const decider = {
+      queryKey:
+        refusal === "permission_denied"
+          ? requestKeys.personMissingCapability()
+          : personKeys.detail(personId),
+    };
+    void queryClient.cancelQueries(decider).then(() => queryClient.invalidateQueries(decider));
+  }, [refusal, hasPages, errorUpdatedAt, startOver, queryClient, personId]);
 
   if (query.isLoading) {
     return (
@@ -131,7 +141,7 @@ export default function PersonMissingTitles({
   // A failed later page keeps the titles read so far; only a failed first
   // page replaces the grid. A failed refresh keeps the list it had, with a
   // retry above it, whether or not the list has more to load.
-  if (!query.data || accessRefused) return loadFailed("py-16");
+  if (!query.data || refusal) return loadFailed("py-16");
   const refreshFailed = query.isRefetchError ? loadFailed("py-6") : null;
 
   const linked = query.data.pages[0]?.tmdb_linked ?? false;
