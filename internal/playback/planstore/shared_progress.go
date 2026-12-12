@@ -47,13 +47,16 @@ func (s *Postgres) SaveProgress(ctx context.Context, ages map[string]time.Durati
 	if err != nil {
 		return nil, err
 	}
+	defer rows.Close()
 	saved := make(map[string]bool, len(ids))
-	var id string
-	_, err = pgx.ForEachRow(rows, []any{&id}, func() error {
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
 		saved[id] = true
-		return nil
-	})
-	return saved, err
+	}
+	return saved, rows.Err()
 }
 
 // ProgressAge reads how long ago the play last made progress on any server.
