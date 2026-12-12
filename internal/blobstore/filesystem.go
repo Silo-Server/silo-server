@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -21,6 +22,9 @@ import (
 
 type Filesystem struct {
 	root string
+	// keysCaseSensitive stays false until Probe verifies the root. Unknown
+	// storage must fail closed for destructive key comparisons.
+	keysCaseSensitive atomic.Bool
 	// space tracks whether writes are paused for the free-space reserve.
 	space lowSpaceState
 	// identity, when set, is the recorded identity of a root that resolves to
@@ -730,6 +734,10 @@ func (f *Filesystem) List(ctx context.Context, prefix, cursor string, limit int)
 	return out, next, nil
 }
 func (f *Filesystem) Probe(ctx context.Context) error {
+	// A failed re-probe must pause destructive key comparisons until storage
+	// has been verified again. Reset before cancellation because even an
+	// attempted readiness cycle may coincide with a remount.
+	f.keysCaseSensitive.Store(false)
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -750,13 +758,70 @@ func (f *Filesystem) Probe(ctx context.Context) error {
 	if err == nil {
 		err = file.Sync()
 	}
+	caseSensitive := false
+	if err == nil {
+		caseSensitive, err = probeKeysCaseSensitive(root, file, name)
+	}
 	if e := file.Close(); err == nil {
 		err = e
 	}
 	if err == nil {
+		f.keysCaseSensitive.Store(caseSensitive)
 		cleanupRootTemporary(ctx, root)
 	}
 	return err
+}
+
+// probeKeysCaseSensitive reads the probe through a casing variant. The exact
+// file was just created exclusively, so the variant names the same object only
+// when the root compares names without case.
+func probeKeysCaseSensitive(root *os.Root, file *os.File, name string) (bool, error) {
+	exact, err := file.Stat()
+	if err != nil {
+		return false, err
+	}
+	variantName := path.Join(path.Dir(name), strings.ToUpper(path.Base(name)))
+	variant, err := root.Lstat(variantName)
+	if os.IsNotExist(err) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return !os.SameFile(exact, variant), nil
+}
+
+// KeysCaseSensitive reports only a result established by a successful Probe,
+// then verifies dir's actual lookup behavior with an exclusive temporary file.
+// Probing names rather than filesystem flags covers mount options such as
+// NTFS3 nocase as well as native per-directory case folding.
+func (f *Filesystem) KeysCaseSensitive(ctx context.Context, dir string) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	if !f.keysCaseSensitive.Load() {
+		return false, nil
+	}
+	if dir == "" {
+		dir = "."
+	} else if err := ValidateKey(dir); err != nil {
+		return false, err
+	}
+	root, err := os.OpenRoot(f.root)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = root.Close() }()
+	file, name, err := temporary(root, dir, ".probe-case-")
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = root.Remove(name) }()
+	caseSensitive, err := probeKeysCaseSensitive(root, file, name)
+	if closeErr := file.Close(); err == nil {
+		err = closeErr
+	}
+	return caseSensitive, err
 }
 
 // Identity is the absolute root, so two mounts of different directories never

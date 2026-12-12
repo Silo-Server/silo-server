@@ -39,6 +39,75 @@ func TestFilesystemHidesTemporaryFiles(t *testing.T) {
 		t.Fatalf("list: %v %q %v", objects, next, err)
 	}
 }
+
+func TestFilesystemReportsProbedKeyCaseSensitivityThroughWrappers(t *testing.T) {
+	dir := t.TempDir()
+	s, err := NewFilesystem(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	caseSensitive, err := s.KeysCaseSensitive(context.Background(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if caseSensitive {
+		t.Fatal("unprobed filesystem reported case-sensitive keys")
+	}
+	if err = s.Probe(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	name := filepath.Join(dir, "case-sensitivity-check")
+	if err = os.WriteFile(name, nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+	_, variantErr := os.Stat(filepath.Join(dir, "CASE-SENSITIVITY-CHECK"))
+	want := os.IsNotExist(variantErr)
+	if variantErr != nil && !want {
+		t.Fatal(variantErr)
+	}
+	caseSensitive, err = s.KeysCaseSensitive(context.Background(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if caseSensitive && !want {
+		t.Fatal("filesystem reported case-sensitive keys where casing variants name the same object")
+	}
+
+	wrapped := WithMutationFence(&recordingStore{Store: s})
+	got, err := wrapped.(CaseSensitivityReporter).KeysCaseSensitive(context.Background(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != caseSensitive {
+		t.Fatalf("wrapped case-sensitive keys = %t, want underlying result %t", got, caseSensitive)
+	}
+}
+
+func TestFilesystemFailedReprobeInvalidatesKeyCaseSensitivity(t *testing.T) {
+	t.Parallel()
+	s, err := NewFilesystem(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.keysCaseSensitive.Store(true)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err = s.Probe(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Probe error = %v, want context canceled", err)
+	}
+	if s.keysCaseSensitive.Load() {
+		t.Fatal("a failed re-probe left its verified result cached")
+	}
+	caseSensitive, err := s.KeysCaseSensitive(context.Background(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if caseSensitive {
+		t.Fatal("a failed re-probe left destructive key comparisons enabled")
+	}
+}
+
 func TestFilesystemRejectsSymlinkParents(t *testing.T) {
 	root := t.TempDir()
 	outside := t.TempDir()

@@ -90,6 +90,24 @@ type ObjectInfo struct {
 	ModTime time.Time
 	ETag    string
 }
+
+// CaseSensitivityReporter is an optional Store capability. dir is a key
+// directory relative to the store root; an empty dir asks about the root.
+// Filesystems report false until a successful probe and check the directory's
+// own filesystem semantics. Stores without the capability keep the historical
+// assumption that keys are case-sensitive.
+type CaseSensitivityReporter interface {
+	KeysCaseSensitive(ctx context.Context, dir string) (bool, error)
+}
+
+func keysCaseSensitive(ctx context.Context, store Store, dir string) (bool, error) {
+	reporter, ok := store.(CaseSensitivityReporter)
+	if !ok {
+		return true, nil
+	}
+	return reporter.KeysCaseSensitive(ctx, dir)
+}
+
 type Store interface {
 	// Put idempotently overwrites an object. Content matching is not required.
 	Put(ctx context.Context, key string, data []byte) error

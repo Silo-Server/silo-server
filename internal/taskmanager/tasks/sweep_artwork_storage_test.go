@@ -66,6 +66,18 @@ func TestSweepArtworkStorageLeavesTheCheckpointAloneWhenSkipped(t *testing.T) {
 	}
 }
 
+func TestSweepArtworkStoragePersistsProgressBeforeUnsafePage(t *testing.T) {
+	runner := &fakeSweepRunner{stats: metadata.ArtworkStorageSweepStats{
+		Skipped:   true,
+		Pages:     1,
+		NextToken: "tvdb/page-10",
+	}}
+	saved := sweepCheckpointAfter(t, artworkSweepCheckpoint{Prefix: "tvdb/", Token: "tvdb/page-9"}, runner)
+	if saved.Prefix != "tvdb/" || saved.Token != "tvdb/page-10" {
+		t.Fatalf("checkpoint after a later unsafe page = %+v, want completed-page progress", saved)
+	}
+}
+
 // A sweep cycle walks the core prefixes first, then every other prefix the GC
 // tracks artwork under, so a plugin's or a core fallback's prefix is walked
 // without being named in code, and an older node's restart at local/ never
