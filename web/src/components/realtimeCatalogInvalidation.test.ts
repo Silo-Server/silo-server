@@ -77,6 +77,23 @@ describe("createCatalogInvalidationScheduler", () => {
     expect(queryClient.getQueryState(other)?.isInvalidated).toBe(false);
   });
 
+  it("invalidates the season request states of every series a coalesced window names", async () => {
+    const queryClient = new QueryClient();
+    const keys = ["series-1", "series-2"].map((id) => requestKeys.seasonState(id, `${id}-s1`));
+    const scheduler = createCatalogInvalidationScheduler(queryClient, WINDOW_MS);
+    scheduler.schedule({ allowDashboardRefetch: false });
+    await vi.advanceTimersByTimeAsync(0);
+    for (const key of keys) queryClient.setQueryData(key, { state: "requestable" });
+
+    // A library-wide event and two series events land in one window.
+    scheduler.schedule({ libraryId: 3, allowDashboardRefetch: false });
+    scheduler.schedule({ itemId: "series-1", allowDashboardRefetch: false });
+    scheduler.schedule({ itemId: "series-2", allowDashboardRefetch: false });
+    await vi.advanceTimersByTimeAsync(WINDOW_MS);
+
+    for (const key of keys) expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
+  });
+
   it("coalesces a burst into a single trailing sweep", async () => {
     const queryClient = new QueryClient();
     const invalidateQueries = vi.spyOn(queryClient, "invalidateQueries");
@@ -95,8 +112,9 @@ describe("createCatalogInvalidationScheduler", () => {
 
     await vi.advanceTimersByTimeAsync(1);
 
-    // Exactly one more sweep for all 50 events, not 50 sweeps.
-    expect(invalidateQueries.mock.calls.length).toBe(afterLeadingEdge * 2);
+    // Exactly one more sweep for all 50 events, not 50 sweeps; it also
+    // re-reads the season request states of the items it named, in one call.
+    expect(invalidateQueries.mock.calls.length).toBe(afterLeadingEdge * 2 + 1);
   });
 
   it("widens to an unscoped sweep when a window spans several libraries", async () => {
