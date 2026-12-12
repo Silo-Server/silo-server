@@ -212,9 +212,11 @@ func TestListOverlaySummariesFullFileFallbackKeepsTieOrder(t *testing.T) {
 	direct := &models.MediaFile{ID: 2, ContentID: "series-1", EpisodeID: "episode-b", Resolution: "1080p", CodecAudio: "aac"}
 	span := &models.MediaFile{ID: 3, ContentID: "series-1", EpisodeID: "episode-a", Resolution: "1080p", CodecAudio: "eac3",
 		MultiEpisodeStart: 1, MultiEpisodeEnd: 2}
+	// The episode link can survive a missing series link. SQL sorts NULL content IDs last.
+	episodeOnly := &models.MediaFile{ID: 4, EpisodeID: "episode-b", Resolution: "1080p", CodecAudio: "flac"}
 	repo := &fullFileOnlyRepo{
 		byContent: map[string][]*models.MediaFile{"series-1": {unlinked, direct, span}},
-		byEpisode: map[string][]*models.MediaFile{"episode-a": {span}, "episode-b": {direct, span}},
+		byEpisode: map[string][]*models.MediaFile{"episode-a": {span}, "episode-b": {direct, span, episodeOnly}},
 	}
 	handler := &ItemsHandler{fileRepo: repo}
 
@@ -224,7 +226,7 @@ func TestListOverlaySummariesFullFileFallbackKeepsTieOrder(t *testing.T) {
 	}, catalog.AccessFilter{})
 
 	want := overlays.BuildSummary([]*models.MediaFile{span})
-	for _, loser := range []*models.MediaFile{unlinked, direct} {
+	for _, loser := range []*models.MediaFile{unlinked, direct, episodeOnly} {
 		if reflect.DeepEqual(overlays.BuildSummary([]*models.MediaFile{loser}), want) {
 			t.Fatalf("file %d badges like the winner; the fixture cannot tell them apart", loser.ID)
 		}

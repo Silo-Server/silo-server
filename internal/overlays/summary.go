@@ -159,12 +159,12 @@ func bestFile(files []*models.MediaFile) *models.MediaFile {
 	return best
 }
 
-// Break rank ties by content and episode ID, with unlinked files last.
+// Match SQL's ascending order for both IDs. Scanned NULLs are empty strings.
 // Keep input order within each episode. Scanner lists already use file ID
 // order, even for projections without IDs. Audiobook detail uses part order.
 func precedesInOverlay(a, b *models.MediaFile) bool {
 	if a.ContentID != b.ContentID {
-		return a.ContentID < b.ContentID
+		return a.ContentID != "" && (b.ContentID == "" || a.ContentID < b.ContentID)
 	}
 	return a.EpisodeID != "" && (b.EpisodeID == "" || a.EpisodeID < b.EpisodeID)
 }
