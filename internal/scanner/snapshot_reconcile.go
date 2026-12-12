@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -155,24 +154,47 @@ func newSnapshotTable[T any](name, scopeColumn string, scopePath func(*T) string
 	keySpecs, valueSpecs := table.keySpecs(), table.valueSpecs()
 	insert := renderSnapshotInsert(name, keySpecs, valueSpecs)
 	table.upsertSQL = insert + renderSnapshotUpsert(name, keySpecs, valueSpecs)
-	table.fileSQL = insert + "ON CONFLICT DO NOTHING"
-	if name == "scanned_media_groups" {
-		// An operator can add, change or remove a match between scans. Refresh
-		// that identity without replacing evidence gathered from all siblings.
-		identity := slices.DeleteFunc(valueSpecs, func(c snapshotColumnSpec) bool {
-			switch c.name {
-			case "observed_file_count", "sample_file_path", "sample_observed_root_path", "evidence_json":
-				return true
-			}
-			return false
-		})
-		table.fileSQL = insert + renderSnapshotUpsert(name, keySpecs, identity) +
-			" AND (t.override_source = 'manual' OR EXCLUDED.override_source = 'manual')"
-	}
+	table.fileSQL = insert + fileSnapshotConflict(name, keySpecs, valueSpecs)
 	if scopeColumn != "" {
-		table.deleteSQL = renderSnapshotDelete(name, scopeColumn, table.keySpecs())
+		table.deleteSQL = renderSnapshotDelete(name, scopeColumn, keySpecs)
 	}
 	return table
+}
+
+// A single file can reveal a conflict, but only a directory scan can
+// establish that all siblings agree again.
+func fileSnapshotConflict(table string, keys, values []snapshotColumnSpec) string {
+	switch table {
+	case "scanned_media_groups":
+		// Refresh an operator's match (including its removal) without
+		// replacing the sample and evidence collected across all files.
+		var identity []snapshotColumnSpec
+		for _, column := range values {
+			switch column.name {
+			case "observed_file_count", "sample_file_path", "sample_observed_root_path", "evidence_json":
+				continue
+			}
+			identity = append(identity, column)
+		}
+		return renderSnapshotUpsert(table, keys, identity) + `
+			AND (t.override_source = 'manual' OR EXCLUDED.override_source = 'manual'
+				OR EXCLUDED.state = 'ambiguous')`
+	case "observed_media_locations":
+		// A second distinct group disproves the sole override target. Keep the
+		// last complete file count and sample until the next directory scan.
+		const split = `(t.content_group_count = 1 AND
+			(t.primary_group_key_version, t.primary_content_group_key) <>
+			(EXCLUDED.primary_group_key_version, EXCLUDED.primary_content_group_key))`
+		return `ON CONFLICT (media_folder_id, observed_root_path) DO UPDATE SET
+			content_group_count = CASE WHEN ` + split + ` THEN 2 ELSE t.content_group_count END,
+			primary_group_key_version = CASE WHEN ` + split + ` THEN 0 ELSE t.primary_group_key_version END,
+			primary_content_group_key = CASE WHEN ` + split + ` THEN '' ELSE t.primary_content_group_key END,
+			evidence_json = CASE WHEN ` + split + ` THEN jsonb_set(t.evidence_json, '{group_count}', '2') ELSE t.evidence_json END,
+			state = 'ambiguous', last_seen_at = statement_timestamp()
+			WHERE (EXCLUDED.state = 'ambiguous' AND t.state <> 'ambiguous') OR ` + split
+	default:
+		return "ON CONFLICT DO NOTHING"
+	}
 }
 
 func (tb snapshotTable[T]) keySpecs() []snapshotColumnSpec {
@@ -279,7 +301,7 @@ func (tb snapshotTable[T]) deleteArgs(folderID int, scope string, rows []T) []an
 
 // seedFileSnapshots records newly discovered roots and groups for matching.
 // One file cannot describe its siblings, so only a directory scan may replace
-// existing counts, samples or primary groups.
+// existing file counts and samples. A conflict can invalidate a primary group.
 func seedFileSnapshots(ctx context.Context, pool *pgxpool.Pool, folderID int, roots []models.ScannedMediaRoot, groups groupInferenceResult) error {
 	batch := &pgx.Batch{}
 	scannedRootSnapshot.queueFileSnapshot(batch, folderID, roots)

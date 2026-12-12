@@ -1371,3 +1371,53 @@ func TestScanFileRefreshesGroupOverrideDB(t *testing.T) {
 		t.Errorf("removed match retained: tmdb=%q, source=%q", got.TmdbID, got.OverrideSource)
 	}
 }
+
+func TestScanFileSurfacesConflictingTitleDB(t *testing.T) {
+	ctx := t.Context()
+	root := t.TempDir()
+	dir := filepath.Join(root, "On Fire (2024)")
+	first := filepath.Join(dir, "On Fire (2024).mkv")
+	writeRelinkTestMedia(t, first, 1)
+	pool, folder, scan := snapshotReconcileLibraryOfType(t, "movies", root)
+	snapshotReconcileScan(t, scan, folder)
+	second := filepath.Join(dir, "Soul on Fire (2025).mkv")
+	writeRelinkTestMedia(t, second, 2)
+	if err := scan.ScanFile(ctx, second, folder); err != nil {
+		t.Fatal(err)
+	}
+	groups, _, err := NewScannedGroupRepository(pool).ListByFolder(ctx, folder.ID, "", "", 10, 0)
+	if err != nil || len(groups) != 1 {
+		t.Fatalf("want one group, got %v, %v", groups, err)
+	}
+	if groups[0].State != "ambiguous" {
+		t.Errorf("conflicting title left group %q", groups[0].State)
+	}
+	location, err := NewObservedLocationRepository(pool).Get(ctx, folder.ID, dir)
+	if err != nil || location == nil || location.State != "ambiguous" {
+		t.Errorf("want ambiguous location, got %+v, %v", location, err)
+	}
+}
+
+func TestScanFileInvalidatesSoleGroupDB(t *testing.T) {
+	ctx := t.Context()
+	root := t.TempDir()
+	dir := filepath.Join(root, "Show")
+	first := filepath.Join(dir, "Season 1", "Show S01E01.mkv")
+	writeRelinkTestMedia(t, first, 1)
+	pool, folder, scan := snapshotReconcileLibraryOfType(t, "series", root)
+	snapshotReconcileScan(t, scan, folder)
+	second := filepath.Join(dir, "Season 1", "Show S01E02.mkv")
+	writeRelinkTestMedia(t, second, 2)
+	if err := NewMediaIdentityOverrideRepository(pool).Upsert(ctx, models.MediaIdentityOverride{
+		MediaFolderID: folder.ID, Scope: "file", FilePath: second, ForcedTitle: "Other", ForcedTvdbID: "123",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := scan.ScanFile(ctx, second, folder); err != nil {
+		t.Fatal(err)
+	}
+	location, err := NewObservedLocationRepository(pool).Get(ctx, folder.ID, dir)
+	if err != nil || location == nil || location.PrimaryContentGroupKey != "" || location.ContentGroupCount != 2 {
+		t.Errorf("want two groups and no override target, got %+v, %v", location, err)
+	}
+}

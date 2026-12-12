@@ -2154,6 +2154,8 @@
 ./internal/scanner TestPartialWalkKeepsUnseenSnapshotsDB
 ./internal/scanner TestScanFileKeepsSharedSnapshotsDB
 ./internal/scanner TestScanFileRefreshesGroupOverrideDB
+./internal/scanner TestScanFileSurfacesConflictingTitleDB
+./internal/scanner TestScanFileInvalidatesSoleGroupDB
 ./internal/scanner TestCompleteRescanPrunesUnseenSnapshotsDB
 ./internal/scanner TestFullScanWritesRootPromotedAboveLibraryFolderDB
 ./internal/scanner TestFullScanWritesPromotedGroupRowsDB
