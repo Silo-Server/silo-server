@@ -450,16 +450,14 @@ func (s *Service) removeLibraryWatchlistItem(ctx context.Context, store userstor
 	if err != nil {
 		return err
 	}
-	if listed {
-		if err := titles.WithdrawLibraryItemRequest(ctx, conn.UserID, conn.ProfileID, itemID); err != nil {
-			return err
-		}
+	if !listed {
+		return nil
+	}
+	if err := titles.WithdrawLibraryItemRequest(ctx, conn.UserID, conn.ProfileID, itemID); err != nil {
+		return err
 	}
 	if err := b.localRemove(ctx, store, conn.ProfileID, itemID); err != nil {
 		return err
-	}
-	if !listed {
-		return nil
 	}
 	still, err := store.InWatchlist(ctx, conn.ProfileID, itemID)
 	if err != nil {

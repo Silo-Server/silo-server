@@ -163,9 +163,21 @@ func (reg *Registry) deleteWatchlistEntry(ctx context.Context, in *WatchlistItem
 		return nil, p
 	}
 	itemID := string(in.ItemID)
-	withdraw, p := reg.watchlistItemWithdrawal(ctx, viewer, itemID)
-	if p != nil {
-		return nil, p
+	var withdraw func() *Problem
+	if reg.deps.WatchlistTitles != nil && reg.deps.WatchlistRequests != nil {
+		// An absent entry makes this delete a no-op. Removing it anyway
+		// could erase a later add and leave its request open.
+		on, err := reg.libraryWatchlistHas(ctx, viewer, itemID)
+		if err != nil {
+			return nil, serviceProblem(err)
+		}
+		if !on {
+			return nil, nil
+		}
+		withdraw, p = reg.watchlistItemWithdrawal(ctx, viewer, itemID)
+		if p != nil {
+			return nil, p
+		}
 	}
 	if withdraw != nil {
 		if p := withdraw(); p != nil {
@@ -202,23 +214,9 @@ func (reg *Registry) withdrawAfterRemoval(ctx context.Context, viewer handlers.P
 	return withdraw()
 }
 
-// watchlistItemWithdrawal returns what withdraws the request the watchlist
-// made for a library item's title, as removing the title does: a title held
-// only above the viewer's playback quality limit is on the library watchlist
-// with a request. It returns nil for an item that is not on the viewer's
-// watchlist, so removing it stays a no-op. The removal runs the withdrawal
-// first so a failure leaves the entry for a retry.
+// watchlistItemWithdrawal prepares the withdrawal for a listed item.
+// Run it first so a failure leaves the entry for a retry.
 func (reg *Registry) watchlistItemWithdrawal(ctx context.Context, viewer handlers.PersonalListViewer, itemID string) (func() *Problem, *Problem) {
-	if reg.deps.WatchlistTitles == nil || reg.deps.WatchlistRequests == nil {
-		return nil, nil
-	}
-	on, err := reg.libraryWatchlistHas(ctx, viewer, itemID)
-	if err != nil {
-		return nil, serviceProblem(err)
-	}
-	if !on {
-		return nil, nil
-	}
 	mediaType, tmdbIDs, err := reg.deps.WatchlistTitles.WatchlistItemTitle(ctx, itemID)
 	if err != nil {
 		return nil, serviceProblem(err)

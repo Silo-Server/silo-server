@@ -2400,6 +2400,14 @@ func (s *Service) submitApprovedRequest(ctx context.Context, req Request, actor 
 				}
 			}
 			missingSeasons = true
+		} else if quality != "" {
+			// A forced 4K delivery can be above the requester's ceiling.
+			// On retry the server receiving the failed tier must still
+			// support seasons, even when no playable copy matched.
+			missingSeasons, err = s.deliveredSome(ctx, req.ID)
+			if err != nil {
+				return nil, err
+			}
 		}
 	}
 	claimed, ok, err := s.store.ClaimSubmission(ctx, req.ID, submitLease)

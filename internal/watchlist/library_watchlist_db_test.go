@@ -53,7 +53,7 @@ func TestOnLibraryWatchlistFindsTheTitlesLibraryItemDB(t *testing.T) {
 	if err := store.CreateProfile(ctx, userstore.Profile{ID: profile, Name: "Viewer"}); err != nil {
 		t.Fatal(err)
 	}
-	_, movie := seedLibraryMovie(ctx, t, pool, sfx, inLibrary, "tt"+strconv.Itoa(base))
+	folder, movie := seedLibraryMovie(ctx, t, pool, sfx, inLibrary, "tt"+strconv.Itoa(base))
 
 	titles := NewTitles(pool, catalog.NewItemRepository(pool), stores, nil, nil)
 	viewer := Viewer{UserID: user, ProfileID: profile}
@@ -76,6 +76,17 @@ func TestOnLibraryWatchlistFindsTheTitlesLibraryItemDB(t *testing.T) {
 	}
 	if !on[onKey] || on[offKey] {
 		t.Fatalf("after the add: on = %v, want only %v", on, onKey)
+	}
+
+	// A title delete cannot choose between two visible matches. A duplicate
+	// outside the viewer's libraries does not make the choice ambiguous.
+	seedLibraryMovie(ctx, t, pool, sfx+"dup", inLibrary, "")
+	if on, err = titles.OnLibraryWatchlist(ctx, viewer, keys); err != nil || on[onKey] {
+		t.Fatalf("two visible matches: on = %v, err = %v", on, err)
+	}
+	viewer.Access = catalog.AccessFilter{UserID: user, ProfileID: profile, AllowedLibraryIDs: []int{folder}}
+	if on, err = titles.OnLibraryWatchlist(ctx, viewer, keys); err != nil || !on[onKey] {
+		t.Fatalf("one visible match: on = %v, err = %v", on, err)
 	}
 
 	// An item in a library the viewer can no longer open does not count.

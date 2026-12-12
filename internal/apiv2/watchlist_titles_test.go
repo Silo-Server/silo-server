@@ -38,7 +38,8 @@ type fakeWatchlistTitles struct {
 	// itemTitles holds each library item's media type and TMDB IDs.
 	itemTitles map[string]watchlist.TitleKey
 	// library is the library watchlist membership reads, when set.
-	library *fakePersonalLists
+	library         *fakePersonalLists
+	afterMembership func()
 }
 
 func (f *fakeWatchlistTitles) LibraryWatchlistTitles(_ context.Context, viewer handlers.PersonalListViewer, keys []watchlist.TitleKey) (map[watchlist.TitleKey]bool, error) {
@@ -131,6 +132,9 @@ func (f *fakeWatchlistTitles) WatchlistMembership(_ context.Context, viewer hand
 				onItems[e.MediaItemID] = true
 			}
 		}
+	}
+	if f.afterMembership != nil {
+		f.afterMembership()
 	}
 	return on, onItems, nil
 }
@@ -368,6 +372,20 @@ func TestDeleteWatchlistItemWithdrawsItsWatchlistRequest(t *testing.T) {
 	}
 	if len(reqs.withdrawn) != 0 {
 		t.Fatalf("withdrawn = %v, want none for items not on the watchlist", reqs.withdrawn)
+	}
+
+	// The delete has observed absence when another add finishes. It must
+	// leave the new entry and its pending request together.
+	titles.afterMembership = func() {
+		titles.afterMembership = nil
+		lists.watchlist = watchlistRows()
+		reqs.open[949] = true
+	}
+	if rec := do(t, h, http.MethodDelete, "/api/v2/watchlist/series:c", "", viewerHeaders()); rec.Code != http.StatusNoContent {
+		t.Fatalf("%d %s", rec.Code, rec.Body.String())
+	}
+	if !reqs.open[949] || !slices.ContainsFunc(lists.watchlist, func(e userstore.WatchlistEntry) bool { return e.MediaItemID == "series:c" && e.ProfileID == "p-owner" }) {
+		t.Fatal("delete of an absent item interfered with a later add")
 	}
 }
 

@@ -623,3 +623,32 @@ func TestQueuedWatchlistRetryFollowsTheRequesterCeiling(t *testing.T) {
 		})
 	}
 }
+
+// A retry resends only the failed HD tier. Even when the delivered 4K
+// season is above the requester's limit, the new backend must take seasons.
+func TestSeasonRetryRequiresSeasonSupportAfterForced4KDelivery(t *testing.T) {
+	store := newFakeStore()
+	store.settings.ForceDualQuality = true
+	store.integrations = []Integration{routerInst("replacement")}
+	req := &Request{ID: "r1", MediaType: MediaTypeSeries, TMDBID: 95396, Seasons: []int{1},
+		Status: StatusApproved, Outcome: OutcomeActive, RequestedByUserID: standardUser, RequestedByProfileID: "p1"}
+	store.requests[req.ID] = req
+	for q, status := range map[Quality]Status{Quality1080p: StatusFailed, Quality2160p: StatusCompleted} {
+		if _, err := store.CreateTarget(t.Context(), Target{RequestID: req.ID, Quality: q, Status: status}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	presence := severanceS1InUHDOnly()
+	presence.uhdOnly = map[MediaType]map[int]bool{MediaTypeSeries: {95396: true}}
+	svc := seasonService(store, presence)
+	router := &fakeRouterProvider{}
+	svc.SetEntitlementResolver(userCeilings{standardUser: "1080p"})
+	svc.SetRouterProvider(router)
+	got, err := svc.submitApprovedRequest(t.Context(), *req, Viewer{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if router.fulfillCalls != 0 || got.NextSubmitAt == nil {
+		t.Fatalf("got %d submissions and retry time %v, want a deferred retry", router.fulfillCalls, got.NextSubmitAt)
+	}
+}

@@ -427,6 +427,16 @@ func (s *Titles) PromoteProfile(ctx context.Context, v Viewer) ([]string, error)
 	return s.promote(ctx, v, addedAt, aliases)
 }
 
+func visibleMatches(ids []string, accessible map[string]bool) []string {
+	var visible []string
+	for _, id := range ids {
+		if accessible[id] {
+			visible = append(visible, id)
+		}
+	}
+	return visible
+}
+
 // OnLibraryWatchlist reports which titles have a library item, matched by
 // TMDB ID, on the viewer's library watchlist. A request card for a title held
 // only above the viewer's playback quality limit carries no library item, so
@@ -459,23 +469,16 @@ func (s *Titles) OnLibraryWatchlist(ctx context.Context, v Viewer, keys []TitleK
 	if err != nil || len(onItems) == 0 {
 		return out, err
 	}
-	// Only items the viewer may still open count, as the library watchlist
-	// and the title delete see them.
-	listed := make([]string, 0, len(onItems))
-	for id, on := range onItems {
-		if on {
-			listed = append(listed, id)
-		}
-	}
-	accessible, err := s.catalog.EnsureAccessibleIDs(ctx, listed, v.Access)
+	// A title delete can remove only a unique visible match. Count all
+	// visible copies, including those the viewer has not listed.
+	accessible, err := s.catalog.EnsureAccessibleIDs(ctx, itemIDs, v.Access)
 	if err != nil {
 		return nil, fmt.Errorf("checking access to watchlisted library items: %w", err)
 	}
 	for i, k := range keys {
-		for _, id := range matches[int64(i)] {
-			if onItems[id] && accessible[id] {
-				out[k] = true
-			}
+		visible := visibleMatches(matches[int64(i)], accessible)
+		if len(visible) == 1 && onItems[visible[0]] {
+			out[k] = true
 		}
 	}
 	return out, nil
@@ -572,12 +575,7 @@ func (s *Titles) promote(ctx context.Context, v Viewer, addedAt map[int64]time.T
 	for _, titleID := range titleIDs {
 		// Only the copies this viewer may see count: duplicates in libraries
 		// the viewer can't open don't make the title ambiguous for them.
-		var contentIDs []string
-		for _, id := range matches[titleID] {
-			if accessible[id] {
-				contentIDs = append(contentIDs, id)
-			}
-		}
+		contentIDs := visibleMatches(matches[titleID], accessible)
 		if len(contentIDs) == 0 {
 			continue
 		}
