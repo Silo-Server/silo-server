@@ -417,7 +417,10 @@ func (s *PostgresUserStore) ClearResumePosition(ctx context.Context, profileID, 
 			FOR NO KEY UPDATE
 		)
 		UPDATE user_watch_progress
-		SET position_seconds = 0, resume_at = GREATEST(resume_at, clock_timestamp()), resume_session_id = NULL,
+		SET position_seconds = 0,
+			-- A tie looks like an unstamped write to clear_replaced_resume_sample.
+			resume_at = GREATEST(resume_at + interval '1 microsecond', clock_timestamp()),
+			resume_session_id = NULL,
 			updated_at = GREATEST($4::timestamptz, updated_at, event_at),
 			event_at = GREATEST($4::timestamptz, event_at)
 		WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3

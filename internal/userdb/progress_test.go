@@ -150,4 +150,20 @@ func TestSyncProgressUsesAttemptClock(t *testing.T) {
 	if err != nil || !written {
 		t.Fatalf("newer seek written = %t, %v", written, err)
 	}
+
+	// A clear on the same tick as an explicit write must retain its
+	// ordering time even when the history cutoff lifts the visible date.
+	if err := store.ClearWatchedState(ctx, "p", []string{"episode"}, at.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetProgress(ctx, "p", "episode", 900, 1800, userstore.ProgressThresholds{}); err != nil {
+		t.Fatal(err)
+	}
+	if cleared, err := store.ClearResumePosition(ctx, "p", "episode", at); err != nil || !cleared {
+		t.Fatalf("clear = %t, %v", cleared, err)
+	}
+	written, _, err = store.WriteSequencedPlaybackProgress(ctx, sample, "p", "episode", 300, 1800, userstore.ProgressThresholds{}, userstore.VersionHints{})
+	if err != nil || !written {
+		t.Fatalf("seek after clear written = %t, %v", written, err)
+	}
 }

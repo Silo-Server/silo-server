@@ -393,7 +393,8 @@ func clearResumePosition(db preferenceSettingsExecutor, profileID, mediaItemID s
 	result, err := db.Exec(`
 		UPDATE watch_progress
 		SET position_seconds = 0,
-			resume_at_ns = MAX(?4, COALESCE(resume_at_ns, CAST(unixepoch(updated_at, 'subsec') * 1e9 AS INTEGER), ?4)),
+			-- A tie looks like an unstamped write to clear_replaced_resume_sample.
+			resume_at_ns = MAX(?4, COALESCE(resume_at_ns + 1, CAST(unixepoch(updated_at, 'subsec') * 1e9 AS INTEGER), ?4)),
 			resume_session_id = NULL,
 			updated_at = CASE
 				WHEN julianday(updated_at) >= julianday(?1)
