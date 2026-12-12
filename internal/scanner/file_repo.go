@@ -1377,7 +1377,7 @@ func (r *FileRepository) WithdrawScannerMarker(ctx context.Context, fileID int, 
 
 func (s segmentState) matchesIntro(file *models.MediaFile) bool {
 	if !ptrFloatEqual(s.start, file.IntroStart) || !ptrFloatEqual(s.end, file.IntroEnd) ||
-		!ptrFloatEqual(s.confidence, file.IntroMarkersConfidence) {
+		!ptrFloatEqual(s.confidence, file.IntroMarkersConfidence) || !ptrStringEqual(s.algorithm, file.IntroMarkersAlgorithm) {
 		return false
 	}
 	if s.detectedAt == nil || file.IntroMarkersDetectedAt == nil {
@@ -1715,6 +1715,14 @@ func applyMarkerUpdateToMutationState(update *MarkerUpdate, state *markerMutatio
 			start, end, kindRanges = placedCredits(state, start, end, kindRanges)
 		}
 		source, provider, confidence, algorithm := resolveSegmentProvenance(*update, patch.provenance)
+		// A concurrent episode scan may have corrected the intro since
+		// this comparison read it. Only a scan that saw that correction
+		// may supersede it. The same pass can still replace its own chapter.
+		if patch.kind == models.MarkerSegmentIntro && source == models.MarkerSourceScanner &&
+			update.ExpectedFile != nil && patch.state.algorithm != nil &&
+			*patch.state.algorithm == markers.ChromaprintRecapAlgorithm && !patch.state.matchesIntro(update.ExpectedFile) {
+			continue
+		}
 		changed, err := applySegmentRanges(patch.state, state, source, provider, confidence, algorithm,
 			start, end, kindRanges, patch.kind, mutationAt)
 		if err != nil {

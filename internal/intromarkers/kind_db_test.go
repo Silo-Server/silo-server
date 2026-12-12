@@ -246,8 +246,13 @@ func TestReconcileRecapOffsetIntrosPostgres(t *testing.T) {
 	}
 	a := &Analyzer{repo: repo, extractor: &fakeFingerprintExtractor{}, config: cfg, logger: slog.New(slog.DiscardHandler)}
 	var snapshot []Candidate
-	for range 2 {
+	for pass := range 2 {
 		snapshot = scanIntroFiles(t, pool, a, ids)
+		if pass == 0 {
+			// The scan read a provider marker on the extra copy. Another
+			// comparison has now corrected it before this scan can write.
+			checkConcurrentIntroPatch(t, repo, snapshot, copyID)
+		}
 		for i, id := range ids {
 			var start, end float64
 			var ranges int
@@ -266,7 +271,7 @@ func TestReconcileRecapOffsetIntrosPostgres(t *testing.T) {
 	if !before.holdsRecapCorrection() {
 		t.Fatal("expected a stored recap correction")
 	}
-	if wrote, err := repo.PatchMarker(ctx, MarkerPatch{Kind: kindIntro, FileID: before.FileID,
+	if wrote, err := repo.PatchMarker(ctx, MarkerPatch{Kind: kindIntro, FileID: before.FileID, ExpectedFile: before.expectedFile(),
 		Source: models.MarkerSourceScanner, Algorithm: ChromaprintRecapAlgorithm, Start: 14, End: 64, Confidence: 0.9}); err != nil || !wrote {
 		t.Fatalf("refresh correction: wrote=%t, err=%v", wrote, err)
 	}
@@ -282,6 +287,19 @@ func TestReconcileRecapOffsetIntrosPostgres(t *testing.T) {
 	var start float64
 	if err := pool.QueryRow(ctx, `SELECT intro_start FROM media_files WHERE id=$1`, ids[0]).Scan(&start); err != nil || start != 11 {
 		t.Fatalf("updated chapter: start=%v, err=%v", start, err)
+	}
+}
+
+func checkConcurrentIntroPatch(t *testing.T, repo *Repository, snapshot []Candidate, copyID int) {
+	t.Helper()
+	i := slices.IndexFunc(snapshot, func(c Candidate) bool { return c.FileID == copyID })
+	if i < 0 || !snapshot[i].providerIntro() {
+		t.Fatal("expected to start with a provider intro")
+	}
+	patch := MarkerPatch{Kind: kindIntro, FileID: copyID, ExpectedFile: snapshot[i].expectedFile(),
+		Source: models.MarkerSourceScanner, Algorithm: ChromaprintAlgorithm, Start: 102, End: 152, Confidence: 0.65}
+	if wrote, err := repo.PatchMarker(t.Context(), patch); err != nil || wrote {
+		t.Fatalf("stale comparison overwrote the newer correction: wrote=%t, err=%v", wrote, err)
 	}
 }
 

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/markers"
 	"github.com/Silo-Server/silo-server/internal/mediasample"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -35,7 +36,7 @@ const (
 	ChromaprintAnchorAlgorithm = "chromaprint:anchor:v5"
 
 	// This season match disproved the file's own chapter and outranks it.
-	ChromaprintRecapAlgorithm = "chromaprint:recap:v5"
+	ChromaprintRecapAlgorithm = markers.ChromaprintRecapAlgorithm
 
 	// Credits algorithm identifiers. Credits season comparisons are keyed by
 	// CreditsAnalysisConfigHash; bump CreditsBehaviorVersion to re-run them
@@ -292,7 +293,7 @@ type Candidate struct {
 }
 
 // expectedFile preserves the file identity for writes and the observed
-// intro for withdrawals that race with another analysis.
+// intro for replacements and withdrawals that race with another analysis.
 func (c Candidate) expectedFile() *models.MediaFile {
 	return &models.MediaFile{
 		ID:             c.FileID,
@@ -308,6 +309,7 @@ func (c Candidate) expectedFile() *models.MediaFile {
 
 		IntroStart:             c.IntroStart,
 		IntroEnd:               c.IntroEnd,
+		IntroMarkersAlgorithm:  c.IntroMarkersAlgorithm,
 		IntroMarkersConfidence: c.IntroMarkersConfidence,
 		IntroMarkersDetectedAt: c.IntroMarkersDetectedAt,
 	}

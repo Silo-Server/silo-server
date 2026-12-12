@@ -6,6 +6,9 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
+// ChromaprintRecapAlgorithm identifies a theme verified against a missing recap.
+const ChromaprintRecapAlgorithm = "chromaprint:recap:v5"
+
 const maxLeadingRecapEnd = 180
 
 // The same expression runs in PostgreSQL when listing contributions.

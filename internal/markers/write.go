@@ -74,7 +74,7 @@ func CanWriteMarkerUpdate(existing, incoming SegmentPayload, chapters []models.M
 		// also loses the refined score.
 		if sameSeasonScoredVersion(existing.Algorithm, incoming.Algorithm) {
 			// A short recurring cue cannot disprove a verified theme.
-			if existing.Algorithm == recapAlgorithm && (incoming.Confidence == nil || *incoming.Confidence < minIntroEvidence) {
+			if existing.Algorithm == ChromaprintRecapAlgorithm && (incoming.Confidence == nil || *incoming.Confidence < minIntroEvidence) {
 				return false
 			}
 			return incoming.Algorithm != existing.Algorithm ||
@@ -156,7 +156,7 @@ func scannerBeatsProvider(local, provider SegmentPayload, chapters []models.Medi
 		return false
 	}
 	switch local.Algorithm {
-	case recapAlgorithm:
+	case ChromaprintRecapAlgorithm:
 		// A provider may still report just the displaced chapter.
 		if provider.Start != nil && provider.End != nil && len(provider.Ranges) <= 1 {
 			shift := *provider.Start - *local.Start
@@ -292,7 +292,6 @@ func fromFileChapters(p SegmentPayload) bool {
 
 // Intro chapter detector identifiers, as local analysis persists them.
 const (
-	recapAlgorithm                = "chromaprint:recap:v5"
 	minIntroEvidence              = 0.65
 	chapterAlgorithm              = "chapter:v1"
 	chapterSilenceAlgorithm       = "chapter:silence:v2"
@@ -315,7 +314,7 @@ const (
 // ranks below its replacement so re-analysis can overwrite what it wrote.
 func scannerAlgorithmPriority(algorithm string) int {
 	switch algorithm {
-	case recapAlgorithm:
+	case ChromaprintRecapAlgorithm:
 		// The season found the theme at the offset of a missing recap.
 		return 45
 	case chapterSilenceAlgorithm:
