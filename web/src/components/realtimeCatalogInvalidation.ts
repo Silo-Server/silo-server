@@ -15,6 +15,8 @@ import { bumpHomeRefreshSignal } from "@/pages/homeSurfaceRefresh";
 
 export interface CatalogInvalidationOptions {
   itemId?: string;
+  /** Every item a coalesced batch named, even when the sweep itself widens. */
+  itemIds?: Iterable<string>;
   libraryId?: number;
   allowDashboardRefetch: boolean;
   includeLibraryLists?: boolean;
@@ -28,6 +30,7 @@ export function invalidateCatalogState(
 ) {
   const {
     itemId,
+    itemIds,
     libraryId,
     allowDashboardRefetch,
     includeLibraryLists = true,
@@ -52,8 +55,13 @@ export function invalidateCatalogState(
   });
   // A corrected match can give a series another TMDB ID, which the request its
   // season pages offer names: read the series' season request states again.
-  if (itemId) {
-    void queryClient.invalidateQueries({ queryKey: requestKeys.seasonStateTitle(itemId) });
+  const seriesIds = new Set(itemIds);
+  if (itemId) seriesIds.add(itemId);
+  if (seriesIds.size > 0) {
+    void queryClient.invalidateQueries({
+      queryKey: requestKeys.seasonStateAll(),
+      predicate: (query) => seriesIds.has(String(query.queryKey[2])),
+    });
   }
   if (includeLibraryLists) {
     void queryClient.invalidateQueries({
@@ -199,6 +207,7 @@ function resolveBatch(batch: PendingCatalogInvalidation): CatalogInvalidationOpt
   const [onlyLibraryId] = batch.libraryIds;
   return {
     itemId: !batch.hasItemUnscopedEvent && batch.itemIds.size === 1 ? onlyItemId : undefined,
+    itemIds: batch.itemIds,
     libraryId: !batch.hasUnscopedEvent && batch.libraryIds.size === 1 ? onlyLibraryId : undefined,
     allowDashboardRefetch: batch.allowDashboardRefetch,
     includeLibraryLists: batch.includeLibraryLists,
