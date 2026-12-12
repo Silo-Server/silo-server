@@ -2103,7 +2103,8 @@ describe("RealtimeEventsProvider", () => {
     it.each([
       ["the first connection failed", [drop(0)], 1, true],
       ["an access change's reconnect failed", [hello(0), accessChange(0), drop(1)], 2, true],
-      ["an access change's reconnect succeeds", [hello(0), accessChange(0)], 1, false],
+      // A second change before the reconnect sends no event either.
+      ["an access change's reconnect succeeds", [hello(0), accessChange(0)], 1, true],
     ])(
       "reads a person page's request-block check again at the hello after %s",
       async (_, steps, last, rereads) => {

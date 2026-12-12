@@ -659,8 +659,9 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
   const droppedSinceCatchUpRef = useRef(false);
   // Set whenever no socket is up to announce an access change: a connection
   // that failed or dropped unannounced, a socket closed for a long hide or
-  // replaced after one. The next hello, or the return from the hide if that
-  // comes first, recovers what depends on access and clears it.
+  // replaced after one, or one closed for an announced access change. A
+  // return from a hide recovers what depends on access while it is set; the
+  // next hello recovers again and clears it, as does sign-out.
   const accessMayHaveChangedRef = useRef(false);
   const watchStateCatchUpRef = useRef<ProfileRequestContextSnapshot | null>(null);
   const homeProgressRefreshRef = useRef<{
@@ -1296,7 +1297,9 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
       const handleAccessChanged = () => {
         if (accessChangeHandled) return;
         accessChangeHandled = true;
-        accessMayHaveChangedRef.current = false;
+        // A further change before the reconnect sends no event either, so its
+        // hello recovers again.
+        accessMayHaveChangedRef.current = true;
         invalidateAccessDependentState(queryClient, {
           allowDashboardRefetch: allowDashboardRealtimeUpdatesRef.current,
         });
