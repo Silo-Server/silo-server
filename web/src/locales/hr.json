@@ -25689,7 +25689,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Ovaj se račun ne može prijaviti lozinkom pa ne može služiti za hitni pristup. Postavite mu lozinku."
+      "value": "Ovaj se račun ne može prijaviti lozinkom pa ne može služiti za hitni pristup."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -26132,6 +26132,12 @@
     {
       "type": 0,
       "value": " može se prijaviti Silo lozinkom."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Zamolite vlasnika poslužitelja da postavi Silo lozinku za vaš račun."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [

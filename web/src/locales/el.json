@@ -23440,7 +23440,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Αυτός ο λογαριασμός δεν μπορεί να συνδεθεί με κωδικό πρόσβασης, οπότε δεν μπορεί να λειτουργήσει ως λογαριασμός έκτακτης ανάγκης. Ορίστε έναν κωδικό πρόσβασης για αυτόν."
+      "value": "Αυτός ο λογαριασμός δεν μπορεί να συνδεθεί με κωδικό πρόσβασης, οπότε δεν μπορεί να λειτουργήσει ως λογαριασμός έκτακτης ανάγκης."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -23919,6 +23919,12 @@
     {
       "type": 0,
       "value": " μπορεί να συνδεθεί με κωδικό πρόσβασης του Silo."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Ζητήστε από τον κάτοχο του διακομιστή να ορίσει κωδικό πρόσβασης του Silo για τον λογαριασμό σας."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [

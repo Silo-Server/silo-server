@@ -21303,7 +21303,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "このアカウントはパスワードでサインインできないため、緊急用アカウントとして機能しません。パスワードを設定してください。"
+      "value": "このアカウントはパスワードでサインインできないため、緊急用アカウントとして機能しません。"
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -21742,6 +21742,12 @@
     {
       "type": 0,
       "value": "はSiloのパスワードでサインインできます。"
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "アカウントにSiloのパスワードを設定するよう、サーバーのオーナーに依頼してください。"
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [

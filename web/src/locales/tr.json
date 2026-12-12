@@ -23324,7 +23324,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Bu hesap parola ile oturum açamadığı için acil erişim hesabı olarak kullanılamaz. Hesap için bir parola belirleyin."
+      "value": "Bu hesap parola ile oturum açamadığı için acil erişim hesabı olarak kullanılamaz."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -23767,6 +23767,12 @@
     {
       "type": 0,
       "value": " kullanıcısı Silo parolasıyla oturum açabilir."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Sunucu sahibinden hesabınız için bir Silo parolası belirlemesini isteyin."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [

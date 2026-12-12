@@ -23756,7 +23756,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "See konto ei saa parooliga sisse logida, seega ei saa see olla hädajuurdepääsu konto. Määrake sellele parool."
+      "value": "See konto ei saa parooliga sisse logida, seega ei saa see olla hädajuurdepääsu konto."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -24227,6 +24227,12 @@
     {
       "type": 0,
       "value": " saab Silo parooliga sisse logida."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Paluge serveri omanikul määrata teie kontole Silo parool."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [

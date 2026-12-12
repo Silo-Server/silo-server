@@ -303,6 +303,29 @@ describe("page states", () => {
 });
 
 describe("header", () => {
+  it("explains why an admin cannot turn their own password sign-in back on", () => {
+    mocks.user = { ...adminUser, role: "admin", password_login: false, break_glass: true };
+    mocks.viewer = { id: adminUser.id };
+    renderUserDetail("/admin/users/7?tab=sign-in");
+
+    expect(screen.queryAllByRole("button", { name: /^Set (a )?password$/ })).toHaveLength(0);
+    expect(screen.getByText(/can't act as break-glass/)).toBeInTheDocument();
+    expect(
+      screen.getByText("Ask the server owner to set a Silo password for your account."),
+    ).toBeInTheDocument();
+  });
+
+  it("lets the owner set their own password before the users list resolves", () => {
+    mocks.user = { ...adminUser, role: "admin", is_owner: true, password_login: false };
+    mocks.viewer = { id: adminUser.id };
+    mocks.viewerIsOwner = false;
+    renderUserDetail("/admin/users/7?tab=sign-in");
+
+    expect(screen.getByRole("button", { name: "Set password" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Set a password" })).toBeEnabled();
+    expect(screen.getByRole("switch", { name: "Break-glass account" })).toBeEnabled();
+  });
+
   it("sets a password for an account without password sign-in from its Sign-in tab", async () => {
     const ui = userEvent.setup();
     mocks.user = { ...adminUser, password_login: false };

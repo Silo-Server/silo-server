@@ -27998,7 +27998,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Цей обліковий запис не може ввійти за паролем, тому не може бути аварійним. Установіть для нього пароль."
+      "value": "Цей обліковий запис не може ввійти за паролем, тому не може бути аварійним."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -28441,6 +28441,12 @@
     {
       "type": 0,
       "value": " може ввійти за паролем Silo."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Попросіть власника сервера встановити пароль Silo для вашого облікового запису."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [

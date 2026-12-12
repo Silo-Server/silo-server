@@ -68,7 +68,7 @@ function AdminUserDetailPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { data: cachedUser, editor, isLoading, isFetching, error, refetch } = useAdminUser(userId);
   const viewerId = useAuth().user?.id;
-  const viewerIsOwner = useViewerIsOwner(viewerId);
+  const ownerFromList = useViewerIsOwner(viewerId);
   // A background read that fails leaves the loaded account up, but a 404 means
   // it is gone (another admin deleted it) and outranks the cached copy.
   const user = isNotFoundProblem(error) ? undefined : cachedUser;
@@ -82,8 +82,7 @@ function AdminUserDetailPage() {
   const updateUser = useUpdateUser();
   const transferOwnership = useTransferOwnership();
   const [confirmImpersonateOpen, setConfirmImpersonateOpen] = useState(false);
-  const [resetOpen, setResetOpen] = useState(false);
-  const [passwordOpen, setPasswordOpen] = useState(false);
+  const [passwordDialog, setPasswordDialog] = useState<"set" | "reset" | null>(null);
   const [transferOpen, setTransferOpen] = useState(false);
   const [disableOpen, setDisableOpen] = useState(false);
   const [deleteEditor, setDeleteEditor] = useState<AdminUserEditor | null>(null);
@@ -131,6 +130,9 @@ function AdminUserDetailPage() {
   }
 
   const account = user;
+  const ownAccount = account.id === viewerId;
+  // On your own page the detail row identifies the owner before the list loads.
+  const viewerIsOwner = ownAccount ? account.is_owner : ownerFromList;
   const tab = parseUserDetailTab(searchParams.get("tab"));
   const viewAsDisabled = !canViewAsAccount(account, viewerId, viewerIsOwner);
   const manageable = canManageAccount(account, viewerId, viewerIsOwner);
@@ -138,7 +140,16 @@ function AdminUserDetailPage() {
   const transferable =
     capabilities.data?.ownership_transfer === true &&
     canTransferOwnership(account, viewerId, viewerIsOwner);
-  const ownAccount = account.id === viewerId;
+  // Only the owner can turn their own password sign-in back on.
+  const canManagePassword = manageable && (!ownAccount || viewerIsOwner || account.password_login);
+  // A refetch can revoke permission while a dialog is open. Discard the
+  // draft so it cannot reopen when the account changes again.
+  if (
+    passwordDialog &&
+    (!canManagePassword || (passwordDialog === "reset" && !account.password_login))
+  ) {
+    setPasswordDialog(null);
+  }
   const groupName =
     account.access_group_id === null
       ? undefined
@@ -221,11 +232,12 @@ function AdminUserDetailPage() {
           viewAsDisabled={viewAsDisabled}
           transferable={transferable}
           ownAccount={ownAccount}
+          canManagePassword={canManagePassword}
           onViewAs={() => setConfirmImpersonateOpen(true)}
-          onResetPassword={() => setResetOpen(true)}
+          onResetPassword={() => setPasswordDialog("reset")}
           onSetPassword={() => {
             selectTab("sign-in");
-            setPasswordOpen(true);
+            setPasswordDialog("set");
           }}
           onTransfer={() => setTransferOpen(true)}
           onDisable={() => setDisableOpen(true)}
@@ -255,8 +267,9 @@ function AdminUserDetailPage() {
               user={account}
               manageable={manageable}
               viewerIsOwner={viewerIsOwner}
-              passwordOpen={passwordOpen}
-              onPasswordOpenChange={setPasswordOpen}
+              canManagePassword={canManagePassword}
+              passwordOpen={passwordDialog === "set"}
+              onPasswordOpenChange={(open) => setPasswordDialog(open ? "set" : null)}
             />
             {capabilities.data?.login_sessions && (
               <LoginSessionsPanel adminUser={account} manageable={manageable} />
@@ -304,13 +317,13 @@ function AdminUserDetailPage() {
             onError={setActionError}
           />
         )}
-        {resetOpen && (
+        {passwordDialog === "reset" && (
           <AdminUserPasswordResetDialog
             user={account}
             emailAvailable={capabilities.data?.password_reset_email === true}
             linkAvailable={capabilities.data?.password_reset_link === true}
             profileContext={authority}
-            onClose={() => setResetOpen(false)}
+            onClose={() => setPasswordDialog(null)}
           />
         )}
         {deleteEditor && (

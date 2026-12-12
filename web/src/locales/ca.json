@@ -25733,7 +25733,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Aquest compte no pot iniciar la sessió amb una contrasenya, per tant no pot fer de compte d’emergència. Defineix-li una contrasenya."
+      "value": "Aquest compte no pot iniciar la sessió amb una contrasenya, per tant no pot fer de compte d’emergència."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -26196,6 +26196,12 @@
     {
       "type": 0,
       "value": " pot iniciar la sessió amb una contrasenya de Silo."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Demana al propietari del servidor que defineixi una contrasenya de Silo per al teu compte."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [

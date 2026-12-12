@@ -27982,7 +27982,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Ta račun se ne more prijaviti z geslom, zato ne more služiti za nujni dostop. Nastavite mu geslo."
+      "value": "Ta račun se ne more prijaviti z geslom, zato ne more služiti kot račun za nujni dostop."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -28461,6 +28461,12 @@
     {
       "type": 0,
       "value": " se lahko prijavi z geslom za Silo."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Prosite lastnika strežnika, naj za vaš račun nastavi geslo za Silo."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [

@@ -23472,7 +23472,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Ez a fiók nem jelentkezhet be jelszóval, ezért nem lehet vészhelyzeti fiók. Állítson be hozzá jelszót."
+      "value": "Ez a fiók nem jelentkezhet be jelszóval, ezért nem működhet vészhelyzeti fiókként."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -23915,6 +23915,12 @@
     {
       "type": 0,
       "value": " bejelentkezhet Silo-jelszóval."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Kérje meg a szerver tulajdonosát, hogy állítson be Silo-jelszót a fiókjához."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
