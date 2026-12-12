@@ -841,7 +841,7 @@
       container: postroll / size;
       margin-top: 2.75rem;
     }
-    .hud-postroll[data-credits="true"] .hud-postroll-content {
+    .hud-postroll:where([data-credits="true"]) .hud-postroll-content {
       margin-top: max(2.75rem, calc(var(--postroll-video-width) * 9 / 16));
     }
   }
@@ -851,7 +851,7 @@
     }
   }
   @media (width < 64rem) and (orientation: landscape) {
-    .hud-postroll[data-credits="true"] .hud-postroll-content {
+    .hud-postroll:where([data-credits="true"]) .hud-postroll-content {
       margin-top: 0;
       margin-inline: calc(var(--postroll-video-width) + 1rem) 4rem;
     }
@@ -861,6 +861,17 @@
      segment. The controls and their menus fill the other side of the hinge.
      Segment indices start at the physical top left in every language. */
   @media (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2) {
+    .hud-postroll-art {
+      container-type: size;
+      top: env(safe-area-inset-top);
+      inset-inline-start: var(--safe-start);
+      bottom: env(safe-area-inset-bottom);
+      width: var(--panel-start);
+    }
+    .hud-postroll-art .hud-postroll-still {
+      max-width: calc(100cqh * 16 / 9);
+      margin: 0;
+    }
     .player-container.hud {
       inset: 0 auto auto 0;
       width: env(viewport-segment-width 0 0);
@@ -890,12 +901,12 @@
     .player-container .player-controls {
       left: env(viewport-segment-left 1 0);
     }
-    .hud-postroll[data-credits] .hud-postroll-content {
+    .hud-postroll .hud-postroll-content {
       margin: 2.75rem 0 0;
       margin-inline-start: env(viewport-segment-left 1 0);
       padding-inline: 1rem;
     }
-    :root[dir="rtl"] .hud-postroll[data-credits] .hud-postroll-content {
+    :root[dir="rtl"] .hud-postroll .hud-postroll-content {
       margin-inline-start: calc(100vw - env(viewport-segment-right 0 0));
     }
   }
@@ -903,10 +914,16 @@
     .hud-postroll-preview {
       --postroll-video-width: min(20rem, 48vw, 48dvh);
     }
+    .hud-postroll-art {
+      top: max(4.25rem, calc(env(safe-area-inset-top) + 2.75rem));
+      inset-inline-end: var(--safe-end);
+      bottom: calc(100dvh - env(viewport-segment-bottom 0 0));
+      width: auto;
+    }
     .player-container .player-controls {
       top: env(viewport-segment-top 0 1);
     }
-    .hud-postroll[data-credits] .hud-postroll-content {
+    .hud-postroll .hud-postroll-content {
       margin: env(viewport-segment-top 0 1) 0 0;
       padding-inline: 1rem;
     }

@@ -8,7 +8,7 @@ import ItemGrid, { type ItemGridHandle } from "./ItemGrid";
 // The real window virtualizer, with two 300px columns: a touch grid's window
 // holds 1,200,000 / 300 = 4,000 rows, a desktop grid's 5,000,000 / 300 =
 // 16,666.
-const gridLayout = vi.hoisted(() => ({ columnCount: 2, rowHeight: 300 }));
+const gridLayout = vi.hoisted(() => ({ columnCount: 2, rowHeight: 300, width: 0 }));
 vi.mock("@/hooks/useGridLayout", async () => {
   const { useRef } = await import("react");
   return {
@@ -126,6 +126,7 @@ describe("ItemGrid row window", () => {
     vi.unstubAllGlobals();
     resetScrollRestoration();
     setScrollY(0);
+    gridLayout.width = 0;
     gridLayout.columnCount = 2;
     gridLayout.rowHeight = 300;
   });
@@ -356,15 +357,33 @@ describe("ItemGrid row window", () => {
 
   it("keeps the same title in view when a short grid unfolds and its posters resize", () => {
     usePointer(true);
-    const { rendered, rerender } = renderGrid(1_000, pagesAround(5));
+    gridLayout.width = 320;
+    const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(320);
+    const { rendered, rerender, onTopRowChange, onVisibleRangeChange } = renderGrid(
+      1_000,
+      pagesAround(5),
+    );
     act(() => userScroll(256 * 300 + 19));
+    onTopRowChange.mockClear();
+    onVisibleRangeChange.mockClear();
+
+    // The browser can adjust the scroll position before ResizeObserver
+    // reports the wider grid. The previous columns no longer match the cards.
+    width.mockReturnValue(820);
+    act(() => userScroll(100 * 300 + 19));
+    expect(onVisibleRangeChange).not.toHaveBeenCalled();
+    expect(onTopRowChange).not.toHaveBeenCalled();
 
     // Item 512 moves to row 102. The new row starts with item 510.
+    gridLayout.width = 820;
     gridLayout.columnCount = 5;
     gridLayout.rowHeight = 330;
     act(() => rerender(1_000));
     expect(window.scrollY).toBe(102 * 330 + 19);
     expect(rendered(512)).toBe(true);
+    expect(onTopRowChange).toHaveBeenLastCalledWith(510, 514);
+    expect(onVisibleRangeChange.mock.lastCall?.[0]).toBeLessThanOrEqual(512);
+    expect(onVisibleRangeChange.mock.lastCall?.[1]).toBeGreaterThanOrEqual(512);
 
     // A wider window can still change the row height within a breakpoint.
     gridLayout.rowHeight = 350;
@@ -372,6 +391,8 @@ describe("ItemGrid row window", () => {
     expect(window.scrollY).toBe(102 * 350 + 19);
 
     // Folding back without scrolling returns to item 512, not 510.
+    width.mockReturnValue(320);
+    gridLayout.width = 320;
     gridLayout.columnCount = 2;
     gridLayout.rowHeight = 300;
     act(() => rerender(1_000));

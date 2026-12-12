@@ -450,7 +450,7 @@ export default function ItemGrid(props: ItemGridProps) {
 
   const scrollOffset = virtualizer.scrollOffset ?? 0;
   useEffect(() => {
-    if (!onTopRowChange) return;
+    if (!onTopRowChange || resizing) return;
     // The top row is the first row at least half visible below the sticky
     // header. Rounding, not flooring, also absorbs the fraction of a pixel a
     // long list's scroll can settle short of a jump's offset, which would
@@ -459,7 +459,7 @@ export default function ItemGrid(props: ItemGridProps) {
       windowStart +
       Math.max(0, Math.round((scrollOffset + headerInsetRef.current - scrollMargin) / rowHeight));
     onTopRowChange(row * columnCount, (row + 1) * columnCount - 1);
-  }, [onTopRowChange, scrollOffset, scrollMargin, rowHeight, columnCount, windowStart]);
+  }, [onTopRowChange, resizing, scrollOffset, scrollMargin, rowHeight, columnCount, windowStart]);
 
   // Note the viewer's top item after every scroll and window move, for the
   // window to keep them on when it changes under them.
@@ -610,7 +610,7 @@ export default function ItemGrid(props: ItemGridProps) {
   // bookkeeping. Read the window rather than the virtualizer, which still
   // holds the offset from before a restore that just landed.
   useEffect(() => {
-    if (!showsItems || !anchorEl) return;
+    if (!showsItems || !anchorEl || resizing) return;
     const y = window.scrollY;
     // Past the grid's last row the viewport shows whatever the page puts
     // after it; the plain scroll position is the one to keep there.
@@ -623,6 +623,7 @@ export default function ItemGrid(props: ItemGridProps) {
   }, [
     showsItems,
     anchorEl,
+    resizing,
     scrollOffset,
     scrollMargin,
     windowRows,

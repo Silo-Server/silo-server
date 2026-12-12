@@ -14,6 +14,7 @@ import { useAutoPlayNextSetting } from "@/hooks/queries/autoPlayNext";
 import { reportOfflineSettingFailure } from "@/hooks/queries/settingWriteOffline";
 import { decodeThumbhash } from "@/lib/thumbhash";
 import { isEpisodeStill, isEpisodeUnwatched, SPOILER_IMAGE_CLASS } from "@/lib/episodeSpoilers";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useEpisodeSpoilerPrefs } from "@/hooks/useEpisodeSpoilerPrefs";
 import { codeNumber, useT } from "@/i18n";
 import { cn } from "@/lib/utils";
@@ -174,6 +175,41 @@ export function PlayingNextScreen({
   const hideStill =
     spoilerPrefs.hideImages && nextUnwatched && isEpisodeStill(nextEpisode?.stillIsEpisodeStill);
   const hideOverview = spoilerPrefs.hideOverviews && nextUnwatched;
+  const segmented = useMediaQuery(
+    "(horizontal-viewport-segments: 2), (vertical-viewport-segments: 2)",
+  );
+  // Once the credits finish, use their pane for the next episode's artwork.
+  // Keep the countdown and its controls together on the other side of the hinge.
+  const separateStill = segmented && videoEnded;
+  const still = nextEpisode && (
+    <div
+      className="hud-postroll-still relative mb-3 w-full overflow-hidden rounded-xl shadow-[0_8px_60px_-12px_rgba(0,0,0,0.7)] ring-1 ring-white/[0.08] sm:mb-4 sm:rounded-2xl md:mb-5"
+      style={{ aspectRatio: "16 / 9", maxHeight: separateStill ? "100%" : "min(30vh, 300px)" }}
+    >
+      {episodeStillUrl ? (
+        <img
+          src={episodeStillUrl}
+          alt={nextEpisode.title}
+          className={cn("h-full w-full object-cover", hideStill && SPOILER_IMAGE_CLASS)}
+          style={
+            blurPlaceholder
+              ? { backgroundImage: `url(${blurPlaceholder})`, backgroundSize: "cover" }
+              : undefined
+          }
+        />
+      ) : blurPlaceholder ? (
+        <img
+          src={blurPlaceholder}
+          alt=""
+          className={cn("h-full w-full object-cover", hideStill && SPOILER_IMAGE_CLASS)}
+        />
+      ) : (
+        <div className="flex h-full w-full items-center justify-center bg-white/5 text-sm text-[var(--hud-ash)]">
+          {t("web.player.upNext.noPreview")}
+        </div>
+      )}
+    </div>
+  );
   const endOfSeriesHeading = seriesTitle
     ? t("web.player.upNext.finishedSeries", { series: seriesTitle })
     : t("upNext.endOfPlayback");
@@ -200,6 +236,12 @@ export function PlayingNextScreen({
         ) : null}
         <div className="absolute inset-0 bg-black/60" />
       </div>
+
+      {separateStill && still && (
+        <div className="hud-postroll-art pointer-events-none absolute flex items-center justify-center p-4">
+          {still}
+        </div>
+      )}
 
       {/* Close button */}
       <button
@@ -240,35 +282,7 @@ export function PlayingNextScreen({
 
           {nextEpisode ? (
             <>
-              {/* Episode still. Height cap is aggressive enough that hero + metadata
-                  + actions typically fit above the On Deck row without scrolling. */}
-              <div
-                className="hud-postroll-still relative mb-3 w-full overflow-hidden rounded-xl shadow-[0_8px_60px_-12px_rgba(0,0,0,0.7)] ring-1 ring-white/[0.08] sm:mb-4 sm:rounded-2xl md:mb-5"
-                style={{ aspectRatio: "16 / 9", maxHeight: "min(30vh, 300px)" }}
-              >
-                {episodeStillUrl ? (
-                  <img
-                    src={episodeStillUrl}
-                    alt={nextEpisode.title}
-                    className={cn("h-full w-full object-cover", hideStill && SPOILER_IMAGE_CLASS)}
-                    style={
-                      blurPlaceholder
-                        ? { backgroundImage: `url(${blurPlaceholder})`, backgroundSize: "cover" }
-                        : undefined
-                    }
-                  />
-                ) : blurPlaceholder ? (
-                  <img
-                    src={blurPlaceholder}
-                    alt=""
-                    className={cn("h-full w-full object-cover", hideStill && SPOILER_IMAGE_CLASS)}
-                  />
-                ) : (
-                  <div className="flex h-full w-full items-center justify-center bg-white/5 text-sm text-[var(--hud-ash)]">
-                    {t("web.player.upNext.noPreview")}
-                  </div>
-                )}
-              </div>
+              {!separateStill && still}
 
               {/* Episode metadata - centered */}
               <div className="flex flex-col items-center gap-1 text-center lg:items-start lg:text-start">
