@@ -790,13 +790,18 @@ func (s *Service) CreateRequest(ctx context.Context, viewer Viewer, input Create
 	}
 	tvdbLookupFailed := s.enrichExternalIDs(ctx, &normalized)
 
-	quality := s.viewerPresenceQuality(ctx, viewer)
+	quality, known := s.presenceQuality(ctx, viewer.UserID, viewer.ProfileID)
 	matches, err := s.lookupPresence(ctx, normalized.MediaType, []PresenceCandidate{createPresenceCandidate(normalized)}, quality)
 	if err != nil {
 		return nil, err
 	}
 	match := matches[normalized.TMDBID]
 	if match.Available {
+		// A miss across all qualities is conclusive. A match may be above
+		// the viewer's limit, so wait for a reliable answer before refusing.
+		if !known {
+			return nil, ErrRequesterQualityUnknown
+		}
 		if normalized.MediaType == MediaTypeMovie || normalized.WholeSeries {
 			return nil, ErrAlreadyAvailable
 		}
@@ -2043,9 +2048,9 @@ func (s *Service) presenceQuality(ctx context.Context, userID int, profileID str
 	return quality, ok
 }
 
-// errRequesterQualityUnknown defers a submission whose library check needs
+// ErrRequesterQualityUnknown defers a decision whose library check needs
 // the requester's playback-quality ceiling while it cannot be read.
-var errRequesterQualityUnknown = errors.New("requester playback quality could not be read")
+var ErrRequesterQualityUnknown = errors.New("requester playback quality could not be read")
 
 // requesterPresenceQuality is presenceQuality for req's requester.
 func (s *Service) requesterPresenceQuality(ctx context.Context, req Request) (string, bool) {
@@ -2366,24 +2371,32 @@ func (s *Service) submitApprovedRequest(ctx context.Context, req Request, actor 
 		// library, even when the server was set up after it was made.
 		quality, ok := s.requesterPresenceQuality(ctx, req)
 		if !ok {
-			return nil, errRequesterQualityUnknown
+			return nil, ErrRequesterQualityUnknown
 		}
-		matches, err := s.lookupPresence(ctx, req.MediaType, []PresenceCandidate{requestPresenceCandidate(req)}, quality)
+		candidates := []PresenceCandidate{requestPresenceCandidate(req)}
+		matches, err := s.lookupPresence(ctx, req.MediaType, candidates, quality)
 		if err != nil {
 			return nil, err
 		}
-		if match := matches[req.TMDBID]; match.Available {
-			// A retry of a request that delivered one quality resends the
-			// others. The library holds the delivered copy, so its seasons
-			// say nothing about the tiers being resent, and only the servers
-			// those tiers go to need to take seasons (checked after the claim).
+		match := matches[req.TMDBID]
+		if match.Available || quality != "" {
+			// On retry only the servers receiving the remaining tiers
+			// must support seasons. Check those after planning submission.
 			retrying, err := s.deliveredSome(ctx, req.ID)
 			if err != nil {
 				return nil, err
 			}
-			if !retrying {
-				// Seasons that reached the library since the request was made
-				// need no download: the reconcile pass completes the request.
+			missingSeasons = retrying || match.Available
+			if !retrying && !match.Available {
+				// A series above the limit still exists on the server. A
+				// whole-series router could fetch unrequested seasons.
+				held, err := s.lookupPresence(ctx, req.MediaType, candidates, "")
+				if err != nil {
+					return nil, err
+				}
+				missingSeasons = held[req.TMDBID].Available
+			}
+			if !retrying && missingSeasons {
 				fulfilled, _, err := s.requestFulfilled(ctx, req, match, quality)
 				if err != nil {
 					return nil, err
@@ -2398,15 +2411,6 @@ func (s *Service) submitApprovedRequest(ctx context.Context, req Request, actor 
 				if !deliverable {
 					return &req, nil
 				}
-			}
-			missingSeasons = true
-		} else if quality != "" {
-			// A forced 4K delivery can be above the requester's ceiling.
-			// On retry the server receiving the failed tier must still
-			// support seasons, even when no playable copy matched.
-			missingSeasons, err = s.deliveredSome(ctx, req.ID)
-			if err != nil {
-				return nil, err
 			}
 		}
 	}

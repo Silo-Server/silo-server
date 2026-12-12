@@ -794,6 +794,8 @@ func requestProblem(err error) *Problem {
 		return CapabilityProblem(StateDisabled, "requests")
 	case errors.Is(err, mediarequests.ErrUserBlocked):
 		return NewProblem(TypePermissionDenied, "This account is blocked from requesting media.")
+	case errors.Is(err, mediarequests.ErrRequesterQualityUnknown):
+		return NewProblem(TypeDependencyUnavailable, "The playback quality limit could not be read. Try again.")
 	case errors.Is(err, mediarequests.ErrAlreadyAvailable):
 		return NewProblem(TypeConflict, "The media is already available in the library.")
 	case errors.Is(err, mediarequests.ErrAlreadyRequested):

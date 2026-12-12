@@ -673,3 +673,45 @@ func TestSeasonRetryDropsUnwanted4KWithoutSubmitting(t *testing.T) {
 		t.Fatalf("retry = %s/%s, submissions = %d, want completed/active without sending", req.Status, req.Outcome, router.fulfillCalls)
 	}
 }
+
+func TestCreateNeedsQualityToRefuseAnExistingCopy(t *testing.T) {
+	store := newFakeStore()
+	svc := qualityTestService(store, uhdOnlyMovie(), &fakeTMDBClient{})
+	svc.SetEntitlementResolver(failingCeiling{})
+	input := CreateRequestInput{MediaType: MediaTypeMovie, TMDBID: 603, Title: "The Matrix"}
+	_, err := svc.CreateRequest(t.Context(), testViewer(standardUser), input)
+	if err == nil || errors.Is(err, ErrAlreadyAvailable) || len(store.created) != 0 {
+		t.Fatalf("create = %v, rows = %d, want a transient lookup failure and no write", err, len(store.created))
+	}
+	svc.SetEntitlementResolver(userCeilings{standardUser: "1080p"})
+	if _, err := svc.CreateRequest(t.Context(), testViewer(standardUser), input); err != nil {
+		t.Fatalf("retry: %v", err)
+	}
+}
+
+func TestFirstSeasonSubmissionRequiresSupportForAnExisting4KSeries(t *testing.T) {
+	for _, routed := range []bool{false, true} {
+		store := newFakeStore()
+		store.integrations = []Integration{routerInst("series")}
+		if routed {
+			store.routes = []Route{{ID: "fallback", Enabled: true, IsFallback: true, MediaType: MediaTypeSeries, HD: RouteDestination{IntegrationID: "series"}}}
+		}
+		req := &Request{ID: "r1", MediaType: MediaTypeSeries, TMDBID: 95396, Seasons: []int{1},
+			Status: StatusApproved, Outcome: OutcomeActive, RequestedByUserID: standardUser, RequestedByProfileID: "p1", RoutingFacts: capturedFacts(RoutingFacts{})}
+		store.requests[req.ID] = req
+		presence := severanceS1InUHDOnly()
+		presence.uhdOnly = map[MediaType]map[int]bool{MediaTypeSeries: {95396: true}}
+		svc := seasonService(store, presence)
+		router := &fakeRouterProvider{}
+		svc.SetEntitlementResolver(userCeilings{standardUser: "1080p"})
+		svc.SetRouterProvider(router)
+		got, err := svc.submitApprovedRequest(t.Context(), *req, Viewer{}, nil)
+		if err != nil || router.fulfillCalls != 0 || got.Status != StatusApproved || got.SubmitAttempts != 0 {
+			t.Errorf("routed=%v: %d submissions, request=%+v, err=%v, want approved without submitting", routed, router.fulfillCalls, got, err)
+		}
+		router.seasonCapable = map[int]bool{1: true}
+		if _, err := svc.submitApprovedRequest(t.Context(), *req, Viewer{}, nil); err != nil || router.fulfillCalls != 1 {
+			t.Errorf("routed=%v: capable router got %d submissions, err=%v", routed, router.fulfillCalls, err)
+		}
+	}
+}

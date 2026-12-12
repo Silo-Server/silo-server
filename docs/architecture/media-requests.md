@@ -52,10 +52,14 @@ once a version the requester may play arrives, and request lists link the
 library item and count seasons the same way. Followers are told when the
 request is fulfilled, whatever their own limit. A request whose profile was
 deleted follows its account's limit. Batches look up presence once per media
-type and limit. When a limit cannot be read, a viewer's read, a new request's
-library check and a request list count every version, while completion,
+type and limit. When a limit cannot be read, viewer reads and request lists count
+every version. If the library has a match, creation returns a temporary
+dependency error until it can check the limit. Completion,
 retirement, the fulfilled notification and a season request's submission wait
 for a later pass that reads it.
+
+For season requests, even a copy above the limit means the series is already
+in the library. Submission waits for a router that honors the season selection.
 
 ## Routing facts
 
