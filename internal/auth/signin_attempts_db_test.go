@@ -26,14 +26,24 @@ type countingSignInAttempts struct {
 	max    int
 	counts map[string]int
 	known  map[string]bool
+	// once counts each attempt ID once per name until a reset or expire, as
+	// the ratelimit limiter does; otherwise every call counts.
+	once bool
+	seen map[string]bool
 }
 
 func newCountingSignInAttempts(maxAttempts int) *countingSignInAttempts {
-	return &countingSignInAttempts{max: maxAttempts, counts: map[string]int{}, known: map[string]bool{}}
+	return &countingSignInAttempts{max: maxAttempts, counts: map[string]int{}, known: map[string]bool{}, seen: map[string]bool{}}
 }
 
-func (c *countingSignInAttempts) Reserve(_ context.Context, key, source string) (SignInLane, time.Duration, bool) {
+func (c *countingSignInAttempts) Reserve(_ context.Context, key, source, attempt string) (SignInLane, time.Duration, bool) {
 	if c.counts[key] < c.max {
+		if c.once && attempt != "" {
+			if c.seen[key+"|"+attempt] {
+				return SignInLaneName, 0, true
+			}
+			c.seen[key+"|"+attempt] = true
+		}
 		c.counts[key]++
 		return SignInLaneName, 0, true
 	}
@@ -51,6 +61,8 @@ func (c *countingSignInAttempts) Reserve(_ context.Context, key, source string) 
 func (c *countingSignInAttempts) Reset(_ context.Context, key, source string, lane SignInLane) {
 	if lane == SignInLaneSource {
 		key += "|" + source
+	} else {
+		clear(c.seen)
 	}
 	delete(c.counts, key)
 }
@@ -61,7 +73,14 @@ func (c *countingSignInAttempts) Trust(_ context.Context, keys []string, source 
 	}
 }
 
-func (c *countingSignInAttempts) expire() { clear(c.counts) }
+func (c *countingSignInAttempts) Known(_ context.Context, key, source string) bool {
+	return source != "" && c.known[key+"|"+source]
+}
+
+func (c *countingSignInAttempts) expire() {
+	clear(c.counts)
+	clear(c.seen)
+}
 
 // Every password sign-in spends one budget per name, shared by the native
 // and compatibility entry points. Unknown names are counted and refused like
@@ -169,6 +188,59 @@ func TestSignInNameBudgetDB(t *testing.T) {
 		limiter.expire()
 		if err := native(user.Username, right); err != nil {
 			t.Fatalf("after the window: %v", err)
+		}
+	})
+
+	// Infuse sends each sign-in several times at once and keeps retrying a
+	// stale password. Every copy of one password, on either surface, must
+	// spend one attempt, and every distinct password check one of its own,
+	// or guessing would go uncounted.
+	t.Run("copies of one password spend one attempt", func(t *testing.T) {
+		limiter.once = true
+		defer func() { limiter.once = false; limiter.expire() }()
+		for range 5 {
+			wantInvalid(t, native(user.Username, wrong))
+			wantInvalid(t, compat(user.Username, wrong))
+		}
+		// The same password checked through a provider the caller names is
+		// another check, so it spends another attempt.
+		_, _, err := svc.LoginWithProvider(t.Context(), LocalProviderID, user.Username, wrong, "test", "192.0.2.10")
+		wantInvalid(t, err)
+		for i := range limiter.max - 2 {
+			wantInvalid(t, native(user.Username, wrong+strconv.Itoa(i)))
+		}
+		wantThrottled(t, native(user.Username, right))
+	})
+
+	// The login request budget admits a Jellyfin sign-in from a device that
+	// signed in to the name from the same address. A device, address or name
+	// it has not signed in with is not known, so the admission does not tell
+	// someone sharing the address which names sign in there.
+	t.Run("a device that signed in is known at its address", func(t *testing.T) {
+		defer limiter.expire()
+		const device = "5c1e0a8f-infuse-device"
+		home := clientip.SetContext(t.Context(), "192.0.2.77")
+		if _, _, err := svc.LoginWithProvider(WithSignInDevice(home, device), "", user.Username, right, "test", ""); err != nil {
+			t.Fatalf("sign-in from home: %v", err)
+		}
+		if _, _, err := svc.LoginWithProvider(clientip.SetContext(t.Context(), "192.0.2.79"), "", user.Username, right, "test", ""); err != nil {
+			t.Fatalf("sign-in without a device: %v", err)
+		}
+		for _, tc := range []struct {
+			from, device string
+			names        []string
+			want         bool
+		}{
+			{"192.0.2.77", device, []string{" " + strings.ToUpper(user.Username)}, true},
+			{"192.0.2.77", device, []string{user.Username + "#Kids", user.Username}, true},
+			{"192.0.2.77", "another-device", []string{user.Username}, false},
+			{"192.0.2.78", device, []string{user.Username}, false},
+			{"192.0.2.79", device, []string{user.Username}, false},
+			{"192.0.2.77", device, []string{env.name("no-such-account")}, false},
+		} {
+			if got := svc.KnowsSignInDevice(clientip.SetContext(t.Context(), tc.from), tc.device, tc.names...); got != tc.want {
+				t.Errorf("device %q from %s for %q: known = %v, want %v", tc.device, tc.from, tc.names, got, tc.want)
+			}
 		}
 	})
 

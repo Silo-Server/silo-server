@@ -26009,7 +26009,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Esta conta não pode iniciar sessão com uma palavra-passe, por isso não pode servir de conta de emergência. Defina uma palavra-passe para a conta."
+      "value": "Esta conta não pode iniciar sessão com uma palavra-passe, por isso não pode servir de conta de emergência."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -26464,6 +26464,12 @@
     {
       "type": 0,
       "value": " pode iniciar sessão com uma palavra-passe do Silo."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Peça ao proprietário do servidor que defina uma palavra-passe do Silo para a sua conta."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -87281,6 +87287,18 @@
     {
       "type": 0,
       "value": "Não foi possível eliminar."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "Ainda há pedidos em curso neste servidor. Deixe-os terminar ou desative primeiro o servidor: eliminar um servidor desativado marca-os como falhados para que possam ser tentados novamente."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "As regras de encaminhamento ainda enviam pedidos para este servidor. Encaminhe-as para outro servidor antes de o eliminar. Com o Encaminhamento padrão, estas regras estão em pausa: mude para Encaminhamento avançado para as alterar."
     }
   ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [

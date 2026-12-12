@@ -23344,7 +23344,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Dit account kan niet inloggen met een wachtwoord en kan dus niet als noodaccount dienen. Stel er een wachtwoord voor in."
+      "value": "Dit account kan niet inloggen met een wachtwoord en kan dus niet als noodaccount dienen."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -23783,6 +23783,12 @@
     {
       "type": 0,
       "value": " kan inloggen met een Silo-wachtwoord."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Vraag de eigenaar van de server om een Silo-wachtwoord voor je account in te stellen."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -79214,6 +79220,18 @@
     {
       "type": 0,
       "value": "Verwijderen is mislukt."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "Er zijn nog aanvragen bezig op deze server. Laat ze eerst afronden of schakel de server eerst uit: als je een uitgeschakelde server verwijdert, worden ze als mislukt gemarkeerd zodat ze opnieuw kunnen worden geprobeerd."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "Routeringsregels sturen nog aanvragen naar deze server. Stuur ze ergens anders heen voordat je de server verwijdert. Bij Standaardroutering zijn deze regels gepauzeerd: schakel over naar Geavanceerde routering om ze te wijzigen."
     }
   ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [

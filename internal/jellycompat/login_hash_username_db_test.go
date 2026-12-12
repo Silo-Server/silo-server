@@ -79,8 +79,19 @@ func TestLoginAccountNameWithHashDB(t *testing.T) {
 		t.Fatalf("%s with two profiles and no suffix: error = %v, want ErrProfileRequired", several.Username, err)
 	}
 
-	plain := account(fmt.Sprintf("jfplain-%d", suffix), "Main", "Kid")
+	plainName := fmt.Sprintf("jfplain-%d", suffix)
+	plain := account(plainName, "Main", "Kid", plainName)
+	signIn(plain.Username, plain, plainName)
+	signIn(plain.Email, plain, plainName)
 	signIn(plain.Username+"#Kid", plain, "Kid")
+
+	// Restored accounts can have an email but no username.
+	email := fmt.Sprintf("jfrestored-%d@example.test", suffix)
+	restored := account(email, "Kids", email)
+	if _, err := pool.Exec(ctx, `UPDATE users SET username = NULL, email = $1 WHERE id = $2`, email, restored.ID); err != nil {
+		t.Fatal(err)
+	}
+	signIn(email, restored, email)
 
 	pinned := account(fmt.Sprintf("jfhashpin-%d#1234", suffix), "Main")
 	store, err := stores.ForUser(ctx, pinned.ID)
@@ -162,7 +173,8 @@ func TestLoginAccountNameWithHashDB(t *testing.T) {
 	// it did not check.
 	_, _, _ = svc.LoginWithProvider(ctx, "", squatter.Username, "wrong", "test", "")
 	signIn(squatter.Username, owner, "Kids")
-	_, _, _ = svc.LoginWithProvider(ctx, "", squatter.Username, "wrong", "test", "")
+	// A second, different password: a repeat of one counts once.
+	_, _, _ = svc.LoginWithProvider(ctx, "", squatter.Username, "wrong again", "test", "")
 	if _, _, err := svc.LoginWithProvider(ctx, "", squatter.Username, password, "test", ""); !errors.As(err, new(*auth.SignInThrottledError)) {
 		t.Fatalf("%s after a sign-in to %s and two wrong passwords: error = %v, want the name locked", squatter.Username, owner.Username, err)
 	}

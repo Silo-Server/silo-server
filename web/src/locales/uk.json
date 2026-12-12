@@ -27998,7 +27998,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Цей обліковий запис не може ввійти за паролем, тому не може бути аварійним. Установіть для нього пароль."
+      "value": "Цей обліковий запис не може ввійти за паролем, тому не може бути аварійним."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -28441,6 +28441,12 @@
     {
       "type": 0,
       "value": " може ввійти за паролем Silo."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Попросіть власника сервера встановити пароль Silo для вашого облікового запису."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -94565,6 +94571,18 @@
     {
       "type": 0,
       "value": "Не вдалося видалити."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "Запити на цьому сервері ще виконуються. Дочекайтеся їх завершення або спершу вимкніть сервер: якщо видалити вимкнений сервер, їх буде позначено як невдалі, щоб їх можна було повторити."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "Правила маршрутизації досі надсилають запити на цей сервер. Перш ніж видаляти його, спрямуйте їх деінде. У режимі «Стандартна маршрутизація» ці правила призупинено: щоб змінити їх, перейдіть у режим «Розширена маршрутизація»."
     }
   ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [

@@ -25645,7 +25645,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Ce compte ne peut pas se connecter avec un mot de passe ; il ne peut donc pas servir de compte de secours. Définissez-lui un mot de passe."
+      "value": "Ce compte ne peut pas se connecter avec un mot de passe ; il ne peut donc pas servir de compte de secours."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -26100,6 +26100,12 @@
     {
       "type": 0,
       "value": " peut se connecter avec un mot de passe Silo."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Demandez au propriétaire du serveur de définir un mot de passe Silo pour votre compte."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -86697,6 +86703,18 @@
     {
       "type": 0,
       "value": "La suppression a échoué."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "Des demandes sont encore en cours sur ce serveur. Laissez-les se terminer, ou désactivez d’abord le serveur : la suppression d’un serveur désactivé les marque comme échouées afin qu’elles puissent être relancées."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "Des règles de routage envoient encore des demandes à ce serveur. Redirigez-les ailleurs avant de le supprimer. En routage Standard, ces règles sont suspendues : passez au routage Avancé pour les modifier."
     }
   ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [

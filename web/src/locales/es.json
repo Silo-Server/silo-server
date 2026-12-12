@@ -25717,7 +25717,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Esta cuenta no puede iniciar sesión con contraseña, así que no puede servir como cuenta de emergencia. Establece una contraseña para ella."
+      "value": "Esta cuenta no puede iniciar sesión con contraseña, así que no puede servir como cuenta de emergencia."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -26160,6 +26160,12 @@
     {
       "type": 0,
       "value": " puede iniciar sesión con una contraseña de Silo."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Pide al propietario del servidor que establezca una contraseña de Silo para tu cuenta."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -86973,6 +86979,18 @@
     {
       "type": 0,
       "value": "No se pudo eliminar."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "Aún hay solicitudes en curso en este servidor. Deja que terminen o desactiva primero el servidor: al eliminar un servidor desactivado, se marcan como fallidas para que se puedan reintentar."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "Las reglas de enrutamiento aún envían solicitudes a este servidor. Envíalas a otro lugar antes de eliminarlo. Con el enrutamiento Estándar, estas reglas están en pausa: cambia al enrutamiento Avanzado para modificarlas."
     }
   ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [
