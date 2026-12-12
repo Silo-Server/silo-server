@@ -1116,7 +1116,9 @@ function WatchPlaybackHostContent() {
       // The card starts its own countdown. Wait for the viewer's choice
       // before mounting it, even on a resume right at the end of the file.
       if (episodeSeriesId && nextUpAtEndRef.current === "pending") {
-        if (modeRef.current === "foreground") pendingEndRef.current = { exitState };
+        if (modeRef.current === "foreground" || modeRef.current === "post-roll") {
+          pendingEndRef.current = { exitState };
+        }
         return;
       }
 
@@ -1186,7 +1188,7 @@ function WatchPlaybackHostContent() {
     const pending = pendingEndRef.current;
     if (!pending || nextUp.atEnd === "pending") return;
     pendingEndRef.current = null;
-    if (state.mode === "foreground") handleEnded(pending.exitState);
+    if (state.mode === "foreground" || state.mode === "post-roll") handleEnded(pending.exitState);
   }, [handleEnded, nextUp.atEnd, state.mode]);
 
   const handlePictureInPictureChange = useCallback(
@@ -1201,7 +1203,7 @@ function WatchPlaybackHostContent() {
     (snapshot: PlayerPlaybackStateChange) => {
       if (!requestKeyValue) return;
       updatePlaybackSnapshot(requestKeyValue, snapshot);
-      if (snapshot.playing) pendingEndRef.current = null;
+      if (snapshot.ended === false) pendingEndRef.current = null;
 
       // Only series episodes and shuffles reach post-roll. Waiting until the
       // item plays keeps the screen's download out of the way of the first

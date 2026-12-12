@@ -3598,12 +3598,20 @@ export function VideoPlayer({
     const video = videoRef.current;
     if (!video) return;
 
+    // Native and HLS end events can describe the same finish. Accept another
+    // one only after playback restarts or the viewer seeks back into the file.
+    const resumeAfterEnd = () => {
+      if (!endedFiredRef.current || video.ended || video.currentTime >= video.duration) return;
+      endedFiredRef.current = false;
+      setHasEnded(false);
+    };
     const onPlay = () => {
       // Nothing can play until the reconnect hands over a new transport.
       if (connectionReplacedRef.current || connectionStatusRef.current !== "connected") {
         video.pause();
         return;
       }
+      resumeAfterEnd();
       viewerPlayingRef.current = true;
       setPlaying(true);
       const idleSince = transportIdleSinceRef.current;
@@ -3687,6 +3695,7 @@ export function VideoPlayer({
       }
     };
     const onSeeked = () => {
+      resumeAfterEnd();
       const seekedTime = toMediaTime(video.currentTime, timelineOffsetRef.current);
       releaseHeldSeekAt(seekedTime);
       const resolved = resolveSeekAt(seekedTime);
@@ -5530,9 +5539,18 @@ export function VideoPlayer({
       currentTime,
       duration,
       playing,
+      ended: hasEnded,
       fileId: activeFileId ?? selectedVersion?.file_id,
     });
-  }, [activeFileId, currentTime, duration, onPlaybackStateChange, playing, selectedVersion]);
+  }, [
+    activeFileId,
+    currentTime,
+    duration,
+    hasEnded,
+    onPlaybackStateChange,
+    playing,
+    selectedVersion,
+  ]);
 
   useEffect(() => {
     if (!onPlaybackTransportReady) {
