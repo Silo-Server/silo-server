@@ -117,6 +117,12 @@ func TestListPersonMissingTitlesPages(t *testing.T) {
 		}
 	}
 
+	// An unlinked person has no pages, so any cursor is refused.
+	unlinked := NewHandler(personMissingDeps(&fakeRequests{}, &fakeCatalogActions{noTMDB: true}))
+	if rec := do(t, unlinked, http.MethodGet, path+"?limit=1&cursor="+first.Page.NextCursor, "", requestOwner); rec.Code != http.StatusBadRequest {
+		t.Fatalf("cursor for an unlinked person: status %d, want 400; body %s", rec.Code, rec.Body.String())
+	}
+
 	// A corrected TMDB ID is another filmography: the old cursor is refused.
 	relinked := NewHandler(personMissingDeps(&fakeRequests{}, &fakeCatalogActions{tmdbID: "2000"}))
 	if rec := do(t, relinked, http.MethodGet, path+"?limit=1&cursor="+first.Page.NextCursor, "", requestOwner); rec.Code != http.StatusBadRequest {

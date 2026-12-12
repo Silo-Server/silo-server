@@ -48,7 +48,7 @@ func (s *Service) PersonMissingTitlesAllowed(ctx context.Context, viewer Viewer)
 	return !blocked && err == nil, err
 }
 
-type personTitleKey struct {
+type titleRef struct {
 	mediaType MediaType
 	id        int
 }
@@ -158,7 +158,7 @@ func (s *Service) PersonMissingTitles(ctx context.Context, viewer Viewer, query 
 		return PersonTitlesPage{}, err
 	}
 	raw := &tmdb.MediaPage{Page: 1, TotalPages: 1}
-	roles := make(map[personTitleKey][]string, len(credits))
+	roles := make(map[titleRef][]string, len(credits))
 	for _, credit := range credits {
 		creditType, err := normalizeMediaType(MediaType(credit.MediaType))
 		if err != nil || (mediaType != "" && creditType != mediaType) {
@@ -170,7 +170,7 @@ func (s *Service) PersonMissingTitles(ctx context.Context, viewer Viewer, query 
 			continue
 		}
 		raw.Results = append(raw.Results, credit.MediaResult)
-		roles[personTitleKey{creditType, credit.ID}] = credit.Roles
+		roles[titleRef{creditType, credit.ID}] = credit.Roles
 	}
 	raw.TotalResults = len(raw.Results)
 
@@ -186,7 +186,7 @@ func (s *Service) PersonMissingTitles(ctx context.Context, viewer Viewer, query 
 	}
 	var missing []MediaResult
 	for _, result := range page.Results {
-		if result.LibraryContentID != "" || held[personTitleKey{result.MediaType, result.TMDBID}] {
+		if result.LibraryContentID != "" || held[titleRef{result.MediaType, result.TMDBID}] {
 			continue
 		}
 		missing = append(missing, result)
@@ -204,7 +204,7 @@ func (s *Service) PersonMissingTitles(ctx context.Context, viewer Viewer, query 
 	}
 	out.Titles = make([]PersonTitle, 0, len(missing))
 	for _, result := range missing {
-		out.Titles = append(out.Titles, PersonTitle{MediaResult: result, Roles: roles[personTitleKey{result.MediaType, result.TMDBID}]})
+		out.Titles = append(out.Titles, PersonTitle{MediaResult: result, Roles: roles[titleRef{result.MediaType, result.TMDBID}]})
 	}
 	return out, nil
 }
@@ -295,12 +295,12 @@ func ratedWithin(ctx context.Context, client TMDBCertificationClient, result Med
 // titles it asks TMDB for their TMDB IDs, otherwise it asks TMDB for the
 // unmatched results' IMDb and TVDB IDs. A library where every title has a
 // TMDB ID costs one query and no TMDB call.
-func (s *Service) heldWithoutTMDBID(ctx context.Context, results []MediaResult) (map[personTitleKey]bool, error) {
+func (s *Service) heldWithoutTMDBID(ctx context.Context, results []MediaResult) (map[titleRef]bool, error) {
 	gaps, ok := s.presence.(presenceGaps)
 	if !ok {
 		return nil, nil
 	}
-	held := map[personTitleKey]bool{}
+	held := map[titleRef]bool{}
 	for _, mediaType := range []MediaType{MediaTypeMovie, MediaTypeSeries} {
 		var unmatched []int
 		for _, result := range results {
@@ -329,7 +329,7 @@ func (s *Service) heldWithoutTMDBID(ctx context.Context, results []MediaResult) 
 			return nil, err
 		}
 		for _, id := range found {
-			held[personTitleKey{mediaType, id}] = true
+			held[titleRef{mediaType, id}] = true
 		}
 	}
 	return held, nil

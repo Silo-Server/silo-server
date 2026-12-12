@@ -138,6 +138,11 @@ func (reg *Registry) listPersonMissingTitles(ctx context.Context, cursors *Curso
 	out := PersonMissingTitles{Items: []PersonMissingTitle{}}
 	tmdbPersonID := tmdbPersonIDOf(person.TmdbID)
 	if tmdbPersonID <= 0 {
+		// No filmography has pages, so a cursor (minted while the person
+		// was linked, or made up) names nothing.
+		if in.Cursor != "" {
+			return nil, NewProblem(TypeInvalidCursor, "The cursor is malformed, tampered with, or belongs to a different query.")
+		}
 		return &PersonMissingTitlesOutput{Body: out}, nil
 	}
 	out.TMDBLinked = true

@@ -226,7 +226,9 @@ parameters, so an older server answers a prefetch read with `422`.
 lists the movies and series a person is credited on at TMDB that the library
 does not have. The person must be visible under the person-detail rule above;
 otherwise it answers `404`. A person without a TMDB ID answers
-`tmdb_linked: false` with no items. A TMDB ID that TMDB no longer knows answers
+`tmdb_linked: false` with no items, and refuses a cursor with
+`400 invalid_cursor`, as it does a cursor minted before the person's TMDB ID
+changed. A TMDB ID that TMDB no longer knows answers
 `tmdb_linked: true` with no items.
 
 The list approximates, from the person's TMDB filmography, the credits a library
