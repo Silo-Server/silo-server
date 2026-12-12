@@ -73,12 +73,22 @@ func (s *SQLiteUserStore) UpdateProgress(ctx context.Context, profileID, mediaIt
 }
 
 func (s *SQLiteUserStore) SetProgress(ctx context.Context, profileID, mediaItemID string, position, duration float64, thresholds userstore.ProgressThresholds) error {
-	at, err := s.playbackTime(ctx)
-	if err != nil {
+	return s.withPlaybackWrite(ctx, func(tx preferenceSettingsExecutor, at time.Time) error {
+		_, err := setPlaybackProgress(tx, profileID, mediaItemID, position, duration, thresholds, nil, nil, at)
 		return err
-	}
-	_, err = setPlaybackProgress(s.db, profileID, mediaItemID, position, duration, thresholds, nil, nil, at)
-	return err
+	})
+}
+
+// Reserve the writer before reading the attempt clock. Otherwise a delayed
+// sync or clear can replace a newer sample but retain an older ordering time.
+func (s *SQLiteUserStore) withPlaybackWrite(ctx context.Context, write func(preferenceSettingsExecutor, time.Time) error) error {
+	return s.withImmediateSettingsTransaction(ctx, func(tx preferenceSettingsExecutor) error {
+		at, err := s.playbackTime(ctx)
+		if err != nil {
+			return err
+		}
+		return write(tx, at)
+	})
 }
 
 // WriteSequencedPlaybackProgress commits the position and file hints together.
@@ -214,14 +224,9 @@ func (s *SQLiteUserStore) ClearProgress(_ context.Context, profileID, mediaItemI
 }
 
 func (s *SQLiteUserStore) ClearResumePosition(ctx context.Context, profileID, mediaItemID string, at time.Time) (bool, error) {
-	// Date the clear after acquiring the writer. The request may have waited
-	// behind another device's progress write.
 	var cleared bool
-	err := s.withImmediateSettingsTransaction(ctx, func(tx preferenceSettingsExecutor) error {
-		stamp, err := s.playbackTime(ctx)
-		if err != nil {
-			return err
-		}
+	err := s.withPlaybackWrite(ctx, func(tx preferenceSettingsExecutor, stamp time.Time) error {
+		var err error
 		cleared, err = clearResumePosition(tx, profileID, mediaItemID, at, stamp)
 		return err
 	})

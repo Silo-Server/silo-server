@@ -252,27 +252,19 @@ func (s *SQLiteUserStore) MarkWatchedBatch(
 		return nil, nil
 	}
 
-	writtenAt, err := s.playbackTime(ctx)
+	var written []userstore.WatchHistoryEntry
+	err := s.withPlaybackWrite(ctx, func(tx preferenceSettingsExecutor, at time.Time) error {
+		var err error
+		written, err = markWatchedBatchTx(ctx, tx, profileID, targets, entries, at)
+		return err
+	})
 	if err != nil {
 		return nil, err
-	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, fmt.Errorf("begin mark watched batch: %w", err)
-	}
-	defer tx.Rollback() //nolint:errcheck // rollback after commit is a no-op
-
-	written, err := markWatchedBatchTx(ctx, tx, profileID, targets, entries, writtenAt)
-	if err != nil {
-		return nil, err
-	}
-	if err := tx.Commit(); err != nil {
-		return nil, fmt.Errorf("commit mark watched batch: %w", err)
 	}
 	return written, nil
 }
 
-func markWatchedBatchTx(ctx context.Context, tx *sql.Tx, profileID string, targets []userstore.MarkWatchedTarget, entries []userstore.WatchHistoryEntry, writtenAt time.Time) ([]userstore.WatchHistoryEntry, error) {
+func markWatchedBatchTx(ctx context.Context, tx preferenceSettingsExecutor, profileID string, targets []userstore.MarkWatchedTarget, entries []userstore.WatchHistoryEntry, writtenAt time.Time) ([]userstore.WatchHistoryEntry, error) {
 	now := writtenAt.UTC().Format(time.RFC3339)
 	seen := make(map[string]struct{}, len(targets))
 	marked := make(map[string]bool, len(targets))
@@ -350,16 +342,11 @@ func (s *SQLiteUserStore) MarkWatched(ctx context.Context, profileID, mediaItemI
 		duration = 0
 	}
 
-	writtenAt, err := s.playbackTime(ctx)
-	if err != nil {
+	return s.withPlaybackWrite(ctx, func(tx preferenceSettingsExecutor, at time.Time) error {
+		now := at.UTC().Format(time.RFC3339)
+		_, err := tx.ExecContext(ctx, markWatchedProgressSQL, profileID, mediaItemID, duration, at.UnixNano(), now, now, profileID, mediaItemID)
 		return err
-	}
-	now := writtenAt.UTC().Format(time.RFC3339)
-	_, err = s.db.ExecContext(ctx, markWatchedProgressSQL, profileID, mediaItemID, duration, writtenAt.UnixNano(), now, now, profileID, mediaItemID)
-	if err != nil {
-		return fmt.Errorf("marking watched: %w", err)
-	}
-	return nil
+	})
 }
 
 // ClearProgress removes any saved resume or watched state for an item.
@@ -1195,7 +1182,7 @@ func removeHistoryItems(ctx context.Context, tx *sql.Tx, profileID string, media
 // clearWatchedState raises the watched-state cutoff and deletes the progress
 // rows. The plays stay listed in history; at or before the cutoff they no
 // longer count as watched, and an import of one is skipped.
-func clearWatchedState(ctx context.Context, tx *sql.Tx, profileID string, mediaItemIDs []string, clearedAt time.Time) error {
+func clearWatchedState(ctx context.Context, tx preferenceSettingsExecutor, profileID string, mediaItemIDs []string, clearedAt time.Time) error {
 	mediaItemIDs = compactText(mediaItemIDs)
 	if len(mediaItemIDs) == 0 {
 		return nil
@@ -1211,7 +1198,7 @@ func clearWatchedState(ctx context.Context, tx *sql.Tx, profileID string, mediaI
 // the listing cutoff: a legacy NULL becomes the old hidden_before it stood
 // for, and a new row stores the empty string, which sorts before every
 // timestamp.
-func raiseHistoryCutoffs(ctx context.Context, tx *sql.Tx, profileID string, mediaItemIDs []string, at time.Time, removal bool) error {
+func raiseHistoryCutoffs(ctx context.Context, tx preferenceSettingsExecutor, profileID string, mediaItemIDs []string, at time.Time, removal bool) error {
 	if at.IsZero() {
 		at = time.Now().UTC()
 	}
@@ -1263,7 +1250,7 @@ func raiseHistoryCutoffs(ctx context.Context, tx *sql.Tx, profileID string, medi
 	return nil
 }
 
-func deleteClearedProgress(ctx context.Context, tx *sql.Tx, profileID string, mediaItemIDs []string) error {
+func deleteClearedProgress(ctx context.Context, tx preferenceSettingsExecutor, profileID string, mediaItemIDs []string) error {
 	ids, _ := json.Marshal(mediaItemIDs)
 	if _, err := tx.ExecContext(ctx, `
 		DELETE FROM watch_progress
