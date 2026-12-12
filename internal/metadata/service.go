@@ -538,6 +538,7 @@ type dedupLockRef struct {
 }
 
 type localProviderContext struct {
+	durationSeconds           int64
 	filePath                  string
 	representativeFilePath    string
 	observedRootPath          string
@@ -1220,6 +1221,7 @@ func (s *MetadataService) buildLocalProviderContext(ctx context.Context, content
 	}
 
 	return localProviderContext{
+		durationSeconds:           movieFileDuration(representativeFile),
 		filePath:                  representativeFilePath,
 		representativeFilePath:    representativeFilePath,
 		observedRootPath:          observedRootPath,
@@ -1603,6 +1605,8 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 	recordStaleIDs := req.ContentID != ""
 	var matchDecision *MatchDecision
 	var providerMatchErrors []error
+	var explicitMovieIDs map[string]string
+	var movieDuration int64
 	// nfoReplacedTagIDs holds the folder- and filename-tag ids an NFO's id set
 	// (nfoHintIDs) replaced at initial match; they are rejected once an NFO id
 	// a remote provider returned (nfoVerifiedIDs) survives the lookups.
@@ -1621,6 +1625,10 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			return nil, fmt.Errorf("initial match requires hints")
 		}
 		selectionHints := sanitizedMatchHintProviderIDs(req.Hints)
+		// A queued item can have a durable ID absent from its path.
+		// Search, title selection and validation must all use it.
+		suppressProviderIDValues(accumulatedIDs, req.recordedStaleProviderIDs)
+		overrideHintIDs(selectionHints, accumulatedIDs)
 		// Seed external IDs from hints. Hints.ContentID is Silo's local
 		// skeleton item ID, not a searchable provider ID.
 		if selectionHints.FileHash != "" {
@@ -1642,6 +1650,12 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			accumulatedIDs["_filepath"] = req.Hints.FilePath
 		}
 		suppressProviderIDValues(accumulatedIDs, req.recordedStaleProviderIDs)
+		// Capture explicit IDs before NFO hints or search results can add IDs.
+		if contentType == matchContentTypeMovie && req.Hints.DurationSeconds >= minMovieRuntimeValidationSeconds {
+			movieDuration = req.Hints.DurationSeconds
+			explicitMovieIDs = canonicalIdentityProviderIDs(accumulatedIDs)
+		}
+		preNFOHints := selectionHints
 		// The folder- and filename-tag ids an NFO's ids may replace.
 		tagIDs := unprotectedTrustedIDs(accumulatedIDs, req.ProviderIDs)
 
@@ -1776,7 +1790,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			!hasTransientMatchError(providerMatchErrors) {
 			maps.Copy(accumulatedIDs, nfoReplacedTagIDs)
 			suppressProviderIDValues(accumulatedIDs, provider404s.dropped)
-			selectionHints = sanitizedMatchHintProviderIDs(req.Hints)
+			selectionHints = preNFOHints
 			for key := range nfoReplacedTagIDs {
 				if accumulatedIDs[key] == "" {
 					clearHintIDs(selectionHints, []string{key})
@@ -1811,7 +1825,17 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 				ctx, hints, selectionCandidates, itemChain, searchQuery.Language,
 			)
 			providerMatchErrors = append(providerMatchErrors, validationErrors...)
-			return episodeWinner, episodeWinner != nil
+			if episodeWinner != nil {
+				return episodeWinner, true
+			}
+			if partialRemoteSearch {
+				return nil, false
+			}
+			runtimeWinner, runtimeErrors := ValidateMovieMatchByRuntime(
+				ctx, hints, selectionCandidates, itemChain, searchQuery.Language,
+			)
+			providerMatchErrors = append(providerMatchErrors, runtimeErrors...)
+			return runtimeWinner, runtimeWinner != nil
 		}
 
 		effectiveHints := selectionHints
@@ -1925,7 +1949,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		// rather than fetched and kept, and the providers re-supply the right
 		// ones. A choice that confirms or extends the match keeps them.
 		chosen := canonicalIdentityProviderIDs(req.callerProviderIDs)
-		req.identityCorrection = identityChoiceCorrects(chosen, storedItemIdentity(existing, req.durableProviderIDs))
+		req.identityCorrection = identityChoiceCorrects(chosen, storedItemIdentity(existing, req.durableProviderIDs, req.recordedStaleProviderIDs))
 		if req.identityCorrection {
 			for _, key := range trustedSearchIDKeys {
 				if chosen[key] == "" {
@@ -1953,16 +1977,13 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		if err != nil {
 			return nil, fmt.Errorf("loading existing item: %w", err)
 		}
-		if existing.TmdbID != "" {
-			accumulatedIDs["tmdb"] = existing.TmdbID
+		// Use the same stored identity for search and local corrections.
+		stored := storedItemIdentity(existing, req.durableProviderIDs, req.recordedStaleProviderIDs)
+		for key, value := range canonicalIdentityProviderIDs(stored) {
+			if !req.recordedStaleProviderIDs.has(key, value) {
+				accumulatedIDs[key] = value
+			}
 		}
-		if existing.TvdbID != "" {
-			accumulatedIDs["tvdb"] = existing.TvdbID
-		}
-		if existing.ImdbID != "" {
-			accumulatedIDs["imdb"] = existing.ImdbID
-		}
-		sanitizeCanonicalProviderIDsInPlace(accumulatedIDs)
 		contentType = existing.Type
 		suppressProviderIDValues(accumulatedIDs, req.recordedStaleProviderIDs)
 
@@ -2000,7 +2021,9 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		}
 		// Local metadata for a different title than the one kept is left
 		// out (identify_sticky.go).
-		stored := storedItemIdentity(existing, req.durableProviderIDs)
+		if req.Mode == ModeScheduledRefresh {
+			stored = accumulatedIDs
+		}
 		localHints := collectLocalIdentityHints(ctx, itemChain, searchQuery, req.recordedStaleProviderIDs)
 		skipLocalProvider, err = s.localIdentityConflict(ctx, req.Mode, req.ContentID, localHints, stored, req.recordedStaleProviderIDs)
 		if err != nil {
@@ -2010,6 +2033,12 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			localHints = nil
 		}
 		wonHints := applyLocalIdentityHints(ctx, localHints, accumulatedIDs, protectedKeys)
+		// A scoped retry of a rejected movie uses scheduled refresh. It
+		// must apply the same duration guard as the original queue attempt.
+		if req.Mode == ModeScheduledRefresh && contentType == matchContentTypeMovie && isProvisionalOwnershipStatus(existing.Status) {
+			movieDuration = localCtx.durationSeconds
+			explicitMovieIDs = canonicalIdentityProviderIDs(accumulatedIDs)
+		}
 		hinted := canonicalIdentityProviderIDs(wonHints)
 		if req.Mode == ModeManualRefresh && identityChoiceCorrects(hinted, stored) {
 			req.identityCorrection = true
@@ -2045,6 +2074,9 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 				) {
 					continue
 				}
+				if movieDuration > 0 && !localSidecarDenied(searchErr) {
+					providerMatchErrors = append(providerMatchErrors, searchErr)
+				}
 				slog.WarnContext(ctx, "metadata: refresh search error", "component", "metadata",
 					"provider", p.Slug(), "error", searchErr)
 				continue
@@ -2059,8 +2091,16 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			}
 		}
 		candidates := NormalizeCandidatesForLanguage(allResults, contentType, searchQuery.Language)
-		selectionItem := mediaItemWithProviderIDs(existing, accumulatedIDs)
-		if winner, ok := selectRefreshMatchCandidate(selectionItem, wonHints, candidates); ok && winner != nil {
+		hints := refreshMatchHints(existing, accumulatedIDs, wonHints, movieDuration)
+		winner, _ := selectInitialMatchCandidate(hints, candidates, nil)
+		if winner == nil && movieDuration >= minMovieRuntimeValidationSeconds && len(explicitMovieIDs) == 0 && !hasTransientMatchError(providerMatchErrors) {
+			// A scheduled retry may be the first attempt with both a measured
+			// duration and complete provider results.
+			var runtimeErrors []error
+			winner, runtimeErrors = ValidateMovieMatchByRuntime(ctx, hints, candidates, itemChain, searchQuery.Language)
+			providerMatchErrors = append(providerMatchErrors, runtimeErrors...)
+		}
+		if winner != nil {
 			maps.Copy(replacedProviderIDKeys,
 				applyCandidateProviderIDConsensus(accumulatedIDs, winner, quarantinedProviderIDKeys))
 		}
@@ -2163,7 +2203,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 				slog.WarnContext(ctx, "metadata: provider error", "component", "metadata",
 					"provider", p.Slug(), "error", err)
 			}
-			if req.Mode == ModeInitialMatch && !localSidecarDenied(err) {
+			if (req.Mode == ModeInitialMatch || movieDuration > 0) && !localSidecarDenied(err) {
 				providerMatchErrors = append(providerMatchErrors, err)
 			}
 			continue
@@ -2197,7 +2237,8 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 	// persistence drops them from the scanner's tag-anchored skeleton and
 	// moves it to the NFO's anchor (see shouldReanchorProviderContentID). A
 	// dead or unchecked NFO id leaves the tag ids alone.
-	if anyProviderIDKept(accumulatedIDs, nfoVerifiedIDs) {
+	nfoIDSurvived := anyProviderIDKept(accumulatedIDs, nfoVerifiedIDs)
+	if nfoIDSurvived {
 		rejectIdentityProviderIDs(rejectedIdentityIDs, accumulatedIDs, nfoReplacedTagIDs)
 	}
 	if len(replacedProviderIDKeys) > 0 {
@@ -2216,15 +2257,24 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 	// with the tag ids instead of keeping them under the NFO's fields. Later
 	// phases add no match errors, so this is decided before their fetches.
 	localUnreadable := localMetadataTemporarilyUnavailable(providerMatchErrors)
-	nfoIDsUnconfirmed := len(nfoReplacedTagIDs) > 0 && !anyProviderIDKept(accumulatedIDs, nfoVerifiedIDs)
+	nfoIDsUnconfirmed := len(nfoReplacedTagIDs) > 0 && !nfoIDSurvived
 	nfoIDsUnchecked := nfoIDsUnconfirmed && hasTransientMatchError(providerMatchErrors)
 	nfoIDsRejected := nfoIDsUnconfirmed && anyProviderIDIn(provider404s.dropped, nfoVerifiedIDs)
-	if req.Mode == ModeInitialMatch && (localUnreadable || nfoIDsUnchecked || nfoIDsRejected) {
+	nfoRetry := req.Mode == ModeInitialMatch && (localUnreadable || nfoIDsUnchecked || nfoIDsRejected)
+	runtimeMismatch := movieFeatureShortMismatch(movieDuration, accumulator.Runtime) &&
+		!nfoIDSurvived && !anyProviderIDKept(accumulatedIDs, explicitMovieIDs)
+	if nfoRetry || runtimeMismatch {
 		upsertStaleProviderIDValues(ctx, s.staleIDRepo, req.ContentID, provider404s.stale)
 		if matchDecision == nil {
 			matchDecision = &MatchDecision{Threshold: automaticMatchAcceptanceFloor}
 		}
-		matchDecision.Outcome = MatchOutcomeProviderTransient
+		if nfoRetry || (hasTransientMatchError(providerMatchErrors) && matchDecision.Outcome != MatchOutcomeMatched) {
+			matchDecision.Outcome = MatchOutcomeProviderTransient
+		} else {
+			matchDecision.Outcome = MatchOutcomeCandidateRejected
+			matchDecision.Rejection = MatchRejectionRuntimeMismatch
+			matchDecision.RequiredScore = 0
+		}
 		matchDecision.localSidecarUnreadable = localUnreadable
 		return &ProcessResult{Updated: false, Decision: matchDecision}, nil
 	}
@@ -2814,26 +2864,14 @@ func (s *MetadataService) persistItemAliases(ctx context.Context, contentID, lan
 }
 
 func preferredMetadataResultTitle(result *MetadataResult, language string) (string, string, bool, int) {
-	requested := baseMetadataLanguage(language)
-	titleLanguage := baseMetadataLanguage(result.TitleLanguage)
-	if strings.TrimSpace(result.Title) != "" && requested != "" && titleLanguage == requested && !result.TitleIsFallback {
-		return result.Title, titleLanguage, false, 3
-	}
-	for _, alias := range result.TitleAliases {
-		if strings.TrimSpace(alias.Title) != "" && requested != "" && baseMetadataLanguage(alias.Language) == requested {
-			return alias.Title, requested, false, 2
-		}
-	}
-	if strings.TrimSpace(result.Title) != "" && titleLanguage == "" && !result.TitleIsFallback {
-		return result.Title, "", false, 3
-	}
-	if requested != "" && strings.TrimSpace(result.OriginalTitle) != "" {
-		return result.OriginalTitle, baseMetadataLanguage(result.OriginalLanguage), true, 1
-	}
-	if strings.TrimSpace(result.Title) != "" {
-		return result.Title, titleLanguage, result.TitleIsFallback, 1
-	}
-	return result.OriginalTitle, baseMetadataLanguage(result.OriginalLanguage), true, 1
+	return preferredSearchResultTitle(SearchResult{
+		Name:             result.Title,
+		TitleLanguage:    result.TitleLanguage,
+		TitleIsFallback:  result.TitleIsFallback,
+		TitleAliases:     result.TitleAliases,
+		OriginalTitle:    result.OriginalTitle,
+		OriginalLanguage: result.OriginalLanguage,
+	}, language)
 }
 
 func metadataTitlePreferenceRank(titleLanguage string, fallback bool, language string) int {
@@ -2972,7 +3010,7 @@ func (s *MetadataService) mergeAndPersist(
 	// new identity. The id may move first: a rename keeps the children, but a
 	// merge onto another row takes on that row's, whose edits are its own.
 	replacesShow := req.identityCorrection && normalizeItemTypeForContentID(contentType) == matchContentTypeSeries &&
-		correctionNamesDifferentShow(contentType, storedItemIdentity(existingItem, req.durableProviderIDs), accumulator.ProviderIDs)
+		correctionNamesDifferentShow(contentType, storedItemIdentity(existingItem, req.durableProviderIDs, req.recordedStaleProviderIDs), accumulator.ProviderIDs)
 	// A Reset to Provider resets the row it was asked for. Like replacesShow,
 	// it doesn't follow a merge onto another row, whose edits and locks are
 	// that row's own: the merged row gets an ordinary refresh.
@@ -3085,7 +3123,7 @@ func (s *MetadataService) mergeAndPersist(
 	suppressProviderIDValues(durableIDs, accumulator.sameRunStaleProviderIDs)
 	// The identity the item being written holds, before a correction's
 	// rejected IDs leave it: they are what shows the item is the wrong match.
-	writtenIdentity := storedItemIdentity(existingItem, durableIDs)
+	writtenIdentity := storedItemIdentity(existingItem, durableIDs, nil)
 	suppressProviderIDValues(durableIDs, accumulator.rejectedIdentityProviderIDs)
 	if len(durableIDs) > 0 {
 		if accumulator.ProviderIDs == nil {
@@ -3181,6 +3219,13 @@ func (s *MetadataService) mergeAndPersist(
 		suppressProviderIDValues(existingResult.ProviderIDs, accumulator.recordedStaleProviderIDs)
 		suppressProviderIDValues(existingResult.ProviderIDs, accumulator.sameRunStaleProviderIDs)
 		suppressProviderIDValues(existingResult.ProviderIDs, accumulator.rejectedIdentityProviderIDs)
+		// Provider IDs only fill empty fields during merge. Keep the durable
+		// IDs this item resolved against over any conflicting legacy columns.
+		for key, id := range canonicalIdentityProviderIDs(durableIDs) {
+			if id == accumulator.ProviderIDs[key] {
+				existingResult.ProviderIDs[key] = id
+			}
+		}
 		for key := range accumulator.replacedProviderIDKeys {
 			delete(existingResult.ProviderIDs, key)
 		}
@@ -5309,25 +5354,17 @@ func (s *MetadataService) resolveSeriesRefreshProviderIDs(ctx context.Context, s
 	if series == nil {
 		return accumulatedIDs, nil
 	}
-	if series.TmdbID != "" {
-		accumulatedIDs["tmdb"] = series.TmdbID
-	}
-	if series.TvdbID != "" {
-		accumulatedIDs["tvdb"] = series.TvdbID
-	}
-	if series.ImdbID != "" {
-		accumulatedIDs["imdb"] = series.ImdbID
-	}
 	durableIDs, err := s.loadDurableProviderIDs(ctx, series.ContentID)
 	if err != nil {
 		return nil, err
 	}
-	maps.Copy(accumulatedIDs, durableIDs)
-	sanitizeCanonicalProviderIDsInPlace(accumulatedIDs)
 	recordedStaleIDs, err := s.loadRecordedStaleProviderIDs(ctx, series.ContentID)
 	if err != nil {
 		return nil, err
 	}
+	maps.Copy(accumulatedIDs, durableIDs)
+	maps.Copy(accumulatedIDs, storedItemIdentity(series, durableIDs, recordedStaleIDs))
+	sanitizeCanonicalProviderIDsInPlace(accumulatedIDs)
 	suppressProviderIDValues(accumulatedIDs, recordedStaleIDs)
 
 	itemChain, err := s.resolveChainCached(ctx, folderID, "series")
@@ -5383,8 +5420,8 @@ func (s *MetadataService) resolveSeriesRefreshProviderIDs(ctx context.Context, s
 		}
 	}
 	candidates := NormalizeCandidatesForLanguage(allResults, series.Type, searchQuery.Language)
-	selectionItem := mediaItemWithProviderIDs(series, accumulatedIDs)
-	if winner, ok := selectRefreshMatchCandidate(selectionItem, nil, candidates); ok && winner != nil {
+	hints := refreshMatchHints(series, accumulatedIDs, nil, 0)
+	if winner, ok := selectInitialMatchCandidate(hints, candidates, nil); ok && winner != nil {
 		applyCandidateProviderIDConsensus(accumulatedIDs, winner, nil)
 	}
 	suppressProviderIDValues(accumulatedIDs, recordedStaleIDs)
@@ -11655,16 +11692,17 @@ func canonicalIdentityProviderIDs(ids map[string]string) map[string]string {
 	return chosen
 }
 
-// storedItemIdentity returns the TMDB, TVDB and IMDb IDs an item
-// already has: its columns, then its durable provider-ID rows for any key the
-// columns leave empty.
-func storedItemIdentity(item *models.MediaItem, durable map[string]string) map[string]string {
+// storedItemIdentity returns the identity used to recognize a correction.
+// An item's live durable rows take precedence over its legacy columns, just
+// as they do for ownership checks. A column can still be the only ID after
+// an edit. Keep dead IDs where no replacement exists for correction checks.
+func storedItemIdentity(item *models.MediaItem, durable map[string]string, stale providerIDValueSet) map[string]string {
 	stored := storedIdentityProviderIDs(item)
 	if stored == nil {
 		stored = map[string]string{}
 	}
 	for key, value := range canonicalIdentityProviderIDs(durable) {
-		if strings.TrimSpace(stored[key]) == "" {
+		if !stale.has(key, value) || strings.TrimSpace(stored[key]) == "" {
 			stored[key] = value
 		}
 	}
@@ -11732,17 +11770,6 @@ func correctionNamesDifferentShow(itemType string, stored, resolved map[string]s
 		}
 	}
 	return true
-}
-
-func mediaItemWithProviderIDs(item *models.MediaItem, providerIDs map[string]string) *models.MediaItem {
-	if item == nil {
-		return nil
-	}
-	selectionItem := *item
-	selectionItem.TmdbID = strings.TrimSpace(providerIDs[contentid.ProviderTMDB])
-	selectionItem.TvdbID = strings.TrimSpace(providerIDs[contentid.ProviderTVDB])
-	selectionItem.ImdbID = strings.TrimSpace(providerIDs[contentid.ProviderIMDB])
-	return &selectionItem
 }
 
 // applyLocalIdentityHints folds the curated tmdb/imdb/tvdb ids the chain's

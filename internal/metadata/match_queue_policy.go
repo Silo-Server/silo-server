@@ -15,8 +15,8 @@ var (
 )
 
 const (
-	movieMatcherRevision       = 13
-	seriesMatcherRevision      = 12
+	movieMatcherRevision       = 14
+	seriesMatcherRevision      = 13
 	movieQueueRetryDelay       = 15 * time.Second
 	seriesRootQueueQuietWindow = 10 * time.Second
 	seriesRootQueueRetryDelay  = 30 * time.Second
@@ -50,8 +50,11 @@ func matchQueueBackoffExpr(basePlaceholder, maxPlaceholder string) string {
 
 // movieMatchQueueFileIdentitySQL includes the scanned group key: a rescan that
 // changes a file's parsed identity must wake a row backed off on the old one.
-// It also includes the group's operator override, for the same reason.
-var movieMatchQueueFileIdentitySQL = "mf.file_path || '|' || mf.content_group_key || " + matchQueueGroupOverrideSQL("mf")
+// A replacement at the same path may now have a useful duration. A movie
+// split into parts cannot use that evidence. Mirror movieFileDuration.
+var movieMatchQueueFileIdentitySQL = `mf.file_path || '|' || mf.content_group_key ||
+	CASE WHEN mf.duration > 0 AND mf.presentation_kind IS DISTINCT FROM 'multipart_movie'
+		THEN '|duration:' || mf.duration::text ELSE '' END || ` + matchQueueGroupOverrideSQL("mf")
 
 // matchQueueGroupOverrideHashSQL hashes the forced values of the operator
 // override aliased group_override. The matcher reads those values, so saving,
