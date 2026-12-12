@@ -1,6 +1,7 @@
 package pgstore
 
 import (
+	"context"
 	"time"
 
 	"github.com/google/uuid"
@@ -15,6 +16,17 @@ import (
 type PostgresUserStore struct {
 	pool   *pgxpool.Pool
 	userID int
+	// db runs the profile reads, the profile update, the preference-settings
+	// transaction and the profile delete. It is the pool, or the connection of
+	// a session the caller holds a lock on (BindSession).
+	db storeExecutor
+}
+
+// storeExecutor is the pool or one connection: what the profile methods that
+// can run on a caller's session need.
+type storeExecutor interface {
+	preferenceSettingsExecutor
+	Begin(ctx context.Context) (pgx.Tx, error)
 }
 
 // Compile-time interface check.
@@ -25,7 +37,7 @@ var _ userstore.SectionOverrideEnumerator = (*PostgresUserStore)(nil)
 
 // newStore creates a PostgresUserStore scoped to a user.
 func newStore(pool *pgxpool.Pool, userID int) *PostgresUserStore {
-	return &PostgresUserStore{pool: pool, userID: userID}
+	return &PostgresUserStore{pool: pool, userID: userID, db: pool}
 }
 
 // profilePlanArgs plans a profile-scoped read for its bound values on every

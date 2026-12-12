@@ -138,7 +138,7 @@ func (f *fakeHome) HomeSectionItems(_ context.Context, sectionID string, viewer 
 	return handlers.SectionView{}, &handlers.APIError{Status: http.StatusNotFound, Code: "not_found", Message: "Section not found"}
 }
 
-func (f *fakeHome) Recipes() []handlers.RecipeCategoryView {
+func (f *fakeHome) Recipes(context.Context) []handlers.RecipeCategoryView {
 	return []handlers.RecipeCategoryView{
 		{Category: "library_staples", Recipes: []recipes.RecipeDefinition{{Type: "recently_added", Category: recipes.CategoryLibraryStaples, Presets: []recipes.GalleryPreset{}, AvoidDuplicates: true}}},
 		{Category: "mood", Recipes: []recipes.RecipeDefinition{{Type: "mood", Category: recipes.CategoryMood, SupportsRotation: true, Presets: []recipes.GalleryPreset{

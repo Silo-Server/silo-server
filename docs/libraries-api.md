@@ -22,6 +22,13 @@ pages. Percent signs and underscores are literal characters.
 | Stale IDs | Title, provider, provider ID, library name | Actionable provider IDs only |
 | Unmatched items | Title, type, status, library name | Optional `ignored` |
 
+The roots list holds one item per scanned group and is ordered by the group's
+`last_seen_at`, newest first: the last time a scan changed what it records for that
+group. A scan that finds a group unchanged leaves the time alone, except that a full
+scan can rewrite a group with files under two separate library paths, because each
+path infers the group from its own files. A group that no scan has changed since the
+upgrade keeps the time it was last seen before the upgrade.
+
 The web administration page loads diagnostics when their section opens. It requests
 more results through **Load more** and starts a new first page when the search changes.
 Unmatched items are the exception: they load with the page, for the section's count,
@@ -31,6 +38,25 @@ Sorting controls on diagnostic tables sort the loaded results.
 Library poster uploads allow a file of up to 10 MiB plus 1 MiB of multipart framing.
 The file limit is checked separately from the total request size. Accepted library
 deletion and metadata-refresh jobs return their canonical job URI in `Location`.
+
+The poster part must declare `image/jpeg`, `image/png` or `image/webp`; any other type
+answers `400`. After that the server goes by the file's bytes, not the declared type. A
+still JPEG, PNG or WebP that fits within 1920×1080 after its EXIF rotation is stored byte
+for byte. A larger or animated JPEG, PNG or WebP, or a GIF, is stored as a WebP within
+1920×1080, turned upright, converted to sRGB and without metadata. A file in any other
+format, such as TIFF, HEIF, AVIF or SVG, or one whose pixel data does not decode,
+answers `400`. The stored bytes go under a key named for their
+SHA-256, `library-posters/{library_id}/poster/original.{sha256}{ext}`, where `ext`
+is `.jpg`, `.png` or `.webp` to match their format, so each new image gets a new
+`poster_url` and the same upload keeps one key. A replaced or cleared poster with such
+a key stays in storage for 76 hours, so a link already handed out keeps working until it
+expires, which falls within that time at the default link grace; deleting a whole library
+is outside that promise. A poster
+uploaded before this scheme, `library-posters/{library_id}{ext}`, is deleted as soon as an
+upload or clear replaces it, and links already handed out for it stop working. An upload
+answers `503` with `Retry-After: 30` while the artwork collector or another upload holds
+the key, when the collector's queue cannot be read, and on a server with no such queue.
+Change library posters only after every node of a cluster runs a version with this scheme.
 
 ## Unmatched items
 
@@ -114,9 +140,16 @@ is ignored. `state` is the first that applies:
 
 `GET /api/v2/libraries/capabilities` (`getLibraryCapabilities`, administrators
 only) is the feature-detection document for these library features; it answers
-`realtime_monitoring: true`, `trickplay: true`, and `ignore_unmatched: true` (the
-unmatched-item ignore operations above) alongside the common capability members. `trickplay_supported` reports whether public asset storage is configured,
-so administrators can enable seek previews when creating the first library.
+`realtime_monitoring: true`, `trickplay: true`, `trickplay_sidecars: true`, and
+`ignore_unmatched: true` (the unmatched-item ignore operations above) alongside
+the common capability members. `trickplay_sidecars` covers the library's
+`trickplay_generate` setting: on (the default when omitted on create), Silo
+imports a Jellyfin `.trickplay` folder or Emby/Roku `.bif` file beside a video
+and makes previews with FFmpeg for files without one; off, it only imports
+sidecars and keeps the FFmpeg previews it already made (see
+[trickplay](architecture/trickplay.md#sidecars)). `trickplay_supported` reports
+whether public asset storage is configured, so administrators can enable seek
+previews when creating the first library.
 
 Scans the monitor queues carry the trigger `realtime_monitor`.
 

@@ -31,11 +31,16 @@ this order:
 1. `manifest`, `application/json`, at most 65,536 bytes.
 2. `bundle`, `application/gzip`, bounded by the advertised `max_bundle_bytes`.
 
-The optional `X-Profile-Id` attributes the captured report. It must match the
-manifest and belong to the authenticated account; child profiles are forbidden.
-It is independent of the current viewer and does not require an active viewer
-PIN. The existing service validates attribution, schema, destination, consent,
-archive metadata and quota before accepting a report.
+The optional `X-Profile-Id` header and the manifest's `report.profile_id` identify
+the profile that captured the report. Either may supply the ID. If both are
+present they must agree, or the server returns `400`. The server attributes the
+report to any profile on the authenticated account, including a child profile.
+An ID that is not a profile on the account, such as one deleted since capture,
+is ignored and the report is stored without attribution. The capturing profile
+may differ from the current viewer. Attribution does not require a viewer PIN.
+
+Clients may send a child profile's report only to its own server. They must
+never send it to the hosted Silo Diagnostics collector.
 
 Ingress streams the gzip part through the existing validator without buffering
 the complete multipart body in Huma. It applies the live bundle limit plus the

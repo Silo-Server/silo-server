@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"sort"
@@ -22,10 +23,12 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/httpstream"
+	"github.com/Silo-Server/silo-server/internal/mediacontainer"
 	"github.com/Silo-Server/silo-server/internal/playback/keyframes"
 	"github.com/Silo-Server/silo-server/internal/processmetrics"
 
 	"github.com/Silo-Server/silo-server/internal/procgroup"
+	"github.com/Silo-Server/silo-server/internal/siloffmpeg"
 )
 
 const (
@@ -75,23 +78,37 @@ const remuxIDRPrimerSeconds = 0.001
 // Resolved once at first call, then cached for the process lifetime.
 func ffmpegBinary() string {
 	ffmpegOnce.Do(func() {
-		resolvedFFmpegPath = discoverFFmpegPath(runtime.GOOS, exec.LookPath)
+		bundled := ""
+		if runtime.GOOS == darwinGOOS {
+			bundled = bundledFFmpegPath()
+		}
+		resolvedFFmpegPath = discoverFFmpegPath(runtime.GOOS, bundled, exec.LookPath)
 	})
 	return resolvedFFmpegPath
 }
 
-func discoverFFmpegPath(goos string, lookPath func(string) (string, error)) string {
+// bundledFFmpegPath is the Silo FFmpeg that `silo node install` unpacks beside
+// a macOS node's binary, or "" when this executable's path is unknown.
+func bundledFFmpegPath() string {
+	exe, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = resolved
+	}
+	return siloffmpeg.BundledFFmpeg(filepath.Dir(exe))
+}
+
+// discoverFFmpegPath picks the first FFmpeg present: on a Mac, bundled (the
+// node's own Silo FFmpeg) and then MacOSFFmpegPaths; elsewhere Silo FFmpeg and
+// then jellyfin-ffmpeg. PATH is the last resort on both.
+func discoverFFmpegPath(goos, bundled string, lookPath func(string) (string, error)) string {
 	candidates := []string{siloFFmpegPath, jellyfinFFmpegPath}
 	if goos == darwinGOOS {
-		// Prefer Silo FFmpeg when installed, then Homebrew's keg-only full
-		// build on Apple Silicon and Intel Macs (Homebrew's regular FFmpeg
-		// omits libass and other filters Silo uses); PATH remains the final
-		// portable fallback.
-		candidates = []string{
-			siloFFmpegPath,
-			homebrewFFmpegFullAppleSilicon,
-			homebrewFFmpegFullIntel,
-			jellyfinFFmpegPath,
+		candidates = append(MacOSFFmpegPaths(), jellyfinFFmpegPath)
+		if bundled != "" {
+			candidates = append([]string{bundled}, candidates...)
 		}
 	}
 	for _, candidate := range candidates {
@@ -102,10 +119,12 @@ func discoverFFmpegPath(goos string, lookPath func(string) (string, error)) stri
 	return ffmpegExecutable
 }
 
-// HomebrewFFmpegFull reports whether path is Homebrew's keg-only ffmpeg-full,
-// the build discovery prefers on a Mac.
-func HomebrewFFmpegFull(path string) bool {
-	return path == homebrewFFmpegFullAppleSilicon || path == homebrewFFmpegFullIntel
+// MacOSFFmpegPaths are the FFmpeg installs a Mac can run Silo with, besides a
+// node's bundled Silo FFmpeg, in the order discovery prefers them: Silo FFmpeg
+// installed by hand, then Homebrew's keg-only ffmpeg-full on Apple Silicon and
+// Intel Macs. Homebrew's regular ffmpeg omits libass and other filters Silo uses.
+func MacOSFFmpegPaths() []string {
+	return []string{siloFFmpegPath, homebrewFFmpegFullAppleSilicon, homebrewFFmpegFullIntel}
 }
 
 // ResolveFFmpegPath returns the ffmpeg binary the playback pipeline executes
@@ -319,9 +338,11 @@ type remuxIDRPrimer struct {
 const (
 	// remuxIDRPrimerBudget bounds how long a remux start waits for the
 	// primer lookup. A warm lookup is a few small reads; a cold one also
-	// reads the file's Cues, and keeps running past the budget to cache
-	// them for the next start.
-	remuxIDRPrimerBudget = 300 * time.Millisecond
+	// reads the file's Cues, and keeps running past the budget, and past
+	// its caller, for up to remuxIDRPrimerLookupTimeout to cache them for
+	// the next start.
+	remuxIDRPrimerBudget        = 300 * time.Millisecond
+	remuxIDRPrimerLookupTimeout = 10 * time.Second
 	// maxRemuxIDRPrimerLookups bounds the lookups in flight. When storage
 	// stalls they all wait on it, and later starts skip the primer at once
 	// rather than queue.
@@ -346,16 +367,23 @@ var lookupRemuxIDRPrimer = findRemuxIDRPrimer
 // on the keyframe at origin, or nil so the remux serves the plain seeked
 // copy. It runs no FFmpeg and waits at most remuxIDRPrimerBudget.
 func resolveRemuxIDRPrimer(ctx context.Context, filePath string, origin float64) *remuxIDRPrimer {
+	if ctx.Err() != nil {
+		return nil
+	}
 	select {
 	case remuxIDRPrimerLookups <- struct{}{}:
 	default:
 		return nil
 	}
 	lookup := lookupRemuxIDRPrimer
+	// A seek ends the stream that asked; the lookup carries on so the next
+	// start finds the index cached.
+	lookupCtx, cancelLookup := context.WithTimeout(context.WithoutCancel(ctx), remuxIDRPrimerLookupTimeout)
 	result := make(chan *remuxIDRPrimer, 1)
 	go func() {
+		defer cancelLookup()
 		defer func() { <-remuxIDRPrimerLookups }()
-		result <- lookup(filePath, origin)
+		result <- lookup(lookupCtx, filePath, origin)
 	}()
 	budget := time.NewTimer(remuxIDRPrimerBudget)
 	defer budget.Stop()
@@ -378,12 +406,12 @@ func resolveRemuxIDRPrimer(ctx context.Context, filePath string, origin float64)
 // reading through the core): the concat list would name it outside the
 // restrictions fspath.CommandContext gives it, so fspath.FFConcatFileURL
 // refuses it before any read.
-func findRemuxIDRPrimer(filePath string, origin float64) *remuxIDRPrimer {
+func findRemuxIDRPrimer(ctx context.Context, filePath string, origin float64) *remuxIDRPrimer {
 	fileURL, err := fspath.FFConcatFileURL(filePath)
 	if err != nil {
 		return nil
 	}
-	idx, err := keyframes.Load(context.Background(), filePath)
+	idx, err := keyframes.Load(ctx, filePath)
 	if err != nil || len(idx.Keyframes) < 2 || idx.Keyframes[0] > remuxIDRPrimerMaxFirstKeyframe {
 		return nil
 	}
@@ -401,10 +429,10 @@ func findRemuxIDRPrimer(filePath string, origin float64) *remuxIDRPrimer {
 	if !near(k, tolerance) || near(k-1, 2*tolerance) || near(k+1, 2*tolerance) {
 		return nil
 	}
-	if firstIDR, err := idx.HEVCKeyframeIsIDR(0); err != nil || !firstIDR {
+	if firstIDR, err := idx.HEVCKeyframeIsIDR(ctx, 0); err != nil || !firstIDR {
 		return nil
 	}
-	if anchorIDR, err := idx.HEVCKeyframeIsIDR(k); err != nil || anchorIDR {
+	if anchorIDR, err := idx.HEVCKeyframeIsIDR(ctx, k); err != nil || anchorIDR {
 		return nil
 	}
 	return &remuxIDRPrimer{fileURL: fileURL, firstPTS: cues[0], anchorPTS: cues[k], anchorSeconds: origin}
@@ -417,9 +445,10 @@ func findRemuxIDRPrimer(filePath string, origin float64) *remuxIDRPrimer {
 // parses, so they never fall just before the keyframe they name.
 func (p *remuxIDRPrimer) concatList() string {
 	format := func(seconds float64) string { return strconv.FormatFloat(math.Ceil(seconds*1e6)/1e6, 'f', 6, 64) }
+	entryOpts := mediacontainer.LocalConcatEntryOptions()
 	return "ffconcat version 1.0\n" +
-		"file " + p.fileURL + "\ninpoint " + format(p.firstPTS) + "\noutpoint " + format(p.firstPTS+remuxIDRPrimerSeconds) + "\n" +
-		"file " + p.fileURL + "\ninpoint " + format(p.anchorPTS) + "\n"
+		"file " + p.fileURL + "\n" + entryOpts + "inpoint " + format(p.firstPTS) + "\noutpoint " + format(p.firstPTS+remuxIDRPrimerSeconds) + "\n" +
+		"file " + p.fileURL + "\n" + entryOpts + "inpoint " + format(p.anchorPTS) + "\n"
 }
 
 // RemuxStreamOriginQueryParam is the query parameter a seeked progressive
@@ -456,7 +485,7 @@ func buildRemuxArgsWithLeadingPictureDropV3(filePath, outputFormat string, seekS
 	audioInput := 0
 	if primer != nil {
 		args = append(args, inputFlags...)
-		args = append(args, "-f", "concat", "-safe", "0", "-protocol_whitelist", "file,pipe", "-i", "pipe:0")
+		args = append(args, ffmpegProtocolWhitelistArg, "file,pipe", ffmpegFormatWhitelistArg, ffmpegConcatDemuxer, "-f", ffmpegConcatDemuxer, "-safe", "0", "-i", "pipe:0")
 		audioInput = 1
 	}
 	args = append(args, inputFlags...)
@@ -482,6 +511,9 @@ func buildRemuxArgsWithLeadingPictureDropV3(filePath, outputFormat string, seekS
 		args = append(args, "-threads", "1")
 	}
 
+	if !fspath.IsRelayed(filePath) {
+		args = append(args, localMediaInputRestrictions()...)
+	}
 	args = append(args, "-i", filePath)
 
 	// Strip metadata/chapters and skip subtitle/data streams — the remux

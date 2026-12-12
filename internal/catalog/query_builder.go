@@ -456,7 +456,9 @@ func (qb *QueryBuilder) buildRule(rule QueryRule) (string, error) {
 	case "last_watched":
 		return qb.buildLastWatchedClause(rule)
 	case "added_at":
-		return qb.buildTimestampRuleClause(qb.addedAtFilterExpr(), rule)
+		// The episode relation projects the episode's own created_at, the
+		// time episode_catalog_entries stores as episode_created_at.
+		return qb.buildTimestampRuleClause(qb.alias+".created_at", rule)
 	case "release_date":
 		return qb.buildReleaseDateClause(rule)
 	case querySortLatestEpisodeAdded:
@@ -479,6 +481,8 @@ func (qb *QueryBuilder) buildRule(rule QueryRule) (string, error) {
 		return qb.buildTextRuleClause(qb.alias+".episode_series_title", rule)
 	case ruleFieldDecade:
 		return qb.buildDecadeClause(rule)
+	case ruleFieldKeyword:
+		return qb.buildKeywordClause(queryColumnSQL(qb.alias, def.columnSQL), rule)
 	case querySortRuntime, querySortRatingTMDb, querySortRatingRTCritic, querySortRatingRTAudience:
 		return qb.buildNumericRuleClause(queryColumnSQL(qb.alias, def.columnSQL), rule)
 	case "resolution":
@@ -1527,13 +1531,6 @@ func (qb *QueryBuilder) releaseDateSortExpr() string {
 	return ReleaseDateSortSQL(qb.alias)
 }
 
-func (qb *QueryBuilder) addedAtFilterExpr() string {
-	if isEpisodeCatalogScope(qb.mediaScope) {
-		return fmt.Sprintf("%s.episode_created_at", qb.alias)
-	}
-	return fmt.Sprintf("%s.created_at", qb.alias)
-}
-
 func (qb *QueryBuilder) orderByExpr(expr, dir string, nullsLast bool, titleExpr string) string {
 	qb.cursorTerms = []queryCursorTerm{{expression: expr, descending: dir == "DESC", nullsLast: nullsLast || dir != "DESC"}, {expression: titleExpr, nullsLast: true}, {expression: qb.alias + ".content_id", nullsLast: true}}
 	clause := fmt.Sprintf("ORDER BY %s %s", expr, dir)
@@ -1958,6 +1955,26 @@ func (qb *QueryBuilder) ebookPlaysSortPlan() (string, []string, []any) {
 func (qb *QueryBuilder) lastAirDateSortPlan() (string, []string) {
 	expr := queryColumnSQL(qb.alias, latestAvailableAirDateColumn)
 	return expr, nil // denormalized column — no JOIN required
+}
+
+// buildKeywordClause matches one of a title's keywords whole, the way a
+// title "is" rule compares text: a title matches "is anime" whether its
+// metadata wrote "anime" or "Anime". The keywords GIN index serves only exact
+// containment, so this reads each candidate's keywords; the rule's other
+// conditions and the library scope bound the candidates. is_not also matches
+// a title with no keywords.
+func (qb *QueryBuilder) buildKeywordClause(column string, rule QueryRule) (string, error) {
+	match, arg, err := textRuleClause("keyword", QueryRule{Field: rule.Field, Op: "is", Value: rule.Value}, qb.argIdx)
+	if err != nil {
+		return "", err
+	}
+	qb.args = append(qb.args, arg)
+	qb.argIdx++
+	clause := fmt.Sprintf("EXISTS (SELECT 1 FROM unnest(%s) AS keyword WHERE %s)", column, match)
+	if rule.Op == "is_not" {
+		return "NOT " + clause, nil
+	}
+	return clause, nil
 }
 
 func (qb *QueryBuilder) buildEqualityClause(column string, isArray bool, value any, negate bool) string {

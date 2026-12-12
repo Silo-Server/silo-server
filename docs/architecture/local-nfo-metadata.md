@@ -289,11 +289,16 @@ by mode:
   changes it.
 
 A manual refresh or Identify that corrects the match (the chosen IDs contradict
-the stored ones) also empties the stored fields, credits and localized text it
-may rewrite, so a value the new match lacks does not outlive the previous title.
-Locks and manual translations hold, and the title and artwork stay. A refresh or
-Identify that keeps the match never clears a stored field, credit or localized
-text the providers leave empty.
+the stored ones) also empties the stored fields, credits, localized text and
+provider artwork it may rewrite, so a value or image the new match lacks does not
+outlive the previous title. Locks and manual translations hold, the title stays,
+and so does artwork from the item's folder, an upload or the video. Only a write
+in the item's own language picks the base row's artwork, so a correction written
+in another language (an Identify from a library in another language, or a
+corrected NFO in a library whose language isn't adopted) leaves the base row's
+artwork as stored; it still rebuilds that language's localized artwork. A
+refresh or Identify that keeps the match never clears a stored field, credit or
+localized text the providers leave empty.
 
 Whenever a run keeps an identity the NFO's IDs contradict, it logs the
 conflict and leaves the NFO provider out of every phase of that run (series,
@@ -507,9 +512,10 @@ Caching and refresh:
   That folder is opened as an `os.Root`, that file must be the same file
   reached through it, and the image is read through it. Every cataloged
   file under the folder is tried before it is refused. Anything else stays
-  the outside-roots failure, except that a storage error while checking, or
-  a failed listing, is a read failure retried as usual. The admin image
-  picker reads sidecars the same way. When
+  the outside-roots failure, except that a storage error while checking, a
+  failed listing, or a cataloged file that differs from its cataloged self
+  only by identity (the next bullet) is a read failure retried as usual. The
+  admin image picker reads sidecars the same way. When
   the re-check or the read fails, the processor probes, through
   `internal/rootcheck`, the nearest folder that exists at or above the file's
   folder, searching no higher than the library root: unless it lists entries
@@ -531,6 +537,60 @@ Caching and refresh:
   structurally-unusable (non-regular, over-cap) paths are stable failures with
   a long retry deferral; recovery is refresh-driven — the provider-artwork
   backfill sweep deliberately skips `file://` sources.
+- The read of the image file never compares inode numbers: a network file
+  system can renumber a file between two calls while nothing changed. The leaf
+  is read when it is a regular file whose size and modification time equal
+  what `Lstat` saw just before. A leaf that is not a regular file when `Lstat`
+  runs (a pipe, a device) fails with `local image is not a regular file`, a
+  stable failure. A leaf that is a different file when opened (a link to a
+  file of another size, a pipe, a file of another size or time) fails with
+  `local image read failed: file changed while it was opened`, which is not a
+  stable failure, so the job retries on its backoff instead of parking. A leaf
+  removed after the `Lstat` fails as a missing file.
+  The open does not block, so a pipe swapped in cannot hold a worker. Two
+  residuals stay inside the library root, which `os.Root` still confines: a
+  regular file of the same size and time swapped in during that window is read,
+  and so is a leaf symlink to a file of equal size and time, because `os.Root`
+  follows links that stay inside the root. The two folder checks keep
+  their identity proofs, the library root as the directory that was opened and
+  the cataloged file as the file reached through the opened folder, and
+  treat a mismatch that is only identity (a directory that is the same path, or
+  two regular files of equal size and time) as transient:
+  `local image read failed: library root changed while it was opened` and
+  `local image read failed: cataloged file changed while it was checked`. A
+  later file that vouches for the folder still wins, and a path that really
+  leaves the roots keeps the stable outside-roots failure.
+- Theme song discovery never compares inode numbers either. A theme file
+  whose probe succeeds is listed only when an `Lstat` after the probe shows a
+  regular file with the size and modification time the directory listing gave.
+  A file that became a link, or has another size or time, makes the scan keep
+  that directory's saved themes as they were.
+- An admin's item Refresh, Reset or Complete Refresh reads local artwork files
+  again: the jobs it enqueues for the item, its extra backdrops, its seasons and
+  its episodes run again even when an earlier job for the same source
+  succeeded. A copy that is already running may have read the file before the
+  request, so the enqueue sets `rerun_requested` on its row; when that copy
+  finishes, succeeded or failed, `MarkSucceeded` or `MarkFailed` returns the row
+  to the queue with a fresh attempt budget and clears the flag, and a worker
+  claims the successor only after that, so its bytes publish last. Scans, the
+  scheduled refresh and the library refresh job set neither. A worker running
+  older code ignores the flag and finishes the row; the admin can ask again.
+- Local jobs refused under the earlier inode check
+  (`local image is not a regular file`, `local image path outside library
+  roots`) are requeued once, by the first image-cache drain that finds no live
+  node still running code from before the replay. A node's heartbeat names its
+  build (`node_heartbeats.build_revision`; `unknown` when the binary carries no
+  revision), and an empty value in a heartbeat from the last fifteen minutes
+  holds the replay back, so a worker running older code cannot park a
+  requeued job again. It is a heartbeat check, not proof that every older
+  worker has stopped: one whose beats failed for longer than that can still
+  park a requeued job. The replay runs in one transaction with the one-row
+  `local_artwork_replay_state`, so two nodes cannot both run it, and it moves
+  jobs in `queued`, `failed` and `running` status (a running row's lease is
+  cleared, so its worker's late mark matches nothing) to `queued` with a fresh
+  attempt budget. Remote, succeeded and other-error jobs are not touched. A
+  job that fails for a real reason, a file that is not regular or a path that
+  leaves the roots, spends that budget and parks again.
 - Until the copy lands, a slot keeps serving the copy it already has. With
   nothing cached, it serves the best remote image the refresh found: for items
   the best remote candidate by the `applyBestImages` rules, for seasons and
@@ -662,6 +722,75 @@ a title's interactive artwork refresh leaves those person jobs out of its
 scope. A person refresh keeps a cached NFO photo over a provider's. Like other
 local artwork, NFO photos are used only while `metadata.cache_images` is on;
 photos already copied stay (the stored-artwork release leaves people alone).
+
+### Multi-library precedence
+
+A title held by several libraries has one slot per artwork kind, and each
+library offers its own local files. Each library's writes record what it saw
+in `local_artwork_observations`, one row per target (item, season or episode)
+and library: for each slot the library read cleanly, the candidates it offered
+(source, name tier and the file that supplied it), or none. A slot the library
+could not read cleanly is absent from its row. A write in a library
+(`artworkFence.plan` for items, `childArtworkPlan` for seasons and episodes)
+folds the fresh view of its own library and the stored rows of the others into
+one action per slot (`selectLocalArtwork`):
+
+1. A locked slot is kept.
+2. A slot whose current source belongs to a library that has no view of it is
+   kept, since that library may still offer it. A source belongs to the
+   libraries whose row lists it; else, for a sidecar file, to the library whose
+   root holds it; else, for an image URL an NFO names that no row lists, to
+   every library.
+3. Otherwise the best candidate across the known views wins: the lowest name
+   tier (a basename suffix such as `-poster` ranks first, then a generic name,
+   then art an NFO names), then the origin file's path bytes, then the source.
+   The tier is the name alone: a library with more versions or deeper folders
+   does not rank lower, and the order the libraries write in never matters.
+4. With no candidate, a provider image decides; else the poster, backdrop,
+   season poster and episode still keep their art, and a banner, logo, thumb,
+   clear art or disc slot holding a local source clears.
+
+A write that corrects the match (a manual refresh with a corrected NFO; see
+the rules for a corrected match above), written in the item's own language,
+starts the selector from the stored art without the previous match's provider
+artwork, so rule 4's keep restores none of it. A slot whose art was only that
+provider artwork takes the winning local candidate or the new match's image,
+and ends empty when there is neither. Locked slots and slots holding a
+library's local source, an upload or a video frame follow the rules above as
+for any other write. An Identify reads no local files, since the admin's choice
+outranks them, so it takes no fence, runs no selector and stores no
+observation: it writes the item's art as a write of a title held by one library
+does.
+
+A title held by one library with no stored row takes none of this and writes as
+it did before. When a title falls back to one library, every row of the title
+is removed, that library's too, since a title held by one library needs none. Seasons and episodes select per exact child: a season's libraries
+are the libraries holding any of its episodes, a write replaces the rows only of
+the children and slots it read cleanly, and it stores them after the child rows
+and their cache jobs were written. When a library's files that held a child's art
+are removed, the child goes through the same selection, so the next library that
+offers art takes the slot. A localized season row takes no local art,
+because a local source goes to the base season's source column, so it has no
+slot to select.
+
+A library whose writes did not run since the title joined it, a library that
+left it, and a write that failed before storing its rows leave art decided
+without that library's view. The scan check of a library (`CheckLocalSidecars`)
+closes that gap after its fingerprint loop (`reconcileLocalArtwork`): for the
+items, seasons and episodes with a file of the library in scope that either have
+no row of the library while two or more libraries hold them, or still have the
+row of a library that no longer holds them, it writes the art alone (no text,
+identity, credits, videos or refresh bookkeeping), through the same selector,
+lock and commit. For a season or episode that means the artwork columns of its
+stored row alone: no other column changes except `updated_at`, which moves with
+a changed slot, no row is created, and the series' state is not synced. A bounded number of targets run per check, in an order that
+changes every call (a hash of the content ID and a per-call seed), so a target
+that keeps failing does not hold the first places. A target whose files the
+node cannot reach is skipped and stays out of date, so convergence starts with
+the first scan of the library that runs on a node mounting it (with the default
+schedule, the daily scan at 02:00) and takes one scan per 500 targets. Until
+then viewers see the art decided earlier, and a deleted library's art stays on its surviving shared titles until
+a surviving library's next scan on a mounting node.
 
 ### Admin image picker
 
@@ -841,13 +970,19 @@ unmatched (`match_ignored_at`) is not processed and takes none.
   re-apply succeeds, including its credits and queueing its artwork, and only
   when every lookup it needs (provider chain, observed roots, library
   language, Identify choice) succeeded, so a failure is retried by the next
-  check. Season and episode rows are the exception listed under Known
-  limitations: a failed row write still advances its fingerprint.
+  check. A season or episode row that fails to upsert is the exception
+  listed under Known limitations.
 - Everything runs inside existing queued work (`scan_runs`, the
   `refresh_metadata` task) on API/integrated nodes. A re-apply and its stored
-  fingerprints happen under a Postgres advisory lock per item and library,
+  fingerprints happen under a Postgres advisory lock per title (the item, or the
+  series for its seasons and episodes), shared by every library that holds it,
   after the record and files are read again, so two checks on any nodes apply
-  one change once and never store a fingerprint newer than the item shows.
+  one change once and never store a fingerprint newer than the item shows. A
+  write that selects artwork between libraries reuses the lock its caller holds
+  and otherwise takes it once, with the same wait; when it cannot, it fails busy
+  and stores nothing. A write that conflict recovery moved onto another row
+  first is the exception: the move has committed, so the busy result reports
+  the row the item moved to, with none of the write's artwork stored there.
   The rest of a scan's records are written in batches outside the lock: a
   first record only where none exists, any other only while the stored
   record still holds the fingerprint the scan read, so a batch never
@@ -887,10 +1022,21 @@ unmatched (`match_ignored_at`) is not processed and takes none.
   item shares the folder digest, so one change there runs the provider lookups
   for each item in it.
 - Changed season and episode rows are written by the shared
-  `persistSeasonAndEpisodeRows`, which logs a failed row, or a failure to
-  queue their artwork for caching, instead of returning the error. Their
-  fingerprints still advance, so such a row keeps its old values or artwork
-  until its sidecar changes again or the series is refreshed.
+  `persistSeasonAndEpisodeRows`, which logs a row that fails to upsert, and a
+  failure to queue the artwork of children held by one library, instead of
+  returning the error. The child re-apply and a direct season or episode
+  refresh return the errors the write does return (an unreadable episode order,
+  a busy series lock, and, for children two libraries hold, a failed write of
+  their rows, a failed queue or a failed commit of their observations), so the
+  fingerprints stay and the next check applies them again, and an admin's
+  refresh reports the failure. A row of children held by one library that
+  failed to upsert still advances its fingerprint and keeps its old values or
+  artwork until its sidecar changes again or the series is refreshed.
+- A series held by several libraries that has an explicit episode order decides
+  its seasons' and episodes' art from the stored views of the libraries only,
+  on a scan, a re-apply and a reconcile alike: a write cannot match the files'
+  numbers to the renumbered rows, so it reads no fresh view of the files, the
+  art stays as stored, and no observation records what the files hold.
 - An item whose files span several roots is checked only while every root is
   reachable, since a sidecar on an offline root reads as removed.
 - Two checks recording an item for the first time at once may take an edit

@@ -2,6 +2,9 @@
 # The dbpins runner requires every named test and subtest to pass without
 # skipping. Run against a disposable, migrated database with make test-db-contracts.
 
+# Live benchmark artwork across multiple library roots.
+./internal/scanbench TestLiveArtworkLargeSelectionDB
+
 # Library visibility, rating ceilings, mixed catalogs, and section results.
 ./internal/catalog TestDualLibraryItemDeniedByDisabledLibraryDB
 ./internal/catalog TestEpisodeOpensUnderEveryLibraryOfItsSeriesDB
@@ -40,6 +43,7 @@
 ./internal/sections TestMediaScopeRowsMatchSeeAllPostgres
 ./internal/sections TestCustomRowHiddenRatingSortMatchesSeeAllPostgres
 ./internal/sections TestCustomRowHiddenRatingSortKeepsLibraryDateAddedPostgres
+./internal/sections TestCustomRowHiddenRatingSortRefusesStoreWithoutCatalogSQLPostgres
 ./internal/sections TestHiddenRatingCollectionOrderDB
 ./internal/sections TestHiddenRatingSmartCollectionKeepsLibraryDateAddedDB
 ./internal/sections TestChosenDateAddedSortKeepsCatalogDatesOnSmartCollectionDB
@@ -48,6 +52,7 @@
 ./internal/sections TestNextUpDismissalKeepsTheRowFullPostgres
 ./internal/sections TestNextUpOutOfScopeSeriesKeepTheRowFullPostgres
 ./internal/sections TestContinueReadingFillsTheRowAfterCollapsingMangaChaptersPostgres
+./internal/sections TestContinueWatchingSkipsEpisodesWithNoPresentFilePostgres
 ./internal/sections TestEpisodeCardsCarryParentArtworkPostgres
 ./internal/catalog TestCatalogQueryWithoutLibraryLeavesOutItemsInNoLibraryDB
 ./internal/catalog TestCountsAndListingsLeaveOutItemsHeldByRemovalGraceDB
@@ -63,6 +68,7 @@
 ./internal/audiobooks TestABSLibraryAggregatesAndShelvesDB
 ./internal/audiobooks TestABSAuthorCountsRefreshOnOneConnectionPoolDB
 ./internal/audiobooks TestABSAuthorsLeaveOutABookJustAddedToADisabledLibraryDB
+./internal/audiobooks TestABSAuthorsEnforceAdvisoryAgeLimitDB
 ./internal/audiobooks TestABSSeriesListDB
 ./internal/audiobooks TestABSLibrarySearchDB
 ./internal/audiobooks TestABSCollectionStoreDB
@@ -121,9 +127,14 @@
 ./internal/catalogseed TestImportSkipsProviderIDTakenConcurrentlyDB
 ./internal/metadata TestIdentify_SeasonEpisodeLocksFollowTheShow
 ./internal/metadata TestIdentify_SeasonEpisodeLocksClearOnEveryCorrectionPath
+./internal/metadata TestIdentify_DifferentShowDropsThePreviousShowsChildren
+./internal/metadata TestIdentify_DifferentShowKeepsChildArtworkUnderTheImagesLock
 ./internal/metadata TestResetToProvider_SeasonAndEpisodeRows
 ./internal/metadata TestResetToProvider_ItemRowClearsStoredLocks
 ./internal/metadata TestResetToProvider_DoesNotFollowARebind
+# A failed Identify still reports the id it moved the series to, whether an
+# earlier language pass or the failing pass moved it.
+./internal/metadata TestIdentifyFailureReportsTheMovedIDDB
 
 # Movie box sets: grouping by viewer access and the minimum, grouped browse
 # and letters, search, sync bookkeeping, and collection artwork.
@@ -144,6 +155,7 @@
 # re-anchors only inside their libraries.
 ./internal/catalog TestCuratedProviderIDEditsStayInCurationScopeDB
 ./internal/metadata TestCuratorRefreshReanchorStaysInScopePostgres
+./internal/metadata TestCorrectionLocalizationClearFollowsTheIdentityWritePostgres
 
 # The artwork storage sweep walks every prefix the revision GC tracks artwork
 # under, so plugin and core fallback prefixes are swept without being named.
@@ -151,6 +163,8 @@
 
 # A corrected match empties an item's localized text, keeping locks and manual translations.
 ./internal/catalog TestClearMatchTextDB
+# A refresh fetched under an identity a correction replaced writes no localization.
+./internal/catalog TestUpsertForIdentitySkipsAReplacedIdentityDB
 
 # Sidecar artwork saved on an unmatched item does not overwrite a match or an
 # artwork change that committed after the read.
@@ -207,6 +221,13 @@
 ./internal/catalog TestSearchTextFoldMatchesGoPostgres
 ./internal/catalog TestFoldSearchDiacriticsMigrationPostgres
 
+# Narrowed reads match the full reads they replace: the id-only ranking window
+# matches PreviewCursorPage, and the media_files columns behind batched item
+# details build the same details as the full row and keep unprobed files
+# flagged for probe repair.
+./internal/catalog TestRankingWindowIDsMatchCursorPagesDB
+./internal/scanner TestDetailFilesMatchFullReadDB
+
 # The Meilisearch event sync sends a title once per run however many of its
 # events are pending, and reconciles each title against PostgreSQL. It marks
 # only the events its two reads returned, so an event that neither read returned
@@ -226,6 +247,7 @@
 # Section and Smart collection rule fields and operators compile to working SQL.
 ./internal/catalog TestRuleFieldsFilterCatalogDB
 ./internal/api/handlers TestCatalogProfileSectionsDB
+./internal/api/handlers TestCatalogProfileCustomFilterSectionReadsProfileStateDB
 
 # Web-only hero rows: the web_only column keeps a page's hero banner off every
 # caller but the web on Home and library pages, and clears with the hero.
@@ -605,6 +627,7 @@
 # local sidecar replaced under the same name.
 ./internal/metadata TestEnqueueRequeuesSucceededJobOnlyWhenAskedDB
 ./internal/metadata TestReplacedLocalSidecarRequeuesSucceededJobDB
+./internal/metadata TestLinkSkipsCurrentStillJobsDB
 
 # Local sidecar change detection lists scanned items and stores fingerprints.
 ./internal/metadata TestLocalSidecarRepositoryDB
@@ -684,6 +707,26 @@
 ./internal/metadata TestArtworkRevisionGCDormantSweep
 ./internal/metadata TestArtworkRevisionGCDormantSweepCycles
 ./internal/metadata TestArtworkRevisionGCDormantCycleEndsWhileRowsArrive
+# The artwork storage sweep holds revision rows while it deletes, so a re-cache
+# of the same artwork waits and uploads it again instead of reusing doomed objects.
+./internal/metadata TestArtworkSweepDeletionSerializesWithRecachingDB
+
+# Replaced art, cleared and replaced collection uploads, and the objects an
+# upload reserved stay in storage for the retention period, and only an image in
+# the collection's own directory is queued.
+./internal/metadata TestDisplacedCatalogArtQueuesAtRetentionDB
+./internal/metadata TestReplacedCollectionUploadQueuesOwnPathDB
+./internal/metadata TestCollectionTriggerSkipsBorrowedPathDB
+./internal/metadata TestConcurrentCollectionPosterReplacementsQueueEachDisplacedDB
+./internal/metadata TestClearedCollectionPosterQueuesOldPathDB
+./internal/metadata TestReplacedCollectionBackdropKeepsReservedKeysDB
+./internal/metadata TestReuploadedCollectionImageSurvivesCollectorDB
+./internal/metadata TestCollectionReservationHeldWhileCollectorWorksDB
+./internal/metadata TestCollectionReservationHeldDuringStorageDeleteDB
+./internal/metadata TestCollectionReservationHeldWhileAnotherReservationHoldsRowDB
+./internal/metadata TestCollectionReservationHeldWhileAnotherInsertIsUncommittedDB
+./internal/metadata TestCollectionReservationTakesOverAnExpiredLeaseDB
+./internal/metadata TestUncommittedCollectionUploadIsCollectedDB
 
 # Persisted notification, request, marker and preview contracts.
 ./internal/markers TestPopulationSyncResumesAfterQuotaAcrossRuns
@@ -707,6 +750,10 @@
 ./internal/trickplay TestReconcileSchedulesContinuationAfterReleasingClusterLockDB
 ./internal/trickplay TestReconcileRequeuesSheetsWhoseToneMapSourceChangedDB
 ./internal/trickplay TestReconcileAdoptsToneMapSourceOfOlderSheetsDB
+./internal/trickplay TestSidecarQueueLifecycleDB
+./internal/trickplay TestSidecarRemovedDuringImportDB
+./internal/trickplay TestSidecarChangeWakesBackoffDB
+./internal/trickplay TestRefusedSidecarRecipeChangeDB
 ./internal/subtitles TestAIPublicationPostgresLostReplyRetainsBytes
 ./internal/keptsub TestKeptTrackRowsAndGarbageDB
 ./internal/keptsub TestKeptTracksGoWithTheirFileDB
@@ -715,6 +762,7 @@
 ./internal/blobgc TestCollectorDeletesFromTheNamespaceStoreS3DB
 ./internal/subtitles/subsync TestExternalTimingAndJobsPostgres
 ./internal/subtitles/ai TestReusableJobRequiresAStoredResultPostgres
+./internal/subtitles/ai TestTranslateQuotaCountsBilledFailuresPostgres
 ./migrations TestSubtitleTimingFileReplacePostgres
 ./internal/api TestSubtitleMediaResolverMovieAndEpisodeDB
 ./internal/notifications TestNotifyFulfilledDeliversOncePerAccountForSharedProfileID
@@ -789,6 +837,7 @@
 ./internal/requests TestDeleteReinstalledRouterServerRebindsFirstDatabase
 ./internal/requests TestRouterServerMovedToMissingInstallationForgetsItsPluginDatabase
 ./internal/requests TestRouterServerWrittenByPreviousReleaseKeepsItsPluginDatabase
+./internal/requests TestAvailableRequestedContentIDsDatabase
 ./internal/requests/discoverrows TestDiscoverListSnapshotLeaseDatabase
 
 # Request cleanup, prepared downloads and user-store transactions.
@@ -972,6 +1021,10 @@
 # A retried push attempt key migration keeps the key an earlier run built.
 ./internal/database TestPushAttemptKeyMigrationRetriesKeepTheBuiltKeyPostgres
 
+# A retried snapshot scope path index migration keeps the indexes an earlier run
+# built, in both directions.
+./internal/database TestSnapshotScopePathIndexesMigrationRetriesKeepTheBuiltIndexesPostgres
+
 # Stored sidecar subtitles take the scanner's reading of their names.
 ./internal/database TestPostgresExternalSubtitleNameBackfill
 
@@ -1085,6 +1138,7 @@
 # list, marked failed, leaves the user settings list working, and turning it off
 # returns its row.
 ./internal/api/handlers TestPluginListsKeepWorkingWithAnUnreadableArchiveDB
+./internal/api/handlers TestPluginSettingsSkipLegacyRouteDB
 
 # A refused automatic plugin update stays on its installation until it is
 # cleared or the installed version changes.
@@ -1356,6 +1410,7 @@
 ./internal/playback/planstore TestSummaryResolvesReplacedPlanDelivery
 ./internal/playback/planstore TestAttemptDesiredTracksRoundTrip
 ./internal/playback/planstore TestAttemptPlanAttributionHistoryDB
+./internal/playback/planstore TestAttemptPlanIdentitySupersededAcrossReadoptionDB
 ./internal/playback/planstore TestProgressCommitsLifecycleStateDB
 ./internal/playback/planstore TestExpirePausedAttemptDB
 ./internal/playback/planstore TestExpirePausedAttemptExemptionsDB
@@ -1363,6 +1418,7 @@
 ./internal/playback/planstore TestLatePlaybackProgressCannotOverwriteFinalStopDB
 ./internal/playback/planstore TestPlaybackStopCommitsResumeAndEpisodeSpanOnceDB
 ./internal/api/handlers TestSlowPlanDeliveryLookupKeepsTheSummaryDB
+./internal/api/handlers TestPlanSummaryRecoveryDB
 ./internal/api/handlers TestForgetDeviceKeepsConnectionsUntilLastRegistrationDB
 ./internal/api/handlers TestConcurrentLastRegistrationDeletesDropConnectionsDB
 ./internal/api/handlers TestSQLiteRegistrationRemovalDropsConnectionsDB
@@ -1535,9 +1591,9 @@
 ./internal/api/handlers TestQueryAdminTimeseriesSplitsEgressBySourceDB
 ./internal/api/handlers TestQueryAdminTimeseriesSplitsStreamsByPeakMinuteDB
 
-# Clearing admin collection artwork commits the cleared reference even when a
-# stored variant fails to delete.
-./internal/api/handlers TestDeleteAdminCollectionArtworkClearsReferenceWhenVariantDeleteFailsDB
+# Deleting an admin collection removes its poster and backdrop uploads at once and
+# leaves its collages to the collector, which keeps them for the retention period.
+./internal/api/handlers TestDeleteAdminCollectionKeepsCollageForCollectorDB
 
 # An admin collection update checks its name only when it renames or adds
 # libraries, and refuses to leave the collection in no library.
@@ -1636,6 +1692,7 @@
 ./internal/backup TestManagedSectionPointedElsewhereIsRestoredDB
 ./internal/backup TestRowOfCollectionsIsRestoredDB
 ./internal/backup TestSelectiveRestoreOnOneConnectionDB
+./internal/backup TestRestoredCollectionImagesAreReservedBeforeTheyAreCopiedDB
 ./internal/backup TestUnverifiedRestoreLeavesCostlyWorkOffDB
 ./internal/backup TestRestoreItemWritesDoNotGrowDB
 ./internal/backup TestUnverifiedSectionCollectionHasNoScheduleDB
@@ -1752,6 +1809,9 @@
 # Two transcode nodes cannot share a canonical URL.
 ./internal/nodepool TestIssueNodeKeyDB
 ./internal/nodepool TestTranscodeNodeURLsAreUniqueDB
+./internal/nodepool TestPairingRedeemAndConfirmDB
+./internal/nodepool TestCommitAddressFencedDB
+./internal/nodepairing TestMoveToProvesTheKeyItCommitsDB
 
 # Transcode node source access: local or core is stored configuration that
 # moves the admin revision and pool generation; a proxy can only hold local,
@@ -1803,6 +1863,10 @@
 # A transcode node's source grant is honored only while the catalog has its
 # exact media file: the row id, at exactly the granted path, not missing.
 ./internal/scanner TestFileRepositoryIsActiveFileDB
+
+# A full scan of a library whose only path cleans to "." refuses to run and
+# keeps every cataloged file.
+./internal/scanner TestFullScanWithNoUsableRootKeepsCatalogDB
 
 # Frame posters list only movies whose poster slot is empty with nothing on its
 # way, and a frame is saved only while the slot is still empty with the source read.
@@ -1972,9 +2036,17 @@
 ./internal/scanner TestReprobeOfChangedBytesStartsTheChapterThumbnailHoldOverDB
 ./internal/scanner TestChapterStateFromAnOlderRevisionIsNotWrittenDB
 
+# Movie duration, multipart changes and group overrides wake a parked match.
+./internal/metadata TestMatchQueueGroupOverrideWakesBackedOffRows
+
 # A scoped series root queue sync queues the roots with an eligible file at or
 # under the scope: a file, a season directory, and a parent of two roots.
 ./internal/metadata TestSeriesRootSyncInScopeQueuesRootsUnderScopeDB
+
+# A new NFO can resolve a rejected movie. Promoting a local ID keeps
+# edits and deletions that committed after the matcher read the item.
+./internal/metadata TestRescanResolvesRejectedMovieFromNewNFODB
+./internal/metadata TestLocalPromotionObservesConcurrentChangesDB
 
 # Access groups from sign-in provider groups: rules, pins, releases, provider switches.
 ./internal/auth TestAccountGroupManagementReportsAssigningProviderDB
@@ -2010,3 +2082,110 @@
 ./internal/api/handlers TestPageLibraryServerCollectionsDB
 ./internal/sections TestWatchlistRowSkipsPromotionWhenTheFetchMustNotWritePostgres
 ./internal/api/handlers TestPreviewAccountProfileSectionLocalizesForTheProfileDB
+
+# Library posters: a replaced or cleared poster stays readable until the
+# collector's deadline, and the folder's legacy object goes only after the row
+# update commits.
+./internal/apiv2 TestLibraryPosterRetentionDB
+./internal/apiv2 TestLibraryPosterUploadWritesNothingWithoutAReservationDB
+
+# Jellyfin item image tags: one image has one tag in every response that offers
+# it, and the tag follows the stored path only.
+./internal/jellycompat TestItemImageTagsAgreeAcrossResponsesDB
+
+# Localized image candidates: every language a slot can show, by the catalog's own
+# lock, sidecar and parent-image rules.
+./internal/catalog TestLocalizedSlotPathsDB
+
+# Avatar writes: one writer per account at a time, one connection per write, a
+# dead lock leaves nothing a later holder cannot trust, an account delete and an
+# upload never overlap, every file goes with the write that retires it, a save
+# that leaves the avatar alone takes no lock, and a delete outlasts the hold bound.
+./internal/api/handlers TestAvatarWritersSerializeDB
+./internal/api/handlers TestAvatarWritesUseOneConnectionDB
+./internal/api/handlers TestAvatarLockDeathDB
+./internal/api/handlers TestAccountDeleteAgainstAvatarUploadDB
+./internal/api/handlers TestAvatarRemovalAtOnceDB
+./internal/api/handlers TestAvatarPutQueuedAtFenceLockDeathDB
+./internal/api/handlers TestAvatarProfileUpdateEventsFollowTheLockDB
+./internal/api/handlers TestAvatarDeletesOutlastTheHoldBoundDB
+./internal/api/handlers TestUnchangedAvatarSaveTakesNoLockDB
+
+# A title held by several libraries picks each artwork slot from what every
+# library offers: the same winner in either write order, an unknown or
+# unreadable library's art kept, a busy fence stores nothing, and the extras
+# follow the winner.
+./internal/metadata TestLocalArtworkSelectionItemDB
+
+# The same title read through the service's own entry points: a scan check's
+# re-apply under the lock it holds and a refresh each keep the poster another
+# library's files own, a busy title advances nothing, and a write that conflict
+# recovery moves onto a multi-library title chooses its artwork again there.
+./internal/metadata TestLocalArtworkRealPathDB
+./internal/metadata TestLocalArtworkConflictRebindWriteDB
+./internal/metadata TestLocalArtworkConflictRebindUsesTheOwnersLocksDB
+
+# Seasons and episodes that two libraries hold keep the poster or still their
+# owner offers when another library's write cannot tell whether it is still
+# there, whichever entry point carries the write; a failed child write advances
+# nothing.
+./internal/metadata TestLocalArtworkChildrenDB
+
+# A title whose libraries' observations are out of date (a join with no match, a
+# library that left or was deleted, a commit that never ran) converges on the
+# scan checks of the libraries that mount their files.
+./internal/metadata TestLocalArtworkConvergeDB
+
+# The scan check's target queries run on a scope that is one folder on one check
+# and a whole library on the next, so each run is planned for its values: no
+# named prepared statement holds one, which PostgreSQL would move to its generic
+# plan after five runs.
+./internal/metadata TestReconcileTargetsPlansEachRunDB
+
+# Local artwork that older builds refused for an inode change is requeued once,
+# and only after no live node still runs one; an admin's explicit re-read of a
+# running copy runs the job again after it, whether it succeeded or failed; and
+# every heartbeat names its build.
+./internal/metadata TestLocalArtworkReplayAfterDrainDB
+./internal/metadata TestExplicitRereadStartsFreshCopyDB
+./internal/worker TestHeartbeatWritesBuildRevisionDB
+
+# A scan writes a scan snapshot row only when it changed, deletes only the unseen
+# rows of its own scope (siblings, wildcard characters, "/" and an empty scope
+# included), and a scan that skips an equal row cannot lose it to a prune that
+# commits just after. Partial walks and single-file scans prune nothing; a
+# complete rescan prunes what it did not see, and the snapshots under a removed
+# library path, except those of an offline root and those a media file inside the
+# library paths backs, missing or not. A scan that loaded the library
+# paths before an edit deletes nothing for the removed path, so it cannot take
+# the snapshots the scan of the edit wrote under the new one. A full scan writes
+# the root and group snapshots it inferred above its library folder, a subtree
+# scan leaves the root and group snapshots above its scope alone, and one
+# Reconcile stamps all its rows with one time.
+./internal/scanner TestSnapshotReconcileDB
+./internal/scanner TestSnapshotReconcileWaitsForConcurrentPruneDB
+./internal/scanner TestRescanRewritesChangedSnapshotsDB
+./internal/scanner TestPartialWalkKeepsUnseenSnapshotsDB
+./internal/scanner TestCompleteRescanPrunesUnseenSnapshotsDB
+./internal/scanner TestFullScanWritesRootPromotedAboveLibraryFolderDB
+./internal/scanner TestFullScanWritesPromotedGroupRowsDB
+./internal/scanner TestSubtreeScanKeepsRootAboveItsScopeDB
+./internal/scanner TestSnapshotUpsertStampsOneTimePerStatementDB
+./internal/scanner TestLibraryPathReplacementPrunesRemovedPathSnapshotsDB
+./internal/scanner TestSnapshotSweepKeepsRowsBackedByFilesDB
+
+# A scan-warning clear writes only when it changes a column, and a library scan
+# still clears the skipped row of a tagged root.
+./internal/catalog TestClearScanWarningWritesOnlyChangesDB
+./internal/metadata TestScanClearsSkippedRowOfTaggedRootDB
+
+# Set-based catalog metadata replacement writes only changed or removed rows
+# without touching unchanged aliases, credits, videos, or unmanaged provider IDs.
+./internal/catalog TestWriteProviderAliasesDB
+./internal/catalog TestReplacePeopleDB
+./internal/catalog TestReplaceVideosDB
+./internal/catalog TestReplaceByContentIDWritesOnlyTheDifferenceDB
+
+# The person refresh sweep claims never-looked-up people by credit prominence
+# first; a newer id only breaks ties.
+./internal/catalog TestClaimRefreshCandidatesRanksProminenceBeforeIDDB

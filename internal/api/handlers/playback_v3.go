@@ -2731,6 +2731,9 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 		return playback.DecisionResponseV3{}, &transportErrorV3{reason: "internal_error", message: "Failed to load the initialized playback session.", cause: err}
 	}
 	result.Plan.SessionID = session.ID
+	if strings.TrimSpace(result.TranscodePreset) == "" {
+		result.TranscodePreset = playback.NormalizeTranscodePreset(h.playbackConfig().TranscodePreset)
+	}
 	// The recipe is frozen after the transport, not before: only a started
 	// transport knows which tone-map executor the node actually confirmed, and
 	// the frozen recipe has to record that rather than the requested one.
@@ -4667,8 +4670,12 @@ func (h *PlaybackHandler) prepareLocalTransportV3(r *http.Request, session *play
 	}
 	sourceMetadata := sourceExecutionMetadataV3(file, result)
 	sourceProfile, sourceBitDepth := sourceVideoTranscodeFactsV3(file, result)
+	transcodePreset := playback.NormalizeTranscodePreset(cfg.TranscodePreset)
+	if frozen := strings.TrimSpace(result.TranscodePreset); frozen != "" {
+		transcodePreset = playback.NormalizeTranscodePreset(frozen)
+	}
 	unlock := h.tm.LockSessionLifecycle(session.ID)
-	opts := playback.TranscodeOpts{InputPath: file.FilePath, MediaFileID: file.ID, OutputDir: outputDir, OutputSubdir: outputSubdir, SessionID: session.ID, SourceVideoCodec: sourceMetadata.VideoCodec, SourceVideoProfile: sourceProfile, SourceVideoBitDepth: sourceBitDepth, SourceVideoProgressive: sourceMetadata.VideoProgressive, SourceVideoWidth: sourceMetadata.VideoWidth, SourceVideoHeight: sourceMetadata.VideoHeight, SourceAudioChannels: result.SourceAudioChannels, SoftwareVideoDecode: sourceMetadata.SoftwareVideoDecode, ToneMapPolicy: result.ToneMapPolicy, ToneMapMode: result.ToneMapMode, ToneMapSourceKind: result.ToneMapSourceKind, ToneMapRecipeVersion: result.ToneMapRecipeVersion, ToneMapPreflightRequired: result.ToneMapPreflightRequired, ToneMapSourceRevision: result.ToneMapSourceRevision, VideoBitstreamFilter: videoBitstreamFilterForPlanV3(result.Plan), VideoSampleEntry: videoSampleEntryForPlanV3(result.Plan), VideoRange: copyHLSVideoRangeV3(file, result, videoCodec), SeekSeconds: timeline.seekSeconds, StreamOriginSeconds: timeline.streamOriginSeconds, CopySeekAnchorResolved: timeline.copySeekAnchorResolved, StartSegmentNumber: timeline.startSegmentNumber, TargetResolution: result.TargetResolution, TargetCodecVideo: videoCodec, TargetCodecAudio: result.TargetAudioCodec, TargetAudioChannels: result.TargetAudioChannels, TargetAudioBitrateKbps: result.TargetAudioBitrateKbps, TargetBitrateKbps: result.TargetBitrateKbps, SegmentDuration: playback.DefaultSegmentDuration, KeyframePlaylist: cfg.KeyframePlaylist && videoCodec == "copy", SegmentRetentionSeconds: cfg.SegmentRetentionSeconds, FFmpegPath: cfg.FFmpegPath, HWAccel: cfg.HWAccel, HWDevice: cfg.HWDevice, AudioTrackIndex: plannedAudioTrackIndexV3(result, session.AudioTrackIndex), SubtitleTrackIndex: result.SubtitleTransportTrackIndex, SubtitleBurnIn: result.SubtitleBurnIn, SubtitleCodec: result.SubtitleCodec, SubtitleRendition: result.SubtitleRendition, SubtitleRenditionTracks: result.SubtitleRenditionTracks, SubtitleRenditionSource: result.SubtitleRenditionSource, TotalDuration: sourceMetadata.DurationSeconds, FastStart: true, NodeType: playbackNodeIntegratedV3, ExecutionMode: playbackNodeIntegratedV3, FFmpegLogSink: h.FFmpegLogSink}
+	opts := playback.TranscodeOpts{InputPath: file.FilePath, MediaFileID: file.ID, OutputDir: outputDir, OutputSubdir: outputSubdir, SessionID: session.ID, SourceVideoCodec: sourceMetadata.VideoCodec, SourceVideoProfile: sourceProfile, SourceVideoBitDepth: sourceBitDepth, SourceVideoProgressive: sourceMetadata.VideoProgressive, SourceVideoWidth: sourceMetadata.VideoWidth, SourceVideoHeight: sourceMetadata.VideoHeight, SourceFrameRate: sourceMetadata.VideoFrameRate, SourceAudioChannels: result.SourceAudioChannels, SoftwareVideoDecode: sourceMetadata.SoftwareVideoDecode, ToneMapPolicy: result.ToneMapPolicy, ToneMapMode: result.ToneMapMode, ToneMapSourceKind: result.ToneMapSourceKind, ToneMapRecipeVersion: result.ToneMapRecipeVersion, ToneMapPreflightRequired: result.ToneMapPreflightRequired, ToneMapSourceRevision: result.ToneMapSourceRevision, VideoBitstreamFilter: videoBitstreamFilterForPlanV3(result.Plan), VideoSampleEntry: videoSampleEntryForPlanV3(result.Plan), VideoRange: copyHLSVideoRangeV3(file, result, videoCodec), SeekSeconds: timeline.seekSeconds, StreamOriginSeconds: timeline.streamOriginSeconds, CopySeekAnchorResolved: timeline.copySeekAnchorResolved, StartSegmentNumber: timeline.startSegmentNumber, TargetResolution: result.TargetResolution, TargetCodecVideo: videoCodec, TargetCodecAudio: result.TargetAudioCodec, TargetAudioChannels: result.TargetAudioChannels, TargetAudioBitrateKbps: result.TargetAudioBitrateKbps, TargetBitrateKbps: result.TargetBitrateKbps, SegmentDuration: playback.DefaultSegmentDuration, KeyframePlaylist: cfg.KeyframePlaylist && videoCodec == "copy", SegmentRetentionSeconds: cfg.SegmentRetentionSeconds, FFmpegPath: cfg.FFmpegPath, HWAccel: cfg.HWAccel, HWDevice: cfg.HWDevice, TranscodePreset: transcodePreset, AudioTrackIndex: plannedAudioTrackIndexV3(result, session.AudioTrackIndex), SubtitleTrackIndex: result.SubtitleTransportTrackIndex, SubtitleBurnIn: result.SubtitleBurnIn, SubtitleCodec: result.SubtitleCodec, SubtitleRendition: result.SubtitleRendition, SubtitleRenditionTracks: result.SubtitleRenditionTracks, SubtitleRenditionSource: result.SubtitleRenditionSource, TotalDuration: sourceMetadata.DurationSeconds, FastStart: true, NodeType: playbackNodeIntegratedV3, ExecutionMode: playbackNodeIntegratedV3, FFmpegLogSink: h.FFmpegLogSink}
 	opts.CopyVideoMPEGTS = playback.PlanCopiesVideoAsMPEGTSV3(*result.Plan)
 	opts.CopyAudioCodec = copiedAudioCodecV3(result)
 	if opts.ToneMapMode != "" {
@@ -4949,7 +4956,11 @@ func (h *PlaybackHandler) prepareRemoteTransportV3(r *http.Request, session *pla
 			hwAccel = playback.HWAccelNone
 		}
 	}
-	req := transcodenode.TranscodeStartRequest{SessionID: transportID, PlaybackSessionID: session.ID, UserID: session.UserID, ProfileID: session.ProfileID, MediaFileID: file.ID, InputPath: file.FilePath, SourceVideoCodec: sourceMetadata.VideoCodec, SourceVideoProfile: sourceProfile, SourceVideoBitDepth: sourceBitDepth, SourceVideoProgressive: sourceMetadata.VideoProgressive, SourceVideoWidth: sourceMetadata.VideoWidth, SourceVideoHeight: sourceMetadata.VideoHeight, SourceAudioChannels: result.SourceAudioChannels, SoftwareVideoDecode: sourceMetadata.SoftwareVideoDecode, ToneMapPolicy: result.ToneMapPolicy, ToneMapMode: result.ToneMapMode, ToneMapSourceKind: result.ToneMapSourceKind, ToneMapRecipeVersion: result.ToneMapRecipeVersion, ToneMapPreflightRequired: result.ToneMapPreflightRequired, ToneMapSourceRevision: result.ToneMapSourceRevision, VideoBitstreamFilter: videoBitstreamFilterForPlanV3(result.Plan), VideoSampleEntry: videoSampleEntryForPlanV3(result.Plan), VideoRange: copyHLSVideoRangeV3(file, result, videoCodec), SeekSeconds: timeline.seekSeconds, StreamOriginSeconds: timeline.streamOriginSeconds, CopySeekAnchorResolved: timeline.copySeekAnchorResolved, StartSegmentNumber: timeline.startSegmentNumber, TargetResolution: result.TargetResolution, TargetCodecVideo: videoCodec, TargetCodecAudio: result.TargetAudioCodec, TargetAudioChannels: result.TargetAudioChannels, TargetAudioBitrateKbps: result.TargetAudioBitrateKbps, TargetBitrateKbps: result.TargetBitrateKbps, SegmentDuration: playback.DefaultSegmentDuration, KeyframePlaylist: h.playbackConfig().KeyframePlaylist && videoCodec == "copy", HWAccel: hwAccel, AudioTrackIndex: plannedAudioTrackIndexV3(result, session.AudioTrackIndex), SubtitleTrackIndex: result.SubtitleTransportTrackIndex, SubtitleBurnIn: result.SubtitleBurnIn, SubtitleCodec: result.SubtitleCodec, SubtitleRendition: result.SubtitleRendition, SubtitleRenditionTracks: result.SubtitleRenditionTracks, SubtitleRenditionSource: result.SubtitleRenditionSource, TotalDuration: sourceMetadata.DurationSeconds, RequireReady: true}
+	transcodePreset := playback.NormalizeTranscodePreset(h.playbackConfig().TranscodePreset)
+	if frozen := strings.TrimSpace(result.TranscodePreset); frozen != "" {
+		transcodePreset = playback.NormalizeTranscodePreset(frozen)
+	}
+	req := transcodenode.TranscodeStartRequest{SessionID: transportID, PlaybackSessionID: session.ID, UserID: session.UserID, ProfileID: session.ProfileID, MediaFileID: file.ID, InputPath: file.FilePath, SourceVideoCodec: sourceMetadata.VideoCodec, SourceVideoProfile: sourceProfile, SourceVideoBitDepth: sourceBitDepth, SourceVideoProgressive: sourceMetadata.VideoProgressive, SourceVideoWidth: sourceMetadata.VideoWidth, SourceVideoHeight: sourceMetadata.VideoHeight, SourceFrameRate: sourceMetadata.VideoFrameRate, SourceAudioChannels: result.SourceAudioChannels, SoftwareVideoDecode: sourceMetadata.SoftwareVideoDecode, ToneMapPolicy: result.ToneMapPolicy, ToneMapMode: result.ToneMapMode, ToneMapSourceKind: result.ToneMapSourceKind, ToneMapRecipeVersion: result.ToneMapRecipeVersion, ToneMapPreflightRequired: result.ToneMapPreflightRequired, ToneMapSourceRevision: result.ToneMapSourceRevision, VideoBitstreamFilter: videoBitstreamFilterForPlanV3(result.Plan), VideoSampleEntry: videoSampleEntryForPlanV3(result.Plan), VideoRange: copyHLSVideoRangeV3(file, result, videoCodec), SeekSeconds: timeline.seekSeconds, StreamOriginSeconds: timeline.streamOriginSeconds, CopySeekAnchorResolved: timeline.copySeekAnchorResolved, StartSegmentNumber: timeline.startSegmentNumber, TargetResolution: result.TargetResolution, TargetCodecVideo: videoCodec, TargetCodecAudio: result.TargetAudioCodec, TargetAudioChannels: result.TargetAudioChannels, TargetAudioBitrateKbps: result.TargetAudioBitrateKbps, TargetBitrateKbps: result.TargetBitrateKbps, SegmentDuration: playback.DefaultSegmentDuration, KeyframePlaylist: h.playbackConfig().KeyframePlaylist && videoCodec == "copy", HWAccel: hwAccel, TranscodePreset: transcodePreset, AudioTrackIndex: plannedAudioTrackIndexV3(result, session.AudioTrackIndex), SubtitleTrackIndex: result.SubtitleTransportTrackIndex, SubtitleBurnIn: result.SubtitleBurnIn, SubtitleCodec: result.SubtitleCodec, SubtitleRendition: result.SubtitleRendition, SubtitleRenditionTracks: result.SubtitleRenditionTracks, SubtitleRenditionSource: result.SubtitleRenditionSource, TotalDuration: sourceMetadata.DurationSeconds, RequireReady: true}
 	req.ThrottleSeconds = playback.ConfiguredTranscodeThrottleSeconds(r.Context(), h.SettingsRepo)
 	if strings.EqualFold(videoCodec, "copy") {
 		req.CopyFMP4RecipeVersion = playback.CopyFMP4RecipeVersion
@@ -5196,7 +5207,7 @@ func (h *PlaybackHandler) liveTranscodeRouteV3(session *playback.Session) (nodeU
 // not part of the node's request/response contract, so the caller supplies it.
 func remoteTranscodeRecipeCardV3(session *playback.Session, file *models.MediaFile, nodeURL, transportID string, req transcodenode.TranscodeStartRequest, nodeResp transcodenode.TranscodeStartResponse, toneMapFilter string) playback.RecipeCard {
 	hw := firstNonEmptyHandlerV3(strings.TrimSpace(nodeResp.HWAccel), strings.TrimSpace(req.HWAccel))
-	card := playback.NewRecipeCard(session.UserID, session.ProfileID, file.ID, nodeURL, playback.TranscodeOpts{InputPath: req.InputPath, SessionID: session.ID, TranscodeTransportID: transportID, SourceVideoCodec: req.SourceVideoCodec, SourceVideoProfile: req.SourceVideoProfile, SourceVideoBitDepth: req.SourceVideoBitDepth, SourceVideoProgressive: req.SourceVideoProgressive, SourceVideoWidth: req.SourceVideoWidth, SourceVideoHeight: req.SourceVideoHeight, SourceAudioChannels: req.SourceAudioChannels, SoftwareVideoDecode: req.SoftwareVideoDecode || nodeResp.SoftwareVideoDecode, ToneMapPolicy: req.ToneMapPolicy, ToneMapMode: req.ToneMapMode, ToneMapSourceKind: req.ToneMapSourceKind, ToneMapFilter: toneMapFilter, ToneMapRecipeVersion: req.ToneMapRecipeVersion, ToneMapPreflightRequired: req.ToneMapPreflightRequired, ToneMapSourceRevision: req.ToneMapSourceRevision, VideoBitstreamFilter: req.VideoBitstreamFilter, VideoSampleEntry: req.VideoSampleEntry, VideoRange: req.VideoRange, SeekSeconds: req.SeekSeconds, StreamOriginSeconds: req.StreamOriginSeconds, CopySeekAnchorResolved: req.CopySeekAnchorResolved, StartSegmentNumber: req.StartSegmentNumber, TargetResolution: req.TargetResolution, TargetCodecVideo: req.TargetCodecVideo, TargetCodecAudio: req.TargetCodecAudio, TargetAudioChannels: req.TargetAudioChannels, TargetAudioBitrateKbps: req.TargetAudioBitrateKbps, TargetBitrateKbps: req.TargetBitrateKbps, SegmentDuration: req.SegmentDuration, KeyframePlaylist: req.KeyframePlaylist, KeyframePlanResume: nodeResp.KeyframePlanResume, HWAccel: hw, AudioTrackIndex: req.AudioTrackIndex, RequireAudioTrack: req.RequireAudioTrack, SubtitleTrackIndex: req.SubtitleTrackIndex, SubtitleBurnIn: req.SubtitleBurnIn, SubtitleCodec: req.SubtitleCodec, SubtitleRendition: req.SubtitleRendition, SubtitleRenditionTracks: req.SubtitleRenditionTracks, SubtitleRenditionSource: req.SubtitleRenditionSource, TotalDuration: req.TotalDuration, ThrottleSeconds: req.ThrottleSeconds})
+	card := playback.NewRecipeCard(session.UserID, session.ProfileID, file.ID, nodeURL, playback.TranscodeOpts{InputPath: req.InputPath, SessionID: session.ID, TranscodeTransportID: transportID, SourceVideoCodec: req.SourceVideoCodec, SourceVideoProfile: req.SourceVideoProfile, SourceVideoBitDepth: req.SourceVideoBitDepth, SourceVideoProgressive: req.SourceVideoProgressive, SourceVideoWidth: req.SourceVideoWidth, SourceVideoHeight: req.SourceVideoHeight, SourceFrameRate: req.SourceFrameRate, SourceAudioChannels: req.SourceAudioChannels, SoftwareVideoDecode: req.SoftwareVideoDecode || nodeResp.SoftwareVideoDecode, ToneMapPolicy: req.ToneMapPolicy, ToneMapMode: req.ToneMapMode, ToneMapSourceKind: req.ToneMapSourceKind, ToneMapFilter: toneMapFilter, ToneMapRecipeVersion: req.ToneMapRecipeVersion, ToneMapPreflightRequired: req.ToneMapPreflightRequired, ToneMapSourceRevision: req.ToneMapSourceRevision, VideoBitstreamFilter: req.VideoBitstreamFilter, VideoSampleEntry: req.VideoSampleEntry, VideoRange: req.VideoRange, SeekSeconds: req.SeekSeconds, StreamOriginSeconds: req.StreamOriginSeconds, CopySeekAnchorResolved: req.CopySeekAnchorResolved, StartSegmentNumber: req.StartSegmentNumber, TargetResolution: req.TargetResolution, TargetCodecVideo: req.TargetCodecVideo, TargetCodecAudio: req.TargetCodecAudio, TargetAudioChannels: req.TargetAudioChannels, TargetAudioBitrateKbps: req.TargetAudioBitrateKbps, TargetBitrateKbps: req.TargetBitrateKbps, SegmentDuration: req.SegmentDuration, KeyframePlaylist: req.KeyframePlaylist, KeyframePlanResume: nodeResp.KeyframePlanResume, HWAccel: hw, TranscodePreset: req.TranscodePreset, AudioTrackIndex: req.AudioTrackIndex, RequireAudioTrack: req.RequireAudioTrack, SubtitleTrackIndex: req.SubtitleTrackIndex, SubtitleBurnIn: req.SubtitleBurnIn, SubtitleCodec: req.SubtitleCodec, SubtitleRendition: req.SubtitleRendition, SubtitleRenditionTracks: req.SubtitleRenditionTracks, SubtitleRenditionSource: req.SubtitleRenditionSource, TotalDuration: req.TotalDuration, ThrottleSeconds: req.ThrottleSeconds})
 	card.ToneMapDVConfigPresent = req.ToneMapDVConfigPresent
 	card.CopyVideoMPEGTS = req.CopyVideoMPEGTS
 	card.CopyAudioCodec = req.CopyAudioCodec
@@ -5265,6 +5276,7 @@ func sourceExecutionMetadataV3(file *models.MediaFile, result playback.PlannerRe
 		VideoProgressive:           playback.SourceVideoProgressive(file),
 		VideoWidth:                 videoWidth,
 		VideoHeight:                videoHeight,
+		VideoFrameRate:             playback.FileFrameRate(file),
 		SoftwareVideoDecode:        playback.RequiresSoftwareVideoDecode(videoCodec, profile, bitDepth),
 		DurationSeconds:            float64(file.Duration),
 		ToneMapSourceKind:          result.ToneMapSourceKind,
@@ -6795,6 +6807,7 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 				return playback.DecisionResponseV3{}, *record, nil, subtitleArtifactErrorV3("Failed to freeze the selected subtitle identity.", frozenErr)
 			}
 			artifactRecipe = frozenRecipe
+			result.TranscodePreset = artifactRecipe.TranscodePreset
 		}
 		// Resolve every fallible subtitle and frozen-route check before transport
 		// preparation publishes a stable proxy grant. An existing client can issue
@@ -7022,8 +7035,12 @@ func (h *PlaybackHandler) freezeExecutableRecipeV3(_ context.Context, file *mode
 		recipe.SourceVideoProgressive = sourceMetadata.VideoProgressive
 		recipe.SourceVideoWidth = sourceMetadata.VideoWidth
 		recipe.SourceVideoHeight = sourceMetadata.VideoHeight
+		recipe.SourceFrameRate = sourceMetadata.VideoFrameRate
 		recipe.SoftwareVideoDecode = sourceMetadata.SoftwareVideoDecode
 		recipe.SourceDurationSeconds = sourceMetadata.DurationSeconds
+	}
+	if h != nil && strings.TrimSpace(recipe.TranscodePreset) == "" {
+		recipe.TranscodePreset = playback.NormalizeTranscodePreset(h.playbackConfig().TranscodePreset)
 	}
 	if file == nil || result.SubtitleTrackIndex < 0 {
 		return recipe, nil
@@ -7385,6 +7402,8 @@ func sameExecutableAVRecipeV3(left, right playback.ExecutableRecipeV3) bool {
 		left.SourceVideoProgressive == right.SourceVideoProgressive &&
 		left.SourceVideoWidth == right.SourceVideoWidth &&
 		left.SourceVideoHeight == right.SourceVideoHeight &&
+		left.SourceFrameRate == right.SourceFrameRate &&
+		playback.NormalizeTranscodePreset(left.TranscodePreset) == playback.NormalizeTranscodePreset(right.TranscodePreset) &&
 		left.SoftwareVideoDecode == right.SoftwareVideoDecode &&
 		left.SourceDurationSeconds == right.SourceDurationSeconds &&
 		left.ToneMapPolicy == right.ToneMapPolicy &&
@@ -7933,6 +7952,12 @@ func (h *PlaybackHandler) enqueueRouteEventV3(event playback.RouteEventRecordV3)
 	select {
 	case h.v3EventQueue <- event:
 	default:
+		if event.EventPersisted {
+			// Its event_id is already committed, so a retry would stop at the
+			// dedup: finish the event here rather than lose its summary.
+			recordRouteEventV3(h.PlanStoreV3, event, h.Connections)
+			return
+		}
 		slog.Warn("playback route event dropped", "event", event.Event, "playback_attempt_id", event.PlaybackAttemptID)
 	}
 }
@@ -7948,10 +7973,14 @@ const planDeliveryLookupTimeout = 500 * time.Millisecond
 func recordRouteEventV3(store playback.PlanStoreV3, event playback.RouteEventRecordV3, connections *connectionstore.Store) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	inserted, err := store.RecordRouteEvent(ctx, event)
-	if err != nil {
-		slog.Warn("playback route event write failed", "error", err, "event", event.Event)
-		return
+	inserted := event.EventPersisted
+	if !inserted {
+		var err error
+		inserted, err = store.RecordRouteEvent(ctx, event)
+		if err != nil {
+			slog.Warn("playback route event write failed", "error", err, "event", event.Event)
+			return
+		}
 	}
 	if inserted {
 		if lookup, ok := store.(interface {
@@ -7961,6 +7990,7 @@ func recordRouteEventV3(store playback.PlanStoreV3, event playback.RouteEventRec
 			// count under "unknown". It gets a short budget of its own, so a
 			// slow lookup cannot starve the summary and sample writes below.
 			lookupCtx, cancelLookup := context.WithTimeout(ctx, planDeliveryLookupTimeout)
+			var err error
 			event.Delivery, err = lookup.PlanDelivery(lookupCtx, event.PlaybackAttemptID, event.PlanID)
 			cancelLookup()
 			if err != nil {
@@ -7973,9 +8003,16 @@ func recordRouteEventV3(store playback.PlanStoreV3, event playback.RouteEventRec
 			if err := connections.ReportSummary(ctx, event.UserID, event.ConnectionDeviceID, event.ConnectionKey, summary); err != nil {
 				slog.Warn("playback connection summary write failed", "error", err)
 			}
-			if kbps, ok := playbackThroughputKbpsV3(event.Diagnostics); ok {
-				if err := connections.ReportSample(ctx, event.UserID, event.ConnectionDeviceID, event.ConnectionKey, kbps, event.SampleLifetime); err != nil {
-					slog.Warn("playback connection sample write failed", "error", err)
+			if !event.SampleApplied {
+				if kbps, ok := playbackThroughputKbpsV3(event.Diagnostics); ok {
+					if err := connections.ReportSample(ctx, event.UserID, event.ConnectionDeviceID, event.ConnectionKey, kbps, event.SampleLifetime, event.ObservedAt); err != nil {
+						slog.Warn("playback connection sample write failed", "error", err)
+					}
+				}
+			}
+			if !event.RecoveryApplied && event.RecoveryHeadroomKbps > 0 {
+				if err := connections.ReportPlaybackRecovery(ctx, event.UserID, event.ConnectionDeviceID, event.ConnectionKey, event.RecoveryHeadroomKbps, event.RecoveryCleanPlayed, event.RecoveryTargetKbps, event.RecoveryCleanEndAt); err != nil {
+					slog.Warn("playback connection recovery retry failed", "error", err)
 				}
 			}
 		}
@@ -8634,22 +8671,164 @@ func configureHLSTimelineV3(plan *playback.PlanV3, videoCodec string, segmentDur
 	return seek, startSegment
 }
 
-const throughputLogKeyV3 = "throughput_kbps"
+const (
+	throughputLogKeyV3  = "throughput_kbps"
+	headroomLogKeyV3    = "headroom_kbps"
+	cleanPlayedLogKeyV3 = "clean_played_ms"
+)
 
 // playbackThroughputKbpsV3 reads a plan summary's throughput_kbps: the rate
 // its media arrived at, kept as a lower bound on the connection's speed. A
 // value outside the probe's own bounds, which are bandwidth_estimate_kbps's,
 // is not a measurement, and a kept one could not be sent as an estimate.
 func playbackThroughputKbpsV3(diagnostics map[string]string) (int, bool) {
-	kbps, err := strconv.Atoi(diagnostics[throughputLogKeyV3])
+	return playbackBoundedKbpsV3(diagnostics, throughputLogKeyV3)
+}
+
+// playbackHeadroomKbpsV3 reads a plan summary's headroom_kbps: conservative
+// post-stall link headroom used to lift a learned limit or stale slow probe.
+func playbackHeadroomKbpsV3(diagnostics map[string]string) (int, bool) {
+	return playbackBoundedKbpsV3(diagnostics, headroomLogKeyV3)
+}
+
+func playbackBoundedKbpsV3(diagnostics map[string]string, key string) (int, bool) {
+	kbps, err := strconv.Atoi(diagnostics[key])
 	if err != nil || kbps < 100 || kbps > 1_000_000 {
 		return 0, false
 	}
 	return kbps, true
 }
 
+// playbackCleanPlayedV3 reads a plan summary's continuous post-stall playing
+// time in milliseconds, bounded to 24 hours.
+func playbackCleanPlayedV3(diagnostics map[string]string) (time.Duration, bool) {
+	ms, err := strconv.Atoi(diagnostics[cleanPlayedLogKeyV3])
+	if err != nil || ms < int(connectionstore.RecoveryMinCleanPlayed/time.Millisecond) || ms > 86_400_000 {
+		return 0, false
+	}
+	return time.Duration(ms) * time.Millisecond, true
+}
+
+// planSummaryConnectionUpdateTimeout bounds the synchronous playback_connections
+// update on plan_summary so back-to-back next-episode starts see the cleared
+// limit or sample immediately without blocking on a slow store.
+const planSummaryConnectionUpdateTimeout = 500 * time.Millisecond
+
+// planSummaryRecoveryLiveMaxIdle is how long an unstopped, unpaused attempt may
+// go without progress/replan activity before a plan_summary recovery update is
+// treated as delayed/stale. Active clients report progress every ~10 seconds.
+const planSummaryRecoveryLiveMaxIdle = 60 * time.Second
+
+// recoveryEndBoundV3 validates that a plan_summary's post-stall recovery
+// evidence belongs to a trusted, single-entry plan and returns the latest
+// server timestamp at which that plan could still have been playing (or the
+// zero time when the live, active current plan is still playing now).
+//
+// Anchoring the clean-interval cutoff to this server bound prevents a delayed
+// or retried summary from clearing a learned limit or speed probe recorded
+// after the summarized playback ended, paused, or was superseded by a replan.
+func recoveryEndBoundV3(planIdentity *playback.AttemptPlanIdentityV3, planID string, cleanPlayed time.Duration, now time.Time) (time.Time, bool) {
+	if planIdentity == nil || !planIdentity.Trusted || len(planIdentity.Entries) != 1 {
+		return time.Time{}, false
+	}
+	if planIdentity.Stopped && planIdentity.SessionID != "" &&
+		(planIdentity.StopID == expiredStopID(planIdentity.SessionID) || planIdentity.StopID == pausedTimeoutStopID(planIdentity.SessionID)) {
+		return time.Time{}, false
+	}
+	var endAt time.Time
+	capEnd := func(t *time.Time) {
+		if t != nil && (endAt.IsZero() || t.Before(endAt)) {
+			endAt = *t
+		}
+	}
+	if planIdentity.CurrentPlanID != "" && planID != planIdentity.CurrentPlanID && planIdentity.SupersededAt == nil {
+		return time.Time{}, false
+	}
+	// A plan_id adopted again after a replan replaced it is ambiguous: the
+	// first replacement bounds every adoption of it, never later than the
+	// summarized playback ended.
+	capEnd(planIdentity.SupersededAt)
+	capEnd(planIdentity.StoppedAt)
+	capEnd(planIdentity.PausedAt)
+	if endAt.IsZero() {
+		if !planIdentity.UpdatedAt.IsZero() && now.Sub(planIdentity.UpdatedAt) > planSummaryRecoveryLiveMaxIdle {
+			return time.Time{}, false
+		}
+	}
+	effectiveEnd := endAt
+	if effectiveEnd.IsZero() {
+		effectiveEnd = now
+	}
+	if !planIdentity.CreatedAt.IsZero() && effectiveEnd.Sub(planIdentity.CreatedAt)+5*time.Second < cleanPlayed {
+		return time.Time{}, false
+	}
+	return endAt, true
+}
+
+// preparePlanSummaryRecoveryV3 validates any post-stall recovery evidence on
+// record against planIdentity and captures the server-anchored clean-interval
+// end time so both synchronous application and queued retry evaluate against
+// the exact same boundary.
+func (h *PlaybackHandler) preparePlanSummaryRecoveryV3(ctx context.Context, record *playback.RouteEventRecordV3, planIdentity *playback.AttemptPlanIdentityV3) {
+	if h == nil || record == nil || record.ConnectionDeviceID == "" || record.ConnectionKey == "" {
+		return
+	}
+	headroom, hasHeadroom := playbackHeadroomKbpsV3(record.Diagnostics)
+	cleanPlayed, hasClean := playbackCleanPlayedV3(record.Diagnostics)
+	if !hasHeadroom || !hasClean {
+		return
+	}
+	now := time.Now().UTC()
+	if planIdentity != nil && !planIdentity.ReadAt.IsZero() {
+		now = planIdentity.ReadAt
+	} else if !record.ReceivedAt.IsZero() {
+		now = record.ReceivedAt
+	}
+	cleanEndAt, ok := recoveryEndBoundV3(planIdentity, record.PlanID, cleanPlayed, now)
+	if !ok {
+		return
+	}
+	if cleanEndAt.IsZero() && planIdentity != nil && !planIdentity.ReadAt.IsZero() {
+		cleanEndAt = planIdentity.ReadAt
+	}
+	record.RecoveryHeadroomKbps = headroom
+	record.RecoveryCleanPlayed = cleanPlayed
+	record.RecoveryTargetKbps = h.bandwidthProbeTargetKbps(ctx)
+	record.RecoveryCleanEndAt = cleanEndAt
+}
+
+// applyPlanSummaryConnectionUpdatesV3 synchronously applies a plan summary's
+// sustained playback sample and post-stall recovery evidence before returning
+// 202. Recovery requires trusted single-entry plan attribution on every
+// deployment so an unverified or multi-transport plan cannot clear a limit.
+func (h *PlaybackHandler) applyPlanSummaryConnectionUpdatesV3(ctx context.Context, record *playback.RouteEventRecordV3, planIdentity *playback.AttemptPlanIdentityV3) {
+	if h == nil || h.Connections == nil || record == nil || record.ConnectionDeviceID == "" || record.ConnectionKey == "" {
+		return
+	}
+	updateCtx, cancel := context.WithTimeout(ctx, planSummaryConnectionUpdateTimeout)
+	defer cancel()
+	if kbps, ok := playbackThroughputKbpsV3(record.Diagnostics); ok {
+		if err := h.Connections.ReportSample(updateCtx, record.UserID, record.ConnectionDeviceID, record.ConnectionKey, kbps, record.SampleLifetime, record.ObservedAt); err != nil {
+			slog.WarnContext(ctx, "playback connection sample write failed", "error", err)
+		} else {
+			record.SampleApplied = true
+		}
+	}
+	if record.RecoveryHeadroomKbps == 0 {
+		h.preparePlanSummaryRecoveryV3(ctx, record, planIdentity)
+	}
+	if record.RecoveryHeadroomKbps == 0 {
+		return
+	}
+	if err := h.Connections.ReportPlaybackRecovery(updateCtx, record.UserID, record.ConnectionDeviceID, record.ConnectionKey, record.RecoveryHeadroomKbps, record.RecoveryCleanPlayed, record.RecoveryTargetKbps, record.RecoveryCleanEndAt); err != nil {
+		slog.WarnContext(ctx, "playback connection recovery write failed", "error", err)
+	} else {
+		record.RecoveryApplied = true
+	}
+}
+
 var diagnosticKeysV3 = map[string]struct{}{
-	"played_ms": {}, "stall_count": {}, "stall_total_ms": {}, "stall_longest_ms": {}, "delivered_kbps": {}, "buffering_mode": {}, "buffering_action": {}, throughputLogKeyV3: {},
+	"played_ms": {}, "stall_count": {}, "stall_total_ms": {}, "stall_longest_ms": {}, "delivered_kbps": {}, "buffering_mode": {}, "buffering_action": {}, throughputLogKeyV3: {}, headroomLogKeyV3: {}, cleanPlayedLogKeyV3: {},
 	"decoder_name": {}, "decoder_init_ms": {}, "first_frame_ms": {},
 	"device_model": {}, "requested_quality": {}, "effective_quality": {},
 	"pcm_recovery": {}, "retry_outcome": {}, "replan_request_id": {},

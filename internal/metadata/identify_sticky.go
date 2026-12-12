@@ -193,5 +193,5 @@ func (s *MetadataService) seriesIdentityConflict(ctx context.Context, series *mo
 	if err != nil {
 		return false, err
 	}
-	return s.localIdentityConflict(ctx, ModeScheduledRefresh, series.ContentID, hints, storedItemIdentity(series, durable), stale)
+	return s.localIdentityConflict(ctx, ModeScheduledRefresh, series.ContentID, hints, storedItemIdentity(series, durable, stale), stale)
 }

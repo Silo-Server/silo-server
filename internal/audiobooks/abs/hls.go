@@ -1,6 +1,7 @@
 package abs
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -58,8 +59,9 @@ const (
 	hlsPlaylistName       = "output.m3u8"
 	hlsPlaylistMimeType   = "application/vnd.apple.mpegurl"
 	hlsSegmentMimeType    = "video/mp2t"
-	// hlsCacheControl is what Audiobookshelf's sendFile sends.
-	hlsCacheControl = "public, max-age=0"
+	// hlsCacheControl forbids shared and private caches from storing an
+	// authorized session's HLS playlist or segments.
+	hlsCacheControl = "private, no-store"
 	// hlsIdleTimeout ends a local transcode no request has used for this
 	// long. The session stays open; its next request starts a transcode at
 	// the segment it asks for.
@@ -373,6 +375,52 @@ func hlsPlaylist(duration float64) []byte {
 	return []byte(b.String())
 }
 
+// serveHLSPlaylist answers a playlist request. http.ServeContent evaluates
+// the preconditions and Range on the uncompressed playlist, as
+// Audiobookshelf's sendFile does, and its 304, 412, 206 and 416 answers go out
+// as they are. A full 200 goes out through playback.WriteHLSManifest instead,
+// in the coding the request negotiates. A 206 can only be identity, so a
+// client that refuses identity has its Range ignored and gets the full 200,
+// which RFC 9110 14.2 permits.
+func serveHLSPlaylist(w http.ResponseWriter, r *http.Request, playlist []byte, modTime time.Time) {
+	header := w.Header()
+	header.Set("Content-Type", hlsPlaylistMimeType)
+	setABSMediaNoStore(header, hlsCacheControl+", no-transform")
+	httpstream.AddVary(header, "Accept-Encoding")
+	if r.Header.Get("Range") != "" && !httpstream.CodingAcceptable(r.Header.Values("Accept-Encoding"), "identity") {
+		r = r.Clone(r.Context())
+		r.Header.Del("Range")
+	}
+	full := &fullPlaylistWriter{ResponseWriter: w}
+	http.ServeContent(full, r, hlsPlaylistName, modTime, bytes.NewReader(playlist))
+	if full.full {
+		playback.WriteHLSManifest(w, r, playlist)
+	}
+}
+
+// fullPlaylistWriter passes http.ServeContent's answer through unless it is
+// a full 200, which it drops so serveHLSPlaylist can send it encoded. The
+// headers ServeContent set stay; WriteHLSManifest replaces Content-Length.
+type fullPlaylistWriter struct {
+	http.ResponseWriter
+	full bool
+}
+
+func (w *fullPlaylistWriter) WriteHeader(status int) {
+	if status == http.StatusOK {
+		w.full = true
+		return
+	}
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *fullPlaylistWriter) Write(p []byte) (int, error) {
+	if w.full {
+		return len(p), nil
+	}
+	return w.ResponseWriter.Write(p)
+}
+
 // hlsLastSegment is the number of the playlist's last segment.
 func hlsLastSegment(duration float64) int {
 	return int(math.Ceil(duration/hlsSegmentSeconds)) - 1
@@ -397,6 +445,7 @@ func hlsSegmentNumber(name string) (int, bool) {
 // session that is not transcoded, closed or expired, or whose book the
 // session's profile can no longer see, answers 404.
 func (h *Handler) handleHLSFile(w http.ResponseWriter, r *http.Request) {
+	setABSMediaNoStore(w.Header(), hlsCacheControl)
 	sid, name := chi.URLParam(r, "sid"), chi.URLParam(r, "file")
 	ext := filepath.Ext(name)
 	if ext != ".ts" && ext != ".m3u8" {
@@ -437,9 +486,7 @@ func (h *Handler) handleHLSFile(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		h.hls.warm(ctx, sess, files)
-		w.Header().Set("Content-Type", hlsPlaylistMimeType)
-		w.Header().Set("Cache-Control", hlsCacheControl)
-		http.ServeContent(w, r, hlsPlaylistName, sess.StartedAt, strings.NewReader(string(hlsPlaylist(duration))))
+		serveHLSPlaylist(w, r, hlsPlaylist(duration), sess.StartedAt)
 		return
 	}
 
@@ -507,7 +554,7 @@ func (s *hlsStreams) serveSegment(w http.ResponseWriter, r *http.Request, sid st
 	}
 	defer func() { _ = lease.Close() }()
 	w.Header().Set("Content-Type", hlsSegmentMimeType)
-	w.Header().Set("Cache-Control", hlsCacheControl)
+	setABSMediaNoStore(w.Header(), hlsCacheControl)
 	sw := httpstream.NewRollingDeadlineWriter(w)
 	http.ServeContent(sw, r, "output-"+strconv.Itoa(segment)+".ts", lease.Info.ModTime(), lease.File)
 	if r.Method == http.MethodGet && sw.CompletedFullResponse(lease.Info.Size()) {

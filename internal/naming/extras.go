@@ -57,6 +57,6 @@ func ExtraTitleFromFile(filePath string) string {
 			stem = stem[:idx]
 		}
 	}
-	stem = strings.NewReplacer(".", " ", "_", " ").Replace(fspath.Display(stem))
+	stem = dotUnderscoreToSpace.Replace(fspath.Display(stem))
 	return strings.Join(strings.Fields(stem), " ")
 }

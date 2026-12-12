@@ -556,7 +556,7 @@ func (reg *Registry) listSectionRecipes(ctx context.Context, _ *struct{}) (*Reci
 		return nil, NewProblem(TypeAuthenticationRequired, "Authentication is required.")
 	}
 	out := RecipeCatalog{Categories: []RecipeCategory{}}
-	for _, cat := range svc.Recipes() {
+	for _, cat := range svc.Recipes(ctx) {
 		defs := make([]RecipeDefinition, 0, len(cat.Recipes))
 		for _, def := range cat.Recipes {
 			defs = append(defs, recipeDefinitionOf(def))
