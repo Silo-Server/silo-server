@@ -960,8 +960,7 @@ func (a *Analyzer) chapterMayPlaceIntro(ctx context.Context, candidate Candidate
 	if candidate.hasHigherPriority(kindIntro, models.MarkerSourceScanner) {
 		// A chapter following a recap can belong to a different cut.
 		// Leave the provider's answer in place until audio resolves it.
-		return ok && !candidate.ambiguousIntro() && markers.LeadingRecapEnd(candidate.Chapters, segment.Start) == 0 &&
-			candidate.yieldsToChapter(kindIntro, segment)
+		return ok && !candidate.ambiguousIntro() && candidate.yieldsToChapter(kindIntro, segment)
 	}
 	hasIntro := candidate.marker(kindIntro).present()
 	effectiveSource := candidate.effectiveSource(kindIntro)
@@ -971,6 +970,15 @@ func (a *Analyzer) chapterMayPlaceIntro(ctx context.Context, candidate Candidate
 	if opts.withdrawStale && hasIntro && staleChapterIntro(candidate, segment, ok, sources) && a.withdrawChapterIntro(ctx, candidate, summary) {
 		withdrawn[candidate.FileID] = struct{}{}
 		hasIntro = false
+	}
+	// A later season comparison may have replaced a recap correction with
+	// an ordinary theme match. A forced chapter pass would undo that work
+	// before the comparison gets to run.
+	if hasIntro && opts.forceExistingScanner && ok && candidate.IntroMarkersAlgorithm != nil &&
+		strings.HasPrefix(*candidate.IntroMarkersAlgorithm, chromaprintAlgorithmFamily) &&
+		candidate.IntroMarkersConfidence != nil && *candidate.IntroMarkersConfidence >= chromaprintInconsistentConfidence &&
+		markers.LeadingRecapEnd(candidate.Chapters, segment.Start) > 0 {
+		return false
 	}
 	return !hasIntro || opts.forceExistingScanner
 }
@@ -1570,6 +1578,10 @@ func (a *Analyzer) analyzeGroup(ctx context.Context, group candidateGroup, opts 
 			if (complete || staleAnchor) && a.withdrawChromaprintIntro(ctx, candidate, &summary) != nil {
 				writeFailures++
 			}
+			continue
+		}
+		// A missing partner could still confirm the earlier theme.
+		if !complete && candidate.holdsRecapCorrection() && segment.Algorithm != ChromaprintRecapAlgorithm {
 			continue
 		}
 		applied, patchErr := a.repo.PatchMarker(ctx, MarkerPatch{

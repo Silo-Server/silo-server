@@ -14,6 +14,8 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/database"
 	"github.com/Silo-Server/silo-server/internal/mediaartifact"
+	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/scanner"
 	"github.com/Silo-Server/silo-server/migrations"
 )
 
@@ -213,11 +215,24 @@ func TestReconcileRecapOffsetIntrosPostgres(t *testing.T) {
 	}
 	ids = append(ids, copyID)
 
+	// Refresh the copy that includes the recap. Its silence extension
+	// matches the later timing, but only the audio can decide between cuts.
+	pair := scanner.MarkerUpdate{MarkersSource: models.MarkerSourcePlugin, MarkersConfidence: new(0.6),
+		Segments: []models.MarkerSegment{
+			{Kind: "intro", StartSeconds: 12, EndSeconds: 62},
+			{Kind: "intro", StartSeconds: 102, EndSeconds: 152},
+		}}
+	if wrote, err := scanner.NewFileRepository(pool).UpsertMarkers(ctx, ids[2], pair); err != nil || !wrote {
+		t.Fatalf("provider refresh blocked by a chapter after a recap: wrote=%t, err=%v", wrote, err)
+	}
+
 	cfg := DefaultConfig("ffmpeg")
 	cfg.SilenceRefinementEnabled = false
 	repo := NewRepository(pool)
 	theme := randomPoints(400, 5600, 1)
-	positions := []int{92, 236, 818, 100}
+	// The synthetic points are independent. Align the shared theme on the
+	// same coarse sampling step so comparison can find the intact cut too.
+	positions := []int{92, 236, 820, 100}
 	for i, id := range ids {
 		c := Candidate{FileID: id}
 		if err := pool.QueryRow(ctx, `SELECT file_hash, file_size, duration FROM media_files WHERE id=$1`, id).

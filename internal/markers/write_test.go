@@ -50,7 +50,7 @@ func TestManualDeletionRejectsAutomaticProjection(t *testing.T) {
 			t.Fatal("projection mutated stored snapshot")
 		}
 	}
-	if !CanWriteMarkerUpdate(SegmentPayload{Source: models.MarkerSourceManual}, SegmentPayload{Source: models.MarkerSourceManual, Start: new(12.0), End: new(34.0)}) {
+	if !CanWriteMarkerUpdate(SegmentPayload{Source: models.MarkerSourceManual}, SegmentPayload{Source: models.MarkerSourceManual, Start: new(12.0), End: new(34.0)}, nil) {
 		t.Fatal("explicit manual replacement must be allowed")
 	}
 }
@@ -109,9 +109,35 @@ func TestUnresolvedProviderRangesKeepPrecedence(t *testing.T) {
 	} {
 		provider := SegmentPayload{Source: models.MarkerSourcePlugin, Start: &first.StartSeconds, End: &first.EndSeconds, Ranges: tt.ranges}
 		audio := SegmentPayload{Source: models.MarkerSourceScanner, Algorithm: "chromaprint:v5", Start: &tt.start, End: &tt.end, Confidence: &tt.confidence}
-		if CanWriteMarkerUpdate(provider, audio) || !CanWriteMarkerUpdate(audio, provider) {
+		if CanWriteMarkerUpdate(provider, audio, nil) || !CanWriteMarkerUpdate(audio, provider, nil) {
 			t.Errorf("%s: provider should keep precedence", tt.name)
 		}
+	}
+}
+
+func TestChapterAfterRecapCannotChooseAProviderTiming(t *testing.T) {
+	file := &models.MediaFile{Duration: 1500, Chapters: []models.MediaChapter{
+		{Title: "Recap", EndSeconds: 90}, {Title: "Scene", StartSeconds: 90}, {Title: "Intro", StartSeconds: 102, EndSeconds: 152},
+	}}
+	chapter := Result{SourceClass: models.MarkerSourceScanner, Algorithm: chapterAlgorithm, Markers: []Marker{
+		{Kind: MarkerKindIntro, Start: 102 * time.Second, End: 152 * time.Second, Confidence: 0.95},
+	}}
+	provider := Result{SourceClass: models.MarkerSourcePlugin, Markers: []Marker{
+		{Kind: MarkerKindIntro, Start: 12 * time.Second, End: 62 * time.Second, Confidence: 1},
+		{Kind: MarkerKindIntro, Start: 102 * time.Second, End: 152 * time.Second, Confidence: 1},
+	}}
+	stored := ApplyResult(file, chapter)
+	view := ApplyResult(file, provider)
+	for _, got := range []*models.MediaFile{ApplyResult(stored, provider), ApplyResult(view, chapter), OverlayOnline(stored, view)} {
+		if len(got.MarkerSegments) != 2 || *got.IntroMarkersSource != models.MarkerSourcePlugin {
+			t.Errorf("unverified chapter chose the late intro: %+v", got.MarkerSegments)
+		}
+	}
+	// An ordinary confidence comparison must respect the same check.
+	provider.Markers = provider.Markers[:1]
+	provider.Markers[0].Confidence = 0.6
+	if got := ApplyResult(stored, provider); *got.IntroStart != 12 {
+		t.Errorf("unverified chapter overrode the single provider timing: %+v", got.MarkerSegments)
 	}
 }
 
@@ -122,13 +148,13 @@ func TestChromaprintV5SupersedesV4AndYieldsToVersionCopy(t *testing.T) {
 	// Lower confidence than v5, so only its rank keeps the version copy.
 	vcopy := SegmentPayload{Source: models.MarkerSourceScanner, Algorithm: "episode-version-copy:v1", Confidence: new(0.60), Start: new(10.0), End: new(60.0)}
 
-	if !CanWriteMarkerUpdate(v4, v5) {
+	if !CanWriteMarkerUpdate(v4, v5, nil) {
 		t.Fatal("chromaprint:v5 must replace chromaprint:v4")
 	}
-	if !CanWriteMarkerUpdate(v4Sub, v5) {
+	if !CanWriteMarkerUpdate(v4Sub, v5, nil) {
 		t.Fatal("chromaprint:v5 must replace chromaprint:dialogue:v4") //nolint:misspell // Persisted algorithm identifier.
 	}
-	if CanWriteMarkerUpdate(vcopy, v5) {
+	if CanWriteMarkerUpdate(vcopy, v5, nil) {
 		t.Fatal("chromaprint:v5 must not replace episode-version-copy:v1")
 	}
 }
@@ -142,16 +168,16 @@ func TestChromaprintAnchorAndPlainResultsReplaceEachOther(t *testing.T) {
 	v4 := SegmentPayload{Source: models.MarkerSourceScanner, Algorithm: "chromaprint:v4", Confidence: new(0.95), Start: new(25.0), End: new(96.0)}
 	vcopy := SegmentPayload{Source: models.MarkerSourceScanner, Algorithm: "episode-version-copy:v1", Confidence: new(0.60), Start: new(30.0), End: new(90.0)}
 
-	if !CanWriteMarkerUpdate(anchor, plain) {
+	if !CanWriteMarkerUpdate(anchor, plain, nil) {
 		t.Fatal("chromaprint:v5 must replace chromaprint:anchor:v5")
 	}
-	if !CanWriteMarkerUpdate(plain, anchor) {
+	if !CanWriteMarkerUpdate(plain, anchor, nil) {
 		t.Fatal("chromaprint:anchor:v5 must replace chromaprint:v5")
 	}
-	if !CanWriteMarkerUpdate(v4, anchor) {
+	if !CanWriteMarkerUpdate(v4, anchor, nil) {
 		t.Fatal("chromaprint:anchor:v5 must replace chromaprint:v4")
 	}
-	if CanWriteMarkerUpdate(vcopy, anchor) {
+	if CanWriteMarkerUpdate(vcopy, anchor, nil) {
 		t.Fatal("chromaprint:anchor:v5 must not replace episode-version-copy:v1")
 	}
 }
@@ -167,16 +193,16 @@ func TestCreditsV2SupersedesV1AndYieldsToVersionCopy(t *testing.T) {
 
 	for _, existing := range []SegmentPayload{v1Audio, v1AV, v1Video} {
 		for _, incoming := range []SegmentPayload{v2Audio, v2AV, v2Video} {
-			if !CanWriteMarkerUpdate(existing, incoming) {
+			if !CanWriteMarkerUpdate(existing, incoming, nil) {
 				t.Fatalf("%s must replace %s", incoming.Algorithm, existing.Algorithm)
 			}
 		}
 	}
-	if !CanWriteMarkerUpdate(v2AV, v2Audio) {
+	if !CanWriteMarkerUpdate(v2AV, v2Audio, nil) {
 		t.Fatal("credits-audio:v2 must replace credits-audio:video:v2 under the same-version season-scored rule")
 	}
 	for _, incoming := range []SegmentPayload{v2Audio, v2AV, v2Video} {
-		if CanWriteMarkerUpdate(vcopy, incoming) {
+		if CanWriteMarkerUpdate(vcopy, incoming, nil) {
 			t.Fatalf("%s must not replace credits-version-copy:v1", incoming.Algorithm)
 		}
 	}
@@ -185,16 +211,20 @@ func TestCreditsV2SupersedesV1AndYieldsToVersionCopy(t *testing.T) {
 func TestRecapCorrectionSurvivesRefresh(t *testing.T) {
 	local := SegmentPayload{Source: models.MarkerSourceScanner, Algorithm: "chromaprint:recap:v5", Start: new(11.0), End: new(91.0), Confidence: new(0.9)}
 	late := SegmentPayload{Source: models.MarkerSourcePlugin, Algorithm: "introdb:v4", Start: new(122.0), End: new(202.0), Confidence: new(1.0)}
-	if CanWriteMarkerUpdate(local, late) || !CanWriteMarkerUpdate(late, local) {
+	if CanWriteMarkerUpdate(local, late, nil) || !CanWriteMarkerUpdate(late, local, nil) {
 		t.Error("a provider returning only the displaced intro won over verified audio")
 	}
 	weak := SegmentPayload{Source: models.MarkerSourceScanner, Algorithm: "chromaprint:v5", Start: new(0.0), End: new(12.0), Confidence: new(0.3)}
-	if CanWriteMarkerUpdate(local, weak) {
+	if CanWriteMarkerUpdate(local, weak, nil) {
 		t.Error("short logo displaced a verified theme")
+	}
+	theme := SegmentPayload{Source: models.MarkerSourceScanner, Algorithm: "chromaprint:v5", Start: new(31.0), End: new(111.0), Confidence: new(0.65)}
+	if !CanWriteMarkerUpdate(local, theme, nil) {
+		t.Error("old recap correction blocked the new season match")
 	}
 	local.Algorithm = "chapter:v1"
 	late.Ranges = []models.MarkerSegment{{Kind: "intro", StartSeconds: 11, EndSeconds: 91}, {Kind: "intro", StartSeconds: 122, EndSeconds: 202}}
-	if CanWriteMarkerUpdate(local, late) {
+	if CanWriteMarkerUpdate(local, late, nil) {
 		t.Error("provider added a second skip over a matching single chapter")
 	}
 }

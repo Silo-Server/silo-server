@@ -34,8 +34,9 @@ func (s SegmentPayload) Absent() bool { return !s.Present() && s.Source != "" }
 // Online provider selection has already happened in the registry; a refreshed
 // selection is authoritative even when a provider's confidence has not risen.
 // Local evidence can resolve conflicting intro timings. Otherwise a
-// chapter and an online marker compete by confidence.
-func CanWriteMarkerUpdate(existing, incoming SegmentPayload) bool {
+// chapter and an online marker compete by confidence. The file's chapters
+// identify intro timings that still need audio verification.
+func CanWriteMarkerUpdate(existing, incoming SegmentPayload, chapters []models.MediaChapter) bool {
 	// Manual provenance also represents a deliberate absence: clearing a kind
 	// keeps it suppressed until another manual write supplies a range.
 	if existing.Source == models.MarkerSourceManual && incoming.Source != models.MarkerSourceManual {
@@ -46,18 +47,11 @@ func CanWriteMarkerUpdate(existing, incoming SegmentPayload) bool {
 		return true
 	}
 	// Compare both ways so a later refresh cannot restore a displaced intro.
-	if resolvesProviderIntro(incoming, existing) {
-		return true
+	if existing.Source == models.MarkerSourceScanner && isProviderMarker(incoming) {
+		return !scannerBeatsProvider(existing, incoming, chapters)
 	}
-	if resolvesProviderIntro(existing, incoming) {
-		return false
-	}
-	// A tie goes to the provider, as source priority would have it.
-	if fromFileChapters(existing) && isProviderMarker(incoming) {
-		return !confidenceGreater(existing.Confidence, incoming.Confidence)
-	}
-	if fromFileChapters(incoming) && isProviderMarker(existing) {
-		return confidenceGreater(incoming.Confidence, existing.Confidence)
+	if incoming.Source == models.MarkerSourceScanner && isProviderMarker(existing) {
+		return scannerBeatsProvider(incoming, existing, chapters)
 	}
 	existingPriority := models.MarkerSourcePriority(existing.Source)
 	incomingPriority := models.MarkerSourcePriority(incoming.Source)
@@ -79,6 +73,10 @@ func CanWriteMarkerUpdate(existing, incoming SegmentPayload) bool {
 		// same detector, so a file that loses its subtitle or video evidence
 		// also loses the refined score.
 		if sameSeasonScoredVersion(existing.Algorithm, incoming.Algorithm) {
+			// A short recurring cue cannot disprove a verified theme.
+			if existing.Algorithm == recapAlgorithm && (incoming.Confidence == nil || *incoming.Confidence < minIntroEvidence) {
+				return false
+			}
 			return incoming.Algorithm != existing.Algorithm ||
 				confidenceGreater(incoming.Confidence, existing.Confidence) ||
 				confidenceGreater(existing.Confidence, incoming.Confidence) ||
@@ -140,19 +138,26 @@ func AmbiguousIntroPair(segments []models.MarkerSegment) bool {
 	return first.EndSeconds < second.StartSeconds && shift >= 30 && shift <= maxLeadingRecapEnd && math.Abs(firstLength-secondLength) <= 1
 }
 
-// A provider may still report the displaced chapter alone. A recap
-// correction requires both that chapter and a matching earlier theme.
-// Other local matches only resolve a pair, with substantial overlap.
-func resolvesProviderIntro(local, provider SegmentPayload) bool {
-	if local.Source != models.MarkerSourceScanner || !isProviderMarker(provider) ||
-		local.Start == nil || local.End == nil || local.Confidence == nil || *local.Confidence < 0.65 {
+// A chapter after a recap may be the source of the provider's late timing.
+// Neither its confidence nor agreement with that timing verifies it.
+func scannerBeatsProvider(local, provider SegmentPayload, chapters []models.MediaChapter) bool {
+	if fromFileChapters(local) {
+		if local.Algorithm != creditsChapterAlgorithm && local.Start != nil && LeadingRecapEnd(chapters, *local.Start) > 0 {
+			return false
+		}
+		if confidenceGreater(local.Confidence, provider.Confidence) {
+			return true
+		}
+	}
+	if local.Start == nil || local.End == nil || local.Confidence == nil || *local.Confidence < minIntroEvidence {
 		return false
 	}
 	if len(local.Ranges) != 0 && (len(local.Ranges) != 1 || local.Ranges[0].Kind != models.MarkerSegmentIntro) {
 		return false
 	}
 	switch local.Algorithm {
-	case "chromaprint:recap:v5":
+	case recapAlgorithm:
+		// A provider may still report just the displaced chapter.
 		if provider.Start != nil && provider.End != nil && len(provider.Ranges) <= 1 {
 			shift := *provider.Start - *local.Start
 			return shift >= 30 && shift <= maxLeadingRecapEnd && math.Abs((*provider.End-*local.End)-shift) <= 5
@@ -236,13 +241,13 @@ func markerRanges(payload SegmentPayload) []models.MarkerSegment {
 
 // seasonScoredFamilies are the scanner detectors whose results are rated
 // against a whole season, each with the infixes its other results carry:
-// Chromaprint intros refined by subtitles or placed from an anchor episode,
-// and credits audio refined by video.
+// Chromaprint intros refined by subtitles, placed from an anchor or corrected
+// for a missing recap, and credits audio refined by video.
 var seasonScoredFamilies = []struct {
 	family string
 	infix  []string
 }{
-	{"chromaprint:", []string{"dialogue:", "anchor:"}}, //nolint:misspell // Persisted algorithm identifier.
+	{"chromaprint:", []string{"dialogue:", "anchor:", "recap:"}}, //nolint:misspell // Persisted algorithm identifier.
 	{"credits-audio:", []string{"video:"}},
 }
 
@@ -287,6 +292,8 @@ func fromFileChapters(p SegmentPayload) bool {
 
 // Intro chapter detector identifiers, as local analysis persists them.
 const (
+	recapAlgorithm                = "chromaprint:recap:v5"
+	minIntroEvidence              = 0.65
 	chapterAlgorithm              = "chapter:v1"
 	chapterSilenceAlgorithm       = "chapter:silence:v2"
 	legacyChapterSilenceAlgorithm = "chapter:silence:v1"
@@ -308,7 +315,7 @@ const (
 // ranks below its replacement so re-analysis can overwrite what it wrote.
 func scannerAlgorithmPriority(algorithm string) int {
 	switch algorithm {
-	case "chromaprint:recap:v5":
+	case recapAlgorithm:
 		// The season found the theme at the offset of a missing recap.
 		return 45
 	case chapterSilenceAlgorithm:
@@ -528,7 +535,7 @@ func ApplyResult(file *models.MediaFile, result Result) *models.MediaFile {
 				valid = false
 			}
 		}
-		if !valid || !CanWriteMarkerUpdate(existing, incoming) {
+		if !valid || !CanWriteMarkerUpdate(existing, incoming, file.Chapters) {
 			continue
 		}
 		if incoming.Absent() {

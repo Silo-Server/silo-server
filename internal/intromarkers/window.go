@@ -17,11 +17,10 @@ type fingerprintWindow struct {
 // headWindow is the opening of the file intro detection fingerprints.
 func headWindow(candidate Candidate, cfg Config) fingerprintWindow {
 	end := analysisWindowEnd(candidate.DurationSeconds, cfg)
-	// A late chapter may put both cuts beyond the usual opening window.
-	// Sample the two possible positions together, within the same budget.
-	// The cache identity includes these bounds.
+	// Keep the cached opening if it covers the intro without the recap.
+	// Otherwise sample both possible positions within the same budget.
 	r := candidate.recap
-	if r.prefix > 0 && r.chapter.End > end && r.chapter.End <= candidate.DurationSeconds {
+	if r.prefix > 0 && r.chapter.End-r.prefix > end && r.chapter.End <= candidate.DurationSeconds {
 		const pad = 12
 		window := fingerprintWindow{
 			Start: math.Max(0, r.chapter.Start-r.prefix-pad),

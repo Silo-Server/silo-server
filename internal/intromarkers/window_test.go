@@ -72,6 +72,12 @@ func TestLateIntroSamplesBothSidesOfRecapOffset(t *testing.T) {
 	if len(g.Candidates) != 2 || headWindow(g.Candidates[1], cfg) != w {
 		t.Fatal("sibling's audio cannot check the same two positions")
 	}
+	// Without the recap the intro spans 530–600, all in the cached opening.
+	c.Chapters[1] = chapter("Scene", 80, 610)
+	c.Chapters[2] = chapter("Intro", 610, 680)
+	if got := headWindow(newCandidateGroup([]Candidate{c}, kindIntro).Candidates[0], cfg); got.Start != 0 || got.End != 600 {
+		t.Fatalf("moved window despite covering the earlier intro: %+v", got)
+	}
 	c.Chapters = c.Chapters[1:]
 	if got := headWindow(newCandidateGroup([]Candidate{c}, kindIntro).Candidates[0], cfg); got.Start != 0 || got.End != 600 {
 		t.Fatalf("moved window for ordinary chapter: %+v", got)

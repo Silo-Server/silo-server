@@ -264,12 +264,17 @@ and before an intro gives a possible offset. Until the audio is compared,
 the intro can serve its own file but cannot replace a provider answer,
 supply a version copy, anchor another file or move audio edges.
 
-The detector checks the recurring audio against both chapter edges. If the
-chapter ends beyond the usual opening window, the fingerprint window moves
-to cover both possible positions with 12 seconds of padding, provided it
-fits the existing duration budget. Only the files whose window changes need
-new fingerprints. The season signature includes the affected files and the
-online timings being checked, so a settled season gets another comparison.
+The detector checks the recurring audio against both chapter edges. It
+keeps the usual opening sample if that sample covers the entire predicted
+intro without the recap. Otherwise it seeks to a window covering both
+possible positions with 12 seconds of padding, provided the window fits
+the existing duration budget. This replaces the opening sample and
+invalidates the cached fingerprint for that file. If the file includes the
+recap and the opening sample ends before the actual intro, the audio may
+leave two provider timings unresolved.
+
+The season signature includes the affected files and the online timings
+being checked, so a settled season gets another comparison.
 
 A season match rated at least 0.65, or a theme transferred by audio alignment,
 can correct the chapter. Both edges must be displaced earlier by more than
@@ -283,10 +288,11 @@ group within three seconds of its runtime. Only the target file's audio
 places that intro.
 
 The result, `chromaprint:recap:v5`, keeps its audio confidence and outranks
-the stale chapter, silence extension and ordinary audio results. A probe
-that supplies a new chapter inconsistent with the old correction lets the
-new chapter take its place. A complete comparison that finds no match can
-withdraw the correction like other Chromaprint results.
+the stale chapter and its silence extension. A complete season comparison
+can replace the correction with another theme match rated at least 0.65
+or withdraw it if it finds no match. A short recurring cue cannot replace
+the correction. A probe that supplies a new chapter inconsistent with the
+old correction lets the new chapter take its place.
 
 ## Confidence
 
@@ -339,12 +345,13 @@ to the provider.
 Two disjoint intros separated by 30 to 180 seconds between starts and
 within one second of the same length may describe two cuts. The detector
 can compare this file's audio even when a provider holds the intro. A
-local chapter or a current Chromaprint result rated at least 0.65 takes
-precedence when it overlaps at least 80 percent of both its own range and
-one of the two ranges. A verified recap correction also wins over a single
-provider range shifted later by 30 to 180 seconds with a duration within
-five seconds of the correction. This applies to refreshes and playback
-overlays. Other provider occurrences keep their usual precedence.
+local chapter without a preceding recap or a current Chromaprint result
+rated at least 0.65 takes precedence when it overlaps at least 80 percent
+of both its own range and one of the two ranges. A verified recap
+correction also wins over a single provider range shifted later by 30 to
+180 seconds with a duration within five seconds of the correction. This
+applies to refreshes and playback overlays. Other provider occurrences
+keep their usual precedence.
 Provider timing never supplies the bounds of a local detection.
 
 Outside those cases, the episode chapter steps consider files whose marker

@@ -120,7 +120,7 @@ func (c Candidate) yieldsToChapter(kind markerKind, segment Segment) bool {
 	return markers.CanWriteMarkerUpdate(existing, markers.SegmentPayload{
 		Start: &segment.Start, End: &segment.End, Source: models.MarkerSourceScanner,
 		Confidence: &segment.Confidence, Algorithm: segment.Algorithm,
-	})
+	}, c.Chapters)
 }
 
 // An ambiguous provider answer lets the season compare the file's audio.

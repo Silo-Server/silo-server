@@ -896,3 +896,36 @@ func TestRecapChapterRequiresEvidenceToDisplaceProvider(t *testing.T) {
 		t.Fatalf("overwrote an online intro with an unverified chapter: %+v", got)
 	}
 }
+
+func TestOnlyCompleteComparisonCanReplaceRecapCorrection(t *testing.T) {
+	season, fingerprints := seasonWithSharedIntro(t)
+	file := &season[0]
+	file.Chapters = []models.MediaChapter{chapter("Recap", 0, 90), chapter("Scene", 90, 130), chapter("Intro", 130, 180)}
+	file.IntroStart, file.IntroEnd = new(40.0), new(90.0)
+	file.IntroMarkersSource, file.IntroMarkersAlgorithm = new(models.MarkerSourceScanner), new(ChromaprintRecapAlgorithm)
+	file.IntroMarkersConfidence = new(0.9)
+	held := season[1]
+	held.FileID, held.EpisodeID = 3, "ep3"
+	held.IntroStart, held.IntroEnd, held.IntroMarkersSource = new(10.0), new(60.0), new(models.MarkerSourcePlugin)
+	for _, patch := range runSeason(t, append(season, held), fingerprints) {
+		if patch.FileID == file.FileID {
+			t.Errorf("incomplete comparison replaced a correction: %+v", patch)
+		}
+	}
+	// Once the whole group agrees on different audio, an episode refresh
+	// must not put the suspect chapter back over that new match.
+	placed := runSeason(t, season, fingerprints)
+	if len(placed) == 0 || placed[0].FileID != file.FileID || placed[0].Start >= 20 {
+		t.Fatalf("complete comparison missed the earlier theme: %+v", placed)
+	}
+	file.IntroStart, file.IntroEnd = &placed[0].Start, &placed[0].End
+	file.IntroMarkersAlgorithm, file.IntroMarkersConfidence = &placed[0].Algorithm, &placed[0].Confidence
+	repo := &fakeIntroRepository{episodeCandidates: map[string][]Candidate{file.EpisodeID: {*file}}}
+	a := &Analyzer{repo: repo, extractor: &fakeFingerprintExtractor{}, config: DefaultConfig("ffmpeg"), logger: slog.New(slog.DiscardHandler)}
+	if _, err := a.AnalyzeEpisodeKinds(t.Context(), file.EpisodeID, EpisodeMarkerKinds{Intro: true}); err != nil {
+		t.Fatal(err)
+	}
+	if len(repo.patches) != 0 {
+		t.Fatalf("refresh restored the suspect chapter: %+v", repo.patches)
+	}
+}
