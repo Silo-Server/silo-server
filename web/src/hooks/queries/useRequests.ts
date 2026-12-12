@@ -80,10 +80,10 @@ export function invalidateRequestSurfaces(queryClient: ReturnType<typeof useQuer
   // viewer-scoped search results when request eligibility changes.
   // Watchlist titles outside the library carry their request state.
   for (const queryKey of [requestKeys.all, adminKeys.requestsRoot(), watchlistKeys.titles()]) {
-    queryClient.invalidateQueries({ queryKey });
     // A refetch cancels a read in flight only once the query has data; a
     // first read still in flight is joined instead, and its answer, from
-    // before the change, would be cached as fresh. Cancel it and read again.
+    // before the change, would be cached as fresh. Those are found before
+    // invalidating (which starts reads of its own), cancelled and read again.
     const firstReads = new Set(
       queryClient
         .getQueryCache()
@@ -91,6 +91,7 @@ export function invalidateRequestSurfaces(queryClient: ReturnType<typeof useQuer
         .filter((query) => query.state.data === undefined)
         .map((query) => query.queryHash),
     );
+    queryClient.invalidateQueries({ queryKey });
     if (firstReads.size === 0) continue;
     const filters = { queryKey, predicate: (query: Query) => firstReads.has(query.queryHash) };
     void queryClient.cancelQueries(filters).then(() => queryClient.invalidateQueries(filters));

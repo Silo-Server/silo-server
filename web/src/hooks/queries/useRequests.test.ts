@@ -30,3 +30,29 @@ it("reads a request list again when a request lands during its first read", asyn
   expect(reads).toBe(2);
   unsubscribe();
 });
+
+it("reads a request list whose last read failed once", async () => {
+  // The read the invalidation starts already follows the request; it is not
+  // a stale first read to cancel and start again.
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const list = requestKeys.personMissing("7", "movie");
+  let reads = 0;
+  let aborted = 0;
+  const observer = new QueryObserver(client, {
+    queryKey: list,
+    queryFn: ({ signal }) => {
+      reads += 1;
+      signal.addEventListener("abort", () => (aborted += 1));
+      return reads === 1 ? Promise.reject(new Error("down")) : Promise.resolve("listed");
+    },
+  });
+  const unsubscribe = observer.subscribe(() => undefined);
+  await waitFor(() => expect(client.getQueryState(list)?.status).toBe("error"));
+
+  invalidateRequestSurfaces(client);
+
+  await waitFor(() => expect(client.getQueryData(list)).toBe("listed"));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect({ reads, aborted }).toEqual({ reads: 2, aborted: 0 });
+  unsubscribe();
+});
