@@ -78,10 +78,23 @@ export function invalidateRequestSurfaces(queryClient: ReturnType<typeof useQuer
   // requestKeys.all = ["requests"], so invalidating it cascades to nested keys,
   // including requestKeys.search(...). Policy mutations rely on this to refresh
   // viewer-scoped search results when request eligibility changes.
-  queryClient.invalidateQueries({ queryKey: requestKeys.all });
-  queryClient.invalidateQueries({ queryKey: adminKeys.requestsRoot() });
   // Watchlist titles outside the library carry their request state.
-  queryClient.invalidateQueries({ queryKey: watchlistKeys.titles() });
+  for (const queryKey of [requestKeys.all, adminKeys.requestsRoot(), watchlistKeys.titles()]) {
+    queryClient.invalidateQueries({ queryKey });
+    // A refetch cancels a read in flight only once the query has data; a
+    // first read still in flight is joined instead, and its answer, from
+    // before the change, would be cached as fresh. Cancel it and read again.
+    const firstReads = new Set(
+      queryClient
+        .getQueryCache()
+        .findAll({ queryKey, fetchStatus: "fetching" })
+        .filter((query) => query.state.data === undefined)
+        .map((query) => query.queryHash),
+    );
+    if (firstReads.size === 0) continue;
+    const filters = { queryKey, predicate: (query: Query) => firstReads.has(query.queryHash) };
+    void queryClient.cancelQueries(filters).then(() => queryClient.invalidateQueries(filters));
+  }
 }
 
 export function useRequestDiscovery() {
