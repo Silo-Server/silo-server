@@ -1703,6 +1703,17 @@ func (h *PlaybackHandler) planPlaybackWithCapabilitiesV3(ctx context.Context, in
 		input.SubtitleTrackFacts = h.SubtitleTrackFacts.SubtitleTrackFacts(ctx, input.EffectiveFile)
 	}
 	result := playback.PlanPlaybackV3(input)
+	// A progressive copy can hide an audio refusal on a server that can only
+	// serve the HLS route. Surface it before choosing a version. Leave other
+	// routing failures to escalateRefusedProgressiveRemuxV3.
+	if input.Settings.ViewerAudioTranscodeDisabled && result.Plan != nil &&
+		result.Plan.Delivery == playback.DeliveryRemuxProgressiveV3 && !h.progressiveRemuxRouteAvailableV3(ctx, mode) {
+		next := input
+		next.AttemptedKeys = append(slices.Clone(input.AttemptedKeys), playback.PlanAttemptKeyV3(*result.Plan, input.Request.ClientPlaybackContext.Output.OutputContextID, nil))
+		if alternative := playback.PlanPlaybackV3(next); alternative.Terminal != nil && alternative.Terminal.Reason == playback.TerminalAudioTranscodingDisabledV3 {
+			return alternative, nil
+		}
+	}
 	// On-demand renditions fall back to the single pipeline rendition, which
 	// falls back to the sidecar.
 	for range 2 {
@@ -1984,6 +1995,8 @@ type planningV3 struct {
 	settings             playback.PlannerSettingsV3
 	lowerVersion         *playback.LowerVersionV3
 	attemptedKeys        []string
+	// Only a start with no explicit or saved track can refine this preference on a sibling.
+	preferredAudio *int
 }
 
 // plannerInputV3 assembles the planner input for one pass of file. The HLS
@@ -2056,15 +2069,20 @@ func (h *PlaybackHandler) planStartPassV3(r *http.Request, keys keyPassV3, req p
 		return pass
 	}
 	pass.learnedLimit = learnedLimit
+	pass.planning = planningV3{plannerRequestedFile: requestedFile, settings: settings}
+	// When admission would refuse audio conversion, try the server's
+	// preference on each candidate before discarding it. Otherwise only
+	// the winning version needs its audio refined.
+	refineAudio := serverAudio && settingsErr == nil
+	if refineAudio && settings.ViewerAudioTranscodeDisabled {
+		pass.planning.preferredAudio = &preferredAudio
+	}
 	bufferedBase := effectiveFile
-	effectiveFile, req, audioIndex = h.lowerBufferedVersion(r, req, effectiveFile, audioIndex, settings)
-	if serverAudio && settingsErr == nil && effectiveFile != bufferedBase {
-		// A track refined on the requested file means little on another
-		// version: refine the preference again on the one that plays.
+	effectiveFile, req, audioIndex = h.lowerBufferedVersion(r, req, effectiveFile, effectiveFile, audioIndex, pass.planning, nil)
+	if refineAudio && !settings.ViewerAudioTranscodeDisabled && effectiveFile != bufferedBase {
 		audioIndex = h.playableStartAudioV3(r.Context(), req, requestedFile, effectiveFile, remapAudioIndexV3(requestedFile, effectiveFile, preferredAudio), settings)
 	}
-	lowerVersion := h.lowerVersionV3(r.Context(), req, alternateBase, settings, requestAccessFilter(r))
-	pass.planning = planningV3{plannerRequestedFile: requestedFile, settings: settings, lowerVersion: lowerVersion}
+	pass.planning.lowerVersion = h.lowerVersionV3(r.Context(), req, alternateBase, settings, requestAccessFilter(r))
 	planned, fallbackWarnings := h.planStartV3(r, pass.planning, req, alternateBase, effectiveFile, audioIndex)
 	pass.req, pass.file, pass.audioIndex = planned.request, planned.file, planned.audioIndex
 	pass.warnings = fallbackWarnings
@@ -2086,6 +2104,13 @@ func (h *PlaybackHandler) planStartPassV3(r *http.Request, keys keyPassV3, req p
 	return pass
 }
 
+// alternateStartAudioV3 refines a server preference on the version being
+// tried. The matching track may need conversion while another can play as is.
+func (h *PlaybackHandler) alternateStartAudioV3(ctx context.Context, p planningV3, req playback.StartRequestV3, file *models.MediaFile) int {
+	chosen := remapAudioIndexV3(p.plannerRequestedFile, file, *p.preferredAudio)
+	return h.playableStartAudioV3(ctx, req, p.plannerRequestedFile, file, chosen, p.settings)
+}
+
 // planStartV3 plans a start of effectiveFile. When the planner refuses it for a
 // reason another version can avoid and the request allows other versions, the
 // first authorized version of alternateBase that plans replaces it, with the
@@ -2101,21 +2126,18 @@ func (h *PlaybackHandler) planStartV3(r *http.Request, p planningV3, req playbac
 	if req.AllowsAlternateVersions() && result.AnotherVersionMayPlay() {
 		accessFilter := requestAccessFilter(r)
 		alternates, alternateErr := h.findAlternateFiles(ctx, alternateBase, accessFilter)
-		switch {
-		case alternateErr != nil:
+		if alternateErr != nil {
 			alternates = nil
-		case alternateBase != requestedFile:
-			alternates = slices.DeleteFunc(alternates, func(candidate *models.MediaFile) bool {
-				return candidate == nil || candidate.PresentationPartIndex != alternateBase.PresentationPartIndex
-			})
 		}
 		var subtitleDegraded, subtitleNotShown bool
 		planned, subtitleDegraded, subtitleNotShown = h.planAlternateVersionV3(ctx, alternateFallbackV3{
 			planning: p, accessFilter: accessFilter, alternates: alternates,
 			mapTracks: func(candidate *models.MediaFile, candidateReq *playback.StartRequestV3) (int, bool, error) {
-				candidateAudioIndex := remapAudioIndexV3(alternateBase, candidate, audioIndex)
 				subtitleDropped, err := h.remapSubtitleSelectionV3(ctx, requestedFile, candidate, candidateReq)
-				return candidateAudioIndex, subtitleDropped, err
+				if err == nil && p.preferredAudio != nil {
+					return h.alternateStartAudioV3(ctx, p, *candidateReq, candidate), subtitleDropped, nil
+				}
+				return remapAudioIndexV3(alternateBase, candidate, audioIndex), subtitleDropped, err
 			},
 		}, planned)
 		switch {
@@ -2163,10 +2185,15 @@ func (f alternateFallbackV3) isRequestedEdition(file *models.MediaFile) bool {
 // reason another version can avoid, with the first authorized version that
 // plans. A version that drops the viewer's subtitle is held back in case none
 // keeps it; when every version that plays drops it, planned's own file without
-// the subtitle comes first, and when none plays, the first refusal stands.
+// the subtitle comes first. When none plays, keep the audio permission
+// refusal of the planned file or report the first alternate's failure.
 func (h *PlaybackHandler) planAlternateVersionV3(ctx context.Context, f alternateFallbackV3, planned alternateCandidateV3) (chosen alternateCandidateV3, subtitleDegraded, subtitleNotShown bool) {
 	var firstFailure, droppedSubtitle *alternateCandidateV3
 	for _, alternate := range f.alternates {
+		// Parts of a presentation share the item and edition, but play different content.
+		if alternate == nil || alternate.PresentationPartIndex != planned.file.PresentationPartIndex {
+			continue
+		}
 		candidate, subtitleDropped, ok := h.planAlternateCandidateV3(ctx, f, planned.request, alternate)
 		if !ok {
 			continue
@@ -2200,6 +2227,10 @@ func (h *PlaybackHandler) planAlternateVersionV3(ctx context.Context, f alternat
 	switch {
 	case droppedSubtitle != nil:
 		return *droppedSubtitle, true, false
+	case planned.result.Terminal != nil && planned.result.Terminal.Reason == playback.TerminalAudioTranscodingDisabledV3:
+		// This file would play except for the account's audio permission.
+		// A failed sibling must not replace the refusal admission would give.
+		return planned, false, false
 	case firstFailure != nil:
 		return *firstFailure, false, false
 	default:
@@ -2498,7 +2529,7 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 		// the same version, or nothing plays without it, the limit lowered
 		// nothing.
 		readingErr := h.applyConnectionReading(r, &unlimitedReq, pass.read)
-		unlimitedFile, unlimitedReq, unlimitedAudioIndex = h.lowerBufferedVersion(r, unlimitedReq, unlimitedFile, unlimitedAudioIndex, settings)
+		unlimitedFile, unlimitedReq, unlimitedAudioIndex = h.lowerBufferedVersion(r, unlimitedReq, unlimitedFile, unlimitedFile, unlimitedAudioIndex, planning, nil)
 		unlimited, _ := h.planStartV3(r, planning, unlimitedReq, alternateBase, unlimitedFile, unlimitedAudioIndex)
 		if readingErr != nil || unlimited.result.Plan == nil || deliveredKbpsV3(result.Plan) >= deliveredKbpsV3(unlimited.result.Plan) {
 			result.Plan.BandwidthLimit = nil
@@ -8319,7 +8350,7 @@ func sessionStartErrorV3(err error) *transportErrorV3 {
 	case errors.Is(err, playback.ErrTooManyTranscodes):
 		return &transportErrorV3{reason: transcodeLimitReachedReasonV3, message: "This video needs to be converted to play on this device, but your account is already converting as many videos as it's allowed to. Stop anything else playing or paused on your account, then try again. Videos that don't need converting will still play.", retryable: true}
 	case errors.Is(err, playback.ErrAudioTranscodingDisabled):
-		return &transportErrorV3{reason: audioTranscodingDisabledReasonV3, message: "The selected audio adaptation is disabled."}
+		return &transportErrorV3{reason: audioTranscodingDisabledReasonV3, message: playback.TerminalAudioTranscodingDisabledMessageV3}
 	case errors.Is(err, playback.ErrTranscodingDisabled):
 		return &transportErrorV3{reason: transcodingDisabledReasonV3, message: "The selected server adaptation is disabled."}
 	case errors.Is(err, playback.ErrPlaybackNotAllowed):

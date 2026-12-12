@@ -586,7 +586,7 @@ const TerminalTranscodingDisabledV3 = "transcoding_disabled"
 // converts its audio and the viewer's account may not convert audio. It is the
 // reason session admission gives for the same refusal. Another version may
 // play its audio as it is.
-const TerminalAudioTranscodingDisabledV3 = "audio_transcoding_disabled"
+const TerminalAudioTranscodingDisabledV3 = AdmissionReasonAudioTranscodingDisabled
 
 // TerminalAudioTranscodingDisabledMessageV3 is the planner message for
 // TerminalAudioTranscodingDisabledV3, the one admission sends too.
