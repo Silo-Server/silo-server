@@ -328,14 +328,14 @@ func TestWatchTonightContinueHasMorePastExcludedProgress(t *testing.T) {
 
 func TestWatchTonightKeepsPlayableCardsWhenRefillFails(t *testing.T) {
 	store := &pagedProgressStore{
-		entries:            []userstore.WatchProgress{{MediaItemID: "paused"}, {MediaItemID: "missing"}},
+		entries:            []userstore.WatchProgress{{MediaItemID: "paused"}, {MediaItemID: "missing"}, {MediaItemID: "missing2"}, {MediaItemID: "later"}},
 		failAfterFirstPage: true,
 	}
 	next := "next"
 	h := &RecommendationsHandler{
 		storeProvider: store,
 		Fetcher: stubDiscoverFetcher{
-			items:    []*models.MediaItem{{ContentID: "paused", Type: "movie"}},
+			items:    []*models.MediaItem{{ContentID: "paused", Type: "movie"}, {ContentID: "later", Type: "movie"}},
 			episodes: []*models.MediaItem{{ContentID: next, Type: "episode"}},
 		},
 		WatchTonightFetcher: droppedPrefixFetcher{nextUp: []sections.SectionItemMeta{{SeriesID: &next}}},
@@ -343,5 +343,38 @@ func TestWatchTonightKeepsPlayableCardsWhenRefillFails(t *testing.T) {
 	view, err := h.WatchTonight(t.Context(), 7, "p1", catalog.AccessFilter{}, 2)
 	if err != nil || len(view.Items) != 2 || view.Items[0].ContentID != "paused" || view.Items[1].ContentID != next {
 		t.Fatalf("want paused and next after refill failed, got %v, %v", view.Items, err)
+	}
+	// A swipe page must not claim there are no more cards when the store
+	// could not read the page containing "later".
+	if _, err := h.WatchTonightCards(t.Context(), 7, "p1", catalog.AccessFilter{}, "continue", nil, nil, 2); err == nil {
+		t.Fatal("expected a refill error instead of a final page")
+	}
+}
+
+type unavailableProgressFetcher struct {
+	stubDiscoverFetcher
+}
+
+func (f unavailableProgressFetcher) FetchPresentEpisodesByContentIDs(ctx context.Context, ids []string, filter catalog.AccessFilter) ([]*models.MediaItem, map[string]sections.SectionItemMeta, error) {
+	if slices.Contains(ids, "unavailable") {
+		return nil, nil, errors.New("episode lookup unavailable")
+	}
+	return f.stubDiscoverFetcher.FetchPresentEpisodesByContentIDs(ctx, ids, filter)
+}
+
+func TestWatchTonightLookupFailureLeavesRoomForNextUp(t *testing.T) {
+	next := "next"
+	h := &RecommendationsHandler{
+		storeProvider:       &pagedProgressStore{entries: []userstore.WatchProgress{{MediaItemID: "unavailable"}}},
+		Fetcher:             unavailableProgressFetcher{stubDiscoverFetcher{episodes: []*models.MediaItem{{ContentID: next, Type: "episode"}}}},
+		WatchTonightFetcher: droppedPrefixFetcher{nextUp: []sections.SectionItemMeta{{SeriesID: &next}}},
+	}
+	view, err := h.WatchTonight(t.Context(), 7, "p1", catalog.AccessFilter{}, 1)
+	if err != nil || len(view.Items) != 1 || view.Items[0].ContentID != next {
+		t.Fatalf("want next when progress lookup fails, got %v, %v", view.Items, err)
+	}
+	h.WatchTonightFetcher = droppedPrefixFetcher{}
+	if _, err := h.WatchTonight(t.Context(), 7, "p1", catalog.AccessFilter{}, 1); err == nil {
+		t.Fatal("expected a lookup error when no other suggestions survived")
 	}
 }
