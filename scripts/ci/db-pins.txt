@@ -383,6 +383,9 @@
 # their details as one batch and answer exactly what per-item lookups did.
 ./internal/jellycompat TestCompatDetailBatchesMatchPerItemDB
 
+# Episode pages release their rows before resolving artwork in batches.
+./internal/jellycompat TestCompatEpisodeArtworkBatchesDB
+
 # A Jellyfin item request resolves the viewer access scope once, however many
 # catalog reads in the request need it.
 ./internal/jellycompat TestCompatEpisodeItemResolvesScopeOnceDB

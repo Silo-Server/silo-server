@@ -3,7 +3,6 @@ package jellycompat
 import (
 	"context"
 	"reflect"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -140,93 +139,70 @@ func TestFetchCompatItemsByContentIDsFallback_LibraryOutsideAllowlistShortCircui
 	}
 }
 
-// callCountingImageResolver counts resolver invocations, not paths: each call
-// stands for one plugin round trip.
-type callCountingImageResolver struct {
-	calls int
+// Count calls to the resolver. The number of plugin requests also depends
+// on the cache and which plugins own the paths.
+type episodeArtworkResolver struct {
+	latestTestImageResolver
+	calls     int
+	onResolve func()
 }
 
-func (r *callCountingImageResolver) ResolveImageURL(ctx context.Context, path, variant string) string {
-	return r.ResolveImageURLWithExpiry(ctx, path, variant).URL
-}
-
-func (r *callCountingImageResolver) ResolveImageURLs(ctx context.Context, paths []string, variant string) map[string]string {
-	out := make(map[string]string, len(paths))
-	for path, value := range r.ResolveImageURLsWithExpiry(ctx, paths, variant) {
-		out[path] = value.URL
-	}
-	return out
-}
-
-func (r *callCountingImageResolver) ResolveImageURLWithExpiry(_ context.Context, path, _ string) catalog.ResolvedImageURL {
+func (r *episodeArtworkResolver) ResolveImageURL(ctx context.Context, path, variant string) string {
 	r.calls++
-	return catalog.ResolvedImageURL{URL: "https://cdn.example.test/" + path}
+	r.onResolve()
+	return r.latestTestImageResolver.ResolveImageURL(ctx, path, variant)
 }
 
-func (r *callCountingImageResolver) ResolveImageURLsWithExpiry(_ context.Context, paths []string, _ string) map[string]catalog.ResolvedImageURL {
+func (r *episodeArtworkResolver) ResolveImageURLs(ctx context.Context, paths []string, variant string) map[string]string {
 	r.calls++
-	out := make(map[string]catalog.ResolvedImageURL, len(paths))
-	for _, path := range paths {
-		out[path] = catalog.ResolvedImageURL{URL: "https://cdn.example.test/" + path}
-	}
-	return out
+	r.onResolve()
+	return r.latestTestImageResolver.ResolveImageURLs(ctx, paths, variant)
 }
 
-// TestPresignCompatEpisodeTargetsBatchesPerImageType guards the episode-target
-// loaders against a per-row presign: every image on a page, here each from a
-// different series and season, resolves in one call per image type.
-func TestPresignCompatEpisodeTargetsBatchesPerImageType(t *testing.T) {
-	presign := func(n int) (int, map[string]compatEpisodeTarget) {
-		scanned := make([]compatEpisodeTarget, 0, n)
-		for i := range n {
-			id := strconv.Itoa(i)
-			scanned = append(scanned, compatEpisodeTarget{
-				Item: upstreamListItem{
-					ContentID:    "episode-" + id,
-					PosterPath:   "tvdb://still-" + id,
-					StillPath:    "tvdb://still-" + id,
-					BackdropPath: "tmdb://backdrop-" + id,
-					LogoPath:     "tmdb://logo-" + id,
-				},
-				SeriesImages: seriesImageSet{
-					ContentID:    "series-" + id,
-					PosterPath:   "tvdb://poster-" + id,
-					BackdropPath: "tmdb://backdrop-" + id,
-					LogoPath:     "tmdb://logo-" + id,
-				},
-				SeasonImages: seriesImageSet{ContentID: "season-" + id, PosterPath: "tvdb://season-" + id},
-				SeasonID:     "season-" + id,
-			})
-		}
-		resolver := &callCountingImageResolver{}
-		detailSvc := &catalog.DetailService{}
-		detailSvc.SetImageResolver(resolver)
-		targets := presignCompatEpisodeTargets(context.Background(), detailSvc, scanned)
-		return resolver.calls, targets
-	}
-
-	oneCalls, _ := presign(1)
-	pageCalls, targets := presign(200)
-	if oneCalls != 4 || pageCalls != oneCalls {
-		t.Fatalf("resolver calls: 1 row = %d, 200 rows = %d; want 4 for both (still, backdrop, logo, poster)", oneCalls, pageCalls)
-	}
-	if len(targets) != 200 {
-		t.Fatalf("targets = %d, want 200", len(targets))
-	}
-
-	got := targets["episode-7"]
-	for field, pair := range map[string][2]string{
-		"Item.PosterURL":           {got.Item.PosterURL, "tvdb://still-7"},
-		"Item.StillURL":            {got.Item.StillURL, "tvdb://still-7"},
-		"Item.BackdropURL":         {got.Item.BackdropURL, "tmdb://backdrop-7"},
-		"Item.LogoURL":             {got.Item.LogoURL, "tmdb://logo-7"},
-		"SeriesImages.PosterURL":   {got.SeriesImages.PosterURL, "tvdb://poster-7"},
-		"SeriesImages.BackdropURL": {got.SeriesImages.BackdropURL, "tmdb://backdrop-7"},
-		"SeriesImages.LogoURL":     {got.SeriesImages.LogoURL, "tmdb://logo-7"},
-		"SeasonImages.PosterURL":   {got.SeasonImages.PosterURL, "tvdb://season-7"},
-	} {
-		if pair[0] != "https://cdn.example.test/"+pair[1] {
-			t.Errorf("%s = %q, want the resolved URL of %s", field, pair[0], pair[1])
-		}
+func TestCompatEpisodeArtworkBatchesDB(t *testing.T) {
+	f := newLatestParityFixture(t, 0, 2, 2)
+	f.exec(t, `UPDATE media_items SET poster_path = 'tvdb://poster/' || content_id,
+		backdrop_path = 'tmdb://backdrop/' || content_id, logo_path = 'tmdb://logo/' || content_id
+		WHERE content_id = ANY($1)`, f.series)
+	f.exec(t, `INSERT INTO seasons (content_id, series_id, season_number, title, poster_path)
+		SELECT content_id || '-s', content_id, 1, 'Season 1', 'tvdb://season/' || content_id
+		FROM media_items WHERE content_id = ANY($1)`, f.series)
+	f.exec(t, `UPDATE episodes SET still_path = 'tvdb://still/' || content_id, season_id = series_id || '-s'
+		WHERE series_id = ANY($1)`, f.series)
+	ids := []string{f.series[0] + "-e1", f.series[0] + "-e2", f.series[1] + "-e1"}
+	for _, name := range []string{"pool", "fallback"} {
+		t.Run(name, func(t *testing.T) {
+			resolver := &episodeArtworkResolver{onResolve: func() {
+				if f.pool.Stat().AcquiredConns() != 0 {
+					t.Error("loader still holds a connection while resolving artwork")
+				}
+			}}
+			f.handler.detailSvc.SetImageResolver(resolver)
+			load := f.handler.fetchCompatEpisodeTargetsByContentIDs
+			if name == "fallback" {
+				load = f.handler.fetchCompatEpisodeTargetsByContentIDsFallback
+			}
+			targets, err := load(t.Context(), f.session, ids, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if resolver.calls != 4 {
+				t.Errorf("got %d resolver calls, want one per image type", resolver.calls)
+			}
+			want := func(path string) string { return "https://images.test/" + path + "?v=card" }
+			for _, id := range ids {
+				got := targets[id]
+				series := got.Item.SeriesID
+				if got.Item.StillURL != want("tvdb://still/"+id) || got.Item.PosterURL != got.Item.StillURL ||
+					got.Item.BackdropURL != want("tmdb://backdrop/"+series) || got.SeriesImages.BackdropURL != got.Item.BackdropURL ||
+					got.Item.LogoURL != want("tmdb://logo/"+series) || got.SeriesImages.LogoURL != got.Item.LogoURL ||
+					got.SeriesImages.PosterURL != want("tvdb://poster/"+series) {
+					t.Errorf("wrong artwork for %s: %+v", id, got)
+				}
+				if name == "pool" && got.SeasonImages.PosterURL != want("tvdb://season/"+series) {
+					t.Errorf("wrong season poster for %s: %q", id, got.SeasonImages.PosterURL)
+				}
+			}
+		})
 	}
 }

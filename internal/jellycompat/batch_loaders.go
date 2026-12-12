@@ -379,9 +379,8 @@ func presignCompatEpisodeTargets(ctx context.Context, detailSvc *catalog.DetailS
 		stillURLs = detailSvc.PresignImageURLsWithExpiry(ctx,
 			collectImagePaths(targets, func(t compatEpisodeTarget) string { return t.Item.StillPath }),
 			"still", compatCardImageSize)
-		backdropURLs = detailSvc.PresignImageURLsWithExpiry(ctx, append(
+		backdropURLs = detailSvc.PresignImageURLsWithExpiry(ctx,
 			collectImagePaths(targets, func(t compatEpisodeTarget) string { return t.Item.BackdropPath }),
-			collectImagePaths(targets, func(t compatEpisodeTarget) string { return t.SeriesImages.BackdropPath })...),
 			"backdrop", compatCardImageSize)
 		logoURLs = detailSvc.PresignImageURLsWithExpiry(ctx,
 			collectImagePaths(targets, func(t compatEpisodeTarget) string { return t.Item.LogoPath }),
@@ -399,12 +398,12 @@ func presignCompatEpisodeTargets(ctx context.Context, detailSvc *catalog.DetailS
 	}
 
 	for _, target := range targets {
-		target.Item.PosterURL = resolve(stillURLs, target.Item.PosterPath)
 		target.Item.StillURL = resolve(stillURLs, target.Item.StillPath)
+		target.Item.PosterURL = target.Item.StillURL
 		target.Item.BackdropURL = resolve(backdropURLs, target.Item.BackdropPath)
 		target.Item.LogoURL = resolve(logoURLs, target.Item.LogoPath)
 		target.SeriesImages.PosterURL = resolve(posterURLs, target.SeriesImages.PosterPath)
-		target.SeriesImages.BackdropURL = resolve(backdropURLs, target.SeriesImages.BackdropPath)
+		target.SeriesImages.BackdropURL = target.Item.BackdropURL
 		target.SeriesImages.LogoURL = target.Item.LogoURL
 		if target.SeasonImages.PosterPath != "" {
 			target.SeasonImages.PosterURL = resolve(posterURLs, target.SeasonImages.PosterPath)
@@ -427,9 +426,8 @@ func (h *ItemsHandler) fetchCompatEpisodeTargetsByContentIDsWithDurations(ctx co
 }
 
 func (h *ItemsHandler) fetchCompatEpisodeTargetsByContentIDsFallback(ctx context.Context, session *Session, contentIDs []string, libraryID *int) (map[string]compatEpisodeTarget, error) {
-	result := make(map[string]compatEpisodeTarget, len(contentIDs))
 	if h.episodeRepo == nil || h.itemRepo == nil {
-		return result, nil
+		return map[string]compatEpisodeTarget{}, nil
 	}
 
 	// Library filter for the episode IDs themselves (uses episode_libraries
@@ -440,7 +438,7 @@ func (h *ItemsHandler) fetchCompatEpisodeTargetsByContentIDsFallback(ctx context
 		return nil, err
 	}
 	if len(filteredContentIDs) == 0 {
-		return result, nil
+		return map[string]compatEpisodeTarget{}, nil
 	}
 
 	episodes, err := h.episodeRepo.GetByIDs(ctx, filteredContentIDs)
@@ -465,7 +463,7 @@ func (h *ItemsHandler) fetchCompatEpisodeTargetsByContentIDsFallback(ctx context
 	access := h.resolveAccessFilter(ctx, session)
 	if libraryID != nil && *libraryID > 0 {
 		if !narrowAccessToLibrary(&access, *libraryID) {
-			return result, nil
+			return map[string]compatEpisodeTarget{}, nil
 		}
 	}
 

@@ -2059,6 +2059,9 @@
 # it, and the tag follows the stored path only.
 ./internal/jellycompat TestItemImageTagsAgreeAcrossResponsesDB
 
+# One series failing during artwork resolution leaves other episode details intact.
+./internal/jellycompat TestCompatEpisodeDetailPanicIsolationDB
+
 # Localized image candidates: every language a slot can show, by the catalog's own
 # lock, sidecar and parent-image rules.
 ./internal/catalog TestLocalizedSlotPathsDB
