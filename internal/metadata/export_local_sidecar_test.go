@@ -305,6 +305,15 @@ func (x *NFOSeriesHarness) LocalSidecarFingerprint(folderID int, targetType, con
 	return store.records[localSidecarRecordKey(folderID, targetType, contentID)].Fingerprint
 }
 
+// ItemFolderDigest returns the folder digest stored for an item in a library,
+// or "" when it has none.
+func (x *NFOSeriesHarness) ItemFolderDigest(folderID int, contentID string) string {
+	store := x.h.service.localSidecars.(*fakeLocalSidecarStore)
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	return store.records[localSidecarRecordKey(folderID, RefreshTargetItem, contentID)].FolderDigest
+}
+
 // ForgetLocalSidecar drops a target's stored record, as if the target had
 // appeared after its item was recorded.
 func (x *NFOSeriesHarness) ForgetLocalSidecar(folderID int, targetType, contentID string) {
@@ -388,6 +397,80 @@ func (x *NFOSeriesHarness) SeedMatchedItem(item models.MediaItem) error {
 		}
 	}
 	return x.h.itemRepo.Upsert(context.Background(), &item)
+}
+
+// SeedPendingItem seeds an item as the scanner's skeleton stores it, with
+// status "pending", which an initial match turns into a matched item.
+func (x *NFOSeriesHarness) SeedPendingItem(contentID, title, contentType string) error {
+	return x.h.itemRepo.Upsert(context.Background(), &models.MediaItem{
+		ContentID: contentID,
+		Type:      contentType,
+		Title:     title,
+		Status:    "pending",
+		Studios:   []string{},
+		Networks:  []string{},
+		Countries: []string{},
+		Genres:    []string{},
+	})
+}
+
+// SeedFallbackEpisode seeds an episode row a failed earlier match left, with
+// the filename title the fallback gives it.
+func (x *NFOSeriesHarness) SeedFallbackEpisode(seriesID, contentID string, season, number int, title string) error {
+	return x.episodes.Upsert(context.Background(), &models.Episode{
+		ContentID:     contentID,
+		SeriesID:      seriesID,
+		SeasonNumber:  season,
+		EpisodeNumber: number,
+		Title:         title,
+	})
+}
+
+// RemoveEpisode removes an episode row, as a scan sees a series whose episode
+// the match has not written yet.
+func (x *NFOSeriesHarness) RemoveEpisode(seriesID string, season, number int) {
+	x.episodes.mu.Lock()
+	defer x.episodes.mu.Unlock()
+	delete(x.episodes.episodes, episodeKey(seriesID, season, number))
+}
+
+// BeforeNextEpisodeWrite runs fn once, just before the next episode row is
+// written, which is after the series' seasons were written.
+func (x *NFOSeriesHarness) BeforeNextEpisodeWrite(fn func()) {
+	x.episodes.mu.Lock()
+	defer x.episodes.mu.Unlock()
+	x.episodes.beforeFirstWrite = fn
+}
+
+// MatchSidecarStage names a point of an initial match's sidecar record.
+type MatchSidecarStage = matchSidecarStage
+
+const (
+	// AfterFirstMatchStamp is right after the first stamp, before the match
+	// reads any file.
+	AfterFirstMatchStamp = matchSidecarFirstStamp
+	// BeforeSecondMatchStamp is after the match's last provider read.
+	BeforeSecondMatchStamp = matchSidecarBeforeSecondStamp
+	// AfterMatchItemCommit is after the item's transaction committed.
+	AfterMatchItemCommit = matchSidecarItemCommitted
+	// BeforeMatchChildWrite is before the seasons' and episodes' records are
+	// stored.
+	BeforeMatchChildWrite = matchSidecarBeforeChildWrite
+)
+
+// AtMatchSidecarStage runs fn each time an initial match reaches stage. Hooks
+// for different stages stack.
+func (x *NFOSeriesHarness) AtMatchSidecarStage(stage MatchSidecarStage, fn func()) {
+	hooks := &x.h.service.hooks
+	previous := hooks.matchSidecarStage
+	hooks.matchSidecarStage = func(ctx context.Context, got matchSidecarStage) {
+		if previous != nil {
+			previous(ctx, got)
+		}
+		if got == stage {
+			fn()
+		}
+	}
 }
 
 // RecordProcess replaces the metadata pipeline with a recorder, so a test can

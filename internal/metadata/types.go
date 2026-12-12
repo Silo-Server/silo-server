@@ -121,6 +121,10 @@ type ProcessRequest struct {
 	// fallback is the fallback-language text processInternal fetched for the
 	// gaps its providers left; mergeAndPersist applies it to a base-row write.
 	fallback *fallbackText
+	// sidecarMatch holds the local sidecar files an initial match is reading,
+	// stamped before and after its reads; nil records nothing. See
+	// local_sidecar_match.go.
+	sidecarMatch *matchSidecars
 }
 
 // writesFieldsOnly reports whether the request merges provider fields into an

@@ -322,7 +322,7 @@ func (s *MetadataService) reapplyLocalSeriesChildren(
 		return nil
 	}
 	providerIDs := canonicalIdentityProviderIDs(storedIdentityProviderIDs(series))
-	written, err := s.persistSeasonAndEpisodeRows(ctx, series, providerIDs, language, language, seasons, episodes, MergeReplaceUnlocked)
+	_, written, err := s.persistSeasonAndEpisodeRows(ctx, series, providerIDs, language, language, seasons, episodes, MergeReplaceUnlocked)
 	if written && hasProviderChildRows(seasons, episodes) {
 		// Only rows a provider answered for change what the series-wide passes
 		// read: an artwork-only write sets a slot and nothing they look at.

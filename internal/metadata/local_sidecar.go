@@ -33,10 +33,12 @@ import (
 // fingerprint differs, the local metadata is re-applied.
 //
 // An item seen for the first time is only recorded: detection reacts to edits
-// made after Silo first saw an item's files. A season or episode that appears
-// later in an item already recorded is new, so its local metadata applies. A
-// fingerprint advances only after its re-apply succeeds, so a failure is
-// retried by the next check.
+// made after Silo first saw an item's files. A match that moves an item to
+// matched is that first sight, and records the files it read (see
+// local_sidecar_match.go), so an edit made after the match is applied. A season
+// or episode that appears later in an item already recorded is new, so its
+// local metadata applies. A fingerprint advances only after its re-apply
+// succeeds, so a failure is retried by the next check.
 
 // LocalSidecarProvider is implemented by a provider that reads local sidecar
 // files (the builtin NFO provider). Each method returns the files that the
@@ -124,6 +126,35 @@ const (
 
 // emptySidecarFingerprint is the fingerprint of a target with no sidecars.
 var emptySidecarFingerprint = hashSidecarEntries(nil)
+
+// childrenPendingDigest is stored in place of a series' folder digest while
+// files of its seasons or episodes have no row yet: a match marks a series
+// matched before it writes its children, and a scan that lists it between the
+// two would otherwise save a digest of folders whose children it never
+// checked, and skip the series from then on. missing is how many such seasons
+// and episodes the scan counted. The text is not a hex digest, so it never
+// equals a folder's digest and never takes the shortcut.
+func childrenPendingDigest(missing int) string {
+	return "children-pending:" + strconv.Itoa(missing)
+}
+
+// seriesFolderDigest is the folder digest a scan stores for a series after
+// counting its seasons and episodes without a row. With none, it is the
+// folder's digest. Otherwise it is the pending marker, until a scan counts the
+// same number again: a count that does not move is a series whose files no row
+// will take (episodes numbered in another order), which is checked as often as
+// its folders change, like any other. previous is the stored record, nil when
+// the series has none.
+func seriesFolderDigest(previous *localSidecarRecord, digest string, missing int) string {
+	if missing == 0 {
+		return digest
+	}
+	marker := childrenPendingDigest(missing)
+	if previous != nil && previous.FolderDigest == marker {
+		return digest
+	}
+	return marker
+}
 
 // errLocalSidecarBusy reports that another check, on this node or another,
 // held an item's lock for longer than LockItem waits. Nothing is stored for
@@ -507,8 +538,9 @@ func (c *localSidecarCheck) content(
 		record.ifFingerprint = &read
 	}
 	var pending []localSidecarRecord
+	missingChildren := 0
 	if isSeries {
-		children, reapplied, err := s.checkLocalSeriesChildSidecars(ctx, content.FolderID, item, record.ProviderIDs, previous == nil, inScope)
+		children, reapplied, missing, err := s.checkLocalSeriesChildSidecars(ctx, content.FolderID, item, record.ProviderIDs, previous == nil, inScope)
 		if err != nil && previous == nil {
 			// Recorded without all its children, the series would see the
 			// rest as new on the next check: leave it all to that check's
@@ -528,6 +560,12 @@ func (c *localSidecarCheck) content(
 			}
 			return pending, reappliedID, err
 		}
+		missingChildren = missing
+	}
+	// A scan narrower than the series keeps the stored digest; any other scan
+	// stores the digest only once every child its files name has a row.
+	if previous == nil || record.FolderDigest != previous.FolderDigest {
+		record.FolderDigest = seriesFolderDigest(previous, record.FolderDigest, missingChildren)
 	}
 	switch {
 	case storedUnderLock && isSeries:
@@ -813,8 +851,10 @@ func itemSidecarFingerprint(ctx context.Context, sources localSources, req Metad
 // whose sidecar files changed. A child with no record is recorded when the
 // series is seen for the first time, and otherwise is new, so its local
 // metadata applies. Nothing is checked while the IDs the series' files
-// declare (declaredIDs) name another title. It returns the records to store
-// and how many children it re-applied.
+// declare (declaredIDs) name another title. It returns the records to store,
+// how many children it re-applied, and how many seasons and episodes in scope
+// the series' files name that have no row yet (pendingSeriesChildren), counted
+// when the rows were read.
 func (s *MetadataService) checkLocalSeriesChildSidecars(
 	ctx context.Context,
 	folderID int,
@@ -822,37 +862,38 @@ func (s *MetadataService) checkLocalSeriesChildSidecars(
 	declaredIDs map[string]string,
 	seriesFirstSeen bool,
 	inScope func(dir string) bool,
-) ([]localSidecarRecord, int, error) {
+) ([]localSidecarRecord, int, int, error) {
 	seasonSources, err := s.localSidecarProviders(ctx, folderID, "season")
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, 0, err
 	}
 	episodeSources, err := s.localSidecarProviders(ctx, folderID, "episode")
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, 0, err
 	}
 	if len(seasonSources) == 0 && len(episodeSources) == 0 {
-		return nil, 0, nil
+		return nil, 0, 0, nil
 	}
 	if conflicts, err := s.seriesLocalIdentityConflicts(ctx, declaredIDs, series); err != nil || conflicts {
-		return nil, 0, err
+		return nil, 0, 0, err
 	}
 	childCtx, err := s.loadSeriesChildLocalContext(ctx, series.ContentID, folderID)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, 0, err
 	}
 	seasonIDs, episodeIDs, err := s.localSidecars.SeriesChildren(ctx, series.ContentID)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, 0, err
 	}
+	missing := pendingSeriesChildren(childCtx, seasonSources, episodeSources, seasonIDs, episodeIDs, inScope)
 	children, err := localSidecarChildren(ctx, folderID, series.ContentID, seasonSources, episodeSources, childCtx, seasonIDs, episodeIDs, inScope)
 	if err != nil || len(children) == 0 {
-		return nil, 0, err
+		return nil, 0, missing, err
 	}
 
 	unchanged, changed, err := s.classifyLocalSidecarChildren(ctx, folderID, children, seriesFirstSeen)
 	if err != nil || len(changed) == 0 {
-		return unchanged, 0, err
+		return unchanged, 0, missing, err
 	}
 
 	// Re-apply and store under the series' lock, after reading the records
@@ -860,30 +901,30 @@ func (s *MetadataService) checkLocalSeriesChildSidecars(
 	// scan or node may have applied the same or a newer change meanwhile.
 	unlock, locked, err := s.localSidecars.LockItem(ctx, series.ContentID)
 	if err != nil {
-		return unchanged, 0, err
+		return unchanged, 0, missing, err
 	}
 	if !locked {
-		return unchanged, 0, errLocalSidecarBusy
+		return unchanged, 0, missing, errLocalSidecarBusy
 	}
 	defer unlock()
 	ctx = withHeldArtworkFence(ctx, series.ContentID)
 	exists, err := s.itemExists(ctx, series.ContentID)
 	if err != nil {
-		return unchanged, 0, err
+		return unchanged, 0, missing, err
 	}
 	if !exists {
 		// A refresh re-anchored the series while this check waited for the
 		// lock; it rewrote the seasons and episodes too.
-		return unchanged, 0, errLocalSidecarBusy
+		return unchanged, 0, missing, errLocalSidecarBusy
 	}
 	changedSeasonIDs, changedEpisodeIDs := localSidecarChildIDs(changed)
 	if changed, err = localSidecarChildren(ctx, folderID, series.ContentID, seasonSources, episodeSources, childCtx, changedSeasonIDs, changedEpisodeIDs, inScope); err != nil {
-		return unchanged, 0, err
+		return unchanged, 0, missing, err
 	}
 	recorded, changed, err := s.classifyLocalSidecarChildren(ctx, folderID, changed, seriesFirstSeen)
 	unchanged = append(unchanged, recorded...)
 	if err != nil || len(changed) == 0 {
-		return unchanged, 0, err
+		return unchanged, 0, missing, err
 	}
 	var changedSeasons []int
 	var changedEpisodes []episodeResultKey
@@ -897,9 +938,40 @@ func (s *MetadataService) checkLocalSeriesChildSidecars(
 		}
 	}
 	if err := s.reapplyLocalSeriesChildren(ctx, folderID, series, childCtx, seasonSources, episodeSources, changedSeasons, changedEpisodes); err != nil {
-		return unchanged, 0, err
+		return unchanged, 0, missing, err
 	}
-	return unchanged, len(changed), s.localSidecars.Upsert(ctx, records)
+	return unchanged, len(changed), missing, s.localSidecars.Upsert(ctx, records)
+}
+
+// pendingSeriesChildren counts the seasons and episodes in scope that the
+// series' files name and that have no row yet. A level with no local source
+// has none counted: nothing is checked there.
+func pendingSeriesChildren(
+	childCtx seriesChildLocalContext,
+	seasonSources, episodeSources localSources,
+	seasonIDs map[int]string,
+	episodeIDs map[episodeResultKey]string,
+	inScope func(dir string) bool,
+) int {
+	missing := 0
+	if len(seasonSources) > 0 {
+		for number, dirs := range childCtx.seasonDirectoryPaths {
+			if seasonIDs[number] == "" && slices.ContainsFunc(dirs, inScope) {
+				missing++
+			}
+		}
+	}
+	if len(episodeSources) > 0 {
+		for seasonNumber, files := range childCtx.episodeFilePaths {
+			for episodeNumber, paths := range files {
+				if episodeIDs[episodeResultKey{seasonNumber, episodeNumber}] == "" &&
+					slices.ContainsFunc(paths, func(path string) bool { return inScope(filepath.Dir(path)) }) {
+					missing++
+				}
+			}
+		}
+	}
+	return missing
 }
 
 // classifyLocalSidecarChildren compares children with their stored records.
@@ -1005,12 +1077,36 @@ func localSeasonSidecarChildren(
 	seasonIDs map[int]string,
 	inScope func(dir string) bool,
 ) ([]localSidecarChild, error) {
+	fingerprints, err := localSeasonFingerprints(ctx, sources, childCtx, func(number int) bool { return seasonIDs[number] != "" }, inScope)
+	if err != nil {
+		return nil, err
+	}
+	var children []localSidecarChild
+	for number, fingerprint := range fingerprints {
+		children = append(children, localSidecarChild{
+			record: localSidecarRecord{FolderID: folderID, TargetType: RefreshTargetSeason, ContentID: seasonIDs[number], Fingerprint: fingerprint},
+			key:    episodeResultKey{seasonNumber: number},
+		})
+	}
+	return children, nil
+}
+
+// localSeasonFingerprints fingerprints, by season number, the sidecars of the
+// seasons that want accepts and whose folders are in scope. A nil want accepts
+// every season, as a match does before its seasons have content IDs.
+func localSeasonFingerprints(
+	ctx context.Context,
+	sources localSources,
+	childCtx seriesChildLocalContext,
+	want func(number int) bool,
+	inScope func(dir string) bool,
+) (map[int]string, error) {
 	if len(sources) == 0 {
 		return nil, nil
 	}
 	seasonDirs := make(map[int][]string)
 	for number, dirs := range childCtx.seasonDirectoryPaths {
-		if seasonIDs[number] != "" && slices.ContainsFunc(dirs, inScope) {
+		if (want == nil || want(number)) && slices.ContainsFunc(dirs, inScope) {
 			seasonDirs[number] = dirs
 		}
 	}
@@ -1034,18 +1130,15 @@ func localSeasonSidecarChildren(
 			paths[number] = append(paths[number], found...)
 		}
 	}
-	var children []localSidecarChild
+	fingerprints := make(map[int]string, len(seasonDirs))
 	for number := range seasonDirs {
 		fingerprint, err := localSidecarFingerprint(paths[number])
 		if err != nil {
 			return nil, err
 		}
-		children = append(children, localSidecarChild{
-			record: localSidecarRecord{FolderID: folderID, TargetType: RefreshTargetSeason, ContentID: seasonIDs[number], Fingerprint: fingerprint},
-			key:    episodeResultKey{seasonNumber: number},
-		})
+		fingerprints[number] = fingerprint
 	}
-	return children, nil
+	return fingerprints, nil
 }
 
 // localEpisodeSidecarChildren fingerprints the sidecars of a series' episodes
@@ -1058,15 +1151,39 @@ func localEpisodeSidecarChildren(
 	episodeIDs map[episodeResultKey]string,
 	inScope func(dir string) bool,
 ) ([]localSidecarChild, error) {
+	fingerprints, err := localEpisodeFingerprints(ctx, sources, childCtx, func(key episodeResultKey) bool { return episodeIDs[key] != "" }, inScope)
+	if err != nil {
+		return nil, err
+	}
+	var children []localSidecarChild
+	for key, fingerprint := range fingerprints {
+		children = append(children, localSidecarChild{
+			record: localSidecarRecord{FolderID: folderID, TargetType: RefreshTargetEpisode, ContentID: episodeIDs[key], Fingerprint: fingerprint},
+			key:    key,
+		})
+	}
+	return children, nil
+}
+
+// localEpisodeFingerprints fingerprints, by season and episode number, the
+// sidecars of the episodes that want accepts and whose files are in scope. A
+// nil want accepts every episode.
+func localEpisodeFingerprints(
+	ctx context.Context,
+	sources localSources,
+	childCtx seriesChildLocalContext,
+	want func(key episodeResultKey) bool,
+	inScope func(dir string) bool,
+) (map[episodeResultKey]string, error) {
 	if len(sources) == 0 {
 		return nil, nil
 	}
 	showFiles := showFilePaths(childCtx.episodeFilePaths)
-	var children []localSidecarChild
+	fingerprints := make(map[episodeResultKey]string)
 	for seasonNumber, files := range childCtx.episodeFilePaths {
 		episodeFiles := make(map[int][]string)
 		for episodeNumber, paths := range files {
-			if episodeIDs[episodeResultKey{seasonNumber, episodeNumber}] != "" &&
+			if (want == nil || want(episodeResultKey{seasonNumber, episodeNumber})) &&
 				slices.ContainsFunc(paths, func(path string) bool { return inScope(filepath.Dir(path)) }) {
 				episodeFiles[episodeNumber] = paths
 			}
@@ -1091,18 +1208,14 @@ func localEpisodeSidecarChildren(
 			}
 		}
 		for episodeNumber := range episodeFiles {
-			key := episodeResultKey{seasonNumber, episodeNumber}
 			fingerprint, err := localSidecarFingerprint(paths[episodeNumber])
 			if err != nil {
 				return nil, err
 			}
-			children = append(children, localSidecarChild{
-				record: localSidecarRecord{FolderID: folderID, TargetType: RefreshTargetEpisode, ContentID: episodeIDs[key], Fingerprint: fingerprint},
-				key:    key,
-			})
+			fingerprints[episodeResultKey{seasonNumber, episodeNumber}] = fingerprint
 		}
 	}
-	return children, nil
+	return fingerprints, nil
 }
 
 // localItemRequests builds the metadata and image requests a refresh would

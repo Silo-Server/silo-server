@@ -321,4 +321,89 @@ func TestLocalSidecarRepositoryDB(t *testing.T) {
 		t.Fatalf("TryLockItem on a one-connection pool = %v, %v; want the free lock", locked, err)
 	}
 	release()
+
+	// A match's record commits with the write that moves the item to matched,
+	// and only over a row that was absent or a skeleton: a matched row's record
+	// may be a scan's, advanced past what the match read.
+	t.Run("a match's record joins its item write", func(t *testing.T) {
+		skeleton := fmt.Sprintf("match-skeleton-lsr-%d", nonce)
+		rolledBack := fmt.Sprintf("match-rolledback-lsr-%d", nonce)
+		matchedItem := fmt.Sprintf("match-matched-lsr-%d", nonce)
+		absentItem := fmt.Sprintf("match-absent-lsr-%d", nonce)
+		t.Cleanup(func() {
+			_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`,
+				[]string{skeleton, rolledBack, matchedItem, absentItem})
+		})
+		for id, status := range map[string]string{skeleton: "pending", rolledBack: "unmatched", matchedItem: "matched"} {
+			if _, err := pool.Exec(ctx, `INSERT INTO media_items (content_id, type, title, status, genres) VALUES ($1, 'movie', $1, $2, '{}'::text[])`, id, status); err != nil {
+				t.Fatalf("insert %s: %v", id, err)
+			}
+		}
+		if err := repo.Upsert(ctx, []localSidecarRecord{
+			{FolderID: folderID, TargetType: RefreshTargetItem, ContentID: matchedItem, ItemID: matchedItem, Fingerprint: "scan"},
+		}); err != nil {
+			t.Fatalf("Upsert scan record: %v", err)
+		}
+
+		// write runs a match's item write for contentID in one transaction and
+		// returns whether it recorded; commit false rolls the transaction back.
+		write := func(contentID string, commit bool) bool {
+			t.Helper()
+			tx, err := pool.Begin(ctx)
+			if err != nil {
+				t.Fatalf("Begin: %v", err)
+			}
+			defer func() { _ = tx.Rollback(ctx) }()
+			record := localSidecarRecord{
+				FolderID: folderID, TargetType: RefreshTargetItem, ContentID: contentID, ItemID: contentID,
+				Fingerprint: "match", ProviderIDs: map[string]string{"tmdb": "1"},
+			}
+			recorded, err := writeItemWithMatchRecord(ctx, tx, record, func() error {
+				_, err := tx.Exec(ctx, `INSERT INTO media_items (content_id, type, title, status, genres) VALUES ($1, 'movie', $1, 'matched', '{}'::text[])
+					ON CONFLICT (content_id) DO UPDATE SET status = 'matched'`, contentID)
+				return err
+			})
+			if err != nil {
+				t.Fatalf("writeItemWithMatchRecord(%s): %v", contentID, err)
+			}
+			if commit {
+				if err := tx.Commit(ctx); err != nil {
+					t.Fatalf("Commit: %v", err)
+				}
+			}
+			return recorded
+		}
+		stored := func(contentID string) (localSidecarRecord, bool) {
+			t.Helper()
+			got, err := repo.Get(ctx, folderID, RefreshTargetItem, []string{contentID})
+			if err != nil {
+				t.Fatalf("Get(%s): %v", contentID, err)
+			}
+			record, ok := got[contentID]
+			return record, ok
+		}
+
+		for _, id := range []string{skeleton, absentItem} {
+			if !write(id, true) {
+				t.Fatalf("%s: the match did not record a skeleton or an absent row", id)
+			}
+			if got, ok := stored(id); !ok || got.Fingerprint != "match" || got.FolderDigest != "" || !maps.Equal(got.ProviderIDs, map[string]string{"tmdb": "1"}) {
+				t.Fatalf("%s: record = %+v, %v; want the match's", id, got, ok)
+			}
+		}
+		if write(matchedItem, true) {
+			t.Fatal("the match recorded over an already matched row")
+		}
+		if got, ok := stored(matchedItem); !ok || got.Fingerprint != "scan" {
+			t.Fatalf("matched row's record = %+v, %v; want the scan's kept", got, ok)
+		}
+		// A transaction that does not commit leaves neither the status nor the
+		// record, so no scan lists the item without its record.
+		if !write(rolledBack, false) {
+			t.Fatal("the match did not record an unmatched row")
+		}
+		if got, ok := stored(rolledBack); ok {
+			t.Fatalf("rolled-back match left a record %+v", got)
+		}
+	})
 }
