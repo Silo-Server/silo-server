@@ -3,6 +3,8 @@ package notifications
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Silo-Server/silo-server/internal/telemetry"
 
@@ -76,9 +79,8 @@ func pushRetryDelayWithHint(completedAttempt int, retryAfter time.Duration) (tim
 	delay, more := pushRetryDelay(completedAttempt)
 	// Retry-After can lengthen the wait but never shorten the schedule: a 429
 	// asking for a few seconds would otherwise use up every attempt within a
-	// few sweeps. The relay retains idempotency state for 24 hours, so stay
-	// safely inside that window even when APNs asks for longer.
-	return max(delay, min(retryAfter, pushRelayMaxRetryAfter)), more
+	// few sweeps. Stop when the requested delay would exceed the replay budget.
+	return max(delay, retryAfter), more && retryAfter <= pushRelayMaxRetryAfter
 }
 
 func terminalAPNsDeviceRejection(status int, code, message string) bool {
@@ -88,7 +90,7 @@ func terminalAPNsDeviceRejection(status int, code, message string) bool {
 	const prefix = "APNs rejected the notification:"
 	reason := strings.TrimSpace(strings.TrimPrefix(message, prefix))
 	switch reason {
-	case "BadDeviceToken", "InvalidToken", "DeviceTokenNotForTopic", "Unregistered":
+	case "BadDeviceToken", "InvalidToken", "DeviceTokenNotForTopic", "Unregistered", "ExpiredToken":
 		return true
 	default:
 		return false
@@ -108,11 +110,24 @@ func terminalFCMDeviceRejection(status int, code, message string) bool {
 	return reason == "UNREGISTERED"
 }
 
-func terminalDeviceRejection(platform string, status int, code, message string) bool {
-	if platform == PushPlatformAndroid {
-		return terminalFCMDeviceRejection(status, code, message)
+func shouldRetireDevice(device *PushDevice, status int, response pushRelayErrorResponse) bool {
+	e := response.Error
+	reason := e.ProviderReason
+	if reason == "" {
+		reason = e.Message
 	}
-	return terminalAPNsDeviceRejection(status, code, message)
+	// Old relays carry the reason only in the message. A new relay can
+	// explicitly preserve the device even on a terminal request error.
+	if e.DeviceAction != "" && e.DeviceAction != "retire" {
+		return false
+	}
+	if device.Platform == PushPlatformAndroid {
+		return terminalFCMDeviceRejection(status, e.Code, reason)
+	}
+	if e.InvalidatedAtMS > 0 && device.LastSeenAt != nil && device.LastSeenAt.UnixMilli() > e.InvalidatedAtMS {
+		return false
+	}
+	return terminalAPNsDeviceRejection(status, e.Code, reason)
 }
 
 // pushRelayTarget names the deployment and profile a push belongs to, so a
@@ -154,9 +169,12 @@ type pushRelayFcmRequest struct {
 
 type pushRelayErrorResponse struct {
 	Error struct {
-		Code      string `json:"code"`
-		Message   string `json:"message"`
-		RequestID string `json:"request_id"`
+		Code            string `json:"code"`
+		Message         string `json:"message"`
+		RequestID       string `json:"request_id"`
+		ProviderReason  string `json:"provider_reason"`
+		DeviceAction    string `json:"device_action"`
+		InvalidatedAtMS int64  `json:"invalidated_at_ms"`
 	} `json:"error"`
 }
 
@@ -194,9 +212,7 @@ type pushSender struct {
 }
 
 func newPushSender(devices *PushDeviceRepository, deliveries *DeliveryRepository, cipher *secret.Cipher, settings *Settings) *pushSender {
-	// The Worker allows APNs up to 10 seconds. Leave enough room for edge
-	// routing and response processing so Silo receives the relay's classified
-	// outcome instead of manufacturing an ambiguous client-side timeout.
+	// Leave time beyond the Worker's 12 second budget for routing and the reply.
 	client := newNotificationHTTPClient(nil, pushRelayRequestTimeout)
 	return &pushSender{
 		devices:             devices,
@@ -278,13 +294,8 @@ func (s *pushSender) processAttempt(ctx context.Context, attempt PushDeliveryAtt
 	cancel()
 	attemptNumber := attempt.AttemptNumber + 1
 	if result.OK {
-		updated, _ := s.devices.FinalizePushAttempt(ctx, attempt, PushOutcomeDelivered, attemptNumber,
-			result.RelayRequestID, &result.HTTPStatus, result.UpstreamReason, "", nil, nil)
-		// A reclaimed attempt's result is the new claim's to record.
-		if updated != nil {
-			_ = s.devices.RecordPushSuccess(ctx, device.ID)
-		}
-		return updated
+		return s.finalizeResult(ctx, attempt, PushOutcomeDelivered, result.UpstreamReason, "",
+			&result.HTTPStatus, result.RelayRequestID, nil, &pushDeviceResult{device: device})
 	}
 
 	statusPtr := (*int)(nil)
@@ -301,24 +312,23 @@ func (s *pushSender) processAttempt(ctx context.Context, attempt PushDeliveryAtt
 	// The device's failure, and its disabling for a rejected token, commit
 	// with the attempt's outcome and only under its claim: a send counts once,
 	// and a rejected device can't stay enabled after its attempt failed.
-	failure := &pushDeviceFailure{deviceID: device.ID, code: code, disable: result.TerminalDevice}
+	failure := &pushDeviceResult{device: device, code: code, disable: result.TerminalDevice}
 	delay, more := pushRetryDelayWithHint(attemptNumber, result.RetryAfter)
 	if more && !result.TerminalDevice && retryableHTTPStatus(result.HTTPStatus) {
 		nextRetry := time.Now().Add(delay)
-		return s.finalizeFailure(ctx, attempt, PushOutcomeRetrying, result.UpstreamReason, result.Message, statusPtr, result.RelayRequestID, &nextRetry, failure)
+		return s.finalizeResult(ctx, attempt, PushOutcomeRetrying, result.UpstreamReason, result.Message, statusPtr, result.RelayRequestID, &nextRetry, failure)
 	}
-	return s.finalizeFailure(ctx, attempt, PushOutcomeFailed, result.UpstreamReason, result.Message, statusPtr, result.RelayRequestID, nil, failure)
+	return s.finalizeResult(ctx, attempt, PushOutcomeFailed, result.UpstreamReason, result.Message, statusPtr, result.RelayRequestID, nil, failure)
 }
 
 func (s *pushSender) finalize(ctx context.Context, attempt PushDeliveryAttempt, outcome string, reason, message string, statusPtr *int, relayRequestID string, nextRetryAt *time.Time) *PushDeliveryAttempt {
-	return s.finalizeFailure(ctx, attempt, outcome, reason, message, statusPtr, relayRequestID, nextRetryAt, nil)
+	return s.finalizeResult(ctx, attempt, outcome, reason, message, statusPtr, relayRequestID, nextRetryAt, nil)
 }
 
-// finalizeFailure is finalize that also records failure on the device in the
-// same transaction, when the attempt still holds its claim.
-func (s *pushSender) finalizeFailure(ctx context.Context, attempt PushDeliveryAttempt, outcome string, reason, message string, statusPtr *int, relayRequestID string, nextRetryAt *time.Time, failure *pushDeviceFailure) *PushDeliveryAttempt {
+// Record the attempt and matching registration in the same claim transaction.
+func (s *pushSender) finalizeResult(ctx context.Context, attempt PushDeliveryAttempt, outcome string, reason, message string, statusPtr *int, relayRequestID string, nextRetryAt *time.Time, result *pushDeviceResult) *PushDeliveryAttempt {
 	attemptNumber := attempt.AttemptNumber + 1
-	updated, err := s.devices.FinalizePushAttempt(ctx, attempt, outcome, attemptNumber, relayRequestID, statusPtr, reason, message, nextRetryAt, failure)
+	updated, err := s.devices.FinalizePushAttempt(ctx, attempt, outcome, attemptNumber, relayRequestID, statusPtr, reason, message, nextRetryAt, result)
 	if err != nil && ctx.Err() == nil {
 		s.logger.WarnContext(ctx, "finalize push attempt failed", "attempt_id", attempt.ID, "error", err)
 	}
@@ -333,16 +343,13 @@ func (s *pushSender) send(ctx context.Context, attempt PushDeliveryAttempt, devi
 		return pushSendResult{HTTPStatus: http.StatusServiceUnavailable, Message: err.Error(), UpstreamReason: "relay_credential_unavailable"}
 	}
 	target, identityKnown := s.relayTarget(ctx, device)
+	owner := relayOwner(credential, device)
+	if failure := s.reserveRelay(ctx, attempt, owner); failure != nil {
+		return *failure
+	}
 	result = s.sendWithCapability(ctx, attempt, device, token, target, credential.RelayURL, credential.APIKey)
 	if result.HTTPStatus == http.StatusUnauthorized {
-		recovered, err := s.recoverRelayCredential(ctx, credential, result.UpstreamReason)
-		if err != nil {
-			if result.UpstreamReason == relayCodeDeploymentDisabled {
-				return result
-			}
-			return pushSendResult{HTTPStatus: http.StatusServiceUnavailable, Message: err.Error(), UpstreamReason: "relay_credential_unavailable"}
-		}
-		result = s.sendWithCapability(ctx, attempt, device, token, target, recovered.RelayURL, recovered.APIKey)
+		result = s.recoverSend(ctx, attempt, device, token, target, credential, owner, result)
 	}
 	if !identityKnown && relayRecordedOtherTarget(result) {
 		// The relay may have recorded this attempt with the target the failed
@@ -350,6 +357,67 @@ func (s *pushSender) send(ctx context.Context, attempt PushDeliveryAttempt, devi
 		return pushSendResult{HTTPStatus: http.StatusServiceUnavailable, Message: "server identity unavailable", UpstreamReason: "server_identity_unavailable"}
 	}
 	return result
+}
+
+// The same attempt may be replayed through a renewed capability but never
+// through a replacement ledger or registration. Keep only an opaque digest.
+func relayOwner(c PushRelayCredential, device *PushDevice) string {
+	identity := c.DeploymentID
+	if identity == "" {
+		identity = c.APIKey
+	}
+	parts := []string{c.RelayURL, identity, device.ServerDeviceID, device.APNsTokenHash,
+		device.FCMTokenHash, device.APNsEnvironment, device.APNsTopic}
+	if device.LastSeenAt != nil {
+		parts = append(parts, device.LastSeenAt.UTC().Format(time.RFC3339Nano))
+	}
+	digest := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
+	return hex.EncodeToString(digest[:])
+}
+
+func uncertainSend() pushSendResult {
+	return pushSendResult{HTTPStatus: http.StatusConflict, UpstreamReason: "delivery_unknown", Message: "delivery_unknown"}
+}
+
+func (s *pushSender) reserveRelay(ctx context.Context, attempt PushDeliveryAttempt, owner string) *pushSendResult {
+	if s.devices == nil {
+		return nil
+	}
+	if attempt.relayOwner != nil && (*attempt.relayOwner == "" || *attempt.relayOwner == owner) {
+		ok, err := s.devices.bindRelay(ctx, attempt, *attempt.relayOwner, owner)
+		if err != nil {
+			return &pushSendResult{HTTPStatus: http.StatusServiceUnavailable, UpstreamReason: "relay_unavailable"}
+		}
+		if ok {
+			return nil
+		}
+	}
+	result := uncertainSend()
+	return &result
+}
+
+func (s *pushSender) recoverSend(ctx context.Context, attempt PushDeliveryAttempt, device *PushDevice,
+	token string, target pushRelayTarget, credential PushRelayCredential, owner string, failed pushSendResult) pushSendResult {
+	recovered, err := s.recoverRelayCredential(ctx, credential, failed.UpstreamReason)
+	if err != nil {
+		if failed.UpstreamReason == relayCodeDeploymentDisabled {
+			return failed
+		}
+		return pushSendResult{HTTPStatus: http.StatusServiceUnavailable, Message: err.Error(), UpstreamReason: "relay_credential_unavailable"}
+	}
+	next := relayOwner(recovered, device)
+	if next != owner && s.devices != nil {
+		// A 401 on a replay says nothing about an earlier lost response.
+		// Only the very first POST's definitive rejection permits transfer.
+		if attempt.relayOwner == nil || *attempt.relayOwner != "" {
+			return uncertainSend()
+		}
+		ok, err := s.devices.bindRelay(ctx, attempt, owner, next)
+		if err != nil || !ok {
+			return uncertainSend()
+		}
+	}
+	return s.sendWithCapability(ctx, attempt, device, token, target, recovered.RelayURL, recovered.APIKey)
 }
 
 // relayTarget names this deployment and the device's profile. A delivery's
@@ -379,7 +447,9 @@ func (s *pushSender) relayTarget(ctx context.Context, device *PushDevice) (targe
 
 // relayTargetID applies the relay's opaque-ID length rule in bytes, which is
 // never fewer than the UTF-16 units the relay counts.
-func relayTargetID(id string) bool { return id != "" && len(id) <= 128 }
+func relayTargetID(id string) bool {
+	return id != "" && len(id) <= 128 && strings.TrimSpace(id) == id && utf8.ValidString(id)
+}
 
 func (s *pushSender) prepareRelayCredential(ctx context.Context) (PushRelayCredential, error) {
 	s.renewMu.Lock()
@@ -707,7 +777,7 @@ func (s *pushSender) postRelay(ctx context.Context, attempt PushDeliveryAttempt,
 		RelayRequestID: parsed.Error.RequestID,
 		UpstreamReason: code,
 		Message:        strings.TrimSpace(message),
-		TerminalDevice: terminalDeviceRejection(device.Platform, resp.StatusCode, code, message),
+		TerminalDevice: shouldRetireDevice(device, resp.StatusCode, parsed),
 	}
 }
 

@@ -2,6 +2,7 @@ package notifications
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -171,5 +172,97 @@ func TestPushSendRunsInsideTheClaimLeaseDB(t *testing.T) {
 	}
 	if latest := attempt.claimedAt.Add(webhookClaimLease - pushFinalizeMargin); deadline.After(latest.Add(time.Second)) {
 		t.Fatalf("relay request deadline %s, want no later than %s (the lease less the finalize margin)", deadline, latest)
+	}
+}
+
+// The old deployment may have accepted the first POST. A retry is safe only
+// while the original ledger can still decide it.
+func TestPushRetryKeepsRelayOwnerDB(t *testing.T) {
+	for _, tc := range []string{"same", "replacement", "rejected replay", "expired", "legacy"} {
+		t.Run(tc, func(t *testing.T) {
+			ctx := context.Background()
+			h := newPushLeaseHarness(t)
+			relay := &rejectingRelay{t: t, accepted: "fresh.capability", rejectCode: "unauthorized"}
+			sender, store := newRejectedCredentialSender(t, relay)
+			h.sender.settings = sender.settings
+			calls := 0
+			h.relay = func(req *http.Request) (*http.Response, error) {
+				if req.URL.Path == relayRegisterPath {
+					return relay.roundTrip(req)
+				}
+				calls++
+				if calls == 1 {
+					return nil, errors.New("lost response")
+				}
+				if tc == "rejected replay" {
+					return relay.roundTrip(req)
+				}
+				return relayResponse(200, "{}"), nil
+			}
+			claim := h.claim(t, h.prefix+"-lost")
+			if row := h.sender.processAttempt(ctx, claim); row == nil || row.Outcome != PushOutcomeRetrying || calls != 1 {
+				t.Fatalf("first send = %+v calls %d", row, calls)
+			}
+			if tc == "replacement" {
+				store.values[SettingPushRelayDeploymentID] = "replacement"
+				h.sender.settings = NewSettings(store)
+			}
+			update := "next_retry_at=now()-interval '1 second'"
+			if tc == "expired" {
+				update += ", relay_started_at=now()-interval '24 hours'"
+			}
+			if tc == "legacy" {
+				update += ", attempt_number=0, relay_owner=NULL, relay_started_at=NULL"
+			}
+			if _, err := h.pool.Exec(ctx, "UPDATE push_delivery_attempts SET "+update+" WHERE id=$1", claim.ID); err != nil {
+				t.Fatal(err)
+			}
+			rows, err := h.repo.ClaimDuePushAttempts(ctx, 10)
+			if err != nil || len(rows) != 1 {
+				t.Fatalf("reclaim %v: %v", rows, err)
+			}
+			result := h.sender.processAttempt(ctx, rows[0])
+			if tc == "same" {
+				if result == nil || result.Outcome != PushOutcomeDelivered || calls != 2 {
+					t.Fatalf("same ledger result %+v calls %d", result, calls)
+				}
+				return
+			}
+			want := 1
+			if tc == "rejected replay" {
+				want = 2
+			}
+			if calls != want || result == nil || result.Outcome != PushOutcomeFailed || result.UpstreamReason == nil || *result.UpstreamReason != "delivery_unknown" {
+				t.Fatalf("result %+v calls %d want unknown after %d", result, calls, want)
+			}
+		})
+	}
+}
+
+func TestPushRetirementMatchesRegistrationDB(t *testing.T) {
+	for _, tc := range []string{"expired", "replaced", "success"} {
+		t.Run(tc, func(t *testing.T) {
+			h := newPushLeaseHarness(t)
+			h.relay = func(r *http.Request) (*http.Response, error) {
+				if tc != "expired" {
+					if _, err := h.pool.Exec(r.Context(), "UPDATE push_devices SET last_seen_at=clock_timestamp(), last_failure_code='new' WHERE id=$1", h.device.ID); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if tc == "success" {
+					return relayResponse(200, "{}"), nil
+				}
+				return relayResponse(422, `{"error":{"code":"apns_rejected","message":"changed prose","provider_reason":"ExpiredToken","device_action":"retire"}}`), nil
+			}
+			h.sender.processAttempt(context.Background(), h.claim(t, h.prefix+"-device"))
+			var enabled bool
+			var code *string
+			if err := h.pool.QueryRow(context.Background(), "SELECT enabled, last_failure_code FROM push_devices WHERE id=$1", h.device.ID).Scan(&enabled, &code); err != nil {
+				t.Fatal(err)
+			}
+			if enabled != (tc != "expired") || (enabled && (code == nil || *code != "new")) {
+				t.Fatalf("enabled %t, code %v", enabled, code)
+			}
+		})
 	}
 }

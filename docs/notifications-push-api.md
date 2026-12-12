@@ -16,6 +16,27 @@ display token, at push registration. Android fetches `GET /api/v2/notifications/
 through the app's normal auth path, which refreshes on `401`, and needs no display
 token.
 
+## Mobile delivery retries
+
+The server sends each alert with its attempt ID as the relay idempotency key.
+The first worker to submit an attempt records the start time and a digest of the
+relay origin, deployment and device registration under the current database
+claim. A renewed capability for the same deployment can replay that key. If
+the relay rejects the first submission before dispatch, the worker can record
+a replacement deployment before trying again.
+
+A reclaimed attempt with an unknown owner, a changed destination or less than
+five minutes left in the 24 hour replay window ends with `delivery_unknown`.
+An earlier server may have sent a claimed row even when its attempt count is
+zero. Pending rows that have never been claimed remain eligible. Drain old
+senders before switching the queue to the new version.
+
+A terminal provider rejection ends that attempt. Only a device rejection for
+the same registration can disable the device. The server reads
+`provider_reason`, `device_action` and the optional APNs `invalidated_at_ms`
+from the relay error, with a fallback to older relay messages. A newer
+registration survives a delayed provider response.
+
 ## Discovery
 
 ```

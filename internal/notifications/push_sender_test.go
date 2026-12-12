@@ -162,11 +162,7 @@ func TestPushSenderRenewsExpiredCapabilityAndRetriesStableDelivery(t *testing.T)
 			sendAuth = append(sendAuth, r.Header.Get("Authorization"))
 			if len(sendAuth) == 1 {
 				w.WriteHeader(http.StatusUnauthorized)
-				_ = json.NewEncoder(w).Encode(pushRelayErrorResponse{Error: struct {
-					Code      string `json:"code"`
-					Message   string `json:"message"`
-					RequestID string `json:"request_id"`
-				}{Code: "token_expired", Message: "relay capability has expired"}})
+				_, _ = w.Write([]byte(`{"error":{"code":"token_expired","message":"relay capability has expired"}}`))
 				return
 			}
 			_ = json.NewEncoder(w).Encode(pushRelayAppleResponse{
@@ -502,6 +498,9 @@ func TestPushSenderRetriesLaterWhenAFailedIdentityLookupMismatchesTheRecordedAtt
 // every attempt within a few sweeps. The hint stays inside the relay's
 // idempotency window.
 func TestPushRetryDelayTreatsRetryAfterAsAMinimum(t *testing.T) {
+	if _, more := pushRetryDelayWithHint(1, 24*time.Hour); more {
+		t.Fatal("retry would outlive relay retention")
+	}
 	for _, tc := range []struct {
 		retryAfter time.Duration
 		want       time.Duration
@@ -509,10 +508,45 @@ func TestPushRetryDelayTreatsRetryAfterAsAMinimum(t *testing.T) {
 		{0, 30 * time.Second},
 		{time.Second, 30 * time.Second},
 		{10 * time.Minute, 10 * time.Minute},
-		{48 * time.Hour, pushRelayMaxRetryAfter},
+		{23 * time.Hour, 23 * time.Hour},
 	} {
 		if got, more := pushRetryDelayWithHint(1, tc.retryAfter); got != tc.want || !more {
 			t.Errorf("delay after attempt 1 with Retry-After %s = %s (more %t), want %s", tc.retryAfter, got, more, tc.want)
+		}
+	}
+}
+
+func TestPushSenderParksDisabledDeployment(t *testing.T) {
+	relay := &rejectingRelay{t: t, accepted: "other", rejectCode: "deployment_disabled"}
+	sender, store := newRejectedCredentialSender(t, relay)
+	result := sendTestPush(sender, "attempt-disabled")
+	if result.UpstreamReason != "deployment_disabled" || relay.registrations != 0 ||
+		len(relay.sendAuth) != 1 || !credentialFromValues(store.values).Parked() {
+		t.Fatalf("response %q, %d registrations, %d sends", result.UpstreamReason, relay.registrations, len(relay.sendAuth))
+	}
+}
+
+func TestPushRetirementUsesProviderReasonBeforeLegacyMessage(t *testing.T) {
+	seen := time.UnixMilli(2000)
+	for _, tc := range []struct {
+		platform, code, reason, message string
+		invalidated                     int64
+		retire                          bool
+	}{
+		{PushPlatformApple, "apns_rejected", "", "APNs rejected the notification: ExpiredToken", 0, true},
+		{PushPlatformApple, "apns_rejected", "Unregistered", "", 1000, false},
+		{PushPlatformApple, "apns_rejected", "Unregistered", "", 3000, true},
+		{PushPlatformAndroid, "fcm_rejected", "UNREGISTERED", "", 0, true},
+		{PushPlatformAndroid, "fcm_rejected", "SENDER_ID_MISMATCH", "FCM rejected the notification: UNREGISTERED", 0, false},
+	} {
+		var response pushRelayErrorResponse
+		response.Error.Code = tc.code
+		response.Error.Message = tc.message
+		response.Error.ProviderReason = tc.reason
+		response.Error.InvalidatedAtMS = tc.invalidated
+		device := &PushDevice{Platform: tc.platform, LastSeenAt: &seen}
+		if shouldRetireDevice(device, 422, response) != tc.retire {
+			t.Errorf("wrong device action for %+v", tc)
 		}
 	}
 }
