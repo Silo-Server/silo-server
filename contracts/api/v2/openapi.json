@@ -200108,11 +200108,11 @@
         "operationId": "uploadDiagnosticsReport",
         "parameters": [
           {
-            "description": "Optional captured report attribution. Must belong to this account and cannot be a child profile; independent of the current viewer.",
+            "description": "Optional ID of the profile that captured the report. It can be a child profile and may differ from the current viewer. If the manifest also names a profile, the two IDs must match or the upload is rejected. A matching ID that is not a profile on this account is ignored.",
             "in": "header",
             "name": "X-Profile-Id",
             "schema": {
-              "description": "Optional captured report attribution. Must belong to this account and cannot be a child profile; independent of the current viewer.",
+              "description": "Optional ID of the profile that captured the report. It can be a child profile and may differ from the current viewer. If the manifest also names a profile, the two IDs must match or the upload is rejected. A matching ID that is not a profile on this account is ignored.",
               "type": "string"
             }
           }
@@ -200802,11 +200802,11 @@
             }
           },
           {
-            "description": "Optional captured report attribution. Must belong to this account and cannot be a child profile; independent of the current viewer.",
+            "description": "Optional ID of the profile that captured the report. It can be a child profile and may differ from the current viewer. If the manifest also names a profile, the two IDs must match or the upload is rejected. A matching ID that is not a profile on this account is ignored.",
             "in": "header",
             "name": "X-Profile-Id",
             "schema": {
-              "description": "Optional captured report attribution. Must belong to this account and cannot be a child profile; independent of the current viewer.",
+              "description": "Optional ID of the profile that captured the report. It can be a child profile and may differ from the current viewer. If the manifest also names a profile, the two IDs must match or the upload is rejected. A matching ID that is not a profile on this account is ignored.",
               "type": "string"
             }
           }
