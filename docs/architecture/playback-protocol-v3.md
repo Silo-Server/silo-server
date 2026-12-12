@@ -269,7 +269,7 @@ body cap: 256 KiB. Body: `ReplanRequestV3`
 | `404` | `not_found` | No such session, or its session has ended |
 | `409` | `conflict` | `failed_plan_id` is not the session's current plan, `playback_attempt_id` is not the session's attempt, or a newer replacement is already active (`detail` names which); this `replan_request_id` was used for a different replan; or an earlier request with this `replan_request_id` left an unexpired lease without finishing, for example because its server stopped mid-replan |
 | `409` | `installation_changed` | `installation_id` is not this server's (§2) |
-| `410` | `playback_session_ended` | An administrator ended the session, or the server ended it after it stayed paused too long and the attempt did not list `paused_timeout_v1` ([Playback API](../playback-api.md#progress-and-stop)) |
+| `410` | `playback_session_ended` | An administrator ended the session (`reason: "admin"`), the server ended it after 30 minutes without playback progress (`reason: "no_progress"`), or the server ended it after it stayed paused too long and the attempt did not list `paused_timeout_v1` (no `reason`) ([Playback API](../playback-api.md#progress-and-stop)) |
 | `410` | `playback_session_paused_timeout` | The server ended the session after it stayed paused too long, and the attempt listed `paused_timeout_v1` (§6.3) |
 | `422` | `validation_failed` | Failed validation, or no `X-Profile-Id` |
 | `500` | `internal_error` | Store outage |
@@ -456,7 +456,9 @@ A client therefore:
    and, if the viewer is still watching, starts a new attempt (§6.2). A
    `410 playback_session_ended` means an administrator ended it, or the server
    ended it after 30 minutes without playback progress, and the client leaves
-   playback instead: it does not start a new attempt by itself. So does
+   playback instead: it does not start a new attempt by itself. The problem's
+   `reason` member (`admin` or `no_progress`) says which, so the client can tell
+   the viewer; an absent or unknown `reason` is the plain end. So does
    `410 playback_session_paused_timeout` (§6.3). Media requests for an ended
    session answer the same way: `410 playback_session_ended` after an
    administrator's, the paused timeout's or a no-progress end, `404` after any
@@ -488,7 +490,7 @@ Both can answer these errors:
 | `404` | `not_found` | No such session, (progress only) it has ended, or `X-Profile-Id` names no profile on this account |
 | `409` | `progress_conflict` | (progress only) The sequence was already used for a different sample |
 | `409` | `installation_changed` | `installation_id` is not this server's (§2) |
-| `410` | `playback_session_ended` | (progress only) An administrator ended the session, the server ended it after 30 minutes without playback progress, or the server ended it after it stayed paused too long and the attempt did not list `paused_timeout_v1` |
+| `410` | `playback_session_ended` | (progress only) An administrator ended the session (`reason: "admin"`), the server ended it after 30 minutes without playback progress (`reason: "no_progress"`), or the server ended it after it stayed paused too long and the attempt did not list `paused_timeout_v1` (no `reason`) |
 | `410` | `playback_session_paused_timeout` | (progress only) The server ended the session after it stayed paused too long, and the attempt listed `paused_timeout_v1` (§6.3) |
 | `422` | `validation_failed` | Failed validation (a non-positive sequence, a `stop_id` that is not a canonical UUID or is one the server reserves, a final sample missing `sequence` or `position`), or no `X-Profile-Id` |
 | `503` | `dependency_unavailable` | Store outage |

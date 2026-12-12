@@ -25,10 +25,20 @@ export class PlayerFetchError extends Error {
 }
 
 /** Why the server ended a playback session for good. */
-export type PlaybackSessionEndReason = "ended" | "paused_timeout";
+export type PlaybackSessionEndReason = "ended" | "paused_timeout" | "no_progress";
 
 function hasProblemType(error: PlayerFetchError, type: string): boolean {
   return error.code === type || error.rawBody?.includes(`/problems/${type}"`) === true;
+}
+
+/** The problem's `reason` member, or undefined when the body has none. */
+function problemReason(error: PlayerFetchError): string | undefined {
+  try {
+    const problem = JSON.parse(error.rawBody ?? "") as { reason?: unknown };
+    return typeof problem.reason === "string" ? problem.reason : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -36,13 +46,17 @@ function hasProblemType(error: PlayerFetchError, type: string): boolean {
  * null when it did not: 410 `playback_session_paused_timeout` when the server
  * ended it after it stayed paused too long (the video player advertises
  * `paused_timeout_v1`), and 410 `playback_session_ended` otherwise, as after
- * an administrator stops a player that did not confirm the command. The
- * player exits instead of starting a fresh session.
+ * an administrator stops a player that did not confirm the command. A
+ * `playback_session_ended` with reason `no_progress` is the server ending a
+ * play that made no playback progress for a long time. The player exits
+ * instead of starting a fresh session.
  */
 export function playbackSessionEndReason(error: unknown): PlaybackSessionEndReason | null {
   if (!(error instanceof PlayerFetchError) || error.status !== 410) return null;
   if (hasProblemType(error, "playback_session_paused_timeout")) return "paused_timeout";
-  if (hasProblemType(error, "playback_session_ended")) return "ended";
+  if (hasProblemType(error, "playback_session_ended")) {
+    return problemReason(error) === "no_progress" ? "no_progress" : "ended";
+  }
   return null;
 }
 

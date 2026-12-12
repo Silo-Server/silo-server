@@ -502,7 +502,11 @@ func playbackProblem(err error) *Problem {
 	if !ok {
 		return NewProblem(TypeDependencyUnavailable, "Playback is temporarily unavailable.")
 	}
-	problem := NewProblem(playbackProblemType(operation.Status, operation.Code), operation.Message)
+	kind := playbackProblemType(operation.Status, operation.Code)
+	problem := NewProblem(kind, operation.Message)
+	if operation.Reason != "" && kind == TypePlaybackSessionEnded {
+		problem = problem.WithReason(operation.Reason)
+	}
 	if operation.RetryAfter > 0 {
 		problem = problem.WithRetryAfter(operation.RetryAfter)
 	}

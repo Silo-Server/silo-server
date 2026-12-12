@@ -890,6 +890,7 @@ func TestStalledPlayTheStoreEndedIsFinished(t *testing.T) {
 	}
 	_, err := f.handler.ApplyProgressV2(f.ctx, f.caller, f.session.ID, PlaybackProgressCommand{Sequence: 2, Position: 42})
 	assertPlaybackOperationError(t, err, http.StatusGone, "playback_session_ended")
+	requireEndedReason(t, err, PlaybackEndedReasonNoProgress)
 }
 
 func TestSubtitleFontServiceReconstructsAndChecksAdmission(t *testing.T) {
@@ -1030,12 +1031,14 @@ func TestStoppedAttemptAnswersGoneWhenThePlayerMustLeave(t *testing.T) {
 		features []string
 		status   int
 		code     string
+		// reason names who ended a 410 playback_session_ended.
+		reason string
 	}{
-		{"administrator", adminStopID, nil, http.StatusGone, "playback_session_ended"},
-		{"paused timeout", pausedTimeoutStopID, []string{playback.FeaturePausedTimeoutV3}, http.StatusGone, "playback_session_paused_timeout"},
-		{"paused timeout, legacy client", pausedTimeoutStopID, nil, http.StatusGone, "playback_session_ended"},
-		{"no progress", stalledStopID, []string{playback.FeaturePausedTimeoutV3}, http.StatusGone, "playback_session_ended"},
-		{"expiry", expiredStopID, []string{playback.FeaturePausedTimeoutV3}, http.StatusNotFound, "session_not_found"},
+		{"administrator", adminStopID, nil, http.StatusGone, "playback_session_ended", PlaybackEndedReasonAdmin},
+		{"paused timeout", pausedTimeoutStopID, []string{playback.FeaturePausedTimeoutV3}, http.StatusGone, "playback_session_paused_timeout", ""},
+		{"paused timeout, legacy client", pausedTimeoutStopID, nil, http.StatusGone, "playback_session_ended", ""},
+		{"no progress", stalledStopID, []string{playback.FeaturePausedTimeoutV3}, http.StatusGone, "playback_session_ended", PlaybackEndedReasonNoProgress},
+		{"expiry", expiredStopID, []string{playback.FeaturePausedTimeoutV3}, http.StatusNotFound, "session_not_found", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newPlaybackServiceFixture(t)
@@ -1043,9 +1046,11 @@ func TestStoppedAttemptAnswersGoneWhenThePlayerMustLeave(t *testing.T) {
 			stopAttemptAs(f.handler, f.session.ID, tc.stopID(f.session.ID))
 			_, err := f.handler.ApplyProgressV2(f.ctx, f.caller, f.session.ID, PlaybackProgressCommand{Sequence: 1, Position: 10})
 			assertPlaybackOperationError(t, err, tc.status, tc.code)
+			requireEndedReason(t, err, tc.reason)
 			replan := PlaybackReplanCommand{Request: playback.ReplanRequestV3{ProtocolVersion: playback.ProtocolV3, PlaybackAttemptID: record.PlaybackAttemptID, ReplanRequestID: "replan-0123456789", FailedPlanID: "plan-0123456789", PlanAttemptID: "plan-attempt-0123", PlanAttemptKey: "v3:0123456789abcdef", AttemptCount: 1, QualityPreference: "auto"}, Digest: "d"}
 			_, err = f.handler.ReplanPlaybackV2(f.ctx, f.caller, f.session.ID, replan)
 			assertPlaybackOperationError(t, err, tc.status, tc.code)
+			requireEndedReason(t, err, tc.reason)
 			// Another profile is refused before it learns how the play ended.
 			other := f.caller
 			other.ProfileID = "profile-2"
@@ -1055,6 +1060,14 @@ func TestStoppedAttemptAnswersGoneWhenThePlayerMustLeave(t *testing.T) {
 			_, err = f.handler.ReplanPlaybackV2(otherCtx, other, f.session.ID, replan)
 			assertPlaybackOperationError(t, err, http.StatusForbidden, "forbidden")
 		})
+	}
+}
+
+func requireEndedReason(t *testing.T, err error, want string) {
+	t.Helper()
+	operation, ok := errors.AsType[*PlaybackOperationError](err)
+	if !ok || operation.Reason != want {
+		t.Fatalf("reason of %v = %+v, want %q", err, operation, want)
 	}
 }
 

@@ -74,8 +74,20 @@ func attemptEndedByAdmin(record *playback.AttemptRecordV3) bool {
 	return record != nil && record.StoppedAt != nil && record.SessionID != "" && record.StopID == adminStopID(record.SessionID)
 }
 
+// The reasons a 410 playback_session_ended carries, so a player can name who
+// ended the play.
+const (
+	// PlaybackEndedReasonAdmin: an administrator ended it.
+	PlaybackEndedReasonAdmin = "admin"
+	// PlaybackEndedReasonNoProgress: the server ended it because it made no
+	// playback progress (stalledStopID).
+	PlaybackEndedReasonNoProgress = "no_progress"
+)
+
 func playbackSessionEndedByAdminError() *PlaybackOperationError {
-	return playbackOperationError(http.StatusGone, playbackSessionEndedErrorCode, "An administrator ended this playback session")
+	err := playbackOperationError(http.StatusGone, playbackSessionEndedErrorCode, "An administrator ended this playback session")
+	err.Reason = PlaybackEndedReasonAdmin
+	return err
 }
 
 // PlaybackCodeSessionPausedTimeout is the problem type for an attempt the
@@ -105,9 +117,11 @@ func pausedTimeoutError(advertised bool) *PlaybackOperationError {
 
 // stalledEndError is the 410 for an attempt the server ended because it made
 // no playback progress. It uses playback_session_ended, which every client
-// already leaves on.
+// already leaves on, with reason no_progress so a player can say why.
 func stalledEndError() *PlaybackOperationError {
-	return playbackOperationError(http.StatusGone, playbackSessionEndedErrorCode, "Playback stopped because it made no progress")
+	err := playbackOperationError(http.StatusGone, playbackSessionEndedErrorCode, "Playback stopped because it made no progress")
+	err.Reason = PlaybackEndedReasonNoProgress
+	return err
 }
 
 // endedAttemptError is the 410 for a stopped attempt the client must not

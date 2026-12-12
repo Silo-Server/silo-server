@@ -370,6 +370,41 @@ describe("VideoPlayer with the playback session: reconnect", () => {
     expect(requests.starts).toHaveLength(1);
   });
 
+  // The server ended a play that made no playback progress. The player leaves
+  // with that notice, not the administrator's.
+  it("leaves with the no-progress notice when a reopened remux learns the play made no progress", async () => {
+    const remuxPlan = directPlan({
+      delivery: "server_remux_progressive",
+      timeline: { ...directPlan().timeline, can_seek_anywhere: false },
+    });
+    const requests = stubServer({
+      start: () => jsonResponse(playable("session-1", remuxPlan), 201),
+      replan: () =>
+        jsonResponse(
+          {
+            type: "https://siloserver.org/docs/api/v2/problems/playback_session_ended",
+            title: "Playback session ended",
+            status: 410,
+            detail: "Playback stopped because it made no progress",
+            reason: "no_progress",
+          },
+          410,
+        ),
+    });
+    renderHarness();
+    const video = await startWatching();
+    const now = Date.now();
+    fireEvent.pause(video);
+    vi.spyOn(Date, "now").mockReturnValue(now + 40 * 60_000);
+    fireEvent.play(video);
+
+    await waitFor(() => expect(exits.onExit).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(toast.info).mock.calls).toEqual([
+      ["Playback stopped because it stalled for too long.", expect.anything()],
+    ]);
+    expect(requests.starts).toHaveLength(1);
+  });
+
   it("shows the refusal when a reopened remux drops again and no other route plays", async () => {
     const remuxPlan = directPlan({
       delivery: "server_remux_progressive",

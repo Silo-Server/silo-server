@@ -161,6 +161,22 @@ func TestPlaybackV2ProblemMapping(t *testing.T) {
 			t.Fatalf("%s: %+v", tc.err.Code, problem)
 		}
 	}
+	// The reason that says who ended a session rides only on
+	// playback_session_ended.
+	for _, tc := range []struct {
+		err  *handlers.PlaybackOperationError
+		want string
+	}{
+		{&handlers.PlaybackOperationError{Status: http.StatusGone, Code: "playback_session_ended", Message: "stalled", Reason: handlers.PlaybackEndedReasonNoProgress}, "no_progress"},
+		{&handlers.PlaybackOperationError{Status: http.StatusGone, Code: "playback_session_ended", Message: "administrator", Reason: handlers.PlaybackEndedReasonAdmin}, "admin"},
+		{&handlers.PlaybackOperationError{Status: http.StatusGone, Code: "playback_session_ended", Message: "ended"}, ""},
+		{&handlers.PlaybackOperationError{Status: http.StatusGone, Code: "playback_session_paused_timeout", Message: "paused too long", Reason: handlers.PlaybackEndedReasonNoProgress}, ""},
+	} {
+		problem := playbackProblem(tc.err)
+		if problem.Reason != tc.want {
+			t.Fatalf("%s/%s: reason = %q, want %q", tc.err.Code, tc.err.Reason, problem.Reason, tc.want)
+		}
+	}
 	if problem := playbackProblem(errors.New("opaque")); problem.Type != TypeDependencyUnavailable.URI() {
 		t.Fatalf("opaque error: %+v", problem)
 	}
