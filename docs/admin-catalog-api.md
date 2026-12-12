@@ -424,15 +424,23 @@ library deleted while it ran can still be stopped.
 ## Item metadata edits and refresh
 
 `POST /api/v2/admin/items/{id}/refresh-metadata` accepts `mode: "quick"` (the
-default), `mode: "complete"` or `mode: "reset"`. The existing resolver chooses
-the refresh scope, then a job is persisted with the requesting account ID.
+default), `mode: "complete"` or `mode: "reset"`. Supply `library_id` as a string to
+choose a present file from that library for the scan. If none is available
+in that scope the request fails before it queues a job. Omitting it lets
+the resolver choose across libraries. The job records the resolved folder,
+path and requesting account ID.
 Success is `202` with the typed administrator job, a job `Location`, and
 `Retry-After: 5`. Delegated curators receive the permitted job projection and
 can poll their own item jobs. The web waits on that job; it does not equate
 submission with completion.
 
 `complete` clears the file links in the refresh scope and rescans it, so the
-files are matched again. A podcast library keeps its links: the podcast scanner
+files are matched again. For a series, season or episode, the worker checks
+that the files still belong to the requested series before clearing links
+and claims. If a correction has moved them, the old job fails without
+changing the new series. A job interrupted after clearing its own links
+can resume the scan while the series still belongs to the library and
+no other item owns the files. A podcast library keeps its links: the podcast scanner
 finds a show through them and rewrites the show and its episodes from their tags
 on every scan, so clearing them would replace the show and episode IDs that
 favorites and progress refer to. An audiobook or ebook runs `complete` as
@@ -883,8 +891,40 @@ returned `content_id` differs from the path ID when the item moved: a `local-`
 item takes its provider-anchored ID, and an item whose match the choice
 corrects moves to the ID its new identity derives (see
 [deterministic content IDs](architecture/deterministic-content-id.md#re-anchor-on-a-corrected-match)).
-Callers holding the old ID should switch to the returned one. Apply records the
-choice on the item: later refreshes keep it when a local `.nfo` names another
+For a shared series, applying a new identity with `library_id` moves that
+library's files to a separate series. This applies to a first match and
+to a different TV provider match. Confirming the same identity keeps the
+series shared. A specialist result without a TV provider ID can separate
+the files when only the selected library uses that provider in place of
+the TV providers. If the provider cannot establish a separate identity
+or confirm the current one, Apply returns `409` and leaves the shared
+series unchanged. The split also returns `409` if the selected library or
+the remaining series has no playable file, the file selection changes,
+the destination conflicts with the selected provider ID, or a provider
+edit prevents Silo from confirming that only this library uses the specialist.
+
+The files, group and root claims, and attributable history move together.
+Episode state follows an episode when no other present file still serves
+it on the original series. The original series ID still serves the other
+libraries. Follow the returned ID in the selected library and invalidate
+cached details for both IDs. If the split commits and a later metadata
+write is refused, Apply returns the saved ID only if the caller can still
+curate the destination in the requested library. Otherwise it returns
+`403`. Silo does not retry the refused write.
+
+For other enrichment failures Silo retries in the selected library with
+the caller's authority. An administrator's split also records a recovery
+request in the transaction that moves the files. A worker picking up
+the request uses the selected library's providers even when the new
+series belongs to other libraries. An earlier refresh cannot clear that
+request when it finishes. If the selected library no longer
+holds the series or is disabled, the worker discards the match request
+and keeps any independent work for the remaining libraries. Delegated
+curators get one retry in the running server because automatic refresh
+work cannot carry their library permissions. If the server stops before returning the
+result, reopen the selected library to find the saved series.
+
+Apply records the choice on the item. Later refreshes keep it when a local `.nfo` names another
 title, instead of re-matching to the file's `<uniqueid>`. Neither web mutation automatically retries or refreshes
 and replays authentication.
 

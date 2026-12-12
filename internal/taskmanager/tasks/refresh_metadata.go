@@ -30,7 +30,7 @@ var errRefreshClaimsLost = errors.New("refresh claims could not be renewed")
 
 // MetadataRefresher can refresh metadata for a queued target.
 type MetadataRefresher interface {
-	RefreshScheduledTarget(ctx context.Context, targetType, contentID string) error
+	RefreshScheduledTargetForLibrary(ctx context.Context, targetType, contentID string, folderID int) error
 }
 
 // LocalSidecarTargetChecker is implemented by refreshers that re-apply a
@@ -224,7 +224,9 @@ func (t *RefreshMetadataTask) refreshBatch(
 
 				itemCtx, cancel := context.WithTimeout(itemParent, 2*time.Minute)
 				refreshID := job.candidate.ContentID
-				if sidecarChecker != nil {
+				// A saved match already chose its identity. Checking local
+				// sidecars across every library could replace it before retry.
+				if sidecarChecker != nil && job.candidate.MatchFolderID == 0 {
 					currentID, checkErr := sidecarChecker.CheckLocalSidecarTarget(itemCtx, job.candidate.TargetType, job.candidate.ContentID)
 					if checkErr != nil {
 						slog.WarnContext(ctx, "refresh task: local sidecar check failed", "component", "taskmanager",
@@ -236,7 +238,7 @@ func (t *RefreshMetadataTask) refreshBatch(
 				}
 				var err error
 				if refreshID != "" {
-					err = t.refresher.RefreshScheduledTarget(itemCtx, job.candidate.TargetType, refreshID)
+					err = t.refresher.RefreshScheduledTargetForLibrary(itemCtx, job.candidate.TargetType, refreshID, job.candidate.MatchFolderID)
 				}
 				cancel()
 

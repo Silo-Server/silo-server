@@ -192,7 +192,7 @@ func (reg *Registry) saveEpisodeOrderGuarded(ctx context.Context, id, ifMatch, i
 	if ifMatch == "*" {
 		expected = nil
 	}
-	refresh, err := reg.deps.AdminItemMetadata.ResolveItemMetadataRefresh(ctx, id, adminjob.ItemRefreshModeQuick)
+	refresh, err := reg.deps.AdminItemMetadata.ResolveItemMetadataRefresh(ctx, id, 0, adminjob.ItemRefreshModeQuick)
 	if err != nil {
 		return nil, collectionProblem(err)
 	}

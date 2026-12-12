@@ -37,6 +37,8 @@ type MatchGroupLookup interface {
 // MatchMetadataService exposes search and process operations needed by the
 // admin match endpoints.
 type MatchMetadataService interface {
+	PrepareSeriesMatch(context.Context, *models.MediaItem, int, []int, map[string]string) (*metadata.SeriesMatchTarget, error)
+	RequestMatchRefresh(context.Context, string, int)
 	SearchAndNormalize(ctx context.Context, query metadata.SearchQuery, folderID int) ([]metadata.MatchCandidate, error)
 	Process(ctx context.Context, req metadata.ProcessRequest) (*metadata.ProcessResult, error)
 }
@@ -50,6 +52,7 @@ type AdminMatchHandler struct {
 	EventBus cache.EventBus
 	// Groups supplies AdminItemMatchHints; without it the hints are empty.
 	Groups MatchGroupLookup
+	Split  *AdminSplitHandler
 }
 
 // NewAdminMatchHandler creates a handler for admin match search/apply endpoints.
@@ -178,9 +181,19 @@ func (h *AdminMatchHandler) ApplyAdminItemMatch(ctx context.Context, contentID s
 		return AdminMatchApplyResult{}, apiError(http.StatusBadRequest, "bad_request", "At least one provider ID is required")
 	}
 
-	_, folderID, err := h.matchTarget(ctx, contentID, req.LibraryID, "apply")
+	item, folderID, err := h.matchTarget(ctx, contentID, req.LibraryID, "apply")
 	if err != nil {
 		return AdminMatchApplyResult{}, err
+	}
+	if h.Split != nil && req.LibraryID != nil && item.Type == itemTypeSeries {
+		ctx = metadata.WithNewMatchRefresh(ctx)
+		targetID, err := h.Split.splitSeriesMatch(ctx, item, folderID, providerIDs)
+		if err != nil {
+			return AdminMatchApplyResult{}, splitTransactionError(ctx, err)
+		}
+		if targetID != "" {
+			contentID = targetID
+		}
 	}
 	folderIDStr := ""
 	if folderID > 0 {
@@ -193,6 +206,9 @@ func (h *AdminMatchHandler) ApplyAdminItemMatch(ctx context.Context, contentID s
 		FolderID:    folderIDStr,
 		Mode:        metadata.ModeIdentify,
 	})
+	if item.ContentID != contentID && (err != nil || result == nil || !result.Updated) {
+		return h.savedSplitMatch(ctx, item.ContentID, contentID, folderID, result, err)
+	}
 	if err != nil {
 		// A failed Identify that moved the item before it failed returns the
 		// ID the item has now.
@@ -217,6 +233,33 @@ func (h *AdminMatchHandler) ApplyAdminItemMatch(ctx context.Context, contentID s
 		ContentID: result.ContentID,
 		Updated:   result.Updated,
 	}, nil
+}
+
+// A committed split is a saved match even if subsequent enrichment
+// failed. Give the client the destination and retry eligible failures.
+func (h *AdminMatchHandler) savedSplitMatch(ctx context.Context, sourceID, contentID string, folderID int, result *metadata.ProcessResult, err error) (AdminMatchApplyResult, error) {
+	if result != nil && result.ContentID != "" {
+		contentID = result.ContentID
+	}
+	if errors.Is(err, access.ErrMetadataCurationScope) {
+		// The split already committed, but an additional metadata write
+		// was refused. Never retry it or reveal an inaccessible destination.
+		if !h.canFollowSavedMatch(ctx, contentID, folderID) {
+			return AdminMatchApplyResult{}, metadataCurationForbidden()
+		}
+		return AdminMatchApplyResult{ContentID: contentID, Updated: true}, nil
+	}
+	h.metadata.RequestMatchRefresh(ctx, contentID, folderID)
+	publishCatalogItemChanged(ctx, h.EventBus, sourceID, contentID)
+	return AdminMatchApplyResult{ContentID: contentID, Updated: true}, nil
+}
+
+func (h *AdminMatchHandler) canFollowSavedMatch(ctx context.Context, id string, folderID int) bool {
+	if h.folders == nil || !access.HasMetadataCurationAuthorizer(ctx) {
+		return false
+	}
+	folders, err := h.folders.GetFolderIDsForItem(ctx, id)
+	return err == nil && slices.Contains(folders, folderID) && access.AuthorizeMetadataCurationLibraries(ctx, folders) == nil
 }
 
 func normalizeMatchProviderIDs(input map[string]string) map[string]string {

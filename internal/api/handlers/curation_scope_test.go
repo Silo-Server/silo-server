@@ -14,7 +14,10 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
-type curationFollowUp struct{ contexts chan error }
+type curationFollowUp struct {
+	MatchMetadataService
+	contexts chan error
+}
 
 func (s *curationFollowUp) SearchAndNormalize(context.Context, metadata.SearchQuery, int) ([]metadata.MatchCandidate, error) {
 	return nil, errors.New("provider transport disabled")

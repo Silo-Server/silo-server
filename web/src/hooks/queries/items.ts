@@ -82,7 +82,12 @@ export function useWatchDetail(id: string | undefined, fileId?: number, libraryI
   });
 }
 
-type RefreshMutationItem = Pick<ItemDetail, "content_id" | "type" | "series_id" | "season_number">;
+type RefreshMutationItem = Pick<
+  ItemDetail,
+  "content_id" | "type" | "series_id" | "season_number"
+> & {
+  library_id?: number;
+};
 export type RefreshItemMetadataMode = "quick" | "complete";
 
 interface RefreshItemMetadataVariables {
@@ -144,7 +149,7 @@ export function useRefreshItemMetadata() {
       const job = adminTaskJobFromV2(
         await v2("POST /api/v2/admin/items/{id}/refresh-metadata", {
           path: { id: item.content_id },
-          body: { mode },
+          body: { mode, library_id: item.library_id == null ? undefined : String(item.library_id) },
           retryAuthentication: false,
         }),
       );
@@ -648,10 +653,14 @@ export function useApplyItemMatch() {
       ]);
 
       if (result.content_id && result.content_id !== item.content_id) {
-        // The match moved the item to a new content ID, so the old one no
-        // longer resolves. Mark its queries stale without refetching them,
-        // move a page showing it to the new ID before anything else can
-        // refetch it, then refresh the lists and rows that still link to it.
+        // A split leaves the original series available in other libraries.
+        // Mark both items stale before following the selected library's ID.
+        if (item.type === "series") {
+          await queryClient.invalidateQueries({
+            predicate: (query) => query.queryKey.includes(result.content_id),
+            refetchType: "none",
+          });
+        }
         await queryClient.invalidateQueries({
           predicate: (query) => query.queryKey.includes(item.content_id),
           refetchType: "none",

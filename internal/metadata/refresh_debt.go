@@ -29,6 +29,9 @@ const (
 	// trailers_requested it carries no priority case and nothing recomputes
 	// it: the next successful refresh clears it.
 	RefreshDebtReasonProviderArtwork int64 = 64
+	// A saved match can share a queue row with ordinary refresh work.
+	// Keep its reason distinct so losing the library cancels only the match.
+	refreshDebtReasonSavedMatch int64 = 128
 )
 
 const (
@@ -106,7 +109,7 @@ func effectiveRefreshDebtPriority(reasonMask int64, attemptCount int) int {
 
 func refreshDebtPriority(reasonMask int64) int {
 	switch {
-	case hasRefreshDebtReason(reasonMask, RefreshDebtReasonEpisodeIncomplete):
+	case hasRefreshDebtReason(reasonMask, RefreshDebtReasonEpisodeIncomplete|refreshDebtReasonSavedMatch):
 		return 300
 	case hasRefreshDebtReason(reasonMask, RefreshDebtReasonStaleProviderID):
 		return 250

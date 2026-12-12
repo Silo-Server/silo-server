@@ -1,6 +1,6 @@
 // The Edit Metadata workspace for one movie or series: details, seasons and
 // episodes, artwork and locks, rendered inside ItemMetadataDialog.
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Lock, RefreshCw, Unlock } from "lucide-react";
 import type { ItemDetail } from "@/api/types";
 import { useCatalogItemDetail } from "@/hooks/queries/catalogRead";
@@ -29,11 +29,13 @@ type WorkspaceTab = "details" | "seasons" | "artwork";
 
 export function ItemWorkspace({
   id,
+  libraryId,
   closeButton,
   initialSeason,
   initialEpisodeId,
 }: {
   id: string;
+  libraryId?: number;
   /** Dialog close control rendered flush in the hero's top-end corner. */
   closeButton?: ReactNode;
   /** Opens on this season of a series, as Edit Metadata on a season page does. */
@@ -42,7 +44,11 @@ export function ItemWorkspace({
   initialEpisodeId?: string;
 }) {
   const t = useT();
-  const { data: item, isLoading, isError, isFetching, refetch } = useCatalogItemDetail(id);
+  const { data, isLoading, isError, isFetching, refetch } = useCatalogItemDetail(id, libraryId);
+  const item = useMemo(
+    () => (data && libraryId !== undefined ? { ...data, library_id: libraryId } : data),
+    [data, libraryId],
+  );
   const [tab, setTab] = useState<WorkspaceTab>(initialSeason === undefined ? "details" : "seasons");
   // Load Artwork lazily on first visit, then keep it mounted so a chosen image survives tab switches.
   const [artworkVisited, setArtworkVisited] = useState(false);
@@ -143,6 +149,7 @@ export function ItemWorkspace({
             className="min-h-0 flex-1 overflow-y-auto p-4 data-[state=inactive]:hidden sm:p-6"
           >
             <SeasonsEditor
+              libraryId={libraryId}
               seriesId={item.content_id}
               seasonParam={seasonParam}
               onSeasonChange={onSeasonChange}
