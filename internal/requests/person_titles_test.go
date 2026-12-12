@@ -257,6 +257,26 @@ func TestPersonMissingTitlesReportsTMDBUnavailable(t *testing.T) {
 	if err != nil || len(page.Titles) != 0 {
 		t.Fatalf("title gone from TMDB: page = %+v, %v; want it hidden", page.Titles, err)
 	}
+
+	// TMDB going down once a page holds titles ends the page there: the
+	// titles rated so far are kept, and the next page, which starts at the
+	// first unrated title, reports the outage.
+	client.credits, client.certFails, client.certMissing = nil, map[int]bool{}, nil
+	for id := 200; id < 230; id++ {
+		client.credits = append(client.credits, datedCredit(id, "movie", "2000-01-01"))
+		client.certs[id] = "PG"
+		if id >= 210 {
+			client.certFails[id] = true
+		}
+	}
+	page, err = service.PersonMissingTitles(t.Context(), parentViewer, PersonTitlesQuery{TMDBPersonID: 1, Limit: 50})
+	if err != nil || len(page.Titles) != 10 || !page.More {
+		t.Fatalf("TMDB down mid-page: %d titles more=%v err=%v; want the 10 rated, more=true", len(page.Titles), page.More, err)
+	}
+	after := page.Titles[len(page.Titles)-1].Key()
+	if _, err := service.PersonMissingTitles(t.Context(), parentViewer, PersonTitlesQuery{TMDBPersonID: 1, Limit: 50, After: &after}); !errors.Is(err, ErrTMDBUnavailable) {
+		t.Fatalf("page after the outage began: err = %v, want ErrTMDBUnavailable", err)
+	}
 }
 
 // tvdbOnlyCatalog is a library holding one series, s-held, under TVDB ID 555

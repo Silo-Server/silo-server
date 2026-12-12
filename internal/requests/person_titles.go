@@ -197,12 +197,12 @@ func (s *Service) PersonMissingTitles(ctx context.Context, viewer Viewer, query 
 	slices.SortFunc(missing, func(a, b MediaResult) int {
 		return comparePersonTitleKeys(resultKey(a), resultKey(b))
 	})
-	missing, err = s.takePage(ctx, missing, ceiling, query.Limit)
+	missing, cut, err := s.takePage(ctx, missing, ceiling, query.Limit)
 	if err != nil {
 		return PersonTitlesPage{}, err
 	}
-	out := PersonTitlesPage{More: query.Limit > 0 && len(missing) > query.Limit}
-	if out.More {
+	out := PersonTitlesPage{More: cut || query.Limit > 0 && len(missing) > query.Limit}
+	if query.Limit > 0 && len(missing) > query.Limit {
 		missing = missing[:query.Limit]
 	}
 	out.Titles = make([]PersonTitle, 0, len(missing))
@@ -216,32 +216,37 @@ func (s *Service) PersonMissingTitles(ctx context.Context, viewer Viewer, query 
 // the extra one telling the caller a next page exists. Under a rating
 // ceiling it rates results in order, one round of concurrent lookups at a
 // time, stopping once the page is full. A round whose lookups all fail is a
-// TMDB outage, not an empty or short page.
-func (s *Service) takePage(ctx context.Context, results []MediaResult, ceiling string, limit int) ([]MediaResult, error) {
+// TMDB outage: with nothing kept yet it is an error rather than an empty
+// page; otherwise the page ends at what it kept (cut), and the next page,
+// starting at the first unrated title, meets the outage itself.
+func (s *Service) takePage(ctx context.Context, results []MediaResult, ceiling string, limit int) (kept []MediaResult, cut bool, err error) {
 	if ceiling == "" {
 		if limit > 0 && len(results) > limit+1 {
 			results = results[:limit+1]
 		}
-		return results, nil
+		return results, false, nil
 	}
 	if limit <= 0 {
 		limit = len(results)
 	}
-	kept := make([]MediaResult, 0, min(limit+1, len(results)))
+	kept = make([]MediaResult, 0, min(limit+1, len(results)))
 	for len(results) > 0 && len(kept) <= limit {
 		batch := results[:min(certificationHydrationConcurrency, len(results))]
 		results = results[len(batch):]
 		allowed, failed, err := s.withinCeiling(ctx, batch, ceiling)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		// Stop there rather than rate the rest against a TMDB that is down.
 		if failed == len(batch) {
-			return nil, fmt.Errorf("%w: every rating lookup failed", ErrTMDBUnavailable)
+			if len(kept) == 0 {
+				return nil, false, fmt.Errorf("%w: every rating lookup failed", ErrTMDBUnavailable)
+			}
+			return kept, true, nil
 		}
 		kept = append(kept, allowed...)
 	}
-	return kept, nil
+	return kept, false, nil
 }
 
 // withinCeiling keeps the results rated at or under the viewer's ceiling,
