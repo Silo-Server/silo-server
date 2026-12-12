@@ -28,8 +28,10 @@ type creditsTMDBClient struct {
 	// certFails fails the rating lookup of these TMDB IDs; certAsked records
 	// every ID a rating was asked for.
 	certFails map[int]bool
-	certMu    sync.Mutex
-	certAsked []int
+	// certMissing answers these TMDB IDs' rating lookups as not found.
+	certMissing map[int]bool
+	certMu      sync.Mutex
+	certAsked   []int
 }
 
 func (f *creditsTMDBClient) GetCertification(ctx context.Context, mediaType string, id int) (string, error) {
@@ -38,6 +40,9 @@ func (f *creditsTMDBClient) GetCertification(ctx context.Context, mediaType stri
 	f.certMu.Unlock()
 	if f.certFails[id] {
 		return "", errors.New("tmdb unavailable")
+	}
+	if f.certMissing[id] {
+		return "", fmt.Errorf("certification %d: %w", id, tmdb.ErrNotFound)
 	}
 	return f.certTMDBClient.GetCertification(ctx, mediaType, id)
 }
@@ -226,6 +231,31 @@ func TestPersonMissingTitlesReportsTMDBUnavailable(t *testing.T) {
 	service.SetEntitlementResolver(ratedCeiling{rating: "PG-13"})
 	if _, err := listMissing(service, parentViewer, 1, ""); !errors.Is(err, ErrTMDBUnavailable) {
 		t.Fatalf("every rating failing: err = %v, want ErrTMDBUnavailable", err)
+	}
+
+	// A page gives up after its first round of lookups fails entirely,
+	// rather than rating the whole filmography against a TMDB that is down.
+	client.credits, client.certFails, client.certAsked = nil, map[int]bool{}, nil
+	for id := 100; id < 120; id++ {
+		client.credits = append(client.credits, datedCredit(id, "movie", "2000-01-01"))
+		client.certFails[id] = true
+	}
+	_, err := service.PersonMissingTitles(t.Context(), parentViewer, PersonTitlesQuery{TMDBPersonID: 1, Limit: 1})
+	if !errors.Is(err, ErrTMDBUnavailable) || len(client.certAsked) != certificationHydrationConcurrency {
+		t.Fatalf("page of 1 with TMDB down: err = %v after %d lookups, want ErrTMDBUnavailable after %d", err, len(client.certAsked), certificationHydrationConcurrency)
+	}
+
+	// One rating still answered (cached, above the ceiling) does not turn the
+	// outage into an empty page; a title TMDB no longer has is not an outage.
+	client.certAsked, client.certs[100] = nil, "R"
+	delete(client.certFails, 100)
+	if _, err := service.PersonMissingTitles(t.Context(), parentViewer, PersonTitlesQuery{TMDBPersonID: 1, Limit: 1}); !errors.Is(err, ErrTMDBUnavailable) {
+		t.Fatalf("one cached rating, TMDB down: err = %v, want ErrTMDBUnavailable", err)
+	}
+	client.credits, client.certFails, client.certMissing = client.credits[:1], map[int]bool{}, map[int]bool{100: true}
+	page, err := service.PersonMissingTitles(t.Context(), parentViewer, PersonTitlesQuery{TMDBPersonID: 1, Limit: 1})
+	if err != nil || len(page.Titles) != 0 {
+		t.Fatalf("title gone from TMDB: page = %+v, %v; want it hidden", page.Titles, err)
 	}
 }
 

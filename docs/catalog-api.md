@@ -256,13 +256,16 @@ left over are checked against library titles that have no TMDB ID (such as a
 series scanned from TVDB whose TVDB entry has no TMDB link), from whichever side
 is smaller, as TMDB list collections do: the library titles' TMDB IDs, or the
 credits' IMDb and TVDB IDs. A library where every title has a TMDB ID costs one
-TMDB call per person, not one per credit. The read writes no IDs back to the
+TMDB call per person for the credits, not one per credit; a rating-limited
+profile also costs the rating lookups below. The read writes no IDs back to the
 catalog. The viewer's rating ceiling then hides titles above it, as on
 discovery. A page looks up ratings in order, a few at a time, and stops once
-it is full, so it does not rate the rest of the filmography; ratings are
+it is full, so it does not rate the rest of the filmography, though a page
+whose titles are mostly above the ceiling keeps rating until it fills or the
+filmography ends; ratings are
 cached for every profile. A title whose rating cannot be fetched is hidden like an unrated one,
 rather than failing the list. When TMDB cannot be reached, because the credits
-call fails or every rating a page looked up fails, the list answers `503`
+call fails or a page's first round of rating lookups all fail, the list answers `503`
 `dependency_unavailable` with `Retry-After`, so a client shows a retry instead
 of an empty filmography.
 

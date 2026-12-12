@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"reflect"
+	"strings"
 	"testing"
 
 	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
@@ -87,8 +88,9 @@ func TestListPersonMissingTitles(t *testing.T) {
 	// TMDB failing is a retryable dependency outage, not an internal error.
 	rec = do(t, NewHandler(personMissingDeps(&fakeRequests{err: fmt.Errorf("%w: 502", mediarequests.ErrTMDBUnavailable)}, &fakeCatalogActions{})), http.MethodGet,
 		Prefix+"/catalog/people/7/missing-titles", "", requestOwner)
-	if rec.Code != http.StatusServiceUnavailable {
-		t.Fatalf("tmdb down: status %d, want 503; body %s", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "30" ||
+		!strings.Contains(rec.Body.String(), "/problems/dependency_unavailable") {
+		t.Fatalf("tmdb down: status %d, Retry-After %q, body %s; want 503 dependency_unavailable after 30 s", rec.Code, rec.Header().Get("Retry-After"), rec.Body.String())
 	}
 }
 

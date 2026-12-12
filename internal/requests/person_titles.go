@@ -216,7 +216,8 @@ func (s *Service) PersonMissingTitles(ctx context.Context, viewer Viewer, query 
 // the extra one telling the caller a next page exists. Under a rating
 // ceiling it rates results in order, in rounds of what the page still needs
 // (at least one round of concurrent lookups), stopping once the page is full.
-// A page whose every lookup failed is a TMDB outage, not an empty page.
+// A round whose lookups all fail before the page holds a title is a TMDB
+// outage, not an empty page.
 func (s *Service) takePage(ctx context.Context, results []MediaResult, ceiling string, limit int) ([]MediaResult, error) {
 	if ceiling == "" {
 		if limit > 0 && len(results) > limit+1 {
@@ -228,21 +229,22 @@ func (s *Service) takePage(ctx context.Context, results []MediaResult, ceiling s
 		limit = len(results)
 	}
 	kept := make([]MediaResult, 0, min(limit+1, len(results)))
-	asked, failed := 0, 0
 	for len(results) > 0 && len(kept) <= limit {
 		// Rate at least a full round of concurrent lookups at a time, so the
 		// last few titles of a page are not rated one by one.
 		batch := results[:min(max(limit+1-len(kept), certificationHydrationConcurrency), len(results))]
 		results = results[len(batch):]
-		allowed, batchFailed, err := s.withinCeiling(ctx, batch, ceiling)
+		allowed, failed, err := s.withinCeiling(ctx, batch, ceiling)
 		if err != nil {
 			return nil, err
 		}
+		// A whole round failing before the page holds anything is a TMDB
+		// outage: stop there rather than rate the rest against a TMDB that
+		// is down, or answer an empty page.
+		if failed == len(batch) && len(kept) == 0 {
+			return nil, fmt.Errorf("%w: every rating lookup failed", ErrTMDBUnavailable)
+		}
 		kept = append(kept, allowed...)
-		asked, failed = asked+len(batch), failed+batchFailed
-	}
-	if asked > 0 && failed == asked {
-		return nil, fmt.Errorf("%w: every rating lookup failed", ErrTMDBUnavailable)
 	}
 	return kept, nil
 }
@@ -294,6 +296,11 @@ func (s *Service) withinCeiling(ctx context.Context, results []MediaResult, ceil
 // whether the lookup succeeded. A failed lookup reads as not allowed.
 func ratedWithin(ctx context.Context, client TMDBCertificationClient, result MediaResult, ceiling string) (allowed, lookedUp bool) {
 	cert, err := client.GetCertification(ctx, tmdbMediaType(result.MediaType), result.TMDBID)
+	if errors.Is(err, tmdb.ErrNotFound) {
+		// TMDB no longer has the title: hidden like an unrated one, and not
+		// a sign of an outage.
+		return false, true
+	}
 	if err != nil {
 		if ctx.Err() == nil {
 			slog.WarnContext(ctx, "requests: person title rating lookup failed; hiding it", "component", "requests", "media_type", result.MediaType, "tmdb_id", result.TMDBID, "error", err)
