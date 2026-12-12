@@ -376,9 +376,13 @@ func settle() {
 }
 
 func (h *poolHarness) start(t *testing.T) chan error {
+	return h.startWithMaintenance(t, 0, nil)
+}
+
+func (h *poolHarness) startWithMaintenance(t *testing.T, interval time.Duration, maintain func(context.Context)) chan error {
 	done := make(chan error, 1)
 	go func() {
-		done <- drainPool(t.Context(), func() int { return int(h.limit.Load()) }, prepareLimitRecheck, h.claim, h.run)
+		done <- drainPool(t.Context(), func() int { return int(h.limit.Load()) }, prepareLimitRecheck, h.claim, h.run, interval, maintain)
 	}()
 	synctest.Wait()
 	return done
@@ -492,7 +496,7 @@ func TestDrainPoolStopsOnCancelWhileJobsRun(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan error, 1)
 		go func() {
-			done <- drainPool(ctx, func() int { return int(h.limit.Load()) }, prepareLimitRecheck, h.claim, h.run)
+			done <- drainPool(ctx, func() int { return int(h.limit.Load()) }, prepareLimitRecheck, h.claim, h.run, 0, nil)
 		}()
 		settle()
 		cancel()
@@ -538,6 +542,175 @@ func TestDrainPoolStartsNothingAboveLoweredLimit(t *testing.T) {
 		}
 		if err := <-done; err != nil {
 			t.Fatalf("drainPool: %v", err)
+		}
+	})
+}
+
+// Maintenance runs on schedule while encodes occupy the pool (both saturated
+// and with an empty queue), never overlaps itself when a maintenance sweep runs
+// longer than its interval, and does not take an encode slot.
+func TestDrainPoolRunsMaintenanceWhileBusy(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newPoolHarness(2, 1)
+		var (
+			mu        sync.Mutex
+			started   int
+			inFlight  int
+			maxFlight int
+			holdCh    chan struct{}
+		)
+		maintain := func(ctx context.Context) {
+			mu.Lock()
+			started++
+			inFlight++
+			if inFlight > maxFlight {
+				maxFlight = inFlight
+			}
+			hold := holdCh
+			mu.Unlock()
+			if hold != nil {
+				select {
+				case <-hold:
+				case <-ctx.Done():
+				}
+			}
+			mu.Lock()
+			inFlight--
+			mu.Unlock()
+		}
+
+		done := h.startWithMaintenance(t, defaultBusyMaintenanceInterval, maintain)
+		// Saturated pool (count == limit): nothing runs before the interval,
+		// then maintenance fires once the interval elapses.
+		time.Sleep(defaultBusyMaintenanceInterval - prepareLimitRecheck) //nolint:forbidigo // synctest fake clock
+		synctest.Wait()
+		mu.Lock()
+		beforeDue := started
+		mu.Unlock()
+		if beforeDue != 0 {
+			t.Fatalf("maintenance runs before interval = %d, want 0", beforeDue)
+		}
+
+		// Hold the first maintenance sweep longer than the interval to verify
+		// overlapping sweeps are suppressed.
+		hold := make(chan struct{})
+		mu.Lock()
+		holdCh = hold
+		mu.Unlock()
+		time.Sleep(2 * defaultBusyMaintenanceInterval) //nolint:forbidigo // synctest fake clock
+		synctest.Wait()
+		mu.Lock()
+		whileHeld, peak := started, maxFlight
+		mu.Unlock()
+		if whileHeld != 1 || peak != 1 {
+			t.Fatalf("while first maintenance held: started = %d, peak concurrent = %d; want 1, 1", whileHeld, peak)
+		}
+		// Release the first sweep; the next sweep schedules interval after end.
+		mu.Lock()
+		holdCh = nil
+		mu.Unlock()
+		close(hold)
+		synctest.Wait()
+
+		// Drain to one running job with a free slot and an empty queue: the
+		// second maintenance sweep still runs on schedule while that job runs.
+		h.finishOne()
+		settle()
+		h.limit.Store(2)
+		settle()
+		time.Sleep(defaultBusyMaintenanceInterval + prepareLimitRecheck) //nolint:forbidigo // synctest fake clock
+		synctest.Wait()
+		mu.Lock()
+		afterPartial := started
+		mu.Unlock()
+		if afterPartial != 2 {
+			t.Fatalf("maintenance runs after partial-pool wait = %d, want 2", afterPartial)
+		}
+
+		h.finishOne()
+		settle()
+		if err := <-done; err != nil {
+			t.Fatalf("drainPool: %v", err)
+		}
+	})
+}
+
+// When the last running encode ends while maintenance is still in flight, the
+// pool waits for maintenance and claims any job it requeued before returning.
+func TestDrainPoolClaimsJobRequeuedByInFlightMaintenance(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newPoolHarness(1, 2)
+		maintStarted := make(chan struct{}, 1)
+		releaseMaint := make(chan struct{})
+		maintain := func(ctx context.Context) {
+			maintStarted <- struct{}{}
+			select {
+			case <-releaseMaint:
+			case <-ctx.Done():
+				return
+			}
+			h.enqueue("requeued-by-maintenance")
+		}
+
+		done := h.startWithMaintenance(t, defaultBusyMaintenanceInterval, maintain)
+		time.Sleep(defaultBusyMaintenanceInterval + prepareLimitRecheck) //nolint:forbidigo // synctest fake clock
+		synctest.Wait()
+		select {
+		case <-maintStarted:
+		default:
+			t.Fatal("maintenance did not start while job was running")
+		}
+
+		// End the initial encode while maintenance is still blocked.
+		h.finishOne()
+		synctest.Wait()
+		select {
+		case err := <-done:
+			t.Fatalf("drainPool returned %v while maintenance was still running", err)
+		default:
+		}
+
+		// Finish maintenance (which requeues a job): the pool must claim it.
+		close(releaseMaint)
+		synctest.Wait()
+		if running, started := h.counts(); running != 1 || started != 2 {
+			t.Fatalf("after in-flight maintenance requeued a job: running = %d, started = %d; want 1, 2", running, started)
+		}
+
+		h.finishOne()
+		settle()
+		if err := <-done; err != nil {
+			t.Fatalf("drainPool: %v", err)
+		}
+	})
+}
+
+// Shutdown while a maintenance pass is running ends both the pool and the
+// maintenance goroutine; synctest fails the test if any goroutine leaks.
+func TestDrainPoolStopsOnCancelWhileMaintenanceRuns(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newPoolHarness(1, 2)
+		ctx, cancel := context.WithCancel(t.Context())
+		maintStarted := make(chan struct{}, 1)
+		done := make(chan error, 1)
+		go func() {
+			done <- drainPool(ctx, func() int { return int(h.limit.Load()) }, prepareLimitRecheck, h.claim, h.run,
+				defaultBusyMaintenanceInterval, func(mctx context.Context) {
+					maintStarted <- struct{}{}
+					<-mctx.Done()
+				})
+		}()
+		time.Sleep(defaultBusyMaintenanceInterval + prepareLimitRecheck) //nolint:forbidigo // synctest fake clock
+		synctest.Wait()
+		select {
+		case <-maintStarted:
+		default:
+			t.Fatal("maintenance did not start")
+		}
+
+		cancel()
+		if err := <-done; !errors.Is(err, context.Canceled) {
+			t.Fatalf("drainPool after cancel = %v, want context.Canceled", err)
 		}
 	})
 }
