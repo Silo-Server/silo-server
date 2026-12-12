@@ -611,6 +611,7 @@
 ./internal/notifications TestPushLateFinishAfterReclaimLeavesTheNewClaimDB
 ./internal/notifications TestPushRetryKeepsRelayOwnerDB
 ./internal/notifications TestPushReclaimWithoutRelayCredentialDB
+./internal/notifications TestPushLostFirstReplyOnLastAttemptDB
 ./internal/notifications TestPushRetirementMatchesRegistrationDB
 ./internal/notifications TestPushRetryAfterRejectedFirstSubmissionDB
 ./internal/notifications TestPushAdoptsAdminReplacementOnFirstRejectionDB

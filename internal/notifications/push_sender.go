@@ -180,6 +180,7 @@ type pushRelayErrorResponse struct {
 
 type pushSendResult struct {
 	claimUnavailable bool
+	postUncertain    bool
 	OK               bool
 	HTTPStatus       int
 	RetryAfter       time.Duration
@@ -319,9 +320,10 @@ func (s *pushSender) processAttempt(ctx context.Context, attempt PushDeliveryAtt
 		nextRetry := time.Now().Add(delay)
 		return s.finalizeResult(ctx, attempt, PushOutcomeRetrying, result.UpstreamReason, result.Message, statusPtr, result.RelayRequestID, &nextRetry, result.deviceResult)
 	}
-	// A local error or a 401 before ledger lookup cannot settle a previous
-	// submission. Allow transient errors to retry above while budget remains.
-	if *attempt.relayOwner != "" && (result.deviceResult == nil || result.HTTPStatus == http.StatusUnauthorized) {
+	// The owner came from the claim, before this send reserved the ledger.
+	// Even the first POST can lose its reply on the last available try.
+	priorUnresolved := *attempt.relayOwner != "" && (result.deviceResult == nil || result.HTTPStatus == http.StatusUnauthorized)
+	if result.postUncertain || priorUnresolved {
 		return s.failUnknown(ctx, attempt)
 	}
 	return s.finalizeResult(ctx, attempt, PushOutcomeFailed, result.UpstreamReason, result.Message, statusPtr, result.RelayRequestID, nil, result.deviceResult)
@@ -769,7 +771,7 @@ func (s *pushSender) postRelay(ctx context.Context, attempt PushDeliveryAttempt,
 
 	resp, err := s.client.Do(req)
 	if err != nil {
-		return pushSendResult{Message: classifyWebhookError(err), UpstreamReason: "relay_unreachable"}
+		return pushSendResult{postUncertain: true, Message: classifyWebhookError(err), UpstreamReason: "relay_unreachable"}
 	}
 	defer func() { _ = resp.Body.Close() }()
 

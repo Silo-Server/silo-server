@@ -32,9 +32,10 @@ zero. On reclaim, an unknown owner or five minutes or less left in the 24 hour
 replay window ends the attempt with `delivery_unknown` before credential lookup.
 A changed destination also stops replay. A worker with a known owner can retry
 a temporary credential failure. If it exhausts its retries without reaching
-the original ledger, the result is `delivery_unknown`. An attempt that never
-submitted a push keeps its credential error. Drain old senders before switching
-the queue to the new version.
+the original ledger, the result is `delivery_unknown`. This also applies when
+the first delivery POST loses its reply on the last available try. An attempt
+that never submitted a push keeps its credential error. Drain old senders
+before switching the queue to the new version.
 
 A terminal provider rejection ends that attempt. Only a device rejection for
 the same registration can disable the device. The server reads

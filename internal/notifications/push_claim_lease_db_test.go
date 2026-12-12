@@ -412,3 +412,36 @@ func TestPushReclaimWithoutRelayCredentialDB(t *testing.T) {
 		})
 	}
 }
+
+// Credential failures can leave just one try for the first delivery POST.
+func TestPushLostFirstReplyOnLastAttemptDB(t *testing.T) {
+	ctx := t.Context()
+	h := newPushLeaseHarness(t)
+	ready := h.sender.settings
+	h.sender.settings = NewSettings(mapSettingReader{SettingPushRelayReregister: "true"})
+	claim := h.claim(t, h.prefix+"-last")
+	for range pushMaxAttempts - 1 {
+		row := h.sender.processAttempt(ctx, claim)
+		if row == nil || row.Outcome != PushOutcomeRetrying || row.UpstreamReason == nil || *row.UpstreamReason != "relay_credential_unavailable" {
+			t.Fatalf("expected a retry before dispatch, got %+v", row)
+		}
+		claim = h.reclaimLostPush(t, claim.ID, "")
+	}
+
+	h.sender.settings = ready
+	posts := 0
+	h.relay = func(req *http.Request) (*http.Response, error) {
+		if req.URL.Path != relayAppleSendPath || req.Header.Get("Idempotency-Key") != claim.ID {
+			t.Fatal("unexpected relay request")
+		}
+		posts++
+		return nil, errors.New("lost reply after acceptance")
+	}
+	row := h.sender.processAttempt(ctx, claim)
+	if posts != 1 || row == nil || row.Outcome != PushOutcomeFailed || row.NextRetryAt != nil || row.UpstreamReason == nil {
+		t.Fatalf("expected one final POST, got %d and %+v", posts, row)
+	}
+	if *row.UpstreamReason != "delivery_unknown" {
+		t.Fatalf("lost first reply recorded as %s, want delivery_unknown", *row.UpstreamReason)
+	}
+}
