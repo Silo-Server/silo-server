@@ -531,6 +531,11 @@ func (r *ItemRepository) appendSearchCursorDefinition(cursor *searchCursorSQL, e
 	} else if isEpisodeCatalogScope(scope) {
 		*conditions = append(*conditions, "FALSE")
 		return
+	} else {
+		// The search branch (or the outer candidate query) already checks
+		// each movie's files. This predicate only narrows those same IDs
+		// by the query rules, without an independent sort or limit.
+		filter.MaxPlaybackQuality = ""
 	}
 	def.Sort = QuerySort{}
 	def.Limit = nil

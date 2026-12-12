@@ -465,7 +465,7 @@ func newCeilingSmartCollectionHandler() (*ItemsHandler, *ceilingSmartMembers, *m
 	h.accessFilter = func(context.Context, int, string) catalog.AccessFilter {
 		return catalog.AccessFilter{MaxPlaybackQuality: "1080p"}
 	}
-	collection := &models.LibraryCollection{ID: "collection-smart", LibraryID: 1, Title: "Newest", Visibility: "visible", CollectionType: "smart", QueryDefinition: []byte(`{"media_scope":"movie","match":"all","groups":[{"match":"all","rules":[{"field":"title","op":"is","value":"Movie 1"}]}]}`)}
+	collection := &models.LibraryCollection{ID: "collection-smart", LibraryID: 1, Title: "Newest", Visibility: "visible", CollectionType: "smart", QueryDefinition: []byte(`{"media_scope":"movie","limit":1,"match":"all","groups":[{"match":"all","rules":[{"field":"title","op":"is","value":"Movie 1"}]}]}`)}
 	h.collections = &fakeCollectionSource{collections: []*models.LibraryCollection{collection}}
 	smart := &ceilingSmartMembers{}
 	h.queryExecutor = smart
@@ -503,6 +503,18 @@ func TestSmartCollectionRecordMembersKeepListedAndRuledOutMovies(t *testing.T) {
 	}
 	if !slices.Equal(records, []string{"movie-4k"}) || len(smart.accesses) != 1 {
 		t.Errorf("uncapped records = %v in %d reads, want movie-4k in one read", records, len(smart.accesses))
+	}
+
+	// If the collection has room for every match, the record read already
+	// includes every listed movie, even for a viewer with a ceiling.
+	h, smart, collection = newCeilingSmartCollectionHandler()
+	collection.QueryDefinition = []byte(`{"media_scope":"movie"}`)
+	records, err = h.collectionMemberIDs(t.Context(), collectionsTestSession(), collection, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(records, []string{"movie-4k"}) || len(smart.accesses) != 1 {
+		t.Errorf("records without an item limit = %v in %d reads, want movie-4k in one read", records, len(smart.accesses))
 	}
 }
 

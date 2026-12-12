@@ -1428,8 +1428,11 @@ func (h *ItemsHandler) smartCollectionContentIDPage(ctx context.Context, session
 // uses smartCollectionContentIDPage to page directly in SQL.
 func (h *ItemsHandler) smartCollectionContentIDs(ctx context.Context, session *Session, c *models.LibraryCollection, keepRuledOutMovies bool) ([]string, error) {
 	if order := h.hiddenOwnOrder(ctx, session, c); order != nil {
-		keepRuledOutMovies = keepRuledOutMovies && catalog.MediaScopeMatchesItemType(smartCollectionMediaScope(c), compatMovieType)
-		return smartCollectionMembers(order.access, keepRuledOutMovies, func(filter catalog.AccessFilter) ([]string, error) {
+		def, err := catalog.ParseCatalogCollectionQueryDefinition(c.QueryDefinition)
+		if err != nil {
+			return nil, nil
+		}
+		return smartCollectionMembers(order.access, catalog.ApplySmartCollectionItemLimit(def), keepRuledOutMovies, func(filter catalog.AccessFilter) ([]string, error) {
 			ids, _, err := h.resolver.LibraryCollectionPage(ctx, c, filter, order.sort, 0, 0)
 			return ids, err
 		})
@@ -1438,21 +1441,23 @@ func (h *ItemsHandler) smartCollectionContentIDs(ctx context.Context, session *S
 	if !ok {
 		return nil, nil
 	}
-	keepRuledOutMovies = keepRuledOutMovies && catalog.MediaScopeMatchesItemType(def.MediaScope, compatMovieType)
-	return smartCollectionMembers(filter, keepRuledOutMovies, func(filter catalog.AccessFilter) ([]string, error) {
+	return smartCollectionMembers(filter, def, keepRuledOutMovies, func(filter catalog.AccessFilter) ([]string, error) {
 		return h.previewSmartCollectionIDs(ctx, def, filter)
 	})
 }
 
-func smartCollectionMembers(filter catalog.AccessFilter, keepRuledOutMovies bool, load func(catalog.AccessFilter) ([]string, error)) ([]string, error) {
-	listed, err := load(filter)
-	if err != nil || !keepRuledOutMovies || access.NormalizePlaybackQuality(filter.MaxPlaybackQuality) == "" {
-		return listed, err
+func smartCollectionMembers(filter catalog.AccessFilter, def catalog.QueryDefinition, keepRuledOutMovies bool, load func(catalog.AccessFilter) ([]string, error)) ([]string, error) {
+	if !keepRuledOutMovies || access.NormalizePlaybackQuality(filter.MaxPlaybackQuality) == "" || !catalog.MediaScopeMatchesItemType(def.MediaScope, compatMovieType) {
+		return load(filter)
 	}
-	// A record read keeps every member the viewer's listing shows and adds
-	// the movies the quality ceiling rules out. Both are needed: with an item
-	// limit, the query picks different titles with and without the ceiling.
+	// Unless the collection filled its limit, the records already include
+	// every listed member. At the limit the ceiling can change which titles
+	// make the cut, so keep both sets.
 	records, err := load(filter.ForPersonalRecords())
+	if err != nil || def.Limit == nil || len(records) < *def.Limit {
+		return records, err
+	}
+	listed, err := load(filter)
 	if err != nil {
 		return nil, err
 	}
