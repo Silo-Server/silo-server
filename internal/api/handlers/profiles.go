@@ -446,7 +446,8 @@ func (h *ProfileHandler) CreateProfile(ctx context.Context, cmd ProfileCreateCom
 	if len(req.PIN) > 72 {
 		return none, fieldError("pin", "PIN must be at most 72 bytes")
 	}
-	avatarRef, err := normalizePresetAvatarReference(req.Avatar)
+	profileID := uuid.New().String()
+	avatarRef, err := normalizePresetAvatarReference(profileID, req.Avatar)
 	if err != nil {
 		return none, fieldError("avatar", err.Error())
 	}
@@ -541,7 +542,6 @@ func (h *ProfileHandler) CreateProfile(ctx context.Context, cmd ProfileCreateCom
 		pinHash = string(hash)
 	}
 
-	profileID := uuid.New().String()
 	profile := userstore.Profile{
 		ID: profileID,
 		// Store the trimmed form the conflict check compared, so " Laura "
@@ -624,7 +624,7 @@ func (h *ProfileHandler) UpdateProfile(ctx context.Context, cmd ProfileUpdateCom
 	userID, profileID := cmd.UserID, cmd.ProfileID
 	var avatarRef *string
 	if req.Avatar != nil {
-		normalized, err := normalizePresetAvatarReference(*req.Avatar)
+		normalized, err := normalizePresetAvatarReference(profileID, *req.Avatar)
 		if err != nil {
 			return none, fieldError("avatar", err.Error())
 		}
@@ -738,7 +738,7 @@ func (h *ProfileHandler) UpdateProfile(ctx context.Context, cmd ProfileUpdateCom
 	// stored one, compared in normalized form so a bare legacy preset matches
 	// its preset: reference, writes nothing, so the update takes no avatar lock.
 	if avatarRef != nil {
-		if current, err := normalizePresetAvatarReference(currentProfile.Avatar); err == nil && current == *avatarRef {
+		if current, err := normalizePresetAvatarReference(profileID, currentProfile.Avatar); err == nil && current == *avatarRef {
 			input.Avatar, avatarRef = nil, nil
 		}
 	}
@@ -1183,6 +1183,7 @@ func (h *ProfileHandler) ResolveAvatar(ctx context.Context, ref string) (source,
 func (h *ProfileHandler) profileResponseWith(
 	ctx context.Context, p userstore.Profile, prefs profilePreferences,
 ) ProfileView {
+	p.Avatar = profileavatar.Reference(p.ID, p.Avatar)
 	avatarSource, avatarURL := h.ResolveAvatar(ctx, p.Avatar)
 	// A primary profile has no library limit (access.ProfileLibraryLimit); a
 	// stored one, from an older server or a restored backup, is not reported.

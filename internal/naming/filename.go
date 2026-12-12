@@ -4,7 +4,6 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
@@ -139,7 +138,7 @@ func resolvePathContext(filePath string, libraryType string, libraryRoots ...str
 			ctx.SeasonKnown = true
 		}
 		if ctx.HasAirDatePattern && !ctx.HasEpisodePattern {
-			if location := airDateRe.FindStringIndex(nameNoExt); location != nil {
+			if location := findAirDate(nameNoExt); location != nil {
 				applyFilenameSeriesIdentity(normalized, cleanEpisodeSeriesTitle(nameNoExt[:location[0]]), libraryRoot, ctx)
 			}
 		}
@@ -246,6 +245,9 @@ func DetectSeriesRoot(filePath string, libraryType string, libraryRoots ...strin
 // stripFolderTags removes bracketed provider-ID tags (e.g. [tmdbid-27205],
 // {tvdb-81189}) from a folder or file name so they don't leak into titles.
 func stripFolderTags(name string) string {
+	if !mayHaveProviderTag(name) {
+		return strings.TrimSpace(name)
+	}
 	return strings.TrimSpace(folderTagRe.ReplaceAllString(name, ""))
 }
 
@@ -275,6 +277,9 @@ func normalizeLibraryType(value string) string {
 }
 
 func parseAirDate(name string) (string, bool) {
+	if !mayHaveAirDate(name) {
+		return "", false
+	}
 	m := airDateRe.FindStringSubmatch(name)
 	if m == nil {
 		return "", false
@@ -331,9 +336,8 @@ func hasExplicitFolderIDs(name string) bool {
 
 func parseTitleYearCandidate(name string) (string, int) {
 	candidate := normalizeNameSeparators(strings.TrimSpace(stripFolderTags(name)))
-	if match := inferBracketTitleYearRe.FindStringSubmatch(candidate); match != nil {
-		year, _ := strconv.Atoi(match[2])
-		return strings.TrimSpace(match[1]), year
+	if loc, ok := matchTitleYear(candidate, true); ok {
+		return strings.TrimSpace(candidate[:loc.titleEnd]), loc.year(candidate)
 	}
 	// Series names can end in a number (Space 1999). A bare number in a
 	// folder title is not enough evidence to remove it as a release year.
@@ -342,7 +346,7 @@ func parseTitleYearCandidate(name string) (string, int) {
 
 func normalizeComparableTitle(name string) string {
 	candidate := stripFolderTags(fspath.Display(name))
-	candidate = strings.NewReplacer(".", " ", "_", " ", "-", " ").Replace(candidate)
+	candidate = dotUnderscoreDashToSpace.Replace(candidate)
 	candidate = collapseWhitespace(strings.TrimSpace(candidate))
 	title, _ := parseTitleYearCandidate(candidate)
 	if title == "" {
@@ -352,6 +356,9 @@ func normalizeComparableTitle(name string) string {
 }
 
 func collapseWhitespace(value string) string {
+	if singleSpacedASCII(value) {
+		return value
+	}
 	return strings.Join(strings.Fields(value), " ")
 }
 
@@ -385,7 +392,7 @@ func deriveSeriesRoot(filePath, fileTitle string, hasEpisodePattern bool, forceP
 			rootPath := path.Dir(current)
 			// Specials or Extras inside a season folder belong to the same show
 			// as the episodes beside them.
-			if specialsDirRe.MatchString(strings.TrimSpace(segment)) &&
+			if isSpecialsDir(strings.TrimSpace(segment)) &&
 				(libraryRoot == "" || filepath.Clean(path.Dir(rootPath)) != libraryRoot) &&
 				specialsInSeasonFolder(path.Base(rootPath), path.Base(path.Dir(rootPath)), fileTitle,
 					current == parentDir && (hasEpisodePattern || forceParent)) {
@@ -434,7 +441,7 @@ func deriveSeriesRoot(filePath, fileTitle string, hasEpisodePattern bool, forceP
 // holds the file directly and the file carries an episode code (or the
 // library is a series library).
 func specialsInSeasonFolder(segment, parent, fileTitle string, bareAllowed bool) bool {
-	if specialsDirRe.MatchString(strings.TrimSpace(segment)) || ParseFolderIDs(segment) != nil {
+	if isSpecialsDir(strings.TrimSpace(segment)) || ParseFolderIDs(segment) != nil {
 		return false
 	}
 	// A file whose own title is the folder name marks that folder as the show.
@@ -446,7 +453,7 @@ func specialsInSeasonFolder(segment, parent, fileTitle string, bareAllowed bool)
 	}
 	// A bare number is a season when the file's own title names the show
 	// folder above it (Show/02/Specials/Show S00E01.mkv).
-	if fileTitle != "" && numericSeasonDirRe.MatchString(strings.TrimSpace(segment)) {
+	if fileTitle != "" && isShortDigits(strings.TrimSpace(segment)) {
 		parentTitle, _ := parseTitleYearCandidate(parent)
 		if normalizeComparableTitle(fileTitle) == normalizeComparableTitle(parentTitle) {
 			return true

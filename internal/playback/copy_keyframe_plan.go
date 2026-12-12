@@ -72,7 +72,8 @@ var probeInputStart = func(ctx context.Context, opts TranscodeOpts) (float64, er
 // copied into fMP4, the stream starts past the beginning at a position no
 // resolved copy seek anchor places on a keyframe, or the source has no
 // complete keyframe index. An error reports a failed probe of the source's
-// start, which says nothing about whether the file can be planned.
+// start, or a caller that went away during the keyframe read, which says
+// nothing about whether the file can be planned.
 //
 // A resume starts at its resolved anchor (StreamOriginSeconds), which the
 // player was already given as the stream's origin. Its plan starts at that
@@ -124,6 +125,11 @@ func resumeKeyframe(keys []float64, origin, inputStart float64) (int, bool) {
 func planFromKeyframeIndex(ctx context.Context, opts TranscodeOpts) (*copySegmentPlan, error) {
 	idx, err := loadKeyframeIndex(ctx, opts.InputPath)
 	if err != nil {
+		// The caller went away during the read, which says nothing about
+		// the file: fail like a failed probe, so nothing is recorded.
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, ctxErr
+		}
 		if !errors.Is(err, keyframes.ErrNoIndex) {
 			log.Printf("playback: read keyframe index for %s: %v; using FFmpeg's playlist", opts.SessionID, err)
 		}
@@ -254,12 +260,13 @@ func resolveCopyPlan(ctx context.Context, opts TranscodeOpts) (*copySegmentPlan,
 	plan, err := planCopySegments(ctx, opts)
 	if err != nil {
 		// The source's start couldn't be probed (or the caller went away
-		// during the probe), which says nothing about the file, so record
-		// nothing. A rebuilt session may have served the planned playlist,
-		// which FFmpeg's can't stand in for: StartTranscode abandons it, and
-		// the next rebuild plans. A first start serves FFmpeg's playlist; a
-		// rebuild that plans then still matches the player's segments, unless
-		// it is a resume, whose recipe then keeps it off the plan.
+		// during the probe or the keyframe read), which says nothing about
+		// the file, so record nothing. A rebuilt session may have served the
+		// planned playlist, which FFmpeg's can't stand in for: StartTranscode
+		// abandons it, and the next rebuild plans. A first start serves
+		// FFmpeg's playlist; a rebuild that plans then still matches the
+		// player's segments, unless it is a resume, whose recipe then keeps
+		// it off the plan.
 		if opts.Reconstructed || mustPlan {
 			return nil, err
 		}

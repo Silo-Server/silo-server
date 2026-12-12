@@ -472,6 +472,42 @@ func TestLegacyStreamUpdateKeepsReplacementReservation(t *testing.T) {
 	}
 }
 
+// Admin views extrapolate a playing position from PositionAt, so only a new
+// sample or a pause change may move it: a replayed sample would step the
+// estimate back, and a resume that kept the old time would count the pause.
+func TestSessionManagerPositionTime(t *testing.T) {
+	m := playback.NewSessionManager(0, 0)
+	s := mustStartSession(t, m, 1, "profile-1", 100, playback.PlayDirect, false)
+	positionAt := func() time.Time {
+		t.Helper()
+		current, err := m.GetSession(s.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return current.PositionAt
+	}
+	if err := m.UpdateProgressSample(s.ID, playback.ProgressSampleV3{Sequence: 1, Position: 42}); err != nil {
+		t.Fatal(err)
+	}
+	first := positionAt()
+	if err := m.UpdateProgressSample(s.ID, playback.ProgressSampleV3{Sequence: 1, Position: 42}); err != nil {
+		t.Fatal(err)
+	}
+	if got := positionAt(); !got.Equal(first) {
+		t.Fatalf("replay moved position time %v -> %v", first, got)
+	}
+	if _, err := m.SetPaused(s.ID, true, 0, nil); err != nil {
+		t.Fatal(err)
+	}
+	paused := positionAt()
+	if _, err := m.SetPaused(s.ID, false, 0, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := positionAt(); !got.After(paused) {
+		t.Fatalf("resume kept position time %v (paused at %v)", got, paused)
+	}
+}
+
 func TestSessionManagerConfirmedPauseFencesOnlyAcceptedSamples(t *testing.T) {
 	m := playback.NewSessionManager(0, 0)
 	s := mustStartSession(t, m, 1, "profile-1", 100, playback.PlayDirect, false)

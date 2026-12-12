@@ -144,6 +144,21 @@ func (r *failureDuringEpisodeSyncRepo) GetTarget(ctx context.Context, targetType
 	return r.RefreshDebtRepository.GetTarget(ctx, targetType, contentID)
 }
 
+func (r *failureDuringEpisodeSyncRepo) GetTargetAttemptCounts(ctx context.Context, targetType string, contentIDs []string) (map[string]int, error) {
+	if targetType == RefreshTargetEpisode {
+		for _, id := range contentIDs {
+			if id == "incomplete" {
+				if err := r.MarkTargetFailure(ctx, RefreshTargetEpisode, "complete", 300,
+					RefreshDebtReasonEpisodeIncomplete, r.retryAt, 2, "newer provider failure"); err != nil {
+					return nil, err
+				}
+				break
+			}
+		}
+	}
+	return r.RefreshDebtRepository.GetTargetAttemptCounts(ctx, targetType, contentIDs)
+}
+
 func TestRefreshSeriesEpisodeMetadataStateRetainsFailureDuringIncompleteSync(t *testing.T) {
 	pool, tracer := episodeRefreshDebtTestPool(t)
 	ctx := t.Context()
