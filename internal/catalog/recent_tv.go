@@ -562,9 +562,8 @@ func (r *RecentTVRepository) List(ctx context.Context, q RecentTVQuery) ([]Recen
 // buildRecentTVNewestQuery). Every event whose newest arrival is at or after
 // the cutoff belongs to such a show, so those events are exact; older events
 // of other shows are not needed to rank them.
-// When the cutoff yields too few targets it moves back, and when the window
-// grows past recentTVNewestMaxWindow (typically just after a bulk import) it
-// falls back to the full List query.
+// When a window yields too few targets the cutoff moves back. If even the
+// largest window falls short, the full List query handles the remaining cases.
 func (r *RecentTVRepository) ListNewest(ctx context.Context, q RecentTVQuery) ([]RecentTVTarget, bool, error) {
 	if r == nil || r.pool == nil || len(q.LibraryIDs) == 0 {
 		return []RecentTVTarget{}, false, nil
@@ -614,10 +613,14 @@ const (
 // lookups far above their real cost, which can cross jit_above_cost; compiling
 // then costs several times more than executing the few-millisecond query.
 func (r *RecentTVRepository) listNewestBounded(ctx context.Context, q RecentTVQuery) (targets []RecentTVTarget, found bool, err error) {
-	for window := (q.Limit + 1) * recentTVNewestWindowGrowth; window <= recentTVNewestMaxWindow; window *= recentTVNewestWindowGrowth {
-		// One read finds the cutoff, the window-th newest arrival, and the
-		// lookback floor, the arrival recentTVNewestLookbackWindows windows
-		// further back (nil when the libraries hold fewer arrivals).
+	window := (q.Limit + 1) * recentTVNewestWindowGrowth
+	var before *time.Time
+	previous := 0
+	for window <= recentTVNewestMaxWindow {
+		// The last query included every arrival tied at its cutoff, even
+		// when a whole import shared one timestamp. Seek strictly past them
+		// for the additional rows and look back another window for the floor.
+		step := window - previous
 		var cutoff, floor *time.Time
 		err := queryWithoutJIT(ctx, r.pool, `
 			SELECT newest[$2], newest[$3]
@@ -630,6 +633,7 @@ func (r *RecentTVRepository) listNewestBounded(ctx context.Context, q RecentTVQu
 						SELECT el.first_seen_at
 						FROM episode_libraries el
 						WHERE el.media_folder_id = folder.id
+						  AND el.first_seen_at < COALESCE($4::timestamptz, 'infinity')
 						ORDER BY el.first_seen_at DESC
 						LIMIT $3
 					) recent
@@ -637,7 +641,7 @@ func (r *RecentTVRepository) listNewestBounded(ctx context.Context, q RecentTVQu
 					LIMIT $3
 				) top
 			) arrivals
-		`, []any{q.LibraryIDs, window, window * (1 + recentTVNewestLookbackWindows)}, func(rows pgx.Rows) error {
+		`, []any{q.LibraryIDs, step, step + window*recentTVNewestLookbackWindows, before}, func(rows pgx.Rows) error {
 			return rows.Scan(&cutoff, &floor)
 		})
 		if err != nil {
@@ -656,6 +660,14 @@ func (r *RecentTVRepository) listNewestBounded(ctx context.Context, q RecentTVQu
 		if len(page.targets) > q.Limit {
 			return page.targets, true, nil
 		}
+		// A bulk import can fill a window with just a few shows. Use the
+		// remaining budget before falling back to grouping the entire library.
+		if window == recentTVNewestMaxWindow {
+			break
+		}
+		before = cutoff
+		previous = window
+		window = min(window*recentTVNewestWindowGrowth, recentTVNewestMaxWindow)
 	}
 	return nil, false, nil
 }
