@@ -4,7 +4,7 @@ import { latestImportRun, type PersonalImportRun } from "@/api/v2/historyImportT
 import { jellyfinCompatStatusKey } from "@/api/v2/jellyfinStatusCache";
 import { fetchAdminTaskJob } from "@/api/v2/adminTasks";
 import type { QueryClient, QueryFilters } from "@tanstack/react-query";
-import { useQueryClient } from "@tanstack/react-query";
+import { matchQuery, useQueryClient } from "@tanstack/react-query";
 import type {
   AdminJob,
   AppNotification,
@@ -1113,11 +1113,15 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
     }
     shouldCatchUpOnFocusRef.current = false;
     droppedSinceCatchUpRef.current = false;
+    accessMayHaveChangedRef.current = false;
     // An access change made while the socket was down sent no event.
     recoverPersonMissingAfterSocketGap(queryClient);
     void queryClient.refetchQueries({
       type: "active",
-      predicate: (query) => !isDashboardQueryKey(query.queryKey),
+      // The missing lists restart above; a refetch here would only race it.
+      predicate: (query) =>
+        !isDashboardQueryKey(query.queryKey) &&
+        !matchQuery({ queryKey: requestKeys.personMissingAll() }, query),
     });
     // The account record is not a query. An access change made while the
     // socket was down never sends access_changed: the reconnect's ticket
@@ -1313,6 +1317,11 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
             if (accessMayHaveChangedRef.current) {
               accessMayHaveChangedRef.current = false;
               recoverPersonMissingAfterSocketGap(queryClient);
+              // No catch-up refetches the shown request-block check here.
+              void queryClient.refetchQueries({
+                queryKey: requestKeys.personMissingCapability(),
+                type: "active",
+              });
             }
             sendSubscribe();
             return;
