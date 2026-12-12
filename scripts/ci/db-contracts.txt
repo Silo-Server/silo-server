@@ -1813,6 +1813,7 @@
 ./internal/database TestStartupMigrationsSerializeServersDB
 ./internal/database TestStartupMigrationsStopWhenALockSessionEndsDB
 ./cmd/silo TestBeforeMigrateBackupOnAnOldSchemaDB
+./cmd/silo TestFrontendRequiresRuleFunctionsDB
 ./internal/backup TestBeforeUpgradeFailsClosedOrSkipsDB
 ./internal/backup TestBeforeUpgradeWaitsForANightlyBackupDB
 ./internal/backup TestBeforeUpgradeDestinationsDB

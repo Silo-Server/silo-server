@@ -10,6 +10,13 @@ import (
 	"github.com/Silo-Server/silo-server/internal/database"
 )
 
+// CheckRuleFunctions verifies that PostgreSQL can run both rule predicates
+// before a frontend starts serving. The functions arrive in separate migrations.
+func CheckRuleFunctions(ctx context.Context, pool *pgxpool.Pool) error {
+	_, err := pool.Exec(ctx, "SELECT "+sidecarSubtitleLanguagesFunc+"(NULL::jsonb), "+dolbyVisionTracksFunc+"(NULL::jsonb)")
+	return err
+}
+
 // ruleQueryArgs returns args for running sql: planned per run when sql carries
 // a rule predicate whose cost depends on its value.
 //
