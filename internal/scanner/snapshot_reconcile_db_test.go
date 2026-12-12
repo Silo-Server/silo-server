@@ -1805,40 +1805,43 @@ func checkReplacementIdentity(t *testing.T, withSibling bool) {
 	if sample := groups[0].SampleFilePath; sample != replacement && (!withSibling || sample != sibling) {
 		t.Errorf("sample %q is not a present version", sample)
 	}
-	if withSibling {
-		// A second replacement must not inherit a departed ID just because
-		// the untagged version sorts first.
-		if err := os.Remove(replacement); err != nil {
-			t.Fatal(err)
-		}
-		if err := scan.ScanFile(ctx, replacement, folder); err != nil {
-			t.Fatal(err)
-		}
-		next := filepath.Join(dir, "Harbor (2025) {imdb-tt3333333}.mkv")
-		writeRelinkTestMedia(t, next, 4)
-		if err := scan.ScanFile(ctx, next, folder); err != nil {
-			t.Fatal(err)
-		}
-		if got := fileScanGroups(t, pool, folder.ID)[0].ImdbID; got != "tt3333333" {
-			t.Errorf("second replacement kept IMDb ID %q", got)
-		}
+	if !withSibling {
+		return
+	}
+	// A second replacement must not inherit a departed ID just because
+	// the untagged version sorts first.
+	if err := os.Remove(replacement); err != nil {
+		t.Fatal(err)
+	}
+	if err := scan.ScanFile(ctx, replacement, folder); err != nil {
+		t.Fatal(err)
+	}
+	next := filepath.Join(dir, "Harbor (2025) {imdb-tt3333333}.mkv")
+	writeRelinkTestMedia(t, next, 4)
+	if err := scan.ScanFile(ctx, next, folder); err != nil {
+		t.Fatal(err)
+	}
+	if got := fileScanGroups(t, pool, folder.ID)[0].ImdbID; got != "tt3333333" {
+		t.Errorf("second replacement kept IMDb ID %q", got)
 	}
 }
 
 func TestScanFileRepairsResolvedSampleDB(t *testing.T) {
 	ctx := t.Context()
 	root := t.TempDir()
-	const title = "Harbor (2025)"
-	a := snapshotReconcileMovie(t, filepath.Join(root, "A"), title, 1)
-	b := snapshotReconcileMovie(t, filepath.Join(root, "B"), title, 2)
+	const title = "Harbor (2025) {tmdb-321}"
+	a := filepath.Join(root, "A", title)
+	old := filepath.Join(a, "Harbor (2025) {imdb-tt1111111}.mkv")
+	writeRelinkTestMedia(t, old, 1)
 	pool, folder, scan := snapshotReconcileLibraryOfType(t, "movies", root)
 	snapshotReconcileScan(t, scan, folder)
 	groups := fileScanGroups(t, pool, folder.ID)
 	if len(groups) != 1 || groups[0].State != groupStateResolved {
 		t.Fatalf("expected one resolved group, got %+v", groups)
 	}
-	if groups[0].SampleObservedRootPath == b {
-		a, b = b, a
+	b := snapshotReconcileMovie(t, filepath.Join(root, "B"), title, 2)
+	if err := scan.ScanFile(ctx, filepath.Join(b, title+".mkv"), folder); err != nil {
+		t.Fatal(err)
 	}
 	// A directory scan committed the group with sample A, but stopped
 	// before updating A's location. A is the override path the API returns.
@@ -1871,5 +1874,24 @@ func TestScanFileRepairsResolvedSampleDB(t *testing.T) {
 	got, err := NewScannedGroupRepository(pool).Get(ctx, folder.ID, group.GroupKeyVersion, group.ContentGroupKey)
 	if err != nil || got == nil || got.SampleObservedRootPath != b {
 		t.Errorf("want usable sample at B, got %+v, %v", got, err)
+	}
+
+	// The usable override path and the source of the IMDb ID now differ.
+	if err := os.Remove(old); err != nil {
+		t.Fatal(err)
+	}
+	if err := scan.ScanFile(ctx, old, folder); err != nil {
+		t.Fatal(err)
+	}
+	replacement := filepath.Join(a, "Harbor (2025) {imdb-tt2222222}.mkv")
+	writeRelinkTestMedia(t, replacement, 4)
+	for _, path := range []string{replacement, filepath.Join(b, title+".mkv")} {
+		if err := scan.ScanFile(ctx, path, folder); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err = NewScannedGroupRepository(pool).Get(ctx, folder.ID, group.GroupKeyVersion, group.ContentGroupKey)
+	if err != nil || got == nil || got.ImdbID != "tt2222222" || got.SampleObservedRootPath != b {
+		t.Errorf("want the replacement ID and the usable sample at B, got %+v, %v", got, err)
 	}
 }

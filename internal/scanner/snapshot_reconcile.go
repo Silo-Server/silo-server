@@ -161,9 +161,10 @@ func newSnapshotTable[T any](name, scopeColumn string, scopePath func(*T) string
 	return table
 }
 
-// A file can reveal a conflict or carry a manual correction. Keep a resolved
-// identity while its sample is present. If the sample left the group, its
-// provider IDs must not block a replacement. When clearing ambiguity, check
+// A file can reveal a conflict or carry a manual correction. A present
+// sample protects the group from losing provider IDs. The sample can move
+// to another folder for overrides, so a file with the full set of provider
+// tags can still correct an ID. When clearing ambiguity, check
 // siblings for the conflict reasons recorded by naming.InferGroupIdentity.
 // An identity override resolves a file even if its original name conflicted.
 func fileSnapshotConflict(table string, keys, values []snapshotColumnSpec) string {
@@ -181,6 +182,11 @@ func fileSnapshotConflict(table string, keys, values []snapshotColumnSpec) strin
 		return renderSnapshotUpsert(table, keys, identity) + `
 			AND (t.override_source = 'manual' OR EXCLUDED.override_source = 'manual'
 				OR EXCLUDED.state = 'ambiguous'
+				OR (t.state = 'resolved'
+					AND (t.tmdb_id, t.imdb_id, t.tvdb_id) <> (EXCLUDED.tmdb_id, EXCLUDED.imdb_id, EXCLUDED.tvdb_id)
+					AND (t.tmdb_id = '' OR EXCLUDED.tmdb_id <> '')
+					AND (t.imdb_id = '' OR EXCLUDED.imdb_id <> '')
+					AND (t.tvdb_id = '' OR EXCLUDED.tvdb_id <> ''))
 				OR NOT EXISTS (
 					SELECT 1 FROM media_files f
 					WHERE f.media_folder_id = t.media_folder_id AND f.group_key_version = t.group_key_version
