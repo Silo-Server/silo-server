@@ -3,6 +3,7 @@ package scanner
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/overlays"
 )
 
 // A multi-episode file links to its first episode only. Every episode its
@@ -50,6 +52,21 @@ func TestMultiEpisodeFileServesSpannedEpisodesDB(t *testing.T) {
 	}
 
 	repo := NewFileRepository(pool)
+	// Reserve a lower file ID for the tie test, but leave this file
+	// unlinked until the span alone has served the second episode.
+	direct, err := repo.Upsert(ctx, models.MediaFile{
+		ContentID:     seriesID,
+		MediaFolderID: folderID,
+		FilePath:      fmt.Sprintf("/tmp/multi-episode-%d/Season 01/Show - S01E02.mkv", suffix),
+		FileSize:      1024,
+		SeasonNumber:  1,
+		EpisodeNumber: 2,
+		Resolution:    "1080p",
+		CodecAudio:    "aac",
+	})
+	if err != nil {
+		t.Fatalf("upsert direct file: %v", err)
+	}
 	file, err := repo.Upsert(ctx, models.MediaFile{
 		ContentID:         seriesID,
 		MediaFolderID:     folderID,
@@ -87,6 +104,14 @@ func TestMultiEpisodeFileServesSpannedEpisodesDB(t *testing.T) {
 
 	assertSpannedEpisodeReaders(t, ctx, pool, file.ID, folderID, episodeIDs[1])
 
+	if err := repo.UpdateEpisodeLink(ctx, direct.ID, direct.FilePath, episodeIDs[1], 1, 2); err != nil {
+		t.Fatalf("link direct file: %v", err)
+	}
+	assertOverlayTie(t, ctx, pool, repo, seriesID, episodeIDs[1])
+	if _, err := pool.Exec(ctx, `DELETE FROM media_files WHERE id = $1`, direct.ID); err != nil {
+		t.Fatalf("remove direct tie fixture: %v", err)
+	}
+
 	// A folder reconcile restores a lost membership of a spanned episode.
 	if _, err := pool.Exec(ctx, `DELETE FROM episode_libraries WHERE episode_id = $1`, episodeIDs[1]); err != nil {
 		t.Fatalf("drop spanned membership: %v", err)
@@ -112,7 +137,7 @@ func TestMultiEpisodeFileServesSpannedEpisodesDB(t *testing.T) {
 // multi-episode file under a later episode of its range.
 func assertSpannedEpisodeReaders(t *testing.T, ctx context.Context, pool *pgxpool.Pool, fileID, folderID int, episodeID string) {
 	t.Helper()
-	if _, err := pool.Exec(ctx, `UPDATE media_files SET resolution = '1080p' WHERE id = $1`, fileID); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE media_files SET resolution = '1080p', codec_audio = 'eac3' WHERE id = $1`, fileID); err != nil {
 		t.Fatalf("probe file: %v", err)
 	}
 	card := catalog.PlayableTargetInput{ContentID: episodeID, Type: "episode"}
@@ -141,6 +166,51 @@ func assertSpannedEpisodeReaders(t *testing.T, ctx context.Context, pool *pgxpoo
 	}
 	if len(resolutionCodes) == 0 {
 		t.Fatalf("spanned episode catalog entry has no resolution")
+	}
+}
+
+// The direct file has a lower file ID, but the span has the lower
+// episode ID. Both badge queries and both scanner projections must agree.
+func assertOverlayTie(t *testing.T, ctx context.Context, pool *pgxpool.Pool, repo *FileRepository, seriesID, episodeID string) {
+	t.Helper()
+	summaries, err := catalog.ListOverlaySummaries(ctx, pool, []string{seriesID, episodeID}, catalog.AccessFilter{})
+	if err != nil {
+		t.Fatalf("overlay summaries: %v", err)
+	}
+	for _, id := range []string{seriesID, episodeID} {
+		if summaries[id] == nil || summaries[id].Audio != "EAC3" {
+			t.Fatalf("%s badges = %+v, want the spanning file's EAC3", id, summaries[id])
+		}
+	}
+	byContent, err := repo.ListOverlayFilesByContentIDs(ctx, []string{seriesID})
+	if err != nil {
+		t.Fatalf("overlay files by content: %v", err)
+	}
+	byEpisode, err := repo.ListOverlayFilesByEpisodeIDs(ctx, []string{episodeID})
+	if err != nil {
+		t.Fatalf("overlay files by episode: %v", err)
+	}
+	fullContent, err := repo.ListByContentIDs(ctx, []string{seriesID})
+	if err != nil {
+		t.Fatalf("full files by content: %v", err)
+	}
+	fullEpisode, err := repo.ListByEpisodeIDs(ctx, []string{episodeID})
+	if err != nil {
+		t.Fatalf("full files by episode: %v", err)
+	}
+	for _, fallback := range []struct {
+		name  string
+		id    string
+		files []*models.MediaFile
+	}{
+		{"light", seriesID, byContent[seriesID]},
+		{"light", episodeID, byEpisode[episodeID]},
+		{"full", seriesID, fullContent[seriesID]},
+		{"full", episodeID, fullEpisode[episodeID]},
+	} {
+		if got := overlays.BuildSummary(fallback.files); !reflect.DeepEqual(got, summaries[fallback.id]) {
+			t.Fatalf("%s %s fallback overlay summary = %+v, SQL summary %+v", fallback.name, fallback.id, got, summaries[fallback.id])
+		}
 	}
 }
 

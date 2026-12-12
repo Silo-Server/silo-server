@@ -149,7 +149,8 @@ func bestFile(files []*models.MediaFile) *models.MediaFile {
 		}
 		res := resolutionRank(file.Resolution)
 		rng := rangeRank(file)
-		if best == nil || res > bestRes || (res == bestRes && rng > bestRange) {
+		if best == nil || res > bestRes || (res == bestRes && rng > bestRange) ||
+			(res == bestRes && rng == bestRange && precedesInOverlay(file, best)) {
 			best = file
 			bestRes = res
 			bestRange = rng
@@ -158,10 +159,20 @@ func bestFile(files []*models.MediaFile) *models.MediaFile {
 	return best
 }
 
+// Break rank ties by content and episode ID, with unlinked files last.
+// Keep input order within each episode. Scanner lists already use file ID
+// order, even for projections without IDs. Audiobook detail uses part order.
+func precedesInOverlay(a, b *models.MediaFile) bool {
+	if a.ContentID != b.ContentID {
+		return a.ContentID < b.ContentID
+	}
+	return a.EpisodeID != "" && (b.EpisodeID == "" || a.EpisodeID < b.EpisodeID)
+}
+
 // rangeRank orders files with equal resolution by the richness of their
 // dynamic-range metadata so a Dolby Vision version is not masked by a
 // first-scanned file that only carries the bare HDR boolean (e.g. a stale
-// pre-DV probe row). Ties keep the earliest file in the slice.
+// pre-DV probe row).
 func rangeRank(file *models.MediaFile) int {
 	if hasDolbyVision(file.VideoTracks) {
 		return 3

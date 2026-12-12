@@ -2,11 +2,13 @@ package handlers
 
 import (
 	"context"
+	"reflect"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/imagesize"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/overlays"
 )
 
 type countingItemListImageResolver struct {
@@ -175,5 +177,74 @@ func TestListOverlaySummariesUsesOverlayFileProjection(t *testing.T) {
 	}
 	if got := summaries["episode-1"].VideoCodec; got != "H.264" {
 		t.Fatalf("episode overlay video codec = %q, want H.264", got)
+	}
+}
+
+// fullFileOnlyRepo lists full files in file ID order, as the scanner's
+// repository does, and has no light overlay projection.
+type fullFileOnlyRepo struct {
+	byContent map[string][]*models.MediaFile
+	byEpisode map[string][]*models.MediaFile
+}
+
+func (r *fullFileOnlyRepo) GetByContentID(context.Context, string) ([]*models.MediaFile, error) {
+	return nil, nil
+}
+
+func (r *fullFileOnlyRepo) GetByEpisodeID(context.Context, string) ([]*models.MediaFile, error) {
+	return nil, nil
+}
+
+func (r *fullFileOnlyRepo) ListByContentIDs(context.Context, []string) (map[string][]*models.MediaFile, error) {
+	return r.byContent, nil
+}
+
+func (r *fullFileOnlyRepo) ListByEpisodeIDs(context.Context, []string) (map[string][]*models.MediaFile, error) {
+	return r.byEpisode, nil
+}
+
+// Badges built from full files break rank ties as the overlay query does:
+// a series uses the lowest episode ID, an episode served by its own file
+// and a multi-episode file takes the one whose episode sorts first, and a
+// file with no episode comes after the episodes, whatever the file IDs.
+func TestListOverlaySummariesFullFileFallbackKeepsTieOrder(t *testing.T) {
+	unlinked := &models.MediaFile{ID: 1, ContentID: "series-1", Resolution: "1080p", CodecAudio: "opus"}
+	direct := &models.MediaFile{ID: 2, ContentID: "series-1", EpisodeID: "episode-b", Resolution: "1080p", CodecAudio: "aac"}
+	span := &models.MediaFile{ID: 3, ContentID: "series-1", EpisodeID: "episode-a", Resolution: "1080p", CodecAudio: "eac3",
+		MultiEpisodeStart: 1, MultiEpisodeEnd: 2}
+	repo := &fullFileOnlyRepo{
+		byContent: map[string][]*models.MediaFile{"series-1": {unlinked, direct, span}},
+		byEpisode: map[string][]*models.MediaFile{"episode-a": {span}, "episode-b": {direct, span}},
+	}
+	handler := &ItemsHandler{fileRepo: repo}
+
+	summaries := handler.listOverlaySummaries(context.Background(), []*models.MediaItem{
+		{ContentID: "series-1", Type: "series"},
+		{ContentID: "episode-b", Type: "episode"},
+	}, catalog.AccessFilter{})
+
+	want := overlays.BuildSummary([]*models.MediaFile{span})
+	for _, loser := range []*models.MediaFile{unlinked, direct} {
+		if reflect.DeepEqual(overlays.BuildSummary([]*models.MediaFile{loser}), want) {
+			t.Fatalf("file %d badges like the winner; the fixture cannot tell them apart", loser.ID)
+		}
+	}
+	for _, id := range []string{"series-1", "episode-b"} {
+		if got := summaries[id]; !reflect.DeepEqual(got, want) {
+			t.Fatalf("%s overlay summary = %+v, want the multi-episode file's %+v", id, got, want)
+		}
+	}
+	episodes := handler.buildEpisodeResponses(t.Context(), ItemViewer{}, []*models.Episode{
+		{ContentID: "episode-a", SeriesID: "series-1", SeasonNumber: 1, EpisodeNumber: 1},
+		{ContentID: "episode-b", SeriesID: "series-1", SeasonNumber: 1, EpisodeNumber: 2},
+	})
+	if len(episodes) != 2 {
+		t.Fatalf("got %d season rows, want both episodes", len(episodes))
+	}
+	if !reflect.DeepEqual(episodes[1].OverlaySummary, want) {
+		t.Fatalf("season row badges = %+v, want catalog badges %+v", episodes[1].OverlaySummary, want)
+	}
+	if got := repo.byEpisode["episode-b"]; got[0] != direct || got[1] != span {
+		t.Fatalf("full-file list reordered to %v, want file ID order kept for its other readers", got)
 	}
 }
