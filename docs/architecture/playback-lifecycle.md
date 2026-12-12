@@ -141,7 +141,12 @@ Writers that replace progress without supplying an ordering time invalidate the
 old sample. Those rows use `updated_at` as a fallback. SQLite treats a fallback
 write in the same second as the sample as newer.
 
-An expiry that reaches the watched threshold still marks the item watched.
+A delayed heartbeat or expiry that reaches the watched threshold still marks
+the item watched. A start position alone never signals completion. Explicit
+stops, resume clears and watched marks use the attempt database clock for
+ordering, including when SQLite stores the profile. A clear samples that
+clock after reserving the write so a queued clear covers intervening reports.
+
 If credits or settings changed since the heartbeat, expiry clears the position
 only when the session and sample time identify its own heartbeat. A later
 rewatch keeps its position, timestamp and file hints.

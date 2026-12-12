@@ -110,13 +110,34 @@ func TestLatePlaybackProgressCannotOverwriteFinalStopDB(t *testing.T) {
 			t.Fatalf("saved progress = %+v, %v, want %v", saved, err, want)
 		}
 	}
-	receipt, err := attempts.ApplyProgress(ctx, session, playback.ProgressSampleV3{Sequence: 1, Position: 600})
+	// A second device starts a rewatch before the first device's completion
+	// reaches the user store. Keep both the completion and the new position.
+	const other = "movie:delayed-completion"
+	finished, err := attempts.ApplyProgress(ctx, session, playback.ProgressSampleV3{Sequence: 1, Position: 3500})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetProgress(ctx, attempt.ProfileID, other, 300, duration, thresholds); err != nil {
+		t.Fatal(err)
+	}
+	sample := userstore.PlaybackSample{SessionID: session, Sequence: 1, AcceptedAt: finished.AcceptedAt}
+	for _, wantCompletion := range []bool{true, false} {
+		_, completed, err := writer.WriteSequencedPlaybackProgress(ctx, sample, attempt.ProfileID, other, 3500, duration, thresholds, hints)
+		if err != nil || completed != wantCompletion {
+			t.Fatalf("delayed completion = %t, %v, want %t", completed, err, wantCompletion)
+		}
+	}
+	if saved, err := store.GetProgress(ctx, attempt.ProfileID, other); err != nil || saved == nil || !saved.Completed || saved.PositionSeconds != 300 || saved.LastFileID != nil {
+		t.Fatalf("rewatch = %+v, %v", saved, err)
+	}
+
+	receipt, err := attempts.ApplyProgress(ctx, session, playback.ProgressSampleV3{Sequence: 2, Position: 600})
 	if err != nil {
 		t.Fatal(err)
 	}
 	writeHeartbeat := func(wantWritten bool) {
 		t.Helper()
-		written, _, err := writer.WriteSequencedPlaybackProgress(ctx, userstore.PlaybackSample{SessionID: session, Sequence: 1, AcceptedAt: receipt.AcceptedAt}, attempt.ProfileID, mediaID, 600, duration, thresholds, hints)
+		written, _, err := writer.WriteSequencedPlaybackProgress(ctx, userstore.PlaybackSample{SessionID: session, Sequence: 2, AcceptedAt: receipt.AcceptedAt}, attempt.ProfileID, mediaID, 600, duration, thresholds, hints)
 		if err != nil || written != wantWritten {
 			t.Fatalf("heartbeat write = %v, %v, want %v", written, err, wantWritten)
 		}
@@ -134,7 +155,7 @@ func TestLatePlaybackProgressCannotOverwriteFinalStopDB(t *testing.T) {
 
 	// Another replica wins the stop and stores its final position while
 	// the first replica still has an accepted heartbeat to persist.
-	final := playback.ProgressSampleV3{Sequence: 2, Position: 900}
+	final := playback.ProgressSampleV3{Sequence: 3, Position: 900}
 	stopID := "c2c87108-1bb1-4d1b-b25d-c37d928a9bd7"
 	if _, first, err := attempts.StopAttempt(ctx, session, stopID, &final); err != nil || !first {
 		t.Fatalf("stop was not accepted: first=%v, %v", first, err)

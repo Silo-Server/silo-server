@@ -1252,7 +1252,7 @@ func (h *PlaybackHandler) persistStopAndHistory(ctx context.Context, session *pl
 		result, err = watchSvc.RecordPlaybackStopOnce(ctx, session.UserID, session.ProfileID, targetID, duration, session.Position, stoppedAt, hints, thresholds, compatPlayHistoryID(session.ID))
 	} else if historyID != "" {
 		var targets []watchstate.LeafWatchTarget
-		if _, completed, _ := userstore.ResolveProgressState(session.Position, duration, thresholds); completed {
+		if (nativeEnd.expiry == nil || nativeEnd.expiry.Sequence > 0) && thresholds.Watched(session.Position, duration) {
 			targets, err = h.spannedEpisodeTargets(ctx, file)
 		}
 		if err == nil {

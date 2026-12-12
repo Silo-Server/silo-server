@@ -70,4 +70,42 @@ func RunExpiryOrder(t *testing.T, store userstore.UserStore) {
 			t.Errorf("expiry %+v: got %+v, %v, want position %v completed=%t", tc, progress, err, want, tc.finishBetween)
 		}
 	}
+
+	// Marking an item watched may lift its visible date past a restored
+	// history cutoff. A later native rewatch still needs a resume point.
+	for _, path := range []string{"batch", "jellyfin", "single"} {
+		if err := store.ClearWatchedState(ctx, "p1", []string{path}, now.Add(time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+		var err error
+		switch path {
+		case "batch":
+			_, err = userstore.MarkWatchedBatch(ctx, store, "p1", []userstore.MarkWatchedTarget{{MediaItemID: path}}, nil)
+		case "jellyfin":
+			editor, ok := store.(userstore.JellycompatProgressEditor)
+			if !ok {
+				t.Fatal("missing Jellyfin progress editor")
+			}
+			err = editor.ApplyJellycompatProgress(ctx, "p1", userstore.JellycompatProgressEdit{
+				MediaItemID: path, Completed: true, EventAt: older, DurationSeconds: 3600,
+			})
+		case "single":
+			err = store.MarkWatched(ctx, "p1", path, 3600)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _, err = userstore.CommitPlaybackStop(ctx, store, userstore.PlaybackStopWrite{
+			Entry: userstore.WatchHistoryEntry{ID: uuid.NewString(), ProfileID: "p1", MediaItemID: path,
+				WatchedAt: now.Format(time.RFC3339), DurationSeconds: 3600, Source: userstore.WatchHistorySourcePlayback},
+			ReplayUntil: now.Add(time.Hour), PositionSeconds: 300,
+			Expiry: &userstore.PlaybackSample{SessionID: uuid.NewString(), Sequence: 1, AcceptedAt: now.Add(time.Minute)},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := store.GetProgress(ctx, "p1", path); err != nil || got == nil || got.PositionSeconds != 300 || !got.Completed {
+			t.Errorf("%s: lost rewatch after mark: %+v, %v", path, got, err)
+		}
+	}
 }

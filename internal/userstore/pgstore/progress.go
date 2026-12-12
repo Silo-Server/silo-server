@@ -105,11 +105,23 @@ func (s *PostgresUserStore) WriteSequencedPlaybackProgress(
 			return false, false, err
 		}
 	}
-	if written, err := s.updateProgress(ctx, tx.Exec, profileID, mediaItemID, position, duration, completed, &sample); err != nil || !written {
+	written, err := s.updateProgress(ctx, tx.Exec, profileID, mediaItemID, position, duration, completed, &sample)
+	if err != nil || (!written && !completed) {
 		return false, false, err
 	}
-	if err := s.updateProgressHints(ctx, tx.Exec, profileID, mediaItemID, hints); err != nil {
-		return false, false, err
+	if written {
+		if err := s.updateProgressHints(ctx, tx.Exec, profileID, mediaItemID, hints); err != nil {
+			return false, false, err
+		}
+	} else {
+		// A later seek can win the position while this play still completes.
+		tag, err := tx.Exec(ctx, `UPDATE user_watch_progress SET completed = TRUE
+			WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3 AND NOT completed`,
+			s.userID, profileID, mediaItemID)
+		if err != nil || tag.RowsAffected() == 0 {
+			return false, false, err
+		}
+		wasCompleted = false
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return false, false, err
@@ -399,11 +411,17 @@ func (s *PostgresUserStore) ClearProgress(ctx context.Context, profileID, mediaI
 // event_at, and an offline write may have left event_at slightly ahead.
 func (s *PostgresUserStore) ClearResumePosition(ctx context.Context, profileID, mediaItemID string, at time.Time) (bool, error) {
 	tag, err := s.pool.Exec(ctx, `
+		WITH locked AS (
+			SELECT 1 FROM user_watch_progress
+			WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3
+			FOR NO KEY UPDATE
+		)
 		UPDATE user_watch_progress
-		SET position_seconds = 0, resume_at = statement_timestamp(), resume_session_id = NULL,
+		SET position_seconds = 0, resume_at = GREATEST(resume_at, clock_timestamp()), resume_session_id = NULL,
 			updated_at = GREATEST($4::timestamptz, updated_at, event_at),
 			event_at = GREATEST($4::timestamptz, event_at)
 		WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3
+		  AND EXISTS (SELECT 1 FROM locked)
 		  AND position_seconds > 0
 		  AND NOT EXISTS (
 			SELECT 1
@@ -575,8 +593,8 @@ func (s *PostgresUserStore) markWatchedBatchTx(ctx context.Context, tx pgx.Tx, p
 			 AND hhi.media_item_id = t.media_item_id
 		)
 		INSERT INTO user_watch_progress
-			(user_id, profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at, event_at)
-		SELECT $1, $2, media_item_id, 0, duration_seconds, TRUE, updated_at, COALESCE(event_at, updated_at)
+			(user_id, profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at, event_at, resume_at)
+		SELECT $1, $2, media_item_id, 0, duration_seconds, TRUE, updated_at, COALESCE(event_at, updated_at), statement_timestamp()
 		FROM visible
  ORDER BY media_item_id
 		ON CONFLICT (user_id, profile_id, media_item_id) DO UPDATE SET
@@ -589,6 +607,8 @@ func (s *PostgresUserStore) markWatchedBatchTx(ctx context.Context, tx pgx.Tx, p
 				ELSE user_watch_progress.duration_seconds
 			END,
 			completed = TRUE,
+			resume_at = EXCLUDED.resume_at,
+			resume_session_id = NULL,
 			updated_at = EXCLUDED.updated_at,
 			event_at = EXCLUDED.event_at
  WHERE NOT user_watch_progress.completed
@@ -715,12 +735,14 @@ func (s *PostgresUserStore) MarkProgressBatch(ctx context.Context, profileID str
 			 AND hhi.media_item_id = t.media_item_id
 		)
 		INSERT INTO user_watch_progress
-			(user_id, profile_id, media_item_id, completed, position_seconds, duration_seconds, updated_at)
-		SELECT $1, $2, media_item_id, TRUE, 0, 0, updated_at
+			(user_id, profile_id, media_item_id, completed, position_seconds, duration_seconds, updated_at, resume_at)
+		SELECT $1, $2, media_item_id, TRUE, 0, 0, updated_at, $4
 		FROM visible
 		ON CONFLICT (user_id, profile_id, media_item_id) DO UPDATE
 		SET completed = TRUE,
 		    position_seconds = 0,
+		    resume_at = EXCLUDED.resume_at,
+		    resume_session_id = NULL,
 		    updated_at = EXCLUDED.updated_at
 		WHERE user_watch_progress.completed IS DISTINCT FROM TRUE
 		   OR user_watch_progress.updated_at < EXCLUDED.updated_at`,

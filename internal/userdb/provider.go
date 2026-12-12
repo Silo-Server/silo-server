@@ -2,18 +2,26 @@ package userdb
 
 import (
 	"context"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 // SQLiteProvider implements userstore.UserStoreProvider using the SQLite pool.
 type SQLiteProvider struct {
-	pool *UserDBPool
+	pool          *UserDBPool
+	playbackClock func(context.Context) (time.Time, error)
 }
 
 // NewSQLiteProvider wraps an existing UserDBPool as a UserStoreProvider.
 func NewSQLiteProvider(pool *UserDBPool) *SQLiteProvider {
 	return &SQLiteProvider{pool: pool}
+}
+
+// WithPlaybackClock orders explicit writes against timestamps from the attempt store.
+func (p *SQLiteProvider) WithPlaybackClock(clock func(context.Context) (time.Time, error)) *SQLiteProvider {
+	p.playbackClock = clock
+	return p
 }
 
 // Compile-time interface check.
@@ -25,7 +33,9 @@ func (p *SQLiteProvider) ForUser(ctx context.Context, userID int) (userstore.Use
 	if err != nil {
 		return nil, err
 	}
-	return NewSQLiteUserStore(udb.DB), nil
+	store := NewSQLiteUserStore(udb.DB)
+	store.playbackClock = p.playbackClock
+	return store, nil
 }
 
 // Close closes the underlying pool.

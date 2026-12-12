@@ -2820,7 +2820,11 @@ func main() {
 				DataDir:     "/var/lib/silo/userdb",
 			}
 			pool := userdb.NewUserDBPool(poolConfig)
-			userStoreProvider = userdb.NewSQLiteProvider(pool)
+			userStoreProvider = userdb.NewSQLiteProvider(pool).WithPlaybackClock(func(ctx context.Context) (time.Time, error) {
+				var now time.Time
+				err := deps.DB.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&now)
+				return now, err
+			})
 			slog.Info("user store initialized", "backend", "sqlite", "max_open", poolConfig.MaxOpen)
 		default: // "postgres"
 			userStoreProvider = pgstore.NewPostgresProvider(deps.DB)

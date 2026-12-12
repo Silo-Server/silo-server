@@ -9,13 +9,13 @@ import (
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
-func setJellycompatProgress(ctx context.Context, tx *sql.Tx, profileID, itemID string, position, duration float64, completed bool, date time.Time) error {
+func setJellycompatProgress(ctx context.Context, tx *sql.Tx, profileID, itemID string, position, duration float64, completed bool, date, writtenAt time.Time) error {
 	_, err := tx.ExecContext(ctx, `INSERT INTO watch_progress
- (profile_id,media_item_id,position_seconds,duration_seconds,completed,updated_at,event_at)
- SELECT ?,?,?,?,?,MAX(strftime('%Y-%m-%dT%H:%M:%fZ','now'),COALESCE((SELECT strftime('%Y-%m-%dT%H:%M:%fZ',hidden_before,'+1 second') FROM hidden_history_items WHERE profile_id=? AND media_item_id=?),'')),? WHERE true ON CONFLICT(profile_id,media_item_id) DO UPDATE SET
+ (profile_id,media_item_id,position_seconds,duration_seconds,completed,updated_at,event_at,resume_at_ns)
+ SELECT ?,?,?,?,?,MAX(strftime('%Y-%m-%dT%H:%M:%fZ','now'),COALESCE((SELECT strftime('%Y-%m-%dT%H:%M:%fZ',hidden_before,'+1 second') FROM hidden_history_items WHERE profile_id=? AND media_item_id=?),'')),?,? WHERE true ON CONFLICT(profile_id,media_item_id) DO UPDATE SET
  position_seconds=excluded.position_seconds,duration_seconds=excluded.duration_seconds,
- completed=excluded.completed,updated_at=excluded.updated_at,event_at=excluded.event_at`,
-		profileID, itemID, position, duration, completed, profileID, itemID, nil)
+ completed=excluded.completed,resume_at_ns=excluded.resume_at_ns,resume_session_id=NULL,updated_at=excluded.updated_at,event_at=excluded.event_at`,
+		profileID, itemID, position, duration, completed, profileID, itemID, nil, writtenAt.UnixNano())
 	if err != nil {
 		return err
 	}
@@ -61,6 +61,10 @@ func (s *SQLiteUserStore) ListJellycompatProgressDates(ctx context.Context, prof
 }
 
 func (s *SQLiteUserStore) ApplyJellycompatProgress(ctx context.Context, profileID string, edit userstore.JellycompatProgressEdit) error {
+	writtenAt, err := s.playbackTime(ctx)
+	if err != nil {
+		return err
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -77,11 +81,11 @@ func (s *SQLiteUserStore) ApplyJellycompatProgress(ctx context.Context, profileI
 		entry := *edit.History
 		entry.ProfileID, entry.MediaItemID = profileID, edit.MediaItemID
 		target := userstore.MarkWatchedTarget{MediaItemID: edit.MediaItemID, DurationSeconds: edit.DurationSeconds, EventAt: &edit.EventAt}
-		if _, err := markWatchedBatchTx(ctx, tx, profileID, []userstore.MarkWatchedTarget{target}, []userstore.WatchHistoryEntry{entry}); err != nil {
+		if _, err := markWatchedBatchTx(ctx, tx, profileID, []userstore.MarkWatchedTarget{target}, []userstore.WatchHistoryEntry{entry}, writtenAt); err != nil {
 			return err
 		}
 	}
-	if err := setJellycompatProgress(ctx, tx, profileID, edit.MediaItemID, edit.PositionSeconds, edit.DurationSeconds, edit.Completed, edit.EventAt); err != nil {
+	if err := setJellycompatProgress(ctx, tx, profileID, edit.MediaItemID, edit.PositionSeconds, edit.DurationSeconds, edit.Completed, edit.EventAt, writtenAt); err != nil {
 		return err
 	}
 	if edit.IsFavorite != nil {

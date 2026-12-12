@@ -14,7 +14,11 @@ func (s *SQLiteUserStore) ApplyJellycompatParent(ctx context.Context, profileID 
 	}
 	defer func() { _ = tx.Rollback() }()
 	if edit.Played {
-		if _, err := markWatchedBatchTx(ctx, tx, profileID, edit.Targets, edit.History); err != nil {
+		writtenAt, err := s.playbackTime(ctx)
+		if err != nil {
+			return err
+		}
+		if _, err := markWatchedBatchTx(ctx, tx, profileID, edit.Targets, edit.History, writtenAt); err != nil {
 			return err
 		}
 	} else if len(edit.Targets) > 0 {

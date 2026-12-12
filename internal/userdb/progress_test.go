@@ -110,3 +110,26 @@ func TestExpiryRecoversSQLiteProgressAfterHintFailure(t *testing.T) {
 		t.Fatalf("progress after expiry = %+v, %v, want file 2 at 300 seconds", got, err)
 	}
 }
+
+func TestClearResumePositionFencesEarlierSamples(t *testing.T) {
+	ctx := t.Context()
+	store := NewSQLiteUserStore(newSchemaDB(t))
+	// The API clock trails the attempt store. A clear must still win over
+	// the sample it just removed, even when the client retries that sample.
+	accepted := time.Now().Add(time.Minute)
+	sample := userstore.PlaybackSample{SessionID: "session", Sequence: 1, AcceptedAt: accepted}
+	write := func() {
+		t.Helper()
+		if _, _, err := store.WriteSequencedPlaybackProgress(ctx, sample, "p", "movie", 300, 1800, userstore.ProgressThresholds{}, userstore.VersionHints{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write()
+	if cleared, err := store.ClearResumePosition(ctx, "p", "movie", accepted.Add(-time.Second)); err != nil || !cleared {
+		t.Fatalf("clear = %t, %v", cleared, err)
+	}
+	write()
+	if got, err := store.GetProgress(ctx, "p", "movie"); err != nil || got == nil || got.PositionSeconds != 0 {
+		t.Fatalf("replay restored cleared position: %+v, %v", got, err)
+	}
+}

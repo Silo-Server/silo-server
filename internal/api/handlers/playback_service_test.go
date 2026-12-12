@@ -693,7 +693,9 @@ func TestExpiryAfterHeartbeatReplay(t *testing.T) {
 		report(b, 300)
 		b.handler.StoreProvider = testUserStoreProvider{store: store}
 		report(a, 900)
-		for _, f := range []*playbackServiceFixture{a, b} {
+		// Recover the newer play first. Expiring it last would mask an
+		// older replay that overwrote its saved position.
+		for _, f := range []*playbackServiceFixture{b, a} {
 			live, err := f.manager.GetSession(f.session.ID)
 			if err != nil {
 				t.Fatal(err)
@@ -1687,4 +1689,20 @@ func (s *claimRacePlanStoreV3) ClaimStopFinalization(ctx context.Context, sessio
 		s.race()
 	}
 	return s.MemoryPlanStoreV3.ClaimStopFinalization(ctx, sessionID, lease)
+}
+
+func TestExpiryWithoutSampleDoesNotReportCompletion(t *testing.T) {
+	f := newPlaybackServiceFixture(t)
+	store := newPlaybackTestStore(t)
+	f.handler.StoreProvider = testUserStoreProvider{store: store}
+	f.handler.fileResolver = testPlaybackFileResolver{file: &models.MediaFile{ID: 100, ContentID: "movie", Duration: 3600}}
+	observer := &recordingCompletionObserver{}
+	f.handler.CompletionObserver = observer
+	// The start position alone is past the threshold. Playback never reported.
+	f.session.Position = 3500
+	f.handler.expireSessionCopy(f.ctx, f.session)
+	history, err := store.ListHistory(f.ctx, "profile-1", 10, 0)
+	if err != nil || len(history) != 1 || history[0].Completed || len(observer.calls) != 0 {
+		t.Fatalf("history = %+v, %v, completion notifications = %v", history, err, observer.calls)
+	}
 }

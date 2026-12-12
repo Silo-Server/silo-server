@@ -15,7 +15,15 @@ import (
 
 // SQLiteUserStore implements userstore.UserStore using a per-user SQLite database.
 type SQLiteUserStore struct {
-	db *sql.DB
+	db            *sql.DB
+	playbackClock func(context.Context) (time.Time, error)
+}
+
+func (s *SQLiteUserStore) playbackTime(ctx context.Context) (time.Time, error) {
+	if s.playbackClock == nil {
+		return time.Now(), nil
+	}
+	return s.playbackClock(ctx)
 }
 
 // NewSQLiteUserStore wraps an existing *sql.DB as a UserStore.
@@ -90,9 +98,20 @@ func (s *SQLiteUserStore) WriteSequencedPlaybackProgress(ctx context.Context, sa
 		return false, false, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	written, err := setPlaybackProgress(tx, profileID, mediaItemID, position, duration, thresholds, &sample, &hints)
-	if err != nil || !written {
+	written, err := setPlaybackProgress(tx, profileID, mediaItemID, position, duration, thresholds, &sample, &hints, time.Time{})
+	if err != nil || (!written && !completed) {
 		return false, false, err
+	}
+	if !written {
+		result, err := tx.ExecContext(ctx, `UPDATE watch_progress SET completed = 1
+			WHERE profile_id = ? AND media_item_id = ? AND completed = 0`, profileID, mediaItemID)
+		if err != nil {
+			return false, false, err
+		}
+		if n, err := result.RowsAffected(); err != nil || n == 0 {
+			return false, false, err
+		}
+		wasCompleted = false
 	}
 	if err := tx.Commit(); err != nil {
 		return false, false, err
@@ -130,10 +149,10 @@ func (s *SQLiteUserStore) CommitPlaybackStop(ctx context.Context, stop userstore
 	} else if err != nil {
 		return nil, false, err
 	}
-	if err := commitStopProgress(ctx, tx, stop); err != nil {
+	if err := s.commitStopProgress(ctx, tx, stop); err != nil {
 		return nil, false, err
 	}
-	spanned, err := markWatchedBatchTx(ctx, tx, entry.ProfileID, stop.SpannedTargets, stop.SpannedHistory)
+	spanned, err := markWatchedBatchTx(ctx, tx, entry.ProfileID, stop.SpannedTargets, stop.SpannedHistory, time.Now())
 	if err != nil {
 		return nil, false, err
 	}
@@ -143,13 +162,21 @@ func (s *SQLiteUserStore) CommitPlaybackStop(ctx context.Context, stop userstore
 	return spanned, false, nil
 }
 
-func commitStopProgress(ctx context.Context, tx *sql.Tx, stop userstore.PlaybackStopWrite) error {
+func (s *SQLiteUserStore) commitStopProgress(ctx context.Context, tx *sql.Tx, stop userstore.PlaybackStopWrite) error {
 	sample := stop.Expiry
 	if sample != nil && sample.Sequence == 0 {
 		return nil
 	}
 	entry := stop.Entry
-	written, err := setPlaybackProgress(tx, entry.ProfileID, entry.MediaItemID, stop.PositionSeconds, entry.DurationSeconds, stop.Thresholds, sample, &stop.Hints)
+	var explicitAt time.Time
+	if sample == nil {
+		var err error
+		explicitAt, err = s.playbackTime(ctx)
+		if err != nil {
+			return err
+		}
+	}
+	written, err := setPlaybackProgress(tx, entry.ProfileID, entry.MediaItemID, stop.PositionSeconds, entry.DurationSeconds, stop.Thresholds, sample, &stop.Hints, explicitAt)
 	if err != nil || written || sample == nil {
 		return err
 	}
@@ -178,22 +205,23 @@ func (s *SQLiteUserStore) UpdateProgressHints(_ context.Context, profileID, medi
 	return UpdateProgressHints(s.db, profileID, mediaItemID, hints)
 }
 
-func (s *SQLiteUserStore) MarkWatched(_ context.Context, profileID, mediaItemID string, duration float64) error {
-	return MarkWatched(s.db, profileID, mediaItemID, duration)
-}
-
 func (s *SQLiteUserStore) ClearProgress(_ context.Context, profileID, mediaItemID string) error {
 	return ClearProgress(s.db, profileID, mediaItemID)
 }
 
-func (s *SQLiteUserStore) ClearResumePosition(_ context.Context, profileID, mediaItemID string, at time.Time) (bool, error) {
-	return ClearResumePosition(s.db, profileID, mediaItemID, at)
-}
-
-// MarkWatchedBatch is one of the few paths here that forwards ctx: the write
-// is transactional precisely so a canceled request marks nothing.
-func (s *SQLiteUserStore) MarkWatchedBatch(ctx context.Context, profileID string, targets []userstore.MarkWatchedTarget, entries []userstore.WatchHistoryEntry) ([]userstore.WatchHistoryEntry, error) {
-	return MarkWatchedBatch(ctx, s.db, profileID, targets, entries)
+func (s *SQLiteUserStore) ClearResumePosition(ctx context.Context, profileID, mediaItemID string, at time.Time) (bool, error) {
+	// Date the clear after acquiring the writer. The request may have waited
+	// behind another device's progress write.
+	var cleared bool
+	err := s.withImmediateSettingsTransaction(ctx, func(tx preferenceSettingsExecutor) error {
+		stamp, err := s.playbackTime(ctx)
+		if err != nil {
+			return err
+		}
+		cleared, err = clearResumePosition(tx, profileID, mediaItemID, at, stamp)
+		return err
+	})
+	return cleared && err == nil, err
 }
 
 func (s *SQLiteUserStore) MarkProgressBatch(_ context.Context, profileID string, mediaItemIDs []string, updatedAt time.Time) error {
