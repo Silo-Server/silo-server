@@ -103,8 +103,10 @@ The scan resolver rejects a hidden file, and a vanished
 hidden file or folder, with `path_ignored`, the reason it gives a path the
 library's ignore files exclude (`scanner.HiddenFile`), so a monitor file
 event, a structured autoscan file change, or an Audiobookshelf watcher update
-for one queues no scan. The Audiobookshelf watcher answers any `path_ignored`
-refusal with 200 OK.
+for one queues no scan. The Audiobookshelf watcher uses the real-time
+monitor's trigger for file changes, so it also honors directory exclusions
+such as `__MACOSX` when a file appears or reappears. It answers any
+`path_ignored` refusal with 200 OK.
 
 The ignore files `.ignore`, `.siloignore`, and `.nomedia` are hidden too but
 are read as described above, not skipped (`scanner.IsIgnoreFile`): the

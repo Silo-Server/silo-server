@@ -127,13 +127,16 @@ func (a absLibraryAdmin) ReorderLibraries(ctx context.Context, slots []abs.Libra
 }
 
 func (a absLibraryAdmin) ScanLibrary(ctx context.Context, id int64, scanPath string) error {
-	libraryID := int(id)
-	_, err := a.h.StartLibraryScan(ctx, &libraryID, scanPath)
+	if scanPath != "" {
+		_, err := a.h.StartWatchedLibraryScan(ctx, int(id), scanPath, false)
+		return absAdminError(err)
+	}
+	_, err := a.h.StartLibraryScan(ctx, new(int(id)), "")
 	return absAdminError(err)
 }
 
 func (a absLibraryAdmin) ScanVanishedPath(ctx context.Context, id int64, scanPath string) error {
-	_, err := a.h.StartVanishedLibraryScan(ctx, int(id), scanPath)
+	_, err := a.h.StartWatchedLibraryScan(ctx, int(id), scanPath, true)
 	return absAdminError(err)
 }
 
