@@ -622,6 +622,7 @@
 ./internal/notifications TestPushFinalReplayEvidenceDB
 ./internal/notifications TestPushRetryFitsOriginalWindowDB
 ./internal/notifications TestPushRetryDateAtReplayDeadlineDB
+./internal/notifications TestPushExpiredAdmissionRefusalDB
 ./internal/notifications TestPushProviderRefusalAcrossClaimsDB
 ./internal/notifications TestPushRetryAfterRelayLimitDB
 ./internal/notifications TestPushDestinationDuringIdentityLookupDB

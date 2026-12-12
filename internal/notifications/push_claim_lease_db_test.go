@@ -718,6 +718,42 @@ func TestPushFinalReplayEvidenceDB(t *testing.T) {
 	}
 }
 
+// An ingress refusal can fill the entire message column. Local expiry
+// cannot settle the original POST or replace any part of the saved reply.
+func TestPushExpiredAdmissionRefusalDB(t *testing.T) {
+	ctx := t.Context()
+	h := newPushLeaseHarness(t)
+	claim := h.claim(t, h.prefix+"-ingress")
+	detail := strings.Repeat("x", 252) + "tail"
+	posts := 0
+	h.relay = func(*http.Request) (*http.Response, error) {
+		posts++
+		if posts == 1 {
+			return nil, errors.New("lost response")
+		}
+		return relayResponse(429, `{"error":{"code":"ingress_rate_limited","request_id":"refused","message":"`+detail+`"}}`), nil
+	}
+	h.sender.processAttempt(ctx, claim)
+	saved := h.sender.processAttempt(ctx, h.reclaimLostPush(t, claim.ID, ""))
+	if saved == nil || saved.Outcome != PushOutcomeRetrying || saved.FailureMessage == nil || *saved.FailureMessage != detail {
+		t.Fatalf("missing refusal during backoff: %+v", saved)
+	}
+	if _, err := h.pool.Exec(ctx, `UPDATE push_delivery_attempts SET relay_started_at=now()-interval '24 hours' WHERE id=$1`, claim.ID); err != nil {
+		t.Fatal(err)
+	}
+	failureAt := h.seedDeviceFailure(t)
+	row := h.sender.processAttempt(ctx, h.reclaimLostPush(t, claim.ID, ""))
+	if posts != 2 || row == nil || row.Outcome != PushOutcomeFailed || row.NextRetryAt != nil ||
+		row.UpstreamReason == nil || *row.UpstreamReason != "delivery_unknown" {
+		t.Fatalf("expected unknown without another POST: %+v, POSTs %d", row, posts)
+	}
+	if row.UpstreamStatus == nil || *row.UpstreamStatus != 429 || row.RelayRequestID == nil || *row.RelayRequestID != "refused" ||
+		row.FailureMessage == nil || *row.FailureMessage != detail {
+		t.Error("local expiry changed the stored ingress refusal")
+	}
+	h.checkRetryDeviceHistory(t, failureAt, false)
+}
+
 // A provider refusal settles all earlier submissions. A later worker can
 // keep that answer only if its own request never reached dispatch.
 func TestPushProviderRefusalAcrossClaimsDB(t *testing.T) {

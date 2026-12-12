@@ -329,12 +329,17 @@ func (s *pushSender) failLocally(ctx context.Context, attempt PushDeliveryAttemp
 	result := pushSendResult{UpstreamReason: reason, Message: message}
 	// A local stop explains why we cannot replay. It cannot settle an
 	// earlier submission whose response the worker never recorded.
-	if attempt.relayOwner != nil && *attempt.relayOwner != "" {
+	bound := attempt.relayOwner != nil && *attempt.relayOwner != ""
+	if bound {
 		result = attempt.stoppedReplay(message)
 	}
 	row := s.finalize(ctx, attempt, PushOutcomeFailed, result, nil)
-	if row != nil && result.evidence == relayLedgerAnswer {
-		s.logger.InfoContext(ctx, "push replay stopped", "attempt_id", attempt.ID, "reason", reason)
+	if row != nil && bound {
+		logger := s.logger
+		if attempt.UpstreamReason != nil && relayAdmissionRefusal(result.HTTPStatus, *attempt.UpstreamReason) {
+			logger = logger.With("limiter", *attempt.UpstreamReason)
+		}
+		logger.InfoContext(ctx, "push replay stopped", "attempt_id", attempt.ID, "reason", reason)
 	}
 	return row
 }

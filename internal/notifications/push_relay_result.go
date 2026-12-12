@@ -67,6 +67,11 @@ func retryableProviderRefusal(status int, code string) bool {
 		(status == http.StatusServiceUnavailable && code == "upstream_unavailable")
 }
 
+func relayAdmissionRefusal(status int, code string) bool {
+	return status == http.StatusTooManyRequests && (code == "ingress_rate_limited" ||
+		code == "deployment_rate_limited" || code == "device_rate_limited")
+}
+
 // The claim carries the previous result. Binding clears the durable copy
 // before another POST, so a crash cannot leave an old refusal as proof
 // that the new submission failed.
@@ -93,17 +98,17 @@ func (a PushDeliveryAttempt) priorRelayResult() pushSendResult {
 	return result
 }
 
-// A local stop settles no earlier POST. Preserve the last relay response
-// and explain why we could no longer look up the key.
+// A local stop settles no earlier POST. The saved reply may already fill
+// the message column, so the caller logs the stop reason separately.
 func (a PushDeliveryAttempt) stoppedReplay(message string) pushSendResult {
 	last := a.priorRelayResult()
-	// A provider message may already occupy the whole database field.
-	// The caller logs the local reason separately for a confirmed refusal.
 	if last.evidence == relayLedgerAnswer {
 		return last
 	}
-	last = last.asDeliveryUnknown()
-	last.Message = strings.TrimSpace(message + " " + last.Message)
+	last.UpstreamReason = relayCodeDeliveryUnknown
+	if last.Message == "" {
+		last.Message = message
+	}
 	return last
 }
 
@@ -146,8 +151,7 @@ func relaySendFailure(resp *http.Response, device *PushDevice) pushSendResult {
 	case resp.StatusCode == http.StatusConflict && code == relayCodeDeliveryUnknown,
 		retryableProviderRefusal(resp.StatusCode, code):
 		result.evidence = relayLedgerAnswer
-	case resp.StatusCode == http.StatusTooManyRequests && (code == "ingress_rate_limited" ||
-		code == "deployment_rate_limited" || code == "device_rate_limited"):
+	case relayAdmissionRefusal(resp.StatusCode, code):
 		result.evidence = relayAdmissionLimited
 	case resp.StatusCode == http.StatusUnauthorized, relayRecordedOtherTarget(result):
 		result.evidence = relayNotDispatched

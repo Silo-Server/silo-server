@@ -49,8 +49,8 @@ zero. On reclaim, an unknown owner or five minutes or less left in the 24 hour
 replay window stops the attempt before credential lookup. The worker also
 stops if the destination changed. If the device now belongs
 to another account or profile, an unsent attempt records `device_reassigned`.
-An attempt with an outstanding submission records
-`delivery_unknown` and keeps the local reason in the failure message.
+An attempt with an outstanding submission records `delivery_unknown`.
+The worker logs `device_reassigned` with the attempt ID.
 
 A worker with a known owner can retry a temporary credential failure. If it
 exhausts its retries with a submission still unresolved, the result is
@@ -83,16 +83,21 @@ new POST, the worker clears the stored reply in the reservation transaction.
 It restores the earlier refusal only when the new request could not have
 dispatched. A target mismatch during a server identity outage is one such
 refusal. A crash or lost reply leaves delivery uncertain until the relay
-answers for that key again. When a local stop preserves a confirmed provider
-refusal, the worker logs the stop reason with the attempt ID and keeps the
-full stored provider message.
+answers for that key again.
+
+When a bound attempt stops locally, the worker keeps the full stored
+message, HTTP status and relay request ID. It uses the local explanation
+as the failure message only if the attempt has no saved message. The worker
+logs the stop reason with the attempt ID and, for a known admission limit,
+the limiter code. Only a confirmed provider refusal keeps its original
+`upstream_reason`. An admission limit leaves delivery unknown.
 
 A replay can fail before the relay consults its ledger. For example, an
 ingress limit can return 429 even if the original push was accepted. When
 retries run out, that refusal, a gateway timeout or a dispatch still in
-progress leaves the earlier delivery unknown. The attempt keeps the last
-HTTP status and relay request ID when available, with the refusal code and
-message in `failure_message`. The relay's
+progress leaves the earlier delivery unknown. If the final POST gets a
+refusal, the attempt keeps its HTTP status and relay request ID when
+available, with the refusal code and message in `failure_message`. The relay's
 `upstream_rate_limited`, `upstream_auth_error` and `upstream_unavailable`
 responses report a known failure for that key. Neither kind of failure
 changes the registration.
