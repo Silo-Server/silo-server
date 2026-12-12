@@ -951,10 +951,24 @@ unmatched (`match_ignored_at`) is not processed and takes none.
   applied, and the conflict is logged. The same holds when the NFO's IDs did
   not change but contradict the item's. A series whose NFO names another
   title by these rules applies none of its season or episode files either.
-- **First sight records.** An item with no stored row, or with one made while
-  its level had no local provider, is recorded without re-applying, so
-  enabling local metadata or upgrading never rewrites a library; edits made
-  after that are detected. The first record covers all of the item's seasons
+- **First sight records.** A match that moves an item to matched records the
+  sidecar files it read, in the transaction that marks the item matched, and
+  records the seasons and episodes it created once their write succeeded. Its
+  stamps are taken before and after the match reads the files. When the item's
+  stamps differ, or the match could not read its files, the item's record
+  forces one re-apply. A season or episode whose own stamps differ gets no
+  record, and neither do the seasons or episodes of a level the match could not
+  read, or whose write failed. A season or episode with no record under a
+  recorded item is applied as new by a later scan: a scan narrower than the
+  series, an offline
+  mount or a busy lock can put that off to a still later one. An edit made
+  after the match is applied by a later scan, and for the item also by the
+  scheduled refresh. An item with no stored row (matched by a server that did
+  not record at match time, merged into an item matched earlier, or whose match
+  could not read its files), or with one made while its level had no local provider, is
+  recorded without re-applying, so enabling local metadata or upgrading never
+  rewrites a library; edits made after that are detected. The first record
+  covers all of the item's seasons
   and episodes, even when a scan of one season folder makes it. A season or
   episode that appears in an item already recorded is new, so its sidecars
   apply. An item whose media file cannot be read (an offline mount) is
@@ -965,7 +979,17 @@ unmatched (`match_ignored_at`) is not processed and takes none.
   time whose seasons and episodes could not be checked: it stays in
   first-sight mode until they are. A re-applied series stores its folder
   digest only after its seasons and episodes were checked, so a scan stopped
-  in between leaves them to the next one. A first-sight record never replaces
+  in between leaves them to the next one. A scan also stores it only while
+  every season and episode the series' files name has a row: a match marks a
+  series matched before it writes its children, and a scan that lists it in
+  between stores a marker instead, so the next scan looks the series up again.
+  A scan that counts the same number of missing rows again stores the digest,
+  so a file no row will take (an episode numbered in another order) costs one
+  more lookup, not one on every scan. One window remains: two full scans inside
+  one match's gap between the item commit and the child writes, with no child
+  written between them, count the same number, so the second stores the digest.
+  An episode edit made in that gap then waits for the next change to the
+  folders or a refresh. A first-sight record never replaces
   one another check stored meanwhile. A fingerprint advances only after its
   re-apply succeeds, including its credits and queueing its artwork, and only
   when every lookup it needs (provider chain, observed roots, library

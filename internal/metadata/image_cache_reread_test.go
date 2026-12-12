@@ -63,7 +63,7 @@ func TestExplicitRereadMarksLocalArtworkJobs(t *testing.T) {
 			if marked {
 				ctx = WithExplicitReread(ctx)
 			}
-			err := service.persistSeasonsAndEpisodes(ctx,
+			_, err := service.persistSeasonsAndEpisodes(ctx,
 				&models.MediaItem{ContentID: seriesID, Type: "series", TvdbID: "123"},
 				map[string]string{"tvdb": "123"}, "en", "en",
 				[]SeasonResult{{SeasonNumber: 1, Title: "Season 1", PosterPath: "file:///media/Show/season01-poster.jpg"}},
