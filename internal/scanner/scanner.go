@@ -1619,10 +1619,8 @@ func (s *Scanner) scanFolderByRoots(
 		})
 		scopeWalkRoots := []string{root}
 		if unreachableSet[root] {
-			// Skip walking a dead root — it would yield nothing anyway. Its
-			// scope still reconciles below (roots, groups, memberships), but
-			// its existing rows are protected from missing-marking rather
-			// than swept up by the empty walk.
+			// Keep the catalog inventory for reporting even when the root
+			// cannot be walked.
 			scopeWalkRoots = nil
 		}
 		scope, err := s.scanScope(ctx, folder, scopeWalkRoots, []string{root})
@@ -1742,6 +1740,7 @@ func (s *Scanner) scanFolderByRoots(
 	// contradictory failure information.
 	for _, protectedRoot := range reprobedUnreachable {
 		unreachableRoots = appendUniquePath(unreachableRoots, protectedRoot)
+		suspectRoots = removePath(suspectRoots, protectedRoot)
 	}
 	result.UnreachableRoots = unreachableRoots
 	allRootsUnreachable := len(unreachableRoots) > 0 && len(unreachableRoots) == len(configuredRoots)
@@ -1784,6 +1783,10 @@ func (s *Scanner) scanFolderByRoots(
 	// During a total outage even rows outside the configured roots may belong
 	// to a library being moved. Defer cleanup until a root is reachable.
 	if allRootsUnreachable {
+		// Every scope was skipped or walked empty. Count its protected files
+		// here because we bypass the usual missing-file reconciliation.
+		result.MissingSkippedProtected = totalExisting
+		logProtectedMissingSkips(ctx, folder.ID, totalExisting, unreachableRoots)
 		return finishWithDeadRoots()
 	}
 
