@@ -111,6 +111,7 @@ func TestExternalSubtitleDirCacheSkipsHiddenFiles(t *testing.T) {
 	dir := t.TempDir()
 	for _, name := range []string{
 		"Movie.mkv", "Movie.en.srt",
+		".Subs/Movie.fr.srt",
 		"Subs/Movie/2_English.srt", "Subs/Movie/._2_English.srt",
 	} {
 		writeTestFile(t, filepath.Join(dir, name), "")

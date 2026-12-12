@@ -243,6 +243,9 @@ func newExternalSubtitleDirListing(dir string, entries []os.DirEntry, movies boo
 	for _, entry := range entries {
 		name := entry.Name()
 		if entry.IsDir() {
+			if SkippedDirName(name) {
+				continue
+			}
 			listing.childDirs = append(listing.childDirs, name)
 			if subtitleDirLabels[normalizeScannerDirLabel(name)] {
 				listing.subtitleDirs = append(listing.subtitleDirs, name)

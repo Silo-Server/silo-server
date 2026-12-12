@@ -95,7 +95,11 @@ keeps the original's extension. The check lives in `SupportsVideoFile`,
 `SupportsAudioFile`, `SupportsEbookFile`, the sidecar checks
 (`IsLocalMetadataSidecar`, `IsSubtitleSidecar`, and the subtitle listing), and
 `themesongs.OwnerDirectory`, so every walker, single-file scan, and monitor
-event applies it. The scan resolver rejects a hidden file, and a vanished
+event applies it. Subtitle discovery skips hidden directories before matching
+folder names such as `Subs`. A local artwork reference in an NFO also skips
+hidden files, so it cannot select a hidden poster that scans stop tracking.
+
+The scan resolver rejects a hidden file, and a vanished
 hidden file or folder, with `path_ignored`, the reason it gives a path the
 library's ignore files exclude (`scanner.HiddenFile`), so a monitor file
 event, a structured autoscan file change, or an Audiobookshelf watcher update
