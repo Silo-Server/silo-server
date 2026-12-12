@@ -1432,6 +1432,21 @@ func TestScanFileChangesGroupDB(t *testing.T) {
 				(location.PrimaryContentGroupKey != "") != (tc.wantGroups == 1) || location.State != groupStateResolved {
 				t.Errorf("want %d resolved groups and a primary only for a single group, got %+v, %v", tc.wantGroups, location, err)
 			}
+			if tc.wantGroups == 2 {
+				// Moving the other episode into the same group removes the split.
+				if err := NewMediaIdentityOverrideRepository(pool).Upsert(ctx, models.MediaIdentityOverride{
+					MediaFolderID: folder.ID, Scope: "file", FilePath: first, ForcedTitle: "Other", ForcedTvdbID: "123",
+				}); err != nil {
+					t.Fatal(err)
+				}
+				if err := scan.ScanFile(ctx, first, folder); err != nil {
+					t.Fatal(err)
+				}
+				location, err = NewObservedLocationRepository(pool).Get(ctx, folder.ID, dir)
+				if err != nil || location == nil || location.ContentGroupCount != 1 || location.PrimaryContentGroupKey == "" {
+					t.Errorf("want one override target after both files move, got %+v, %v", location, err)
+				}
+			}
 		})
 	}
 }

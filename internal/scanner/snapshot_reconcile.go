@@ -180,28 +180,27 @@ func fileSnapshotConflict(table string, keys, values []snapshotColumnSpec) strin
 			AND (t.override_source = 'manual' OR EXCLUDED.override_source = 'manual'
 				OR EXCLUDED.state = 'ambiguous')`
 	case "observed_media_locations":
-		// A changed key can mean either a replacement or a split. Only
-		// invalidate the override target if another group is still present.
+		// A file can move into or out of a shared group. When the primary
+		// changes, count all present groups before allowing a root override.
 		return `ON CONFLICT (media_folder_id, observed_root_path) DO UPDATE SET
 			(content_group_count, primary_group_key_version, primary_content_group_key, evidence_json) = (
-				SELECT CASE WHEN split THEN 2 ELSE 1 END,
-					CASE WHEN split THEN 0 ELSE EXCLUDED.primary_group_key_version END,
-					CASE WHEN split THEN '' ELSE EXCLUDED.primary_content_group_key END,
-					CASE WHEN split THEN jsonb_set(t.evidence_json, '{group_count}', '2') ELSE t.evidence_json END
-				FROM (SELECT EXISTS (
-					SELECT 1 FROM media_files f
+				SELECT count(*),
+					CASE WHEN count(*) = 1 THEN EXCLUDED.primary_group_key_version ELSE 0 END,
+					CASE WHEN count(*) = 1 THEN EXCLUDED.primary_content_group_key ELSE '' END,
+					jsonb_set(t.evidence_json, '{group_count}', to_jsonb(count(*)))
+				FROM (
+					SELECT EXCLUDED.primary_group_key_version, EXCLUDED.primary_content_group_key
+					UNION
+					SELECT f.group_key_version, f.content_group_key FROM media_files f
 					WHERE f.media_folder_id = t.media_folder_id AND f.observed_root_path = t.observed_root_path
 						AND f.missing_since IS NULL
-						AND (f.group_key_version, f.content_group_key) <>
-							(EXCLUDED.primary_group_key_version, EXCLUDED.primary_content_group_key)
-				) AS split) presence
+				) present_groups
 			),
 			state = CASE WHEN EXCLUDED.state = 'ambiguous' THEN EXCLUDED.state ELSE t.state END,
 			last_seen_at = statement_timestamp()
-			WHERE t.content_group_count = 1 AND (
-				(EXCLUDED.state = 'ambiguous' AND t.state <> 'ambiguous') OR
+			WHERE (EXCLUDED.state = 'ambiguous' AND t.state <> 'ambiguous') OR
 				(t.primary_group_key_version, t.primary_content_group_key) <>
-					(EXCLUDED.primary_group_key_version, EXCLUDED.primary_content_group_key))`
+					(EXCLUDED.primary_group_key_version, EXCLUDED.primary_content_group_key)`
 	default:
 		return "ON CONFLICT DO NOTHING"
 	}
