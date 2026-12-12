@@ -41,9 +41,16 @@ A terminal provider rejection ends that attempt. Only a device rejection for
 the same registration can disable the device. The server reads
 `provider_reason`, `device_action` and the optional APNs `invalidated_at_ms`
 from the relay error, with a fallback to older relay messages. A newer
-registration survives a delayed provider response. Only a relay response
-updates device history. A local refusal to replay or a transport failure
-appears on the attempt alone.
+registration survives a delayed provider response. Only acceptance and a
+matching APNs or FCM rejection update device history.
+
+A replay can fail before the relay consults its ledger. For example, an
+ingress limit can return 429 even if the original push was accepted. When
+retries run out, that refusal, a gateway timeout or a dispatch still in
+progress leaves the earlier delivery unknown. The relay's
+`upstream_rate_limited`, `upstream_auth_error` and `upstream_unavailable`
+responses report a known failure for that key. Neither kind of failure
+changes the registration.
 
 ## Discovery
 

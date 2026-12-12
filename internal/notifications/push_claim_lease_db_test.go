@@ -225,11 +225,7 @@ func TestPushRetryKeepsRelayOwnerDB(t *testing.T) {
 				}
 			}
 			// A newer delivery recorded a failure on the current registration.
-			var failureAt time.Time
-			if err := h.pool.QueryRow(ctx, `UPDATE push_devices SET last_failure_code='newer', last_failure_at=now()
-				WHERE id=$1 RETURNING last_failure_at`, h.device.ID).Scan(&failureAt); err != nil {
-				t.Fatal(err)
-			}
+			failureAt := h.seedDeviceFailure(t)
 			retry := h.reclaimLostPush(t, claim.ID, tc)
 			result := h.sender.processAttempt(ctx, retry)
 			wantDelivery := tc == "same" || tc == "refreshed"
@@ -274,6 +270,16 @@ func (h *pushLeaseHarness) reclaimLostPush(t *testing.T, id, scenario string) Pu
 	return rows[0]
 }
 
+func (h *pushLeaseHarness) seedDeviceFailure(t *testing.T) time.Time {
+	t.Helper()
+	var failureAt time.Time
+	if err := h.pool.QueryRow(t.Context(), `UPDATE push_devices SET last_failure_code='newer', last_failure_at=now()
+		WHERE id=$1 RETURNING last_failure_at`, h.device.ID).Scan(&failureAt); err != nil {
+		t.Fatal(err)
+	}
+	return failureAt
+}
+
 func (h *pushLeaseHarness) checkRetryDeviceHistory(t *testing.T, failureAt time.Time, delivered bool) {
 	t.Helper()
 	var code *string
@@ -288,7 +294,7 @@ func (h *pushLeaseHarness) checkRetryDeviceHistory(t *testing.T, failureAt time.
 		return
 	}
 	if code == nil || *code != "newer" || failedAt == nil || !failedAt.Equal(failureAt) {
-		t.Fatal("local replay refusal changed device history")
+		t.Fatal("replay without a device result changed device history")
 	}
 }
 
@@ -443,5 +449,69 @@ func TestPushLostFirstReplyOnLastAttemptDB(t *testing.T) {
 	}
 	if *row.UpstreamReason != "delivery_unknown" {
 		t.Fatalf("lost first reply recorded as %s, want delivery_unknown", *row.UpstreamReason)
+	}
+}
+
+// A gateway or limiter can answer the last replay before the relay looks
+// up the first POST. Only a ledger response can settle that submission.
+func TestPushFinalReplayEvidenceDB(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		status     int
+		body       string
+		wantReason string
+	}{
+		{"ingress limited", 429, `{"error":{"code":"ingress_rate_limited"}}`, "delivery_unknown"},
+		{"gateway timeout", 504, "Gateway Timeout", "delivery_unknown"},
+		{"still dispatching", 425, `{"error":{"code":"idempotency_in_progress"}}`, "delivery_unknown"},
+		{"provider limited", 429, `{"error":{"code":"upstream_rate_limited"}}`, "upstream_rate_limited"},
+		{"provider unavailable", 503, `{"error":{"code":"upstream_unavailable"}}`, "upstream_unavailable"},
+		{"provider auth", 502, `{"error":{"code":"upstream_auth_error"}}`, "upstream_auth_error"},
+		{"payload mismatch", 422, `{"error":{"code":"idempotency_key_reuse"}}`, "delivery_unknown"},
+		{"provider rejected", 422, `{"error":{"code":"apns_rejected","provider_reason":"ExpiredToken"}}`, "apns_rejected"},
+		{"accepted", 200, `{"status":"accepted","request_id":"original"}`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			h := newPushLeaseHarness(t)
+			claim := h.claim(t, h.prefix+"-last-replay")
+			calls := 0
+			h.relay = func(*http.Request) (*http.Response, error) {
+				calls++
+				if calls == 1 {
+					return nil, errors.New("lost first response")
+				}
+				return relayResponse(tc.status, tc.body), nil
+			}
+			if first := h.sender.processAttempt(ctx, claim); first == nil || first.Outcome != PushOutcomeRetrying {
+				t.Fatalf("lost first response: %+v", first)
+			}
+			if _, err := h.pool.Exec(ctx, `UPDATE push_delivery_attempts SET attempt_number=$2 WHERE id=$1`, claim.ID, pushMaxAttempts-1); err != nil {
+				t.Fatal(err)
+			}
+			failureAt := h.seedDeviceFailure(t)
+			row := h.sender.processAttempt(ctx, h.reclaimLostPush(t, claim.ID, ""))
+			if calls != 2 || row == nil || row.NextRetryAt != nil {
+				t.Fatalf("final replay: %d POSTs, row %+v", calls, row)
+			}
+			if tc.wantReason == "" {
+				if row.Outcome != PushOutcomeDelivered || row.RelayRequestID == nil || *row.RelayRequestID != "original" {
+					t.Fatalf("lost ledger acceptance: %+v", row)
+				}
+				h.checkRetryDeviceHistory(t, failureAt, true)
+				return
+			}
+			if row.Outcome != PushOutcomeFailed || row.UpstreamReason == nil || *row.UpstreamReason != tc.wantReason {
+				t.Errorf("expected terminal %s, got %+v", tc.wantReason, row)
+			}
+			if tc.wantReason == "apns_rejected" {
+				device, _, err := h.repo.getPushDeviceByID(ctx, h.device.ID)
+				if err != nil || device == nil || device.Enabled {
+					t.Fatalf("provider rejection did not retire the matching registration: %v", err)
+				}
+				return
+			}
+			h.checkRetryDeviceHistory(t, failureAt, false)
+		})
 	}
 }

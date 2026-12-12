@@ -56,6 +56,7 @@ const (
 	// relayCodeIdempotencyKeyReuse is the relay's 422 code for a retry whose
 	// payload differs from the one recorded under its idempotency key.
 	relayCodeIdempotencyKeyReuse = "idempotency_key_reuse"
+	relayCodeDeliveryUnknown     = "delivery_unknown"
 
 	// relayTargetRecheck is how long sends to a relay that rejected the push
 	// target fields omit them before trying again.
@@ -178,9 +179,20 @@ type pushRelayErrorResponse struct {
 	} `json:"error"`
 }
 
+// A refusal before ledger lookup settles only this request. A lost reply
+// leaves even the first submission uncertain. A ledger answer applies to the
+// whole attempt, including any earlier POST whose response was lost.
+type relayEvidence uint8
+
+const (
+	relayNotAdmitted relayEvidence = iota
+	relayDispatchUncertain
+	relayLedgerAnswer
+)
+
 type pushSendResult struct {
 	claimUnavailable bool
-	postUncertain    bool
+	evidence         relayEvidence
 	OK               bool
 	HTTPStatus       int
 	RetryAfter       time.Duration
@@ -313,17 +325,13 @@ func (s *pushSender) processAttempt(ctx context.Context, attempt PushDeliveryAtt
 	if result.HTTPStatus > 0 {
 		statusPtr = &result.HTTPStatus
 	}
-	// Only relay responses carry a device result. In particular, refusing
-	// to replay an old attempt says nothing about the current registration.
 	delay, more := pushRetryDelayWithHint(attemptNumber, result.RetryAfter)
 	if more && retryableHTTPStatus(result.HTTPStatus) {
 		nextRetry := time.Now().Add(delay)
 		return s.finalizeResult(ctx, attempt, PushOutcomeRetrying, result.UpstreamReason, result.Message, statusPtr, result.RelayRequestID, &nextRetry, result.deviceResult)
 	}
-	// The owner came from the claim, before this send reserved the ledger.
-	// Even the first POST can lose its reply on the last available try.
-	priorUnresolved := *attempt.relayOwner != "" && (result.deviceResult == nil || result.HTTPStatus == http.StatusUnauthorized)
-	if result.postUncertain || priorUnresolved {
+	// Once retries end, an admission failure cannot settle a previous POST.
+	if result.evidence == relayDispatchUncertain || (*attempt.relayOwner != "" && result.evidence != relayLedgerAnswer) {
 		return s.failUnknown(ctx, attempt)
 	}
 	return s.finalizeResult(ctx, attempt, PushOutcomeFailed, result.UpstreamReason, result.Message, statusPtr, result.RelayRequestID, nil, result.deviceResult)
@@ -386,7 +394,7 @@ func relayOwner(c PushRelayCredential, device *PushDevice) string {
 }
 
 func uncertainSend() pushSendResult {
-	return pushSendResult{HTTPStatus: http.StatusConflict, UpstreamReason: "delivery_unknown", Message: "delivery_unknown"}
+	return pushSendResult{HTTPStatus: http.StatusConflict, UpstreamReason: relayCodeDeliveryUnknown, Message: relayCodeDeliveryUnknown}
 }
 
 func (s *pushSender) reserveRelay(ctx context.Context, attempt PushDeliveryAttempt, owner string) *pushSendResult {
@@ -771,7 +779,7 @@ func (s *pushSender) postRelay(ctx context.Context, attempt PushDeliveryAttempt,
 
 	resp, err := s.client.Do(req)
 	if err != nil {
-		return pushSendResult{postUncertain: true, Message: classifyWebhookError(err), UpstreamReason: "relay_unreachable"}
+		return pushSendResult{evidence: relayDispatchUncertain, Message: classifyWebhookError(err), UpstreamReason: "relay_unreachable"}
 	}
 	defer func() { _ = resp.Body.Close() }()
 
@@ -783,15 +791,24 @@ func (s *pushSender) postRelay(ctx context.Context, attempt PushDeliveryAttempt,
 		}
 		return pushSendResult{
 			OK:             true,
+			evidence:       relayLedgerAnswer,
 			HTTPStatus:     resp.StatusCode,
 			RelayRequestID: parsed.RequestID,
 			deviceResult:   &pushDeviceResult{device: device},
 		}
 	}
 
+	return relaySendFailure(resp, device)
+}
+
+// The relay can reject a request before it reaches the deployment object.
+// Only specific status and error code pairs identify a ledger response.
+func relaySendFailure(resp *http.Response, device *PushDevice) pushSendResult {
 	var parsed pushRelayErrorResponse
-	data, _ := io.ReadAll(io.LimitReader(resp.Body, 16<<10))
-	_ = json.Unmarshal(data, &parsed)
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 16<<10))
+	if err != nil || json.Unmarshal(data, &parsed) != nil {
+		parsed = pushRelayErrorResponse{}
+	}
 	code := parsed.Error.Code
 	if code == "" {
 		code = fmt.Sprintf("http_%d", resp.StatusCode)
@@ -803,14 +820,34 @@ func (s *pushSender) postRelay(ctx context.Context, attempt PushDeliveryAttempt,
 	if message == "" {
 		message = fmt.Sprintf("HTTP %d", resp.StatusCode)
 	}
-	return pushSendResult{
+	result := pushSendResult{
 		HTTPStatus:     resp.StatusCode,
 		RetryAfter:     parseRetryAfter(resp.Header.Get("Retry-After"), time.Now()),
 		RelayRequestID: parsed.Error.RequestID,
 		UpstreamReason: code,
 		Message:        strings.TrimSpace(message),
-		deviceResult:   &pushDeviceResult{device: device, code: code, disable: shouldRetireDevice(device, resp.StatusCode, parsed)},
 	}
+	// Only the relay's provider rejection for this platform describes a
+	// failed delivery to this registration. Limits and outages do not.
+	rejected := "apns_rejected"
+	if device.Platform == PushPlatformAndroid {
+		rejected = "fcm_rejected"
+	}
+	switch {
+	case resp.StatusCode == http.StatusUnprocessableEntity && code == rejected:
+		result.evidence = relayLedgerAnswer
+		result.deviceResult = &pushDeviceResult{device: device, code: code, disable: shouldRetireDevice(device, resp.StatusCode, parsed)}
+	case resp.StatusCode == http.StatusConflict && code == relayCodeDeliveryUnknown,
+		resp.StatusCode == http.StatusTooManyRequests && code == "upstream_rate_limited",
+		resp.StatusCode == http.StatusBadGateway && code == "upstream_auth_error",
+		resp.StatusCode == http.StatusServiceUnavailable && code == "upstream_unavailable":
+		result.evidence = relayLedgerAnswer
+	case resp.StatusCode == http.StatusRequestTimeout, resp.StatusCode == http.StatusTooEarly, resp.StatusCode >= 500:
+		result.evidence = relayDispatchUncertain
+	default:
+		result.evidence = relayNotAdmitted
+	}
+	return result
 }
 
 // PushDispatcher implements the channel Dispatcher interface for Apple push
