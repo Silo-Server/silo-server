@@ -295,29 +295,47 @@ func (p *episodesUnreadable) GetEpisodes(ctx context.Context, req metadata.Episo
 }
 
 func TestEnableEpisodeMetadataAfterMatch(t *testing.T) {
-	f := newMatchSeries(t)
-	remote := &remoteEpisodeStubProvider{slug: "remote", episodes: map[int][]metadata.EpisodeResult{
-		1: {{SeasonNumber: 1, EpisodeNumber: 1, Title: "Remote title"}},
-	}}
-	if err := f.x.SeedFallbackEpisode(matchSeriesID, "existing-episode", 2, 1, "Fallback"); err != nil {
-		t.Fatal(err)
-	}
-	f.x.SetLevelChain(sidecarFolderID, "episode", remote)
-	f.match(t)
-	if got := f.episodeTitle(t, 1); got != "Remote title" {
-		t.Fatalf("matched title = %q, want the provider's title", got)
-	}
+	for _, tc := range []struct {
+		name             string
+		scanBeforeEnable bool
+	}{
+		{"before the first scan", false},
+		{"after a scan with episode metadata off", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newMatchSeries(t)
+			remote := &remoteEpisodeStubProvider{slug: "remote", episodes: map[int][]metadata.EpisodeResult{
+				1: {{SeasonNumber: 1, EpisodeNumber: 1, Title: "Remote title"}},
+			}}
+			if err := f.x.SeedFallbackEpisode(matchSeriesID, "existing-episode", 2, 1, "Fallback"); err != nil {
+				t.Fatal(err)
+			}
+			f.x.SetLevelChain(sidecarFolderID, "episode", remote)
+			f.match(t)
+			if got := f.episodeTitle(t, 1); got != "Remote title" {
+				t.Fatalf("matched title = %q, want the provider's title", got)
+			}
 
-	f.x.SetLevelChain(sidecarFolderID, "episode", f.local, remote)
-	if n := f.scan(t); n != 0 {
-		t.Fatalf("enabling episode metadata reapplied %d items, want 0", n)
-	}
-	if got := f.episodeTitle(t, 1); got != "Remote title" {
-		t.Fatalf("enabling episode metadata replaced the title with %q", got)
-	}
+			if tc.scanBeforeEnable {
+				f.scan(t)
+				lookups := f.local.itemLookups.Load()
+				f.scan(t)
+				if f.local.itemLookups.Load() != lookups {
+					t.Fatal("unchanged series checked again while episode metadata was off")
+				}
+			}
+			f.x.SetLevelChain(sidecarFolderID, "episode", f.local, remote)
+			if n := f.scan(t); n != 0 {
+				t.Fatalf("enabling episode metadata reapplied %d items, want 0", n)
+			}
+			if got := f.episodeTitle(t, 1); got != "Remote title" {
+				t.Fatalf("enabling episode metadata replaced the title with %q", got)
+			}
 
-	writeNewerFile(t, f.episodeNFO(1), editedEpisodeNFO)
-	f.wantEditApplied(t)
+			writeNewerFile(t, f.episodeNFO(1), editedEpisodeNFO)
+			f.wantEditApplied(t)
+		})
+	}
 }
 
 func TestMatchRecordsSeriesChildren(t *testing.T) {

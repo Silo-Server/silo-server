@@ -333,12 +333,39 @@ type localSidecarCheck struct {
 	providersMu sync.RWMutex
 	providers   map[string]localSources
 
+	childSourcesOnce              sync.Once
+	seasonSources, episodeSources localSources
+	childSourceErr                error
+	seriesDigestPrefix            string
+
 	mu        sync.Mutex
 	pending   []localSidecarRecord
 	reapplied []string
 
 	flushMu  sync.Mutex
 	lookedUp atomic.Int64
+}
+
+// Resolve the child providers once for both the shortcut and the actual
+// check. A scan with a level off has not inspected that level's files. Its
+// digest must miss after activation, even if no file has changed yet.
+func (c *localSidecarCheck) loadChildSources(ctx context.Context) {
+	c.childSourcesOnce.Do(func() {
+		c.seasonSources, c.childSourceErr = c.s.localSidecarProviders(ctx, c.folderID, "season")
+		if c.childSourceErr != nil {
+			return
+		}
+		c.episodeSources, c.childSourceErr = c.s.localSidecarProviders(ctx, c.folderID, "episode")
+		if c.childSourceErr != nil {
+			return
+		}
+		if len(c.seasonSources) == 0 {
+			c.seriesDigestPrefix += "no-season:"
+		}
+		if len(c.episodeSources) == 0 {
+			c.seriesDigestPrefix += "no-episode:"
+		}
+	})
 }
 
 func (c *localSidecarCheck) runContents(ctx context.Context, contents []localSidecarContent, stored map[string]localSidecarRecord) error {
@@ -409,8 +436,15 @@ func (c *localSidecarCheck) runContents(ctx context.Context, contents []localSid
 func (c *localSidecarCheck) processOne(ctx context.Context, content localSidecarContent, stored map[string]localSidecarRecord) error {
 	digest, covered := c.folderDigest(content.Dirs)
 	record, recorded := stored[content.ContentID]
+	// A plain digest already covers both child levels. Keep the common
+	// unchanged path free of provider chain lookups.
 	if covered && recorded && record.FolderDigest == digest {
 		return nil
+	}
+	prefix := ""
+	if strings.EqualFold(content.Type, matchContentTypeSeries) {
+		c.loadChildSources(ctx)
+		prefix = c.seriesDigestPrefix
 	}
 	var previous *localSidecarRecord
 	if recorded {
@@ -425,11 +459,17 @@ func (c *localSidecarCheck) processOne(ctx context.Context, content localSidecar
 	inScope := func(string) bool { return true }
 	switch {
 	case covered:
+		if prefix != "" {
+			digest = prefix + digest
+			if recorded && record.FolderDigest == digest {
+				return nil
+			}
+		}
 	case c.listing != nil && previous != nil:
 		inScope = func(dir string) bool { _, ok := c.listing[dir]; return ok }
 		digest = previous.FolderDigest
 	default:
-		digest = c.diskFolderDigest(content.Dirs)
+		digest = prefix + c.diskFolderDigest(content.Dirs)
 	}
 	c.lookedUp.Add(1)
 	pending, reappliedID, err := c.content(ctx, content, digest, previous, inScope)
@@ -540,7 +580,7 @@ func (c *localSidecarCheck) content(
 	var pending []localSidecarRecord
 	missingChildren := 0
 	if isSeries {
-		children, reapplied, missing, err := s.checkLocalSeriesChildSidecars(ctx, content.FolderID, item, record.ProviderIDs, previous == nil, inScope)
+		children, reapplied, missing, err := c.checkLocalSeriesChildSidecars(ctx, item, record.ProviderIDs, previous == nil, inScope)
 		if err != nil && previous == nil {
 			// Recorded without all its children, the series would see the
 			// rest as new on the next check: leave it all to that check's
@@ -855,22 +895,19 @@ func itemSidecarFingerprint(ctx context.Context, sources localSources, req Metad
 // how many children it re-applied, and how many seasons and episodes in scope
 // the series' files name that have no row yet (pendingSeriesChildren), counted
 // when the rows were read.
-func (s *MetadataService) checkLocalSeriesChildSidecars(
+func (c *localSidecarCheck) checkLocalSeriesChildSidecars(
 	ctx context.Context,
-	folderID int,
 	series *models.MediaItem,
 	declaredIDs map[string]string,
 	seriesFirstSeen bool,
 	inScope func(dir string) bool,
 ) ([]localSidecarRecord, int, int, error) {
-	seasonSources, err := s.localSidecarProviders(ctx, folderID, "season")
-	if err != nil {
-		return nil, 0, 0, err
+	c.loadChildSources(ctx)
+	if c.childSourceErr != nil {
+		return nil, 0, 0, c.childSourceErr
 	}
-	episodeSources, err := s.localSidecarProviders(ctx, folderID, "episode")
-	if err != nil {
-		return nil, 0, 0, err
-	}
+	s, folderID := c.s, c.folderID
+	seasonSources, episodeSources := c.seasonSources, c.episodeSources
 	if len(seasonSources) == 0 && len(episodeSources) == 0 {
 		return nil, 0, 0, nil
 	}

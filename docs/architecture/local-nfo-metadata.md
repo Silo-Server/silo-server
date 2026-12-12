@@ -937,7 +937,9 @@ unmatched (`match_ignored_at`) is not processed and takes none.
   and identity are tracked and re-applied. If a series match uses local
   metadata at some levels only, it stores an empty fingerprint for each
   disabled level's existing seasons or episodes with media in the library.
-  When that level gains a local provider, the first check records its files
+  The series folder digest also records which child levels were off. When
+  a level gains a local provider, the next full scan checks the series even
+  if its files have not changed. It records the existing files at that level
   without applying them. Subsequent edits apply as usual.
 - **Symbolic links.** The folder digest records whether each sidecar name is a
   link, and the size and time of what it names: an edit to a linked NFO is
