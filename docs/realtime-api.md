@@ -278,8 +278,10 @@ server sends them. Each event's `data` is:
 - `end_reason` and `history` on `session.stopped`: the history entry the end
   recorded, as `GET /api/v2/admin/playback-history` returns it. Its figures are the
   stored ones, so a later history read agrees with the event. Its `profile_name` is
-  the profile's current display name when the event is published, so a history read
-  after a later rename returns the new name for the same entry.
+  resolved when the entry is read for the event, as that endpoint resolves it: the
+  profile's current display name, or the stored name when the current one is
+  unavailable. A history read after a later rename can return a different name for
+  the same entry.
 
 The envelope's `event_id` is `playback-lifecycle:<seq>`.
 
