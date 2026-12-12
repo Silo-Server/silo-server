@@ -12,7 +12,6 @@ import (
 	"image/color"
 	"image/jpeg"
 	"image/png"
-	"slices"
 	"sort"
 
 	"github.com/h2non/bimg"
@@ -102,65 +101,15 @@ func SourceUnusable(err error, data []byte) bool {
 }
 
 // GenerateVariants produces WebP variants of the source image at the requested
-// widths, plus an "original" re-encoded as WebP. WebP provides better quality
-// per byte than JPEG and supports transparency (unlike JPEG). Images narrower
-// than a target width are re-encoded without upscaling. All resizes operate on
-// the original bytes to avoid compounding quality loss.
+// widths, plus an "original" re-encoded as WebP and capped at
+// MaxCachedOriginalDimension. WebP provides better quality per byte than JPEG
+// and supports transparency (unlike JPEG). Images narrower than a target
+// width are re-encoded without upscaling. The source is decoded once; see
+// GenerateVariantsWithThumbhash, which callers that also need the thumbhash
+// should use instead of calling Thumbhash separately.
 func GenerateVariants(data []byte, widths []int) (*VariantResult, error) {
-	src, size, release, err := openSource(data)
-	if err != nil {
-		return nil, err
-	}
-	defer release()
-
-	variants := make([]Variant, 0, len(widths)+1)
-
-	// Original — re-encode as WebP, strip metadata, and cap very large provider
-	// artwork so cached originals do not preserve oversized source dimensions.
-	originalOptions := bimg.Options{
-		Type:          bimg.WEBP,
-		Quality:       webpQuality,
-		StripMetadata: true,
-	}
-	fitWithin(&originalOptions, size, MaxCachedOriginalDimension)
-	original, err := process(src, originalOptions)
-	if err != nil {
-		return nil, fmt.Errorf("imageutil: encode original: %w", err)
-	}
-	variants = append(variants, Variant{Key: "original", Data: original})
-
-	// Sort widths descending (largest first).
-	sorted := slices.Clone(widths)
-	slices.Sort(sorted)
-	slices.Reverse(sorted)
-
-	previousWidth, previousHeight := originalOptions.Width, originalOptions.Height
-	previousOutput := original
-	for _, w := range sorted {
-		opts := bimg.Options{
-			Type:          bimg.WEBP,
-			Quality:       webpQuality,
-			StripMetadata: true,
-		}
-		if size.Width > w {
-			opts.Width = w
-		}
-		var out []byte
-		if opts.Width == previousWidth && opts.Height == previousHeight {
-			// Equivalent encodes share the work, while each variant retains its
-			// own buffer. Compare both dimensions: tall originals may be capped.
-			out = bytes.Clone(previousOutput)
-		} else {
-			out, err = process(src, opts)
-			if err != nil {
-				return nil, fmt.Errorf("imageutil: resize to w%d: %w", w, err)
-			}
-		}
-		previousWidth, previousHeight, previousOutput = opts.Width, opts.Height, out
-		variants = append(variants, Variant{Key: fmt.Sprintf("w%d", w), Data: out})
-	}
-
-	return &VariantResult{Variants: variants, Ext: ".webp"}, nil
+	result, _, err := generateLadder(data, widths, false)
+	return result, err
 }
 
 // CheckImage reports whether data is an image an upload would accept as
@@ -185,9 +134,10 @@ func CheckImage(data []byte) error {
 }
 
 // EncodeWebPWidth re-encodes the source image as a single WebP no wider than
-// width, with metadata stripped. It is the "w<width>" rung of GenerateVariants
-// for callers that store that one variant and no original. Narrower sources
-// keep their width.
+// width, with metadata stripped: the size of GenerateVariants' "w<width>"
+// rung, for callers that store that one variant and no original. Narrower
+// sources keep their width. bimg shrinks a JPEG on load here, which one small
+// image gains more from than from the ladder's single decode.
 func EncodeWebPWidth(data []byte, width int) ([]byte, error) {
 	src, size, release, err := openSource(data)
 	if err != nil {
