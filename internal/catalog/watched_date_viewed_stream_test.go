@@ -33,10 +33,12 @@ func TestDateViewedStreamSkipsCandidateSources(t *testing.T) {
 		name     string
 		executor *QueryExecutor
 		allowed  []string
+		prefix   string
 		streams  bool
 		array    bool
 	}{
 		{name: "catalog", executor: &QueryExecutor{}, streams: true, array: true},
+		{name: "title prefix", executor: &QueryExecutor{}, prefix: "rare"},
 		{name: "allowed content", executor: &QueryExecutor{}, allowed: []string{"a"}},
 		{name: "search candidates", executor: &QueryExecutor{SourceWhere: "mi.content_id IN (SELECT unnest($1::text[]))", SourceArgs: []any{[]string{"a"}}}},
 		{name: "collection members", executor: &QueryExecutor{SourceWhere: cursorTruePredicate, SourceJoin: "JOIN library_collection_items lci ON lci.media_item_id = mi.content_id"}},
@@ -46,7 +48,8 @@ func TestDateViewedStreamSkipsCandidateSources(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			access := access
 			access.AllowedContentIDs = tc.allowed
-			plan, err := tc.executor.buildPreviewPagePlan(def, access, 20, 0)
+			access.NamePrefix = tc.prefix
+			plan, err := tc.executor.buildPagePlan(def, access, 20, 0, true)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -56,8 +59,15 @@ func TestDateViewedStreamSkipsCandidateSources(t *testing.T) {
 			if got := strings.Contains(plan.fromClausePaged, dateViewedStreamAlias); got != tc.streams {
 				t.Fatalf("page reads the play stream = %v, want %v:\n%s", got, tc.streams, plan.fromClausePaged)
 			}
-			if got := strings.Contains(plan.countWhere(), "ANY(ARRAY("); got != tc.array {
-				t.Fatalf("count reads the history as an array = %v, want %v:\n%s", got, tc.array, plan.countWhere())
+			countPlan, err := tc.executor.buildPreviewPagePlan(def, access, 20, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if countPlan.streamsDateViewed {
+				t.Fatal("ordinary preview plan streams plays")
+			}
+			if got := strings.Contains(countPlan.whereClause, "ANY(ARRAY("); got != tc.array {
+				t.Fatalf("count reads the history as an array = %v, want %v:\n%s", got, tc.array, countPlan.whereClause)
 			}
 		})
 	}
@@ -70,21 +80,24 @@ func TestDateViewedStreamSkipsCandidateSources(t *testing.T) {
 // with the rule alone in an "any" group, still streams.
 func TestDateViewedStreamOnlyWhenWatchedIsTheOnlyRule(t *testing.T) {
 	watched := QueryRule{Field: displayFilterFieldWatched, Op: queryOpIs, Value: true}
+	favorite := QueryRule{Field: "favorited", Op: queryOpIs, Value: true}
 	group := func(match string, rules ...QueryRule) QueryGroup { return QueryGroup{Match: match, Rules: rules} }
 	access := AccessFilter{UserID: 1, ProfileID: "profile"}
 	for _, tc := range []struct {
-		name    string
-		library []int
-		groups  []QueryGroup
-		streams bool
+		name        string
+		library     []int
+		match       string
+		disjunction bool
+		groups      []QueryGroup
+		streams     bool
 	}{
 		{name: "watched alone", groups: []QueryGroup{group("all", watched)}, streams: true},
 		{name: "watched alone in an any group, one library", library: []int{1}, groups: []QueryGroup{group("any", watched)}, streams: true},
 		{name: "watched beside an empty group", groups: []QueryGroup{group("all", watched), group("all")}, streams: true},
 		{name: "one show", groups: []QueryGroup{group("all", watched, QueryRule{Field: ruleFieldShowTitle, Op: queryOpIs, Value: "Show"})}},
 		{name: "genre in its own group", groups: []QueryGroup{group("all", QueryRule{Field: "genre", Op: "contains", Value: "Drama"}), group("any", watched)}},
-		{name: "year", library: []int{1}, groups: []QueryGroup{group("all", QueryRule{Field: "year", Op: "gte", Value: 2000}), group("all", watched)}},
-		{name: "watched twice", groups: []QueryGroup{group("all", watched, watched)}},
+		{name: "watched or favorite", groups: []QueryGroup{group("any", watched, favorite)}, disjunction: true},
+		{name: "either group", match: "any", groups: []QueryGroup{group("all", watched), group("all", favorite)}, disjunction: true},
 		{name: "unwatched", groups: []QueryGroup{group("all", QueryRule{Field: displayFilterFieldWatched, Op: queryOpIs, Value: false})}},
 		{name: "no rules"},
 	} {
@@ -92,13 +105,16 @@ func TestDateViewedStreamOnlyWhenWatchedIsTheOnlyRule(t *testing.T) {
 			def := QueryDefinition{
 				LibraryIDs: tc.library,
 				MediaScope: detailTypeEpisode,
-				Match:      "all",
+				Match:      tc.match,
 				Groups:     tc.groups,
 				Sort:       QuerySort{Field: querySortDateViewed, Order: "desc"},
 			}
-			plan, err := (&QueryExecutor{}).buildPreviewPagePlan(def, access, 20, 0)
+			plan, err := (&QueryExecutor{}).buildPagePlan(def, access, 20, 0, true)
 			if err != nil {
 				t.Fatal(err)
+			}
+			if tc.disjunction && strings.Contains(plan.whereClause, "ANY(ARRAY(") {
+				t.Error("optional watched rule scans the history array for each candidate")
 			}
 			if plan.streamsDateViewed != tc.streams {
 				t.Fatalf("streamsDateViewed = %v, want %v", plan.streamsDateViewed, tc.streams)

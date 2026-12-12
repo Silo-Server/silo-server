@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -383,12 +384,13 @@ func seedWatchedEpisodePlays(t *testing.T, pool *pgxpool.Pool) (AccessFilter, in
 // explainNode is the part of an EXPLAIN (FORMAT JSON) plan node the plan
 // pins read.
 type explainNode struct {
-	NodeType string        `json:"Node Type"`
-	Relation string        `json:"Relation Name"`
-	Alias    string        `json:"Alias"`
-	Index    string        `json:"Index Name"`
-	Parent   string        `json:"Parent Relationship"`
-	Plans    []explainNode `json:"Plans"`
+	NodeType  string        `json:"Node Type"`
+	Relation  string        `json:"Relation Name"`
+	Alias     string        `json:"Alias"`
+	Index     string        `json:"Index Name"`
+	IndexCond string        `json:"Index Cond"`
+	Parent    string        `json:"Parent Relationship"`
+	Plans     []explainNode `json:"Plans"`
 }
 
 // TestCatalogDateViewedStreamPlanDB pins the plan of a streamed date-viewed
@@ -422,7 +424,7 @@ func TestCatalogDateViewedStreamPlanDB(t *testing.T) {
 		Sort:       QuerySort{Field: "date_viewed", Order: "desc"},
 	}
 	access := AccessFilter{UserID: 1, ProfileID: "plan-pin", DisabledLibraryIDs: []int{1}}
-	plan, err := (&QueryExecutor{Scope: "episode"}).buildPreviewPagePlan(def, access, 100, 0)
+	plan, err := (&QueryExecutor{Scope: "episode"}).buildPagePlan(def, access, 100, 0, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -431,7 +433,7 @@ func TestCatalogDateViewedStreamPlanDB(t *testing.T) {
 	}
 	at, title, contentID := "2026-01-02T03:04:05Z", "pilot", "episode-1"
 	continuation := &QueryCursor{Keys: []QueryCursorValue{{Kind: cursorKindTimestamp, Value: &at}, {Kind: cursorKindText, Value: &title}, {Kind: cursorKindText, Value: &contentID}}}
-	// A connection's cached statement switches to a generic plan after five
+	// A connection's cached statement can switch to a generic plan after five
 	// calls, so both plans must keep the shape. Bound arguments plan as
 	// constants whatever plan_cache_mode says, so the generic pass asks for
 	// the generic plan by name.
@@ -459,8 +461,10 @@ func TestCatalogDateViewedStreamPlanDB(t *testing.T) {
 			switch {
 			case node.NodeType == "Sort" && !inSubPlan:
 				t.Errorf("continuation %v: plan sorts: %s", after != nil, raw)
-			case node.NodeType == "Subquery Scan" && node.Alias == "mi" && !inSubPlan:
-				fenced = true
+			case node.Relation == "episodes" && !inSubPlan:
+				// PostgreSQL can omit the Subquery Scan when the page
+				// needs no outer filter. Check the actual lookup key.
+				fenced = strings.Contains(node.IndexCond, "plays.content_id")
 			case node.NodeType == "Merge Append":
 				for _, member := range node.Plans {
 					merged = append(merged, member.NodeType+" on "+member.Relation)
@@ -471,10 +475,7 @@ func TestCatalogDateViewedStreamPlanDB(t *testing.T) {
 			case node.Alias == "newer_uwp" && node.Index == "idx_uwp_profile_completed_cursor":
 				// Keyed by profile alone, that index reads the profile's
 				// whole finished progress for every play. The probe's
-				// completed IS TRUE rules it out under any statistics. The
-				// page's own watched recheck may still read it: on these
-				// near-empty tables the planner can hash that recheck, a
-				// cost choice that depends on what earlier tests left.
+				// completed IS TRUE rules it out under any statistics.
 				t.Errorf("%s plan, continuation %v: the newer-progress probe reads the completed-progress cursor index: %s", pass.mode, after != nil, raw)
 			}
 			if node.Alias == "newer_uwp" {
@@ -499,7 +500,7 @@ func TestCatalogDateViewedStreamPlanDB(t *testing.T) {
 }
 
 // explainStreamPlan returns the JSON plan of query: the custom plan for its
-// arguments, or the generic plan a connection's cached statement switches to.
+// arguments, or the generic plan a connection's cached statement can use.
 func explainStreamPlan(t *testing.T, tx pgx.Tx, generic bool, query string, args []any) []byte {
 	t.Helper()
 	ctx := t.Context()

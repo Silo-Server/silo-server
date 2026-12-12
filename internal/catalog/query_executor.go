@@ -38,10 +38,7 @@ type QueryExecutor struct {
 	// executor rebinds them.
 	SourceCTE  string
 	SourceJoin string
-	// SourceOrderOnly marks a source that orders the scope without limiting
-	// it: its SourceWhere is TRUE or only binds the SourceArgs its SourceOrder
-	// reads, as in a section's See All order. limitsCandidates ignores such a
-	// source.
+	// SourceOrderOnly marks a section order that leaves the whole scope eligible.
 	SourceOrderOnly bool
 	Pool            *pgxpool.Pool
 	Scope           string
@@ -135,8 +132,7 @@ func (e *QueryExecutor) MatchTitleIDsWith(ctx context.Context, q rowQuerier, def
 }
 
 // Count answers how many items def matches for the viewer, capped at def.Limit,
-// without reading a page: the total PreviewCursorPage reports for the same
-// definition and access.
+// without reading a page. This count is exact even when a cursor page estimates it.
 func (e *QueryExecutor) Count(ctx context.Context, def QueryDefinition, access AccessFilter) (int, error) {
 	if e == nil || e.Pool == nil {
 		return 0, fmt.Errorf("query executor requires a database pool")
@@ -281,13 +277,8 @@ type previewPagePlan struct {
 	fromClausePaged string
 	// fromClauseCount is the FROM clause for exact totals. It includes filter
 	// joins, but intentionally excludes sort-only joins.
-	fromClauseCount string
-	whereClause     string
-	// countWhereClause, when set, replaces whereClause in exact totals; see
-	// countWhere.
-	countWhereClause string
-	// streamsDateViewed is true when the page reads the play stream of
-	// dateViewedStreamSource. PreviewCursorPage then skips the exact total.
+	fromClauseCount   string
+	whereClause       string
 	streamsDateViewed bool
 	// typeWheres, when set, are whereClause narrowed to each of the scope's
 	// types, which cursorSQL pages one at a time (see buildPreviewPagePlan).
@@ -306,17 +297,6 @@ type previewPagePlan struct {
 	// titleOrder is true when the plan sorts by the scope's title key with no
 	// source ordering. Seek anchors apply only to it.
 	titleOrder bool
-}
-
-// countWhere is the WHERE clause an exact total filters with, over
-// fromClauseCount. A streamed date-viewed page rechecks the watched rule per
-// row, a form that would run for every catalog row here, so its count keeps
-// the array form.
-func (p previewPagePlan) countWhere() string {
-	if p.countWhereClause != "" {
-		return p.countWhereClause
-	}
-	return p.whereClause
 }
 
 // countSQL renders a count-only query that returns the total number of rows
@@ -340,13 +320,13 @@ func (p previewPagePlan) countSQL() (string, []any) {
 		args = append(args, p.maxResults)
 		sql := fmt.Sprintf(
 			"%sSELECT COUNT(*) FROM (SELECT 1 %s %s LIMIT $%d) sub",
-			withClause, p.fromClauseCount, p.countWhere(), countLimitArgIdx,
+			withClause, p.fromClauseCount, p.whereClause, countLimitArgIdx,
 		)
 		return sql, args
 	}
 	sql := fmt.Sprintf(
 		"%sSELECT COUNT(*) FROM (SELECT 1 %s %s) sub",
-		withClause, p.fromClauseCount, p.countWhere(),
+		withClause, p.fromClauseCount, p.whereClause,
 	)
 	return sql, args
 }
@@ -446,6 +426,12 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 	limit int,
 	offset int,
 ) (previewPagePlan, error) {
+	return e.buildPagePlan(def, access, limit, offset, false)
+}
+
+// Only the cursor page reader can skip the count and run the stream with JIT
+// off. Membership subqueries, offset pages and tuple lookups use the general plan.
+func (e *QueryExecutor) buildPagePlan(def QueryDefinition, access AccessFilter, limit, offset int, allowStream bool) (previewPagePlan, error) {
 	def = def.Normalize()
 	allowPersonalized := strings.TrimSpace(access.ProfileID) != ""
 	if err := def.ValidateWithOptions(allowPersonalized, allowPersonalized); err != nil {
@@ -481,24 +467,22 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		baseRelation = mediaItemsBaseRelation
 	}
 
-	newBuilder := func() *QueryBuilder {
-		builder := NewQueryBuilder("mi").
-			WithArgIdx(len(baseArgs)+1).
-			WithUserScope(access.UserID, access.ProfileID).
-			WithMediaScope(effectiveScope).
-			WithLibraryScope(libraryIDs)
-		if baseRelation == mediaItemsBaseRelation {
-			builder.WithMediaItemsRelation()
-		}
-		if e.limitsCandidates(access) {
-			builder.WithPerRowCompletion()
-		}
-		return builder
+	builder := NewQueryBuilder("mi").
+		WithArgIdx(len(baseArgs)+1).
+		WithUserScope(access.UserID, access.ProfileID).
+		WithMediaScope(effectiveScope).
+		WithLibraryScope(libraryIDs)
+	if baseRelation == mediaItemsBaseRelation {
+		builder.WithMediaItemsRelation()
 	}
-	builder := newBuilder()
-	streamDateViewed := e.streamsDateViewed(def, effectiveScope, access)
-	if streamDateViewed {
+	if e.limitsCandidates(access) {
+		builder.WithPerRowCompletion()
+	}
+	if allowStream && e.streamsDateViewed(def, effectiveScope, access) {
 		builder.WithDateViewedStream()
+		// The stream already selects visible completed plays. Its gate
+		// guarantees the watched rule is the entire filter.
+		def.Groups = nil
 	}
 	filterWhere, filterArgs, err := builder.Build(def)
 	if err != nil {
@@ -506,16 +490,6 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 	}
 	filterArgOffset := len(baseArgs)
 	filterWhere = rebindSQLPlaceholders(filterWhere, filterArgOffset)
-	// A streamed page rechecks the watched rule per row; a count has no
-	// stream, so it takes the array form, which binds the same arguments.
-	countFilterWhere := filterWhere
-	if streamDateViewed {
-		countFilterWhere, _, err = newBuilder().Build(def)
-		if err != nil {
-			return previewPagePlan{}, err
-		}
-		countFilterWhere = rebindSQLPlaceholders(countFilterWhere, filterArgOffset)
-	}
 
 	var conditions []string
 	args := append(append([]any{}, baseArgs...), filterArgs...)
@@ -536,12 +510,10 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		args = append(args, e.SourceArgs...)
 		argIdx += len(e.SourceArgs)
 	}
-	filterPosition := -1
 	if filterWhere != "" {
 		// QueryBuilder.Build returns a parenthesized expression, so AND-ing
 		// access, library, and other outer constraints onto it cannot let a
 		// match-any OR arm escape them.
-		filterPosition = len(conditions)
 		conditions = append(conditions, filterWhere)
 	}
 	var typeTest *scopeTypeTest
@@ -620,12 +592,6 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 	if len(conditions) > 0 {
 		whereClause = "WHERE " + strings.Join(conditions, " AND ")
 	}
-	countWhereClause := ""
-	if countFilterWhere != filterWhere && filterPosition >= 0 {
-		countConditions := slices.Clone(conditions)
-		countConditions[filterPosition] = countFilterWhere
-		countWhereClause = "WHERE " + strings.Join(countConditions, " AND ")
-	}
 	fromClauseBase := "FROM " + baseRelation
 	if sourceJoin != "" {
 		fromClauseBase += " " + sourceJoin
@@ -698,13 +664,12 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 
 	plan := previewPagePlan{
 		cursorTerms:       sortPlan.terms,
+		streamsDateViewed: sortPlan.Source != "",
 		ctes:              ctes,
 		cteArgs:           cteArgs,
 		fromClausePaged:   fromClausePaged,
 		fromClauseCount:   fromClauseCount,
 		whereClause:       whereClause,
-		countWhereClause:  countWhereClause,
-		streamsDateViewed: sortPlan.Source != "",
 		typeWheres:        typeWheres,
 		args:              args,
 		orderBy:           sortPlan.OrderBy,

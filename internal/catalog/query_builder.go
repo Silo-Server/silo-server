@@ -111,8 +111,14 @@ func (qb *QueryBuilder) Build(input any) (string, []any, error) {
 		topJoiner = " OR "
 	}
 
+	// An OR can admit unwatched rows. The watched array then becomes a
+	// linear membership test for every candidate instead of an index lookup.
+	perRow := qb.perRowCompletion
+	defer func() { qb.perRowCompletion = perRow }()
+	anyGroup := normalized.Match == "any" && len(normalized.Groups) > 1
 	var groupClauses []string
 	for _, group := range normalized.Groups {
+		qb.perRowCompletion = perRow || anyGroup || (group.Match == "any" && len(group.Rules) > 1)
 		clause, err := qb.buildGroup(group)
 		if err != nil {
 			return "", nil, err

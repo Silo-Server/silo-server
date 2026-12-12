@@ -20,16 +20,14 @@ const (
 var leafCompletionScopes = []string{playableTypeMovie, detailTypeEpisode, detailTypeAudiobook, mediaScopeManga}
 
 // WithDateViewedStream renders a date_viewed sort as the play stream of
-// dateViewedStreamSource instead of joins onto the catalog, and the watched
-// rule as a per-row recheck. Only buildPreviewPagePlan sets it, after
-// streamsDateViewed accepted the definition.
+// dateViewedStreamSource instead of joins onto the catalog.
 func (qb *QueryBuilder) WithDateViewedStream() *QueryBuilder {
 	qb.dateViewedStream = true
 	return qb
 }
 
 // WithPerRowCompletion keeps the watched rule in its correlated per-row form
-// in every scope. buildPreviewPagePlan sets it for an executor whose source
+// in every scope. buildPagePlan sets it for an executor whose source
 // already limits the rows to a candidate set, such as a search's candidates or
 // a collection's members. There the array of userStateCompletedClause would
 // still read the whole history, and PostgreSQL compares a row against a
@@ -46,12 +44,9 @@ func (qb *QueryBuilder) WithPerRowCompletion() *QueryBuilder {
 // userStateCompletionClause's OR of two correlated EXISTS cannot become a
 // join, so PostgreSQL ran it for every catalog row: 24 s for a profile with
 // 3,600 finished episodes. The negated rule keeps userStateCompletionClause:
-// NOT ANY over the array would compare every row against the whole array. A
-// streamed date-viewed page lists only finished plays already, so there the
-// predicate is the per-row form, a recheck of the page's few rows. Both forms
-// bind the same two placeholders.
+// NOT ANY over the array would compare every row against the whole array.
 func (qb *QueryBuilder) userStateCompletedClause() string {
-	if qb.dateViewedStream || qb.perRowCompletion || !slices.Contains(leafCompletionScopes, qb.mediaScope) {
+	if qb.perRowCompletion || !slices.Contains(leafCompletionScopes, qb.mediaScope) {
 		return qb.userStateCompletionClause()
 	}
 	qb.args = append(qb.args, qb.userID, qb.profileID)
@@ -77,15 +72,8 @@ func (qb *QueryBuilder) userStateCompletedClause() string {
 		WHERE uwh.user_id = $%[1]d
 		  AND uwh.profile_id = $%[2]d
 		  AND uwh.completed = TRUE
-		  AND NOT EXISTS (
-			SELECT 1
-			FROM user_history_hidden_items hhi
-			WHERE hhi.user_id = $%[1]d
-			  AND hhi.profile_id = $%[2]d
-			  AND hhi.media_item_id = uwh.media_item_id
-			  AND uwh.watched_at <= hhi.hidden_before
-		  )
-	))`, base, base+1, qb.alias)
+		  AND %[4]s
+	))`, base, base+1, qb.alias, HistoryCountsAsWatchedSQL("uwh"))
 }
 
 // dateViewedStreamSortPlan orders a streamed date-viewed page: the stream's
@@ -95,15 +83,12 @@ func (qb *QueryBuilder) userStateCompletedClause() string {
 // NULLS LAST on a descending key would make PostgreSQL sort every play first.
 func (qb *QueryBuilder) dateViewedStreamSortPlan(dir, titleExpr string) QuerySortPlan {
 	expr := dateViewedStreamAlias + ".viewed_at"
-	qb.cursorTerms = []queryCursorTerm{
-		{expression: expr, descending: dir == cursorSQLDescending, notNull: true},
-		{expression: titleExpr, nullsLast: true},
-		{expression: qb.alias + ".content_id", nullsLast: true},
-	}
+	order := qb.orderByExpr(expr, dir, false, titleExpr)
+	qb.cursorTerms[0].notNull = true
 	return QuerySortPlan{
 		Source:  qb.dateViewedStreamSource(dir),
 		Args:    []any{qb.userID, qb.profileID},
-		OrderBy: fmt.Sprintf("ORDER BY %s %s, %s ASC, %s.content_id ASC", expr, dir, titleExpr, qb.alias),
+		OrderBy: order,
 	}
 }
 
@@ -126,7 +111,7 @@ func (qb *QueryBuilder) dateViewedStreamSortPlan(dir, titleExpr string) QuerySor
 //     pushes them into the arms, both slower.
 //   - The newer-progress check tests completed IS TRUE, not = TRUE, so it
 //     never matches idx_uwp_profile_completed_cursor's predicate. A generic
-//     plan, which a connection's cached statement switches to after five
+//     plan, which a connection's cached statement can use after five
 //     calls, otherwise probes that index by profile alone and reads the
 //     profile's whole finished progress once per play: 4 s instead of 140 ms
 //     for a page that reaches the end of a 6,600-play history.
@@ -216,7 +201,7 @@ func (e *QueryExecutor) streamsDateViewed(def QueryDefinition, scope string, acc
 }
 
 // limitsCandidates reports whether the rows are already limited to a candidate
-// set: search candidates, collection members, a smart collection's own rules,
+// set: a title prefix, search candidates, collection members, a smart collection's own rules,
 // or an access list of content IDs (nil means unrestricted). Such a query
 // keeps the general plan, because the stream would read plays until it found
 // a page of candidates, the whole history for a sparse set, and keeps the
@@ -224,7 +209,7 @@ func (e *QueryExecutor) streamsDateViewed(def QueryDefinition, scope string, acc
 // All order (SourceOrderOnly), limits nothing: its watched rule keeps the
 // array, or every catalog row in scope would be probed one by one.
 func (e *QueryExecutor) limitsCandidates(access AccessFilter) bool {
-	if access.AllowedContentIDs != nil || e.SourceJoin != "" || e.SourceCTE != "" {
+	if strings.TrimSpace(access.NamePrefix) != "" || access.AllowedContentIDs != nil || e.SourceJoin != "" || e.SourceCTE != "" {
 		return true
 	}
 	if e.SourceOrderOnly {
