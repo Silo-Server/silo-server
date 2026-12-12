@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"maps"
 	"math"
 	"sort"
 	"strings"
@@ -93,13 +94,14 @@ func (r recapChapter) correct(audio Segment) (Segment, bool) {
 // seasonIntros consumes the group's inputs. Ignore the suspect chapter
 // list during alignment so that snapping cannot hide a displacement and
 // the chapter cannot place other files' intros.
-func (g candidateGroup) seasonIntros(inputs, manualInputs []fingerprintInput, cfg Config) map[int]Segment {
+func (g candidateGroup) seasonIntros(inputs, manualInputs []fingerprintInput, cfg Config) (map[int]Segment, map[int]Segment) {
 	for i := range inputs {
 		if inputs[i].Candidate.recap.prefix > 0 {
 			inputs[i].Candidate.Chapters = nil
 		}
 	}
-	segments := CompareFingerprints(inputs, cfg)
+	compared := CompareFingerprints(inputs, cfg)
+	segments := maps.Clone(compared)
 	profile := introProfile(cfg)
 	anchors := append(chapterIntroAnchors(inputs, g.OpeningNamed, segments), manualIntroAnchors(manualInputs, profile)...)
 	placed := transferAnchorIntros(inputs, anchors, profile)
@@ -115,7 +117,7 @@ func (g candidateGroup) seasonIntros(inputs, manualInputs []fingerprintInput, cf
 			segments[id] = corrected
 		}
 	}
-	return segments
+	return segments, compared
 }
 
 // A provider refresh can change a pair without changing the file.

@@ -107,6 +107,33 @@ func displacedChapter(chapter, shared Segment) bool {
 		start*end > 0 && math.Abs(start-end) <= introClusterEdgeTolSeconds
 }
 
+// chapterIntroDisplaced reports whether the candidate's stored intro came from
+// its own chapters and lies a whole block away from shared, the placement the
+// season's own comparison found in the same file (displacedChapter, applied to
+// the marker the file would be served rather than to an anchor).
+//
+// A chapter list is authored against one cut of an episode. Where it belongs to
+// another cut, the chapter still names the intro but both of its edges sit an
+// intro-length away from the audio every file of the season shares. Such a
+// chapter is stored at chapter confidence, which outranks the comparison in the
+// marker writer, so nothing else would ever move it: the file keeps a placement
+// no other file of the season agrees with, and each client that reads it
+// submits the same wrong block back with the season's real one.
+func chapterIntroDisplaced(candidate Candidate, shared Segment) (Segment, bool) {
+	stored := candidate.marker(kindIntro)
+	if !stored.present() || stored.Algorithm == nil || stored.Start == nil || stored.End == nil {
+		return Segment{}, false
+	}
+	if !slices.Contains(fileChapterIntroAlgorithms, *stored.Algorithm) {
+		return Segment{}, false
+	}
+	chapter := Segment{Start: *stored.Start, End: *stored.End}
+	if !displacedChapter(chapter, shared) {
+		return Segment{}, false
+	}
+	return chapter, true
+}
+
 // manualIntroAnchors returns the inputs whose stored intro a person set and
 // whose length an intro may have.
 func manualIntroAnchors(inputs []fingerprintInput, profile matchProfile) []introAnchor {
