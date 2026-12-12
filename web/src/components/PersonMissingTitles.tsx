@@ -92,6 +92,19 @@ export default function PersonMissingTitles({
     restartedFor.current = listKey;
     startOver();
   }, [cursorRefused, listKey, startOver]);
+  // A refusal of the profile itself (a request block no event reported) ends
+  // the list: the titles read so far go, and the check deciding whether the
+  // view shows at all is read again, cancelling a read that predates it.
+  const accessRefused =
+    query.isError && error instanceof V2ProblemError && error.problemType === "permission_denied";
+  const { errorUpdatedAt } = query;
+  useEffect(() => {
+    if (!accessRefused) return;
+    const capability = { queryKey: requestKeys.personMissingCapability() };
+    void queryClient
+      .cancelQueries(capability)
+      .then(() => queryClient.invalidateQueries(capability));
+  }, [accessRefused, errorUpdatedAt, queryClient]);
 
   if (query.isLoading) {
     return (
@@ -118,7 +131,7 @@ export default function PersonMissingTitles({
   // A failed later page keeps the titles read so far; only a failed first
   // page replaces the grid. A failed refresh keeps the list it had, with a
   // retry above it, whether or not the list has more to load.
-  if (!query.data) return loadFailed("py-16");
+  if (!query.data || accessRefused) return loadFailed("py-16");
   const refreshFailed = query.isRefetchError ? loadFailed("py-6") : null;
 
   const linked = query.data.pages[0]?.tmdb_linked ?? false;

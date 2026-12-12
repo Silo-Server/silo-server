@@ -243,18 +243,56 @@ it.each([
   );
   const client = newClient();
   cache(client, undefined, { items, page });
-  // A refresh takes a moment, so the end of the grid steps aside while it runs.
+  // The end of the grid steps aside while the refresh runs.
+  let fail = (_error: Error) => {};
   load.mockImplementation(
-    () => new Promise((_resolve, reject) => setTimeout(() => reject(new Error("offline")), 20)),
+    () =>
+      new Promise((_resolve, reject) => {
+        fail = reject;
+      }),
   );
   mount(client);
   await screen.findByText(items.length > 0 ? "Heat" : "No titles to show outside the library.");
   inView = true;
 
-  await act(() => client.invalidateQueries({ queryKey: requestKeys.personMissingAll() }));
+  act(() => {
+    void client.invalidateQueries({ queryKey: requestKeys.personMissingAll() });
+  });
+  await waitFor(() => expect(load).toHaveBeenCalledTimes(1));
+  await act(async () => fail(new Error("offline")));
 
   expect(await screen.findByText("Can't load the titles outside the library.")).toBeTruthy();
   expect(load.mock.calls.map((call) => call[2])).toEqual([undefined]);
+});
+
+const refusedAccess = () =>
+  new V2ProblemError("op", {
+    type: "https://siloserver.org/docs/api/v2/problems/permission_denied",
+    title: "Request access denied.",
+    status: 403,
+  } as never);
+
+it.each([
+  ["its next page", { has_more: true, next_cursor: "c1" }, false],
+  ["a refresh", { has_more: false }, true],
+])("drops the titles when the server refuses the profile on %s", async (_case, page, refresh) => {
+  // A request block made while no event reached this page: the titles read
+  // so far go, and the check deciding whether the view shows is read again.
+  stubIntersecting();
+  const client = newClient();
+  client.setQueryData(requestKeys.personMissingCapability(), { allowed: true });
+  load
+    .mockResolvedValueOnce({ tmdb_linked: true, items: [title()], page })
+    .mockRejectedValue(refusedAccess());
+  mount(client);
+  await screen.findByText("Heat");
+  if (refresh) {
+    await act(() => client.invalidateQueries({ queryKey: requestKeys.personMissingAll() }));
+  }
+
+  await waitFor(() => expect(screen.queryByText("Heat")).toBeNull());
+  expect(screen.getByRole("alert")).toBeTruthy();
+  expect(client.getQueryState(requestKeys.personMissingCapability())?.isInvalidated).toBe(true);
 });
 
 it("loads a new list when the person's TMDB link changes", async () => {
