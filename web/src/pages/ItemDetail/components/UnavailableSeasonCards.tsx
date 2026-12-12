@@ -44,17 +44,20 @@ function FadedPoster({
   season,
   seriesPosterUrl,
   className,
+  blankLabel,
 }: {
   season: UnavailableSeason;
   seriesPosterUrl?: string;
   className: string;
+  /** What a blank frame names, when it stands for more than `season`. */
+  blankLabel?: string;
 }) {
   const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set());
   const url = [season.poster_url, seriesPosterUrl].find((u) => u && !failed.has(u));
   if (!url) {
     return (
       <div className="text-muted-foreground bg-surface flex h-full items-start justify-center p-4 pt-6 text-center text-sm font-medium">
-        {seasonName(season)}
+        {blankLabel ?? seasonName(season)}
       </div>
     );
   }
@@ -267,6 +270,7 @@ export function MissingSeasonRunSlide({
             season={first}
             seriesPosterUrl={seriesPosterUrl}
             className="opacity-40 grayscale"
+            blankLabel={t("web.detail.seasons.missingRunTitle", range)}
           />
           <div className="absolute inset-0 flex items-center justify-center">
             <span className={MISSING_PILL}>
