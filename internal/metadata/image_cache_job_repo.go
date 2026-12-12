@@ -240,6 +240,55 @@ func isStableProviderImageFailure(errText string) bool {
 		strings.Contains(errText, "local image exceeds")
 }
 
+// pendingCachedEpisodeStills checks the unique target key without locking
+// jobs. A queued or running copy still needs the current destination. For a
+// completed copy the cached path already works, even after renumbering.
+func (r *ImageCacheJobRepository) pendingCachedEpisodeStills(ctx context.Context, cached []EnqueueImageCacheJobInput) ([]EnqueueImageCacheJobInput, error) {
+	if r == nil || r.pool == nil {
+		return cached, nil
+	}
+	var pending []EnqueueImageCacheJobInput
+	for batch := range slices.Chunk(cached, 500) {
+		ids, sources := make([]string, len(batch)), make([]string, len(batch))
+		series, types := make([]string, len(batch)), make([]string, len(batch))
+		providers, providerIDs := make([]string, len(batch)), make([]string, len(batch))
+		seasons, episodes := make([]*int, len(batch)), make([]*int, len(batch))
+		for i, input := range batch {
+			job, _ := normalizeImageCacheJobInput(input)
+			ids[i], sources[i] = job.TargetContentID, job.SourcePath
+			series[i], types[i] = job.SeriesID, job.ContentType
+			providers[i], providerIDs[i] = job.ProviderID, job.ProviderContentID
+			seasons[i], episodes[i] = job.SeasonNumber, job.EpisodeNumber
+		}
+		rows, err := r.pool.Query(ctx, `
+			SELECT input.ord
+			FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::int[], $8::int[])
+				WITH ORDINALITY AS input(content_id, source_path, series_id, content_type,
+					provider_id, provider_content_id, season_number, episode_number, ord)
+			WHERE input.source_path IS DISTINCT FROM (
+				SELECT job.source_path FROM metadata_image_cache_jobs job
+				WHERE job.target_type = 'episode' AND job.target_content_id = input.content_id
+				  AND job.image_type = 'still' AND job.target_language = ''
+				  AND (job.status <> 'failed' OR job.next_attempt_at > NOW())
+				  AND (job.status NOT IN ('queued', 'running') OR
+					(job.series_id, job.content_type, job.provider_id, job.provider_content_id, job.season_number, job.episode_number)
+					IS NOT DISTINCT FROM
+					(input.series_id, input.content_type, input.provider_id, input.provider_content_id, input.season_number, input.episode_number))
+			)`, ids, sources, series, types, providers, providerIDs, seasons, episodes)
+		if err != nil {
+			return nil, fmt.Errorf("checking cached episode stills: %w", err)
+		}
+		positions, err := pgx.CollectRows(rows, pgx.RowTo[int])
+		if err != nil {
+			return nil, fmt.Errorf("reading cached episode stills: %w", err)
+		}
+		for _, position := range positions {
+			pending = append(pending, batch[position-1])
+		}
+	}
+	return pending, nil
+}
+
 func (r *ImageCacheJobRepository) Enqueue(ctx context.Context, in EnqueueImageCacheJobInput) error {
 	_, err := r.EnqueueBatch(ctx, []EnqueueImageCacheJobInput{in})
 	return err
@@ -423,16 +472,21 @@ const imageCacheEnqueueConflictSQL = `
 					THEN NULL
 				ELSE metadata_image_cache_jobs.completed_at
 			END,
-			-- An explicit re-read of a running copy of the same source asks
-			-- the worker to run it again once it finishes (MarkSucceeded,
-			-- MarkFailed): that copy may have read the file before the request.
-			-- A row repurposed for another source starts clean.
+			-- A running copy already holds its destination. Let it finish
+			-- before publishing a still at new coordinates, just as an
+			-- explicit re-read must publish after the current copy.
 			rerun_requested = CASE
 				WHEN metadata_image_cache_jobs.source_path IS DISTINCT FROM EXCLUDED.source_path
 					THEN false
-				WHEN $%d::boolean
-					AND metadata_image_cache_jobs.status = 'running'
-					THEN true
+				WHEN metadata_image_cache_jobs.status = 'running' AND (
+					$%d::boolean OR (EXCLUDED.target_type = 'episode' AND
+						(metadata_image_cache_jobs.series_id, metadata_image_cache_jobs.content_type,
+						 metadata_image_cache_jobs.provider_id, metadata_image_cache_jobs.provider_content_id,
+						 metadata_image_cache_jobs.season_number, metadata_image_cache_jobs.episode_number)
+						IS DISTINCT FROM
+						(EXCLUDED.series_id, EXCLUDED.content_type, EXCLUDED.provider_id,
+						 EXCLUDED.provider_content_id, EXCLUDED.season_number, EXCLUDED.episode_number))
+				) THEN true
 				ELSE metadata_image_cache_jobs.rerun_requested
 			END,
 			updated_at = NOW()
