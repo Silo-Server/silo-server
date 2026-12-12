@@ -44,8 +44,13 @@ export function invalidateCatalogState(
   }
   // A new title can leave a person's missing list. Every open person page
   // would reload it at once, so it waits for the next visit or window focus
-  // (PersonMissingTitles turns focus refetching on for it).
-  markPersonMissingStale(queryClient, "none");
+  // (PersonMissingTitles turns focus refetching on for it). Until then a
+  // title the library gained may still be offered; the server refuses its
+  // request as already available.
+  void queryClient.invalidateQueries({
+    queryKey: requestKeys.personMissingAll(),
+    refetchType: "none",
+  });
   void invalidateMediaSurfaceQueries(queryClient, {
     itemId,
     libraryId,
@@ -76,34 +81,6 @@ export function invalidateCatalogState(
  * socket reports that the account's access group, permissions, playback
  * quality, role or a profile's access limits changed.
  */
-/**
- * Marks every cached person missing list stale, reloading the shown ones only
- * when refetchType says so. A read already in flight would clear the mark
- * when it lands (and answers for the state before the change), so its list
- * is marked again once the read settles. It is not cancelled: a scan sweeps
- * every few seconds and would keep a slow read from ever finishing.
- */
-function markPersonMissingStale(queryClient: QueryClient, refetchType: "none" | "active") {
-  const filters = { queryKey: requestKeys.personMissingAll() };
-  void queryClient.invalidateQueries({ ...filters, refetchType });
-  const cache = queryClient.getQueryCache();
-  const inFlight = new Set(cache.findAll({ ...filters, fetchStatus: "fetching" }));
-  if (inFlight.size === 0) return;
-  const unsubscribe = cache.subscribe((event) => {
-    if (!inFlight.has(event.query)) return;
-    if (event.type !== "removed" && event.query.state.fetchStatus !== "idle") return;
-    inFlight.delete(event.query);
-    if (event.type !== "removed") {
-      void queryClient.invalidateQueries({
-        queryKey: event.query.queryKey,
-        exact: true,
-        refetchType,
-      });
-    }
-    if (inFlight.size === 0) unsubscribe();
-  });
-}
-
 export function invalidateAccessDependentState(
   queryClient: QueryClient,
   options: Pick<CatalogInvalidationOptions, "allowDashboardRefetch">,
@@ -123,11 +100,28 @@ export function invalidateAccessDependentState(
     downloadKeys.all,
     profileKeys.list(),
   ]) {
-    void queryClient.invalidateQueries({ queryKey });
+    void queryClient.invalidateQueries({
+      queryKey,
+      predicate: (query) => !isPersonMissingQuery(query.queryKey),
+    });
   }
-  // A person's missing list on its first read joins that read rather than
-  // starting another, so it reloads once the read lands.
-  markPersonMissingStale(queryClient, "active");
+  void restartPersonMissingLists(queryClient);
+}
+
+const isPersonMissingQuery = (queryKey: readonly unknown[]) =>
+  requestKeys.personMissingAll().every((part, index) => queryKey[index] === part);
+
+/**
+ * A person's missing list answers for the profile's rating limit, so after
+ * an access change its pages (and any read still in flight, which a refetch
+ * would join rather than replace) are dropped, and shown lists load again
+ * from the first page. A list whose reload fails shows the load error rather
+ * than titles the profile may no longer see.
+ */
+async function restartPersonMissingLists(queryClient: QueryClient) {
+  const filters = { queryKey: requestKeys.personMissingAll() };
+  await queryClient.cancelQueries(filters);
+  await queryClient.resetQueries(filters);
 }
 
 /**

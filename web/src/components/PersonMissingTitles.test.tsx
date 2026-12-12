@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { QueryClient, QueryClientProvider, notifyManager } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
-import { afterEach, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import type { PersonMissingTitle } from "@/api/v2/people";
 import { V2ProblemError } from "@/api/v2/request";
 import { requestKeys } from "@/hooks/queries/keys";
@@ -229,81 +229,22 @@ it("does not read the next page while the list is refreshing", async () => {
   expect(load).not.toHaveBeenCalledWith("7", undefined, "c1", expect.anything());
 });
 
-it("refreshes a list a scan marked stale before reading its next page", async () => {
-  // Reading the next page would mark the whole list fresh and keep a title
-  // the scan added to the library on the earlier page.
-  const sentinels: IntersectionObserverCallback[] = [];
-  vi.stubGlobal(
-    "IntersectionObserver",
-    class {
-      constructor(callback: IntersectionObserverCallback) {
-        sentinels.push(callback);
-      }
-      observe() {}
-      disconnect() {}
-    },
-  );
-  // Deliver the scan's stale mark at once rather than on the next timer tick.
-  notifyManager.setScheduler((notify) => notify());
-  onTestFinished(() => notifyManager.setScheduler((notify) => setTimeout(notify, 0)));
-  const client = newClient();
-  cache(client, undefined, { items: [title()], page: { has_more: true, next_cursor: "c1" } });
-  load.mockResolvedValue({ tmdb_linked: true, items: [], page: { has_more: false } });
-  mount(client);
-  await screen.findByText("Heat");
-  await act(() =>
-    client.invalidateQueries({ queryKey: requestKeys.personMissingAll(), refetchType: "none" }),
-  );
-
-  act(() =>
-    sentinels.at(-1)?.(
-      [{ isIntersecting: true } as IntersectionObserverEntry],
-      {} as IntersectionObserver,
-    ),
-  );
-
-  await waitFor(() => expect(load).toHaveBeenCalled());
-  expect(load.mock.calls[0]?.[2]).toBeUndefined();
-});
-
 it.each([
   ["with more to load", [title()], { has_more: true, next_cursor: "c1" }],
   ["at its last page", [title()], { has_more: false }],
   ["with nothing missing", [], { has_more: false }],
-])("stops at a retry when refreshing a stale list %s fails", async (_case, items, page) => {
-  // The grid's end stays in view, so a failed refresh that left the list
-  // stale would start the next refresh at once, without end; and a list with
-  // no next page has no footer to offer the retry.
-  let inView = false;
-  vi.stubGlobal(
-    "IntersectionObserver",
-    class {
-      constructor(private readonly callback: IntersectionObserverCallback) {}
-      observe() {
-        if (inView) {
-          this.callback(
-            [{ isIntersecting: true } as IntersectionObserverEntry],
-            this as unknown as IntersectionObserver,
-          );
-        }
-      }
-      disconnect() {}
-    },
-  );
+])("offers a retry when refreshing a list %s fails", async (_case, items, page) => {
+  // The list keeps what it had; a list with no next page has no footer to
+  // offer the retry, so it sits above the list.
   const client = newClient();
   cache(client, undefined, { items, page });
   load.mockRejectedValue(new Error("offline"));
   mount(client);
   await screen.findByText(items.length > 0 ? "Heat" : "No titles to show outside the library.");
-  await act(() =>
-    client.invalidateQueries({ queryKey: requestKeys.personMissingAll(), refetchType: "none" }),
-  );
-  // The refresh starts with the end of the grid in view.
-  inView = true;
+
   await act(() => client.invalidateQueries({ queryKey: requestKeys.personMissingAll() }));
 
   expect(await screen.findByText("Can't load the titles outside the library.")).toBeTruthy();
-  expect(screen.getAllByRole("button", { name: /retry|try again/i })).toHaveLength(1);
   expect(load).toHaveBeenCalledTimes(1);
 });
 

@@ -56,8 +56,7 @@ export default function PersonMissingTitles({
   const requestsOn = featureStatus.data?.requests_enabled === true;
   const listSaysOff = items.some((item) => item.request.reason === "requests_disabled");
   const reloadedFor = useRef<string | null>(null);
-  // Read during render, so a scan marking the list stale re-renders it.
-  const { refetch, isFetchNextPageError, error, isStale } = query;
+  const { refetch, isFetchNextPageError, error } = query;
   const reloadKey = `${personId}:${mediaType ?? "all"}:${featureStatus.dataUpdatedAt}`;
   useEffect(() => {
     if (!requestsOn || !listSaysOff || reloadedFor.current === reloadKey) {
@@ -113,7 +112,7 @@ export default function PersonMissingTitles({
     </div>
   );
   // A failed later page keeps the titles read so far; only a failed first
-  // page replaces the grid. A failed refresh keeps the list it had, with the
+  // page replaces the grid. A failed refresh keeps the list it had, with a
   // retry above it, whether or not the list has more to load.
   if (!query.data) return loadFailed("py-16");
   const refreshFailed = query.isRefetchError ? loadFailed("py-6") : null;
@@ -168,22 +167,13 @@ export default function PersonMissingTitles({
       </div>
       {/* Reading the next page during a refresh would cancel the refresh and
           mix old and new pages, so the end of the grid waits for it, as it
-          does while a refused cursor restarts the list. A failed refresh
-          would start the next one at once with the end in view, so it waits
-          for the retry above the grid. */}
-      {(query.isFetching && !query.isFetchingNextPage) || query.isRefetchError ? null : (
+          does while a refused cursor restarts the list. */}
+      {query.isFetching && !query.isFetchingNextPage ? null : (
         <LoadMoreOnScroll
           hasNextPage={query.hasNextPage}
           isFetchingNextPage={query.isFetchingNextPage}
           isError={isFetchNextPageError}
-          onLoadMore={() => {
-            if (cursorRefused) startOver();
-            // A list a scan marked stale reloads before it grows: reading the
-            // next page alone would mark the earlier pages fresh. A failed
-            // page also marks the list stale, so its Retry reads that page.
-            else if (isStale && !isFetchNextPageError) void refetch();
-            else void query.fetchNextPage();
-          }}
+          onLoadMore={() => (cursorRefused ? startOver() : void query.fetchNextPage())}
           errorMessage={t("web.requests.results.loadMoreFailed")}
           showSpinner
         />
