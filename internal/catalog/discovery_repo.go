@@ -81,8 +81,9 @@ func AppendTMDBRatingFloor(conditions *[]string, args *[]any, argIdx *int, minRa
 func AppendContentScope(conditions *[]string, args *[]any, argIdx *int, filter AccessFilter) {
 	appendAllowedContentCondition("mi.content_id", filter.AllowedContentIDs, conditions, args, argIdx)
 	if prefix := strings.TrimSpace(filter.NamePrefix); prefix != "" {
-		*conditions = append(*conditions, sortTitlePrefixCondition(*argIdx))
-		*args = append(*args, escapePrefixForLike(prefix)+"%")
+		condition, arg := sortTitlePrefixCondition(prefix, *argIdx)
+		*conditions = append(*conditions, condition)
+		*args = append(*args, arg)
 		*argIdx++
 	}
 }

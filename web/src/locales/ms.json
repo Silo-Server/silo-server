@@ -2130,6 +2130,276 @@
       "pluralType": "cardinal"
     }
   ],
+  "profiles.farm.alpaca": [
+    {
+      "type": 0,
+      "value": "Alpaka"
+    }
+  ],
+  "profiles.farm.amina": [
+    {
+      "type": 0,
+      "value": "Amina bertudung jingga"
+    }
+  ],
+  "profiles.farm.animals": [
+    {
+      "type": 0,
+      "value": "Haiwan"
+    }
+  ],
+  "profiles.farm.apple": [
+    {
+      "type": 0,
+      "value": "Epal"
+    }
+  ],
+  "profiles.farm.arun": [
+    {
+      "type": 0,
+      "value": "Arun bertopi biru"
+    }
+  ],
+  "profiles.farm.barn": [
+    {
+      "type": 0,
+      "value": "Bangsal"
+    }
+  ],
+  "profiles.farm.bea": [
+    {
+      "type": 0,
+      "value": "Bea dengan ikat kepala merah"
+    }
+  ],
+  "profiles.farm.buildings": [
+    {
+      "type": 0,
+      "value": "Bangunan"
+    }
+  ],
+  "profiles.farm.carrot": [
+    {
+      "type": 0,
+      "value": "Lobak merah"
+    }
+  ],
+  "profiles.farm.cat": [
+    {
+      "type": 0,
+      "value": "Kucing bangsal"
+    }
+  ],
+  "profiles.farm.corn": [
+    {
+      "type": 0,
+      "value": "Jagung"
+    }
+  ],
+  "profiles.farm.cow": [
+    {
+      "type": 0,
+      "value": "Lembu"
+    }
+  ],
+  "profiles.farm.dev": [
+    {
+      "type": 0,
+      "value": "Dev berserban ungu"
+    }
+  ],
+  "profiles.farm.donkey": [
+    {
+      "type": 0,
+      "value": "Keldai"
+    }
+  ],
+  "profiles.farm.duck": [
+    {
+      "type": 0,
+      "value": "Itik"
+    }
+  ],
+  "profiles.farm.farmers": [
+    {
+      "type": 0,
+      "value": "Petani"
+    }
+  ],
+  "profiles.farm.farmhouse": [
+    {
+      "type": 0,
+      "value": "Rumah ladang"
+    }
+  ],
+  "profiles.farm.goat": [
+    {
+      "type": 0,
+      "value": "Kambing"
+    }
+  ],
+  "profiles.farm.hana": [
+    {
+      "type": 0,
+      "value": "Hana memakai visor kuning"
+    }
+  ],
+  "profiles.farm.harvest": [
+    {
+      "type": 0,
+      "value": "Hasil tuaian"
+    }
+  ],
+  "profiles.farm.harvester": [
+    {
+      "type": 0,
+      "value": "Jentuai"
+    }
+  ],
+  "profiles.farm.hen": [
+    {
+      "type": 0,
+      "value": "Ayam betina"
+    }
+  ],
+  "profiles.farm.horse": [
+    {
+      "type": 0,
+      "value": "Kuda"
+    }
+  ],
+  "profiles.farm.june": [
+    {
+      "type": 0,
+      "value": "June bertopi jerami"
+    }
+  ],
+  "profiles.farm.kit": [
+    {
+      "type": 0,
+      "value": "Kit memakai topi kait biru kehijauan"
+    }
+  ],
+  "profiles.farm.loader": [
+    {
+      "type": 0,
+      "value": "Jentera pemuat stereng gelincir"
+    }
+  ],
+  "profiles.farm.lou": [
+    {
+      "type": 0,
+      "value": "Lou berkaca mata hijau"
+    }
+  ],
+  "profiles.farm.luis": [
+    {
+      "type": 0,
+      "value": "Luis bertopi koboi"
+    }
+  ],
+  "profiles.farm.machines": [
+    {
+      "type": 0,
+      "value": "Jentera"
+    }
+  ],
+  "profiles.farm.malik": [
+    {
+      "type": 0,
+      "value": "Malik berambut locs"
+    }
+  ],
+  "profiles.farm.max": [
+    {
+      "type": 0,
+      "value": "Max berambut kerinting merah"
+    }
+  ],
+  "profiles.farm.mei": [
+    {
+      "type": 0,
+      "value": "Mei berambut perak"
+    }
+  ],
+  "profiles.farm.otis": [
+    {
+      "type": 0,
+      "value": "Otis bermisai putih"
+    }
+  ],
+  "profiles.farm.pickup": [
+    {
+      "type": 0,
+      "value": "Trak pikap"
+    }
+  ],
+  "profiles.farm.pig": [
+    {
+      "type": 0,
+      "value": "Babi"
+    }
+  ],
+  "profiles.farm.pumpkin": [
+    {
+      "type": 0,
+      "value": "Labu"
+    }
+  ],
+  "profiles.farm.rabbit": [
+    {
+      "type": 0,
+      "value": "Arnab"
+    }
+  ],
+  "profiles.farm.rosa": [
+    {
+      "type": 0,
+      "value": "Rosa berkaca mata merah"
+    }
+  ],
+  "profiles.farm.samir": [
+    {
+      "type": 0,
+      "value": "Samir berjanggut kelabu"
+    }
+  ],
+  "profiles.farm.sheep": [
+    {
+      "type": 0,
+      "value": "Biri-biri"
+    }
+  ],
+  "profiles.farm.sheepdog": [
+    {
+      "type": 0,
+      "value": "Anjing gembala"
+    }
+  ],
+  "profiles.farm.silo": [
+    {
+      "type": 0,
+      "value": "Silo bijirin"
+    }
+  ],
+  "profiles.farm.tala": [
+    {
+      "type": 0,
+      "value": "Tala berambut tocang"
+    }
+  ],
+  "profiles.farm.tractor": [
+    {
+      "type": 0,
+      "value": "Traktor"
+    }
+  ],
+  "profiles.farm.windmill": [
+    {
+      "type": 0,
+      "value": "Kincir angin"
+    }
+  ],
   "requests.error.create": [
     {
       "type": 0,
@@ -20873,7 +21143,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Akaun ini tidak boleh log masuk dengan kata laluan, jadi ia tidak boleh berfungsi sebagai akaun kecemasan. Tetapkan kata laluan untuknya."
+      "value": "Akaun ini tidak boleh log masuk dengan kata laluan, jadi ia tidak boleh berfungsi sebagai akaun kecemasan."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -21316,6 +21586,12 @@
     {
       "type": 0,
       "value": " boleh log masuk dengan kata laluan Silo."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Minta pemilik pelayan menetapkan kata laluan Silo untuk akaun anda."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -23963,6 +24239,12 @@
     {
       "type": 0,
       "value": "Cuba lagi sekarang"
+    }
+  ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "Masa tayangan filem ini terlalu berbeza daripada tempoh fail video."
     }
   ],
   "web.admin.common.libraryEditor.matcher.score": [
@@ -71900,6 +72182,18 @@
     {
       "type": 0,
       "value": "Pemadaman gagal."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "Permintaan masih dalam proses pada pelayan ini. Biarkan permintaan itu selesai, atau lumpuhkan pelayan ini dahulu: memadam pelayan yang dilumpuhkan akan menandakan permintaan itu sebagai gagal supaya permintaan itu boleh dicuba semula."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "Peraturan penghalaan masih menghantar permintaan ke pelayan ini. Hantar permintaan itu ke tempat lain sebelum memadam pelayan ini. Dalam Penghalaan standard, peraturan ini dijeda: tukar kepada Penghalaan lanjutan untuk mengubahnya."
     }
   ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [
@@ -126737,7 +127031,7 @@
   "web.profiles.editor.presetsHint": [
     {
       "type": 0,
-      "value": "Pilih gaya DiceBear, rombak pilihan yang menyeronokkan, atau biarkan kosong untuk mengekalkan huruf awal. Muat naik tersuai mengatasi pratetap."
+      "value": "Pilih avatar atau biarkan kosong untuk menunjukkan huruf awal."
     }
   ],
   "web.profiles.editor.presetsShowing": [
