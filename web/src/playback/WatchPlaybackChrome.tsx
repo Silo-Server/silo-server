@@ -1004,9 +1004,8 @@ function WatchPlaybackHostContent() {
 
   // -- Next Up: the early post-roll trigger and what the end of the file does --
   // A promptSeconds of 0 never opens post-roll early: "At end" leaves it to
-  // the `ended` handler below, and Off closes the player there instead. Until capabilities say whether the read includes
-  // next_up_enabled, the settings count as still loading: a read without the
-  // key would otherwise open Next Up early for a viewer who turned it off.
+  // the `ended` handler below, and Off closes the player there instead. Wait
+  // for capabilities because the first read can omit next_up_enabled.
   const capabilitiesPending = settingsCapabilities.isPending;
   const nextUp = resolveNextUp({
     settings: capabilitiesPending ? undefined : effectivePlaybackSettings,
@@ -1015,6 +1014,7 @@ function WatchPlaybackHostContent() {
   });
   const nextUpPromptSecondsRef = useRef(nextUp.promptSeconds);
   const nextUpAtEndRef = useRef(nextUp.atEnd);
+  const pendingEndRef = useRef<{ exitState?: PlaybackExitState } | null>(null);
   useEffect(() => {
     nextUpPromptSecondsRef.current = nextUp.promptSeconds;
     nextUpAtEndRef.current = nextUp.atEnd;
@@ -1044,6 +1044,7 @@ function WatchPlaybackHostContent() {
 
   // Reset post-roll tracking when the playback session changes.
   useEffect(() => {
+    pendingEndRef.current = null;
     postRollEnteredRef.current = false;
     setPostRollVideoEnded(false);
   }, [requestKeyValue]);
@@ -1112,6 +1113,13 @@ function WatchPlaybackHostContent() {
         return;
       }
 
+      // The card starts its own countdown. Wait for the viewer's choice
+      // before mounting it, even on a resume right at the end of the file.
+      if (episodeSeriesId && nextUpAtEndRef.current === "pending") {
+        if (modeRef.current === "foreground") pendingEndRef.current = { exitState };
+        return;
+      }
+
       // With Next Up off a series episode ends as the player's Close does:
       // no card, no countdown, no automatic next episode. A card that opened
       // before the viewer turned it off closes as its own Close does. A
@@ -1174,6 +1182,13 @@ function WatchPlaybackHostContent() {
     ],
   );
 
+  useEffect(() => {
+    const pending = pendingEndRef.current;
+    if (!pending || nextUp.atEnd === "pending") return;
+    pendingEndRef.current = null;
+    if (state.mode === "foreground") handleEnded(pending.exitState);
+  }, [handleEnded, nextUp.atEnd, state.mode]);
+
   const handlePictureInPictureChange = useCallback(
     (change: PlayerPictureInPictureChange) => {
       if (!requestKeyValue) return;
@@ -1186,11 +1201,12 @@ function WatchPlaybackHostContent() {
     (snapshot: PlayerPlaybackStateChange) => {
       if (!requestKeyValue) return;
       updatePlaybackSnapshot(requestKeyValue, snapshot);
+      if (snapshot.playing) pendingEndRef.current = null;
 
       // Only series episodes and shuffles reach post-roll. Waiting until the
       // item plays keeps the screen's download out of the way of the first
       // frame.
-      if (hasPostRollRef.current && snapshot.playing) {
+      if (hasPostRollRef.current && snapshot.playing && nextUpAtEndRef.current === "post-roll") {
         prefetchPlayingNextScreen(shuffledRef.current);
       }
 

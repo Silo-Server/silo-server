@@ -1,3 +1,9 @@
+import { toast } from "sonner";
+import {
+  captureProfileRequestContext,
+  isCapturedProfileAuthorityActive,
+  StaleApiRequestContextError,
+} from "@/api/client";
 import { SettingRow } from "@/components/settings/SettingRow";
 import {
   Select,
@@ -8,7 +14,6 @@ import {
 } from "@/components/ui/select";
 import { useT, type Translate } from "@/i18n";
 import { settingDescription } from "@/lib/settingsText";
-import { toast } from "sonner";
 import { SETTING_DEFINITIONS, SETTING_KEYS, type SettingKey } from "@/lib/settingsContract";
 import {
   NEXT_UP_OFF,
@@ -50,15 +55,24 @@ export function NextUpPromptSetting({
    */
   disabled: boolean;
   /** The profile writer, which also clears a device override on the key. */
-  save: (key: SettingKey, value: unknown) => Promise<void>;
+  save: (key: SettingKey, value: unknown, assertActive: () => void) => Promise<void>;
 }) {
   const t = useT();
   const value = nextUpPickerValue({ enabled, seconds });
-  // One choice can write both Next Up keys, each through the profile writer.
+  // A profile switch can happen between the two writes or before an override clear.
   const choose = async (choice: string) => {
+    const profile = captureProfileRequestContext();
+    const assertActive = () => {
+      if (!profile || !isCapturedProfileAuthorityActive(profile)) {
+        throw new StaleApiRequestContextError();
+      }
+    };
     try {
-      for (const [key, next] of nextUpPickerWrites(choice, offOffered)) await save(key, next);
-    } catch {
+      for (const [key, next] of nextUpPickerWrites(choice, offOffered)) {
+        await save(key, next, assertActive);
+      }
+    } catch (error) {
+      if (error instanceof StaleApiRequestContextError) return;
       toast.error(t("web.settings.playback.saveFailed"));
     }
   };

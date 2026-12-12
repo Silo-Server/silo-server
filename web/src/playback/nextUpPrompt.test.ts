@@ -37,8 +37,13 @@ function settings(values: { enabled?: boolean; seconds?: number }): EffectiveSet
 describe("resolveNextUp", () => {
   it.each([
     {
-      why: "nothing opens early before the settings load",
+      why: "an episode waits for settings before it can start a countdown",
       input: { settings: undefined, readFailed: false, shuffled: false },
+      expected: { promptSeconds: 0, atEnd: "pending" },
+    },
+    {
+      why: "a shuffle can continue while settings load",
+      input: { settings: undefined, readFailed: false, shuffled: true },
       expected: { promptSeconds: 0, atEnd: "post-roll" },
     },
     {

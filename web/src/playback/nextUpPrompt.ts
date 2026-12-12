@@ -26,7 +26,7 @@ export interface NextUpBehavior {
   /** Seconds before the end of the file Next Up opens; 0 never opens it early. */
   promptSeconds: number;
   /** What the end of a series episode or shuffled item does. */
-  atEnd: "post-roll" | "close";
+  atEnd: "pending" | "post-roll" | "close";
 }
 
 /**
@@ -38,9 +38,8 @@ export interface NextUpBehavior {
  * either way. A server that predates the key leaves it out of the read, which
  * reads as its default (on).
  *
- * Until the read settles nothing opens early, so an "At end" or Off viewer who
- * starts near the end is not shown Next Up on the defaults; a failed read
- * falls back to the contract defaults.
+ * An episode that ends during the read waits for its answer. A failed read
+ * falls back to the contract defaults. Shuffles never depend on Off.
  */
 export function resolveNextUp({
   settings,
@@ -51,7 +50,9 @@ export function resolveNextUp({
   readFailed: boolean;
   shuffled: boolean;
 }): NextUpBehavior {
-  if (settings === undefined && !readFailed) return { promptSeconds: 0, atEnd: "post-roll" };
+  if (settings === undefined && !readFailed) {
+    return { promptSeconds: 0, atEnd: shuffled ? "post-roll" : "pending" };
+  }
   const enabled =
     settings?.[SETTING_KEYS.PLAYBACK_NEXT_UP_ENABLED]?.value ??
     SETTING_DEFINITIONS[SETTING_KEYS.PLAYBACK_NEXT_UP_ENABLED].defaultValue;
