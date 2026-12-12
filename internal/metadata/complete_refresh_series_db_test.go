@@ -2,6 +2,7 @@ package metadata_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -301,18 +302,36 @@ func testCompleteRefreshSeriesTarget(t *testing.T, dsn string, nonce int64, idPa
 	wantLinked("after complete refresh")
 }
 
-// Stop after one of the two files has rejoined the series. Another job
-// for the same series cannot claim the file still waiting to be linked.
+// Fail after the scanner saves the new file, before the queue can match it.
+type interruptedSeriesQueue struct {
+	scanner.SeriesQueueSyncer
+	err error
+}
+
+func (q interruptedSeriesQueue) SyncInScope(context.Context, int, string) error {
+	return q.err
+}
+
 func (h *seriesRefreshHarness) interruptSeasonRefresh(t *testing.T, req adminjob.ItemRefreshRequest) {
 	t.Helper()
 	ctx := t.Context()
-	files := scanner.NewFileRepository(h.pool)
-	clearScope := func(job string) error {
-		return files.ClearSeriesForRefresh(ctx, req.ScanFolderID, req.ScanPath, req.CanonicalRootPath, req.RequestedSeriesID, job)
-	}
-	if err := clearScope(req.JobID); err != nil {
+	// The second episode is on disk but the refresh must discover it.
+	if _, err := h.pool.Exec(ctx, `DELETE FROM media_files WHERE media_folder_id=$1 AND file_path LIKE '%S01E02.mkv'`, req.ScanFolderID); err != nil {
 		t.Fatal(err)
 	}
+	queue := metadata.NewSeriesRootMatchQueueRepository(h.pool)
+	stop := errors.New("interrupted before series matching")
+	h.scan.SetSeriesQueueSyncer(interruptedSeriesQueue{queue, stop})
+	_, err := h.refresh.Execute(ctx, req, nil)
+	h.scan.SetSeriesQueueSyncer(queue)
+	if !errors.Is(err, stop) {
+		t.Fatalf("expected interruption after discovery, got %v", err)
+	}
+	if got := h.links(t, req.ScanFolderID); len(got) != 2 {
+		t.Fatalf("expected both files after discovery, got %v", got)
+	}
+	// One file has rejoined the series. A competing job for the same
+	// series must still leave the interrupted job's files alone.
 	tag, err := h.pool.Exec(ctx, `
 		UPDATE media_files SET content_id=$2
 		WHERE media_folder_id=$1 AND file_path LIKE '%S01E01.mkv' AND content_id IS NULL`,
@@ -320,7 +339,8 @@ func (h *seriesRefreshHarness) interruptSeasonRefresh(t *testing.T, req adminjob
 	if err != nil || tag.RowsAffected() != 1 {
 		t.Fatalf("relinking the first episode: %v, %v", tag, err)
 	}
-	if err := clearScope("other-job"); err == nil {
+	files := scanner.NewFileRepository(h.pool)
+	if err := files.ClearSeriesForRefresh(ctx, req.ScanFolderID, req.ScanPath, req.CanonicalRootPath, req.RequestedSeriesID, "other-job"); err == nil {
 		t.Fatal("another job cleared the partially relinked season")
 	}
 }

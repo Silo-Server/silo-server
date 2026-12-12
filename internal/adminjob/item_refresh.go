@@ -21,6 +21,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/naming"
 	"github.com/Silo-Server/silo-server/internal/notifications"
+	"github.com/Silo-Server/silo-server/internal/scanbatch"
 	"github.com/Silo-Server/silo-server/internal/scanner"
 	"github.com/Silo-Server/silo-server/internal/sections"
 )
@@ -609,6 +610,9 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 	// Only a series root goes through the TV match queue whose quiet window
 	// the unlinked ingest waits out; a movie in a mixed library doesn't.
 	if req.Mode == ItemRefreshModeComplete && isSeriesTarget(req.RequestedType) {
+		if !librarykind.IsPodcast(folder.Type) {
+			scanCtx = scanbatch.WithRefreshJobID(scanCtx, req.JobID)
+		}
 		ingest = e.ingester.IngestUnlinkedSubtree
 	}
 	// A quick refresh reads the item's tags again in place when it is an

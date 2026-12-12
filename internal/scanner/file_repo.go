@@ -583,6 +583,9 @@ func fileUpsertArgs(ctx context.Context, mf models.MediaFile) ([]any, error) {
 		mf.ProbeFailedAt,
 		nilIfZeroFloat(mf.PreciseDuration),
 		audioDetailsJSON,
+		// Only new rows inherit the refresh. A rescan cannot take over
+		// the job ID already recorded when the file was unlinked.
+		nilIfEmpty(scanbatch.RefreshJobID(ctx)),
 	}, nil
 }
 
@@ -598,7 +601,7 @@ const fileUpsertInsert = `INSERT INTO media_files (
 		presentation_kind, presentation_group_key, presentation_part_index, presentation_part_total,
 		multi_episode_start, multi_episode_end,
 		probe_source, probe_updated_at, missing_since, first_seen_scan_run_id, probe_failed_at,
-		precise_duration, audio_details
+		precise_duration, audio_details, refresh_unlink_job_id
 	)`
 
 const fileUpsertValues = ` VALUES (
@@ -613,7 +616,7 @@ const fileUpsertValues = ` VALUES (
 		$43, $44, $45, $46,
 		$47, $48,
 		$49, $50, $51, $52, $53,
-		$54, $55
+		$54, $55, $56
 	)`
 
 const fileUpsertConflict = `
