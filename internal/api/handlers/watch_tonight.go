@@ -340,10 +340,11 @@ func (h *RecommendationsHandler) liveContinueWatchingProgress(ctx context.Contex
 				entries = filtered
 			}
 		}
-		// Only a full page can hide more progress. If this check fails,
-		// leave the final lookup to enrichItems, which owns error handling.
+		// Check availability before a page can hide later entries, including
+		// when a short final page overflows the remaining slots. A failed
+		// lookup still goes through the normal enrichment error handling.
 		var visible map[string]*models.MediaItem
-		if h.Fetcher != nil && raw == limit && len(entries) > 0 {
+		if h.Fetcher != nil && len(entries) > 0 && (raw == limit || len(kept)+len(entries) > limit) {
 			ids := make([]string, len(entries))
 			for i, entry := range entries {
 				ids[i] = entry.MediaItemID

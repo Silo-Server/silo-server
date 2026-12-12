@@ -261,14 +261,35 @@ func TestColdDiscoverCardsSkipShownTitlesBeforeCuttingThePool(t *testing.T) {
 }
 
 func TestWatchTonightFillsPagePastMissingEpisode(t *testing.T) {
-	store := &pagedProgressStore{entries: []userstore.WatchProgress{{MediaItemID: "missing"}, {MediaItemID: "available"}}}
-	h := &RecommendationsHandler{
-		storeProvider:       store,
-		Fetcher:             stubDiscoverFetcher{items: []*models.MediaItem{{ContentID: "available", Type: "movie"}}},
-		WatchTonightFetcher: droppedPrefixFetcher{},
-	}
-	view, err := h.WatchTonightCards(t.Context(), 7, "p1", catalog.AccessFilter{}, "continue", nil, nil, 1)
-	if err != nil || len(view.Cards) != 1 || view.Cards[0].ContentID != "available" {
-		t.Fatalf("want next playable card, got %+v, %v", view.Cards, err)
+	for _, tc := range []struct {
+		name                string
+		progress, available []string
+	}{
+		{"missing first page", []string{"missing", "a"}, []string{"a"}},
+		{"short last page", []string{"a", "b", "missing1", "missing2", "c"}, []string{"a", "b", "c"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := &pagedProgressStore{}
+			for _, id := range tc.progress {
+				store.entries = append(store.entries, userstore.WatchProgress{MediaItemID: id})
+			}
+			var fetcher stubDiscoverFetcher
+			for _, id := range tc.available {
+				fetcher.items = append(fetcher.items, &models.MediaItem{ContentID: id, Type: "movie"})
+			}
+			h := &RecommendationsHandler{storeProvider: store, Fetcher: fetcher, WatchTonightFetcher: droppedPrefixFetcher{}}
+			view, err := h.WatchTonightCards(t.Context(), 7, "p1", catalog.AccessFilter{}, "continue", nil, nil, len(tc.available))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, card := range view.Cards {
+				got = append(got, card.ContentID)
+			}
+			slices.Sort(got)
+			if !slices.Equal(got, tc.available) {
+				t.Fatalf("got %v, want %v", got, tc.available)
+			}
+		})
 	}
 }
