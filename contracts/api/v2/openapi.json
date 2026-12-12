@@ -35514,7 +35514,7 @@
             "type": "string"
           },
           "name_prefix": {
-            "description": "Alphabetical jump: only titles whose sort title (or title, when none is set) starts here. # lists the titles the letter index files under #: those that start with anything but a letter A to Z once accents fold (Élite files under E), such as a digit, a symbol, or another script",
+            "description": "Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. PostgreSQL cursor searches with q and no rule groups ignore name_prefix.",
             "type": "string"
           },
           "order": {
@@ -163426,12 +163426,12 @@
             }
           },
           {
-            "description": "Alphabetical jump: only titles whose sort title (or title, when none is set) starts here. # lists the titles the letter index files under #: those that start with anything but a letter A to Z once accents fold (Élite files under E), such as a digit, a symbol, or another script",
+            "description": "Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. PostgreSQL cursor searches with q and no rule groups ignore name_prefix.",
             "explode": false,
             "in": "query",
             "name": "name_prefix",
             "schema": {
-              "description": "Alphabetical jump: only titles whose sort title (or title, when none is set) starts here. # lists the titles the letter index files under #: those that start with anything but a letter A to Z once accents fold (Élite files under E), such as a digit, a symbol, or another script",
+              "description": "Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. PostgreSQL cursor searches with q and no rule groups ignore name_prefix.",
               "type": "string"
             }
           },
@@ -184815,12 +184815,12 @@
             }
           },
           {
-            "description": "Alphabetical jump: only titles whose sort title (or title, when none is set) starts here. # lists the titles the letter index files under #: those that start with anything but a letter A to Z once accents fold (Élite files under E), such as a digit, a symbol, or another script",
+            "description": "Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. PostgreSQL cursor searches with q and no rule groups ignore name_prefix.",
             "explode": false,
             "in": "query",
             "name": "name_prefix",
             "schema": {
-              "description": "Alphabetical jump: only titles whose sort title (or title, when none is set) starts here. # lists the titles the letter index files under #: those that start with anything but a letter A to Z once accents fold (Élite files under E), such as a digit, a symbol, or another script",
+              "description": "Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. PostgreSQL cursor searches with q and no rule groups ignore name_prefix.",
               "type": "string"
             }
           },

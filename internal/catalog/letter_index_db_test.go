@@ -240,6 +240,19 @@ func TestLetterIndexMatchesCursorPagesPostgres(t *testing.T) {
 			t.Fatalf("name_prefix=# listed %q, want %q", got, want)
 		}
 
+		// With C ctype, lower() leaves these initials intact while Go
+		// lowercases them to i, k and å before the in-memory filter runs.
+		condition, arg := namePrefixCondition(`lower($2::text COLLATE "C")`, "#", 1)
+		for _, title := range []string{"İstanbul", "Kelvin", "Ångström"} {
+			var matched bool
+			if err := pool.QueryRow(ctx, "SELECT "+condition, arg, title).Scan(&matched); err != nil {
+				t.Fatal(err)
+			}
+			if matched != (letterOf(title) == LetterOther) {
+				t.Errorf("name_prefix=# matched %q = %v under C, Go files it under %s", title, matched, letterOf(title))
+			}
+		}
+
 		// A title key that is empty files under #, as the index files it,
 		// while an untitled episode's missing key files under no letter.
 		for key, want := range map[string]bool{"NULL::text": false, "''": true, episodeTitleKey("''"): false, episodeTitleKey("NULL::text"): false, "'1923'": true, "'alpha'": false} {
