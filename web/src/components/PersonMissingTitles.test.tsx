@@ -286,6 +286,12 @@ it.each([
     const client = newClient();
     client.setQueryData(requestKeys.personMissingCapability(), { allowed: true });
     client.setQueryData(personKeys.detail("7"), { id: 7 });
+    // Another filter of the list, cached earlier, goes too.
+    const sibling = requestKeys.personMissing("7", "series");
+    client.setQueryData(sibling, {
+      pages: [{ tmdb_linked: true, items: [] }],
+      pageParams: [undefined],
+    });
     load
       .mockResolvedValueOnce({ tmdb_linked: true, items: [title()], page })
       .mockRejectedValueOnce(refused(problem, status))
@@ -299,6 +305,7 @@ it.each([
     await waitFor(() => expect(screen.queryByText("Heat")).toBeNull());
     const reread = status === 403 ? requestKeys.personMissingCapability() : personKeys.detail("7");
     expect(client.getQueryState(reread)?.isInvalidated).toBe(true);
+    expect(client.getQueryData(sibling)).toBeUndefined();
     await userEvent.click(await screen.findByRole("button", { name: /retry|try again/i }));
     await waitFor(() => expect(load.mock.calls.length).toBeGreaterThan(2));
     expect(screen.queryByText("Heat")).toBeNull();

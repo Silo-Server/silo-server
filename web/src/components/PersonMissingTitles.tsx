@@ -94,8 +94,11 @@ export default function PersonMissingTitles({
   }, [cursorRefused, listKey, startOver]);
   // A refusal of the list itself (a request block, or a person the profile
   // can no longer see, that no event reported) drops the titles read so far,
-  // so no later failure brings them back, and what decides whether the view
-  // shows is read again: the request-block check, or the person.
+  // in every cached filter it covers (any person's lists for a block, this
+  // person's for a hidden person), so no later failure or filter switch
+  // brings them back; what decides whether the view shows is read again: the
+  // request-block check, or the person. Only lists still holding pages
+  // restart, so a refusal that repeats cannot loop.
   const refusal =
     query.isError &&
     error instanceof V2ProblemError &&
@@ -103,10 +106,15 @@ export default function PersonMissingTitles({
       ? error.problemType
       : null;
   const { errorUpdatedAt } = query;
-  const hasPages = query.data !== undefined;
   useEffect(() => {
     if (!refusal) return;
-    if (hasPages) startOver();
+    void queryClient.resetQueries({
+      queryKey:
+        refusal === "permission_denied"
+          ? requestKeys.personMissingAll()
+          : requestKeys.personMissingOf(personId),
+      predicate: (cached) => cached.state.data !== undefined,
+    });
     const decider = {
       queryKey:
         refusal === "permission_denied"
@@ -114,7 +122,7 @@ export default function PersonMissingTitles({
           : personKeys.detail(personId),
     };
     void queryClient.cancelQueries(decider).then(() => queryClient.invalidateQueries(decider));
-  }, [refusal, hasPages, errorUpdatedAt, startOver, queryClient, personId]);
+  }, [refusal, errorUpdatedAt, queryClient, personId]);
 
   if (query.isLoading) {
     return (
