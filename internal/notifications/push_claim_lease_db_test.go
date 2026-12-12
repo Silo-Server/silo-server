@@ -306,3 +306,20 @@ func TestPushRetryAfterRejectedFirstSubmissionDB(t *testing.T) {
 		t.Fatalf("retry %+v sends %d", row, len(relay.sendAuth))
 	}
 }
+
+func TestPushAdoptsAdminReplacementOnFirstRejectionDB(t *testing.T) {
+	h := newPushLeaseHarness(t)
+	relay := &rejectingRelay{t: t, accepted: "admin.capability", rejectCode: relayCodeDeploymentDisabled}
+	sender, store := newRejectedCredentialSender(t, relay)
+	h.sender.settings = sender.settings
+	store.beforeWrite = func(values map[string]string) {
+		values[SettingPushRelayDeploymentID] = "deployment-admin"
+		values[SettingPushRelayAPIKey] = relay.accepted
+	}
+	h.relay = relay.roundTrip
+	claim := h.claim(t, h.prefix+"-replaced")
+	row := h.sender.processAttempt(context.Background(), claim)
+	if row == nil || row.Outcome != PushOutcomeDelivered || len(relay.sendAuth) != 2 || relay.registrations != 0 {
+		t.Fatalf("result %+v, sends %d, automatic registrations %d", row, len(relay.sendAuth), relay.registrations)
+	}
+}

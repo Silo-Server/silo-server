@@ -402,7 +402,7 @@ func (s *pushSender) recoverSend(ctx context.Context, attempt PushDeliveryAttemp
 	token string, target pushRelayTarget, credential PushRelayCredential, owner string, failed pushSendResult) pushSendResult {
 	// A definitive rejection of the first submission releases its reservation
 	// even if credential recovery fails. A 401 on replay cannot do that.
-	if s.devices != nil && attempt.relayOwner != nil && *attempt.relayOwner == "" && failed.UpstreamReason != relayCodeDeploymentDisabled {
+	if s.devices != nil && attempt.relayOwner != nil && *attempt.relayOwner == "" {
 		if ok, err := s.devices.bindRelay(ctx, attempt, owner, ""); err != nil || !ok {
 			return pushSendResult{claimUnavailable: true}
 		}
