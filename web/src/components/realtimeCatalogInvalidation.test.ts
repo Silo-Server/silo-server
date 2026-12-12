@@ -101,11 +101,43 @@ describe("createCatalogInvalidationScheduler", () => {
   // A season's first read that started before the series was matched again
   // must not settle its state: invalidating a query with no answer yet would
   // only join that read.
-  it.each([
-    ["season request state", requestKeys.seasonState("series-1", "series-1-s1")],
-    ["unavailable seasons", catalogKeys.seriesUnavailableSeasons("series-1", "2026-06-01")],
-  ])("restarts a %s first read that a catalog update overtakes", async (_name, key) => {
+  it("reads a series' season list again once a first read a catalog update overtook lands", async () => {
     const queryClient = new QueryClient();
+    const key = catalogKeys.seriesUnavailableSeasons("series-1", "2026-06-01");
+    const answers = ["before the refresh", "after the refresh"];
+    const releases: Array<() => void> = [];
+    const observer = new QueryObserver(queryClient, {
+      queryKey: key,
+      queryFn: () =>
+        new Promise<string>((resolve) => {
+          const answer = answers[releases.length]!;
+          releases.push(() => resolve(answer));
+        }),
+      retry: false,
+    });
+    const unsubscribe = observer.subscribe(() => {});
+    const scheduler = createCatalogInvalidationScheduler(queryClient, WINDOW_MS);
+
+    // Sweeps during a slow first read leave it running, so it always lands.
+    scheduler.schedule({ itemId: "series-1", allowDashboardRefetch: false });
+    await vi.advanceTimersByTimeAsync(0);
+    scheduler.schedule({ itemId: "series-1", allowDashboardRefetch: false });
+    await vi.advanceTimersByTimeAsync(WINDOW_MS);
+    expect(releases).toHaveLength(1);
+
+    releases[0]!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(releases).toHaveLength(2);
+    releases[1]!();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(queryClient.getQueryData(key)).toBe("after the refresh");
+    unsubscribe();
+  });
+
+  it("restarts a season request state's first read that a catalog update overtakes", async () => {
+    const queryClient = new QueryClient();
+    const key = requestKeys.seasonState("series-1", "series-1-s1");
     const answers = ["before the match changed", "after the match changed"];
     let release: ((value: string) => void) | undefined;
     const reads: string[] = [];
