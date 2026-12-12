@@ -73,7 +73,7 @@ func newPushDeliveryAttempts(deliveryID string, devices []PushDevice) []PushDeli
 
 // Use the database clock both when claiming work and just before dispatch.
 // A claim can cross the replay deadline while waiting for credentials.
-const relayWindowOpenSQL = `(relay_started_at IS NULL OR relay_started_at > now() - interval '23 hours 55 minutes')`
+const relayWindowOpenSQL = `(relay_started_at IS NULL OR relay_started_at > clock_timestamp() - interval '23 hours 55 minutes')`
 
 const pushAttemptColumns = `id, notification_delivery_id, push_device_id, trigger_type, provider, platform,
 	attempt_number, attempted_at, next_retry_at, outcome, relay_request_id,
@@ -375,6 +375,18 @@ func (r *PushDeviceRepository) claimPushAttempts(ctx context.Context, query stri
 	return attempts, err
 }
 
+// Lock the claimed row before checking the time. A worker may wait for the
+// device or attempt lock past its deadline, and now() is fixed at BEGIN.
+// $1 is the attempt ID and $2 is the lease returned by the claim.
+const livePushClaimSQL = `id = (
+	WITH locked AS MATERIALIZED (
+		SELECT id, next_retry_at FROM push_delivery_attempts
+		WHERE id = $1 AND outcome = 'retrying' AND next_retry_at = $2
+		FOR NO KEY UPDATE
+	)
+	SELECT id FROM locked WHERE next_retry_at > clock_timestamp()
+)`
+
 // Bind before network I/O. An abandoned claim may already have dispatched,
 // even if its attempt count is still zero. Keep the original start time on
 // retry, leaving a margin inside the relay's 24 hour replay window.
@@ -383,7 +395,7 @@ func (r *PushDeviceRepository) bindRelay(ctx context.Context, attempt PushDelive
 		UPDATE push_delivery_attempts
 		SET relay_owner = $3,
             relay_started_at = CASE WHEN $3 = '' THEN NULL ELSE COALESCE(relay_started_at, now()) END
-        WHERE id = $1 AND outcome = 'retrying' AND next_retry_at = $2 AND next_retry_at > now()
+        WHERE `+livePushClaimSQL+`
           AND relay_owner = $4
           AND `+relayWindowOpenSQL,
 		attempt.ID, attempt.NextRetryAt, owner, prior)
@@ -397,11 +409,8 @@ type pushDeviceResult struct {
 	disable bool
 }
 
-// FinalizePushAttempt records a send result. It applies only while the attempt
-// still holds the claim it was sent under, and returns nil otherwise: a send
-// that outlived its lease was reclaimed, and the worker holding the new
-// claim records the outcome. A device result is recorded in
-// the same transaction, only when the outcome applies.
+// FinalizePushAttempt records the attempt and any device result together.
+// An expired or replaced claim returns nil and leaves both rows untouched.
 func (r *PushDeviceRepository) FinalizePushAttempt(ctx context.Context, claimed PushDeliveryAttempt, outcome string, send pushSendResult, nextRetryAt *time.Time) (*PushDeliveryAttempt, error) {
 	// Save the refusal and the retry deadline together. Only a claim that
 	// started unbound can relinquish its reservation. On replay the same
@@ -434,21 +443,20 @@ func (r *PushDeviceRepository) FinalizePushAttempt(ctx context.Context, claimed 
 	}
 	rows, err := tx.Query(ctx, `
 		UPDATE push_delivery_attempts
-		SET outcome = $2,
-		    attempt_number = $3,
+		SET outcome = $3,
+		    attempt_number = $4,
 		    attempted_at = now(),
-		    next_retry_at = $4,
-		    relay_request_id = NULLIF($5, ''),
-		    upstream_status = $6,
-		    upstream_reason = left(NULLIF($7, ''), 256),
-		    failure_message = left(NULLIF($8, ''), 256),
+		    next_retry_at = $5,
+		    relay_request_id = NULLIF($6, ''),
+		    upstream_status = $7,
+		    upstream_reason = left(NULLIF($8, ''), 256),
+		    failure_message = left(NULLIF($9, ''), 256),
 		    relay_owner = CASE WHEN $10 THEN '' ELSE relay_owner END,
 		    relay_started_at = CASE WHEN $10 THEN NULL ELSE relay_started_at END,
 		    updated_at = now()
-		WHERE id = $1 AND outcome = 'retrying' AND next_retry_at = $9
-		  AND (NOT $10 OR next_retry_at > now())`+pushAttemptReturning,
-		claimed.ID, outcome, claimed.AttemptNumber+1, nextRetryAt, send.RelayRequestID, upstreamStatus,
-		send.UpstreamReason, send.Message, claimed.NextRetryAt, release)
+		WHERE `+livePushClaimSQL+pushAttemptReturning,
+		claimed.ID, claimed.NextRetryAt, outcome, claimed.AttemptNumber+1, nextRetryAt,
+		send.RelayRequestID, upstreamStatus, send.UpstreamReason, send.Message, release)
 	if err != nil {
 		return nil, fmt.Errorf("finalize push attempt: %w", err)
 	}

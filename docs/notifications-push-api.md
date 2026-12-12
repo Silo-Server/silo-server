@@ -21,7 +21,11 @@ token.
 The server sends each alert with its attempt ID as the relay idempotency key.
 The first worker to submit an attempt records the start time and a digest of the
 relay origin, deployment and device registration under the current database
-claim. A renewed capability for the same deployment can replay that key.
+claim. The worker must still hold a live claim after acquiring the row locks
+to reserve a send or record its result. If the lease expires, the retry
+worker can reclaim the attempt and consult the original relay ledger.
+
+A renewed capability for the same deployment can replay that key.
 The sender saves a renewal only if the stored origin, deployment and capability
 still match. A concurrent rotation, replacement or clear takes precedence.
 A first submission rejected before dispatch can move to a replacement

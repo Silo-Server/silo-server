@@ -114,6 +114,34 @@ func TestPushSkipsSendWithoutEnoughLeaseDB(t *testing.T) {
 	}
 }
 
+// The lease can expire before the retry sweep replaces the claim. Its
+// timestamp still matches, but a late rejection must not retire the device.
+func TestPushExpiredClaimCannotFinalizeDB(t *testing.T) {
+	ctx := t.Context()
+	h := newPushLeaseHarness(t)
+	claim := h.claim(t, h.prefix+"-expired")
+	if err := h.pool.QueryRow(ctx, `UPDATE push_delivery_attempts
+		SET next_retry_at = clock_timestamp() - interval '1 second'
+		WHERE id = $1 RETURNING next_retry_at`, claim.ID).Scan(&claim.NextRetryAt); err != nil {
+		t.Fatal(err)
+	}
+	resp := relayResponse(422, `{"error":{"code":"apns_rejected","provider_reason":"ExpiredToken"}}`)
+	defer func() { _ = resp.Body.Close() }()
+	rejection := relaySendFailure(resp, h.device)
+	updated, err := h.repo.FinalizePushAttempt(ctx, claim, PushOutcomeFailed, rejection, nil)
+	if err != nil || updated != nil {
+		t.Errorf("expired claim recorded a result: updated=%t, err=%v", updated != nil, err)
+	}
+	device, _, err := h.repo.getPushDeviceByID(ctx, h.device.ID)
+	if err != nil || device == nil || !device.Enabled || device.LastFailureCode != nil {
+		t.Errorf("expired claim changed the registration: %v", err)
+	}
+	rows, err := h.repo.ClaimDuePushAttempts(ctx, 1)
+	if err != nil || len(rows) != 1 || rows[0].ID != claim.ID || rows[0].AttemptNumber != claim.AttemptNumber {
+		t.Fatalf("expired attempt no longer eligible for reclaim: %v, %v", rows, err)
+	}
+}
+
 // A send that outlives its lease is reclaimed by the retry sweep. Only the
 // worker holding the current claim records the outcome, so the stale send's
 // result neither overwrites the new claim nor marks the device as failing
