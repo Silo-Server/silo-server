@@ -656,8 +656,10 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
   // An unexpected drop on a visible page is not caught up at once, but the
   // next return from a hide catches up the frames it lost.
   const droppedSinceCatchUpRef = useRef(false);
-  // An unplanned socket drop may hide an access change from the reconnect.
-  const accessMayHaveChangedRef = useRef(false);
+  // Every hello after the first follows a gap in which an access change may
+  // have gone unannounced, unless access_changed itself caused the gap.
+  const helloSeenRef = useRef(false);
+  const accessChangeAnnouncedRef = useRef(false);
   const watchStateCatchUpRef = useRef<ProfileRequestContextSnapshot | null>(null);
   const homeProgressRefreshRef = useRef<{
     timer: number;
@@ -1113,12 +1115,10 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
     }
     shouldCatchUpOnFocusRef.current = false;
     droppedSinceCatchUpRef.current = false;
-    accessMayHaveChangedRef.current = false;
-    // An access change made while the socket was down sent no event.
-    recoverPersonMissingAfterSocketGap(queryClient);
     void queryClient.refetchQueries({
       type: "active",
-      // The missing lists restart above; a refetch here would only race it.
+      // The reconnect's hello restarts the missing lists; a refetch here
+      // would only race it.
       predicate: (query) =>
         !isDashboardQueryKey(query.queryKey) &&
         !matchQuery({ queryKey: requestKeys.personMissingAll() }, query),
@@ -1284,6 +1284,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
       const handleAccessChanged = () => {
         if (accessChangeHandled) return;
         accessChangeHandled = true;
+        accessChangeAnnouncedRef.current = true;
         invalidateAccessDependentState(queryClient, {
           allowDashboardRefetch: allowDashboardRealtimeUpdatesRef.current,
         });
@@ -1312,17 +1313,11 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
           case "hello":
             helloReceivedRef.current = true;
             reconnectFailures = 0;
-            // A visible page reconnects without the catch-up, but an access
-            // change made during the drop sent no event either.
-            if (accessMayHaveChangedRef.current) {
-              accessMayHaveChangedRef.current = false;
-              recoverPersonMissingAfterSocketGap(queryClient);
-              // No catch-up refetches the shown request-block check here.
-              void queryClient.refetchQueries({
-                queryKey: requestKeys.personMissingCapability(),
-                type: "active",
-              });
+            if (helloSeenRef.current && !accessChangeAnnouncedRef.current) {
+              void recoverPersonMissingAfterSocketGap(queryClient);
             }
+            helloSeenRef.current = true;
+            accessChangeAnnouncedRef.current = false;
             sendSubscribe();
             return;
           case "subscribed": {
@@ -1418,7 +1413,6 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
         } else if (!closedByEffect) {
           droppedSinceCatchUpRef.current = true;
           watchStateMissedFramesRef.current = true;
-          accessMayHaveChangedRef.current = true;
         }
         if (!closedByEffect && event.code === EVENTS_CREDENTIAL_INVALID_CLOSE_CODE) {
           // A revoked session fails the refresh and signs out, which ends

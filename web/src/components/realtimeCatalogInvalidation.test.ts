@@ -298,6 +298,31 @@ describe("invalidateAccessDependentState", () => {
     }
   });
 
+  it("reads a person page's request-block check again when its first read predates the change", async () => {
+    // A read in flight answers for the access before the change; a refetch
+    // would join it rather than replace it.
+    const queryClient = new QueryClient();
+    const finishes: Array<(value: unknown) => void> = [];
+    const capability = vi.fn(() => new Promise((resolve) => finishes.push(resolve)));
+    const observer = new QueryObserver(queryClient, {
+      queryKey: requestKeys.personMissingCapability(),
+      queryFn: capability,
+      staleTime: Infinity,
+    });
+    const unsubscribe = observer.subscribe(() => undefined);
+
+    try {
+      invalidateAccessDependentState(queryClient, { allowDashboardRefetch: false });
+      await vi.waitFor(() => expect(capability).toHaveBeenCalledTimes(2));
+      finishes[0]?.({ allowed: true });
+      finishes[1]?.({ allowed: false });
+      await vi.waitFor(() => expect(observer.getCurrentResult().data).toEqual({ allowed: false }));
+    } finally {
+      unsubscribe();
+      queryClient.clear();
+    }
+  });
+
   it("refreshes catalog lists while another list page is on its first read", async () => {
     const queryClient = new QueryClient();
     queryClient.setQueryData(catalogListKey(1), {});

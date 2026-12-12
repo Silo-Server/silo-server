@@ -1,4 +1,4 @@
-import { matchQuery, type QueryClient } from "@tanstack/react-query";
+import { matchQuery, type Query, type QueryClient } from "@tanstack/react-query";
 import {
   adminKeys,
   calendarKeys,
@@ -103,23 +103,48 @@ export function invalidateAccessDependentState(
   ]) {
     void queryClient.invalidateQueries({
       queryKey,
-      predicate: (query) => !matchQuery({ queryKey: requestKeys.personMissingAll() }, query),
+      predicate: (query) => !isPersonMissingState(query),
     });
   }
-  void restartPersonMissingLists(queryClient);
+  void refreshPersonMissingCapability(queryClient).then(() =>
+    restartPersonMissingLists(queryClient),
+  );
+}
+
+/** The missing lists and the check deciding whether the profile may use them. */
+const isPersonMissingState = (query: Query) =>
+  matchQuery({ queryKey: requestKeys.personMissingAll() }, query) ||
+  matchQuery({ queryKey: requestKeys.personMissingCapability() }, query);
+
+/**
+ * After a socket gap an access change may have gone unannounced. Whether the
+ * profile may use the missing lists at all (its request block, cached for the
+ * session) and whether requests are on are read again first, so a blocked
+ * profile's page drops the view rather than flashing the list's refusal and
+ * the restarted cards follow the current request status; then the lists
+ * restart.
+ */
+export async function recoverPersonMissingAfterSocketGap(queryClient: QueryClient) {
+  const lists = queryClient.getQueryCache().findAll({ queryKey: requestKeys.personMissingAll() });
+  await Promise.all([
+    refreshPersonMissingCapability(queryClient),
+    lists.length > 0
+      ? queryClient.invalidateQueries({ queryKey: requestKeys.status(), exact: true })
+      : undefined,
+  ]);
+  await restartPersonMissingLists(queryClient);
 }
 
 /**
- * After a socket gap an access change may have gone unannounced. The missing
- * lists restart, and whether the profile may use them at all (its request
- * block, cached for the session) is read again when next needed.
+ * Reads the request-block check for the missing lists again. A read still in
+ * flight answers for the access before the change, and a refetch would join
+ * it, so it is cancelled first.
  */
-export function recoverPersonMissingAfterSocketGap(queryClient: QueryClient) {
-  void queryClient.invalidateQueries({
-    queryKey: requestKeys.personMissingCapability(),
-    refetchType: "none",
-  });
-  void restartPersonMissingLists(queryClient);
+async function refreshPersonMissingCapability(queryClient: QueryClient) {
+  const capability = { queryKey: requestKeys.personMissingCapability() };
+  if (queryClient.getQueryCache().findAll(capability).length === 0) return;
+  await queryClient.cancelQueries(capability);
+  await queryClient.invalidateQueries(capability);
 }
 
 /**

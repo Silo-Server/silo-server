@@ -16,7 +16,7 @@ import {
   useRealtimeEventsActions,
   type RealtimeEventsActionsContextValue,
 } from "./realtimeEventsContext";
-import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, QueryObserver, useQuery } from "@tanstack/react-query";
 import { act, cleanup, render, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
@@ -1848,6 +1848,9 @@ describe("RealtimeEventsProvider", () => {
       const missingKey = requestKeys.personMissing("7", "movie");
       queryClient.setQueryData(missingKey, { pages: [], pageParams: [] });
       const { show } = await mount(queryClient);
+      await act(async () => {
+        FakeWebSocket.instances[0]!.emitMessage({ type: "hello" });
+      });
       const hiddenAt = Date.now();
 
       await show(false);
@@ -1856,7 +1859,11 @@ describe("RealtimeEventsProvider", () => {
       });
       vi.setSystemTime(hiddenAt);
       await show(true);
+      expect(queryClient.getQueryData(missingKey)).toBeDefined();
 
+      await act(async () => {
+        FakeWebSocket.instances[1]!.emitMessage({ type: "hello" });
+      });
       await vi.waitFor(() => expect(queryClient.getQueryData(missingKey)).toBeUndefined());
     });
 
@@ -1956,9 +1963,31 @@ describe("RealtimeEventsProvider", () => {
       const client = new QueryClient();
       const missingKey = requestKeys.personMissing("7", undefined);
       client.setQueryData(missingKey, { pages: [], pageParams: [] });
-      // Whether the profile may use the list (request blocks) is cached too.
-      client.setQueryData(requestKeys.personMissingCapability(), { allowed: true });
-      await mount(client);
+      // Whether the profile may use the list (its request block) is shown
+      // too, and is read again.
+      const capability = vi.fn(async () => ({ allowed: false }));
+      const capabilityObserver = new QueryObserver(client, {
+        queryKey: requestKeys.personMissingCapability(),
+        queryFn: capability,
+        staleTime: Infinity,
+      });
+      const unsubscribe = capabilityObserver.subscribe(() => undefined);
+      onTestFinished(unsubscribe);
+      // So is whether requests are on, which decides what its cards offer.
+      const status = vi.fn(async () => ({ requests_enabled: true }));
+      const statusObserver = new QueryObserver(client, {
+        queryKey: requestKeys.status(),
+        queryFn: status,
+        staleTime: Infinity,
+      });
+      onTestFinished(statusObserver.subscribe(() => undefined));
+      const { refetchQueries } = await mount(client);
+      refetchQueries.mockRestore();
+      await vi.waitFor(() => expect(capability).toHaveBeenCalledTimes(1));
+      await act(async () => {
+        FakeWebSocket.instances[0]!.emitMessage({ type: "hello" });
+      });
+      expect(client.getQueryData(missingKey)).toBeDefined();
       await act(async () => {
         FakeWebSocket.instances[0]!.emitClose();
         vi.advanceTimersByTime(1_000);
@@ -1969,7 +1998,8 @@ describe("RealtimeEventsProvider", () => {
         FakeWebSocket.instances[1]!.emitMessage({ type: "hello" });
       });
       await vi.waitFor(() => expect(client.getQueryData(missingKey)).toBeUndefined());
-      expect(client.getQueryState(requestKeys.personMissingCapability())?.isInvalidated).toBe(true);
+      expect(capability).toHaveBeenCalledTimes(2);
+      expect(status).toHaveBeenCalledTimes(2);
     });
 
     it("refreshes cached Home rows once after resubscribing while visible", async () => {
