@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/database"
 	"github.com/Silo-Server/silo-server/internal/idgen"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -2008,7 +2009,7 @@ func (r *PersonRepository) SearchVisibleWithOptions(ctx context.Context, opts Pe
 		if opts.Term == "" {
 			return args
 		}
-		return facetPlanArgs(r.pool, args)
+		return database.PlanPerRunArgs(r.pool, args)
 	}
 	var total int
 	if opts.IncludeTotal && !searchPage {
