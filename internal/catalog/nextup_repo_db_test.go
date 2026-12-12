@@ -339,3 +339,34 @@ func seedQualityCeilingSeries(t *testing.T, f nextUpSpecialsFixture, series, sta
 		f.userID, f.profileID, started+"-s01e02", base.Add(3*time.Hour))
 	return other
 }
+
+func TestResumableNextUpWaitsForAccessibleFilePostgres(t *testing.T) {
+	f := newNextUpSpecialsFixture(t)
+	series := f.prefix + "-series"
+	episodes := []nextUpTestEpisode{{1, 1, false}, {1, 2, true}, {1, 3, false}}
+	f.seedSeries(t, series, episodes, episodes[:2], time.Now())
+	repo := NewNextUpRepository(f.pool, pgstore.NewPostgresProvider(f.pool))
+	started := series + "-s01e02"
+	check := func(access AccessFilter, want string) {
+		t.Helper()
+		rows, err := repo.ListNextUp(t.Context(), NextUpQuery{
+			UserID: f.userID, ProfileID: f.profileID, SeriesID: series,
+			EnableResumable: true, AccessFilter: access, Limit: 5,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want == "" && len(rows) == 0 {
+			return
+		}
+		if len(rows) != 1 || rows[0].ContentID != want || !rows[0].IsResumable {
+			t.Errorf("resumable Next Up = %v, want %q", rows, want)
+		}
+	}
+	check(AccessFilter{DisabledLibraryIDs: []int{f.folder}}, "")
+	f.exec(t, "UPDATE media_files SET missing_since = now() WHERE episode_id = $1", started)
+	check(AccessFilter{}, "")
+	// A replacement file covering both episodes restores the resume point.
+	f.exec(t, "UPDATE media_files SET multi_episode_start = 1, multi_episode_end = 2 WHERE episode_id = $1", series+"-s01e01")
+	check(AccessFilter{AllowedLibraryIDs: []int{f.folder}}, started)
+}

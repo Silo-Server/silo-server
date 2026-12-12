@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http/httptest"
 	"net/url"
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -620,4 +622,30 @@ func (f resolvedOrderFixture) hiddenOwnSortCollection(t *testing.T, scope string
 		_, _ = f.h.compatPool().Exec(context.Background(), `DELETE FROM library_collections WHERE id = $1`, collection.ID)
 	})
 	return hiddenOwnCollection{collection.ID, f.h.codec.EncodeStringID(EncodedIDCollection, collection.ID)}
+}
+
+func TestParentResumeRequiresPresentEpisodeFileDB(t *testing.T) {
+	f := seedResolvedOrderFixture(t)
+	pool := f.h.compatPool()
+	f.h.userData = &directUserDataService{storeProvider: f.h.storeProvider, resumeFilter: catalog.NewContinueWatchingProgressFilter(pool)}
+	episode := f.seeded.episodes[0]
+	if err := f.store.SetProgressAt(t.Context(), "profile-1", episode, 300, 600, false, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	check := func(want int) {
+		t.Helper()
+		parent := f.h.codec.EncodeStringID(EncodedIDItem, f.seeded.series)
+		req := httptest.NewRequest("GET", "/Items/Resume?ParentId="+parent, nil)
+		req = req.WithContext(context.WithValue(req.Context(), compatSessionKey, collectionsTestSession()))
+		rec := httptest.NewRecorder()
+		f.h.HandleResume(rec, req)
+		var page queryResultDTO
+		if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &page) != nil || len(page.Items) != want || page.TotalRecordCount != want {
+			t.Fatalf("want %d resumable episodes, got %d: %s", want, rec.Code, rec.Body.String())
+		}
+	}
+	check(1)
+	// Playback can mark the file missing before a scan removes membership.
+	jellyfin12Exec(t, pool, "UPDATE media_files SET missing_since = now() WHERE episode_id = $1", episode)
+	check(0)
 }

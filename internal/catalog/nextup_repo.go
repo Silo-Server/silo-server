@@ -56,9 +56,8 @@ type NextUpResult struct {
 	// caught up on moves to the front when its next episode arrives.
 	ActivityAt  time.Time
 	IsResumable bool // true if this is an in-progress item (enableResumable)
-	// unplayable marks a resumable episode with no version within the
-	// viewer's playback-quality ceiling: it holds its series back instead of
-	// being offered.
+	// unplayable marks a resumable episode with no file the viewer
+	// can play. It holds its series back instead of being offered.
 	unplayable bool
 }
 
@@ -191,8 +190,7 @@ func (r *NextUpRepository) ListNextUp(ctx context.Context, q NextUpQuery) ([]Nex
 			// "next aired" row the completed-episodes branch produced.
 			// The user is mid-watching this episode; surfacing the
 			// following one would skip past their actual position. When
-			// that episode can't play under the quality ceiling, the series
-			// waits rather than skipping ahead.
+			// that episode has no playable file, the series waits.
 			if resumable[0].unplayable {
 				return nil, nil
 			}
@@ -817,16 +815,12 @@ func buildListResumableFirstEpisodesQuery(q NextUpQuery, inProgressIDs []string)
 		args = append(args, q.droppedSeriesIDs)
 		seriesFilter = fmt.Sprintf(" AND NOT (e.series_id = ANY($%d::text[]))", len(args))
 	}
-	// Whether the started episode has a version within the playback-quality
-	// ceiling. It stays in the result either way, so a blocked episode holds
-	// its series back instead of letting a later episode take its place.
-	playable := cursorTruePredicate
-	if ceiling := EpisodePlayableUnderCeilingSQL("e.content_id", q.AccessFilter, func(value any) int {
+	// Keep the started episode even when its file is missing or inaccessible.
+	// It holds its series back instead of letting a later episode take its place.
+	playable := episodePlayableSQL("e.content_id", q.AccessFilter, func(value any) int {
 		args = append(args, value)
 		return len(args)
-	}); ceiling != "" {
-		playable = ceiling
-	}
+	})
 
 	query := fmt.Sprintf(`
 		SELECT DISTINCT ON (e.series_id)

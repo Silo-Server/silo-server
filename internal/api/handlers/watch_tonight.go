@@ -455,7 +455,7 @@ func (h *RecommendationsHandler) enrichItems(ctx context.Context, userID int, pr
 	}
 
 	// Also fetch episodes — CW/Next-Up content IDs are typically episode IDs.
-	episodeItems, epMeta, err := h.Fetcher.FetchEpisodesByContentIDs(ctx, contentIDs, filter)
+	episodeItems, epMeta, err := h.Fetcher.FetchPresentEpisodesByContentIDs(ctx, contentIDs, filter)
 	if err != nil {
 		return out, fmt.Errorf("fetch episodes: %w", err)
 	}

@@ -466,7 +466,16 @@ func EpisodePlayableUnderCeilingSQL(episodeExpr string, filter AccessFilter, bin
 	if MediaFileQualityCeilingSQL("mf", filter.MaxPlaybackQuality) == "" {
 		return ""
 	}
+	return episodePlayableSQL(episodeExpr, filter, bind)
+}
+
+// episodePlayableSQL requires a present linked or spanning file the viewer
+// may play, even when there is no quality ceiling.
+func episodePlayableSQL(episodeExpr string, filter AccessFilter, bind func(any) int) string {
 	fileAccess := strings.Join(mediaFileAccessConditions("mf", filter, bind), " AND ")
+	if fileAccess == "" {
+		fileAccess = cursorTruePredicate
+	}
 	return `(EXISTS (
 		SELECT 1 FROM media_files mf
 		WHERE mf.episode_id = ` + episodeExpr + `

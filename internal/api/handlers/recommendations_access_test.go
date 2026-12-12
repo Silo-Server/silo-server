@@ -199,7 +199,7 @@ func (s stubDiscoverFetcher) FetchItemsByContentIDs(
 	return s.items, nil
 }
 
-func (s stubDiscoverFetcher) FetchEpisodesByContentIDs(
+func (s stubDiscoverFetcher) FetchPresentEpisodesByContentIDs(
 	context.Context,
 	[]string,
 	catalog.AccessFilter,
