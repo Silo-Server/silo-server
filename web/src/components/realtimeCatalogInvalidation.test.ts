@@ -94,6 +94,37 @@ describe("createCatalogInvalidationScheduler", () => {
     for (const key of keys) expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
   });
 
+  // A season's first read that started before the series was matched again
+  // must not settle its state: invalidating a query with no answer yet would
+  // only join that read.
+  it("restarts a season request state's first read that a catalog update overtakes", async () => {
+    const queryClient = new QueryClient();
+    const key = requestKeys.seasonState("series-1", "series-1-s1");
+    const answers = ["before the match changed", "after the match changed"];
+    let release: ((value: string) => void) | undefined;
+    const reads: string[] = [];
+    const observer = new QueryObserver(queryClient, {
+      queryKey: key,
+      queryFn: () =>
+        new Promise<string>((resolve) => {
+          const answer = answers[reads.length]!;
+          reads.push(answer);
+          release = () => resolve(answer);
+        }),
+      retry: false,
+    });
+    const unsubscribe = observer.subscribe(() => {});
+    const scheduler = createCatalogInvalidationScheduler(queryClient, WINDOW_MS);
+
+    scheduler.schedule({ itemId: "series-1", allowDashboardRefetch: false });
+    await vi.advanceTimersByTimeAsync(0);
+    release?.("");
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(queryClient.getQueryData(key)).toBe("after the match changed");
+    unsubscribe();
+  });
+
   it("coalesces a burst into a single trailing sweep", async () => {
     const queryClient = new QueryClient();
     const invalidateQueries = vi.spyOn(queryClient, "invalidateQueries");

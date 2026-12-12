@@ -1,4 +1,4 @@
-import type { QueryClient } from "@tanstack/react-query";
+import type { Query, QueryClient } from "@tanstack/react-query";
 import {
   adminKeys,
   calendarKeys,
@@ -22,6 +22,22 @@ export interface CatalogInvalidationOptions {
   includeLibraryLists?: boolean;
   /** Refresh catalog lists even while a list page is on its first read. */
   skipFirstReadHold?: boolean;
+}
+
+/**
+ * Reads the named series' season request states again. A read still in flight
+ * started before the change: one off screen, or a season's first read (an
+ * invalidation restarts only a read that already has an answer), is
+ * cancelled so its answer cannot settle the state.
+ */
+async function rereadSeasonStates(queryClient: QueryClient, seriesIds: ReadonlySet<string>) {
+  const named = (query: Query) => seriesIds.has(String(query.queryKey[2]));
+  const queryKey = requestKeys.seasonStateAll();
+  await queryClient.cancelQueries({
+    queryKey,
+    predicate: (query) => named(query) && (!query.isActive() || query.state.data === undefined),
+  });
+  return queryClient.invalidateQueries({ queryKey, predicate: named });
 }
 
 export function invalidateCatalogState(
@@ -57,12 +73,7 @@ export function invalidateCatalogState(
   // season pages offer names: read the series' season request states again.
   const seriesIds = new Set(itemIds);
   if (itemId) seriesIds.add(itemId);
-  if (seriesIds.size > 0) {
-    void queryClient.invalidateQueries({
-      queryKey: requestKeys.seasonStateAll(),
-      predicate: (query) => seriesIds.has(String(query.queryKey[2])),
-    });
-  }
+  if (seriesIds.size > 0) void rereadSeasonStates(queryClient, seriesIds);
   if (includeLibraryLists) {
     void queryClient.invalidateQueries({
       queryKey: adminKeys.libraries(),
