@@ -3,7 +3,6 @@ package adminjob
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	"strconv"
@@ -85,14 +84,9 @@ func (e *LibraryDeleteExecutor) Execute(
 	if progress != nil {
 		progress(0, 5, "Counting library contents")
 	}
-	// Deletion commits in batches, so titles can be gone even when a later
-	// step fails.
-	publish := true
-	defer func() {
-		if publish {
-			e.publishLibraryRemoved(ctx, req.LibraryID)
-		}
-	}()
+	// Deletion commits in batches. A retry can find the folder gone if the
+	// previous worker exited after committing but before it published.
+	defer e.publishLibraryRemoved(ctx, req.LibraryID)
 
 	stats, err := e.folderRepo.DeleteWithStats(ctx, req.LibraryID, func(current, total int, message string) {
 		if progress != nil {
@@ -100,9 +94,6 @@ func (e *LibraryDeleteExecutor) Execute(
 		}
 	})
 	if err != nil {
-		// A library that isn't there changed nothing now. If an earlier
-		// attempt deleted it, that attempt published.
-		publish = !errors.Is(err, catalog.ErrFolderNotFound)
 		return nil, err
 	}
 
@@ -156,8 +147,8 @@ func decodeDeleteLibraryRequest(data json.RawMessage) (DeleteLibraryRequest, err
 // publishLibraryRemoved tells every node that the library's titles left the
 // catalog, as after a scan that removed them, so cached home rows that may
 // still list those titles are rebuilt at their expiry instead of being served
-// stale. An extra publish after a failure that deleted nothing costs only one
-// Recently Added rebuild.
+// stale. A redundant event can also schedule collection and audiobook
+// statistics refreshes. Both schedulers coalesce library changes.
 func (e *LibraryDeleteExecutor) publishLibraryRemoved(ctx context.Context, libraryID int) {
 	if e.eventBus == nil {
 		return

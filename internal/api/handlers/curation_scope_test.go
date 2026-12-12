@@ -79,9 +79,17 @@ func (*itemChangedRecorder) Close() error                                       
 // An identify that rebinds the split target onto an existing item writes the
 // metadata there, so home rows that list that item must be told too.
 func TestSplitFollowUpPublishesIdentifiedItem(t *testing.T) {
+	t.Run("success", func(t *testing.T) { checkSplitPublication(t, nil) })
+	t.Run("failure after rebind", func(t *testing.T) {
+		checkSplitPublication(t, errors.New("alias write failed after rebind"))
+	})
+}
+
+func checkSplitPublication(t *testing.T, processErr error) {
+	t.Helper()
 	bus := &itemChangedRecorder{ids: make(chan string, 8)}
 	h := &AdminSplitHandler{
-		metadata: &fakeMatchMetadataService{processResult: &metadata.ProcessResult{ContentID: "synthetic-existing"}},
+		metadata: &fakeMatchMetadataService{processErr: processErr, processResult: &metadata.ProcessResult{ContentID: "synthetic-existing"}},
 		eventBus: bus,
 	}
 	h.runPostSplitFollowUps(t.Context(), "synthetic-source", splitTarget{contentID: "synthetic-target", providerIDs: map[string]string{"tmdb": "4242"}}, nil)

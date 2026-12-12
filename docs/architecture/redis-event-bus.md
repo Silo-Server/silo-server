@@ -85,10 +85,10 @@ server to move to.
   keeps its own catalog revision, so a node that misses another server's
   catalog event serves its cached rows for up to an hour after they were
   built instead of 15 minutes, and a row can show a title's old name, rating
-  or ranking. Past the 15 minutes, a row built for a viewer limited to some libraries is
-  checked against the current library memberships before it is served, so a
-  missed event never shows such a viewer a title outside their libraries.
-  Rows for profiles with maturity limits are never served past 15 minutes.
+  or ranking. Past 15 minutes, the server checks the whole row against
+  current library membership for every viewer. It rebuilds the row if any
+  title has left, so See All never mistakes a shortened page for the end
+  of the list. Rows with episodes or maturity limits expire at 15 minutes.
 - Keep every Redis channel name under `silo:`. A Redis ACL user can be granted
   channels by pattern (`&silo:*`), and a node that is refused a subscription
   exits at startup.

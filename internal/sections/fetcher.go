@@ -437,7 +437,7 @@ func (f *Fetcher) fetchOne(ctx context.Context, resolved ResolvedSection, librar
 	var total int
 	if f.isCacheableSectionType(resolved) {
 		// User-agnostic rows share one process-global entry per access scope.
-		// getOrRefresh returns a defensive slice copy, so reordering or
+		// getOrRefreshChecked returns a defensive slice copy, so reordering or
 		// truncating result.Items below (or in a caller) cannot corrupt the
 		// cached entry; the pointed-to *MediaItem must not be mutated in place
 		// (see cloneMediaItems). The per-user overlay still runs fresh in
@@ -447,9 +447,12 @@ func (f *Fetcher) fetchOne(ctx context.Context, resolved ResolvedSection, librar
 		if err != nil {
 			return SectionWithItems{}, err
 		}
+		// Some row queries take their library list separately from the filter.
+		// Use the same scope for the membership check and the rebuild.
+		libraryIDs = effectiveFetchLibraryIDs(libraryIDs, filter)
 		items, total, err = getOrRefreshChecked(ctx, key, f.now(), resolvedListEmptyTTL(resolved.SectionType), resolvedListStaleBound(filter), func(loadCtx context.Context) ([]*models.MediaItem, int, error) {
 			return f.fetchSection(loadCtx, resolved, libraryID, libraryIDs, userID, profileID, filter)
-		}, f.staleListLibraryAccessCheck(filter))
+		}, f.staleListLibraryAccessCheck(resolved, libraryID, libraryIDs, filter))
 	} else {
 		items, total, err = f.fetchSection(ctx, resolved, libraryID, libraryIDs, userID, profileID, filter)
 	}

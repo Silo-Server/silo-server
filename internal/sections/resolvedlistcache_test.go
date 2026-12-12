@@ -16,6 +16,10 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
+func getOrRefresh(ctx context.Context, key string, now time.Time, emptyTTL, maxStale time.Duration, loader resolvedListLoader) ([]*models.MediaItem, int, error) {
+	return getOrRefreshChecked(ctx, key, now, emptyTTL, maxStale, loader, nil)
+}
+
 func mediaItems(ids ...string) []*models.MediaItem {
 	items := make([]*models.MediaItem, 0, len(ids))
 	for _, id := range ids {
@@ -917,12 +921,14 @@ func TestResolvedListStaleCheckRunsOnlyPastExpiry(t *testing.T) {
 	key := resolvedListCacheKey(ResolvedSection{SectionType: SectionTrendingOnServer, ItemLimit: 20}, nil, nil, catalog.AccessFilter{AllowedLibraryIDs: []int{1}})
 	var checks atomic.Int32
 	var refreshedFirst atomic.Bool
-	failing := func(context.Context, []*models.MediaItem) ([]*models.MediaItem, error) {
+	checked := make(chan struct{})
+	failing := func(context.Context, []*models.MediaItem) (bool, error) {
 		checks.Add(1)
 		resolvedListRefreshMu.Lock()
 		refreshedFirst.Store(len(resolvedListRefreshing) > 0)
 		resolvedListRefreshMu.Unlock()
-		return nil, errors.New("database down")
+		close(checked)
+		return false, errors.New("database down")
 	}
 	resolvedListSet(key, mediaItems("old"), 1, base, resolvedListTTL, resolvedListMaxStale, resolvedListEvictionEpoch.Load(), resolvedListCatalogRevision.Load())
 
@@ -942,7 +948,15 @@ func TestResolvedListStaleCheckRunsOnlyPastExpiry(t *testing.T) {
 	// The refresh replaced that entry; build another scope's at base.
 	key = resolvedListCacheKey(ResolvedSection{SectionType: SectionTrendingOnServer, ItemLimit: 20}, nil, nil, catalog.AccessFilter{AllowedLibraryIDs: []int{2}})
 	resolvedListSet(key, mediaItems("old"), 1, base, resolvedListTTL, resolvedListMaxStale, resolvedListEvictionEpoch.Load(), resolvedListCatalogRevision.Load())
-	items, _, err = getOrRefreshChecked(t.Context(), key, base.Add(resolvedListTTL+time.Minute), 0, resolvedListMaxStale, staticLoader(mediaItems("fresh"), nil), failing)
+	load := func(ctx context.Context) ([]*models.MediaItem, int, error) {
+		select {
+		case <-checked:
+			return mediaItems("fresh"), 1, nil
+		case <-ctx.Done():
+			return nil, 0, ctx.Err()
+		}
+	}
+	items, _, err = getOrRefreshChecked(t.Context(), key, base.Add(resolvedListTTL+time.Minute), 0, resolvedListMaxStale, load, failing)
 	if err != nil || !slices.Equal(itemIDs(items), []string{"fresh"}) || checks.Load() != 1 {
 		t.Fatalf("stale read with a failing check = %v, %v after %d checks; want [fresh] after 1", itemIDs(items), err, checks.Load())
 	}
@@ -1243,5 +1257,33 @@ func TestResolvedListCacheStopsServingStaleOnRealtimeCatalogEvent(t *testing.T) 
 	items, _, err := getOrRefresh(t.Context(), key, base.Add(resolvedListTTL+10*time.Minute), 0, resolvedListMaxStale, staticLoader(mediaItems("fresh"), nil))
 	if err != nil || !slices.Equal(itemIDs(items), []string{"fresh"}) {
 		t.Fatalf("read past expiry after a catalog event = %v, %v; want [fresh]", itemIDs(items), err)
+	}
+}
+
+// Another reader finishes refreshing the row while the membership query runs.
+func TestStaleCheckUsesConcurrentRefresh(t *testing.T) {
+	resetResolvedListCacheForTest()
+	defer resetResolvedListCacheForTest()
+	now := time.Now()
+	const key = "overlap"
+	store := func(id string, at time.Time) {
+		resolvedListSet(key, mediaItems(id), 1, at, resolvedListTTL, resolvedListMaxStale, resolvedListEvictionEpoch.Load(), resolvedListCatalogRevision.Load())
+	}
+	store("old", now.Add(-20*time.Minute))
+	check := func(context.Context, []*models.MediaItem) (bool, error) {
+		store("fresh", now)
+		return true, nil
+	}
+	var loads int64
+	items, _, err := getOrRefreshChecked(t.Context(), key, now, 0, resolvedListMaxStale, staticLoader(mediaItems("extra"), &loads), check)
+	if !waitFor(2*time.Second, func() bool {
+		resolvedListRefreshMu.Lock()
+		defer resolvedListRefreshMu.Unlock()
+		return len(resolvedListRefreshing) == 0
+	}) {
+		t.Fatal("background refresh did not finish")
+	}
+	if err != nil || !slices.Equal(itemIDs(items), []string{"fresh"}) || atomic.LoadInt64(&loads) != 0 {
+		t.Fatalf("got %v, %v, %d redundant loads; want [fresh] and no extra load", itemIDs(items), err, loads)
 	}
 }

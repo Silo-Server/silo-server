@@ -7,13 +7,12 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
-	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 // A server that missed another server's split keeps a viewer's cached row
 // listing the title the split moved out of the viewer's libraries. Served
 // past its hard expiry, the row leaves that title out, the same way for an
-// allowlist and for a disabled library; an episode follows its series.
+// allowlist and for a disabled library.
 func TestStaleRowDropsTitlesOutsideViewerLibrariesDB(t *testing.T) {
 	resetResolvedListCacheForTest()
 	t.Cleanup(resetResolvedListCacheForTest)
@@ -57,25 +56,64 @@ func TestStaleRowDropsTitlesOutsideViewerLibrariesDB(t *testing.T) {
 			t.Errorf("%s: stale read = %v (total %d), %v; want only %s", viewer.name, contentIDs(got.Items), got.TotalCount, err, stays)
 		}
 	}
-	if !waitFor(5*time.Second, func() bool {
-		resolvedListRefreshMu.Lock()
-		defer resolvedListRefreshMu.Unlock()
-		return len(resolvedListRefreshing) == 0
-	}) {
-		t.Fatal("background rebuilds did not finish")
-	}
+}
 
-	// An episode is judged by its series, and a title a delete or merge
-	// removed is dropped like one in no library.
-	exec(`INSERT INTO media_items (content_id, type, title, status, genres, year) VALUES ($1, 'series', $1, 'matched', '{}'::text[], 9999)`, prefix+"series")
-	exec(scopeMembershipSQL, prefix+"series", closed)
-	seedScopeEpisodes(t, pool, prefix+"series", open, 1, prefix+"episode")
-	exec(`DELETE FROM media_items WHERE content_id = $1`, moves)
-	items := []*models.MediaItem{{ContentID: stays}, {ContentID: prefix + "episode"}, {ContentID: moves}}
-	for _, viewer := range viewers {
-		kept, err := fetcher.withoutItemsOutsideLibraryAccess(ctx, slices.Clone(items), viewer.filter)
-		if err != nil || !slices.Equal(contentIDs(kept), []string{stays}) {
-			t.Errorf("%s: checked items = %v, %v; want [%s]", viewer.name, contentIDs(kept), err, stays)
+// A shortened row would tell See All there are no more matches. Rebuild it
+// when a card leaves the library so the next title takes its place.
+func TestStaleRowRefillsRemovedCardsDB(t *testing.T) {
+	resetResolvedListCacheForTest()
+	t.Cleanup(resetResolvedListCacheForTest)
+	pool, prefix := mediaScopeTestPool(t)
+	exec := seedExec(t, pool)
+	lib := seedScopeLibrary(t, pool, prefix, "movies")
+	other := seedScopeLibrary(t, pool, prefix, "movies")
+	ids := []string{prefix + "a", prefix + "b", prefix + "c"}
+	for i, id := range ids {
+		exec(`INSERT INTO media_items (content_id, type, title, status, genres, year, created_at) VALUES ($1, 'movie', $1, 'matched', '{}'::text[], 9999, NOW() - $2::int * interval '1 day')`, id, i+1)
+		exec(scopeMembershipSQL, id, lib)
+	}
+	row := ResolvedSection{SectionType: SectionNewToLibrary, ItemLimit: 2}
+	built := time.Now()
+	f := NewFetcher(pool)
+	check := func(now time.Time, want []string) {
+		t.Helper()
+		f.Clock = fixedClock(now)
+		for _, filter := range []catalog.AccessFilter{{}, {AllowedLibraryIDs: []int{lib}}} {
+			got, err := f.FetchOne(t.Context(), row, &lib, nil, 7, "p1", filter)
+			if err != nil || !slices.Equal(contentIDs(got.Items), want) {
+				t.Errorf("allowed %v: got %v, %v; want %v", filter.AllowedLibraryIDs, contentIDs(got.Items), err, want)
+			}
 		}
 	}
+	check(built, ids[:2])
+	exec(`UPDATE media_item_libraries SET media_folder_id = $2 WHERE content_id = $1`, ids[0], other)
+	check(built.Add(20*time.Minute), ids[1:])
+}
+
+// An episode can disappear from a library that still holds its series.
+func TestExpiredEpisodeRowUsesEpisodeMembershipDB(t *testing.T) {
+	resetResolvedListCacheForTest()
+	t.Cleanup(resetResolvedListCacheForTest)
+	pool, prefix := mediaScopeTestPool(t)
+	exec := seedExec(t, pool)
+	lib := seedScopeLibrary(t, pool, prefix, "series")
+	series, first, second := prefix+"series", prefix+"one", prefix+"two"
+	exec(`INSERT INTO media_items (content_id, type, title, status, genres, year) VALUES ($1, 'series', $1, 'matched', '{}'::text[], 9999)`, series)
+	exec(scopeMembershipSQL, series, lib)
+	seedScopeEpisodes(t, pool, series, lib, 1, first, second)
+	row := ResolvedSection{SectionType: SectionRecentlyReleased, ItemLimit: 20, Config: defaultMediaScopeConfig("episode")}
+	built := time.Now()
+	f := NewFetcher(pool)
+	check := func(now time.Time, want ...string) {
+		t.Helper()
+		f.Clock = fixedClock(now)
+		got, err := f.FetchOne(t.Context(), row, &lib, nil, 7, "p1", catalog.AccessFilter{AllowedLibraryIDs: []int{lib}})
+		if err != nil || !slices.Equal(contentIDs(got.Items), want) {
+			t.Fatalf("episodes = %v, %v; want %v", contentIDs(got.Items), err, want)
+		}
+	}
+	check(built, second, first)
+	exec(`DELETE FROM media_files WHERE episode_id = $1`, second)
+	exec(`DELETE FROM episode_libraries WHERE episode_id = $1`, second)
+	check(built.Add(20*time.Minute), first)
 }

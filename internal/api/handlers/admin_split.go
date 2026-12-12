@@ -670,7 +670,9 @@ func (h *AdminSplitHandler) runPostSplitFollowUps(origin context.Context, source
 			if err != nil {
 				slog.Warn("admin split: target identify failed (will retry via refresh debt)",
 					"content_id", target.contentID, "error", err)
-			} else if result != nil {
+			}
+			// Identify reports a committed rebind even if a later write failed.
+			if result != nil {
 				identifiedID = result.ContentID
 			}
 		}
