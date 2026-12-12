@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
-import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { matchQuery, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleCheck, RefreshCw } from "lucide-react";
 
 import { getPersonMissingTitles } from "@/api/v2/people";
@@ -73,6 +73,8 @@ export default function PersonMissingTitles({
   // A cursor the server refuses (the viewer's access changed since the first
   // page) cannot be retried: drop the pages and start from the first one, so
   // a failed restart shows the load error rather than the refused cursor.
+  // Every other cached list was read under the old access too, so it goes
+  // as well.
   // That happens once per list on its own; a server that keeps refusing
   // leaves the retry, which starts over again, to the viewer.
   const queryClient = useQueryClient();
@@ -82,9 +84,11 @@ export default function PersonMissingTitles({
     error instanceof V2ProblemError &&
     error.problemType === "invalid_cursor";
   const startOver = useCallback(() => {
+    const own = requestKeys.personMissing(personId, mediaType, tmdbId);
     void queryClient.resetQueries({
-      queryKey: requestKeys.personMissing(personId, mediaType, tmdbId),
-      exact: true,
+      queryKey: requestKeys.personMissingAll(),
+      predicate: (cached) =>
+        cached.state.data !== undefined || matchQuery({ queryKey: own, exact: true }, cached),
     });
   }, [queryClient, personId, mediaType, tmdbId]);
   useEffect(() => {

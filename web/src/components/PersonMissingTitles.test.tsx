@@ -401,8 +401,17 @@ it("starts again from the first page when the server refuses the cursor", async 
       items: [title(undefined, undefined, 500, "Ronin")],
       page: { has_more: false },
     });
-  mount();
+  // The refusal says the viewer's access changed, so another filter cached
+  // under the old access goes too.
+  const client = newClient();
+  const sibling = requestKeys.personMissing("7", "series");
+  client.setQueryData(sibling, {
+    pages: [{ tmdb_linked: true, items: [] }],
+    pageParams: [undefined],
+  });
+  mount(client);
 
   expect(await screen.findByText("Ronin")).toBeTruthy();
   expect(load.mock.calls.map((call) => call[2])).toEqual([undefined, "c1", undefined]);
+  expect(client.getQueryData(sibling)).toBeUndefined();
 });
