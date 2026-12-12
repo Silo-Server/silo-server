@@ -1062,6 +1062,16 @@ func TestDisplacementRequiresCompleteGroup(t *testing.T) {
 		t.Errorf("lost verified correction after the theme partner disappeared: %+v", lost.patches)
 	}
 
+	// Another episode can temporarily make "Intro" mean a cold open.
+	// The rejected chapter is still on disk when that episode leaves.
+	season[1].Chapters = []models.MediaChapter{chapter("Opening", 55, 105)}
+	for _, w := range run(season[:2], 0).withdrawals {
+		if w.FileID == f.FileID {
+			t.Error("another episode's Opening chapter erased the correction")
+		}
+	}
+	season[1].Chapters = nil
+
 	// With a theme partner held out, only a cue inside the rejected
 	// chapter matches. The old chapter must not teach episode 2 its bounds.
 	fp[2].Points = pointsSharing(1400, 2, cue[:245], 193)

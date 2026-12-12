@@ -239,8 +239,9 @@ One exception applies when an earlier direct match disproved that chapter.
 Losing a comparison partner does not validate the rejected timing. While
 the chapter still meets the displacement and window checks, the scanner
 keeps the verified audio marker and excludes the chapter from anchor
-transfers and version copies. A new probe or a qualifying direct match
-can still change the timing.
+transfers and version copies. This also applies when another episode's
+`Opening` temporarily makes the rejected `Intro` chapter a cold open.
+A new probe or a qualifying direct match can still change the timing.
 
 Both fallback and correction replace the observed scanner marker in one
 transaction. Under a row lock the writer checks the
@@ -253,13 +254,17 @@ A failed replacement leaves the old marker available for playback until
 the next attempt. Without a fallback, the writer checks the same chapter
 evidence before withdrawing the scanner result. If a probe has added an
 opening, the next scan can restore it without a gap in playback markers.
-Only a comparison over the whole season group withdraws: a group with a
-failed or deferred fingerprint, or with a file left out because a manual or
-online marker holds its intro, withdraws nothing, since the missing file
-could be the partner that confirms an intro. A group with a held-out file
-stores a distinct input signature, so it is compared again in full once no
-file is held out, as after the held-out file is deleted. A failed marker
-write leaves the group `failed`, so the next run analyzes it again.
+
+A failed or deferred fingerprint prevents withdrawal. A file held out
+because of a manual or online marker could also confirm the old match,
+so the scanner usually waits for a complete comparison. The exception
+is a stale anchor transfer. If all possible anchors were available and
+none placed the intro, the scanner can replace the transfer with the
+file's own usable chapter or clear it if there is none.
+
+A group with a held-out file stores a distinct input signature. The
+scanner compares it again in full once no file is held out. A failed
+marker write leaves the group `failed`, so the next run analyzes it again.
 
 Chromaprint points summarize a window that starts at the point's timestamp,
 so raw matches start and end early. Fixed leads measured against authored

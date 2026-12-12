@@ -41,13 +41,19 @@ func (a *Analyzer) reconcileUnmatchedIntro(ctx context.Context, c Candidate, ope
 	var applied bool
 	var err error
 	chapter, ok := DetectChapterIntro(c.Chapters, openingNamed)
-	if ok && c.recap.prefix == 0 && !c.holdsRecapCorrection() {
-		// Losing a comparison partner doesn't validate the chapter that
-		// this file's audio disproved. Restoring it would also let it
-		// anchor other episodes and supply version copies again.
-		if c.holdsDisplacedCorrection() && c.audioContradicts(chapter, a.config) {
+	if c.holdsDisplacedCorrection() && c.recap.prefix == 0 {
+		// A peer's Opening can temporarily hide this file's Intro. Keep
+		// the correction while the rejected chapter is still present, or
+		// it could anchor other episodes again when that peer leaves.
+		own, present := chapter, ok
+		if !present && openingNamed {
+			own, present = DetectChapterIntro(c.Chapters, false)
+		}
+		if present && c.audioContradicts(own, a.config) {
 			return nil
 		}
+	}
+	if ok && c.recap.prefix == 0 && !c.holdsRecapCorrection() {
 		patch := introPatch(c, chapter)
 		patch.ReplaceScannerIntro = true
 		applied, err = a.repo.PatchMarker(ctx, patch)
