@@ -375,7 +375,7 @@ func TestHiddenFilesAreNotSidecars(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := sidecars[movie]; !slices.Equal(got, []string{"poster.jpg"}) {
+	if got := sidecars.metadata[movie]; !slices.Equal(got, []string{"poster.jpg"}) {
 		t.Fatalf("sidecars = %v, want [poster.jpg]", got)
 	}
 }
