@@ -23416,7 +23416,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "इस खाते से पासवर्ड से साइन इन नहीं किया जा सकता, इसलिए यह ब्रेक-ग्लास खाते का काम नहीं कर सकता। इसके लिए पासवर्ड सेट करें।"
+      "value": "इस खाते से पासवर्ड से साइन इन नहीं किया जा सकता, इसलिए यह ब्रेक-ग्लास खाते का काम नहीं कर सकता।"
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -23855,6 +23855,12 @@
     {
       "type": 0,
       "value": " के लिए Silo पासवर्ड से साइन इन किया जा सकता है।"
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "अपने खाते के लिए Silo पासवर्ड सेट करने को सर्वर के मालिक से कहें।"
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -79226,6 +79232,18 @@
     {
       "type": 0,
       "value": "मिटाया नहीं जा सका।"
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "इस सर्वर पर अनुरोध अभी भी जारी हैं। उन्हें पूरा होने दें, या पहले सर्वर बंद करें: बंद किए गए सर्वर को मिटाने पर उन अनुरोधों को विफल मार्क कर दिया जाता है, ताकि उन पर फिर से कोशिश की जा सके।"
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "राउटिंग नियम अभी भी इस सर्वर पर अनुरोध भेज रहे हैं। इसे मिटाने से पहले उन अनुरोधों को कहीं और भेजें। स्टैंडर्ड राउटिंग में ये नियम रुके हुए हैं: इन्हें बदलने के लिए एडवांस्ड राउटिंग पर स्विच करें।"
     }
   ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [

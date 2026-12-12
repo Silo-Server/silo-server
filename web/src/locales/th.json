@@ -21531,7 +21531,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "บัญชีนี้ลงชื่อเข้าใช้ด้วยรหัสผ่านไม่ได้ จึงใช้เป็นบัญชีฉุกเฉินไม่ได้ โปรดตั้งรหัสผ่านให้บัญชีนี้"
+      "value": "บัญชีนี้ลงชื่อเข้าใช้ด้วยรหัสผ่านไม่ได้ จึงใช้เป็นบัญชีฉุกเฉินไม่ได้"
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -21982,6 +21982,12 @@
     {
       "type": 0,
       "value": " ลงชื่อเข้าใช้ด้วยรหัสผ่าน Silo ได้"
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "โปรดขอให้เจ้าของเซิร์ฟเวอร์ตั้งรหัสผ่าน Silo ให้บัญชีของคุณ"
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -73244,6 +73250,18 @@
     {
       "type": 0,
       "value": "ลบไม่ได้"
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "ยังมีคำขอที่กำลังดำเนินการอยู่บนเซิร์ฟเวอร์นี้ รอให้คำขอเสร็จสิ้น หรือปิดใช้งานเซิร์ฟเวอร์ก่อน: การลบเซิร์ฟเวอร์ที่ปิดใช้งานแล้วจะทำเครื่องหมายคำขอเหล่านั้นว่าล้มเหลวเพื่อให้ลองอีกครั้งได้"
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "กฎการกำหนดเส้นทางยังคงส่งคำขอไปยังเซิร์ฟเวอร์นี้ เปลี่ยนให้ส่งไปที่อื่นก่อนลบเซิร์ฟเวอร์ ในการกำหนดเส้นทางแบบมาตรฐาน กฎเหล่านี้หยุดทำงานชั่วคราว: เปลี่ยนเป็นการกำหนดเส้นทางแบบขั้นสูงเพื่อแก้ไขกฎ"
     }
   ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [

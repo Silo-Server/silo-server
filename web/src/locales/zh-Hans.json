@@ -21315,7 +21315,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "此账户无法使用密码登录，因此不能作为应急账户。请为它设置密码。"
+      "value": "此账户无法使用密码登录，因此不能作为应急账户。"
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -21758,6 +21758,12 @@
     {
       "type": 0,
       "value": "可以使用Silo密码登录。"
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "请让服务器所有者为你的账户设置Silo密码。"
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -72836,6 +72842,18 @@
     {
       "type": 0,
       "value": "删除失败。"
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "此服务器上仍有正在处理的请求。请等待它们完成，或先禁用此服务器：删除已禁用的服务器会将这些请求标记为失败，以便重试。"
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "仍有路由规则将请求发送到此服务器。请先将它们改为发送到其他服务器，再删除此服务器。在“标准路由”下这些规则已暂停：请切换到“高级路由”以更改它们。"
     }
   ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [

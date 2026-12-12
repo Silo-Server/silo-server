@@ -3,6 +3,7 @@ package jellycompat
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -27,6 +28,55 @@ func TestHandleAuthenticateByNameRejectsOversizedBody(t *testing.T) {
 
 	if rec.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("status = %d, want %d; body %s", rec.Code, http.StatusRequestEntityTooLarge, rec.Body.String())
+	}
+}
+
+// The sign-in admission reads the one name the handler will sign in and
+// leaves the body for it. A body naming the field twice, in any letter case,
+// is not admitted, since the check and the handler could read different
+// names; neither is one the handler would refuse as too large.
+func TestPeekSignInNameLeavesTheBody(t *testing.T) {
+	big := `{"Username":"alice","Pw":"` + strings.Repeat("a", maxAuthenticateByNameBodyBytes) + `"}`
+	for _, tc := range []struct{ body, want string }{
+		{`{"Username":"alice","Pw":"x"}`, "alice"},
+		{`{"username":"alice"}`, "alice"},
+		{`{"Username":"alice","USERNAME":"bob"}`, ""},
+		{`{"Username":"alice","Username":"bob"}`, ""},
+		{`{"Username":"alice"} {"Username":"bob"}`, ""},
+		{`not json`, ""},
+		{big, ""},
+	} {
+		req := httptest.NewRequest(http.MethodPost, "/Users/AuthenticateByName", strings.NewReader(tc.body))
+		if got := peekSignInName(req); got != tc.want {
+			t.Errorf("name in %.40q = %q, want %q", tc.body, got, tc.want)
+		}
+		if rest, err := io.ReadAll(req.Body); err != nil || string(rest) != tc.body {
+			t.Errorf("body after the check differs from %.40q (err %v)", tc.body, err)
+		}
+	}
+}
+
+// The login budget is shared with native sign-in, so the admission asks
+// only about a Jellyfin password sign-in that names a device and a name.
+func TestSignInAdmissionRequestIsOnlyJellyfinSignIn(t *testing.T) {
+	const header = `MediaBrowser Client="Infuse-Direct", Device="Apple TV", DeviceId="dev-1", Version="8.4.7"`
+	for _, tc := range []struct {
+		method, path, auth string
+		want               bool
+	}{
+		{http.MethodPost, "/Users/AuthenticateByName", header, true},
+		{http.MethodPost, "/users/authenticatebyname", header, true},
+		{http.MethodPost, "/Users/AuthenticateByName/", header, true},
+		{http.MethodPost, "/api/v2/auth/login", header, false},
+		{http.MethodGet, "/Users/AuthenticateByName", header, false},
+		{http.MethodPost, "/Users/AuthenticateByName", `MediaBrowser Client="Infuse-Direct"`, false},
+	} {
+		req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(`{"Username":"alice","Pw":"x"}`))
+		req.Header.Set("Authorization", tc.auth)
+		device, name, ok := signInAdmissionRequest(req)
+		if ok != tc.want || (ok && (device != "dev-1" || name != "alice")) {
+			t.Errorf("%s %s with %q: (%q, %q, %v), want admitted = %v", tc.method, tc.path, tc.auth, device, name, ok, tc.want)
+		}
 	}
 }
 

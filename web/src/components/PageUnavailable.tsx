@@ -9,7 +9,8 @@ import { hasEarlierEntry } from "@/lib/navigationHistory";
 
 interface PageUnavailableProps {
   title: string;
-  description: string;
+  /** Omitted when the title already says everything there is to say. */
+  description?: string;
   /**
    * Set when the read failed rather than came back missing: the page leads
    * with Try again, and the icon reads as an error instead of a miss.
@@ -42,7 +43,9 @@ export default function PageUnavailable({
       <Icon aria-hidden="true" className="text-muted-foreground/50 size-10" />
       <div className="space-y-2">
         <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{title}</h1>
-        <p className="text-muted-foreground mx-auto max-w-md text-sm">{description}</p>
+        {description && (
+          <p className="text-muted-foreground mx-auto max-w-md text-sm">{description}</p>
+        )}
       </div>
       <div className="flex flex-wrap items-center justify-center gap-3">
         {onRetry && (

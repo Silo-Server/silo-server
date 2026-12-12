@@ -993,6 +993,18 @@ starting another.
 
 ## Sessions and socket
 
+`POST /Users/AuthenticateByName` treats `owner#Kids` as a request for the
+`Kids` profile on `owner` when that account exists, even if another account
+has the full username `owner#Kids`.
+
+When a username and email identify the same account without a profile suffix,
+both select the profile named after the account's username. For an account
+without a username, Silo matches the login name instead. It rejects ambiguous
+matches. If none matches, sign-in requires exactly one profile without a PIN.
+An explicit suffix selects the named profile. Only local accounts can use
+`password#PIN` to sign in to a PIN-protected profile.
+Directory sign-in sends the password as typed.
+
 Sign-in refuses an account holding a temporary password with `401` and a message to
 sign in to Silo first: Jellyfin clients cannot run the password change it requires
 (see [temporary passwords](auth-api.md#temporary-passwords)). The account's other
@@ -1128,8 +1140,12 @@ connection's shared budget, as described in
 - `POST /Users/AuthenticateByName` spends the per-IP and `login` budgets before
   the global budget, like native sign-in (`POST /api/v2/auth/login`). It shares
   the per-IP `login` counter with every native operation that spends that
-  budget. The account name also spends its
-  sign-in attempt budget, shared with native sign-in on every node
+  budget. Once that budget is spent, a device known for the sign-in name
+  at the same address can still sign in. For `alice#Kids`, the server checks
+  whether the device is known for `alice`
+  ([Sign-in rate limits](auth-api.md#sign-in-rate-limits)). The account name
+  also has an attempt budget shared with native sign-in across all nodes.
+  Copies of one password check count once until the repeat limit is reached
   ([Sign-in attempts per name](auth-api.md#sign-in-attempts-per-name)); a
   locked name answers 429 `TooManyRequests` with `Retry-After`. It reads at
   most 64 KiB of the body: when decoding the JSON value needs more, it answers
