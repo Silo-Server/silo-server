@@ -112,6 +112,7 @@ function AdminUserDetailPage() {
         description={t("web.admin.users.page.loadFailedDescription")}
         onRetry={() => void refetch()}
         retrying={isFetching}
+        autoFocusRetry={ownershipDisagrees}
       />
     ) : null;
   if (!user) {

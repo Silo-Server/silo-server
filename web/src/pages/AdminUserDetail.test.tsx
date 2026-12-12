@@ -105,6 +105,8 @@ vi.mock("@/hooks/queries/admin/users", () => ({
 }));
 vi.mock("@/hooks/queries/admin/userActivity", () => ({
   useAdminUserLiveSessions: () => ({ data: mocks.live, isError: false }),
+  useAdminUserWatchHistory: () => ({ data: [] }),
+  useAdminUserWatchSummary: () => ({ data: undefined }),
   useAdminUserDownloadSummary: () => ({ data: undefined }),
   useAdminUserRequestUsage: () => ({ data: undefined }),
   useAdminUserProfileActivity: () => ({ data: undefined }),
@@ -188,9 +190,7 @@ vi.mock("@/hooks/useAuth", () => ({
 vi.mock("./admin-users/detail/overview/OverviewTab", () => ({
   OverviewTab: () => <p>Overview content</p>,
 }));
-vi.mock("./admin-users/detail/activity/ActivityTab", () => ({
-  ActivityTab: () => <p>Activity content</p>,
-}));
+vi.mock("@/hooks/queries/admin/ips", () => ({ useUserIPs: () => ({ data: [] }) }));
 vi.mock("./admin-users/detail/downloads/DownloadsTab", () => ({
   DownloadsTab: () => <p>Downloads content</p>,
 }));
@@ -385,6 +385,36 @@ describe("header", () => {
     expect(screen.queryByRole("button", { name: "Set a password" })).toBeNull();
   });
 
+  it("moves focus from the history period menu to retry without losing the filter", async () => {
+    const ui = userEvent.setup();
+    mocks.user = { ...adminUser, role: "admin" };
+    mocks.viewer = { id: adminUser.id };
+    const path = "/admin/users/7?tab=activity";
+    renderUserDetail(path);
+    const period = screen.getByRole("combobox", { name: "Period" });
+    await ui.click(period);
+    await ui.click(await screen.findByRole("option", { name: "Last 7 days" }));
+    await ui.click(period);
+    expect(await screen.findByRole("listbox")).toBeInTheDocument();
+
+    mocks.viewerIsOwner = true;
+    mocks.userError = userProblem(503);
+    await act(() => router.navigate(path, { replace: true }));
+    expect(screen.queryByRole("listbox")).toBeNull();
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    await waitFor(() => expect(retry).toHaveFocus());
+
+    mocks.refetchUser.mockImplementationOnce(() => {
+      mocks.user = { ...mocks.user!, is_owner: true };
+      mocks.userError = null;
+      return router.navigate(path, { replace: true });
+    });
+    await ui.keyboard("{Enter}");
+    await screen.findByRole("listbox");
+    await ui.keyboard("{Escape}");
+    expect(period).toHaveTextContent("Last 7 days");
+  });
+
   it("keeps the retry button clear of an open unlink confirmation", async () => {
     const ui = userEvent.setup();
     mocks.user = { ...adminUser, role: "admin" };
@@ -416,6 +446,7 @@ describe("header", () => {
     await act(() => router.navigate(path, { replace: true }));
     const retry = await screen.findByRole("button", { name: "Try again" });
     expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(retry).toHaveFocus());
 
     mocks.refetchUser.mockImplementationOnce(() => {
       mocks.user = { ...mocks.user!, is_owner: true };
