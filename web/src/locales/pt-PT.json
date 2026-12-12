@@ -26009,7 +26009,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Esta conta não pode iniciar sessão com uma palavra-passe, por isso não pode servir de conta de emergência. Defina uma palavra-passe para a conta."
+      "value": "Esta conta não pode iniciar sessão com uma palavra-passe, por isso não pode servir de conta de emergência."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -26464,6 +26464,12 @@
     {
       "type": 0,
       "value": " pode iniciar sessão com uma palavra-passe do Silo."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Peça ao proprietário do servidor que defina uma palavra-passe do Silo para a sua conta."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [

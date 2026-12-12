@@ -25717,7 +25717,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Esta cuenta no puede iniciar sesión con contraseña, así que no puede servir como cuenta de emergencia. Establece una contraseña para ella."
+      "value": "Esta cuenta no puede iniciar sesión con contraseña, así que no puede servir como cuenta de emergencia."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -26160,6 +26160,12 @@
     {
       "type": 0,
       "value": " puede iniciar sesión con una contraseña de Silo."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Pide al propietario del servidor que establezca una contraseña de Silo para tu cuenta."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [

@@ -21143,7 +21143,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Akaun ini tidak boleh log masuk dengan kata laluan, jadi ia tidak boleh berfungsi sebagai akaun kecemasan. Tetapkan kata laluan untuknya."
+      "value": "Akaun ini tidak boleh log masuk dengan kata laluan, jadi ia tidak boleh berfungsi sebagai akaun kecemasan."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -21586,6 +21586,12 @@
     {
       "type": 0,
       "value": " boleh log masuk dengan kata laluan Silo."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Minta pemilik pelayan menetapkan kata laluan Silo untuk akaun anda."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [

@@ -21143,7 +21143,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Akun ini tidak dapat masuk dengan kata sandi, sehingga tidak dapat berfungsi sebagai break-glass. Tetapkan kata sandi untuk akun ini."
+      "value": "Akun ini tidak dapat masuk dengan kata sandi, sehingga tidak dapat berfungsi sebagai break-glass."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -21586,6 +21586,12 @@
     {
       "type": 0,
       "value": " dapat masuk dengan kata sandi Silo."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Minta pemilik server untuk menetapkan kata sandi Silo untuk akun Anda."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [

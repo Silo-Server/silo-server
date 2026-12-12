@@ -21415,7 +21415,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "此帳號無法使用密碼登入，因此無法作為緊急存取帳號。請為其設定密碼。"
+      "value": "此帳號無法使用密碼登入，因此無法作為緊急存取帳號。"
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -21858,6 +21858,12 @@
     {
       "type": 0,
       "value": " 可以使用 Silo 密碼登入。"
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "請要求伺服器擁有者為你的帳號設定 Silo 密碼。"
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [

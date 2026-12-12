@@ -23480,7 +23480,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "This account can't sign in with a password, so it can't act as break-glass. Set a password for it."
+      "value": "This account can't sign in with a password, so it can't act as break-glass."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -23923,6 +23923,12 @@
     {
       "type": 0,
       "value": " can sign in with a Silo password."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Ask the server owner to set a Silo password for your account."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [

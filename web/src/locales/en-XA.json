@@ -25584,7 +25584,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "⟦Ţĥîš åççöûñţ çåñ'ţ šîĝñ îñ ŵîţĥ å þåššŵöŕđ, šö îţ çåñ'ţ åçţ åš ƀŕéåķ-ĝļåšš. Šéţ å þåššŵöŕđ ƒöŕ îţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Ţĥîš åççöûñţ çåñ'ţ šîĝñ îñ ŵîţĥ å þåššŵöŕđ, šö îţ çåñ'ţ åçţ åš ƀŕéåķ-ĝļåšš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -26083,6 +26083,12 @@
     {
       "type": 0,
       "value": " çåñ šîĝñ îñ ŵîţĥ å Šîļö þåššŵöŕđ.~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "⟦Åšķ ţĥé šéŕṽéŕ öŵñéŕ ţö šéţ å Šîļö þåššŵöŕđ ƒöŕ ýöûŕ åççöûñţ.~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [

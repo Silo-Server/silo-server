@@ -28054,7 +28054,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Tento účet se nemůže přihlásit heslem, takže nemůže sloužit jako nouzový. Nastavte mu heslo."
+      "value": "Tento účet se nemůže přihlásit heslem, takže nemůže sloužit jako nouzový."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -28533,6 +28533,12 @@
     {
       "type": 0,
       "value": " se může přihlásit heslem Silo."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Požádejte vlastníka serveru, aby pro váš účet nastavil heslo Silo."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [

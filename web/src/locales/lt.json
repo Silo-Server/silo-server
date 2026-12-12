@@ -28370,7 +28370,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Ši paskyra negali prisijungti slaptažodžiu, todėl negali būti avarinė. Nustatykite jai slaptažodį."
+      "value": "Ši paskyra negali prisijungti slaptažodžiu, todėl negali būti avarinė."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -28837,6 +28837,12 @@
     {
       "type": 0,
       "value": " gali prisijungti su „Silo“ slaptažodžiu."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Paprašykite serverio savininko nustatyti jūsų paskyrai „Silo“ slaptažodį."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
