@@ -62,6 +62,7 @@ func prepareCapabilityOperation[I, O any](op *Operation, handler func(context.Co
 		panic("apiv2: capability documents must be GET operations")
 	}
 	op.Conditional = true
+	op.WeakValidator = true
 	if err := checkConcurrencyShape(*op, reflect.TypeFor[I](), output); err != nil {
 		panic(fmt.Sprintf("apiv2: %s: %v", op.OperationID, err))
 	}
@@ -111,7 +112,8 @@ func prepareCapabilityOperation[I, O any](op *Operation, handler func(context.Co
 			return nil, NewProblem(TypeInternalError, "The capability document could not be encoded.")
 		}
 		digest = sha256.Sum256(append([]byte(operationID+"\x00"), data...))
-		tag := EntityTag{Opaque: hex.EncodeToString(digest[:])}
+		// The tag is weak so the document compresses (IdentityEncoded).
+		tag := EntityTag{Opaque: hex.EncodeToString(digest[:]), Weak: true}
 		v.FieldByIndex(etagField).SetString(tag.String())
 		v.FieldByIndex(cacheField).SetString(cachePrivateNoCache)
 		input := reflect.ValueOf(in).Elem()

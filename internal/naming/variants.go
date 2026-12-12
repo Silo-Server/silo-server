@@ -4,6 +4,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -13,8 +14,6 @@ var (
 	plexEditionTagRe      = regexp.MustCompile(`(?i)\{edition-([^}]+)\}`)
 	presentationPartRe    = regexp.MustCompile(`(?i)(?:^|[.\-_\s])(cd|disc|part|pt)(?:\s*|[._-]?)(\d{1,2})(?:$|[.\-_\s])`)
 	variantReleaseGroupRe = regexp.MustCompile(`(?i)(?:^|[.\s_-])(?:remux|web[ ._-]?dl|webrip|bluray|bdrip|brrip|hdr|dv|2160p|1080p|720p|x264|x265|h\.?264|h\.?265|hevc|av1|aac|ac3|eac3|dts|truehd|atmos).*-([a-z0-9][a-z0-9-]{1,31})$`)
-	variantCleanupSepRe   = regexp.MustCompile(`[.\-_]+`)
-	variantWhitespaceRe   = regexp.MustCompile(`\s+`)
 	editionApostrophes    = strings.NewReplacer("’", "'", "‘", "'", "ʼ", "'")
 	// A movie's disc, part, or disc-image folder that holds its video belongs
 	// to the movie folder above it and names no edition of its own.
@@ -102,7 +101,7 @@ func EditionDisplayLabel(key string) string {
 		}
 	}
 
-	parts := strings.Fields(strings.NewReplacer("_", " ", "-", " ").Replace(normalized))
+	parts := strings.Fields(underscoreDashToSpace.Replace(normalized))
 	for i, part := range parts {
 		switch part {
 		case "imax":
@@ -167,8 +166,10 @@ func parseVariantHints(filePath string, libraryType string, libraryRoots ...stri
 			}
 		}
 	}
+	var folderTitle string
+	var folderYear int
 	if hints.EditionKey == "" {
-		folderTitle, folderYear, _ := parseInferFolderTitleYear(itemFolder)
+		folderTitle, folderYear, _ = parseInferFolderTitleYear(itemFolder)
 		if raw, key := parseEditionHeuristic(baseNoExt, folderTitle, folderYear); key != "" {
 			hints.EditionRaw = raw
 			hints.EditionKey = key
@@ -176,8 +177,9 @@ func parseVariantHints(filePath string, libraryType string, libraryRoots ...stri
 			hints.EditionConfidence = floatPtr(0.7)
 		}
 	}
-	if hints.EditionKey == "" {
-		folderTitle, folderYear, _ := parseInferFolderTitleYear(itemFolder)
+	// The movie stem only drops text from the name, so a comparison-safe
+	// suffix needs its word in the name itself.
+	if hints.EditionKey == "" && mayHaveComparisonSafeSuffix(baseNoExt) {
 		if stem := parseInferMovieStem(baseNoExt, folderTitle, folderYear); stem.Title != "" {
 			if _, raw, key, ok := comparisonSafeEditionSuffix(stem.Title); ok {
 				hints.EditionRaw = raw
@@ -211,6 +213,9 @@ func parseVariantHints(filePath string, libraryType string, libraryRoots ...stri
 		return hints
 	}
 
+	if !mayHavePresentationPart(baseNoExt) {
+		return hints
+	}
 	if match := presentationPartRe.FindStringSubmatch(" " + baseNoExt + " "); match != nil {
 		partIndex, _ := strconv.Atoi(match[2])
 		ctx := ResolvePathContext(cleanPath, libraryType, libraryRoots...)
@@ -228,6 +233,9 @@ func parseVariantHints(filePath string, libraryType string, libraryRoots ...stri
 // plexEditionTag returns the first {edition-...} tag in name that names an
 // edition, skipping empty ones such as {edition- }.
 func plexEditionTag(name string) (string, string) {
+	if !strings.Contains(name, "{") {
+		return "", ""
+	}
 	for _, match := range plexEditionTagRe.FindAllStringSubmatch(name, -1) {
 		raw := strings.TrimSpace(match[1])
 		if key := normalizeEditionKey(raw); key != "" {
@@ -259,16 +267,18 @@ func editionItemFolder(baseNoExt string, dirs []string, seriesLibrary, rootRelat
 func editionHeuristicSurface(baseNoExt string, folderTitle string, folderYear int) string {
 	surface := stripFolderTags(baseNoExt)
 	surface = stripVariantReleaseGroup(surface)
-	surface = plexEditionTagRe.ReplaceAllString(surface, " ")
+	if strings.Contains(surface, "{") {
+		surface = plexEditionTagRe.ReplaceAllString(surface, " ")
+	}
 	if stem := parseInferMovieStem(surface, folderTitle, folderYear); stem.Title != "" && stem.Year != 0 {
 		surface = stem.Remainder
-	} else if m := inferTitleYearRe.FindStringSubmatch(surface); m != nil {
-		surface = strings.TrimSpace(strings.TrimPrefix(surface, m[0]))
+	} else if loc, ok := matchTitleYear(surface, false); ok {
+		surface = strings.TrimSpace(surface[loc.end:])
 	} else {
 		surface = trimFolderTitle(surface, folderTitle)
 	}
 	surface = variantQualityTokenRe.ReplaceAllString(surface, " ")
-	return collapseWhitespace(strings.NewReplacer(".", " ", "_", " ", "-", " ").Replace(surface))
+	return collapseWhitespace(dotUnderscoreDashToSpace.Replace(surface))
 }
 
 // trimFolderTitle drops the folder's title from the start of a yearless file
@@ -279,7 +289,7 @@ func trimFolderTitle(surface, folderTitle string) string {
 	if want == "" {
 		return surface
 	}
-	words := strings.Fields(strings.NewReplacer(".", " ", "_", " ", "-", " ").Replace(surface))
+	words := strings.Fields(dotUnderscoreDashToSpace.Replace(surface))
 	for i := len(words); i > 0; i-- {
 		if normalizeInferComparable(strings.Join(words[:i], " ")) == want {
 			return strings.Join(words[i:], " ")
@@ -289,6 +299,12 @@ func trimFolderTitle(surface, folderTitle string) string {
 }
 
 func parseEditionHeuristic(surface string, folderTitle string, folderYear int) (string, string) {
+	// editionHeuristicSurface only removes text, or replaces it with spaces,
+	// after stripping provider tags, so it cannot form an edition word the
+	// tag-free name lacks.
+	if tagFree := stripFolderTags(surface); isASCIIText(tagFree) && !mayNameEdition(tagFree) {
+		return "", ""
+	}
 	candidate := editionHeuristicSurface(surface, folderTitle, folderYear)
 	if candidate == "" {
 		return "", ""
@@ -304,9 +320,13 @@ func parseEditionHeuristic(surface string, folderTitle string, folderYear int) (
 		raw   string
 		rule  editionRule
 	}
-	matches := make([]match, 0, len(editionRules))
+	var matches []match
 	tokenSet := make(map[string]struct{})
-	for _, rule := range editionRules {
+	asciiCandidate := isASCIIText(candidate)
+	for i, rule := range editionRules {
+		if asciiCandidate && !strings.Contains(lower, editionRuleNeedles[i]) {
+			continue
+		}
 		indices := rule.re.FindAllStringIndex(candidate, -1)
 		for _, idx := range indices {
 			raw := collapseWhitespace(candidate[idx[0]:idx[1]])
@@ -358,7 +378,10 @@ func parseEditionHeuristic(surface string, folderTitle string, folderYear int) (
 }
 
 func comparisonSafeEditionSuffix(surface string) (prefix string, raw string, key string, ok bool) {
-	cleaned := collapseWhitespace(strings.NewReplacer(".", " ", "_", " ").Replace(strings.TrimSpace(surface)))
+	if !mayHaveComparisonSafeSuffix(surface) {
+		return "", "", "", false
+	}
+	cleaned := collapseWhitespace(dotUnderscoreToSpace.Replace(strings.TrimSpace(surface)))
 	if cleaned == "" {
 		return "", "", "", false
 	}
@@ -403,9 +426,9 @@ func StripComparisonSafeEditionSuffix(surface string) string {
 
 func normalizeEditionKey(raw string) string {
 	cleaned := strings.TrimSpace(strings.ToLower(raw))
-	cleaned = strings.NewReplacer("'", "", "\"", "", "&", " and ").Replace(cleaned)
-	cleaned = variantCleanupSepRe.ReplaceAllString(cleaned, " ")
-	cleaned = variantWhitespaceRe.ReplaceAllString(cleaned, " ")
+	cleaned = editionKeyPunctuation.Replace(cleaned)
+	cleaned = replaceSeparatorRuns(cleaned)
+	cleaned = collapseRegexpSpace(cleaned)
 	cleaned = strings.TrimSpace(cleaned)
 	return strings.ReplaceAll(cleaned, " ", "_")
 }
@@ -436,6 +459,9 @@ func EditionAliasFamily(key string) string {
 }
 
 func stripVariantReleaseGroup(surface string) string {
+	if !strings.Contains(surface, "-") {
+		return surface
+	}
 	match := variantReleaseGroupRe.FindStringSubmatchIndex(surface)
 	if len(match) < 4 {
 		return surface
@@ -500,11 +526,55 @@ func inferEditionTokenKey(token string) string {
 
 func normalizePresentationGroup(baseNoExt string, matched string) string {
 	group := strings.Replace(baseNoExt, matched, " ", 1)
-	group = strings.NewReplacer(".", " ", "_", " ", "-", " ").Replace(group)
-	group = variantWhitespaceRe.ReplaceAllString(group, " ")
+	group = dotUnderscoreDashToSpace.Replace(group)
+	group = collapseRegexpSpace(group)
 	return strings.TrimSpace(group)
 }
 
 func floatPtr(value float64) *float64 {
 	return &value
 }
+
+// mayNameEdition reports whether ASCII text contains any edition rule's needle.
+func mayNameEdition(text string) bool {
+	return containsAnyFoldASCII(text, editionNeedles)
+}
+
+// mayHaveComparisonSafeSuffix reports whether text can hold a
+// comparison-safe edition suffix: non-ASCII text, or ASCII text containing
+// the needle of a rule that allows one.
+func mayHaveComparisonSafeSuffix(text string) bool {
+	return !isASCIIText(text) || containsAnyFoldASCII(text, comparisonSafeNeedles)
+}
+
+var comparisonSafeNeedles = func() []string {
+	var needles []string
+	for i, rule := range editionRules {
+		if needle := editionRuleNeedles[i]; rule.comparisonSafeSuffix && !slices.Contains(needles, needle) {
+			needles = append(needles, needle)
+		}
+	}
+	return needles
+}()
+
+// editionRuleNeedles holds, for each editionRules entry, a lowercase literal
+// every match contains. It proves absence only for ASCII text (see
+// fastmatch.go).
+var editionRuleNeedles = func() []string {
+	needles := make([]string, len(editionRules))
+	for i, rule := range editionRules {
+		needles[i] = requiredLiteral(rule.re)
+	}
+	return needles
+}()
+
+// editionNeedles lists each distinct editionRules needle once.
+var editionNeedles = func() []string {
+	needles := make([]string, 0, len(editionRules))
+	for i := range editionRules {
+		if needle := editionRuleNeedles[i]; !slices.Contains(needles, needle) {
+			needles = append(needles, needle)
+		}
+	}
+	return needles
+}()

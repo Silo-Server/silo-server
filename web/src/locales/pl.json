@@ -548,7 +548,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "To parowanie wygasło, zostało anulowane lub zostało już użyte. Uruchom ponownie „Dodaj komputer Mac” w panelu administratora."
+      "value": "To parowanie wygasło, zostało anulowane lub zostało już użyte. Sparuj ponownie komputer Mac w panelu administratora."
     }
   ],
   "error.not_acceptable": [
@@ -1197,6 +1197,30 @@
     {
       "type": 0,
       "value": "Nowości"
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "Tytuły, o które poprosiła dowolna osoba, a które są już w bibliotece."
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "Ostatnie prośby"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "Tytuły z twoich próśb, które są już w bibliotece."
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "Twoje prośby"
     }
   ],
   "home.recipe.returningShowsDefault.description": [
@@ -2143,6 +2167,276 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "profiles.farm.alpaca": [
+    {
+      "type": 0,
+      "value": "Alpaka"
+    }
+  ],
+  "profiles.farm.amina": [
+    {
+      "type": 0,
+      "value": "Amina w pomarańczowym hidżabie"
+    }
+  ],
+  "profiles.farm.animals": [
+    {
+      "type": 0,
+      "value": "Zwierzęta"
+    }
+  ],
+  "profiles.farm.apple": [
+    {
+      "type": 0,
+      "value": "Jabłko"
+    }
+  ],
+  "profiles.farm.arun": [
+    {
+      "type": 0,
+      "value": "Arun w niebieskiej czapce z daszkiem"
+    }
+  ],
+  "profiles.farm.barn": [
+    {
+      "type": 0,
+      "value": "Stodoła"
+    }
+  ],
+  "profiles.farm.bea": [
+    {
+      "type": 0,
+      "value": "Bea z czerwoną opaską"
+    }
+  ],
+  "profiles.farm.buildings": [
+    {
+      "type": 0,
+      "value": "Budynki"
+    }
+  ],
+  "profiles.farm.carrot": [
+    {
+      "type": 0,
+      "value": "Marchewka"
+    }
+  ],
+  "profiles.farm.cat": [
+    {
+      "type": 0,
+      "value": "Kot ze stodoły"
+    }
+  ],
+  "profiles.farm.corn": [
+    {
+      "type": 0,
+      "value": "Kukurydza"
+    }
+  ],
+  "profiles.farm.cow": [
+    {
+      "type": 0,
+      "value": "Krowa"
+    }
+  ],
+  "profiles.farm.dev": [
+    {
+      "type": 0,
+      "value": "Dev w fioletowym turbanie"
+    }
+  ],
+  "profiles.farm.donkey": [
+    {
+      "type": 0,
+      "value": "Osioł"
+    }
+  ],
+  "profiles.farm.duck": [
+    {
+      "type": 0,
+      "value": "Kaczka"
+    }
+  ],
+  "profiles.farm.farmers": [
+    {
+      "type": 0,
+      "value": "Rolnicy"
+    }
+  ],
+  "profiles.farm.farmhouse": [
+    {
+      "type": 0,
+      "value": "Dom wiejski"
+    }
+  ],
+  "profiles.farm.goat": [
+    {
+      "type": 0,
+      "value": "Koza"
+    }
+  ],
+  "profiles.farm.hana": [
+    {
+      "type": 0,
+      "value": "Hana w żółtym daszku"
+    }
+  ],
+  "profiles.farm.harvest": [
+    {
+      "type": 0,
+      "value": "Plony"
+    }
+  ],
+  "profiles.farm.harvester": [
+    {
+      "type": 0,
+      "value": "Kombajn zbożowy"
+    }
+  ],
+  "profiles.farm.hen": [
+    {
+      "type": 0,
+      "value": "Kura"
+    }
+  ],
+  "profiles.farm.horse": [
+    {
+      "type": 0,
+      "value": "Koń"
+    }
+  ],
+  "profiles.farm.june": [
+    {
+      "type": 0,
+      "value": "June w słomkowym kapeluszu"
+    }
+  ],
+  "profiles.farm.kit": [
+    {
+      "type": 0,
+      "value": "Kit w turkusowej czapce"
+    }
+  ],
+  "profiles.farm.loader": [
+    {
+      "type": 0,
+      "value": "Miniładowarka"
+    }
+  ],
+  "profiles.farm.lou": [
+    {
+      "type": 0,
+      "value": "Lou w zielonych okularach"
+    }
+  ],
+  "profiles.farm.luis": [
+    {
+      "type": 0,
+      "value": "Luis w kowbojskim kapeluszu"
+    }
+  ],
+  "profiles.farm.machines": [
+    {
+      "type": 0,
+      "value": "Maszyny"
+    }
+  ],
+  "profiles.farm.malik": [
+    {
+      "type": 0,
+      "value": "Malik z dredami"
+    }
+  ],
+  "profiles.farm.max": [
+    {
+      "type": 0,
+      "value": "Max z rudymi lokami"
+    }
+  ],
+  "profiles.farm.mei": [
+    {
+      "type": 0,
+      "value": "Mei ze srebrnymi włosami"
+    }
+  ],
+  "profiles.farm.otis": [
+    {
+      "type": 0,
+      "value": "Otis z białym wąsem"
+    }
+  ],
+  "profiles.farm.pickup": [
+    {
+      "type": 0,
+      "value": "Pikap"
+    }
+  ],
+  "profiles.farm.pig": [
+    {
+      "type": 0,
+      "value": "Świnia"
+    }
+  ],
+  "profiles.farm.pumpkin": [
+    {
+      "type": 0,
+      "value": "Dynia"
+    }
+  ],
+  "profiles.farm.rabbit": [
+    {
+      "type": 0,
+      "value": "Królik"
+    }
+  ],
+  "profiles.farm.rosa": [
+    {
+      "type": 0,
+      "value": "Rosa w czerwonych okularach"
+    }
+  ],
+  "profiles.farm.samir": [
+    {
+      "type": 0,
+      "value": "Samir z siwą brodą"
+    }
+  ],
+  "profiles.farm.sheep": [
+    {
+      "type": 0,
+      "value": "Owca"
+    }
+  ],
+  "profiles.farm.sheepdog": [
+    {
+      "type": 0,
+      "value": "Owczarek"
+    }
+  ],
+  "profiles.farm.silo": [
+    {
+      "type": 0,
+      "value": "Silos zbożowy"
+    }
+  ],
+  "profiles.farm.tala": [
+    {
+      "type": 0,
+      "value": "Tala z warkoczem"
+    }
+  ],
+  "profiles.farm.tractor": [
+    {
+      "type": 0,
+      "value": "Traktor"
+    }
+  ],
+  "profiles.farm.windmill": [
+    {
+      "type": 0,
+      "value": "Wiatrak"
     }
   ],
   "requests.error.create": [
@@ -32110,6 +32404,12 @@
     {
       "type": 0,
       "value": "Ponów teraz"
+    }
+  ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "Czas trwania filmu zbyt mocno różni się od długości pliku wideo."
     }
   ],
   "web.admin.common.libraryEditor.matcher.score": [
@@ -68775,12 +69075,6 @@
       "value": "Aplikacja Silo Node"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Dodaj komputer Mac"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -68853,10 +69147,10 @@
       "value": "Utwórz parowanie"
     }
   ],
-  "web.admin.nodes.addMac.description": [
+  "web.admin.nodes.addMac.downloadApp": [
     {
       "type": 0,
-      "value": "Użyj komputera Mac z procesorem Apple silicon jako węzła transkodowania. Konwertuje on wideo przy użyciu własnego sprzętu."
+      "value": "Pobierz aplikację Silo Node"
     }
   ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
@@ -68981,16 +69275,40 @@
       "value": "Terminal"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Dodaj komputer Mac"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "To połączenie nie jest szyfrowane. Używaj go tylko w zaufanej sieci."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Kontener Silo"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "Inna maszyna uruchamia obraz Docker Silo jako węzeł transkodowania. Podajesz jej adres."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "Jak działa węzeł"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Komputer Mac z procesorem Apple silicon"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Aplikacja Silo Node paruje komputer Mac z tym serwerem, a komputer Mac konwertuje wideo za pomocą własnego sprzętu."
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [
@@ -121473,6 +121791,12 @@
       "value": "Na liście do obejrzenia"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "Słowo kluczowe"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -146712,6 +147036,12 @@
       "value": "Wybrane na podstawie twojej historii oglądania"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "Tytuły z twoich próśb, które są już w bibliotece"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -146888,6 +147218,12 @@
       "value": "Najnowsze według daty premiery"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Prośby wszystkich osób, już w bibliotece"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -146902,6 +147238,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Własne prośby każdej osoby, już w bibliotece"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -148358,10 +148700,22 @@
       "value": "Tytuły według daty premiery, od najnowszych."
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Prośby wszystkich osób, już w bibliotece."
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "Wybrane na podstawie historii oglądania każdej osoby."
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Własne prośby każdej osoby, już w bibliotece."
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -148568,10 +148922,22 @@
       "value": "Nowe premiery"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Ostatnie prośby"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "Polecane dla Ciebie"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Twoje prośby"
     }
   ],
   "web.home.rows.kinds.retiredAward": [
@@ -163392,7 +163758,7 @@
   "web.profiles.editor.presetsHint": [
     {
       "type": 0,
-      "value": "Wybierz styl DiceBear, pokaż losowe zabawne warianty lub zostaw puste, aby zachować inicjały. Własny obraz zastępuje gotowe awatary."
+      "value": "Wybierz awatar lub zostaw puste, aby wyświetlić inicjały."
     }
   ],
   "web.profiles.editor.presetsShowing": [

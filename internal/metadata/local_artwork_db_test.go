@@ -2,9 +2,11 @@ package metadata
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -188,4 +190,225 @@ func TestRecachedSidecarRetiresTheOldCopyThroughRevisionGCDB(t *testing.T) {
 			t.Errorf("replaced %s outlived its grace period", key)
 		}
 	}
+}
+
+// interleavingCacher stands in for the artwork store and runs during, with the
+// number of the call, once a worker has read the file and before it finishes
+// its job, which is the window an explicit re-read can land in.
+type interleavingCacher struct {
+	fakeByteImageCacher
+	during    func(call int)
+	failFirst bool
+}
+
+func (c *interleavingCacher) CacheImageBytes(ctx context.Context, data []byte, req CacheImageRequest) (*CacheImageResult, error) {
+	call := len(c.byteReqs) + 1
+	if c.during != nil {
+		c.during(call)
+	}
+	if c.failFirst && call == 1 {
+		c.byteReqs = append(c.byteReqs, data)
+		return nil, errors.New("artwork store unavailable")
+	}
+	return c.fakeByteImageCacher.CacheImageBytes(ctx, data, req)
+}
+
+// rereadCopy is one poster job being copied by a worker, with the processor
+// and cacher that copy it.
+type rereadCopy struct {
+	contentID string
+	path      string
+	processor *ImageCacheProcessor
+	cacher    *interleavingCacher
+	job       *models.MetadataImageCacheJob
+}
+
+// rereadHarness queues, claims and inspects the jobs of
+// TestExplicitRereadStartsFreshCopyDB.
+type rereadHarness struct {
+	pool  *pgxpool.Pool
+	repo  *ImageCacheJobRepository
+	items *catalog.ItemRepository
+	run   string
+}
+
+func (h *rereadHarness) input(f *rereadCopy, requeue, reread bool) EnqueueImageCacheJobInput {
+	return EnqueueImageCacheJobInput{
+		TargetType: ImageCacheTargetItem, TargetContentID: f.contentID, SeriesID: f.contentID,
+		SourcePath: "file://" + f.path, ContentType: "movies", ImageType: ImageCacheImagePoster,
+		RequeueSucceeded: requeue, Reread: reread,
+	}
+}
+
+func (h *rereadHarness) jobRow(t *testing.T, f *rereadCopy) (status string, attempts int, rerun bool, lockedBy, lastError string) {
+	t.Helper()
+	if err := h.pool.QueryRow(context.Background(), `
+		SELECT status, attempt_count, rerun_requested, locked_by, last_error
+		FROM metadata_image_cache_jobs WHERE target_content_id = $1`, f.contentID).Scan(&status, &attempts, &rerun, &lockedBy, &lastError); err != nil {
+		t.Fatalf("read job: %v", err)
+	}
+	return status, attempts, rerun, lockedBy, lastError
+}
+
+// start queues the poster's job, has a worker claim it, and returns the copy
+// with the worker about to copy.
+func (h *rereadHarness) start(t *testing.T, name string) *rereadCopy {
+	t.Helper()
+	ctx := context.Background()
+	dir := t.TempDir()
+	f := &rereadCopy{contentID: h.run + "-" + name, path: filepath.Join(dir, "poster.jpg")}
+	if err := os.WriteFile(f.path, []byte("old bytes"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.items.Upsert(ctx, &models.MediaItem{
+		ContentID: f.contentID, Type: "movie", Title: name, Status: "matched",
+		PosterSourcePath: "file://" + f.path,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.repo.Enqueue(ctx, h.input(f, false, false)); err != nil {
+		t.Fatal(err)
+	}
+	f.cacher = &interleavingCacher{fakeByteImageCacher: fakeByteImageCacher{thumbhash: "th"}}
+	f.processor = NewImageCacheProcessorWithTargets(h.repo, f.cacher, nil, ImageCacheProcessorTargets{Items: h.items})
+	f.processor.SetLibraryRootResolver(&fakeLibraryRootResolver{roots: []string{dir}})
+	claimed, err := h.repo.claimDueForTarget(ctx, "worker-1", f.contentID, 1)
+	if err != nil || len(claimed) != 1 {
+		t.Fatalf("claim = %d jobs, %v; want the queued poster job", len(claimed), err)
+	}
+	f.job = claimed[0]
+	return f
+}
+
+func (h *rereadHarness) enqueue(t *testing.T, f *rereadCopy, requeue, reread bool) {
+	t.Helper()
+	if _, err := h.repo.EnqueueBatch(context.Background(), []EnqueueImageCacheJobInput{h.input(f, requeue, reread)}); err != nil {
+		t.Fatalf("enqueue: %v", err)
+	}
+}
+
+// request changes the file under the running copy, then has a scan and, unless
+// scanOnly, an explicit refresh enqueue the same source.
+func (h *rereadHarness) request(t *testing.T, f *rereadCopy, scanOnly bool) {
+	t.Helper()
+	f.cacher.during = func(call int) {
+		if call != 1 {
+			return
+		}
+		if err := os.WriteFile(f.path, []byte("new bytes, longer"), 0o644); err != nil {
+			t.Error(err)
+		}
+		// A scan's enqueue, with or without a cached copy to keep.
+		h.enqueue(t, f, false, false)
+		h.enqueue(t, f, true, false)
+		if status, _, rerun, _, _ := h.jobRow(t, f); status != ImageCacheStatusRunning || rerun {
+			t.Errorf("after a scan's enqueue the job is %s with rerun_requested %v, want running and not requested", status, rerun)
+		}
+		if scanOnly {
+			return
+		}
+		h.enqueue(t, f, false, true)
+		if status, _, rerun, lockedBy, _ := h.jobRow(t, f); status != ImageCacheStatusRunning || !rerun || lockedBy != "worker-1" {
+			t.Errorf("after an explicit enqueue the job is %s with rerun_requested %v and lease %q, want the running copy kept and a rerun requested", status, rerun, lockedBy)
+		}
+	}
+}
+
+func (h *rereadHarness) wantFreshJob(t *testing.T, f *rereadCopy) {
+	t.Helper()
+	if status, attempts, rerun, lockedBy, lastError := h.jobRow(t, f); status != ImageCacheStatusQueued || attempts != 0 || rerun || lockedBy != "" || lastError != "" {
+		t.Fatalf("after the first copy finished the job is %s/%d rerun %v lease %q error %q, want a fresh queued job", status, attempts, rerun, lockedBy, lastError)
+	}
+}
+
+func (h *rereadHarness) wantCopies(t *testing.T, f *rereadCopy, want ...string) {
+	t.Helper()
+	var got []string
+	for _, data := range f.cacher.byteReqs {
+		got = append(got, string(data))
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("copies = %q, want %q", got, want)
+	}
+}
+
+// TestExplicitRereadStartsFreshCopyDB pins that an admin's explicit re-read is
+// not satisfied by a copy that was already running: that copy may have read the
+// file before the request, so its job goes back to the queue when it finishes,
+// whether it succeeded or failed, and the next copy publishes last. A scan's
+// enqueue of the same source leaves the running copy alone.
+func TestExplicitRereadStartsFreshCopyDB(t *testing.T) {
+	pool := localArtworkTestPool(t)
+	ctx := context.Background()
+	h := &rereadHarness{
+		pool: pool, repo: NewImageCacheJobRepository(pool), items: catalog.NewItemRepository(pool),
+		run: fmt.Sprintf("explicit-reread-%d", time.Now().UnixNano()),
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(ctx, `DELETE FROM metadata_image_cache_jobs WHERE target_content_id LIKE $1`, h.run+"-%")
+		_, _ = pool.Exec(ctx, `DELETE FROM media_items WHERE content_id LIKE $1`, h.run+"-%")
+	})
+
+	t.Run("a copy that succeeded runs again", func(t *testing.T) {
+		f := h.start(t, "succeeded")
+		h.request(t, f, false)
+		if outcome := f.processor.processOne(ctx, f.job).outcome; outcome != "succeeded" {
+			t.Fatalf("first copy outcome = %q, want succeeded", outcome)
+		}
+		h.wantFreshJob(t, f)
+		if err := f.processor.CacheTargetArtwork(ctx, f.contentID); err != nil {
+			t.Fatalf("drain: %v", err)
+		}
+		h.wantCopies(t, f, "old bytes", "new bytes, longer")
+		if status, _, rerun, _, _ := h.jobRow(t, f); status != ImageCacheStatusSucceeded || rerun {
+			t.Fatalf("after the second copy the job is %s with rerun_requested %v, want succeeded", status, rerun)
+		}
+	})
+
+	t.Run("a copy that failed runs again with a fresh budget", func(t *testing.T) {
+		f := h.start(t, "failed")
+		f.cacher.failFirst = true
+		h.request(t, f, false)
+		if outcome := f.processor.processOne(ctx, f.job).outcome; outcome != "failed" {
+			t.Fatalf("first copy outcome = %q, want failed", outcome)
+		}
+		h.wantFreshJob(t, f)
+		if err := f.processor.CacheTargetArtwork(ctx, f.contentID); err != nil {
+			t.Fatalf("drain: %v", err)
+		}
+		h.wantCopies(t, f, "old bytes", "new bytes, longer")
+	})
+
+	// A copy returned to the queue unfinished (a canceled run, a lost lease)
+	// keeps the request; the copy claimed next reads the file after it, so it
+	// answers the request and no third copy follows.
+	t.Run("a copy claimed after the request answers it", func(t *testing.T) {
+		f := h.start(t, "requeued")
+		h.enqueue(t, f, false, true)
+		if err := os.WriteFile(f.path, []byte("new bytes, longer"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.repo.RequeueClaimed(ctx, []int64{f.job.ID}, "worker-1"); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.processor.CacheTargetArtwork(ctx, f.contentID); err != nil {
+			t.Fatalf("drain: %v", err)
+		}
+		h.wantCopies(t, f, "new bytes, longer")
+		if status, _, rerun, _, _ := h.jobRow(t, f); status != ImageCacheStatusSucceeded || rerun {
+			t.Fatalf("the job is %s with rerun_requested %v, want succeeded and not requested", status, rerun)
+		}
+	})
+
+	t.Run("a scan's enqueue leaves the running copy to finish", func(t *testing.T) {
+		f := h.start(t, "scan")
+		h.request(t, f, true)
+		if outcome := f.processor.processOne(ctx, f.job).outcome; outcome != "succeeded" {
+			t.Fatalf("copy outcome = %q, want succeeded", outcome)
+		}
+		if status, _, rerun, _, _ := h.jobRow(t, f); status != ImageCacheStatusSucceeded || rerun {
+			t.Fatalf("the job is %s with rerun_requested %v, want succeeded and not requested", status, rerun)
+		}
+		h.wantCopies(t, f, "old bytes")
+	})
 }

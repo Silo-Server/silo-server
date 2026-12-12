@@ -1,9 +1,9 @@
 // Package mediacontainer lists the media containers Silo catalogs: the file
 // extensions the scanner admits as video and audio, and the FFmpeg demuxers
 // that read them. The scanner decides what a library file is from these
-// lists, and a transcode node that reads its sources through the core admits
-// exactly these demuxers on a relayed input (nodesource), so the two cannot
-// disagree.
+// lists, and every FFmpeg or ffprobe launch on a cataloged file — local or
+// relayed through the core (nodesource) — admits exactly these demuxers, so
+// they cannot disagree.
 package mediacontainer
 
 import (
@@ -110,3 +110,35 @@ func Demuxers() []string {
 	slices.Sort(names)
 	return slices.Compact(names)
 }
+
+var (
+	admittedDemuxers = func() map[string]bool {
+		set := make(map[string]bool)
+		for _, name := range Demuxers() {
+			set[name] = true
+		}
+		return set
+	}()
+	formatWhitelist         = strings.Join(Demuxers(), ",")
+	localConcatEntryOptions = "option protocol_whitelist file\noption format_whitelist " + formatWhitelist + "\n"
+)
+
+// FormatWhitelist returns the comma-separated FFmpeg -format_whitelist value
+// covering every demuxer that may read a cataloged video or audio file.
+func FormatWhitelist() string { return formatWhitelist }
+
+// AdmitsFormat reports whether an FFmpeg/ffprobe format_name (which may list
+// comma-separated aliases such as "matroska,webm" or "mov,mp4,m4a,3gp,3g2,mj2")
+// matches at least one cataloged container demuxer.
+func AdmitsFormat(formatName string) bool {
+	for name := range strings.SplitSeq(formatName, ",") {
+		if admittedDemuxers[strings.TrimSpace(name)] {
+			return true
+		}
+	}
+	return false
+}
+
+// LocalConcatEntryOptions returns the ffconcat directives that hold a local
+// file entry to the file protocol and the cataloged container demuxers.
+func LocalConcatEntryOptions() string { return localConcatEntryOptions }

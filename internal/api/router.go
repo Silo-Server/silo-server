@@ -572,11 +572,8 @@ func newChiRouter(deps Dependencies) chi.Router {
 	// profile, which withholds admin powers from a profile-less admin
 	// request. Wired with checkPrimaryProfile; nil disables that check.
 	var householdRequiresProfile apimw.HouseholdProfileRequirement
-	// lookupProfile resolves a profile for the given user, returning nil when it
-	// does not exist. Shared by the acting-admin primary check and the
-	// diagnostics profile-attribution validator so both read profile state
-	// (IsPrimary, IsChild) the same way.
-	var lookupProfile func(ctx context.Context, userID int, profileID string) (*userstore.Profile, error)
+	// Both the acting admin check and diagnostics attribution use the account's profile store.
+	var lookupProfile diagnostics.ProfileLookup
 	if deps.UserStoreProvider != nil {
 		userStores := deps.UserStoreProvider
 		lookupProfile = func(ctx context.Context, userID int, profileID string) (*userstore.Profile, error) {
@@ -684,23 +681,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			diagnosticsStore,
 			slog.Default(),
 		)
-		if lookupProfile != nil {
-			// Attribute reports only to a profile that belongs to the account and
-			// is not a child profile; child profiles must not perform diagnostics
-			// actions per the design, so reject their attribution here.
-			diagnosticsService.SetProfileAttributionValidator(diagnostics.NewProfileAttributionValidator(
-				func(ctx context.Context, userID int, profileID string) (bool, bool, error) {
-					profile, err := lookupProfile(ctx, userID, profileID)
-					if err != nil {
-						return false, false, err
-					}
-					if profile == nil {
-						return false, false, nil
-					}
-					return true, profile.IsChild, nil
-				},
-			))
-		}
+		diagnosticsService.SetProfileLookup(lookupProfile)
 		diagnosticsHandler = handlers.NewDiagnosticsHandler(
 			diagnosticsService,
 		)
@@ -1234,7 +1215,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 					return strings.TrimSpace(enabled) != "false"
 				},
 			}
-			onboardingHandler = handlers.NewOnboardingHandler(deps.UserStoreProvider, onboardingGates)
+			onboardingHandler = handlers.NewOnboardingHandler(deps.UserStoreProvider, onboardingGates, invitations.NewRepository(deps.DB))
 		}
 
 		autoscanRepo := autoscan.NewRepository(deps.DB, deps.SecretCipher)
@@ -2360,6 +2341,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 		sectionFetcher.RatingSources = deps.RatingSources
 		if watchlistTitles != nil {
 			sectionFetcher.WatchlistPromoter = watchlistTitles
+		}
+		if requestSvc != nil {
+			sectionFetcher.RequestedTitles = requestSvc
 		}
 		sectionFetcher.CollectionRepo = catalog.NewLibraryCollectionRepository(deps.DB)
 		sectionFetcher.NextUpRepo = catalog.NewNextUpRepository(deps.DB, deps.UserStoreProvider)
@@ -3504,7 +3488,11 @@ func newChiRouter(deps Dependencies) chi.Router {
 	if sectionHandler != nil {
 		v2deps.HomeSections = sectionHandler
 	}
-	v2deps.Recipes = &handlers.RecipeHandler{}
+	recipeHandler := &handlers.RecipeHandler{}
+	if requestSvc != nil {
+		recipeHandler.RequestsEnabled = requestSvc.RequestsEnabled
+	}
+	v2deps.Recipes = recipeHandler
 	if personalDataHandler != nil && itemsHandler != nil {
 		v2deps.PersonalLists = personalDataHandler
 		v2deps.NotInterested = personalDataHandler
@@ -3787,11 +3775,10 @@ func useBaseMiddleware(r chi.Router, deps Dependencies) {
 	r.Use(middleware.Recoverer)
 	r.Use(apimw.Metrics)
 
-	// Compress text-like responses (JSON, SVG, …), while leaving exact bulk
-	// media routes unwrapped so their io.ReaderFrom/sendfile path survives,
-	// and serving validator-bearing v2 responses identity-encoded so a strong
-	// ETag names exactly one representation (apiv2.IdentityEncoded).
-	r.Use(httpstream.CompressWithExclusions(skipNativeMediaCompression, apiv2.IdentityEncoded))
+	// Compress text-like responses (JSON, SVG, subtitles, …), while leaving
+	// exact bulk media routes unwrapped so their io.ReaderFrom/sendfile path
+	// survives.
+	r.Use(httpstream.CompressWithExclusions(skipNativeMediaCompression, skipNativeResponseCompression, nativeCompressibleTypes...))
 
 	// Activity logging (before auth — captures all requests including failed auth).
 	if deps.ActivityLogWriter != nil {
@@ -3819,6 +3806,18 @@ func nodeConfigSettings(settings serversettings.SettingsStore) func(context.Cont
 	}
 }
 
+// nativeCompressibleTypes adds the subtitle formats the API sends to the
+// compressor's defaults, which already hold WebVTT.
+var nativeCompressibleTypes = append(httpstream.DefaultCompressibleTypes(), "text/x-ssa", "application/x-subrip")
+
+// skipNativeResponseCompression keeps two kinds of response identity-encoded:
+// a v2 response with a strong ETag, so the tag names exactly one
+// representation (apiv2.IdentityEncoded), and a subtitle too long for the
+// compressor to keep its length (playback.KeepSubtitleLength).
+func skipNativeResponseCompression(r *http.Request, h http.Header) bool {
+	return apiv2.IdentityEncoded(r, h) || playback.KeepSubtitleLength(r, h)
+}
+
 func skipNativeMediaCompression(r *http.Request) bool {
 	// The node control routes stay identity-encoded: the configuration
 	// response carries a strong ETag that names exactly one representation,
@@ -3838,8 +3837,10 @@ func skipNativeMediaCompression(r *http.Request) bool {
 		return true
 	case len(p) == 4 && p[2] == "stream" && p[3] != "":
 		return true
-	case len(p) == 7 && p[2] == "playback" && p[3] == "transcode" && p[4] != "" && p[5] == "segment" && p[6] != "":
+	case len(p) == 6 && p[2] == "stream" && p[3] != "" && p[4] == "subtitles" && strings.HasSuffix(strings.ToLower(p[5]), ".sup"):
 		return true
+	case len(p) == 7 && p[2] == "playback" && p[3] == "transcode" && p[4] != "" && p[5] == "segment" && p[6] != "":
+		return !strings.HasSuffix(strings.ToLower(p[6]), ".vtt")
 	case len(p) == 5 && p[2] == "downloads" && p[3] != "" && (p[4] == "file" || p[4] == "file-proxy"):
 		return true
 	case len(p) == 3 && (p[2] == "direct-download" || p[2] == "direct-download-proxy"):

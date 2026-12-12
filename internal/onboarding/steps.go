@@ -133,5 +133,6 @@ var tourSteps = []Step{
 		Title: "Pick a few favorites",
 		Body:  "Choose a handful of titles you love so your recommendations aren't starting cold.",
 		Route: "/taste-seed",
+		gate:  gateRecommendations,
 	},
 }

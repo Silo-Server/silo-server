@@ -489,8 +489,8 @@ func (s *hlsStreams) relaySegment(w http.ResponseWriter, r *http.Request, nodeUR
 	w.Header().Del("Pragma")
 	if resp.StatusCode == http.StatusOK || resp.StatusCode == http.StatusPartialContent {
 		w.Header().Set("Content-Type", hlsSegmentMimeType)
-		w.Header().Set("Cache-Control", hlsCacheControl)
 	}
+	setABSMediaNoStore(w.Header(), hlsCacheControl)
 	sw := httpstream.NewRollingDeadlineWriter(w)
 	sw.WriteHeader(resp.StatusCode)
 	if r.Method == http.MethodHead {

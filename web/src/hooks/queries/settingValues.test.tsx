@@ -1,16 +1,18 @@
 import type { ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import listEffectiveSettingsUnknownKey from "../../../../contracts/api/v2/fixtures/list_effective_settings_unknown_key.json";
 import { v2Problem } from "@/api/v2/problems.test-support";
 import { V2ProblemError } from "@/api/v2/request";
 import { SETTING_KEYS } from "@/lib/settingsContract";
+import { storage } from "@/utils/storage";
 import {
   settingsCapabilitiesSupportKey,
   type SettingIdentity,
   useClearSettingValue,
+  useEffectiveSettings,
   useSetSettingValue,
   useSettingsCapabilities,
   useSettingValue,
@@ -22,6 +24,11 @@ vi.mock("@/api/v2/request", async () => {
   const actual = await vi.importActual<typeof import("@/api/v2/request")>("@/api/v2/request");
   return { ...actual, v2: v2Mock };
 });
+
+// The effective read is profile-scoped: the server answers it only for the
+// profile the request names, so the suites below act as a signed-in profile.
+beforeEach(() => storage.set(storage.KEYS.PROFILE_ID, "profile-1"));
+afterEach(() => storage.remove(storage.KEYS.PROFILE_ID));
 
 function wrapper({ children }: { children: ReactNode }) {
   const queryClient = new QueryClient({
@@ -365,5 +372,37 @@ describe("keyed effective reads", () => {
     );
     expect(result.current.titleArt.value).toBe(false);
     expect(effectiveCalls()).toHaveLength(3);
+  });
+});
+
+describe("effective reads before a profile is chosen", () => {
+  afterEach(() => {
+    cleanup();
+    v2Mock.mockReset();
+    v2Mock.mockResolvedValue(undefined);
+  });
+
+  it("waits for a profile instead of sending a read the server refuses", async () => {
+    storage.remove(storage.KEYS.PROFILE_ID);
+    v2Mock.mockResolvedValue({
+      items: [{ key: SETTING_KEYS.PLAYBACK_AUTO_SKIP_RECAP, source: "default", value: false }],
+    });
+
+    const { result, rerender } = renderHook(
+      () => useEffectiveSettings({ keys: [SETTING_KEYS.PLAYBACK_AUTO_SKIP_RECAP] }),
+      { wrapper },
+    );
+    // Signed in, no profile yet: the sole-profile bootstrap or "Who's
+    // watching?" picks one a moment later.
+    expect(result.current.fetchStatus).toBe("idle");
+    // Keyed reads go out from a zero-delay batch timer; let it run first.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(v2Mock).not.toHaveBeenCalled();
+
+    storage.set(storage.KEYS.PROFILE_ID, "profile-1");
+    rerender();
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(v2Mock).toHaveBeenCalledTimes(1);
   });
 });

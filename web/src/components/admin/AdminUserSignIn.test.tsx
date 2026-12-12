@@ -173,6 +173,17 @@ function mount(
   );
 }
 
+/** A 422 that refuses the password itself, with the rule it broke. */
+function passwordRefusal(detail: string) {
+  return new V2ProblemError("op", {
+    type: "https://siloserver.org/docs/api/v2/problems/validation_failed",
+    title: "Validation failed",
+    status: 422,
+    detail: "The request is not valid.",
+    errors: [{ location: "body.password", code: "invalid", detail }],
+  } as never);
+}
+
 const opCalls = (op: string) => calls.filter((call) => call.op === op);
 
 describe("AdminUserSignIn identities", () => {
@@ -265,15 +276,7 @@ describe("AdminUserSignIn password and break-glass", () => {
   it("counts password limits the way the server does and shows its field detail", async () => {
     const user = userEvent.setup();
     const detail = "The password must be at most 72 bytes.";
-    state.updateAdminUser.mockRejectedValueOnce(
-      new V2ProblemError("op", {
-        type: "https://siloserver.org/docs/api/v2/problems/validation_failed",
-        title: "Validation failed",
-        status: 422,
-        detail: "The request is not valid.",
-        errors: [{ location: "body.password", code: "invalid", detail }],
-      } as never),
-    );
+    state.updateAdminUser.mockRejectedValueOnce(passwordRefusal(detail));
     mount();
     await user.click(screen.getByRole("button", { name: "Set a password" }));
     const dialog = await screen.findByRole("dialog");
@@ -291,6 +294,67 @@ describe("AdminUserSignIn password and break-glass", () => {
     await user.click(within(dialog).getByRole("button", { name: "Set password" }));
     expect(within(dialog).getByRole("alert")).toHaveTextContent("Use no more than 72 bytes.");
     expect(state.updateAdminUser).toHaveBeenCalledTimes(1);
+  });
+
+  it("marks the password invalid only for a password refusal, until it changes", async () => {
+    const user = userEvent.setup();
+    const detail = "Include at least one capital letter.";
+    state.updateAdminUser
+      .mockRejectedValueOnce(problem("conflict", 409, "The account changed."))
+      .mockRejectedValueOnce(passwordRefusal(detail));
+    mount();
+    await user.click(screen.getByRole("button", { name: "Set a password" }));
+    const dialog = await screen.findByRole("dialog");
+    const input = within(dialog).getByLabelText("New password");
+    const send = () => user.click(within(dialog).getByRole("button", { name: "Set password" }));
+
+    await user.type(input, "short");
+    await send();
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(input).toHaveAccessibleDescription(
+      expect.stringContaining("Use at least 8 characters."),
+    );
+    await user.type(input, "er");
+    expect(input).not.toHaveAttribute("aria-invalid");
+    // The refusal's alert goes with it.
+    expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
+
+    await user.type(input, " still");
+    await send();
+    expect(await within(dialog).findByRole("alert")).toBeInTheDocument();
+    expect(input).not.toHaveAttribute("aria-invalid");
+    // An error that isn't about the password stays while it is edited.
+    await user.type(input, "!");
+    expect(within(dialog).getByRole("alert")).toHaveTextContent("The account changed.");
+    await user.type(input, "{Backspace}");
+
+    await send();
+    await waitFor(() => expect(input).toHaveAttribute("aria-invalid", "true"));
+    expect(input).toHaveAccessibleDescription(expect.stringContaining(detail));
+    // Undoing the edit does not bring the refusal back.
+    await user.type(input, "x");
+    await user.type(input, "{Backspace}");
+    expect(input).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("leaves a password edited while saving unmarked when the server refuses the sent one", async () => {
+    const user = userEvent.setup();
+    let refuse: (err: unknown) => void = () => {};
+    state.updateAdminUser.mockImplementationOnce(
+      () => new Promise((_, reject) => (refuse = reject)),
+    );
+    mount();
+    await user.click(screen.getByRole("button", { name: "Set a password" }));
+    const dialog = await screen.findByRole("dialog");
+    const input = within(dialog).getByLabelText("New password");
+    await user.type(input, "long enough");
+    await user.click(within(dialog).getByRole("button", { name: "Set password" }));
+    await waitFor(() => expect(state.updateAdminUser).toHaveBeenCalled());
+    await user.type(input, "!");
+    refuse(passwordRefusal("Too weak."));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Too weak.");
+    expect(input).not.toHaveAttribute("aria-invalid");
   });
 
   it("lets the owner make an admin break-glass", async () => {

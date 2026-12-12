@@ -44,8 +44,10 @@ for a single item does not take the lock.
    the result (`episode-version-copy:v1`).
 
    A title is intro-like when it holds the word `Intro` or `Introduction`,
-   starts with `OP`, or names the opening, with typographic dashes read as
-   hyphens: `Opening` followed by what plays (`Opening Credits`,
+   is `OP` in upper case after any chapter number, alone or followed by a
+   number or by a space, colon or hyphen and more text (`OP`, `OP2`,
+   `OP: <song>`, `3. OP`), or names the opening, with typographic dashes read
+   as hyphens: `Opening` followed by what plays (`Opening Credits`,
    `Opening & Credits`, `Opening Titles`, `Opening Theme`, `Opening Sequence`,
    `Opening Song`, `Opening Video`) anywhere in the title except right after a
    letter, digit or dash; after any chapter number, `Opening` alone or followed
@@ -61,8 +63,8 @@ for a single item does not take the lock.
    Many anime releases title the cold open `Intro` and the opening song `OP`.
    So when any file of the season group (below), the file itself included,
    has an opening song chapter (`OP`, `OP2`, `OP: …`, `Opening`, `Opening 2`,
-   `Opening: …`, `Opening - …` or `Opening- …`, the `Opening` forms also after
-   a chapter number as in `3. Opening`, but not `Opening Credits`,
+   `Opening: …`, `Opening - …` or `Opening- …`, each also after a chapter
+   number as in `3. OP` or `3. Opening`, but not `Opening Credits`,
    `Opening-Night` or `Opening (…)`), an `Intro` or `Introduction` chapter
    there is read as a cold open and is not the intro.
    This list is narrower than the intro titles above because one such chapter
