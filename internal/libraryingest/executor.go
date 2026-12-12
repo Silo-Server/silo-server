@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/cache"
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/librarykind"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/notifications"
@@ -35,6 +36,12 @@ type Matcher interface {
 	RetryUnmatchedItemsByFolderAndPathPrefix(ctx context.Context, folderID int, pathPrefix string) (retried int, stillUnmatched int, err error)
 }
 
+// tvQuietWindowFlusher releases series roots after a directory scan has
+// delivered all the files in its scope.
+type tvQuietWindowFlusher interface {
+	FlushTVQuietWindow(ctx context.Context, folderID int, pathPrefix string) error
+}
+
 // LocalSidecarChecker re-applies the local sidecar metadata (NFO, artwork) of
 // matched items under a scanned scope whose sidecar files changed, and returns
 // the content IDs it re-applied. listing is what the scan read, nil when it
@@ -55,12 +62,20 @@ type FolderRepository interface {
 	UpdateLastScanned(ctx context.Context, id int, scannedAt time.Time) error
 }
 
+type folderReadCacheWarmer interface {
+	GetByID(ctx context.Context, id int) (*models.MediaFolder, error)
+}
+
 // SkippedRootRepository persists and reconciles skipped roots discovered by scans.
 type SkippedRootRepository interface {
 	Upsert(ctx context.Context, root models.SkippedMediaRoot) error
 	Delete(ctx context.Context, folderID int, rootPath string) error
 	DeleteMissingByFolder(ctx context.Context, folderID int, seenRoots []string) error
 	DeleteMissingInScope(ctx context.Context, folderID int, scopePath string, seenRoots []string) error
+}
+
+type skippedRootReconciler interface {
+	ReconcileSkippedMediaRoots(ctx context.Context, folderID int, fullFolder bool, scopes, cleared []string, roots []models.SkippedMediaRoot) error
 }
 
 // Result captures the outcome of a full ingest run for one scope.
@@ -218,7 +233,7 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 	}
 
 	// Wrap the caller's context so we can cancel from CancelLibrary.
-	scanCtx, cancel := context.WithCancel(ctx)
+	scanCtx, cancel := context.WithCancel(catalog.WithFolderReadCache(ctx))
 	defer cancel()
 
 	claim := scopeClaim{
@@ -243,6 +258,11 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 		CurrentScope: claim.path,
 	})
 	runStartedAt := time.Now().UTC()
+	// Prime the ingest folder-read cache before concurrent drainers and the
+	// scanner race on the first GetByID lookup.
+	if warmer, ok := e.folders.(folderReadCacheWarmer); ok {
+		_, _ = warmer.GetByID(scanCtx, folder.ID)
+	}
 	drainerStopCtx, stopDrainers := context.WithCancel(context.Background())
 	defer stopDrainers()
 	drainerErrCh := make(chan error, 1)
@@ -254,7 +274,6 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 			"scope_count", len(matchScopes),
 		)
 		for _, scopePath := range matchScopes {
-			scopePath := scopePath
 			drainerWG.Go(func() {
 				ticker := time.NewTicker(scopedDrainInterval)
 				defer ticker.Stop()
@@ -282,6 +301,9 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 						}
 						cancel()
 						return
+					}
+					if processed > 0 {
+						continue
 					}
 					select {
 					case <-scanCtx.Done():
@@ -331,7 +353,10 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 		return nil, err
 	}
 	matchScopes = scanMatchScopes
-	if shouldWaitForTVQueueSettle(folder, scanResult, ingestsUnlinked(ctx)) {
+	settleTV := shouldWaitForTVQueueSettle(folder, scanResult, ingestsUnlinked(ctx))
+	flusher, canFlush := e.matcher.(tvQuietWindowFlusher)
+	flushTV := settleTV && mode != scopeModeFile && canFlush && e.tvDrainSettleWindow <= 0
+	if settleTV && !flushTV {
 		settleWindow := e.tvDrainSettleWindow
 		if settleWindow <= 0 {
 			settleWindow = scopedTVDrainSettleWindow
@@ -345,9 +370,13 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 		select {
 		case <-scanCtx.Done():
 			timer.Stop()
+			stopDrainers()
+			drainerWG.Wait()
 			return nil, scanCtx.Err()
 		case drainerErr := <-drainerErrCh:
 			timer.Stop()
+			stopDrainers()
+			drainerWG.Wait()
 			return nil, drainerErr
 		case <-timer.C:
 		}
@@ -366,6 +395,17 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 	case drainerErr := <-drainerErrCh:
 		return nil, drainerErr
 	default:
+	}
+	if flushTV {
+		for _, scopePath := range matchScopes {
+			if err := flusher.FlushTVQuietWindow(scanCtx, folder.ID, scopePath); err != nil {
+				slog.WarnContext(scanCtx, "library ingest: failed to flush TV queue quiet window; queued roots will drain on schedule", "component", "libraryingest",
+					"folder_id", folder.ID,
+					"scope", scopePath,
+					"error", err,
+				)
+			}
+		}
 	}
 	if err := e.reconcileSkippedRoots(scanCtx, folder.ID, folder.Type, mode, claim.path, matchScopes, scanResult, folder.Paths...); err != nil {
 		return nil, err
@@ -685,6 +725,23 @@ func (e *Executor) reconcileSkippedRoots(
 		}
 	}
 
+	if repo, ok := e.folders.(skippedRootReconciler); ok {
+		byPath := make(map[string]scanner.RootObservation, len(observations))
+		for _, observation := range observations {
+			byPath[observation.RootPath] = observation
+		}
+		roots := make([]models.SkippedMediaRoot, 0, len(byPath))
+		var cleared []string
+		for _, observation := range byPath {
+			if observation.HasProviderIDs {
+				cleared = append(cleared, observation.RootPath)
+			} else {
+				roots = append(roots, skippedRoot(folderID, observation))
+			}
+		}
+		return repo.ReconcileSkippedMediaRoots(ctx, folderID, mode == scopeModeLibrary, matchScopes, cleared, roots)
+	}
+
 	seenRootsByScope := make(map[string][]string, len(matchScopes))
 	for _, scope := range matchScopes {
 		seenRootsByScope[scope] = []string{}
@@ -702,13 +759,7 @@ func (e *Executor) reconcileSkippedRoots(
 				}
 			}
 		} else {
-			if err := e.skippedRootRepo.Upsert(ctx, models.SkippedMediaRoot{
-				MediaFolderID:  folderID,
-				RootPath:       observation.RootPath,
-				Reason:         observation.Reason,
-				SampleFilePath: observation.SampleFilePath,
-				FileCount:      observation.FileCount,
-			}); err != nil {
+			if err := e.skippedRootRepo.Upsert(ctx, skippedRoot(folderID, observation)); err != nil {
 				return fmt.Errorf("upsert skipped root %q: %w", observation.RootPath, err)
 			}
 			seenSkippedRoots = append(seenSkippedRoots, observation.RootPath)
@@ -735,6 +786,16 @@ func (e *Executor) reconcileSkippedRoots(
 	}
 
 	return nil
+}
+
+func skippedRoot(folderID int, observation scanner.RootObservation) models.SkippedMediaRoot {
+	return models.SkippedMediaRoot{
+		MediaFolderID:  folderID,
+		RootPath:       observation.RootPath,
+		Reason:         observation.Reason,
+		SampleFilePath: observation.SampleFilePath,
+		FileCount:      observation.FileCount,
+	}
 }
 
 // begin records claim as running. When claim overlaps a scan already running
