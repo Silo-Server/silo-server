@@ -42,6 +42,7 @@ const mocks = vi.hoisted(() => ({
   /** The account read arrived without a strong ETag (a proxy stripped it). */
   noEditor: false,
   refetchUser: vi.fn(),
+  identities: [] as unknown[],
   live: [] as unknown[],
   setSignIn: vi.fn(),
 }));
@@ -63,6 +64,7 @@ vi.mock("@/hooks/queries/admin/users", () => ({
   useAdminPolicyDefaults: () => ({ data: POLICY_DEFAULTS }),
   useViewerIsOwner: () => mocks.viewerIsOwner ?? false,
   useAdminUsers: () => ({
+    dataUpdatedAt: 1,
     data:
       mocks.viewer && mocks.viewerIsOwner !== undefined
         ? [{ id: mocks.viewer.id, is_owner: mocks.viewerIsOwner }]
@@ -168,7 +170,7 @@ vi.mock("@/hooks/queries/admin/externalSignIn", () => ({
   useExternalSignInCapabilities: () => ({
     data: { available: true, admin_identities: true, break_glass: true, provider_recheck: true },
   }),
-  useAdminUserIdentities: () => ({ data: [], isLoading: false, isError: false }),
+  useAdminUserIdentities: () => ({ data: mocks.identities, isLoading: false, isError: false }),
   useUnlinkAdminUserIdentity: () => ({ mutate: vi.fn(), isPending: false }),
   useLinkAdminUserIdentity: () => ({ mutate: vi.fn(), isPending: false }),
 }));
@@ -246,7 +248,8 @@ beforeEach(() => {
   mocks.available = true;
   mocks.userError = null;
   mocks.noEditor = false;
-  mocks.refetchUser.mockReset();
+  mocks.refetchUser.mockReset().mockResolvedValue(undefined);
+  mocks.identities = [];
   mocks.live = [];
   mocks.setSignIn.mockReset();
 });
@@ -341,6 +344,37 @@ describe("header", () => {
     expect(mocks.refetchUser).toHaveBeenCalledTimes(1);
   });
 
+  it("suspends owner actions and restores a password draft when the list is stale", async () => {
+    const ui = userEvent.setup();
+    mocks.user = { ...adminUser, role: "admin", is_owner: true, password_login: false };
+    mocks.viewer = { id: adminUser.id };
+    mocks.viewerIsOwner = undefined;
+    const path = "/admin/users/7?tab=sign-in";
+    renderUserDetail(path);
+    await ui.click(screen.getByRole("button", { name: "Set a password" }));
+    await ui.type(await screen.findByLabelText("New password"), "draft");
+
+    mocks.viewerIsOwner = false;
+    let confirm!: () => void;
+    mocks.refetchUser.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        confirm = resolve;
+      }),
+    );
+    await act(() => router.navigate(path, { replace: true }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryAllByRole("button", { name: /^Set (a )?password$/ })).toHaveLength(0);
+    expect(screen.queryByRole("switch", { name: "Break-glass account" })).toBeNull();
+    await act(async () => confirm());
+    expect(await screen.findByLabelText("New password")).toHaveValue("draft");
+    await ui.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByRole("button", { name: "Set password" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Set a password" })).toBeEnabled();
+    expect(screen.getByRole("switch", { name: "Break-glass account" })).toBeEnabled();
+  });
+
   it("offers a retry if the server cannot confirm a disputed owner", () => {
     mocks.user = { ...adminUser, role: "admin", is_owner: true, password_login: false };
     mocks.viewer = { id: adminUser.id };
@@ -349,6 +383,47 @@ describe("header", () => {
 
     expect(screen.getByRole("heading", { name: "Couldn't load this user" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Set a password" })).toBeNull();
+  });
+
+  it("keeps the retry button clear of an open unlink confirmation", async () => {
+    const ui = userEvent.setup();
+    mocks.user = { ...adminUser, role: "admin" };
+    mocks.viewer = { id: adminUser.id };
+    mocks.identities = [{ id: "4", provider_name: "Company SSO", username: "taylor" }];
+    const path = "/admin/users/7?tab=sign-in";
+    renderUserDetail(path);
+    await ui.click(screen.getByRole("button", { name: "Unlink Company SSO (taylor)" }));
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+
+    mocks.viewerIsOwner = true;
+    mocks.userError = userProblem(503);
+    await act(() => router.navigate(path, { replace: true }));
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeEnabled();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("lets the admin retry an ownership check without losing an open identity form", async () => {
+    const ui = userEvent.setup();
+    mocks.user = { ...adminUser, role: "admin", password_login: false };
+    mocks.viewer = { id: adminUser.id };
+    const path = "/admin/users/7?tab=sign-in";
+    renderUserDetail(path);
+    await ui.click(screen.getByRole("button", { name: "Connect identity" }));
+    await ui.type(await screen.findByLabelText("Subject"), "test-subject");
+
+    mocks.viewerIsOwner = true;
+    mocks.userError = userProblem(503);
+    await act(() => router.navigate(path, { replace: true }));
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    mocks.refetchUser.mockImplementationOnce(() => {
+      mocks.user = { ...mocks.user!, is_owner: true };
+      mocks.userError = null;
+      return router.navigate(path, { replace: true });
+    });
+    await ui.click(retry);
+    expect(await screen.findByLabelText("Subject")).toHaveValue("test-subject");
   });
 
   it("sets a password for an account without password sign-in from its Sign-in tab", async () => {

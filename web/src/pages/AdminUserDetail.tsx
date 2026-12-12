@@ -18,6 +18,7 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import PageUnavailable from "@/components/PageUnavailable";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
 import { Button } from "@/components/ui/button";
+import { DialogPortalsSuspended } from "@/components/ui/portal-container-context";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { useAccessGroups } from "@/hooks/queries/admin/accessGroups";
 import { useAdminUserProfiles } from "@/hooks/queries/admin/history";
@@ -75,8 +76,16 @@ function AdminUserDetailPage() {
   // A paginated list can finish last even when it read this account first.
   // Confirm an ownership change with one direct read when the caches disagree.
   const ownershipDisagrees = viewer && user?.id === viewer.id && user.is_owner !== viewer.is_owner;
+  const [checkedList, setCheckedList] = useState<number | null>(null);
   useEffect(() => {
-    if (ownershipDisagrees) void refetch();
+    if (!ownershipDisagrees) return;
+    let current = true;
+    void refetch().then(() => {
+      if (current) setCheckedList(listUpdatedAt);
+    });
+    return () => {
+      current = false;
+    };
   }, [ownershipDisagrees, listUpdatedAt, refetch]);
 
   const [authority] = useState(captureAdminUserAuthority);
@@ -94,7 +103,8 @@ function AdminUserDetailPage() {
   const [disableOpen, setDisableOpen] = useState(false);
   const [deleteEditor, setDeleteEditor] = useState<AdminUserEditor | null>(null);
 
-  if (isLoading) return <div className="pb-8">{t("web.admin.users.page.loading")}</div>;
+  const loading = <div className="pb-8">{t("web.admin.users.page.loading")}</div>;
+  if (isLoading) return loading;
   const loadFailure =
     error && !isNotFoundProblem(error) ? (
       <PageUnavailable
@@ -146,10 +156,12 @@ function AdminUserDetailPage() {
   const transferable =
     capabilities.data?.ownership_transfer === true &&
     canTransferOwnership(account, viewerId, viewerIsOwner);
+  // A successful direct read wins even if the list still disagrees.
+  const ownershipUnknown = Boolean(
+    ownershipDisagrees && (checkedList !== listUpdatedAt || isFetching || loadFailure),
+  );
   // Only the owner can turn their own password sign-in back on.
-  const ownershipUnknown = Boolean(ownershipDisagrees && loadFailure);
-  const canManagePassword =
-    !ownershipUnknown && manageable && (!ownAccount || viewerIsOwner || account.password_login);
+  const canManagePassword = manageable && (!ownAccount || viewerIsOwner || account.password_login);
   // A refetch can revoke permission while a dialog is open. Discard the
   // draft so it cannot reopen when the account changes again.
   if (
@@ -224,10 +236,10 @@ function AdminUserDetailPage() {
     if (fresh) setDeleteEditor(fresh);
   }
 
-  return (
-    <CardEditingProvider>
-      {ownershipUnknown && loadFailure}
-      {/* Keep unsaved card edits mounted while the owner check is retried. */}
+  // Keep form drafts mounted, but release modal focus and pointer capture
+  // so the retry button is usable while the account page is hidden.
+  const details = (
+    <DialogPortalsSuspended.Provider value={ownershipUnknown}>
       <div
         hidden={ownershipUnknown}
         className={cn("min-w-0 space-y-6 pb-4 sm:pb-6", TOUCH_TARGETS)}
@@ -299,7 +311,6 @@ function AdminUserDetailPage() {
           </TabsContent>
         </Tabs>
 
-        <UnsavedCardGuard />
         <ConfirmDialog
           open={transferOpen}
           onOpenChange={setTransferOpen}
@@ -352,6 +363,14 @@ function AdminUserDetailPage() {
           />
         )}
       </div>
+    </DialogPortalsSuspended.Provider>
+  );
+
+  return (
+    <CardEditingProvider>
+      {ownershipUnknown && (loadFailure ?? loading)}
+      {details}
+      <UnsavedCardGuard />
     </CardEditingProvider>
   );
 }
