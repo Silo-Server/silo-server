@@ -76,12 +76,15 @@ func pushRetryDelay(completedAttempt int) (time.Duration, bool) {
 	return pushRetrySchedule[completedAttempt] - pushRetrySchedule[completedAttempt-1], true
 }
 
-func pushRetryDelayWithHint(completedAttempt int, retryAfter time.Duration) (time.Duration, bool) {
-	delay, more := pushRetryDelay(completedAttempt)
-	// Retry-After can lengthen the wait but never shorten the schedule: a 429
-	// asking for a few seconds would otherwise use up every attempt within a
-	// few sweeps. Stop when the requested delay would exceed the replay budget.
-	return max(delay, retryAfter), more && retryAfter <= pushRelayMaxRetryAfter
+// Use one database clock reading for both Retry-After forms, the scheduled
+// retry and the cutoff. A hint can lengthen the wait but never shorten it.
+func pushRetryAt(now time.Time, deadline *time.Time, delay time.Duration, retryAfter string) *time.Time {
+	delay = max(delay, parseRetryAfter(retryAfter, now))
+	next := now.Add(delay)
+	if delay > pushRelayMaxRetryAfter || (deadline != nil && !next.Before(*deadline)) {
+		return nil
+	}
+	return &next
 }
 
 func terminalAPNsDeviceRejection(status int, code, message string) bool {
@@ -196,7 +199,7 @@ type pushSendResult struct {
 	evidence         relayEvidence
 	OK               bool
 	HTTPStatus       int
-	RetryAfter       time.Duration
+	retryAfter       string
 	RelayRequestID   string
 	UpstreamReason   string
 	Message          string
@@ -319,20 +322,33 @@ func (s *pushSender) processAttempt(ctx context.Context, attempt PushDeliveryAtt
 	if result.OK {
 		return s.finalize(ctx, attempt, PushOutcomeDelivered, result, nil)
 	}
-	delay, more := pushRetryDelayWithHint(attempt.AttemptNumber+1, result.RetryAfter)
-	if more && retryableHTTPStatus(result.HTTPStatus) {
-		// A replay keeps the first submission's deadline. If the delay
-		// reaches it, settle this response while we still have the evidence.
-		nextRetry := s.now().Add(delay)
-		if attempt.relayDeadline == nil || nextRetry.Before(*attempt.relayDeadline) {
-			return s.finalize(ctx, attempt, PushOutcomeRetrying, result, &nextRetry)
+	next, err := s.nextRetry(ctx, attempt, result)
+	if err != nil {
+		if ctx.Err() == nil {
+			s.logger.WarnContext(ctx, "push retry window lookup failed", "attempt_id", attempt.ID, "error", err)
 		}
+		return nil
+	}
+	if next != nil {
+		return s.finalize(ctx, attempt, PushOutcomeRetrying, result, next)
 	}
 	// Once retries end, an admission failure cannot settle a previous POST.
 	if result.evidence == relayDispatchUncertain || (*attempt.relayOwner != "" && result.evidence != relayLedgerAnswer) {
 		result = result.asDeliveryUnknown()
 	}
 	return s.finalize(ctx, attempt, PushOutcomeFailed, result, nil)
+}
+
+func (s *pushSender) nextRetry(ctx context.Context, attempt PushDeliveryAttempt, result pushSendResult) (*time.Time, error) {
+	delay, more := pushRetryDelay(attempt.AttemptNumber + 1)
+	if !more || !retryableHTTPStatus(result.HTTPStatus) {
+		return nil, nil
+	}
+	now, deadline, err := s.devices.pushRetryWindow(ctx, attempt.ID)
+	if err != nil {
+		return nil, err
+	}
+	return pushRetryAt(now, deadline, delay, result.retryAfter), nil
 }
 
 func (s *pushSender) failLocally(ctx context.Context, attempt PushDeliveryAttempt, reason, message string) *PushDeliveryAttempt {
@@ -838,7 +854,7 @@ func relaySendFailure(resp *http.Response, device *PushDevice) pushSendResult {
 	}
 	result := pushSendResult{
 		HTTPStatus:     resp.StatusCode,
-		RetryAfter:     parseRetryAfter(resp.Header.Get("Retry-After"), time.Now()),
+		retryAfter:     resp.Header.Get("Retry-After"),
 		RelayRequestID: parsed.Error.RequestID,
 		UpstreamReason: code,
 		Message:        strings.TrimSpace(message),

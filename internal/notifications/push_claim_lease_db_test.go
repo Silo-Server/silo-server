@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -626,27 +627,60 @@ func TestPushFinalReplayEvidenceDB(t *testing.T) {
 	}
 }
 
-// Two 12 hour waits each fit the cap, but their sum exceeds the lifetime
-// of the original key. Advance the sender clock to the first retry.
+// A sender ahead of PostgreSQL must not strand a retry that fits. A sender
+// behind it must not retry early or wait past the original key's lifetime.
 func TestPushRetryFitsOriginalWindowDB(t *testing.T) {
-	ctx := t.Context()
-	h := newPushLeaseHarness(t)
-	claim := h.claim(t, h.prefix+"-wait")
-	h.relay = func(*http.Request) (*http.Response, error) {
-		resp := relayResponse(429, `{"error":{"code":"upstream_rate_limited"}}`)
-		resp.Header.Set("Retry-After", "43200")
-		return resp, nil
-	}
-	now := time.Now().Truncate(time.Second)
-	h.sender.now = func() time.Time { return now }
-	first := h.sender.processAttempt(ctx, claim)
-	if first == nil || first.Outcome != PushOutcomeRetrying || first.NextRetryAt == nil || !first.NextRetryAt.Equal(now.Add(12*time.Hour)) {
-		t.Fatalf("expected the first 12 hour wait, got %+v", first)
-	}
-	now = *first.NextRetryAt
-	last := h.sender.processAttempt(ctx, h.reclaimLostPush(t, claim.ID, ""))
-	if last == nil || last.Outcome != PushOutcomeFailed || last.NextRetryAt != nil || last.UpstreamReason == nil || *last.UpstreamReason != "upstream_rate_limited" {
-		t.Fatalf("expected terminal provider limit before the replay deadline, got %+v", last)
+	for _, tc := range []struct {
+		name      string
+		skew      time.Duration
+		elapsed   time.Duration
+		wantRetry bool
+	}{
+		{"ahead", 24 * time.Hour, time.Hour, true},
+		{"behind", -24 * time.Hour, time.Hour, true},
+		{"two long waits", -24 * time.Hour, 12 * time.Hour, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			h := newPushLeaseHarness(t)
+			claim := h.claim(t, h.prefix+"-wait")
+			wait := tc.elapsed
+			h.relay = func(*http.Request) (*http.Response, error) {
+				resp := relayResponse(429, `{"error":{"code":"upstream_rate_limited"}}`)
+				resp.Header.Set("Retry-After", strconv.Itoa(int(wait/time.Second)))
+				return resp, nil
+			}
+			first := h.sender.processAttempt(ctx, claim)
+			if first == nil || first.Outcome != PushOutcomeRetrying || first.NextRetryAt == nil {
+				t.Fatalf("expected the first retry, got %+v", first)
+			}
+			var before time.Time
+			if err := h.pool.QueryRow(ctx, `UPDATE push_delivery_attempts
+				SET relay_started_at = relay_started_at - $2::interval
+				WHERE id=$1 RETURNING clock_timestamp()`, claim.ID, tc.elapsed).Scan(&before); err != nil {
+				t.Fatal(err)
+			}
+			wait = 12 * time.Hour
+			h.sender.now = func() time.Time { return before.Add(tc.skew) }
+			last := h.sender.processAttempt(ctx, h.reclaimLostPush(t, claim.ID, ""))
+			if last == nil || last.UpstreamReason == nil || *last.UpstreamReason != "upstream_rate_limited" {
+				t.Fatalf("lost provider refusal: %+v", last)
+			}
+			if !tc.wantRetry {
+				if last.Outcome != PushOutcomeFailed || last.NextRetryAt != nil {
+					t.Errorf("scheduled a retry past the original deadline: %v", last.NextRetryAt)
+				}
+				return
+			}
+			var after time.Time
+			if err := h.pool.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&after); err != nil {
+				t.Fatal(err)
+			}
+			if last.Outcome != PushOutcomeRetrying || last.NextRetryAt == nil ||
+				last.NextRetryAt.Before(before.Add(wait)) || last.NextRetryAt.After(after.Add(wait)) {
+				t.Fatalf("expected a 12 hour wait on the database clock, got %s at %v", last.Outcome, last.NextRetryAt)
+			}
+		})
 	}
 }
 

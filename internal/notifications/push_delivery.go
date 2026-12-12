@@ -51,7 +51,6 @@ type PushDeliveryAttempt struct {
 	claimedAt         time.Time
 	relayOwner        *string
 	relayDeviceSeenAt *time.Time
-	relayDeadline     *time.Time
 	relayExpired      bool
 }
 
@@ -81,7 +80,7 @@ const relayWindowOpenSQL = `(relay_started_at IS NULL OR ` + relayDeadlineSQL + 
 const pushAttemptColumns = `id, notification_delivery_id, push_device_id, trigger_type, provider, platform,
 	attempt_number, attempted_at, next_retry_at, outcome, relay_request_id,
 	upstream_status, upstream_reason, failure_message, created_at, updated_at, relay_owner, relay_device_seen_at,
-	` + relayDeadlineSQL + ` AS relay_deadline, NOT ` + relayWindowOpenSQL + ` AS relay_expired`
+	NOT ` + relayWindowOpenSQL + ` AS relay_expired`
 
 const pushAttemptReturning = " RETURNING " + pushAttemptColumns
 
@@ -109,7 +108,6 @@ func scanPushDeliveryAttempts(rows pgx.Rows) ([]PushDeliveryAttempt, error) {
 			&attempt.UpdatedAt,
 			&attempt.relayOwner,
 			&attempt.relayDeviceSeenAt,
-			&attempt.relayDeadline,
 			&attempt.relayExpired,
 		); err != nil {
 			return nil, fmt.Errorf("scan push attempt: %w", err)
@@ -411,6 +409,15 @@ func (r *PushDeviceRepository) bindRelay(ctx context.Context, attempt PushDelive
           AND `+relayWindowOpenSQL,
 		attempt.ID, attempt.NextRetryAt, owner, prior, seenAt)
 	return tag.RowsAffected() == 1, err
+}
+
+// Read both timestamps after the relay responds. A first submission may
+// have bound or released the reservation since the claim was loaded.
+// FinalizePushAttempt still checks the live claim before writing.
+func (r *PushDeviceRepository) pushRetryWindow(ctx context.Context, id string) (now time.Time, deadline *time.Time, err error) {
+	err = r.pool.QueryRow(ctx, `SELECT clock_timestamp(), `+relayDeadlineSQL+`
+		FROM push_delivery_attempts WHERE id = $1`, id).Scan(&now, &deadline)
+	return now, deadline, err
 }
 
 // Apply device bookkeeping only to the registration used for the send.

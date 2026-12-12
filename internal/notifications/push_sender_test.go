@@ -510,24 +510,31 @@ func TestPushSenderRetriesLaterWhenAFailedIdentityLookupMismatchesTheRecordedAtt
 // every attempt within a few sweeps. The hint stays inside the relay's
 // idempotency window.
 func TestPushRetryDelayTreatsRetryAfterAsAMinimum(t *testing.T) {
+	now := time.Date(2026, 10, 12, 9, 0, 0, 0, time.UTC)
+	delay, _ := pushRetryDelay(1)
 	for _, header := range []string{"86400", "9223372037", "9223372036854775808"} {
-		hint := parseRetryAfter(header, time.Now())
-		if _, more := pushRetryDelayWithHint(1, hint); more {
-			t.Errorf("Retry-After %q became %v and allowed an early retry", header, hint)
+		if next := pushRetryAt(now, nil, delay, header); next != nil {
+			t.Errorf("Retry-After %q allowed an early retry at %v", header, next)
 		}
 	}
 	for _, tc := range []struct {
-		retryAfter time.Duration
-		want       time.Duration
+		header string
+		wait   time.Duration
 	}{
-		{0, 30 * time.Second},
-		{time.Second, 30 * time.Second},
-		{10 * time.Minute, 10 * time.Minute},
-		{23 * time.Hour, 23 * time.Hour},
+		{"", 30 * time.Second},
+		{"1", 30 * time.Second},
+		{"600", 10 * time.Minute},
+		{now.Add(10 * time.Minute).Format(http.TimeFormat), 10 * time.Minute},
+		{"82800", 23 * time.Hour},
 	} {
-		if got, more := pushRetryDelayWithHint(1, tc.retryAfter); got != tc.want || !more {
-			t.Errorf("delay after attempt 1 with Retry-After %s = %s (more %t), want %s", tc.retryAfter, got, more, tc.want)
+		next := pushRetryAt(now, nil, delay, tc.header)
+		if next == nil || !next.Equal(now.Add(tc.wait)) {
+			t.Errorf("retry after %q = %v, want a wait of %v", tc.header, next, tc.wait)
 		}
+	}
+	deadline := now.Add(10 * time.Minute)
+	if next := pushRetryAt(now, &deadline, delay, "600"); next != nil {
+		t.Fatalf("scheduled a retry at the replay deadline: %v", next)
 	}
 }
 

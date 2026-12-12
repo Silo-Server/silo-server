@@ -61,8 +61,11 @@ the original key. A cached reply settles the attempt. The worker updates
 device history or disables a device only if its registration still matches
 the original timestamp and destination.
 
-The sender honors both forms of `Retry-After`. It stops if a delay exceeds
-23 hours or the next retry would reach or pass the original replay deadline.
+After a retryable response, the sender reads the current time and replay
+deadline together from PostgreSQL. It uses that clock to interpret
+`Retry-After` as seconds or an HTTP date and to schedule the next retry.
+It stops if a delay exceeds 23 hours or the retry would reach or pass
+the original deadline.
 For example, after two successive provider requests to wait 12 hours, the
 sender records the second refusal immediately. It keeps the provider's
 reason because the relay confirmed the result for that key.
