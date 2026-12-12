@@ -20,7 +20,7 @@ func (s *Scanner) scanThemeSongs(ctx context.Context, folder *models.MediaFolder
 	if !supportsThemeSongs(folder.Type) {
 		return nil
 	}
-	discovery := themeDiscovery{roots: compactScanRoots(folder.Paths), ffprobe: s.ffprobePath, ancestors: make(map[themeIgnoreKey]themeIgnoreState), readDir: fspath.ReadDir, probe: ProbeFile}
+	discovery := themeDiscovery{roots: compactScanRoots(folder.Paths), ffprobe: s.ffprobePath, ancestors: make(map[themeIgnoreKey]themeIgnoreState), readDir: scanWalkListings(ctx).readAndRemember, probe: ProbeFile}
 	return discovery.scan(ctx, themesongs.NewRepository(s.fileRepo.Pool()), folder.ID, scope, exact)
 }
 

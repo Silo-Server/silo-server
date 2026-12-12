@@ -115,9 +115,11 @@ func TestNativeSessionsListLifecycleDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	synced, ended, unheld := uuid.NewString(), uuid.NewString(), uuid.NewString()
-	for _, id := range []string{synced, ended} {
-		if _, err := pool.Exec(ctx, `INSERT INTO playback_sessions_sync (session_id, user_id, profile_id, media_file_id, play_method, reporting_node, started_at, updated_at, last_sync_at, is_paused)
-			VALUES ($1, $2, 'p-1', $3, 'direct_play', 'node-1', NOW(), NOW(), NOW(), FALSE)`, id, account, file); err != nil {
+	resumed, cycled, steady := uuid.NewString(), uuid.NewString(), uuid.NewString()
+	syncedPaused := map[string]bool{synced: false, ended: false, resumed: true, cycled: false, steady: false}
+	for id, paused := range syncedPaused {
+		if _, err := pool.Exec(ctx, `INSERT INTO playback_sessions_sync (session_id, user_id, profile_id, media_file_id, play_method, reporting_node, started_at, updated_at, last_sync_at, is_paused, position_updated_at)
+			VALUES ($1, $2, 'p-1', $3, 'direct_play', 'node-1', NOW(), NOW(), NOW(), $4, NOW() - interval '1 minute')`, id, account, file, paused); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -139,6 +141,13 @@ func TestNativeSessionsListLifecycleDB(t *testing.T) {
 	}
 	pausedSeq := lifecycle(synced, LifecyclePaused, map[string]any{})
 	lifecycle(ended, LifecycleStopped, map[string]any{})
+	lifecycle(resumed, LifecyclePlaying, map[string]any{})
+	lifecycle(cycled, LifecyclePlaying, map[string]any{})
+	lifecycle(steady, LifecyclePlaying, map[string]any{})
+	// The steady session's last transition predates its synced position.
+	if _, err := pool.Exec(ctx, `UPDATE playback_session_lifecycle SET updated_at = NOW() - interval '2 minutes' WHERE session_id = $1`, steady); err != nil {
+		t.Fatal(err)
+	}
 	lifecycle(unheld, LifecyclePlaying, map[string]any{
 		"session_id": unheld, "user_id": account, "profile_id": "p-1", "media_file_id": file,
 		"play_method": "direct_play", "started_at": time.Now().UTC(), "client_name": "Silo Web",
@@ -162,6 +171,19 @@ func TestNativeSessionsListLifecycleDB(t *testing.T) {
 	}
 	if row, ok := got[synced]; !ok || !row.IsPaused || row.LifecycleSeq == nil || *row.LifecycleSeq != pausedSeq {
 		t.Errorf("synced row = %+v, want paused at %d", row, pausedSeq)
+	}
+	// Until the sync row catches up with a resume, its position time
+	// predates the pause, so the row must not offer one to extrapolate from.
+	if row := got[resumed]; row.IsPaused || row.PositionUpdatedAt != nil {
+		t.Errorf("resumed row = paused %v, position time %v; want playing with no position time", row.IsPaused, row.PositionUpdatedAt)
+	}
+	// A pause and a resume between two syncs leave both rows playing, but
+	// the position's time still predates them.
+	if row := got[cycled]; row.PositionUpdatedAt != nil {
+		t.Errorf("cycled row position time = %v, want none before its last transition", row.PositionUpdatedAt)
+	}
+	if row := got[steady]; row.PositionUpdatedAt == nil {
+		t.Error("a row whose sync and lifecycle agree lost its position time")
 	}
 	if _, ok := got[ended]; ok {
 		t.Error("a session the lifecycle says stopped is listed")

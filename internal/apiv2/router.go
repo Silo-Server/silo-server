@@ -1106,7 +1106,7 @@ type HomeSectionService interface {
 // RecipeService is the slice of *handlers.RecipeHandler the section recipe
 // gallery reads use.
 type RecipeService interface {
-	Recipes() []handlers.RecipeCategoryView
+	Recipes(ctx context.Context) []handlers.RecipeCategoryView
 	RecipeCandidates(ctx context.Context, recipeType string) ([]handlers.Candidate, error)
 }
 

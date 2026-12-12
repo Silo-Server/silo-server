@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "이 페어링은 만료됐거나 취소됐거나 이미 사용됐어요. 관리자 페이지에서 “Mac 추가”를 다시 시작하세요."
+      "value": "이 페어링은 만료됐거나 취소됐거나 이미 사용됐어요. 관리자 페이지에서 Mac을 다시 페어링하세요."
     }
   ],
   "error.not_acceptable": [
@@ -1191,6 +1191,30 @@
     {
       "type": 0,
       "value": "신작"
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "누군가 요청한 작품 중 라이브러리에 추가된 작품이에요."
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "최근 요청된 작품"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "내가 요청한 작품 중 라이브러리에 추가된 작품이에요."
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "내 요청"
     }
   ],
   "home.recipe.returningShowsDefault.description": [
@@ -2104,6 +2128,276 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "profiles.farm.alpaca": [
+    {
+      "type": 0,
+      "value": "알파카"
+    }
+  ],
+  "profiles.farm.amina": [
+    {
+      "type": 0,
+      "value": "주황색 히잡을 쓴 아미나"
+    }
+  ],
+  "profiles.farm.animals": [
+    {
+      "type": 0,
+      "value": "동물"
+    }
+  ],
+  "profiles.farm.apple": [
+    {
+      "type": 0,
+      "value": "사과"
+    }
+  ],
+  "profiles.farm.arun": [
+    {
+      "type": 0,
+      "value": "파란 모자를 쓴 아룬"
+    }
+  ],
+  "profiles.farm.barn": [
+    {
+      "type": 0,
+      "value": "헛간"
+    }
+  ],
+  "profiles.farm.bea": [
+    {
+      "type": 0,
+      "value": "빨간 머리띠를 한 비"
+    }
+  ],
+  "profiles.farm.buildings": [
+    {
+      "type": 0,
+      "value": "건물"
+    }
+  ],
+  "profiles.farm.carrot": [
+    {
+      "type": 0,
+      "value": "당근"
+    }
+  ],
+  "profiles.farm.cat": [
+    {
+      "type": 0,
+      "value": "헛간 고양이"
+    }
+  ],
+  "profiles.farm.corn": [
+    {
+      "type": 0,
+      "value": "옥수수"
+    }
+  ],
+  "profiles.farm.cow": [
+    {
+      "type": 0,
+      "value": "소"
+    }
+  ],
+  "profiles.farm.dev": [
+    {
+      "type": 0,
+      "value": "보라색 터번을 쓴 데브"
+    }
+  ],
+  "profiles.farm.donkey": [
+    {
+      "type": 0,
+      "value": "당나귀"
+    }
+  ],
+  "profiles.farm.duck": [
+    {
+      "type": 0,
+      "value": "오리"
+    }
+  ],
+  "profiles.farm.farmers": [
+    {
+      "type": 0,
+      "value": "농부"
+    }
+  ],
+  "profiles.farm.farmhouse": [
+    {
+      "type": 0,
+      "value": "농가"
+    }
+  ],
+  "profiles.farm.goat": [
+    {
+      "type": 0,
+      "value": "염소"
+    }
+  ],
+  "profiles.farm.hana": [
+    {
+      "type": 0,
+      "value": "노란 선바이저를 쓴 하나"
+    }
+  ],
+  "profiles.farm.harvest": [
+    {
+      "type": 0,
+      "value": "수확"
+    }
+  ],
+  "profiles.farm.harvester": [
+    {
+      "type": 0,
+      "value": "콤바인"
+    }
+  ],
+  "profiles.farm.hen": [
+    {
+      "type": 0,
+      "value": "암탉"
+    }
+  ],
+  "profiles.farm.horse": [
+    {
+      "type": 0,
+      "value": "말"
+    }
+  ],
+  "profiles.farm.june": [
+    {
+      "type": 0,
+      "value": "밀짚모자를 쓴 준"
+    }
+  ],
+  "profiles.farm.kit": [
+    {
+      "type": 0,
+      "value": "청록색 비니를 쓴 킷"
+    }
+  ],
+  "profiles.farm.loader": [
+    {
+      "type": 0,
+      "value": "스키드 스티어 로더"
+    }
+  ],
+  "profiles.farm.lou": [
+    {
+      "type": 0,
+      "value": "초록색 안경을 쓴 루"
+    }
+  ],
+  "profiles.farm.luis": [
+    {
+      "type": 0,
+      "value": "카우보이모자를 쓴 루이스"
+    }
+  ],
+  "profiles.farm.machines": [
+    {
+      "type": 0,
+      "value": "기계"
+    }
+  ],
+  "profiles.farm.malik": [
+    {
+      "type": 0,
+      "value": "드레드록스 머리를 한 말리크"
+    }
+  ],
+  "profiles.farm.max": [
+    {
+      "type": 0,
+      "value": "빨간 곱슬머리의 맥스"
+    }
+  ],
+  "profiles.farm.mei": [
+    {
+      "type": 0,
+      "value": "은발의 메이"
+    }
+  ],
+  "profiles.farm.otis": [
+    {
+      "type": 0,
+      "value": "흰 콧수염을 기른 오티스"
+    }
+  ],
+  "profiles.farm.pickup": [
+    {
+      "type": 0,
+      "value": "픽업트럭"
+    }
+  ],
+  "profiles.farm.pig": [
+    {
+      "type": 0,
+      "value": "돼지"
+    }
+  ],
+  "profiles.farm.pumpkin": [
+    {
+      "type": 0,
+      "value": "호박"
+    }
+  ],
+  "profiles.farm.rabbit": [
+    {
+      "type": 0,
+      "value": "토끼"
+    }
+  ],
+  "profiles.farm.rosa": [
+    {
+      "type": 0,
+      "value": "빨간 안경을 쓴 로사"
+    }
+  ],
+  "profiles.farm.samir": [
+    {
+      "type": 0,
+      "value": "회색 턱수염을 기른 사미르"
+    }
+  ],
+  "profiles.farm.sheep": [
+    {
+      "type": 0,
+      "value": "양"
+    }
+  ],
+  "profiles.farm.sheepdog": [
+    {
+      "type": 0,
+      "value": "양치기 개"
+    }
+  ],
+  "profiles.farm.silo": [
+    {
+      "type": 0,
+      "value": "곡물 사일로"
+    }
+  ],
+  "profiles.farm.tala": [
+    {
+      "type": 0,
+      "value": "땋은 머리를 한 탈라"
+    }
+  ],
+  "profiles.farm.tractor": [
+    {
+      "type": 0,
+      "value": "트랙터"
+    }
+  ],
+  "profiles.farm.windmill": [
+    {
+      "type": 0,
+      "value": "풍차"
     }
   ],
   "requests.error.create": [
@@ -24203,6 +24497,12 @@
     {
       "type": 0,
       "value": "지금 다시 시도"
+    }
+  ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "영화의 상영 시간이 동영상 파일 길이와 너무 많이 달라요."
     }
   ],
   "web.admin.common.libraryEditor.matcher.score": [
@@ -49953,12 +50253,6 @@
       "value": "Silo Node 앱"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Mac 추가"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -50031,10 +50325,10 @@
       "value": "페어링 생성"
     }
   ],
-  "web.admin.nodes.addMac.description": [
+  "web.admin.nodes.addMac.downloadApp": [
     {
       "type": 0,
-      "value": "Apple 실리콘 Mac을 트랜스코딩 노드로 사용하세요. Mac 자체 하드웨어로 비디오를 변환해요."
+      "value": "Silo Node 다운로드"
     }
   ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
@@ -50155,16 +50449,40 @@
       "value": "터미널"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Mac 추가"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "이 연결은 암호화되지 않아요. 신뢰할 수 있는 네트워크에서만 사용하세요."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Silo 컨테이너"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "다른 머신에서 Silo Docker 이미지를 트랜스코딩 노드로 실행해요. 해당 머신의 주소를 입력하세요."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "노드 실행 방식"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Apple 실리콘 Mac"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Silo Node 앱이 Mac을 이 서버와 페어링하고, Mac은 자체 하드웨어로 비디오를 변환해요."
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [
@@ -94700,6 +95018,12 @@
       "value": "보고 싶은 목록에 있음"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "키워드"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -113517,6 +113841,12 @@
       "value": "시청 기록을 바탕으로 고른 작품"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "내가 요청한 작품 중 라이브러리에 추가된 작품"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -113660,6 +113990,12 @@
       "value": "개봉일 기준 최신순"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "모든 사용자의 요청 중 라이브러리에 추가된 작품"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -113674,6 +114010,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "각 시청자가 직접 요청한 작품 중 라이브러리에 추가된 작품"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -114945,10 +115287,22 @@
       "value": "출시일 기준 최신순으로 정렬한 작품이에요."
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "모든 사용자의 요청 중 라이브러리에 추가된 작품이에요."
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "각 시청자의 시청 기록을 바탕으로 골라요."
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "각 시청자가 직접 요청한 작품 중 라이브러리에 추가된 작품이에요."
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -115155,10 +115509,22 @@
       "value": "최신 개봉작"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "최근 요청된 작품"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "나를 위한 추천"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "내 요청"
     }
   ],
   "web.home.rows.kinds.retiredAward": [
@@ -127413,7 +127779,7 @@
   "web.profiles.editor.presetsHint": [
     {
       "type": 0,
-      "value": "DiceBear 스타일을 선택하거나 재미있는 옵션을 셔플하세요. 비워 두면 이니셜이 유지돼요. 직접 업로드한 이미지가 기본 아바타보다 우선해요."
+      "value": "아바타를 선택하세요. 비워 두면 이니셜이 표시돼요."
     }
   ],
   "web.profiles.editor.presetsShowing": [

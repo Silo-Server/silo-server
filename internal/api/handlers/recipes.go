@@ -5,7 +5,12 @@ import (
 )
 
 // RecipeHandler exposes recipe-registry metadata over HTTP.
-type RecipeHandler struct{}
+type RecipeHandler struct {
+	// RequestsEnabled reports whether requests are on. While they are off,
+	// the gallery leaves out the request rows, which could only stay empty.
+	// Nil offers them.
+	RequestsEnabled func(context.Context) (bool, error)
+}
 
 // CandidateSource provides UI-pickable candidates for a parameterized recipe.
 // Recipe families register their own sources via RegisterCandidateSource.
