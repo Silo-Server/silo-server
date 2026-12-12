@@ -110,6 +110,19 @@ export function invalidateAccessDependentState(
 }
 
 /**
+ * After a socket gap an access change may have gone unannounced. The missing
+ * lists restart, and whether the profile may use them at all (its request
+ * block, cached for the session) is read again when next needed.
+ */
+export function recoverPersonMissingAfterSocketGap(queryClient: QueryClient) {
+  void queryClient.invalidateQueries({
+    queryKey: requestKeys.personMissingCapability(),
+    refetchType: "none",
+  });
+  void restartPersonMissingLists(queryClient);
+}
+
+/**
  * A person's missing list answers for the profile's rating limit, so after
  * an access change its pages (and any read still in flight, which a refetch
  * would join rather than replace) are dropped, and shown lists load again
@@ -118,6 +131,7 @@ export function invalidateAccessDependentState(
  */
 async function restartPersonMissingLists(queryClient: QueryClient) {
   const filters = { queryKey: requestKeys.personMissingAll() };
+  if (queryClient.getQueryCache().findAll(filters).length === 0) return;
   await queryClient.cancelQueries(filters);
   await queryClient.resetQueries(filters);
 }

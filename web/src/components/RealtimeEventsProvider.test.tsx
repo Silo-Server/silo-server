@@ -1823,12 +1823,7 @@ describe("RealtimeEventsProvider", () => {
     });
 
     it("closes the socket after the grace period and catches up once on return", async () => {
-      const queryClient = new QueryClient();
-      // An access change missed meanwhile can reach a person's missing list
-      // the page is not showing; it reloads when shown again.
-      const missingKey = requestKeys.personMissing("7", "movie");
-      queryClient.setQueryData(missingKey, { pages: [], pageParams: [] });
-      const { refetchQueries, show } = await mount(queryClient);
+      const { refetchQueries, show } = await mount();
       const socket = FakeWebSocket.instances[0]!;
       const hiddenAt = Date.now();
 
@@ -1845,7 +1840,24 @@ describe("RealtimeEventsProvider", () => {
       expect(refetchQueries).toHaveBeenCalledTimes(1);
       expect(refetchQueries).toHaveBeenCalledWith(catchUp);
       expect(mockState.refreshAccount).toHaveBeenCalledTimes(1);
-      expect(queryClient.getQueryState(missingKey)?.isInvalidated).toBe(true);
+    });
+
+    it("drops a person's missing lists on the catch-up after a hidden gap", async () => {
+      // An access change missed meanwhile can change a person's missing list.
+      const queryClient = new QueryClient();
+      const missingKey = requestKeys.personMissing("7", "movie");
+      queryClient.setQueryData(missingKey, { pages: [], pageParams: [] });
+      const { show } = await mount(queryClient);
+      const hiddenAt = Date.now();
+
+      await show(false);
+      await act(async () => {
+        vi.advanceTimersByTime(HIDDEN_EVENTS_SOCKET_GRACE_MS);
+      });
+      vi.setSystemTime(hiddenAt);
+      await show(true);
+
+      await vi.waitFor(() => expect(queryClient.getQueryData(missingKey)).toBeUndefined());
     });
 
     it("catches up after a long suspension even when the grace timer never ran", async () => {
@@ -1936,6 +1948,28 @@ describe("RealtimeEventsProvider", () => {
       });
       await show(true);
       expect(refetchQueries).toHaveBeenCalledTimes(1);
+    });
+
+    it("drops a person's missing lists once a dropped socket reconnects while visible", async () => {
+      // An access change made during the drop sends no event; the missing
+      // lists answer for the profile's rating limit, so they load afresh.
+      const client = new QueryClient();
+      const missingKey = requestKeys.personMissing("7", undefined);
+      client.setQueryData(missingKey, { pages: [], pageParams: [] });
+      // Whether the profile may use the list (request blocks) is cached too.
+      client.setQueryData(requestKeys.personMissingCapability(), { allowed: true });
+      await mount(client);
+      await act(async () => {
+        FakeWebSocket.instances[0]!.emitClose();
+        vi.advanceTimersByTime(1_000);
+      });
+      expect(client.getQueryData(missingKey)).toBeDefined();
+
+      await act(async () => {
+        FakeWebSocket.instances[1]!.emitMessage({ type: "hello" });
+      });
+      await vi.waitFor(() => expect(client.getQueryData(missingKey)).toBeUndefined());
+      expect(client.getQueryState(requestKeys.personMissingCapability())?.isInvalidated).toBe(true);
     });
 
     it("refreshes cached Home rows once after resubscribing while visible", async () => {
