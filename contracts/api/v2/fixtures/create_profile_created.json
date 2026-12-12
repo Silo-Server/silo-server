@@ -1,8 +1,8 @@
 {
   "id": "p-new",
   "name": "Kid",
-  "avatar": "preset:fox",
-  "avatar_url": "/avatars/presets/fox.png",
+  "avatar": "preset:farm-cow",
+  "avatar_url": "/profile-avatars/farm-cow.png",
   "avatar_source": "preset",
   "has_pin": false,
   "is_child": false,
