@@ -60,17 +60,21 @@ export function groupMissingRuns<T extends { episode_number: number }>(
   );
 }
 
+/** An image to show, and what to show instead if it fails to load. */
 export type UnavailableArtwork =
-  | { kind: "still" | "season" | "series"; url: string }
+  | { kind: "still" | "season" | "series"; url: string; fallback: UnavailableArtwork }
   | { kind: "blank" };
 
 /**
  * The art an upcoming or missing episode's card shows: the episode's own
- * still, then the season poster, then the show poster, then nothing. A still
- * the server filled in from series artwork (still_is_episode_still false) does
- * not count as the episode's own. `hideStills` is the profile's spoiler
- * preference for unwatched episode images, which every episode without a file
- * is: the card then starts at the season poster.
+ * still, then the season poster, then the show poster, then nothing. Each
+ * image carries the next one as its fallback, because a still the server
+ * could not cache loads from the metadata provider, which a viewer's network
+ * may block. A still the server filled in from series artwork
+ * (still_is_episode_still false) does not count as the episode's own.
+ * `hideStills` is the profile's spoiler preference for unwatched episode
+ * images, which every episode without a file is: the card then starts at the
+ * season poster.
  */
 export function unavailableArtwork(
   episode: EpisodeListItem,
@@ -78,10 +82,16 @@ export function unavailableArtwork(
   seriesPosterUrl: string | undefined,
   { hideStills = false }: { hideStills?: boolean } = {},
 ): UnavailableArtwork {
-  if (!hideStills && episode.still_url && episode.still_is_episode_still !== false) {
-    return { kind: "still", url: episode.still_url };
-  }
-  if (seasonPosterUrl) return { kind: "season", url: seasonPosterUrl };
-  if (seriesPosterUrl) return { kind: "series", url: seriesPosterUrl };
-  return { kind: "blank" };
+  const candidates: { kind: "still" | "season" | "series"; url: string | undefined | null }[] = [
+    {
+      kind: "still",
+      url: !hideStills && episode.still_is_episode_still !== false ? episode.still_url : undefined,
+    },
+    { kind: "season", url: seasonPosterUrl },
+    { kind: "series", url: seriesPosterUrl },
+  ];
+  return candidates.reduceRight<UnavailableArtwork>(
+    (fallback, { kind, url }) => (url ? { kind, url, fallback } : fallback),
+    { kind: "blank" },
+  );
 }

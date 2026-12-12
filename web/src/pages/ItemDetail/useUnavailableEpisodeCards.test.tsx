@@ -215,6 +215,20 @@ describe("useUnavailableEpisodeCards", () => {
     expect(fixture.detailReads.includes("series-1")).toBe(row.reads);
   });
 
+  // A still the server could not cache comes from the metadata provider,
+  // which a viewer's network may block: a failed image steps down the art order.
+  it("falls back to the next art when an image fails to load", () => {
+    const { container } = render(<Grid />);
+    const still = container.querySelector('img[src*="/still-9"]');
+    expect(still).not.toBeNull();
+    fireEvent.error(still!);
+    const posters = container.querySelectorAll('img[src="/series-poster.webp"]');
+    expect(posters.length).toBeGreaterThan(0);
+    expect(container.querySelector('img[src*="/still-9"]')).toBeNull();
+    posters.forEach((poster) => fireEvent.error(poster));
+    expect(container.querySelector('img[src="/series-poster.webp"]')).toBeNull();
+  });
+
   it("shows no episode still until the profile's spoiler settings have loaded", () => {
     mocks.spoilers = { hideImages: false, hideOverviews: false, unresolved: true };
     const { container, unmount } = render(<Grid />);

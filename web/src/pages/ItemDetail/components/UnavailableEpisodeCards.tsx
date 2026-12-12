@@ -9,7 +9,7 @@ import {
   Loader2,
   Plus,
 } from "lucide-react";
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { EpisodeListItem } from "@/api/types";
 import { useT } from "@/i18n";
 import { formatDate, parseCalendarDate } from "@/lib/datetime";
@@ -47,22 +47,32 @@ function airDate(episode: EpisodeListItem): string {
   return formatDate(episode.air_date ?? "", "medium");
 }
 
-/** The card's art: an episode still fills the frame, a poster sits centred over a blurred copy of itself. */
+/**
+ * The card's art: an episode still fills the frame, a poster sits centred over
+ * a blurred copy of itself. An image that fails to load gives way to the next
+ * art in its fallback order.
+ */
 function UnavailableArt({ art, className }: { art: UnavailableArtwork; className: string }) {
-  if (art.kind === "blank") {
+  const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set());
+  let shown = art;
+  while (shown.kind !== "blank" && failed.has(shown.url)) shown = shown.fallback;
+  if (shown.kind === "blank") {
     return (
       <div className="bg-muted flex h-full w-full items-center justify-center">
         <CalendarClock className="text-muted-foreground/40 h-8 w-8" aria-hidden />
       </div>
     );
   }
-  if (art.kind === "still") {
+  const url = shown.url;
+  const onError = () => setFailed((prev) => new Set(prev).add(url));
+  if (shown.kind === "still") {
     return (
       <img
-        src={art.url}
+        src={url}
         alt=""
         decoding="async"
         loading="lazy"
+        onError={onError}
         className={`h-full w-full object-cover ${className}`}
       />
     );
@@ -70,16 +80,18 @@ function UnavailableArt({ art, className }: { art: UnavailableArtwork; className
   return (
     <div className={`relative h-full w-full overflow-hidden ${className}`}>
       <img
-        src={art.url}
+        src={url}
         alt=""
         aria-hidden
+        onError={onError}
         className="absolute inset-0 h-full w-full scale-125 object-cover blur-xl"
       />
       <img
-        src={art.url}
+        src={url}
         alt=""
         decoding="async"
         loading="lazy"
+        onError={onError}
         className="relative mx-auto h-full object-contain shadow-lg"
       />
     </div>

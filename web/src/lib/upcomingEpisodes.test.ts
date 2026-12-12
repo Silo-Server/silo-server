@@ -52,7 +52,7 @@ describe("splitUnavailableEpisodes", () => {
 describe("unavailableArtwork", () => {
   it("uses the episode's own still first", () => {
     const ep = episode({ still_url: "/still.webp", still_is_episode_still: true });
-    expect(unavailableArtwork(ep, "/season.webp", "/series.webp")).toEqual({
+    expect(unavailableArtwork(ep, "/season.webp", "/series.webp")).toMatchObject({
       kind: "still",
       url: "/still.webp",
     });
@@ -60,14 +60,14 @@ describe("unavailableArtwork", () => {
 
   it("skips series artwork standing in for a still and falls back to the season poster", () => {
     const ep = episode({ still_url: "/backdrop.webp", still_is_episode_still: false });
-    expect(unavailableArtwork(ep, "/season.webp", "/series.webp")).toEqual({
+    expect(unavailableArtwork(ep, "/season.webp", "/series.webp")).toMatchObject({
       kind: "season",
       url: "/season.webp",
     });
   });
 
   it("falls back to the show poster, then to a blank card", () => {
-    expect(unavailableArtwork(episode({}), "", "/series.webp")).toEqual({
+    expect(unavailableArtwork(episode({}), "", "/series.webp")).toMatchObject({
       kind: "series",
       url: "/series.webp",
     });
@@ -76,7 +76,9 @@ describe("unavailableArtwork", () => {
 
   it("skips the episode's own still when the profile hides unwatched episode images", () => {
     const ep = episode({ still_url: "/still.webp", still_is_episode_still: true });
-    expect(unavailableArtwork(ep, "/season.webp", "/series.webp", { hideStills: true })).toEqual({
+    expect(
+      unavailableArtwork(ep, "/season.webp", "/series.webp", { hideStills: true }),
+    ).toMatchObject({
       kind: "season",
       url: "/season.webp",
     });
