@@ -55,8 +55,9 @@ export function useUnavailableEpisodeCards(
   // The series' poster is only a gap card's fallback after the season's own,
   // and reading the series' detail has side effects (a watchlist sync, a
   // metadata refresh), so it is read only when a card can need it: the season
-  // has no poster, or its poster failed to load.
-  const [seasonPosterFailed, setSeasonPosterFailed] = useState(false);
+  // has no poster, or the poster it has now failed to load.
+  const [failedSeasonPoster, setFailedSeasonPoster] = useState<string | null>(null);
+  const seasonPosterFailed = !!item.poster_url && failedSeasonPoster === item.poster_url;
   const needsSeriesPoster =
     (!item.poster_url || seasonPosterFailed) && split.upcoming.length + split.missing.length > 0;
   const { data: seriesDetail } = useCatalogItemDetail(
@@ -75,14 +76,13 @@ export function useUnavailableEpisodeCards(
     setStateSeason(item.content_id);
     setUnfolded(new Set());
     setRefocus(null);
-    setSeasonPosterFailed(false);
   }
 
   const artFor = (episode: EpisodeListItem) =>
     unavailableArtwork(episode, item.poster_url, seriesDetail?.poster_url, {
       // Until the settings are known, a still could be a spoiler the profile hides.
       hideStills: spoilerPrefs.hideImages || spoilerPrefs.unresolved === true,
-      onSeasonPosterFail: () => setSeasonPosterFailed(true),
+      onSeasonPosterFail: () => setFailedSeasonPoster(item.poster_url ?? null),
     });
 
   const seasonRequest = useSeasonRequest(
