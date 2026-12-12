@@ -56,6 +56,12 @@ func TestSeriesUnavailableSeasonsDB(t *testing.T) {
 	episode(4, 2, "2026-06-08", false)
 	// Season 5 has no dated episode: hidden.
 	episode(5, 1, nil, false)
+	// Season 6 is a season whose number an admin edited: its episode, in a
+	// library, still carries the old number but belongs to it by ID. Hidden.
+	f.exec(t, `INSERT INTO seasons (content_id, series_id, season_number, title, overview, poster_path, poster_thumbhash, metadata_s3_path, metadata_etag) VALUES ($1, $2, 6, 'Season 6', '', '', '', '', '')`, season(6), seriesID)
+	f.exec(t, `INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title, air_date, unlisted)
+		VALUES ($1, $2, $3, 9, 1, 'Episode', '2022-01-01', false)`, seriesID+"-renumbered", seriesID, season(6))
+	f.exec(t, `INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2)`, seriesID+"-renumbered", f.library)
 
 	h := NewCatalogResourceHandler(&ItemsHandler{
 		itemRepo:    catalog.NewItemRepository(f.pool),
