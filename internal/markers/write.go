@@ -33,10 +33,8 @@ func (s SegmentPayload) Absent() bool { return !s.Present() && s.Source != "" }
 // CanWriteMarkerUpdate applies source precedence and local detector refinement.
 // Online provider selection has already happened in the registry; a refreshed
 // selection is authoritative even when a provider's confidence has not risen.
-// A marker placed from the file's own chapters and a provider marker are
-// weighed by confidence instead: the chapters were authored for this file,
-// while a provider answers from other copies, so a provider marker rated
-// below the chapter's does not replace it, and the chapter replaces one.
+// Local evidence can resolve conflicting intro timings. Otherwise a
+// chapter and an online marker compete by confidence.
 func CanWriteMarkerUpdate(existing, incoming SegmentPayload) bool {
 	// Manual provenance also represents a deliberate absence: clearing a kind
 	// keeps it suppressed until another manual write supplies a range.
@@ -46,6 +44,13 @@ func CanWriteMarkerUpdate(existing, incoming SegmentPayload) bool {
 	// A provider's absent answer holds its kind like a provider marker would.
 	if !existing.Present() && !existing.Absent() {
 		return true
+	}
+	// Compare both ways so a later refresh cannot restore a displaced intro.
+	if resolvesProviderIntro(incoming, existing) {
+		return true
+	}
+	if resolvesProviderIntro(existing, incoming) {
+		return false
 	}
 	// A tie goes to the provider, as source priority would have it.
 	if fromFileChapters(existing) && isProviderMarker(incoming) {
@@ -102,6 +107,73 @@ func CanWriteMarkerUpdate(existing, incoming SegmentPayload) bool {
 		}
 		return !sameMarkerRanges(existing, incoming)
 	}
+}
+
+// AmbiguousIntroPair reports two separate intro ranges that could be the
+// same opening shifted by a recap. Other kinds may occur alongside them.
+// The pair alone is insufficient to decide which intro belongs to the file.
+func AmbiguousIntroPair(segments []models.MarkerSegment) bool {
+	var first, second *models.MarkerSegment
+	for i := range segments {
+		s := &segments[i]
+		if s.Kind != models.MarkerSegmentIntro {
+			continue
+		}
+		if second != nil || !s.Valid() {
+			return false
+		}
+		if first == nil {
+			first = s
+		} else {
+			second = s
+		}
+	}
+	if second == nil {
+		return false
+	}
+	if first.StartSeconds > second.StartSeconds {
+		first, second = second, first
+	}
+	shift := second.StartSeconds - first.StartSeconds
+	firstLength := first.EndSeconds - first.StartSeconds
+	secondLength := second.EndSeconds - second.StartSeconds
+	return first.EndSeconds < second.StartSeconds && shift >= 30 && shift <= maxLeadingRecapEnd && math.Abs(firstLength-secondLength) <= 1
+}
+
+// A provider may still report the displaced chapter alone. A recap
+// correction requires both that chapter and a matching earlier theme.
+// Other local matches only resolve a pair, with substantial overlap.
+func resolvesProviderIntro(local, provider SegmentPayload) bool {
+	if local.Source != models.MarkerSourceScanner || !isProviderMarker(provider) ||
+		local.Start == nil || local.End == nil || local.Confidence == nil || *local.Confidence < 0.65 {
+		return false
+	}
+	if len(local.Ranges) != 0 && (len(local.Ranges) != 1 || local.Ranges[0].Kind != models.MarkerSegmentIntro) {
+		return false
+	}
+	switch local.Algorithm {
+	case "chromaprint:recap:v5":
+		if provider.Start != nil && provider.End != nil && len(provider.Ranges) <= 1 {
+			shift := *provider.Start - *local.Start
+			return shift >= 30 && shift <= maxLeadingRecapEnd && math.Abs((*provider.End-*local.End)-shift) <= 5
+		}
+	case "chromaprint:v5", "chromaprint:anchor:v5", chapterAlgorithm, chapterSilenceAlgorithm:
+	default:
+		return false
+	}
+	if !AmbiguousIntroPair(provider.Ranges) {
+		return false
+	}
+	for _, r := range provider.Ranges {
+		if r.Kind != models.MarkerSegmentIntro {
+			continue
+		}
+		overlap := min(*local.End, r.EndSeconds) - max(*local.Start, r.StartSeconds)
+		if overlap >= 0.8*max(*local.End-*local.Start, r.EndSeconds-r.StartSeconds) {
+			return true
+		}
+	}
+	return false
 }
 
 // markerRangeTolerance is the largest bound difference that still counts as the
@@ -236,13 +308,16 @@ const (
 // ranks below its replacement so re-analysis can overwrite what it wrote.
 func scannerAlgorithmPriority(algorithm string) int {
 	switch algorithm {
+	case "chromaprint:recap:v5":
+		// The season found the theme at the offset of a missing recap.
+		return 45
 	case chapterSilenceAlgorithm:
 		return 40
 	case chapterAlgorithm:
 		return 30
 	case legacyChapterSilenceAlgorithm: // Extended chapter ends too far; below chapter:v1.
 		return 25
-	case "episode-version-copy:v1":
+	case copiedIntroAlgorithm:
 		return 24
 	case "chromaprint:v5", "chromaprint:anchor:v5":
 		return 23

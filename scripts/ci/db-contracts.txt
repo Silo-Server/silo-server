@@ -946,6 +946,9 @@
 # The nightly episode pass loads whole seasons a page at a time.
 ./internal/intromarkers TestEligibleCandidatePagesHoldWholeSeasonsPostgres
 
+# A season scan repairs displaced intro chapters and duplicate online timings.
+./internal/intromarkers TestReconcileRecapOffsetIntrosPostgres
+
 # Credits tail failures replace legacy metadata verdicts and back off.
 ./internal/intromarkers TestMovieTailFailureReplacesMetadataUnusableRowPostgres
 ./internal/mediaartifact TestArtifactFailureReplacesListedUnusableDetailsPostgres

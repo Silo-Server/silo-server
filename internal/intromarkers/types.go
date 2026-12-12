@@ -34,6 +34,9 @@ const (
 	// when a season's anchors come or go.
 	ChromaprintAnchorAlgorithm = "chromaprint:anchor:v5"
 
+	// This season match disproved the file's own chapter and outranks it.
+	ChromaprintRecapAlgorithm = "chromaprint:recap:v5"
+
 	// Credits algorithm identifiers. Credits season comparisons are keyed by
 	// CreditsAnalysisConfigHash; bump CreditsBehaviorVersion to re-run them
 	// over cached credits fingerprints.
@@ -269,6 +272,11 @@ type Candidate struct {
 	IntroMarkersSource     *string
 	IntroMarkersConfidence *float64
 	IntroMarkersAlgorithm  *string
+	// Only used to admit a pair of online intros to audio comparison.
+	// Provider times never place or anchor a local marker.
+	ProviderIntros []models.MarkerSegment
+	// The season group sets this hint before the fingerprint cache lookup.
+	recap recapChapter
 	// Credits fields let each marker kind be judged on its own; see
 	// Candidate.marker.
 	CreditsStart             *float64

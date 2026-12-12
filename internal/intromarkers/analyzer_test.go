@@ -723,6 +723,13 @@ func TestRunEpisodesPlacesIntrosFromAManualAnchor(t *testing.T) {
 		t.Fatalf("patch %+v, want the manual intro's 20-45 s moved by %.2f s onto episode 2", patch, shift)
 	}
 
+	recapped := slices.Clone(season)
+	recapped[1].Chapters = []models.MediaChapter{chapter("Recap", 0, 80), chapter("Scene", 80, 101), chapter("Intro", 101, 126)}
+	recapRepo, _ := run(recapped)
+	if !slices.ContainsFunc(recapRepo.patches, func(p MarkerPatch) bool { return p.FileID == 2 && p.Start == 21 && p.End == 46 }) {
+		t.Errorf("manual theme alignment did not correct the shifted chapter: %+v", recapRepo.patches)
+	}
+
 	moved := slices.Clone(season)
 	moved[0].IntroStart, moved[0].IntroEnd = floatPtr(75), floatPtr(100)
 	moved[1].IntroStart, moved[1].IntroEnd, moved[1].IntroMarkersSource, moved[1].IntroMarkersAlgorithm = &patch.Start, &patch.End, &scanner, strPtr(ChromaprintAnchorAlgorithm)
@@ -877,4 +884,15 @@ func TestRunEpisodesCopiesFromAVersionOfMatchingDuration(t *testing.T) {
 		}
 	}
 	t.Fatalf("patches %+v, want an intro copied to file 3", repo.patches)
+}
+
+// A low provider score alone cannot confirm the timing of a chapter
+// after a recap. It must not replace an earlier intro before comparison.
+func TestRecapChapterRequiresEvidenceToDisplaceProvider(t *testing.T) {
+	file := Candidate{FileID: 1, EpisodeID: "ep1", DurationSeconds: 1500,
+		Chapters:           []models.MediaChapter{chapter("Recap", 0, 90), chapter("Scene", 90, 102), chapter("Intro", 102, 152)},
+		IntroMarkersSource: strPtr(models.MarkerSourcePlugin), IntroMarkersConfidence: floatPtr(0.8), IntroStart: floatPtr(12), IntroEnd: floatPtr(62)}
+	if got := runSeason(t, []Candidate{file}, nil); len(got) > 0 {
+		t.Fatalf("overwrote an online intro with an unverified chapter: %+v", got)
+	}
 }

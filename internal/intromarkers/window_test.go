@@ -2,6 +2,8 @@ package intromarkers
 
 import (
 	"testing"
+
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 // windowedInputs builds four episodes whose fingerprints share a 300-point
@@ -52,5 +54,26 @@ func TestCompareFingerprintsAppliesProfileBounds(t *testing.T) {
 		if segment.Algorithm != "credits-test:v1" || segment.Confidence != 0.8 {
 			t.Fatalf("file %d: segment %+v, want the profile's algorithm and consistent confidence", fileID, segment)
 		}
+	}
+}
+
+func TestLateIntroSamplesBothSidesOfRecapOffset(t *testing.T) {
+	cfg := DefaultConfig("ffmpeg")
+	c := Candidate{DurationSeconds: 2800, Chapters: []models.MediaChapter{chapter("Recap", 10, 80), chapter("Scene", 80, 790), chapter("Intro", 790, 870)}}
+	w := headWindow(newCandidateGroup([]Candidate{c}, kindIntro).Candidates[0], cfg)
+	if w.Start > 710 || w.End < 870 || w.duration() > analysisWindowEnd(c.DurationSeconds, cfg) {
+		t.Fatalf("window %+v misses a possible intro or exceeds the normal analysis budget", w)
+	}
+	c.EpisodeID = "ep1"
+	c.FileID = 1
+	sibling := Candidate{FileID: 2, EpisodeID: c.EpisodeID, DurationSeconds: c.DurationSeconds,
+		IntroStart: floatPtr(790), IntroEnd: floatPtr(870), IntroMarkersSource: strPtr(models.MarkerSourcePlugin)}
+	g := newCandidateGroup([]Candidate{c, sibling}, kindIntro)
+	if len(g.Candidates) != 2 || headWindow(g.Candidates[1], cfg) != w {
+		t.Fatal("sibling's audio cannot check the same two positions")
+	}
+	c.Chapters = c.Chapters[1:]
+	if got := headWindow(newCandidateGroup([]Candidate{c}, kindIntro).Candidates[0], cfg); got.Start != 0 || got.End != 600 {
+		t.Fatalf("moved window for ordinary chapter: %+v", got)
 	}
 }
