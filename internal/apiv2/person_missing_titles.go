@@ -65,7 +65,8 @@ func registerPersonMissingTitles(reg *Registry) {
 // getPersonMissingTitlesCapability answers allowed=false to a profile blocked
 // from requests, which listPersonMissingTitles refuses.
 func (reg *Registry) getPersonMissingTitlesCapability(ctx context.Context, _ *CapabilityInput) (*PersonMissingTitlesCapabilityOutput, error) {
-	configured := reg.deps.Requests != nil && reg.deps.People != nil && len(reg.deps.CursorSecret) > 0
+	configured := reg.deps.Requests != nil && reg.deps.People != nil && reg.deps.CatalogAccess != nil &&
+		len(reg.deps.CursorSecret) > 0
 	doc := PersonMissingTitlesCapability{Capability: Capability{State: configuredCapabilityState(configured)}}
 	if configured {
 		svc, viewer, p := reg.requestViewer(ctx)

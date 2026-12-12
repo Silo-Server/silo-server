@@ -114,8 +114,8 @@ type PersonTitlesPage struct {
 // credited on that the library does not have, in PersonTitleKey order.
 //
 // Unlike discovery it does not require requests to be turned on: with
-// requests off every title reads requests_disabled, so clients can still show
-// what is missing. A profile blocked from requests is kept out, as it is from
+// requests off every title without an active request reads requests_disabled,
+// so clients can still show what is missing. A profile blocked from requests is kept out, as it is from
 // discovery, and the viewer's rating ceiling hides titles above it.
 func (s *Service) PersonMissingTitles(ctx context.Context, viewer Viewer, query PersonTitlesQuery) (PersonTitlesPage, error) {
 	tmdbPersonID, mediaType := query.TMDBPersonID, query.MediaType

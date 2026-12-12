@@ -146,11 +146,22 @@ func TestListPersonMissingTitlesPages(t *testing.T) {
 		deps.CursorSecret = nil
 		return NewHandler(deps)
 	}
-	var capability PersonMissingTitlesCapability
-	rec = do(t, unsigned(&fakeRequests{}), http.MethodGet, Prefix+"/capabilities/person-missing-titles", "", requestOwner)
-	decodeBody(t, rec.Body, &capability)
-	if capability.State == StateAvailable {
-		t.Fatalf("capability without a signing secret = %s", rec.Body.String())
+	// Without catalog access the list cannot tell what the viewer may see.
+	noAccess := func(svc *fakeRequests) http.Handler {
+		deps := personMissingDeps(svc, &fakeCatalogActions{})
+		deps.CatalogAccess = nil
+		return NewHandler(deps)
+	}
+	for name, handler := range map[string]http.Handler{
+		"signing secret": unsigned(&fakeRequests{}),
+		"catalog access": noAccess(&fakeRequests{}),
+	} {
+		var capability PersonMissingTitlesCapability
+		rec := do(t, handler, http.MethodGet, Prefix+"/capabilities/person-missing-titles", "", requestOwner)
+		decodeBody(t, rec.Body, &capability)
+		if capability.State == StateAvailable {
+			t.Fatalf("capability without %s = %s", name, rec.Body.String())
+		}
 	}
 	if rec := do(t, unsigned(&fakeRequests{profileBlocked: true}), http.MethodGet, path, "", requestOwner); rec.Code != http.StatusForbidden {
 		t.Fatalf("blocked profile without a signing secret: status %d, want 403", rec.Code)
