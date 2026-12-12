@@ -200,11 +200,22 @@ func (s *FacetSnapshots) Run(ctx context.Context) {
 
 // Flush persists events left by producers that finished after Run stopped.
 // Call it after draining HTTP requests, while the application pool is open.
+// With a shutdown deadline, retry lock timeouts until the budget runs out.
 func (s *FacetSnapshots) Flush(ctx context.Context) error {
 	if s == nil {
 		return nil
 	}
-	return s.recordChanges(ctx)
+	_, bounded := ctx.Deadline()
+	for {
+		err := s.recordChanges(ctx)
+		if !bounded || !isLockNotAvailable(err) {
+			return err
+		}
+		// recordChanges already waited for the lock and restored the batch.
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+	}
 }
 
 // recordChanges starts the delay with the first event in a burst. Only

@@ -275,6 +275,46 @@ func TestFacetSnapshotLibraryDeletionDB(t *testing.T) {
 	}
 }
 
+// During shutdown there is no worker left to retry a buffered edit. Release
+// the builder's row lock as soon as PostgreSQL reports the first lock timeout.
+func TestFacetSnapshotFlushDB(t *testing.T) {
+	pool := newBatchEquivTestPool(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	_, _, tv := seedFacetSnapshotLibraries(t, pool)
+	batchEquivExec(t, pool, `INSERT INTO catalog_facet_snapshots (media_folder_id) VALUES ($1)`, tv)
+	builder, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = builder.Rollback(context.WithoutCancel(ctx)) }()
+	if _, err := builder.Exec(ctx, `SELECT 1 FROM catalog_facet_snapshots WHERE media_folder_id = $1 FOR UPDATE`, tv); err != nil {
+		t.Fatal(err)
+	}
+	cfg := pool.Config()
+	cfg.ConnConfig.OnPgError = func(_ *pgconn.PgConn, err *pgconn.PgError) bool {
+		if isLockNotAvailable(err) {
+			if err := builder.Rollback(ctx); err != nil {
+				t.Errorf("release lock: %v", err)
+			}
+		}
+		return err.Severity != "FATAL"
+	}
+	recorder, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer recorder.Close()
+	snapshots := NewFacetSnapshots(recorder)
+	snapshots.ItemChanged(facetSnapshotSeedID(t, pool, tv))
+	if err := snapshots.Flush(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if facetSnapshotChangedAt(t, pool, tv) == nil {
+		t.Fatal("shutdown lost the edit after the builder released its lock")
+	}
+}
+
 // TestFacetSnapshotRunDB runs the scheduler while scans and edits mark
 // libraries, for the race detector, and pins that Run builds missing
 // snapshots and records the marks.
