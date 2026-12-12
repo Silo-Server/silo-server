@@ -317,7 +317,7 @@ export default function MovieContent({
                 canCurateMetadata
                   ? (mode) =>
                       refreshMetadataMutation.mutate({
-                        item,
+                        item: scopedItem,
                         mode,
                         onReplaced: followReplacedItem,
                       })
@@ -377,7 +377,11 @@ export default function MovieContent({
       overlays={
         <>
           {canCurateMetadata && editOpen && (
-            <ItemMetadataDialogLoader item={item} onClose={() => setEditOpen(false)} />
+            <ItemMetadataDialogLoader
+              libraryId={libraryId}
+              item={item}
+              onClose={() => setEditOpen(false)}
+            />
           )}
           {canCurateMetadata && matchMounted && (
             <Suspense fallback={null}>

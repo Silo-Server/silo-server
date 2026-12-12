@@ -546,9 +546,14 @@ unencrypted copy to this server instead of the S3 bucket, and one of
 
 ## Before upgrades
 
-Every API server runs migrations at startup, and so does `silo --migrate-only`.
-Both run `database.MigrateAtStartup`, which takes a database backup first
-whenever migrations are pending:
+A frontend node serves the native API but leaves migrations to the primary.
+Before opening its listener, it checks that PostgreSQL can call the subtitle
+language and Dolby Vision rule functions. The check runs once. A rollback
+must drain and stop upgraded nodes before dropping those functions.
+
+Integrated and API nodes run `database.MigrateAtStartup` at startup, as does
+`silo --migrate-only`. The sequence includes a backup when migrations are
+pending.
 
 1. Take the wrapper lock (`SILOMIGR`, a session advisory lock on a connection
    of its own, outside the pool), waiting while another server holds it.
@@ -575,9 +580,11 @@ point, the backup or migration in flight is canceled and startup fails.
 goose runs each migration in a transaction unless it is marked
 `-- +goose NO TRANSACTION`, so a canceled transactional migration rolls
 back. A `NO TRANSACTION` migration (a concurrent index build, a backfill
-that commits in batches) can stop with its earlier statements committed:
-the next start runs it again, and the `before-upgrade` backup is the way
-back to the database as it was before any of them ran.
+that commits in batches) can stop with its earlier statements committed.
+Goose has no record of that unfinished version, so `DownTo` skips it and
+can leave an index that PostgreSQL still updates on writes. The next start
+retries the migration. Restoring the `before-upgrade` backup returns the
+database to its state before any of those statements ran.
 
 A start after failed migrations does not back up the database those
 migrations left. It keeps the earlier attempt's backup, logging its id, when

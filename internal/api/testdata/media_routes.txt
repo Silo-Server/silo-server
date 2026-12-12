@@ -258,6 +258,7 @@ GET /api/v2/admin/insights/capabilities	non-media
 GET /api/v2/admin/insights/devices	non-media
 GET /api/v2/admin/insights/library	non-media
 GET /api/v2/admin/insights/people	non-media
+GET /api/v2/admin/insights/problems	non-media
 GET /api/v2/admin/insights/titles	non-media
 GET /api/v2/admin/insights/titles/{content_id}	non-media
 GET /api/v2/admin/invitations	non-media
@@ -985,6 +986,9 @@ POST /api/v2/playback/start	non-media
 GET /api/v2/playback/transcode/{session_id}/master.m3u8	non-media
 HEAD /api/v2/playback/transcode/{session_id}/master.m3u8	non-media
 GET /api/v2/playback/transcode/{session_id}/segment/{name}	non-media
+GET /api/v2/playback/transcode/{session_id}/st/{st}/master.m3u8	non-media
+HEAD /api/v2/playback/transcode/{session_id}/st/{st}/master.m3u8	non-media
+GET /api/v2/playback/transcode/{session_id}/st/{st}/segment/{name}	non-media
 DELETE /api/v2/playback/{session_id}	non-media
 POST /api/v2/playback/{session_id}/progress	non-media
 POST /api/v2/playback/{session_id}/replan	non-media
@@ -1460,6 +1464,7 @@ GET /api/v2/admin/insights/capabilities	non-media
 GET /api/v2/admin/insights/devices	non-media
 GET /api/v2/admin/insights/library	non-media
 GET /api/v2/admin/insights/people	non-media
+GET /api/v2/admin/insights/problems	non-media
 GET /api/v2/admin/insights/titles	non-media
 GET /api/v2/admin/insights/titles/{content_id}	non-media
 GET /api/v2/admin/invitations	non-media
@@ -2187,6 +2192,9 @@ POST /api/v2/playback/start	non-media
 GET /api/v2/playback/transcode/{session_id}/master.m3u8	non-media
 HEAD /api/v2/playback/transcode/{session_id}/master.m3u8	non-media
 GET /api/v2/playback/transcode/{session_id}/segment/{name}	non-media
+GET /api/v2/playback/transcode/{session_id}/st/{st}/master.m3u8	non-media
+HEAD /api/v2/playback/transcode/{session_id}/st/{st}/master.m3u8	non-media
+GET /api/v2/playback/transcode/{session_id}/st/{st}/segment/{name}	non-media
 DELETE /api/v2/playback/{session_id}	non-media
 POST /api/v2/playback/{session_id}/progress	non-media
 POST /api/v2/playback/{session_id}/replan	non-media

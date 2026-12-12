@@ -1,3 +1,6 @@
+import { recordEarlyImportEvent } from "@/hooks/queries/history-import-start";
+import { adminImportScope, type AdminImportRun } from "@/api/v2/adminHistoryImports";
+import { latestImportRun, type PersonalImportRun } from "@/api/v2/historyImportTypes";
 import { jellyfinCompatStatusKey } from "@/api/v2/jellyfinStatusCache";
 import { fetchAdminTaskJob } from "@/api/v2/adminTasks";
 import type { QueryClient, QueryFilters } from "@tanstack/react-query";
@@ -460,11 +463,51 @@ function applyScanUpdate(queryClient: QueryClient, scan: ScanRun, eventName: str
 function updateHistoryImportCaches(
   queryClient: QueryClient,
   refreshQueries: (...filters: QueryFilters[]) => void,
+  authority: ProfileRequestContextSnapshot,
   run?: HistoryImportRun,
 ) {
-  if (run) {
-    queryClient.setQueryData(historyImportKeys.run(run.id), run);
-    queryClient.setQueryData(adminKeys.historyImportAdminRun(run.id), run);
+  if (run?.id && authority.profileId) {
+    const scope = adminImportScope(authority);
+    const terminal = ["completed", "failed", "cancelled"].includes(run.status);
+    const event = {
+      ...run,
+      terminal,
+      error_message: run.status === "cancelled" ? undefined : run.error_message,
+      warnings: run.warnings ?? [],
+      unmatched_samples: run.unmatched_samples ?? [],
+    };
+    recordEarlyImportEvent(queryClient, scope, { ...event, cancelable: false });
+    const update = (previous?: AdminImportRun) => {
+      if (
+        !previous ||
+        previous.id !== run.id ||
+        previous.user_id !== run.user_id ||
+        previous.profile_id !== run.profile_id
+      )
+        return;
+      const latest = latestImportRun(previous, {
+        ...previous,
+        ...event,
+        cancelable: previous.cancelable && !terminal,
+      });
+      // Even writing the same object restarts the monitor's poll timer.
+      return latest === previous ? undefined : latest;
+    };
+    queryClient.setQueryData<PersonalImportRun>([...historyImportKeys.run(run.id), scope], update);
+    queryClient.setQueriesData<PersonalImportRun[]>(
+      {
+        queryKey: historyImportKeys.runs().slice(0, 2),
+        predicate: ({ queryKey }) => queryKey[3] === scope,
+      },
+      (items) =>
+        items?.some((item) => item.id === run.id)
+          ? items.map((item) => update(item) ?? item)
+          : undefined,
+    );
+    queryClient.setQueryData<AdminImportRun>(
+      [...adminKeys.historyImportAdminRun(run.id), scope],
+      update,
+    );
   }
 
   refreshQueries(
@@ -1140,7 +1183,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
       },
     );
     const refreshHistoryImports = (run?: HistoryImportRun) =>
-      updateHistoryImportCaches(queryClient, historyImportRefresh.schedule, run);
+      updateHistoryImportCaches(queryClient, historyImportRefresh.schedule, authority, run);
     const refreshSessions = () => {
       if (!authority.profileId) return;
       adminRefresh.schedule(

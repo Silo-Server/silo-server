@@ -6904,7 +6904,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"28557ec14946924c708f540561fff32f88b5aaa61e795d84dcd7a454112804fc\""
+        "ETag": "W/\"0cb57a927dcd96beb564644fbd8af7ac7683afaca90c8f90e1c6ae320ed3f8cd\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminInsightsCapabilities",
@@ -6972,6 +6972,27 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminInsightsPeople",
       "body_file": "get_admin_insights_people_ok.json"
+    },
+    {
+      "name": "get_admin_insights_problems_ok",
+      "operation_id": "getAdminInsightsProblems",
+      "scenario": "Administrator insights problems returns failed starts, sessions that ended before a picture, heavy buffering and refused starts with coverage, groups, the newest problem sessions and the newest refusals.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/insights/problems?range=30d&tz=UTC&group_by=client",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminInsightsProblems",
+      "body_file": "get_admin_insights_problems_ok.json"
     },
     {
       "name": "get_admin_insights_title_ok",

@@ -1051,7 +1051,7 @@ parameter, and never carries a parameter across families.
 
 | Route family | Routes | Query parameters |
 | --- | --- | --- |
-| Media | `/stream/{session_id}`, `/playback/transcode/{session_id}/master.m3u8` and its segments | `seek` — the progressive-remux start offset in seconds, present only when it is non-zero — `origin` — the plan's `stream_origin_seconds`, alongside `seek` when the plan asked for the resume leading-picture drop (§ resume leading-picture drop) — and `remux_range=refuse` on a progressive remux whose start or replan request listed `progressive_range_refusal_v1` (`seek_reanchor` and `seek_failure_recovery` keep the opt-in of the attempt's stored request; a client that drops the feature on any other replan gets an unmarked URL), plus `silo_rendition=video` or `silo_rendition=subtitles` on the `master.m3u8` URIs that a subtitle rendition's multivariant playlist emits (§8), and `silo_transport` on the HLS URLs (§6, superseded transports) |
+| Media | `/stream/{session_id}`, `/playback/transcode/{session_id}/master.m3u8` and its segments, and the same HLS routes under `/playback/transcode/{session_id}/st/{st}/` | `seek` — the progressive-remux start offset in seconds, present only when it is non-zero — `origin` — the plan's `stream_origin_seconds`, alongside `seek` when the plan asked for the resume leading-picture drop (§ resume leading-picture drop) — and `remux_range=refuse` on a progressive remux whose start or replan request listed `progressive_range_refusal_v1` (`seek_reanchor` and `seek_failure_recovery` keep the opt-in of the attempt's stored request; a client that drops the feature on any other replan gets an unmarked URL), plus `silo_rendition=video` or `silo_rendition=subtitles` on the `master.m3u8` URIs that a subtitle rendition's multivariant playlist emits (§8), and `silo_transport` on the HLS URLs (§6, superseded transports) |
 | Media on a designated origin | `{proxy}/stream/v3/{session_id}`, `{proxy}/stream/v3/{session_id}/master.m3u8` and its `segment/{name}` children (§4.1) | `seek` and `remux_range`, with the same meaning, plus `silo_rendition` on the multivariant playlist's own `master.m3u8` URIs and `silo_transport` on the HLS URLs as above; these routes never accept a credential parameter of any kind |
 | Subtitle artifact | `/stream/{session_id}/subtitles/{combined_index}{.ext}`, `/stream/{session_id}/subtitles/{combined_index}/fonts` | `file_id`, always; one identity pin: `embedded_stream_index`, `external_subtitle_key`, or `downloaded_subtitle_id` (§8); `original=1` on an original-SRT `.srt` URL (§8). VTT receivers may explicitly request `timestamp_offset` in seconds |
 
@@ -1119,10 +1119,30 @@ space `{combined_index}` addresses. `embedded_stream_index` pins the probed FFmp
 An attempt that did not opt into `header_authenticated_media_v1` additionally
 carries the signed stream token `st` on its media URLs — never on subtitle or
 font-bundle routes. It is an opaque transport credential rather than a playback
-parameter, and it is outside the table above.
+parameter, and it is outside the table above. A progressive URL carries it as
+the `st` query parameter. An API-local HLS URL carries it as a path segment,
+`/playback/transcode/{session_id}/st/{st}/master.m3u8`, because a playlist's
+relative URIs inherit the playlist URL's path but not its query: the segment,
+init and rendition URIs then resolve under the token path, so every request
+they make carries the token while no playlist line repeats it. A ~1 KB token on
+every line of a two-hour title's playlist came to several MB, past the 4 MiB a
+Roku accepts, and clients re-fetch a growing playlist about once a second. The
+path segment has the meaning and authority of the query parameter
+(reconstruction, authorizing a receiver that sends no credential, the same
+24-hour expiry), and the API relaying a transcode node's playlist forwards it to the
+node the same way. An attempt that lists `hls_variable_substitution_v1` keeps
+`?st=` on its HLS URL: its playlist names the token once (below), and a client
+may compare two plans of one stream by URL with only that query removed. So
+does an attempt whose `client_playback_context.output.sink_type` is `cast`: a
+Cast sender signs the receiver's sidecar subtitle URLs with the token it reads
+from the plan URL's query; its playlists keep the query form described below. An HLS
+URL that carries `?st=`, issued before the path form, is still served and its
+playlist still repeats the query on every URI, as below. These exceptions apply
+to URLs served through the API. A proxy serving a signed HLS URL uses
+`/stream/transcode/{token}/master.m3u8` even for Cast.
 
-A media playlist whose segment URIs would repeat a credential-sized query (the
-`st` token, or a media-element account token) can carry that value once through
+A media playlist whose segment URIs would repeat a credential-sized query (a
+`?st=` token, or a media-element account token) can carry that value once through
 HLS variable substitution: an `EXT-X-DEFINE` at `EXT-X-VERSION:8`, referenced
 as `{$name}` in each URI. The resolved URIs are byte-identical to the literal
 form. Without it a long title's playlist exceeds 4 MiB, which some players
@@ -1887,7 +1907,7 @@ every value is truncated to 256 characters.
 `link_downstream_kbps`, `target_source_position_seconds`, `reason`,
 `played_ms`, `stall_count`, `stall_total_ms`, `stall_longest_ms`,
 `delivered_kbps`, `buffering_mode`, `buffering_action`, `throughput_kbps`,
-`headroom_kbps`, `clean_played_ms`.
+`headroom_kbps`, `clean_played_ms`, `stall_basis`.
 
 On a `first_frame` event, `first_frame_ms` is the whole milliseconds from the
 viewer's request to play (the tap, or the in-player action that started the
@@ -3056,6 +3076,14 @@ latest and feeds `silo_playback_stall_ratio{client,delivery}` and
 `silo_playback_buffering_actions_total{mode,action}`; a retried event counts
 once. The delivery is the reported plan's, read from the stored start or replan
 response, not its replacement's; an unresolvable plan reports `unknown`.
+
+A `plan_summary` may carry the optional diagnostic `stall_basis` with the value
+`playing`: stall time counts only while the player is trying to play, so a
+start the player leaves paused, as when the browser refuses autoplay, ends its
+wait uncounted, as a pause does. The server keeps the key as sent. A newly inserted `first_frame`, `plan_failed` or
+`plan_summary` event, or a server route event that carries a route snapshot (the
+start and replan events), also updates the plan's outcome row, which the admin
+Problems view reads; a retried event updates it once.
 
 The connection endpoints, probe results and the admin view are in the
 [Playback API](../playback-api.md#buffering-quality). The

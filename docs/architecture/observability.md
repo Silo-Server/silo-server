@@ -656,6 +656,14 @@ observe them and do not export them), so once Prometheus has scraped the zero, `
 `increase()` count the first observation after a restart. Neither native app consumes
 administrator resource DTOs, so the additive resource response needs no native model migration.
 
+`silo_playback_evidence_lost_total{reason}` counts playback evidence the server
+dropped or failed to store, with `reason` one of `queue_full` (the route-event
+queue was full), `event_write_failed` (the raw route-event insert failed),
+`fold_failed` (the plan's outcome row could not be updated) and
+`refusal_write_failed` (a refused start's row could not be written). All four
+series export at 0 when an API process starts. It counts losses, not
+completeness: events still queued when a process exits are not counted.
+
 The API v2 program must coordinate capability-gated first-frame
 reporting with both native apps, including v2 route-event migration and retry/
 deduplication semantics. Third-party Jellyfin/ABS player experience remains
