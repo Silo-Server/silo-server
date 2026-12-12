@@ -110,7 +110,7 @@ func StoreEmptyChildObservationsForTest(ctx context.Context, repo *LocalSidecarR
 // provider's remote poster for the season and still for the episode.
 func PersistRemoteChildArtForTest(ctx context.Context, s *MetadataService, series *models.MediaItem, folderID, seasonNumber, episodeNumber int, posterURL, stillURL string) error {
 	ctx = withLocalArtworkSearched(withChildArtworkViews(ctx, folderID), localArtworkSeason|localArtworkEpisode)
-	_, err := s.persistSeasonAndEpisodeRows(ctx, series, canonicalIdentityProviderIDs(storedIdentityProviderIDs(series)), "en", "en",
+	_, _, err := s.persistSeasonAndEpisodeRows(ctx, series, canonicalIdentityProviderIDs(storedIdentityProviderIDs(series)), "en", "en",
 		[]SeasonResult{{SeasonNumber: seasonNumber, Title: "Season 1", PosterPath: posterURL}},
 		[]EpisodeResult{{SeasonNumber: seasonNumber, EpisodeNumber: episodeNumber, Title: "Pilot", StillPath: stillURL}},
 		MergeReplaceUnlocked)

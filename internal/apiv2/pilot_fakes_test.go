@@ -465,7 +465,7 @@ func fixedTime() time.Time { return time.Date(2026, 1, 2, 3, 4, 5, 678_000_000, 
 
 func fixtureProfileView() handlers.ProfileView {
 	return handlers.ProfileView{
-		ID: "p-owner", Name: "Laura", Avatar: "preset:fox", AvatarURL: "/avatars/presets/fox.png", AvatarSource: "preset",
+		ID: "p-owner", Name: "Laura", Avatar: "preset:farm-cow", AvatarURL: "/profile-avatars/farm-cow.png", AvatarSource: "preset",
 		IsPrimary: true, QualityPreference: "auto", Language: "en", SubtitleMode: "auto",
 		AutoSkipIntro: true, AllowedLibraryIDs: []int{3}, MaxPlaybackQuality: "1080p",
 		CreatedAt: "2026-01-02T03:04:05Z", UpdatedAt: "2026-01-02T03:04:05Z",

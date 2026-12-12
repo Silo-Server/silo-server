@@ -2,12 +2,17 @@
 # The dbpins runner requires every named test and subtest to pass without
 # skipping. Run against a disposable, migrated database with make test-db-contracts.
 
+# Live benchmark artwork across multiple library roots.
+./internal/scanbench TestLiveArtworkLargeSelectionDB
+
 # Library visibility, rating ceilings, mixed catalogs, and section results.
 ./internal/catalog TestDualLibraryItemDeniedByDisabledLibraryDB
 ./internal/catalog TestEpisodeOpensUnderEveryLibraryOfItsSeriesDB
 ./internal/catalog TestGetBySeriesAndFileNumberDB
 ./internal/catalog TestGetBySeriesAndProviderNumberDB
 ./internal/catalog/filesplit TestMoveRelinksByFileNumbersDB
+./internal/api/handlers TestMatchSharedSeriesInLibraryDB
+./internal/api/handlers TestExistingMatchOwnerDB
 ./internal/catalog/filesplit TestMoveSpannedEpisodeStateByFileNumbersDB
 ./internal/apiv2 TestItemReadsIgnoreLibraryWithoutTheItemDB
 ./internal/api/handlers TestListProfileLibrariesAppliesHiddenLibrariesDB
@@ -16,6 +21,7 @@
 ./internal/catalog TestCatalogSearchSortsByProfilePlaysDB
 ./internal/catalog TestCatalogQuerySortsDateViewedUnwatchedLastDB
 ./internal/catalog TestCatalogQuerySortsSeriesByEpisodeDateViewedDB
+./internal/catalog TestCatalogStreamsWatchedEpisodesByDateViewedDB
 ./internal/catalog TestCatalogVideoAddedCursorPagesDB
 ./internal/catalog TestListResolutionsOrdersHighestFirstDB
 ./internal/catalog TestLibraryCollectionDrawsFromItsRulesLibrariesDB
@@ -36,6 +42,10 @@
 ./internal/sections TestCompatibilityRecentlyAddedReturnsFlatDistinctSeries
 ./internal/sections TestRecentlyReleasedOrdersByReleaseDate
 ./internal/sections TestSectionsSkipItemsInNoLibraryPostgres
+./internal/sections TestStaleRowDropsTitlesOutsideViewerLibrariesDB
+./internal/sections TestStaleRowRefillsRemovedCardsDB
+./internal/sections TestExpiredEpisodeRowUsesEpisodeMembershipDB
+./internal/sections TestExpiredCustomRowUsesLibraryIntersectionDB
 ./internal/sections TestMediaScopeRowsMatchSeeAllPostgres
 ./internal/sections TestCustomRowHiddenRatingSortMatchesSeeAllPostgres
 ./internal/sections TestCustomRowHiddenRatingSortKeepsLibraryDateAddedPostgres
@@ -111,6 +121,7 @@
 ./internal/scanner TestScanFileRetiresFileWithoutVideoDB
 ./internal/scanner TestMatchLinkRefusedAfterRetitleDB
 ./internal/metadata TestSkeletonUndoFollowsTheLinkDB
+./internal/metadata TestConfirmedGroupRelinksCurrentFileDB
 ./internal/metadata TestEpisodeLinkFollowsSameTitleMoveDB
 ./internal/scanner TestScanIndexesFileWithNonUTF8Name
 ./migrations TestScanRunForeignKeysHaveLeadingIndexesDB
@@ -385,6 +396,7 @@
 # A scheduled refresh uses the provider chain of the item's library, not the
 # all-providers fallback of folder 0 (#4605).
 ./internal/metadata TestScheduledRefreshKeepsToTheLibraryChainDB
+./internal/metadata TestScheduledMatchRecoveryDB
 
 # A complete metadata refresh that merges onto an item whose match the admin
 # cleared leaves only the providers' current values and keeps locks (#4336).
@@ -416,6 +428,7 @@
 ./internal/auth TestExternalSignInDemoModeDB
 ./internal/auth TestExternalAccountCannotPreemptInitialSetupDB
 ./internal/auth TestPluginAuthBindingCallbackModeDB
+./internal/auth TestLocalPasswordPolicyClearBreakGlassDB
 ./internal/auth TestLocalPasswordOffAccountsDB
 ./internal/auth TestLocalPasswordOffCountsOpenIDConnectLinkOnlyWithPublicURLDB
 ./internal/auth TestEnableAccountLocalLoginDB
@@ -605,7 +618,24 @@
 # nothing, on the attempt or on its device or subscription.
 ./internal/notifications TestPushSkipsSendWithoutEnoughLeaseDB
 ./internal/notifications TestPushSendRunsInsideTheClaimLeaseDB
+./internal/notifications TestPushRetryRecordsWithOneConnectionDB
 ./internal/notifications TestPushLateFinishAfterReclaimLeavesTheNewClaimDB
+./internal/notifications TestPushExpiredClaimCannotFinalizeDB
+./internal/notifications TestPushRetryKeepsRelayOwnerDB
+./internal/notifications TestPushReclaimWithoutRelayCredentialDB
+./internal/notifications TestPushLostFirstReplyOnLastAttemptDB
+./internal/notifications TestPushFinalReplayEvidenceDB
+./internal/notifications TestPushRetryFitsOriginalWindowDB
+./internal/notifications TestPushRetryDateAtReplayDeadlineDB
+./internal/notifications TestPushExpiredAdmissionRefusalDB
+./internal/notifications TestPushProviderRefusalAcrossClaimsDB
+./internal/notifications TestPushRetryAfterRelayLimitDB
+./internal/notifications TestPushDestinationDuringIdentityLookupDB
+./internal/notifications TestPushCachedFCMRejectionDB
+./internal/notifications TestPushReassignedBeforeReplayDB
+./internal/notifications TestPushRetirementMatchesRegistrationDB
+./internal/notifications TestPushRetryAfterRejectedFirstSubmissionDB
+./internal/notifications TestPushAdoptsAdminReplacementOnFirstRejectionDB
 ./internal/notifications TestWebPushLateFinishAfterReclaimLeavesTheNewClaimDB
 
 # Session-less Android push retirement is ordered against registration by generation.
@@ -623,6 +653,7 @@
 # local sidecar replaced under the same name.
 ./internal/metadata TestEnqueueRequeuesSucceededJobOnlyWhenAskedDB
 ./internal/metadata TestReplacedLocalSidecarRequeuesSucceededJobDB
+./internal/metadata TestLinkSkipsCurrentStillJobsDB
 
 # Local sidecar change detection lists scanned items and stores fingerprints.
 ./internal/metadata TestLocalSidecarRepositoryDB
@@ -819,6 +850,7 @@
 ./internal/metadata TestCanonicalizeMediaItemReferencesMergesNotificationMutesPostgres
 ./internal/catalog/reattribute TestMovePairsMovesNotificationMutesDB
 ./internal/catalog/reattribute TestMovedHistoryKeepsItsCutoffsDB
+./internal/catalog/reattribute TestMoveStartRefusalsDB
 ./internal/metadata TestRenameContentIDKeepsUnmarkOnLeftoverCutoffDB
 ./internal/requests TestEditorIntegrationsDatabase
 ./internal/requests TestDeleteServerWithLiveTargetsDatabase
@@ -917,6 +949,9 @@
 
 # The nightly episode pass loads whole seasons a page at a time.
 ./internal/intromarkers TestEligibleCandidatePagesHoldWholeSeasonsPostgres
+
+# A season scan repairs displaced intro chapters and duplicate online timings.
+./internal/intromarkers TestReconcileRecapOffsetIntrosPostgres
 
 # Credits tail failures replace legacy metadata verdicts and back off.
 ./internal/intromarkers TestMovieTailFailureReplacesMetadataUnusableRowPostgres
@@ -1133,6 +1168,7 @@
 # list, marked failed, leaves the user settings list working, and turning it off
 # returns its row.
 ./internal/api/handlers TestPluginListsKeepWorkingWithAnUnreadableArchiveDB
+./internal/api/handlers TestPluginSettingsSkipLegacyRouteDB
 
 # A refused automatic plugin update stays on its installation until it is
 # cleared or the installed version changes.
@@ -1352,6 +1388,7 @@
 ./internal/metadata TestMatchQueuesSkipIgnoredItemsDB
 ./internal/metadata TestRefreshLeavesIgnoredItemAloneDB
 ./internal/adminjob TestLibraryRefreshSkipsIgnoredItemsDB
+./internal/adminjob TestLibraryDeleteRetryPublishesAfterCommitDB
 
 # A played mark later in the same second as a history removal stays visible.
 ./internal/userstore/pgstore TestImportedWritesAfterSameSecondRemovalDB
@@ -1661,6 +1698,7 @@
 ./internal/backup TestCarryMatchesAProfileWithinItsAccountDB
 ./internal/backup TestFullRestoreCarriesCredentialsOnlyOntoTheSameAccountDB
 ./internal/backup TestServerCollectionAuthorityDB
+./internal/backup TestCarrySmartRulesOnASchemaWithoutRuleFunctionsDB
 ./internal/backup TestFullRestoreKeepsTheLiveAccountIDSequenceDB
 ./internal/backup TestFullRestoreLeavingOutCredentialsKeepsTheLiveAccountIDSequenceDB
 ./internal/backup TestFullRestoreOfAnotherDeploymentKeepsItsAccountIDSequenceDB
@@ -1775,6 +1813,7 @@
 ./internal/database TestStartupMigrationsSerializeServersDB
 ./internal/database TestStartupMigrationsStopWhenALockSessionEndsDB
 ./cmd/silo TestBeforeMigrateBackupOnAnOldSchemaDB
+./cmd/silo TestFrontendRequiresRuleFunctionsDB
 ./internal/backup TestBeforeUpgradeFailsClosedOrSkipsDB
 ./internal/backup TestBeforeUpgradeWaitsForANightlyBackupDB
 ./internal/backup TestBeforeUpgradeDestinationsDB
@@ -2030,9 +2069,17 @@
 ./internal/scanner TestReprobeOfChangedBytesStartsTheChapterThumbnailHoldOverDB
 ./internal/scanner TestChapterStateFromAnOlderRevisionIsNotWrittenDB
 
+# Movie duration, multipart changes and group overrides wake a parked match.
+./internal/metadata TestMatchQueueGroupOverrideWakesBackedOffRows
+
 # A scoped series root queue sync queues the roots with an eligible file at or
 # under the scope: a file, a season directory, and a parent of two roots.
 ./internal/metadata TestSeriesRootSyncInScopeQueuesRootsUnderScopeDB
+
+# A new NFO can resolve a rejected movie. Promoting a local ID keeps
+# edits and deletions that committed after the matcher read the item.
+./internal/metadata TestRescanResolvesRejectedMovieFromNewNFODB
+./internal/metadata TestLocalPromotionObservesConcurrentChangesDB
 
 # Access groups from sign-in provider groups: rules, pins, releases, provider switches.
 ./internal/auth TestAccountGroupManagementReportsAssigningProviderDB
@@ -2078,6 +2125,9 @@
 # Jellyfin item image tags: one image has one tag in every response that offers
 # it, and the tag follows the stored path only.
 ./internal/jellycompat TestItemImageTagsAgreeAcrossResponsesDB
+
+# One series failing during artwork resolution leaves other episode details intact.
+./internal/jellycompat TestCompatEpisodeDetailPanicIsolationDB
 
 # Localized image candidates: every language a slot can show, by the catalog's own
 # lock, sidecar and parent-image rules.
@@ -2136,6 +2186,26 @@
 ./internal/metadata TestExplicitRereadStartsFreshCopyDB
 ./internal/worker TestHeartbeatWritesBuildRevisionDB
 
+# Admin Problems view evidence: each stored route event that carries evidence
+# folds into its plan's row, in any arrival order and once per event, and a
+# failed fold leaves the raw row, the metrics and the Auto-planning sample alone.
+./internal/api/handlers TestPlanOutcomeFoldDB
+
+# A start the server refuses after saving its attempt stores one refusal row
+# with the client, device and reason; a replay and a 503 store none; a failed
+# insert counts the loss and keeps the answer.
+./internal/api/handlers TestStartRefusalRowsDB
+
+# Retention for that evidence: refusal rows and plan rows with no history row go
+# after 90 days and nothing else does; the cursor resumes, ties at a batch
+# boundary stay in one batch, and only one replica works at a time.
+./internal/playback/planstore TestPlanOutcomeCleanupDB
+
+# The Problems read classifies closed sessions from history and plan rows: a
+# silent app is never a failed start, unverified web summaries feed no stall
+# numbers, a plan pools its adoptions, and only server faults join the headline.
+./internal/api/handlers TestAdminInsightsProblemsClassifierDB
+
 # A scan writes a scan snapshot row only when it changed, deletes only the unseen
 # rows of its own scope (siblings, wildcard characters, "/" and an empty scope
 # included), and a scan that skips an equal row cannot lose it to a prune that
@@ -2164,3 +2234,14 @@
 # still clears the skipped row of a tagged root.
 ./internal/catalog TestClearScanWarningWritesOnlyChangesDB
 ./internal/metadata TestScanClearsSkippedRowOfTaggedRootDB
+
+# Set-based catalog metadata replacement writes only changed or removed rows
+# without touching unchanged aliases, credits, videos, or unmanaged provider IDs.
+./internal/catalog TestWriteProviderAliasesDB
+./internal/catalog TestReplacePeopleDB
+./internal/catalog TestReplaceVideosDB
+./internal/catalog TestReplaceByContentIDWritesOnlyTheDifferenceDB
+
+# The person refresh sweep claims never-looked-up people by credit prominence
+# first; a newer id only breaks ties.
+./internal/catalog TestClaimRefreshCandidatesRanksProminenceBeforeIDDB

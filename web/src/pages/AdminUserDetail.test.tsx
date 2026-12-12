@@ -29,7 +29,7 @@ interface UpdateArg {
 const mocks = vi.hoisted(() => ({
   /** The signed-in account and whether it is the server owner. */
   viewer: { id: 1 } as { id: number } | null,
-  viewerIsOwner: false,
+  viewerIsOwner: false as boolean | undefined,
   available: true,
   update: vi.fn(),
   reads: 0,
@@ -42,6 +42,7 @@ const mocks = vi.hoisted(() => ({
   /** The account read arrived without a strong ETag (a proxy stripped it). */
   noEditor: false,
   refetchUser: vi.fn(),
+  identities: [] as unknown[],
   live: [] as unknown[],
   setSignIn: vi.fn(),
 }));
@@ -61,7 +62,14 @@ vi.mock("@/api/v2/adminUsers", async (importOriginal) => ({
 }));
 vi.mock("@/hooks/queries/admin/users", () => ({
   useAdminPolicyDefaults: () => ({ data: POLICY_DEFAULTS }),
-  useViewerIsOwner: () => mocks.viewerIsOwner,
+  useViewerIsOwner: () => mocks.viewerIsOwner ?? false,
+  useAdminUsers: () => ({
+    dataUpdatedAt: 1,
+    data:
+      mocks.viewer && mocks.viewerIsOwner !== undefined
+        ? [{ id: mocks.viewer.id, is_owner: mocks.viewerIsOwner }]
+        : undefined,
+  }),
   useTransferOwnership: () => ({ mutate: mocks.transfer, isPending: false }),
   useAdminUserCapabilities: () => ({
     data: {
@@ -91,12 +99,18 @@ vi.mock("@/hooks/queries/admin/users", () => ({
   useDeleteUser: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useImpersonateUser: () => ({ mutateAsync: mocks.impersonate, reset: vi.fn(), isPending: false }),
   useIssuePasswordReset: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useUpdateAdminUserSetting: () => ({ isPending: false }),
+  useDeleteAdminUserSetting: () => ({ isPending: false }),
+  useDeleteAllAdminUserDeviceSettingsForDevice: () => ({ isPending: false }),
   useAdminUserSettings: () => ({ data: [], isLoading: false, isError: false }),
   useAdminUserDeviceSettings: () => ({ data: [], isLoading: false, isError: false }),
   useAdminUserSettingCounts: () => ({ account: 0, device: 0, isLoading: false, isError: false }),
 }));
 vi.mock("@/hooks/queries/admin/userActivity", () => ({
   useAdminUserLiveSessions: () => ({ data: mocks.live, isError: false }),
+  useAdminUserDevices: () => ({ data: [] }),
+  useAdminUserWatchHistory: () => ({ data: [] }),
+  useAdminUserWatchSummary: () => ({ data: undefined }),
   useAdminUserDownloadSummary: () => ({ data: undefined }),
   useAdminUserRequestUsage: () => ({ data: undefined }),
   useAdminUserProfileActivity: () => ({ data: undefined }),
@@ -162,7 +176,7 @@ vi.mock("@/hooks/queries/admin/externalSignIn", () => ({
   useExternalSignInCapabilities: () => ({
     data: { available: true, admin_identities: true, break_glass: true, provider_recheck: true },
   }),
-  useAdminUserIdentities: () => ({ data: [], isLoading: false, isError: false }),
+  useAdminUserIdentities: () => ({ data: mocks.identities, isLoading: false, isError: false }),
   useUnlinkAdminUserIdentity: () => ({ mutate: vi.fn(), isPending: false }),
   useLinkAdminUserIdentity: () => ({ mutate: vi.fn(), isPending: false }),
 }));
@@ -180,14 +194,9 @@ vi.mock("@/hooks/useAuth", () => ({
 vi.mock("./admin-users/detail/overview/OverviewTab", () => ({
   OverviewTab: () => <p>Overview content</p>,
 }));
-vi.mock("./admin-users/detail/activity/ActivityTab", () => ({
-  ActivityTab: () => <p>Activity content</p>,
-}));
+vi.mock("@/hooks/queries/admin/ips", () => ({ useUserIPs: () => ({ data: [] }) }));
 vi.mock("./admin-users/detail/downloads/DownloadsTab", () => ({
   DownloadsTab: () => <p>Downloads content</p>,
-}));
-vi.mock("./admin-users/detail/preferences/PreferencesTab", () => ({
-  PreferencesTab: () => <p>Preferences content</p>,
 }));
 
 let router: ReturnType<typeof createMemoryRouter>;
@@ -240,7 +249,8 @@ beforeEach(() => {
   mocks.available = true;
   mocks.userError = null;
   mocks.noEditor = false;
-  mocks.refetchUser.mockReset();
+  mocks.refetchUser.mockReset().mockResolvedValue(undefined);
+  mocks.identities = [];
   mocks.live = [];
   mocks.setSignIn.mockReset();
 });
@@ -303,6 +313,173 @@ describe("page states", () => {
 });
 
 describe("header", () => {
+  it("explains why an admin cannot turn their own password sign-in back on", () => {
+    mocks.user = { ...adminUser, role: "admin", password_login: false, break_glass: true };
+    mocks.viewer = { id: adminUser.id };
+    renderUserDetail("/admin/users/7?tab=sign-in");
+
+    expect(screen.queryAllByRole("button", { name: /^Set (a )?password$/ })).toHaveLength(0);
+    expect(screen.getByText(/can't act as break-glass/)).toBeInTheDocument();
+    expect(
+      screen.getByText("Ask the server owner to set a Silo password for your account."),
+    ).toBeInTheDocument();
+  });
+
+  it("lets the owner set their own password before the users list resolves", () => {
+    mocks.user = { ...adminUser, role: "admin", is_owner: true, password_login: false };
+    mocks.viewer = { id: adminUser.id };
+    mocks.viewerIsOwner = undefined;
+    renderUserDetail("/admin/users/7?tab=sign-in");
+
+    expect(screen.getByRole("button", { name: "Set password" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Set a password" })).toBeEnabled();
+    expect(screen.getByRole("switch", { name: "Break-glass account" })).toBeEnabled();
+  });
+
+  it.each([true, false])("rechecks a transfer when the list reports owner = %s", (isOwner) => {
+    mocks.user = { ...adminUser, role: "admin", is_owner: !isOwner, password_login: false };
+    mocks.viewer = { id: adminUser.id };
+    mocks.viewerIsOwner = isOwner;
+    renderUserDetail("/admin/users/7?tab=sign-in");
+
+    expect(mocks.refetchUser).toHaveBeenCalledTimes(1);
+  });
+
+  it("suspends owner actions and restores a password draft when the list is stale", async () => {
+    const ui = userEvent.setup();
+    mocks.user = { ...adminUser, role: "admin", is_owner: true, password_login: false };
+    mocks.viewer = { id: adminUser.id };
+    mocks.viewerIsOwner = undefined;
+    const path = "/admin/users/7?tab=sign-in";
+    renderUserDetail(path);
+    await ui.click(screen.getByRole("button", { name: "Set a password" }));
+    await ui.type(await screen.findByLabelText("New password"), "draft");
+
+    mocks.viewerIsOwner = false;
+    let confirm!: () => void;
+    mocks.refetchUser.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        confirm = resolve;
+      }),
+    );
+    await act(() => router.navigate(path, { replace: true }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryAllByRole("button", { name: /^Set (a )?password$/ })).toHaveLength(0);
+    expect(screen.queryByRole("switch", { name: "Break-glass account" })).toBeNull();
+    await act(async () => confirm());
+    expect(await screen.findByLabelText("New password")).toHaveValue("draft");
+    await ui.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByRole("button", { name: "Set password" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Set a password" })).toBeEnabled();
+    expect(screen.getByRole("switch", { name: "Break-glass account" })).toBeEnabled();
+  });
+
+  it("offers a retry if the server cannot confirm a disputed owner", () => {
+    mocks.user = { ...adminUser, role: "admin", is_owner: true, password_login: false };
+    mocks.viewer = { id: adminUser.id };
+    mocks.userError = userProblem(503);
+    renderUserDetail("/admin/users/7?tab=sign-in");
+
+    expect(screen.getByRole("heading", { name: "Couldn't load this user" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Set a password" })).toBeNull();
+  });
+
+  it("suspends the settings picker while checking ownership and restores its search", async () => {
+    const ui = userEvent.setup();
+    mocks.user = { ...adminUser, role: "admin" };
+    mocks.viewer = { id: adminUser.id };
+    const path = "/admin/users/7?tab=preferences";
+    renderUserDetail(path);
+    await ui.click(screen.getByRole("button", { name: "Add a setting for this profile" }));
+    await ui.type(await screen.findByRole("searchbox", { name: "Search settings" }), "audio");
+
+    mocks.viewerIsOwner = true;
+    let confirm!: () => void;
+    mocks.refetchUser.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        confirm = resolve;
+      }),
+    );
+    await act(() => router.navigate(path, { replace: true }));
+    expect(screen.queryByRole("searchbox", { name: "Search settings" })).toBeNull();
+    await act(async () => confirm());
+    expect(await screen.findByRole("searchbox", { name: "Search settings" })).toHaveValue("audio");
+  });
+
+  it("moves focus from the history period menu to retry without losing the filter", async () => {
+    const ui = userEvent.setup();
+    mocks.user = { ...adminUser, role: "admin" };
+    mocks.viewer = { id: adminUser.id };
+    const path = "/admin/users/7?tab=activity";
+    renderUserDetail(path);
+    const period = screen.getByRole("combobox", { name: "Period" });
+    await ui.click(period);
+    await ui.click(await screen.findByRole("option", { name: "Last 7 days" }));
+    await ui.click(period);
+    expect(await screen.findByRole("listbox")).toBeInTheDocument();
+
+    mocks.viewerIsOwner = true;
+    mocks.userError = userProblem(503);
+    await act(() => router.navigate(path, { replace: true }));
+    expect(screen.queryByRole("listbox")).toBeNull();
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    await waitFor(() => expect(retry).toHaveFocus());
+
+    mocks.refetchUser.mockImplementationOnce(() => {
+      mocks.user = { ...mocks.user!, is_owner: true };
+      mocks.userError = null;
+      return router.navigate(path, { replace: true });
+    });
+    await ui.keyboard("{Enter}");
+    await screen.findByRole("listbox");
+    await ui.keyboard("{Escape}");
+    expect(period).toHaveTextContent("Last 7 days");
+  });
+
+  it("keeps the retry button clear of an open unlink confirmation", async () => {
+    const ui = userEvent.setup();
+    mocks.user = { ...adminUser, role: "admin" };
+    mocks.viewer = { id: adminUser.id };
+    mocks.identities = [{ id: "4", provider_name: "Company SSO", username: "taylor" }];
+    const path = "/admin/users/7?tab=sign-in";
+    renderUserDetail(path);
+    await ui.click(screen.getByRole("button", { name: "Unlink Company SSO (taylor)" }));
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+
+    mocks.viewerIsOwner = true;
+    mocks.userError = userProblem(503);
+    await act(() => router.navigate(path, { replace: true }));
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeEnabled();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("lets the admin retry an ownership check without losing an open identity form", async () => {
+    const ui = userEvent.setup();
+    mocks.user = { ...adminUser, role: "admin", password_login: false };
+    mocks.viewer = { id: adminUser.id };
+    const path = "/admin/users/7?tab=sign-in";
+    renderUserDetail(path);
+    await ui.click(screen.getByRole("button", { name: "Connect identity" }));
+    await ui.type(await screen.findByLabelText("Subject"), "test-subject");
+
+    mocks.viewerIsOwner = true;
+    mocks.userError = userProblem(503);
+    await act(() => router.navigate(path, { replace: true }));
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(retry).toHaveFocus());
+
+    mocks.refetchUser.mockImplementationOnce(() => {
+      mocks.user = { ...mocks.user!, is_owner: true };
+      mocks.userError = null;
+      return router.navigate(path, { replace: true });
+    });
+    await ui.click(retry);
+    expect(await screen.findByLabelText("Subject")).toHaveValue("test-subject");
+  });
+
   it("sets a password for an account without password sign-in from its Sign-in tab", async () => {
     const ui = userEvent.setup();
     mocks.user = { ...adminUser, password_login: false };

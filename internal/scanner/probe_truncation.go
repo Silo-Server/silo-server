@@ -97,7 +97,7 @@ const codecTypeAudio = "audio"
 // checking the file. A storage error ffprobe reports fails the probe either
 // way. None of these errors is one IsProbeRejection counts against the file,
 // so the probe is retried later.
-func checkMediaReachesEnd(ctx context.Context, ffprobePath, filePath string, raw *ffprobeOutput, limits probeLimits) error {
+func checkMediaReachesEnd(ctx context.Context, ffprobePath, filePath string, raw *ffprobeOutput, limits probeLimits, preverified preverifiedTail) error {
 	start := parseFloat(raw.Format.StartTime)
 	end := parseFloat(raw.Format.Duration)
 	// media maps the streams with a timeline to whether they are the file's
@@ -121,12 +121,16 @@ func checkMediaReachesEnd(ctx context.Context, ffprobePath, filePath string, raw
 		end += start
 	}
 	seek := max(start, end-truncatedTailSeconds)
+	if preverified.whole && preverified.format == raw.Format.FormatName &&
+		preverified.from <= seek && seek <= preverified.end && preverified.sameFile(ctx, filePath) {
+		return nil
+	}
 	if !mp4 {
 		// A header that cannot be parsed leaves the question open, so the
 		// file is checked. One that could not be read in time, because the
 		// header reads are all busy or the storage stalled, settles nothing:
 		// checking anyway could read a whole file without Cues to its end.
-		hasCues, _, err := readMatroskaHeader(ctx, filePath, mediaprobe.MatroskaHasCues)
+		hasCues, _, err := readBoundedProbeFile(ctx, filePath, mediaprobe.MatroskaHasCues, false)
 		switch {
 		case err == nil && !hasCues:
 			slog.DebugContext(ctx, "scanner: Matroska file has no Cues; not checking that it reaches its end", "component", "scanner", "path", filePath)

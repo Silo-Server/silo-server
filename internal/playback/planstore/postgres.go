@@ -807,6 +807,12 @@ func (s *Postgres) CleanupExpired(ctx context.Context, now time.Time) (int64, er
 	if err != nil {
 		return 0, err
 	}
+	if err := s.cleanupStartRefusals(ctx); err != nil {
+		return 0, err
+	}
+	if err := s.cleanupPlanOutcomes(ctx); err != nil {
+		return 0, err
+	}
 	return result.RowsAffected(), nil
 }
 
