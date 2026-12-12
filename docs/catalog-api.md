@@ -262,12 +262,11 @@ catalog. The viewer's rating ceiling then hides titles above it, as on
 discovery. A page looks up ratings in order, a few at a time, and stops once
 it is full, so it does not rate the rest of the filmography, though a page
 whose titles are mostly above the ceiling keeps rating until it fills or the
-filmography ends; ratings are
-cached for every profile. A title whose rating cannot be fetched is hidden like an unrated one,
-rather than failing the list. When TMDB cannot be reached, because the credits
-call fails or a page's first round of rating lookups all fail, the list answers `503`
-`dependency_unavailable` with `Retry-After`, so a client shows a retry instead
-of an empty filmography.
+filmography ends; ratings are cached for every profile. A title whose rating
+cannot be fetched is hidden like an unrated one, rather than failing the list.
+When TMDB cannot be reached, because the credits call fails or a round of
+rating lookups all fail, the list answers `503` `dependency_unavailable` with
+`Retry-After`, so a client shows a retry instead of an empty or short list.
 
 A profile blocked from requests is refused with `403`.
 `GET /api/v2/capabilities/person-missing-titles`

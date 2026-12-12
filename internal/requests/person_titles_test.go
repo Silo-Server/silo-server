@@ -249,8 +249,8 @@ func TestPersonMissingTitlesReportsTMDBUnavailable(t *testing.T) {
 	// outage into an empty page; a title TMDB no longer has is not an outage.
 	client.certAsked, client.certs[100] = nil, "R"
 	delete(client.certFails, 100)
-	if _, err := service.PersonMissingTitles(t.Context(), parentViewer, PersonTitlesQuery{TMDBPersonID: 1, Limit: 1}); !errors.Is(err, ErrTMDBUnavailable) {
-		t.Fatalf("one cached rating, TMDB down: err = %v, want ErrTMDBUnavailable", err)
+	if _, err := service.PersonMissingTitles(t.Context(), parentViewer, PersonTitlesQuery{TMDBPersonID: 1, Limit: 50}); !errors.Is(err, ErrTMDBUnavailable) || len(client.certAsked) > 2*certificationHydrationConcurrency {
+		t.Fatalf("one cached rating, TMDB down: err = %v after %d lookups, want ErrTMDBUnavailable within two rounds", err, len(client.certAsked))
 	}
 	client.credits, client.certFails, client.certMissing = client.credits[:1], map[int]bool{}, map[int]bool{100: true}
 	page, err := service.PersonMissingTitles(t.Context(), parentViewer, PersonTitlesQuery{TMDBPersonID: 1, Limit: 1})

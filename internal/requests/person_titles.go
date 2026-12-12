@@ -214,10 +214,9 @@ func (s *Service) PersonMissingTitles(ctx context.Context, viewer Viewer, query 
 
 // takePage returns up to limit+1 of results (all of them when limit is 0),
 // the extra one telling the caller a next page exists. Under a rating
-// ceiling it rates results in order, in rounds of what the page still needs
-// (at least one round of concurrent lookups), stopping once the page is full.
-// A round whose lookups all fail before the page holds a title is a TMDB
-// outage, not an empty page.
+// ceiling it rates results in order, one round of concurrent lookups at a
+// time, stopping once the page is full. A round whose lookups all fail is a
+// TMDB outage, not an empty or short page.
 func (s *Service) takePage(ctx context.Context, results []MediaResult, ceiling string, limit int) ([]MediaResult, error) {
 	if ceiling == "" {
 		if limit > 0 && len(results) > limit+1 {
@@ -230,18 +229,14 @@ func (s *Service) takePage(ctx context.Context, results []MediaResult, ceiling s
 	}
 	kept := make([]MediaResult, 0, min(limit+1, len(results)))
 	for len(results) > 0 && len(kept) <= limit {
-		// Rate at least a full round of concurrent lookups at a time, so the
-		// last few titles of a page are not rated one by one.
-		batch := results[:min(max(limit+1-len(kept), certificationHydrationConcurrency), len(results))]
+		batch := results[:min(certificationHydrationConcurrency, len(results))]
 		results = results[len(batch):]
 		allowed, failed, err := s.withinCeiling(ctx, batch, ceiling)
 		if err != nil {
 			return nil, err
 		}
-		// A whole round failing before the page holds anything is a TMDB
-		// outage: stop there rather than rate the rest against a TMDB that
-		// is down, or answer an empty page.
-		if failed == len(batch) && len(kept) == 0 {
+		// Stop there rather than rate the rest against a TMDB that is down.
+		if failed == len(batch) {
 			return nil, fmt.Errorf("%w: every rating lookup failed", ErrTMDBUnavailable)
 		}
 		kept = append(kept, allowed...)
