@@ -252,3 +252,5 @@ require (
 replace github.com/quic-go/quic-go => github.com/darthShadow/quic-go v0.66.0-shunpike.1
 
 replace tailscale.com => github.com/darthShadow/tailscale v1.106.1-shunpike.1
+
+replace github.com/Silo-Server/silo-plugin-sdk => github.com/grtn91/silo-plugin-sdk v0.40.1-0.20261207005604-3e1c6b848def

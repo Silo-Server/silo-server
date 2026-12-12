@@ -302,6 +302,9 @@ type Request struct {
 	// season's episode counts once the series is in the library.
 	Seasons        []int            `json:"-"`
 	SeasonProgress []SeasonProgress `json:"-"`
+	// RequesterChoices are the download server settings the requester
+	// picked, with the server they were offered on. v2 only.
+	RequesterChoices RequesterChoices `json:"-"`
 	// SeasonDetails describe the requested seasons as TMDB had them when the
 	// request was made (see SeasonDetail); empty for whole-series requests
 	// and requests from before they were kept.
@@ -536,6 +539,12 @@ type CreateRequestInput struct {
 	// Source records what created the request; empty means SourceDirect.
 	// Set by the watchlist path, never read from a client body.
 	Source Source `json:"-"`
+	// Options are the requester's picks, keyed by option key, from the ones
+	// RequesterOptions offers for the title. v2 only.
+	Options map[string]string `json:"-"`
+	// OptionsOffer is the token RequesterOptions gave with the list Options
+	// were picked from.
+	OptionsOffer string `json:"-"`
 }
 
 // RequestPageKey identifies the last emitted request in descending creation order.
