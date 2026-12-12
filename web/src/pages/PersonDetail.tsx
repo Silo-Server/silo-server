@@ -3,18 +3,20 @@ import { useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, RefreshCw } from "lucide-react";
 
-import { getPerson } from "@/api/v2/people";
+import { getPerson, getPersonMissingTitlesCapability } from "@/api/v2/people";
 import { isNotFoundProblem } from "@/api/v2/request";
+import { recoverPersonMissingState } from "@/components/realtimeCatalogInvalidation";
 import { createEmptyQueryDefinition, type Person } from "@/api/types";
 import type { CatalogSearchState } from "@/pages/catalogSearchParams";
 import EditPersonDialog from "@/components/EditPersonDialog";
 import ItemGrid from "@/components/ItemGrid";
 import PageBack from "@/components/PageBack";
+import PersonMissingTitles from "@/components/PersonMissingTitles";
 import { loadErrorDescription } from "@/components/loadErrorDescription";
 import PageUnavailable from "@/components/PageUnavailable";
 import { Button } from "@/components/ui/button";
 import { useCatalogWindow } from "@/hooks/queries/catalog";
-import { personKeys } from "@/hooks/queries/keys";
+import { personKeys, requestKeys } from "@/hooks/queries/keys";
 import {
   invalidatePersonItemDetails,
   observePersonRefresh,
@@ -30,6 +32,12 @@ import { useT, type MessageKey } from "@/i18n";
 import { hasArabicScript } from "@/lib/direction";
 
 type TypeFilter = "all" | "movie" | "series";
+type FilmographyView = "library" | "missing";
+
+const VIEW_LABELS: Record<FilmographyView, MessageKey> = {
+  library: "web.person.viewInLibrary",
+  missing: "web.person.viewMissing",
+};
 
 const TYPE_FILTER_LABELS: Record<TypeFilter, MessageKey> = {
   all: "web.person.filterAll",
@@ -42,6 +50,7 @@ export default function PersonDetail() {
   const t = useT();
   const queryClient = useQueryClient();
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
+  const [view, setView] = useState<FilmographyView>("library");
   const [editOpen, setEditOpen] = useState(false);
   const autoRefreshRequestedPersonIdRef = useRef<string | null>(null);
   const { user } = useAuth();
@@ -67,6 +76,11 @@ export default function PersonDetail() {
   // data, and a person it finds gone must not keep their old page.
   const personNotFound = isNotFoundProblem(personError);
   const person = personNotFound ? undefined : cachedPerson;
+  // The person's missing view never mounts to see the refusal itself, and a
+  // hidden person can mean an unannounced lowered rating limit.
+  useEffect(() => {
+    if (personNotFound) void recoverPersonMissingState(queryClient);
+  }, [personNotFound, queryClient]);
 
   useDocumentTitle(
     personNotFound
@@ -93,6 +107,18 @@ export default function PersonDetail() {
     autoRefreshRequestedPersonIdRef.current = person.id;
     refreshMutation.mutate();
   }, [person, refreshMutation, user]);
+
+  const missingCapability = useQuery({
+    // Under "requests": a profile switch drops it, and allowed is per profile.
+    queryKey: requestKeys.personMissingCapability(),
+    queryFn: ({ signal }) => getPersonMissingTitlesCapability({ signal }),
+    staleTime: Infinity,
+  });
+  const canShowMissing =
+    missingCapability.data?.state === "available" &&
+    missingCapability.data.allowed &&
+    Boolean(person?.tmdb_id);
+  const activeView: FilmographyView = canShowMissing ? view : "library";
 
   const catalogState: CatalogSearchState = useMemo(
     () => ({
@@ -254,8 +280,33 @@ export default function PersonDetail() {
 
       {/* Filmography */}
       <div className="page-shell space-y-6 py-6 sm:py-8">
-        <div className="flex items-center justify-between">
-          <h2 className="text-xl font-semibold tracking-tight">{t("web.person.filmography")}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 className="text-xl font-semibold tracking-tight">{t("web.person.filmography")}</h2>
+            {canShowMissing ? (
+              <div
+                role="group"
+                aria-label={t("web.person.filmography")}
+                className="border-border/10 bg-foreground/[0.03] flex rounded-lg border p-0.5"
+              >
+                {(["library", "missing"] as const).map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    aria-pressed={activeView === option}
+                    onClick={() => setView(option)}
+                    className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+                      activeView === option
+                        ? "bg-foreground/10 text-foreground"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {t(VIEW_LABELS[option])}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
           <div className="flex gap-1.5">
             {(["all", "movie", "series"] as const).map((filter) => (
               <button
@@ -277,14 +328,22 @@ export default function PersonDetail() {
           </div>
         </div>
 
-        <ItemGrid
-          totalItems={catalogQuery.data?.totalItems ?? 0}
-          knownItems={catalogQuery.data?.knownItems}
-          pages={catalogQuery.data?.pages ?? new Map()}
-          pageSize={limit}
-          loading={catalogQuery.isLoading}
-          onVisibleRangeChange={handleVisibleRangeChange}
-        />
+        {activeView === "missing" && id ? (
+          <PersonMissingTitles
+            personId={id}
+            tmdbId={person?.tmdb_id ?? undefined}
+            mediaType={typeFilter === "all" ? undefined : typeFilter}
+          />
+        ) : (
+          <ItemGrid
+            totalItems={catalogQuery.data?.totalItems ?? 0}
+            knownItems={catalogQuery.data?.knownItems}
+            pages={catalogQuery.data?.pages ?? new Map()}
+            pageSize={limit}
+            loading={catalogQuery.isLoading}
+            onVisibleRangeChange={handleVisibleRangeChange}
+          />
+        )}
       </div>
 
       {isAdmin ? (

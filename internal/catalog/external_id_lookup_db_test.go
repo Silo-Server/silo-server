@@ -47,6 +47,12 @@ func TestExternalIDLookupSkipsItemsWithAnotherTMDBIDDB(t *testing.T) {
 		{contentID: "padded", itemType: "movie", tmdb: "\t" + id(5) + "\n", imdb: "tt" + id(6)},
 		// A series is anchored on TVDB, so its TMDB ID does not decide.
 		{contentID: "show", itemType: "series", tmdb: id(11), tvdb: id(12), imdb: "tt" + id(13)},
+		// A series whose TMDB ID is in a provider ID row only.
+		{contentID: "mip-show", itemType: "series", tvdb: id(15), mipProvider: "tmdb", mipID: id(16)},
+		// One series imported twice: once with another TMDB ID and its TVDB
+		// ID, once by IMDb ID alone.
+		{contentID: "tvdb-twin", itemType: "series", tmdb: id(17), tvdb: id(18)},
+		{contentID: "imdb-twin", itemType: "series", imdb: "tt" + id(19)},
 	}
 	for _, it := range items {
 		contentID := fmt.Sprintf("external-id-lookup-%s-%d", it.contentID, suffix)
@@ -64,35 +70,49 @@ func TestExternalIDLookupSkipsItemsWithAnotherTMDBIDDB(t *testing.T) {
 	}
 
 	requested := id(10)
+	// wantWithout is the title LookupExternalIDsWithoutTMDBID matches, among
+	// the items without a TMDB ID of their own.
 	cases := []struct {
-		name      string
-		mediaType string
-		candidate ExternalIDLookupCandidate
-		wantTitle string
+		name        string
+		mediaType   string
+		candidate   ExternalIDLookupCandidate
+		wantTitle   string
+		wantWithout string
 	}{
-		{"imdb on a movie with another tmdb id", "movie", ExternalIDLookupCandidate{TMDBID: requested, IMDbID: "tt" + id(3)}, ""},
-		{"tvdb on a movie with another tmdb id", "movie", ExternalIDLookupCandidate{TMDBID: requested, TVDBID: id(2)}, ""},
-		{"durable tvdb on a movie with another tmdb id", "movie", ExternalIDLookupCandidate{TMDBID: requested, TVDBID: id(4)}, ""},
-		{"rejected tvdb falls through to an imdb match", "movie", ExternalIDLookupCandidate{TMDBID: requested, TVDBID: id(2), IMDbID: "tt" + id(7)}, "missing"},
-		{"imdb on a movie without a tmdb id", "movie", ExternalIDLookupCandidate{TMDBID: requested, IMDbID: "tt" + id(7)}, "missing"},
-		{"imdb on a movie with the slugged tmdb id", "movie", ExternalIDLookupCandidate{TMDBID: id(8), IMDbID: "tt" + id(9)}, "slug"},
-		{"imdb on a movie with the padded tmdb id", "movie", ExternalIDLookupCandidate{TMDBID: id(5), IMDbID: "tt" + id(6)}, "padded"},
-		{"tvdb on a series with another tmdb id", "series", ExternalIDLookupCandidate{TMDBID: requested, TVDBID: id(12)}, "show"},
-		{"imdb on a series with another tvdb id", "series", ExternalIDLookupCandidate{TMDBID: requested, TVDBID: id(14), IMDbID: "tt" + id(13)}, ""},
+		{"imdb on a movie with another tmdb id", "movie", ExternalIDLookupCandidate{TMDBID: requested, IMDbID: "tt" + id(3)}, "", ""},
+		{"tvdb on a movie with another tmdb id", "movie", ExternalIDLookupCandidate{TMDBID: requested, TVDBID: id(2)}, "", ""},
+		{"durable tvdb on a movie with another tmdb id", "movie", ExternalIDLookupCandidate{TMDBID: requested, TVDBID: id(4)}, "", ""},
+		{"rejected tvdb falls through to an imdb match", "movie", ExternalIDLookupCandidate{TMDBID: requested, TVDBID: id(2), IMDbID: "tt" + id(7)}, "missing", "missing"},
+		{"imdb on a movie without a tmdb id", "movie", ExternalIDLookupCandidate{TMDBID: requested, IMDbID: "tt" + id(7)}, "missing", "missing"},
+		{"imdb on a movie with the slugged tmdb id", "movie", ExternalIDLookupCandidate{TMDBID: id(8), IMDbID: "tt" + id(9)}, "slug", "slug"},
+		{"imdb on a movie with the padded tmdb id", "movie", ExternalIDLookupCandidate{TMDBID: id(5), IMDbID: "tt" + id(6)}, "padded", "padded"},
+		{"tvdb on a series with another tmdb id", "series", ExternalIDLookupCandidate{TMDBID: requested, TVDBID: id(12)}, "show", ""},
+		{"tvdb on a series with another tmdb id in a provider row", "series", ExternalIDLookupCandidate{TMDBID: requested, TVDBID: id(15)}, "mip-show", ""},
+		{"imdb on a series with another tvdb id", "series", ExternalIDLookupCandidate{TMDBID: requested, TVDBID: id(14), IMDbID: "tt" + id(13)}, "", ""},
+		{"tvdb twin with another tmdb id beside an imdb twin", "series", ExternalIDLookupCandidate{TMDBID: requested, TVDBID: id(18), IMDbID: "tt" + id(19)}, "tvdb-twin", "imdb-twin"},
 	}
 	repo := NewItemRepository(pool)
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			rows, err := repo.LookupExternalIDs(ctx, tc.mediaType, []ExternalIDLookupCandidate{tc.candidate})
-			if err != nil {
-				t.Fatalf("LookupExternalIDs: %v", err)
-			}
-			got := ""
-			if len(rows) > 0 {
-				got = rows[0].Title
-			}
-			if len(rows) > 1 || got != tc.wantTitle {
-				t.Fatalf("matched %+v, want title %q", rows, tc.wantTitle)
+			for _, lookup := range []struct {
+				name string
+				find func(context.Context, string, []ExternalIDLookupCandidate) ([]ExternalIDMatchRow, error)
+				want string
+			}{
+				{"LookupExternalIDs", repo.LookupExternalIDs, tc.wantTitle},
+				{"LookupExternalIDsWithoutTMDBID", repo.LookupExternalIDsWithoutTMDBID, tc.wantWithout},
+			} {
+				rows, err := lookup.find(ctx, tc.mediaType, []ExternalIDLookupCandidate{tc.candidate})
+				if err != nil {
+					t.Fatalf("%s: %v", lookup.name, err)
+				}
+				got := ""
+				if len(rows) > 0 {
+					got = rows[0].Title
+				}
+				if len(rows) > 1 || got != lookup.want {
+					t.Fatalf("%s matched %+v, want title %q", lookup.name, rows, lookup.want)
+				}
 			}
 		})
 	}

@@ -20,6 +20,9 @@ type fakeRequests struct {
 	// detailDownload is the download progress GetDetail reports.
 	detailDownload *mediarequests.DownloadProgress
 
+	// profileBlocked makes PersonMissingTitlesAllowed refuse the viewer.
+	profileBlocked bool
+
 	lastViewer mediarequests.Viewer
 	lastFilter mediarequests.ListFilter
 	lastCreate mediarequests.CreateRequestInput

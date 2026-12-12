@@ -86,8 +86,34 @@ func (p *CatalogPresence) SeasonAvailability(ctx context.Context, seriesContentI
 }
 
 func (p *CatalogPresence) Lookup(ctx context.Context, mediaType MediaType, candidates []PresenceCandidate) (map[int]PresenceMatch, error) {
+	if p == nil || p.items == nil {
+		return map[int]PresenceMatch{}, nil
+	}
+	return p.lookup(ctx, mediaType, candidates, p.items.LookupExternalIDs)
+}
+
+// LookupWithoutTMDBID is Lookup among the library titles that have no TMDB
+// ID of their own (see TitlesWithoutTMDBID). A title holding another TMDB ID
+// never matches, even when it shares a candidate's TVDB ID.
+func (p *CatalogPresence) LookupWithoutTMDBID(ctx context.Context, mediaType MediaType, candidates []PresenceCandidate) (map[int]PresenceMatch, error) {
+	if p == nil {
+		return map[int]PresenceMatch{}, nil
+	}
+	lister, ok := p.items.(presenceGapLister)
+	if !ok {
+		return map[int]PresenceMatch{}, nil
+	}
+	return p.lookup(ctx, mediaType, candidates, lister.LookupExternalIDsWithoutTMDBID)
+}
+
+func (p *CatalogPresence) lookup(
+	ctx context.Context,
+	mediaType MediaType,
+	candidates []PresenceCandidate,
+	find func(context.Context, string, []catalog.ExternalIDLookupCandidate) ([]catalog.ExternalIDMatchRow, error),
+) (map[int]PresenceMatch, error) {
 	out := map[int]PresenceMatch{}
-	if p == nil || p.items == nil || len(candidates) == 0 {
+	if len(candidates) == 0 {
 		return out, nil
 	}
 
@@ -109,7 +135,7 @@ func (p *CatalogPresence) Lookup(ctx context.Context, mediaType MediaType, candi
 		return out, nil
 	}
 
-	rows, err := p.items.LookupExternalIDs(ctx, string(mediaType), lookupCandidates)
+	rows, err := find(ctx, string(mediaType), lookupCandidates)
 	if err != nil {
 		return nil, err
 	}
@@ -135,6 +161,26 @@ func (p *CatalogPresence) Lookup(ctx context.Context, mediaType MediaType, candi
 		}
 	}
 	return out, nil
+}
+
+// presenceGapLister lists and looks up the catalog titles known by IMDb or
+// TVDB ID but not by TMDB ID. *catalog.ItemRepository satisfies it.
+type presenceGapLister interface {
+	TitlesWithoutTMDBID(ctx context.Context, itemType string, limit int) ([]catalog.TitleWithoutTMDBID, error)
+	LookupExternalIDsWithoutTMDBID(ctx context.Context, mediaType string, candidates []catalog.ExternalIDLookupCandidate) ([]catalog.ExternalIDMatchRow, error)
+}
+
+// TitlesWithoutTMDBID returns up to limit library titles of mediaType that a
+// TMDB ID cannot match, because they have none.
+func (p *CatalogPresence) TitlesWithoutTMDBID(ctx context.Context, mediaType MediaType, limit int) ([]catalog.TitleWithoutTMDBID, error) {
+	if p == nil {
+		return nil, nil
+	}
+	lister, ok := p.items.(presenceGapLister)
+	if !ok {
+		return nil, nil
+	}
+	return lister.TitlesWithoutTMDBID(ctx, string(mediaType), limit)
 }
 
 func (p *CatalogPresence) LookupTMDB(ctx context.Context, mediaType MediaType, tmdbIDs []int) (map[int]bool, error) {

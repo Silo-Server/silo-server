@@ -4108,26 +4108,9 @@ func findTMDBIDs(ctx context.Context, client *tmdb.Client, itemType string, titl
 	g.SetLimit(tmdbExternalIDLookups)
 	for i, title := range titles {
 		g.Go(func() error {
-			lookups := [][2]string{{tmdb.ExternalSourceIMDb, title.IMDbID}, {tmdb.ExternalSourceTVDB, title.TVDBID}}
-			if itemType == "series" {
-				lookups[0], lookups[1] = lookups[1], lookups[0]
-			}
-			for _, lookup := range lookups {
-				if lookup[1] == "" {
-					continue
-				}
-				results, err := client.FindByExternalIDCached(gctx, lookup[0], lookup[1])
-				if err != nil {
-					continue
-				}
-				for _, result := range results {
-					if result.MediaType == itemType {
-						ids[i] = result.ID
-						return nil
-					}
-				}
-			}
-			return gctx.Err()
+			id, err := client.FindTMDBID(gctx, itemType, title.IMDbID, title.TVDBID)
+			ids[i] = id
+			return err
 		})
 	}
 	if err := g.Wait(); err != nil {

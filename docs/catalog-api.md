@@ -220,6 +220,78 @@ the person without `prefetch` when the user actually opens them.
 the server accepts the parameter. Check it first: `/api/v2` rejects unknown query
 parameters, so an older server answers a prefetch read with `422`.
 
+## A person's titles outside the library
+
+`GET /api/v2/catalog/people/{id}/missing-titles` (`listPersonMissingTitles`)
+lists the movies and series a person is credited on at TMDB that the library
+does not have. The person must be visible under the person-detail rule above;
+otherwise it answers `404`. A person without a TMDB ID answers
+`tmdb_linked: false` with no items, and refuses a cursor with
+`400 invalid_cursor`, as it does a cursor minted before the person's TMDB ID
+changed. A TMDB ID that TMDB no longer knows answers
+`tmdb_linked: true` with no items.
+
+The list approximates, from the person's TMDB filmography, the credits a library
+title would record for them: cast billed in the top 20, crew in directing,
+writing, and production, and series creators. Series cast carry no billing on
+the filmography, so a series credit for fewer than three episodes (a guest
+role, one episode's director) is left out instead, since the library keeps only
+a series' regular cast and crew; creators are kept regardless. Appearances as themselves (talk shows, news, reality, and roles named
+"Self") are left out. Each item is a request card (`RequestMediaResult`) with
+`roles`, the person's characters and then crew jobs. `media_type` narrows the
+list to `movie` or `series`; the default `all` keeps both. Items are newest
+first, undated titles last, and titles with the same date order by media type
+and then TMDB ID. The list pages with `limit` and `cursor` like other v2
+collections. A cursor resumes after the last title's place in that order, so a
+title that joins the library between pages does not shift the rest. The list
+pages live: a title whose TMDB release date changes between pages can move
+across the cursor and come back on a later page or be skipped, so clients drop
+a `media_type` and `tmdb_id` pair they already show.
+
+Requests do not have to be on. With requests off the list stays, and items
+without an active request read `request.reason: requests_disabled`. Clients
+read `requests_enabled` from `GET /api/v2/requests/status` and, while it is
+false, show the titles without a request action and without linking to the
+request detail, which answers `409` while requests are off. A user API key
+with `catalog:read` but not `requests` cannot read that status, so such a
+client shows the titles without request actions. A title is missing when no
+library on the server has it under its TMDB ID, so a title in a library the
+viewer cannot see appears in neither the library view nor this list. The list
+matches by TMDB ID first. Credits left over are checked against library titles
+that have no TMDB ID (such as a series scanned from TVDB whose TVDB entry has no
+TMDB link), from whichever side is smaller, as TMDB list collections do: the
+library titles' TMDB IDs, or the credits' IMDb and TVDB IDs. A library where
+every title has a TMDB ID costs one TMDB call per person for the credits, not
+one per credit; a rating-limited profile also costs the rating lookups below.
+The read writes no IDs back to the catalog. Each title's request state comes
+from this matching. Creating a request checks the library again with the broader
+identity match request presence uses, so a series the library holds under the
+same TVDB ID but another TMDB ID can list here as missing. Requesting it answers
+`409` (already available) when a download server that takes series cannot fetch
+single seasons, or when the library already has every season asked for (every
+aired season when none is named); otherwise the request asks for the seasons the
+library lacks. When TMDB details cannot be read, a named season is requested as
+given, even when the library already has it. The viewer's rating ceiling then hides titles above it, as on
+discovery. A page looks up ratings in order, a few at a time, and stops once
+it is full, so it does not rate the rest of the filmography, though a page
+whose titles are mostly above the ceiling keeps rating until it fills or the
+filmography ends; ratings are cached for every profile. A title whose rating
+cannot be fetched is hidden like an unrated one, rather than failing the list.
+When TMDB cannot be reached, because the credits call fails, every lookup in a
+round of ratings fails before the page holds a title, or a page ends with no
+title after a rating lookup failed, the list answers `503`
+`dependency_unavailable` with `Retry-After`, so a client shows a retry instead
+of an empty list. A round where only some lookups fail goes on to the next, so
+one title whose rating keeps failing costs that title alone. A page that already holds titles when a round
+of lookups all fail ends there with `has_more`, and the next page meets the
+outage itself.
+
+A profile blocked from requests is refused with `403`.
+`GET /api/v2/capabilities/person-missing-titles`
+(`getPersonMissingTitlesCapability`) is `available` when the server can answer
+the list, and its `allowed` is `false` for such a profile. Clients offer the view
+only when the capability is available and allowed and the person has a TMDB ID.
+
 ## Filter values
 
 `GET /api/v2/catalog/filters` (`getCatalogFilters`) lists the facet values of a

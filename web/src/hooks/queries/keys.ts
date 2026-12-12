@@ -172,6 +172,15 @@ export const requestKeys = {
   detail: (mediaType: string, tmdbID: number) => ["requests", "detail", mediaType, tmdbID] as const,
   mine: (params: Record<string, unknown>) => ["requests", "mine", params] as const,
   one: (id: string) => ["requests", "one", id] as const,
+  // Under "requests", so a sent request refreshes a person's missing titles
+  // and a profile switch drops them.
+  // The TMDB ID is part of the list's identity: a person relinked elsewhere
+  // has a different filmography.
+  personMissing: (personId: string, mediaType: string | undefined, tmdbId = "") =>
+    ["requests", "person-missing", personId, mediaType ?? "all", tmdbId] as const,
+  personMissingAll: () => ["requests", "person-missing"] as const,
+  personMissingOf: (personId: string) => ["requests", "person-missing", personId] as const,
+  personMissingCapability: () => ["requests", "person-missing-capability"] as const,
   // Prefixes for refreshing every params variant at once.
   discoverBrowseAll: () => ["requests", "discover", "browse"] as const,
   detailAll: () => ["requests", "detail"] as const,

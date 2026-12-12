@@ -11,6 +11,7 @@ import {
   sectionKeys,
 } from "@/hooks/queries/keys";
 import {
+  recoverPersonMissingState,
   createCatalogInvalidationScheduler,
   invalidateAccessDependentState,
   userStateChangeAffectsSectionMembership,
@@ -184,6 +185,34 @@ describe("createCatalogInvalidationScheduler", () => {
       queryClient.clear();
     }
   });
+
+  it("marks a person's missing titles stale (without refetching) when the library changes", async () => {
+    // A scan can add a title the list shows as missing. Reloading the list
+    // asks TMDB about every credit, so it waits for the next visit or focus.
+    const queryClient = new QueryClient();
+    const missingKey = requestKeys.personMissing("7", undefined);
+    const loadMissing = vi.fn(async () => ({ tmdb_linked: true, items: [] }));
+    queryClient.setQueryData(missingKey, { tmdb_linked: true, items: [] });
+    const observer = new QueryObserver(queryClient, {
+      queryKey: missingKey,
+      queryFn: loadMissing,
+      staleTime: Infinity,
+    });
+    const unsubscribe = observer.subscribe(() => {});
+    const scheduler = createCatalogInvalidationScheduler(queryClient, WINDOW_MS);
+
+    try {
+      scheduler.schedule({ libraryId: 3, allowDashboardRefetch: false });
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(queryClient.getQueryState(missingKey)?.isInvalidated).toBe(true);
+      expect(loadMissing).not.toHaveBeenCalled();
+    } finally {
+      scheduler.cancel();
+      unsubscribe();
+      queryClient.clear();
+    }
+  });
 });
 
 describe("userStateChangeAffectsSectionMembership", () => {
@@ -219,6 +248,111 @@ describe("invalidateAccessDependentState", () => {
     await Promise.resolve();
 
     expect(keys.filter((key) => !queryClient.getQueryState(key)?.isInvalidated)).toEqual([]);
+  });
+
+  it("reloads a person's missing list whose first read began under the old access", async () => {
+    // The read in flight answers for the profile's previous rating limit.
+    const queryClient = new QueryClient();
+    const missingKey = requestKeys.personMissing("7", undefined);
+    const finishes: Array<(value: unknown) => void> = [];
+    const load = vi.fn(() => new Promise((resolve) => finishes.push(resolve)));
+    const observer = new QueryObserver(queryClient, { queryKey: missingKey, queryFn: load });
+    const unsubscribe = observer.subscribe(() => undefined);
+
+    try {
+      invalidateAccessDependentState(queryClient, { allowDashboardRefetch: false });
+      finishes[0]?.({ items: ["old limit"] });
+      await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(2));
+      finishes[1]?.({ items: ["new limit"] });
+      await vi.waitFor(() =>
+        expect(observer.getCurrentResult().data).toEqual({ items: ["new limit"] }),
+      );
+    } finally {
+      unsubscribe();
+      queryClient.clear();
+    }
+  });
+
+  it("drops a shown person's missing list and reads it once from the first page", async () => {
+    // Its pages answer for the old rating limit: a reload that fails must not
+    // leave them on screen, and one access change is one read.
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const missingKey = requestKeys.personMissing("7", undefined);
+    queryClient.setQueryData(missingKey, { items: ["old limit"] });
+    const load = vi.fn(() => Promise.reject(new Error("offline")));
+    const observer = new QueryObserver(queryClient, {
+      queryKey: missingKey,
+      queryFn: load,
+      staleTime: Infinity,
+    });
+    const unsubscribe = observer.subscribe(() => undefined);
+
+    try {
+      invalidateAccessDependentState(queryClient, { allowDashboardRefetch: false });
+      await vi.waitFor(() => expect(observer.getCurrentResult().isError).toBe(true));
+
+      expect(load).toHaveBeenCalledTimes(1);
+      expect(observer.getCurrentResult().data).toBeUndefined();
+    } finally {
+      unsubscribe();
+      queryClient.clear();
+    }
+  });
+
+  it("reads a person page's request-block check again when its first read predates the change", async () => {
+    // A read in flight answers for the access before the change; a refetch
+    // would join it rather than replace it.
+    const queryClient = new QueryClient();
+    const finishes: Array<(value: unknown) => void> = [];
+    const capability = vi.fn(() => new Promise((resolve) => finishes.push(resolve)));
+    const observer = new QueryObserver(queryClient, {
+      queryKey: requestKeys.personMissingCapability(),
+      queryFn: capability,
+      staleTime: Infinity,
+    });
+    const unsubscribe = observer.subscribe(() => undefined);
+
+    try {
+      invalidateAccessDependentState(queryClient, { allowDashboardRefetch: false });
+      await vi.waitFor(() => expect(capability).toHaveBeenCalledTimes(2));
+      finishes[0]?.({ allowed: true });
+      finishes[1]?.({ allowed: false });
+      await vi.waitFor(() => expect(observer.getCurrentResult().data).toEqual({ allowed: false }));
+    } finally {
+      unsubscribe();
+      queryClient.clear();
+    }
+  });
+
+  it("reads request status again after a socket gap when its first read predates the gap", async () => {
+    // Requests may have been turned off during the gap; a read in flight
+    // answers for before it, and a refetch would join it.
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(requestKeys.personMissing("7", undefined), {
+      pages: [],
+      pageParams: [],
+    });
+    const finishes: Array<(value: unknown) => void> = [];
+    const status = vi.fn(() => new Promise((resolve) => finishes.push(resolve)));
+    const observer = new QueryObserver(queryClient, {
+      queryKey: requestKeys.status(),
+      queryFn: status,
+      staleTime: Infinity,
+    });
+    const unsubscribe = observer.subscribe(() => undefined);
+
+    try {
+      void recoverPersonMissingState(queryClient);
+      await vi.waitFor(() => expect(status).toHaveBeenCalledTimes(2));
+      finishes[0]?.({ requests_enabled: true });
+      finishes[1]?.({ requests_enabled: false });
+      await vi.waitFor(() =>
+        expect(observer.getCurrentResult().data).toEqual({ requests_enabled: false }),
+      );
+    } finally {
+      unsubscribe();
+      queryClient.clear();
+    }
   });
 
   it("refreshes catalog lists while another list page is on its first read", async () => {

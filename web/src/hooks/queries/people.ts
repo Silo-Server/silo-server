@@ -1,6 +1,8 @@
 import { useEffect } from "react";
 import {
+  matchQuery,
   type Query,
+  type QueryKey,
   type QueryClient,
   QueryObserver,
   useMutation,
@@ -12,9 +14,11 @@ import { t } from "@/i18n";
 import { adminRefreshPerson, adminUpdatePerson } from "@/api/v2/people";
 import type { ItemDetail, Person, UpdatePersonRequest } from "@/api/types";
 import { getPerson, refreshPerson, type PersonRefreshResult } from "@/api/v2/people";
+import { isNotFoundProblem } from "@/api/v2/request";
+import { recoverPersonMissingState } from "@/components/realtimeCatalogInvalidation";
 import { scheduleWhenIdle } from "@/lib/routeChunkPrefetch";
 
-import { personKeys } from "./keys";
+import { personKeys, requestKeys } from "./keys";
 import { isItemDetailQueryKey } from "./mediaSurfaceRefresh";
 import { fetchPeopleSearchCapabilities } from "./personSearch";
 
@@ -55,6 +59,7 @@ export function observePersonRefresh(queryClient: QueryClient, id: string) {
     if (itemQuery.state.fetchStatus === "fetching") readRevisions.set(itemQuery, photoRevision);
   }
   let refreshOnResume = false;
+  let hidden = false;
   const observer = new QueryObserver(queryClient, {
     queryKey,
     queryFn: ({ signal }) => getPerson(id, { signal }),
@@ -109,6 +114,13 @@ export function observePersonRefresh(queryClient: QueryClient, id: string) {
         .some((item) => isPersonItemDetail(item, id));
     if (needed && !observing) {
       observer.subscribe((result) => {
+        // A person the profile can no longer see can mean a lowered rating
+        // limit that no event announced, which also changes what every missing
+        // list may show: they restart as after a socket gap, once when the
+        // person first turns out hidden, not on every poll.
+        const notFound = isNotFoundProblem(result.error);
+        if (notFound && !hidden) void recoverPersonMissingState(queryClient);
+        hidden = notFound;
         // Presigned URLs can rotate before the job finishes; this is not completion.
         if (
           result.isSuccess &&
@@ -288,11 +300,33 @@ export function useUpdatePersonMetadata(id: string | undefined) {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: personKeys.detail(id) }),
         invalidatePersonItemDetails(queryClient, id),
+        // A new TMDB ID is a different filmography.
+        queryClient.invalidateQueries({ queryKey: requestKeys.personMissingOf(id) }),
       ]);
       toast.success(t("web.person.toast.saved"));
     },
     onError: (err) => {
       toast.error(err instanceof Error ? err.message : t("web.item.toast.saveMetadataFailed"));
     },
+  });
+}
+
+/**
+ * Drops every cached person missing list that holds pages, after the server
+ * refused one: a lowered rating limit can do that, and it changes what every
+ * person's list may show. Dropped lists are not read
+ * again; a shown one waits behind its retry. `reload` names a list to load
+ * again from its first page even without pages; `keep` one to leave alone.
+ */
+export function dropPersonMissingLists(
+  queryClient: QueryClient,
+  { reload, keep }: { reload?: QueryKey; keep?: QueryKey } = {},
+) {
+  const named = (key: QueryKey | undefined, cached: Query) =>
+    key !== undefined && matchQuery({ queryKey: key, exact: true }, cached);
+  return queryClient.resetQueries({
+    queryKey: requestKeys.personMissingAll(),
+    predicate: (cached) =>
+      !named(keep, cached) && (cached.state.data !== undefined || named(reload, cached)),
   });
 }

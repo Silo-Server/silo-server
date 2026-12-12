@@ -91,6 +91,27 @@ func withoutPresenceBackfill(ctx context.Context) context.Context {
 	return context.WithValue(ctx, skipPresenceBackfillKey{}, true)
 }
 
+type tmdbOnlyPresenceKey struct{}
+
+// withTMDBOnlyPresence marks a read whose presence lookups match the library
+// by TMDB ID alone, skipping the per-title TMDB call for IMDb and TVDB IDs.
+// For a read that lists many titles at once, such as a person's whole
+// filmography. Request creation still checks every ID before it accepts.
+func withTMDBOnlyPresence(ctx context.Context) context.Context {
+	return context.WithValue(ctx, tmdbOnlyPresenceKey{}, true)
+}
+
+// withFullPresence undoes withTMDBOnlyPresence for a lookup that must match
+// by IMDb and TVDB ID as well.
+func withFullPresence(ctx context.Context) context.Context {
+	return context.WithValue(ctx, tmdbOnlyPresenceKey{}, false)
+}
+
+func tmdbOnlyPresence(ctx context.Context) bool {
+	only, _ := ctx.Value(tmdbOnlyPresenceKey{}).(bool)
+	return only
+}
+
 func presenceBackfillAllowed(ctx context.Context) bool {
 	skip, _ := ctx.Value(skipPresenceBackfillKey{}).(bool)
 	return !skip
