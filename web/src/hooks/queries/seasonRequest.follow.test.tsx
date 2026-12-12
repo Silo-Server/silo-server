@@ -170,10 +170,16 @@ describe("useSeasonRequest following", () => {
     await mutationsSettled(queryClient);
     await waitFor(() => expect(label(third.result.current)).toBe("follow:true:false"));
     expect(label(second.result.current)).toBe("none");
-    // Unfollowing from season 3 fails, and so does its read after it.
+    // Unfollowing from season 3 fails, and so does its read after it. While
+    // the unfollow is out, season 2 still offers nothing.
     states["season-3"] = "fail";
     server.follows.fail = 500;
+    server.follows.hang = true;
     click(third.result.current);
+    await waitFor(() => expect(label(third.result.current)).toBe("follow:true:true"));
+    expect(label(second.result.current)).toBe("none");
+    server.follows.hang = false;
+    act(() => server.releaseHung());
     await mutationsSettled(queryClient);
     expect(label(third.result.current)).toBe("follow:true:false");
     expect(label(second.result.current)).toBe("none");

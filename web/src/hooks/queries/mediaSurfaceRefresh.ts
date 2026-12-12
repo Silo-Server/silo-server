@@ -640,9 +640,10 @@ export async function refreshLocalizedMediaQueries(queryClient: QueryClient) {
 // of which on a large library can outlast a scan's invalidation window, so
 // cancelling and restarting them on every sweep would keep them from ever
 // finishing. A running read finishes instead, and one more read follows it so
-// changes made while it ran still land. A series' season list on its first
-// read is treated the same: invalidation would join that read, which started
-// before the change, and settle with its answer. Returns the running reads,
+// changes made while it ran still land. A first read of anything under a
+// series' seasons (its season lists, a season and its episodes) is treated
+// the same: invalidation would join that read, which started before the
+// change, and settle with its answer. Returns the running reads,
 // for the sweep to leave alone.
 function refetchRunningReadsWhenDone(
   queryClient: QueryClient,

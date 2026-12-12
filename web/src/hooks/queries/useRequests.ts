@@ -595,9 +595,10 @@ export function useSeasonRequest(
   // The requests the server refused from here (see RefusedSeasons).
   const ownRefused = useRefusedSeasons();
   const refused = sharedRefused ?? ownRefused;
-  // After a failed follow of the series, from any of its seasons, a follow chip
-  // keeps the state it had until a read answers after it, but only a state
-  // read since the last successful follow: an older one is out of date.
+  // While a follow of the series is out, and after one failed, from any of its
+  // seasons, a follow chip keeps the state it had until a read answers after
+  // it, but only a state read since the last successful follow: an older one
+  // is out of date.
   const followOutcome =
     useQuery({
       queryKey: followOutcomeKey(seriesId),
@@ -645,14 +646,17 @@ export function useSeasonRequest(
           ? t("web.common.requests.toast.following")
           : t("web.common.requests.toast.unfollowed"),
       );
-      queryClient.setQueryData(followOutcomeKey(variables.seriesId), {
-        failedAt: 0,
-        succeededAt: Date.now(),
-      });
+      const succeededAt = Date.now();
       invalidateRequestSurfaces(queryClient, { exceptSeasonStates: true });
       // Restart the title's reads too: one already on screen may have started
       // before the follow was written.
       await rereadTitle(queryClient, variables.seriesId, true);
+      // Recorded once the reads settle, so this follow's own chip holds while
+      // they run; a state read before the follow succeeded is out of date.
+      queryClient.setQueryData(followOutcomeKey(variables.seriesId), {
+        failedAt: 0,
+        succeededAt,
+      });
     },
     onError: async (err, variables) => {
       toast.error(err instanceof Error ? err.message : t("requests.error.follow"));
@@ -689,9 +693,8 @@ export function useSeasonRequest(
   const followable = state.data?.state === "requested" && state.data.requested_by_viewer === false;
   const keepsChip =
     followable &&
-    (followPending ||
-      (state.dataUpdatedAt < followOutcome.failedAt &&
-        state.dataUpdatedAt >= followOutcome.succeededAt));
+    state.dataUpdatedAt >= followOutcome.succeededAt &&
+    (followPending || state.dataUpdatedAt < followOutcome.failedAt);
   const held =
     inFlight.length > 0 ||
     (!keepsChip && (state.isError || queryClient.getQueryState(stateKey)?.isInvalidated === true));
