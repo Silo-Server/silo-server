@@ -1907,6 +1907,33 @@ describe("RealtimeEventsProvider", () => {
       expect(queryClient.getQueryData(missingKey)).toBeDefined();
     });
 
+    it("drops a person's missing lists again at a reconnect still waiting when the page returned", async () => {
+      // An access change made between the return and a delayed reconnect
+      // sends no event either.
+      const queryClient = new QueryClient();
+      const missingKey = requestKeys.personMissing("7", "movie");
+      queryClient.setQueryData(missingKey, { pages: [], pageParams: [] });
+      const { show } = await mount(queryClient);
+      await act(async () => {
+        FakeWebSocket.instances[0]!.emitMessage({ type: "hello" });
+      });
+      await show(false);
+      await act(async () => {
+        FakeWebSocket.instances[0]!.emitClose();
+      });
+      await show(true);
+      await vi.waitFor(() => expect(queryClient.getQueryData(missingKey)).toBeUndefined());
+
+      queryClient.setQueryData(missingKey, { pages: [], pageParams: [] });
+      await act(async () => {
+        vi.advanceTimersByTime(10_000);
+      });
+      await act(async () => {
+        FakeWebSocket.instances.at(-1)!.emitMessage({ type: "hello" });
+      });
+      await vi.waitFor(() => expect(queryClient.getQueryData(missingKey)).toBeUndefined());
+    });
+
     it("catches up after a long suspension even when the grace timer never ran", async () => {
       const { refetchQueries, show } = await mount();
 

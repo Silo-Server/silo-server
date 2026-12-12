@@ -1123,9 +1123,10 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
       type: "active",
       predicate: (query) => !isDashboardQueryKey(query.queryKey) && !isPersonMissingState(query),
     });
-    // Recover now rather than at a hello that may never come.
+    // Recover now rather than at a hello that may never come. A reconnect
+    // still waiting out its backoff leaves the gap open for its hello too.
     if (accessMayHaveChangedRef.current) {
-      accessMayHaveChangedRef.current = false;
+      if (reconnectTimerRef.current === undefined) accessMayHaveChangedRef.current = false;
       void recoverPersonMissingAfterSocketGap(queryClient);
     }
     // The account record is not a query. An access change made while the
