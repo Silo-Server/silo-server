@@ -99,12 +99,16 @@ vi.mock("@/hooks/queries/admin/users", () => ({
   useDeleteUser: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useImpersonateUser: () => ({ mutateAsync: mocks.impersonate, reset: vi.fn(), isPending: false }),
   useIssuePasswordReset: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useUpdateAdminUserSetting: () => ({ isPending: false }),
+  useDeleteAdminUserSetting: () => ({ isPending: false }),
+  useDeleteAllAdminUserDeviceSettingsForDevice: () => ({ isPending: false }),
   useAdminUserSettings: () => ({ data: [], isLoading: false, isError: false }),
   useAdminUserDeviceSettings: () => ({ data: [], isLoading: false, isError: false }),
   useAdminUserSettingCounts: () => ({ account: 0, device: 0, isLoading: false, isError: false }),
 }));
 vi.mock("@/hooks/queries/admin/userActivity", () => ({
   useAdminUserLiveSessions: () => ({ data: mocks.live, isError: false }),
+  useAdminUserDevices: () => ({ data: [] }),
   useAdminUserWatchHistory: () => ({ data: [] }),
   useAdminUserWatchSummary: () => ({ data: undefined }),
   useAdminUserDownloadSummary: () => ({ data: undefined }),
@@ -193,9 +197,6 @@ vi.mock("./admin-users/detail/overview/OverviewTab", () => ({
 vi.mock("@/hooks/queries/admin/ips", () => ({ useUserIPs: () => ({ data: [] }) }));
 vi.mock("./admin-users/detail/downloads/DownloadsTab", () => ({
   DownloadsTab: () => <p>Downloads content</p>,
-}));
-vi.mock("./admin-users/detail/preferences/PreferencesTab", () => ({
-  PreferencesTab: () => <p>Preferences content</p>,
 }));
 
 let router: ReturnType<typeof createMemoryRouter>;
@@ -383,6 +384,28 @@ describe("header", () => {
 
     expect(screen.getByRole("heading", { name: "Couldn't load this user" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Set a password" })).toBeNull();
+  });
+
+  it("suspends the settings picker while checking ownership and restores its search", async () => {
+    const ui = userEvent.setup();
+    mocks.user = { ...adminUser, role: "admin" };
+    mocks.viewer = { id: adminUser.id };
+    const path = "/admin/users/7?tab=preferences";
+    renderUserDetail(path);
+    await ui.click(screen.getByRole("button", { name: "Add a setting for this profile" }));
+    await ui.type(await screen.findByRole("searchbox", { name: "Search settings" }), "audio");
+
+    mocks.viewerIsOwner = true;
+    let confirm!: () => void;
+    mocks.refetchUser.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        confirm = resolve;
+      }),
+    );
+    await act(() => router.navigate(path, { replace: true }));
+    expect(screen.queryByRole("searchbox", { name: "Search settings" })).toBeNull();
+    await act(async () => confirm());
+    expect(await screen.findByRole("searchbox", { name: "Search settings" })).toHaveValue("audio");
   });
 
   it("moves focus from the history period menu to retry without losing the filter", async () => {
