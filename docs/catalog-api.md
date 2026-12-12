@@ -115,7 +115,12 @@ taste-match section shows a new profile (`home.section.popularOnServer`,
 (`home.section.forYou`, `home.section.becauseYouEnjoy` with `genres`, the cluster's
 comma-separated genre names, `home.section.pickedFromYourHistory`,
 `home.section.profilesLikeYouEnjoyed`). A home row that still
-holds the older default "Trending on Server" carries `home.section.trendingOnServer`. A seasonal
+holds the older default "Trending on Server" carries `home.section.trendingOnServer`. A row
+created (`createAdminSection`, `bulkCreateAdminSections`) with a title identical to the name of
+a gallery preset of its section type carries that preset's `display_name_key`, such as
+`home.recipe.watchlistDefault.name`, until the row is renamed. The match is on the title, so a
+typed title equal to a preset name gets the key just as a row added from the gallery does. The
+match runs only when a row is created; it never re-keys an existing row. A seasonal
 row's in-season title carries `home.section.seasonal.<theme>.<vibe>` while it is a built-in
 vibe's own title; a title an admin set for the theme or a custom holiday has none. The built-in
 rows of the Requests Discover page (`row_order` and the rows of `listDiscoverSections`,
@@ -127,7 +132,8 @@ its translation; otherwise, and whenever the fields are absent, it shows `title`
 `title_args` and `default_title_args` are left out when the message has no placeholders,
 so a client must not require them to use a key.
 
-The fields are absent when an administrator or the profile typed the title, and when the
+Apart from the preset-name match above, the fields are absent when an administrator or the
+profile typed the title, and when the
 server replaced the stored title with one of an item or season (a seasonal row's custom title,
 an editorial subject). That replacement happens when the row's items are read: the
 `Section` from that read carries the title to show, while the layout entry and the profile's
