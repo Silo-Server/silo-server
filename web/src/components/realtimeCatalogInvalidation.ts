@@ -1,4 +1,4 @@
-import type { QueryClient } from "@tanstack/react-query";
+import type { Query, QueryClient } from "@tanstack/react-query";
 import {
   adminKeys,
   calendarKeys,
@@ -15,11 +15,31 @@ import { bumpHomeRefreshSignal } from "@/pages/homeSurfaceRefresh";
 
 export interface CatalogInvalidationOptions {
   itemId?: string;
+  /** Every item a coalesced batch named, even when the sweep itself widens. */
+  itemIds?: Iterable<string>;
   libraryId?: number;
   allowDashboardRefetch: boolean;
   includeLibraryLists?: boolean;
   /** Refresh catalog lists even while a list page is on its first read. */
   skipFirstReadHold?: boolean;
+}
+
+/**
+ * Reads the season request states of the named series and seasons again (a
+ * season's key holds both ids). A read still in flight started before the
+ * change: one off screen, or a season's first read (an invalidation restarts
+ * only a read that already has an answer), is cancelled so its answer cannot
+ * settle the state.
+ */
+async function rereadSeasonStates(queryClient: QueryClient, itemIds: ReadonlySet<string>) {
+  const named = (query: Query) =>
+    itemIds.has(String(query.queryKey[2])) || itemIds.has(String(query.queryKey[3]));
+  const queryKey = requestKeys.seasonStateAll();
+  await queryClient.cancelQueries({
+    queryKey,
+    predicate: (query) => named(query) && (!query.isActive() || query.state.data === undefined),
+  });
+  return queryClient.invalidateQueries({ queryKey, predicate: named });
 }
 
 export function invalidateCatalogState(
@@ -28,6 +48,7 @@ export function invalidateCatalogState(
 ) {
   const {
     itemId,
+    itemIds,
     libraryId,
     allowDashboardRefetch,
     includeLibraryLists = true,
@@ -50,6 +71,12 @@ export function invalidateCatalogState(
   }).then(() => {
     bumpHomeRefreshSignal(queryClient);
   });
+  // A corrected match can give a series another TMDB ID, and a season edit
+  // another number, which the request its season page offers names: read the
+  // request states of the series and seasons named again.
+  const named = new Set(itemIds);
+  if (itemId) named.add(itemId);
+  if (named.size > 0) void rereadSeasonStates(queryClient, named);
   if (includeLibraryLists) {
     void queryClient.invalidateQueries({
       queryKey: adminKeys.libraries(),
@@ -194,6 +221,7 @@ function resolveBatch(batch: PendingCatalogInvalidation): CatalogInvalidationOpt
   const [onlyLibraryId] = batch.libraryIds;
   return {
     itemId: !batch.hasItemUnscopedEvent && batch.itemIds.size === 1 ? onlyItemId : undefined,
+    itemIds: batch.itemIds,
     libraryId: !batch.hasUnscopedEvent && batch.libraryIds.size === 1 ? onlyLibraryId : undefined,
     allowDashboardRefetch: batch.allowDashboardRefetch,
     includeLibraryLists: batch.includeLibraryLists,

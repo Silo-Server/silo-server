@@ -5,11 +5,8 @@ import { t } from "@/i18n";
 import type { ItemDetail } from "@/api/types";
 import { v2 } from "@/api/v2/request";
 import { invalidateRatingSurfaceQueries } from "./ratingsSurfaceRefresh";
-import {
-  cancelItemDetailQueries,
-  isItemDetailQueryKey,
-  updateCatalogItemDetail,
-} from "./mediaSurfaceRefresh";
+import { cancelItemDetailQueries, updateCatalogItemDetail } from "./mediaSurfaceRefresh";
+import { isItemDetailQueryKey } from "./mediaSurfaceQueryKeys";
 import {
   PERSONAL_STATE_WRITE_TIMEOUT_MS,
   personalStateMutationOptions,

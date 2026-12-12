@@ -7366,6 +7366,107 @@
       "body_file": "get_catalog_item_ok.json"
     },
     {
+      "name": "get_catalog_item_request_state_authentication_required",
+      "operation_id": "getCatalogItemRequestState",
+      "scenario": "The request state without a credential.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog/items/series:severance-S01/request-state"
+      },
+      "expected_status": 401,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "get_catalog_item_request_state_authentication_required.json"
+    },
+    {
+      "name": "get_catalog_item_request_state_invalid_library_id",
+      "operation_id": "getCatalogItemRequestState",
+      "scenario": "A library_id that is not a positive integer identifier.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog/items/series:severance-S01/request-state?library_id=abc",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 422,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "get_catalog_item_request_state_invalid_library_id.json"
+    },
+    {
+      "name": "get_catalog_item_request_state_not_found",
+      "operation_id": "getCatalogItemRequestState",
+      "scenario": "A season the viewer cannot see, or that does not exist.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog/items/series:hidden-S01/request-state",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 404,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "get_catalog_item_request_state_not_found.json"
+    },
+    {
+      "name": "get_catalog_item_request_state_requestable",
+      "operation_id": "getCatalogItemRequestState",
+      "scenario": "A season the viewer can request: the answer carries the createRequest body for exactly that season.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog/items/series:severance-S01/request-state",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/CatalogItemRequestState",
+      "body_file": "get_catalog_item_request_state_requestable.json"
+    },
+    {
+      "name": "get_catalog_item_request_state_requested",
+      "operation_id": "getCatalogItemRequestState",
+      "scenario": "A season someone else's active request already covers: the viewer did not make it and does not follow it yet, so the card can offer following it by tmdb_id.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog/items/series:severance-S02/request-state",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/CatalogItemRequestState",
+      "body_file": "get_catalog_item_request_state_requested.json"
+    },
+    {
       "name": "get_catalog_search_capabilities_authentication_required",
       "operation_id": "getCatalogSearchCapabilities",
       "scenario": "Search capability discovery requires a viewer session.",
@@ -9594,6 +9695,44 @@
       "body_file": "get_trailers_capability_ok.json"
     },
     {
+      "name": "get_unavailable_episodes_capability_authentication_required",
+      "operation_id": "getUnavailableEpisodesCapability",
+      "scenario": "The capability document without a credential.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/capabilities/unavailable-episodes"
+      },
+      "expected_status": 401,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "get_unavailable_episodes_capability_authentication_required.json"
+    },
+    {
+      "name": "get_unavailable_episodes_capability_ok",
+      "operation_id": "getUnavailableEpisodesCapability",
+      "scenario": "The capability document a client reads before listing a season's episodes that have no file.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/capabilities/unavailable-episodes",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "private, no-cache",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/UnavailableEpisodesCapability",
+      "body_file": "get_unavailable_episodes_capability_ok.json"
+    },
+    {
       "name": "get_watch_state_not_playable",
       "operation_id": "getWatchState",
       "scenario": "A series is not directly playable: a validation failure naming the path parameter, where v1 answered 400 invalid_watch_target.",
@@ -10729,6 +10868,145 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/MangaFiles",
       "body_file": "list_catalog_item_manga_files_ok.json"
+    },
+    {
+      "name": "list_catalog_item_unavailable_episodes_authentication_required",
+      "operation_id": "listCatalogItemUnavailableEpisodes",
+      "scenario": "The list without a credential.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog/items/series:severance-S01/unavailable-episodes"
+      },
+      "expected_status": 401,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "list_catalog_item_unavailable_episodes_authentication_required.json"
+    },
+    {
+      "name": "list_catalog_item_unavailable_episodes_not_found",
+      "operation_id": "listCatalogItemUnavailableEpisodes",
+      "scenario": "A season the viewer cannot see, or that does not exist, answers 404 like the season's episode list.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog/items/series:hidden-S01/unavailable-episodes",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 404,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "list_catalog_item_unavailable_episodes_not_found.json"
+    },
+    {
+      "name": "list_catalog_item_unavailable_episodes_ok",
+      "operation_id": "listCatalogItemUnavailableEpisodes",
+      "scenario": "A season's dated episodes with no file: one aired and missing, one still to air. They carry no files.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog/items/series:severance-S01/unavailable-episodes",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/EpisodeCollection",
+      "body_file": "list_catalog_item_unavailable_episodes_ok.json"
+    },
+    {
+      "name": "list_catalog_item_unavailable_seasons_authentication_required",
+      "operation_id": "listCatalogItemUnavailableSeasons",
+      "scenario": "The list without a credential.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog/items/series:severance/unavailable-seasons"
+      },
+      "expected_status": 401,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "list_catalog_item_unavailable_seasons_authentication_required.json"
+    },
+    {
+      "name": "list_catalog_item_unavailable_seasons_invalid_today",
+      "operation_id": "listCatalogItemUnavailableSeasons",
+      "scenario": "A today that is not a calendar date.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog/items/series:severance/unavailable-seasons?today=tomorrow",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 422,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "list_catalog_item_unavailable_seasons_invalid_today.json"
+    },
+    {
+      "name": "list_catalog_item_unavailable_seasons_not_found",
+      "operation_id": "listCatalogItemUnavailableSeasons",
+      "scenario": "A series the viewer cannot see, or that does not exist, answers 404 like its season list.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog/items/series:hidden/unavailable-seasons",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 404,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "list_catalog_item_unavailable_seasons_not_found.json"
+    },
+    {
+      "name": "list_catalog_item_unavailable_seasons_ok",
+      "operation_id": "listCatalogItemUnavailableSeasons",
+      "scenario": "A series' seasons with no file, split at the viewer's local date: a missing season and an upcoming one.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog/items/series:severance/unavailable-seasons?today=2027-01-06",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/UnavailableSeasonCollection",
+      "body_file": "list_catalog_item_unavailable_seasons_ok.json"
     },
     {
       "name": "list_catalog_item_versions_ok",

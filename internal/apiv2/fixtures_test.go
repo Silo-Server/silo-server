@@ -1802,6 +1802,7 @@ func fixtureCases() []fixtureCase {
 	cases = append(cases, localPasswordOffFixtureCases()...)
 	cases = append(cases, adminSessionEgressFixtureCases()...)
 	cases = append(cases, adminMetadataItemsFixtureCases()...)
+	cases = append(cases, unavailableEpisodesFixtureCases()...)
 	return cases
 }
 

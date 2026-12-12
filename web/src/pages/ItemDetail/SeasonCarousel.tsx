@@ -1,7 +1,8 @@
-import type { ReactNode } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { Season } from "@/api/types";
-import { usePrefetchCatalogSeason } from "@/hooks/queries/catalogRead";
+import { usePrefetchCatalogSeason, type UnavailableSeason } from "@/hooks/queries/catalogRead";
+import { useRefusedSeasons } from "@/hooks/queries/useRequests";
 import { useCarouselEmbla } from "@/hooks/useCarouselEmbla";
 import { buildItemHref } from "@/lib/mediaNavigation";
 import { formatSeasonMeta, formatSeasonProgress, getSeasonDisplayTitle } from "./itemDetailLayout";
@@ -13,26 +14,104 @@ import { useOverlayPrefs } from "@/hooks/useOverlayPrefs";
 import { useAppLanguage, useT } from "@/i18n";
 import { overlayDataFromSeason } from "@/lib/overlays";
 import WatchProgressBar from "@/components/WatchProgressBar";
+import { buildSeasonPickerEntries } from "@/lib/upcomingSeasons";
+import { useFoldedRuns } from "./useFoldedRuns";
+import {
+  MissingSeasonFoldSlide,
+  MissingSeasonRunSlide,
+  UnavailableSeasonSlide,
+} from "./components/UnavailableSeasonCards";
+import { SeasonRowViewport } from "./seasonRowViewport";
 
 interface SeasonCarouselProps {
+  /** The series, whose missing seasons can be requested from the row. */
+  seriesId?: string;
   seasons: Season[];
+  /** False when the library's seasons could not be read: the row then states no total. */
+  seasonsKnown?: boolean;
   /** The series page's library scope, kept on each season link. */
   libraryId?: number;
+  /** Seasons the library has none of, shown among the others; consecutive missing ones fold. */
+  unavailable?: UnavailableSeason[];
+  /** Stands in for an unavailable season's missing poster. */
+  seriesPosterUrl?: string;
 }
 
-export default function SeasonCarousel({ seasons, libraryId }: SeasonCarouselProps) {
+const NO_UNAVAILABLE: UnavailableSeason[] = [];
+
+export default function SeasonCarousel({
+  seriesId,
+  seasons,
+  seasonsKnown = true,
+  libraryId,
+  unavailable = NO_UNAVAILABLE,
+  seriesPosterUrl,
+}: SeasonCarouselProps) {
   useAppLanguage();
-  const sorted = seasons.slice().sort((a, b) => a.season_number - b.season_number);
   const prefetchSeason = usePrefetchCatalogSeason(libraryId);
   const { prefs: overlayPrefs } = useOverlayPrefs();
+  // Runs of missing seasons, keyed by their first season; another series folds them all.
+  const { isUnfolded, setFolded, refocus } = useFoldedRuns(seriesId);
+  // Held here, not per card: folding a run unmounts its cards, and a refused
+  // season must stay unoffered when the run unfolds again.
+  const refusedSeasons = useRefusedSeasons();
+  const entries = useMemo(
+    () => buildSeasonPickerEntries(seasons, unavailable),
+    [seasons, unavailable],
+  );
 
-  if (sorted.length === 0) {
+  if (entries.length === 0) {
     return null;
   }
 
+  const unavailableSlide = (season: UnavailableSeason) => (
+    <li key={season.content_id} className="embla__slide shrink-0">
+      <UnavailableSeasonSlide
+        season={season}
+        seriesId={seriesId}
+        libraryId={libraryId}
+        seriesPosterUrl={seriesPosterUrl}
+        refusedSeasons={refusedSeasons}
+        href={buildItemHref({ contentId: season.content_id, libraryId })}
+        onPrefetch={() => prefetchSeason(season.content_id)}
+      />
+    </li>
+  );
+
   return (
-    <SeasonRail count={sorted.length}>
-      {sorted.map((season) => {
+    // Only the seasons the library has count; missing and upcoming ones don't.
+    <SeasonRail count={seasonsKnown ? seasons.length : undefined}>
+      {entries.map((entry) => {
+        if (entry.kind === "unavailable") return unavailableSlide(entry.season);
+        if (entry.kind === "missingRun") {
+          const [first] = entry.seasons;
+          const last = entry.seasons[entry.seasons.length - 1] ?? first;
+          const key = `run:${first.content_id}`;
+          if (!isUnfolded(key)) {
+            return (
+              <li key={key} className="embla__slide shrink-0">
+                <MissingSeasonRunSlide
+                  seasons={entry.seasons}
+                  seriesPosterUrl={seriesPosterUrl}
+                  focusOnMount={refocus === key}
+                  onExpand={() => setFolded(key, true)}
+                />
+              </li>
+            );
+          }
+          const fold = (end: string) => (
+            <li key={`${key}:${end}`} className="embla__slide shrink-0">
+              <MissingSeasonFoldSlide
+                first={first.season_number}
+                last={last.season_number}
+                focusOnMount={refocus === `${key}:${end}`}
+                onFold={() => setFolded(key, false)}
+              />
+            </li>
+          );
+          return [fold("start"), ...entry.seasons.map(unavailableSlide), fold("end")];
+        }
+        const season = entry.season;
         const userData = season.user_data;
         const isCompleted = userData?.played === true;
         const hasProgress =
@@ -125,19 +204,31 @@ export default function SeasonCarousel({ seasons, libraryId }: SeasonCarouselPro
 
 /**
  * The drag-scrollable season row with hover arrows. Children are the season
- * slides, each an `<li className="embla__slide shrink-0">`.
+ * slides, each an `<li className="embla__slide shrink-0">`. count is the row's
+ * season total; leave it out when it is not known.
  */
-export function SeasonRail({ count, children }: { count: number; children: ReactNode }) {
+export function SeasonRail({ count, children }: { count?: number; children: ReactNode }) {
   const t = useT();
   const { emblaRef, canScrollPrev, canScrollNext, scrollPrev, scrollNext } = useCarouselEmbla();
+  // The row clips its cards, so a card that reads ahead watches against it.
+  const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
+  const viewportRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      emblaRef(node);
+      setViewport(node);
+    },
+    [emblaRef],
+  );
 
   return (
     <section className="group/carousel">
       <div className="mb-5 flex items-end justify-between gap-4">
         <h2 className="text-xl font-semibold">{t("web.detail.seasons.heading")}</h2>
-        <span className="text-muted-foreground text-sm">
-          {t("web.detail.seasons.totalCount", { count: count })}
-        </span>
+        {count !== undefined && (
+          <span className="text-muted-foreground text-sm">
+            {t("web.detail.seasons.totalCount", { count })}
+          </span>
+        )}
       </div>
 
       <div className="relative">
@@ -152,9 +243,9 @@ export function SeasonRail({ count, children }: { count: number; children: React
           </button>
         )}
 
-        <div ref={emblaRef} className="embla__viewport -mt-1 overflow-hidden pt-1 pb-5">
+        <div ref={viewportRef} className="embla__viewport -mt-1 overflow-hidden pt-1 pb-5">
           <ul role="list" className="embla__container flex cursor-grab list-none gap-4">
-            {children}
+            <SeasonRowViewport.Provider value={viewport}>{children}</SeasonRowViewport.Provider>
           </ul>
         </div>
 

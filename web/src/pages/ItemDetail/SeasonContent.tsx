@@ -26,6 +26,7 @@ import { buildItemHref } from "@/lib/mediaNavigation";
 import { hasMachineTranslation } from "./components/machineTranslation";
 import EpisodesTranslationAction from "./components/EpisodesTranslationAction";
 import { useEpisodePlaybackList } from "./useEpisodePlaybackList";
+import { useUnavailableEpisodeCards } from "./useUnavailableEpisodeCards";
 import { useT } from "@/i18n";
 import { ItemMetadataDialogLoader } from "@/components/admin/libraries/metadata/ItemMetadataDialogLoader";
 
@@ -48,6 +49,11 @@ export default function SeasonContent({
   const { profile: currentProfile } = useCurrentProfile();
   const canCurateMetadata = canCurateMetadataForUser(user, currentProfile);
   const [editOpen, setEditOpen] = useState(false);
+  // A season the library has no episodes of (a missing or upcoming one)
+  // offers no editor and no refresh: the editor's season picker lists only
+  // seasons with files, so it would open on another season and save to it,
+  // and a refresh needs a file to scan, so the server refuses it (409).
+  const canEditMetadata = canCurateMetadata && item.episode_count !== 0;
   const refreshMetadataMutation = useRefreshItemMetadata();
 
   const {
@@ -57,6 +63,15 @@ export default function SeasonContent({
   } = useItemEpisodes(item.content_id, libraryId);
 
   const episodes = episodesData?.episodes ?? [];
+  // A failed episode list shows the error screen instead of the grid, so the
+  // gap cards wait as they do while it loads.
+  const unavailableCards = useUnavailableEpisodeCards(
+    item,
+    episodes,
+    episodesLoading || episodesError != null,
+    libraryId,
+    item.episode_labels,
+  );
   // The season's pending language also covers its episodes. While an episode
   // is the thing missing, or the season has no overview of its own, the
   // translation status and action sit with the episode list; otherwise the
@@ -184,7 +199,7 @@ export default function SeasonContent({
               playHref={firstEpisode ? `/watch/${firstEpisode.content_id}` : undefined}
               playLabel={t("web.detail.actions.playFirstEpisode")}
               onRefresh={
-                canCurateMetadata
+                canEditMetadata
                   ? (mode) =>
                       refreshMetadataMutation.mutate({
                         item,
@@ -199,7 +214,7 @@ export default function SeasonContent({
               isRefreshing={refreshMetadataMutation.isPending}
               isAdmin={isAdmin}
               canCurateMetadata={canCurateMetadata}
-              onEditMetadata={canCurateMetadata ? () => setEditOpen(true) : undefined}
+              onEditMetadata={canEditMetadata ? () => setEditOpen(true) : undefined}
               onShuffle={
                 canShuffle ? () => startShuffle({ kind: "season", id: item.content_id }) : undefined
               }
@@ -239,6 +254,7 @@ export default function SeasonContent({
               episodeLinkState={episodeLinkState}
               libraryId={libraryId}
               episodeLabels={item.episode_labels}
+              extras={unavailableCards}
             />
           </section>
         </div>
@@ -259,7 +275,7 @@ export default function SeasonContent({
           </div>
         )}
       </div>
-      {canCurateMetadata && editOpen && (
+      {canEditMetadata && editOpen && (
         <ItemMetadataDialogLoader item={item} onClose={() => setEditOpen(false)} />
       )}
       {watchTogether.sheet}

@@ -6,6 +6,7 @@ import { useStartShuffle } from "@/hooks/queries/shuffles";
 import { useRefreshItemMetadata } from "@/hooks/queries/items";
 import { useSimilarItems } from "@/hooks/queries/recommendations";
 import { useItemEpisodes, useSeasons } from "@/hooks/queries/episodes";
+import { useCatalogSeriesUnavailableSeasons } from "@/hooks/queries/catalogRead";
 import { useLibraryCapabilities } from "@/hooks/queries/admin/libraries";
 import { useAmbientColor } from "@/hooks/useAmbientColor";
 import { useAuth } from "@/hooks/useAuth";
@@ -23,6 +24,7 @@ import DetailLayout, { DetailSection } from "./DetailLayout";
 import { useSeriesDetailWatchTogether } from "@/pages/watchtogether/DetailWatchTogether";
 import { useOnViewTranslation } from "@/hooks/useOnViewTranslation";
 import SeasonCarousel from "./SeasonCarousel";
+import { useUnavailableEpisodeCards } from "./useUnavailableEpisodeCards";
 import SeasonEpisodeGrid from "./components/SeasonEpisodeGrid";
 import { useEpisodePlaybackList } from "./useEpisodePlaybackList";
 import MetadataBadges from "./components/MetadataBadges";
@@ -35,6 +37,7 @@ import { SeasonCarouselSkeleton, RecommendationGridSkeleton } from "./components
 import { getSeasonDisplayTitle, resolveSeriesPrimaryAction } from "./itemDetailLayout";
 import { canCurateMetadata as canCurateMetadataForUser } from "@/lib/permissions";
 import { buildItemHref } from "@/lib/mediaNavigation";
+import { findInlineSeason } from "@/lib/upcomingSeasons";
 import { cn } from "@/lib/utils";
 import { hasMachineTranslation } from "./components/machineTranslation";
 import EpisodesTranslationAction from "./components/EpisodesTranslationAction";
@@ -113,6 +116,9 @@ export default function SeriesContent({
   } = useSeasons(item.content_id, libraryId);
   const { data: similarData, isLoading: similarLoading } = useSimilarItems(item.content_id);
   const seasons = useMemo(() => seasonsData?.seasons ?? [], [seasonsData?.seasons]);
+  // Seasons the library has none of (missing or upcoming), for the season row.
+  const { seasons: unavailableSeasons, pending: unavailableSeasonsPending } =
+    useCatalogSeriesUnavailableSeasons(item.content_id, libraryId);
   const crewGroups = useMemo(() => buildCrewGroups(item.crew ?? [], "Creator"), [item.crew]);
 
   const title = item.title ?? "";
@@ -126,11 +132,27 @@ export default function SeriesContent({
 
   const firstNetwork = (item.networks ?? [])[0];
   const episodeCount = seasons.reduce((sum, s) => sum + s.episode_count, 0);
-  const singleSeason = seasons.length === 1 ? seasons[0] : undefined;
+  // With missing or upcoming seasons to show, even a one-season library lists
+  // its seasons in the row instead of the episodes in place.
+  const singleSeason = findInlineSeason(seasons, unavailableSeasons);
+  // Until that list is in, a one-season library waits on the row's skeleton
+  // rather than showing its episodes and then swapping them for the row.
+  const seasonRowLoading = seasonsLoading || (seasons.length === 1 && unavailableSeasonsPending);
 
   const primaryAction = resolveSeriesPrimaryAction(item);
   const singleSeasonEpisodesQuery = useItemEpisodes(singleSeason?.content_id, libraryId);
   const singleSeasonEpisodes = singleSeasonEpisodesQuery.data?.episodes ?? [];
+  // A single-season show lists its episodes here, so its upcoming and missing
+  // episodes show here too. Without a single season nothing is fetched.
+  const singleSeasonUnavailableCards = useUnavailableEpisodeCards(
+    singleSeason ? { ...singleSeason, series_id: item.content_id } : { content_id: "" },
+    singleSeasonEpisodes,
+    // A failed episode list keeps its "No episodes" fallback rather than a
+    // grid of gaps alone, as the season page holds them behind its error.
+    singleSeasonEpisodesQuery.isLoading || singleSeasonEpisodesQuery.error != null,
+    libraryId,
+    item.episode_labels,
+  );
   const { episodes: singleSeasonPlaybackEpisodes } = useEpisodePlaybackList(
     singleSeason?.content_id,
     libraryId,
@@ -139,12 +161,14 @@ export default function SeriesContent({
   // A single-season show lists its episodes here rather than on a season
   // page, so this page starts the season's on-view translation (the season
   // job covers its episodes) when an episode reports a missing description.
+  // Not while the season row is loading: missing seasons may still turn the
+  // page into a season picker that never shows these episodes.
   const singleSeasonPendingLanguage = singleSeasonEpisodesQuery.data?.episodes.find(
     (episode) => episode.pending_translation_language,
   )?.pending_translation_language;
   const { translating: episodesTranslating, onTranslate: onTranslateEpisodes } =
     useOnViewTranslation(
-      singleSeason
+      singleSeason && !seasonRowLoading
         ? {
             content_id: singleSeason.content_id,
             pending_translation_language: singleSeasonPendingLanguage,
@@ -261,16 +285,17 @@ export default function SeriesContent({
             </Suspense>
           ) : null}
 
-          {(seasonsLoading || seasons.length > 0) && (
+          {/* The row also shows missing seasons alone, when the library's seasons read failed. */}
+          {(seasonsLoading || seasons.length > 0 || unavailableSeasons.length > 0) && (
             <div
               className={cn(
                 "page-shell series-detail-navigation",
-                !singleSeason && "series-detail-rail",
+                (seasonRowLoading || !singleSeason) && "series-detail-rail",
               )}
               role="region"
               aria-label={t("web.detail.seasons.navigationRegion")}
             >
-              {seasonsLoading ? (
+              {seasonRowLoading ? (
                 <SeasonCarouselSkeleton />
               ) : singleSeason ? (
                 <section>
@@ -297,10 +322,18 @@ export default function SeriesContent({
                     episodeLinkState={singleSeasonEpisodeLinkState}
                     libraryId={libraryId}
                     episodeLabels={item.episode_labels}
+                    extras={singleSeasonUnavailableCards}
                   />
                 </section>
               ) : (
-                <SeasonCarousel seasons={seasons} libraryId={libraryId} />
+                <SeasonCarousel
+                  seriesId={item.content_id}
+                  seasons={seasons}
+                  seasonsKnown={seasonsData !== undefined}
+                  libraryId={libraryId}
+                  unavailable={unavailableSeasons}
+                  seriesPosterUrl={item.poster_url}
+                />
               )}
               {canCurateMetadata && !seasonsLoading && (
                 <div className="mt-4">

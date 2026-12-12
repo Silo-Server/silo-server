@@ -126,7 +126,7 @@ export function useSubmitTasteSeed() {
   const refreshSurfaces = async () => {
     await queryClient.invalidateQueries({ queryKey: favoriteKeys.all });
     await queryClient.invalidateQueries({ queryKey: recKeys.all });
-    await invalidateMediaSurfaceQueries(queryClient);
+    await invalidateMediaSurfaceQueries(queryClient, { personalStateOnly: true });
     bumpHomeRefreshSignal(queryClient);
     scheduleTasteSeedRefetches(queryClient);
   };

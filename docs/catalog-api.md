@@ -748,6 +748,112 @@ an episode date a provider has since corrected takes "Replace all metadata".
 
 `/api/v1` and the Jellyfin-compatible API are unchanged.
 
+## Upcoming and missing episodes
+
+`GET /api/v2/catalog/items/{id}/unavailable-episodes` (`listCatalogItemUnavailableEpisodes`)
+lists the episodes of a season item that no library has a file for, in episode order. It answers
+with the same episode list items as `listCatalogItemEpisodes` and takes the same artwork and
+library query parameters. Only listed episodes with an `air_date` appear; unlisted and undated
+episodes do not. The list holds both episodes still to air and aired ones still missing: a client
+compares `air_date` (a calendar date, no time zone) with its own local date, treating today and
+later as upcoming. An episode whose `still_is_episode_still` is `false` carries series artwork in
+`still_url`, not a still of its own. A season the catalog only knows from its episodes (no season
+row) answers an empty list, and 404 when none of its episodes is in a library, as item detail does;
+the request state below answers the same 404.
+
+Season pages show these episodes as cards among the ones the library has: upcoming ones faded with
+their air date, missing ones marked missing, with more than three missing episodes in a row folded
+into one card. A missing card's request asks for the episode's season, since requests name
+seasons; it is offered under the same conditions as requesting a missing season on the series
+page.
+
+`GET /api/v2/catalog/items/{id}/request-state` (`getCatalogItemRequestState`) answers what a
+missing card offers for a season item: `state` is `requestable`, `requested` (the title's active
+request covers the season), or `none`, with `season_number`. A `requestable` answer carries
+`request`, a `MediaRequestCreate` body naming only that season, which the client posts to
+`createRequest` unchanged. A `requested` answer also carries `requested_by_viewer` (the viewing
+profile made the active request), `following` (it will be notified when the title arrives, because
+it made the request or follows it) and the series' `tmdb_id`. When someone else made the request,
+the card offers following it with `followRequestMedia` (`PUT /api/v2/requests/follows/series/{tmdb_id}`)
+and stops following with `unfollowRequestMedia`; a follow covers the title's active request, not
+one season, and stopping removes every follow the profile has on the title, including one on an
+earlier request still waiting for its episodes. It is read from the database alone: no TMDB call and no watchlist
+update, so a season page can read it on every view. `requestable` promises that the series is in
+the library, the season is not complete there and no active request covers it, and the profile
+may request it now, as the series request page decides it. One exception: the read does not know
+TMDB's season list, so a season TMDB does not list (yet, or under another number) can answer
+`requestable`. `createRequest` then refuses it with a 4xx when it can read the series from TMDB;
+when that TMDB read fails, it skips its season checks (whether TMDB lists the season and whether the library already has it complete) and accepts the named season; its other checks still apply. It counts the copy of the series being viewed: when the catalog holds
+more than one copy of the same title, the request page and `createRequest` judge from the copy their
+external-ID lookup picks, so the two can disagree on whether a season is complete. A profile with an age-rating limit
+always gets `none`, because checking the title's certification needs TMDB; it requests from the
+request page. A series without a TMDB ID answers `none`, and so does a series an admin gave an
+episode order that can renumber its seasons (another order than the provider's default, another
+layout than the provider's seasons, or TVDB as the provider): its season numbers need not be
+TMDB's, so a request could name the wrong season. A stored order that only names which provider's
+numbers the file names follow, or that picks TMDB's default order by hand, keeps the request.
+A series with no provider of its own answers `none` too when its library's episode order provider
+is TVDB (the first enabled library holding it that sets one, as metadata reads it). Known limit: a
+library that sets no provider numbers its series by its episode chain, which lists TVDB first by
+default; the answer treats that numbering as TMDB's, since the two usually agree, so a series whose
+TVDB and TMDB seasons differ (an anime season TVDB splits in two, say) can be offered a request
+that names the wrong TMDB season.
+Known limit: the answer follows the saved order as soon as an admin changes it, while a background
+refresh renumbers the catalog. Until that refresh finishes, or after it fails until a later refresh
+succeeds, the answer may reflect the saved order rather than the numbering the season shows. The
+same holds when an admin changes a library's episode order provider or reorders libraries, which
+can change which library's setting applies to a series before a refresh renumbers it. The read takes the same
+`library_id` parameter and visibility rules as the season itself, so a season the viewer cannot
+open answers 404. Clients read it only for a season with a missing card, treat a failure or 404 as
+`none`. After posting a request, whatever its outcome, they treat every loaded season of the title as stale
+and offer it no Request chip until a new read of that season succeeds. While the reads they start at
+once are running, they offer no Request chip for the title at all. When each read runs is up to the
+client: the web app reads the seasons on screen at once and the others when they are shown again.
+
+`GET /api/v2/capabilities/unavailable-episodes` (`getUnavailableEpisodesCapability`) reports
+`state: available` on servers that offer the list and the request state. A client checks it before
+calling either and shows no such cards on servers without it.
+
+The administrator setting `catalog.show_unavailable_episodes` (default `true`) turns the feature
+off server-wide, seasons included. Off, the capability reports `state: disabled` and no
+`unavailable_seasons`, and the episode and season lists answer an empty `200` without looking
+up the item or checking its ID (an unknown or hidden item id also gets one, and so does a blank
+`today` or one in year `0000` on the season list). The request state answers `none`, all without
+a restart, but it still checks that the viewer can see the season, so it keeps answering `404`
+for one they cannot. A client still holding an earlier `available` answer reads those empty
+answers, so it shows no new cards either. Query validation done before the handler still applies
+while the setting is off: an invalid artwork parameter such as `image_size` or `still_width`, or a
+`today` that is not a calendar date such as `2027-13-01`, still gets a `422`.
+
+### Missing and upcoming seasons
+
+`GET /api/v2/catalog/items/{id}/unavailable-seasons` (`listCatalogItemUnavailableSeasons`) lists
+the seasons of a series item that no library has a file for, in season order, so a season picker
+can show them beside the seasons `listSeriesSeasons` returns (which leaves them out). A season is
+listed when it has a season row, a number above 0 (specials stay hidden), at least one listed
+episode with an `air_date`, and no episode in any library that belongs to it, either by the
+season row (`season_id`) or by its season number. Matching both keeps a season whose number an
+admin edited off the list while its episodes still carry the old number. Each entry
+carries `content_id`, `season_number`, `title`, `poster_url` and `poster_thumbhash`,
+`first_air_date` and `last_air_date` (the span of its dated episodes), and
+`aired_episode_count` and `upcoming_episode_count`. `state` is `missing` when an episode aired
+before today and `upcoming` when every dated episode airs today or later. The optional `today`
+query parameter (`YYYY-MM-DD`) is the viewer's local date and defaults to the server's UTC date;
+while the feature is enabled, an empty value is rejected (for the answers while it is off, see
+the `catalog.show_unavailable_episodes` setting above); omit it to use the server's date. Clients
+send it so the split matches the one season pages make for episodes. Season metadata comes from the database, with no
+metadata-provider call. `poster_url` is resolved as in the other season
+lists: a presigned, short-lived URL for cached artwork, or the stored remote URL unchanged. A
+poster stored on a plugin path may be resolved through that plugin's image resolver, as on other
+catalog reads. `poster_url` and `poster_thumbhash` are omitted when the season has no poster. The
+list takes the series' visibility rules and `library_id`: a series the viewer cannot open answers
+404.
+
+A listed season's `content_id` works with the season reads above: item detail, its episodes (an
+empty list), `unavailable-episodes` (its aired and upcoming episodes) and `request-state`. The
+capability's `unavailable_seasons: true` tells clients the list exists; servers that predate it
+leave the field out.
+
 ## External IDs on cards
 
 Movie and series cards carry `imdb_id`, `tmdb_id`, and `tvdb_id`, the same IDs

@@ -76,7 +76,12 @@ vi.mock("sonner", () => ({
 }));
 
 import { V2ProblemError } from "@/api/v2/request";
-import { useRefreshItemMetadata, useUploadItemImage, useWatchedStateMutation } from "./items";
+import {
+  useRefreshItemMetadata,
+  useUpdateItemMetadata,
+  useUploadItemImage,
+  useWatchedStateMutation,
+} from "./items";
 
 type WatchedMutationOptions = {
   mutationFn: (nextPlayed: boolean) => Promise<unknown>;
@@ -87,7 +92,7 @@ type WatchedMutationOptions = {
 };
 
 type RefreshMetadataVariables = {
-  item: { content_id: string; type: string };
+  item: { content_id: string; type: string; series_id?: string; season_number?: number };
   mode: "quick" | "complete";
   onReplaced?: (contentID: string) => void;
 };
@@ -182,7 +187,11 @@ describe("item query helpers", () => {
     },
   ])("warns when the refresh succeeded but artwork caching did not finish", async (shape) => {
     const invalidateQueries = vi.fn().mockResolvedValue(undefined);
-    mocks.useQueryClient.mockReturnValue({ invalidateQueries });
+    mocks.useQueryClient.mockReturnValue({
+      invalidateQueries,
+      cancelQueries: vi.fn().mockResolvedValue(undefined),
+      resetQueries: vi.fn().mockResolvedValue(undefined),
+    });
 
     useRefreshItemMetadata();
     const options = mocks.useMutation.mock.calls[
@@ -216,6 +225,100 @@ describe("item query helpers", () => {
     expect(invalidateQueries).toHaveBeenCalled();
   });
 
+  // A refresh can change the numbers and TMDB ID a cached Request chip's
+  // request body names, for the series page and every season page.
+  it.each([
+    {
+      label: "a season",
+      item: { content_id: "season-2", type: "season", series_id: "series-1", season_number: 2 },
+    },
+    { label: "the series", item: { content_id: "series-1", type: "series" } },
+  ])(
+    "reloads missing episodes and season request state after refreshing $label",
+    async ({ item }) => {
+      const invalidateQueries = vi.fn().mockResolvedValue(undefined);
+      const resetQueries = vi.fn().mockResolvedValue(undefined);
+      mocks.useQueryClient.mockReturnValue({
+        invalidateQueries,
+        resetQueries,
+        cancelQueries: vi.fn().mockResolvedValue(undefined),
+      });
+
+      useRefreshItemMetadata();
+      const options = mocks.useMutation.mock.calls[
+        mocks.useMutation.mock.calls.length - 1
+      ]?.[0] as RefreshMetadataMutationOptions;
+      const variables = { item, mode: "quick" } as RefreshMetadataVariables;
+      const context = options.onMutate?.(variables);
+      const finishing = options.onSuccess?.({ job: { result_payload: {} } }, variables, context);
+      // Before any refetch is awaited: a chip clicked meanwhile must not post
+      // the request the refresh made stale.
+      expect(resetQueries).toHaveBeenCalledWith({
+        queryKey: ["requests", "season-state", "series-1"],
+      });
+      await finishing;
+
+      const missing = ["catalog", "items", "season-2", "unavailable-episodes", "default"];
+      expect(
+        invalidateQueries.mock.calls.some(([filters]) =>
+          filters?.predicate?.({ queryKey: missing }),
+        ),
+      ).toBe(true);
+      expect(resetQueries).toHaveBeenCalledWith({
+        queryKey: ["requests", "season-state", "series-1"],
+      });
+    },
+  );
+
+  // A renumbered season keeps its ID, so a cached Request chip would still
+  // name the old season number; a series save can change the TMDB ID the
+  // chip's request body names.
+  it.each([
+    {
+      label: "a season",
+      contentId: "season-2",
+      updated: { content_id: "season-2", type: "season", series_id: "series-1", season_number: 3 },
+    },
+    {
+      label: "the series",
+      contentId: "series-1",
+      updated: { content_id: "series-1", type: "series", series_id: null, tmdb_id: "42" },
+    },
+  ])(
+    "resets the series' season request state after saving $label's metadata",
+    async ({ contentId, updated }) => {
+      let finishReset!: () => void;
+      const resetQueries = vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            finishReset = resolve;
+          }),
+      );
+      mocks.useQueryClient.mockReturnValue({ resetQueries });
+      mocks.invalidateMediaSurfaceQueries.mockResolvedValue(undefined);
+
+      useUpdateItemMetadata(contentId);
+      const options = mocks.useMutation.mock.calls[
+        mocks.useMutation.mock.calls.length - 1
+      ]?.[0] as {
+        onSuccess: (updated: unknown) => Promise<void>;
+      };
+      let settled = false;
+      const saving = options.onSuccess(updated).then(() => {
+        settled = true;
+      });
+
+      await vi.waitFor(() =>
+        expect(resetQueries).toHaveBeenCalledWith({
+          queryKey: ["requests", "season-state", "series-1"],
+        }),
+      );
+      expect(settled).toBe(false);
+      finishReset();
+      await saving;
+    },
+  );
+
   // A Complete Refresh can finish minutes later, after the admin has moved on.
   // The page that started it may also have unmounted because the old ID now
   // 404s, so following depends on the URL, not on that page still being mounted.
@@ -232,6 +335,7 @@ describe("item query helpers", () => {
   ])("follows a replaced item only while $label", async ({ laterURL, follows }) => {
     mocks.useQueryClient.mockReturnValue({
       invalidateQueries: vi.fn().mockResolvedValue(undefined),
+      cancelQueries: vi.fn().mockResolvedValue(undefined),
     });
     window.history.pushState(null, "", "/item/movie-1?libraryId=5");
     const onReplaced = vi.fn();

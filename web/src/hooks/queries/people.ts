@@ -15,7 +15,7 @@ import { getPerson, refreshPerson, type PersonRefreshResult } from "@/api/v2/peo
 import { scheduleWhenIdle } from "@/lib/routeChunkPrefetch";
 
 import { personKeys } from "./keys";
-import { isItemDetailQueryKey } from "./mediaSurfaceRefresh";
+import { isItemDetailQueryKey } from "./mediaSurfaceQueryKeys";
 import { fetchPeopleSearchCapabilities } from "./personSearch";
 
 const PEOPLE_PREFETCH_CONCURRENCY = 3;

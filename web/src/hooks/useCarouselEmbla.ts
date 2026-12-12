@@ -11,6 +11,30 @@ import {
 } from "@/lib/carouselEmbla";
 import { prefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 
+/**
+ * After the slide list changes, Embla re-lays the row around its old snap, so
+ * a card mounted with focus (a folded run handing focus to its replacement)
+ * can sit outside the viewport. Bring that card's snap into view. Focus on a
+ * slide that was already there, focus elsewhere, or a card in full view leaves
+ * the row where it is.
+ */
+function keepNewFocusedSlideInView(
+  api: EmblaCarouselType,
+  previousSlides: ReadonlySet<HTMLElement>,
+) {
+  const focused = document.activeElement;
+  if (!focused) return;
+  const slides = api.slideNodes();
+  const slide = slides.findIndex((node) => node.contains(focused));
+  const node = slides[slide];
+  if (!node || previousSlides.has(node)) return;
+  const view = api.rootNode().getBoundingClientRect();
+  const box = node.getBoundingClientRect();
+  if (box.left >= view.left && box.right <= view.right) return;
+  const snap = api.internalEngine().slideRegistry.findIndex((group) => group.includes(slide));
+  if (snap >= 0) api.scrollTo(snap, prefersReducedMotion());
+}
+
 interface UseCarouselEmblaOptions {
   options?: EmblaOptionsType;
 }
@@ -71,10 +95,17 @@ export function useCarouselEmbla({ options }: UseCarouselEmblaOptions = {}) {
     updateScrollState(emblaApi);
     emblaApi.on("select", updateScrollState);
     emblaApi.on("reInit", updateScrollState);
+    let knownSlides = new Set(emblaApi.slideNodes());
+    const onSlidesChanged = (api: EmblaCarouselType) => {
+      keepNewFocusedSlideInView(api, knownSlides);
+      knownSlides = new Set(api.slideNodes());
+    };
+    emblaApi.on("slidesChanged", onSlidesChanged);
 
     return () => {
       emblaApi.off("select", updateScrollState);
       emblaApi.off("reInit", updateScrollState);
+      emblaApi.off("slidesChanged", onSlidesChanged);
     };
   }, [emblaApi, updateScrollState]);
 

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { EpisodeListItem, Season } from "@/api/types";
 import { makeItemDetail } from "@/pages/ItemDetail/itemDetail.test-support";
+import { useSeasonEpisodes, useSeasons } from "@/hooks/queries/episodes";
 import { useSeriesDetailWatchTogether } from "./DetailWatchTogether";
 import { StartPartySheet, type StartPartyTarget } from "./StartPartySheet";
 
@@ -18,11 +19,12 @@ const mocks = vi.hoisted(() => ({
     room_access_token: "proof",
   })),
   stage: vi.fn(async () => ({})),
+  navigate: vi.fn(),
   policyFetching: false,
   resolveEpisodes: null as ((value: { episodes: EpisodeListItem[] }) => void) | null,
 }));
 
-vi.mock("@/hooks/useViewTransition", () => ({ useViewTransitionNavigate: () => vi.fn() }));
+vi.mock("@/hooks/useViewTransition", () => ({ useViewTransitionNavigate: () => mocks.navigate }));
 vi.mock("@/hooks/useAuth", () => ({ useOptionalAuth: () => null }));
 vi.mock("@/hooks/queries/settingValues", () => ({
   useSettingValue: () => ({
@@ -59,6 +61,7 @@ vi.mock("@/lib/watchTogetherActions", () => ({ copyWatchTogetherInvite: vi.fn(as
 
 beforeEach(() => {
   mocks.stage.mockClear();
+  mocks.navigate.mockClear();
   mocks.policyFetching = false;
   mocks.resolveEpisodes = null;
 });
@@ -196,3 +199,97 @@ it("holds Create while a cached season list refreshes after the play target move
   fireEvent.click(createButton());
   await expectStaged(nextUpEpisode.content_id);
 });
+
+it("opens the episode chooser on a library season when the page's season has no files", () => {
+  // A missing season's page passes its own number, which the library's
+  // season list leaves out.
+  vi.mocked(useSeasons).mockReturnValue({ data: { seasons } } as unknown as ReturnType<
+    typeof useSeasons
+  >);
+  vi.mocked(useSeasonEpisodes).mockReturnValue({ data: undefined } as unknown as ReturnType<
+    typeof useSeasonEpisodes
+  >);
+  render(
+    <StartPartySheet
+      open
+      onOpenChange={vi.fn()}
+      item={series}
+      defaultTarget={null}
+      seriesId={series.content_id}
+      initialSeasonNumber={5}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Choose" }));
+
+  expect(screen.getByRole("button", { name: "Season 1" })).toHaveAttribute("aria-pressed", "true");
+  expect(vi.mocked(useSeasonEpisodes)).toHaveBeenLastCalledWith(series.content_id, 1);
+});
+
+const pageThumbhash = "MQiCBQAMaEN/eIU4SAAAAAAASBCJiIQIFQ==";
+
+it.each([
+  {
+    name: "the poster of the library season it came from",
+    libraryPoster: { poster_url: "/season-1.jpg", poster_thumbhash: pageThumbhash },
+    want: { poster_url: "/season-1.jpg", thumbhash: true },
+  },
+  {
+    // The page's season-3 poster would misdescribe an S1 episode.
+    name: "no poster when the library season has none",
+    libraryPoster: { poster_url: "", poster_thumbhash: "" },
+    want: { poster_url: "", thumbhash: false },
+  },
+  {
+    name: "no placeholder when the library season's poster did not resolve",
+    libraryPoster: { poster_url: "", poster_thumbhash: pageThumbhash },
+    want: { poster_url: "", thumbhash: false },
+  },
+  {
+    // The placeholder behind a poster belongs to that same poster.
+    name: "no placeholder when the library season's poster has no thumbhash",
+    libraryPoster: { poster_url: "/season-1.jpg", poster_thumbhash: "" },
+    want: { poster_url: "/season-1.jpg", thumbhash: false },
+  },
+])(
+  "shows a missing season's pick from another season with $name",
+  async ({ libraryPoster, want }) => {
+    // The page is fileless season 3, so the chooser opens on library season 1.
+    vi.mocked(useSeasons).mockReturnValue({
+      data: { seasons: seasons.map((s) => ({ ...s, ...libraryPoster })) },
+    } as unknown as ReturnType<typeof useSeasons>);
+    const episode = { ...nextUpEpisode, content_id: "episode-s1e1", season_number: 1, files: [{}] };
+    vi.mocked(useSeasonEpisodes).mockReturnValue({
+      data: { episodes: [episode] },
+    } as unknown as ReturnType<typeof useSeasonEpisodes>);
+    const missingSeason = makeItemDetail("season", {
+      title: "Season 3",
+      season_number: 3,
+      poster_url: "/season-3.jpg",
+      poster_thumbhash: pageThumbhash,
+    });
+    render(
+      <StartPartySheet
+        open
+        onOpenChange={vi.fn()}
+        item={missingSeason}
+        defaultTarget={null}
+        seriesId={series.content_id}
+        initialSeasonNumber={3}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Choose" }));
+    fireEvent.click(screen.getByRole("button", { name: /Episode 3/ }));
+
+    const poster = document.querySelector<HTMLElement>(".media-card-image")!;
+    expect(poster.querySelector("img")?.getAttribute("src") ?? "").toBe(want.poster_url);
+    expect(poster.style.backgroundImage !== "").toBe(want.thumbhash);
+
+    fireEvent.click(screen.getByRole("radio", { name: /Everyone votes/ }));
+    fireEvent.click(createButton());
+    await waitFor(() => expect(mocks.navigate).toHaveBeenCalled());
+    expect(mocks.navigate.mock.calls[0]![1].state.suggestFirst).toMatchObject({
+      content_id: "episode-s1e1",
+      poster_url: want.poster_url,
+    });
+  },
+);
