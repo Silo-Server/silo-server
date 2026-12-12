@@ -1682,43 +1682,62 @@ describe("VideoPlayer session end", () => {
     vi.restoreAllMocks();
   });
 
-  it("cancels a pending episode end while a seek waits for a new stream", async () => {
-    const onEnded = vi.fn();
-    const onPlaybackStateChange = vi.fn();
-    let finishSeek!: (ok: boolean) => void;
-    const onReanchorSeek = vi.fn(
-      () =>
-        new Promise<boolean>((resolve) => {
-          finishSeek = resolve;
+  it.each(["accepted", "refused", "queued"])(
+    "suspends episode end during a %s seek",
+    async (outcome) => {
+      const accepted = outcome === "accepted";
+      const onEnded = vi.fn();
+      const onPlaybackStateChange = vi.fn();
+      let finishSeek!: (ok: boolean) => void;
+      const onReanchorSeek = vi.fn(
+        () =>
+          new Promise<boolean>((resolve) => {
+            finishSeek = resolve;
+          }),
+      );
+      const { container, rerenderPlayer } = renderPlayer({
+        plan: fixturePlanV3({
+          ...directPlan,
+          delivery: "server_remux_progressive",
+          timeline: { ...directPlan.timeline, can_seek_anywhere: false },
         }),
-    );
-    const { container } = renderPlayer({
-      plan: fixturePlanV3({
-        ...directPlan,
-        delivery: "server_remux_progressive",
-        timeline: { ...directPlan.timeline, can_seek_anywhere: false },
-      }),
-      onReanchorSeek,
-      onPlaybackStateChange,
-      onEnded,
-    });
-    const video = container.querySelector("video")!;
-    fireEvent.ended(video);
-    expect(onPlaybackStateChange).toHaveBeenLastCalledWith(
-      expect.objectContaining({ ended: true }),
-    );
+        replanning: outcome === "queued",
+        onReanchorSeek,
+        onPlaybackStateChange,
+        onEnded,
+      });
+      const video = container.querySelector("video")!;
+      fireEvent.ended(video);
+      expect(onPlaybackStateChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({ ended: true }),
+      );
 
-    act(() => {
-      controls.current?.onSeek(30);
-    });
-    expect(onReanchorSeek).toHaveBeenCalledWith(30);
-    expect(onPlaybackStateChange).toHaveBeenLastCalledWith(
-      expect.objectContaining({ ended: false }),
-    );
-    await act(async () => finishSeek(true));
-    fireEvent.ended(video);
-    expect(onEnded).toHaveBeenCalledTimes(2);
-  });
+      act(() => {
+        controls.current?.onSeek(30);
+      });
+      expect(onReanchorSeek).toHaveBeenCalledWith(30);
+      expect(onPlaybackStateChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({ ended: false }),
+      );
+      if (accepted) {
+        // The original stream can report its end through both HLS and the element.
+        fireEvent.ended(video);
+        expect(onEnded).toHaveBeenCalledOnce();
+      }
+      await act(async () => finishSeek(accepted));
+      if (outcome === "queued") {
+        // A queued quality change can take the seek instead of a separate reanchor.
+        expect(onEnded).toHaveBeenCalledOnce();
+        rerenderPlayer({ replanning: false, planRevision: 2 });
+        expect(onEnded).toHaveBeenCalledOnce();
+      }
+      if (outcome !== "refused") fireEvent.ended(video);
+      expect(onEnded).toHaveBeenCalledTimes(2);
+      expect(onPlaybackStateChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({ ended: true }),
+      );
+    },
+  );
 
   // The server ends the session while a minimize is still finishing: the
   // minimized player must still leave once the minimize is done.
