@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { ChevronLeft, CircleAlert, SearchX } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -9,13 +9,16 @@ import { hasEarlierEntry } from "@/lib/navigationHistory";
 
 interface PageUnavailableProps {
   title: string;
-  description: string;
+  /** Omitted when the title already says everything there is to say. */
+  description?: string;
   /**
    * Set when the read failed rather than came back missing: the page leads
    * with Try again, and the icon reads as an error instead of a miss.
    */
   onRetry?: () => void;
   retrying?: boolean;
+  /** Take focus when this screen interrupts an open form or menu. */
+  autoFocusRetry?: boolean;
   /** Page-specific ways forward, placed between Back and Go home. */
   children?: ReactNode;
 }
@@ -29,12 +32,20 @@ export default function PageUnavailable({
   description,
   onRetry,
   retrying = false,
+  autoFocusRetry = false,
   children,
 }: PageUnavailableProps) {
   const t = useT();
   const navigate = useViewTransitionNavigate();
   // A cold entry — a shared link, a reload — has nothing behind it to go back to.
   const canGoBack = hasEarlierEntry();
+  const retryButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!autoFocusRetry || retrying) return;
+    // Radix restores focus to the previous trigger after its portal closes.
+    const timer = window.setTimeout(() => retryButton.current?.focus(), 0);
+    return () => window.clearTimeout(timer);
+  }, [autoFocusRetry, retrying]);
   const Icon = onRetry ? CircleAlert : SearchX;
 
   return (
@@ -42,11 +53,13 @@ export default function PageUnavailable({
       <Icon aria-hidden="true" className="text-muted-foreground/50 size-10" />
       <div className="space-y-2">
         <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{title}</h1>
-        <p className="text-muted-foreground mx-auto max-w-md text-sm">{description}</p>
+        {description && (
+          <p className="text-muted-foreground mx-auto max-w-md text-sm">{description}</p>
+        )}
       </div>
       <div className="flex flex-wrap items-center justify-center gap-3">
         {onRetry && (
-          <Button type="button" onClick={onRetry} disabled={retrying}>
+          <Button type="button" onClick={onRetry} disabled={retrying} ref={retryButton}>
             {t("common.tryAgain")}
           </Button>
         )}

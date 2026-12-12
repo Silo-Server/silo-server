@@ -214,6 +214,9 @@ func TestRemotePlaybackRoutesAgainstContract(t *testing.T) {
 		"getOverlayConfig": false, "listSubtitleSync": false, "getSubtitleSync": false, "startSubtitleSync": false,
 		"setSubtitleTiming": false, "getStoredSubtitleSync": false, "syncStoredSubtitle": false,
 		"setStoredSubtitleTiming": false, "getViewerSubtitleMetadata": false,
+		// The HLS URL a token-carrying plan publishes, and its segments.
+		"getPlaybackManifestByReference": false, "headPlaybackManifestByReference": false,
+		"getPlaybackSegmentByReference": false,
 	}
 	seen := map[string]bool{}
 	for p, ops := range contract.Paths {

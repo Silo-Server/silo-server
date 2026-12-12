@@ -182,7 +182,7 @@ export default function SeasonContent({
                 canCurateMetadata
                   ? (mode) =>
                       refreshMetadataMutation.mutate({
-                        item,
+                        item: { ...item, library_id: libraryId },
                         mode,
                         onReplaced: (contentID) =>
                           navigate(buildItemHref({ contentId: contentID, libraryId }), {
@@ -274,7 +274,11 @@ export default function SeasonContent({
         )}
       </div>
       {canCurateMetadata && editOpen && (
-        <ItemMetadataDialogLoader item={item} onClose={() => setEditOpen(false)} />
+        <ItemMetadataDialogLoader
+          libraryId={libraryId}
+          item={item}
+          onClose={() => setEditOpen(false)}
+        />
       )}
       {watchTogether.sheet}
     </div>
