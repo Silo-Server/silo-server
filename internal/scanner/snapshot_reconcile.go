@@ -16,8 +16,8 @@ import (
 )
 
 // The four scan snapshot tables (scanned_media_groups, observed_media_locations,
-// media_group_locations and scanned_media_roots) are written through Reconcile
-// on their repositories. One batch per call takes the table's folder lock,
+// media_group_locations and scanned_media_roots) are reconciled by directory
+// scans and seeded by single-file scans. One batch per call takes the table's folder lock,
 // upserts only the rows that differ from the stored ones and, for a pruning
 // call, deletes the stored rows of one scope that the scan did not see. A full
 // scan also sweeps the first three with DeleteOutsideRoots, which takes the same
@@ -143,13 +143,16 @@ type snapshotTable[T any] struct {
 	keys      []snapshotColumn[T]
 	values    []snapshotColumn[T]
 
+	insertSQL string
 	upsertSQL string
 	deleteSQL string
 }
 
 func newSnapshotTable[T any](name, scopeColumn string, scopePath func(*T) string, keys, values []snapshotColumn[T]) snapshotTable[T] {
 	table := snapshotTable[T]{name: name, scopeColumn: scopeColumn, scopePath: scopePath, keys: keys, values: values}
-	table.upsertSQL = renderSnapshotUpsert(name, table.keySpecs(), table.valueSpecs())
+	insert := renderSnapshotInsert(name, table.keySpecs(), table.valueSpecs())
+	table.insertSQL = insert + "ON CONFLICT DO NOTHING"
+	table.upsertSQL = insert + renderSnapshotUpsert(name, table.keySpecs(), table.valueSpecs())
 	if scopeColumn != "" {
 		table.deleteSQL = renderSnapshotDelete(name, scopeColumn, table.keySpecs())
 	}
@@ -191,22 +194,23 @@ func snapshotArrayParams(specs []snapshotColumnSpec, first int) string {
 	return strings.Join(parts, ", ")
 }
 
-// renderSnapshotUpsert renders Statement 1. $1 is the folder ID and $2... the
-// column arrays, keys first. The NOT EXISTS filter keeps a row equal to the
-// stored one out of ON CONFLICT, which would otherwise lock it. The conflict
-// WHERE stays as the guard for writers that take no folder lock (nodes that
-// predate it, during a rolling upgrade).
-// Both timestamps are statement_timestamp(): one value for every row of the
-// statement, and the same for first_seen_at and last_seen_at of a new row.
-// clock_timestamp() would give each row its own, and a new row a last_seen_at
-// after its first_seen_at.
-func renderSnapshotUpsert(table string, keys, values []snapshotColumnSpec) string {
+// renderSnapshotInsert is shared by the insert-only and upsert statements.
+// $1 is the folder ID and $2... the column arrays, keys first. Both timestamps
+// use statement_timestamp() so every new row gets the same first and last sighting.
+func renderSnapshotInsert(table string, keys, values []snapshotColumnSpec) string {
 	all := append(append([]snapshotColumnSpec(nil), keys...), values...)
 	name := func(c snapshotColumnSpec) string { return c.name }
 	return "INSERT INTO " + table + " AS t (media_folder_id, " + snapshotJoin(all, ", ", name) + ", first_seen_at, last_seen_at)\n" +
 		"SELECT $1, " + snapshotJoin(all, ", ", snapshotColumnSpec.incoming) + ", statement_timestamp(), statement_timestamp()\n" +
-		"FROM unnest(" + snapshotArrayParams(all, 2) + ") AS i(" + snapshotJoin(all, ", ", name) + ")\n" +
-		"WHERE NOT EXISTS (\n" +
+		"FROM unnest(" + snapshotArrayParams(all, 2) + ") AS i(" + snapshotJoin(all, ", ", name) + ")\n"
+}
+
+// renderSnapshotUpsert adds the update policy to the insert. The NOT EXISTS
+// filter keeps an equal row out of ON CONFLICT, which would otherwise lock it.
+// The conflict WHERE guards against older nodes that take no folder lock.
+func renderSnapshotUpsert(table string, keys, values []snapshotColumnSpec) string {
+	name := func(c snapshotColumnSpec) string { return c.name }
+	return "WHERE NOT EXISTS (\n" +
 		"\tSELECT 1 FROM " + table + " s\n" +
 		"\tWHERE s.media_folder_id = $1 AND " + snapshotJoin(keys, " AND ", func(c snapshotColumnSpec) string { return "s." + c.name + " = i." + c.name }) + "\n" +
 		"\t  AND (" + snapshotJoin(values, ", ", func(c snapshotColumnSpec) string { return "s." + c.name }) + ")\n" +
@@ -255,6 +259,26 @@ func (tb snapshotTable[T]) deleteArgs(folderID int, scope string, rows []T) []an
 		args = append(args, column.array(rows))
 	}
 	return args
+}
+
+// seedFileSnapshots records newly discovered roots and groups for matching.
+// One file cannot describe its siblings, so only a directory scan may replace
+// existing counts, samples or primary groups.
+func seedFileSnapshots(ctx context.Context, pool *pgxpool.Pool, folderID int, roots []models.ScannedMediaRoot, groups groupInferenceResult) error {
+	batch := &pgx.Batch{}
+	scannedRootSnapshot.queueInsert(batch, folderID, roots)
+	scannedGroupSnapshot.queueInsert(batch, folderID, groups.ScannedGroups)
+	observedLocationSnapshot.queueInsert(batch, folderID, groups.Locations)
+	groupLocationSnapshot.queueInsert(batch, folderID, groups.GroupLocations)
+	return sendSnapshotBatch(ctx, pool, batch)
+}
+
+func (tb snapshotTable[T]) queueInsert(batch *pgx.Batch, folderID int, rows []T) {
+	if len(rows) == 0 {
+		return
+	}
+	batch.Queue(snapshotFolderLockSQL(tb.name), snapshotFolderLockArg(folderID))
+	batch.Queue(tb.insertSQL, tb.upsertArgs(folderID, rows)...)
 }
 
 // reconcile makes the stored rows of folderID match rows in one batch, which

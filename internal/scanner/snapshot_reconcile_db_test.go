@@ -1285,3 +1285,51 @@ func TestLibraryPathReplacementPrunesRemovedPathSnapshotsDB(t *testing.T) {
 		}
 	})
 }
+
+// A file override puts the third episode in a separate group at the same
+// location. Scanning the second must neither replace the first as the sample
+// nor make its group the only one at that location.
+func TestScanFileKeepsSharedSnapshotsDB(t *testing.T) {
+	ctx := t.Context()
+	root := t.TempDir()
+	show := filepath.Join(root, "Show")
+	episode := func(n int) string { return filepath.Join(show, "Season 1", fmt.Sprintf("Show S01E%02d.mkv", n)) }
+	for n := 1; n <= 3; n++ {
+		writeRelinkTestMedia(t, episode(n), byte(n))
+	}
+	pool, folder, scan := snapshotReconcileLibraryOfType(t, "series", root)
+	if err := NewMediaIdentityOverrideRepository(pool).Upsert(ctx, models.MediaIdentityOverride{
+		MediaFolderID: folder.ID, Scope: "file", FilePath: episode(3), ForcedTitle: "Other", ForcedTvdbID: "123",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	snapshotReconcileScan(t, scan, folder)
+	check := func() {
+		t.Helper()
+		if got := snapshotReconcileRootFileCount(t, pool, folder.ID, show); got != 3 {
+			t.Errorf("root file count = %d, want 3", got)
+		}
+		location, err := NewObservedLocationRepository(pool).Get(ctx, folder.ID, show)
+		if err != nil || location == nil {
+			t.Fatalf("read location: %v, %v", location, err)
+		}
+		if location.ObservedFileCount != 3 || location.SampleFilePath != episode(1) ||
+			location.ContentGroupCount != 2 || location.PrimaryContentGroupKey != "" || location.PrimaryGroupKeyVersion != 0 {
+			t.Errorf("want three files, first episode sample and two groups without a primary, got %+v", location)
+		}
+		groups, _, err := NewScannedGroupRepository(pool).ListByFolder(ctx, folder.ID, "", "", 10, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.ContainsFunc(groups, func(g models.ScannedMediaGroup) bool {
+			return g.SampleFilePath == episode(1) && g.ObservedFileCount == 2
+		}) {
+			t.Errorf("want a two-file group with first episode sample, got %+v", groups)
+		}
+	}
+	check()
+	if err := scan.ScanFile(ctx, episode(2), folder); err != nil {
+		t.Fatal(err)
+	}
+	check()
+}
