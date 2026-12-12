@@ -300,137 +300,126 @@ func seedFileSnapshots(ctx context.Context, pool *pgxpool.Pool, folderID int, ro
 	observedLocationSnapshot.queueFileSnapshot(batch, folderID, groups.Locations)
 	groupLocationSnapshot.queueFileSnapshot(batch, folderID, groups.GroupLocations)
 	for _, current := range groups.ScannedGroups {
-		queueLocationRepair(batch, folderID, current)
-		queueSampleRepair(batch, folderID, current.SampleObservedRootPath, previous)
+		queueSnapshotRepair(batch, folderID, current, previous)
 	}
 	return sendSnapshotBatch(ctx, pool, batch)
 }
 
-// A directory scan can stop after writing files but before updating either
-// snapshot. Only present files establish whether a root has a unique group.
-func queueLocationRepair(batch *pgx.Batch, folderID int, current models.ScannedMediaGroup) {
-	batch.Queue(`WITH membership AS (
-			SELECT count(*) AS groups
-			FROM (
-				SELECT $3::int, $4::text
-				UNION
-				SELECT f.group_key_version, f.content_group_key FROM media_files f
-				WHERE f.media_folder_id = $1 AND f.observed_root_path = $2 AND f.missing_since IS NULL
-			) present_groups
-		), desired AS (
-			SELECT groups, CASE WHEN groups = 1 THEN $3 ELSE 0 END AS version,
-				CASE WHEN groups = 1 THEN $4 ELSE '' END AS key
-			FROM membership
-		)
-		UPDATE observed_media_locations l
-		SET content_group_count = d.groups, primary_group_key_version = d.version, primary_content_group_key = d.key,
-			evidence_json = jsonb_set(l.evidence_json, '{group_count}', to_jsonb(d.groups)),
-			state = CASE WHEN $5 = 'ambiguous' THEN $5 ELSE l.state END,
-			last_seen_at = statement_timestamp()
-		FROM desired d
-		WHERE l.media_folder_id = $1 AND l.observed_root_path = $2
-			AND ((l.content_group_count, l.primary_group_key_version, l.primary_content_group_key)
-				IS DISTINCT FROM (d.groups, d.version, d.key)
-				OR ($5 = 'ambiguous' AND l.state <> 'ambiguous'))`,
-		folderID, current.SampleObservedRootPath, current.GroupKeyVersion, current.ContentGroupKey, current.State)
-}
-
-// Catalog Health submits the sample root. A split can invalidate the sample
-// of a different group. Old links survive a retry after the file write.
-// Also check ambiguous samples directly in case the directory scan that
-// recorded them stopped before writing the links.
-func queueSampleRepair(batch *pgx.Batch, folderID int, root string, previous *scanStateFile) {
+func queueSnapshotRepair(batch *pgx.Batch, folderID int, current models.ScannedMediaGroup, previous *scanStateFile) {
 	var previousVersion int
 	var previousKey string
 	if previous != nil {
 		previousVersion, previousKey = previous.GroupKeyVersion, previous.ContentGroupKey
 	}
-	batch.Queue(`WITH candidates AS (
-			SELECT $3::int AS group_key_version, $4::text AS content_group_key WHERE $4 <> ''
-			UNION
-			SELECT group_key_version, content_group_key FROM media_group_locations
-			WHERE media_folder_id = $1 AND observed_root_path = $2
-			UNION
-			SELECT group_key_version, content_group_key FROM scanned_media_groups
-			WHERE media_folder_id = $1 AND state = 'ambiguous' AND sample_observed_root_path = $2
-		), affected AS (
-			SELECT g.group_key_version, g.content_group_key, g.sample_observed_root_path, g.state,
-				EXISTS (
-					SELECT 1 FROM media_files f
-					WHERE f.media_folder_id = $1 AND f.file_path = g.sample_file_path
-						AND f.observed_root_path = g.sample_observed_root_path AND f.missing_since IS NULL
-						AND f.group_key_version = g.group_key_version AND f.content_group_key = g.content_group_key
-				) AS present
-			FROM candidates JOIN scanned_media_groups g USING (group_key_version, content_group_key)
-			WHERE g.media_folder_id = $1
-		), invalid AS MATERIALIZED (
-			SELECT * FROM affected a
-			WHERE NOT a.present OR (a.state = 'ambiguous' AND NOT EXISTS (
-				SELECT 1 FROM observed_media_locations l
-				WHERE l.media_folder_id = $1 AND l.observed_root_path = a.sample_observed_root_path
-					AND l.primary_group_key_version = a.group_key_version AND l.primary_content_group_key = a.content_group_key
-			))
-		), retired AS (
-			-- An empty ambiguous group would submit its former sample's
-			-- root as an override for the group that now owns that file.
-			DELETE FROM scanned_media_groups g USING invalid a
-			WHERE g.media_folder_id = $1 AND g.group_key_version = a.group_key_version
-				AND g.content_group_key = a.content_group_key AND a.state = 'ambiguous' AND NOT a.present
-				AND EXISTS (
-					SELECT 1 FROM media_files f WHERE f.media_folder_id = $1
-						AND f.file_path = g.sample_file_path AND f.missing_since IS NULL
-				)
-				AND NOT EXISTS (
-					SELECT 1 FROM media_files f WHERE f.media_folder_id = $1
-						AND f.group_key_version = a.group_key_version AND f.content_group_key = a.content_group_key
-						AND f.missing_since IS NULL
-				)
-		), chosen AS MATERIALIZED (
-			-- Another location may also have a stale primary. Check its
-			-- files once per root, then repair it with the chosen sample.
-			SELECT a.group_key_version, a.content_group_key, pick.*
-			FROM invalid a CROSS JOIN LATERAL (
-				SELECT member.file_path, member.observed_root_path, membership.groups
-				FROM (
-					SELECT observed_root_path, min(file_path) AS file_path FROM media_files
-					WHERE media_folder_id = $1 AND group_key_version = a.group_key_version
-						AND content_group_key = a.content_group_key AND missing_since IS NULL
-					GROUP BY observed_root_path
-				) member
-				CROSS JOIN LATERAL (
-					SELECT count(DISTINCT (group_key_version, content_group_key)) AS groups
-					FROM media_files WHERE media_folder_id = $1 AND observed_root_path = member.observed_root_path
-						AND missing_since IS NULL
-				) membership
-				LEFT JOIN observed_media_locations l ON l.media_folder_id = $1
-					AND l.observed_root_path = member.observed_root_path
-				WHERE NOT a.present OR (membership.groups = 1 AND l.observed_root_path IS NOT NULL)
-				ORDER BY l.observed_root_path IS NULL, membership.groups <> 1, member.file_path
-				LIMIT 1
-			) pick
-		), targets AS (
-			SELECT DISTINCT observed_root_path, groups,
-				CASE WHEN groups = 1 THEN group_key_version ELSE 0 END AS version,
-				CASE WHEN groups = 1 THEN content_group_key ELSE '' END AS key
-			FROM chosen
-		), repaired AS (
-			UPDATE observed_media_locations l
-			SET content_group_count = c.groups, primary_group_key_version = c.version, primary_content_group_key = c.key,
-				evidence_json = jsonb_set(l.evidence_json, '{group_count}', to_jsonb(c.groups)),
-				last_seen_at = statement_timestamp()
-			FROM targets c
-			WHERE l.media_folder_id = $1 AND l.observed_root_path = c.observed_root_path
-				AND (l.content_group_count, l.primary_group_key_version, l.primary_content_group_key)
-					IS DISTINCT FROM (c.groups, c.version, c.key)
-		)
-		UPDATE scanned_media_groups g
-		SET sample_file_path = c.file_path, sample_observed_root_path = c.observed_root_path,
-			last_seen_at = statement_timestamp()
-		FROM chosen c
-		WHERE g.media_folder_id = $1 AND g.group_key_version = c.group_key_version
-			AND g.content_group_key = c.content_group_key
-			AND (g.sample_file_path, g.sample_observed_root_path) <> (c.file_path, c.observed_root_path)`, folderID, root, previousVersion, previousKey)
+	batch.Queue(fileSnapshotRepairSQL, folderID, current.SampleObservedRootPath, previousVersion, previousKey, current.State)
 }
+
+// Catalog Health submits a group's sample root. Check the scanned root and
+// any affected ambiguous sample roots against the same view of media_files.
+// Another scan may have committed file changes without updating locations.
+// Old links survive retries, and the sample itself can predate those links.
+const fileSnapshotRepairSQL = `WITH candidates AS (
+	SELECT $3::int AS group_key_version, $4::text AS content_group_key WHERE $4 <> ''
+	UNION
+	SELECT group_key_version, content_group_key FROM media_group_locations
+	WHERE media_folder_id = $1 AND observed_root_path = $2
+	UNION
+	SELECT group_key_version, content_group_key FROM scanned_media_groups
+	WHERE media_folder_id = $1 AND state = 'ambiguous' AND sample_observed_root_path = $2
+), affected AS (
+	SELECT g.group_key_version, g.content_group_key, g.sample_observed_root_path, g.state,
+		EXISTS (
+			SELECT 1 FROM media_files f
+			WHERE f.media_folder_id = $1 AND f.file_path = g.sample_file_path
+				AND f.observed_root_path = g.sample_observed_root_path AND f.missing_since IS NULL
+				AND f.group_key_version = g.group_key_version AND f.content_group_key = g.content_group_key
+		) AS present
+	FROM candidates JOIN scanned_media_groups g USING (group_key_version, content_group_key)
+	WHERE g.media_folder_id = $1
+), roots AS (
+	SELECT $2::text AS observed_root_path
+	UNION
+	SELECT sample_observed_root_path FROM affected WHERE state = 'ambiguous'
+), membership AS MATERIALIZED (
+	SELECT r.observed_root_path, m.groups,
+		CASE WHEN m.groups = 1 THEN m.version ELSE 0 END AS version,
+		CASE WHEN m.groups = 1 THEN m.key ELSE '' END AS key
+	FROM roots r CROSS JOIN LATERAL (
+		SELECT count(DISTINCT (group_key_version, content_group_key)) AS groups,
+			min(group_key_version) AS version, min(content_group_key) AS key
+		FROM media_files WHERE media_folder_id = $1 AND observed_root_path = r.observed_root_path
+			AND missing_since IS NULL
+	) m
+), invalid AS MATERIALIZED (
+	SELECT a.*, m.groups FROM affected a
+	LEFT JOIN membership m ON m.observed_root_path = a.sample_observed_root_path
+	WHERE NOT a.present OR (a.state = 'ambiguous' AND (m.groups <> 1 OR NOT EXISTS (
+		SELECT 1 FROM observed_media_locations l
+		WHERE l.media_folder_id = $1 AND l.observed_root_path = a.sample_observed_root_path
+	)))
+), retired AS (
+	-- A different title can take over the root without reusing the filename.
+	DELETE FROM scanned_media_groups g USING invalid a
+	WHERE g.media_folder_id = $1 AND g.group_key_version = a.group_key_version
+		AND g.content_group_key = a.content_group_key AND a.state = 'ambiguous' AND NOT a.present
+		AND (a.groups = 1 OR EXISTS (
+			SELECT 1 FROM media_files f WHERE f.media_folder_id = $1
+				AND f.file_path = g.sample_file_path AND f.missing_since IS NULL
+		))
+		AND NOT EXISTS (
+			SELECT 1 FROM media_files f WHERE f.media_folder_id = $1
+				AND f.group_key_version = a.group_key_version AND f.content_group_key = a.content_group_key
+				AND f.missing_since IS NULL
+		)
+), chosen AS MATERIALIZED (
+	-- Another location may also have a stale primary. Check its
+	-- files once per root, then repair it with the chosen sample.
+	SELECT a.group_key_version, a.content_group_key, pick.*
+	FROM invalid a CROSS JOIN LATERAL (
+		SELECT member.file_path, member.observed_root_path, membership.groups
+		FROM (
+			SELECT observed_root_path, min(file_path) AS file_path FROM media_files
+			WHERE media_folder_id = $1 AND group_key_version = a.group_key_version
+				AND content_group_key = a.content_group_key AND missing_since IS NULL
+			GROUP BY observed_root_path
+		) member
+		CROSS JOIN LATERAL (
+			SELECT count(DISTINCT (group_key_version, content_group_key)) AS groups
+			FROM media_files WHERE media_folder_id = $1 AND observed_root_path = member.observed_root_path
+				AND missing_since IS NULL
+		) membership
+		LEFT JOIN observed_media_locations l ON l.media_folder_id = $1
+			AND l.observed_root_path = member.observed_root_path
+		WHERE NOT a.present OR (membership.groups = 1 AND l.observed_root_path IS NOT NULL)
+		ORDER BY l.observed_root_path IS NULL, membership.groups <> 1, member.file_path
+		LIMIT 1
+	) pick
+), targets AS (
+	SELECT observed_root_path, groups, version, key FROM membership
+	UNION
+	SELECT observed_root_path, groups,
+		CASE WHEN groups = 1 THEN group_key_version ELSE 0 END AS version,
+		CASE WHEN groups = 1 THEN content_group_key ELSE '' END AS key
+	FROM chosen
+), repaired AS (
+	UPDATE observed_media_locations l
+	SET content_group_count = c.groups, primary_group_key_version = c.version, primary_content_group_key = c.key,
+		evidence_json = jsonb_set(l.evidence_json, '{group_count}', to_jsonb(c.groups)),
+		state = CASE WHEN c.observed_root_path = $2 AND $5 = 'ambiguous' THEN $5 ELSE l.state END,
+		last_seen_at = statement_timestamp()
+	FROM targets c
+	WHERE l.media_folder_id = $1 AND l.observed_root_path = c.observed_root_path
+		AND ((l.content_group_count, l.primary_group_key_version, l.primary_content_group_key)
+			IS DISTINCT FROM (c.groups, c.version, c.key)
+			OR (c.observed_root_path = $2 AND $5 = 'ambiguous' AND l.state <> 'ambiguous'))
+)
+UPDATE scanned_media_groups g
+SET sample_file_path = c.file_path, sample_observed_root_path = c.observed_root_path,
+	last_seen_at = statement_timestamp()
+FROM chosen c
+WHERE g.media_folder_id = $1 AND g.group_key_version = c.group_key_version
+	AND g.content_group_key = c.content_group_key
+	AND (g.sample_file_path, g.sample_observed_root_path) <> (c.file_path, c.observed_root_path)`
 
 func (tb snapshotTable[T]) queueFileSnapshot(batch *pgx.Batch, folderID int, rows []T) {
 	if len(rows) == 0 {

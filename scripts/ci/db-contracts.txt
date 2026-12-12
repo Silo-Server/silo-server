@@ -2171,6 +2171,9 @@
 ./internal/scanner TestScanFileChangesGroupDB
 ./internal/scanner TestScanFileAmbiguityTargetsCurrentGroupDB
 ./internal/scanner TestScanFileRetiresEmptyConflictDB
+./internal/scanner TestScanFileOverlappingGroupChangeDB
+./internal/scanner TestScanFileRetiresReplacedConflictDB
+./internal/scanner TestScanFileRepairsSplitSampleDB
 ./internal/scanner TestScanFileRefreshesSoleReplacementDB
 ./internal/scanner TestCompleteRescanPrunesUnseenSnapshotsDB
 ./internal/scanner TestFullScanWritesRootPromotedAboveLibraryFolderDB
