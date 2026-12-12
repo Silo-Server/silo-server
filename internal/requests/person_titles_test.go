@@ -277,6 +277,29 @@ func TestPersonMissingTitlesReportsTMDBUnavailable(t *testing.T) {
 	if _, err := service.PersonMissingTitles(t.Context(), parentViewer, PersonTitlesQuery{TMDBPersonID: 1, Limit: 50, After: &after}); !errors.Is(err, ErrTMDBUnavailable) {
 		t.Fatalf("page after the outage began: err = %v, want ErrTMDBUnavailable", err)
 	}
+
+	// Ratings an earlier page cached (above the ceiling) do not hide the
+	// outage from the page that starts among them.
+	client.credits, client.certFails = nil, map[int]bool{}
+	for id := 300; id < 310; id++ {
+		client.credits = append(client.credits, datedCredit(id, "movie", "2000-01-01"))
+		switch {
+		case id < 302:
+			client.certs[id] = "PG"
+		case id < 308:
+			client.certs[id] = "R"
+		default:
+			client.certFails[id] = true
+		}
+	}
+	page, err = service.PersonMissingTitles(t.Context(), parentViewer, PersonTitlesQuery{TMDBPersonID: 1, Limit: 50})
+	if err != nil || len(page.Titles) != 2 || !page.More {
+		t.Fatalf("first page: %d titles more=%v err=%v; want 300 and 301, more=true", len(page.Titles), page.More, err)
+	}
+	after = page.Titles[1].Key()
+	if _, err := service.PersonMissingTitles(t.Context(), parentViewer, PersonTitlesQuery{TMDBPersonID: 1, Limit: 50, After: &after}); !errors.Is(err, ErrTMDBUnavailable) {
+		t.Fatalf("page among cached ratings: err = %v, want ErrTMDBUnavailable", err)
+	}
 }
 
 // tvdbOnlyCatalog is a library holding one series, s-held, under TVDB ID 555
