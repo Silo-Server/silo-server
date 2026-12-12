@@ -197,6 +197,12 @@
       "value": "Bandyti dar kartą"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "Nepavyko įkelti epizodų."
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,

@@ -197,6 +197,12 @@
       "value": "Újra"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "Nem sikerült betölteni az epizódokat."
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,

@@ -197,6 +197,12 @@
       "value": "Повторити спробу"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "Не вдалося завантажити епізоди."
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,

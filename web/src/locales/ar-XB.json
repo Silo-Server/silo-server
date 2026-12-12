@@ -197,6 +197,12 @@
       "value": "\u200F\u202ETry again\u202C"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn't load episodes.\u202C"
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,

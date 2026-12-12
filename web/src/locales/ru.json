@@ -197,6 +197,12 @@
       "value": "Повторить попытку"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "Не удалось загрузить серии."
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,

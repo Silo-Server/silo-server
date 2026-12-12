@@ -197,6 +197,12 @@
       "value": "다시 시도"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "에피소드를 불러오지 못했어요."
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,

@@ -197,6 +197,12 @@
       "value": "Cuba lagi"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memuatkan episod."
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,

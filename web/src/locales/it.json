@@ -197,6 +197,12 @@
       "value": "Riprova"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "Impossibile caricare gli episodi."
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,

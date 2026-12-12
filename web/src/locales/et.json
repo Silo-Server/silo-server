@@ -197,6 +197,12 @@
       "value": "Proovi uuesti"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "Osade laadimine ebaõnnestus."
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,

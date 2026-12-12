@@ -197,6 +197,12 @@
       "value": "Prøv igen"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "Kunne ikke indlæse afsnit."
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,

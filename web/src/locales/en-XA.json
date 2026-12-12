@@ -197,6 +197,12 @@
       "value": "⟦Ţŕý åĝåîñ~~~~⟧"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ'ţ ļöåđ éþîšöđéš.~~~~~~~~~~⟧"
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,

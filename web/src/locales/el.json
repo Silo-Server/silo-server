@@ -197,6 +197,12 @@
       "value": "Νέα προσπάθεια"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η φόρτωση των επεισοδίων."
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,

@@ -197,6 +197,12 @@
       "value": "Skúsiť znova"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "Epizódy sa nepodarilo načítať."
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,

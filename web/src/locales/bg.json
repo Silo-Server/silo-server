@@ -197,6 +197,12 @@
       "value": "Нов опит"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "Не можаха да се заредят епизодите."
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,
