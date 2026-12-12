@@ -159,17 +159,14 @@ func bestFile(files []*models.MediaFile) *models.MediaFile {
 	return best
 }
 
-// precedesInOverlay mirrors the catalog query's tie order without changing
-// playback version order. The light scanner projection omits file IDs but
-// returns files in ID order, so equal keys keep the first file.
+// Break rank ties by content and episode ID, with unlinked files last.
+// Keep input order within each episode. Scanner lists already use file ID
+// order, even for projections without IDs. Audiobook detail uses part order.
 func precedesInOverlay(a, b *models.MediaFile) bool {
 	if a.ContentID != b.ContentID {
 		return a.ContentID < b.ContentID
 	}
-	if a.EpisodeID != b.EpisodeID {
-		return a.EpisodeID != "" && (b.EpisodeID == "" || a.EpisodeID < b.EpisodeID)
-	}
-	return a.ID < b.ID
+	return a.EpisodeID != "" && (b.EpisodeID == "" || a.EpisodeID < b.EpisodeID)
 }
 
 // rangeRank orders files with equal resolution by the richness of their
