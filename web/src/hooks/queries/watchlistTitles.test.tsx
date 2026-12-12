@@ -40,17 +40,17 @@ it("leaves request queries it has nothing to change in alone", async () => {
   expect(client.getQueryState(requestKeys.status())?.status).toBe("error");
 });
 
-it("leaves a request list whose refresh failed alone even when it holds the title", async () => {
-  // The failed refresh keeps its retry and stops paging over old pages; the
-  // settled toggle reloads the list anyway.
+it("marks the title in a request list whose refresh failed without clearing the failure", async () => {
+  // The failed refresh keeps its retry and stops paging over old pages, and
+  // the bookmark still follows the toggle.
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => Promise.reject(new TypeError("offline"))),
+    vi.fn(async () => new Response(null, { status: 204 })),
   );
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const list = requestKeys.personMissing("7", undefined);
   client.setQueryData(list, {
-    pages: [{ items: [{ media_type: "movie", tmdb_id: 949, in_watchlist: false, request: {} }] }],
+    pages: [{ items: [{ media_type: "movie", tmdb_id: 949, in_watchlist: true, request: {} }] }],
     pageParams: [undefined],
   });
   await client
@@ -62,10 +62,15 @@ it("leaves a request list whose refresh failed alone even when it holds the titl
   const { result } = renderHook(() => useToggleWatchlistTitle(), { wrapper });
 
   await act(() =>
-    result.current
-      .mutateAsync({ mediaType: "movie", tmdbID: 949, inWatchlist: false, title: "Heat" })
-      .catch(() => undefined),
+    result.current.mutateAsync({
+      mediaType: "movie",
+      tmdbID: 949,
+      inWatchlist: true,
+      title: "Heat",
+    }),
   );
 
+  const data = client.getQueryData<{ pages: { items: { in_watchlist: boolean }[] }[] }>(list);
+  expect(data?.pages[0]?.items[0]?.in_watchlist).toBe(false);
   expect(client.getQueryState(list)?.status).toBe("error");
 });
