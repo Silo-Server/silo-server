@@ -155,7 +155,16 @@ Postgres (the default, `user_profile_onboarding`) and the per-user SQLite
 store (`internal/userdb`, `profile_onboarding`).
 Completion and skips are monotonic (upserts `COALESCE`-keep existing
 timestamps) and sync across devices: finishing the tour on the web means the
-phone does not ask again. The tour is not invite-only — any profile without a
-completion record for the current `TourID` gets it; the invitation's
-`show_tour` flag only suppresses it deliberately. A materially different
-future tour mints a new `TourID` rather than resetting anyone's state.
+phone does not ask again. A materially different future
+tour gets a new `TourID` so earlier completions do not hide it.
+
+An invitation with `show_tour=false` records the current tour ID on the account
+in the claim transaction. A profile may not exist yet. On the first state read
+for the primary profile, the server saves a skip only if that tour has no
+progress. An existing revision wins, including a concurrent first read.
+Other profiles on the account start their own tours.
+
+Web resumes the saved step if the current manifest still offers it.
+An explicit replay starts at the beginning. The recommendations step and
+the favorites picker share the recommendations gate. An empty favorites
+list never reopens the picker on Home.

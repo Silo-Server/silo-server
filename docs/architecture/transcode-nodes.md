@@ -560,13 +560,20 @@ placed.
 Docker on a Mac runs Linux in a VM with no VideoToolbox, so a Mac transcodes
 with a native node beside a server in Docker. The base image (and the omnibus
 image built on it) carries that node at
-`/usr/share/silo/nodes/silo-darwin-arm64`, from the `node_darwin` stage of the
-root `Dockerfile`: `CGO_ENABLED=0 GOOS=darwin GOARCH=arm64` with
-`-tags silo_node`, cross-compiled on the build host and signed ad hoc by the Go
-linker. The binary is the image's own revision, so a node copied from an image
-matches the server that runs it. `make build-node-darwin` runs the same build;
-the Go vet CI job runs it and vets the node build for darwin, which no Linux
-build compiles.
+`/usr/share/silo/nodes/silo-darwin-arm64`. Published images get a binary built
+on macOS (`scripts/sign-darwin-node.sh` in the `docker.yml` `darwin-node` job,
+running in the protected `apple-signing` environment), signed with Silo's
+Developer ID (`org.siloserver.node.agent`, hardened runtime, secure timestamp),
+and notarized with Apple before being injected through the `node_darwin_dist`
+Docker build context, so both Linux image architectures carry the exact same
+signed binary. Image publishing fails closed when signing or notarization fails,
+so an unsigned node binary cannot be shipped to `latest`. Local Docker builds
+without `node_darwin_dist` fall back to the `node_darwin` stage of the root
+`Dockerfile` (`CGO_ENABLED=0 GOOS=darwin GOARCH=arm64` with `-tags silo_node`,
+ad hoc signed by the Go linker). The binary is the image's own revision, so a
+node copied from an image matches the server that runs it. `make
+build-node-darwin` runs the same build; the Go vet CI job runs it and vets the
+node build for darwin, which no Linux build compiles.
 
 - **The `silo_node` tag** leaves libvips and the web app out.
   `internal/imageutil` keeps the declarations both builds share in
@@ -681,7 +688,7 @@ launchctl call has its own timeout.
 
 ## Pairing a Mac
 
-**Add a Mac** in Admin adds a Mac as a transcode node without copying a binary, typing the Mac's
+Admin's **Add Transcode** dialog, with **Mac with Apple silicon** chosen, adds a Mac as a transcode node without copying a binary, typing the Mac's
 address, or copying a key (`internal/nodepairing`, rows in `internal/nodepool/pairing.go`).
 
 - **Pairing.** `POST /api/v2/admin/node-pairings` mints a `node_pairings` row: a public 128-bit
@@ -1251,9 +1258,12 @@ mappings, so leaves no report rather than one whose positions name other
 folders, and the save itself drops the stored one. Admin names the folders
 from the node's own list, and the Silo Node app counts them on the Mac.
 
-A macOS grant belongs to the program that asked. The node binary the server
-serves is ad hoc signed, so macOS asks again after every node update; a node
-signed with a Developer ID and a stable identifier keeps the grant.
+A macOS grant belongs to the program that asked. Published server images sign
+`silo-darwin-arm64` with Silo's Developer ID and the stable identifier
+`org.siloserver.node.agent` (distinct from the Mac App Store client
+`org.siloserver.silo` and the menu bar app `org.siloserver.node`), so macOS
+can keep the Network Volumes grant across node updates; local ad-hoc builds
+re-prompt after every update.
 
 ### Source bytes route
 

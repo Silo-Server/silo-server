@@ -344,6 +344,7 @@ function ProfileEditor({
         libraries={libraries}
         advisoryAgeSupported={server.maxAdvisoryAgeSupported}
         requireAdvisoryAgeSupported={server.requireAdvisoryAgeSupported}
+        farmAvatarsSupported={server.farmAvatarsSupported}
         requestsAllowedSupported={server.requestsAllowedSupported}
         save={save}
         className={TOUCH_TARGETS}

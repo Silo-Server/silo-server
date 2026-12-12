@@ -40,6 +40,7 @@ export type CollectionLanguageSource = "original" | "audio" | "subtitle";
 export interface QueryRuleCapabilities {
   extendedRules?: boolean;
   showTitleRules?: boolean;
+  keywordRules?: boolean;
 }
 
 export interface CollectionFieldOption {
@@ -88,6 +89,8 @@ export interface CollectionFieldOption {
   extended?: boolean;
   /** Episodes carry no value for it, so it is not offered where only episodes match. */
   noEpisodeValue?: boolean;
+  /** Taken only by a server that advertises `keyword_rules`. */
+  keywordRule?: boolean;
 }
 
 /** A value and its label, read in the current language. */
@@ -288,6 +291,14 @@ export const COLLECTION_FIELD_OPTIONS: CollectionFieldOption[] = [
   facetField("network", "web.collections.builder.fieldNetwork"),
   facetField("country", "web.collections.builder.fieldCountry"),
   facetField("content_rating", "web.collections.builder.fieldContentRating"),
+  field("web.collections.builder.fieldKeyword", {
+    value: "keyword",
+    group: "title",
+    operators: IS_OPERATORS,
+    inputType: "text",
+    valueType: "string",
+    keywordRule: true,
+  }),
   languageField(
     "original_language",
     "web.collections.builder.fieldOriginalLanguage",
@@ -487,7 +498,11 @@ export function getDefaultRuleValue(field: string, op: string): FilterRule["valu
 export function availableCollectionFields(
   allowPersonalized: boolean,
   shownRatingSources?: ReadonlySet<string>,
-  { extendedRules = true, showTitleRules = false }: QueryRuleCapabilities = {},
+  {
+    extendedRules = true,
+    showTitleRules = false,
+    keywordRules = false,
+  }: QueryRuleCapabilities = {},
 ): CollectionFieldOption[] {
   const fields = COLLECTION_FIELD_OPTIONS.filter(
     (option) =>
@@ -496,7 +511,8 @@ export function availableCollectionFields(
         !shownRatingSources ||
         shownRatingSources.has(option.ratingSource)) &&
       (extendedRules || !option.extended) &&
-      (showTitleRules || !option.episodesOnly),
+      (showTitleRules || !option.episodesOnly) &&
+      (keywordRules || !option.keywordRule),
   );
   if (extendedRules) return fields;
   return fields.map((option) => ({

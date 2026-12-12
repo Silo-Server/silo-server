@@ -149,7 +149,7 @@ type AdminJobCreator interface {
 
 type ItemRefreshScopeResolver interface {
 	Resolve(ctx context.Context, contentID string) (*adminjob.ItemRefreshRequest, error)
-	ResolveWithMode(ctx context.Context, contentID string, mode adminjob.ItemRefreshMode) (*adminjob.ItemRefreshRequest, error)
+	ResolveScope(ctx context.Context, contentID string, libraryID int, mode adminjob.ItemRefreshMode) (*adminjob.ItemRefreshRequest, error)
 }
 
 type ImpersonationService interface {

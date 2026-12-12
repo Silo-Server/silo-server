@@ -18,7 +18,7 @@ import (
 const strictFakeFFprobe = `#!/bin/sh
 for last; do :; done
 [ -e "$last" ] || { echo "$last: No such file or directory" >&2; exit 1; }
-printf '%s\n' '{"format":{"duration":"1500.000000","size":"5","bit_rate":"1000"},"streams":[{"codec_type":"video","codec_name":"h264","width":1920,"height":1080,"avg_frame_rate":"25/1"}]}'
+printf '%s\n' '{"format":{"format_name":"mpegts","duration":"1500.000000","size":"5","bit_rate":"1000"},"streams":[{"codec_type":"video","codec_name":"h264","width":1920,"height":1080,"avg_frame_rate":"25/1"}]}'
 `
 
 // A Latin-1 file name (the issue's "B\xe5rd Ylvis\xe5ker") is not valid

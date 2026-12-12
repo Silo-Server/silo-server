@@ -226,6 +226,48 @@ func TestABSHLSPlaylistCompresses(t *testing.T) {
 	}
 }
 
+// TestABSHLSRoutesForbidSharedCaches asserts the literal private no-store
+// headers on ABS HLS playlists and segments so shared caches cannot store them.
+func TestABSHLSRoutesForbidSharedCaches(t *testing.T) {
+	fx := newHLSFixture(t, nil, 9, 6)
+	sid, _ := fx.play(t, `{"supportedMimeTypes":["audio/mpeg"]}`)["id"].(string)
+
+	status, header, _ := fx.fetchPlaylist(t, sid, http.MethodGet, "Accept-Encoding", "gzip")
+	if status != http.StatusOK {
+		t.Fatalf("playlist status = %d", status)
+	}
+	if got := header.Values("Cache-Control"); len(got) != 1 || got[0] != "private, no-store, no-transform" {
+		t.Errorf("playlist Cache-Control = %q, want [\"private, no-store, no-transform\"]", got)
+	}
+	if got := header.Get("CDN-Cache-Control"); got != "no-store" {
+		t.Errorf("playlist CDN-Cache-Control = %q, want no-store", got)
+	}
+	if got := header.Get("Surrogate-Control"); got != "no-store" {
+		t.Errorf("playlist Surrogate-Control = %q, want no-store", got)
+	}
+	if got := header.Get("Vary"); got != "Accept-Encoding" {
+		t.Errorf("playlist Vary = %q, want Accept-Encoding", got)
+	}
+
+	segment := filepath.Join(fx.transcodeDir, sid, "seg_00001.ts")
+	if err := os.WriteFile(segment, []byte("segment one"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	segStatus, segHeader, segBody := fx.get(t, "/hls/"+sid+"/output-1.ts")
+	if segStatus != http.StatusOK || segBody != "segment one" {
+		t.Fatalf("segment = %d %q", segStatus, segBody)
+	}
+	if got := segHeader.Values("Cache-Control"); len(got) != 1 || got[0] != "private, no-store" {
+		t.Errorf("segment Cache-Control = %q, want [\"private, no-store\"]", got)
+	}
+	if got := segHeader.Get("CDN-Cache-Control"); got != "no-store" {
+		t.Errorf("segment CDN-Cache-Control = %q, want no-store", got)
+	}
+	if got := segHeader.Get("Surrogate-Control"); got != "no-store" {
+		t.Errorf("segment Surrogate-Control = %q, want no-store", got)
+	}
+}
+
 // Preconditions keep the answers Audiobookshelf gives them, and a full 200 is
 // encoded. A Range is served on identity when the client accepts identity and
 // ignored when it does not.

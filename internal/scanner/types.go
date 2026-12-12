@@ -46,6 +46,9 @@ type ScanResult struct {
 	// Sidecars lists the local metadata sidecars (.nfo, artwork) in every
 	// directory a video scan read. It is nil for other library types.
 	Sidecars SidecarListing
+	// TrickplaySidecars lists the seek-preview sidecars in the same
+	// directories (TrickplaySidecarListing).
+	TrickplaySidecars TrickplaySidecarListing
 }
 
 // FileHints contains the OSHash gathered during scanning.

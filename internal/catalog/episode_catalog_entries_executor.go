@@ -505,8 +505,9 @@ func (e *QueryExecutor) appendEpisodeCatalogViewerFilters(access AccessFilter, w
 		// sort_key is the lowered episode sort title, else its title (or
 		// "episode N"), the key the list sorts by, so it alone decides the
 		// letter.
-		*whereParts = append(*whereParts, fmt.Sprintf("ece.sort_key LIKE $%d ESCAPE '\\'", *argIdx))
-		*args = append(*args, escapePrefixForLike(prefix)+"%")
+		condition, arg := namePrefixCondition("ece.sort_key", prefix, *argIdx)
+		*whereParts = append(*whereParts, condition)
+		*args = append(*args, arg)
 		*argIdx++
 	}
 }

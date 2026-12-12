@@ -138,10 +138,11 @@ func TestResolveAllIsAllOrFail(t *testing.T) {
 	}
 }
 
-// An edited .nfo, a replaced image, or an added subtitle in a video library
-// scans the directory of the videos it belongs to, where change detection
-// re-applies the items whose sidecars changed. A subtitle in a Subs/ folder
-// belongs to the videos beside that folder.
+// An edited .nfo, a replaced image, an added subtitle, or a seek-preview
+// sidecar in a video library scans the directory of the videos it belongs to,
+// where change detection re-applies the items whose sidecars changed. A
+// subtitle in a Subs/ folder, and anything in a .trickplay folder, belongs to
+// the videos beside that folder.
 func TestResolverRoutesLocalSidecarsToTheirDirectory(t *testing.T) {
 	root := t.TempDir()
 	movie := filepath.Join(root, "Film (2020)")
@@ -153,6 +154,8 @@ func TestResolverRoutesLocalSidecarsToTheirDirectory(t *testing.T) {
 		"movie.nfo", "poster.jpg", "Film (2020)-fanart.PNG", "clearlogo.webp",
 		"Film (2020).en.srt", "Film (2020).idx",
 		"Subs/English.srt", "Subtitles/Film (2020)/2_English.srt",
+		"Film (2020)-320-10.bif", "Film (2020)-320-10.bif.meta",
+		"Film (2020).trickplay/320 - 10x10/0.jpg", "Film (2020).trickplay/320 - 10x10/0.jpg.meta",
 	} {
 		path := filepath.Join(movie, name)
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -195,7 +198,11 @@ func TestResolverRoutesLocalSidecarsToTheirDirectory(t *testing.T) {
 	}
 	// The library monitor and autoscan subtree changes resolve through
 	// ResolveMissingSubtree, which must widen the same way.
-	for _, path := range []string{subs, filepath.Join(subs, "Film (2020)")} {
+	trickplay := filepath.Join(movie, "Film (2020).trickplay")
+	if err := os.RemoveAll(trickplay); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{subs, filepath.Join(subs, "Film (2020)"), trickplay, filepath.Join(trickplay, "320 - 10x10")} {
 		target, err = resolver.ResolveMissingSubtree(t.Context(), path, "realtime_monitor")
 		if err != nil || target.Mode != ModeSubtree || target.Path != movie {
 			t.Fatalf("missing subtree %s: target=%+v err=%v", path, target, err)

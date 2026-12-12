@@ -104,4 +104,6 @@ func init() {
 	Register(&libStaple{typ: "watchlist", displayName: "Watchlist", icon: "🔖", descShort: "Items you've saved to watch.", cacheTTL: time.Minute})
 	Register(&libStaple{typ: "favorites", displayName: "Favorites", icon: "⭐", descShort: "Your favorites.", cacheTTL: time.Minute})
 	Register(&libStaple{typ: "random", displayName: "Surprise Me", icon: "🎲", descShort: "A random selection from your library.", cacheTTL: 5 * time.Minute})
+	Register(&libStaple{typ: "requested_by_you", displayName: "Your Requests", icon: "📬", descShort: "Titles you requested that are now in the library.", cacheTTL: time.Minute})
+	Register(&libStaple{typ: "recently_requested", displayName: "Recently Requested", icon: "📥", descShort: "Titles anyone requested that are now in the library.", cacheTTL: time.Minute})
 }

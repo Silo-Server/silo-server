@@ -34,31 +34,34 @@ type playbackSessionRow struct {
 	// MediaItemID, MediaTitle and MediaType describe what is playing as
 	// admin playback history does: an episode is its own item, titled by the
 	// episode, with its show in SeriesTitle.
-	MediaItemID        string    `json:"media_item_id,omitempty"`
-	MediaTitle         string    `json:"media_title"`
-	MediaType          string    `json:"media_type"`
-	SeriesTitle        string    `json:"series_title,omitempty"`
-	SeasonNumber       *int      `json:"season_number,omitempty"`
-	EpisodeNumber      *int      `json:"episode_number,omitempty"`
-	PosterURL          string    `json:"poster_url,omitempty"`
-	PlayMethod         string    `json:"play_method"`
-	ReportingNode      string    `json:"reporting_node"`
-	NodeDisplayName    string    `json:"node_display_name,omitempty"`
-	FileDuration       *int      `json:"file_duration"`
-	StartedAt          time.Time `json:"started_at"`
-	UpdatedAt          time.Time `json:"updated_at"`
-	PositionSeconds    float64   `json:"position_seconds"`
-	IsPaused           bool      `json:"is_paused"`
-	HasPlaybackControl bool      `json:"has_playback_control"`
-	ClientIP           string    `json:"client_ip,omitempty"`
-	StreamLocation     string    `json:"-"`
-	ClientName         string    `json:"client_name,omitempty"`
-	ClientVersion      string    `json:"client_version,omitempty"`
-	ClientBuild        string    `json:"client_build,omitempty"`
-	ClientChannel      string    `json:"client_channel,omitempty"`
-	ClientLabel        string    `json:"client_label,omitempty"`
-	ClientLabelFull    string    `json:"client_label_full,omitempty"`
-	ClientUserAgent    string    `json:"client_user_agent,omitempty"`
+	MediaItemID     string    `json:"media_item_id,omitempty"`
+	MediaTitle      string    `json:"media_title"`
+	MediaType       string    `json:"media_type"`
+	SeriesTitle     string    `json:"series_title,omitempty"`
+	SeasonNumber    *int      `json:"season_number,omitempty"`
+	EpisodeNumber   *int      `json:"episode_number,omitempty"`
+	PosterURL       string    `json:"poster_url,omitempty"`
+	PlayMethod      string    `json:"play_method"`
+	ReportingNode   string    `json:"reporting_node"`
+	NodeDisplayName string    `json:"node_display_name,omitempty"`
+	FileDuration    *int      `json:"file_duration"`
+	StartedAt       time.Time `json:"started_at"`
+	UpdatedAt       time.Time `json:"updated_at"`
+	PositionSeconds float64   `json:"position_seconds"`
+	// PositionUpdatedAt is when PositionSeconds was observed; nil when
+	// unknown. Native-only: the frozen v1 projection does not carry it.
+	PositionUpdatedAt  *time.Time `json:"-"`
+	IsPaused           bool       `json:"is_paused"`
+	HasPlaybackControl bool       `json:"has_playback_control"`
+	ClientIP           string     `json:"client_ip,omitempty"`
+	StreamLocation     string     `json:"-"`
+	ClientName         string     `json:"client_name,omitempty"`
+	ClientVersion      string     `json:"client_version,omitempty"`
+	ClientBuild        string     `json:"client_build,omitempty"`
+	ClientChannel      string     `json:"client_channel,omitempty"`
+	ClientLabel        string     `json:"client_label,omitempty"`
+	ClientLabelFull    string     `json:"client_label_full,omitempty"`
+	ClientUserAgent    string     `json:"client_user_agent,omitempty"`
 	// EpisodeFileItem preserves the owning catalog item for plugin events.
 	EpisodeFileItem *evt.PlaybackFileItem `json:"-"`
 	// DeviceID and DevicePlatform are native-only: the frozen v1 projection
@@ -172,12 +175,15 @@ func lifecycleIDParam(sessionID string) any {
 // server has a live row for: a native session whose attempt is live (a node
 // still serves it), and an Audiobookshelf play a client only reports. The row
 // is the one recorded at start, at the attempt's or reported play's position.
+// Neither keeps a reliable time for that position, so position_updated_at is
+// left unknown rather than taken from the start facts.
 const lifecycleOnlySessions = `
 	SELECT (jsonb_populate_record(NULL::playback_sessions_sync, lc.start_facts || jsonb_build_object(
 		'reporting_node', '',
 		'updated_at', COALESCE(a.updated_at, r.last_sync_at),
 		'last_sync_at', COALESCE(a.updated_at, r.last_sync_at),
 		'is_paused', lc.state = 'paused',
+		'position_updated_at', NULL,
 		'position_seconds', COALESCE((a.last_sample->>'position')::double precision, r.current_position_seconds,
 			(lc.start_facts->>'position_seconds')::double precision, 0)))).*
 	FROM playback_session_lifecycle lc
@@ -285,12 +291,7 @@ func (l *PlaybackSessionsLoader) load(ctx context.Context, query PlaybackSession
 	case query.Lifecycle:
 		source = "(SELECT * FROM playback_sessions_sync UNION ALL " + lifecycleOnlySessions + ")"
 	}
-	lifecycleColumns, lifecycleJoin, pausedColumn := "NULL::bigint", "", "COALESCE(s.is_paused, FALSE)"
-	if query.Lifecycle {
-		lifecycleColumns = "lc.seq"
-		lifecycleJoin = " LEFT JOIN playback_session_lifecycle lc ON lc.session_id::text = s.session_id"
-		pausedColumn = "CASE WHEN lc.state IN ('playing', 'paused') THEN lc.state = 'paused' ELSE COALESCE(s.is_paused, FALSE) END"
-	}
+	projection := liveSessionProjection(query.Lifecycle)
 	sql := `
 		SELECT ` + totalColumn + `,
 			s.session_id,
@@ -316,7 +317,7 @@ func (l *PlaybackSessionsLoader) load(ctx context.Context, query PlaybackSession
 			s.started_at,
 			s.updated_at,
 			COALESCE(s.position_seconds, 0),
-			` + pausedColumn + `,
+			` + projection.paused + `,
 			COALESCE(s.has_websocket, FALSE),
 			COALESCE(HOST(s.client_ip), ''),
 			COALESCE(s.client_name, ''),
@@ -361,7 +362,8 @@ func (l *PlaybackSessionsLoader) load(ctx context.Context, query PlaybackSession
 			COALESCE(s.device_platform, ''),
 			COALESCE(s.adaptation_reasons, '{}'),
 			s.subtitle,
-			` + lifecycleColumns + `
+			` + projection.positionUpdatedAt + `,
+			` + projection.seq + `
 		 FROM ` + source + ` s
 		 LEFT JOIN users u ON u.id = s.user_id
 		 LEFT JOIN media_files mf ON mf.id = s.media_file_id
@@ -371,7 +373,7 @@ func (l *PlaybackSessionsLoader) load(ctx context.Context, query PlaybackSession
 		 LEFT JOIN media_items series_mi ON series_mi.content_id = e.series_id
 		 LEFT JOIN stream_nodes remote_node ON remote_node.url = s.transcode_node_url
 		 LEFT JOIN stream_nodes execution_node ON execution_node.id = s.routing_execution_node_id
-		 LEFT JOIN stream_nodes egress_node ON egress_node.id = s.routing_egress_node_id` + lifecycleJoin
+		 LEFT JOIN stream_nodes egress_node ON egress_node.id = s.routing_egress_node_id` + projection.join
 
 	var predicates []string
 	if query.UserID > 0 {
@@ -440,7 +442,7 @@ func (l *PlaybackSessionsLoader) load(ctx context.Context, query PlaybackSession
 			&s.CompatOrigin, &s.RoutingWorkload, &s.RoutingExecution, &s.RoutingExecutionNodeID,
 			&s.RoutingExecutionNodeName, &s.RoutingEgress, &s.RoutingEgressNodeID, &s.RoutingEgressNodeName, &s.RoutingNetworkProvider,
 			&s.OutputContainer, &s.OutputProtocol, &s.StreamLocation,
-			&s.DeviceID, &s.DevicePlatform, &s.AdaptationReasons, &s.Subtitle, &s.LifecycleSeq,
+			&s.DeviceID, &s.DevicePlatform, &s.AdaptationReasons, &s.Subtitle, &s.PositionUpdatedAt, &s.LifecycleSeq,
 		); err != nil {
 			return nil, 0, fmt.Errorf("scanning playback session: %w", err)
 		}

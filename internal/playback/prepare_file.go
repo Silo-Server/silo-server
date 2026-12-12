@@ -583,6 +583,9 @@ func buildPrepareFileArgs(opts TranscodeOpts, outputPath string) []string {
 		"-analyzeduration", "3000000",
 		"-probesize", "5000000",
 	)
+	if !fspath.IsRelayed(opts.InputPath) {
+		args = append(args, localMediaInputRestrictions()...)
+	}
 	args = append(args, "-i", opts.InputPath)
 	args = append(args, "-map_metadata", "-1", "-map_chapters", "-1")
 	if opts.PreparedTracks != nil {

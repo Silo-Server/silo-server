@@ -140,7 +140,7 @@ func registerAdminProfiles(reg *Registry) {
 		if p != nil {
 			return nil, p
 		}
-		return reg.putProfileAvatar(ctx, id, in.ProfileID, (*ProfileAvatarForm)(in.RawBody.Data()))
+		return reg.putProfileAvatar(ctx, handlers.ProfileAvatarUpload{UserID: id, ProfileID: in.ProfileID, AccountAdmin: true}, (*ProfileAvatarForm)(in.RawBody.Data()))
 	})
 
 	clearAvatar := adminAccountOperation(http.MethodDelete, adminProfilePath+"/avatar", "deleteAdminUserProfileAvatar", false)
@@ -152,7 +152,7 @@ func registerAdminProfiles(reg *Registry) {
 		if p != nil {
 			return nil, p
 		}
-		if _, err := reg.deps.Profiles.DeleteAvatar(ctx, id, in.ProfileID); err != nil {
+		if _, err := reg.deps.Profiles.DeleteAvatar(ctx, handlers.ProfileAvatarDeleteCommand{UserID: id, ProfileID: in.ProfileID, AccountAdmin: true}); err != nil {
 			return nil, profileProblem(err)
 		}
 		return nil, nil

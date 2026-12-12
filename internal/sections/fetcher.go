@@ -133,6 +133,10 @@ type Fetcher struct {
 	// it. Nil skips promotion.
 	WatchlistPromoter catalog.WatchlistPromoter
 
+	// RequestedTitles lists the requested titles the request rows show. Nil
+	// renders those rows empty.
+	RequestedTitles RequestedTitlesReader
+
 	// AdminDefaults supplies the administrator's defaults for the Next Up
 	// settings when a request carries no resolved access scope (the node's
 	// shared *config.AdminDefaults). Nil uses the contract defaults.
@@ -433,7 +437,7 @@ func (f *Fetcher) fetchOne(ctx context.Context, resolved ResolvedSection, librar
 	var total int
 	if f.isCacheableSectionType(resolved) {
 		// User-agnostic rows share one process-global entry per access scope.
-		// getOrRefresh returns a defensive slice copy, so reordering or
+		// getOrRefreshChecked returns a defensive slice copy, so reordering or
 		// truncating result.Items below (or in a caller) cannot corrupt the
 		// cached entry; the pointed-to *MediaItem must not be mutated in place
 		// (see cloneMediaItems). The per-user overlay still runs fresh in
@@ -443,9 +447,12 @@ func (f *Fetcher) fetchOne(ctx context.Context, resolved ResolvedSection, librar
 		if err != nil {
 			return SectionWithItems{}, err
 		}
-		items, total, err = getOrRefresh(ctx, key, f.now(), resolvedListEmptyTTL(resolved.SectionType), func(loadCtx context.Context) ([]*models.MediaItem, int, error) {
+		// Some row queries take their library list separately from the filter.
+		// Use the same scope for the membership check and the rebuild.
+		libraryIDs = effectiveFetchLibraryIDs(libraryIDs, filter)
+		items, total, err = getOrRefreshChecked(ctx, key, f.now(), resolvedListEmptyTTL(resolved.SectionType), resolvedListStaleBound(resolved.SectionType, filter), func(loadCtx context.Context) ([]*models.MediaItem, int, error) {
 			return f.fetchSection(loadCtx, resolved, libraryID, libraryIDs, userID, profileID, filter)
-		})
+		}, f.staleListLibraryAccessCheck(resolved, libraryID, libraryIDs, filter))
 	} else {
 		items, total, err = f.fetchSection(ctx, resolved, libraryID, libraryIDs, userID, profileID, filter)
 	}
@@ -1417,6 +1424,8 @@ func (f *Fetcher) fetchSection(ctx context.Context, s ResolvedSection, libraryID
 		return f.fetchProfileActivityFeed(ctx, s, libraryID, libraryIDs, userID, profileID, filter)
 	case SectionWatchlist, SectionFavorites:
 		return f.fetchPersonalListSection(ctx, s, libraryID, libraryIDs, userID, profileID, filter)
+	case SectionRequestedByYou, SectionRecentlyRequested:
+		return f.fetchRequestedSection(ctx, s, libraryID, libraryIDs, userID, profileID, filter)
 	default:
 		return nil, 0, fmt.Errorf("unsupported section type: %s", s.SectionType)
 	}
@@ -1685,6 +1694,40 @@ func WithoutWatchlistPromotion(ctx context.Context) context.Context {
 func watchlistPromotionAllowed(ctx context.Context) bool {
 	skip, _ := ctx.Value(skipWatchlistPromotionKey{}).(bool)
 	return !skip
+}
+
+// RequestedTitlesReader lists the library content IDs of requested titles
+// that are available, newest request first: the ones profileID made on
+// account userID, or every account's when both are empty.
+type RequestedTitlesReader interface {
+	AvailableRequestedContentIDs(ctx context.Context, userID int, profileID string) ([]string, error)
+}
+
+// fetchRequestedSection resolves the request rows: Your Requests from the
+// viewing profile's requests, Recently Requested from every account's. The
+// viewer's access applies before the row's limit, so a title the viewer
+// cannot open never takes a card.
+func (f *Fetcher) fetchRequestedSection(ctx context.Context, s ResolvedSection, libraryID *int, libraryIDs []int, userID int, profileID string, filter catalog.AccessFilter) ([]*models.MediaItem, int, error) {
+	if f.RequestedTitles == nil {
+		return []*models.MediaItem{}, 0, nil
+	}
+	requesterID, requesterProfile := 0, ""
+	if s.SectionType == SectionRequestedByYou {
+		if userID <= 0 || profileID == "" {
+			return []*models.MediaItem{}, 0, nil
+		}
+		requesterID, requesterProfile = userID, profileID
+	}
+	contentIDs, err := f.RequestedTitles.AvailableRequestedContentIDs(ctx, requesterID, requesterProfile)
+	if err != nil {
+		return nil, 0, fmt.Errorf("listing requested titles for %s section: %w", s.SectionType, err)
+	}
+	items, err := f.fetchItemsInListOrder(ctx, contentIDs, 0, libraryID, libraryIDs, filter)
+	if err != nil {
+		return nil, 0, err
+	}
+	items, total := limitUserCollectionSectionItems(items, s.ItemLimit)
+	return items, total, nil
 }
 
 // fetchPersonalListSection resolves watchlist and favorites sections from the

@@ -119,13 +119,6 @@ func (a *Avatars) URL(ctx context.Context, ref string) (source, url string) {
 	if trimmed == "" {
 		return sourceNone, ""
 	}
-	if strings.HasPrefix(trimmed, PresetPrefix) {
-		presetID := strings.TrimPrefix(trimmed, PresetPrefix)
-		if !KnownPreset(presetID) {
-			return sourceNone, ""
-		}
-		return sourcePreset, bundledAvatarURL(presetID)
-	}
 	if strings.HasPrefix(trimmed, userstore.AvatarUploadPrefix) {
 		if !a.Enabled() {
 			return sourceUpload, ""
@@ -140,8 +133,8 @@ func (a *Avatars) URL(ctx context.Context, ref string) (source, url string) {
 		}
 		return sourceUpload, ""
 	}
-	if KnownPreset(trimmed) {
-		return sourcePreset, bundledAvatarURL(trimmed)
+	if path := PresetURL(trimmed); path != "" {
+		return sourcePreset, path
 	}
 	return sourceNone, ""
 }

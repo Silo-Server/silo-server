@@ -166,6 +166,7 @@ const skippedSectionTypes = new Set([
   "next_in_series",
   "watchlist",
   "favorites",
+  "requested_by_you",
   "profile_activity_feed",
   "because_you_watched",
   "recommended_for_you",

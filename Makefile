@@ -452,6 +452,18 @@ install-hooks:
 jellyfin-web:
 	go run ./cmd/silo/ compat-web install --dir "$(JELLYFIN_WEB_INSTALL_DIR)" --version "$(JELLYFIN_WEB_VERSION)"
 
+# Scanning, matching, and artwork benchmarks (see internal/scanbench/README.md).
+.PHONY: scanbench-match scanbench-micro scanbench-pipeline
+SCANBENCH_ARGS ?=
+scanbench-match:
+	go run ./cmd/scanbench match $(SCANBENCH_ARGS)
+
+scanbench-micro:
+	go test -run '^$$' -bench . -benchmem ./internal/scanbench/...
+
+scanbench-pipeline:
+	go run ./cmd/scanbench pipeline $(SCANBENCH_ARGS)
+
 # Clean build artifacts
 clean:
 	rm -rf web/dist web/node_modules silo

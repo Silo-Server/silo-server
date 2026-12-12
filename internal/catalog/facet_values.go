@@ -10,6 +10,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/database"
 )
 
 // FacetValue is one facet value and the number of titles in the scope that
@@ -310,7 +312,7 @@ func escapeRegexLiteral(s string) string {
 // scanFacetValues reads (name, count) rows, trimming names and skipping
 // blank ones.
 func scanFacetValues(ctx context.Context, pool *pgxpool.Pool, query string, args []any) ([]FacetValue, error) {
-	rows, err := pool.Query(ctx, query, facetPlanArgs(pool, args)...)
+	rows, err := pool.Query(ctx, query, database.PlanPerRunArgs(pool, args)...)
 	if err != nil {
 		return nil, err
 	}

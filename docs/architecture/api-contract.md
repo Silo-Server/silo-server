@@ -768,7 +768,10 @@ began in time may run longer.
 
 The playback delivery routes (`getPlaybackMedia`, `getPlaybackManifest`, `getPlaybackSegment`,
 `getPlaybackSubtitle` and the HEAD forms of the media, manifest and subtitle routes) accept the plan's signed stream reference `st` the
-same way, for a receiver such as a Google Cast device that is handed only the plan URL. A request
+same way, for a receiver such as a Google Cast device that is handed only the plan URL. So do
+`getPlaybackManifestByReference`, `headPlaybackManifestByReference` and
+`getPlaybackSegmentByReference`, the HLS routes that carry `st` as a path segment instead of a
+query parameter. A request
 with an `Authorization` header or a `token` parameter takes the account path unchanged. Without
 either, a valid `st` that names a playback session (not a download, theme song or bandwidth
 probe) and the session in the path authorizes the request as its account, with the account's
@@ -1515,9 +1518,15 @@ reports `expires_at` as a nullable instant. PIN verification is `non_retryable`:
 PIN counts as another lockout attempt. `uploadProfileAvatar` is the first Huma multipart
 operation (form part `avatar`, JPEG/PNG/WebP): a JSON body is `415`, a part outside the declared
 types or an undecodable image is `422` at `body.avatar`, an oversized avatar is `413`, and a
-server without an upload store answers `503`. Every avatar write (`uploadProfileAvatar`,
-`deleteProfileAvatar`, an `updateProfile` that changes `avatar`, `deleteProfile`, their admin
-counterparts, and `deleteAdminUser`) also answers `503 dependency_unavailable` with
+server without an upload store answers `503`. `uploadProfileAvatar` and `deleteProfileAvatar`
+follow `updateProfile`'s household rule: whoever may manage the household there (the verified
+primary profile, or a server administrator acting as no profile where `updateProfile` accepts that)
+may change any profile's avatar, and any other profile only its own; a request acting as no
+profile may change the avatar of an account's only profile. Other callers get
+`403 permission_denied`, or `403 profile_verification_required` when the acting primary profile's
+PIN is not verified. Every avatar write (`uploadProfileAvatar`, `deleteProfileAvatar`, an
+`updateProfile` that changes `avatar`, `deleteProfile`, their admin counterparts, and
+`deleteAdminUser`) also answers `503 dependency_unavailable` with
 `Retry-After: 30` and changes nothing when another write on the account's avatars holds the
 account's avatar lock for 30 seconds ([blob storage](blob-storage.md#delivery)). Section
 overrides drop the `/reset` suffix
