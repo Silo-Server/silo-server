@@ -410,7 +410,8 @@ func (h *CatalogResourceHandler) ItemUnavailableEpisodes(ctx context.Context, v 
 // can see to the series a request for the season names: its content ID,
 // external identifiers, title and year, and the season number. Missing
 // identifiers stay zero; the request state then has nothing to offer. A series
-// with an episode order that renumbers its seasons gets no identifiers either:
+// whose episode order, or its library's, renumbers its seasons
+// (RenumbersSeasons) gets no identifiers either:
 // its season numbers need not be TMDB's, so a request could name the wrong
 // season.
 func (h *CatalogResourceHandler) SeasonRequestTitle(ctx context.Context, v ItemViewer, id string) (mediarequests.SeasonRequestTitle, error) {
