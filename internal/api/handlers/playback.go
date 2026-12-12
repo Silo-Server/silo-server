@@ -2884,7 +2884,8 @@ func (h *PlaybackHandler) findAlternateFiles(ctx context.Context, source *models
 		}
 		// A fallback must use the same clock as the file being replaced.
 		if (isMultipartVideoV3(source) || isMultipartVideoV3(f)) &&
-			(f.PresentationPartIndex != source.PresentationPartIndex || f.PresentationPartTotal != source.PresentationPartTotal) {
+			(f.MediaFolderID != source.MediaFolderID || f.PresentationGroupKey != source.PresentationGroupKey ||
+				f.PresentationPartIndex != source.PresentationPartIndex || f.PresentationPartTotal != source.PresentationPartTotal) {
 			continue
 		}
 		if f.EditionKey != source.EditionKey && (sourceIndex < 0 || !aliases.AllowsSubstitution(files[sourceIndex], f)) {

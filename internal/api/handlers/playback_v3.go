@@ -6371,6 +6371,11 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 		// preserving the durable requested-edition identity in every new plan.
 		plannerRequestedFile = &models.MediaFile{ID: record.RequestedMediaFileID}
 	}
+	// The original request may name a different part. Without the
+	// playing file there is no way to verify that both clocks match.
+	if isMultipartVideoV3(requestedFile) {
+		effectiveFallbackID = 0
+	}
 	currentEffectiveFile, err := h.loadFileByPreferredID(r.Context(), record.EffectiveMediaFileID, effectiveFallbackID)
 	if err != nil || currentEffectiveFile == nil {
 		return playback.DecisionResponseV3{}, *record, nil, &transportErrorV3{reason: "source_unavailable", message: "The effective media source is unavailable."}

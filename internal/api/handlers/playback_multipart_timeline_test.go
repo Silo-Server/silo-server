@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -182,6 +183,29 @@ func TestMultipartResumeAndReplan(t *testing.T) {
 			plan := f.started.PlaybackPlan
 			if plan.EffectiveMediaFileID != f.alternate.ID || plan.Timeline.SourceStartSeconds != 35 {
 				t.Fatalf("resumed file %d at %v, want part 2 at 35", plan.EffectiveMediaFileID, plan.Timeline.SourceStartSeconds)
+			}
+			if rewatch {
+				// A failed read of the resumed file must not turn the original
+				// part into a fallback at the resumed part's local time.
+				record, err := f.handler.PlanStoreV3.GetAttempt(t.Context(), f.started.SessionID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				f.handler.fileResolver = mapPlaybackFileResolver{files: map[int]*models.MediaFile{f.source.ID: f.source}}
+				r := httptest.NewRequest("POST", "/", nil).WithContext(newAuthorizedPlaybackContext())
+				nextContext := f.startRequest.ClientPlaybackContext
+				nextContext.Output.OutputContextID = "route-2"
+				_, _, _, failure := f.handler.executeReplanV3(r, record, playback.ReplanRequestV3{
+					Operation: playback.ReplanOperationOutputChangeV3, PositionSeconds: 35,
+					ProtocolVersion: playback.ProtocolV3, PlaybackAttemptID: f.startRequest.PlaybackAttemptID, ClientFeatures: f.startRequest.ClientFeatures,
+					ReplanRequestID: "multipart-output", FailedPlanID: plan.PlanID, PlanAttemptID: "multipart-output-attempt",
+					PlanAttemptKey: plan.PlanAttemptKey, AttemptCount: 1, SelectedTracks: plan.SelectedTracks,
+					Capabilities: f.startRequest.Capabilities, ClientPlaybackContext: nextContext,
+				})
+				if failure == nil || failure.reason != "source_unavailable" {
+					t.Fatalf("replan without playing file = %v, want source_unavailable", failure)
+				}
+				return
 			}
 			next := f.replan(t, f.started, "multipart-quality", playback.ReplanOperationQualityChangeV3, "original", plan.SelectedTracks)
 			if got := next.PlaybackPlan.EffectiveMediaFileID; got != f.alternate.ID {

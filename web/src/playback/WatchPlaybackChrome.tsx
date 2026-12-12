@@ -854,18 +854,20 @@ function WatchPlaybackHostContent() {
         return;
       }
 
-      // A part of a multipart item saves its position on the whole item.
-      const itemPosition = multipartItemPosition(
-        activeItem?.playback_variants,
-        exitState.lastFileId,
-        exitState.positionSeconds,
-        exitState.durationSeconds,
-        activeItem?.user_data?.duration_seconds,
-      );
-      // Keep the server value when the visible parts cannot reproduce its timeline.
-      if (!itemPosition && isMultipartPart(activeItem?.playback_variants, exitState.lastFileId)) {
-        return;
-      }
+      // The catalog may omit versions or combine copies from other
+      // libraries. Only cache a part when we can check the saved total.
+      const variants = activeItem?.playback_variants;
+      const savedDuration = activeItem?.user_data?.duration_seconds;
+      const itemPosition = savedDuration
+        ? multipartItemPosition(
+            variants,
+            exitState.lastFileId,
+            exitState.positionSeconds,
+            exitState.durationSeconds,
+            savedDuration,
+          )
+        : null;
+      if (!itemPosition && isMultipartPart(variants, exitState.lastFileId)) return;
       applyPlaybackProgressToCache(queryClient, {
         contentId,
         positionSeconds: itemPosition?.position ?? exitState.positionSeconds,
