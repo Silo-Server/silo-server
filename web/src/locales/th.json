@@ -45557,6 +45557,964 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.insights.problems.card.failedStarts": [
+    {
+      "type": 0,
+      "value": "การเริ่มเล่นที่ล้มเหลว"
+    }
+  ],
+  "web.admin.insights.problems.card.inSessions": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " จาก "
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " เซสชัน"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " จาก "
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " เซสชัน"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " จาก "
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " เซสชัน"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.insights.problems.card.inSessionsOnly": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " รายการในเซสชัน"
+    }
+  ],
+  "web.admin.insights.problems.card.notCounted": [
+    {
+      "type": 0,
+      "value": "ไม่นับเป็นปัญหา"
+    }
+  ],
+  "web.admin.insights.problems.card.problems": [
+    {
+      "type": 0,
+      "value": "ปัญหา"
+    }
+  ],
+  "web.admin.insights.problems.card.refusedByServer": [
+    {
+      "type": 0,
+      "value": "เซิร์ฟเวอร์ปฏิเสธ "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " รายการ"
+    }
+  ],
+  "web.admin.insights.problems.card.refusedStarts": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "การเริ่มเล่นที่ถูกปฏิเสธ "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " รายการ"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "การเริ่มเล่นที่ถูกปฏิเสธ "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " รายการ"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "การเริ่มเล่นที่ถูกปฏิเสธ "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " รายการ"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.insights.problems.card.webUnverified": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "เซสชันเว็บที่ยังไม่ได้ตรวจสอบ "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " รายการ"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "เซสชันเว็บที่ยังไม่ได้ตรวจสอบ "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " รายการ"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "เซสชันเว็บที่ยังไม่ได้ตรวจสอบ "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " รายการ"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.insights.problems.chip.device": [
+    {
+      "type": 0,
+      "value": "อุปกรณ์: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.insights.problems.column.clientDevice": [
+    {
+      "type": 0,
+      "value": "ไคลเอนต์ / อุปกรณ์"
+    }
+  ],
+  "web.admin.insights.problems.column.evidence": [
+    {
+      "type": 0,
+      "value": "หลักฐาน"
+    }
+  ],
+  "web.admin.insights.problems.column.kind": [
+    {
+      "type": 0,
+      "value": "ประเภท"
+    }
+  ],
+  "web.admin.insights.problems.column.last": [
+    {
+      "type": 0,
+      "value": "ล่าสุด"
+    }
+  ],
+  "web.admin.insights.problems.column.problem": [
+    {
+      "type": 0,
+      "value": "ปัญหา"
+    }
+  ],
+  "web.admin.insights.problems.column.reason": [
+    {
+      "type": 0,
+      "value": "สาเหตุ"
+    }
+  ],
+  "web.admin.insights.problems.column.times": [
+    {
+      "type": 0,
+      "value": "จำนวนครั้ง"
+    }
+  ],
+  "web.admin.insights.problems.column.title": [
+    {
+      "type": 0,
+      "value": "ชื่อเรื่อง"
+    }
+  ],
+  "web.admin.insights.problems.column.when": [
+    {
+      "type": 0,
+      "value": "เวลา"
+    }
+  ],
+  "web.admin.insights.problems.column.who": [
+    {
+      "type": 0,
+      "value": "ผู้ใช้"
+    }
+  ],
+  "web.admin.insights.problems.column.withPicture": [
+    {
+      "type": 0,
+      "value": "มีภาพ"
+    }
+  ],
+  "web.admin.insights.problems.coverage": [
+    {
+      "type": 5,
+      "value": "sessions_amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "มีการรายงานภาพใน "
+            },
+            {
+              "type": 1,
+              "value": "pictured"
+            },
+            {
+              "type": 0,
+              "value": " จาก "
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " เซสชัน"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "มีการรายงานภาพใน "
+            },
+            {
+              "type": 1,
+              "value": "pictured"
+            },
+            {
+              "type": 0,
+              "value": " จาก "
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " เซสชัน"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "มีการรายงานภาพใน "
+            },
+            {
+              "type": 1,
+              "value": "pictured"
+            },
+            {
+              "type": 0,
+              "value": " จาก "
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " เซสชัน"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 5,
+      "value": "unreported_amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 1,
+              "value": "unreported"
+            },
+            {
+              "type": 0,
+              "value": " เซสชันไม่ได้ส่งรายงาน"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 1,
+              "value": "unreported"
+            },
+            {
+              "type": 0,
+              "value": " เซสชันไม่ได้ส่งรายงาน"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "unreported"
+            },
+            {
+              "type": 0,
+              "value": " เซสชันไม่ได้ส่งรายงาน"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " รายงานตั้งแต่ "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.admin.insights.problems.empty.noProblems": [
+    {
+      "type": 0,
+      "value": "ไม่มีปัญหาในช่วงเวลานี้"
+    }
+  ],
+  "web.admin.insights.problems.empty.noReports": [
+    {
+      "type": 0,
+      "value": "ไม่มีรายงานการเล่นสำหรับเซสชันเหล่านี้ รายงานเริ่มตั้งแต่การอัปเดตนี้ และบางแอป เช่น เครื่องเล่น Jellyfin ไม่เคยส่งรายงาน"
+    }
+  ],
+  "web.admin.insights.problems.empty.noSessions": [
+    {
+      "type": 0,
+      "value": "ไม่มีเซสชันในช่วงเวลานี้"
+    }
+  ],
+  "web.admin.insights.problems.evidence.noPicture": [
+    {
+      "type": 0,
+      "value": "หยุดหลังเริ่ม "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " โดยไม่มีภาพ"
+    }
+  ],
+  "web.admin.insights.problems.evidence.playerError": [
+    {
+      "type": 0,
+      "value": "ข้อผิดพลาดของเครื่องเล่น: "
+    },
+    {
+      "type": 1,
+      "value": "classification"
+    }
+  ],
+  "web.admin.insights.problems.evidence.serverEnded": [
+    {
+      "type": 0,
+      "value": "เซิร์ฟเวอร์สิ้นสุดเซสชัน"
+    }
+  ],
+  "web.admin.insights.problems.evidence.stalled": [
+    {
+      "type": 0,
+      "value": "หยุดค้าง "
+    },
+    {
+      "type": 1,
+      "value": "stall"
+    },
+    {
+      "type": 0,
+      "value": " จาก "
+    },
+    {
+      "type": 1,
+      "value": "played"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "share"
+    },
+    {
+      "type": 0,
+      "value": "%)"
+    }
+  ],
+  "web.admin.insights.problems.filter.allReasons": [
+    {
+      "type": 0,
+      "value": "ทุกสาเหตุ"
+    }
+  ],
+  "web.admin.insights.problems.group.noConversion": [
+    {
+      "type": 0,
+      "value": "ไม่มีการแปลง"
+    }
+  ],
+  "web.admin.insights.problems.group.unknown": [
+    {
+      "type": 0,
+      "value": "ไม่ทราบ"
+    }
+  ],
+  "web.admin.insights.problems.group.unverified": [
+    {
+      "type": 0,
+      "value": "(ยังไม่ได้ตรวจสอบ "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.adaptationReason": [
+    {
+      "type": 0,
+      "value": "สาเหตุการแปลง"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.client": [
+    {
+      "type": 0,
+      "value": "ไคลเอนต์"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.device": [
+    {
+      "type": 0,
+      "value": "อุปกรณ์"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.hint": [
+    {
+      "type": 0,
+      "value": "คลิกแถวเพื่อกรองตามแถวนั้น"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.label": [
+    {
+      "type": 0,
+      "value": "จัดกลุ่มตาม"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.playMethod": [
+    {
+      "type": 0,
+      "value": "วิธีการเล่น"
+    }
+  ],
+  "web.admin.insights.problems.kind.endedBeforePicture": [
+    {
+      "type": 0,
+      "value": "สิ้นสุดก่อนแสดงภาพ"
+    }
+  ],
+  "web.admin.insights.problems.kind.failedStart": [
+    {
+      "type": 0,
+      "value": "การเริ่มเล่นล้มเหลว"
+    }
+  ],
+  "web.admin.insights.problems.kind.fault": [
+    {
+      "type": 0,
+      "value": "ข้อบกพร่อง"
+    }
+  ],
+  "web.admin.insights.problems.kind.heavyBuffering": [
+    {
+      "type": 0,
+      "value": "การบัฟเฟอร์มาก"
+    }
+  ],
+  "web.admin.insights.problems.kind.notSupported": [
+    {
+      "type": 0,
+      "value": "ไม่รองรับ"
+    }
+  ],
+  "web.admin.insights.problems.kind.policy": [
+    {
+      "type": 0,
+      "value": "นโยบาย"
+    }
+  ],
+  "web.admin.insights.problems.policyRefusals": [
+    {
+      "type": 0,
+      "value": "ปฏิเสธตามนโยบาย: "
+    },
+    {
+      "type": 1,
+      "value": "policy"
+    },
+    {
+      "type": 0,
+      "value": " ไม่นับเป็นปัญหา"
+    }
+  ],
+  "web.admin.insights.problems.reason.adaptation_exhausted": [
+    {
+      "type": 0,
+      "value": "ลองทุกเส้นทางแล้ว"
+    }
+  ],
+  "web.admin.insights.problems.reason.adaptation_unavailable": [
+    {
+      "type": 0,
+      "value": "ไม่มีเส้นทางที่ไคลเอนต์เล่นได้"
+    }
+  ],
+  "web.admin.insights.problems.reason.audio_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "แปลงเสียงไม่ได้"
+    }
+  ],
+  "web.admin.insights.problems.reason.audio_transcoding_disabled": [
+    {
+      "type": 0,
+      "value": "ปิดการแปลงรหัสเสียงอยู่"
+    }
+  ],
+  "web.admin.insights.problems.reason.bitrate_policy_unavailable": [
+    {
+      "type": 0,
+      "value": "ไม่มีเส้นทางที่อยู่ในขีดจำกัดบิตเรต"
+    }
+  ],
+  "web.admin.insights.problems.reason.capacity_unavailable": [
+    {
+      "type": 0,
+      "value": "ไม่มีความจุว่าง"
+    }
+  ],
+  "web.admin.insights.problems.reason.client_hls_unsupported": [
+    {
+      "type": 0,
+      "value": "ไคลเอนต์ไม่รองรับ HLS"
+    }
+  ],
+  "web.admin.insights.problems.reason.conversion_tool_unavailable": [
+    {
+      "type": 0,
+      "value": "ไม่มีเครื่องมือแปลง"
+    }
+  ],
+  "web.admin.insights.problems.reason.dv_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "แปลง Dolby Vision ไม่ได้"
+    }
+  ],
+  "web.admin.insights.problems.reason.hdr_transcode_unsupported": [
+    {
+      "type": 0,
+      "value": "แปลงรหัส HDR ไม่ได้"
+    }
+  ],
+  "web.admin.insights.problems.reason.internal_error": [
+    {
+      "type": 0,
+      "value": "ข้อผิดพลาดของเซิร์ฟเวอร์"
+    }
+  ],
+  "web.admin.insights.problems.reason.local_transcode_disabled": [
+    {
+      "type": 0,
+      "value": "ปิดการแปลงรหัสบนเซิร์ฟเวอร์นี้อยู่"
+    }
+  ],
+  "web.admin.insights.problems.reason.no_alternate_version": [
+    {
+      "type": 0,
+      "value": "ไม่มีเวอร์ชันอื่นให้เล่น"
+    }
+  ],
+  "web.admin.insights.problems.reason.policy_denied": [
+    {
+      "type": 0,
+      "value": "นโยบายของเซิร์ฟเวอร์ปฏิเสธ"
+    }
+  ],
+  "web.admin.insights.problems.reason.route_capacity_unavailable": [
+    {
+      "type": 0,
+      "value": "เส้นทางไม่มีความจุว่าง"
+    }
+  ],
+  "web.admin.insights.problems.reason.routing_policy_unsatisfied": [
+    {
+      "type": 0,
+      "value": "ไม่มีเส้นทางที่นโยบายการกำหนดเส้นทางอนุญาต"
+    }
+  ],
+  "web.admin.insights.problems.reason.source_metadata_incomplete": [
+    {
+      "type": 0,
+      "value": "ยังไม่ได้ตรวจสอบไฟล์"
+    }
+  ],
+  "web.admin.insights.problems.reason.source_unavailable": [
+    {
+      "type": 0,
+      "value": "ไฟล์ไม่พร้อมใช้งาน"
+    }
+  ],
+  "web.admin.insights.problems.reason.source_unreadable": [
+    {
+      "type": 0,
+      "value": "อ่านไฟล์ไม่ได้"
+    }
+  ],
+  "web.admin.insights.problems.reason.stream_limit_reached": [
+    {
+      "type": 0,
+      "value": "ถึงขีดจำกัดสตรีมแล้ว"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_burn_in_source_unsupported": [
+    {
+      "type": 0,
+      "value": "ฝังคำบรรยายจากแหล่งที่มาไม่ได้"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_codec_unsupported": [
+    {
+      "type": 0,
+      "value": "ไม่รองรับรูปแบบคำบรรยาย"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "ฝังคำบรรยายไม่ได้"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_track_invalid": [
+    {
+      "type": 0,
+      "value": "แทร็กคำบรรยายไม่ถูกต้อง"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_track_unavailable": [
+    {
+      "type": 0,
+      "value": "แทร็กคำบรรยายไม่พร้อมใช้งาน"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_unavailable_in_version": [
+    {
+      "type": 0,
+      "value": "ไม่มีคำบรรยายในเวอร์ชันนี้"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcode_limit_reached": [
+    {
+      "type": 0,
+      "value": "ถึงขีดจำกัดการแปลงรหัสแล้ว"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcode_node_unavailable": [
+    {
+      "type": 0,
+      "value": "ไม่มีโหนดแปลงรหัสที่พร้อมใช้งาน"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcode_start_failed": [
+    {
+      "type": 0,
+      "value": "เริ่มการแปลงรหัสไม่ได้"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcoding_disabled": [
+    {
+      "type": 0,
+      "value": "ปิดการแปลงรหัสอยู่"
+    }
+  ],
+  "web.admin.insights.problems.reason.video_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "แปลงวิดีโอไม่ได้"
+    }
+  ],
+  "web.admin.insights.problems.recentProblems": [
+    {
+      "type": 0,
+      "value": "ปัญหาล่าสุด"
+    }
+  ],
+  "web.admin.insights.problems.refusalRetention": [
+    {
+      "type": 0,
+      "value": "เก็บการเริ่มเล่นที่ถูกปฏิเสธไว้ 90 วัน"
+    }
+  ],
+  "web.admin.insights.problems.refusedStarts": [
+    {
+      "type": 0,
+      "value": "การเริ่มเล่นที่ถูกปฏิเสธ"
+    }
+  ],
+  "web.admin.insights.problems.truncated.groups": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "แสดง "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": " กลุ่มที่มีเซสชันมากที่สุด"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "แสดง "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": " กลุ่มที่มีเซสชันมากที่สุด"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "แสดง "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": " กลุ่มที่มีเซสชันมากที่สุด"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " จำกัดช่วงเวลาหรือตัวกรองให้แคบลงเพื่อดูเพิ่มเติม"
+    }
+  ],
+  "web.admin.insights.problems.truncated.newest": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "แสดง "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": " แถวล่าสุด"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "แสดง "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": " แถวล่าสุด"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "แสดง "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": " แถวล่าสุด"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " จำกัดช่วงเวลาหรือตัวกรองให้แคบลงเพื่อดูเพิ่มเติม"
+    }
+  ],
+  "web.admin.insights.problems.unverifiedTooltip": [
+    {
+      "type": 0,
+      "value": "เครื่องเล่น Silo Web ที่โหลดก่อนการอัปเดตนี้อาจนับการเล่นอัตโนมัติที่ถูกบล็อกเป็นการบัฟเฟอร์ ระบบจะไม่นับตัวเลขการบัฟเฟอร์ของเครื่องเล่นเหล่านี้จนกว่าจะโหลดหน้าซ้ำ"
+    }
+  ],
   "web.admin.insights.range.1y": [
     {
       "type": 0,
@@ -45661,6 +46619,12 @@
     {
       "type": 0,
       "value": "ผู้ใช้"
+    }
+  ],
+  "web.admin.insights.tabs.problems": [
+    {
+      "type": 0,
+      "value": "ปัญหา"
     }
   ],
   "web.admin.insights.tabs.titles": [
@@ -73250,6 +74214,18 @@
     {
       "type": 0,
       "value": "ลบไม่ได้"
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "ยังมีคำขอที่กำลังดำเนินการอยู่บนเซิร์ฟเวอร์นี้ รอให้คำขอเสร็จสิ้น หรือปิดใช้งานเซิร์ฟเวอร์ก่อน: การลบเซิร์ฟเวอร์ที่ปิดใช้งานแล้วจะทำเครื่องหมายคำขอเหล่านั้นว่าล้มเหลวเพื่อให้ลองอีกครั้งได้"
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "กฎการกำหนดเส้นทางยังคงส่งคำขอไปยังเซิร์ฟเวอร์นี้ เปลี่ยนให้ส่งไปที่อื่นก่อนลบเซิร์ฟเวอร์ ในการกำหนดเส้นทางแบบมาตรฐาน กฎเหล่านี้หยุดทำงานชั่วคราว: เปลี่ยนเป็นการกำหนดเส้นทางแบบขั้นสูงเพื่อแก้ไขกฎ"
     }
   ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [

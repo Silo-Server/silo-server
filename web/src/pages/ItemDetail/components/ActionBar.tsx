@@ -57,6 +57,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { buildPlaybackHistoryHref } from "@/lib/mediaNavigation";
 import type { FileVersion, PlaybackVariant } from "@/api/types";
 import { canReportIssues, type IssueTarget, type IssueTargetKind } from "@/api/v2/issues";
 import { ReportProblemDialog } from "@/components/issues/ReportProblemDialog";
@@ -271,8 +272,8 @@ export interface ActionBarProps {
   onArrangeSeries?: () => void;
   onShowMediaInfo?: () => void;
   /**
-   * What "Report an issue" reports: set only for titles in the library, and
-   * offered only while the server takes reports from this viewer.
+   * Library item type for playback history and issue reports. Set it even
+   * when the viewer cannot report issues.
    */
   reportKind?: IssueTargetKind;
   /** What the report dialog names as being reported. */
@@ -1042,7 +1043,7 @@ export default function ActionBar({
         <DetailOverflowMenuItem
           key="play-history"
           closeMenu={closeOverflowMenu}
-          onAction={() => navigate(`/admin/history?media_item_id=${encodeURIComponent(contentId)}`)}
+          onAction={() => navigate(buildPlaybackHistoryHref({ contentId, type: reportKind }))}
         >
           <MediaActionIcon action="viewPlayHistory" />
           {t("web.detail.actions.viewPlayHistory")}

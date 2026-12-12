@@ -348,6 +348,13 @@ release to the hourly sweep.
   own account through account administration while that account's local
   password sign-in is off (403 `permission_denied`): the write would turn local sign-in back on, and local
   sign-ins skip the provider's role sync and re-check.
+- When an admin update clears `break_glass`, including by demotion, it also
+  turns off local password sign-in if the account has a usable OIDC or LDAP
+  link. The installation and binding must be enabled, OIDC needs a public
+  URL, and the identity must have no recorded or pending provider refusal.
+  Silo checks the stored state in the account transaction. It keeps password
+  sign-in when the update sets a password or the account must replace a
+  temporary password. Sending `false` again has no effect on password sign-in.
 - At least one usable break-glass account (enabled admin with local password
   sign-in) must exist while the switch is off. Turning the switch off, and
   clearing, demoting, disabling, removing password sign-in from or deleting the
@@ -958,7 +965,9 @@ refreshing. The host therefore asks the provider again.
   password sign-ins routed to LDAP), a device sign-in approved
   from such a session (`device_login_requests.approved_identity_id`), and the
   open sessions of an account when an identity is linked to it, unless the
-  account is break-glass. Local and impersonation sessions carry none.
+  account is break-glass. When clearing break-glass turns off local password
+  sign-in, the same rule attaches open local sessions to the linked identity.
+  Impersonation sessions stay separate.
   Unlinking the identity clears it (`ON DELETE SET NULL`).
 - **Absolute age.** `auth_sessions.provider_since` is when the provider last
   vouched for the chain a session belongs to: the provider sign-in that opened

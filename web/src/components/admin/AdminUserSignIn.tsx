@@ -417,6 +417,7 @@ export function AdminUserSignIn({
   user,
   manageable,
   viewerIsOwner,
+  canManagePassword,
   passwordOpen: passwordOpenProp,
   onPasswordOpenChange,
 }: {
@@ -424,6 +425,7 @@ export function AdminUserSignIn({
   /** The viewer may change this account (the Owner rule for admins). */
   manageable: boolean;
   viewerIsOwner: boolean;
+  canManagePassword: boolean;
   /**
    * Controls the Set password dialog, so the page header's Set password
    * can open it; the tab owns it when left out.
@@ -555,9 +557,11 @@ export function AdminUserSignIn({
           ) : (
             <>
               <p className="text-muted-foreground text-xs">
-                {t("web.admin.common.adminUserSignIn.password.settingTurnsOn")}
+                {manageable && !canManagePassword
+                  ? t("web.admin.common.adminUserSignIn.password.ownerOnly")
+                  : t("web.admin.common.adminUserSignIn.password.settingTurnsOn")}
               </p>
-              {manageable ? (
+              {canManagePassword ? (
                 <Button
                   type="button"
                   size="sm"

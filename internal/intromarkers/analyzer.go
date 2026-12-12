@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"maps"
 	"os"
 	"slices"
 	"sort"
@@ -945,7 +944,7 @@ func detectChapterIntros(candidates []Candidate, openingNamed map[string]bool) (
 	for i, candidate := range candidates {
 		detected[i], found[i] = DetectChapterIntro(candidate.Chapters, openingNamed[seasonGroupKey(candidate)])
 		if found[i] {
-			sources[candidate.EpisodeID] = append(sources[candidate.EpisodeID], chapterSourceMarker{candidate: candidate, segment: detected[i]})
+			addChapterSource(sources, candidate, detected[i])
 		}
 	}
 	return detected, found, sources
@@ -959,8 +958,6 @@ func detectChapterIntros(candidates []Candidate, openingNamed map[string]bool) (
 // produce an intro (detectChapterIntros).
 func (a *Analyzer) chapterMayPlaceIntro(ctx context.Context, candidate Candidate, segment Segment, ok bool, sources []chapterSourceMarker, opts chapterProcessingOptions, summary *RunSummary, withdrawn map[int]struct{}) bool {
 	if candidate.hasHigherPriority(kindIntro, models.MarkerSourceScanner) {
-		// Only an online intro rated below the file's own chapter gives
-		// way to it. Refinement can only raise the chapter's confidence.
 		return ok && candidate.yieldsToChapter(kindIntro, segment)
 	}
 	hasIntro := candidate.marker(kindIntro).present()
@@ -971,6 +968,15 @@ func (a *Analyzer) chapterMayPlaceIntro(ctx context.Context, candidate Candidate
 	if opts.withdrawStale && hasIntro && staleChapterIntro(candidate, segment, ok, sources) && a.withdrawChapterIntro(ctx, candidate, summary) {
 		withdrawn[candidate.FileID] = struct{}{}
 		hasIntro = false
+	}
+	// A later season comparison may have replaced a recap correction with
+	// an ordinary theme match. A forced chapter pass would undo that work
+	// before the comparison gets to run.
+	if hasIntro && opts.forceExistingScanner && ok && candidate.IntroMarkersAlgorithm != nil &&
+		strings.HasPrefix(*candidate.IntroMarkersAlgorithm, chromaprintAlgorithmFamily) &&
+		candidate.IntroMarkersConfidence != nil && *candidate.IntroMarkersConfidence >= chromaprintInconsistentConfidence &&
+		markers.LeadingRecapEnd(candidate.Chapters, segment.Start) > 0 {
+		return false
 	}
 	return !hasIntro || opts.forceExistingScanner
 }
@@ -1161,6 +1167,10 @@ func (a *Analyzer) recordSilenceAttempt(ctx context.Context, candidate Candidate
 }
 
 func addChapterSource(sources map[string][]chapterSourceMarker, candidate Candidate, segment Segment) {
+	// Two versions can have the same runtime and different recap metadata.
+	if markers.LeadingRecapEnd(candidate.Chapters, segment.Start) > 0 {
+		return
+	}
 	sources[candidate.EpisodeID] = append(sources[candidate.EpisodeID], chapterSourceMarker{candidate: candidate, segment: segment})
 }
 
@@ -1374,10 +1384,13 @@ func newCandidateGroup(files []Candidate, kind markerKind) candidateGroup {
 		MediaFolderID:    files[0].MediaFolderID,
 		AnalysisGroupKey: files[0].AnalysisGroupKey(),
 	}
+	group.OpeningNamed = slices.ContainsFunc(files, func(c Candidate) bool { return chaptersNameOpening(c.Chapters) })
+	var recaps map[int]recapChapter
+	if kind == kindIntro {
+		recaps = recapChapters(files, group.OpeningNamed)
+	}
 	for _, candidate := range files {
-		if chaptersNameOpening(candidate.Chapters) {
-			group.OpeningNamed = true
-		}
+		candidate.recap = recaps[candidate.FileID]
 		if candidate.ownsMarker(kind) {
 			group.Candidates = append(group.Candidates, candidate)
 			continue
@@ -1541,12 +1554,7 @@ func (a *Analyzer) analyzeGroup(ctx context.Context, group candidateGroup, opts 
 		return summary, nil
 	}
 
-	segments := CompareFingerprints(inputs, a.config)
-	// An anchor's bounds were authored for its episode, so where one is found
-	// in a file it replaces what the season's shared audio gave.
-	profile := introProfile(a.config)
-	anchors := append(chapterIntroAnchors(inputs, group.OpeningNamed, segments), manualIntroAnchors(manualInputs, profile)...)
-	maps.Copy(segments, transferAnchorIntros(inputs, anchors, profile))
+	segments := group.seasonIntros(inputs, manualInputs, a.config)
 	// Only a comparison over every file of the season group may withdraw an
 	// intro: a file whose extraction failed, or one held out because another
 	// source marked it, could be the partner that confirms it.
@@ -1568,6 +1576,10 @@ func (a *Analyzer) analyzeGroup(ctx context.Context, group candidateGroup, opts 
 			if (complete || staleAnchor) && a.withdrawChromaprintIntro(ctx, candidate, &summary) != nil {
 				writeFailures++
 			}
+			continue
+		}
+		// A missing partner could still confirm the earlier theme.
+		if !complete && candidate.holdsRecapCorrection() && segment.Algorithm != ChromaprintRecapAlgorithm {
 			continue
 		}
 		applied, patchErr := a.repo.PatchMarker(ctx, MarkerPatch{
@@ -1647,6 +1659,7 @@ func groupInputSignature(group candidateGroup) string {
 	if digest := chapterDigest(group.Candidates); digest != "" {
 		signature += ":chapters=" + digest
 	}
+	signature += group.introReviewSignature()
 	if group.OpeningNamed {
 		signature += ":opening-named"
 	}
@@ -1667,11 +1680,13 @@ func groupInputSignature(group candidateGroup) string {
 // chapterDigest is a digest of the titles and bounds of the candidates'
 // chapters, or empty when none has chapters. A file's identity does not
 // cover them: a new probe of an unchanged file can read them differently.
+// Hash the titles the matchers see. A previously settled group may now have
+// a new opening anchor or need fallback credits after a chapter withdrawal.
 func chapterDigest(candidates []Candidate) string {
 	var parts []string
 	for _, candidate := range candidates {
 		for _, chapter := range candidate.Chapters {
-			parts = append(parts, fmt.Sprintf("%d:%q:%.3f:%.3f", candidate.FileID, chapter.Title, chapter.StartSeconds, chapter.EndSeconds))
+			parts = append(parts, fmt.Sprintf("%d:%q:%.3f:%.3f", candidate.FileID, normalizeChapterTitle(chapter.Title), chapter.StartSeconds, chapter.EndSeconds))
 		}
 	}
 	if len(parts) == 0 {
@@ -1742,6 +1757,10 @@ func staleChapterIntro(candidate Candidate, segment Segment, ok bool, sources []
 		return false
 	}
 	switch {
+	case *stored.Algorithm == ChromaprintRecapAlgorithm && ok:
+		// A probe may have replaced the chapter list with one for this cut.
+		r := recapChapter{chapter: segment, prefix: markers.LeadingRecapEnd(candidate.Chapters, segment.Start)}
+		return r.prefix == 0 || !r.displacedBy(*stored.Start, *stored.End)
 	case slices.Contains(fileChapterIntroAlgorithms, *stored.Algorithm):
 		_, current := currentChapterIntro(candidate, segment, ok)
 		return !current
@@ -1772,8 +1791,7 @@ func currentChapterIntro(candidate Candidate, segment Segment, ok bool) (Segment
 
 // withdrawChapterIntro clears a file's chapter intro once staleChapterIntro
 // holds, as after a change to the chapter title rules or a remux, and reports
-// whether it did. A chapter result outranks every Chromaprint result, so left
-// in place it would keep its stale range for good.
+// whether it did. Ordinary audio matches cannot replace a stale chapter.
 //
 // It first drops the stored intro analysis of the file's season group. The
 // run that withdraws compares the group again (unsettledFileIDs), but when it

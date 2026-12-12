@@ -596,8 +596,9 @@ const maxLocalMetadataItemEvents = 100
 
 // checkLocalSidecars re-applies changed local sidecar metadata in the scanned
 // scopes. It runs after matching, so an item matched by this scan is recorded
-// with the sidecars it was matched with. A failure is logged, not returned:
-// the next scan checks again.
+// with the sidecars it was matched with; a match the match worker finishes
+// outside a scan records them itself (metadata local_sidecar_match.go). A
+// failure is logged, not returned: the next scan checks again.
 func (e *Executor) checkLocalSidecars(ctx context.Context, folder *models.MediaFolder, scopes []string, scanResult *scanner.ScanResult, result *Result) {
 	if e.localSidecars == nil {
 		return
