@@ -5810,27 +5810,51 @@ func (s *MetadataService) ownedEpisodeIDs(ctx context.Context, seriesID string) 
 	return ids
 }
 
-// Reconcile the sources of owned stills on every link pass. A cached path
-// can refer to an older source if the episode had no file during a refresh,
-// or if a previous enqueue failed. EnqueueBatch leaves completed jobs for
-// the same source alone and retries a changed source.
-func (s *MetadataService) enqueueOwnedEpisodeStills(ctx context.Context, seriesID string) {
-	if s == nil || s.imageCacheJobs == nil || s.episodeRepo == nil || s.itemRepo == nil || !s.autoCacheImages.Load() {
-		return
-	}
+type cachedEpisodeStillChecker interface {
+	pendingCachedEpisodeStills(context.Context, []*models.Episode) ([]*models.Episode, error)
+}
+
+// A cached path can refer to an older source if the episode had no file
+// during a refresh or a previous enqueue failed. Check the queue first:
+// even a no-op enqueue takes a row lock on the job.
+func (s *MetadataService) pendingOwnedEpisodeStills(ctx context.Context, seriesID string) []*models.Episode {
 	owned, err := s.episodeRepo.ListBySeries(ctx, seriesID)
 	if err != nil {
 		slog.WarnContext(ctx, "metadata: failed to list owned episodes for still jobs", "component", "metadata",
 			"series_id", seriesID, "error", err)
-		return
+		return nil
 	}
-	var pending []*models.Episode
+	checker, canCheck := s.imageCacheJobs.(cachedEpisodeStillChecker)
+	reread := ExplicitRereadRequested(ctx)
+	var pending, cached []*models.Episode
 	for _, episode := range owned {
 		if episode == nil || !isCacheableImageSourcePath(episode.StillSourcePath) {
 			continue
 		}
+		forceCopy := reread && isLocalSidecarSource(episode.StillSourcePath)
+		if canCheck && isCachedImagePath(episode.StillPath) && !forceCopy {
+			cached = append(cached, episode)
+			continue
+		}
 		pending = append(pending, episode)
 	}
+	if len(cached) > 0 {
+		due, err := checker.pendingCachedEpisodeStills(ctx, cached)
+		if err != nil {
+			slog.WarnContext(ctx, "metadata: failed to check cached stills, falling back to enqueue", "component", "metadata",
+				"series_id", seriesID, "error", err)
+			due = cached
+		}
+		pending = append(pending, due...)
+	}
+	return pending
+}
+
+func (s *MetadataService) enqueueOwnedEpisodeStills(ctx context.Context, seriesID string) {
+	if s == nil || s.imageCacheJobs == nil || s.episodeRepo == nil || s.itemRepo == nil || !s.autoCacheImages.Load() {
+		return
+	}
+	pending := s.pendingOwnedEpisodeStills(ctx, seriesID)
 	if len(pending) == 0 {
 		return
 	}
@@ -5855,6 +5879,7 @@ func (s *MetadataService) enqueueOwnedEpisodeStills(ctx context.Context, seriesI
 	fallbackProvider := primaryProviderID(providerIDs)
 	inputs := make([]EnqueueImageCacheJobInput, 0, len(pending))
 	var cachedLocal []EnqueueImageCacheJobInput
+	reread := ExplicitRereadRequested(ctx)
 	for _, episode := range pending {
 		var providerID, providerContentID string
 		if isLocalImageSourcePath(episode.StillSourcePath) {
@@ -5866,9 +5891,9 @@ func (s *MetadataService) enqueueOwnedEpisodeStills(ctx context.Context, seriesI
 			providerContentID = findContentID(series, providerID)
 		}
 		job := episodeStillJobInput(seriesID, providerID, providerContentID, episode)
-		// Let the queue compare sources before probing an entire series of
-		// cached sidecars on a network mount. Explicit rereads still copy now.
-		if !job.RequeueSucceeded && isLocalImageSourcePath(job.SourcePath) && !ExplicitRereadRequested(ctx) {
+		// Background link checks never probe cached sidecars on a network
+		// mount. An explicit reread still copies them now.
+		if !job.RequeueSucceeded && isLocalImageSourcePath(job.SourcePath) && !reread {
 			cachedLocal = append(cachedLocal, job)
 			continue
 		}

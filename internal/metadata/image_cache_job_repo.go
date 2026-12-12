@@ -240,6 +240,43 @@ func isStableProviderImageFailure(errText string) bool {
 		strings.Contains(errText, "local image exceeds")
 }
 
+// pendingCachedEpisodeStills checks cached copies against the queue's unique
+// target key without locking jobs. A missing row, changed source or failed
+// job whose cooldown elapsed still needs the normal enqueue conflict policy.
+// Return only the positions that need work, even for a large, unchanged show.
+func (r *ImageCacheJobRepository) pendingCachedEpisodeStills(ctx context.Context, cached []*models.Episode) ([]*models.Episode, error) {
+	if r == nil || r.pool == nil {
+		return cached, nil
+	}
+	var pending []*models.Episode
+	for batch := range slices.Chunk(cached, 500) {
+		ids, sources := make([]string, len(batch)), make([]string, len(batch))
+		for i, episode := range batch {
+			ids[i], sources[i] = episode.ContentID, strings.TrimSpace(episode.StillSourcePath)
+		}
+		rows, err := r.pool.Query(ctx, `
+			SELECT input.ord
+			FROM unnest($1::text[], $2::text[]) WITH ORDINALITY AS input(content_id, source_path, ord)
+			WHERE input.source_path IS DISTINCT FROM (
+				SELECT job.source_path FROM metadata_image_cache_jobs job
+				WHERE job.target_type = 'episode' AND job.target_content_id = input.content_id
+				  AND job.image_type = 'still' AND job.target_language = ''
+				  AND (job.status <> 'failed' OR job.next_attempt_at > NOW())
+			)`, ids, sources)
+		if err != nil {
+			return nil, fmt.Errorf("checking cached episode stills: %w", err)
+		}
+		positions, err := pgx.CollectRows(rows, pgx.RowTo[int])
+		if err != nil {
+			return nil, fmt.Errorf("reading cached episode stills: %w", err)
+		}
+		for _, position := range positions {
+			pending = append(pending, batch[position-1])
+		}
+	}
+	return pending, nil
+}
+
 func (r *ImageCacheJobRepository) Enqueue(ctx context.Context, in EnqueueImageCacheJobInput) error {
 	_, err := r.EnqueueBatch(ctx, []EnqueueImageCacheJobInput{in})
 	return err

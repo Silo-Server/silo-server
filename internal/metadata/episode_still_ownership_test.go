@@ -3,6 +3,7 @@ package metadata
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -230,6 +231,77 @@ func TestEnsureSeriesEpisodeLinksRetriesFailedStillEnqueue(t *testing.T) {
 			t.Fatalf("unexpected replacement policy: %+v", in)
 		}
 	}
+}
+
+// Record the inputs because a no-op conflict still locks the job row.
+type recordingStillQueue struct {
+	*ImageCacheJobRepository
+	inputs []EnqueueImageCacheJobInput
+}
+
+func (q *recordingStillQueue) EnqueueBatch(ctx context.Context, inputs []EnqueueImageCacheJobInput) (int, error) {
+	q.inputs = append(q.inputs, inputs...)
+	return q.ImageCacheJobRepository.EnqueueBatch(ctx, inputs)
+}
+
+func TestLinkSkipsCurrentStillJobsDB(t *testing.T) {
+	ctx := t.Context()
+	pool := imageCacheQueueTestPool(t)
+	seriesID := fmt.Sprintf("still-link-%d", time.Now().UnixNano())
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM metadata_image_cache_jobs WHERE series_id = $1`, seriesID)
+	})
+	q := &recordingStillQueue{ImageCacheJobRepository: NewImageCacheJobRepository(pool)}
+	service, _, _, episodes := newSeasonEpisodeServiceForTest(seriesID)
+	service.fileRepo = &emptyUnlinkedFileRepo{fakeFileRepo: newFakeFileRepo()}
+	service.SetAutoCacheImages(true)
+	service.SetImageCacheJobEnqueuer(q)
+
+	// One local file, then a queued, running, parked, due, changed,
+	// uncached and never queued remote still.
+	var seed []EnqueueImageCacheJobInput
+	for n := 1; n <= 8; n++ {
+		ep := &models.Episode{
+			SeriesID: seriesID, ContentID: fmt.Sprintf("%s-%d", seriesID, n), SeasonNumber: 1, EpisodeNumber: n,
+			StillPath: "cached/old.webp", StillSourcePath: fmt.Sprintf("tvdb://stills/%d.jpg", n),
+		}
+		episodes.episodes[ep.ContentID] = ep
+		if n == 1 {
+			ep.StillSourcePath = "file:///media/Show/S01E01-thumb.jpg"
+		}
+		if n < 8 {
+			seed = append(seed, episodeStillJobInput(seriesID, "tvdb", seriesID, ep))
+		}
+		if n == 6 {
+			ep.StillSourcePath = "tvdb://stills/replacement.jpg"
+		}
+		if n == 7 {
+			ep.StillPath = ""
+		}
+	}
+	if _, err := q.ImageCacheJobRepository.EnqueueBatch(ctx, seed); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+		UPDATE metadata_image_cache_jobs SET
+			status = CASE episode_number WHEN 2 THEN 'queued' WHEN 3 THEN 'running'
+				WHEN 4 THEN 'failed' WHEN 5 THEN 'failed' ELSE 'succeeded' END,
+			next_attempt_at = CASE WHEN episode_number = 4 THEN NOW() + interval '1 day' ELSE NOW() END
+		WHERE series_id = $1`, seriesID); err != nil {
+		t.Fatal(err)
+	}
+	check := func(ctx context.Context, want ...int) {
+		t.Helper()
+		q.inputs = nil
+		if err := service.ensureSeriesEpisodeLinksCore(ctx, seriesID); err != nil {
+			t.Fatal(err)
+		}
+		if got := stillJobEpisodes(q.inputs); !slices.Equal(got, want) {
+			t.Fatalf("jobs for episodes %v, want %v", got, want)
+		}
+	}
+	check(ctx, 5, 6, 7, 8)
+	check(WithExplicitReread(ctx), 1, 7)
 }
 
 // batchedDebtRepo counts the bulk calls the series sweep makes.
