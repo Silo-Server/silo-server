@@ -23384,7 +23384,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Denne kontoen kan ikke logge på med passord, så den kan ikke fungere som nødkonto. Angi et passord for den."
+      "value": "Denne kontoen kan ikke logge på med passord, så den kan ikke fungere som nødkonto."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -23827,6 +23827,12 @@
     {
       "type": 0,
       "value": " kan logge på med et Silo-passord."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Be serverens eier om å angi et Silo-passord for kontoen din."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -79538,6 +79544,18 @@
     {
       "type": 0,
       "value": "Sletting mislyktes."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "Forespørsler pågår fortsatt på denne serveren. La dem fullføres, eller deaktiver serveren først: når du sletter en deaktivert server, merkes de som mislykket, slik at de kan prøves på nytt."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "Rutingsregler sender fortsatt forespørsler til denne serveren. Send dem et annet sted før du sletter den. Med standardruting er disse reglene satt på pause: bytt til avansert ruting for å endre dem."
     }
   ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [

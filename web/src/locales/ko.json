@@ -21395,7 +21395,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "이 계정은 비밀번호로 로그인할 수 없어서 비상 접근 계정으로 사용할 수 없어요. 계정의 비밀번호를 설정하세요."
+      "value": "이 계정은 비밀번호로 로그인할 수 없어서 비상 접근 계정으로 사용할 수 없어요."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -21834,6 +21834,12 @@
     {
       "type": 0,
       "value": " 계정은 Silo 비밀번호로 로그인할 수 있어요."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "서버 소유자에게 계정의 Silo 비밀번호를 설정해 달라고 요청하세요."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -72792,6 +72798,18 @@
     {
       "type": 0,
       "value": "삭제하지 못했어요."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "이 서버에 아직 진행 중인 요청이 있어요. 요청이 끝날 때까지 기다리거나 먼저 서버를 비활성화하세요. 비활성화된 서버를 삭제하면 요청이 실패로 표시되어 다시 시도할 수 있어요."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "라우팅 규칙이 아직 이 서버로 요청을 보내고 있어요. 서버를 삭제하기 전에 규칙이 다른 곳으로 요청을 보내도록 변경하세요. 표준 라우팅에서는 이 규칙이 일시중지돼요. 규칙을 변경하려면 고급 라우팅으로 전환하세요."
     }
   ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [

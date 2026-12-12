@@ -28710,7 +28710,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "To konto nie może logować się hasłem, więc nie może pełnić roli konta awaryjnego. Ustaw dla niego hasło."
+      "value": "To konto nie może logować się hasłem, więc nie może pełnić roli konta awaryjnego."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -29173,6 +29173,12 @@
     {
       "type": 0,
       "value": " może logować się hasłem Silo."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Poproś właściciela serwera o ustawienie hasła Silo dla twojego konta."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -95338,6 +95344,18 @@
     {
       "type": 0,
       "value": "Nie udało się usunąć."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "Na tym serwerze nadal są przetwarzane prośby. Poczekaj, aż się zakończą, albo najpierw wyłącz serwer: usunięcie wyłączonego serwera oznacza je jako nieudane, dzięki czemu można je ponowić."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "Reguły routingu nadal kierują prośby do tego serwera. Przed usunięciem serwera skieruj je gdzie indziej. W trybie routingu Standardowy te reguły są wstrzymane: przełącz na routing Zaawansowany, aby je zmienić."
     }
   ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [

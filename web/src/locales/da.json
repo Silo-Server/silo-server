@@ -23380,7 +23380,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Denne konto kan ikke logge ind med en adgangskode, så den kan ikke fungere som nødadgang. Angiv en adgangskode til den."
+      "value": "Denne konto kan ikke logge ind med en adgangskode, så den kan ikke fungere som nødadgang."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -23823,6 +23823,12 @@
     {
       "type": 0,
       "value": " kan logge ind med en Silo-adgangskode."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Bed serverens ejer om at angive en Silo-adgangskode til din konto."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -79474,6 +79480,18 @@
     {
       "type": 0,
       "value": "Sletningen mislykkedes."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "Der er stadig anmodninger i gang på denne server. Lad dem blive færdige, eller deaktiver serveren først: Når en deaktiveret server slettes, markeres anmodningerne som mislykkedes, så de kan prøves igen."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "Routingregler sender stadig anmodninger til denne server. Send dem et andet sted hen, før du sletter den. Under Standardrouting er disse regler sat på pause: Skift til Avanceret routing for at ændre dem."
     }
   ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [

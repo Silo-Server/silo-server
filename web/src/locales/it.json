@@ -25625,7 +25625,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Questo account non può accedere con una password, quindi non può fungere da account di emergenza. Imposta una password."
+      "value": "Questo account non può accedere con una password, quindi non può fungere da account di emergenza."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -26068,6 +26068,12 @@
     {
       "type": 0,
       "value": " può accedere con una password di Silo."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Chiedi al proprietario del server di impostare una password di Silo per il tuo account."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -86817,6 +86823,18 @@
     {
       "type": 0,
       "value": "Eliminazione non riuscita."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "Su questo server ci sono ancora richieste in corso. Attendi che vengano completate oppure disattiva prima il server: eliminando un server disattivato, le richieste vengono contrassegnate come non riuscite e possono essere riprovate."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "Alcune regole di instradamento inviano ancora richieste a questo server. Indirizzale altrove prima di eliminarlo. Con Instradamento standard queste regole sono in pausa: passa a Instradamento avanzato per modificarle."
     }
   ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [

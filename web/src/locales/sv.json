@@ -23368,7 +23368,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Det här kontot kan inte logga in med lösenord och kan därför inte fungera som nödåtkomstkonto. Ange ett lösenord för kontot."
+      "value": "Det här kontot kan inte logga in med lösenord och kan därför inte fungera som nödåtkomstkonto."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -23811,6 +23811,12 @@
     {
       "type": 0,
       "value": " kan logga in med ett Silo-lösenord."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Be serverns ägare att ange ett Silo-lösenord för ditt konto."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -79422,6 +79428,18 @@
     {
       "type": 0,
       "value": "Det gick inte att radera."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "Förfrågningar pågår fortfarande på den här servern. Låt dem slutföras, eller inaktivera servern först: om du raderar en inaktiverad server markeras de som misslyckade så att de kan försökas igen."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "Routningsregler skickar fortfarande förfrågningar till den här servern. Skicka dem någon annanstans innan du raderar den. Med Standardroutning är reglerna pausade: byt till Avancerad routning för att ändra dem."
     }
   ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [
