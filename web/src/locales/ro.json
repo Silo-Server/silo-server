@@ -197,6 +197,12 @@
       "value": "Încercați din nou"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "Nu s-au putut încărca episoadele."
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,

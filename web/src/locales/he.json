@@ -197,6 +197,12 @@
       "value": "ניסיון חוזר"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לטעון את הפרקים."
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,

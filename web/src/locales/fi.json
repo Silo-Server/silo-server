@@ -197,6 +197,12 @@
       "value": "Yritä uudelleen"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "Jaksojen lataaminen epäonnistui."
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,

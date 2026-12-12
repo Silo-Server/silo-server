@@ -197,6 +197,12 @@
       "value": "Tentar novamente"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "Não foi possível carregar os episódios."
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,

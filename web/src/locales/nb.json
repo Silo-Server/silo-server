@@ -197,6 +197,12 @@
       "value": "Prøv igjen"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "Kunne ikke laste inn episoder."
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,

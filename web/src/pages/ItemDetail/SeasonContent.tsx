@@ -2,6 +2,7 @@ import { useState } from "react";
 import { episodeSubtitle } from "@/lib/episodeCardLabels";
 import { useNavigate } from "react-router";
 import type { ItemDetail } from "@/api/types";
+import { isNotFoundProblem } from "@/api/v2/request";
 import { useStartShuffle } from "@/hooks/queries/shuffles";
 import { useItemEpisodes } from "@/hooks/queries/episodes";
 import { useRefreshItemMetadata } from "@/hooks/queries/items";
@@ -13,7 +14,8 @@ import { useOnViewTranslation } from "@/hooks/useOnViewTranslation";
 import CastCarousel from "@/components/CastCarousel";
 import CrewList from "@/components/CrewList";
 import PageBack from "@/components/PageBack";
-import ViewTransitionLink from "@/components/ViewTransitionLink";
+import { loadErrorDescription } from "@/components/loadErrorDescription";
+import { Button } from "@/components/ui/button";
 import DetailHero from "./DetailHero";
 import { useDetailWatchTogether } from "@/pages/watchtogether/DetailWatchTogether";
 import MetadataBadges from "./components/MetadataBadges";
@@ -26,7 +28,7 @@ import { buildItemHref } from "@/lib/mediaNavigation";
 import { hasMachineTranslation } from "./components/machineTranslation";
 import EpisodesTranslationAction from "./components/EpisodesTranslationAction";
 import { useEpisodePlaybackList } from "./useEpisodePlaybackList";
-import { useT } from "@/i18n";
+import { useAppLanguage, useT } from "@/i18n";
 import { ItemMetadataDialogLoader } from "@/components/admin/libraries/metadata/ItemMetadataDialogLoader";
 
 export default function SeasonContent({
@@ -38,6 +40,8 @@ export default function SeasonContent({
   libraryId?: number;
 }) {
   const t = useT();
+  // The episode error text comes from a plain helper (loadErrorDescription).
+  useAppLanguage();
   const { translating: overviewTranslating, onTranslate: onTranslateOverview } =
     useOnViewTranslation(item);
   const navigate = useNavigate();
@@ -51,10 +55,21 @@ export default function SeasonContent({
   const refreshMetadataMutation = useRefreshItemMetadata();
 
   const {
-    data: episodesData,
-    isLoading: episodesLoading,
+    data: cachedEpisodes,
+    // Pending, not isLoading: a retry queued while offline is pending but
+    // not fetching, and must not read as a season with no episodes.
+    isPending: episodesLoading,
     error: episodesError,
+    refetch: refetchEpisodes,
   } = useItemEpisodes(item.content_id, libraryId);
+  // Keep a list already on screen through transient failures. A 404 retires
+  // it: a later failed retry replaces the error but still carries the old data.
+  const [shown, setShown] = useState<typeof cachedEpisodes>();
+  const episodesData =
+    !episodesError || (cachedEpisodes === shown && !isNotFoundProblem(episodesError))
+      ? cachedEpisodes
+      : undefined;
+  if (shown !== episodesData) setShown(episodesData);
 
   const episodes = episodesData?.episodes ?? [];
   // The season's pending language also covers its episodes. While an episode
@@ -127,26 +142,6 @@ export default function SeasonContent({
   );
 
   const yearStr = item.air_date?.slice(0, 4);
-
-  if (episodesError) {
-    return (
-      <div className="px-4 py-6 sm:px-6 sm:py-10 lg:px-12">
-        <ViewTransitionLink
-          to={seriesHref}
-          itemType="series"
-          up
-          className="text-muted-foreground hover:text-foreground text-sm"
-        >
-          {t("web.detail.seasons.backToSeries", { title: seriesTitle })}
-        </ViewTransitionLink>
-        <p className="text-muted-foreground mt-6 text-sm">
-          {episodesError instanceof Error
-            ? episodesError.message
-            : t("web.detail.seasons.notFound")}
-        </p>
-      </div>
-    );
-  }
 
   return (
     <div>
@@ -232,14 +227,33 @@ export default function SeasonContent({
               </div>
             </div>
 
-            <SeasonEpisodeGrid
-              episodes={episodes}
-              playbackEpisodes={playbackEpisodes}
-              isLoading={episodesLoading}
-              episodeLinkState={episodeLinkState}
-              libraryId={libraryId}
-              episodeLabels={item.episode_labels}
-            />
+            {episodesError && !episodesData ? (
+              <div
+                role="alert"
+                className="border-border bg-surface flex flex-wrap items-center justify-between gap-3 rounded-lg border p-5"
+              >
+                <p className="text-muted-foreground text-sm">
+                  {loadErrorDescription(episodesError, t("detail.error.loadEpisodes"))}
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void refetchEpisodes()}
+                >
+                  {t("common.tryAgain")}
+                </Button>
+              </div>
+            ) : (
+              <SeasonEpisodeGrid
+                episodes={episodes}
+                playbackEpisodes={playbackEpisodes}
+                isLoading={episodesLoading}
+                episodeLinkState={episodeLinkState}
+                libraryId={libraryId}
+                episodeLabels={item.episode_labels}
+              />
+            )}
           </section>
         </div>
       </div>
