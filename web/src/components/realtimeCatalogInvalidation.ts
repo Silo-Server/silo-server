@@ -44,11 +44,13 @@ export function invalidateCatalogState(
   }
   // A new title can leave a person's missing list. Every open person page
   // would reload it at once, so it waits for the next visit or window focus
-  // (PersonMissingTitles turns focus refetching on for it).
-  void queryClient.invalidateQueries({
-    queryKey: requestKeys.personMissingAll(),
-    refetchType: "none",
-  });
+  // (PersonMissingTitles turns focus refetching on for it). A read of a
+  // shown list already in flight would clear the mark when it lands, so it is
+  // dropped first; a first load is left to finish, as it has nothing to keep.
+  const personMissing = { queryKey: requestKeys.personMissingAll() };
+  void queryClient
+    .cancelQueries({ ...personMissing, predicate: (query) => query.state.data !== undefined })
+    .then(() => queryClient.invalidateQueries({ ...personMissing, refetchType: "none" }));
   void invalidateMediaSurfaceQueries(queryClient, {
     itemId,
     libraryId,

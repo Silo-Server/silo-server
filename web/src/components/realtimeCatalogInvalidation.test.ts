@@ -212,6 +212,35 @@ describe("createCatalogInvalidationScheduler", () => {
       queryClient.clear();
     }
   });
+
+  it("keeps a scan's stale mark on a person's missing list read in flight", async () => {
+    // A page still loading when the scan lands would otherwise clear the
+    // mark on arrival, leaving the earlier pages fresh but outdated.
+    const queryClient = new QueryClient();
+    const missingKey = requestKeys.personMissing("7", undefined);
+    queryClient.setQueryData(missingKey, { tmdb_linked: true, items: [] });
+    let finish: (value: unknown) => void = () => {};
+    const reading = queryClient
+      .fetchQuery({
+        queryKey: missingKey,
+        queryFn: () => new Promise((resolve) => (finish = resolve)),
+        staleTime: 0,
+      })
+      .catch(() => undefined);
+    const scheduler = createCatalogInvalidationScheduler(queryClient, WINDOW_MS);
+
+    try {
+      scheduler.schedule({ libraryId: 3, allowDashboardRefetch: false });
+      await vi.advanceTimersByTimeAsync(0);
+      finish({ tmdb_linked: true, items: [] });
+      await reading;
+
+      expect(queryClient.getQueryState(missingKey)?.isInvalidated).toBe(true);
+    } finally {
+      scheduler.cancel();
+      queryClient.clear();
+    }
+  });
 });
 
 describe("userStateChangeAffectsSectionMembership", () => {

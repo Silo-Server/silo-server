@@ -170,7 +170,9 @@ export default function PersonMissingTitles({
         <LoadMoreOnScroll
           hasNextPage={query.hasNextPage}
           isFetchingNextPage={query.isFetchingNextPage}
-          isError={isFetchNextPageError}
+          // A failed refresh leaves the list stale, and with the end in view
+          // the next refresh would start at once; it waits for Retry instead.
+          isError={isFetchNextPageError || query.isRefetchError}
           onLoadMore={() => {
             if (cursorRefused) startOver();
             // A list a scan marked stale reloads before it grows: reading the

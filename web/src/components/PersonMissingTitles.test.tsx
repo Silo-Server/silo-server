@@ -255,13 +255,50 @@ it("refreshes a list a scan marked stale before reading its next page", async ()
     client.invalidateQueries({ queryKey: requestKeys.personMissingAll(), refetchType: "none" }),
   );
 
-  sentinels.at(-1)?.(
-    [{ isIntersecting: true } as IntersectionObserverEntry],
-    {} as IntersectionObserver,
+  act(() =>
+    sentinels.at(-1)?.(
+      [{ isIntersecting: true } as IntersectionObserverEntry],
+      {} as IntersectionObserver,
+    ),
   );
 
   await waitFor(() => expect(load).toHaveBeenCalled());
   expect(load.mock.calls[0]?.[2]).toBeUndefined();
+});
+
+it("stops at a retry when refreshing a stale list fails", async () => {
+  // The grid's end stays in view, so a failed refresh that left the list
+  // stale would start the next refresh at once, without end.
+  let inView = false;
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(private readonly callback: IntersectionObserverCallback) {}
+      observe() {
+        if (inView) {
+          this.callback(
+            [{ isIntersecting: true } as IntersectionObserverEntry],
+            this as unknown as IntersectionObserver,
+          );
+        }
+      }
+      disconnect() {}
+    },
+  );
+  const client = newClient();
+  cache(client, undefined, { items: [title()], page: { has_more: true, next_cursor: "c1" } });
+  load.mockRejectedValue(new Error("offline"));
+  mount(client);
+  await screen.findByText("Heat");
+  await act(() =>
+    client.invalidateQueries({ queryKey: requestKeys.personMissingAll(), refetchType: "none" }),
+  );
+  // The refresh starts with the end of the grid in view.
+  inView = true;
+  await act(() => client.invalidateQueries({ queryKey: requestKeys.personMissingAll() }));
+
+  expect(await screen.findByText("Couldn’t load more titles.")).toBeTruthy();
+  expect(load).toHaveBeenCalledTimes(1);
 });
 
 it("starts over from scratch when the first page fails after a refused cursor", async () => {
