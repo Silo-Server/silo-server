@@ -126,6 +126,27 @@ describe("SeasonCarousel with missing and upcoming seasons", () => {
     expect(mocks.calls.find((call) => call.seasonId === "season-3")?.enabled ?? false).toBe(false);
   });
 
+  // A poster the server did not cache loads from the metadata provider, which
+  // a viewer's network may block: a failed poster steps down to the next art.
+  it("falls back from a failed season poster to the series poster, then the season's name", () => {
+    const { container } = render(
+      <MemoryRouter>
+        <SeasonCarousel
+          seriesId="series-1"
+          seasons={[seasonOne]}
+          seriesPosterUrl="/series.jpg"
+          unavailable={[{ ...unavailable(3, "upcoming"), poster_url: "/season-3.jpg" }]}
+        />
+      </MemoryRouter>,
+    );
+    fireEvent.error(container.querySelector('img[src="/season-3.jpg"]')!);
+    const series = container.querySelector('img[src="/series.jpg"]');
+    expect(series).not.toBeNull();
+    fireEvent.error(series!);
+    expect(container.querySelector('img[src="/series.jpg"]')).toBeNull();
+    expect(screen.getAllByText("Season 3").length).toBeGreaterThan(1);
+  });
+
   it("states no season total when the library's seasons could not be read", () => {
     render(
       <MemoryRouter>

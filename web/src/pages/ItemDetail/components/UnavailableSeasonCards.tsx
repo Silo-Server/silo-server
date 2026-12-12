@@ -35,7 +35,10 @@ function seasonName(season: UnavailableSeason): string {
   return seasonDisplayName(season.season_number, season.title);
 }
 
-/** The season poster, else the series poster, faded; a blank frame names the season instead. */
+/**
+ * The season poster, else the series poster, faded; a blank frame names the
+ * season instead. A poster that fails to load gives way to the next one.
+ */
 function FadedPoster({
   season,
   seriesPosterUrl,
@@ -45,7 +48,8 @@ function FadedPoster({
   seriesPosterUrl?: string;
   className: string;
 }) {
-  const url = season.poster_url || seriesPosterUrl;
+  const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set());
+  const url = [season.poster_url, seriesPosterUrl].find((u) => u && !failed.has(u));
   if (!url) {
     return (
       <div className="text-muted-foreground bg-surface flex h-full items-center justify-center p-4 text-center text-sm font-medium">
@@ -60,6 +64,7 @@ function FadedPoster({
       className={`h-full w-full object-cover ${className}`}
       loading="lazy"
       decoding="async"
+      onError={() => setFailed((prev) => new Set(prev).add(url))}
     />
   );
 }
