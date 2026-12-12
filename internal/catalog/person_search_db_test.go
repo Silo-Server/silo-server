@@ -211,10 +211,10 @@ func TestJellyfinPersonReadsMatchNativeVisibilityPostgres(t *testing.T) {
 	}
 
 	t.Run("search pages walk person IDs, each page in name order", func(t *testing.T) {
-		// Renaming the first person and back stores a new row version at the
-		// end of the table, where a walk in table order would find them last.
-		exec(`UPDATE people SET name = name || '.' WHERE id = $1`, ids[movieCast])
-		exec(`UPDATE people SET name = rtrim(name, '.') WHERE id = $1`, ids[movieCast])
+		// The first three IDs now sort as B, C, Z. The first page must
+		// drop C (the extra ID), keeping B and Z in that order.
+		exec(`UPDATE people SET name = $2 WHERE id = $1`, ids[movieCast], "Z "+prefix)
+		defer exec(`UPDATE people SET name = $2 WHERE id = $1`, ids[movieCast], "A "+prefix)
 		// A page with more matches after it reports one more than it
 		// reached, so a client asks for the next page; the full last page
 		// and the empty page after it are exact.
@@ -222,7 +222,7 @@ func TestJellyfinPersonReadsMatchNativeVisibilityPostgres(t *testing.T) {
 			offset, total int
 			want          []int64
 		}{
-			{0, 3, people(movieCast, seriesCast)},
+			{0, 3, people(seriesCast, movieCast)},
 			{2, 4, people(guestStar, visibleAndHidden)},
 			{4, 4, people()},
 		} {
@@ -234,8 +234,7 @@ func TestJellyfinPersonReadsMatchNativeVisibilityPostgres(t *testing.T) {
 			for _, p := range page {
 				got = append(got, p.ID)
 			}
-			slices.Sort(got)
-			if total != tc.total || !slices.Equal(got, tc.want) || len(page) > 1 && page[0].Name >= page[1].Name {
+			if total != tc.total || !slices.Equal(got, tc.want) {
 				t.Fatalf("offset %d: page %+v, total %d", tc.offset, page, total)
 			}
 		}
@@ -274,9 +273,15 @@ func TestJellyfinPersonReadsMatchNativeVisibilityPostgres(t *testing.T) {
 		}
 	})
 	t.Run("a search inside one item counts exactly", func(t *testing.T) {
-		// The movie credits two people; a full second page of one would
-		// report an estimate of three.
-		page, total, err := repo.SearchVisibleWithOptions(ctx, PersonSearchOptions{Term: prefix, ContentID: movie, Limit: 1, Offset: 1, IncludeTotal: true})
+		// Both the count and the page need to work without a description cache.
+		cfg := pool.Config()
+		cfg.ConnConfig.DescriptionCacheCapacity = 0
+		uncached, err := pgxpool.NewWithConfig(ctx, cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer uncached.Close()
+		page, total, err := NewPersonRepository(uncached).SearchVisibleWithOptions(ctx, PersonSearchOptions{Term: prefix, ContentID: movie, Limit: 1, Offset: 1, IncludeTotal: true})
 		if err != nil {
 			t.Fatal(err)
 		}

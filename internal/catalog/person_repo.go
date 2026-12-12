@@ -1920,8 +1920,8 @@ type PersonSearchOptions struct {
 // repeat nor skip a person while the catalog is unchanged. It costs deep
 // pages of common terms: with 1.2 million people, a later page of "tom"
 // took about 0.3 s, against 0.05 s for an unordered walk.
-// A search never counts its matches. It reads one row past the page: with
-// IncludeTotal the total is Offset plus the page length, plus one more when
+// A search with IncludeTotal reads one row past the page instead of counting
+// every match. The total is Offset plus the page length, plus one more when
 // that row exists so a client asks for the next page. A search inside one
 // item (ContentID) is the exception: it pages in name order with an exact
 // total.
@@ -1976,12 +1976,12 @@ func (r *PersonRepository) SearchVisibleWithOptions(ctx context.Context, opts Pe
 	where := strings.Join(personConditions, " AND ")
 	limit, offset := max(opts.Limit, 0), max(opts.Offset, 0)
 	// A term can match a handful of names or most of the table, so each
-	// search is planned for its own term (searchPlanArgs).
+	// search is planned for its own term using the pool's supported mode.
 	plan := func(args []any) []any {
 		if opts.Term == "" {
 			return args
 		}
-		return searchPlanArgs(args)
+		return facetPlanArgs(r.pool, args)
 	}
 	var total int
 	if opts.IncludeTotal && !searchPage {
@@ -1992,7 +1992,7 @@ func (r *PersonRepository) SearchVisibleWithOptions(ctx context.Context, opts Pe
 	const columns = `p.id, p.name, p.sort_name, p.bio, p.birth_date, p.death_date, p.birthplace, p.homepage,
 	p.photo_path, p.photo_source_path, p.photo_thumbhash, p.tmdb_id, p.imdb_id, p.tvdb_id, p.plex_guid, p.created_at, p.updated_at, p.metadata_refresh_attempted_at`
 	pageLimit := limit
-	if searchPage && limit > 0 {
+	if searchPage && opts.IncludeTotal && limit > 0 {
 		// The row past the page tells a full last page from one with more
 		// matches after it.
 		pageLimit++
@@ -2022,12 +2022,8 @@ func (r *PersonRepository) SearchVisibleWithOptions(ctx context.Context, opts Pe
 	if err := rows.Err(); err != nil {
 		return nil, 0, err
 	}
-	if searchPage {
-		var estimate int
-		people, estimate = trimSearchPage(people, limit, offset)
-		if opts.IncludeTotal {
-			total = estimate
-		}
+	if searchPage && opts.IncludeTotal {
+		people, total = trimSearchPage(people, limit, offset)
 	}
 	return people, total, nil
 }
