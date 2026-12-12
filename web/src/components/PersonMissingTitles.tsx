@@ -70,19 +70,20 @@ export default function PersonMissingTitles({
     reloadedFor.current = reloadKey;
     void refetch();
   }, [requestsOn, listSaysOff, reloadKey, refetch]);
-  // A cursor the server refuses (the viewer's access changed since the first
-  // page) cannot be retried: drop the pages and start from the first one, so
+  // A cursor the server refuses, on a next page or within a refresh (the
+  // viewer's access, or the person's TMDB link, changed since the first
+  // page), cannot be retried: drop the pages and start from the first one, so
   // a failed restart shows the load error rather than the refused cursor.
-  // Every other cached list was read under the old access too, so it goes
-  // as well.
-  // That happens once per list on its own; a server that keeps refusing
-  // leaves the retry, which starts over again, to the viewer.
+  // Every other cached list may have been read under the old access too, so
+  // it goes as well. That happens once per list on its own; a server that
+  // keeps refusing leaves the retry, which starts over again, to the viewer,
+  // and the titles stay hidden meanwhile.
   const queryClient = useQueryClient();
   const restartedFor = useRef<string | null>(null);
   const cursorRefused =
-    isFetchNextPageError &&
-    error instanceof V2ProblemError &&
-    error.problemType === "invalid_cursor";
+    query.isError && error instanceof V2ProblemError && error.problemType === "invalid_cursor";
+  // Dropped lists are not read again; the shown one is named so it loads
+  // again from its first page even when the refusal left it without pages.
   const startOver = useCallback(() => {
     const own = requestKeys.personMissing(personId, mediaType, tmdbId);
     void queryClient.resetQueries({
@@ -101,8 +102,8 @@ export default function PersonMissingTitles({
   // in every cached filter it covers (any person's lists for a block, this
   // person's for a hidden person), so no later failure or filter switch
   // brings them back; what decides whether the view shows is read again: the
-  // request-block check, or the person. Only lists still holding pages
-  // restart, so a refusal that repeats cannot loop.
+  // request-block check, or the person. Only lists still holding pages are
+  // dropped (a shown one loads again), so a refusal that repeats cannot loop.
   const refusal =
     query.isError &&
     error instanceof V2ProblemError &&
@@ -144,7 +145,11 @@ export default function PersonMissingTitles({
       role="alert"
     >
       <p className="font-medium">{t("web.person.missingLoadFailed")}</p>
-      <Button variant="outline" size="sm" onClick={() => void refetch()}>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => (cursorRefused ? startOver() : void refetch())}
+      >
         <RefreshCw className="size-4" />
         {t("common.retry")}
       </Button>
@@ -153,7 +158,7 @@ export default function PersonMissingTitles({
   // A failed later page keeps the titles read so far; only a failed first
   // page replaces the grid. A failed refresh keeps the list it had, with a
   // retry above it, whether or not the list has more to load.
-  if (!query.data || refusal) return loadFailed("py-16");
+  if (!query.data || refusal || cursorRefused) return loadFailed("py-16");
   const refreshFailed = query.isRefetchError ? loadFailed("py-6") : null;
 
   const linked = query.data.pages[0]?.tmdb_linked ?? false;

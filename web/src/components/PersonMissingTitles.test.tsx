@@ -371,6 +371,52 @@ it("starts over from scratch when the first page fails after a refused cursor", 
   expect(load.mock.calls.filter((call) => call[2] === "c1")).toHaveLength(1);
 });
 
+it("drops a list whose refresh meets a refused cursor", async () => {
+  // The access changed between the refresh's first and second page.
+  const cursorRefused = new V2ProblemError("op", {
+    type: "https://siloserver.org/docs/api/v2/problems/invalid_cursor",
+    title: "Invalid cursor",
+    status: 400,
+  } as never);
+  const client = newClient();
+  client.setQueryData(requestKeys.personMissing("7", undefined), {
+    pages: [
+      { tmdb_linked: true, items: [title()], page: { has_more: true, next_cursor: "c1" } },
+      {
+        tmdb_linked: true,
+        items: [title(undefined, undefined, 2, "Ronin")],
+        page: { has_more: false },
+      },
+    ],
+    pageParams: [undefined, "c1"],
+  });
+  const sibling = requestKeys.personMissing("7", "series");
+  client.setQueryData(sibling, {
+    pages: [{ tmdb_linked: true, items: [] }],
+    pageParams: [undefined],
+  });
+  load
+    .mockResolvedValueOnce({
+      tmdb_linked: true,
+      items: [title()],
+      page: { has_more: true, next_cursor: "c2" },
+    })
+    .mockRejectedValueOnce(cursorRefused)
+    .mockResolvedValue({
+      tmdb_linked: true,
+      items: [title(undefined, undefined, 3, "Thief")],
+      page: { has_more: false },
+    });
+  mount(client);
+  await screen.findByText("Ronin");
+
+  await act(() => client.invalidateQueries({ queryKey: requestKeys.personMissingAll() }));
+
+  expect(await screen.findByText("Thief")).toBeTruthy();
+  expect(screen.queryByText("Ronin")).toBeNull();
+  expect(client.getQueryData(sibling)).toBeUndefined();
+});
+
 it("offers the watchlist bookmark only while requests are on", async () => {
   // The watchlist of missing titles is refused while requests are off.
   watchlist.enabled = true;
