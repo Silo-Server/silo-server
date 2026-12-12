@@ -20,7 +20,7 @@ const (
 	profileAvatarMaxFileSize  = 10 << 20
 )
 
-func normalizePresetAvatarReference(raw string) (string, error) {
+func normalizePresetAvatarReference(profileID, raw string) (string, error) {
 	value := strings.TrimSpace(raw)
 	if value == "" {
 		return "", nil
@@ -28,17 +28,11 @@ func normalizePresetAvatarReference(raw string) (string, error) {
 	if strings.HasPrefix(value, profileAvatarUploadPrefix) {
 		return "", fmt.Errorf("custom upload avatar references are not allowed in JSON profile updates")
 	}
-	if strings.HasPrefix(value, profileavatar.PresetPrefix) {
-		presetID := strings.TrimPrefix(value, profileavatar.PresetPrefix)
-		if !profileavatar.KnownPreset(presetID) {
-			return "", fmt.Errorf("unknown avatar preset")
-		}
-		return profileavatar.PresetPrefix + presetID, nil
-	}
-	if !profileavatar.KnownPreset(value) {
+	value = profileavatar.Reference(profileID, value)
+	if profileavatar.PresetURL(value) == "" {
 		return "", fmt.Errorf("unknown avatar preset")
 	}
-	return profileavatar.PresetPrefix + value, nil
+	return value, nil
 }
 
 // avatarBusyError is the retryable 503 for an avatar write that could not take

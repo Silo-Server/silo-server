@@ -114,7 +114,7 @@ type Dependencies struct {
 	// missing. Nil queues none.
 	ArtworkRepair artworkserve.Repairer
 	// AvatarStore holds uploaded profile avatars (the store
-	// handlers.NewProfileAvatarStore returns). Nil serves no user avatars.
+	// handlers.NewProfileAvatarStore returns). Nil disables uploaded avatars.
 	AvatarStore blobstore.Store
 
 	// Direct service dependencies (replaces Client)

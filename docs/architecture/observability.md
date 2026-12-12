@@ -523,9 +523,11 @@ server span named `jellycompat <METHOD> <route>` with `http.request.method`,
 started during the request are its children instead of separate root traces.
 The span carries no path, query, header value or body. A `/socket` span stays
 open for the life of the connection, as the native v2 socket spans do. It holds
-the session check made before the upgrade; the checks the socket repeats while
-connected each start their own trace, so a socket left open all day does not
-grow one trace without bound.
+the session check made before the upgrade. The checks the socket repeats while
+connected run outside that trace: each of their dependency spans starts a trace
+of its own, sampled on its own, so a socket left open all day does not grow one
+trace without bound. The native v2 sockets (events, playback control, admin
+logs and Watch Together) re-check their authority the same way.
 
 ## Trace trust, privacy and cost
 

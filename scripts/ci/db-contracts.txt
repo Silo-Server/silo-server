@@ -2,6 +2,9 @@
 # The dbpins runner requires every named test and subtest to pass without
 # skipping. Run against a disposable, migrated database with make test-db-contracts.
 
+# Live benchmark artwork across multiple library roots.
+./internal/scanbench TestLiveArtworkLargeSelectionDB
+
 # Library visibility, rating ceilings, mixed catalogs, and section results.
 ./internal/catalog TestDualLibraryItemDeniedByDisabledLibraryDB
 ./internal/catalog TestEpisodeOpensUnderEveryLibraryOfItsSeriesDB
@@ -623,6 +626,7 @@
 # local sidecar replaced under the same name.
 ./internal/metadata TestEnqueueRequeuesSucceededJobOnlyWhenAskedDB
 ./internal/metadata TestReplacedLocalSidecarRequeuesSucceededJobDB
+./internal/metadata TestLinkSkipsCurrentStillJobsDB
 
 # Local sidecar change detection lists scanned items and stores fingerprints.
 ./internal/metadata TestLocalSidecarRepositoryDB
@@ -745,6 +749,10 @@
 ./internal/trickplay TestReconcileSchedulesContinuationAfterReleasingClusterLockDB
 ./internal/trickplay TestReconcileRequeuesSheetsWhoseToneMapSourceChangedDB
 ./internal/trickplay TestReconcileAdoptsToneMapSourceOfOlderSheetsDB
+./internal/trickplay TestSidecarQueueLifecycleDB
+./internal/trickplay TestSidecarRemovedDuringImportDB
+./internal/trickplay TestSidecarChangeWakesBackoffDB
+./internal/trickplay TestRefusedSidecarRecipeChangeDB
 ./internal/subtitles TestAIPublicationPostgresLostReplyRetainsBytes
 ./internal/keptsub TestKeptTrackRowsAndGarbageDB
 ./internal/keptsub TestKeptTracksGoWithTheirFileDB
@@ -1130,6 +1138,7 @@
 # list, marked failed, leaves the user settings list working, and turning it off
 # returns its row.
 ./internal/api/handlers TestPluginListsKeepWorkingWithAnUnreadableArchiveDB
+./internal/api/handlers TestPluginSettingsSkipLegacyRouteDB
 
 # A refused automatic plugin update stays on its installation until it is
 # cleared or the installed version changes.
@@ -2027,9 +2036,17 @@
 ./internal/scanner TestReprobeOfChangedBytesStartsTheChapterThumbnailHoldOverDB
 ./internal/scanner TestChapterStateFromAnOlderRevisionIsNotWrittenDB
 
+# Movie duration, multipart changes and group overrides wake a parked match.
+./internal/metadata TestMatchQueueGroupOverrideWakesBackedOffRows
+
 # A scoped series root queue sync queues the roots with an eligible file at or
 # under the scope: a file, a season directory, and a parent of two roots.
 ./internal/metadata TestSeriesRootSyncInScopeQueuesRootsUnderScopeDB
+
+# A new NFO can resolve a rejected movie. Promoting a local ID keeps
+# edits and deletions that committed after the matcher read the item.
+./internal/metadata TestRescanResolvesRejectedMovieFromNewNFODB
+./internal/metadata TestLocalPromotionObservesConcurrentChangesDB
 
 # Access groups from sign-in provider groups: rules, pins, releases, provider switches.
 ./internal/auth TestAccountGroupManagementReportsAssigningProviderDB
@@ -2181,3 +2198,14 @@
 # still clears the skipped row of a tagged root.
 ./internal/catalog TestClearScanWarningWritesOnlyChangesDB
 ./internal/metadata TestScanClearsSkippedRowOfTaggedRootDB
+
+# Set-based catalog metadata replacement writes only changed or removed rows
+# without touching unchanged aliases, credits, videos, or unmanaged provider IDs.
+./internal/catalog TestWriteProviderAliasesDB
+./internal/catalog TestReplacePeopleDB
+./internal/catalog TestReplaceVideosDB
+./internal/catalog TestReplaceByContentIDWritesOnlyTheDifferenceDB
+
+# The person refresh sweep claims never-looked-up people by credit prominence
+# first; a newer id only breaks ties.
+./internal/catalog TestClaimRefreshCandidatesRanksProminenceBeforeIDDB

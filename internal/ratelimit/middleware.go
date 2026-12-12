@@ -239,7 +239,10 @@ func (mw *Middleware) allowIP(w http.ResponseWriter, r *http.Request, cfg Config
 // high-entropy secret the middleware cannot see, such as an autoscan source
 // token: the endpoint budget keeps slowing guesses with unknown secrets while
 // a sender holding a valid one is never refused for sharing an address with
-// them. Call it while building the router, before serving requests.
+// them. An authenticated request on the endpoint's budget is never admitted:
+// its route is not one of those public endpoints, and admit may read the
+// request body, which a route behind authentication reads from another copy
+// of the request. Call it while building the router, before serving requests.
 func (mw *Middleware) AdmitOverEndpointBudget(endpoint string, admit func(*http.Request) bool) {
 	mw.mu.Lock()
 	defer mw.mu.Unlock()
@@ -258,7 +261,7 @@ func (mw *Middleware) AdmitOverEndpointBudget(endpoint string, admit func(*http.
 // connection's own address, ten times that again; network access ingress
 // writes the header itself and skips it, as with the peer budget.
 func (mw *Middleware) admitOverBudget(r *http.Request, admit func(*http.Request) bool, clientIP, endpoint string, epRate Rate) bool {
-	if admit == nil {
+	if admit == nil || apimw.GetClaims(r.Context()) != nil {
 		return false
 	}
 	checkRate := authPeerRate(epRate)

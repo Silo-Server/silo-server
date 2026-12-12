@@ -6,10 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"slices"
 	"strings"
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
+	publicmanifest "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/manifest"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -121,6 +123,28 @@ func populatedCredential(value any) bool {
 	}
 }
 
+// Only the credential comparison may read a pre-canonicalization route.
+// Validate the old release with a single trailing slash removed in memory.
+// Never install or serve this copy.
+func previousConfigManifest(data []byte, installation *Installation) (*pluginv1.PluginManifest, error) {
+	manifest, err := publicmanifest.Load(data)
+	if err != nil {
+		return nil, err
+	}
+	for _, route := range manifest.GetHttpRoutes() {
+		if base, ok := strings.CutSuffix(route.GetPath(), "/"); ok && base != "" && base != "/" {
+			route.Path = base
+		}
+	}
+	if err := ValidateManifest(manifest); err != nil {
+		return nil, err
+	}
+	if manifest.GetPluginId() != installation.PluginID || manifest.GetVersion() != installation.Version {
+		return nil, errors.New("stored manifest does not match installation")
+	}
+	return manifest, nil
+}
+
 // guardReplacementCredentials runs under the parent installation lock while
 // its current manifest and saved settings still describe the same release.
 func (s *InstallationStore) guardReplacementCredentials(ctx context.Context, tx pgx.Tx, installation *Installation, candidate *pluginv1.PluginManifest) error {
@@ -137,13 +161,15 @@ func (s *InstallationStore) guardReplacementCredentials(ctx context.Context, tx 
 
 	var previous *pluginv1.PluginManifest
 	if len(oldManifestJSON) != 0 {
-		previous, err = LoadManifestBytes(oldManifestJSON)
-		if err != nil || previous.GetPluginId() != installation.PluginID || previous.GetVersion() != installation.Version {
+		previous, err = previousConfigManifest(oldManifestJSON, installation)
+		if err != nil {
 			return packageError(err, "Silo could not verify how the saved settings for this plugin must be redacted.")
 		}
 	} else if installation.Signature.State != SignatureStateVerified {
 		// Legacy installations can have only the manifest beside the installed binary.
-		previous = matchingInstalledManifest(InstalledManifestPath(installation.InstallPath), installation)
+		if data, err := os.ReadFile(InstalledManifestPath(installation.InstallPath)); err == nil {
+			previous, _ = previousConfigManifest(data, installation)
+		}
 	}
 	if previous == nil {
 		return s.guardReplacementWithoutManifest(ctx, tx, installation.ID)

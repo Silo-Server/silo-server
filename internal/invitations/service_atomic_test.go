@@ -7,6 +7,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/onboarding"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
 
@@ -48,6 +49,17 @@ func TestInvitationServiceCommittedOutcomesDB(t *testing.T) {
 	}
 	if len(sessions.logins) != 1 || len(sender.sent) != 1 {
 		t.Fatal("retry repeated committed effects")
+	}
+	// Removing the invitation history must not undo the skip, even when
+	// the first session could not start.
+	if err := f.repo.Delete(t.Context(), inv.ID); err != nil {
+		t.Fatal(err)
+	}
+	if skip, err := f.repo.SkippedTour(t.Context(), user.ID, onboarding.TourID); err != nil || !skip {
+		t.Fatalf("lost invitation tour skip: skip=%t err=%v", skip, err)
+	}
+	if skip, err := f.repo.SkippedTour(t.Context(), user.ID, "future"); err != nil || skip {
+		t.Fatalf("unexpected future skip: skip=%t err=%v", skip, err)
 	}
 	// A failed database insertion must not reach the sender.
 	if _, err := f.pool.Exec(t.Context(), `ALTER TABLE invitations ADD CONSTRAINT reject_fixture_email CHECK(email <> 'rejected@example.invalid')`); err != nil {

@@ -2138,7 +2138,7 @@
           "avatar": {
             "description": "Avatar reference; empty when none",
             "examples": [
-              "preset:fox"
+              "preset:farm-cow"
             ],
             "type": "string"
           },
@@ -2156,7 +2156,7 @@
           "avatar_url": {
             "description": "Where to fetch the avatar; absent when there is none to fetch",
             "examples": [
-              "/avatars/presets/fox.png"
+              "/profile-avatars/farm-cow.png"
             ],
             "format": "uri-reference",
             "type": "string"
@@ -31140,6 +31140,27 @@
             "format": "int64",
             "type": "integer"
           },
+          "sidecar_status": {
+            "description": "Why the file has no sidecar previews: its library only imports sidecars and none is there yet, the sidecar's journal names another version of the video, or the sidecar cannot be used; omitted otherwise",
+            "enum": [
+              "awaiting_sidecar",
+              "sidecar_stale",
+              "sidecar_invalid"
+            ],
+            "type": "string"
+          },
+          "source": {
+            "description": "Where the published previews came from: made with FFmpeg, or imported from a Jellyfin .trickplay folder or a .bif file beside the video; omitted when none are published",
+            "enum": [
+              "generated",
+              "sidecar_trickplay",
+              "sidecar_bif"
+            ],
+            "examples": [
+              "generated"
+            ],
+            "type": "string"
+          },
           "state": {
             "description": "off when the file's library does not generate previews; unusable when the file cannot yield them until it changes",
             "enum": [
@@ -31194,6 +31215,14 @@
       "AdminTrickplayLibrary": {
         "additionalProperties": false,
         "properties": {
+          "awaiting_sidecar": {
+            "description": "Pending files of a library that only imports sidecars, waiting for a usable one to appear",
+            "examples": [
+              0
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
           "library_id": {
             "description": "Opaque identifier",
             "examples": [
@@ -31238,6 +31267,13 @@
             "format": "int64",
             "type": "integer"
           },
+          "trickplay_generate": {
+            "description": "The library makes previews with FFmpeg for files without a usable sidecar; false imports sidecars only",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          },
           "unusable": {
             "examples": [
               2
@@ -31253,7 +31289,9 @@
           "running",
           "ready",
           "unusable",
-          "sheet_bytes"
+          "sheet_bytes",
+          "trickplay_generate",
+          "awaiting_sidecar"
         ],
         "type": "object"
       },
@@ -34792,7 +34830,7 @@
             "type": "string"
           },
           "position_seconds": {
-            "description": "The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true); other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card",
+            "description": "The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card",
             "format": "double",
             "type": "number"
           },
@@ -35353,7 +35391,7 @@
             "type": "array"
           },
           "position_seconds": {
-            "description": "The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true); other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card",
+            "description": "The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card",
             "format": "double",
             "type": "number"
           },
@@ -36005,7 +36043,7 @@
             "type": "string"
           },
           "name_prefix": {
-            "description": "Alphabetical jump: only titles whose sort title (or title, when none is set) starts here",
+            "description": "Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. PostgreSQL cursor searches with q and no rule groups ignore name_prefix.",
             "type": "string"
           },
           "order": {
@@ -45105,7 +45143,7 @@
             "type": "string"
           },
           "position_seconds": {
-            "description": "The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true); other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card",
+            "description": "The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card",
             "format": "double",
             "type": "number"
           },
@@ -47325,9 +47363,16 @@
             "type": "array"
           },
           "trickplay_enabled": {
-            "description": "Generate seek-bar preview images for the library's video files",
+            "description": "Seek-bar preview images for the library's video files",
             "examples": [
               false
+            ],
+            "type": "boolean"
+          },
+          "trickplay_generate": {
+            "description": "Make seek-bar previews with FFmpeg for files without a usable sidecar (a Jellyfin .trickplay folder or an Emby/Roku .bif file beside the video); false imports sidecars only",
+            "examples": [
+              true
             ],
             "type": "boolean"
           },
@@ -47358,6 +47403,7 @@
           "chapter_thumbnails_supported",
           "intro_detection_enabled",
           "trickplay_enabled",
+          "trickplay_generate",
           "trickplay_supported",
           "box_sets_enabled",
           "box_set_min_movies",
@@ -47425,6 +47471,13 @@
             ],
             "type": "boolean"
           },
+          "trickplay_sidecars": {
+            "description": "This build imports seek-bar previews from Jellyfin .trickplay folders and Emby/Roku .bif files beside videos, and supports the per-library trickplay_generate setting",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          },
           "trickplay_supported": {
             "description": "Whether public asset storage is configured so seek previews can be enabled, including before the first library is created",
             "examples": [
@@ -47436,6 +47489,7 @@
         "required": [
           "realtime_monitoring",
           "trickplay",
+          "trickplay_sidecars",
           "trickplay_supported",
           "ignore_unmatched",
           "box_sets",
@@ -47720,9 +47774,16 @@
             "type": "array"
           },
           "trickplay_enabled": {
-            "description": "Generate seek-bar preview images; requires public asset storage",
+            "description": "Seek-bar preview images; requires public asset storage",
             "examples": [
               false
+            ],
+            "type": "boolean"
+          },
+          "trickplay_generate": {
+            "description": "Make seek-bar previews with FFmpeg for files without a usable sidecar; omitted means true, false imports sidecars only",
+            "examples": [
+              true
             ],
             "type": "boolean"
           },
@@ -48550,9 +48611,16 @@
             "type": "array"
           },
           "trickplay_enabled": {
-            "description": "Generate seek-bar preview images; turning it off deletes the library's previews",
+            "description": "Seek-bar preview images; turning it off deletes the library's previews",
             "examples": [
               false
+            ],
+            "type": "boolean"
+          },
+          "trickplay_generate": {
+            "description": "Make seek-bar previews with FFmpeg for files without a usable sidecar; false imports sidecars only and keeps previews FFmpeg already made",
+            "examples": [
+              true
             ],
             "type": "boolean"
           },
@@ -57333,7 +57401,7 @@
           "avatar": {
             "description": "Avatar reference; empty when none",
             "examples": [
-              "preset:fox"
+              "preset:farm-cow"
             ],
             "type": "string"
           },
@@ -57351,7 +57419,7 @@
           "avatar_url": {
             "description": "Where to fetch the avatar; absent when there is none to fetch",
             "examples": [
-              "/avatars/presets/fox.png"
+              "/profile-avatars/farm-cow.png"
             ],
             "format": "uri-reference",
             "type": "string"
@@ -57558,6 +57626,13 @@
             ],
             "type": "boolean"
           },
+          "farm_avatars_supported": {
+            "description": "Whether profile writes accept the bundled preset:farm- avatar references",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          },
           "items": {
             "description": "The page's items; empty, never null",
             "items": {
@@ -57605,6 +57680,7 @@
           "max_advisory_age_supported",
           "require_advisory_age_supported",
           "requests_allowed_supported",
+          "farm_avatars_supported",
           "items"
         ],
         "type": "object"
@@ -57657,7 +57733,7 @@
           "avatar": {
             "description": "Preset avatar reference",
             "examples": [
-              "preset:fox"
+              "preset:farm-cow"
             ],
             "type": "string"
           },
@@ -58263,7 +58339,7 @@
           "avatar": {
             "description": "Preset avatar reference; null removes the avatar",
             "examples": [
-              "preset:fox"
+              "preset:farm-cow"
             ],
             "type": [
               "string",
@@ -68560,7 +68636,7 @@
             "type": "string"
           },
           "position_seconds": {
-            "description": "The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true); other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card",
+            "description": "The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card",
             "format": "double",
             "type": "number"
           },
@@ -68999,7 +69075,7 @@
             "type": "string"
           },
           "position_seconds": {
-            "description": "The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true); other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card",
+            "description": "The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card",
             "format": "double",
             "type": "number"
           },
@@ -164209,12 +164285,12 @@
             }
           },
           {
-            "description": "Alphabetical jump: only titles whose sort title (or title, when none is set) starts here",
+            "description": "Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. PostgreSQL cursor searches with q and no rule groups ignore name_prefix.",
             "explode": false,
             "in": "query",
             "name": "name_prefix",
             "schema": {
-              "description": "Alphabetical jump: only titles whose sort title (or title, when none is set) starts here",
+              "description": "Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. PostgreSQL cursor searches with q and no rule groups ignore name_prefix.",
               "type": "string"
             }
           },
@@ -185598,12 +185674,12 @@
             }
           },
           {
-            "description": "Alphabetical jump: only titles whose sort title (or title, when none is set) starts here",
+            "description": "Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. PostgreSQL cursor searches with q and no rule groups ignore name_prefix.",
             "explode": false,
             "in": "query",
             "name": "name_prefix",
             "schema": {
-              "description": "Alphabetical jump: only titles whose sort title (or title, when none is set) starts here",
+              "description": "Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. PostgreSQL cursor searches with q and no rule groups ignore name_prefix.",
               "type": "string"
             }
           },
@@ -200891,11 +200967,11 @@
         "operationId": "uploadDiagnosticsReport",
         "parameters": [
           {
-            "description": "Optional captured report attribution. Must belong to this account and cannot be a child profile; independent of the current viewer.",
+            "description": "Optional ID of the profile that captured the report. It can be a child profile and may differ from the current viewer. If the manifest also names a profile, the two IDs must match or the upload is rejected. A matching ID that is not a profile on this account is ignored.",
             "in": "header",
             "name": "X-Profile-Id",
             "schema": {
-              "description": "Optional captured report attribution. Must belong to this account and cannot be a child profile; independent of the current viewer.",
+              "description": "Optional ID of the profile that captured the report. It can be a child profile and may differ from the current viewer. If the manifest also names a profile, the two IDs must match or the upload is rejected. A matching ID that is not a profile on this account is ignored.",
               "type": "string"
             }
           }
@@ -201585,11 +201661,11 @@
             }
           },
           {
-            "description": "Optional captured report attribution. Must belong to this account and cannot be a child profile; independent of the current viewer.",
+            "description": "Optional ID of the profile that captured the report. It can be a child profile and may differ from the current viewer. If the manifest also names a profile, the two IDs must match or the upload is rejected. A matching ID that is not a profile on this account is ignored.",
             "in": "header",
             "name": "X-Profile-Id",
             "schema": {
-              "description": "Optional captured report attribution. Must belong to this account and cannot be a child profile; independent of the current viewer.",
+              "description": "Optional ID of the profile that captured the report. It can be a child profile and may differ from the current viewer. If the manifest also names a profile, the two IDs must match or the upload is rejected. A matching ID that is not a profile on this account is ignored.",
               "type": "string"
             }
           }
