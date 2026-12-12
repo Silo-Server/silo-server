@@ -325,7 +325,8 @@ func (h *RecommendationsHandler) swipeCards(ctx context.Context, candidates []me
 
 // buildContinueCards returns CW + Next Up items as swipe cards.
 func (h *RecommendationsHandler) buildContinueCards(ctx context.Context, userID int, profileID string, filter catalog.AccessFilter, excludeIDs map[string]struct{}, limit int) ([]mergedItem, bool) {
-	cwItems, nextUpItems, err := h.fetchLiveCWAndNextUp(ctx, userID, profileID, filter, limit+len(excludeIDs))
+	// Keep one extra playable candidate so exclusions cannot hide the next page.
+	cwItems, nextUpItems, err := h.fetchLiveCWAndNextUp(ctx, userID, profileID, filter, limit+len(excludeIDs)+1)
 	if err != nil {
 		slog.WarnContext(ctx, "WatchTonightCards: CW/NextUp fetch failed", "component", "api", "user_id", userID, "error", err)
 		return nil, false

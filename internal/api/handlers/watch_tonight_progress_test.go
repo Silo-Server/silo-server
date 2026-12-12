@@ -306,3 +306,19 @@ func TestWatchTonightMissingProgressLeavesRoomForNextUp(t *testing.T) {
 		t.Fatalf("want both Next Up cards, got %v, %v", view.Items, err)
 	}
 }
+
+func TestWatchTonightContinueHasMorePastExcludedProgress(t *testing.T) {
+	store := &pagedProgressStore{}
+	var fetcher stubDiscoverFetcher
+	for _, id := range []string{"missing", "a", "b", "x", "c"} {
+		store.entries = append(store.entries, userstore.WatchProgress{MediaItemID: id})
+		if id != "missing" {
+			fetcher.items = append(fetcher.items, &models.MediaItem{ContentID: id, Type: "movie"})
+		}
+	}
+	h := &RecommendationsHandler{storeProvider: store, Fetcher: fetcher, WatchTonightFetcher: droppedPrefixFetcher{}}
+	view, err := h.WatchTonightCards(t.Context(), 7, "p1", catalog.AccessFilter{}, "continue", nil, map[string]struct{}{"x": {}}, 2)
+	if err != nil || !view.HasMore || len(view.Cards) != 2 || view.Cards[0].ContentID != "a" || view.Cards[1].ContentID != "b" {
+		t.Fatalf("want a and b with a further card available, got %v, hasMore=%v, err=%v", view.Cards, view.HasMore, err)
+	}
+}
