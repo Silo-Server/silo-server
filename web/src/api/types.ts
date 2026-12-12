@@ -3763,6 +3763,7 @@ export interface StaleMediaID {
 }
 
 export interface CreateLibraryRequest {
+  providers?: SetLibraryChainRequest;
   paths: string[];
   type: string;
   name: string;

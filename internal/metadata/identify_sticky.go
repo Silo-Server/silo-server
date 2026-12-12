@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/contentid"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -98,7 +99,7 @@ func declaredLocalIDs(local []localIdentityHint) map[string]string {
 // local provider out because the IDs its files declare name a different
 // title than the identity the run keeps, and logs the conflict. IDs in stale
 // (recorded 404s) are left out on both sides.
-func (s *MetadataService) localIdentityConflict(ctx context.Context, mode RefreshMode, contentID string, local []localIdentityHint, stored map[string]string, stale providerIDValueSet) (bool, error) {
+func (s *MetadataService) localIdentityConflict(ctx context.Context, mode RefreshMode, contentID string, local []localIdentityHint, stored, durable map[string]string, stale providerIDValueSet) (bool, error) {
 	declared := declaredLocalIDs(local)
 	suppressProviderIDValues(declared, stale)
 	if len(declared) == 0 {
@@ -108,6 +109,19 @@ func (s *MetadataService) localIdentityConflict(ctx context.Context, mode Refres
 	// another case than the sanitized one the file declares.
 	stored = canonicalIdentityProviderIDs(stored)
 	suppressProviderIDValues(stored, stale)
+	// A local item chosen by a specialist provider can have an identity
+	// without any canonical IDs. The old NFO cannot confirm that choice.
+	if len(stored) == 0 && contentid.IsLocal(contentID) {
+		chosen, err := s.identityChosen(ctx, contentID)
+		if err != nil || !chosen {
+			return false, err
+		}
+		for _, key := range providerIDLookupKeys(durable) {
+			if !slices.Contains(trustedSearchIDKeys, key) && !stale.has(key, durable[key]) {
+				return true, nil
+			}
+		}
+	}
 	if !identityChoiceCorrects(declared, stored) {
 		// The file confirms or extends the stored identity.
 		return false, nil
@@ -193,5 +207,5 @@ func (s *MetadataService) seriesIdentityConflict(ctx context.Context, series *mo
 	if err != nil {
 		return false, err
 	}
-	return s.localIdentityConflict(ctx, ModeScheduledRefresh, series.ContentID, hints, storedItemIdentity(series, durable, stale), stale)
+	return s.localIdentityConflict(ctx, ModeScheduledRefresh, series.ContentID, hints, storedItemIdentity(series, durable, stale), durable, stale)
 }
