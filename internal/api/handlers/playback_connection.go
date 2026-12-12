@@ -310,7 +310,7 @@ func bufferedVersionBudgetV3(req playback.StartRequestV3) int {
 // The mounted file supplies the bitrate and track context. The requested
 // edition anchors discovery when playback is already on an alias. Carry an
 // audio refusal into the ordinary fallback search in the same pass.
-func (h *PlaybackHandler) lowerBufferedVersion(r *http.Request, req playback.StartRequestV3, base, edition *models.MediaFile, audio int, p *planningV3, desired *playback.DesiredTracksV3) (*models.MediaFile, playback.StartRequestV3, int) {
+func (h *PlaybackHandler) lowerBufferedVersion(r *http.Request, req playback.StartRequestV3, base, edition *models.MediaFile, audio int, p *planningV3) (*models.MediaFile, playback.StartRequestV3, int) {
 	p.audioLanguage = ""
 	if req.QualityPreference != playback.QualityAutoV3 || !req.AllowsAlternateVersions() {
 		return base, req, audio
@@ -365,7 +365,7 @@ func (h *PlaybackHandler) lowerBufferedVersion(r *http.Request, req playback.Sta
 	})
 	for _, version := range fitting {
 		candidate := version.file
-		next, nextAudio, ok := h.bufferedCandidateTracksV3(r, req, base, candidate, audio, desired)
+		next, nextAudio, ok := h.bufferedCandidateTracksV3(r, req, base, candidate, audio, p.desired)
 		if !ok {
 			continue
 		}
@@ -382,7 +382,7 @@ func (h *PlaybackHandler) lowerBufferedVersion(r *http.Request, req playback.Sta
 		if result.Terminal != nil && result.Terminal.Reason == playback.TerminalAudioTranscodingDisabledV3 {
 			// As in ordinary fallback, a smaller copy must keep the selected
 			// language when it replaces a route that cannot convert audio.
-			p.audioLanguage = fallbackAudioLanguageV3(base, audio)
+			p.audioLanguage = p.selectedAudioLanguage(base, audio)
 		}
 		if result.Plan != nil && result.Plan.Delivery != playback.DeliveryTranscodeHLSV3 {
 			return candidate, next, nextAudio

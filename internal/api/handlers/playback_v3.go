@@ -2008,6 +2008,9 @@ type planningV3 struct {
 	attemptedKeys        []string
 	// Only a start with no explicit or saved track can refine this preference on a sibling.
 	preferredAudio *int
+	// desired is the attempt's track intent; nil remaps from the effective
+	// file's selection instead.
+	desired *playback.DesiredTracksV3
 	// Set once an audio refusal rules out a version in this pass.
 	audioLanguage string
 }
@@ -2091,7 +2094,7 @@ func (h *PlaybackHandler) planStartPassV3(r *http.Request, keys keyPassV3, req p
 		pass.planning.preferredAudio = &preferredAudio
 	}
 	bufferedBase := effectiveFile
-	effectiveFile, req, audioIndex = h.lowerBufferedVersion(r, req, effectiveFile, effectiveFile, audioIndex, &pass.planning, nil)
+	effectiveFile, req, audioIndex = h.lowerBufferedVersion(r, req, effectiveFile, effectiveFile, audioIndex, &pass.planning)
 	if refineAudio && !settings.ViewerAudioTranscodeDisabled && effectiveFile != bufferedBase {
 		audioIndex = h.playableStartAudioV3(r.Context(), req, requestedFile, effectiveFile, remapAudioIndexV3(requestedFile, effectiveFile, preferredAudio), settings)
 	}
@@ -2201,6 +2204,17 @@ func fallbackAudioLanguageV3(file *models.MediaFile, index int) string {
 	return lang.PrimaryLanguage(file.AudioTracks[index].Language)
 }
 
+// A mounted alternate can lack the selected track. In that case the
+// attempt still knows which language the viewer asked for.
+func (p planningV3) selectedAudioLanguage(file *models.MediaFile, index int) string {
+	if p.desired != nil && p.desired.Audio != nil {
+		if language := lang.PrimaryLanguage(p.desired.Audio.Track.Language); language != "" {
+			return language
+		}
+	}
+	return fallbackAudioLanguageV3(file, index)
+}
+
 // planAlternateVersionV3 replaces planned, which the planner refused for a
 // reason another version can avoid, with the first authorized version that
 // plans. A version that drops the viewer's subtitle is held back in case none
@@ -2210,11 +2224,12 @@ func fallbackAudioLanguageV3(file *models.MediaFile, index int) string {
 func (h *PlaybackHandler) planAlternateVersionV3(ctx context.Context, f alternateFallbackV3, planned alternateCandidateV3) (chosen alternateCandidateV3, subtitleDegraded, subtitleNotShown bool) {
 	// Audio permission alone blocked this track. A copy in another language
 	// cannot replace it, even when the client can decode that copy.
+	selectedLanguage := f.planning.selectedAudioLanguage(planned.file, planned.audioIndex)
 	audioRefused := planned.result.Terminal != nil && planned.result.Terminal.Reason == playback.TerminalAudioTranscodingDisabledV3
 	if audioRefused {
-		f.planning.audioLanguage = fallbackAudioLanguageV3(planned.file, planned.audioIndex)
+		f.planning.audioLanguage = selectedLanguage
 	}
-	var firstFailure, droppedSubtitle *alternateCandidateV3
+	var firstFailure, droppedSubtitle, matchingAudio *alternateCandidateV3
 	for _, alternate := range f.alternates {
 		// Parts of a presentation share the item and edition, but play different content.
 		if alternate == nil || alternate.PresentationPartIndex != planned.file.PresentationPartIndex {
@@ -2228,7 +2243,7 @@ func (h *PlaybackHandler) planAlternateVersionV3(ctx context.Context, f alternat
 		case candidate.result.Terminal != nil:
 			// A video refusal can also lead to a copy that needs audio conversion.
 			if candidate.result.Terminal.Reason == playback.TerminalAudioTranscodingDisabledV3 {
-				f.planning.audioLanguage = fallbackAudioLanguageV3(planned.file, planned.audioIndex)
+				f.planning.audioLanguage = selectedLanguage
 			}
 			if firstFailure == nil {
 				firstFailure = &candidate
@@ -2240,9 +2255,17 @@ func (h *PlaybackHandler) planAlternateVersionV3(ctx context.Context, f alternat
 			if droppedSubtitle == nil || f.isRequestedEdition(candidate.file) {
 				droppedSubtitle = &candidate
 			}
+			// A later audio refusal can rule out the first held copy.
+			if selectedLanguage != "" && (matchingAudio == nil || f.isRequestedEdition(candidate.file)) &&
+				fallbackAudioLanguageV3(candidate.file, candidate.audioIndex) == selectedLanguage {
+				matchingAudio = &candidate
+			}
 		default:
 			return candidate, false, false
 		}
+	}
+	if f.planning.audioLanguage != "" {
+		droppedSubtitle = matchingAudio
 	}
 	// A held-back requested edition is already the picture the viewer asked
 	// for, so it keeps its place.
@@ -2564,7 +2587,7 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 		// the same version, or nothing plays without it, the limit lowered
 		// nothing.
 		readingErr := h.applyConnectionReading(r, &unlimitedReq, pass.read)
-		unlimitedFile, unlimitedReq, unlimitedAudioIndex = h.lowerBufferedVersion(r, unlimitedReq, unlimitedFile, unlimitedFile, unlimitedAudioIndex, &planning, nil)
+		unlimitedFile, unlimitedReq, unlimitedAudioIndex = h.lowerBufferedVersion(r, unlimitedReq, unlimitedFile, unlimitedFile, unlimitedAudioIndex, &planning)
 		unlimited, _ := h.planStartV3(r, planning, unlimitedReq, alternateBase, unlimitedFile, unlimitedAudioIndex)
 		if readingErr != nil || unlimited.result.Plan == nil || deliveredKbpsV3(result.Plan) >= deliveredKbpsV3(unlimited.result.Plan) {
 			result.Plan.BandwidthLimit = nil
@@ -6042,9 +6065,6 @@ type replanPlanningV3 struct {
 	currentEffectiveFile         *models.MediaFile
 	currentEffectiveStart        playback.StartRequestV3
 	keptActiveEditionForSubtitle bool
-	// desired is the attempt's track intent; nil remaps from the effective
-	// file's selection instead.
-	desired *playback.DesiredTracksV3
 	// renditionTracks answers which tracks of the file playing the source's
 	// index reads, from the on-demand renditions its stream already serves,
 	// so a track change plans the same renditions without reading the index
@@ -6684,7 +6704,7 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 			read: keys.read,
 		}
 		var toneMapCapabilityErr error
-		passPlanning := planningV3{plannerRequestedFile: plannerRequestedFile, attemptedKeys: attemptedKeys}
+		passPlanning := planningV3{plannerRequestedFile: plannerRequestedFile, attemptedKeys: attemptedKeys, desired: desired}
 		if !seekScopedRecovery {
 			if err := h.applyConnectionReading(r, &pass.start, keys.read); err != nil {
 				pass.err = &transportErrorV3{reason: "internal_error", message: "Connection observations are temporarily unavailable.", retryable: true, cause: err}
@@ -6705,7 +6725,7 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 			}
 			passPlanning.settings, pass.plannerSettingsErr = h.plannerSettingsV3Result(r.Context())
 			if choosesVersion {
-				pass.file, pass.start, pass.audioIndex = h.lowerBufferedVersion(r, pass.start, pass.file, edition, pass.audioIndex, &passPlanning, desired)
+				pass.file, pass.start, pass.audioIndex = h.lowerBufferedVersion(r, pass.start, pass.file, edition, pass.audioIndex, &passPlanning)
 			}
 			if requestedEditionResolved {
 				passPlanning.lowerVersion = h.lowerVersionV3(r.Context(), pass.start, requestedFile, passPlanning.settings, requestAccessFilter(r))
@@ -6715,8 +6735,8 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 			planningV3: passPlanning,
 			operation:  operation, requestedFile: requestedFile,
 			currentEffectiveFile: currentEffectiveFile, currentEffectiveStart: currentEffectiveStart,
-			keptActiveEditionForSubtitle: keptActiveEditionForSubtitle, desired: desired,
-			renditionTracks: pinnedRenditionTracksForRecordV3(record),
+			keptActiveEditionForSubtitle: keptActiveEditionForSubtitle,
+			renditionTracks:              pinnedRenditionTracksForRecordV3(record),
 		}
 		if seekReanchor {
 			if pass.err = h.reanchorFrozenSeekV3(r.Context(), record, req.PositionSeconds, &pass); pass.err != nil {
@@ -6806,7 +6826,7 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 			readingErr = h.applyConnectionReading(r, &unlimitedStart, pass.read)
 		}
 		if choosesVersion {
-			unlimitedFile, unlimitedStart, unlimitedAudioIndex = h.lowerBufferedVersion(r, unlimitedStart, unlimitedFile, edition, unlimitedAudioIndex, &planning.planningV3, desired)
+			unlimitedFile, unlimitedStart, unlimitedAudioIndex = h.lowerBufferedVersion(r, unlimitedStart, unlimitedFile, edition, unlimitedAudioIndex, &planning.planningV3)
 		}
 		unlimited, unlimitedErr := h.planReplanV3(r, planning, unlimitedStart, unlimitedFile, unlimitedAudioIndex, false)
 		if readingErr != nil || unlimitedErr != nil || unlimited.result.Plan == nil || deliveredKbpsV3(result.Plan) >= deliveredKbpsV3(unlimited.result.Plan) {

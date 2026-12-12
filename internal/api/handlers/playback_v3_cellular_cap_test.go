@@ -50,7 +50,7 @@ func TestLowerBufferedVersionForIntentUnknownSourceBitrateAndServerCapBoundary(t
 		req := httptest.NewRequest(http.MethodPost, "/", nil).WithContext(newAuthorizedPlaybackContext())
 		chosen, _, _ := handler.lowerBufferedVersion(
 			req, startRequest, source, source, 0,
-			&planningV3{settings: playback.PlannerSettingsV3{TranscodeEnabled: true, Allow4KTranscode: true}}, nil,
+			&planningV3{settings: playback.PlannerSettingsV3{TranscodeEnabled: true, Allow4KTranscode: true}},
 		)
 		if chosen.ID != alternate.ID {
 			t.Fatalf("unknown bitrate base with 10 Mbps cap chose file %d, want sibling %d", chosen.ID, alternate.ID)
@@ -69,7 +69,7 @@ func TestLowerBufferedVersionForIntentUnknownSourceBitrateAndServerCapBoundary(t
 		req := httptest.NewRequest(http.MethodPost, "/", nil).WithContext(ctx)
 		chosen, _, _ := handler.lowerBufferedVersion(
 			req, startRequest, source, source, 0,
-			&planningV3{settings: playback.PlannerSettingsV3{TranscodeEnabled: true, Allow4KTranscode: true}}, nil,
+			&planningV3{settings: playback.PlannerSettingsV3{TranscodeEnabled: true, Allow4KTranscode: true}},
 		)
 		if chosen.ID != source.ID {
 			t.Fatalf("server cap alone chose file %d, want original %d", chosen.ID, source.ID)

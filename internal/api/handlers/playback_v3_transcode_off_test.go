@@ -259,6 +259,42 @@ func TestAutoKeepsLanguageWhenSkippingForbiddenAudioConversion(t *testing.T) {
 	}
 	versions := []*models.MediaFile{large, version(83, 7000, "es", "ac3"), version(84, 5000, "en", "aac"), version(85, 4000, "es", "aac")}
 	limits := playback.SessionLimits{TranscodingDisabled: true, AudioTranscodingDisabled: true}
+	t.Run("replan remembers the selected language if the original disappears", func(t *testing.T) {
+		english, surround, spanish := version(82, 7000, "en", "aac"), version(83, 5500, "es", "ac3"), versions[3]
+		request := v3HandlerStartRequest()
+		request.AudioTrackIndex, request.BandwidthCapKbps = new(0), new(7500)
+		request.QualityPreference = playback.QualityAutoV3
+		handler, played := startWithAudioLimitsV3(t, limits, request, large, large, english, surround, spanish)
+		if played.PlaybackPlan == nil || played.PlaybackPlan.EffectiveMediaFileID != english.ID {
+			t.Fatal("expected the highest bitrate alternate before the original disappeared")
+		}
+		handler.fileResolver = mapPlaybackFileResolver{files: map[int]*models.MediaFile{english.ID: english, surround.ID: surround, spanish.ID: spanish}}
+		handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{large.ContentID: {english, surround, spanish}}}
+		change := autoAudioQualityChangeV3(request, played.PlaybackPlan).Request
+		change.BandwidthCapKbps = new(6000)
+		replan := replanPlaybackDecisionV2(t, handler, played.SessionID, change)
+		if replan.PlaybackPlan == nil || replan.PlaybackPlan.EffectiveMediaFileID != spanish.ID {
+			t.Fatalf("expected the Spanish AAC copy, got terminal %+v", replan.Terminal)
+		}
+	})
+	t.Run("subtitle fallback also keeps the selected language", func(t *testing.T) {
+		source := version(42, 32000, "es", "aac")
+		source.CodecVideo, source.VideoTracks[0].Codec = "hevc", "hevc"
+		english := version(82, 7500, "en", "aac")
+		surround := version(83, 7000, "es", "ac3")
+		for _, file := range []*models.MediaFile{source, surround} {
+			file.ExternalSubtitles = []models.ExternalSubtitle{{Path: writePlaybackTestMediaFile(t, "movie.srt"), Language: "es", Format: "srt"}}
+		}
+		request := v3HandlerStartRequest()
+		request.SubtitleTrackIndex = new(0)
+		_, played := startWithAudioLimitsV3(t, limits, request, source, source, english, surround, versions[3])
+		if played.PlaybackPlan == nil {
+			t.Fatalf("expected Spanish AAC without subtitles, got %+v", played.Terminal)
+		}
+		if got := played.PlaybackPlan.EffectiveMediaFileID; got != 85 {
+			t.Fatalf("played file %d, want Spanish AAC on file 85", got)
+		}
+	})
 	t.Run("ordinary fallback after Auto runs out of copies", func(t *testing.T) {
 		source := version(42, 32000, "es", "aac")
 		source.CodecVideo, source.VideoTracks[0].Codec = "hevc", "hevc"
@@ -327,7 +363,7 @@ func startWithAudioLimitsV3(t *testing.T, limits playback.SessionLimits, request
 	t.Helper()
 	handler := audioLimitsHandlerV3(limits, requested, versions...)
 	request.FileID = requested.ID
-	request.ClientPlaybackContext.Deliveries[playback.DeliveryClassProgressiveV3] = playback.DeliveryCapabilityV3{Enabled: true, SupportedOnDevice: true}
+	request.ClientPlaybackContext.Deliveries[playback.DeliveryClassProgressiveV3] = playback.DeliveryCapabilityV3{Enabled: true, SupportedOnDevice: true, Subtitles: playback.DeliverySubtitleCapabilitiesV3{SidecarText: true}}
 	request.ClientPlaybackContext.Deliveries[playback.DeliveryClassHLSV3] = playback.DeliveryCapabilityV3{
 		Enabled: true, SupportedOnDevice: true, Containers: []string{"hls"},
 		VideoCodecs: []string{"h264"}, AudioDecodeCodecs: []string{"aac"},
