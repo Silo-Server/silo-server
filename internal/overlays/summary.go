@@ -260,51 +260,62 @@ func hdrTypeFromTracks(tracks []models.VideoTrack) string {
 }
 
 func normalizeAudio(file *models.MediaFile) string {
-	defaultCandidates := make([]string, 0, 4)
-	candidates := make([]string, 0, len(file.AudioTracks)*4+1)
+	var hasDefault bool
 	for _, track := range file.AudioTracks {
-		atmos := atmosProfile(track.Profile)
 		if track.Default {
-			defaultCandidates = append(defaultCandidates, atmos, track.Title, track.EmbeddedTitle, track.Codec)
+			hasDefault = true
+			if label := audioTrackLabel(track); label != "" {
+				return label
+			}
 		}
-		candidates = append(candidates, atmos, track.Title, track.EmbeddedTitle, track.Codec)
 	}
-	if len(defaultCandidates) > 0 {
-		defaultCandidates = append(defaultCandidates, file.CodecAudio)
-	}
-	if len(defaultCandidates) > 0 {
-		if label := normalizeAudioCandidates(defaultCandidates); label != "" {
+	// If the default track has no label, try the file codec before other tracks.
+	if hasDefault {
+		if label := normalizeAudioCandidates(file.CodecAudio); label != "" {
 			return label
 		}
 	}
-	if label := normalizeAudioCandidates(candidates); label != "" {
-		return label
+	for _, track := range file.AudioTracks {
+		if label := audioTrackLabel(track); label != "" {
+			return label
+		}
 	}
-
-	return normalizeAudioCandidates([]string{file.CodecAudio})
+	return normalizeAudioCandidates(file.CodecAudio)
 }
 
-// atmosProfile returns an FFprobe audio profile that names Atmos ("Dolby
-// Digital Plus + Dolby Atmos", "Dolby TrueHD + Dolby Atmos"), or "". The
-// stored codec of an Atmos track is plain eac3 or truehd, and the scanner
-// fills an untagged title with the codec's long name, so the profile is
-// checked before the title. Other profiles are ignored so they cannot change
-// the remaining badges.
-func atmosProfile(profile string) string {
-	if strings.Contains(strings.ToLower(profile), "atmos") {
-		return profile
+const audioAtmos = "Atmos"
+
+// A conversion can keep the old track title. Let a title refine a known
+// codec only when the two formats are compatible.
+func audioTrackLabel(track models.AudioTrack) string {
+	if strings.Contains(strings.ToLower(track.Profile), "atmos") {
+		return audioAtmos
 	}
-	return ""
+	codec := normalizeAudioCandidates(track.Codec)
+	title := normalizeAudioCandidates(track.Title, track.EmbeddedTitle)
+	switch codec {
+	case "":
+		return title
+	case "DTS":
+		if title == "DTS-HD" {
+			return title
+		}
+	case "EAC3", "TrueHD":
+		if title == audioAtmos {
+			return title
+		}
+	}
+	return codec
 }
 
-func normalizeAudioCandidates(candidates []string) string {
+func normalizeAudioCandidates(candidates ...string) string {
 	for _, candidate := range candidates {
 		lower := strings.ToLower(strings.TrimSpace(candidate))
 		switch {
 		case lower == "":
 			continue
 		case strings.Contains(lower, "atmos"):
-			return "Atmos"
+			return audioAtmos
 		case strings.Contains(lower, "truehd"):
 			return "TrueHD"
 		case strings.Contains(lower, "dts-hd"), strings.Contains(lower, "dts:x"), strings.Contains(lower, "dtsx"):
