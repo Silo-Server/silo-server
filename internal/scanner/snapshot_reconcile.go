@@ -161,11 +161,10 @@ func newSnapshotTable[T any](name, scopeColumn string, scopePath func(*T) string
 	return table
 }
 
-// A file scan can reveal a conflict. Clear an inferred conflict only
-// when no other present file can disagree with the scanned file.
+// A file can reveal a conflict or carry a manual correction. A resolved
+// automatic identity can replace another only if no sibling can disagree.
 func fileSnapshotConflict(table string, keys, values []snapshotColumnSpec) string {
-	switch table {
-	case "scanned_media_groups":
+	if table == "scanned_media_groups" {
 		// Refresh an operator's match (including its removal) without
 		// replacing the sample and evidence collected across all files.
 		var identity []snapshotColumnSpec
@@ -179,37 +178,14 @@ func fileSnapshotConflict(table string, keys, values []snapshotColumnSpec) strin
 		return renderSnapshotUpsert(table, keys, identity) + `
 			AND (t.override_source = 'manual' OR EXCLUDED.override_source = 'manual'
 				OR EXCLUDED.state = 'ambiguous'
-				OR (t.state = 'ambiguous' AND NOT EXISTS (
+				OR NOT EXISTS (
 					SELECT 1 FROM media_files f
 					WHERE f.media_folder_id = t.media_folder_id AND f.group_key_version = t.group_key_version
 						AND f.content_group_key = t.content_group_key AND f.missing_since IS NULL
 						AND f.file_path <> EXCLUDED.sample_file_path
-				)))`
-	case "observed_media_locations":
-		// A file can move into or out of a shared group. When the primary
-		// changes, count all present groups before allowing a root override.
-		return `ON CONFLICT (media_folder_id, observed_root_path) DO UPDATE SET
-			(content_group_count, primary_group_key_version, primary_content_group_key, evidence_json) = (
-				SELECT count(*),
-					CASE WHEN count(*) = 1 THEN EXCLUDED.primary_group_key_version ELSE 0 END,
-					CASE WHEN count(*) = 1 THEN EXCLUDED.primary_content_group_key ELSE '' END,
-					jsonb_set(t.evidence_json, '{group_count}', to_jsonb(count(*)))
-				FROM (
-					SELECT EXCLUDED.primary_group_key_version, EXCLUDED.primary_content_group_key
-					UNION
-					SELECT f.group_key_version, f.content_group_key FROM media_files f
-					WHERE f.media_folder_id = t.media_folder_id AND f.observed_root_path = t.observed_root_path
-						AND f.missing_since IS NULL
-				) present_groups
-			),
-			state = CASE WHEN EXCLUDED.state = 'ambiguous' THEN EXCLUDED.state ELSE t.state END,
-			last_seen_at = statement_timestamp()
-			WHERE (EXCLUDED.state = 'ambiguous' AND t.state <> 'ambiguous') OR
-				(t.primary_group_key_version, t.primary_content_group_key) <>
-					(EXCLUDED.primary_group_key_version, EXCLUDED.primary_content_group_key)`
-	default:
-		return "ON CONFLICT DO NOTHING"
+				))`
 	}
+	return "ON CONFLICT DO NOTHING"
 }
 
 func (tb snapshotTable[T]) keySpecs() []snapshotColumnSpec {
@@ -322,53 +298,101 @@ func seedFileSnapshots(ctx context.Context, pool *pgxpool.Pool, folderID int, ro
 	scannedRootSnapshot.queueFileSnapshot(batch, folderID, roots)
 	scannedGroupSnapshot.queueFileSnapshot(batch, folderID, groups.ScannedGroups)
 	observedLocationSnapshot.queueFileSnapshot(batch, folderID, groups.Locations)
-	// The root override dialog targets the sample. Check both the group
-	// receiving this file (it may have been empty) and the one it left.
-	if len(groups.ScannedGroups) == 1 {
-		current := groups.ScannedGroups[0]
-		queueSampleRepair(batch, folderID, current.GroupKeyVersion, current.ContentGroupKey)
-		if previous != nil && previous.ContentGroupKey != "" &&
-			(previous.ContentGroupKey != current.ContentGroupKey || previous.GroupKeyVersion != current.GroupKeyVersion) {
-			queueSampleRepair(batch, folderID, previous.GroupKeyVersion, previous.ContentGroupKey)
-		}
-		// Catalog Health submits the sample's root. A file can resolve on
-		// its own while the stored group still has a sibling conflict.
-		// Move the sample only if the new root uniquely identifies the
-		// group and the current root does not.
-		batch.Queue(`UPDATE scanned_media_groups g
-			SET sample_file_path = $4, sample_observed_root_path = $5
-			FROM observed_media_locations candidate
-			WHERE g.media_folder_id = $1 AND g.group_key_version = $2 AND g.content_group_key = $3
-				AND g.state = 'ambiguous' AND g.sample_observed_root_path IS DISTINCT FROM $5
-				AND candidate.media_folder_id = $1 AND candidate.observed_root_path = $5
-				AND candidate.primary_group_key_version = $2 AND candidate.primary_content_group_key = $3
-				AND NOT EXISTS (
-					SELECT 1 FROM observed_media_locations l
-					WHERE l.media_folder_id = $1 AND l.observed_root_path = g.sample_observed_root_path
-						AND l.primary_group_key_version = $2 AND l.primary_content_group_key = $3
-				)`, folderID, current.GroupKeyVersion, current.ContentGroupKey, current.SampleFilePath, current.SampleObservedRootPath)
-	}
 	groupLocationSnapshot.queueFileSnapshot(batch, folderID, groups.GroupLocations)
+	for _, current := range groups.ScannedGroups {
+		queueLocationRepair(batch, folderID, current, previous)
+		queueSampleRepair(batch, folderID, current.SampleObservedRootPath)
+		if previous != nil && previous.ObservedRootPath != "" && previous.ObservedRootPath != current.SampleObservedRootPath {
+			queueSampleRepair(batch, folderID, previous.ObservedRootPath)
+		}
+	}
 	return sendSnapshotBatch(ctx, pool, batch)
 }
 
-// queueSampleRepair replaces a stale sample with any present member of its group.
-func queueSampleRepair(batch *pgx.Batch, folderID, version int, key string) {
-	batch.Queue(`UPDATE scanned_media_groups g
-		SET sample_file_path = remaining.file_path, sample_observed_root_path = remaining.observed_root_path
-		FROM (
-			SELECT file_path, observed_root_path FROM media_files
-			WHERE media_folder_id = $1 AND group_key_version = $2 AND content_group_key = $3
-				AND missing_since IS NULL
+// Recount from present files when a file joins or leaves a group, or the
+// saved primary is uncertain. Directory scans write links separately, so
+// the links can identify a suspect primary but cannot prove uniqueness.
+func queueLocationRepair(batch *pgx.Batch, folderID int, current models.ScannedMediaGroup, previous *scanStateFile) {
+	changed := previous == nil || previous.GroupKeyVersion != current.GroupKeyVersion ||
+		previous.ContentGroupKey != current.ContentGroupKey || previous.ObservedRootPath != current.SampleObservedRootPath
+	batch.Queue(`WITH candidate AS (
+			SELECT 1 FROM observed_media_locations l
+			WHERE l.media_folder_id = $1 AND l.observed_root_path = $2
+				AND ($6 OR (l.primary_group_key_version, l.primary_content_group_key) <> ($3, $4)
+					OR ($5 = 'ambiguous' AND l.state <> 'ambiguous')
+					OR EXISTS (
+						SELECT 1 FROM media_group_locations link
+						WHERE link.media_folder_id = $1 AND link.observed_root_path = $2
+							AND (link.group_key_version, link.content_group_key) <> ($3, $4)
+					))
+		), membership AS (
+			SELECT count(*) AS groups
+			FROM (
+				SELECT $3::int, $4::text
+				UNION
+				SELECT f.group_key_version, f.content_group_key FROM media_files f
+				WHERE f.media_folder_id = $1 AND f.observed_root_path = $2 AND f.missing_since IS NULL
+			) present_groups
+			WHERE EXISTS (SELECT 1 FROM candidate)
+			HAVING count(*) > 0
+		), desired AS (
+			SELECT groups, CASE WHEN groups = 1 THEN $3 ELSE 0 END AS version,
+				CASE WHEN groups = 1 THEN $4 ELSE '' END AS key
+			FROM membership
+		)
+		UPDATE observed_media_locations l
+		SET content_group_count = d.groups, primary_group_key_version = d.version, primary_content_group_key = d.key,
+			evidence_json = jsonb_set(l.evidence_json, '{group_count}', to_jsonb(d.groups)),
+			state = CASE WHEN $5 = 'ambiguous' THEN $5 ELSE l.state END,
+			last_seen_at = statement_timestamp()
+		FROM desired d
+		WHERE l.media_folder_id = $1 AND l.observed_root_path = $2
+			AND ((l.content_group_count, l.primary_group_key_version, l.primary_content_group_key)
+				IS DISTINCT FROM (d.groups, d.version, d.key)
+				OR ($5 = 'ambiguous' AND l.state <> 'ambiguous'))`,
+		folderID, current.SampleObservedRootPath, current.GroupKeyVersion, current.ContentGroupKey, current.State, changed)
+}
+
+// Catalog Health submits the sample root. A split can invalidate the sample
+// of a different group. Read the links at this root, including the ones from
+// before a retry, since the file row may already have its new group key.
+func queueSampleRepair(batch *pgx.Batch, folderID int, root string) {
+	batch.Queue(`WITH affected AS (
+			SELECT g.group_key_version, g.content_group_key, g.sample_file_path, g.sample_observed_root_path, g.state,
+				EXISTS (
+					SELECT 1 FROM media_files f
+					WHERE f.media_folder_id = $1 AND f.file_path = g.sample_file_path
+						AND f.observed_root_path = g.sample_observed_root_path AND f.missing_since IS NULL
+						AND f.group_key_version = g.group_key_version AND f.content_group_key = g.content_group_key
+				) AS present
+			FROM media_group_locations link
+			JOIN scanned_media_groups g USING (media_folder_id, group_key_version, content_group_key)
+			WHERE link.media_folder_id = $1 AND link.observed_root_path = $2
+		), invalid AS MATERIALIZED (
+			SELECT * FROM affected a
+			WHERE NOT a.present OR (a.state = 'ambiguous' AND NOT EXISTS (
+				SELECT 1 FROM observed_media_locations l
+				WHERE l.media_folder_id = $1 AND l.observed_root_path = a.sample_observed_root_path
+					AND l.primary_group_key_version = a.group_key_version AND l.primary_content_group_key = a.content_group_key
+			))
+		)
+		UPDATE scanned_media_groups g
+		SET sample_file_path = pick.file_path, sample_observed_root_path = pick.observed_root_path,
+			last_seen_at = statement_timestamp()
+		FROM invalid a CROSS JOIN LATERAL (
+			SELECT f.file_path, f.observed_root_path
+			FROM media_files f
+			LEFT JOIN observed_media_locations l ON l.media_folder_id = f.media_folder_id
+				AND l.observed_root_path = f.observed_root_path
+				AND l.primary_group_key_version = f.group_key_version AND l.primary_content_group_key = f.content_group_key
+			WHERE f.media_folder_id = $1 AND f.group_key_version = a.group_key_version
+				AND f.content_group_key = a.content_group_key AND f.missing_since IS NULL
+				AND (NOT a.present OR l.observed_root_path IS NOT NULL)
+			ORDER BY l.observed_root_path IS NULL, f.file_path
 			LIMIT 1
-		) remaining
-		WHERE g.media_folder_id = $1 AND g.group_key_version = $2 AND g.content_group_key = $3
-			AND NOT EXISTS (
-				SELECT 1 FROM media_files f
-				WHERE f.media_folder_id = $1 AND f.group_key_version = $2 AND f.content_group_key = $3
-					AND f.file_path = g.sample_file_path AND f.observed_root_path = g.sample_observed_root_path
-					AND f.missing_since IS NULL
-			)`, folderID, version, key)
+		) pick
+		WHERE g.media_folder_id = $1 AND g.group_key_version = a.group_key_version
+			AND g.content_group_key = a.content_group_key`, folderID, root)
 }
 
 func (tb snapshotTable[T]) queueFileSnapshot(batch *pgx.Batch, folderID int, rows []T) {
