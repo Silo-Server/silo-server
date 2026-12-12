@@ -90,7 +90,7 @@ func TestCapabilityOperationsRuntimeAndRevalidation(t *testing.T) {
 			switch op["x-silo-class"] {
 			case string(ClassPublic):
 				headers = map[string]string{}
-			case string(ClassActingAdmin):
+			case string(ClassActingAdmin), string(ClassPermissionGated):
 				headers = bearer(adminToken)
 			}
 			rec := do(t, h, http.MethodGet, path, "", headers)

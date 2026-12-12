@@ -55393,6 +55393,12 @@
       "value": "Đã xóa"
     }
   ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Đã đặt lại"
+    }
+  ],
   "web.admin.markers.history.actionSet": [
     {
       "type": 0,
@@ -115873,6 +115879,18 @@
       "value": "Không thể đặt lại các hàng của bạn"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Đã xóa điểm đánh dấu thủ công. Tính năng phát hiện và nhà cung cấp điểm đánh dấu có thể đặt chúng một lần nữa."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Không thể đặt lại điểm đánh dấu"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -133686,7 +133704,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "Đặt thời gian đoạn mở đầu, tóm tắt, danh đề và đoạn xem trước. Dùng m:ss hoặc h:mm:ss; để trống cả hai ô để xóa một điểm đánh dấu. Điểm đánh dấu đã xóa sẽ vẫn vắng mặt qua các lần phát hiện và quét lại cho đến khi bạn đặt lại."
+      "value": "Đặt thời gian đoạn mở đầu, tóm tắt, danh đề và đoạn xem trước. Dùng m:ss hoặc h:mm:ss; để trống cả hai ô để xóa một điểm đánh dấu. Điểm đánh dấu đã xóa sẽ không xuất hiện lại qua các lần phát hiện và quét lại cho đến khi bạn đặt lại hoặc dùng điểm đánh dấu tự động."
     }
   ],
   "web.markers.dialog.endBeforeStart": [
@@ -133747,6 +133765,24 @@
       "value": "bắt đầu"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Dùng điểm đánh dấu tự động"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Thao tác này sẽ xóa các điểm đánh dấu bạn đã đặt hoặc đã xóa trên phiên bản này, để tính năng phát hiện và nhà cung cấp điểm đánh dấu có thể đặt chúng một lần nữa."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Dùng điểm đánh dấu tự động?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -133787,6 +133823,20 @@
     {
       "type": 0,
       "value": "không có"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "Đã đặt lại "
+    },
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": " về tự động"
     }
   ],
   "web.markers.history.set": [

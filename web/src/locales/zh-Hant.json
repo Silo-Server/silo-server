@@ -49674,6 +49674,12 @@
       "value": "已清除"
     }
   ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "已重設"
+    }
+  ],
   "web.admin.markers.history.actionSet": [
     {
       "type": 0,
@@ -106368,6 +106374,18 @@
       "value": "無法重設你的列"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "已移除手動標記。偵測功能和標記提供者可以重新放置標記。"
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "無法重設標記"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -123209,7 +123227,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "設定片頭、前情提要、片尾名單和預告的時間。請使用 m:ss 或 h:mm:ss；將兩個欄位都留空即可移除標記。已移除的標記在偵測和重新掃描後仍會保持移除，直到你再次設定為止。"
+      "value": "設定片頭、前情提要、片尾名單和預告的時間。請使用 m:ss 或 h:mm:ss；將兩個欄位都留空即可移除標記。已移除的標記在偵測和重新掃描後仍會保持移除，直到你再次設定或使用自動標記為止。"
     }
   ],
   "web.markers.dialog.endBeforeStart": [
@@ -123270,6 +123288,24 @@
       "value": "開始"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "使用自動標記"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "這會移除你在此版本上設定或移除的標記，讓偵測功能和標記提供者可以重新放置標記。"
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "要使用自動標記嗎？"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -123310,6 +123346,20 @@
     {
       "type": 0,
       "value": "無"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "已將 "
+    },
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": " 重設為自動"
     }
   ],
   "web.markers.history.set": [

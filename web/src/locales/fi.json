@@ -55269,6 +55269,12 @@
       "value": "Poistettu"
     }
   ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Palautettu"
+    }
+  ],
   "web.admin.markers.history.actionSet": [
     {
       "type": 0,
@@ -115715,6 +115721,18 @@
       "value": "Rivien palauttaminen epäonnistui"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Manuaaliset merkit poistettu. Tunnistus ja merkkipalvelut voivat asettaa ne uudelleen."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Merkkien palauttaminen epäonnistui"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -133570,7 +133588,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "Aseta alkutunnarin, kertauksen, lopputekstien ja ennakkokatsauksen ajat. Käytä muotoa m:ss tai h:mm:ss; jätä molemmat kentät tyhjiksi, niin merkki poistetaan. Poistetut merkit pysyvät poissa tunnistuksista ja uudelleenskannauksista huolimatta, kunnes asetat ne uudelleen."
+      "value": "Aseta alkutunnusten, kertausten, lopputekstien ja esikatselujen ajat. Käytä muotoa m:ss tai h:mm:ss; poista merkki jättämällä molemmat kentät tyhjiksi. Poistetut merkit pysyvät poissa tunnistuksista ja uudelleenskannauksista huolimatta, kunnes asetat ne uudelleen tai valitset Käytä automaattisia merkkejä."
     }
   ],
   "web.markers.dialog.endBeforeStart": [
@@ -133631,6 +133649,24 @@
       "value": "alku"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Käytä automaattisia merkkejä"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Tämä poistaa tässä versiossa asettamasi tai poistamasi merkit, jotta tunnistus ja merkkipalvelut voivat asettaa ne uudelleen."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Käytetäänkö automaattisia merkkejä?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -133671,6 +133707,20 @@
     {
       "type": 0,
       "value": "ei mitään"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "Palautettu merkki "
+    },
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": " automaattiseksi"
     }
   ],
   "web.markers.history.set": [

@@ -344,6 +344,30 @@ chapter rule lets a chapter replace it, and lazy playback does not ask local
 analysis for the kind. Playback, jellycompat, and the APIs read bounds, so a
 tombstone is no marker to clients, as a manual clear is.
 
+Manual provenance, a manual marker or a manual clear, ends only with another
+manual write or a reset (`FileRepository.ResetManualMarkers`), which blanks the
+kind's bounds and provenance so every automatic writer may fill it again. The
+reset reads the file's shared source as a kind's only on a row where no kind
+has its own; otherwise a kind with bounds and no source has unknown
+provenance, such as a catalog import's, and the reset keeps it. On such a
+row the reset also drops the shared source before it is recomputed, so a
+manual value left over from the reset kinds can't make the row look like a
+pre-provenance one to the next reset.
+
+When a reset changes a kind, the markers API requests a background fill for
+that file alone. It never starts the item's `refresh-markers` run. The fill
+is best effort. It skips ineligible files and runs only when online markers
+are enabled. The handler logs errors without retrying.
+The reset makes settled (`hit` or `miss`) `marker_fetch_state` rows due again
+while preserving error backoff and active leases. Scheduled provider sync
+can pick up those lookups in `stored` mode. See the
+[markers API](../markers-api.md) for recovery in each storage mode.
+
+Resetting an intro, credits or preview advances `markers_invalidated_at` so
+local detection revisits the file. A preview can determine where credits
+end. Detection never reads a recap, so resetting just the recap leaves the
+timestamp alone and avoids analyzing the whole season group again.
+
 ## Versions and caches
 
 - `AlgorithmVersion` and `Config.ConfigHash` key the fingerprint cache.

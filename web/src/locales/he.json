@@ -60754,6 +60754,12 @@
       "value": "נוקה"
     }
   ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "אופס"
+    }
+  ],
   "web.admin.markers.history.actionSet": [
     {
       "type": 0,
@@ -124801,6 +124807,18 @@
       "value": "לא ניתן היה לאפס את השורות שלך"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "הסמנים הידניים הוסרו. הזיהוי וספקי הסמנים יכולים למקם אותם שוב."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "איפוס הסמנים נכשל"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -143502,7 +143520,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "אפשר להגדיר זמנים לפתיח, לתקציר, לכתוביות הסיום ולתצוגה המקדימה. יש להשתמש בתבנית m:ss או h:mm:ss; כדי להסיר סמן, יש להשאיר את שני השדות ריקים. סמנים שהוסרו לא יחזרו בזיהוי ובסריקות חוזרות עד שיוגדרו שוב."
+      "value": "אפשר להגדיר זמנים לפתיח, לתקציר, לכתוביות הסיום ולתצוגה המקדימה. יש להשתמש בתבנית m:ss או h:mm:ss; כדי להסיר סמן, יש להשאיר את שני השדות ריקים. סמנים שהוסרו לא יחזרו בזיהוי ובסריקות חוזרות עד שיוגדרו שוב או עד לבחירה באפשרות ”שימוש בסמנים אוטומטיים”."
     }
   ],
   "web.markers.dialog.endBeforeStart": [
@@ -143571,6 +143589,24 @@
       "value": "התחלה"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "שימוש בסמנים אוטומטיים"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "הפעולה הזו מסירה את הסמנים שהגדרת או הסרת בגרסה הזו, כדי שהזיהוי וספקי הסמנים יוכלו למקם אותם שוב."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "להשתמש בסמנים אוטומטיים?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -143615,6 +143651,20 @@
     {
       "type": 0,
       "value": "ללא"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "הסמן "
+    },
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": " אופס למצב אוטומטי"
     }
   ],
   "web.markers.history.set": [

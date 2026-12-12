@@ -49148,6 +49148,12 @@
       "value": "Dihapus"
     }
   ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Direset"
+    }
+  ],
   "web.admin.markers.history.actionSet": [
     {
       "type": 0,
@@ -105324,6 +105330,18 @@
       "value": "Tidak dapat mereset baris Anda"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Penanda manual dihapus. Deteksi dan penyedia penanda dapat menempatkannya lagi."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Gagal mereset penanda"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -121879,7 +121897,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "Atur waktu intro, rekap, kredit, dan pratinjau. Gunakan m:ss atau h:mm:ss; kosongkan kedua kolom untuk menghapus penanda. Penanda yang dihapus tetap tidak ada selama deteksi dan pemindaian ulang sampai Anda mengaturnya lagi."
+      "value": "Atur waktu intro, rekap, kredit, dan pratinjau. Gunakan m:ss atau h:mm:ss; kosongkan kedua kolom untuk menghapus penanda. Penanda yang dihapus tetap tidak ada selama deteksi dan pemindaian ulang sampai Anda mengaturnya lagi atau menggunakan penanda otomatis."
     }
   ],
   "web.markers.dialog.endBeforeStart": [
@@ -121940,6 +121958,24 @@
       "value": "awal"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Gunakan penanda otomatis"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Tindakan ini menghapus penanda yang Anda atur atau hapus pada versi ini, sehingga deteksi dan penyedia penanda dapat menempatkannya lagi."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Gunakan penanda otomatis?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -121980,6 +122016,16 @@
     {
       "type": 0,
       "value": "tidak ada"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": " direset ke otomatis"
     }
   ],
   "web.markers.history.set": [

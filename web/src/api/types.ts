@@ -1176,7 +1176,7 @@ export interface MarkerEditAuditEntry {
   media_title?: string;
   file_path?: string;
   segment: MarkerKind;
-  action: "set" | "clear";
+  action: "set" | "clear" | "reset";
   before: MarkerSegment | null;
   after: MarkerSegment | null;
   user_id?: string;

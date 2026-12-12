@@ -89,6 +89,9 @@
 ./internal/scanner TestScannedGroupForItemDB
 ./internal/scanner TestShortenDurationOnlyForTheFileTheRunReadDB
 ./internal/scanner TestListMarkerEditAuditClientIPHasNoNetmaskDB
+./internal/scanner TestResetManualMarkersReturnsKindsToAutomaticDB
+./internal/scanner TestResetManualRecapKeepsDetectionSettledDB
+./internal/scanner TestResetKeepsMarkerOfUnknownProvenanceDB
 ./internal/scanner TestMatroskaTrackBackfillRecordsTrackNumbers
 ./internal/scanner TestMatroskaTrackBackfillStopsOnStalledStorage
 ./internal/scanner TestMatroskaTrackBackfillStopsOnIntermittentStalls

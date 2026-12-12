@@ -54869,6 +54869,12 @@
       "value": "हटाया गया"
     }
   ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "रीसेट किया गया"
+    }
+  ],
   "web.admin.markers.history.actionSet": [
     {
       "type": 0,
@@ -114907,6 +114913,18 @@
       "value": "आपकी पंक्तियाँ रीसेट नहीं की जा सकीं"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "मैन्युअल मार्कर हटाए गए। डिटेक्शन और मार्कर प्रोवाइडर उन्हें फिर से लगा सकते हैं।"
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "मार्कर रीसेट नहीं किए जा सके"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -132624,7 +132642,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "इंट्रो, रीकैप, क्रेडिट और प्रीव्यू के समय सेट करें। m:ss या h:mm:ss इस्तेमाल करें; किसी मार्कर को हटाने के लिए दोनों फ़ील्ड खाली छोड़ दें। हटाए गए मार्कर डिटेक्शन और रीस्कैन के दौरान भी तब तक हटे रहते हैं, जब तक आप उन्हें फिर से सेट न करें।"
+      "value": "इंट्रो, रीकैप, क्रेडिट और प्रीव्यू के समय सेट करें। m:ss या h:mm:ss इस्तेमाल करें; किसी मार्कर को हटाने के लिए दोनों फ़ील्ड खाली छोड़ दें। हटाए गए मार्कर डिटेक्शन और रीस्कैन के दौरान भी तब तक हटे रहते हैं, जब तक आप उन्हें फिर से सेट न करें या “ऑटोमैटिक मार्कर इस्तेमाल करें” न चुनें।"
     }
   ],
   "web.markers.dialog.endBeforeStart": [
@@ -132685,6 +132703,24 @@
       "value": "शुरुआत"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "ऑटोमैटिक मार्कर इस्तेमाल करें"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "इससे इस वर्शन पर आपके सेट किए गए या हटाए गए मार्कर हटा दिए जाते हैं, ताकि डिटेक्शन और मार्कर प्रोवाइडर उन्हें फिर से लगा सकें।"
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "ऑटोमैटिक मार्कर इस्तेमाल करें?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -132725,6 +132761,16 @@
     {
       "type": 0,
       "value": "कोई नहीं"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": " को ऑटोमैटिक पर रीसेट किया गया"
     }
   ],
   "web.markers.history.set": [

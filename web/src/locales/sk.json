@@ -67841,6 +67841,12 @@
       "value": "Vymazané"
     }
   ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Obnovené"
+    }
+  ],
   "web.admin.markers.history.actionSet": [
     {
       "type": 0,
@@ -136795,6 +136801,18 @@
       "value": "Nepodarilo sa obnoviť vaše rady"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Manuálne značky boli odstránené. Rozpoznávanie a poskytovatelia značiek ich môžu znova umiestniť."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Nepodarilo sa obnoviť značky"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -157210,7 +157228,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "Nastavte časy úvodu, zhrnutia, záverečných titulkov a ukážky. Použite formát m:ss alebo h:mm:ss; ak chcete značku odstrániť, nechajte obe polia prázdne. Odstránené značky sa nevrátia ani pri rozpoznávaní a opätovnom prehľadávaní, kým ich znova nenastavíte."
+      "value": "Nastavte časy úvodu, zhrnutia, záverečných titulkov a ukážky. Použite formát m:ss alebo h:mm:ss; ak chcete značku odstrániť, nechajte obe polia prázdne. Odstránené značky sa nevrátia ani pri rozpoznávaní a opätovnom prehľadávaní, kým ich znova nenastavíte alebo nepoužijete automatické značky."
     }
   ],
   "web.markers.dialog.endBeforeStart": [
@@ -157271,6 +157289,24 @@
       "value": "začiatok"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Použiť automatické značky"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Odstránia sa značky, ktoré ste v tejto verzii nastavili alebo odstránili, aby ich rozpoznávanie a poskytovatelia značiek mohli znova umiestniť."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Použiť automatické značky?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -157311,6 +157347,16 @@
     {
       "type": 0,
       "value": "žiadne"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "Vrátené na automatické: "
+    },
+    {
+      "type": 1,
+      "value": "kind"
     }
   ],
   "web.markers.history.set": [

@@ -78684,6 +78684,12 @@
       "value": "تم المسح"
     }
   ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "تمت إعادة التعيين"
+    }
+  ],
   "web.admin.markers.history.actionSet": [
     {
       "type": 0,
@@ -154287,6 +154293,18 @@
       "value": "تعذّرت إعادة تعيين صفوفك"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "تمت إزالة العلامات اليدوية. يمكن للاكتشاف ومزودي العلامات وضعها مجددًا."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "فشلت إعادة تعيين العلامات"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -176334,7 +176352,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "حدّد أوقات المقدمة والملخص وشارة النهاية والمعاينة. استخدم m:ss أو h:mm:ss؛ اترك الحقلين فارغين لإزالة علامة. تبقى العلامات المُزالة غائبة خلال الاكتشاف وإعادة الفحص حتى تحدّدها مجددًا."
+      "value": "حدّد أوقات المقدمة والملخص وشارة النهاية والمعاينة. استخدم m:ss أو h:mm:ss؛ اترك الحقلين فارغين لإزالة علامة. تبقى العلامات المُزالة غائبة خلال الاكتشاف وإعادة الفحص حتى تحدّدها مجددًا أو تستخدم العلامات التلقائية."
     }
   ],
   "web.markers.dialog.endBeforeStart": [
@@ -176395,6 +176413,24 @@
       "value": "البداية"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "استخدام العلامات التلقائية"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "يؤدي هذا إلى إزالة العلامات التي حدّدتها أو أزلتها في هذا الإصدار، حتى يتمكن الاكتشاف ومزودو العلامات من وضعها مجددًا."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "استخدام العلامات التلقائية؟"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -176435,6 +176471,20 @@
     {
       "type": 0,
       "value": "لا شيء"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "تمت إعادة "
+    },
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": " إلى الوضع التلقائي"
     }
   ],
   "web.markers.history.set": [

@@ -61313,6 +61313,12 @@
       "value": "Rimosso"
     }
   ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Ripristinato"
+    }
+  ],
   "web.admin.markers.history.actionSet": [
     {
       "type": 0,
@@ -125660,6 +125666,18 @@
       "value": "Impossibile ripristinare le tue righe"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Marcatori manuali rimossi. Il rilevamento e i provider di marcatori possono inserirli di nuovo."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Impossibile ripristinare i marcatori"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -144610,7 +144628,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "Imposta i tempi di intro, riepilogo, titoli di coda e anteprima. Usa m:ss o h:mm:ss; lascia vuoti entrambi i campi per rimuovere un marcatore. I marcatori rimossi restano assenti anche dopo rilevamenti e nuove scansioni finché non li imposti di nuovo."
+      "value": "Imposta i tempi di intro, riepilogo, titoli di coda e anteprima. Usa m:ss o h:mm:ss; lascia vuoti entrambi i campi per rimuovere un marcatore. I marcatori rimossi restano assenti anche dopo rilevamenti e nuove scansioni finché non li imposti di nuovo o non usi i marcatori automatici."
     }
   ],
   "web.markers.dialog.endBeforeStart": [
@@ -144671,6 +144689,24 @@
       "value": "inizio"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Usa i marcatori automatici"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Questa operazione rimuove i marcatori che hai impostato o rimosso in questa versione, così il rilevamento e i provider di marcatori possono inserirli di nuovo."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Usare i marcatori automatici?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -144715,6 +144751,20 @@
     {
       "type": 0,
       "value": "nessuno"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "Marcatore "
+    },
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": " ripristinato su automatico"
     }
   ],
   "web.markers.history.set": [

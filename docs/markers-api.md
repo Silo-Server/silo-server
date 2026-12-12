@@ -151,7 +151,38 @@ marker.
 A manual deletion removes every occurrence of that kind for the selected file.
 The empty range retains manual provenance: provider lookups, local detection,
 rescans, and file-identity changes cannot restore it. An explicit manual set
-adds the kind again. Other marker kinds are unchanged.
+adds the kind again, and a reset hands it back to automatic sources. Other
+marker kinds are unchanged.
+
+`POST /api/v2/markers/files/{file_id}/reset` removes manual provenance, a
+manual marker or a manual deletion, from the kinds its optional `segments`
+array names, or from every kind when the body is absent. A reset kind has no
+bounds and no provenance, so provider lookups and local detection may fill it
+like a kind nobody edited. A selected kind from another source keeps its
+marker, and so does a kind with bounds but no `source` while another kind has
+one (a catalog import writes those). A reset that finds no manual kind changes
+nothing. The server never contributes the reset to providers. A manual
+marker already shared with a provider stays there.
+
+When a reset changes a kind, the server tells active playback and requests
+a background fill for that file alone. The fill is best effort. The 200
+response shows the markers immediately after the reset. Active players can
+receive refilled markers in a later update. If the fill skips the file or
+stops early, recovery depends on `markers.online_storage`.
+
+- In `stored` mode, the reset makes settled provider lookups (hits and
+  misses) due again. **Sync online markers** can pick up outstanding
+  lookups on a later run.
+- In `on_demand` mode, scheduled sync skips provider lookups. A later
+  read or playback can use a cached answer or query the provider again.
+
+Both modes respect provider backoff and active leases. A reset needs the same
+`marker_edit` permission as a manual write, and each reset kind is recorded in
+the marker edit history with action `reset`. A reset of an intro, credits or
+preview also makes local detection analyze the file again; a recap reset does
+not, since local detection never reads a recap.
+`GET /api/v2/markers/capabilities` needs `marker_edit` too and reports
+`manual_reset: true` on servers that support it.
 
 Manual writes require a Movie or Series library, including their mixed-library
 variants. Unsupported library kinds return `422 validation_failed` without
@@ -214,10 +245,12 @@ detection for it, through `refresh-markers`, `redetect-markers` and
 | PUT | `/api/v2/markers/files/{file_id}` | `setFileMarkers` |
 | PUT | `/api/v2/markers/items/{item_id}` | `setItemMarkers` |
 | DELETE | `/api/v2/markers/files/{file_id}/{segment}` | `clearFileMarkerSegment` |
+| POST | `/api/v2/markers/files/{file_id}/reset` | `resetFileMarkers` |
+| GET | `/api/v2/markers/capabilities` | `getMarkerCapabilities` |
 
 Item routes select the item's first accessible file, using episode files before
-content files. Every success returns HTTP 200 with a string `file_id` and four
-objects: `intro`, `credits`, `recap`, and `preview`. A segment with no marker is an
+content files. Every success except `getMarkerCapabilities` returns HTTP 200 with
+a string `file_id` and four objects: `intro`, `credits`, `recap`, and `preview`. A segment with no marker is an
 empty object. Present boundaries are `start_seconds` and `end_seconds`, measured
 in source-file seconds. Provenance fields (`source`, `provider`, `confidence`,
 `algorithm`, `detected_at`) are omitted when absent. A manual save stores

@@ -61537,6 +61537,12 @@
       "value": "Borrado"
     }
   ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Restablecido"
+    }
+  ],
   "web.admin.markers.history.actionSet": [
     {
       "type": 0,
@@ -125786,6 +125792,18 @@
       "value": "No se pudieron restablecer tus filas"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Se quitaron los marcadores manuales. La detección y los proveedores de marcadores pueden volver a colocarlos."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "No se pudieron restablecer los marcadores"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -144764,7 +144782,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "Define los tiempos de la intro, el resumen, los créditos y el avance. Usa m:ss o h:mm:ss; deja ambos campos vacíos para quitar un marcador. Los marcadores quitados no vuelven a aparecer con la detección ni los reescaneos hasta que los definas de nuevo."
+      "value": "Define los tiempos de la intro, el resumen, los créditos y el avance. Usa m:ss o h:mm:ss; deja ambos campos vacíos para quitar un marcador. Los marcadores quitados no vuelven a aparecer con la detección ni los reescaneos hasta que los definas de nuevo o uses los marcadores automáticos."
     }
   ],
   "web.markers.dialog.endBeforeStart": [
@@ -144825,6 +144843,24 @@
       "value": "inicio"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Usar marcadores automáticos"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Esto quita los marcadores que definiste o quitaste en esta versión, para que la detección y los proveedores de marcadores puedan volver a colocarlos."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "¿Usar marcadores automáticos?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -144865,6 +144901,20 @@
     {
       "type": 0,
       "value": "ninguno"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "Se restableció "
+    },
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": " a automático"
     }
   ],
   "web.markers.history.set": [

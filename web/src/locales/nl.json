@@ -54981,6 +54981,12 @@
       "value": "Gewist"
     }
   ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Teruggezet"
+    }
+  ],
   "web.admin.markers.history.actionSet": [
     {
       "type": 0,
@@ -114843,6 +114849,18 @@
       "value": "Kan je rijen niet terugzetten"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Handmatige markeringen verwijderd. Detectie en markeringsproviders kunnen ze opnieuw plaatsen."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Kan markeringen niet terugzetten"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -132556,7 +132574,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "Stel de tijden in voor intro, samenvatting, aftiteling en vooruitblik. Gebruik m:ss of h:mm:ss; laat beide velden leeg om een markering te verwijderen. Verwijderde markeringen blijven weg bij detectie en nieuwe scans tot je ze opnieuw instelt."
+      "value": "Stel de tijden in voor intro, samenvatting, aftiteling en vooruitblik. Gebruik m:ss of h:mm:ss; laat beide velden leeg om een markering te verwijderen. Verwijderde markeringen blijven weg bij detectie en nieuwe scans tot je ze opnieuw instelt of automatische markeringen gebruikt."
     }
   ],
   "web.markers.dialog.endBeforeStart": [
@@ -132617,6 +132635,24 @@
       "value": "begin"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Automatische markeringen gebruiken"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Hiermee verwijder je de markeringen die je op deze versie hebt ingesteld of verwijderd, zodat detectie en markeringsproviders ze opnieuw kunnen plaatsen."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Automatische markeringen gebruiken?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -132657,6 +132693,16 @@
     {
       "type": 0,
       "value": "geen"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": " teruggezet naar automatisch"
     }
   ],
   "web.markers.history.set": [
