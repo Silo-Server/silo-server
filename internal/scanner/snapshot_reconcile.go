@@ -385,33 +385,51 @@ func queueSampleRepair(batch *pgx.Batch, folderID int, root string, previous *sc
 						AND f.group_key_version = a.group_key_version AND f.content_group_key = a.content_group_key
 						AND f.missing_since IS NULL
 				)
+		), chosen AS MATERIALIZED (
+			-- Another location may also have a stale primary. Check its
+			-- files once per root, then repair it with the chosen sample.
+			SELECT a.group_key_version, a.content_group_key, pick.*
+			FROM invalid a CROSS JOIN LATERAL (
+				SELECT member.file_path, member.observed_root_path, membership.groups
+				FROM (
+					SELECT observed_root_path, min(file_path) AS file_path FROM media_files
+					WHERE media_folder_id = $1 AND group_key_version = a.group_key_version
+						AND content_group_key = a.content_group_key AND missing_since IS NULL
+					GROUP BY observed_root_path
+				) member
+				CROSS JOIN LATERAL (
+					SELECT count(DISTINCT (group_key_version, content_group_key)) AS groups
+					FROM media_files WHERE media_folder_id = $1 AND observed_root_path = member.observed_root_path
+						AND missing_since IS NULL
+				) membership
+				LEFT JOIN observed_media_locations l ON l.media_folder_id = $1
+					AND l.observed_root_path = member.observed_root_path
+				WHERE NOT a.present OR (membership.groups = 1 AND l.observed_root_path IS NOT NULL)
+				ORDER BY l.observed_root_path IS NULL, membership.groups <> 1, member.file_path
+				LIMIT 1
+			) pick
+		), targets AS (
+			SELECT DISTINCT observed_root_path, groups,
+				CASE WHEN groups = 1 THEN group_key_version ELSE 0 END AS version,
+				CASE WHEN groups = 1 THEN content_group_key ELSE '' END AS key
+			FROM chosen
+		), repaired AS (
+			UPDATE observed_media_locations l
+			SET content_group_count = c.groups, primary_group_key_version = c.version, primary_content_group_key = c.key,
+				evidence_json = jsonb_set(l.evidence_json, '{group_count}', to_jsonb(c.groups)),
+				last_seen_at = statement_timestamp()
+			FROM targets c
+			WHERE l.media_folder_id = $1 AND l.observed_root_path = c.observed_root_path
+				AND (l.content_group_count, l.primary_group_key_version, l.primary_content_group_key)
+					IS DISTINCT FROM (c.groups, c.version, c.key)
 		)
 		UPDATE scanned_media_groups g
-		SET sample_file_path = pick.file_path, sample_observed_root_path = pick.observed_root_path,
+		SET sample_file_path = c.file_path, sample_observed_root_path = c.observed_root_path,
 			last_seen_at = statement_timestamp()
-		FROM invalid a CROSS JOIN LATERAL (
-			SELECT member.file_path, member.observed_root_path
-			FROM (
-				SELECT observed_root_path, min(file_path) AS file_path FROM media_files
-				WHERE media_folder_id = $1 AND group_key_version = a.group_key_version
-					AND content_group_key = a.content_group_key AND missing_since IS NULL
-				GROUP BY observed_root_path
-			) member
-			LEFT JOIN observed_media_locations l ON l.media_folder_id = $1
-				AND l.observed_root_path = member.observed_root_path
-			WHERE (NOT a.present AND COALESCE(l.primary_content_group_key, '') = '')
-				OR (l.primary_group_key_version = a.group_key_version AND l.primary_content_group_key = a.content_group_key
-					AND NOT EXISTS (
-					SELECT 1 FROM media_files sibling
-					WHERE sibling.media_folder_id = $1 AND sibling.observed_root_path = member.observed_root_path
-						AND sibling.missing_since IS NULL AND (sibling.group_key_version, sibling.content_group_key)
-							<> (a.group_key_version, a.content_group_key)
-				))
-			ORDER BY COALESCE(l.primary_content_group_key, '') = '', member.file_path
-			LIMIT 1
-		) pick
-		WHERE g.media_folder_id = $1 AND g.group_key_version = a.group_key_version
-			AND g.content_group_key = a.content_group_key`, folderID, root, previousVersion, previousKey)
+		FROM chosen c
+		WHERE g.media_folder_id = $1 AND g.group_key_version = c.group_key_version
+			AND g.content_group_key = c.content_group_key
+			AND (g.sample_file_path, g.sample_observed_root_path) <> (c.file_path, c.observed_root_path)`, folderID, root, previousVersion, previousKey)
 }
 
 func (tb snapshotTable[T]) queueFileSnapshot(batch *pgx.Batch, folderID int, rows []T) {

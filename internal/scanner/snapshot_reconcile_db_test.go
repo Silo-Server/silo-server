@@ -1607,6 +1607,12 @@ func TestScanFileAmbiguityTargetsCurrentGroupDB(t *testing.T) {
 				t.Fatal(err)
 			}
 			if tc.retry {
+				// The only remaining root has a stale primary. The repair
+				// must update both the sample and the override target.
+				if _, err := pool.Exec(ctx, `UPDATE observed_media_locations SET primary_content_group_key = 'stale'
+					WHERE media_folder_id = $1 AND observed_root_path = $2`, folder.ID, filepath.Dir(b)); err != nil {
+					t.Fatal(err)
+				}
 				// The file write committed, but the snapshot batch did not.
 				// The retry no longer sees the original key in media_files.
 				if _, err := pool.Exec(ctx, `UPDATE media_files SET content_group_key = 'v1|movie|anchor|tmdb-123'
@@ -1620,19 +1626,24 @@ func TestScanFileAmbiguityTargetsCurrentGroupDB(t *testing.T) {
 			if tc.empty || tc.splitBefore {
 				scanConflict()
 			}
-			for _, group := range fileScanGroups(t, pool, folder.ID) {
-				if group.ContentGroupKey == initial[0].ContentGroupKey && group.State == groupStateAmbiguous {
-					if !group.LastSeenAt.After(before.LastSeenAt) {
-						t.Error("sample changed without advancing last_seen_at")
-					}
-					if group.SampleObservedRootPath != filepath.Dir(b) {
-						t.Errorf("ambiguous group points to %q, want %q", group.SampleObservedRootPath, filepath.Dir(b))
-					}
-					return
-				}
-			}
-			t.Fatal("missing ambiguous group")
+			requireAmbiguousTarget(t, pool, before, filepath.Dir(b))
 		})
+	}
+}
+
+func requireAmbiguousTarget(t *testing.T, pool *pgxpool.Pool, before models.ScannedMediaGroup, root string) {
+	t.Helper()
+	ctx := t.Context()
+	group, err := NewScannedGroupRepository(pool).Get(ctx, before.MediaFolderID, before.GroupKeyVersion, before.ContentGroupKey)
+	if err != nil || group == nil || group.State != groupStateAmbiguous {
+		t.Fatalf("missing ambiguous group: %+v, %v", group, err)
+	}
+	if group.SampleObservedRootPath != root || !group.LastSeenAt.After(before.LastSeenAt) {
+		t.Errorf("want a new sample at %q, got %q at %s", root, group.SampleObservedRootPath, group.LastSeenAt)
+	}
+	location, err := NewObservedLocationRepository(pool).Get(ctx, before.MediaFolderID, root)
+	if err != nil || location == nil || location.PrimaryContentGroupKey != group.ContentGroupKey {
+		t.Errorf("sample does not target its group: %+v, %v", location, err)
 	}
 }
 
