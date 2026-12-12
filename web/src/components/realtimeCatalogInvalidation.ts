@@ -44,13 +44,8 @@ export function invalidateCatalogState(
   }
   // A new title can leave a person's missing list. Every open person page
   // would reload it at once, so it waits for the next visit or window focus
-  // (PersonMissingTitles turns focus refetching on for it). A read of a
-  // shown list already in flight would clear the mark when it lands, so it is
-  // dropped first; a first load is left to finish, as it has nothing to keep.
-  const personMissing = { queryKey: requestKeys.personMissingAll() };
-  void queryClient
-    .cancelQueries({ ...personMissing, predicate: (query) => query.state.data !== undefined })
-    .then(() => queryClient.invalidateQueries({ ...personMissing, refetchType: "none" }));
+  // (PersonMissingTitles turns focus refetching on for it).
+  markPersonMissingStale(queryClient, "none");
   void invalidateMediaSurfaceQueries(queryClient, {
     itemId,
     libraryId,
@@ -81,6 +76,34 @@ export function invalidateCatalogState(
  * socket reports that the account's access group, permissions, playback
  * quality, role or a profile's access limits changed.
  */
+/**
+ * Marks every cached person missing list stale, reloading the shown ones only
+ * when refetchType says so. A read already in flight would clear the mark
+ * when it lands (and answers for the state before the change), so its list
+ * is marked again once the read settles. It is not cancelled: a scan sweeps
+ * every few seconds and would keep a slow read from ever finishing.
+ */
+function markPersonMissingStale(queryClient: QueryClient, refetchType: "none" | "active") {
+  const filters = { queryKey: requestKeys.personMissingAll() };
+  void queryClient.invalidateQueries({ ...filters, refetchType });
+  const cache = queryClient.getQueryCache();
+  const inFlight = new Set(cache.findAll({ ...filters, fetchStatus: "fetching" }));
+  if (inFlight.size === 0) return;
+  const unsubscribe = cache.subscribe((event) => {
+    if (!inFlight.has(event.query)) return;
+    if (event.type !== "removed" && event.query.state.fetchStatus !== "idle") return;
+    inFlight.delete(event.query);
+    if (event.type !== "removed") {
+      void queryClient.invalidateQueries({
+        queryKey: event.query.queryKey,
+        exact: true,
+        refetchType,
+      });
+    }
+    if (inFlight.size === 0) unsubscribe();
+  });
+}
+
 export function invalidateAccessDependentState(
   queryClient: QueryClient,
   options: Pick<CatalogInvalidationOptions, "allowDashboardRefetch">,
@@ -102,6 +125,9 @@ export function invalidateAccessDependentState(
   ]) {
     void queryClient.invalidateQueries({ queryKey });
   }
+  // A person's missing list on its first read joins that read rather than
+  // starting another, so it reloads once the read lands.
+  markPersonMissingStale(queryClient, "active");
 }
 
 /**

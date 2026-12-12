@@ -266,9 +266,14 @@ it("refreshes a list a scan marked stale before reading its next page", async ()
   expect(load.mock.calls[0]?.[2]).toBeUndefined();
 });
 
-it("stops at a retry when refreshing a stale list fails", async () => {
+it.each([
+  ["with more to load", [title()], { has_more: true, next_cursor: "c1" }],
+  ["at its last page", [title()], { has_more: false }],
+  ["with nothing missing", [], { has_more: false }],
+])("stops at a retry when refreshing a stale list %s fails", async (_case, items, page) => {
   // The grid's end stays in view, so a failed refresh that left the list
-  // stale would start the next refresh at once, without end.
+  // stale would start the next refresh at once, without end; and a list with
+  // no next page has no footer to offer the retry.
   let inView = false;
   vi.stubGlobal(
     "IntersectionObserver",
@@ -286,10 +291,10 @@ it("stops at a retry when refreshing a stale list fails", async () => {
     },
   );
   const client = newClient();
-  cache(client, undefined, { items: [title()], page: { has_more: true, next_cursor: "c1" } });
+  cache(client, undefined, { items, page });
   load.mockRejectedValue(new Error("offline"));
   mount(client);
-  await screen.findByText("Heat");
+  await screen.findByText(items.length > 0 ? "Heat" : "No titles to show outside the library.");
   await act(() =>
     client.invalidateQueries({ queryKey: requestKeys.personMissingAll(), refetchType: "none" }),
   );
@@ -297,8 +302,28 @@ it("stops at a retry when refreshing a stale list fails", async () => {
   inView = true;
   await act(() => client.invalidateQueries({ queryKey: requestKeys.personMissingAll() }));
 
-  expect(await screen.findByText("Couldn’t load more titles.")).toBeTruthy();
+  expect(await screen.findByText("Can't load the titles outside the library.")).toBeTruthy();
+  expect(screen.getAllByRole("button", { name: /retry|try again/i })).toHaveLength(1);
   expect(load).toHaveBeenCalledTimes(1);
+});
+
+it("retries only the page that failed", async () => {
+  // A failed read marks the list stale; Retry still reads just that page.
+  stubIntersecting();
+  load
+    .mockResolvedValueOnce({
+      tmdb_linked: true,
+      items: [title()],
+      page: { has_more: true, next_cursor: "c1" },
+    })
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValue({ tmdb_linked: true, items: [], page: { has_more: false } });
+  mount();
+
+  await userEvent.click(await screen.findByRole("button", { name: /retry|try again/i }));
+
+  await waitFor(() => expect(load).toHaveBeenCalledTimes(3));
+  expect(load.mock.calls.map((call) => call[2])).toEqual([undefined, "c1", "c1"]);
 });
 
 it("starts over from scratch when the first page fails after a refused cursor", async () => {

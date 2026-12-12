@@ -100,33 +100,37 @@ export default function PersonMissingTitles({
     );
   }
 
+  const loadFailed = (padding: string) => (
+    <div
+      className={`search-paint-surface flex flex-col items-center justify-center gap-3 rounded-2xl border px-4 text-center ${padding}`}
+      role="alert"
+    >
+      <p className="font-medium">{t("web.person.missingLoadFailed")}</p>
+      <Button variant="outline" size="sm" onClick={() => void refetch()}>
+        <RefreshCw className="size-4" />
+        {t("common.retry")}
+      </Button>
+    </div>
+  );
   // A failed later page keeps the titles read so far; only a failed first
-  // page replaces the grid.
-  if (!query.data) {
-    return (
-      <div
-        className="search-paint-surface flex flex-col items-center justify-center gap-3 rounded-2xl border px-4 py-16 text-center"
-        role="alert"
-      >
-        <p className="font-medium">{t("web.person.missingLoadFailed")}</p>
-        <Button variant="outline" size="sm" onClick={() => void query.refetch()}>
-          <RefreshCw className="size-4" />
-          {t("common.retry")}
-        </Button>
-      </div>
-    );
-  }
+  // page replaces the grid. A failed refresh keeps the list it had, with the
+  // retry above it, whether or not the list has more to load.
+  if (!query.data) return loadFailed("py-16");
+  const refreshFailed = query.isRefetchError ? loadFailed("py-6") : null;
 
   const linked = query.data.pages[0]?.tmdb_linked ?? false;
   if (!linked || items.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed px-4 py-16 text-center">
-        {linked ? (
-          <CircleCheck className="text-muted-foreground size-8" strokeWidth={1.5} aria-hidden />
-        ) : null}
-        <p className="text-muted-foreground max-w-md text-sm">
-          {linked ? t("web.person.missingEmpty") : t("web.person.missingUnlinked")}
-        </p>
+      <div className="space-y-4">
+        {refreshFailed}
+        <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed px-4 py-16 text-center">
+          {linked ? (
+            <CircleCheck className="text-muted-foreground size-8" strokeWidth={1.5} aria-hidden />
+          ) : null}
+          <p className="text-muted-foreground max-w-md text-sm">
+            {linked ? t("web.person.missingEmpty") : t("web.person.missingUnlinked")}
+          </p>
+        </div>
       </div>
     );
   }
@@ -134,13 +138,12 @@ export default function PersonMissingTitles({
   // A title requested before requests were turned off reads
   // already_requested, and a list cached before then still reads requestable,
   // so the feature status decides as well. Until it loads, cards stay inert.
-  const requestsOff =
-    featureStatus.data?.requests_enabled === false ||
-    items.some((item) => item.request.reason === "requests_disabled");
+  const requestsOff = featureStatus.data?.requests_enabled === false || listSaysOff;
   const canRequest = featureStatus.data?.requests_enabled === true && !requestsOff;
 
   return (
     <div className="space-y-4">
+      {refreshFailed}
       {requestsOff ? (
         <p className="text-muted-foreground text-sm">{t("web.person.missingRequestsOff")}</p>
       ) : null}
@@ -165,19 +168,20 @@ export default function PersonMissingTitles({
       </div>
       {/* Reading the next page during a refresh would cancel the refresh and
           mix old and new pages, so the end of the grid waits for it, as it
-          does while a refused cursor restarts the list. */}
-      {query.isFetching && !query.isFetchingNextPage ? null : (
+          does while a refused cursor restarts the list. A failed refresh
+          would start the next one at once with the end in view, so it waits
+          for the retry above the grid. */}
+      {(query.isFetching && !query.isFetchingNextPage) || query.isRefetchError ? null : (
         <LoadMoreOnScroll
           hasNextPage={query.hasNextPage}
           isFetchingNextPage={query.isFetchingNextPage}
-          // A failed refresh leaves the list stale, and with the end in view
-          // the next refresh would start at once; it waits for Retry instead.
-          isError={isFetchNextPageError || query.isRefetchError}
+          isError={isFetchNextPageError}
           onLoadMore={() => {
             if (cursorRefused) startOver();
             // A list a scan marked stale reloads before it grows: reading the
-            // next page alone would mark the earlier pages fresh.
-            else if (isStale) void refetch();
+            // next page alone would mark the earlier pages fresh. A failed
+            // page also marks the list stale, so its Retry reads that page.
+            else if (isStale && !isFetchNextPageError) void refetch();
             else void query.fetchNextPage();
           }}
           errorMessage={t("web.requests.results.loadMoreFailed")}

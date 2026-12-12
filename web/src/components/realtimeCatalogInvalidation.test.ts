@@ -232,9 +232,15 @@ describe("createCatalogInvalidationScheduler", () => {
     try {
       scheduler.schedule({ libraryId: 3, allowDashboardRefetch: false });
       await vi.advanceTimersByTimeAsync(0);
-      finish({ tmdb_linked: true, items: [] });
+      finish({ tmdb_linked: true, items: ["landed"] });
       await reading;
 
+      // The read lands rather than being dropped: a scan's sweeps every few
+      // seconds would otherwise keep a slow read from ever finishing.
+      expect(queryClient.getQueryData(missingKey)).toEqual({
+        tmdb_linked: true,
+        items: ["landed"],
+      });
       expect(queryClient.getQueryState(missingKey)?.isInvalidated).toBe(true);
     } finally {
       scheduler.cancel();
@@ -276,6 +282,29 @@ describe("invalidateAccessDependentState", () => {
     await Promise.resolve();
 
     expect(keys.filter((key) => !queryClient.getQueryState(key)?.isInvalidated)).toEqual([]);
+  });
+
+  it("reloads a person's missing list whose first read began under the old access", async () => {
+    // The read in flight answers for the profile's previous rating limit.
+    const queryClient = new QueryClient();
+    const missingKey = requestKeys.personMissing("7", undefined);
+    const finishes: Array<(value: unknown) => void> = [];
+    const load = vi.fn(() => new Promise((resolve) => finishes.push(resolve)));
+    const observer = new QueryObserver(queryClient, { queryKey: missingKey, queryFn: load });
+    const unsubscribe = observer.subscribe(() => undefined);
+
+    try {
+      invalidateAccessDependentState(queryClient, { allowDashboardRefetch: false });
+      finishes[0]?.({ items: ["old limit"] });
+      await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(2));
+      finishes[1]?.({ items: ["new limit"] });
+      await vi.waitFor(() =>
+        expect(observer.getCurrentResult().data).toEqual({ items: ["new limit"] }),
+      );
+    } finally {
+      unsubscribe();
+      queryClient.clear();
+    }
   });
 
   it("refreshes catalog lists while another list page is on its first read", async () => {
