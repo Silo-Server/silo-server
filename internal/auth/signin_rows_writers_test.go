@@ -81,11 +81,11 @@ var signInRowWriters = map[string]string{
 	"internal/auth/session.go:UpdateLastSeen":                    oneRow,
 	"internal/auth/session.go:ExtendExpiresAt":                   oneRow,
 
-	// Inserts a new identity, which no uninstall can see yet, and gives it
-	// to the account's sessions that had none.
-	"internal/auth/account_resolution.go:linkIdentityTx":     noIdentityRows,
-	"internal/auth/owner.go:moveOwnership":                   noIdentityRows,
-	"internal/auth/repository.go:endImpersonationsInvolving": noIdentityRows,
+	// Only sessions without an identity change. The target identity is
+	// either newly inserted or locked FOR SHARE when break-glass ends.
+	"internal/auth/account_resolution.go:attachLocalSessions": noIdentityRows,
+	"internal/auth/owner.go:moveOwnership":                    noIdentityRows,
+	"internal/auth/repository.go:endImpersonationsInvolving":  noIdentityRows,
 
 	"internal/auth/session.go:DeleteExpired":      neverWaits,
 	"internal/auth/device_login.go:DeleteExpired": neverWaits,
