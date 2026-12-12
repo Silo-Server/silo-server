@@ -293,7 +293,7 @@ export default function AudiobookContent({
         <>
           {/* Mounted per open: the form takes its values from the item when it
               mounts, so a dialog kept open across a match would save stale fields. */}
-          {editOpen && <EditMetadataDialog item={item} open onOpenChange={setEditOpen} />}
+          {editOpen && <EditMetadataDialog item={scopedItem} open onOpenChange={setEditOpen} />}
           <MatchItemDialog
             key={item.content_id}
             item={scopedItem}
