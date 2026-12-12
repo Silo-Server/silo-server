@@ -48,7 +48,6 @@ export default function SeasonCarousel({
   seriesPosterUrl,
 }: SeasonCarouselProps) {
   useAppLanguage();
-  const t = useT();
   const prefetchSeason = usePrefetchCatalogSeason(libraryId);
   const { prefs: overlayPrefs } = useOverlayPrefs();
   // Runs of missing seasons, keyed by their first season; another series folds them all.
