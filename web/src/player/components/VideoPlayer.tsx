@@ -3695,7 +3695,6 @@ export function VideoPlayer({
       }
     };
     const onSeeked = () => {
-      resumeAfterEnd();
       const seekedTime = toMediaTime(video.currentTime, timelineOffsetRef.current);
       releaseHeldSeekAt(seekedTime);
       const resolved = resolveSeekAt(seekedTime);
@@ -3818,6 +3817,8 @@ export function VideoPlayer({
     video.addEventListener("play", onPlay);
     video.addEventListener("pause", onPause);
     video.addEventListener("timeupdate", onTimeUpdate);
+    // A seek outside the buffer can take longer than a pending settings read.
+    video.addEventListener("seeking", resumeAfterEnd);
     video.addEventListener("seeked", onSeeked);
     video.addEventListener("durationchange", onDurationChange);
     video.addEventListener("progress", onProgress);
@@ -3842,6 +3843,7 @@ export function VideoPlayer({
       video.removeEventListener("play", onPlay);
       video.removeEventListener("pause", onPause);
       video.removeEventListener("timeupdate", onTimeUpdate);
+      video.removeEventListener("seeking", resumeAfterEnd);
       video.removeEventListener("seeked", onSeeked);
       video.removeEventListener("durationchange", onDurationChange);
       video.removeEventListener("progress", onProgress);
