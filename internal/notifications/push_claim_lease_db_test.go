@@ -362,6 +362,62 @@ func (h *pushLeaseHarness) checkRetryDeviceHistory(t *testing.T, failureAt time.
 	}
 }
 
+// Device lookup precedes credential preparation and the server ID lookup.
+// Register again in that gap to exercise the check at the relay reservation.
+func TestPushDestinationDuringIdentityLookupDB(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		replay   bool
+		newToken string
+		want     string
+	}{
+		{"changed before first submission", false, "b", "device_changed"},
+		{"changed before replay", true, "b", "delivery_unknown"},
+		{"same token before replay", true, "a", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			h := newPushLeaseHarness(t)
+			claim := h.claim(t, h.prefix+"-destination")
+			posts := 0
+			h.relay = func(*http.Request) (*http.Response, error) {
+				posts++
+				if tc.replay && posts == 1 {
+					return nil, errors.New("lost reply")
+				}
+				return relayResponse(200, "{}"), nil
+			}
+			h.sender.serverID = func(context.Context) (string, error) { return "server", nil }
+			if tc.replay {
+				h.sender.processAttempt(ctx, claim)
+				claim = h.reclaimLostPush(t, claim.ID, "")
+			}
+			before := posts
+			var failureAt time.Time
+			h.sender.serverID = func(ctx context.Context) (string, error) {
+				_, err := h.repo.UpsertApple(ctx, ApplePushDeviceRegistration{
+					UserID: h.account, ProfileID: "default", DeviceID: h.device.DeviceID, APNsToken: strings.Repeat(tc.newToken, 64),
+					APNsEnvironment: APNsEnvironmentSandbox, APNsTopic: ApplePushTopicSilo, PushMode: PushModePrivatePush,
+				}, h.sender.cipher)
+				if err != nil {
+					t.Fatal(err)
+				}
+				failureAt = h.seedDeviceFailure(t)
+				return "server", nil
+			}
+			row := h.sender.processAttempt(ctx, claim)
+			if tc.want == "" {
+				if row == nil || row.Outcome != PushOutcomeDelivered || posts != before+1 {
+					t.Fatalf("same token replay: %+v, POSTs %d", row, posts-before)
+				}
+			} else if row == nil || row.Outcome != PushOutcomeFailed || row.UpstreamReason == nil || *row.UpstreamReason != tc.want || posts != before {
+				t.Fatalf("expected %s and no stale POST, got %+v and %d POSTs", tc.want, row, posts-before)
+			}
+			h.checkRetryDeviceHistory(t, failureAt, false)
+		})
+	}
+}
+
 // A cached provider reply describes the registration used by the first POST.
 // Refreshing a token can leave both the device ID and the destination unchanged.
 func TestPushCachedFCMRejectionDB(t *testing.T) {
@@ -672,6 +728,7 @@ func TestPushProviderRefusalAcrossClaimsDB(t *testing.T) {
 	}{
 		{"expired", "upstream_unavailable", 1},
 		{"limited", "upstream_unavailable", pushMaxAttempts},
+		{"identity unavailable", "upstream_unavailable", pushMaxAttempts},
 		{"lost", "delivery_unknown", pushMaxAttempts},
 		{"interrupted", "delivery_unknown", pushMaxAttempts + 1},
 	} {
@@ -680,10 +737,22 @@ func TestPushProviderRefusalAcrossClaimsDB(t *testing.T) {
 			h := newPushLeaseHarness(t)
 			claim := h.claim(t, h.prefix+"-refusal")
 			posts := 0
+			if tc.name == "identity unavailable" {
+				h.sender.serverID = func(context.Context) (string, error) {
+					if posts != 0 {
+						return "", errors.New("identity unavailable")
+					}
+					return "server", nil
+				}
+			}
+			detail := strings.Repeat("x", 252) + "tail"
 			h.relay = func(*http.Request) (*http.Response, error) {
 				posts++
 				if posts == 1 {
-					return relayResponse(503, `{"error":{"code":"upstream_unavailable","message":"provider unavailable","request_id":"provider"}}`), nil
+					return relayResponse(503, `{"error":{"code":"upstream_unavailable","message":"`+detail+`","request_id":"provider"}}`), nil
+				}
+				if tc.name == "identity unavailable" {
+					return relayResponse(422, `{"error":{"code":"idempotency_key_reuse"}}`), nil
 				}
 				if posts == 2 && tc.name == "lost" {
 					return nil, errors.New("lost reply")
@@ -721,18 +790,18 @@ func TestPushProviderRefusalAcrossClaimsDB(t *testing.T) {
 				t.Fatalf("got %s after %d POSTs, want %s after %d", *row.UpstreamReason, posts, tc.reason, tc.posts)
 			}
 			if tc.reason == "upstream_unavailable" {
-				checkStoredProviderRefusal(t, row)
+				checkStoredProviderRefusal(t, row, detail)
 			}
 		})
 	}
 }
 
-func checkStoredProviderRefusal(t *testing.T, row *PushDeliveryAttempt) {
+func checkStoredProviderRefusal(t *testing.T, row *PushDeliveryAttempt, detail string) {
 	t.Helper()
 	if row.UpstreamStatus == nil || *row.UpstreamStatus != 503 || row.RelayRequestID == nil || *row.RelayRequestID != "provider" {
 		t.Error("lost the provider status or request ID")
 	}
-	if row.FailureMessage == nil || !strings.Contains(*row.FailureMessage, "provider unavailable") {
+	if row.FailureMessage == nil || *row.FailureMessage != detail {
 		t.Error("lost the provider message")
 	}
 }

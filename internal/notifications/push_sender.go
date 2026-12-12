@@ -228,7 +228,7 @@ func (s *pushSender) processAttempt(ctx context.Context, attempt PushDeliveryAtt
 		return s.finalize(ctx, attempt, PushOutcomeFailed, uncertainSend(), nil)
 	}
 	if attempt.relayExpired {
-		return s.finalize(ctx, attempt, PushOutcomeFailed, attempt.stoppedReplay("relay replay window expired"), nil)
+		return s.failLocally(ctx, attempt, "replay_window_expired", "relay replay window expired")
 	}
 	device, loginLive, err := s.devices.getPushDeviceByID(ctx, attempt.PushDeviceID)
 	if err != nil || device == nil {
@@ -299,7 +299,10 @@ func (s *pushSender) processAttempt(ctx context.Context, attempt PushDeliveryAtt
 		return nil
 	}
 	if result.evidence == relayReplayStopped {
-		return s.finalize(ctx, attempt, PushOutcomeFailed, attempt.stoppedReplay("relay reservation unavailable"), nil)
+		if *attempt.relayOwner == "" {
+			return s.failLocally(ctx, attempt, "device_changed", "push destination changed before submission")
+		}
+		return s.failLocally(ctx, attempt, "relay_reservation_unavailable", "relay reservation unavailable")
 	}
 	if result.OK {
 		return s.finalize(ctx, attempt, PushOutcomeDelivered, result, nil)
@@ -329,7 +332,11 @@ func (s *pushSender) failLocally(ctx context.Context, attempt PushDeliveryAttemp
 	if attempt.relayOwner != nil && *attempt.relayOwner != "" {
 		result = attempt.stoppedReplay(message)
 	}
-	return s.finalize(ctx, attempt, PushOutcomeFailed, result, nil)
+	row := s.finalize(ctx, attempt, PushOutcomeFailed, result, nil)
+	if row != nil && result.evidence == relayLedgerAnswer {
+		s.logger.InfoContext(ctx, "push replay stopped", "attempt_id", attempt.ID, "reason", reason)
+	}
+	return row
 }
 
 func (s *pushSender) finalize(ctx context.Context, attempt PushDeliveryAttempt, outcome string, result pushSendResult, retry *pushRetry) *PushDeliveryAttempt {
@@ -350,18 +357,17 @@ func (s *pushSender) send(ctx context.Context, attempt PushDeliveryAttempt, devi
 		return pushSendResult{evidence: relayNotDispatched, HTTPStatus: http.StatusServiceUnavailable, Message: err.Error(), UpstreamReason: "relay_credential_unavailable"}
 	}
 	target, identityKnown := s.relayTarget(ctx, device)
-	owner := relayOwner(credential, device)
-	if failure := s.reserveRelay(ctx, attempt, owner, device.LastSeenAt); failure != nil {
-		return *failure
-	}
-	result = s.sendWithCapability(ctx, attempt, device, token, target, credential.RelayURL, credential.APIKey)
+	result = s.sendWithCapability(ctx, attempt, device, token, target, credential)
 	if result.HTTPStatus == http.StatusUnauthorized {
-		result = s.recoverSend(ctx, attempt, device, token, target, credential, owner, result)
+		result = s.recoverSend(ctx, attempt, device, token, target, credential, result)
 	}
 	if !identityKnown && relayRecordedOtherTarget(result) {
 		// The relay may have recorded this attempt with the target the failed
 		// identity lookup could not name, so a later retry can still match it.
-		return pushSendResult{HTTPStatus: http.StatusServiceUnavailable, Message: "server identity unavailable", UpstreamReason: "server_identity_unavailable"}
+		return pushSendResult{
+			evidence: relayNotDispatched, HTTPStatus: http.StatusServiceUnavailable, RelayRequestID: result.RelayRequestID,
+			Message: "server identity unavailable", UpstreamReason: "server_identity_unavailable",
+		}
 	}
 	return result
 }
@@ -379,12 +385,12 @@ func relayOwner(c PushRelayCredential, device *PushDevice) string {
 	return hex.EncodeToString(digest[:])
 }
 
-func (s *pushSender) reserveRelay(ctx context.Context, attempt PushDeliveryAttempt, owner string, seenAt *time.Time) *pushSendResult {
+func (s *pushSender) reserveRelay(ctx context.Context, attempt PushDeliveryAttempt, owner string, device *PushDevice) *pushSendResult {
 	if s.devices == nil {
 		return nil
 	}
 	if attempt.relayOwner != nil && (*attempt.relayOwner == "" || *attempt.relayOwner == owner) {
-		ok, err := s.devices.bindRelay(ctx, attempt, *attempt.relayOwner, owner, seenAt)
+		ok, err := s.devices.bindRelay(ctx, attempt, *attempt.relayOwner, owner, device)
 		if err != nil {
 			return &pushSendResult{claimUnavailable: true}
 		}
@@ -396,11 +402,11 @@ func (s *pushSender) reserveRelay(ctx context.Context, attempt PushDeliveryAttem
 }
 
 func (s *pushSender) recoverSend(ctx context.Context, attempt PushDeliveryAttempt, device *PushDevice,
-	token string, target pushRelayTarget, credential PushRelayCredential, owner string, failed pushSendResult) pushSendResult {
+	token string, target pushRelayTarget, credential PushRelayCredential, failed pushSendResult) pushSendResult {
 	// A definitive rejection of the first submission releases its reservation
 	// even if credential recovery fails. A 401 on replay cannot do that.
 	if s.devices != nil && attempt.relayOwner != nil && *attempt.relayOwner == "" {
-		if ok, err := s.devices.bindRelay(ctx, attempt, owner, "", nil); err != nil || !ok {
+		if ok, err := s.devices.bindRelay(ctx, attempt, relayOwner(credential, device), "", device); err != nil || !ok {
 			return pushSendResult{claimUnavailable: true}
 		}
 	}
@@ -411,10 +417,7 @@ func (s *pushSender) recoverSend(ctx context.Context, attempt PushDeliveryAttemp
 		}
 		return pushSendResult{evidence: relayNotDispatched, HTTPStatus: http.StatusServiceUnavailable, Message: err.Error(), UpstreamReason: "relay_credential_unavailable"}
 	}
-	if failure := s.reserveRelay(ctx, attempt, relayOwner(recovered, device), device.LastSeenAt); failure != nil {
-		return *failure
-	}
-	return s.sendWithCapability(ctx, attempt, device, token, target, recovered.RelayURL, recovered.APIKey)
+	return s.sendWithCapability(ctx, attempt, device, token, target, recovered)
 }
 
 // relayTarget names this deployment and the device's profile. A delivery's
@@ -658,17 +661,29 @@ func relayCredentialRejection(err error) (string, bool) {
 // other one. The relay answers a retry that differs with 422
 // idempotency_key_reuse, so the attempt is resent once with the other choice,
 // which the relay replays or resumes instead of delivering again.
-func (s *pushSender) sendWithCapability(ctx context.Context, attempt PushDeliveryAttempt, device *PushDevice, token string, target pushRelayTarget, relayURL, apiKey string) pushSendResult {
+func (s *pushSender) sendWithCapability(ctx context.Context, attempt PushDeliveryAttempt, device *PushDevice, token string, target pushRelayTarget, credential PushRelayCredential) pushSendResult {
+	// A compatibility retry can follow a long wait for the first response.
+	// Recheck the claim and destination before each POST. Keep the original
+	// claim intact for decisions about first submissions.
+	owner := relayOwner(credential, device)
+	reservation := attempt
+	post := func(fields pushRelayTarget) pushSendResult {
+		if failure := s.reserveRelay(ctx, reservation, owner, device); failure != nil {
+			return *failure
+		}
+		reservation.relayOwner = &owner
+		return s.postRelay(ctx, attempt, device, token, fields, credential.RelayURL, credential.APIKey)
+	}
 	sent := target
-	if sent != (pushRelayTarget{}) && s.relayLacksTarget(relayURL) {
+	if sent != (pushRelayTarget{}) && s.relayLacksTarget(credential.RelayURL) {
 		sent = pushRelayTarget{}
 	}
-	result := s.postRelay(ctx, attempt, device, token, sent, relayURL, apiKey)
+	result := post(sent)
 	switch {
 	case sent != (pushRelayTarget{}) && relayRejectedTarget(result):
-		s.markRelayLacksTarget(relayURL)
+		s.markRelayLacksTarget(credential.RelayURL)
 		s.logger.InfoContext(ctx, "push relay does not accept server_id and profile_id yet; sending without them")
-		return s.postRelay(ctx, attempt, device, token, pushRelayTarget{}, relayURL, apiKey)
+		return post(pushRelayTarget{})
 	case relayRecordedOtherTarget(result) && attempt.relayOwner != nil && *attempt.relayOwner == "":
 		// A stored payload contradicts the fresh claim. A second POST could
 		// be refused before lookup and mistakenly free that existing key.
@@ -680,7 +695,7 @@ func (s *pushSender) sendWithCapability(ctx context.Context, attempt PushDeliver
 		}
 		// A relay that refuses the fields never recorded them, so its answer
 		// says nothing about the payload the 422 was about.
-		if retry := s.postRelay(ctx, attempt, device, token, other, relayURL, apiKey); !relayRejectedTarget(retry) {
+		if retry := post(other); !relayRejectedTarget(retry) {
 			return retry
 		}
 	}

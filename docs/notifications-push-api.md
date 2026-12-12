@@ -25,6 +25,13 @@ The worker must still hold a live claim after acquiring the row locks
 to reserve a send or record its result. If the lease expires, the retry
 worker can reclaim the attempt and consult the original relay ledger.
 
+The worker checks the account, profile, token hashes, routing fields and
+registration eligibility again when reserving each POST. A changed destination
+stops a first submission with `device_changed`. A refresh with the same token
+can still replay the key. Database locks end before network I/O, so a change
+after reservation can still race a POST. The registration check at finalization
+protects the newer device state.
+
 A renewed capability for the same deployment can replay that key.
 The sender saves a renewal only if the stored origin, deployment and capability
 still match. A concurrent rotation, replacement or clear takes precedence.
@@ -49,8 +56,7 @@ A worker with a known owner can retry a temporary credential failure. If it
 exhausts its retries with a submission still unresolved, the result is
 `delivery_unknown`. The same applies if the first POST loses its reply on
 the last available try. An attempt that never submitted a push keeps its
-credential error. Drain old senders before switching the queue to the new
-version.
+credential error.
 
 A terminal provider rejection ends that attempt. Only a device rejection for
 the same registration can disable the device. The server reads
@@ -75,8 +81,11 @@ If the worker stops locally or later requests hit only admission limits,
 the last confirmed provider refusal still describes the attempt. Before a
 new POST, the worker clears the stored reply in the reservation transaction.
 It restores the earlier refusal only when the new request could not have
-dispatched. A crash or lost reply therefore leaves delivery uncertain until
-the relay answers for that key again.
+dispatched. A target mismatch during a server identity outage is one such
+refusal. A crash or lost reply leaves delivery uncertain until the relay
+answers for that key again. When a local stop preserves a confirmed provider
+refusal, the worker logs the stop reason with the attempt ID and keeps the
+full stored provider message.
 
 A replay can fail before the relay consults its ledger. For example, an
 ingress limit can return 429 even if the original push was accepted. When
@@ -87,6 +96,34 @@ message in `failure_message`. The relay's
 `upstream_rate_limited`, `upstream_auth_error` and `upstream_unavailable`
 responses report a known failure for that key. Neither kind of failure
 changes the registration.
+
+### Upgrade and rollback
+
+Deploy the compatible relay first. Stop the old senders on every replica,
+including administrator test sends, before switching the queue to the new
+workers. Keep the relay ownership columns during a rollback.
+
+Older workers ignore the saved relay owner. A worker using deployment B can
+repeat an alert already accepted by deployment A. Before starting an older
+version, stop all mobile dispatch and test sends, let in-flight work finish,
+then run this check with the ownership columns still present.
+
+```sql
+SELECT count(*) AS unsafe_for_old_senders
+FROM push_delivery_attempts
+WHERE (outcome = 'retrying' AND relay_owner IS DISTINCT FROM '')
+   OR (outcome = 'pending' AND relay_owner <> '');
+```
+
+Start the older version only if the count is zero. The check includes attempts
+in backoff, active claims and legacy retries whose owner is unknown, even at
+attempt zero. An empty owner means the worker has permission to make the first
+submission.
+
+If any rows remain, keep the older workers stopped. Run only compatible
+workers to settle those attempts, then stop them and repeat the check. If
+that is impossible, keep dispatch paused until a compatible worker is available.
+Clearing an owner or resetting an attempt to pending can duplicate an alert.
 
 ## Discovery
 

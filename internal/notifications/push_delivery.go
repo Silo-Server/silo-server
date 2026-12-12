@@ -381,10 +381,12 @@ func (r *PushDeviceRepository) claimPushAttempts(ctx context.Context, query stri
 // Lock the claimed row before checking the time. A worker may wait for the
 // device or attempt lock past its deadline, and now() is fixed at BEGIN.
 // $1 is the attempt ID and $2 is the lease returned by the claim.
-const pushClaimTimeSQL = `
+const pushClaimRowSQL = `
 	WITH locked AS MATERIALIZED (
 		SELECT id, next_retry_at, relay_started_at FROM push_delivery_attempts
-		WHERE id = $1 AND outcome = 'retrying' AND next_retry_at = $2
+		WHERE id = $1 AND outcome = 'retrying' AND next_retry_at = $2`
+
+const pushClaimClockSQL = `
 		FOR NO KEY UPDATE
 	), timed AS MATERIALIZED (
 		SELECT id AS claim_id, next_retry_at AS lease_end,
@@ -392,13 +394,28 @@ const pushClaimTimeSQL = `
 		FROM locked
 	)`
 
+// A credential or identity lookup may have outlived the destination we
+// loaded. Lock the device before the attempt, as finalization does. A
+// renewal with the same token can replay. An empty new owner releases a
+// refused reservation and requires only the original owner and claim.
+const pushDestinationSQL = `
+		  AND ($3 = '' OR push_device_id = (
+			SELECT id FROM push_devices
+			WHERE id = $6 AND user_id = $7 AND profile_id = $8
+			  AND platform = $9 AND server_device_id = $10
+			  AND COALESCE(apns_token_hash, '') = $11 AND COALESCE(fcm_token_hash, '') = $12
+			  AND COALESCE(apns_environment, '') = $13 AND COALESCE(apns_topic, '') = $14
+			  AND enabled AND push_mode = $15 AND ` + pushDeviceLoginLive + `
+			FOR SHARE
+		  ))`
+
 // Bind before network I/O. An abandoned claim may already have dispatched,
 // even if its attempt count is still zero. Keep the original start time on
 // retry, leaving a margin inside the relay's 24 hour replay window. A
 // replay can return the first response, so keep that registration's timestamp
 // even when the app has registered the same token again.
-func (r *PushDeviceRepository) bindRelay(ctx context.Context, attempt PushDeliveryAttempt, prior, owner string, seenAt *time.Time) (bool, error) {
-	tag, err := r.pool.Exec(ctx, pushClaimTimeSQL+`
+func (r *PushDeviceRepository) bindRelay(ctx context.Context, attempt PushDeliveryAttempt, prior, owner string, device *PushDevice) (bool, error) {
+	tag, err := r.pool.Exec(ctx, pushClaimRowSQL+pushDestinationSQL+pushClaimClockSQL+`
 		UPDATE push_delivery_attempts
 		SET relay_owner = $3,
 		    upstream_status = NULL, upstream_reason = NULL,
@@ -411,7 +428,9 @@ func (r *PushDeviceRepository) bindRelay(ctx context.Context, attempt PushDelive
 		FROM timed
 		WHERE id = claim_id AND lease_end > checked_at AND relay_owner = $4
 		  AND (replay_end IS NULL OR replay_end > checked_at)`,
-		attempt.ID, attempt.NextRetryAt, owner, prior, seenAt)
+		attempt.ID, attempt.NextRetryAt, owner, prior, device.LastSeenAt,
+		device.ID, device.UserID, device.ProfileID, device.Platform, device.ServerDeviceID,
+		device.APNsTokenHash, device.FCMTokenHash, device.APNsEnvironment, device.APNsTopic, PushModePrivatePush)
 	return tag.RowsAffected() == 1, err
 }
 
@@ -461,7 +480,7 @@ func (r *PushDeviceRepository) FinalizePushAttempt(ctx context.Context, claimed 
 	// Use the same clock reading for the lease, the absolute retry time and
 	// the replay cutoff. A separate lookup could consume the time reserved
 	// for this write. A zero delay means the result is already terminal.
-	rows, err := tx.Query(ctx, pushClaimTimeSQL+`,
+	rows, err := tx.Query(ctx, pushClaimRowSQL+pushClaimClockSQL+`,
 		proposed AS (
 			SELECT claim_id, checked_at, replay_end,
 			       GREATEST(checked_at + $5::interval, $11::timestamptz) AS retry_at

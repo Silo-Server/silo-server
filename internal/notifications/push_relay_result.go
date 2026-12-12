@@ -97,9 +97,12 @@ func (a PushDeliveryAttempt) priorRelayResult() pushSendResult {
 // and explain why we could no longer look up the key.
 func (a PushDeliveryAttempt) stoppedReplay(message string) pushSendResult {
 	last := a.priorRelayResult()
-	if last.evidence != relayLedgerAnswer {
-		last = last.asDeliveryUnknown()
+	// A provider message may already occupy the whole database field.
+	// The caller logs the local reason separately for a confirmed refusal.
+	if last.evidence == relayLedgerAnswer {
+		return last
 	}
+	last = last.asDeliveryUnknown()
 	last.Message = strings.TrimSpace(message + " " + last.Message)
 	return last
 }
@@ -146,7 +149,7 @@ func relaySendFailure(resp *http.Response, device *PushDevice) pushSendResult {
 	case resp.StatusCode == http.StatusTooManyRequests && (code == "ingress_rate_limited" ||
 		code == "deployment_rate_limited" || code == "device_rate_limited"):
 		result.evidence = relayAdmissionLimited
-	case resp.StatusCode == http.StatusUnauthorized:
+	case resp.StatusCode == http.StatusUnauthorized, relayRecordedOtherTarget(result):
 		result.evidence = relayNotDispatched
 	case resp.StatusCode == http.StatusRequestTimeout, resp.StatusCode == http.StatusTooEarly, resp.StatusCode >= 500:
 		result.evidence = relayDispatchUncertain

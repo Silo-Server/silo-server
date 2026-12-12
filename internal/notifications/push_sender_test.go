@@ -73,7 +73,7 @@ func TestPushSenderResendsWithoutTargetToARelayThatPredatesIt(t *testing.T) {
 	target := pushRelayTarget{ServerID: "server-1", ProfileID: "profile-1"}
 	send := func(attemptID string) pushSendResult {
 		requests = nil
-		return sender.sendWithCapability(context.Background(), PushDeliveryAttempt{ID: attemptID}, device, strings.Repeat("F", 140), target, DefaultPushRelayURL, "capability")
+		return sender.sendWithCapability(context.Background(), PushDeliveryAttempt{ID: attemptID}, device, strings.Repeat("F", 140), target, PushRelayCredential{RelayURL: DefaultPushRelayURL, APIKey: "capability"})
 	}
 
 	if result := send("attempt-1"); !result.OK {
@@ -126,7 +126,7 @@ func TestPushSenderRetriesAnAttemptWithTheTargetChoiceTheRelayRecorded(t *testin
 	target := pushRelayTarget{ServerID: "server-1", ProfileID: "profile-1"}
 	send := func(attemptID string, target pushRelayTarget) pushSendResult {
 		requests = nil
-		return sender.sendWithCapability(context.Background(), PushDeliveryAttempt{ID: attemptID}, device, strings.Repeat("a", 64), target, DefaultPushRelayURL, "capability")
+		return sender.sendWithCapability(context.Background(), PushDeliveryAttempt{ID: attemptID}, device, strings.Repeat("a", 64), target, PushRelayCredential{RelayURL: DefaultPushRelayURL, APIKey: "capability"})
 	}
 
 	// First sent without the fields, by an earlier server version or while the
@@ -149,7 +149,7 @@ func TestPushSenderRetriesAnAttemptWithTheTargetChoiceTheRelayRecorded(t *testin
 	requests = nil
 	fresh := ""
 	freshResult := sender.sendWithCapability(t.Context(), PushDeliveryAttempt{ID: "attempt-2", relayOwner: &fresh},
-		device, strings.Repeat("a", 64), target, DefaultPushRelayURL, "capability")
+		device, strings.Repeat("a", 64), target, PushRelayCredential{RelayURL: DefaultPushRelayURL, APIKey: "capability"})
 	if freshResult.UpstreamReason != "delivery_unknown" || len(requests) != 1 {
 		t.Fatalf("fresh claim found an existing key: %+v, requests = %+v", freshResult, requests)
 	}
@@ -250,8 +250,8 @@ func TestPushSenderMapsRelayIdempotencyStatesWithStableKey(t *testing.T) {
 				APNsTopic:       ApplePushTopicSilo,
 				ServerDeviceID:  "server-device-stable",
 			}
-			first := sender.sendWithCapability(context.Background(), attempt, device, strings.Repeat("a", 64), pushRelayTarget{}, DefaultPushRelayURL, "capability")
-			second := sender.sendWithCapability(context.Background(), attempt, device, strings.Repeat("a", 64), pushRelayTarget{}, DefaultPushRelayURL, "capability")
+			first := sender.sendWithCapability(context.Background(), attempt, device, strings.Repeat("a", 64), pushRelayTarget{}, PushRelayCredential{RelayURL: DefaultPushRelayURL, APIKey: "capability"})
+			second := sender.sendWithCapability(context.Background(), attempt, device, strings.Repeat("a", 64), pushRelayTarget{}, PushRelayCredential{RelayURL: DefaultPushRelayURL, APIKey: "capability"})
 			if first.HTTPStatus != tc.status || first.UpstreamReason != tc.code {
 				t.Fatalf("result = %+v", first)
 			}
