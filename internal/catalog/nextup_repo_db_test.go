@@ -366,6 +366,11 @@ func TestResumableNextUpWaitsForAccessibleFilePostgres(t *testing.T) {
 	check(AccessFilter{DisabledLibraryIDs: []int{f.folder}}, "")
 	f.exec(t, "UPDATE media_files SET missing_since = now() WHERE episode_id = $1", started)
 	check(AccessFilter{}, "")
+	// Importing the source's hide must still suppress this resume point
+	// when the file comes back without another play.
+	if eligible, err := repo.HasNextUpForImport(t.Context(), f.userID, f.profileID, series); err != nil || !eligible {
+		t.Fatalf("missing episode lost import hide eligibility: eligible=%v err=%v", eligible, err)
+	}
 	// A replacement file covering both episodes restores the resume point.
 	f.exec(t, "UPDATE media_files SET multi_episode_start = 1, multi_episode_end = 2 WHERE episode_id = $1", series+"-s01e01")
 	check(AccessFilter{AllowedLibraryIDs: []int{f.folder}}, started)

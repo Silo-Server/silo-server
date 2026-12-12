@@ -93,15 +93,10 @@ func (f *fakeSeriesDrops) importedIDs() []string {
 // fakeNextUp surfaces one episode for each series in surfaced.
 type fakeNextUp struct {
 	surfaced map[string]bool
-	queries  []catalog.NextUpQuery
 }
 
-func (f *fakeNextUp) ListNextUp(_ context.Context, q catalog.NextUpQuery) ([]catalog.NextUpResult, error) {
-	f.queries = append(f.queries, q)
-	if f.surfaced[q.SeriesID] {
-		return []catalog.NextUpResult{{ContentID: q.SeriesID + "-next", SeriesID: q.SeriesID}}, nil
-	}
-	return nil, nil
+func (f *fakeNextUp) HasNextUpForImport(_ context.Context, _ int, _, seriesID string) (bool, error) {
+	return f.surfaced[seriesID], nil
 }
 
 var reconcileNow = time.Date(2026, 10, 9, 12, 0, 0, 0, time.UTC)

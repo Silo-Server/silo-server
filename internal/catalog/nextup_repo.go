@@ -41,6 +41,10 @@ type NextUpQuery struct {
 	// global lookup excludes. ListNextUp loads them; a series-scoped lookup
 	// never excludes its own series.
 	droppedSeriesIDs []string
+
+	// A source hide outlives a temporary file outage. Only the import
+	// eligibility check counts a resume point without a playable file.
+	includeMissingResume bool
 }
 
 // NextUpResult is one row from the next-up query.
@@ -70,6 +74,15 @@ type NextUpRepository struct {
 // NewNextUpRepository creates a NextUpRepository.
 func NewNextUpRepository(pool *pgxpool.Pool, storeProvider userstore.UserStoreProvider) *NextUpRepository {
 	return &NextUpRepository{pool: pool, storeProvider: storeProvider}
+}
+
+// HasNextUpForImport checks whether a source hide applies to a series.
+func (r *NextUpRepository) HasNextUpForImport(ctx context.Context, userID int, profileID, seriesID string) (bool, error) {
+	rows, err := r.ListNextUp(ctx, NextUpQuery{
+		UserID: userID, ProfileID: profileID, SeriesID: seriesID, Limit: 1, EnableResumable: true,
+		includeMissingResume: true,
+	})
+	return len(rows) > 0, err
 }
 
 // ListNextUp returns the next unwatched episode per series for the given user.
@@ -191,7 +204,7 @@ func (r *NextUpRepository) ListNextUp(ctx context.Context, q NextUpQuery) ([]Nex
 			// The user is mid-watching this episode; surfacing the
 			// following one would skip past their actual position. When
 			// that episode has no playable file, the series waits.
-			if resumable[0].unplayable {
+			if resumable[0].unplayable && !q.includeMissingResume {
 				return nil, nil
 			}
 			return resumable, nil
