@@ -155,6 +155,31 @@ describe("useSeasonRequest following", () => {
     queryClient.clear();
   });
 
+  it("does not bring back a season's chip from before a successful follow when a later one fails", async () => {
+    const states: Record<string, StateAnswer> = { "season-2": "others", "season-3": "others" };
+    const server = stubServer(states);
+    const queryClient = newClient();
+    const second = renderSeason(queryClient, 2);
+    const third = renderSeason(queryClient, 3);
+    await waitFor(() => expect(label(second.result.current)).toBe("follow:false:false"));
+    await waitFor(() => expect(label(third.result.current)).toBe("follow:false:false"));
+    // Following from season 3 succeeds, but season 2's read after it fails.
+    states["season-2"] = "fail";
+    states["season-3"] = "following";
+    click(third.result.current);
+    await mutationsSettled(queryClient);
+    await waitFor(() => expect(label(third.result.current)).toBe("follow:true:false"));
+    expect(label(second.result.current)).toBe("none");
+    // Unfollowing from season 3 fails, and so does its read after it.
+    states["season-3"] = "fail";
+    server.follows.fail = 500;
+    click(third.result.current);
+    await mutationsSettled(queryClient);
+    expect(label(third.result.current)).toBe("follow:true:false");
+    expect(label(second.result.current)).toBe("none");
+    queryClient.clear();
+  });
+
   it("holds another season's Request while a follow's re-read is out", async () => {
     const server = stubServer({ "season-2": "others", "season-3": "requestable" });
     const queryClient = newClient();
