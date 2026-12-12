@@ -55,8 +55,9 @@ type titleRef struct {
 
 // PersonTitleKey is a missing title's place in the list: newest first,
 // undated titles last, equal dates ordered by media type and then TMDB ID.
-// None of these change while the list is paged, so a page resumes after a
-// key even when the title it names has left the list.
+// A page resumes after a key even when the title it names has left the list.
+// A title whose TMDB release date changes between pages can move across the
+// key and show twice or not at all; the list pages live, like other v2 lists.
 type PersonTitleKey struct {
 	ReleaseDate string
 	MediaType   MediaType
