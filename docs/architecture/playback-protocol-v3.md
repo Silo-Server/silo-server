@@ -1378,8 +1378,11 @@ omitted `selected_tracks.subtitle` the explicit meaning "subtitles off".
 
 The attempt also keeps the audio and subtitle the viewer asked for, apart from
 what the current plan could deliver (`desired_tracks` on the attempt row). A
-start records the audio resolved on the requested file and the subtitle the
-client named there (or, when it named none, the one the plan selected). A
+start records the audio resolved on the requested file. If the server
+refines an automatic choice on a different version to avoid a forbidden
+conversion, it records the playable track there so a quality change can
+keep it. The start also records the subtitle the client named on the
+requested file or, when it named none, the one the plan selected. A
 `track_change`, `quality_change` or `output_change` (or a failure replan
 classified `audio_track_changed` or `subtitle_track_changed`) changes that
 intent, and only where its `selected_tracks` name a track other than the

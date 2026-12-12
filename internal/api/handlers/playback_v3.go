@@ -1703,15 +1703,17 @@ func (h *PlaybackHandler) planPlaybackWithCapabilitiesV3(ctx context.Context, in
 		input.SubtitleTrackFacts = h.SubtitleTrackFacts.SubtitleTrackFacts(ctx, input.EffectiveFile)
 	}
 	result := playback.PlanPlaybackV3(input)
-	// A progressive copy can hide an audio refusal on a server that can only
-	// serve the HLS route. Surface it before choosing a version. Leave other
-	// routing failures to escalateRefusedProgressiveRemuxV3.
+	// A progressive copy with no executor cannot make a sibling playable.
+	// Try the remaining routes before choosing a version. On the requested
+	// file, keep the usual routing error unless audio permission blocked HLS.
 	if input.Settings.ViewerAudioTranscodeDisabled && result.Plan != nil &&
 		result.Plan.Delivery == playback.DeliveryRemuxProgressiveV3 && !h.progressiveRemuxRouteAvailableV3(ctx, mode) {
-		next := input
-		next.AttemptedKeys = append(slices.Clone(input.AttemptedKeys), playback.PlanAttemptKeyV3(*result.Plan, input.Request.ClientPlaybackContext.Output.OutputContextID, nil))
-		if alternative := playback.PlanPlaybackV3(next); alternative.Terminal != nil && alternative.Terminal.Reason == playback.TerminalAudioTranscodingDisabledV3 {
-			return alternative, nil
+		input.AttemptedKeys = append(slices.Clone(input.AttemptedKeys),
+			playback.PlanAttemptKeyV3(*result.Plan, input.Request.ClientPlaybackContext.Output.OutputContextID, nil))
+		alternative := playback.PlanPlaybackV3(input)
+		sibling := input.EffectiveFile != nil && input.EffectiveFile.ID != input.RequestedFile.ID
+		if sibling || alternative.Terminal == nil || alternative.Terminal.Reason == playback.TerminalAudioTranscodingDisabledV3 {
+			result = alternative
 		}
 	}
 	// On-demand renditions fall back to the single pipeline rendition, which
@@ -2444,7 +2446,7 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	}
 	// The viewer's intent on the requested file, before any version fallback
 	// remaps it; replans restore it on a version that has it.
-	intent := startIntentV3{audioIndex: audioIndex}
+	intent := startIntentV3{audio: playback.DesiredAudioFromFile(requestedFile, audioIndex)}
 	if req.SubtitleTrackID != "" || req.SubtitleTrackIndex != nil {
 		intent.subtitle = &playback.TrackIdentityV3{ID: req.SubtitleTrackID, Index: copyOptionalIntV3(req.SubtitleTrackIndex)}
 	}
@@ -2535,6 +2537,13 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 			result.Plan.BandwidthLimit = nil
 		}
 		timings.mark("unlimited_planning")
+	}
+	// If the server refined its automatic choice on another version,
+	// remember the playable track. Otherwise a quality change can remap
+	// the original preference straight back to the refused conversion.
+	if planning.preferredAudio != nil && effectiveFile.ID != requestedFile.ID &&
+		audioIndex != remapAudioIndexV3(requestedFile, effectiveFile, *planning.preferredAudio) {
+		intent.audio = playback.DesiredAudioFromFile(effectiveFile, audioIndex)
 	}
 	appendStartWarningsV3(&result, warnings)
 	response, statusErr := h.startPlannedPlaybackV3(r, userID, profileID, req, requestDigests, requestedFile, effectiveFile, audioIndex, intent, result, clientInfo)

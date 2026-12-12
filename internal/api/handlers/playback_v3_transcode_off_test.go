@@ -210,8 +210,17 @@ func TestStartV3WorkerRemuxFallsBackWhenAudioConversionIsDisabled(t *testing.T) 
 	file.AudioTracks = []models.AudioTrack{{Codec: "ac3", Channels: 6, Layout: "5.1(side)", Default: true}}
 	plain := v3HandlerFixtureFile(t)
 	plain.ID = 85
+	plain.Resolution, plain.Bitrate = "720p", 3000
+	// This intermediate version needs a progressive remux. The client
+	// cannot play HEVC over HLS, so only the last version is usable.
+	intermediate := v3HandlerFixtureFile(t)
+	intermediate.ID, intermediate.Container, intermediate.CodecVideo = 84, "mkv", "hevc"
+	intermediate.FilePath = writePlaybackTestMediaFile(t, "copy.mkv")
+	intermediate.VideoTracks[0].Codec = "hevc"
+	intermediate.VideoTracks[0].Profile = "main"
+	intermediate.VideoTracks[0].Level = 120
 	handler.fileResolver = testPlaybackFileResolver{file: file}
-	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{file.ContentID: {file, plain}}}
+	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{file.ContentID: {file, intermediate, plain}}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 	sessions := playback.NewSessionManager(0, 0)
 	sessions.SetLimitProvider(func(context.Context, int) (playback.SessionLimits, error) {
@@ -220,8 +229,11 @@ func TestStartV3WorkerRemuxFallsBackWhenAudioConversionIsDisabled(t *testing.T) 
 	handler.sessionMgr = sessions
 	request := input.Request
 	request.ClientFeatures = append(request.ClientFeatures, playback.FeatureHeaderAuthenticatedMediaV3)
+	request.Capabilities.CodecsVideo = []string{"h264", "hevc"}
+	request.Capabilities.CodecsVideoHardware = []string{"h264", "hevc"}
+	request.Capabilities.VideoDecode = append(request.Capabilities.VideoDecode, playback.VideoDecodeCapabilityV3{Codec: "hevc", Profiles: []string{"main"}, Levels: []int{120}, BitDepths: []int{8}, MaxWidth: 1920, MaxHeight: 1080, MaxFrameRate: 60, MaxBitrateKbps: 20000, Hardware: true})
 	request.Capabilities.CodecsAudio = []string{"aac", "ac3"}
-	request.ClientPlaybackContext.Deliveries[playback.DeliveryClassHLSV3] = playback.DeliveryCapabilityV3{Enabled: true, SupportedOnDevice: true, AudioDecodeCodecs: []string{"aac"}}
+	request.ClientPlaybackContext.Deliveries[playback.DeliveryClassHLSV3] = playback.DeliveryCapabilityV3{Enabled: true, SupportedOnDevice: true, VideoCodecs: []string{"h264"}, AudioDecodeCodecs: []string{"aac"}}
 	played, err := handler.startPlaybackV2ForTest(t, request)
 	if err != nil || played.PlaybackPlan == nil || played.PlaybackPlan.EffectiveMediaFileID != plain.ID {
 		t.Fatalf("start error %v, terminal %+v, want AAC alternate", err, played.Terminal)
