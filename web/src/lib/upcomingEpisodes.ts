@@ -4,8 +4,8 @@ import { parseCalendarDate } from "./datetime";
 /**
  * Splits a season's fileless episodes by the viewer's local date: those airing
  * today or later are upcoming, those that aired before today are missing.
- * Episodes the season already lists (a file arrived since) and undated ones
- * are left out.
+ * Episodes the season already lists (a file arrived since), as a row or as an
+ * episode a multi-episode row plays, and undated ones are left out.
  */
 export function splitUnavailableEpisodes(
   unavailable: EpisodeListItem[],
@@ -13,7 +13,12 @@ export function splitUnavailableEpisodes(
   today: Date = new Date(),
 ): { upcoming: EpisodeListItem[]; missing: EpisodeListItem[] } {
   const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-  const listedIds = new Set(listed.map((episode) => episode.content_id));
+  const listedIds = new Set(
+    listed.flatMap((episode) => [
+      episode.content_id,
+      ...(episode.spanned_episodes ?? []).map((spanned) => spanned.content_id),
+    ]),
+  );
   const upcoming: EpisodeListItem[] = [];
   const missing: EpisodeListItem[] = [];
   for (const episode of unavailable) {
