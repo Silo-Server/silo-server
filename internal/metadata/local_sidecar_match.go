@@ -201,8 +201,9 @@ func (m *matchSidecars) stamp(ctx context.Context) (sidecarStamp, error) {
 // decides what to record. unreadable holds the levels whose local files the
 // match could not read.
 //
-// The item stores the first stamp when the second agrees and every file was
-// read; otherwise unsettledSidecarFingerprint, so the first check re-applies.
+// An enabled item stores the first stamp when the second agrees and every
+// file was read. Otherwise it stores unsettledSidecarFingerprint for retry.
+// A disabled item keeps the empty fingerprint even if a child check fails.
 // A season or episode stores the first stamp only on the same terms, and
 // otherwise nothing, because a child with no record under a recorded item is
 // applied by the first check. A failed second stamp counts as a change.
@@ -211,7 +212,11 @@ func (m *matchSidecars) settle(ctx context.Context, unreadable localArtworkLevel
 		return
 	}
 	m.at(ctx, matchSidecarBeforeSecondStamp)
-	m.itemFingerprint = unsettledSidecarFingerprint
+	// A failure reading children cannot invalidate a disabled item's
+	// empty fingerprint. Its first check still needs to record a baseline.
+	if len(m.itemSources) > 0 {
+		m.itemFingerprint = unsettledSidecarFingerprint
+	}
 	second, err := m.stamp(ctx)
 	if err != nil {
 		slog.DebugContext(ctx, "metadata: local sidecars changed during the match; the next check re-applies", "component", "metadata",
@@ -266,6 +271,52 @@ func (m *matchSidecars) itemRecord(contentID string) localSidecarRecord {
 	}
 }
 
+// A provider change on another node does not invalidate this node's
+// chain cache. Check the saved chain only for levels off at match start.
+func (m *matchSidecars) currentLocalSources(ctx context.Context, level string) (localSources, error) {
+	s := m.s
+	if s.chainRepo == nil || len(s.staticProviders) > 0 {
+		return s.localSidecarProviders(ctx, m.folderID, level)
+	}
+	chain, err := ResolveChainWithChecker(ctx, m.folderID, level, s.chainRepo, s.pluginResolver, s.enabledChecker)
+	if err != nil {
+		return nil, err
+	}
+	return localSourcesInChain(chain), nil
+}
+
+// An administrator can enable a level after the match took its first
+// stamp. A scan may already have checked the series before these rows
+// existed. Record the newly enabled files now, so the next edit applies.
+// The series marker still protects first sight if a lookup fails.
+func (m *matchSidecars) baselineNewlyEnabledChildren(ctx context.Context, created seriesChildWrites) {
+	inScope := func(string) bool { return true }
+	if len(m.seasonSources) == 0 && len(created.seasons) > 0 {
+		sources, err := m.currentLocalSources(ctx, "season")
+		if err == nil && len(sources) > 0 {
+			m.seasons, err = localSeasonFingerprints(ctx, sources, m.childCtx, func(number int) bool {
+				return created.seasons[number] != ""
+			}, inScope)
+		}
+		if err != nil {
+			slog.WarnContext(ctx, "metadata: could not record newly enabled season files", "component", "metadata",
+				"folder_id", m.folderID, "content_id", m.contentID, "error", err)
+		}
+	}
+	if len(m.episodeSources) == 0 && len(created.episodes) > 0 {
+		sources, err := m.currentLocalSources(ctx, "episode")
+		if err == nil && len(sources) > 0 {
+			m.episodes, err = localEpisodeFingerprints(ctx, sources, m.childCtx, func(key episodeResultKey) bool {
+				return created.episodes[key] != ""
+			}, inScope)
+		}
+		if err != nil {
+			slog.WarnContext(ctx, "metadata: could not record newly enabled episode files", "component", "metadata",
+				"folder_id", m.folderID, "content_id", m.contentID, "error", err)
+		}
+	}
+}
+
 // storeChildRecords records the local files of children the match created.
 // Never replace a record a scan stored meanwhile.
 func (m *matchSidecars) storeChildRecords(ctx context.Context, series *models.MediaItem, created seriesChildWrites) {
@@ -285,6 +336,7 @@ func (m *matchSidecars) storeChildRecords(ctx context.Context, series *models.Me
 		}
 		return
 	}
+	m.baselineNewlyEnabledChildren(ctx, created)
 	var records []localSidecarRecord
 	add := func(target, id, fingerprint string) {
 		records = append(records, localSidecarRecord{

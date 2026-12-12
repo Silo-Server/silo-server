@@ -941,7 +941,11 @@ unmatched (`match_ignored_at`) is not processed and takes none.
   level gains a local provider, the next full scan checks the series even
   if its files have not changed. The first check of an unrecorded child
   at that level records the files without applying them. Subsequent edits
-  apply as usual. An older scanner ignores these prefixes and can apply
+  apply as usual. If a level becomes active during a match, a scan can
+  see the series before its child rows exist. After writing the rows, the
+  match checks the saved chain for levels that were off and records the
+  current files of children it created at a newly enabled level. A scan's
+  own record always wins. An older scanner ignores these prefixes and can apply
   untouched files on activation. See the
   [cluster cutover policy](api-contract.md#cluster-cutover-policy) for the
   supported recovery procedure.
@@ -966,9 +970,10 @@ unmatched (`match_ignored_at`) is not processed and takes none.
   stores no record, even if only one episode was unreadable. The next scan
   establishes a baseline and can miss an edit made before that scan.
   After a successful first check, the match checks again after its last
-  provider read. If that check fails, the item stamps differ or the provider
-  could not read the item's files, the match stores `unsettled` for the item
-  so the next check retries it. A season or episode whose stamps differ
+  provider read. For an item with a local provider, a failed second check,
+  different stamps or an unreadable item file leaves the item `unsettled`
+  for retry. With no local item provider the fingerprint stays empty,
+  even when a child check fails. A season or episode whose stamps differ
   gets no record. The same applies when its level could not be read or
   the child write failed. A later scan treats an unrecorded child as new if
   its level was already enabled. A narrow scan, offline mount or busy lock can

@@ -338,6 +338,56 @@ func TestEnableEpisodeMetadataAfterMatch(t *testing.T) {
 	}
 }
 
+func TestEnableEpisodeMetadataDuringMatch(t *testing.T) {
+	f := newMatchSeries(t)
+	remote := &remoteEpisodeStubProvider{slug: "remote", episodes: map[int][]metadata.EpisodeResult{
+		1: {{SeasonNumber: 1, EpisodeNumber: 1, Title: "Remote title"}},
+		2: {{SeasonNumber: 2, EpisodeNumber: 1, Title: "Untouched"}},
+	}}
+	f.x.SetLevelChain(sidecarFolderID, "episode", remote)
+	f.x.AtMatchSidecarStage(metadata.AfterMatchItemCommit, func() {
+		f.x.SetLevelChain(sidecarFolderID, "episode", nfo.NewProvider(), remote)
+		f.scan(t)
+	})
+	f.match(t)
+	writeNewerFile(t, f.episodeNFO(1), editedEpisodeNFO)
+	f.wantEditApplied(t)
+	if got := f.episodeTitle(t, 2); got != "Untouched" {
+		t.Fatalf("activation replaced an unedited episode title with %q", got)
+	}
+}
+
+type failingEpisodeStamp struct {
+	*nfo.Provider
+	fail bool
+}
+
+func (p *failingEpisodeStamp) EpisodeSidecarPaths(ctx context.Context, req metadata.EpisodesRequest) map[int]metadata.LocalSidecars {
+	if p.fail {
+		return map[int]metadata.LocalSidecars{1: {MetadataErr: metadata.ErrLocalMetadataUnavailable}}
+	}
+	return p.Provider.EpisodeSidecarPaths(ctx, req)
+}
+
+func TestDisabledSeriesMetadataAfterChildStampFailure(t *testing.T) {
+	f := newMatchSeries(t)
+	episodes := &failingEpisodeStamp{Provider: nfo.NewProvider()}
+	f.x.SetLevelChain(sidecarFolderID, "series", &countingRemote{})
+	f.x.SetLevelChain(sidecarFolderID, "episode", episodes)
+	f.x.AtMatchSidecarStage(metadata.BeforeSecondMatchStamp, func() { episodes.fail = true })
+	f.match(t)
+	episodes.fail = false
+	f.x.SetLevelChain(sidecarFolderID, "series", nfo.NewProvider())
+	f.scan(t)
+	item, err := f.x.Item(matchSeriesID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if item.Title != "Remote Title" {
+		t.Fatalf("enabling series metadata replaced the remote title with %q", item.Title)
+	}
+}
+
 // The series commit can survive a crash before the match stores any
 // child fingerprints. Only the level disabled at match needs a baseline.
 func TestEnableEpisodeMetadataWithoutMatchChildRecords(t *testing.T) {
@@ -618,7 +668,7 @@ func TestFullScanDuringASeriesMatchLeavesItsChildrenToTheNextScan(t *testing.T) 
 			select {
 			case <-reached:
 			case err := <-scanned:
-				t.Errorf("the scan finished without storing a record: %v", err)
+				t.Fatalf("the scan finished without storing a record: %v", err)
 			}
 		})
 		f.match(t)

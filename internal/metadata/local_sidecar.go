@@ -1481,13 +1481,17 @@ func (s *MetadataService) localSidecarProviders(ctx context.Context, folderID in
 	if err != nil {
 		return nil, fmt.Errorf("resolving %s provider chain of library %d: %w", level, folderID, err)
 	}
+	return localSourcesInChain(chain), nil
+}
+
+func localSourcesInChain(chain []Provider) localSources {
 	var sources localSources
 	for _, provider := range chain {
 		if source, ok := provider.(localSidecarSource); ok {
 			sources = append(sources, source)
 		}
 	}
-	return sources, nil
+	return sources
 }
 
 // localSidecarFingerprint hashes the path, size and modification time of each
