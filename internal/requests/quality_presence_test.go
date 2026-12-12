@@ -652,3 +652,24 @@ func TestSeasonRetryRequiresSeasonSupportAfterForced4KDelivery(t *testing.T) {
 		t.Fatalf("got %d submissions and retry time %v, want a deferred retry", router.fulfillCalls, got.NextSubmitAt)
 	}
 }
+
+// With HD delivered and 4K no longer requested, there is nothing to send.
+// A replacement backend that cannot take seasons must not block settlement.
+func TestSeasonRetryDropsUnwanted4KWithoutSubmitting(t *testing.T) {
+	store := newFakeStore()
+	store.integrations = []Integration{routerInst("replacement")}
+	svc, router := newRoutedService(store)
+	svc.SetEntitlementResolver(fixedCeiling{q: "1080p"})
+	store.requests["r1"] = &Request{ID: "r1", MediaType: MediaTypeSeries, TMDBID: 95396, Seasons: []int{1}, Status: StatusQueued, Outcome: OutcomeFailed}
+	store.targets = map[string][]Target{"r1": {
+		{ID: 1, RequestID: "r1", Quality: Quality1080p, Status: StatusCompleted},
+		{ID: 2, RequestID: "r1", Quality: Quality2160p, Status: StatusFailed},
+	}}
+	req, err := svc.Retry(t.Context(), Viewer{UserID: 1, IsAdmin: true}, "r1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if req.Status != StatusCompleted || req.Outcome != OutcomeActive || router.fulfillCalls != 0 {
+		t.Fatalf("retry = %s/%s, submissions = %d, want completed/active without sending", req.Status, req.Outcome, router.fulfillCalls)
+	}
+}

@@ -2482,18 +2482,6 @@ func (s *Service) submitClaimed(ctx context.Context, req Request, actor Viewer, 
 		// retries with backoff, and goes through once the connection is fixed.
 		return nil, errors.New(s.unusableRouterMessage(ctx, fc, req.MediaType))
 	}
-	if missingSeasons {
-		// missingSeasonsDeliverable checked every series connection (except
-		// on a retry of a request that delivered a quality); this guards the
-		// plugin actually chosen.
-		ok, err := s.routerSupportsSeasons(ctx, fc, installationID, capabilityID)
-		if err != nil {
-			return nil, err
-		}
-		if !ok {
-			return nil, errMissingSeasonsUnsupported("The request backend")
-		}
-	}
 	allowed, resolved := s.allowedQualities(ctx, req, fc.settings)
 	if !fc.settings.ForceDualQuality {
 		allowed = filterUnconfiguredOptionalQualities(allowed, conns)
@@ -2501,6 +2489,17 @@ func (s *Service) submitClaimed(ctx context.Context, req Request, actor Viewer, 
 	plan, done, err := s.planSubmission(ctx, req, actor, allowed, resolved && !s.skippedRouterConnection(ctx, fc, req.MediaType))
 	if done != nil || err != nil {
 		return done, err
+	}
+	if missingSeasons {
+		// Check only a backend that will receive a submission. A retry
+		// can finish by dropping a failed tier that is no longer wanted.
+		ok, err := s.routerSupportsSeasons(ctx, fc, installationID, capabilityID)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return nil, errMissingSeasonsUnsupported("The request backend")
+		}
 	}
 	s.populateRequesterIdentity(ctx, &req)
 	targets, msg, err := s.router.Fulfill(ctx, installationID, capabilityID, req, plan.want, conns)
