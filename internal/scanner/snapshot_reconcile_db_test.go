@@ -1480,6 +1480,9 @@ func TestScanFileChangesGroupDB(t *testing.T) {
 				(location.PrimaryContentGroupKey != "") != (tc.wantGroups == 1) || location.State != groupStateResolved {
 				t.Errorf("want %d resolved groups and a primary only for a single group, got %+v, %v", tc.wantGroups, location, err)
 			}
+			if groups := fileScanGroups(t, pool, folder.ID); len(groups) != tc.wantGroups {
+				t.Errorf("got %d override targets, want %d", len(groups), tc.wantGroups)
+			}
 			if tc.wantGroups == 2 {
 				// Moving the other episode into the same group removes the split.
 				if err := NewMediaIdentityOverrideRepository(pool).Upsert(ctx, models.MediaIdentityOverride{
@@ -1659,11 +1662,13 @@ func TestScanFileAmbiguityTargetsCurrentGroupDB(t *testing.T) {
 		splitBefore bool
 		splitAfter  bool
 		retry       bool
+		noLocation  bool
 		stale       bool
 	}{
 		{name: "sample moves after conflict"},
 		{name: "another root has a stale primary", stale: true, splitAfter: true},
 		{name: "retry after file changed groups", retry: true},
+		{name: "replacement location not yet recorded", retry: true, noLocation: true},
 		{name: "empty group refills", empty: true},
 		{name: "sample stays in a split location", splitBefore: true},
 		{name: "another group splits the sample location", splitAfter: true},
@@ -1730,6 +1735,11 @@ func TestScanFileAmbiguityTargetsCurrentGroupDB(t *testing.T) {
 				if _, err := pool.Exec(ctx, `UPDATE observed_media_locations SET primary_content_group_key = 'stale'
 					WHERE media_folder_id = $1 AND observed_root_path = $2`, folder.ID, filepath.Dir(b)); err != nil {
 					t.Fatal(err)
+				}
+				if tc.noLocation {
+					if _, err := pool.Exec(ctx, `DELETE FROM observed_media_locations WHERE media_folder_id = $1 AND observed_root_path = $2`, folder.ID, filepath.Dir(b)); err != nil {
+						t.Fatal(err)
+					}
 				}
 				// The file write committed, but the snapshot batch did not.
 				// The retry no longer sees the original key in media_files.
@@ -1936,10 +1946,28 @@ func TestScanFileKeepsSupportedProviderIDsDB(t *testing.T) {
 
 	// An override supplies evidence even when the file name lacks the tag.
 	if err := NewMediaIdentityOverrideRepository(pool).Upsert(ctx, models.MediaIdentityOverride{
-		MediaFolderID: folder.ID, Scope: "file", FilePath: sibling, ForcedTmdbID: "123", ForcedImdbID: "tt3333333",
+		MediaFolderID: folder.ID, Scope: "file", FilePath: sibling, ForcedTitle: "Corrected", ForcedTmdbID: "123", ForcedImdbID: "tt3333333",
 	}); err != nil {
 		t.Fatal(err)
 	}
 	scanAndCheck(sibling, "tt3333333", "777")
 	scanAndCheck(other, "tt3333333", "777")
+	if got := fileScanGroups(t, pool, folder.ID)[0]; got.OverrideSource != overrideSourceManual || got.BaseTitle != "Corrected" {
+		t.Errorf("automatic sibling cleared manual match: %q %q", got.OverrideSource, got.BaseTitle)
+	}
+
+	// The addition arrived first. Retiring the old version must now
+	// refresh the sample and tags without another scan of the survivor.
+	if err := os.Remove(sibling); err != nil {
+		t.Fatal(err)
+	}
+	scanAndCheck(sibling, "tt2222222", "888")
+	got := fileScanGroups(t, pool, folder.ID)[0]
+	if got.SampleFilePath != other || got.OverrideSource != overrideSourceNone {
+		t.Errorf("departed version still supplies sample or override: %+v", got)
+	}
+	scanAndCheck(sibling, "tt2222222", "888")
+	if !fileScanGroups(t, pool, folder.ID)[0].LastSeenAt.Equal(got.LastSeenAt) {
+		t.Error("retry rewrote unchanged group")
+	}
 }

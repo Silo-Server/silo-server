@@ -3274,17 +3274,16 @@ func (s *Scanner) markVanishedFile(ctx context.Context, folder *models.MediaFold
 		if file.MediaFolderID != folder.ID {
 			return vanishedFileNeedsSweep, fmt.Errorf("vanished media file %s belongs to library %d, not %d", filePath, file.MediaFolderID, folder.ID)
 		}
-		if file.MissingSince != nil {
-			return vanishedFileNeedsSweep, nil
+		if file.MissingSince == nil {
+			err = s.fileRepo.MarkMissingWrittenBefore(ctx, file.ID, file.FilePath, time.Now().UTC(), checkedAt)
+			if errors.Is(err, ErrFileNotFound) {
+				continue
+			}
+			if err != nil {
+				return vanishedFileNeedsSweep, fmt.Errorf("marking vanished media file %s missing: %w", filePath, err)
+			}
 		}
-		err = s.fileRepo.MarkMissingWrittenBefore(ctx, file.ID, file.FilePath, time.Now().UTC(), checkedAt)
-		if errors.Is(err, ErrFileNotFound) {
-			continue
-		}
-		if err != nil {
-			return vanishedFileNeedsSweep, fmt.Errorf("marking vanished media file %s missing: %w", filePath, err)
-		}
-		return vanishedFileNeedsSweep, nil
+		return vanishedFileNeedsSweep, reconcileDepartedSnapshot(ctx, s.fileRepo.Pool(), folder, scanStateFromMediaFile(file))
 	}
 	return vanishedFileNeedsSweep, fmt.Errorf("marking vanished media file %s missing: its row changed during each of %d attempts", filePath, attempts)
 }
