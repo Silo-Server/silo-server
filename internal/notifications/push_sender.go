@@ -185,7 +185,8 @@ type pushRelayErrorResponse struct {
 type relayEvidence uint8
 
 const (
-	relayNotAdmitted relayEvidence = iota
+	relayNoLedgerAnswer relayEvidence = iota
+	relayAdmissionLimited
 	relayDispatchUncertain
 	relayLedgerAnswer
 )
@@ -245,12 +246,12 @@ func (s *pushSender) processAttempt(ctx context.Context, attempt PushDeliveryAtt
 	// An old claim without an owner or outside the replay window cannot be
 	// recovered, even if the administrator restores the credential.
 	if attempt.relayOwner == nil || attempt.relayExpired {
-		return s.failUnknown(ctx, attempt)
+		return s.finalize(ctx, attempt, PushOutcomeFailed, uncertainSend(), nil)
 	}
 	device, loginLive, err := s.devices.getPushDeviceByID(ctx, attempt.PushDeviceID)
 	if err != nil || device == nil {
 		if err == nil {
-			return s.finalize(ctx, attempt, PushOutcomeFailed, "", "push device deleted", nil, "", nil)
+			return s.failLocally(ctx, attempt, "", "push device deleted")
 		}
 		if ctx.Err() == nil {
 			s.logger.WarnContext(ctx, "push device lookup failed", "attempt_id", attempt.ID, "error", err)
@@ -262,12 +263,12 @@ func (s *pushSender) processAttempt(ctx context.Context, attempt PushDeliveryAtt
 		deliveryEnabled = s.settings.AndroidPushDeliveryEnabled(ctx)
 	}
 	if !device.Enabled || device.PushMode != PushModePrivatePush || !deliveryEnabled {
-		return s.finalize(ctx, attempt, PushOutcomeFailed, "delivery_disabled", "push delivery disabled", nil, "", nil)
+		return s.failLocally(ctx, attempt, "delivery_disabled", "push delivery disabled")
 	}
 	// The attempt may have been queued while the login was live; retries run for
 	// half an hour after that.
 	if !loginLive {
-		return s.finalize(ctx, attempt, PushOutcomeFailed, "login_session_ended", "login session ended", nil, "", nil)
+		return s.failLocally(ctx, attempt, "login_session_ended", "login session ended")
 	}
 	if attempt.NotificationDeliveryID != nil {
 		row, err := s.deliveries.GetRowByID(ctx, *attempt.NotificationDeliveryID)
@@ -281,12 +282,12 @@ func (s *pushSender) processAttempt(ctx context.Context, attempt PushDeliveryAtt
 			return nil
 		}
 		if row == nil {
-			return s.finalize(ctx, attempt, PushOutcomeFailed, "delivery_missing", "delivery row missing", nil, "", nil)
+			return s.failLocally(ctx, attempt, "delivery_missing", "delivery row missing")
 		}
 		// A device re-registered under another profile, or under one with the
 		// same ID on another account, no longer gets the old owner's delivery.
 		if row.UserID != device.UserID || row.ProfileID != device.ProfileID {
-			return s.finalize(ctx, attempt, PushOutcomeFailed, "device_reassigned", "push device reassigned", nil, "", nil)
+			return s.failLocally(ctx, attempt, "device_reassigned", "push device reassigned")
 		}
 	}
 
@@ -296,7 +297,7 @@ func (s *pushSender) processAttempt(ctx context.Context, attempt PushDeliveryAtt
 	}
 	token, err := s.cipher.Decrypt(ciphertext, aad)
 	if err != nil {
-		return s.finalize(ctx, attempt, PushOutcomeFailed, "decrypt_failed", "push token decrypt failed", nil, "", nil)
+		return s.failLocally(ctx, attempt, "decrypt_failed", "push token decrypt failed")
 	}
 	left := webhookClaimLease - time.Since(attempt.claimedAt)
 	if left < pushSendBudget {
@@ -315,41 +316,27 @@ func (s *pushSender) processAttempt(ctx context.Context, attempt PushDeliveryAtt
 		// As with a failed device lookup, let the sweep reclaim the lease.
 		return nil
 	}
-	attemptNumber := attempt.AttemptNumber + 1
 	if result.OK {
-		return s.finalizeResult(ctx, attempt, PushOutcomeDelivered, result.UpstreamReason, "",
-			&result.HTTPStatus, result.RelayRequestID, nil, result.deviceResult)
+		return s.finalize(ctx, attempt, PushOutcomeDelivered, result, nil)
 	}
-
-	statusPtr := (*int)(nil)
-	if result.HTTPStatus > 0 {
-		statusPtr = &result.HTTPStatus
-	}
-	delay, more := pushRetryDelayWithHint(attemptNumber, result.RetryAfter)
+	delay, more := pushRetryDelayWithHint(attempt.AttemptNumber+1, result.RetryAfter)
 	if more && retryableHTTPStatus(result.HTTPStatus) {
 		nextRetry := time.Now().Add(delay)
-		return s.finalizeResult(ctx, attempt, PushOutcomeRetrying, result.UpstreamReason, result.Message, statusPtr, result.RelayRequestID, &nextRetry, result.deviceResult)
+		return s.finalize(ctx, attempt, PushOutcomeRetrying, result, &nextRetry)
 	}
 	// Once retries end, an admission failure cannot settle a previous POST.
 	if result.evidence == relayDispatchUncertain || (*attempt.relayOwner != "" && result.evidence != relayLedgerAnswer) {
-		return s.failUnknown(ctx, attempt)
+		return s.finalize(ctx, attempt, PushOutcomeFailed, uncertainSend(), nil)
 	}
-	return s.finalizeResult(ctx, attempt, PushOutcomeFailed, result.UpstreamReason, result.Message, statusPtr, result.RelayRequestID, nil, result.deviceResult)
+	return s.finalize(ctx, attempt, PushOutcomeFailed, result, nil)
 }
 
-func (s *pushSender) failUnknown(ctx context.Context, attempt PushDeliveryAttempt) *PushDeliveryAttempt {
-	result := uncertainSend()
-	return s.finalize(ctx, attempt, PushOutcomeFailed, result.UpstreamReason, result.Message, &result.HTTPStatus, "", nil)
+func (s *pushSender) failLocally(ctx context.Context, attempt PushDeliveryAttempt, reason, message string) *PushDeliveryAttempt {
+	return s.finalize(ctx, attempt, PushOutcomeFailed, pushSendResult{UpstreamReason: reason, Message: message}, nil)
 }
 
-func (s *pushSender) finalize(ctx context.Context, attempt PushDeliveryAttempt, outcome string, reason, message string, statusPtr *int, relayRequestID string, nextRetryAt *time.Time) *PushDeliveryAttempt {
-	return s.finalizeResult(ctx, attempt, outcome, reason, message, statusPtr, relayRequestID, nextRetryAt, nil)
-}
-
-// Record the attempt and matching registration in the same claim transaction.
-func (s *pushSender) finalizeResult(ctx context.Context, attempt PushDeliveryAttempt, outcome string, reason, message string, statusPtr *int, relayRequestID string, nextRetryAt *time.Time, result *pushDeviceResult) *PushDeliveryAttempt {
-	attemptNumber := attempt.AttemptNumber + 1
-	updated, err := s.devices.FinalizePushAttempt(ctx, attempt, outcome, attemptNumber, relayRequestID, statusPtr, reason, message, nextRetryAt, result)
+func (s *pushSender) finalize(ctx context.Context, attempt PushDeliveryAttempt, outcome string, result pushSendResult, nextRetryAt *time.Time) *PushDeliveryAttempt {
+	updated, err := s.devices.FinalizePushAttempt(ctx, attempt, outcome, result, nextRetryAt)
 	if err != nil && ctx.Err() == nil {
 		s.logger.WarnContext(ctx, "finalize push attempt failed", "attempt_id", attempt.ID, "error", err)
 	}
@@ -688,6 +675,10 @@ func (s *pushSender) sendWithCapability(ctx context.Context, attempt PushDeliver
 		s.markRelayLacksTarget(relayURL)
 		s.logger.InfoContext(ctx, "push relay does not accept server_id and profile_id yet; sending without them")
 		return s.postRelay(ctx, attempt, device, token, pushRelayTarget{}, relayURL, apiKey)
+	case relayRecordedOtherTarget(result) && attempt.relayOwner != nil && *attempt.relayOwner == "":
+		// A stored payload contradicts the fresh claim. A second POST could
+		// be refused before lookup and mistakenly free that existing key.
+		return uncertainSend()
 	case target != (pushRelayTarget{}) && relayRecordedOtherTarget(result):
 		other := pushRelayTarget{}
 		if sent == (pushRelayTarget{}) {
@@ -776,6 +767,9 @@ func (s *pushSender) postRelay(ctx context.Context, attempt PushDeliveryAttempt,
 	// retry. The relay can then distinguish a safe retry from a new delivery and
 	// refuse to resend an ambiguous APNs outcome.
 	req.Header.Set("Idempotency-Key", attempt.ID)
+	// net/http may transparently replay a rewindable POST with this header.
+	// A refusal of that replay would say nothing about the first dispatch.
+	req.GetBody = nil
 
 	resp, err := s.client.Do(req)
 	if err != nil {
@@ -842,10 +836,13 @@ func relaySendFailure(resp *http.Response, device *PushDevice) pushSendResult {
 		resp.StatusCode == http.StatusBadGateway && code == "upstream_auth_error",
 		resp.StatusCode == http.StatusServiceUnavailable && code == "upstream_unavailable":
 		result.evidence = relayLedgerAnswer
+	case resp.StatusCode == http.StatusTooManyRequests && (code == "ingress_rate_limited" ||
+		code == "deployment_rate_limited" || code == "device_rate_limited"):
+		result.evidence = relayAdmissionLimited
 	case resp.StatusCode == http.StatusRequestTimeout, resp.StatusCode == http.StatusTooEarly, resp.StatusCode >= 500:
 		result.evidence = relayDispatchUncertain
 	default:
-		result.evidence = relayNotAdmitted
+		result.evidence = relayNoLedgerAnswer
 	}
 	return result
 }

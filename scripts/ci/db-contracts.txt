@@ -613,6 +613,7 @@
 ./internal/notifications TestPushReclaimWithoutRelayCredentialDB
 ./internal/notifications TestPushLostFirstReplyOnLastAttemptDB
 ./internal/notifications TestPushFinalReplayEvidenceDB
+./internal/notifications TestPushRetryAfterRelayLimitDB
 ./internal/notifications TestPushRetirementMatchesRegistrationDB
 ./internal/notifications TestPushRetryAfterRejectedFirstSubmissionDB
 ./internal/notifications TestPushAdoptsAdminReplacementOnFirstRejectionDB

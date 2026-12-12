@@ -402,18 +402,16 @@ type pushDeviceResult struct {
 // that outlived its lease was reclaimed, and the worker holding the new
 // claim records the outcome. A device result is recorded in
 // the same transaction, only when the outcome applies.
-func (r *PushDeviceRepository) FinalizePushAttempt(ctx context.Context, claimed PushDeliveryAttempt, outcome string, attemptNumber int, relayRequestID string, upstreamStatus *int, upstreamReason, failureMessage string, nextRetryAt *time.Time, result *pushDeviceResult) (*PushDeliveryAttempt, error) {
-	var relayRequestIDPtr *string
-	if relayRequestID != "" {
-		relayRequestIDPtr = &relayRequestID
-	}
-	var upstreamReasonPtr *string
-	if upstreamReason != "" {
-		upstreamReasonPtr = &upstreamReason
-	}
-	var failureMessagePtr *string
-	if failureMessage != "" {
-		failureMessagePtr = &failureMessage
+func (r *PushDeviceRepository) FinalizePushAttempt(ctx context.Context, claimed PushDeliveryAttempt, outcome string, send pushSendResult, nextRetryAt *time.Time) (*PushDeliveryAttempt, error) {
+	// Save the refusal and the retry deadline together. Only a claim that
+	// started unbound can relinquish its reservation. On replay the same
+	// limit may have hidden an earlier acceptance.
+	release := outcome == PushOutcomeRetrying && send.evidence == relayAdmissionLimited &&
+		claimed.relayOwner != nil && *claimed.relayOwner == ""
+	result := send.deviceResult
+	var upstreamStatus *int
+	if send.HTTPStatus > 0 {
+		upstreamStatus = &send.HTTPStatus
 	}
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -440,13 +438,17 @@ func (r *PushDeviceRepository) FinalizePushAttempt(ctx context.Context, claimed 
 		    attempt_number = $3,
 		    attempted_at = now(),
 		    next_retry_at = $4,
-		    relay_request_id = $5,
+		    relay_request_id = NULLIF($5, ''),
 		    upstream_status = $6,
-		    upstream_reason = left($7, 256),
-		    failure_message = left($8, 256),
+		    upstream_reason = left(NULLIF($7, ''), 256),
+		    failure_message = left(NULLIF($8, ''), 256),
+		    relay_owner = CASE WHEN $10 THEN '' ELSE relay_owner END,
+		    relay_started_at = CASE WHEN $10 THEN NULL ELSE relay_started_at END,
 		    updated_at = now()
-		WHERE id = $1 AND outcome = 'retrying' AND next_retry_at = $9`+pushAttemptReturning,
-		claimed.ID, outcome, attemptNumber, nextRetryAt, relayRequestIDPtr, upstreamStatus, upstreamReasonPtr, failureMessagePtr, claimed.NextRetryAt)
+		WHERE id = $1 AND outcome = 'retrying' AND next_retry_at = $9
+		  AND (NOT $10 OR next_retry_at > now())`+pushAttemptReturning,
+		claimed.ID, outcome, claimed.AttemptNumber+1, nextRetryAt, send.RelayRequestID, upstreamStatus,
+		send.UpstreamReason, send.Message, claimed.NextRetryAt, release)
 	if err != nil {
 		return nil, fmt.Errorf("finalize push attempt: %w", err)
 	}

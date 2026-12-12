@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -140,6 +142,16 @@ func TestPushSenderRetriesAnAttemptWithTheTargetChoiceTheRelayRecorded(t *testin
 	sender.markRelayLacksTarget(DefaultPushRelayURL)
 	if result := send("attempt-2", target); !result.OK || !slices.Equal(requests, []sent{{"attempt-2", false}, {"attempt-2", true}}) {
 		t.Fatalf("recorded with target: result = %+v, requests = %+v", result, requests)
+	}
+
+	// A key that already exists on a supposedly fresh claim contradicts
+	// the outbox. A fallback refusal must not authorize a new deployment.
+	requests = nil
+	fresh := ""
+	freshResult := sender.sendWithCapability(t.Context(), PushDeliveryAttempt{ID: "attempt-2", relayOwner: &fresh},
+		device, strings.Repeat("a", 64), target, DefaultPushRelayURL, "capability")
+	if freshResult.UpstreamReason != "delivery_unknown" || len(requests) != 1 {
+		t.Fatalf("fresh claim found an existing key: %+v, requests = %+v", freshResult, requests)
 	}
 
 	// Without a target of its own the server has no other choice to offer.
@@ -577,5 +589,34 @@ func TestPushSenderReadsOneRelaySnapshot(t *testing.T) {
 	reader.err = errors.New("unavailable")
 	if _, err := sender.prepareRelayCredential(ctx); err == nil {
 		t.Fatal("used a partial snapshot after a read failure")
+	}
+}
+
+// net/http may replay an idempotent POST on a reused connection after
+// losing its response. A limiter answering that replay cannot prove that
+// the first request was refused.
+func TestPushSenderKeepsTransportRetriesVisible(t *testing.T) {
+	var posts atomic.Int32
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if req.Header.Get("Idempotency-Key") == "warm" {
+			_, _ = w.Write([]byte(`{"status":"accepted"}`))
+			return
+		}
+		if _, err := io.Copy(io.Discard, req.Body); err != nil {
+			t.Error(err)
+		}
+		if posts.Add(1) == 1 {
+			panic(http.ErrAbortHandler)
+		}
+		w.WriteHeader(http.StatusTooManyRequests)
+		_, _ = w.Write([]byte(`{"error":{"code":"ingress_rate_limited"}}`))
+	}))
+	defer server.Close()
+	sender := newRelayTestSender(server)
+	if result := sendTestPush(sender, "warm"); !result.OK {
+		t.Fatalf("warm connection: %+v", result)
+	}
+	if result := sendTestPush(sender, "lost"); posts.Load() != 1 || result.evidence != relayDispatchUncertain {
+		t.Fatalf("got %d POSTs and %+v, want one unanswered POST", posts.Load(), result)
 	}
 }

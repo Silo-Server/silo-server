@@ -515,3 +515,71 @@ func TestPushFinalReplayEvidenceDB(t *testing.T) {
 		})
 	}
 }
+
+// A limiter in front of the relay ledger can rule out dispatch of this POST,
+// but it says nothing about a previous POST whose response was lost.
+func TestPushRetryAfterRelayLimitDB(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		code      string
+		lostFirst bool
+		release   bool
+	}{
+		{"ingress", "ingress_rate_limited", false, true},
+		{"deployment", "deployment_rate_limited", false, true},
+		{"device", "device_rate_limited", false, true},
+		{"provider", "upstream_rate_limited", false, false},
+		{"unrecognized", "rate_limited", false, false},
+		{"replay", "ingress_rate_limited", true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			h := newPushLeaseHarness(t)
+			claim := h.claim(t, h.prefix+"-limited")
+			replacementPosts := 0
+			loseReply := tc.lostFirst
+			h.relay = func(req *http.Request) (*http.Response, error) {
+				if req.Header.Get("Idempotency-Key") != claim.ID {
+					t.Fatal("retry changed the delivery key")
+				}
+				if loseReply {
+					loseReply = false
+					return nil, errors.New("lost response")
+				}
+				if req.Header.Get("Authorization") == "Bearer replacement" {
+					replacementPosts++
+					return relayResponse(200, `{"status":"accepted"}`), nil
+				}
+				resp := relayResponse(429, `{"error":{"code":"`+tc.code+`"}}`)
+				resp.Header.Set("Retry-After", "180")
+				return resp, nil
+			}
+			if tc.lostFirst {
+				h.sender.processAttempt(ctx, claim)
+				claim = h.reclaimLostPush(t, claim.ID, "")
+			}
+			before := time.Now()
+			row := h.sender.processAttempt(ctx, claim)
+			if row == nil || row.Outcome != PushOutcomeRetrying || row.NextRetryAt == nil || row.NextRetryAt.Before(before.Add(179*time.Second)) {
+				t.Fatalf("expected scheduled retry respecting Retry-After, got %+v", row)
+			}
+			var released bool
+			if err := h.pool.QueryRow(ctx, `SELECT relay_owner='' AND relay_started_at IS NULL
+				FROM push_delivery_attempts WHERE id=$1`, claim.ID).Scan(&released); err != nil {
+				t.Fatal(err)
+			}
+			if released != tc.release {
+				t.Errorf("released reservation = %t, want %t", released, tc.release)
+			}
+			h.sender.settings = NewSettings(mapSettingReader{SettingPushRelayDeploymentID: "new", SettingPushRelayAPIKey: "replacement"})
+			retry := h.sender.processAttempt(ctx, h.reclaimLostPush(t, claim.ID, ""))
+			if tc.release {
+				if retry == nil || retry.Outcome != PushOutcomeDelivered || replacementPosts != 1 {
+					t.Fatalf("unadmitted push stranded: %+v, replacement POSTs %d", retry, replacementPosts)
+				}
+			} else if replacementPosts != 0 || retry == nil || retry.UpstreamReason == nil || *retry.UpstreamReason != "delivery_unknown" {
+				t.Fatalf("unsafe replay: %+v, replacement POSTs %d", retry, replacementPosts)
+			}
+		})
+	}
+}

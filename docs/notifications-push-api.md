@@ -24,8 +24,14 @@ relay origin, deployment and device registration under the current database
 claim. A renewed capability for the same deployment can replay that key.
 The sender saves a renewal only if the stored origin, deployment and capability
 still match. A concurrent rotation, replacement or clear takes precedence.
-If the relay rejects the first submission before dispatch, the worker can record
-a replacement deployment before trying again.
+A first submission rejected before dispatch can move to a replacement
+deployment. For a 401 the sender releases the reservation before credential
+recovery. For a 429 from the relay's ingress, deployment or device limiter,
+it clears the owner and start time in the same transaction that schedules
+the retry. The retry keeps the original key and respects `Retry-After`.
+A provider limit, an unrecognized 429 or a refusal on replay keeps the
+original owner. The sender controls each POST so a transparent HTTP retry
+cannot hide a lost reply behind a later refusal.
 
 An earlier server may have sent a claimed row even when its attempt count is
 zero. On reclaim, an unknown owner or five minutes or less left in the 24 hour
