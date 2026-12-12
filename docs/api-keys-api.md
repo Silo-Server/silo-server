@@ -211,7 +211,7 @@ The Jellyfin, Audiobookshelf and plugin surfaces refuse them, as they refuse eve
 
 | Scope | Admits (under `/api/v2`) |
 |---|---|
-| `catalog:read` | `/user/libraries`, home and library layouts and rows, `/catalog` reads including `POST /catalog/query` and `/catalog/letters`, people, seasons and episodes |
+| `catalog:read` | `/user/libraries`, home and library layouts and rows, `/catalog` reads including `POST /catalog/query` and `/catalog/letters`, people and their missing titles (with `/capabilities/person-missing-titles`), seasons and episodes |
 | `watch:read` | `/history`, `/progress`, progress snapshots, `/favorites`, `/ratings`, `/watchlist`, `/not-interested`, and `/profile/export` |
 | `watch:write` | `POST` and `DELETE /watched/{id}`, `POST /sync/progress`, `POST /history/remove`, `DELETE /progress/{id}/position`, writes to favorites, ratings, hidden titles and watchlist entries for titles in the library. `POST /profile/import` stays outside it, because an import also overwrites the profile's settings and notification preferences |
 | `notifications` | `GET /notifications`, `/notifications/sync`, `/notifications/unread-count`, `/notifications/capabilities`, and marking read with `POST /notifications/{id}/read` and `/notifications/read-all`. No preferences, webhooks, email, Discord or push registrations |
