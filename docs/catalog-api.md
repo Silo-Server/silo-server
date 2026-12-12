@@ -256,8 +256,9 @@ is smaller, as TMDB list collections do: the library titles' TMDB IDs, or the
 credits' IMDb and TVDB IDs. A library where every title has a TMDB ID costs one
 TMDB call per person, not one per credit. The read writes no IDs back to the
 catalog. The viewer's rating ceiling then hides titles above it, as on
-discovery; a page looks up ratings only for the titles it reads, and they
-are cached for every profile. A title whose rating cannot be fetched is hidden like an unrated one,
+discovery. A page looks up ratings in order, a few at a time, and stops once
+it is full, so it does not rate the rest of the filmography; ratings are
+cached for every profile. A title whose rating cannot be fetched is hidden like an unrated one,
 rather than failing the list.
 
 A profile blocked from requests is refused with `403`.

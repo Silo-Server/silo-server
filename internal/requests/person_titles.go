@@ -211,8 +211,8 @@ func (s *Service) PersonMissingTitles(ctx context.Context, viewer Viewer, query 
 
 // takePage returns up to limit+1 of results (all of them when limit is 0),
 // the extra one telling the caller a next page exists. Under a rating
-// ceiling it rates results in order, only as many as the page still needs,
-// so a page costs rating lookups for the titles it reads and no more.
+// ceiling it rates results in order, in rounds of what the page still needs
+// (at least one round of concurrent lookups), stopping once the page is full.
 func (s *Service) takePage(ctx context.Context, results []MediaResult, ceiling string, limit int) ([]MediaResult, error) {
 	if ceiling == "" {
 		if limit > 0 && len(results) > limit+1 {
