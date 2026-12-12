@@ -85,6 +85,26 @@ function renderEditor(props: Partial<Parameters<typeof MarkerEditor>[0]> = {}) {
 }
 
 describe("MarkerEditor", () => {
+  it("saves to the file it loaded when the item primary file changes", async () => {
+    v2Recorder.answer("GET /api/v2/markers/items/{item_id}", fileMarkers("1", 10));
+    // The item endpoint would now resolve a different primary file.
+    v2Recorder.answer("PUT /api/v2/markers/items/{item_id}", fileMarkers("2", 5));
+    v2Recorder.answer("PUT /api/v2/markers/files/{file_id}", fileMarkers("1", 5));
+    v2Recorder.answer("GET /api/v2/admin/markers/items/{id}/history", { history: [] });
+    renderEditor();
+
+    await userEvent.clear(await screen.findByLabelText("Intro start"));
+    await userEvent.type(screen.getByLabelText("Intro start"), "0:05");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(v2Recorder.writes()).toHaveLength(1));
+    expect(v2Recorder.writes()[0]).toMatchObject({
+      path: "/api/v2/markers/files/1",
+      body: { intro: { start_seconds: 5, end_seconds: 30 } },
+    });
+    expect(v2Recorder.callsOf("PUT /api/v2/markers/items/{item_id}")).toHaveLength(0);
+  });
+
   it("edits the version the title page plays, and the one the admin picks", async () => {
     answerMarkers();
     renderEditor({ versions: [sd, hd], defaultFileId: hd.file_id });
