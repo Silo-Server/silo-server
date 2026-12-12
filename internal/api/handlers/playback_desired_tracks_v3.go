@@ -161,8 +161,12 @@ func (h *PlaybackHandler) applyDesiredTracksV3(ctx context.Context, desired *pla
 	if desired == nil || target == nil || request == nil {
 		return false, nil
 	}
-	if desired.Audio != nil && len(target.AudioTracks) > 0 {
-		index := desired.Audio.ResolveOn(target)
+	audio := desired.Audio
+	if alternate := desired.AlternateAudio; alternate != nil && alternate.FileID == target.ID {
+		audio = alternate
+	}
+	if audio != nil && len(target.AudioTracks) > 0 {
+		index := audio.ResolveOn(target)
 		request.AudioTrackIndex = &index
 		request.AudioTrackID = playback.TrackIDV3(target.ID, "audio", index)
 	} else {
@@ -220,7 +224,7 @@ func trackIdentityIndexV3(identity *playback.TrackIdentityV3, file *models.Media
 type startIntentV3 struct {
 	// An explicit or saved choice stays on the requested file. An automatic
 	// choice may be refined on the version the server selects.
-	audio *playback.DesiredAudioTrackV3
+	audio, alternateAudio *playback.DesiredAudioTrackV3
 	// subtitle is the subtitle the request named, or nil when it named none.
 	subtitle *playback.TrackIdentityV3
 }
@@ -231,7 +235,7 @@ func (h *PlaybackHandler) startDesiredTracksV3(ctx context.Context, requestedFil
 	if plan == nil {
 		return nil
 	}
-	desired := &playback.DesiredTracksV3{PlanID: plan.PlanID, Audio: intent.audio}
+	desired := &playback.DesiredTracksV3{PlanID: plan.PlanID, Audio: intent.audio, AlternateAudio: intent.alternateAudio}
 	subtitleFile, subtitleIndex := requestedFile, trackIdentityIndexV3(intent.subtitle, requestedFile, "subtitle")
 	if intent.subtitle == nil {
 		subtitleFile, subtitleIndex = effectiveFile, trackIdentityIndexV3(plan.SelectedTracks.Subtitle, effectiveFile, "subtitle")
@@ -327,6 +331,7 @@ func (h *PlaybackHandler) updateDesiredTracksV3(ctx context.Context, desired *pl
 		if index := trackIdentityIndexV3(requested.Audio, file, "audio"); index >= 0 && index != trackIdentityIndexV3(current.Audio, file, "audio") {
 			if audio := playback.DesiredAudioFromFile(file, index); audio != nil {
 				next.Audio = audio
+				next.AlternateAudio = nil
 			}
 		}
 	}

@@ -182,6 +182,43 @@ func TestStartV3AudioTranscodingOffPlaysAnotherVersion(t *testing.T) {
 	})
 }
 
+func TestAudioChangeOnAlternateCanReturnToRequestedVersion(t *testing.T) {
+	original, alternate, englishOnly := v3HandlerFixtureFile(t), v3HandlerFixtureFile(t), v3HandlerFixtureFile(t)
+	alternate.ID, englishOnly.ID, englishOnly.Resolution = 84, 85, "720p"
+	original.CodecAudio = "ac3"
+	original.AudioTracks = []models.AudioTrack{
+		{Language: "en", Codec: "ac3", Channels: 2, Default: true},
+		{Language: "es", Codec: "aac", Channels: 2},
+	}
+	alternate.AudioTracks = []models.AudioTrack{
+		{Language: "en", Codec: "aac", Channels: 2, Default: true},
+		{Language: "es", Codec: "ac3", Channels: 2},
+	}
+	englishOnly.AudioTracks[0].Language = "en"
+	request := v3HandlerStartRequest()
+	limits := playback.SessionLimits{TranscodingDisabled: true, AudioTranscodingDisabled: true}
+	handler, played := startWithAudioLimitsV3(t, limits, request, original, original, alternate, englishOnly)
+	plan := played.PlaybackPlan
+	if plan == nil || plan.EffectiveMediaFileID != alternate.ID {
+		t.Fatalf("want English AAC on the alternate, got terminal %+v", played.Terminal)
+	}
+
+	// The viewer picks Spanish. Only the originally requested file has it in AAC.
+	change := playback.ReplanRequestV3{
+		ProtocolVersion: playback.ProtocolV3, Operation: playback.ReplanOperationTrackChangeV3,
+		PlaybackAttemptID: request.PlaybackAttemptID, ReplanRequestID: "select-spanish",
+		FailedPlanID: plan.PlanID, PlanAttemptID: "spanish-attempt", PlanAttemptKey: plan.PlanAttemptKey,
+		AttemptCount: 1, Capabilities: request.Capabilities, ClientPlaybackContext: request.ClientPlaybackContext,
+		SelectedTracks: playback.SelectedTracksV3{Audio: &playback.TrackIdentityV3{ID: playback.TrackIDV3(alternate.ID, "audio", 1), Index: new(1)}},
+	}
+	caller := PlaybackCaller{UserID: 1, ProfileID: "profile-1", InstallationID: serviceInstallation}
+	replanned, err := handler.ReplanPlaybackV2(newAuthorizedPlaybackContext(), caller, played.SessionID, PlaybackReplanCommand{Request: change, Digest: "spanish-digest"})
+	plan = replanned.PlaybackPlan
+	if err != nil || plan == nil || plan.EffectiveMediaFileID != original.ID || plan.SelectedTracks.Audio == nil || plan.SelectedTracks.Audio.ID != playback.TrackIDV3(original.ID, "audio", 1) {
+		t.Fatalf("want Spanish AAC on the requested file, got error %v, terminal %+v", err, replanned.Terminal)
+	}
+}
+
 func autoAudioQualityChangeV3(request playback.StartRequestV3, plan *playback.PlanV3) PlaybackReplanCommand {
 	change := playback.ReplanRequestV3{
 		ProtocolVersion: playback.ProtocolV3, Operation: playback.ReplanOperationQualityChangeV3,

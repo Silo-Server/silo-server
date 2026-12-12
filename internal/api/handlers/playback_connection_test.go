@@ -510,7 +510,24 @@ func TestAutoKeepsPlayableAudioAfterConnectionReadingDB(t *testing.T) {
 	}
 	played, err := handler.StartPlaybackV2(ctx, caller, request)
 	plan := check(played, err)
-	check(handler.ReplanPlaybackV2(ctx, caller, played.SessionID, autoAudioQualityChangeV3(request, plan)))
+	plan = check(handler.ReplanPlaybackV2(ctx, caller, played.SessionID, autoAudioQualityChangeV3(request, plan)))
+
+	// With enough bandwidth again, matching the smaller file's six-channel
+	// AAC by channel count would select DTS instead of the playable stereo AAC.
+	reportReadingV3(t, handler, ctx, caller.ConnectionDeviceID, 20000)
+	change := autoAudioQualityChangeV3(request, plan)
+	change.Request.ReplanRequestID = "return-to-original"
+	change.Request.PlanAttemptID = "original-attempt"
+	change.Request.BandwidthCapKbps = nil
+	change.Digest = "return-to-original-digest"
+	restored, err := handler.ReplanPlaybackV2(ctx, caller, played.SessionID, change)
+	plan = restored.PlaybackPlan
+	if err != nil || plan == nil {
+		t.Fatalf("return to original: error %v, terminal %+v", err, restored.Terminal)
+	}
+	if plan.EffectiveMediaFileID != large.ID || plan.SelectedTracks.Audio == nil || plan.SelectedTracks.Audio.ID != playback.TrackIDV3(large.ID, "audio", 1) {
+		t.Fatalf("file %d, audio %+v, want stereo AAC on the original file", plan.EffectiveMediaFileID, plan.SelectedTracks.Audio)
+	}
 }
 
 // reportReadingV3 stores a speed test for device, or nothing for zero.

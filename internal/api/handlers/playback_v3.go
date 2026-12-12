@@ -32,6 +32,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/directconn"
 	"github.com/Silo-Server/silo-server/internal/keptsub"
 	"github.com/Silo-Server/silo-server/internal/logredact"
+	"github.com/Silo-Server/silo-server/internal/mediatrack"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/netaccess"
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
@@ -2173,6 +2174,8 @@ type alternateFallbackV3 struct {
 	accessFilter catalog.AccessFilter
 	// alternates are the versions to try, in order.
 	alternates []*models.MediaFile
+	// A track change must not silently replace the language the viewer picked.
+	audioLanguage string
 	// mapTracks moves the viewer's audio and subtitle selection onto candidate
 	// by editing request. A start and a replan move it from different files.
 	// It returns the audio track to play, whether the subtitle was dropped,
@@ -2261,6 +2264,10 @@ func (h *PlaybackHandler) planAlternateCandidateV3(ctx context.Context, f altern
 	candidate = alternateCandidateV3{file: file, request: request}
 	var err error
 	candidate.audioIndex, subtitleDropped, err = f.mapTracks(file, &candidate.request)
+	if f.audioLanguage != "" && (candidate.audioIndex < 0 || candidate.audioIndex >= len(file.AudioTracks) ||
+		!mediatrack.LangMatch(file.AudioTracks[candidate.audioIndex].Language, f.audioLanguage)) {
+		return alternateCandidateV3{}, false, false
+	}
 	if err != nil {
 		message := f.selectionUnavailableMessage
 		if message == "" {
@@ -2548,12 +2555,11 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 		}
 		timings.mark("unlimited_planning")
 	}
-	// A quality change restores the captured track, which the server may
-	// already have refined on the requested file. Keep the playable choice
-	// if that track would map to different audio on the selected version.
+	// Matching across files isn't reversible. Remember a refined track on
+	// this version without losing the selection on the requested file.
 	if planning.preferredAudio != nil && effectiveFile.ID != requestedFile.ID &&
 		(intent.audio == nil || intent.audio.ResolveOn(effectiveFile) != audioIndex) {
-		intent.audio = playback.DesiredAudioFromFile(effectiveFile, audioIndex)
+		intent.alternateAudio = playback.DesiredAudioFromFile(effectiveFile, audioIndex)
 	}
 	appendStartWarningsV3(&result, warnings)
 	response, statusErr := h.startPlannedPlaybackV3(r, userID, profileID, req, requestDigests, requestedFile, effectiveFile, audioIndex, intent, result, clientInfo)
@@ -6176,7 +6182,17 @@ func (h *PlaybackHandler) planReplanAlternateV3(r *http.Request, p replanPlannin
 	ctx := r.Context()
 	accessFilter := requestAccessFilter(r)
 	alternates, alternateErr := h.findAlternateFiles(ctx, p.requestedFile, accessFilter)
+	var audioLanguage string
 	switch {
+	case p.operation == playback.ReplanOperationTrackChangeV3 && planned.result.Terminal.Reason == playback.TerminalAudioTranscodingDisabledV3:
+		// A track change starts on the mounted version. The requested file,
+		// excluded by sibling discovery, may carry the new track without conversion.
+		if p.requestedFile.ID != planned.file.ID && p.requestedFile.MissingSince == nil && catalog.FileAllowedByAccess(p.requestedFile, accessFilter) {
+			alternates = append([]*models.MediaFile{p.requestedFile}, alternates...)
+		}
+		if p.desired != nil && p.desired.Audio != nil {
+			audioLanguage = p.desired.Audio.Track.Language
+		}
 	case p.keptActiveEditionForSubtitle:
 		// The requested edition was passed over only to keep the subtitle;
 		// it can still play without it if nothing else can, whether or not
@@ -6208,6 +6224,7 @@ func (h *PlaybackHandler) planReplanAlternateV3(r *http.Request, p replanPlannin
 			return candidateAudioIndex, subtitleDropped, err
 		},
 		selectionUnavailableMessage: "The selected subtitle track is unavailable in the fallback media version.",
+		audioLanguage:               audioLanguage,
 		requestedEdition:            p.requestedFile,
 	}, planned)
 	if chosen.result.Terminal != nil {
