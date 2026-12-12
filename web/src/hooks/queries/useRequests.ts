@@ -501,6 +501,13 @@ async function rereadTitle(
   return queryClient.refetchQueries({ queryKey, type: "active" }, { cancelRefetch: restart });
 }
 
+// When a follow of the series last failed (0 when it has not, or a later one
+// succeeded), shared by every season's request on the page. Outside the
+// request keys, which request changes invalidate; it is never read.
+function followFailedKey(seriesId: string) {
+  return ["season-follow-failed", seriesId] as const;
+}
+
 // What a refusal is remembered by: the season and the request the server
 // offered for it, since a season keeps its id when an admin corrects its number.
 function refusalKey(seasonId: string, body: unknown): string {
@@ -580,12 +587,16 @@ export function useSeasonRequest(
   // The requests the server refused from here (see RefusedSeasons).
   const ownRefused = useRefusedSeasons();
   const refused = sharedRefused ?? ownRefused;
-  // When a follow from here last failed, per series: until a read answers
-  // after it, a follow chip keeps the state it had; a later successful follow
-  // forgets it.
-  const [followFailedAt, setFollowFailedAt] = useState<ReadonlyMap<string, number>>(
-    () => new Map(),
-  );
+  // When a follow of the series last failed, from any of its seasons: until a
+  // read answers after it, a follow chip keeps the state it had; a successful
+  // follow from any season forgets it.
+  const followFailedAt =
+    useQuery({
+      queryKey: followFailedKey(seriesId),
+      queryFn: () => 0,
+      enabled: false,
+      staleTime: Infinity,
+    }).data ?? 0;
   const { onSuccess, onError } = mediaRequestCreateCallbacks(queryClient);
   const create = useMutation({
     mutationKey: SEASON_REQUEST_MUTATION,
@@ -626,12 +637,7 @@ export function useSeasonRequest(
           ? t("web.common.requests.toast.following")
           : t("web.common.requests.toast.unfollowed"),
       );
-      setFollowFailedAt((failed) => {
-        if (!failed.has(variables.seriesId)) return failed;
-        const next = new Map(failed);
-        next.delete(variables.seriesId);
-        return next;
-      });
+      queryClient.setQueryData(followFailedKey(variables.seriesId), 0);
       invalidateRequestSurfaces(queryClient, { exceptSeasonStates: true });
       // Restart the title's reads too: one already on screen may have started
       // before the follow was written.
@@ -639,7 +645,7 @@ export function useSeasonRequest(
     },
     onError: async (err, variables) => {
       toast.error(err instanceof Error ? err.message : t("requests.error.follow"));
-      setFollowFailedAt((failed) => new Map(failed).set(variables.seriesId, Date.now()));
+      queryClient.setQueryData(followFailedKey(variables.seriesId), Date.now());
       await rereadTitle(queryClient, variables.seriesId, true);
     },
   });
@@ -664,8 +670,7 @@ export function useSeasonRequest(
   // follow is out, and after a failed follow keeps its state until a read
   // answers. Every other chip holds as usual.
   const followable = state.data?.state === "requested" && state.data.requested_by_viewer === false;
-  const keepsChip =
-    followable && (followPending || state.dataUpdatedAt < (followFailedAt.get(seriesId) ?? 0));
+  const keepsChip = followable && (followPending || state.dataUpdatedAt < followFailedAt);
   const held =
     inFlight.length > 0 ||
     (!keepsChip && (state.isError || queryClient.getQueryState(stateKey)?.isInvalidated === true));

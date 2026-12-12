@@ -131,6 +131,30 @@ describe("useSeasonRequest following", () => {
     queryClient.clear();
   });
 
+  it("forgets a failed follow on every season's chip once a follow from another season succeeds", async () => {
+    const states: Record<string, StateAnswer> = { "season-2": "others", "season-3": "others" };
+    const server = stubServer(states);
+    const queryClient = newClient();
+    const second = renderSeason(queryClient, 2);
+    const third = renderSeason(queryClient, 3);
+    await waitFor(() => expect(label(second.result.current)).toBe("follow:false:false"));
+    await waitFor(() => expect(label(third.result.current)).toBe("follow:false:false"));
+    // Season 2's follow fails, and so do its reads from then on.
+    states["season-2"] = "fail";
+    server.follows.fail = 500;
+    click(second.result.current);
+    await mutationsSettled(queryClient);
+    expect(label(second.result.current)).toBe("follow:false:false");
+    // A follow from season 3 succeeds: season 2 no longer offers to follow.
+    server.follows.fail = 0;
+    states["season-3"] = "following";
+    click(third.result.current);
+    await mutationsSettled(queryClient);
+    await waitFor(() => expect(label(third.result.current)).toBe("follow:true:false"));
+    expect(label(second.result.current)).not.toBe("follow:false:false");
+    queryClient.clear();
+  });
+
   it("holds another season's Request while a follow's re-read is out", async () => {
     const server = stubServer({ "season-2": "others", "season-3": "requestable" });
     const queryClient = newClient();
