@@ -342,15 +342,34 @@ func TestPruneSettledPeopleRetriesBatchesLargeIDLists(t *testing.T) {
 	}
 }
 
-func TestQueryPeopleCountsReportsDeferredNullOutcomeSeparately(t *testing.T) {
-	db := &captureQueryDB{}
-	if _, err := queryPeopleCounts(t.Context(), db); err != nil {
+type peopleSampleDB struct {
+	captureQueryDB
+}
+
+func (db *peopleSampleDB) queryLines(_ context.Context, sql string) ([]string, error) {
+	db.sqls = append(db.sqls, sql)
+	// Two database observations two minutes apart, regardless of how
+	// little time the local resource sampler spends between its readings.
+	if len(db.sqls) == 1 {
+		return []string{"20\t10\t8\t1\t60000000"}, nil
+	}
+	return []string{"20\t14\t11\t2\t180000000"}, nil
+}
+
+func TestLivePeopleRateUsesCountObservationWindow(t *testing.T) {
+	db := &peopleSampleDB{}
+	report := &LiveReport{}
+	if err := runLivePeoplePhase(t.Context(), LiveConfig{}, db, &liveSampler{}, report); err != nil {
 		t.Fatal(err)
 	}
-	if len(db.sqls) != 4 {
-		t.Fatalf("got %d queries, want 4", len(db.sqls))
+	got := report.People
+	if got.ObservedPerMin != 2 || got.EstimatedBacklogMin != 3 || got.DeferredNullOutcome != 2 || got.AnsweredAfter != 11 {
+		t.Fatalf("got %+v, want 4 attempts in 2 minutes with 6 remaining", got)
 	}
-	deferredSQL := db.sqls[3]
+	if len(db.sqls) != 2 {
+		t.Fatalf("got %d queries, want one per observation", len(db.sqls))
+	}
+	deferredSQL := db.sqls[1]
 	for _, want := range []string{
 		"metadata_refresh_attempted_at IS NOT NULL",
 		"metadata_refresh_outcome IS NULL",

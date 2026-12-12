@@ -425,7 +425,7 @@ func runLivePeoplePhase(
 	}
 	pPhase := buildLivePhase(sampler, startSample, endSample, beforeProm, afterProm, nil, nil)
 	report.PeoplePhase = &pPhase
-	durMin := endSample.t.Sub(startSample.t).Minutes()
+	durMin := afterPeople.observedAt.Sub(beforePeople.observedAt).Minutes()
 	deltaAttempted := afterPeople.attempted - beforePeople.attempted
 	ratePerMin := 0.0
 	if durMin > 0 && deltaAttempted > 0 {
@@ -478,17 +478,21 @@ func runLiveNoopPhase(
 		return fmt.Errorf("read table statistics: %w", err)
 	}
 	beforeProm := scrapePromSnapshot(ctx, cfg.MetricsURL)
-	priorDone, err := querySingleInt(ctx, db, scanBaselineSQL)
+	ids, err := liveLibraryIDs(libIDs)
+	if err != nil {
+		return err
+	}
+	baseline, err := readNoopScanCounts(ctx, db, ids)
 	if err != nil {
 		return fmt.Errorf("rescan completion baseline: %w", err)
 	}
 	startSample := sampler.startPhase()
-	for _, id := range libIDs {
+	for _, id := range ids {
 		if err := client.postJSON(ctx, "/api/v2/scan", map[string]any{"library_id": id}, nil); err != nil {
 			return fmt.Errorf("trigger noop rescan library %s: %w", id, err)
 		}
 	}
-	if err := waitNewScanRunsComplete(ctx, db, min(cfg.PollInterval, 250*time.Millisecond), priorDone+len(libIDs)); err != nil {
+	if err := waitNewScanRunsComplete(ctx, db, min(cfg.PollInterval, 250*time.Millisecond), ids, baseline); err != nil {
 		return fmt.Errorf("wait noop rescan: %w", err)
 	}
 	endSample := sampler.endPhase()
@@ -699,17 +703,6 @@ func peopleDueRetriesSQL() string {
 	`
 }
 
-func peopleDeferredNullOutcomeSQL() string {
-	return fmt.Sprintf(`
-		SELECT count(*) FROM people
-		WHERE `+peopleHasExternalIDSQL+`
-		  AND metadata_refresh_attempted_at IS NOT NULL
-		  AND metadata_refresh_outcome IS NULL
-		  AND metadata_refresh_due_at IS NULL
-		  AND metadata_refresh_attempted_at > NOW() - make_interval(secs => %d)
-	`, int(catalog.PersonRefreshRetryAfter.Seconds()))
-}
-
 type personRetryBaseline struct {
 	outcome  string
 	failures int
@@ -845,24 +838,27 @@ func inspectPeopleRetryBatch(
 	return nil
 }
 
-func waitNewScanRunsComplete(ctx context.Context, db liveSQL, poll time.Duration, wantCompleted int) error {
-	const statusSQL = `SELECT
-		(SELECT count(*) FROM scan_runs WHERE status IN ('completed','failed','cancelled')),
-		(SELECT count(*) FROM scan_runs WHERE status IN ('accepted','running'))`
+func waitNewScanRunsComplete(ctx context.Context, db liveSQL, poll time.Duration, ids []string, baseline map[string]noopScanCounts) error {
 	for {
-		lines, err := db.queryLines(ctx, statusSQL)
+		current, err := readNoopScanCounts(ctx, db, ids)
 		if err != nil {
 			return err
 		}
-		if len(lines) > 0 {
-			parts := strings.Split(lines[0], "\t")
-			if len(parts) == 2 {
-				done, _ := strconv.Atoi(strings.TrimSpace(parts[0]))
-				active, _ := strconv.Atoi(strings.TrimSpace(parts[1]))
-				if done >= wantCompleted && active == 0 {
-					return nil
-				}
+		complete := true
+		for _, id := range ids {
+			before, after := baseline[id], current[id]
+			if after.failed > before.failed {
+				return fmt.Errorf("library %s rescan failed", id)
 			}
+			if after.canceled > before.canceled {
+				return fmt.Errorf("library %s rescan canceled", id)
+			}
+			if after.completed <= before.completed || after.active != 0 {
+				complete = false
+			}
+		}
+		if complete {
+			return nil
 		}
 		select {
 		case <-ctx.Done():

@@ -155,3 +155,80 @@ func TestLiveArtworkRequiresAcceptedOrRunningTask(t *testing.T) {
 		}
 	}
 }
+
+func TestCompareLiveArtworkIncludesJobOutcomes(t *testing.T) {
+	makeReport := func(succeeded, failed int) *Report {
+		return &Report{Kind: ReportKindLive, Live: &LiveReport{
+			Workload:     LiveWorkload{FilesSHA256: "same"},
+			ArtworkCache: &LivePhaseMetrics{WallS: float64(succeeded)},
+			Artwork:      &LiveArtworkSummary{NonPersonSucceeded: succeeded, NonPersonFailed: failed},
+		}}
+	}
+	base, candidate := makeReport(10, 0), makeReport(8, 2)
+	rows, err := CompareReports(base, candidate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	outcomes := map[string]float64{"Artwork succeeded": -2, "Artwork failed": 2}
+	for _, r := range rows {
+		if delta, ok := outcomes[r.Metric]; ok && r.Delta == delta && r.DirectionFlag == "worse" {
+			delete(outcomes, r.Metric)
+		}
+	}
+	if len(outcomes) != 0 {
+		t.Errorf("missing artwork regressions %v in %v", outcomes, rows)
+	}
+	candidate.Live.Artwork = nil
+	if _, err := CompareReports(base, candidate); err == nil {
+		t.Error("compared artwork costs without candidate outcomes")
+	}
+}
+
+type noopScanDB struct {
+	captureQueryDB
+	polls  int
+	result string
+}
+
+func (db *noopScanDB) queryLines(ctx context.Context, sql string) ([]string, error) {
+	if !strings.Contains(sql, "FROM scan_runs") {
+		return db.captureQueryDB.queryLines(ctx, sql)
+	}
+	db.polls++
+	// An old failure and cancellation predate this benchmark. Two new
+	// completions for library 1 cannot stand in for a result for library 2.
+	switch db.polls {
+	case 1:
+		return []string{"1\t1\t1\t1\t0"}, nil
+	case 2:
+		return []string{"1\t3\t1\t1\t0"}, nil
+	default:
+		return []string{"1\t3\t1\t1\t0", db.result}, nil
+	}
+}
+
+func TestNoopRescanRequiresSuccessForEveryLibrary(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusAccepted) }))
+	defer srv.Close()
+	for _, tc := range []struct{ status, counts string }{
+		{"completed", "2\t1\t0\t0\t0"}, {"failed", "2\t0\t1\t0\t0"}, {"canceled", "2\t0\t0\t1\t0"},
+	} {
+		t.Run(tc.status, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+			defer cancel()
+			db := &noopScanDB{result: tc.counts}
+			report := &LiveReport{}
+			err := runLiveNoopPhase(ctx, LiveConfig{PollInterval: time.Millisecond}, newLiveAPIClient(srv.URL), db, &liveSampler{}, []string{"1", "2"}, report)
+			if db.polls != 3 {
+				t.Errorf("%d snapshots, want baseline and two polls", db.polls)
+			}
+			if tc.status == "completed" {
+				if err != nil || report.NoopRescan == nil {
+					t.Fatalf("successful no-op rescan: report %+v, error %v", report.NoopRescan, err)
+				}
+			} else if err == nil || !strings.Contains(err.Error(), tc.status) || report.NoopRescan != nil {
+				t.Fatalf("%s no-op rescan: report %+v, error %v", tc.status, report.NoopRescan, err)
+			}
+		})
+	}
+}

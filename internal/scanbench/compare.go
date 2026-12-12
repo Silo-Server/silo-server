@@ -212,14 +212,19 @@ func compareLiveReports(cb *compareBuilder, bl, cl *LiveReport) error {
 	cb.add("Scan+Match probes", "exits", float64(bl.ScanAndMatch.ProbeExits), float64(cl.ScanAndMatch.ProbeExits), false)
 	cb.add("Scan+Match DB writes", "tuples", float64(bl.ScanAndMatch.DBTuplesWritten), float64(cl.ScanAndMatch.DBTuplesWritten), false)
 	cb.add("Scan failures", "runs", float64(bl.ScanSummary.ScanRunsFailed), float64(cl.ScanSummary.ScanRunsFailed), false)
+	if (bl.Artwork == nil) != (cl.Artwork == nil) || (bl.ArtworkCache != nil && bl.Artwork == nil) {
+		return errors.New("artwork comparison requires job outcomes for both runs")
+	}
+	if bl.Artwork != nil && cl.Artwork != nil {
+		cb.add("Artwork succeeded", "jobs", float64(bl.Artwork.NonPersonSucceeded), float64(cl.Artwork.NonPersonSucceeded), true)
+		cb.add("Artwork failed", "jobs", float64(bl.Artwork.NonPersonFailed), float64(cl.Artwork.NonPersonFailed), false)
+		cb.add("Artwork disk", "MiB", bl.Artwork.ArtworkDiskMiB, cl.Artwork.ArtworkDiskMiB, false)
+	}
 	if bl.ArtworkCache != nil && cl.ArtworkCache != nil {
 		cb.add("Artwork wall", "s", bl.ArtworkCache.WallS, cl.ArtworkCache.WallS, false)
 		cb.add("Artwork CPU", "s", bl.ArtworkCache.CPUSec, cl.ArtworkCache.CPUSec, false)
 		cb.add("Artwork peak unrec", "MiB", bl.ArtworkCache.PeakUnreclaimMiB, cl.ArtworkCache.PeakUnreclaimMiB, false)
 		cb.add("Artwork net RX", "MiB", bl.ArtworkCache.NetRXMiB, cl.ArtworkCache.NetRXMiB, false)
-	}
-	if bl.Artwork != nil && cl.Artwork != nil {
-		cb.add("Artwork disk", "MiB", bl.Artwork.ArtworkDiskMiB, cl.Artwork.ArtworkDiskMiB, false)
 	}
 	if bl.People != nil && cl.People != nil {
 		cb.add("People rate", "/min", bl.People.ObservedPerMin, cl.People.ObservedPerMin, true)

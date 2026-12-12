@@ -3,9 +3,14 @@ package scanbench
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
 )
 
 type liveCount struct {
@@ -84,18 +89,64 @@ type peopleCounts struct {
 	attempted           int
 	answered            int
 	deferredNullOutcome int
+	observedAt          time.Time
 }
 
+// Read all four counters and their timestamp in the same Postgres snapshot.
+// Resource sampling and network latency do not define the throughput window.
 func queryPeopleCounts(ctx context.Context, db liveSQL) (peopleCounts, error) {
-	var c peopleCounts
-	err := readLiveCounts(ctx, db, []liveCount{
-		{&c.total, `SELECT count(*) FROM people`},
-		{&c.attempted, `SELECT count(*) FROM people WHERE metadata_refresh_attempted_at IS NOT NULL`},
-		{&c.answered, `SELECT count(*) FROM people WHERE metadata_refresh_outcome = 'answered'`},
-		{&c.deferredNullOutcome, peopleDeferredNullOutcomeSQL()},
-	})
+	lines, err := db.queryLines(ctx, fmt.Sprintf(`
+		SELECT count(*), count(metadata_refresh_attempted_at),
+		       count(*) FILTER (WHERE metadata_refresh_outcome = 'answered'),
+		       count(*) FILTER (WHERE `+peopleHasExternalIDSQL+`
+		           AND metadata_refresh_attempted_at IS NOT NULL
+		           AND metadata_refresh_outcome IS NULL
+		           AND metadata_refresh_due_at IS NULL
+		           AND metadata_refresh_attempted_at > NOW() - make_interval(secs => %d)),
+		       (extract(epoch FROM statement_timestamp()) * 1000000)::bigint
+		FROM people`, int(catalog.PersonRefreshRetryAfter.Seconds())))
 	if err != nil {
 		return peopleCounts{}, err
 	}
+	if len(lines) != 1 {
+		return peopleCounts{}, fmt.Errorf("expected one people count row, got %d", len(lines))
+	}
+	var c peopleCounts
+	var micros int64
+	if _, err := fmt.Sscan(lines[0], &c.total, &c.attempted, &c.answered, &c.deferredNullOutcome, &micros); err != nil {
+		return peopleCounts{}, fmt.Errorf("invalid people counts: %w", err)
+	}
+	c.observedAt = time.UnixMicro(micros)
 	return c, nil
+}
+
+type noopScanCounts struct {
+	completed, failed, canceled, active int
+}
+
+// The scan API returns only the library ID. Compare each selected
+// library's full scan outcomes with its counts before submission.
+func readNoopScanCounts(ctx context.Context, db liveSQL, ids []string) (map[string]noopScanCounts, error) {
+	out := make(map[string]noopScanCounts, len(ids))
+	for batch := range slices.Chunk(ids, 128) {
+		lines, err := db.queryLines(ctx, `SELECT media_folder_id,
+		    count(*) FILTER (WHERE status = 'completed'),
+		    count(*) FILTER (WHERE status = 'failed'),
+		    count(*) FILTER (WHERE status = 'cancelled'),
+		    count(*) FILTER (WHERE status IN ('accepted','running'))
+		    FROM scan_runs WHERE mode = 'library' AND media_folder_id IN (`+strings.Join(batch, ",")+`)
+		    GROUP BY media_folder_id`)
+		if err != nil {
+			return nil, err
+		}
+		for _, line := range lines {
+			var id string
+			var c noopScanCounts
+			if _, err := fmt.Sscan(line, &id, &c.completed, &c.failed, &c.canceled, &c.active); err != nil {
+				return nil, fmt.Errorf("invalid rescan counts: %w", err)
+			}
+			out[id] = c
+		}
+	}
+	return out, nil
 }
