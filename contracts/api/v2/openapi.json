@@ -191626,7 +191626,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "The movies and series a person is credited on (cast or crew) that the library does not have, from TMDB, each with the request state the viewer would see on discovery. The request state comes from this list's own library match; creating the request checks again with the broader identity match, so a series the library holds under the same TVDB ID but another TMDB ID can be listed and its request answer 409 as already available. A profile blocked from requests is refused.",
+        "summary": "The movies and series a person is credited on (cast or crew) that the library does not have, from TMDB, each carrying its request state under this list's library matching. Creating a request checks the library again with the broader identity match, so a series the library holds under the same TVDB ID but another TMDB ID can be listed. Requesting it answers 409 (already available) when a download server that takes series cannot fetch single seasons, or when the library already has every season asked for (every aired season when none is named); otherwise the request asks for the seasons the library lacks. A profile blocked from requests is refused.",
         "tags": [
           "catalog"
         ],

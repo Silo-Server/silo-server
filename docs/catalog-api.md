@@ -255,19 +255,22 @@ false, show the titles without a request action and without linking to the
 request detail, which answers `409` while requests are off. A user API key
 with `catalog:read` but not `requests` cannot read that status, so such a
 client shows the titles without request actions. A title is missing when no
-library on the server has it under its TMDB ID, so a title in a library the viewer cannot see appears in
-neither the library view nor this list. The list matches by TMDB ID first. Credits
-left over are checked against library titles that have no TMDB ID (such as a
-series scanned from TVDB whose TVDB entry has no TMDB link), from whichever side
-is smaller, as TMDB list collections do: the library titles' TMDB IDs, or the
-credits' IMDb and TVDB IDs. A library where every title has a TMDB ID costs one
-TMDB call per person for the credits, not one per credit; a rating-limited
-profile also costs the rating lookups below. The read writes no IDs back to the
-catalog. Each title's request state comes from this matching. Creating
-the request checks the library again with the broader identity match request
-presence uses, so a series the library holds under the same TVDB ID but another
-TMDB ID can list here as missing, and its request answers `409` because the
-media is already available. The viewer's rating ceiling then hides titles above it, as on
+library on the server has it under its TMDB ID, so a title in a library the
+viewer cannot see appears in neither the library view nor this list. The list
+matches by TMDB ID first. Credits left over are checked against library titles
+that have no TMDB ID (such as a series scanned from TVDB whose TVDB entry has no
+TMDB link), from whichever side is smaller, as TMDB list collections do: the
+library titles' TMDB IDs, or the credits' IMDb and TVDB IDs. A library where
+every title has a TMDB ID costs one TMDB call per person for the credits, not
+one per credit; a rating-limited profile also costs the rating lookups below.
+The read writes no IDs back to the catalog. Each title's request state comes
+from this matching. Creating a request checks the library again with the broader
+identity match request presence uses, so a series the library holds under the
+same TVDB ID but another TMDB ID can list here as missing. Requesting it answers
+`409` (already available) when a download server that takes series cannot fetch
+single seasons, or when the library already has every season asked for (every
+aired season when none is named); otherwise the request asks for the seasons the
+library lacks. The viewer's rating ceiling then hides titles above it, as on
 discovery. A page looks up ratings in order, a few at a time, and stops once
 it is full, so it does not rate the rest of the filmography, though a page
 whose titles are mostly above the ceiling keeps rating until it fills or the
