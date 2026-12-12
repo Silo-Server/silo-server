@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
 
@@ -24,9 +24,9 @@ import { useAdminUserProfiles } from "@/hooks/queries/admin/history";
 import {
   useAdminUser,
   useAdminUserCapabilities,
+  useAdminUsers,
   useTransferOwnership,
   useUpdateUser,
-  useViewerIsOwner,
 } from "@/hooks/queries/admin/users";
 import { useAuth } from "@/hooks/useAuth";
 import { useT } from "@/i18n";
@@ -68,10 +68,17 @@ function AdminUserDetailPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { data: cachedUser, editor, isLoading, isFetching, error, refetch } = useAdminUser(userId);
   const viewerId = useAuth().user?.id;
-  const ownerFromList = useViewerIsOwner(viewerId);
-  // A background read that fails leaves the loaded account up, but a 404 means
-  // it is gone (another admin deleted it) and outranks the cached copy.
+  const { data: users, dataUpdatedAt: listUpdatedAt } = useAdminUsers();
+  const viewer = users?.find((row) => row.id === viewerId);
+  // A 404 means another admin deleted the account and outranks the cached copy.
   const user = isNotFoundProblem(error) ? undefined : cachedUser;
+  // A paginated list can finish last even when it read this account first.
+  // Confirm an ownership change with one direct read when the caches disagree.
+  const ownershipDisagrees = viewer && user?.id === viewer.id && user.is_owner !== viewer.is_owner;
+  useEffect(() => {
+    if (ownershipDisagrees) void refetch();
+  }, [ownershipDisagrees, listUpdatedAt, refetch]);
+
   const [authority] = useState(captureAdminUserAuthority);
   const busy = useRef(false);
   const [actionError, setActionError] = useState("");
@@ -88,17 +95,17 @@ function AdminUserDetailPage() {
   const [deleteEditor, setDeleteEditor] = useState<AdminUserEditor | null>(null);
 
   if (isLoading) return <div className="pb-8">{t("web.admin.users.page.loading")}</div>;
+  const loadFailure =
+    error && !isNotFoundProblem(error) ? (
+      <PageUnavailable
+        title={t("web.admin.users.page.loadFailedTitle")}
+        description={t("web.admin.users.page.loadFailedDescription")}
+        onRetry={() => void refetch()}
+        retrying={isFetching}
+      />
+    ) : null;
   if (!user) {
-    if (error && !isNotFoundProblem(error)) {
-      return (
-        <PageUnavailable
-          title={t("web.admin.users.page.loadFailedTitle")}
-          description={t("web.admin.users.page.loadFailedDescription")}
-          onRetry={() => void refetch()}
-          retrying={isFetching}
-        />
-      );
-    }
+    if (loadFailure) return loadFailure;
     // With a valid id and no error, the read never ran: account reads act as a
     // profile, and none is selected. Nothing says the account is gone.
     if (!error && Number.isSafeInteger(userId) && userId > 0) {
@@ -131,8 +138,7 @@ function AdminUserDetailPage() {
 
   const account = user;
   const ownAccount = account.id === viewerId;
-  // On your own page the detail row identifies the owner before the list loads.
-  const viewerIsOwner = ownAccount ? account.is_owner : ownerFromList;
+  const viewerIsOwner = ownAccount ? account.is_owner : viewer?.is_owner === true;
   const tab = parseUserDetailTab(searchParams.get("tab"));
   const viewAsDisabled = !canViewAsAccount(account, viewerId, viewerIsOwner);
   const manageable = canManageAccount(account, viewerId, viewerIsOwner);
@@ -141,7 +147,9 @@ function AdminUserDetailPage() {
     capabilities.data?.ownership_transfer === true &&
     canTransferOwnership(account, viewerId, viewerIsOwner);
   // Only the owner can turn their own password sign-in back on.
-  const canManagePassword = manageable && (!ownAccount || viewerIsOwner || account.password_login);
+  const ownershipUnknown = Boolean(ownershipDisagrees && loadFailure);
+  const canManagePassword =
+    !ownershipUnknown && manageable && (!ownAccount || viewerIsOwner || account.password_login);
   // A refetch can revoke permission while a dialog is open. Discard the
   // draft so it cannot reopen when the account changes again.
   if (
@@ -218,7 +226,12 @@ function AdminUserDetailPage() {
 
   return (
     <CardEditingProvider>
-      <div className={cn("min-w-0 space-y-6 pb-4 sm:pb-6", TOUCH_TARGETS)}>
+      {ownershipUnknown && loadFailure}
+      {/* Keep unsaved card edits mounted while the owner check is retried. */}
+      <div
+        hidden={ownershipUnknown}
+        className={cn("min-w-0 space-y-6 pb-4 sm:pb-6", TOUCH_TARGETS)}
+      >
         {actionError && <p role="alert">{actionError}</p>}
         {!available && <p role="status">{t("web.admin.users.list.unavailable")}</p>}
         {available && manageable && !editor && (

@@ -29,7 +29,7 @@ interface UpdateArg {
 const mocks = vi.hoisted(() => ({
   /** The signed-in account and whether it is the server owner. */
   viewer: { id: 1 } as { id: number } | null,
-  viewerIsOwner: false,
+  viewerIsOwner: false as boolean | undefined,
   available: true,
   update: vi.fn(),
   reads: 0,
@@ -61,7 +61,13 @@ vi.mock("@/api/v2/adminUsers", async (importOriginal) => ({
 }));
 vi.mock("@/hooks/queries/admin/users", () => ({
   useAdminPolicyDefaults: () => ({ data: POLICY_DEFAULTS }),
-  useViewerIsOwner: () => mocks.viewerIsOwner,
+  useViewerIsOwner: () => mocks.viewerIsOwner ?? false,
+  useAdminUsers: () => ({
+    data:
+      mocks.viewer && mocks.viewerIsOwner !== undefined
+        ? [{ id: mocks.viewer.id, is_owner: mocks.viewerIsOwner }]
+        : undefined,
+  }),
   useTransferOwnership: () => ({ mutate: mocks.transfer, isPending: false }),
   useAdminUserCapabilities: () => ({
     data: {
@@ -318,12 +324,31 @@ describe("header", () => {
   it("lets the owner set their own password before the users list resolves", () => {
     mocks.user = { ...adminUser, role: "admin", is_owner: true, password_login: false };
     mocks.viewer = { id: adminUser.id };
-    mocks.viewerIsOwner = false;
+    mocks.viewerIsOwner = undefined;
     renderUserDetail("/admin/users/7?tab=sign-in");
 
     expect(screen.getByRole("button", { name: "Set password" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Set a password" })).toBeEnabled();
     expect(screen.getByRole("switch", { name: "Break-glass account" })).toBeEnabled();
+  });
+
+  it.each([true, false])("rechecks a transfer when the list reports owner = %s", (isOwner) => {
+    mocks.user = { ...adminUser, role: "admin", is_owner: !isOwner, password_login: false };
+    mocks.viewer = { id: adminUser.id };
+    mocks.viewerIsOwner = isOwner;
+    renderUserDetail("/admin/users/7?tab=sign-in");
+
+    expect(mocks.refetchUser).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers a retry if the server cannot confirm a disputed owner", () => {
+    mocks.user = { ...adminUser, role: "admin", is_owner: true, password_login: false };
+    mocks.viewer = { id: adminUser.id };
+    mocks.userError = userProblem(503);
+    renderUserDetail("/admin/users/7?tab=sign-in");
+
+    expect(screen.getByRole("heading", { name: "Couldn't load this user" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Set a password" })).toBeNull();
   });
 
   it("sets a password for an account without password sign-in from its Sign-in tab", async () => {
