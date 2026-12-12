@@ -121,6 +121,7 @@
 ./internal/scanner TestScanFileRetiresFileWithoutVideoDB
 ./internal/scanner TestMatchLinkRefusedAfterRetitleDB
 ./internal/metadata TestSkeletonUndoFollowsTheLinkDB
+./internal/metadata TestConfirmedGroupRelinksCurrentFileDB
 ./internal/metadata TestEpisodeLinkFollowsSameTitleMoveDB
 ./internal/scanner TestScanIndexesFileWithNonUTF8Name
 ./migrations TestScanRunForeignKeysHaveLeadingIndexesDB

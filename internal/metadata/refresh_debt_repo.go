@@ -19,10 +19,12 @@ import (
 var ErrRefreshDebtNotFound = errors.New("metadata refresh debt not found")
 
 const metadataRefreshDebtColumns = `target_type, content_id, priority, reason_mask, next_refresh_at,
-	claimed_at, lease_expires_at, last_attempt_at, last_success_at, attempt_count, last_error, updated_at, COALESCE(match_folder_id, 0)`
+	claimed_at, lease_expires_at, last_attempt_at, last_success_at, attempt_count, last_error, updated_at,
+	COALESCE(match_folder_id, 0), COALESCE(match_request_id::text, '')`
 
 const metadataRefreshDebtReturningColumns = `d.target_type, d.content_id, d.priority, d.reason_mask, d.next_refresh_at,
-	d.claimed_at, d.lease_expires_at, d.last_attempt_at, d.last_success_at, d.attempt_count, d.last_error, d.updated_at, COALESCE(d.match_folder_id, 0)`
+	d.claimed_at, d.lease_expires_at, d.last_attempt_at, d.last_success_at, d.attempt_count, d.last_error, d.updated_at,
+	COALESCE(d.match_folder_id, 0), COALESCE(d.match_request_id::text, '')`
 
 // RefreshDebtLeaseDuration is how long a claim on a due refresh debt row lasts.
 // A row whose lease expires unsettled can be claimed again by any node.
@@ -109,6 +111,7 @@ func scanRefreshDebt(row pgx.Row) (*models.MetadataRefreshDebt, error) {
 		&debt.LastError,
 		&debt.UpdatedAt,
 		&debt.MatchFolderID,
+		&debt.MatchRequestID,
 	); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrRefreshDebtNotFound
@@ -206,7 +209,12 @@ const upsertTargetDebtSQL = `
 			match_request_id = COALESCE(EXCLUDED.match_request_id, metadata_refresh_debt.match_request_id),
 			priority = GREATEST(metadata_refresh_debt.priority, EXCLUDED.priority),
 			reason_mask = metadata_refresh_debt.reason_mask | EXCLUDED.reason_mask,
-			next_refresh_at = LEAST(metadata_refresh_debt.next_refresh_at, EXCLUDED.next_refresh_at),
+			-- A new choice supersedes the previous claim. Give its synchronous
+			-- Identify time to finish before a worker can take the new request.
+			claimed_at = CASE WHEN EXCLUDED.match_request_id IS NULL THEN metadata_refresh_debt.claimed_at END,
+			lease_expires_at = CASE WHEN EXCLUDED.match_request_id IS NULL THEN metadata_refresh_debt.lease_expires_at END,
+			next_refresh_at = CASE WHEN EXCLUDED.match_request_id IS NOT NULL THEN EXCLUDED.next_refresh_at
+				ELSE LEAST(metadata_refresh_debt.next_refresh_at, EXCLUDED.next_refresh_at) END,
 			updated_at = NOW()
 	`
 
@@ -553,6 +561,24 @@ func (r *RefreshDebtRepository) MarkTargetFailure(
 		return nil
 	}
 
+	// A failed match retries the same request. Its failure is not another
+	// reason to refresh through a different library if this one disappears.
+	// Keep the original reasons, including any independent work, and never
+	// recreate a request that was settled or replaced during the lookup.
+	if id := matchRefreshID(ctx); id != nil && targetType == RefreshTargetItem {
+		_, err := r.pool.Exec(ctx, `
+			UPDATE metadata_refresh_debt
+			SET next_refresh_at=$4, claimed_at=NULL, lease_expires_at=NULL,
+			    last_attempt_at=NOW(), attempt_count=GREATEST(attempt_count, $5),
+			    last_error=$6, updated_at=NOW()
+			WHERE target_type=$1 AND content_id=$2 AND match_request_id=$3`,
+			targetType, contentID, id, nextRefreshAt.UTC(), attemptCount, strings.TrimSpace(lastError))
+		if err != nil {
+			return fmt.Errorf("rescheduling saved match: %w", err)
+		}
+		return nil
+	}
+
 	_, err := r.pool.Exec(ctx, `
 		INSERT INTO metadata_refresh_debt (
 			target_type,
@@ -577,8 +603,8 @@ func (r *RefreshDebtRepository) MarkTargetFailure(
 			attempt_count = GREATEST(metadata_refresh_debt.attempt_count, EXCLUDED.attempt_count),
 			last_error = EXCLUDED.last_error,
 			updated_at = NOW()
-		WHERE metadata_refresh_debt.match_request_id IS NULL OR metadata_refresh_debt.match_request_id = $8
-	`, targetType, contentID, priority, reasonMask, nextRefreshAt.UTC(), attemptCount, strings.TrimSpace(lastError), matchRefreshID(ctx))
+		WHERE metadata_refresh_debt.match_request_id IS NULL
+	`, targetType, contentID, priority, reasonMask, nextRefreshAt.UTC(), attemptCount, strings.TrimSpace(lastError))
 	if err != nil {
 		return fmt.Errorf("marking metadata refresh debt failure: %w", err)
 	}

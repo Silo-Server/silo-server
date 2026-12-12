@@ -3,6 +3,7 @@ package metadata_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -352,35 +353,15 @@ func TestScheduledMatchRecoveryDB(t *testing.T) {
 	}
 	ctx := t.Context()
 	sim := newChainSim(t, dsn)
-	t.Cleanup(func() { _ = metadata.NewRefreshDebtRepository(sim.pool).DeleteDebt(context.Background(), sim.seriesID) })
+	t.Cleanup(func() {
+		_, _ = sim.pool.Exec(context.Background(), `DELETE FROM metadata_refresh_debt WHERE target_type='item' AND content_id=$1`, sim.seriesID)
+	})
 	other, _ := newChainSimLibrary(t, sim.pool, metadata.NewChainRepository(sim.pool), catalog.NewFolderRepository(sim.pool), sim.installationID, sim.tmdb.slug, time.Now().UnixNano())
 	if err := catalog.NewLibraryItemRepository(sim.pool).Upsert(ctx, sim.seriesID, other.ID, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	saveMatch := func() {
-		t.Helper()
-		tx, err := sim.pool.Begin(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() { _ = tx.Rollback(ctx) }()
-		if err := metadata.RecordMatchRefreshTx(metadata.WithNewMatchRefresh(ctx), tx, sim.seriesID, sim.folderID); err != nil {
-			t.Fatal(err)
-		}
-		if err := tx.Commit(ctx); err != nil {
-			t.Fatal(err)
-		}
-	}
-	saveMatch()
-	if _, err := sim.pool.Exec(ctx, `UPDATE metadata_refresh_debt SET next_refresh_at='2000-01-01',priority=9999
-		WHERE target_type='item' AND content_id=$1`, sim.seriesID); err != nil {
-		t.Fatal(err)
-	}
-	candidates, err := worker.NewRefreshWorker(sim.pool).FindCandidates(ctx, 1)
-	if err != nil || len(candidates) != 1 || candidates[0].ContentID != sim.seriesID {
-		t.Fatalf("claiming saved match: %+v, %v", candidates, err)
-	}
-	picked := matchRecoveryCandidate{candidates[0]}
+	sim.saveMatch(t)
+	picked := sim.claimMatch(t)
 	before, outside := sim.plugin.calls.Load(), sim.tmdb.calls.Load()
 	if err := tasks.NewRefreshMetadataTask(picked, sim.service).Execute(ctx, picked); err != nil {
 		t.Fatal(err)
@@ -396,29 +377,95 @@ func TestScheduledMatchRecoveryDB(t *testing.T) {
 		t.Fatalf("successful recovery left the item scoped: %v", err)
 	}
 
-	// A second request can go stale if the library is disabled. Keep any
-	// independent refresh already owed by the item in its other library.
 	debts := metadata.NewRefreshDebtRepository(sim.pool)
-	if err := debts.MarkSuccess(ctx, sim.seriesID, 100, metadata.RefreshDebtReasonProviderArtwork, time.Now()); err != nil {
+	t.Run("superseded request", func(t *testing.T) {
+		sim.saveMatch(t)
+		older := sim.claimMatch(t)
+		sim.saveMatch(t)
+		before, outside := sim.plugin.calls.Load(), sim.tmdb.calls.Load()
+		if err := tasks.NewRefreshMetadataTask(older, sim.service).Execute(ctx, older); err != nil {
+			t.Fatal(err)
+		}
+		if sim.plugin.calls.Load() != before || sim.tmdb.calls.Load() != outside {
+			t.Error("old worker ran a newer request for the same library")
+		}
+		var saved bool
+		if err := sim.pool.QueryRow(ctx, `SELECT EXISTS(SELECT FROM metadata_refresh_debt WHERE content_id=$1 AND match_request_id IS NOT NULL)`, sim.seriesID).Scan(&saved); err != nil || !saved {
+			t.Errorf("old worker cleared newer request: %v", err)
+		}
+	})
+
+	for _, artwork := range []bool{false, true} {
+		t.Run(fmt.Sprintf("disabled after failure artwork=%t", artwork), func(t *testing.T) {
+			if _, err := sim.pool.Exec(ctx, `DELETE FROM metadata_refresh_debt WHERE target_type='item' AND content_id=$1`, sim.seriesID); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := sim.pool.Exec(ctx, `UPDATE media_folders SET enabled=true WHERE id=$1`, sim.folderID); err != nil {
+				t.Fatal(err)
+			}
+			if artwork {
+				if err := debts.UpsertDebt(ctx, sim.seriesID, 100, metadata.RefreshDebtReasonProviderArtwork, time.Now()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			request := sim.saveMatch(t)
+			if err := debts.MarkFailure(request, sim.seriesID, 200, metadata.RefreshDebtReasonRefreshFailure, time.Now(), 1, "provider unavailable"); err != nil {
+				t.Fatal(err)
+			}
+			failed := sim.claimMatch(t)
+			if _, err := sim.pool.Exec(ctx, `UPDATE media_folders SET enabled=false WHERE id=$1`, sim.folderID); err != nil {
+				t.Fatal(err)
+			}
+			before, outside := sim.plugin.calls.Load(), sim.tmdb.calls.Load()
+			if err := tasks.NewRefreshMetadataTask(failed, sim.service).Execute(ctx, failed); err != nil {
+				t.Fatal(err)
+			}
+			if sim.plugin.calls.Load() != before || sim.tmdb.calls.Load() != outside {
+				t.Fatal("disabled match contacted a provider")
+			}
+			if err := debts.PruneDisabledLibraryDebt(ctx); err != nil {
+				t.Fatal(err)
+			}
+			debt, err := debts.Get(ctx, sim.seriesID)
+			if !artwork {
+				if !errors.Is(err, metadata.ErrRefreshDebtNotFound) {
+					t.Errorf("failed match escaped to another library: %+v, %v", debt, err)
+				}
+			} else if err != nil || debt.MatchFolderID != 0 || debt.ReasonMask != metadata.RefreshDebtReasonProviderArtwork {
+				t.Errorf("failed match displaced independent artwork work: %+v, %v", debt, err)
+			}
+		})
+	}
+}
+
+func (sim *chainSim) saveMatch(t *testing.T) context.Context {
+	t.Helper()
+	ctx := t.Context()
+	tx, err := sim.pool.Begin(ctx)
+	if err != nil {
 		t.Fatal(err)
 	}
-	saveMatch()
-	if _, err := sim.pool.Exec(ctx, `UPDATE media_folders SET enabled=false WHERE id=$1`, sim.folderID); err != nil {
+	defer func() { _ = tx.Rollback(ctx) }()
+	request := metadata.WithNewMatchRefresh(ctx)
+	if err := metadata.RecordMatchRefreshTx(request, tx, sim.seriesID, sim.folderID); err != nil {
 		t.Fatal(err)
 	}
-	// A previously claimed job might only reach a worker after disable.
-	before, outside = sim.plugin.calls.Load(), sim.tmdb.calls.Load()
-	if err := tasks.NewRefreshMetadataTask(picked, sim.service).Execute(ctx, picked); err != nil {
+	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if sim.plugin.calls.Load() != before || sim.tmdb.calls.Load() != outside {
-		t.Fatal("stale match contacted a provider after the selected library was disabled")
-	}
-	if err := debts.PruneDisabledLibraryDebt(ctx); err != nil {
+	return request
+}
+
+func (sim *chainSim) claimMatch(t *testing.T) matchRecoveryCandidate {
+	t.Helper()
+	ctx := t.Context()
+	if _, err := sim.pool.Exec(ctx, `UPDATE metadata_refresh_debt SET next_refresh_at='2000-01-01',priority=9999
+		WHERE target_type='item' AND content_id=$1`, sim.seriesID); err != nil {
 		t.Fatal(err)
 	}
-	debt, err := debts.Get(ctx, sim.seriesID)
-	if err != nil || debt.MatchFolderID != 0 || debt.ReasonMask != metadata.RefreshDebtReasonProviderArtwork {
-		t.Fatalf("pruning a stale match changed unrelated work: %+v, %v", debt, err)
+	candidates, err := worker.NewRefreshWorker(sim.pool).FindCandidates(ctx, 1)
+	if err != nil || len(candidates) != 1 || candidates[0].ContentID != sim.seriesID {
+		t.Fatalf("claiming saved match: %+v, %v", candidates, err)
 	}
+	return matchRecoveryCandidate{candidates[0]}
 }

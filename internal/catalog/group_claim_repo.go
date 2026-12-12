@@ -91,12 +91,39 @@ func (r *GroupClaimRepository) ClaimAndRelinkFiles(
 	groupKeyVersion int,
 	contentGroupKey string,
 	contentID string,
-) (int, error) {
+	current *models.MediaFile,
+) error {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
-		return 0, fmt.Errorf("begin group claim transaction: %w", err)
+		return fmt.Errorf("begin group claim transaction: %w", err)
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
+
+	// Lock files before the claim, in the same order as Match Item. Include
+	// the file being matched even when it already has a provisional link.
+	// A moved file or a different assignment invalidates the whole lookup.
+	var linked bool
+	err = tx.QueryRow(ctx, `
+		WITH selected AS (
+			SELECT id FROM media_files
+			WHERE media_folder_id=$2 AND group_key_version=$3 AND content_group_key=$4
+			  AND missing_since IS NULL AND extra_id IS NULL
+			  AND ((id=$5 AND file_path=$6 AND COALESCE(content_id,'') IN ($7,$1))
+			       OR (id<>$5 AND COALESCE(content_id,'')=''))
+			ORDER BY id FOR UPDATE
+		), updated AS (
+			UPDATE media_files SET content_id=$1, updated_at=NOW()
+			WHERE id IN (SELECT id FROM selected)
+			RETURNING id
+		)
+		SELECT EXISTS (SELECT FROM updated WHERE id=$5)
+	`, contentID, folderID, groupKeyVersion, contentGroupKey, current.ID, current.FilePath, current.ContentID).Scan(&linked)
+	if err != nil {
+		return fmt.Errorf("relinking files for content group: %w", err)
+	}
+	if !linked {
+		return errors.New("current file changed during group match")
+	}
 
 	// A library correction can transfer the group after the matcher read
 	// its owner. Stop before restoring stale membership or linking files.
@@ -108,10 +135,10 @@ func (r *GroupClaimRepository) ClaimAndRelinkFiles(
 		WHERE media_item_groups.content_id = EXCLUDED.content_id
 	`, folderID, groupKeyVersion, contentGroupKey, contentID)
 	if err != nil {
-		return 0, fmt.Errorf("claiming content group: %w", err)
+		return fmt.Errorf("claiming content group: %w", err)
 	}
 	if claim.RowsAffected() == 0 {
-		return 0, errors.New("content group owner changed during match")
+		return errors.New("content group owner changed during match")
 	}
 
 	if _, err := tx.Exec(ctx, `
@@ -119,27 +146,13 @@ func (r *GroupClaimRepository) ClaimAndRelinkFiles(
 		VALUES ($1, $2, NOW())
 		ON CONFLICT (content_id, media_folder_id) DO NOTHING
 	`, contentID, folderID); err != nil {
-		return 0, fmt.Errorf("upserting library membership: %w", err)
-	}
-
-	tag, err := tx.Exec(ctx, `
-		UPDATE media_files
-		SET content_id = $1, updated_at = NOW()
-		WHERE media_folder_id = $2
-		  AND group_key_version = $3
-		  AND content_group_key = $4
-		  AND missing_since IS NULL
-		  AND extra_id IS NULL
-		  AND (content_id IS NULL OR content_id = '')
-	`, contentID, folderID, groupKeyVersion, contentGroupKey)
-	if err != nil {
-		return 0, fmt.Errorf("relinking files for content group: %w", err)
+		return fmt.Errorf("upserting library membership: %w", err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		return 0, fmt.Errorf("commit group claim transaction: %w", err)
+		return fmt.Errorf("commit group claim transaction: %w", err)
 	}
-	return int(tag.RowsAffected()), nil
+	return nil
 }
 
 func (r *GroupClaimRepository) DeleteByFolderAndObservedPathPrefix(ctx context.Context, folderID int, pathPrefix string) error {

@@ -368,7 +368,12 @@ func checkConcurrentMatchWrites(t *testing.T, pool *pgxpool.Pool, folder int, so
 		t.Errorf("remaining library lost its provider ID: %v", err)
 	}
 	// The matcher read the previous owner just before the split committed.
-	if _, err := catalog.NewGroupClaimRepository(pool).ClaimAndRelinkFiles(ctx, folder, 1, "races", source); err == nil {
+	var pending models.MediaFile
+	if err := pool.QueryRow(ctx, `SELECT id,file_path FROM media_files
+		WHERE media_folder_id=$1 AND content_group_key='races' AND content_id IS NULL`, folder).Scan(&pending.ID, &pending.FilePath); err != nil {
+		t.Fatal(err)
+	}
+	if err := catalog.NewGroupClaimRepository(pool).ClaimAndRelinkFiles(ctx, folder, 1, "races", source, &pending); err == nil {
 		t.Error("matcher accepted a stale group owner")
 	}
 	// These calls settle work started before the correction.
