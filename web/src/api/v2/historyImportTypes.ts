@@ -29,19 +29,24 @@ export function historyImportRunFromV2(
 }
 
 // Events and HTTP responses can arrive out of order. Import runs have no
-// revision, but fetched counts advance and terminal states are immutable.
+// revision. An uncontested HTTP read can reconcile a checkpoint requeue,
+// while a late event or an overlapping read must not undo newer progress.
 export function latestImportRun<T extends PersonalImportRun>(
   current: T | undefined,
   incoming: T,
+  atRequestStart?: T,
 ): T {
   if (!current) return incoming;
   if (current.terminal) return current;
   if (incoming.terminal) return incoming;
   if (
-    incoming.fetched < current.fetched ||
-    (incoming.status === "queued" && current.status !== "queued") ||
-    (current.status === "canceling" && incoming.status !== "canceling")
+    current !== atRequestStart &&
+    (incoming.fetched < current.fetched ||
+      (incoming.status === "queued" && current.status !== "queued"))
   )
     return current;
+  // Socket payloads omit the pending cancellation flag.
+  if (current.status === "canceling" && incoming.status !== "canceling")
+    return { ...incoming, status: "canceling", cancelable: false };
   return incoming;
 }

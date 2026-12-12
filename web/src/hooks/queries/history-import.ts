@@ -99,6 +99,7 @@ export function useHistoryImportRuns(limit = 10) {
     queryFn: async () => {
       if (scope !== importScope()) throw new StaleApiRequestContextError();
       const profileContext = importContext();
+      const previous = client.getQueryData<PersonalImportRun[]>(queryKey);
       const result = await v2("GET /api/v2/history-imports/runs", {
         query: { limit },
         profileContext,
@@ -107,7 +108,11 @@ export function useHistoryImportRuns(limit = 10) {
       const current = client.getQueryData<PersonalImportRun[]>(queryKey);
       const byId = new Map(current?.map((run) => [run.id, run]));
       return result.items.map((run) =>
-        latestImportRun(byId.get(run.id), historyImportRunFromV2(run)),
+        latestImportRun(
+          byId.get(run.id),
+          historyImportRunFromV2(run),
+          previous?.find((item) => item.id === run.id),
+        ),
       );
     },
     retry: false,
@@ -137,11 +142,15 @@ export function useHistoryImportRun(id?: string) {
       const metadata = h.metadata();
       if (metadata.location && metadata.location !== runLocation(id!))
         throw new Error(t("web.common.toast.historyImport.unexpectedLocation"));
-      return latestImportRun(client.getQueryData<PersonalImportRun>(queryKey), {
-        ...historyImportRunFromV2(run),
-        ...metadata,
-        location: runLocation(id!),
-      });
+      return latestImportRun(
+        client.getQueryData<PersonalImportRun>(queryKey),
+        {
+          ...historyImportRunFromV2(run),
+          ...metadata,
+          location: runLocation(id!),
+        },
+        previous,
+      );
     },
     enabled: !!id,
     retry: false,

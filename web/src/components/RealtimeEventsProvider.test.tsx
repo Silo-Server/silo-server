@@ -1,3 +1,4 @@
+import { useAdminHistoryImportRuns } from "@/hooks/queries/admin/history-import-admin";
 import { adminImportScope } from "@/api/v2/adminHistoryImports";
 import { adminSessionsKey } from "@/api/v2/adminSessionsCache";
 import { adminDownloadPreparationsKey } from "@/api/v2/adminDownloadPreparations";
@@ -1217,7 +1218,66 @@ describe("RealtimeEventsProvider", () => {
     ).toBeUndefined();
   });
 
-  it("updates matching admin import pages and detail without losing monitor metadata", async () => {
+  it("polls a sibling import even while progress events keep arriving", async () => {
+    setProfileId("primary");
+    mockState.profile = { id: "primary", has_pin: false };
+    const client = new QueryClient();
+    const scope = adminImportScope();
+    const run = {
+      id: "run",
+      user_id: 2,
+      profile_id: "child",
+      status: "running",
+      terminal: false,
+      fetched: 25,
+      retryAfterMs: 2000,
+    };
+    const sibling = { ...run, id: "sibling" };
+    client.setQueryData([...adminKeys.historyImportAdminRun(run.id), scope], run);
+    client.setQueryData([...adminKeys.historyImportAdminRuns({}), scope], {
+      pages: [{ items: [run, sibling] }],
+      pageParams: [undefined],
+    });
+    function Runs() {
+      const { data } = useAdminHistoryImportRuns();
+      return (
+        <div>
+          {data?.[0]?.fetched} {data?.[1]?.status}
+        </div>
+      );
+    }
+    const { view } = await renderProvider(client, <Runs />);
+    const ticket = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) =>
+      String(input).includes("/admin/history-imports/runs")
+        ? Response.json({
+            items: [
+              { ...run, fetched: 28, terminal: true, status: "completed" },
+              { ...sibling, terminal: true, status: "cancelled" },
+            ],
+          })
+        : ticket(input, init),
+    );
+    for (const fetched of [26, 27, 28]) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(800);
+        FakeWebSocket.instances[0]!.emitMessage({
+          type: "event",
+          channel: "history_import",
+          event: "history_import.updated",
+          data: { ...run, fetched },
+        });
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      expect(view.container.textContent).toBe(fetched + " running");
+    }
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+    expect(view.container.textContent).toBe("28 cancelled");
+  });
+
+  it("updates matching admin import rows and detail without losing monitor metadata", async () => {
     setProfileId("primary");
     mockState.profile = { id: "primary", has_pin: false };
     const client = new QueryClient();
@@ -1239,6 +1299,11 @@ describe("RealtimeEventsProvider", () => {
     client.setQueryData(detail, run);
     client.setQueryData([...list, scope], pages);
     client.setQueryData([...list, "other"], pages);
+    const { result } = renderHook(() => useAdminHistoryImportRuns(1), {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    });
     await renderProvider(client);
     await act(async () => {
       FakeWebSocket.instances[0]!.emitMessage({
@@ -1265,10 +1330,10 @@ describe("RealtimeEventsProvider", () => {
       unmatched_samples: [],
     };
     expect(client.getQueryData(detail)).toEqual(updated);
-    expect(client.getQueryData([...list, scope])).toEqual({
-      ...pages,
-      pages: [{ items: [] }, { items: [updated] }],
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
     });
+    expect(result.current.data).toEqual([updated]);
     expect(client.getQueryData([...list, "other"])).toEqual(pages);
   });
 
@@ -1302,7 +1367,11 @@ describe("RealtimeEventsProvider", () => {
     expect(client.getQueryData(key)).toMatchObject({ status: "running", fetched: 50 });
     client.setQueryData(key, { ...run, status: "canceling" });
     await emit("running", 50);
-    expect(client.getQueryData(key)).toMatchObject({ status: "canceling" });
+    expect(client.getQueryData(key)).toMatchObject({
+      status: "canceling",
+      fetched: 50,
+      cancelable: false,
+    });
     await emit("completed", 75);
     await emit("running", 75);
     expect(client.getQueryData(key)).toMatchObject({

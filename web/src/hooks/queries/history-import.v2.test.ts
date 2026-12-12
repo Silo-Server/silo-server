@@ -45,6 +45,16 @@ afterEach(() => {
 });
 
 describe("durable personal import monitor", () => {
+  it("shows a worker requeue on the next monitor read", async () => {
+    const client = new QueryClient();
+    const key = [...historyImportKeys.run("run"), ":1:owner"];
+    client.setQueryData(key, { id: "run", status: "running", fetched: 25 });
+    vi.mocked(v2).mockResolvedValueOnce({ id: "run", status: "queued", fetched: 25 } as never);
+    renderHook(() => useHistoryImportRun("run"), { wrapper: wrapper(client) });
+    await act(async () => {});
+    expect(client.getQueryData(key)).toMatchObject({ status: "queued" });
+  });
+
   it("keeps a realtime completion when an earlier poll resolves", async () => {
     const client = new QueryClient();
     const key = [...historyImportKeys.run("run"), ":1:owner"];

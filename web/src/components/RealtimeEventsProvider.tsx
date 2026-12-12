@@ -2,7 +2,7 @@ import { adminImportScope, type AdminImportRun } from "@/api/v2/adminHistoryImpo
 import { latestImportRun, type PersonalImportRun } from "@/api/v2/historyImportTypes";
 import { jellyfinCompatStatusKey } from "@/api/v2/jellyfinStatusCache";
 import { fetchAdminTaskJob } from "@/api/v2/adminTasks";
-import type { InfiniteData, QueryClient, QueryFilters } from "@tanstack/react-query";
+import type { QueryClient, QueryFilters } from "@tanstack/react-query";
 import { useQueryClient } from "@tanstack/react-query";
 import type {
   AdminJob,
@@ -500,22 +500,6 @@ function updateHistoryImportCaches(
     queryClient.setQueryData<AdminImportRun>(
       [...adminKeys.historyImportAdminRun(run.id), scope],
       update,
-    );
-    queryClient.setQueriesData<InfiniteData<{ items: AdminImportRun[] }>>(
-      {
-        queryKey: adminKeys.historyImportAdminRuns({}),
-        predicate: ({ queryKey }) => queryKey[3] === scope,
-      },
-      (data) => {
-        if (!data?.pages.some((page) => page.items.some((item) => item.id === run.id))) return;
-        return {
-          ...data,
-          pages: data.pages.map((page) => ({
-            ...page,
-            items: page.items.map((item) => update(item) ?? item),
-          })),
-        };
-      },
     );
   }
 

@@ -1,5 +1,12 @@
 import { latestImportRun } from "@/api/v2/historyImportTypes";
-import { useMutation, useQuery, useQueryClient, useInfiniteQuery } from "@tanstack/react-query";
+import {
+  skipToken,
+  useQueries,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  useInfiniteQuery,
+} from "@tanstack/react-query";
 import {
   adminImportScope,
   importAuthority,
@@ -186,17 +193,24 @@ export function useAdminHistoryImportRuns(sourceId?: number, enabled = true) {
       const page = await getAdminImportRunsPage(sourceId, pageParam, profileContext);
       const runs = await Promise.all(
         page.items.map(async (run) => {
-          if (!importRunActive(run)) return run;
+          if (!importRunActive(run)) return { run };
           const key = [...adminKeys.historyImportAdminRun(run.id), scope];
           const previous = queryClient.getQueryData<AdminImportRun>(key);
-          return getAdminImportRun(run.id, previous?.location, profileContext);
+          return {
+            previous,
+            run: await getAdminImportRun(run.id, previous?.location, profileContext),
+          };
         }),
       );
       // An event can advance any row while the other monitors are loading.
-      const items = runs.map((run, index) => {
+      const items = runs.map(({ run, previous }, index) => {
         if (page.items[index]?.terminal) return run;
         const key = [...adminKeys.historyImportAdminRun(run.id), scope];
-        const latest = latestImportRun(queryClient.getQueryData<AdminImportRun>(key), run);
+        const latest = latestImportRun(
+          queryClient.getQueryData<AdminImportRun>(key),
+          run,
+          previous,
+        );
         queryClient.setQueryData(key, latest);
         return latest;
       });
@@ -208,8 +222,19 @@ export function useAdminHistoryImportRuns(sourceId?: number, enabled = true) {
     staleTime: 5000,
     refetchInterval: (query) => adminImportRunsPollInterval(query.state),
   });
+  // Events update only the monitors. Writing to the infinite query would
+  // restart its poll timer and race with retained pages during pagination.
+  const rows = query.data?.pages.flatMap((page) => page.items);
+  const ids = [...new Set(rows?.filter(importRunActive).map((run) => run.id))];
+  const monitors = useQueries({
+    queries: ids.map((id) => ({
+      queryKey: [...adminKeys.historyImportAdminRun(id), scope],
+      queryFn: skipToken,
+    })),
+  });
+  const live = new Map(ids.map((id, i) => [id, monitors[i]?.data as AdminImportRun | undefined]));
   return {
-    data: query.data?.pages.flatMap((page) => page.items),
+    data: rows?.map((row) => (row.terminal ? row : (live.get(row.id) ?? row))),
     error: query.error,
     hasNextPage: query.hasNextPage,
     fetchNextPage: query.fetchNextPage,
