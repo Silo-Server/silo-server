@@ -38,6 +38,7 @@ export default function PersonMissingTitles({
   // The list refreshes on window focus; the status that decides whether its
   // cards can request follows, so the two do not disagree.
   const featureStatus = useRequestFeatureStatus({ refetchOnWindowFocus: true });
+  const queryClient = useQueryClient();
   const query = useInfiniteQuery({
     queryKey: requestKeys.personMissing(personId, mediaType, tmdbId),
     initialPageParam: undefined as string | undefined,
@@ -48,6 +49,16 @@ export default function PersonMissingTitles({
       last.page?.next_cursor && !params.includes(last.page.next_cursor)
         ? last.page.next_cursor
         : undefined,
+    // A refused cursor is refused again; the list starts over instead.
+    retry: (failureCount, failure) => {
+      if (failure instanceof V2ProblemError && failure.problemType === "invalid_cursor") {
+        return false;
+      }
+      const retry = queryClient.getDefaultOptions().queries?.retry;
+      if (typeof retry === "function") return retry(failureCount, failure);
+      if (typeof retry === "number") return failureCount < retry;
+      return retry ?? failureCount < 3;
+    },
     staleTime: 5 * 60 * 1000,
     // A scan marks the list stale without reloading it; coming back to the
     // window picks that up.
@@ -78,7 +89,6 @@ export default function PersonMissingTitles({
   // it goes as well. That happens once per list on its own; a server that
   // keeps refusing leaves the retry, which starts over again, to the viewer,
   // and the titles stay hidden meanwhile.
-  const queryClient = useQueryClient();
   const restartedFor = useRef<string | null>(null);
   const cursorRefused =
     query.isError && error instanceof V2ProblemError && error.problemType === "invalid_cursor";
@@ -92,11 +102,27 @@ export default function PersonMissingTitles({
         cached.state.data !== undefined || matchQuery({ queryKey: own, exact: true }, cached),
     });
   }, [queryClient, personId, mediaType, tmdbId]);
+  // Past the one automatic restart, a refusal still drops the pages it
+  // refused (and every other cached list), and the list waits empty behind
+  // the retry, so no later cache update can show them again.
+  const { errorUpdatedAt: refusedAt } = query;
   useEffect(() => {
-    if (!cursorRefused || restartedFor.current === listKey) return;
-    restartedFor.current = listKey;
-    startOver();
-  }, [cursorRefused, listKey, startOver]);
+    if (!cursorRefused) return;
+    if (restartedFor.current !== listKey) {
+      restartedFor.current = listKey;
+      startOver();
+      return;
+    }
+    const own = requestKeys.personMissing(personId, mediaType, tmdbId);
+    void queryClient.resetQueries({
+      queryKey: requestKeys.personMissingAll(),
+      predicate: (cached) =>
+        cached.state.data !== undefined && !matchQuery({ queryKey: own, exact: true }, cached),
+    });
+    queryClient.setQueryData(own, { pages: [], pageParams: [] });
+  }, [cursorRefused, refusedAt, listKey, startOver, queryClient, personId, mediaType, tmdbId]);
+  // A read always holds at least one page, so no pages means held.
+  const held = query.data?.pages.length === 0;
   // A refusal of the list itself (a request block, or a person the profile
   // can no longer see, that no event reported) drops the titles read so far,
   // in every cached filter it covers (any person's lists for a block, this
@@ -148,7 +174,7 @@ export default function PersonMissingTitles({
       <Button
         variant="outline"
         size="sm"
-        onClick={() => (cursorRefused ? startOver() : void refetch())}
+        onClick={() => (cursorRefused || held ? startOver() : void refetch())}
       >
         <RefreshCw className="size-4" />
         {t("common.retry")}
@@ -158,7 +184,7 @@ export default function PersonMissingTitles({
   // A failed later page keeps the titles read so far; only a failed first
   // page replaces the grid. A failed refresh keeps the list it had, with a
   // retry above it, whether or not the list has more to load.
-  if (!query.data || refusal || cursorRefused) return loadFailed("py-16");
+  if (!query.data || refusal || cursorRefused || held) return loadFailed("py-16");
   const refreshFailed = query.isRefetchError ? loadFailed("py-6") : null;
 
   const linked = query.data.pages[0]?.tmdb_linked ?? false;
@@ -210,8 +236,7 @@ export default function PersonMissingTitles({
         ))}
       </div>
       {/* Reading the next page during a refresh would cancel the refresh and
-          mix old and new pages, so the end of the grid waits for it, as it
-          does while a refused cursor restarts the list. After a failed
+          mix old and new pages, so the end of the grid waits for it. After a failed
           refresh it waits for the retry: a next page would mark the pages
           that failed to refresh fresh and drop the retry. */}
       {(query.isFetching && !query.isFetchingNextPage) || query.isRefetchError ? null : (
@@ -219,7 +244,7 @@ export default function PersonMissingTitles({
           hasNextPage={query.hasNextPage}
           isFetchingNextPage={query.isFetchingNextPage}
           isError={isFetchNextPageError}
-          onLoadMore={() => (cursorRefused ? startOver() : void query.fetchNextPage())}
+          onLoadMore={() => void query.fetchNextPage()}
           errorMessage={t("web.requests.results.loadMoreFailed")}
           showSpinner
         />

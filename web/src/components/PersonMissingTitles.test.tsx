@@ -417,6 +417,75 @@ it("drops a list whose refresh meets a refused cursor", async () => {
   expect(client.getQueryData(sibling)).toBeUndefined();
 });
 
+const invalidCursor = () =>
+  new V2ProblemError("op", {
+    type: "https://siloserver.org/docs/api/v2/problems/invalid_cursor",
+    title: "Invalid cursor",
+    status: 400,
+  } as never);
+
+it("starts over at a refused cursor instead of retrying it", async () => {
+  // With the app's retry-once policy, a retry of the refused cursor that
+  // then failed another way would hide the refusal.
+  stubIntersecting();
+  load
+    .mockResolvedValueOnce({
+      tmdb_linked: true,
+      items: [title()],
+      page: { has_more: true, next_cursor: "c1" },
+    })
+    .mockRejectedValueOnce(invalidCursor())
+    .mockResolvedValue({
+      tmdb_linked: true,
+      items: [title(undefined, undefined, 2, "Ronin")],
+      page: { has_more: false },
+    });
+  mount(new QueryClient({ defaultOptions: { queries: { retry: 1, retryDelay: 0 } } }));
+
+  expect(await screen.findByText("Ronin")).toBeTruthy();
+  expect(load.mock.calls.map((call) => call[2])).toEqual([undefined, "c1", undefined]);
+});
+
+it("keeps a list refused a second time empty until it starts over", async () => {
+  // The automatic restart runs once; a second refusal drops the pages too,
+  // so a later cache update cannot bring them back.
+  stubIntersecting();
+  const page1 = (name: string, id: number) => ({
+    tmdb_linked: true,
+    items: [title(undefined, undefined, id, name)],
+    page: { has_more: true, next_cursor: "c1" },
+  });
+  load
+    .mockResolvedValueOnce(page1("Heat", 1))
+    .mockRejectedValueOnce(invalidCursor())
+    .mockResolvedValueOnce(page1("Ronin", 2))
+    .mockRejectedValueOnce(invalidCursor())
+    .mockResolvedValue({
+      tmdb_linked: true,
+      items: [title(undefined, undefined, 3, "Thief")],
+      page: { has_more: false },
+    });
+  const client = newClient();
+  mount(client);
+  await waitFor(() => expect(load).toHaveBeenCalledTimes(4));
+  await waitFor(() => expect(screen.queryByText("Ronin")).toBeNull());
+
+  await act(async () => {
+    // A watchlist toggle elsewhere patches every cached missing list.
+    client.setQueriesData({ queryKey: requestKeys.personMissingAll() }, (data) =>
+      data ? { ...(data as object) } : data,
+    );
+  });
+  await waitFor(() =>
+    expect(client.getQueryState(requestKeys.personMissing("7", undefined))?.status).toBe("success"),
+  );
+  await act(async () => {});
+  expect(screen.queryByText("Ronin")).toBeNull();
+
+  await userEvent.click(screen.getByRole("button", { name: /retry|try again/i }));
+  expect(await screen.findByText("Thief")).toBeTruthy();
+});
+
 it("offers the watchlist bookmark only while requests are on", async () => {
   // The watchlist of missing titles is refused while requests are off.
   watchlist.enabled = true;
