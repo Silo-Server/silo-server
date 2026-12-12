@@ -149,6 +149,7 @@ export function ItemWorkspace({
             className="min-h-0 flex-1 overflow-y-auto p-4 data-[state=inactive]:hidden sm:p-6"
           >
             <SeasonsEditor
+              libraryId={libraryId}
               seriesId={item.content_id}
               seasonParam={seasonParam}
               onSeasonChange={onSeasonChange}

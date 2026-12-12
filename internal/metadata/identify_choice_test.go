@@ -19,16 +19,21 @@ func TestSharedSeriesChoice(t *testing.T) {
 	repo := newFakeProviderIDRepo()
 	h.service.providerIDRepo = repo
 	tv := &models.MediaItem{ContentID: "series-tvdb-11", Type: "series", TvdbID: "11"}
-	repo.byContentID[tv.ContentID] = []*models.MediaItemProviderID{{Provider: "league", ProviderID: "7"}}
+	repo.byContentID[tv.ContentID] = []*models.MediaItemProviderID{{Provider: "league", ProviderID: "7"}, {Provider: "external", ProviderID: "42"}}
 	folders := []int{1, 2}
 	ids := map[string]string{"league": "7", "external": "42"}
 	league.metadataResult = &MetadataResult{HasMetadata: true, Title: "Races", ProviderIDs: ids}
 	target, err := h.service.PrepareSeriesMatch(t.Context(), tv, 2, folders, ids)
-	if err != nil || target == nil || target.Provider != "league" || target.ContentID != "" {
+	if err != nil || target == nil || target.Provider != "league" || target.RelatedIDs["external"] != "42" || target.ContentID != "" {
 		t.Fatalf("league target = %+v, %v", target, err)
 	}
 	if target, err = h.service.PrepareSeriesMatch(t.Context(), tv, 1, folders, map[string]string{"tvdb": "11"}); err != nil || target != nil {
 		t.Fatalf("same show needs no split: %+v, %v", target, err)
+	}
+
+	ids["tvdb"] = "22"
+	if target, err = h.service.PrepareSeriesMatch(t.Context(), tv, 2, folders, ids); err != nil || target == nil || target.ContentID != "series-tvdb-22" || target.Provider != "league" {
+		t.Fatalf("league with TVDB reference = %+v, %v", target, err)
 	}
 
 	// A cross-reference on a different show must not receive the files or history.

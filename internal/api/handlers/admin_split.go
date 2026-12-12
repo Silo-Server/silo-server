@@ -384,6 +384,7 @@ func (h *AdminSplitHandler) MergeAdminItem(ctx context.Context, sourceID, into s
 // splitTarget is the resolved destination of a split.
 type splitTarget struct {
 	matchPlugin string
+	relatedIDs  map[string]string
 	contentID   string
 	created     bool
 	itemType    string

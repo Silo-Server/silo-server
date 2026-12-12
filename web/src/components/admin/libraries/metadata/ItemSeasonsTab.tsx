@@ -33,6 +33,7 @@ const SEPARATOR = "·";
 const FADE_IN = "animate-in fade-in duration-300 motion-reduce:animate-none";
 
 export function SeasonsEditor({
+  libraryId,
   seriesId,
   seasonParam,
   onSeasonChange,
@@ -41,6 +42,7 @@ export function SeasonsEditor({
   onInitialEpisodeDone,
   canEditImages,
 }: {
+  libraryId?: number;
   seriesId: string;
   seasonParam: string | null;
   onSeasonChange: (n: number) => void;
@@ -50,15 +52,18 @@ export function SeasonsEditor({
   canEditImages: boolean;
 }) {
   const t = useT();
-  const { data, isLoading, isError, isFetching, refetch } = useCatalogSeriesSeasons(seriesId);
+  const { data, isLoading, isError, isFetching, refetch } = useCatalogSeriesSeasons(
+    seriesId,
+    libraryId,
+  );
   const queryClient = useQueryClient();
   // Hovering a season loads it, so choosing it shows its editor at once.
   const prefetchSeason = (s: { content_id: string; season_number: number }) => {
-    void prefetchCatalogItemDetail(queryClient, s.content_id);
+    void prefetchCatalogItemDetail(queryClient, s.content_id, libraryId);
     void queryClient.prefetchQuery({
-      queryKey: catalogKeys.seasonEpisodes(seriesId, s.season_number),
+      queryKey: catalogKeys.seasonEpisodes(seriesId, s.season_number, libraryId),
       queryFn: ({ signal }) =>
-        fetchCatalogSeasonEpisodes(seriesId, s.season_number, undefined, { signal }),
+        fetchCatalogSeasonEpisodes(seriesId, s.season_number, libraryId, { signal }),
     });
   };
   const seasons = data?.seasons ?? [];
@@ -129,6 +134,7 @@ export function SeasonsEditor({
         .filter((s) => s.season_number === selectedNum)
         .map((s) => (
           <SeasonBlock
+            libraryId={libraryId}
             key={s.content_id}
             seriesId={seriesId}
             contentId={s.content_id}
@@ -146,6 +152,7 @@ export function SeasonsEditor({
 // A season's summary and its episodes. The season's own editor opens in a
 // dialog, as an episode's does, so the episodes stay in view.
 function SeasonBlock({
+  libraryId,
   seriesId,
   contentId,
   seasonNum,
@@ -154,6 +161,7 @@ function SeasonBlock({
   onInitialEpisodeDone,
   canEditImages,
 }: {
+  libraryId?: number;
   seriesId: string;
   contentId: string;
   seasonNum: number;
@@ -169,8 +177,8 @@ function SeasonBlock({
     isError: seasonError,
     isFetching: seasonFetching,
     refetch: refetchSeason,
-  } = useCatalogItemDetail(contentId);
-  const episodes = useCatalogSeasonEpisodes(seriesId, seasonNum);
+  } = useCatalogItemDetail(contentId, libraryId);
+  const episodes = useCatalogSeasonEpisodes(seriesId, seasonNum, libraryId);
   // The season's editor; Change artwork opens it on its Images section.
   const [editing, setEditing] = useState<{ request?: SectionRequest } | null>(null);
   if (seasonLoading && !season) return <SeasonSkeleton />;
@@ -256,6 +264,7 @@ function SeasonBlock({
       {editing && (
         <EditMetadataDialog
           item={season}
+          libraryId={libraryId}
           open
           onOpenChange={(open) => {
             if (open) return;
@@ -273,6 +282,7 @@ function SeasonBlock({
         />
       )}
       <EpisodeList
+        libraryId={libraryId}
         seriesId={seriesId}
         seasonNum={seasonNum}
         seriesImagesLocked={seriesImagesLocked}
@@ -303,6 +313,7 @@ function SeasonSkeleton({ withStrip = false }: { withStrip?: boolean }) {
 }
 
 function EpisodeList({
+  libraryId,
   seriesId,
   seasonNum,
   seriesImagesLocked,
@@ -310,6 +321,7 @@ function EpisodeList({
   onInitialEpisodeDone,
   canEditImages,
 }: {
+  libraryId?: number;
   seriesId: string;
   seasonNum: number;
   seriesImagesLocked: boolean;
@@ -323,6 +335,7 @@ function EpisodeList({
   const { data, isLoading, isError, isFetching, refetch } = useCatalogSeasonEpisodes(
     seriesId,
     seasonNum,
+    libraryId,
   );
   // The episode being edited, in a dialog so the list doesn't shift. Episodes
   // opened once show their still lock; only they load their detail.
@@ -336,7 +349,7 @@ function EpisodeList({
     if (!opened.includes(id)) setOpened([...opened, id]);
   };
   // Hovering a row loads the episode, so its editor opens without a wait.
-  const prefetch = (id: string) => void prefetchCatalogItemDetail(queryClient, id);
+  const prefetch = (id: string) => void prefetchCatalogItemDetail(queryClient, id, libraryId);
 
   return (
     <section className="space-y-2">
@@ -429,6 +442,7 @@ function EpisodeList({
       )}
       {editing && (
         <EpisodeEditDialog
+          libraryId={libraryId}
           key={editing.id}
           contentId={editing.id}
           sectionRequest={editing.request}
@@ -445,10 +459,12 @@ function EpisodeList({
 // The episode editor, the item page's Edit Metadata dialog. It opens once the
 // episode has loaded, which a hover on its row usually did already.
 function EpisodeEditDialog({
+  libraryId,
   contentId,
   sectionRequest,
   onClose,
 }: {
+  libraryId?: number;
   contentId: string;
   sectionRequest?: SectionRequest;
   onClose: () => void;
@@ -460,11 +476,12 @@ function EpisodeEditDialog({
     isError,
     isFetching,
     refetch,
-  } = useCatalogItemDetail(contentId);
+  } = useCatalogItemDetail(contentId, libraryId);
   if (episode) {
     return (
       <EditMetadataDialog
         item={episode}
+        libraryId={libraryId}
         open
         onOpenChange={(open) => !open && onClose()}
         sectionRequest={sectionRequest}

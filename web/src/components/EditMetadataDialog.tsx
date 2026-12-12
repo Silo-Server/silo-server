@@ -74,6 +74,7 @@ const FIELD_LOCK_MAPS: Partial<Record<ItemDetail["type"], Record<string, number>
 };
 
 interface EditMetadataDialogProps {
+  libraryId?: number;
   item: ItemDetail;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -140,6 +141,7 @@ export default function EditMetadataDialog(props: EditMetadataDialogProps) {
 }
 
 function EditMetadataForm({
+  libraryId,
   item,
   open,
   onOpenChange,
@@ -312,7 +314,10 @@ function EditMetadataForm({
     // The server clears the locks in the reset's own write, so a reset that
     // fails keeps them.
     onOpenChange(false);
-    refreshMutation.mutate({ item, mode: "reset" });
+    refreshMutation.mutate({
+      item: libraryId === undefined ? item : { ...item, library_id: libraryId },
+      mode: "reset",
+    });
   }
 
   // A field row passes its label, so a screen reader names the toggle after

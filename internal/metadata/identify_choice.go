@@ -19,6 +19,9 @@ type SeriesMatchTarget struct {
 	Title     string
 	Year      int
 	Existing  bool
+	// RelatedIDs holds only additional IDs confirmed by this provider
+	// that still belong to the source from a previous Identify.
+	RelatedIDs map[string]string
 }
 
 // PrepareSeriesMatch resolves a correction before the split commits any files
@@ -43,23 +46,33 @@ func (s *MetadataService) PrepareSeriesMatch(ctx context.Context, source *models
 	if err != nil {
 		return nil, err
 	}
-	target := &SeriesMatchTarget{ContentID: anchor}
-	if !anchored {
-		provider, err := s.separateSeriesProvider(ctx, folderID, folders, chain, ids)
-		if err != nil || provider == "" {
-			return nil, err
-		}
-		if !contentid.IsProviderAnchored(source.ContentID) && (len(stored) == 0 || stored[provider] == ids[provider]) {
-			return nil, nil
-		}
-		target.Provider = provider
-		chosen = map[string]string{provider: ids[provider]}
+	provider, err := s.separateSeriesProvider(ctx, folderID, folders, chain, ids)
+	if err != nil || (!anchored && provider == "") {
+		return nil, err
+	}
+	if !anchored && !contentid.IsProviderAnchored(source.ContentID) && (len(stored) == 0 || stored[provider] == ids[provider]) {
+		return nil, nil
+	}
+	target := &SeriesMatchTarget{ContentID: anchor, Provider: provider}
+	if provider != "" {
+		chosen[provider] = ids[provider]
 	}
 	detail, err := verifySeriesChoice(ctx, chain, chosen, s.resolveFolderLanguage(ctx, folderID))
 	if err != nil {
 		return nil, err
 	}
 	target.Title, target.Year = detail.Title, detail.Year
+	if target.Provider != "" {
+		for _, key := range providerIDLookupKeys(detail.ProviderIDs) {
+			if key == target.Provider || slices.Contains(trustedSearchIDKeys, key) || stored[key] != detail.ProviderIDs[key] {
+				continue
+			}
+			if target.RelatedIDs == nil {
+				target.RelatedIDs = make(map[string]string)
+			}
+			target.RelatedIDs[key] = stored[key]
+		}
+	}
 	owner, err := s.findExistingByProviderIDs(ctx, chosen, source.Type, source.ContentID)
 	if err != nil {
 		return nil, err

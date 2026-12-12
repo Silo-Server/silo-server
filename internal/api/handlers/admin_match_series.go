@@ -39,12 +39,22 @@ func (h *AdminSplitHandler) splitSeriesMatch(ctx context.Context, source *models
 	if len(selected) == 0 {
 		return "", errInvalidMatchLibrary
 	}
+	if choice.Provider != "" {
+		// Only the verified provider identifies this split. Its detail
+		// response supplies cross-references, not unverified request keys.
+		for key := range ids {
+			if key != choice.Provider && !slices.Contains(contentid.AnchorPrecedence(source.Type), key) {
+				delete(ids, key)
+			}
+		}
+	}
 	target := splitTarget{
 		contentID:   choice.ContentID,
 		itemType:    source.Type,
 		providerIDs: ids,
 		created:     !choice.Existing,
 		matchPlugin: choice.Provider,
+		relatedIDs:  choice.RelatedIDs,
 		title:       choice.Title,
 		year:        choice.Year,
 	}
@@ -55,7 +65,7 @@ func (h *AdminSplitHandler) splitSeriesMatch(ctx context.Context, source *models
 		return "", errInvalidMatchLibrary
 	}
 	// A title-only override denotes an intentionally unmatched split.
-	anchored := choice.Provider == ""
+	_, anchored := contentid.ForSeries(contentid.ProviderIDs{Tvdb: ids["tvdb"], Tmdb: ids["tmdb"], Imdb: ids["imdb"]})
 	req := AdminSplitRequest{FileIDs: splitFileIDs(selected), PersistOverride: &anchored}
 	// Reuse the split's path check when the first file anchors a new local ID.
 	req.Target.Unmatched = choice.ContentID == ""
@@ -127,6 +137,9 @@ func moveMatchClaims(ctx context.Context, tx pgx.Tx, sourceID string, target spl
 		    AND f.content_id IS DISTINCT FROM $1 AND f.missing_since IS NULL)`, target.contentID, folderID, sourceID); err != nil {
 		return err
 	}
+	if err := catalog.MarkIdentityChosenTx(ctx, tx, target.contentID); err != nil {
+		return err
+	}
 	if target.matchPlugin == "" {
 		return nil
 	}
@@ -144,6 +157,12 @@ func moveMatchClaims(ctx context.Context, tx pgx.Tx, sourceID string, target spl
 	}
 	if tag.RowsAffected() != 1 {
 		return errors.New("series provider owner changed during match")
+	}
+	for provider, id := range target.relatedIDs {
+		if _, err := tx.Exec(ctx, `UPDATE media_item_provider_ids SET content_id=$1,updated_at=now()
+			WHERE content_id=$2 AND provider=$3 AND provider_id=$4`, target.contentID, sourceID, provider, id); err != nil {
+			return err
+		}
 	}
 	_, err = tx.Exec(ctx, `DELETE FROM media_item_aliases WHERE content_id=$1 AND provider=$2`, sourceID, key)
 	return err

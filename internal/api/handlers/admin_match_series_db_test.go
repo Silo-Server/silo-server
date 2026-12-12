@@ -91,6 +91,9 @@ func TestMatchSharedSeriesInLibraryDB(t *testing.T) {
 	if err != nil || result.ContentID != destination || svc.retryID != destination {
 		t.Fatalf("apply = %+v, retry = %q, error = %v", result, svc.retryID, err)
 	}
+	if chosen, err := items.IdentityChosen(ctx, destination); err != nil || !chosen {
+		t.Fatalf("split lost the choice before retry: %v", err)
+	}
 	if svc.lastProcess.ContentID != destination {
 		t.Fatalf("identified %s, want %s", svc.lastProcess.ContentID, destination)
 	}
