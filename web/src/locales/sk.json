@@ -31756,6 +31756,12 @@
       "value": "Skúsiť znova teraz"
     }
   ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "Dĺžka filmu sa príliš líši od dĺžky videosúboru."
+    }
+  ],
   "web.admin.common.libraryEditor.matcher.score": [
     {
       "type": 0,

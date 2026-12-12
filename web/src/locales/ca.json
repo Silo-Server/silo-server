@@ -29221,6 +29221,12 @@
       "value": "Torna-ho a provar ara"
     }
   ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "La durada de la pel·lícula difereix massa de la durada del fitxer de vídeo."
+    }
+  ],
   "web.admin.common.libraryEditor.matcher.score": [
     {
       "type": 0,

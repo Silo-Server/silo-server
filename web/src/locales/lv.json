@@ -29881,6 +29881,12 @@
       "value": "Mēģināt vēlreiz tagad"
     }
   ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "Filmas ilgums pārāk atšķiras no video faila ilguma."
+    }
+  ],
   "web.admin.common.libraryEditor.matcher.score": [
     {
       "type": 0,

@@ -31780,6 +31780,12 @@
       "value": "Zkusit znovu hned"
     }
   ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "Stopáž filmu se příliš liší od délky videosouboru."
+    }
+  ],
   "web.admin.common.libraryEditor.matcher.score": [
     {
       "type": 0,

@@ -24523,6 +24523,12 @@
       "value": "立即重試"
     }
   ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "電影的片長與影片檔案的長度相差過多。"
+    }
+  ],
   "web.admin.common.libraryEditor.matcher.score": [
     {
       "type": 0,

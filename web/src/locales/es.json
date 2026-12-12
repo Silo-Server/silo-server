@@ -29189,6 +29189,12 @@
       "value": "Reintentar ahora"
     }
   ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "La duración de la película difiere demasiado de la del archivo de video."
+    }
+  ],
   "web.admin.common.libraryEditor.matcher.score": [
     {
       "type": 0,

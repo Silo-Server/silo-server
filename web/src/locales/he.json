@@ -29122,6 +29122,12 @@
       "value": "ניסיון חוזר עכשיו"
     }
   ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "משך הסרט שונה מדי מהאורך של קובץ הווידאו."
+    }
+  ],
   "web.admin.common.libraryEditor.matcher.score": [
     {
       "type": 0,

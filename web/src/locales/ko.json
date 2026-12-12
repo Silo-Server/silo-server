@@ -24499,6 +24499,12 @@
       "value": "지금 다시 시도"
     }
   ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "영화의 상영 시간이 동영상 파일 길이와 너무 많이 달라요."
+    }
+  ],
   "web.admin.common.libraryEditor.matcher.score": [
     {
       "type": 0,

@@ -26766,6 +26766,12 @@
       "value": "Thử lại ngay"
     }
   ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "Thời lượng của phim chênh lệch quá nhiều so với độ dài của tệp video."
+    }
+  ],
   "web.admin.common.libraryEditor.matcher.score": [
     {
       "type": 0,

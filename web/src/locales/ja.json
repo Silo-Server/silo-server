@@ -24379,6 +24379,12 @@
       "value": "今すぐ再試行"
     }
   ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "映画の上映時間が動画ファイルの長さと大きく異なります。"
+    }
+  ],
   "web.admin.common.libraryEditor.matcher.score": [
     {
       "type": 0,

@@ -3,6 +3,7 @@ package fspath
 import (
 	"context"
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -205,12 +206,54 @@ func ReadFile(name string) ([]byte, error) { return os.ReadFile(Decode(name)) }
 // filepath.Join(name, entry.Name()) is an encoded path.
 func ReadDir(name string) ([]os.DirEntry, error) {
 	entries, err := os.ReadDir(Decode(name))
+	encodeDirEntries(entries)
+	return entries, err
+}
+
+// ReadDirBatched returns the same sorted listing as ReadDir. Once a
+// directory has reached batch entries it calls beforeMore before reading
+// any further batches. The caller can limit concurrent large allocations
+// and stop a long read between batches.
+func ReadDirBatched(name string, batch int, beforeMore func() error) ([]os.DirEntry, error) {
+	if batch <= 0 || beforeMore == nil {
+		return nil, os.ErrInvalid
+	}
+	// Require a directory at open time even if a walk's entry has changed.
+	dir, err := Open(name + string(os.PathSeparator))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = dir.Close() }()
+	entries, err := dir.ReadDir(batch)
+	for err == nil {
+		// A short read does not establish EOF (entries may disappear
+		// between getdents and stat). Finish that batch before admitting more.
+		n := batch - len(entries)
+		if n <= 0 {
+			if err := beforeMore(); err != nil {
+				return nil, err
+			}
+			n = batch
+		}
+		var more []os.DirEntry
+		more, err = dir.ReadDir(n)
+		entries = append(entries, more...)
+	}
+	if !errors.Is(err, io.EOF) {
+		return nil, err
+	}
+	// The order of raw names determines which alias owns a directory.
+	slices.SortFunc(entries, func(a, b os.DirEntry) int { return strings.Compare(a.Name(), b.Name()) })
+	encodeDirEntries(entries)
+	return entries, nil
+}
+
+func encodeDirEntries(entries []os.DirEntry) {
 	for i, entry := range entries {
 		if raw := entry.Name(); Encode(raw) != raw {
 			entries[i] = encodedDirEntry{entry}
 		}
 	}
-	return entries, err
 }
 
 // EvalSymlinks is filepath.EvalSymlinks for an encoded path and returns the

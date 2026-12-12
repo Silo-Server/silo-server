@@ -26606,6 +26606,12 @@
       "value": "Nu opnieuw proberen"
     }
   ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "De speelduur van de film wijkt te veel af van de lengte van het videobestand."
+    }
+  ],
   "web.admin.common.libraryEditor.matcher.score": [
     {
       "type": 0,

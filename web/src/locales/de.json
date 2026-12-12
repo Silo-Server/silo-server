@@ -26650,6 +26650,12 @@
       "value": "Jetzt erneut versuchen"
     }
   ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "Die Laufzeit des Films weicht zu stark von der Länge der Videodatei ab."
+    }
+  ],
   "web.admin.common.libraryEditor.matcher.score": [
     {
       "type": 0,

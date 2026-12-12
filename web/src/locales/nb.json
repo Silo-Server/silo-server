@@ -26670,6 +26670,12 @@
       "value": "Prøv igjen nå"
     }
   ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "Filmens spilletid avviker for mye fra lengden på videofilen."
+    }
+  ],
   "web.admin.common.libraryEditor.matcher.score": [
     {
       "type": 0,

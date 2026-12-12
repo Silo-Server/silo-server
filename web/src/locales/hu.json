@@ -26742,6 +26742,12 @@
       "value": "Újrapróbálás most"
     }
   ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "A film játékideje túlságosan eltér a videofájl hosszától."
+    }
+  ],
   "web.admin.common.libraryEditor.matcher.score": [
     {
       "type": 0,

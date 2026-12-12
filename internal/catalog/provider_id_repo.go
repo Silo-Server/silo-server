@@ -427,7 +427,7 @@ func durableEditionIDs(itemType string, providerIDs map[string]string) []models.
 }
 
 // replaceDurableProviderIDsTx replaces the item's managed provider ID rows with
-// entries.
+// entries in one statement (replaceDurableProviderIDsSQL).
 func replaceDurableProviderIDsTx(
 	ctx context.Context,
 	tx pgx.Tx,
@@ -435,27 +435,45 @@ func replaceDurableProviderIDsTx(
 	itemType string,
 	entries []models.MediaItemProviderID,
 ) error {
-	// Preserve providers Replace does not manage (see excludedProviderIDs):
-	// query-only inputs and the scanner's manga_series identity anchor.
-	if _, err := tx.Exec(ctx, `
-		DELETE FROM media_item_provider_ids
-		WHERE content_id = $1
-		  AND lower(provider) <> ALL($2::text[])
-	`, contentID, unmanagedProviderIDList()); err != nil {
-		return fmt.Errorf("deleting provider IDs for %s: %w", contentID, err)
+	providers := make([]string, len(entries))
+	values := make([]string, len(entries))
+	for i, entry := range entries {
+		providers[i] = entry.Provider
+		values[i] = entry.ProviderID
 	}
-
-	for _, entry := range entries {
-		_, err := tx.Exec(ctx, `
-			INSERT INTO media_item_provider_ids (content_id, item_type, provider, provider_id, created_at, updated_at)
-			VALUES ($1, $2, $3, $4, NOW(), NOW())
-		`, contentID, itemType, entry.Provider, entry.ProviderID)
-		if err != nil {
-			return fmt.Errorf("inserting provider ID %s for %s: %w", entry.Provider, contentID, err)
-		}
+	if _, err := tx.Exec(ctx, replaceDurableProviderIDsSQL,
+		contentID, itemType, providers, values, unmanagedProviderIDList()); err != nil {
+		return fmt.Errorf("replacing provider IDs for %s: %w", contentID, err)
 	}
 	return nil
 }
+
+// replaceDurableProviderIDsSQL replaces an item's managed provider IDs: removed
+// deletes the managed rows whose provider the new set does not name, and a
+// provider it still names keeps its row (and created_at), rewritten only when
+// its value or item type changed. Providers Replace does not manage
+// (excludedProviderIDs: query-only inputs and the scanner's manga_series
+// identity anchor) are never touched. The deleted and upserted providers are
+// disjoint, so the two never touch the same row, and an ID another item of the
+// type holds still fails the unique key.
+const replaceDurableProviderIDsSQL = `
+	WITH incoming AS (
+		SELECT * FROM unnest($3::text[], $4::text[]) AS t(provider, provider_id)
+	), removed AS (
+		DELETE FROM media_item_provider_ids mip
+		WHERE mip.content_id = $1
+		  AND lower(mip.provider) <> ALL($5::text[])
+		  AND NOT EXISTS (SELECT 1 FROM incoming i WHERE i.provider = mip.provider)
+	)
+	INSERT INTO media_item_provider_ids (content_id, item_type, provider, provider_id, created_at, updated_at)
+	SELECT $1, $2, i.provider, i.provider_id, NOW(), NOW()
+	FROM incoming i
+	ON CONFLICT (content_id, provider) DO UPDATE SET
+		item_type = EXCLUDED.item_type,
+		provider_id = EXCLUDED.provider_id,
+		updated_at = NOW()
+	WHERE (media_item_provider_ids.item_type, media_item_provider_ids.provider_id)
+		IS DISTINCT FROM (EXCLUDED.item_type, EXCLUDED.provider_id)`
 
 // FindContentIDByProviderIDs looks up the first item matching any durable
 // provider ID in priority order. Empty provider maps return no match.

@@ -36526,6 +36526,12 @@
       "value": "إعادة المحاولة الآن"
     }
   ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "تختلف مدة الفيلم كثيرًا عن طول ملف الفيديو."
+    }
+  ],
   "web.admin.common.libraryEditor.matcher.score": [
     {
       "type": 0,

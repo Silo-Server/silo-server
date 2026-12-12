@@ -24667,6 +24667,12 @@
       "value": "ลองอีกครั้งตอนนี้"
     }
   ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "ความยาวของภาพยนตร์ต่างจากความยาวของไฟล์วิดีโอมากเกินไป"
+    }
+  ],
   "web.admin.common.libraryEditor.matcher.score": [
     {
       "type": 0,

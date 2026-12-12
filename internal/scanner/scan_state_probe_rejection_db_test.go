@@ -53,7 +53,7 @@ func TestScanStateCarriesProbeRejectionDB(t *testing.T) {
 	if state.ProbeFailedAt == nil || state.ProbeUpdatedAt != nil {
 		t.Fatalf("scan state probe_failed_at = %v, probe_updated_at = %v, want a rejection and no probe", state.ProbeFailedAt, state.ProbeUpdatedAt)
 	}
-	reasons := scanStateUpdateReasons(state, 1_000, modifiedAt, nil, false, fileRootAssignment{}, fileGroupAssignment{}, "movies", true)
+	reasons := scanStateUpdateReasons(state, 1_000, modifiedAt, nil, false, newScanFileIdentity(state.FilePath, "movies", fileRootAssignment{}, state), fileGroupAssignment{}, true)
 	if testStringSliceContains(reasons, "probe_repair") {
 		t.Fatalf("rescan reasons = %#v, want no probe_repair for the unchanged rejected file", reasons)
 	}

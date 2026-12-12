@@ -32400,6 +32400,12 @@
       "value": "Ponów teraz"
     }
   ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "Czas trwania filmu zbyt mocno różni się od długości pliku wideo."
+    }
+  ],
   "web.admin.common.libraryEditor.matcher.score": [
     {
       "type": 0,

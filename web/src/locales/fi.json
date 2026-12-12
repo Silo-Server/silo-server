@@ -26734,6 +26734,12 @@
       "value": "Yritä nyt uudelleen"
     }
   ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "Elokuvan kesto poikkeaa liikaa videotiedoston pituudesta."
+    }
+  ],
   "web.admin.common.libraryEditor.matcher.score": [
     {
       "type": 0,

@@ -26774,6 +26774,12 @@
       "value": "Νέα προσπάθεια τώρα"
     }
   ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "Η διάρκεια της ταινίας διαφέρει υπερβολικά από τη διάρκεια του αρχείου βίντεο."
+    }
+  ],
   "web.admin.common.libraryEditor.matcher.score": [
     {
       "type": 0,

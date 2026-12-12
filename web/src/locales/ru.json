@@ -32376,6 +32376,12 @@
       "value": "Повторить сейчас"
     }
   ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "Продолжительность фильма слишком сильно отличается от длительности видеофайла."
+    }
+  ],
   "web.admin.common.libraryEditor.matcher.score": [
     {
       "type": 0,

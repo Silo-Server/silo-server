@@ -50,6 +50,7 @@ type MatchCandidate struct {
 	// results refer to the same work. A value in ConfirmedProviderIDs resolves
 	// the conflict; otherwise the key remains quarantined through persistence.
 	ConflictingProviderIDKeys []string `json:"-"`
+	primaryTitle              string
 	titleRank                 int
 }
 
@@ -294,59 +295,56 @@ func NormalizeCandidates(results []SearchResult, contentType string) []MatchCand
 // NormalizeCandidatesForLanguage deduplicates results while preferring an
 // explicitly localized provider title over a provider-marked fallback.
 func NormalizeCandidatesForLanguage(results []SearchResult, contentType, language string) []MatchCandidate {
+	// Per-key state for the canonical provider IDs is indexed like
+	// canonicalCandidateIDKeys; the bit masks mark conflicting keys.
 	type bucket struct {
 		candidate                  MatchCandidate
-		sources                    map[string]bool
-		conflictingIDKeys          map[string]bool
-		confirmedIDValues          map[string]string
-		conflictingConfirmedIDKeys map[string]bool
+		sources                    []string
+		conflictingIDKeys          uint8
+		confirmedIDValues          [3]string
+		conflictingConfirmedIDKeys uint8
 	}
 
-	ordered := make([]string, 0)
-	buckets := make(map[string]*bucket)
+	ordered := make([]*bucket, 0, len(results))
+	byKey := make(map[string]*bucket, len(results))
 
 	for _, sr := range results {
 		sr.ProviderIDs = sanitizeCandidateProviderIDs(sr.ProviderIDs)
-		key := ""
-		for _, existingKey := range ordered {
-			if compatibleProviderIDs(buckets[existingKey].candidate.ProviderIDs, sr.ProviderIDs) {
-				key = existingKey
+		var b *bucket
+		for _, existing := range ordered {
+			if compatibleProviderIDs(existing.candidate.ProviderIDs, sr.ProviderIDs) {
+				b = existing
 				break
 			}
 		}
-		if key == "" {
-			key = normalizedKey(sr.ProviderIDs)
-		}
-		if key == "" {
-			// Cannot group by provider IDs; create a synthetic unique key.
-			key = sr.Provider + ":" + sr.Name + ":" + strings.Repeat("?", len(ordered))
-		}
-
-		b, exists := buckets[key]
-		if !exists {
-			title, titleLanguage, fallback, titleRank := preferredSearchResultTitle(sr, language)
-			b = &bucket{
-				candidate: MatchCandidate{
-					Title:                title,
-					OriginalTitle:        sr.OriginalTitle,
-					TitleAliases:         copyTitleAliases(sr.TitleAliases, sr.Provider),
-					TitleLanguage:        titleLanguage,
-					TitleIsFallback:      fallback,
-					titleRank:            titleRank,
-					Year:                 sr.Year,
-					ContentType:          contentType,
-					ProviderIDs:          make(map[string]string),
-					ConfirmedProviderIDs: make(map[string]string),
-					ImageURL:             sr.ImageURL,
-					Overview:             sr.Overview,
-				},
-				sources:                    make(map[string]bool),
-				conflictingIDKeys:          make(map[string]bool),
-				confirmedIDValues:          make(map[string]string),
-				conflictingConfirmedIDKeys: make(map[string]bool),
+		if b == nil {
+			key := normalizedKey(sr.ProviderIDs)
+			if key == "" {
+				// Cannot group by provider IDs; create a synthetic unique key.
+				key = sr.Provider + ":" + sr.Name + ":" + strings.Repeat("?", len(ordered))
 			}
-			buckets[key] = b
-			ordered = append(ordered, key)
+			b = byKey[key]
+			if b == nil {
+				title, titleLanguage, fallback, titleRank := preferredSearchResultTitle(sr, language)
+				b = &bucket{
+					candidate: MatchCandidate{
+						Title:           title,
+						OriginalTitle:   sr.OriginalTitle,
+						TitleAliases:    copyTitleAliases(sr.TitleAliases, sr.Provider),
+						TitleLanguage:   titleLanguage,
+						TitleIsFallback: fallback,
+						primaryTitle:    strings.TrimSpace(sr.Name),
+						titleRank:       titleRank,
+						Year:            sr.Year,
+						ContentType:     contentType,
+						ProviderIDs:     make(map[string]string, len(sr.ProviderIDs)),
+						ImageURL:        sr.ImageURL,
+						Overview:        sr.Overview,
+					},
+				}
+				byKey[key] = b
+				ordered = append(ordered, b)
+			}
 		}
 		mergeCandidateTitles(&b.candidate, sr, language)
 
@@ -355,12 +353,13 @@ func NormalizeCandidatesForLanguage(results []SearchResult, contentType, languag
 		// quarantined instead of allowing provider iteration order to choose it.
 		for k, v := range sr.ProviderIDs {
 			v = strings.TrimSpace(v)
-			if v == "" || b.conflictingIDKeys[k] {
+			index := canonicalCandidateIDIndex(k)
+			if v == "" || (index >= 0 && b.conflictingIDKeys&(1<<index) != 0) {
 				continue
 			}
-			if existing := strings.TrimSpace(b.candidate.ProviderIDs[k]); existing != "" && existing != v && slices.Contains(canonicalCandidateIDKeys, k) {
+			if existing := strings.TrimSpace(b.candidate.ProviderIDs[k]); existing != "" && existing != v && index >= 0 {
 				delete(b.candidate.ProviderIDs, k)
-				b.conflictingIDKeys[k] = true
+				b.conflictingIDKeys |= 1 << index
 				continue
 			}
 			b.candidate.ProviderIDs[k] = v
@@ -369,15 +368,17 @@ func NormalizeCandidatesForLanguage(results []SearchResult, contentType, languag
 		// Track source providers and the ID returned by the provider that owns
 		// that namespace. Conflicting native results are not authoritative.
 		if sr.Provider != "" {
-			b.sources[sr.Provider] = true
+			if !slices.Contains(b.sources, sr.Provider) {
+				b.sources = append(b.sources, sr.Provider)
+			}
 			provider := strings.ToLower(strings.TrimSpace(sr.Provider))
-			if slices.Contains(canonicalCandidateIDKeys, provider) && strings.TrimSpace(sr.ProviderIDs[provider]) != "" {
+			if index := canonicalCandidateIDIndex(provider); index >= 0 && strings.TrimSpace(sr.ProviderIDs[provider]) != "" {
 				value := strings.TrimSpace(sr.ProviderIDs[provider])
-				if existing := b.confirmedIDValues[provider]; existing != "" && existing != value {
-					delete(b.confirmedIDValues, provider)
-					b.conflictingConfirmedIDKeys[provider] = true
-				} else if !b.conflictingConfirmedIDKeys[provider] {
-					b.confirmedIDValues[provider] = value
+				if existing := b.confirmedIDValues[index]; existing != "" && existing != value {
+					b.confirmedIDValues[index] = ""
+					b.conflictingConfirmedIDKeys |= 1 << index
+				} else if b.conflictingConfirmedIDKeys&(1<<index) == 0 {
+					b.confirmedIDValues[index] = value
 				}
 			}
 		}
@@ -394,20 +395,25 @@ func NormalizeCandidatesForLanguage(results []SearchResult, contentType, languag
 
 	// Build final list preserving insertion order.
 	candidates := make([]MatchCandidate, 0, len(ordered))
-	for _, key := range ordered {
-		b := buckets[key]
-		// Flatten sources.
-		sources := make([]string, 0, len(b.sources))
-		for s := range b.sources {
-			sources = append(sources, s)
+	for _, b := range ordered {
+		sources := b.sources
+		if sources == nil {
+			sources = []string{}
 		}
 		sort.Strings(sources)
 		b.candidate.Sources = sources
-		for _, key := range canonicalCandidateIDKeys {
-			if value := b.confirmedIDValues[key]; value != "" {
+		confirmed := 0
+		for _, value := range b.confirmedIDValues {
+			if value != "" {
+				confirmed++
+			}
+		}
+		b.candidate.ConfirmedProviderIDs = make(map[string]string, confirmed)
+		for index, key := range canonicalCandidateIDKeys {
+			if value := b.confirmedIDValues[index]; value != "" {
 				b.candidate.ConfirmedProviderIDs[key] = value
 			}
-			if b.conflictingIDKeys[key] {
+			if b.conflictingIDKeys&(1<<index) != 0 {
 				b.candidate.ConflictingProviderIDKeys = append(b.candidate.ConflictingProviderIDKeys, key)
 				if b.candidate.ConfirmedProviderIDs[key] != "" {
 					b.candidate.AgreementHints = append(b.candidate.AgreementHints, "resolved_"+key+"_id")
@@ -419,15 +425,21 @@ func NormalizeCandidatesForLanguage(results []SearchResult, contentType, languag
 
 		// Compute agreement hints from corroborating sources only: a local
 		// sidecar (nfo) echoing a remote result is not provider agreement.
-		corroborating := make([]string, 0, len(sources))
+		corroborating := 0
 		for _, s := range sources {
 			if !nonCorroboratingSources[strings.ToLower(s)] {
-				corroborating = append(corroborating, s)
+				corroborating++
 			}
 		}
-		if len(corroborating) > 1 {
+		if corroborating > 1 {
+			names := make([]string, 0, corroborating)
+			for _, s := range sources {
+				if !nonCorroboratingSources[strings.ToLower(s)] {
+					names = append(names, s)
+				}
+			}
 			b.candidate.AgreementHints = append(b.candidate.AgreementHints,
-				"agreed_by_"+strings.Join(corroborating, "_and_"))
+				"agreed_by_"+strings.Join(names, "_and_"))
 		}
 
 		candidates = append(candidates, b.candidate)
@@ -436,16 +448,42 @@ func NormalizeCandidatesForLanguage(results []SearchResult, contentType, languag
 	return candidates
 }
 
+// canonicalCandidateIDIndex returns key's index in canonicalCandidateIDKeys,
+// or -1.
+func canonicalCandidateIDIndex(key string) int {
+	switch key {
+	case "tmdb":
+		return 0
+	case "tvdb":
+		return 1
+	case "imdb":
+		return 2
+	default:
+		return -1
+	}
+}
+
 func preferredSearchResultTitle(result SearchResult, language string) (string, string, bool, int) {
 	requested := baseMetadataLanguage(language)
 	resultLanguage := baseMetadataLanguage(result.TitleLanguage)
-	if strings.TrimSpace(result.Name) != "" && requested != "" && resultLanguage == requested && !result.TitleIsFallback {
+	sameLanguage := strings.TrimSpace(result.Name) != "" && requested != "" && resultLanguage == requested
+	if sameLanguage && !result.TitleIsFallback {
 		return result.Name, resultLanguage, false, 3
 	}
+	// A provider can return another region's title and repeat it as a
+	// base-language alias. Only an alias tagged for the requested variant
+	// proves that a translation is available.
+	regionalFallback := sameLanguage && result.TitleIsFallback && strings.ContainsAny(language, "-_")
 	for _, alias := range result.TitleAliases {
+		if regionalFallback && !strings.EqualFold(metadataLanguageTag(alias.Language), metadataLanguageTag(language)) {
+			continue
+		}
 		if strings.TrimSpace(alias.Title) != "" && requested != "" && baseMetadataLanguage(alias.Language) == requested {
 			return alias.Title, requested, false, 2
 		}
+	}
+	if regionalFallback {
+		return result.Name, resultLanguage, true, 1
 	}
 	// Older plugins predate the language contract. Their primary title keeps
 	// normal first-provider priority; its original_title must not silently
@@ -462,8 +500,12 @@ func preferredSearchResultTitle(result SearchResult, language string) (string, s
 	return result.OriginalTitle, baseMetadataLanguage(result.OriginalLanguage), true, 1
 }
 
+func metadataLanguageTag(language string) string {
+	return strings.ReplaceAll(strings.TrimSpace(language), "_", "-")
+}
+
 func baseMetadataLanguage(language string) string {
-	return lang.Canonical(strings.ReplaceAll(language, "_", "-"))
+	return lang.Canonical(metadataLanguageTag(language))
 }
 
 func copyTitleAliases(aliases []TitleAlias, provider string) []TitleAlias {
@@ -483,6 +525,9 @@ func mergeCandidateTitles(candidate *MatchCandidate, result SearchResult, langua
 	}
 	if candidate.OriginalTitle == "" && strings.TrimSpace(result.OriginalTitle) != "" {
 		candidate.OriginalTitle = result.OriginalTitle
+	}
+	if candidate.primaryTitle == "" && strings.TrimSpace(result.Name) != "" {
+		candidate.primaryTitle = strings.TrimSpace(result.Name)
 	}
 	for _, alias := range copyTitleAliases(result.TitleAliases, result.Provider) {
 		candidate.TitleAliases = appendUniqueTitleAlias(candidate.TitleAliases, alias)
@@ -649,8 +694,10 @@ func bestCandidateTitleSimilarity(hint string, candidate MatchCandidate, year in
 	}
 	bestScore := 0.0
 	bestTitle := ""
+	hintTitle := newComparableTitle(hint, year)
 	for _, title := range candidateTitles(candidate) {
-		score := inferTitleSimilarity(hint, title, year)
+		candidateTitle := newComparableTitle(title, year)
+		score := comparableTitleSimilarity(&hintTitle, &candidateTitle)
 		if score > bestScore {
 			bestScore = score
 			bestTitle = title
@@ -805,12 +852,12 @@ func anyCandidateHasProviderIDs(group []scoredMatchCandidate) bool {
 // group's canonical provider IDs.
 func adoptGroupProviderIDs(winner *MatchCandidate, group []scoredMatchCandidate) *MatchCandidate {
 	adopted := *winner
-	adopted.ProviderIDs = make(map[string]string, len(winner.ProviderIDs))
-	adopted.ConfirmedProviderIDs = make(map[string]string)
+	adopted.ProviderIDs = make(map[string]string, len(winner.ProviderIDs)+len(canonicalCandidateIDKeys))
+	adopted.ConfirmedProviderIDs = make(map[string]string, len(winner.ConfirmedProviderIDs))
 	for k, v := range winner.ProviderIDs {
 		adopted.ProviderIDs[k] = v
 	}
-	confirmedConflicts := make(map[string]bool)
+	var confirmedConflicts map[string]bool
 	for _, c := range group {
 		for _, key := range canonicalCandidateIDKeys {
 			if v := strings.TrimSpace(c.candidate.ProviderIDs[key]); v != "" && adopted.ProviderIDs[key] == "" {
@@ -823,6 +870,9 @@ func adoptGroupProviderIDs(winner *MatchCandidate, group []scoredMatchCandidate)
 			}
 			if existing := adopted.ConfirmedProviderIDs[key]; existing != "" && existing != value {
 				delete(adopted.ConfirmedProviderIDs, key)
+				if confirmedConflicts == nil {
+					confirmedConflicts = make(map[string]bool, 1)
+				}
 				confirmedConflicts[key] = true
 				continue
 			}
@@ -873,10 +923,12 @@ func selectInitialMatchCandidate(hints *MatchHints, candidates []MatchCandidate,
 // selectInitialMatchCandidate and, when it chooses none, reports which rule
 // rejected the candidates so the match queue can explain the failure.
 func selectInitialMatch(hints *MatchHints, candidates []MatchCandidate, providerPriority []string) (*MatchCandidate, bool, candidateRejection) {
-	if len(candidates) == 0 {
-		return nil, false, candidateRejection{}
-	}
+	return selectFromScored(hints, rankMatchCandidates(hints, candidates), providerPriority)
+}
 
+// rankMatchCandidates annotates copies of candidates and stably sorts them by
+// descending score.
+func rankMatchCandidates(hints *MatchHints, candidates []MatchCandidate) []scoredMatchCandidate {
 	scoredCandidates := make([]scoredMatchCandidate, 0, len(candidates))
 	for _, candidate := range candidates {
 		annotateCandidateMatch(&candidate, hints)
@@ -888,6 +940,15 @@ func selectInitialMatch(hints *MatchHints, candidates []MatchCandidate, provider
 	sort.SliceStable(scoredCandidates, func(i, j int) bool {
 		return scoredCandidates[i].score > scoredCandidates[j].score
 	})
+	return scoredCandidates
+}
+
+// selectFromScored applies the automatic-selection rules to candidates ranked
+// by rankMatchCandidates. It does not modify the ranked slice.
+func selectFromScored(hints *MatchHints, scoredCandidates []scoredMatchCandidate, providerPriority []string) (*MatchCandidate, bool, candidateRejection) {
+	if len(scoredCandidates) == 0 {
+		return nil, false, candidateRejection{}
+	}
 
 	logScoredMatchCandidates(hints, scoredCandidates)
 
@@ -1037,6 +1098,9 @@ func trustedIDWinner(hints *MatchHints, scoredCandidates []scoredMatchCandidate)
 // tieBreakWinner settles top candidates that scored within the tie window,
 // trying each tie-breaker in order.
 func tieBreakWinner(hints *MatchHints, scoredCandidates []scoredMatchCandidate) (*MatchCandidate, bool) {
+	if contenders := singleProviderExactTie(hints, scoredCandidates); contenders != nil {
+		return singleProviderExactTieWinner(hints, contenders)
+	}
 	if winner, ok := tmdbTVDBTitleConsensusWinner(hints, scoredCandidates); ok {
 		return winner, true
 	}
@@ -1044,6 +1108,131 @@ func tieBreakWinner(hints *MatchHints, scoredCandidates []scoredMatchCandidate) 
 		return winner, true
 	}
 	return providerOrderExactTieBreakWinner(hints, scoredCandidates)
+}
+
+// singleProviderExactTieWinner settles a tie in which one provider returned
+// several different works that all carry the folder's exact title and year,
+// such as "Nine" and "9" from 2009. Every tied candidate must be a movie or
+// series of the hinted type, come from the same single provider, and carry
+// that provider's own confirmed ID.
+//
+// Only a unique literal title spelling settles the tie before number words are
+// read as digits ("Nine" beats "9", and "9" beats "Nine"). Identical titles
+// from the same year stay ambiguous here so downstream physical-file
+// validators (movie runtime or series episode evidence) can decide without
+// risking a false positive from provider popularity ranking.
+func singleProviderExactTieWinner(hints *MatchHints, contenders []*MatchCandidate) (*MatchCandidate, bool) {
+	// With a measured runtime, let physical evidence decide the tie. A
+	// filename may use the other movie's spelling or a translated alias.
+	if isMovieTypeAlias(hints.Type) && hints.DurationSeconds >= minMovieRuntimeValidationSeconds {
+		return nil, false
+	}
+	hintLiteral := literalComparableTitle(hints.Title)
+	hintScoreTitle := normalizeTitleForScoring(hints.Title)
+	var literal []*MatchCandidate
+	for _, contender := range contenders {
+		// Only break a tie between numeric spellings of the same title.
+		// A translated alias alone cannot establish that relationship.
+		exact, numeric := candidateTitleSpelling(*contender, hintLiteral, hintScoreTitle)
+		if !numeric {
+			return nil, false
+		}
+		if exact {
+			literal = append(literal, contender)
+		}
+	}
+	if len(literal) == 1 && hasMostDetail(literal[0], contenders) {
+		return withMatchReason(*literal[0], "literal_title_tie_break"), true
+	}
+	return nil, false
+}
+
+// singleProviderExactTie returns the candidates tied with the best one when
+// there are at least two and each has the hinted type, title, and
+// year, found only by one provider that confirmed its own ID for it.
+// Otherwise it returns nil.
+func singleProviderExactTie(hints *MatchHints, scoredCandidates []scoredMatchCandidate) []*MatchCandidate {
+	if hints == nil || hints.Year == 0 || strings.TrimSpace(hints.Title) == "" || len(scoredCandidates) < 2 {
+		return nil
+	}
+	hintType := normalizedMatchContentType(hints.Type)
+	if hintType == "" {
+		return nil
+	}
+	best := scoredCandidates[0]
+	contenders := make([]*MatchCandidate, 0, 4)
+	for i := range scoredCandidates {
+		if best.score-scoredCandidates[i].score >= automaticMatchTieWindow {
+			break
+		}
+		contenders = append(contenders, &scoredCandidates[i].candidate)
+	}
+	if len(contenders) < 2 {
+		return nil
+	}
+	provider := ""
+	for _, contender := range contenders {
+		if normalizedMatchContentType(contender.ContentType) != hintType || !exactTitleYearTypeMatch(hints, *contender) ||
+			len(contender.Sources) != 1 || len(contender.ConflictingProviderIDKeys) > 0 {
+			return nil
+		}
+		source := strings.ToLower(strings.TrimSpace(contender.Sources[0]))
+		if provider == "" {
+			provider = source
+		}
+		if source != provider || strings.TrimSpace(contender.ConfirmedProviderIDs[provider]) == "" {
+			return nil
+		}
+	}
+	return contenders
+}
+
+func normalizedMatchContentType(value string) string {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "movie", "movies":
+		return matchContentTypeMovie
+	case matchContentTypeSeries:
+		return matchContentTypeSeries
+	default:
+		return ""
+	}
+}
+
+// Ignore aliases promoted into Title during localization. Compare the
+// provider's own title and the original title before and after folding numbers.
+func candidateTitleSpelling(candidate MatchCandidate, literal, normalized string) (exact, numeric bool) {
+	if literal == "" {
+		return false, false
+	}
+	primary := candidate.primaryTitle
+	if primary == "" && len(candidate.TitleAliases) == 0 {
+		primary = candidate.Title
+	}
+	for _, title := range [2]string{primary, candidate.OriginalTitle} {
+		if title == "" {
+			continue
+		}
+		title = stripCandidateYearSuffix(title, candidate.Year, false)
+		if literalComparableTitle(title) == literal {
+			return true, true
+		}
+		numeric = numeric || normalizeTitleForScoring(title) == normalized
+	}
+	return false, numeric
+}
+
+func hasMostDetail(winner *MatchCandidate, contenders []*MatchCandidate) bool {
+	for _, contender := range contenders {
+		if contender.DetailScore > winner.DetailScore {
+			return false
+		}
+	}
+	return true
+}
+
+func withMatchReason(candidate MatchCandidate, reason string) *MatchCandidate {
+	candidate.MatchReasons = append(slices.Clone(candidate.MatchReasons), reason)
+	return &candidate
 }
 
 func logScoredMatchCandidates(hints *MatchHints, scoredCandidates []scoredMatchCandidate) {
@@ -1188,11 +1377,20 @@ func exactTitleYearTypeMatch(hints *MatchHints, candidate MatchCandidate) bool {
 }
 
 func candidateToCandidateTitleSimilarity(left, right MatchCandidate, year int) float64 {
+	rightTitles := candidateTitles(right)
+	comparableRight := make([]comparableTitle, len(rightTitles))
+	for i, title := range rightTitles {
+		comparableRight[i] = newComparableTitle(title, year)
+	}
 	best := 0.0
 	for _, leftTitle := range candidateTitles(left) {
-		for _, rightTitle := range candidateTitles(right) {
-			if similarity := inferTitleSimilarity(leftTitle, rightTitle, year); similarity > best {
+		comparableLeft := newComparableTitle(leftTitle, year)
+		for i := range comparableRight {
+			if similarity := comparableTitleSimilarity(&comparableLeft, &comparableRight[i]); similarity > best {
 				best = similarity
+				if best == 1 {
+					return best
+				}
 			}
 		}
 	}
@@ -1211,25 +1409,18 @@ func candidatePrimaryProvider(candidate MatchCandidate) string {
 	return ""
 }
 
-// selectRefreshMatchCandidate picks the refresh winner anchored on the
-// existing item's identity. idOverrides carries identity-hint values that won
-// the pre-search conflict policy (e.g. NFO <uniqueid> on a manual refresh)
-// and takes precedence over the stored ids for anchoring.
-func selectRefreshMatchCandidate(existing *models.MediaItem, idOverrides map[string]string, candidates []MatchCandidate) (*MatchCandidate, bool) {
-	if existing == nil || len(candidates) == 0 {
-		return nil, false
-	}
-
+// refreshMatchHints gives ordinary selection and runtime validation the
+// same surviving IDs, including any NFO overrides accepted before search.
+func refreshMatchHints(existing *models.MediaItem, providerIDs, idOverrides map[string]string, durationSeconds int64) *MatchHints {
 	hints := &MatchHints{
-		Title:  existing.Title,
-		Year:   existing.Year,
-		Type:   existing.Type,
-		TmdbID: existing.TmdbID,
-		TvdbID: existing.TvdbID,
-		ImdbID: existing.ImdbID,
+		Title:           existing.Title,
+		Year:            existing.Year,
+		Type:            existing.Type,
+		DurationSeconds: durationSeconds,
 	}
+	overrideHintIDs(hints, providerIDs)
 	overrideHintIDs(hints, idOverrides)
-	return selectInitialMatchCandidate(hints, candidates, nil)
+	return hints
 }
 
 func trustedHintIDsPresent(hints *MatchHints) bool {
@@ -1295,24 +1486,63 @@ func trustedIDValue(hints *MatchHints, key string) string {
 }
 
 func normalizeCandidateTitle(title string) string {
-	return strings.Join(strings.Fields(strings.TrimSpace(title)), " ")
+	if singleSpacedASCII(title) {
+		return title
+	}
+	return strings.Join(strings.Fields(title), " ")
+}
+
+// singleSpacedASCII reports ASCII text whose words are already separated by
+// single spaces with none at either end, which strings.Fields and a
+// single-space join return unchanged.
+func singleSpacedASCII(value string) bool {
+	for i := 0; i < len(value); i++ {
+		switch b := value[i]; {
+		case b >= utf8.RuneSelf, b == '\t', b == '\n', b == '\v', b == '\f', b == '\r':
+			return false
+		case b == ' ' && (i == 0 || i == len(value)-1 || value[i-1] == ' '):
+			return false
+		}
+	}
+	return true
 }
 
 func inferTitleSimilarity(left, right string, year int) float64 {
-	leftNorm := normalizeCandidateTitleForYear(left, year)
-	rightNorm := normalizeCandidateTitleForYear(right, year)
-	if leftNorm == "" || rightNorm == "" {
+	leftTitle, rightTitle := newComparableTitle(left, year), newComparableTitle(right, year)
+	return comparableTitleSimilarity(&leftTitle, &rightTitle)
+}
+
+// comparableTitle holds a title's forms for inferTitleSimilarity, so a title
+// compared against several others is normalized once.
+type comparableTitle struct {
+	raw     string
+	norm    string
+	scoring string
+	scored  bool
+}
+
+func newComparableTitle(title string, year int) comparableTitle {
+	return comparableTitle{raw: title, norm: normalizeCandidateTitleForYear(title, year)}
+}
+
+func (t *comparableTitle) scoringForm() string {
+	if !t.scored {
+		t.scoring = normalizeTitleForScoring(t.norm)
+		t.scored = true
+	}
+	return t.scoring
+}
+
+// comparableTitleSimilarity returns 1 for titles equal once normalized, 0.8
+// for coherent titles, and 0 otherwise. Both titles must use the same year.
+func comparableTitleSimilarity(left, right *comparableTitle) float64 {
+	if left.norm == "" || right.norm == "" {
 		return 0
 	}
-	if leftNorm == rightNorm {
+	if left.norm == right.norm || left.scoringForm() == right.scoringForm() {
 		return 1
 	}
-	leftComparable := strings.Join(strings.Fields(normalizeTitleForScoring(leftNorm)), " ")
-	rightComparable := strings.Join(strings.Fields(normalizeTitleForScoring(rightNorm)), " ")
-	if leftComparable == rightComparable {
-		return 1
-	}
-	if naming.InferTitlesCoherent(left, right) {
+	if naming.InferTitlesCoherent(left.raw, right.raw) {
 		return 0.8
 	}
 	return 0
@@ -1327,29 +1557,30 @@ func stripCandidateYearSuffix(title string, year int, bracketedOnly bool) string
 	if normalized == "" || year == 0 {
 		return normalized
 	}
-	yearText := strconv.Itoa(year)
-	fields := strings.Fields(normalized)
-	if len(fields) <= 1 {
+	// normalized separates its words with single spaces.
+	lastSpace := strings.LastIndexByte(normalized, ' ')
+	if lastSpace < 0 {
 		return normalized
 	}
+	yearText := strconv.Itoa(year)
 	// Providers frequently disambiguate a reused title by appending the release
 	// year to the title string itself ("24 stjerners julikalender (DK) (2026)").
 	// The scanner strips "(YYYY)" from the folder name into a separate year, so
 	// without this the two sides can never compare equal. Only the known year is
 	// stripped, so an unrelated trailing number stays part of the title. When
 	// bracketedOnly is true, bare trailing years stay part of the title too.
-	last := fields[len(fields)-1]
+	last := normalized[lastSpace+1:]
 	trimmed := trimYearDecoration(last)
 	if bracketedOnly {
 		if trimmed == last || trimmed != yearText {
 			return normalized
 		}
-		return strings.Join(fields[:len(fields)-1], " ")
+		return normalized[:lastSpace]
 	}
 	if last != yearText && trimmed != yearText {
 		return normalized
 	}
-	return strings.Join(fields[:len(fields)-1], " ")
+	return normalized[:lastSpace]
 }
 
 // trimYearDecoration unwraps a bracketed year token — "(2026)", "[2026]" — to
@@ -1426,6 +1657,31 @@ func isASCIIOnly(value string) bool {
 }
 
 func normalizeTitleForScoring(title string) string {
+	literal := literalComparableTitle(title)
+	if literal == "" {
+		return ""
+	}
+	changed := false
+	for field := range strings.FieldsSeq(literal) {
+		if normalizeNumberWord(field) != field {
+			changed = true
+			break
+		}
+	}
+	if !changed {
+		return literal
+	}
+	fields := strings.Fields(literal)
+	for i, field := range fields {
+		fields[i] = normalizeNumberWord(field)
+	}
+	return strings.Join(fields, " ")
+}
+
+// literalComparableTitle is normalizeTitleForScoring before number words are
+// read as digits: it folds case, accents, punctuation, and "&", so "Nine" and
+// "9" stay different.
+func literalComparableTitle(title string) string {
 	title = naming.StripComparisonSafeEditionSuffix(title)
 	title = foldTitleDiacritics(title)
 	title = strings.ToLower(strings.TrimSpace(title))
@@ -1433,40 +1689,52 @@ func normalizeTitleForScoring(title string) string {
 		return ""
 	}
 
+	// The words are written with single spaces between them and none at the
+	// ends, as strings.Fields and a single-space join would leave them.
 	var builder strings.Builder
 	builder.Grow(len(title))
+	pendingSpace := false
+	startWord := func() {
+		if pendingSpace && builder.Len() > 0 {
+			builder.WriteByte(' ')
+		}
+		pendingSpace = false
+	}
+	writeWordRune := func(r rune) {
+		startWord()
+		builder.WriteRune(r)
+	}
 	lastComparableWasAlnum := false
 	for _, r := range title {
 		if digit, ok := normalizeNumericRune(r); ok {
 			if isStyledNumericRune(r) && lastComparableWasAlnum {
-				builder.WriteByte(' ')
+				pendingSpace = true
 			}
-			builder.WriteRune(digit)
+			writeWordRune(digit)
 			lastComparableWasAlnum = true
 			continue
 		}
 
 		switch {
 		case unicode.IsLetter(r):
-			builder.WriteRune(r)
+			writeWordRune(r)
 			lastComparableWasAlnum = true
 		case r == '&':
-			builder.WriteString(" and ")
+			// "&" reads as the separate word "and".
+			pendingSpace = true
+			startWord()
+			builder.WriteString("and")
+			pendingSpace = true
 			lastComparableWasAlnum = true
 		case r == '\'':
 			// Collapse contractions like "what's" -> "whats" so scanner- and
 			// provider-derived variants can compare as exact.
 		default:
-			builder.WriteByte(' ')
+			pendingSpace = true
 			lastComparableWasAlnum = false
 		}
 	}
-
-	fields := strings.Fields(builder.String())
-	for i, field := range fields {
-		fields[i] = normalizeNumberWord(field)
-	}
-	return strings.Join(fields, " ")
+	return builder.String()
 }
 
 var normalizedNumberWords = map[string]string{

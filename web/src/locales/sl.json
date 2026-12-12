@@ -31688,6 +31688,12 @@
       "value": "Poskusi znova zdaj"
     }
   ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "Trajanje filma se preveč razlikuje od dolžine videodatoteke."
+    }
+  ],
   "web.admin.common.libraryEditor.matcher.score": [
     {
       "type": 0,
