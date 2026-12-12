@@ -249,9 +249,9 @@ function buildInitialSubtitleTrackIndexes({
         track.embedded_title?.trim() ||
         track.file_name?.trim() ||
         track.language?.trim() ||
-        // Track signatures from other clients may hold this English label,
-        // so it is data and is not translated (D44).
-        `Subtitle ${index + 1}`,
+        // Keep matching legacy numbered labels, but let an empty signature
+        // distinguish a genuinely untitled track from a named one.
+        (preferredSubtitleTrackSignature?.label ? `Subtitle ${index + 1}` : ""),
       source: track.external ? "external" : "embedded",
       forced: track.forced,
       hearing_impaired: track.hearing_impaired,

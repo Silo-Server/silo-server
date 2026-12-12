@@ -111,11 +111,17 @@ function findExactSubtitleSignatureMatch(
   currentTrackIndex: number | null | undefined,
 ): number | null {
   if (!signature) return null;
-  const matches = tracks.filter((track) => subtitleTrackMatchesSignature(track, signature));
-  // Tracks with nothing to tell them apart share a signature: keep the one
-  // already chosen rather than jumping to the first.
-  const current = matches.find((track) => track.index === currentTrackIndex);
-  return (current ?? matches[0])?.index ?? null;
+  // An empty label still works as a wildcard when another episode only
+  // has named tracks. Prefer an unnamed track if this file has one.
+  let first: number | null = null;
+  let unnamed: number | null = null;
+  for (const track of tracks) {
+    if (!subtitleTrackMatchesSignature(track, signature)) continue;
+    if (track.index === currentTrackIndex) return track.index;
+    first ??= track.index;
+    if (!normalize(track.label)) unnamed ??= track.index;
+  }
+  return unnamed ?? first;
 }
 
 function scoreSignatureFallback(

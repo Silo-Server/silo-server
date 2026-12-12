@@ -195,12 +195,8 @@ export function buildPrePlaySubtitleCandidates(
 
   const mapBuiltIn = (rows: VersionSubtitleInventoryRow[], source: "embedded" | "external") =>
     rows.map((row) => {
-      const track = (tracks ?? []).find(
-        (candidate, candidateIndex) =>
-          (candidate.external ? "external" : "embedded") === source &&
-          (candidate.index ?? candidateIndex) === row.index,
-      );
-      const label = track ? normalizeTrackLabel(track) : row.title || row.languageLabel;
+      const track = row.catalogPosition == null ? undefined : tracks?.[row.catalogPosition];
+      const label = track ? normalizeTrackLabel(track) : row.title || "";
       const candidate: PrePlaySubtitleCandidate = {
         ...row,
         selection: {
@@ -273,12 +269,22 @@ export function resolveAutoSubtitleSelection(options: {
     index,
     language: candidate.language,
     codec: candidate.codec,
-    label: candidate.selection.label || candidate.languageLabel,
+    label: candidate.selection.label ?? "",
     source: candidate.source,
     forced: candidate.forced,
     hearing_impaired: candidate.hearingImpaired,
     url: "",
   }));
+
+  // Display order can put a default track first. Restore a saved choice in
+  // catalog order, as the watch route does, without moving the visible rows.
+  if (preferredSubtitleTrackSignature && !preferredSubtitleTrackSignature.label) {
+    tracks.sort(
+      (a, b) =>
+        (candidates[a.index]?.catalogPosition ?? candidates.length) -
+        (candidates[b.index]?.catalogPosition ?? candidates.length),
+    );
+  }
 
   const matchIndex = resolveSubtitleAutoSelect({
     mode: normalizeSubtitleMode(subtitleMode),

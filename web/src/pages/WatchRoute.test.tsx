@@ -2,6 +2,10 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { FileVersion, Profile, WatchDetail } from "@/api/types";
 import { createAppIntl, setAppIntl, type Messages } from "@/i18n";
+import {
+  buildPrePlaySubtitleCandidates,
+  resolveAutoSubtitleSelection,
+} from "./ItemDetail/components/prePlaySelection";
 import pseudo from "@/locales/en-XA.json";
 
 import {
@@ -409,4 +413,51 @@ describe("initial subtitle track", () => {
 
     expect(props.initialSubtitleTrackIndexByFileId).toEqual({ 7: 1, 8: 0 });
   });
+
+  it.each([
+    { first: { default: false }, second: { default: true }, expected: 0 },
+    { first: { title: "Commentary" }, second: {}, expected: 1 },
+    { first: { title: "English" }, second: { title: "French" }, expected: 0 },
+  ])(
+    "restores a blank subtitle signature consistently with $first and $second",
+    ({ first, second, expected }) => {
+      const subtitle_tracks = [
+        { index: 2, codec: "subrip", external: false, ...first },
+        { index: 3, codec: "subrip", external: false, ...second },
+      ];
+      const signature = { source: "embedded", language: "", codec: "subrip", label: "" } as const;
+      const picked = resolveAutoSubtitleSelection({
+        candidates: buildPrePlaySubtitleCandidates(subtitle_tracks, []).all,
+        preferredSubtitleTrackSignature: signature,
+        subtitleMode: "always",
+      });
+      const props = buildWatchPageProps({
+        request: makeRequest(),
+        item: makeWatchDetail({
+          versions: [
+            {
+              file_id: 7,
+              resolution: "1080p",
+              codec_video: "h264",
+              codec_audio: "aac",
+              hdr: false,
+              container: "mkv",
+              file_size: 1,
+              duration: 1,
+              bitrate: 1,
+              subtitle_tracks,
+            },
+          ],
+          effective_subtitle_mode: "always",
+          effective_subtitle_language: "",
+          effective_subtitle_track_signature: signature,
+        }),
+        currentProfile: profile,
+      });
+      expect([picked?.index, props.initialSubtitleTrackIndexByFileId?.[7]]).toEqual([
+        subtitle_tracks[expected]?.index,
+        expected,
+      ]);
+    },
+  );
 });

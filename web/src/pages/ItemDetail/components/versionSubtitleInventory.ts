@@ -6,6 +6,7 @@ export interface VersionSubtitleInventoryRow {
   key: string;
   source: "embedded" | "external" | "downloaded";
   index?: number;
+  catalogPosition?: number;
   language: string;
   languageLabel: string;
   title?: string;
@@ -65,6 +66,7 @@ function normalizeBuiltInTrack(
     key: `${source}:${track.index ?? index}:${language}:${track.codec ?? ""}:${title ?? ""}`,
     source,
     index: track.index ?? index,
+    catalogPosition: index,
     language,
     languageLabel: getLanguageName(language),
     title,
