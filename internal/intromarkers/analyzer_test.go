@@ -999,29 +999,39 @@ func TestDisplacementRequiresCompleteGroup(t *testing.T) {
 	held := season[1]
 	held.FileID, held.EpisodeID = 5, "ep5"
 	held.IntroStart, held.IntroEnd, held.IntroMarkersSource = new(10.0), new(60.0), new(models.MarkerSourcePlugin)
-	run := func(files []Candidate, want int) []MarkerPatch {
+	run := func(files []Candidate, want int) *fakeIntroRepository {
 		t.Helper()
 		repo := &fakeIntroRepository{enabledLibraries: 1, eligibleCandidates: files, fingerprints: fp}
 		a := &Analyzer{repo: repo, extractor: &fakeFingerprintExtractor{}, config: cfg, logger: slog.New(slog.DiscardHandler)}
 		got, err := a.RunEpisodes(t.Context(), EpisodeMarkerKinds{Intro: true}, func(float64, string) {})
 		if err != nil || len(got.Errors) > 0 || got.DisplacedChapterIntrosWithdrawn != want {
-			t.Fatalf("corrected %d chapters, want %d: %v %v", got.DisplacedChapterIntrosWithdrawn, want, got.Errors, err)
+			t.Errorf("corrected %d chapters, want %d: %v %v", got.DisplacedChapterIntrosWithdrawn, want, got.Errors, err)
 		}
-		return repo.patches
+		return repo
 	}
 	run(append(season, held), 0)
+
+	// A fifth episode has audio, but extraction returns no points.
+	// The remaining four cannot authorize a correction on their own.
+	missing := season[1]
+	missing.FileID, missing.EpisodeID = 5, "ep5"
+	partial := run(append(season, missing), 0)
+	if len(partial.upsertedStates) != 1 || partial.upsertedStates[0].Status != seasonStatusPartial {
+		t.Errorf("empty fingerprint settled the group: %+v", partial.upsertedStates)
+	}
+	missing.CodecAudio = ""
+	run(append(season, missing), 1)
 	f := &season[0]
-	for _, p := range run(season, 1) {
+	for _, p := range run(season, 1).patches {
 		if p.FileID == f.FileID {
-			f.IntroStart, f.IntroEnd = &p.Start, &p.End
-			f.IntroMarkersSource, f.IntroMarkersAlgorithm, f.IntroMarkersConfidence = &p.Source, &p.Algorithm, &p.Confidence
+			f.applyIntroPatch(p)
 		}
 	}
 	if f.IntroStart == nil || *f.IntroStart > 20 {
 		t.Fatal("direct theme did not replace displaced chapter")
 	}
 	for _, files := range [][]Candidate{season, append(season, held)} {
-		for _, p := range run(files, 0) {
+		for _, p := range run(files, 0).patches {
 			if p.FileID == f.FileID && p.Start > 20 {
 				t.Errorf("comparison restored the displaced timing: %+v", p)
 			}
@@ -1033,16 +1043,29 @@ func TestDisplacementRequiresCompleteGroup(t *testing.T) {
 	for i, pos := range []int{236, 820} {
 		fp[i+2].Points = pointsSharing(1400, uint64(i+2), theme[:220], pos)
 	}
-	for _, p := range run(season[:3], 0) {
+	for _, p := range run(season[:3], 0).patches {
 		if p.FileID == f.FileID && p.End < 55 {
 			t.Errorf("unrelated block replaced the correction: %+v", p)
 		}
 	}
 
+	// After a complete scan loses the match, carry its writes forward
+	// to the next scan as a database reload would.
+	fp[2].Points = randomPoints(1400, 722, 0)
+	lost := run(season[:2], 0)
+	for _, p := range lost.patches {
+		if p.FileID == f.FileID {
+			f.applyIntroPatch(p)
+		}
+	}
+	if len(lost.withdrawals) > 0 || *f.IntroStart > 20 {
+		t.Errorf("lost verified correction after the theme partner disappeared: %+v", lost.patches)
+	}
+
 	// With a theme partner held out, only a cue inside the rejected
 	// chapter matches. The old chapter must not teach episode 2 its bounds.
 	fp[2].Points = pointsSharing(1400, 2, cue[:245], 193)
-	for _, p := range run([]Candidate{*f, season[1], held}, 0) {
+	for _, p := range run([]Candidate{*f, season[1], held}, 0).patches {
 		if p.FileID == 2 && p.Algorithm == ChromaprintAnchorAlgorithm {
 			t.Errorf("rejected chapter became an anchor: %+v", p)
 		}

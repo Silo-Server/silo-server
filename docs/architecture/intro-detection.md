@@ -234,9 +234,16 @@ A season comparison that no longer finds an intro for a file withdraws the
 Chromaprint intro an earlier comparison stored for it (any `chromaprint:`
 identifier), as after a stricter matching rule or a change to the season's
 files. If the file has a usable intro chapter without a preceding recap,
-the scanner restores it even if it falls outside the audio sample. Both
-this fallback and a correction of a displaced chapter replace the observed
-scanner marker in one transaction. Under a row lock the writer checks the
+the scanner restores it even if it falls outside the audio sample.
+One exception applies when an earlier direct match disproved that chapter.
+Losing a comparison partner does not validate the rejected timing. While
+the chapter still meets the displacement and window checks, the scanner
+keeps the verified audio marker and excludes the chapter from anchor
+transfers and version copies. A new probe or a qualifying direct match
+can still change the timing.
+
+Both fallback and correction replace the observed scanner marker in one
+transaction. Under a row lock the writer checks the
 file identity, the previous marker and the chapter titles and bounds in
 order. The chapter pass and later audio comparisons also check those
 inputs before revising a correction. A new probe can change the chapters
@@ -277,6 +284,12 @@ it doesn't keep its group partial; a group of only such files settles as
 `not_found`. The group's input signature names each file (candidate or
 manual anchor) whose probe names no audio, so a later probe that finds the
 audio sends the settled group back to analysis.
+
+If the probe reports audio and extraction returns no fingerprint points
+without reporting a missing stream, the comparison lacks a possible
+partner. The group stays partial and cannot override a chapter. The
+scanner retries after the usual seven days and reuses the other files'
+cached fingerprints.
 
 ## Recap offsets
 

@@ -255,7 +255,7 @@ func (a *Analyzer) fingerprintLookupFunc() func(context.Context, Candidate) (*Fi
 			fp, err = a.repo.LoadFingerprint(ctx, candidate, a.config)
 			return err
 		})
-		if err != nil || fp == nil {
+		if err != nil || fp == nil || len(fp.Points) == 0 {
 			return nil, fingerprintMissing, err
 		}
 		return fp, fingerprintCached, nil
@@ -1926,9 +1926,8 @@ func (a *Analyzer) ensureFingerprints(ctx context.Context, candidates []Candidat
 				count(&counts.deferred, nil)
 				return
 			}
-			// A file with no audio has nothing to fingerprint, like an
-			// extraction that finds none, and isn't a failed one: it would
-			// keep its group partial and analyzed again every week (#5560).
+			// A file with no audio has nothing to fingerprint. Counting it
+			// as a failure would repeat the comparison every week (#5560).
 			// The movie path gates its silence pass the same way.
 			if !candidate.hasAudio() {
 				return
@@ -1957,7 +1956,10 @@ func (a *Analyzer) ensureFingerprints(ctx context.Context, candidates []Candidat
 				count(&counts.failed, nil)
 				return
 			}
-			if !ok {
+			// An empty sample from a file with an audio stream leaves a
+			// partner missing. Retry with the usual partial group backoff.
+			if !ok || len(fp.Points) == 0 {
+				count(&counts.failed, nil)
 				return
 			}
 			if err := a.repo.UpsertFingerprint(ctx, fp); err != nil {
