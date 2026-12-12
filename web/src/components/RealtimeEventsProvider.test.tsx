@@ -1935,6 +1935,26 @@ describe("RealtimeEventsProvider", () => {
       await vi.waitFor(() => expect(queryClient.getQueryData(missingKey)).toBeUndefined());
     });
 
+    it("drops a person's missing lists when a socket that lived through a hide drops later", async () => {
+      // A resumed phone browser can report the dead socket only after the
+      // page is visible again; no socket comes back to announce a change.
+      const queryClient = new QueryClient();
+      const missingKey = requestKeys.personMissing("7", "movie");
+      queryClient.setQueryData(missingKey, { pages: [], pageParams: [] });
+      const { show } = await mount(queryClient);
+      await act(async () => {
+        FakeWebSocket.instances[0]!.emitMessage({ type: "hello" });
+      });
+      await show(false);
+      await show(true);
+      expect(queryClient.getQueryData(missingKey)).toBeDefined();
+
+      await act(async () => {
+        FakeWebSocket.instances[0]!.emitClose();
+      });
+      await vi.waitFor(() => expect(queryClient.getQueryData(missingKey)).toBeUndefined());
+    });
+
     it("catches up after a long suspension even when the grace timer never ran", async () => {
       const { refetchQueries, show } = await mount();
 

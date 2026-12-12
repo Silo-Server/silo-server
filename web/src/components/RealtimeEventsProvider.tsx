@@ -1071,10 +1071,11 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
       }
     }
     // Any return from a hide recovers an open gap now, rather than at a
-    // hello that may never come. Until a socket is up again, an access
-    // change can still go unannounced, so the gap stays open for the
+    // hello that may never come, and so does a catch-up for a socket that
+    // turned out dead after the return. Until a socket is up again, an
+    // access change can still go unannounced, so the gap stays open for the
     // reconnect's hello as well.
-    if (hiddenAt !== null && accessMayHaveChangedRef.current) {
+    if ((hiddenAt !== null || shouldCatchUpOnFocusRef.current) && accessMayHaveChangedRef.current) {
       const socket = socketRef.current;
       const socketUp =
         !replacingSocket && socket?.readyState === WebSocket.OPEN && helloReceivedRef.current;
