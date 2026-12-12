@@ -477,7 +477,7 @@ func newCeilingSmartCollectionHandler() (*ItemsHandler, *ceilingSmartMembers, *m
 // ceiling rules out, even when the collection's item limit picks different
 // titles with and without the ceiling.
 func TestSmartCollectionRecordMembersKeepListedAndRuledOutMovies(t *testing.T) {
-	h, _, collection := newCeilingSmartCollectionHandler()
+	h, smart, collection := newCeilingSmartCollectionHandler()
 	listed, err := h.collectionMemberIDs(t.Context(), collectionsTestSession(), collection, false)
 	if err != nil {
 		t.Fatal(err)
@@ -491,6 +491,18 @@ func TestSmartCollectionRecordMembersKeepListedAndRuledOutMovies(t *testing.T) {
 	}
 	if slices.Sort(records); !slices.Equal(records, []string{"movie-4k", "movie-hd"}) {
 		t.Fatalf("record members = %v, want movie-4k and movie-hd", records)
+	}
+
+	// Without a ceiling the two sets are identical. Resolving the entire
+	// collection a second time would double the work even for a single ID.
+	h.accessFilter = nil
+	smart.accesses = nil
+	records, err = h.collectionMemberIDs(t.Context(), collectionsTestSession(), collection, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(records, []string{"movie-4k"}) || len(smart.accesses) != 1 {
+		t.Errorf("uncapped records = %v in %d reads, want movie-4k in one read", records, len(smart.accesses))
 	}
 }
 

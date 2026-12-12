@@ -20,6 +20,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -1422,14 +1423,31 @@ func (h *ItemsHandler) smartCollectionContentIDPage(ctx context.Context, session
 // paginates the membership as an allowlist; the default (no explicit sort) path
 // uses smartCollectionContentIDPage to page directly in SQL.
 func (h *ItemsHandler) smartCollectionContentIDs(ctx context.Context, session *Session, c *models.LibraryCollection, keepRuledOutMovies bool) ([]string, error) {
-	listed, err := h.smartCollectionMembers(ctx, session, c, false)
-	if err != nil || !keepRuledOutMovies {
+	if order := h.hiddenOwnOrder(ctx, session, c); order != nil {
+		return smartCollectionMembers(order.access, keepRuledOutMovies, func(filter catalog.AccessFilter) ([]string, error) {
+			ids, _, err := h.resolver.LibraryCollectionPage(ctx, c, filter, order.sort, 0, 0)
+			return ids, err
+		})
+	}
+	def, filter, ok := h.prepareSmartCollectionQuery(ctx, session, c)
+	if !ok {
+		return nil, nil
+	}
+	keepRuledOutMovies = keepRuledOutMovies && catalog.MediaScopeMatchesItemType(def.MediaScope, compatMovieType)
+	return smartCollectionMembers(filter, keepRuledOutMovies, func(filter catalog.AccessFilter) ([]string, error) {
+		return h.previewSmartCollectionIDs(ctx, def, filter)
+	})
+}
+
+func smartCollectionMembers(filter catalog.AccessFilter, keepRuledOutMovies bool, load func(catalog.AccessFilter) ([]string, error)) ([]string, error) {
+	listed, err := load(filter)
+	if err != nil || !keepRuledOutMovies || access.NormalizePlaybackQuality(filter.MaxPlaybackQuality) == "" {
 		return listed, err
 	}
 	// A record read keeps every member the viewer's listing shows and adds
 	// the movies the quality ceiling rules out. Both are needed: with an item
 	// limit, the query picks different titles with and without the ceiling.
-	records, err := h.smartCollectionMembers(ctx, session, c, true)
+	records, err := load(filter.ForPersonalRecords())
 	if err != nil {
 		return nil, err
 	}
@@ -1445,25 +1463,7 @@ func (h *ItemsHandler) smartCollectionContentIDs(ctx context.Context, session *S
 	return listed, nil
 }
 
-// smartCollectionMembers is smartCollectionContentIDs for one access: the
-// session's, or with keepRuledOutMovies its record read.
-func (h *ItemsHandler) smartCollectionMembers(ctx context.Context, session *Session, c *models.LibraryCollection, keepRuledOutMovies bool) ([]string, error) {
-	if order := h.hiddenOwnOrder(ctx, session, c); order != nil {
-		access := order.access
-		if keepRuledOutMovies {
-			access = access.ForPersonalRecords()
-		}
-		ids, _, err := h.resolver.LibraryCollectionPage(ctx, c, access, order.sort, 0, 0)
-		return ids, err
-	}
-	def, access, ok := h.prepareSmartCollectionQuery(ctx, session, c)
-	if !ok {
-		return nil, nil
-	}
-	if keepRuledOutMovies {
-		access = access.ForPersonalRecords()
-	}
-
+func (h *ItemsHandler) previewSmartCollectionIDs(ctx context.Context, def catalog.QueryDefinition, access catalog.AccessFilter) ([]string, error) {
 	items, total, err := h.queryExecutor.Preview(ctx, def, access, 1)
 	if err != nil {
 		return nil, err
