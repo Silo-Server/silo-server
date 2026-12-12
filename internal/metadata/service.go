@@ -3964,16 +3964,9 @@ func (s *MetadataService) mergeAndPersist(
 	// enrichment write carries no seasons or episodes and leaves them alone.
 	if contentType == "series" && !req.writesFieldsOnly() {
 		var childErr error
+		var created seriesChildWrites
 		if len(seasons) > 0 || len(episodes) > 0 {
-			var created seriesChildWrites
 			created, childErr = s.persistSeasonsAndEpisodes(ctx, item, accumulator.ProviderIDs, canonicalLanguage, req.Language, seasons, episodes, mergeMode)
-			// A write that returned an error may hold a row without its art, and
-			// a shared child it left unwritten must not read as applied (see the
-			// end of persistSeasonAndEpisodeRows), so it records no child: the
-			// first check applies every one.
-			if childErr == nil {
-				req.sidecarMatch.storeChildRecords(ctx, item, created)
-			}
 		} else if isCanonicalWrite && seasonBackdropAuthorityOf(ctx) == seasonBackdropsReidentified && !artworkLocked(item) {
 			// The corrected match has no seasons or episodes at all.
 			s.clearOmittedSeasonBackdrops(ctx, contentID, nil, nil)
@@ -3988,6 +3981,9 @@ func (s *MetadataService) mergeAndPersist(
 		if childErr != nil {
 			return nil, fmt.Errorf("metadata: persist seasons and episodes: %w", childErr)
 		}
+		// Only a successful write can record applied files. Include fallback
+		// rows when recording which levels had no local provider.
+		req.sidecarMatch.storeChildRecords(ctx, item, created)
 	}
 
 	return &ProcessResult{

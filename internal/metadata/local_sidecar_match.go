@@ -260,18 +260,17 @@ func (m *matchSidecars) itemRecord(contentID string) localSidecarRecord {
 	}
 }
 
-// storeChildRecords records the seasons and episodes the match created, once
-// its item was recorded and its children were written without error. The
-// records are insert-only: a record a scan stored meanwhile is kept, and it is
-// never older than what the child shows, because a scan stores a child's
-// record only after applying it, or for a child with no sidecars. A child with
-// no record under a recorded item is applied by the first check.
+// storeChildRecords records the local files of children the match created.
+// A disabled level has no files to record. Mark its existing rows with the
+// same empty fingerprint used for a disabled item, so enabling the level
+// establishes a baseline. Never replace a record a scan stored meanwhile.
 func (m *matchSidecars) storeChildRecords(ctx context.Context, series *models.MediaItem, created seriesChildWrites) {
 	if m == nil || !m.itemRecorded {
 		return
 	}
 	m.at(ctx, matchSidecarBeforeChildWrite)
-	if len(created.seasons) == 0 && len(created.episodes) == 0 {
+	disabledLevel := len(m.seasonSources) == 0 || len(m.episodeSources) == 0
+	if !disabledLevel && len(created.seasons) == 0 && len(created.episodes) == 0 {
 		return
 	}
 	// A series whose files name another title applies none of its seasons or
@@ -284,21 +283,24 @@ func (m *matchSidecars) storeChildRecords(ctx context.Context, series *models.Me
 		return
 	}
 	var records []localSidecarRecord
-	for number, contentID := range created.seasons {
+	add := func(target, id, fingerprint string) {
+		records = append(records, localSidecarRecord{
+			FolderID: m.folderID, TargetType: target, ContentID: id,
+			ItemID: series.ContentID, Fingerprint: fingerprint, Baseline: true,
+		})
+	}
+	for number, id := range created.seasons {
 		if fingerprint, ok := m.seasons[number]; ok {
-			records = append(records, localSidecarRecord{
-				FolderID: m.folderID, TargetType: RefreshTargetSeason, ContentID: contentID,
-				ItemID: series.ContentID, Fingerprint: fingerprint, Baseline: true,
-			})
+			add(RefreshTargetSeason, id, fingerprint)
 		}
 	}
-	for key, contentID := range created.episodes {
+	for key, id := range created.episodes {
 		if fingerprint, ok := m.episodes[key]; ok {
-			records = append(records, localSidecarRecord{
-				FolderID: m.folderID, TargetType: RefreshTargetEpisode, ContentID: contentID,
-				ItemID: series.ContentID, Fingerprint: fingerprint, Baseline: true,
-			})
+			add(RefreshTargetEpisode, id, fingerprint)
 		}
+	}
+	if disabledLevel {
+		m.addDisabledChildRecords(ctx, series.ContentID, add)
 	}
 	if len(records) == 0 {
 		return
@@ -306,6 +308,31 @@ func (m *matchSidecars) storeChildRecords(ctx context.Context, series *models.Me
 	if err := m.s.localSidecars.Upsert(ctx, records); err != nil {
 		slog.WarnContext(ctx, "metadata: storing a match's season and episode sidecar records failed", "component", "metadata",
 			"folder_id", m.folderID, "content_id", series.ContentID, "error", err)
+	}
+}
+
+// A disabled level can include rows from an earlier attempt or fallback
+// synthesis. Only mark those with media in this library.
+func (m *matchSidecars) addDisabledChildRecords(ctx context.Context, seriesID string, add func(target, id, fingerprint string)) {
+	seasons, episodes, err := m.s.localSidecars.SeriesChildren(ctx, seriesID)
+	if err != nil {
+		slog.WarnContext(ctx, "metadata: listing children for a match's sidecar records failed", "component", "metadata",
+			"folder_id", m.folderID, "content_id", seriesID, "error", err)
+		return
+	}
+	if len(m.seasonSources) == 0 {
+		for number, id := range seasons {
+			if len(m.childCtx.seasonDirectoryPaths[number]) > 0 {
+				add(RefreshTargetSeason, id, "")
+			}
+		}
+	}
+	if len(m.episodeSources) == 0 {
+		for key, id := range episodes {
+			if len(m.childCtx.episodeFilePaths[key.seasonNumber][key.episodeNumber]) > 0 {
+				add(RefreshTargetEpisode, id, "")
+			}
+		}
 	}
 }
 

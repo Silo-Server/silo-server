@@ -1003,7 +1003,7 @@ func (s *MetadataService) classifyLocalSidecarChildren(
 		previous, ok := stored[c.record.TargetType][c.record.ContentID]
 		switch {
 		case ok && previous.Fingerprint == c.record.Fingerprint:
-		case seriesFirstSeen || !ok && c.record.Fingerprint == emptySidecarFingerprint:
+		case seriesFirstSeen, ok && previous.Fingerprint == "", !ok && c.record.Fingerprint == emptySidecarFingerprint:
 			// First sight records only, even over a child stored before;
 			// outside the lock, so only over the record read here.
 			c.record.Baseline = !ok

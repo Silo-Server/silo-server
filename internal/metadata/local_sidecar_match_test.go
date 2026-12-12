@@ -227,14 +227,9 @@ func (f *matchSeries) episodeNFO(season int) string {
 	return filepath.Join(f.season[season], fmt.Sprintf("P90X S0%dE01 - %s.nfo", season, map[int]string{1: "Chest and Back", 2: "Core"}[season]))
 }
 
-// match runs the initial match of the pending series with chain, which is the
-// real NFO provider when empty.
-func (f *matchSeries) match(t *testing.T, chain ...metadata.Provider) {
+func (f *matchSeries) match(t *testing.T) {
 	t.Helper()
-	if len(chain) == 0 {
-		chain = []metadata.Provider{nfo.NewProvider()}
-	}
-	result, err := f.x.Service().ProcessWithProviders(context.Background(), metadata.ProcessRequest{
+	result, err := f.x.Service().Process(t.Context(), metadata.ProcessRequest{
 		ContentID: matchSeriesID,
 		FolderID:  strconv.Itoa(sidecarFolderID),
 		Hints: &metadata.MatchHints{
@@ -247,7 +242,7 @@ func (f *matchSeries) match(t *testing.T, chain ...metadata.Provider) {
 		},
 		Language: "en",
 		Mode:     metadata.ModeInitialMatch,
-	}, chain)
+	})
 	if err != nil || result == nil || !result.Updated {
 		t.Fatalf("initial match = %#v, %v; want the series matched", result, err)
 	}
@@ -297,6 +292,32 @@ func (p *episodesUnreadable) GetEpisodes(ctx context.Context, req metadata.Episo
 		return nil, fmt.Errorf("%w: reading the episode NFOs: input/output error", metadata.ErrLocalMetadataUnavailable)
 	}
 	return p.Provider.GetEpisodes(ctx, req)
+}
+
+func TestEnableEpisodeMetadataAfterMatch(t *testing.T) {
+	f := newMatchSeries(t)
+	remote := &remoteEpisodeStubProvider{slug: "remote", episodes: map[int][]metadata.EpisodeResult{
+		1: {{SeasonNumber: 1, EpisodeNumber: 1, Title: "Remote title"}},
+	}}
+	if err := f.x.SeedFallbackEpisode(matchSeriesID, "existing-episode", 2, 1, "Fallback"); err != nil {
+		t.Fatal(err)
+	}
+	f.x.SetLevelChain(sidecarFolderID, "episode", remote)
+	f.match(t)
+	if got := f.episodeTitle(t, 1); got != "Remote title" {
+		t.Fatalf("matched title = %q, want the provider's title", got)
+	}
+
+	f.x.SetLevelChain(sidecarFolderID, "episode", f.local, remote)
+	if n := f.scan(t); n != 0 {
+		t.Fatalf("enabling episode metadata reapplied %d items, want 0", n)
+	}
+	if got := f.episodeTitle(t, 1); got != "Remote title" {
+		t.Fatalf("enabling episode metadata replaced the title with %q", got)
+	}
+
+	writeNewerFile(t, f.episodeNFO(1), editedEpisodeNFO)
+	f.wantEditApplied(t)
 }
 
 func TestMatchRecordsSeriesChildren(t *testing.T) {
@@ -369,7 +390,8 @@ func TestMatchRecordsSeriesChildren(t *testing.T) {
 		f := newMatchSeries(t)
 		unreadable := &episodesUnreadable{Provider: nfo.NewProvider()}
 		unreadable.season.Store(1)
-		f.match(t, unreadable)
+		f.x.SetLevelChain(sidecarFolderID, "episode", unreadable)
+		f.match(t)
 
 		// Season 1's episode files could not be read, so no episode has a
 		// record, season 2's included: the level is unread, not one season.

@@ -934,9 +934,11 @@ unmatched (`match_ignored_at`) is not processed and takes none.
   results with `MergeReplaceUnlocked` through `persistSeasonAndEpisodeRows`.
 - **Chain order.** A level's local provider always runs ahead of its remote
   ones (see Precedence), so wherever a level has one, its NFO text, artwork
-  and identity are tracked and re-applied. A level without one records no
-  fingerprint; adding the local provider there starts the next check that
-  looks the item up from first sight.
+  and identity are tracked and re-applied. If a series match uses local
+  metadata at some levels only, it stores an empty fingerprint for each
+  disabled level's existing seasons or episodes with media in the library.
+  When that level gains a local provider, the first check records its files
+  without applying them. Subsequent edits apply as usual.
 - **Symbolic links.** The folder digest records whether each sidecar name is a
   link, and the size and time of what it names: an edit to a linked NFO is
   seen, and so is replacing a linked image (which discovery skips) with a copy.
@@ -953,23 +955,21 @@ unmatched (`match_ignored_at`) is not processed and takes none.
   title by these rules applies none of its season or episode files either.
 - **First sight records.** A match that moves an item to matched records the
   sidecar files it read, in the transaction that marks the item matched, and
-  records the seasons and episodes it created once their write succeeded. Its
-  stamps are taken before and after the match reads the files. When the item's
-  stamps differ, or the match could not read its files, the item's record
-  forces one re-apply. A season or episode whose own stamps differ gets no
-  record, and neither do the seasons or episodes of a level the match could not
-  read, or whose write failed. A season or episode with no record under a
-  recorded item is applied as new by a later scan: a scan narrower than the
-  series, an offline
-  mount or a busy lock can put that off to a still later one. An edit made
-  after the match is applied by a later scan, and for the item also by the
-  scheduled refresh. An item with no stored row (matched by a server that did
-  not record at match time, merged into an item matched earlier, or whose match
-  could not read its files), or with one made while its level had no local provider, is
-  recorded without re-applying, so enabling local metadata or upgrading never
-  rewrites a library; edits made after that are detected. The first record
-  covers all of the item's seasons
-  and episodes, even when a scan of one season folder makes it. A season or
+  records the seasons and episodes it created once their write succeeded. If
+  the initial file check or the lookup of declared IDs fails, the match
+  stores no record, even if only one episode was unreadable. The next scan
+  establishes a baseline and can miss an edit made before that scan.
+  After a successful first check, the match checks again after its last
+  provider read. If that check fails, the item stamps differ or the provider
+  could not read the item's files, the match stores `unsettled` for the item
+  so the next check retries it. A season or episode whose stamps differ
+  gets no record. The same applies when its level could not be read or
+  the child write failed. A later scan treats an unrecorded child of a
+  recorded series as new. A narrow scan, offline mount or busy lock can
+  delay that check. The scheduled refresh also checks the item itself.
+  A scan of an item without a record, including one matched before upgrade,
+  records the files without applying them. It covers all seasons and
+  episodes even when the scan targets one season folder. A season or
   episode that appears in an item already recorded is new, so its sidecars
   apply. An item whose media file cannot be read (an offline mount) is
   skipped, so its sidecars never read as removed, and an item whose files
