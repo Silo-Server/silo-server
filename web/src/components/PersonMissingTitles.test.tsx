@@ -5,6 +5,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 import type { PersonMissingTitle } from "@/api/v2/people";
+import { V2ProblemError } from "@/api/v2/request";
+import { requestKeys } from "@/hooks/queries/keys";
 import PersonMissingTitles from "./PersonMissingTitles";
 
 const load = vi.hoisted(() => vi.fn());
@@ -38,13 +40,49 @@ function title(reason?: string, status?: string, tmdbID = 949, name = "Heat"): P
   } as PersonMissingTitle;
 }
 
-function mount() {
-  return render(
+function newClient() {
+  return new QueryClient({ defaultOptions: { queries: { retry: false } } });
+}
+
+function mount(client = newClient(), mediaType: "movie" | "series" | undefined = undefined) {
+  const view = (type: typeof mediaType) => (
     <MemoryRouter>
-      <QueryClientProvider client={new QueryClient()}>
-        <PersonMissingTitles personId="7" mediaType={undefined} />
+      <QueryClientProvider client={client}>
+        <PersonMissingTitles personId="7" mediaType={type} />
       </QueryClientProvider>
-    </MemoryRouter>,
+    </MemoryRouter>
+  );
+  const result = render(view(mediaType));
+  return { ...result, show: (type: typeof mediaType) => result.rerender(view(type)) };
+}
+
+/** A cached one-page list, fresh unless updatedAt says otherwise. */
+function cache(
+  client: QueryClient,
+  mediaType: "movie" | "series" | undefined,
+  page: object,
+  updatedAt = Date.now(),
+) {
+  client.setQueryData(
+    requestKeys.personMissing("7", mediaType),
+    { pages: [{ tmdb_linked: true, ...page }], pageParams: [undefined] },
+    { updatedAt },
+  );
+}
+
+function stubIntersecting() {
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(private readonly callback: IntersectionObserverCallback) {}
+      observe() {
+        this.callback(
+          [{ isIntersecting: true } as IntersectionObserverEntry],
+          this as unknown as IntersectionObserver,
+        );
+      }
+      disconnect() {}
+    },
   );
 }
 
@@ -145,4 +183,56 @@ it("reads the next page when the end of the grid comes into view", async () => {
   expect(await screen.findByText("Ronin")).toBeTruthy();
   expect(screen.getByText("Heat")).toBeTruthy();
   expect(load).toHaveBeenLastCalledWith("7", undefined, "c1", expect.anything());
+});
+
+it("reloads every cached filter that was loaded while requests were off", async () => {
+  const client = newClient();
+  cache(client, undefined, { items: [title("requests_disabled")] });
+  cache(client, "movie", { items: [title("requests_disabled")] });
+  load.mockResolvedValue({ tmdb_linked: true, items: [title()], page: { has_more: false } });
+  const view = mount(client);
+
+  expect(await screen.findByRole("button", { name: /Heat/ })).toBeTruthy();
+  view.show("movie");
+  expect(await screen.findByRole("button", { name: /Heat/ })).toBeTruthy();
+  expect(load).toHaveBeenCalledWith("7", "movie", undefined, expect.anything());
+});
+
+it("does not read the next page while the list is refreshing", async () => {
+  // Reading the next page would cancel the refresh and mix old and new pages.
+  stubIntersecting();
+  const client = newClient();
+  cache(client, undefined, { items: [title()], page: { has_more: true, next_cursor: "c1" } }, 0);
+  load.mockReturnValue(new Promise(() => {}));
+  mount(client);
+
+  await screen.findByText("Heat");
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(load).not.toHaveBeenCalledWith("7", undefined, "c1", expect.anything());
+});
+
+it("starts again from the first page when the server refuses the cursor", async () => {
+  stubIntersecting();
+  load
+    .mockResolvedValueOnce({
+      tmdb_linked: true,
+      items: [title()],
+      page: { has_more: true, next_cursor: "c1" },
+    })
+    .mockRejectedValueOnce(
+      new V2ProblemError("op", {
+        type: "https://siloserver.org/docs/api/v2/problems/invalid_cursor",
+        title: "Invalid cursor",
+        status: 400,
+      } as never),
+    )
+    .mockResolvedValue({
+      tmdb_linked: true,
+      items: [title(undefined, undefined, 500, "Ronin")],
+      page: { has_more: false },
+    });
+  mount();
+
+  expect(await screen.findByText("Ronin")).toBeTruthy();
+  expect(load.mock.calls.map((call) => call[2])).toEqual([undefined, "c1", undefined]);
 });

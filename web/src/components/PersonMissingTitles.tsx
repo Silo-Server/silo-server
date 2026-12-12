@@ -3,8 +3,9 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { CircleCheck, RefreshCw } from "lucide-react";
 
 import { getPersonMissingTitles } from "@/api/v2/people";
+import { V2ProblemError } from "@/api/v2/request";
 import RequestPosterCard from "@/components/RequestPosterCard";
-import { RequestResultsLoadMore } from "@/components/RequestResultsGrid";
+import { LoadMoreOnScroll } from "@/components/LoadMoreOnScroll";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requestKeys } from "@/hooks/queries/keys";
@@ -50,19 +51,29 @@ export default function PersonMissingTitles({
   });
   const items = useMemo(() => query.data?.pages.flatMap((page) => page.items) ?? [], [query.data]);
   // A list loaded while requests were off reads requests_disabled; once the
-  // status says they are on, reload it (once per status answer, so a server
-  // that still refuses cannot loop).
+  // status says they are on, reload it (once per list and status answer, so
+  // a server that still refuses cannot loop).
   const requestsOn = featureStatus.data?.requests_enabled === true;
   const listSaysOff = items.some((item) => item.request.reason === "requests_disabled");
-  const reloadedFor = useRef<number | null>(null);
-  const { refetch } = query;
+  const reloadedFor = useRef<string | null>(null);
+  const { refetch, isFetchNextPageError, error } = query;
+  const reloadKey = `${personId}:${mediaType ?? "all"}:${featureStatus.dataUpdatedAt}`;
   useEffect(() => {
-    if (!requestsOn || !listSaysOff || reloadedFor.current === featureStatus.dataUpdatedAt) {
+    if (!requestsOn || !listSaysOff || reloadedFor.current === reloadKey) {
       return;
     }
-    reloadedFor.current = featureStatus.dataUpdatedAt;
+    reloadedFor.current = reloadKey;
     void refetch();
-  }, [requestsOn, listSaysOff, featureStatus.dataUpdatedAt, refetch]);
+  }, [requestsOn, listSaysOff, reloadKey, refetch]);
+  // A cursor the server refuses (the viewer's access changed since the first
+  // page) cannot be retried: start the list again from the first page.
+  const cursorRefused =
+    isFetchNextPageError &&
+    error instanceof V2ProblemError &&
+    error.problemType === "invalid_cursor";
+  useEffect(() => {
+    if (cursorRefused) void refetch();
+  }, [cursorRefused, refetch]);
 
   if (query.isLoading) {
     return (
@@ -134,12 +145,19 @@ export default function PersonMissingTitles({
           />
         ))}
       </div>
-      <RequestResultsLoadMore
-        hasNextPage={query.hasNextPage}
-        isFetchingNextPage={query.isFetchingNextPage}
-        isError={query.isFetchNextPageError}
-        onLoadMore={() => void query.fetchNextPage()}
-      />
+      {/* Reading the next page during a refresh would cancel the refresh and
+          mix old and new pages, so the end of the grid waits for it, as it
+          does while a refused cursor restarts the list. */}
+      {(query.isFetching && !query.isFetchingNextPage) || cursorRefused ? null : (
+        <LoadMoreOnScroll
+          hasNextPage={query.hasNextPage}
+          isFetchingNextPage={query.isFetchingNextPage}
+          isError={isFetchNextPageError}
+          onLoadMore={() => void query.fetchNextPage()}
+          errorMessage={t("web.requests.results.loadMoreFailed")}
+          showSpinner
+        />
+      )}
     </div>
   );
 }
