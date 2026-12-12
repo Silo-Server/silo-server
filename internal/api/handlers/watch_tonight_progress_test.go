@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -19,12 +20,14 @@ import (
 // order, by offset page; the profile holds no favorites or other flags.
 type pagedProgressStore struct {
 	userstore.UserStore
-	entries []userstore.WatchProgress
-	reads   int
+	entries            []userstore.WatchProgress
+	failAfterFirstPage bool
 }
 
 func (s *pagedProgressStore) ListProgress(_ context.Context, _, _ string, limit, offset int) ([]userstore.WatchProgress, error) {
-	s.reads++
+	if s.failAfterFirstPage && offset > 0 {
+		return nil, errors.New("progress page unavailable")
+	}
 	if offset >= len(s.entries) {
 		return nil, nil
 	}
@@ -265,7 +268,7 @@ func TestWatchTonightFillsPagePastMissingEpisode(t *testing.T) {
 		name                string
 		progress, available []string
 	}{
-		{"missing first page", []string{"missing", "a"}, []string{"a"}},
+		{"missing first page", []string{"missing1", "missing2", "a"}, []string{"a"}},
 		{"short last page", []string{"a", "b", "missing1", "missing2", "c"}, []string{"a", "b", "c"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -275,7 +278,7 @@ func TestWatchTonightFillsPagePastMissingEpisode(t *testing.T) {
 			}
 			var fetcher stubDiscoverFetcher
 			for _, id := range tc.available {
-				fetcher.items = append(fetcher.items, &models.MediaItem{ContentID: id, Type: "movie"})
+				fetcher.episodes = append(fetcher.episodes, &models.MediaItem{ContentID: id, Type: "episode"})
 			}
 			h := &RecommendationsHandler{storeProvider: store, Fetcher: fetcher, WatchTonightFetcher: droppedPrefixFetcher{}}
 			view, err := h.WatchTonightCards(t.Context(), 7, "p1", catalog.AccessFilter{}, "continue", nil, nil, len(tc.available))
@@ -298,7 +301,7 @@ func TestWatchTonightMissingProgressLeavesRoomForNextUp(t *testing.T) {
 	a, b := "a", "b"
 	h := &RecommendationsHandler{
 		storeProvider:       &pagedProgressStore{entries: []userstore.WatchProgress{{MediaItemID: "missing"}}},
-		Fetcher:             stubDiscoverFetcher{items: []*models.MediaItem{{ContentID: a, Type: "episode"}, {ContentID: b, Type: "episode"}}},
+		Fetcher:             stubDiscoverFetcher{episodes: []*models.MediaItem{{ContentID: a, Type: "episode"}, {ContentID: b, Type: "episode"}}},
 		WatchTonightFetcher: droppedPrefixFetcher{nextUp: []sections.SectionItemMeta{{SeriesID: &a}, {SeriesID: &b}}},
 	}
 	view, err := h.WatchTonight(t.Context(), 7, "p1", catalog.AccessFilter{}, 2)
@@ -320,5 +323,25 @@ func TestWatchTonightContinueHasMorePastExcludedProgress(t *testing.T) {
 	view, err := h.WatchTonightCards(t.Context(), 7, "p1", catalog.AccessFilter{}, "continue", nil, map[string]struct{}{"x": {}}, 2)
 	if err != nil || !view.HasMore || len(view.Cards) != 2 || view.Cards[0].ContentID != "a" || view.Cards[1].ContentID != "b" {
 		t.Fatalf("want a and b with a further card available, got %v, hasMore=%v, err=%v", view.Cards, view.HasMore, err)
+	}
+}
+
+func TestWatchTonightKeepsPlayableCardsWhenRefillFails(t *testing.T) {
+	store := &pagedProgressStore{
+		entries:            []userstore.WatchProgress{{MediaItemID: "paused"}, {MediaItemID: "missing"}},
+		failAfterFirstPage: true,
+	}
+	next := "next"
+	h := &RecommendationsHandler{
+		storeProvider: store,
+		Fetcher: stubDiscoverFetcher{
+			items:    []*models.MediaItem{{ContentID: "paused", Type: "movie"}},
+			episodes: []*models.MediaItem{{ContentID: next, Type: "episode"}},
+		},
+		WatchTonightFetcher: droppedPrefixFetcher{nextUp: []sections.SectionItemMeta{{SeriesID: &next}}},
+	}
+	view, err := h.WatchTonight(t.Context(), 7, "p1", catalog.AccessFilter{}, 2)
+	if err != nil || len(view.Items) != 2 || view.Items[0].ContentID != "paused" || view.Items[1].ContentID != next {
+		t.Fatalf("want paused and next after refill failed, got %v, %v", view.Items, err)
 	}
 }

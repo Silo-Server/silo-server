@@ -188,7 +188,7 @@ func TestAnchoredRecommendationsHonorTheViewerScope(t *testing.T) {
 }
 
 type stubDiscoverFetcher struct {
-	items []*models.MediaItem
+	items, episodes []*models.MediaItem
 }
 
 func (s stubDiscoverFetcher) FetchItemsByContentIDs(
@@ -200,11 +200,17 @@ func (s stubDiscoverFetcher) FetchItemsByContentIDs(
 }
 
 func (s stubDiscoverFetcher) FetchPresentEpisodesByContentIDs(
-	context.Context,
-	[]string,
-	catalog.AccessFilter,
+	_ context.Context,
+	ids []string,
+	_ catalog.AccessFilter,
 ) ([]*models.MediaItem, map[string]sections.SectionItemMeta, error) {
-	return nil, map[string]sections.SectionItemMeta{}, nil
+	var episodes []*models.MediaItem
+	for _, episode := range s.episodes {
+		if slices.Contains(ids, episode.ContentID) {
+			episodes = append(episodes, episode)
+		}
+	}
+	return episodes, map[string]sections.SectionItemMeta{}, nil
 }
 
 func (s stubDiscoverFetcher) ListOverlaySummaries(

@@ -329,7 +329,12 @@ func (h *RecommendationsHandler) liveContinueWatchingProgress(ctx context.Contex
 	for page := 0; page < watchTonightProgressMaxPages && len(kept) < limit; page++ {
 		entries, err := store.ListProgress(ctx, profileID, "in_progress", limit, page*limit)
 		if err != nil {
-			return nil, err
+			if page == 0 {
+				return nil, err
+			}
+			// A failed refill still leaves the earlier pages and Next Up.
+			slog.WarnContext(ctx, "WatchTonight: progress refill failed", "component", "api", "user_id", userID, "error", err)
+			break
 		}
 		raw := len(entries)
 		if h.WatchTonightFetcher != nil && raw > 0 {
