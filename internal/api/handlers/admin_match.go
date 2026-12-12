@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -39,7 +38,7 @@ type MatchGroupLookup interface {
 // admin match endpoints.
 type MatchMetadataService interface {
 	PrepareSeriesMatch(context.Context, *models.MediaItem, int, []int, map[string]string) (*metadata.SeriesMatchTarget, error)
-	RequestMatchRefresh(context.Context, string) error
+	RequestMatchRefresh(context.Context, string, int)
 	SearchAndNormalize(ctx context.Context, query metadata.SearchQuery, folderID int) ([]metadata.MatchCandidate, error)
 	Process(ctx context.Context, req metadata.ProcessRequest) (*metadata.ProcessResult, error)
 }
@@ -206,19 +205,8 @@ func (h *AdminMatchHandler) ApplyAdminItemMatch(ctx context.Context, contentID s
 		FolderID:    folderIDStr,
 		Mode:        metadata.ModeIdentify,
 	})
-	// A committed split is a saved match even if subsequent enrichment
-	// failed. Give the client the destination and retry its missing metadata.
-	if item.ContentID != contentID && !errors.Is(err, access.ErrMetadataCurationScope) && (err != nil || result == nil || !result.Updated) {
-		if result != nil && result.ContentID != "" {
-			contentID = result.ContentID
-		}
-		retryCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		defer cancel()
-		if retryErr := h.metadata.RequestMatchRefresh(retryCtx, contentID); retryErr != nil {
-			slog.WarnContext(ctx, "admin match: could not queue split target refresh", "content_id", contentID, "error", retryErr)
-		}
-		publishCatalogItemChanged(ctx, h.EventBus, item.ContentID, contentID)
-		return AdminMatchApplyResult{ContentID: contentID, Updated: true}, nil
+	if item.ContentID != contentID && (err != nil || result == nil || !result.Updated) {
+		return h.savedSplitMatch(ctx, item.ContentID, contentID, folderID, result, err)
 	}
 	if err != nil {
 		// A failed Identify that moved the item before it failed returns the
@@ -244,6 +232,33 @@ func (h *AdminMatchHandler) ApplyAdminItemMatch(ctx context.Context, contentID s
 		ContentID: result.ContentID,
 		Updated:   result.Updated,
 	}, nil
+}
+
+// A committed split is a saved match even if subsequent enrichment
+// failed. Give the client the destination and retry eligible failures.
+func (h *AdminMatchHandler) savedSplitMatch(ctx context.Context, sourceID, contentID string, folderID int, result *metadata.ProcessResult, err error) (AdminMatchApplyResult, error) {
+	if result != nil && result.ContentID != "" {
+		contentID = result.ContentID
+	}
+	if errors.Is(err, access.ErrMetadataCurationScope) {
+		// The split already committed, but an additional metadata write
+		// was refused. Never retry it or reveal an inaccessible destination.
+		if !h.canFollowSavedMatch(ctx, contentID, folderID) {
+			return AdminMatchApplyResult{}, metadataCurationForbidden()
+		}
+		return AdminMatchApplyResult{ContentID: contentID, Updated: true}, nil
+	}
+	h.metadata.RequestMatchRefresh(ctx, contentID, folderID)
+	publishCatalogItemChanged(ctx, h.EventBus, sourceID, contentID)
+	return AdminMatchApplyResult{ContentID: contentID, Updated: true}, nil
+}
+
+func (h *AdminMatchHandler) canFollowSavedMatch(ctx context.Context, id string, folderID int) bool {
+	if h.folders == nil || !access.HasMetadataCurationAuthorizer(ctx) {
+		return false
+	}
+	folders, err := h.folders.GetFolderIDsForItem(ctx, id)
+	return err == nil && slices.Contains(folders, folderID) && access.AuthorizeMetadataCurationLibraries(ctx, folders) == nil
 }
 
 func normalizeMatchProviderIDs(input map[string]string) map[string]string {

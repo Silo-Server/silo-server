@@ -1,10 +1,13 @@
 package metadata
 
 import (
+	"context"
+	"errors"
 	"maps"
 	"testing"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -39,6 +42,19 @@ func TestSharedSeriesChoice(t *testing.T) {
 	ids["tvdb"] = "22"
 	if target, err = h.service.PrepareSeriesMatch(t.Context(), tv, 2, folders, ids); err != nil || target == nil || target.ContentID != "series-tvdb-22" || target.Provider != "league" {
 		t.Fatalf("league with TVDB reference = %+v, %v", target, err)
+	}
+
+	// A shared specialist may confirm a TV ID in detail, but a new league
+	// alone cannot safely correct one library or edit the shared item.
+	h.service.chainCache["1:series"] = h.service.chainCache["2:series"]
+	other := map[string]string{"league": "8"}
+	league.metadataResult.ProviderIDs = other
+	if target, err = h.service.PrepareSeriesMatch(t.Context(), tv, 2, folders, other); err == nil || target != nil {
+		t.Errorf("ambiguous correction reached shared Identify: %+v, %v", target, err)
+	}
+	league.metadataResult.ProviderIDs = map[string]string{"league": "8", "tvdb": "22"}
+	if target, err = h.service.PrepareSeriesMatch(t.Context(), tv, 2, folders, other); err != nil || target == nil || target.ContentID != "series-tvdb-22" || target.Provider != "" {
+		t.Errorf("verified TV ID should separate without taking the shared claim: %+v, %v", target, err)
 	}
 }
 
@@ -108,5 +124,30 @@ func TestSeriesMatchLookupIDs(t *testing.T) {
 				t.Fatalf("verified match = %+v, error %v", target, err)
 			}
 		})
+	}
+}
+
+func TestDelegatedMatchRefresh(t *testing.T) {
+	h := newTestHarness()
+	debts := newFakeRefreshDebtRepo()
+	h.service.refreshDebtRepo = debts
+	scope := access.MetadataCurationScope{LibraryIDs: []int{2}}
+	ctx := access.WithMetadataCurationScope(t.Context(), scope)
+	ctx = access.WithMetadataCurationAuthorizer(ctx, scope.Authorizer())
+	started := make(chan struct{})
+	h.service.hooks.process = func(ctx context.Context, req ProcessRequest) (*ProcessResult, error) {
+		defer close(started)
+		// Another library joined the destination after the move.
+		err := access.AuthorizeMetadataCurationLibraries(ctx, []int{2, 3})
+		if req.FolderID != "2" || !errors.Is(err, access.ErrMetadataCurationScope) {
+			t.Errorf("retry lost the selected library or curator scope: folder %q, %v", req.FolderID, err)
+		}
+		return nil, access.ErrMetadataCurationScope
+	}
+	h.service.RequestMatchRefresh(ctx, "saved", 2)
+	waitForProcess(t, started)
+	waitForOnDemandIdle(t, h.service)
+	if _, err := debts.Get(ctx, "saved"); !errors.Is(err, ErrRefreshDebtNotFound) {
+		t.Errorf("curator retry created automatic work: %v", err)
 	}
 }

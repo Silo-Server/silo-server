@@ -3738,10 +3738,53 @@ func (r *FileRepository) ClearContentLinksByPathPrefix(ctx context.Context, fold
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 
+	cleared, err := clearContentLinksByPathPrefix(ctx, tx, folderID, pathPrefix)
+	if err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return 0, fmt.Errorf("commit clearing media file content links transaction: %w", err)
+	}
+	return cleared, nil
+}
+
+// ClearSeriesForRefresh verifies the queued owner before clearing claims or
+// links. Lock files in the same order as Match Item. The snapshot also keeps
+// a newly scanned file out of the later UPDATE if it was not checked here.
+func (r *FileRepository) ClearSeriesForRefresh(ctx context.Context, folderID int, pathPrefix, root, seriesID string) error {
+	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var owned bool
+	err = tx.QueryRow(ctx, `
+		SELECT COALESCE(bool_and(content_id=$4),false) FROM (
+			SELECT content_id FROM media_files
+			WHERE media_folder_id=$1 AND missing_since IS NULL AND extra_id IS NULL
+			  AND (file_path=$2 OR file_path LIKE $3)
+			ORDER BY id FOR UPDATE
+		) AS files`, folderID, pathPrefix, pathPrefixLike(pathPrefix), seriesID).Scan(&owned)
+	if err != nil {
+		return fmt.Errorf("checking series refresh ownership: %w", err)
+	}
+	if !owned || seriesID == "" {
+		return errors.New("series refresh scope changed since the request was queued")
+	}
+	if err := catalog.ClearSeriesClaimsTx(ctx, tx, folderID, pathPrefix, root, seriesID); err != nil {
+		return err
+	}
+	if _, err := clearContentLinksByPathPrefix(ctx, tx, folderID, pathPrefix); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+func clearContentLinksByPathPrefix(ctx context.Context, tx pgx.Tx, folderID int, pathPrefix string) (int, error) {
 	var cleared int
 	var oldEpisodeIDs []string
 	var affectedSeriesIDs []string
-	err = tx.QueryRow(ctx, `
+	err := tx.QueryRow(ctx, `
 		WITH previous AS (
 			SELECT id, media_folder_id, episode_id AS old_episode_id
 			FROM media_files
@@ -3793,9 +3836,6 @@ func (r *FileRepository) ClearContentLinksByPathPrefix(ctx context.Context, fold
 		if err := catalog.RecomputeSeriesEpisodeMembershipDenorms(ctx, tx, affectedSeriesIDs); err != nil {
 			return 0, err
 		}
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return 0, fmt.Errorf("commit clearing media file content links transaction: %w", err)
 	}
 	return cleared, nil
 }

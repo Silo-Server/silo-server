@@ -183,7 +183,7 @@ func (s *MetadataService) ensureAnchoredIdentityRepairTargetEpisodeLinks(
 	if err := s.ensureSeriesEpisodeLinks(ctx, contentID); err != nil {
 		// The refresh retries the relink, so it is queued even for parked
 		// episode debt.
-		queueErr := s.queueStaleMetadataRefresh(ctx, RefreshTargetItem, contentID, metadataRefreshNudgeCooldown)
+		queueErr := s.queueStaleMetadataRefresh(ctx, RefreshTargetItem, contentID)
 		slog.WarnContext(ctx, "metadata: anchored repair episode relink failed", "component", "metadata",
 			"content_id", contentID,
 			"error", err,

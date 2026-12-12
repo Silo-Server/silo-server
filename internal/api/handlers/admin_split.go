@@ -251,6 +251,11 @@ func prepareSplit(ctx context.Context, tx pgx.Tx, sourceItem *models.MediaItem, 
 			return nil, err
 		}
 	}
+	if target.matchPlugin != "" {
+		if err := checkMatchProvider(ctx, tx, sourceID, matchFolder, target.matchPlugin); err != nil {
+			return nil, err
+		}
+	}
 	target.created, err = ensureSplitTarget(ctx, tx, *target, sourceItem, itemTypes)
 	if err != nil {
 		return nil, err
@@ -294,6 +299,9 @@ func (h *AdminSplitHandler) moveSplit(ctx context.Context, sourceItem *models.Me
 
 	if matchFolder != 0 {
 		if err := moveMatchClaims(ctx, tx, sourceID, target, matchFolder); err != nil {
+			return AdminSplitResult{}, splitTransactionError(ctx, err)
+		}
+		if err := metadata.RecordMatchRefreshTx(ctx, tx, target.contentID); err != nil {
 			return AdminSplitResult{}, splitTransactionError(ctx, err)
 		}
 	}

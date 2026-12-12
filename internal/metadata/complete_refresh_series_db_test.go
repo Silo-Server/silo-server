@@ -264,6 +264,19 @@ func testCompleteRefreshSeriesTarget(t *testing.T, dsn string, nonce int64, idPa
 	if err != nil {
 		t.Fatalf("resolve for complete refresh: %v", err)
 	}
+	// A Match Item correction can transfer this root between queueing and
+	// execution. An old job must not unlink the new owner's files or rescan.
+	stale := *req
+	if stale.RequestedType == "series" {
+		stale.RequestedContentID = "previous-series"
+		stale.RefreshContentID = "previous-series"
+	} else {
+		stale.RequestedSeriesID = "previous-series"
+	}
+	if _, err := h.refresh.Execute(ctx, stale, nil); err == nil || h.refreshed.contentID != "" {
+		t.Fatalf("stale refresh reached the new owner: %q, %v", h.refreshed.contentID, err)
+	}
+	wantLinked("after stale refresh")
 	result, err := h.refresh.Execute(ctx, *req, nil)
 	if err != nil {
 		t.Fatalf("complete refresh: %v", err)

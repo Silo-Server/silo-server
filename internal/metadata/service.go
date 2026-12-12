@@ -4472,19 +4472,13 @@ func (s *MetadataService) RequestStaleMetadataRefresh(ctx context.Context, targe
 	if debt != nil && isParkedEpisodeDebt(debt.ReasonMask, debt.AttemptCount) {
 		return nil
 	}
-	return s.queueStaleMetadataRefresh(ctx, targetType, contentID, metadataRefreshNudgeCooldown)
-}
-
-// RequestMatchRefresh retries enrichment after a committed identity change.
-// The new match supersedes a parked episode lookup or a recent failed fetch.
-func (s *MetadataService) RequestMatchRefresh(ctx context.Context, contentID string) error {
-	return s.queueStaleMetadataRefresh(ctx, RefreshTargetItem, contentID, 0)
+	return s.queueStaleMetadataRefresh(ctx, targetType, contentID)
 }
 
 // queueStaleMetadataRefresh is RequestStaleMetadataRefresh without the terminal
 // check, for callers whose own work needs the next refresh whatever the
 // target's episode debt is.
-func (s *MetadataService) queueStaleMetadataRefresh(ctx context.Context, targetType, contentID string, cooldown time.Duration) error {
+func (s *MetadataService) queueStaleMetadataRefresh(ctx context.Context, targetType, contentID string) error {
 	if s == nil || s.refreshDebtRepo == nil {
 		return nil
 	}
@@ -4502,7 +4496,7 @@ func (s *MetadataService) queueStaleMetadataRefresh(ctx context.Context, targetT
 		refreshDebtPriority(reasonMask),
 		reasonMask,
 		now,
-		cooldown,
+		metadataRefreshNudgeCooldown,
 	); err != nil {
 		return err
 	}

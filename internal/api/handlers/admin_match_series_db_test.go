@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/contentid"
 	"github.com/Silo-Server/silo-server/internal/metadata"
@@ -37,12 +38,16 @@ func matchTestPool(t *testing.T) *pgxpool.Pool {
 // Earlier Identify passes may already have assigned the league ID to the TV
 // item. The group must follow the files before Identify looks up that ID again.
 func TestMatchSharedSeriesInLibraryDB(t *testing.T) {
-	for _, season := range []int{0, 2025} {
-		t.Run(strconv.Itoa(season), func(t *testing.T) { checkSeriesMatch(t, season) })
+	for _, scenario := range []string{"specials", "regular", "chain edited", "fallback enabled", "enrichment refused", "destination unavailable"} {
+		t.Run(scenario, func(t *testing.T) { checkSeriesMatch(t, scenario) })
 	}
 }
 
-func checkSeriesMatch(t *testing.T, season int) {
+func checkSeriesMatch(t *testing.T, scenario string) {
+	season := 2025
+	if scenario == "specials" {
+		season = 0
+	}
 	t.Helper()
 	ctx := t.Context()
 	pool := matchTestPool(t)
@@ -55,6 +60,7 @@ func checkSeriesMatch(t *testing.T, season int) {
 	destination := contentid.ForLocal(file)
 	t.Cleanup(func() {
 		bg := context.Background()
+		_, _ = pool.Exec(bg, `DELETE FROM metadata_refresh_debt WHERE content_id=$1`, destination)
 		_, _ = pool.Exec(bg, `DELETE FROM media_files WHERE media_folder_id IN ($1,$2)`, tv.ID, folder.ID)
 		_, _ = pool.Exec(bg, `DELETE FROM media_items WHERE content_id IN ($1,$2)`, source, destination)
 		_, _ = pool.Exec(bg, `DELETE FROM media_folders WHERE id IN ($1,$2)`, tv.ID, folder.ID)
@@ -89,6 +95,8 @@ func checkSeriesMatch(t *testing.T, season int) {
 		VALUES ($1,$2,$3,'missing',now())`, source, folder.ID, file+".missing")
 	exec(`INSERT INTO media_item_groups(media_folder_id,group_key_version,content_group_key,content_id)
 		VALUES ($1,1,'missing',$2)`, folder.ID, source)
+	exec(`INSERT INTO media_files (media_folder_id,file_path,content_group_key)
+		VALUES ($1,$2,'races')`, folder.ID, file+".pending")
 	svc := &fakeMatchMetadataService{splitChoice: &metadata.SeriesMatchTarget{Title: "Races", Provider: "meta"}, processResult: &metadata.ProcessResult{ContentID: source, Updated: true}}
 	items := catalog.NewItemRepository(pool)
 	h := NewAdminMatchHandler(items, &PoolFolderLookup{Pool: pool}, svc)
@@ -96,20 +104,12 @@ func checkSeriesMatch(t *testing.T, season int) {
 	if _, err := h.ApplyAdminItemMatch(ctx, source, AdminMatchApplyRequest{LibraryID: &tv.ID, ProviderIDs: map[string]string{"tvdb": tvdb}}); err != nil || svc.lastProcess.ContentID != source {
 		t.Fatalf("confirmation separated the series: %v", err)
 	}
-	// A failed enrichment after commit must direct the editor and retry
-	// to the new series. The source no longer belongs to this library.
-	svc.processResult = &metadata.ProcessResult{}
 	req := AdminMatchApplyRequest{LibraryID: &folder.ID, ProviderIDs: ids}
-	exec(`UPDATE media_files SET missing_since=now() WHERE media_folder_id=$1`, tv.ID)
-	_, err := h.ApplyAdminItemMatch(ctx, source, req)
-	if problem, ok := errors.AsType[*APIError](err); !ok || problem.Status != http.StatusConflict {
-		t.Errorf("other library offline: got %v, want conflict", err)
+	if scenario != "regular" && scenario != "specials" {
+		checkMatchInterruption(t, scenario, h, svc, source, destination, tv.ID, req)
+		return
 	}
-	exec(`UPDATE media_files SET missing_since=NULL WHERE media_folder_id=$1`, tv.ID)
-	result, err := h.ApplyAdminItemMatch(ctx, source, req)
-	if err != nil || result.ContentID != destination || svc.retryID != destination {
-		t.Fatalf("apply = %+v, retry = %q, error = %v", result, svc.retryID, err)
-	}
+	checkMatchRetry(t, h, svc, source, destination, tv.ID, req)
 	if chosen, err := items.IdentityChosen(ctx, destination); err != nil || !chosen {
 		t.Fatalf("split lost the choice before retry: %v", err)
 	}
@@ -117,7 +117,7 @@ func checkSeriesMatch(t *testing.T, season int) {
 		t.Fatalf("identified %s, want %s", svc.lastProcess.ContentID, destination)
 	}
 	var ok bool
-	err = pool.QueryRow(ctx, `SELECT
+	err := pool.QueryRow(ctx, `SELECT
         EXISTS (SELECT 1 FROM media_files f JOIN media_item_groups g USING (media_folder_id,content_group_key,content_id)
             JOIN media_item_roots r USING (media_folder_id,canonical_root_path,content_id)
             JOIN media_item_provider_ids p USING (content_id)
@@ -148,6 +148,10 @@ func matchSeriesLibraries(t *testing.T, pool *pgxpool.Pool, suffix string) (Libr
 	t.Helper()
 	ctx := t.Context()
 	plugin := insertMetadataProvider(t, pool, "test.series."+suffix)
+	// Like Sportarr, this provider only runs when selected explicitly.
+	if _, err := pool.Exec(ctx, `UPDATE plugin_capabilities SET metadata='{"default_enabled":false}' WHERE plugin_installation_id=$1`, plugin); err != nil {
+		t.Fatal(err)
+	}
 	folders := catalog.NewFolderRepository(pool)
 	queue := &flakyScanQueue{calls: 1}
 	libraries := &LibraryHandler{folderRepo: folders, ChainRepo: metadata.NewChainRepository(pool), ScanQueue: queue}
@@ -220,5 +224,115 @@ func TestExistingMatchOwnerDB(t *testing.T) {
 	target.providerIDs["league"] = from
 	if err := moveMatchClaims(ctx, tx, from, target, 0); err != nil {
 		t.Fatalf("different related ID on destination: %v", err)
+	}
+	for _, id := range []string{from, to} {
+		var got string
+		err := tx.QueryRow(ctx, `SELECT provider_id FROM media_item_provider_ids WHERE content_id=$1 AND provider='extra'`, id).Scan(&got)
+		if err != nil || got != id {
+			t.Errorf("related ID on %q = %q, want %q: %v", id, got, id, err)
+		}
+	}
+}
+
+func checkMatchRetry(t *testing.T, h *AdminMatchHandler, svc *fakeMatchMetadataService, source, destination string, tv int, req AdminMatchApplyRequest) {
+	t.Helper()
+	ctx := t.Context()
+	svc.processResult = &metadata.ProcessResult{}
+	setOffline := func(offline bool) {
+		t.Helper()
+		if _, err := h.Split.pool.Exec(ctx, `UPDATE media_files SET missing_since=CASE WHEN $1 THEN now() END WHERE media_folder_id=$2`, offline, tv); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setOffline(true)
+	_, err := h.ApplyAdminItemMatch(ctx, source, req)
+	if problem, ok := errors.AsType[*APIError](err); !ok || problem.Status != http.StatusConflict {
+		t.Errorf("other library offline: got %v, want conflict", err)
+	}
+	setOffline(false)
+	result, err := h.ApplyAdminItemMatch(ctx, source, req)
+	if err != nil || result.ContentID != destination || svc.retryID != destination {
+		t.Fatalf("apply = %+v, retry = %q, error = %v", result, svc.retryID, err)
+	}
+	// Neither the fake Identify nor its retry writes debt. Recovery must
+	// already have been persisted by the transaction that moved the files.
+	var recovery bool
+	err = h.Split.pool.QueryRow(ctx, `SELECT EXISTS (SELECT FROM metadata_refresh_debt
+		WHERE target_type='item' AND content_id=$1 AND next_refresh_at > now())`, destination).Scan(&recovery)
+	if err != nil || !recovery {
+		t.Errorf("saved match lacks a recovery request: %v", err)
+	}
+}
+
+type editingChainService struct {
+	*fakeMatchMetadataService
+	change func()
+}
+
+func (s editingChainService) PrepareSeriesMatch(ctx context.Context, item *models.MediaItem, folder int, folders []int, ids map[string]string) (*metadata.SeriesMatchTarget, error) {
+	choice, err := s.fakeMatchMetadataService.PrepareSeriesMatch(ctx, item, folder, folders, ids)
+	s.change()
+	return choice, err
+}
+
+func checkMatchInterruption(t *testing.T, scenario string, h *AdminMatchHandler, svc *fakeMatchMetadataService, source, destination string, tv int, req AdminMatchApplyRequest) {
+	t.Helper()
+	ctx := t.Context()
+	selected := *req.LibraryID
+	if scenario == "chain edited" || scenario == "fallback enabled" {
+		checkChainEdit(t, h, svc, source, tv, req, scenario)
+		return
+	}
+	scope := access.MetadataCurationScope{LibraryIDs: []int{selected, tv}}
+	ctx = access.WithMetadataCurationScope(ctx, scope)
+	authorize := scope.Authorizer()
+	ctx = access.WithMetadataCurationAuthorizer(ctx, func(ctx context.Context, libraries []int) error {
+		if scenario == "destination unavailable" && svc.lastProcess.ContentID == destination {
+			return access.ErrMetadataCurationScope
+		}
+		return authorize(ctx, libraries)
+	})
+	svc.processErr = access.ErrMetadataCurationScope
+	svc.processResult = nil
+	result, err := h.ApplyAdminItemMatch(ctx, source, req)
+	var queued bool
+	if qErr := h.Split.pool.QueryRow(ctx, `SELECT EXISTS (SELECT FROM metadata_refresh_debt WHERE content_id=$1)`, destination).Scan(&queued); qErr != nil || queued || svc.retryID != "" {
+		t.Fatalf("refused write must not queue an automatic retry: %v", qErr)
+	}
+	if scenario == "destination unavailable" {
+		if problem, ok := errors.AsType[*APIError](err); !ok || problem.Status != http.StatusForbidden || result.ContentID != "" {
+			t.Fatalf("unexpected response: %+v, %v", result, err)
+		}
+	} else if err != nil || result.ContentID != destination || !result.Updated {
+		t.Fatalf("lost the committed destination: %+v, %v", result, err)
+	}
+}
+
+func checkChainEdit(t *testing.T, h *AdminMatchHandler, svc *fakeMatchMetadataService, source string, tv int, req AdminMatchApplyRequest, scenario string) {
+	t.Helper()
+	ctx := t.Context()
+	pool := h.Split.pool
+	h.Split.metadata = editingChainService{svc, func() {
+		repo := metadata.NewChainRepository(pool)
+		entries, err := repo.GetChain(ctx, *req.LibraryID, "series")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if scenario == "fallback enabled" {
+			_, err = pool.Exec(ctx, `UPDATE plugin_capabilities SET metadata='{"default_enabled":true}' WHERE plugin_installation_id=$1`, entries[0].PluginInstallationID)
+		} else {
+			err = repo.SetChain(ctx, tv, entries)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}}
+	_, err := h.ApplyAdminItemMatch(ctx, source, req)
+	if problem, ok := errors.AsType[*APIError](err); !ok || problem.Status != http.StatusConflict {
+		t.Errorf("changed chain should prevent transfer: %v", err)
+	}
+	var owner string
+	if err := pool.QueryRow(ctx, `SELECT content_id FROM media_item_provider_ids WHERE provider='meta' AND provider_id=$1`, req.ProviderIDs["meta"]).Scan(&owner); err != nil || owner != source {
+		t.Errorf("provider moved to %q: %v", owner, err)
 	}
 }

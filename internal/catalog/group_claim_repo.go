@@ -136,10 +136,26 @@ func (r *GroupClaimRepository) ClaimAndRelinkFiles(
 }
 
 func (r *GroupClaimRepository) DeleteByFolderAndObservedPathPrefix(ctx context.Context, folderID int, pathPrefix string) error {
+	return deleteObservedGroupClaims(ctx, r.pool, folderID, pathPrefix, "")
+}
+
+// ClearSeriesClaimsTx drops only this series' claims while the caller holds
+// the files being unlinked for Complete Refresh.
+func ClearSeriesClaimsTx(ctx context.Context, tx pgx.Tx, folderID int, pathPrefix, root, seriesID string) error {
+	if root != "" {
+		if _, err := tx.Exec(ctx, `DELETE FROM media_item_roots
+			WHERE media_folder_id=$1 AND canonical_root_path=$2 AND content_id=$3`, folderID, root, seriesID); err != nil {
+			return fmt.Errorf("deleting series root claim: %w", err)
+		}
+	}
+	return deleteObservedGroupClaims(ctx, tx, folderID, pathPrefix, seriesID)
+}
+
+func deleteObservedGroupClaims(ctx context.Context, db itemExecer, folderID int, pathPrefix, owner string) error {
 	pathPrefix = filepath.Clean(pathPrefix)
-	_, err := r.pool.Exec(ctx, `
+	_, err := db.Exec(ctx, `
 		DELETE FROM media_item_groups mig
-		WHERE mig.media_folder_id = $1
+		WHERE mig.media_folder_id = $1 AND ($4='' OR mig.content_id=$4)
 		  AND (
 			EXISTS (
 				SELECT 1
@@ -176,7 +192,7 @@ func (r *GroupClaimRepository) DeleteByFolderAndObservedPathPrefix(ctx context.C
 			  AND mf.missing_since IS NULL
 			  AND NOT (mf.file_path = $2 OR mf.file_path LIKE $3)
 		  )
-	`, folderID, pathPrefix, pathPrefix+"/%")
+	`, folderID, pathPrefix, pathPrefixLike(pathPrefix), owner)
 	if err != nil {
 		return fmt.Errorf("deleting group claims by observed path prefix: %w", err)
 	}

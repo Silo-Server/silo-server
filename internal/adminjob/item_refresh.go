@@ -114,6 +114,7 @@ type itemRefreshFileRepo interface {
 	GetByEpisodeID(ctx context.Context, episodeID string) ([]*models.MediaFile, error)
 	GetByFolderAndPathPrefix(ctx context.Context, folderID int, pathPrefix string) ([]*models.MediaFile, error)
 	ClearContentLinksByPathPrefix(ctx context.Context, folderID int, pathPrefix string) (int, error)
+	ClearSeriesForRefresh(ctx context.Context, folderID int, pathPrefix, root, seriesID string) error
 }
 
 type itemRefreshRootClaimRepo interface {
@@ -795,6 +796,13 @@ func bookRefreshMode(itemType string, mode ItemRefreshMode) ItemRefreshMode {
 }
 
 func (e *ItemRefreshExecutor) prepareCompleteRefresh(ctx context.Context, folder *models.MediaFolder, req ItemRefreshRequest) error {
+	if isSeriesTarget(req.RequestedType) && !librarykind.IsPodcast(folder.Type) {
+		seriesID := req.RequestedSeriesID
+		if req.RequestedType == "series" {
+			seriesID = req.RequestedContentID
+		}
+		return e.fileRepo.ClearSeriesForRefresh(ctx, req.ScanFolderID, req.ScanPath, req.CanonicalRootPath, seriesID)
+	}
 	if req.CanonicalRootPath != "" {
 		if err := e.rootClaimRepo.DeleteByFolderAndRoot(ctx, req.ScanFolderID, req.CanonicalRootPath); err != nil {
 			return fmt.Errorf("deleting root claim: %w", err)

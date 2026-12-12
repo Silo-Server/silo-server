@@ -8,9 +8,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 var ErrRefreshDebtNotFound = errors.New("metadata refresh debt not found")
@@ -152,17 +154,20 @@ func (r *RefreshDebtRepository) UpsertDebt(ctx context.Context, contentID string
 	return r.UpsertTargetDebt(ctx, RefreshTargetItem, contentID, priority, reasonMask, nextRefreshAt)
 }
 
-func (r *RefreshDebtRepository) UpsertTargetDebt(ctx context.Context, targetType, contentID string, priority int, reasonMask int64, nextRefreshAt time.Time) error {
-	if err := r.requireConfigured(); err != nil {
-		return err
-	}
-	targetType = NormalizeRefreshTargetType(targetType)
-	contentID = strings.TrimSpace(contentID)
-	if targetType == "" || contentID == "" || reasonMask == 0 {
+// RecordMatchRefreshTx gives an admin's split a durable recovery path if
+// the server stops before Identify finishes. A successful Identify settles
+// the debt. A delegated curator's work must never become automatic work.
+func RecordMatchRefreshTx(ctx context.Context, tx pgx.Tx, contentID string) error {
+	if _, delegated := access.MetadataCurationScopeFrom(ctx); delegated {
 		return nil
 	}
+	const recoveryDelay = 5 * time.Minute
+	mask := RefreshDebtReasonEpisodeIncomplete
+	_, err := tx.Exec(ctx, upsertTargetDebtSQL, RefreshTargetItem, contentID, refreshDebtPriority(mask), mask, time.Now().UTC().Add(recoveryDelay))
+	return err
+}
 
-	_, err := r.pool.Exec(ctx, `
+const upsertTargetDebtSQL = `
 		INSERT INTO metadata_refresh_debt (
 			target_type,
 			content_id,
@@ -176,7 +181,19 @@ func (r *RefreshDebtRepository) UpsertTargetDebt(ctx context.Context, targetType
 			reason_mask = metadata_refresh_debt.reason_mask | EXCLUDED.reason_mask,
 			next_refresh_at = LEAST(metadata_refresh_debt.next_refresh_at, EXCLUDED.next_refresh_at),
 			updated_at = NOW()
-	`, targetType, contentID, priority, reasonMask, nextRefreshAt.UTC())
+	`
+
+func (r *RefreshDebtRepository) UpsertTargetDebt(ctx context.Context, targetType, contentID string, priority int, reasonMask int64, nextRefreshAt time.Time) error {
+	if err := r.requireConfigured(); err != nil {
+		return err
+	}
+	targetType = NormalizeRefreshTargetType(targetType)
+	contentID = strings.TrimSpace(contentID)
+	if targetType == "" || contentID == "" || reasonMask == 0 {
+		return nil
+	}
+
+	_, err := r.pool.Exec(ctx, upsertTargetDebtSQL, targetType, contentID, priority, reasonMask, nextRefreshAt.UTC())
 	if err != nil {
 		return fmt.Errorf("upserting metadata refresh debt: %w", err)
 	}

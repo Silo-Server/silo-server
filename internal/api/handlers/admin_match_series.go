@@ -8,10 +8,12 @@ import (
 	"slices"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/catalog/reattribute"
 	"github.com/Silo-Server/silo-server/internal/contentid"
+	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -30,6 +32,9 @@ func (h *AdminSplitHandler) splitSeriesMatch(ctx context.Context, source *models
 	}
 
 	choice, err := h.metadata.PrepareSeriesMatch(ctx, source, folderID, folders, ids)
+	if errors.Is(err, metadata.ErrAmbiguousSeriesMatch) {
+		return "", apiError(http.StatusConflict, "conflict", "The selected provider cannot separate this library from the shared series")
+	}
 	if err != nil || choice == nil {
 		return "", err
 	}
@@ -102,6 +107,21 @@ func checkMatchSelection(ctx context.Context, tx pgx.Tx, sourceID string, folder
 	return nil
 }
 
+func checkMatchProvider(ctx context.Context, tx pgx.Tx, sourceID string, folderID int, provider string) error {
+	conflict := apiError(http.StatusConflict, "conflict", "Library provider settings changed or are busy. Retry the match.")
+	exclusive, err := metadata.SeriesProviderExclusiveTx(ctx, tx, sourceID, folderID, provider)
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "55P03" {
+		return conflict
+	}
+	if err != nil {
+		return err
+	}
+	if !exclusive {
+		return conflict
+	}
+	return nil
+}
+
 // Re-read a pre-existing destination after locking it. A concurrent
 // correction may have changed the owner since the provider lookup.
 func checkMatchOwner(ctx context.Context, tx pgx.Tx, target splitTarget) error {
@@ -126,6 +146,8 @@ func checkMatchOwner(ctx context.Context, tx pgx.Tx, target splitTarget) error {
 	return errors.New("series provider owner changed during match")
 }
 
+// A file still awaiting its first match has no competing owner. Its group
+// must follow the corrected files so the matcher finds the new series.
 func moveMatchClaims(ctx context.Context, tx pgx.Tx, sourceID string, target splitTarget, folderID int) error {
 	if _, err := tx.Exec(ctx, `
 		UPDATE media_item_groups g SET content_id=$1,last_seen_at=now()
@@ -135,7 +157,7 @@ func moveMatchClaims(ctx context.Context, tx pgx.Tx, sourceID string, target spl
 		    AND f.content_id=$1)
 		  AND NOT EXISTS (SELECT 1 FROM media_files f WHERE f.media_folder_id=g.media_folder_id
 		    AND f.group_key_version=g.group_key_version AND f.content_group_key=g.content_group_key
-		    AND f.content_id IS DISTINCT FROM $1 AND f.missing_since IS NULL)`, target.contentID, folderID, sourceID); err != nil {
+		    AND f.content_id <> $1 AND f.missing_since IS NULL)`, target.contentID, folderID, sourceID); err != nil {
 		return err
 	}
 	if err := catalog.MarkIdentityChosenTx(ctx, tx, target.contentID); err != nil {

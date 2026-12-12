@@ -3,12 +3,19 @@ package metadata
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
 	"strings"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/Silo-Server/silo-server/internal/contentid"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
+
+// ErrAmbiguousSeriesMatch means a choice neither confirms the shared item
+// nor identifies a provider claim the selected library can take.
+var ErrAmbiguousSeriesMatch = errors.New("cannot separate this provider choice from the shared series")
 
 // SeriesMatchTarget describes a verified choice that needs a separate series.
 // A provider without a canonical anchor uses an existing owner or a local ID.
@@ -45,10 +52,10 @@ func (s *MetadataService) PrepareSeriesMatch(ctx context.Context, source *models
 		return nil, err
 	}
 	provider, err := s.separateSeriesProvider(ctx, folderID, folders, chain, ids)
-	if err != nil || (!anchored && provider == "") {
+	if err != nil {
 		return nil, err
 	}
-	if !anchored && !contentid.IsProviderAnchored(source.ContentID) && stored[provider] == ids[provider] {
+	if !anchored && provider != "" && !contentid.IsProviderAnchored(source.ContentID) && stored[provider] == ids[provider] {
 		return nil, nil
 	}
 	detail, chosen, err := verifySeriesChoice(ctx, chain, ids, s.resolveFolderLanguage(ctx, folderID))
@@ -65,7 +72,14 @@ func (s *MetadataService) PrepareSeriesMatch(ctx context.Context, source *models
 		provider = ""
 	}
 	if !anchored && provider == "" {
-		return nil, nil
+		// A shared provider can confirm its own existing local match.
+		// Without that confirmation, falling through would edit both libraries.
+		for key, id := range chosen {
+			if id != "" && stored[key] == id && !contentid.IsProviderAnchored(source.ContentID) {
+				return nil, nil
+			}
+		}
+		return nil, ErrAmbiguousSeriesMatch
 	}
 	target := &SeriesMatchTarget{
 		ContentID: anchor, Provider: provider, VerifiedIDs: chosen,
@@ -125,6 +139,94 @@ func (s *MetadataService) separateSeriesProvider(ctx context.Context, folderID i
 		}
 	}
 	return provider, nil
+}
+
+// SeriesProviderExclusiveTx rechecks separateSeriesProvider after the
+// provider lookup. Folder locks fence chain inserts through their foreign
+// key. NOWAIT lets a concurrent settings edit win without a deadlock.
+func SeriesProviderExclusiveTx(ctx context.Context, tx pgx.Tx, source string, selected int, provider string) (bool, error) {
+	if _, err := tx.Exec(ctx, `
+		SELECT f.id FROM media_folders f JOIN media_item_libraries l ON l.media_folder_id=f.id
+		WHERE l.content_id=$1 ORDER BY f.id FOR UPDATE OF f NOWAIT`, source); err != nil {
+		return false, err
+	}
+	// A series level supersedes the legacy flat chain. As in
+	// ResolveChainWithChecker, zero enabled entries selects the defaults.
+	rows, err := tx.Query(ctx, `
+		WITH settings AS MATERIALIZED (
+			SELECT c.media_folder_id,c.capability_id,c.content_level,c.enabled,p.enabled AS installed
+			FROM media_item_libraries l JOIN library_provider_chains c USING (media_folder_id)
+			JOIN plugin_installations p ON p.id=c.plugin_installation_id
+			WHERE l.content_id=$1 AND c.content_level IN ('series','')
+			FOR SHARE OF c,p NOWAIT
+		)
+		SELECT l.media_folder_id, count(*) FILTER (WHERE s.enabled)=0,
+		       array_agg(s.capability_id) FILTER (WHERE s.enabled AND s.installed)
+		FROM media_item_libraries l LEFT JOIN settings s ON l.media_folder_id=s.media_folder_id
+		  AND (s.content_level='series' OR NOT EXISTS (
+			SELECT 1 FROM settings x WHERE x.media_folder_id=l.media_folder_id AND x.content_level='series'
+		  ))
+		WHERE l.content_id=$1 GROUP BY l.media_folder_id`, source)
+	if err != nil {
+		return false, err
+	}
+	type chain struct {
+		Folder   int
+		Fallback bool
+		Keys     []string
+	}
+	chains, err := pgx.CollectRows(rows, pgx.RowToStructByPos[chain])
+	if err != nil {
+		return false, err
+	}
+	var defaults []string
+	if slices.ContainsFunc(chains, func(c chain) bool { return c.Fallback }) {
+		defaults, err = defaultSeriesProvidersTx(ctx, tx)
+		if err != nil {
+			return false, err
+		}
+	}
+	found := false
+	for _, c := range chains {
+		if c.Fallback {
+			c.Keys = defaults
+		}
+		if c.Folder == selected {
+			found = slices.Contains(c.Keys, provider)
+			for _, anchor := range trustedSearchIDKeys {
+				if slices.Contains(c.Keys, anchor) {
+					return false, nil
+				}
+			}
+		} else if slices.Contains(c.Keys, provider) {
+			return false, nil
+		}
+	}
+	return found, nil
+}
+
+func defaultSeriesProvidersTx(ctx context.Context, tx pgx.Tx) ([]string, error) {
+	rows, err := tx.Query(ctx, `
+		SELECT pc.capability_id,pc.metadata FROM plugin_capabilities pc
+		JOIN plugin_installations p ON p.id=pc.plugin_installation_id
+		WHERE pc.capability_type='metadata_provider.v1' AND p.enabled
+		FOR SHARE OF pc,p NOWAIT`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var keys []string
+	for rows.Next() {
+		var key string
+		var raw []byte
+		if err := rows.Scan(&key, &raw); err != nil {
+			return nil, err
+		}
+		if providerEligibleForFallback(raw, matchContentTypeSeries) {
+			keys = append(keys, key)
+		}
+	}
+	return keys, rows.Err()
 }
 
 type seriesLookup struct {
@@ -190,4 +292,25 @@ func lookupSeriesChoice(ctx context.Context, p MetadataProvider, key string, ids
 	verified := canonicalIdentityProviderIDs(result.ProviderIDs)
 	verified[key] = ids[key]
 	return result, verified, nil
+}
+
+// RequestMatchRefresh retries a committed match immediately, even for a
+// parked episode lookup. Keep the library and the caller's authority on
+// the retry. Using Process directly avoids turning a curator's failure into
+// an automatic refresh without that authority.
+func (s *MetadataService) RequestMatchRefresh(ctx context.Context, contentID string, folderID int) {
+	if !s.claimOnDemandMetadataRefresh(RefreshTargetItem, contentID) {
+		return
+	}
+	go func() {
+		defer s.releaseOnDemandMetadataRefresh(RefreshTargetItem, contentID)
+		retry, cancel := context.WithTimeout(context.WithoutCancel(ctx), metadataOnDemandRefreshTimeout)
+		defer cancel()
+		_, err := s.Process(retry, ProcessRequest{
+			ContentID: contentID, FolderID: formatFolderID(folderID), Mode: ModeScheduledRefresh,
+		})
+		if err != nil {
+			slog.WarnContext(retry, "metadata: saved match refresh failed", "content_id", contentID, "error", err)
+		}
+	}()
 }
