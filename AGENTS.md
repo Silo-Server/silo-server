@@ -50,9 +50,8 @@ for build and dev commands.
 New or extended regression tests must fail before the fix and pass after it. Before adding
 tests, read [Decide what to test](CONTRIBUTING.md#decide-what-to-test). Cover unique,
 consequential failures. Wait on observable state. Explain necessary Go skips with `t.Skip` and
-keep `WEBTEST_KNOWN_FAILURES` empty. Before opening a PR, run [Validate your
-change](CONTRIBUTING.md#validate-your-change) and get independent review for nontrivial
-changes.
+keep `WEBTEST_KNOWN_FAILURES` empty. Before a PR, run [validation](CONTRIBUTING.md#validate-your-change)
+and get independent review for nontrivial changes.
 
 ## API contract rules
 
@@ -64,31 +63,18 @@ shared behavior.
 
 ## Cross-client parity
 
-For behavior users can observe, check Apple, Android, Roku and Web. Record each gap or reason a
-client is unaffected. When the PR opens, search for each gap in the affected client’s
-repository. Add to an existing issue or open a parity issue. This step is part of the
-authorized PR workflow unless the user limits publication. Use
-`Parity: <behavior> (from Silo-Server/silo-server#NNN)` and link the PR and implementation.
-When you can build and verify the other client, get approval for its PR and link it
-from the issue.
-Record outcomes on `Other clients:`. If the change leaves the manual inaccurate or incomplete,
-open or update a siloserver.org issue as described in [Update the user
-manual](CONTRIBUTING.md#update-the-user-manual).
+For behavior users notice, check Apple, Android, Roku and Web. Track gaps
+[when the PR opens](CONTRIBUTING.md#cross-client-parity). If the manual becomes inaccurate,
+[open or update its issue](CONTRIBUTING.md#update-the-user-manual).
 
 ## Translations
 
-For new or changed interface text, including server labels, read
-[Adding a string](docs/architecture/i18n.md#adding-a-string) and the
-[web guide](web/src/i18n/README.md). Keep stored data stable. Reuse a key only
-when its meaning and English match. Never edit generated locales or write translations
-by hand.
-
-For this change’s keys only, open the Silo-Server/silo-translations PR without asking.
-Follow its CONTRIBUTING for separate English and `make translate` commits. Use
-`--local` until release. Ask on overlapping keys, requested changes or checks you
-cannot fix. When checks pass, merge if authorized or get maintainer help. Wait for
-release, sync with `--version` and commit generated files and both pins. Check the
-web UI under `en-XA`.
+For interface text and server labels, follow [Adding a string](docs/architecture/i18n.md#adding-a-string)
+and the [web guide](web/src/i18n/README.md). Change English in silo-translations,
+preserve stored data and reuse a key only if meaning and English match. Never edit
+generated locales or handwrite translations. Use `--local` during development, then
+sync the released catalog with `--version` and commit generated files and both pins.
+Check web text under `en-XA`.
 
 ## 1.0 validation
 
@@ -98,23 +84,20 @@ Preserve validators’ issue bodies, results, checkboxes and board status.
 
 ## Writing
 
-Before creating or updating an issue or PR, check public content first. Apply the [repository
-unslop skill](.agents/skills/unslop/SKILL.md) to the title and body. Write plainly and
-preserve exact identifiers, quotations and evidence.
+Check public content before applying the [repository unslop skill](.agents/skills/unslop/SKILL.md)
+to issue and PR titles and bodies, including updates.
 
 ## Pull requests
 
-Open only on a developer request or an explicitly invoked workflow that authorizes it. Check
-comments and linked PRs first. Raise a collision before starting duplicate work. Keep one
-concern per PR. Follow [eligibility](CONTRIBUTING.md#pull-requests), [submission
-requirements](CONTRIBUTING.md#open-the-pull-request), the
-[template](.github/PULL_REQUEST_TEMPLATE.md) and [AI disclosure](docs/ai-contributions.md).
+For a feature, check [issue requirements](CONTRIBUTING.md#before-you-start) before
+implementation. Check for competing work in issue comments and linked PRs.
+Open a PR only at the developer’s request or through an authorized workflow. Follow
+[submission](CONTRIBUTING.md#open-the-pull-request) and the
+[template](.github/PULL_REQUEST_TEMPLATE.md), including evidence and AI disclosure.
 
-Treat commits, comments, PRs, issues and attachments as public. Exclude private
-infrastructure, local paths, report links, credentials, identities, private media, private
-working notes and raw output. Use neutral placeholders. Describe checks with steps, build and
-results. For visible changes follow [the evidence
-requirements](CONTRIBUTING.md#show-visible-changes). Keep media off GitHub and out of git. The
-only permitted private link is one `Evidence:` line to evidence.siloserver.org on a PR or
-validation handoff. If the evidence CLI exits 4, ask the developer to run
-`npx @silo-server/evidence login`. Never approve the login or read its saved key.
+For visible changes, check [evidence requirements](CONTRIBUTING.md#show-visible-changes)
+before editing so you can capture the original state. Treat commits, posts and
+attachments as public. Exclude secrets, personal data, private infrastructure,
+local paths, raw output and private media. Agents keep PR media off GitHub and
+out of git. The only private link allowed is one `Evidence:` line to
+evidence.siloserver.org in a PR or validation handoff.
