@@ -124,20 +124,19 @@ export const isPersonMissingState = (query: Query) =>
  * which decides what the cards offer, are read again alongside.
  */
 export async function recoverPersonMissingState(queryClient: QueryClient) {
-  const lists = queryClient.getQueryCache().findAll({ queryKey: requestKeys.personMissingAll() });
   await Promise.all([
     restartPersonMissingLists(queryClient),
     refreshPersonMissingCapability(queryClient),
-    lists.length > 0 ? readAgain(queryClient, requestKeys.status()) : undefined,
+    readQueryAgain(queryClient, requestKeys.status()),
   ]);
 }
 
 /**
  * Reads a query again for the access after a change. A read still in flight
- * answers for the access before it, and a refetch would join it, so it is
- * cancelled first.
+ * answers for the access before it, and a refetch of a query without data yet
+ * would join it, so it is cancelled first.
  */
-async function readAgain(queryClient: QueryClient, queryKey: QueryKey) {
+export async function readQueryAgain(queryClient: QueryClient, queryKey: QueryKey) {
   const filters = { queryKey, exact: true };
   if (queryClient.getQueryCache().findAll(filters).length === 0) return;
   await queryClient.cancelQueries(filters);
@@ -146,7 +145,7 @@ async function readAgain(queryClient: QueryClient, queryKey: QueryKey) {
 
 /** Reads the request-block check for the missing lists again. */
 function refreshPersonMissingCapability(queryClient: QueryClient) {
-  return readAgain(queryClient, requestKeys.personMissingCapability());
+  return readQueryAgain(queryClient, requestKeys.personMissingCapability());
 }
 
 /**

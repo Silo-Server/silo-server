@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { personKeys, requestKeys } from "@/hooks/queries/keys";
 import { dropPersonMissingLists } from "@/hooks/queries/people";
+import { readQueryAgain } from "@/components/realtimeCatalogInvalidation";
 import { useRequestFeatureStatus } from "@/hooks/queries/useRequests";
 import { useSubmitMediaRequest } from "@/hooks/useSubmitMediaRequest";
 import { useUICustomization } from "@/hooks/useUICustomization";
@@ -77,7 +78,7 @@ export default function PersonMissingTitles({
   // A list loaded while requests were off reads requests_disabled; once the
   // status says they are on, reload it (once per list and status answer, so
   // a server that still refuses cannot loop).
-  const requestsOn = featureStatus.data?.requests_enabled === true;
+  const requestsOn = !featureStatus.isError && featureStatus.data?.requests_enabled === true;
   const listSaysOff = items.some((item) => item.request.reason === "requests_disabled");
   const reloadedFor = useRef<string | null>(null);
   const { refetch, isFetchNextPageError, error } = query;
@@ -136,13 +137,12 @@ export default function PersonMissingTitles({
   useEffect(() => {
     if (!refusal) return;
     void dropPersonMissingLists(queryClient);
-    const decider = {
-      queryKey:
-        refusal === "permission_denied"
-          ? requestKeys.personMissingCapability()
-          : personKeys.detail(personId),
-    };
-    void queryClient.cancelQueries(decider).then(() => queryClient.invalidateQueries(decider));
+    void readQueryAgain(
+      queryClient,
+      refusal === "permission_denied"
+        ? requestKeys.personMissingCapability()
+        : personKeys.detail(personId),
+    );
   }, [refusal, errorUpdatedAt, queryClient, personId]);
 
   // A read always holds at least one page, so no pages means held.
@@ -166,7 +166,12 @@ export default function PersonMissingTitles({
       <Button
         variant="outline"
         size="sm"
-        onClick={() => (cursorRefused || held ? startOver() : void refetch())}
+        onClick={() => {
+          if (cursorRefused || held) return startOver();
+          // A list that loaded fine is not read again for a failed status.
+          if (!(featureStatus.isError && query.isSuccess)) void refetch();
+          if (featureStatus.isError) void featureStatus.refetch();
+        }}
       >
         <RefreshCw className="size-4" />
         {t("common.retry")}
@@ -175,9 +180,10 @@ export default function PersonMissingTitles({
   );
   // A failed later page keeps the titles read so far; only a failed first
   // page replaces the grid. A failed refresh keeps the list it had, with a
-  // retry above it, whether or not the list has more to load.
+  // retry above it, whether or not the list has more to load; so does a
+  // failed request-status read, which leaves the cards inert.
   if (!query.data || refusal || cursorRefused || held) return loadFailed("py-16");
-  const refreshFailed = query.isRefetchError ? loadFailed("py-6") : null;
+  const refreshFailed = query.isRefetchError || featureStatus.isError ? loadFailed("py-6") : null;
 
   const linked = query.data.pages[0]?.tmdb_linked ?? false;
   if (!linked || items.length === 0) {

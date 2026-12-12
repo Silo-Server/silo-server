@@ -14,6 +14,7 @@ const submit = vi.hoisted(() => vi.fn());
 const featureStatus = vi.hoisted(() => ({
   data: { requests_enabled: true } as { requests_enabled: boolean } | undefined,
   isError: false,
+  refetch: vi.fn(),
 }));
 vi.mock("@/hooks/queries/useRequests", () => ({
   useRequestFeatureStatus: () => featureStatus,
@@ -152,6 +153,17 @@ it.each([
   expect(await screen.findByText("Heat")).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Heat/ })).toBeNull();
   expect(screen.queryAllByRole("link")).toHaveLength(0);
+});
+
+it("says the request status failed and reads it again on retry", async () => {
+  // The inert cards are explained, and the viewer can read the status again.
+  featureStatus.isError = true;
+  load.mockResolvedValue({ tmdb_linked: true, items: [title()] });
+  mount();
+
+  expect(await screen.findByText("Heat")).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: /retry|try again/i }));
+  expect(featureStatus.refetch).toHaveBeenCalled();
 });
 
 it("reloads a list cached while requests were off once requests are on", async () => {
@@ -414,28 +426,6 @@ it("drops a list whose refresh meets a refused cursor", async () => {
   expect(client.getQueryData(sibling)).toBeUndefined();
 });
 
-it("starts over at a refused cursor instead of retrying it", async () => {
-  // With the app's retry-once policy, a retry of the refused cursor that
-  // then failed another way would hide the refusal.
-  stubIntersecting();
-  load
-    .mockResolvedValueOnce({
-      tmdb_linked: true,
-      items: [title()],
-      page: { has_more: true, next_cursor: "c1" },
-    })
-    .mockRejectedValueOnce(invalidCursor())
-    .mockResolvedValue({
-      tmdb_linked: true,
-      items: [title(undefined, undefined, 2, "Ronin")],
-      page: { has_more: false },
-    });
-  mount(new QueryClient({ defaultOptions: { queries: { retry: 1, retryDelay: 0 } } }));
-
-  expect(await screen.findByText("Ronin")).toBeTruthy();
-  expect(load.mock.calls.map((call) => call[2])).toEqual([undefined, "c1", undefined]);
-});
-
 it("keeps a list refused a second time empty until it starts over", async () => {
   // The automatic restart runs once; a second refusal drops the pages too,
   // so a later cache update cannot bring them back.
@@ -501,8 +491,10 @@ it("starts again from the first page when the server refuses the cursor", async 
       page: { has_more: false },
     });
   // The refusal says the viewer's access changed, so another filter cached
-  // under the old access goes too.
-  const client = newClient();
+  // under the old access goes too. Under the app's retry-once policy the
+  // refused cursor is not retried: a retry that then failed another way
+  // would hide the refusal.
+  const client = new QueryClient({ defaultOptions: { queries: { retry: 1, retryDelay: 0 } } });
   const sibling = requestKeys.personMissing("7", "series");
   client.setQueryData(sibling, {
     pages: [{ tmdb_linked: true, items: [] }],
