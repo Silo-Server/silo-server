@@ -613,6 +613,7 @@
 # nothing, on the attempt or on its device or subscription.
 ./internal/notifications TestPushSkipsSendWithoutEnoughLeaseDB
 ./internal/notifications TestPushSendRunsInsideTheClaimLeaseDB
+./internal/notifications TestPushRetryRecordsWithOneConnectionDB
 ./internal/notifications TestPushLateFinishAfterReclaimLeavesTheNewClaimDB
 ./internal/notifications TestPushExpiredClaimCannotFinalizeDB
 ./internal/notifications TestPushRetryKeepsRelayOwnerDB
@@ -620,6 +621,7 @@
 ./internal/notifications TestPushLostFirstReplyOnLastAttemptDB
 ./internal/notifications TestPushFinalReplayEvidenceDB
 ./internal/notifications TestPushRetryFitsOriginalWindowDB
+./internal/notifications TestPushRetryDateAtReplayDeadlineDB
 ./internal/notifications TestPushProviderRefusalAcrossClaimsDB
 ./internal/notifications TestPushRetryAfterRelayLimitDB
 ./internal/notifications TestPushCachedFCMRejectionDB

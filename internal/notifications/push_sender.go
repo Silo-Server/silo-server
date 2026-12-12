@@ -76,15 +76,26 @@ func pushRetryDelay(completedAttempt int) (time.Duration, bool) {
 	return pushRetrySchedule[completedAttempt] - pushRetrySchedule[completedAttempt-1], true
 }
 
-// Use one database clock reading for both Retry-After forms, the scheduled
-// retry and the cutoff. A hint can lengthen the wait but never shorten it.
-func pushRetryAt(now time.Time, deadline *time.Time, delay time.Duration, retryAfter string) *time.Time {
-	delay = max(delay, parseRetryAfter(retryAfter, now))
-	next := now.Add(delay)
-	if delay > pushRelayMaxRetryAfter || (deadline != nil && !next.Before(*deadline)) {
+// PostgreSQL decides whether the retry fits after locking the claim.
+// Keep the interim diagnostic separate from the terminal outcome in case
+// an admission refusal leaves an earlier dispatch unresolved.
+type pushRetry struct {
+	delay     time.Duration
+	notBefore *time.Time
+	reason    string
+	message   string
+}
+
+func planPushRetry(completed int, result pushSendResult) *pushRetry {
+	delay, more := pushRetryDelay(completed)
+	if !more || !retryableHTTPStatus(result.HTTPStatus) {
 		return nil
 	}
-	return &next
+	hint, date := retryAfterHint(result.retryAfter)
+	if hint > pushRelayMaxRetryAfter {
+		return nil
+	}
+	return &pushRetry{delay: max(delay, hint), notBefore: date}
 }
 
 func terminalAPNsDeviceRejection(status int, code, message string) bool {
@@ -293,13 +304,7 @@ func (s *pushSender) processAttempt(ctx context.Context, attempt PushDeliveryAtt
 	if result.OK {
 		return s.finalize(ctx, attempt, PushOutcomeDelivered, result, nil)
 	}
-	next, err := s.nextRetry(ctx, attempt, result)
-	if err != nil {
-		if ctx.Err() == nil {
-			s.logger.WarnContext(ctx, "push retry window lookup failed", "attempt_id", attempt.ID, "error", err)
-		}
-		return nil
-	}
+	retry := planPushRetry(attempt.AttemptNumber+1, result)
 	// Schedule from the current refusal. Only a proven stop before dispatch
 	// lets us carry a previous provider answer through this claim.
 	if result.evidence == relayAdmissionLimited || result.evidence == relayNotDispatched {
@@ -307,26 +312,14 @@ func (s *pushSender) processAttempt(ctx context.Context, attempt PushDeliveryAtt
 			result = prior
 		}
 	}
-	if next != nil {
-		return s.finalize(ctx, attempt, PushOutcomeRetrying, result, next)
+	if retry != nil {
+		retry.reason, retry.message = result.UpstreamReason, result.Message
 	}
 	// Once retries end, an admission failure cannot settle a previous POST.
 	if result.evidence == relayDispatchUncertain || (*attempt.relayOwner != "" && result.evidence != relayLedgerAnswer) {
 		result = result.asDeliveryUnknown()
 	}
-	return s.finalize(ctx, attempt, PushOutcomeFailed, result, nil)
-}
-
-func (s *pushSender) nextRetry(ctx context.Context, attempt PushDeliveryAttempt, result pushSendResult) (*time.Time, error) {
-	delay, more := pushRetryDelay(attempt.AttemptNumber + 1)
-	if !more || !retryableHTTPStatus(result.HTTPStatus) {
-		return nil, nil
-	}
-	now, deadline, err := s.devices.pushRetryWindow(ctx, attempt.ID)
-	if err != nil {
-		return nil, err
-	}
-	return pushRetryAt(now, deadline, delay, result.retryAfter), nil
+	return s.finalize(ctx, attempt, PushOutcomeFailed, result, retry)
 }
 
 func (s *pushSender) failLocally(ctx context.Context, attempt PushDeliveryAttempt, reason, message string) *PushDeliveryAttempt {
@@ -339,8 +332,10 @@ func (s *pushSender) failLocally(ctx context.Context, attempt PushDeliveryAttemp
 	return s.finalize(ctx, attempt, PushOutcomeFailed, result, nil)
 }
 
-func (s *pushSender) finalize(ctx context.Context, attempt PushDeliveryAttempt, outcome string, result pushSendResult, nextRetryAt *time.Time) *PushDeliveryAttempt {
-	updated, err := s.devices.FinalizePushAttempt(ctx, attempt, outcome, result, nextRetryAt)
+func (s *pushSender) finalize(ctx context.Context, attempt PushDeliveryAttempt, outcome string, result pushSendResult, retry *pushRetry) *PushDeliveryAttempt {
+	ctx, cancel := context.WithDeadline(ctx, attempt.claimedAt.Add(webhookClaimLease))
+	defer cancel()
+	updated, err := s.devices.FinalizePushAttempt(ctx, attempt, outcome, result, retry)
 	if err != nil && ctx.Err() == nil {
 		s.logger.WarnContext(ctx, "finalize push attempt failed", "attempt_id", attempt.ID, "error", err)
 	}

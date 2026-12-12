@@ -511,10 +511,12 @@ func TestPushSenderRetriesLaterWhenAFailedIdentityLookupMismatchesTheRecordedAtt
 // idempotency window.
 func TestPushRetryDelayTreatsRetryAfterAsAMinimum(t *testing.T) {
 	now := time.Date(2026, 10, 12, 9, 0, 0, 0, time.UTC)
-	delay, _ := pushRetryDelay(1)
+	plan := func(header string) *pushRetry {
+		return planPushRetry(1, pushSendResult{HTTPStatus: http.StatusTooManyRequests, retryAfter: header})
+	}
 	for _, header := range []string{"86400", "9223372037", "9223372036854775808"} {
-		if next := pushRetryAt(now, nil, delay, header); next != nil {
-			t.Errorf("Retry-After %q allowed an early retry at %v", header, next)
+		if plan(header) != nil {
+			t.Errorf("Retry-After %q allowed an early retry", header)
 		}
 	}
 	for _, tc := range []struct {
@@ -524,17 +526,14 @@ func TestPushRetryDelayTreatsRetryAfterAsAMinimum(t *testing.T) {
 		{"", 30 * time.Second},
 		{"1", 30 * time.Second},
 		{"600", 10 * time.Minute},
-		{now.Add(10 * time.Minute).Format(http.TimeFormat), 10 * time.Minute},
 		{"82800", 23 * time.Hour},
 	} {
-		next := pushRetryAt(now, nil, delay, tc.header)
-		if next == nil || !next.Equal(now.Add(tc.wait)) {
-			t.Errorf("retry after %q = %v, want a wait of %v", tc.header, next, tc.wait)
+		if retry := plan(tc.header); retry == nil || retry.delay != tc.wait {
+			t.Errorf("retry after %q = %+v, want a wait of %v", tc.header, retry, tc.wait)
 		}
 	}
-	deadline := now.Add(10 * time.Minute)
-	if next := pushRetryAt(now, &deadline, delay, "600"); next != nil {
-		t.Fatalf("scheduled a retry at the replay deadline: %v", next)
+	if retry := plan(now.Format(http.TimeFormat)); retry == nil || retry.notBefore == nil || !retry.notBefore.Equal(now) {
+		t.Fatal("lost the absolute retry time")
 	}
 }
 

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -201,6 +202,40 @@ func TestPushSendRunsInsideTheClaimLeaseDB(t *testing.T) {
 	}
 	if latest := attempt.claimedAt.Add(webhookClaimLease - pushFinalizeMargin); deadline.After(latest.Add(time.Second)) {
 		t.Fatalf("relay request deadline %s, want no later than %s (the lease less the finalize margin)", deadline, latest)
+	}
+}
+
+// A retryable relay response may arrive with only the finalization margin
+// left. Model a busy pool that can grant one connection during that time.
+func TestPushRetryRecordsWithOneConnectionDB(t *testing.T) {
+	ctx := t.Context()
+	h := newPushLeaseHarness(t)
+	claim := h.claim(t, h.prefix+"-busy")
+	var replied atomic.Bool
+	var acquisitions atomic.Int32
+	config := h.pool.Config()
+	config.PrepareConn = func(context.Context, *pgx.Conn) (bool, error) {
+		if replied.Load() && acquisitions.Add(1) > 1 {
+			return true, context.DeadlineExceeded
+		}
+		return true, nil
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	h.sender.devices = NewPushDeviceRepository(pool)
+	h.relay = func(*http.Request) (*http.Response, error) {
+		replied.Store(true)
+		resp := relayResponse(429, `{"error":{"code":"upstream_rate_limited","request_id":"busy"}}`)
+		resp.Header.Set("Retry-After", "180")
+		return resp, nil
+	}
+	row := h.sender.processAttempt(ctx, claim)
+	if row == nil || row.Outcome != PushOutcomeRetrying || row.AttemptNumber != 1 || row.NextRetryAt == nil ||
+		row.NextRetryAt.Before(row.AttemptedAt.Add(180*time.Second)) || row.RelayRequestID == nil || *row.RelayRequestID != "busy" {
+		t.Fatalf("could not record the refusal and retry with one connection: %+v", row)
 	}
 }
 
@@ -756,6 +791,44 @@ func TestPushRetryFitsOriginalWindowDB(t *testing.T) {
 				t.Fatalf("expected a 12 hour wait on the database clock, got %s at %v", last.Outcome, last.NextRetryAt)
 			}
 		})
+	}
+}
+
+// Absolute dates let the relay request a retry exactly at the stored
+// cutoff. At that point an ingress refusal cannot settle a lost POST.
+func TestPushRetryDateAtReplayDeadlineDB(t *testing.T) {
+	ctx := t.Context()
+	h := newPushLeaseHarness(t)
+	claim := h.claim(t, h.prefix+"-date")
+	var date time.Time
+	h.relay = func(*http.Request) (*http.Response, error) {
+		if date.IsZero() {
+			return nil, errors.New("lost response")
+		}
+		resp := relayResponse(429, `{"error":{"code":"ingress_rate_limited","request_id":"refused"}}`)
+		resp.Header.Set("Retry-After", date.Format(http.TimeFormat))
+		return resp, nil
+	}
+	if first := h.sender.processAttempt(ctx, claim); first == nil || first.Outcome != PushOutcomeRetrying {
+		t.Fatalf("lost response: %+v", first)
+	}
+	var start time.Time
+	if err := h.pool.QueryRow(ctx, `UPDATE push_delivery_attempts
+		SET relay_started_at = date_trunc('second', clock_timestamp()) - interval '22 hours'
+		WHERE id=$1 RETURNING relay_started_at`, claim.ID).Scan(&start); err != nil {
+		t.Fatal(err)
+	}
+	deadline := start.UTC().Add(23*time.Hour + 55*time.Minute)
+	date = deadline.Add(-time.Second)
+	row := h.sender.processAttempt(ctx, h.reclaimLostPush(t, claim.ID, ""))
+	if row == nil || row.Outcome != PushOutcomeRetrying || row.NextRetryAt == nil || !row.NextRetryAt.Equal(date) {
+		t.Fatalf("expected retry just before expiry, got %+v", row)
+	}
+	date = deadline
+	row = h.sender.processAttempt(ctx, h.reclaimLostPush(t, claim.ID, ""))
+	if row == nil || row.Outcome != PushOutcomeFailed || row.NextRetryAt != nil || row.UpstreamReason == nil ||
+		*row.UpstreamReason != "delivery_unknown" || row.RelayRequestID == nil || *row.RelayRequestID != "refused" {
+		t.Fatalf("expected unresolved delivery at expiry, got %+v", row)
 	}
 }
 
