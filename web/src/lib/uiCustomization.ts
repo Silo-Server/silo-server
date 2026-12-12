@@ -236,14 +236,16 @@ export function cardGridClasses(size: PosterSize): string {
     case "large":
       return "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4";
     default:
-      return "grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-7 xl:grid-cols-8 gap-3";
+      // A narrow cover screen with the letter bar leaves only 80px per
+      // poster at three across. Keep that density for Compact.
+      return "grid grid-cols-2 min-[22.5rem]:grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-7 xl:grid-cols-8 gap-3";
   }
 }
 
 const GRID_COLUMNS: Record<PosterSize, readonly number[]> = {
-  compact: [3, 5, 6, 8, 10],
-  standard: [3, 4, 5, 7, 8],
-  large: [2, 3, 4, 5, 6],
+  compact: [3, 3, 5, 6, 8, 10],
+  standard: [2, 3, 4, 5, 7, 8],
+  large: [2, 2, 3, 4, 5, 6],
 };
 
 /**
@@ -255,7 +257,7 @@ export function gridCardWidthPx(
   viewportWidth: number,
   gridWidth: number,
 ): number {
-  const breakpoint = [640, 768, 1024, 1280].filter((width) => viewportWidth >= width).length;
+  const breakpoint = [360, 640, 768, 1024, 1280].filter((width) => viewportWidth >= width).length;
   const columns = GRID_COLUMNS[size][breakpoint]!;
   const gap = size === "large" ? 16 : 12;
   return (gridWidth - gap * (columns - 1)) / columns;

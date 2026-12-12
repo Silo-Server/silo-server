@@ -106,12 +106,13 @@ function EmptySearch() {
   useDocumentTitle(t("web.catalog.page.searchTitle"));
 
   return (
-    <section className="page-shell flex min-h-[calc(100dvh-10rem)] flex-col items-center justify-center py-16 text-center">
-      <div className="text-muted-foreground mb-6">
+    // Keep the field near the top so it stays visible above a phone keyboard.
+    <section className="search-landing page-shell flex flex-col items-center py-8 text-center lg:min-h-[calc(100dvh-10rem)] lg:justify-center lg:py-16">
+      <div className="text-muted-foreground mb-6 max-lg:hidden">
         <Search className="h-10 w-10" strokeWidth={1.5} />
       </div>
       <h1 className="page-title mb-4">{t("web.catalog.page.searchTitle")}</h1>
-      <p className="page-subtitle mb-8 max-w-xl text-sm sm:text-base">
+      <p className="page-subtitle max-w-xl text-sm max-lg:order-last max-lg:mt-5 sm:text-base lg:mb-8">
         {t("web.catalog.page.searchSubtitle")}
       </p>
       <SearchBar autoFocus prominent />

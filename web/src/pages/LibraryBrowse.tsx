@@ -405,7 +405,11 @@ export default function LibraryBrowse({
   }
 
   return (
-    <div className="space-y-5 py-2 sm:space-y-6">
+    <div
+      className={`space-y-5 py-2 sm:space-y-6 ${
+        reservesLetterBar ? (letterBarColumns === 1 ? "max-lg:pe-6" : "max-lg:pe-14") : ""
+      }`}
+    >
       {libraryType === "series" ? (
         <div className="flex flex-wrap items-center gap-3">
           <span className="text-muted-foreground text-sm font-medium">
@@ -467,7 +471,7 @@ export default function LibraryBrowse({
       ) : (
         <div
           className={
-            reservesLetterBar ? (letterBarColumns === 1 ? "pe-6 sm:pe-9" : "pe-14") : undefined
+            reservesLetterBar ? (letterBarColumns === 1 ? "lg:pe-9" : "lg:pe-14") : undefined
           }
         >
           <ItemGrid

@@ -97,13 +97,9 @@ export default function LibraryHeader({
       className={cn("library-marquee-header gap-0", overlay && "is-overlay")}
       data-scrolled={overlay ? (scrolled ? "true" : "false") : undefined}
     >
-      {/* Eyebrow is hidden on mobile — the top nav already identifies the
-          current page, and at narrow widths it would either crowd out the
-          tab pills or truncate to "LIBRAR…". From sm up it takes the room the
-          controls leave, so it gives way before the tabs have to scroll: first
-          the "Library /" prefix goes, so the library name stays readable, then
-          the whole eyebrow. */}
-      <div className="@container hidden min-w-0 flex-1 items-center gap-4 sm:flex">
+      {/* The phone header names the library. On desktop the prefix and
+          then the whole eyebrow give way before the tabs have to scroll. */}
+      <div className="@container hidden min-w-0 flex-1 items-center gap-4 lg:flex">
         <p className="hero-eyebrow me-6 truncate @max-[7.5rem]:hidden">
           <span className="@max-[15.5rem]:hidden">{t("web.library.header.eyebrow")}</span>
           {/* eslint-disable-next-line formatjs/no-literal-string-in-jsx -- a divider glyph, not text */}
@@ -116,7 +112,7 @@ export default function LibraryHeader({
           </span>
         </p>
       </div>
-      <div className="flex min-w-0 items-center gap-2">
+      <div className="library-controls flex min-w-0 items-center gap-2">
         {onShuffle && (
           // Drawn as a one-button tab bar so it matches the tabs beside it.
           <div className="marquee-tab-bar shrink-0">

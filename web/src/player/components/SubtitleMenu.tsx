@@ -337,9 +337,9 @@ export function SubtitleMenu({
             })}
           </div>
           <div className="hud-panel-divider" />
-          <div className="flex shrink-0 items-center justify-between gap-3 px-4 py-1">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-1">
             <span className="text-sm">{t("web.subtitles.menu.delay")}</span>
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 className="hud-mini-btn"
@@ -530,10 +530,10 @@ function TimingControls({ sync, entry }: { sync: SubtitleSync; entry: SubtitleSy
 
   return (
     <div className="shrink-0 px-4 py-1.5" data-testid="subtitle-timing">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <span className="text-sm">{t("web.subtitles.menu.timing")}</span>
         {!entry.forbidden && (
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1">
             {canSync && (
               <button
                 type="button"

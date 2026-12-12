@@ -23,9 +23,17 @@ interface PageBackProps {
    * button sits just inside the page content area.
    */
   floating?: boolean;
+  /** Inside the mobile header instead of over the artwork. */
+  inline?: boolean;
 }
 
-export default function PageBack({ label, to = "/", up = false, floating = false }: PageBackProps) {
+export default function PageBack({
+  label,
+  to = "/",
+  up = false,
+  floating = false,
+  inline = false,
+}: PageBackProps) {
   const t = useT();
   const navigate = useViewTransitionNavigate();
   const position = floating
@@ -48,7 +56,11 @@ export default function PageBack({ label, to = "/", up = false, floating = false
       type="button"
       aria-label={label ?? t("web.shell.pageBack.goBack")}
       onClick={goBack}
-      className={`glass glass-hover glass-hover-accent text-foreground ${position} z-20 flex items-center justify-center rounded-full p-1.5 shadow-md`}
+      className={
+        inline
+          ? "hover:bg-accent/60 -ms-2 flex size-11 shrink-0 items-center justify-center rounded-full"
+          : `glass glass-hover glass-hover-accent text-foreground ${position} z-20 flex items-center justify-center rounded-full p-1.5 shadow-md max-lg:size-11`
+      }
     >
       <ChevronLeft className="size-5" />
     </button>

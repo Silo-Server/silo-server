@@ -169,11 +169,14 @@ function coverWidth(width: number, height: number): number {
  * sizes, so one width serves both heroes.
  */
 function heroBackdropWidth({ width, height }: ArtworkViewport): number {
-  const heroHeight = Math.min(Math.max(height * (width >= LG ? 0.72 : 0.6), 420), 760);
+  const heroHeight =
+    width >= LG
+      ? Math.min(Math.max(height * 0.72, 420), 760)
+      : Math.min(Math.max(height * 0.55, 304), 640);
   return coverWidth(width, heroHeight);
 }
 
-/** DetailHero: the backdrop covers at least 72dvh on lg, 60dvh below. */
+/** DetailHero covers at least 72dvh on lg. Estimate the content height on phones. */
 function detailBackdropWidth({ width, height }: ArtworkViewport): number {
   return coverWidth(width, height * (width >= LG ? 0.72 : 0.6));
 }
