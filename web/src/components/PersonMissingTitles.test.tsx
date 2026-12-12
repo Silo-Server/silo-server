@@ -160,19 +160,7 @@ it("reloads a list cached while requests were off once requests are on", async (
 });
 
 it("reads the next page when the end of the grid comes into view", async () => {
-  vi.stubGlobal(
-    "IntersectionObserver",
-    class {
-      constructor(private readonly callback: IntersectionObserverCallback) {}
-      observe() {
-        this.callback(
-          [{ isIntersecting: true } as IntersectionObserverEntry],
-          this as unknown as IntersectionObserver,
-        );
-      }
-      disconnect() {}
-    },
-  );
+  stubIntersecting();
   load
     .mockResolvedValueOnce({
       tmdb_linked: true,
@@ -235,17 +223,38 @@ it.each([
   ["with nothing missing", [], { has_more: false }],
 ])("offers a retry when refreshing a list %s fails", async (_case, items, page) => {
   // The list keeps what it had; a list with no next page has no footer to
-  // offer the retry, so it sits above the list.
+  // offer the retry, so it sits above the list. With the end of the grid in
+  // view, no next page is read on top of the pages that failed to refresh.
+  let inView = false;
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(private readonly callback: IntersectionObserverCallback) {}
+      observe() {
+        if (inView) {
+          this.callback(
+            [{ isIntersecting: true } as IntersectionObserverEntry],
+            this as unknown as IntersectionObserver,
+          );
+        }
+      }
+      disconnect() {}
+    },
+  );
   const client = newClient();
   cache(client, undefined, { items, page });
-  load.mockRejectedValue(new Error("offline"));
+  // A refresh takes a moment, so the end of the grid steps aside while it runs.
+  load.mockImplementation(
+    () => new Promise((_resolve, reject) => setTimeout(() => reject(new Error("offline")), 20)),
+  );
   mount(client);
   await screen.findByText(items.length > 0 ? "Heat" : "No titles to show outside the library.");
+  inView = true;
 
   await act(() => client.invalidateQueries({ queryKey: requestKeys.personMissingAll() }));
 
   expect(await screen.findByText("Can't load the titles outside the library.")).toBeTruthy();
-  expect(load).toHaveBeenCalledTimes(1);
+  expect(load.mock.calls.map((call) => call[2])).toEqual([undefined]);
 });
 
 it("retries only the page that failed", async () => {

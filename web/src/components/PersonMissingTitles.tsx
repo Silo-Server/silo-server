@@ -167,8 +167,10 @@ export default function PersonMissingTitles({
       </div>
       {/* Reading the next page during a refresh would cancel the refresh and
           mix old and new pages, so the end of the grid waits for it, as it
-          does while a refused cursor restarts the list. */}
-      {query.isFetching && !query.isFetchingNextPage ? null : (
+          does while a refused cursor restarts the list. After a failed
+          refresh it waits for the retry: a next page would mark the pages
+          that failed to refresh fresh and drop the retry. */}
+      {(query.isFetching && !query.isFetchingNextPage) || query.isRefetchError ? null : (
         <LoadMoreOnScroll
           hasNextPage={query.hasNextPage}
           isFetchingNextPage={query.isFetchingNextPage}

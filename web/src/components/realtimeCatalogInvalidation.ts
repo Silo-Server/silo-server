@@ -1,4 +1,4 @@
-import type { QueryClient } from "@tanstack/react-query";
+import { matchQuery, type QueryClient } from "@tanstack/react-query";
 import {
   adminKeys,
   calendarKeys,
@@ -44,9 +44,10 @@ export function invalidateCatalogState(
   }
   // A new title can leave a person's missing list. Every open person page
   // would reload it at once, so it waits for the next visit or window focus
-  // (PersonMissingTitles turns focus refetching on for it). Until then a
-  // title the library gained may still be offered; the server refuses its
-  // request as already available.
+  // (PersonMissingTitles turns focus refetching on for it). Reading another
+  // page marks the list fresh again, so a title the library gained may stay
+  // offered for up to the list's stale time after its last page loaded; the
+  // server refuses its request as already available.
   void queryClient.invalidateQueries({
     queryKey: requestKeys.personMissingAll(),
     refetchType: "none",
@@ -102,14 +103,11 @@ export function invalidateAccessDependentState(
   ]) {
     void queryClient.invalidateQueries({
       queryKey,
-      predicate: (query) => !isPersonMissingQuery(query.queryKey),
+      predicate: (query) => !matchQuery({ queryKey: requestKeys.personMissingAll() }, query),
     });
   }
   void restartPersonMissingLists(queryClient);
 }
-
-const isPersonMissingQuery = (queryKey: readonly unknown[]) =>
-  requestKeys.personMissingAll().every((part, index) => queryKey[index] === part);
 
 /**
  * A person's missing list answers for the profile's rating limit, so after
