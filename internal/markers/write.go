@@ -162,7 +162,7 @@ func scannerBeatsProvider(local, provider SegmentPayload, chapters []models.Medi
 			shift := *provider.Start - *local.Start
 			return shift >= 30 && shift <= maxLeadingRecapEnd && math.Abs((*provider.End-*local.End)-shift) <= 5
 		}
-	case "chromaprint:v5", "chromaprint:anchor:v5", chapterAlgorithm, chapterSilenceAlgorithm:
+	case "chromaprint:v5", "chromaprint:anchor:v5", ChromaprintDisplacedAlgorithm, chapterAlgorithm, chapterSilenceAlgorithm:
 	default:
 		return false
 	}
@@ -247,7 +247,7 @@ var seasonScoredFamilies = []struct {
 	family string
 	infix  []string
 }{
-	{"chromaprint:", []string{"dialogue:", "anchor:", "recap:"}}, //nolint:misspell // Persisted algorithm identifier.
+	{"chromaprint:", []string{"dialogue:", "anchor:", "recap:", "displaced:"}}, //nolint:misspell // Persisted algorithm identifier.
 	{"credits-audio:", []string{"video:"}},
 }
 
@@ -290,6 +290,10 @@ func fromFileChapters(p SegmentPayload) bool {
 	}
 }
 
+// ChromaprintDisplacedAlgorithm identifies direct season audio that
+// contradicted a chapter on the same file, including a copied chapter.
+const ChromaprintDisplacedAlgorithm = "chromaprint:displaced:v5"
+
 // Intro chapter detector identifiers, as local analysis persists them.
 const (
 	minIntroEvidence              = 0.65
@@ -325,7 +329,7 @@ func scannerAlgorithmPriority(algorithm string) int {
 		return 25
 	case copiedIntroAlgorithm:
 		return 24
-	case "chromaprint:v5", "chromaprint:anchor:v5":
+	case "chromaprint:v5", "chromaprint:anchor:v5", ChromaprintDisplacedAlgorithm:
 		return 23
 	case "chromaprint:dialogue:v4": //nolint:misspell // Persisted algorithm identifier.
 		return 22

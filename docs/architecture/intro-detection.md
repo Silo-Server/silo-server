@@ -156,9 +156,14 @@ for a single item does not take the lock.
      that is the chapter moved as a whole: both edges off the same way by
      more than 5 seconds and by amounts within 4 seconds of each other. The
      season's shared audio then has the chapter's length but lies elsewhere,
-     as when a release carries chapters authored for another cut. The
-     [recap check](#recap-offsets) can also correct the file itself.
-     A manual anchor is exempt from this check.
+     as when a release carries chapters authored for another cut. A manual
+     anchor is exempt from this check.
+   - For a chapter without a named recap, the detector can also correct that
+     file's own intro. The direct match from step 2 must score 0.90, the
+     sample must cover both ranges, and the comparison must cover the whole
+     group. Each file with a copied chapter needs its own match. A correction
+     on one version never clears the intro on another. Chapters after a named
+     recap use the [recap check](#recap-offsets).
    - Each file tries anchors nearest first in episode order, up to 16 files,
      and stops at five anchor episodes that match. An episode with several
      versions counts once, by the version that matched best. Placements
@@ -169,8 +174,12 @@ for a single item does not take the lock.
    - Each edge then moves onto the nearest chapter boundary of its own file
      within 2 seconds, so a release with untitled chapters at the intro's
      edges keeps them.
-   - A transfer replaces the step 2 result for its file. A file no anchor
-     matches keeps the step 2 result, or none.
+   - A transfer normally replaces the step 2 result for its file. A direct
+     match that corrects a displaced chapter (`chromaprint:displaced:v5`)
+     takes precedence. A later transfer or a refresh without audio cannot
+     restore the rejected timing. That chapter also stays out of the anchor
+     list on later comparisons. A new probe can still supply a chapter
+     outside the sample or one that agrees with the music.
    - A manually marked file is held out of the comparison and is never
      written, but its fingerprint is read so it can anchor the others, and a
      season with a single unmarked episode is analyzed when another episode
@@ -221,9 +230,13 @@ agreed with TheIntroDB less often than the unrefined start, so
 A season comparison that no longer finds an intro for a file withdraws the
 Chromaprint intro an earlier comparison stored for it (any `chromaprint:`
 identifier), as after a stricter matching rule or a change to the season's
-files. `WithdrawMarker` clears it only while the file still holds that
-scanner result, so manual and online intros stay, and so do chapter and
-version-copy intros, which step 1 withdraws on its own terms.
+files. If the file has a usable intro chapter without a preceding recap,
+the scanner restores it even if it falls outside the audio sample. Both
+this fallback and a correction of a displaced chapter replace the observed
+scanner marker in one transaction. The writer checks the file and the
+previous marker under a row lock. A failed replacement leaves the old
+marker available for playback until the next attempt. Without a fallback,
+`WithdrawMarker` clears only the scanner result that the comparison read.
 Only a comparison over the whole season group withdraws: a group with a
 failed or deferred fingerprint, or with a file left out because a manual or
 online marker holds its intro, withdraws nothing, since the missing file
@@ -421,6 +434,10 @@ tombstone is no marker to clients, as a manual clear is.
   than reading the opening again.
 - `AnalysisBehaviorVersion` is part of the season state key. Bump it to
   re-run every season comparison over cached fingerprints.
+- The intro signature identifies files with a scanner chapter or a copy.
+  This gives groups containing those files one more comparison using cached
+  fingerprints. A displacement correction keeps the same entry, so a
+  scheduled scan can skip the group while its inputs stay the same.
 - A season group whose stored state settled it is skipped while its input
   signature is unchanged. The database clears a file's derived markers when
   its identity changes (hash, size, modification time, duration, item,

@@ -21,7 +21,7 @@ import (
 // or re-analysis cannot overwrite markers the old version wrote.
 const (
 	AlgorithmVersion            = 1
-	AnalysisBehaviorVersion     = 10
+	AnalysisBehaviorVersion     = 9
 	ChapterAlgorithm            = "chapter:v1"
 	ChapterSilenceAlgorithm     = "chapter:silence:v2"
 	EpisodeVersionCopyAlgorithm = "episode-version-copy:v1"
@@ -349,6 +349,8 @@ type MarkerPatch struct {
 	Confidence   float64
 	Algorithm    string
 	DetectedAt   time.Time
+
+	ReplaceScannerIntro bool
 }
 
 // MarkerWithdrawal takes back a file's marker of one kind that local analysis

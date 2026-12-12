@@ -80,6 +80,11 @@ func newIntroAnchor(input fingerprintInput, bounds Segment) (introAnchor, bool) 
 func chapterIntroAnchors(inputs []fingerprintInput, openingNamed bool, compared map[int]Segment) []introAnchor {
 	var anchors []introAnchor
 	for _, input := range inputs {
+		// A partial comparison may miss the theme that disproved this
+		// chapter. Keep it out until a new probe restores a chapter.
+		if input.Candidate.holdsDisplacedCorrection() {
+			continue
+		}
 		segment, ok := DetectChapterIntro(input.Candidate.Chapters, openingNamed)
 		if !ok {
 			continue

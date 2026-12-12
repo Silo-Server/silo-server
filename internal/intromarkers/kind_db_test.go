@@ -327,3 +327,104 @@ func scanIntroFiles(t *testing.T, pool *pgxpool.Pool, a *Analyzer, ids []int) []
 	}
 	return files
 }
+
+// The source sorts after an existing copy and before a new one. A third
+// copy in another edition has no comparison partners.
+func TestCorrectDisplacedIntroOnEachComparedVersion(t *testing.T) {
+	pool := movieTestPool(t)
+	ctx := t.Context()
+	ids := seedSilenceBackfillFixture(t, pool)
+	if err := pool.QueryRow(ctx, `UPDATE media_files SET id=DEFAULT WHERE id=$1 RETURNING id`, ids[2]).Scan(&ids[2]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+		UPDATE media_files SET codec_audio = 'aac', chapters = '[]',
+			intro_markers_algorithm = NULL, intro_markers_source = NULL,
+			intro_markers_confidence = NULL, intro_start = NULL, intro_end = NULL
+		WHERE id = ANY($1)`, ids); err != nil {
+		t.Fatal(err)
+	}
+	add := func(edition, chapters string) int {
+		t.Helper()
+		var id int
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO media_files (
+				media_folder_id, file_path, episode_id, season_number, episode_number,
+				file_size, file_hash, duration, codec_audio, edition_key, chapters)
+			SELECT media_folder_id, file_path || $2, episode_id, season_number, episode_number,
+				file_size, file_hash || $2, duration, codec_audio, $3, $4
+			FROM media_files WHERE id = $1 RETURNING id`, ids[0], fmt.Sprintf("-version-%d", len(ids)), edition, chapters).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, id)
+		return id
+	}
+	source := add("", `[{"title":"Intro","start_seconds":102,"end_seconds":152}]`)
+	fresh := add("", "[]")
+	other := add("other", "[]")
+	// Episode 2 has an orphaned copy. Its chapter pass clears it before
+	// the comparison places the theme using the same page of candidates.
+	if _, err := pool.Exec(ctx, `
+		UPDATE media_files SET intro_start = 102, intro_end = 152, intro_markers_source = 'scanner',
+			intro_markers_confidence = 0.85, intro_markers_algorithm = 'episode-version-copy:v1'
+		WHERE id = ANY($1)`, []int{ids[0], ids[1], other}); err != nil {
+		t.Fatal(err)
+	}
+	cfg := DefaultConfig("ffmpeg")
+	cfg.SilenceRefinementEnabled = false
+	repo := NewRepository(pool)
+	theme := randomPoints(400, 5600, 1)
+	for i, id := range ids {
+		c := Candidate{FileID: id}
+		if err := pool.QueryRow(ctx, `SELECT file_hash,file_size,duration FROM media_files WHERE id=$1`, id).Scan(&c.FileHash, &c.FileSize, &c.DurationSeconds); err != nil {
+			t.Fatal(err)
+		}
+		pos := []int{92, 236, 820, 92, 92, 92}[i]
+		if err := repo.UpsertFingerprint(ctx, *cachedFingerprint(c, cfg, pointsSharing(1400, uint64(i+1), theme, pos))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a := &Analyzer{repo: repo, extractor: &fakeFingerprintExtractor{}, config: cfg, logger: slog.New(slog.DiscardHandler)}
+	scanIntroFiles(t, pool, a, ids)
+	check := func() {
+		t.Helper()
+		for _, id := range []int{ids[0], ids[1], source, fresh, other} {
+			var start, end float64
+			if err := pool.QueryRow(ctx, `SELECT coalesce(intro_start,-1),coalesce(intro_end,-1) FROM media_files WHERE id=$1`, id).Scan(&start, &end); err != nil {
+				t.Fatal(err)
+			}
+			want := 12.0
+			switch id {
+			case ids[1]:
+				want = 30
+			case other:
+				want = 102
+			}
+			if math.Abs(start-want) > 2 || math.Abs(end-want-50) > 3 {
+				t.Errorf("file %d got %.2f–%.2f, want %.0f–%.0f", id, start, end, want, want+50)
+			}
+		}
+	}
+
+	check()
+	scanIntroFiles(t, pool, a, ids)
+	check()
+	var ep string
+	if err := pool.QueryRow(ctx, "SELECT episode_id FROM media_files WHERE id=$1", source).Scan(&ep); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.AnalyzeEpisodeKinds(ctx, ep, EpisodeMarkerKinds{Intro: true}); err != nil {
+		t.Fatal(err)
+	}
+	check()
+
+	// A later probe can supply a chapter the comparison never sampled.
+	if _, err := pool.Exec(ctx, `UPDATE media_files SET chapters='[{"title":"Intro","start_seconds":730,"end_seconds":779}]' WHERE id=$1`, source); err != nil {
+		t.Fatal(err)
+	}
+	scanIntroFiles(t, pool, a, ids)
+	var start float64
+	if err := pool.QueryRow(ctx, "SELECT intro_start FROM media_files WHERE id=$1", source).Scan(&start); err != nil || start != 730 {
+		t.Fatalf("new chapter outside the sample: start=%v, err=%v", start, err)
+	}
+}

@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"maps"
 	"math"
 	"sort"
 	"strings"
@@ -94,21 +93,26 @@ func (r recapChapter) correct(audio Segment) (Segment, bool) {
 // seasonIntros consumes the group's inputs. Ignore the suspect chapter
 // list during alignment so that snapping cannot hide a displacement and
 // the chapter cannot place other files' intros.
-func (g candidateGroup) seasonIntros(inputs, manualInputs []fingerprintInput, cfg Config) (map[int]Segment, map[int]Segment) {
+func (g candidateGroup) seasonIntros(inputs, manualInputs []fingerprintInput, cfg Config, complete bool) map[int]Segment {
 	for i := range inputs {
 		if inputs[i].Candidate.recap.prefix > 0 {
 			inputs[i].Candidate.Chapters = nil
 		}
 	}
-	compared := CompareFingerprints(inputs, cfg)
-	segments := maps.Clone(compared)
+	segments := CompareFingerprints(inputs, cfg)
 	profile := introProfile(cfg)
 	anchors := append(chapterIntroAnchors(inputs, g.OpeningNamed, segments), manualIntroAnchors(manualInputs, profile)...)
 	placed := transferAnchorIntros(inputs, anchors, profile)
 	for _, input := range inputs {
 		id, recap := input.Candidate.FileID, input.Candidate.recap
 		if recap.prefix == 0 {
-			if anchor, ok := placed[id]; ok {
+			// An anchor can repeat the displaced timing. Only a strong
+			// direct match can establish or revise a correction.
+			direct := segments[id]
+			if complete && input.canCorrectChapter(direct, g.OpeningNamed) {
+				direct.Algorithm = markers.ChromaprintDisplacedAlgorithm
+				segments[id] = direct
+			} else if anchor, ok := placed[id]; ok {
 				segments[id] = anchor
 			}
 		} else if corrected, ok := recap.correct(segments[id]); ok {
@@ -117,7 +121,7 @@ func (g candidateGroup) seasonIntros(inputs, manualInputs []fingerprintInput, cf
 			segments[id] = corrected
 		}
 	}
-	return segments, compared
+	return segments
 }
 
 // A provider refresh can change a pair without changing the file.
@@ -127,6 +131,10 @@ func (g candidateGroup) introReviewSignature() string {
 	for _, c := range g.Candidates {
 		if r := c.recap; r.prefix > 0 {
 			parts = append(parts, fmt.Sprintf("recap:%d:%.3f:%.3f:%.3f", c.FileID, r.prefix, r.chapter.Start, r.chapter.End))
+		} else if chapterClassIntro(c) || c.holdsDisplacedCorrection() {
+			// Keep this part stable across the correction. Chapter metadata
+			// already contributes its own digest.
+			parts = append(parts, fmt.Sprintf("chapter:%d", c.FileID))
 		}
 		if c.providerIntro() {
 			parts = append(parts, fmt.Sprintf("%d:%.3f:%.3f", c.FileID, *c.IntroStart, *c.IntroEnd))

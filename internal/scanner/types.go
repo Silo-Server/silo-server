@@ -196,6 +196,10 @@ type MarkerUpdate struct {
 	MarkersConfidence  *float64
 	MarkersAlgorithm   string
 
+	// ReplaceScannerIntro exchanges the scanner intro in ExpectedFile for
+	// another local result under the same row lock.
+	ReplaceScannerIntro bool
+
 	// Optional per-segment provenance overrides. When set for a segment,
 	// UpsertMarkers writes these source/provider/confidence/algorithm values
 	// for that segment instead of the shared Markers* fields above. Used by

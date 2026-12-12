@@ -1375,6 +1375,14 @@ func (r *FileRepository) WithdrawScannerMarker(ctx context.Context, fileID int, 
 	return wrote, nil
 }
 
+func (s segmentState) newerIntroCorrection(expected *models.MediaFile) bool {
+	if expected == nil || s.algorithm == nil {
+		return false
+	}
+	return (*s.algorithm == markers.ChromaprintRecapAlgorithm || *s.algorithm == markers.ChromaprintDisplacedAlgorithm) &&
+		!s.matchesIntro(expected)
+}
+
 func (s segmentState) matchesIntro(file *models.MediaFile) bool {
 	if !ptrFloatEqual(s.start, file.IntroStart) || !ptrFloatEqual(s.end, file.IntroEnd) ||
 		!ptrFloatEqual(s.confidence, file.IntroMarkersConfidence) || !ptrStringEqual(s.algorithm, file.IntroMarkersAlgorithm) {
@@ -1546,6 +1554,16 @@ func (r *FileRepository) upsertAndClearMarkers(ctx context.Context, fileID int, 
 		return false, ErrStaleMarkerUpdate
 	}
 	before := state
+	if update != nil && update.ReplaceScannerIntro {
+		// Only this observed local result can yield to a lower ranked
+		// detector. The row stays locked through validation and the write.
+		if update.MarkersSource != models.MarkerSourceScanner || update.IntroStart == nil || update.IntroEnd == nil ||
+			update.ExpectedFile == nil || existingSegmentPayload(state.intro, state.existingSource).Source != models.MarkerSourceScanner ||
+			!state.intro.matchesIntro(update.ExpectedFile) {
+			return false, ErrStaleMarkerUpdate
+		}
+		state.intro = segmentState{}
+	}
 	mutationAt := time.Now().UTC()
 	if update != nil && !update.DetectedAt.IsZero() {
 		mutationAt = update.DetectedAt.UTC()
@@ -1716,11 +1734,9 @@ func applyMarkerUpdateToMutationState(update *MarkerUpdate, state *markerMutatio
 		}
 		source, provider, confidence, algorithm := resolveSegmentProvenance(*update, patch.provenance)
 		// A concurrent episode scan may have corrected the intro since
-		// this comparison read it. Only a scan that saw that correction
-		// may supersede it. The same pass can still replace its own chapter.
+		// this comparison read it.
 		if patch.kind == models.MarkerSegmentIntro && source == models.MarkerSourceScanner &&
-			update.ExpectedFile != nil && patch.state.algorithm != nil &&
-			*patch.state.algorithm == markers.ChromaprintRecapAlgorithm && !patch.state.matchesIntro(update.ExpectedFile) {
+			patch.state.newerIntroCorrection(update.ExpectedFile) {
 			continue
 		}
 		changed, err := applySegmentRanges(patch.state, state, source, provider, confidence, algorithm,

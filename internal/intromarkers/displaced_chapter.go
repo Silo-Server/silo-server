@@ -1,0 +1,128 @@
+package intromarkers
+
+import (
+	"context"
+	"fmt"
+	"math"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/Silo-Server/silo-server/internal/markers"
+	"github.com/Silo-Server/silo-server/internal/models"
+)
+
+func introPatch(c Candidate, segment Segment) MarkerPatch {
+	return MarkerPatch{
+		Kind: kindIntro, ExpectedFile: c.expectedFile(), FileID: c.FileID,
+		Start: segment.Start, End: segment.End, Source: models.MarkerSourceScanner,
+		Confidence: segment.Confidence, Algorithm: segment.Algorithm,
+		// The comparison can see this write before the next database read.
+		DetectedAt: time.Now().UTC().Truncate(time.Microsecond),
+	}
+}
+
+// When a comparison no longer finds an intro, the file may still have a
+// usable chapter outside the sample. Replace the observed audio atomically
+// so a failed write leaves the old timing in place for the retry.
+func (a *Analyzer) reconcileUnmatchedIntro(ctx context.Context, c Candidate, openingNamed bool, summary *RunSummary) error {
+	m := c.marker(kindIntro)
+	if !m.present() || m.Algorithm == nil || !strings.HasPrefix(*m.Algorithm, chromaprintAlgorithmFamily) || c.effectiveSource(kindIntro) != models.MarkerSourceScanner {
+		return nil
+	}
+	var applied bool
+	var err error
+	chapter, ok := DetectChapterIntro(c.Chapters, openingNamed)
+	if ok && c.recap.prefix == 0 && !c.holdsRecapCorrection() {
+		patch := introPatch(c, chapter)
+		patch.ReplaceScannerIntro = true
+		applied, err = a.repo.PatchMarker(ctx, patch)
+		if applied {
+			summary.ChapterMarkersWritten++
+		}
+	} else {
+		applied, err = a.repo.WithdrawMarker(ctx, MarkerWithdrawal{
+			Kind: kindIntro, ExpectedFile: c.expectedFile(), FileID: c.FileID, Algorithm: *m.Algorithm,
+		})
+	}
+	if err != nil {
+		summary.Errors = append(summary.Errors, fmt.Sprintf("file %d: %v", c.FileID, err))
+		a.logger.WarnContext(ctx, "reconciling unmatched intro failed", "file_id", c.FileID, "algorithm", *m.Algorithm, "error", err)
+		return err
+	}
+	if applied {
+		summary.ChromaprintMarkersWithdrawn++
+	}
+	return nil
+}
+
+func (c Candidate) holdsDisplacedCorrection() bool {
+	return c.IntroMarkersAlgorithm != nil && *c.IntroMarkersAlgorithm == markers.ChromaprintDisplacedAlgorithm && c.effectiveSource(kindIntro) == models.MarkerSourceScanner
+}
+
+// A forced refresh can run without Chromaprint. Keep a strong season match
+// over the same displaced chapter, but let a new chapter outside the audio
+// window or with different bounds take effect.
+func (c Candidate) audioContradicts(chapter Segment, cfg Config) bool {
+	m := c.marker(kindIntro)
+	end := analysisWindowEnd(c.DurationSeconds, cfg)
+	return m.present() && chapter.End <= end && *m.End <= end && displacedChapter(chapter, Segment{Start: *m.Start, End: *m.End})
+}
+
+// Each file needs its own evidence, including copies from another version.
+// A named recap has its own stricter offset check.
+func (input fingerprintInput) canCorrectChapter(shared Segment, openingNamed bool) bool {
+	c := input.Candidate
+	if c.recap.prefix > 0 || shared.Confidence < chromaprintConsistentConfidence || !c.marker(kindIntro).present() {
+		return false
+	}
+	chapter := Segment{Start: *c.IntroStart, End: *c.IntroEnd}
+	if c.holdsDisplacedCorrection() {
+		// A later comparison can match only part of the theme. Check the
+		// duration against the authored chapter, or the last verified match
+		// when the original marker was a copy.
+		if own, ok := DetectChapterIntro(c.Chapters, openingNamed); ok {
+			chapter = own
+		}
+		return comparisonMayContradictChapter(input, chapter, shared) &&
+			math.Abs((shared.End-shared.Start)-(chapter.End-chapter.Start)) <= introClusterEdgeTolSeconds
+	}
+	if !chapterClassIntro(c) {
+		return false
+	}
+	if *c.IntroMarkersAlgorithm != EpisodeVersionCopyAlgorithm {
+		// Silence refinement can extend the stored end past the authored cut.
+		detected, ok := DetectChapterIntro(c.Chapters, openingNamed)
+		if !ok || !c.marker(kindIntro).startsAt(detected) {
+			return false
+		}
+		chapter = detected
+	}
+	return comparisonMayContradictChapter(input, chapter, shared) && displacedChapter(chapter, shared)
+}
+
+// chapterClassIntro includes both the file's own chapter and copies from another version.
+func chapterClassIntro(candidate Candidate) bool {
+	stored := candidate.marker(kindIntro)
+	if !stored.present() || stored.Algorithm == nil || candidate.effectiveSource(kindIntro) != models.MarkerSourceScanner {
+		return false
+	}
+	return slices.Contains(fileChapterIntroAlgorithms, *stored.Algorithm) || *stored.Algorithm == EpisodeVersionCopyAlgorithm
+}
+
+// comparisonMayContradictChapter reports whether the comparison may replace a
+// file's chapter intro with shared, the placement it found over the window of
+// input. A match that is not the season-wide 0.90 kind may be a short cue a
+// handful of episodes share, and a chapter outside the window was never
+// compared at all.
+func comparisonMayContradictChapter(input fingerprintInput, chapter, shared Segment) bool {
+	return shared.Confidence >= chromaprintConsistentConfidence &&
+		windowCovers(input, chapter) && windowCovers(input, shared)
+}
+
+// windowCovers reports whether the fingerprinted window of input reaches
+// segment, so the comparison could have found it there.
+func windowCovers(input fingerprintInput, segment Segment) bool {
+	end := input.WindowStart + float64(len(input.Points))*exactChromaprintHopSeconds
+	return segment.Start >= input.WindowStart-storedMarkerTolerance && segment.End <= end+storedMarkerTolerance
+}
