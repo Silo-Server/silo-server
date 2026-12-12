@@ -28,7 +28,7 @@ var (
 	openingIntroPartPattern   = regexp.MustCompile(`(?i)(^|[^\pL\pN\p{Pd}])opening\s+((&|and)\s+)?(credits?|titles?|theme|sequence|song|video)\b`)
 	openingIntroTitlePattern  = regexp.MustCompile(`(?i)^opening(\s*\d+)?($|\s+[-']|-[\s\p{Z}]|\s*[:(\[{~"<|/\x{2018}\x{201c}\x{201e}\x{00ab}\x{300c}\x{300e}\x{3010}\x{3008}\x{300a}\x{301c}\x{ff1a}\x{ff08}\x{ff3b}\x{ff5e}\x{ff1c}\x{ff5c}\x{ff0f}])`)
 	openingIntroSuffixPattern = regexp.MustCompile(`(?i)(:|\s-)\s*opening(\s*\d+)?$`)
-	chapterNumberPattern      = regexp.MustCompile(`^\d+[.):\-]?\s*`)
+	chapterNumberPattern      = regexp.MustCompile(`^\d+(\s*[.):-])?\s*`)
 	typographicDashes         = strings.NewReplacer("\u2010", "-", "\u2011", "-", "\u2012", "-", "\u2013", "-", "\u2014", "-", "\u2015", "-", "\u2212", "-")
 )
 
@@ -50,17 +50,17 @@ var openingSongChapterPattern = regexp.MustCompile(`(?i)^opening\s*\d*(\s*:.*|\s
 func DetectChapterIntro(chapters []models.MediaChapter, releaseNamesOpening bool) (Segment, bool) {
 	coldOpenIntros := releaseNamesOpening || chaptersNameOpening(chapters)
 	for i, chapter := range chapters {
-		title := strings.TrimSpace(chapter.Title)
+		title := normalizeChapterTitle(chapter.Title)
 		if !isIntroChapterTitle(title) {
 			continue
 		}
 		if coldOpenIntros && isColdOpenChapterTitle(title) {
 			continue
 		}
-		if i > 0 && isIntroChapterTitle(strings.TrimSpace(chapters[i-1].Title)) {
+		if i > 0 && isIntroChapterTitle(normalizeChapterTitle(chapters[i-1].Title)) {
 			continue
 		}
-		if i+1 < len(chapters) && isIntroChapterTitle(strings.TrimSpace(chapters[i+1].Title)) {
+		if i+1 < len(chapters) && isIntroChapterTitle(normalizeChapterTitle(chapters[i+1].Title)) {
 			continue
 		}
 
@@ -90,13 +90,15 @@ func isIntroChapterTitle(title string) bool {
 }
 
 func namesOpeningIntro(title string) bool {
-	title = typographicDashes.Replace(title)
 	return openingIntroPartPattern.MatchString(title) ||
 		openingIntroSuffixPattern.MatchString(title) ||
-		openingIntroTitlePattern.MatchString(stripChapterNumber(title))
+		openingIntroTitlePattern.MatchString(title)
 }
 
-func stripChapterNumber(title string) string {
+// Normalize once before matching so OP and ED keep their case and a title
+// such as "03 - OP" reads the same as "3. OP" or "3–OP".
+func normalizeChapterTitle(title string) string {
+	title = typographicDashes.Replace(strings.TrimSpace(title))
 	return chapterNumberPattern.ReplaceAllString(title, "")
 }
 
@@ -105,7 +107,7 @@ func stripChapterNumber(title string) string {
 // openingSongChapterPattern defines it.
 func chaptersNameOpening(chapters []models.MediaChapter) bool {
 	for _, chapter := range chapters {
-		if isOpeningSongChapterTitle(strings.TrimSpace(chapter.Title)) {
+		if isOpeningSongChapterTitle(normalizeChapterTitle(chapter.Title)) {
 			return true
 		}
 	}
@@ -114,7 +116,7 @@ func chaptersNameOpening(chapters []models.MediaChapter) bool {
 
 func isOpeningSongChapterTitle(title string) bool {
 	return isExplicitOPChapterTitle(title) ||
-		openingSongChapterPattern.MatchString(stripChapterNumber(typographicDashes.Replace(title)))
+		openingSongChapterPattern.MatchString(title)
 }
 
 // isColdOpenChapterTitle reports whether an intro-like title is one a release
@@ -128,7 +130,7 @@ func isColdOpenChapterTitle(title string) bool {
 // isColdOpenChapterTitle accepts.
 func hasColdOpenChapter(chapters []models.MediaChapter) bool {
 	for _, chapter := range chapters {
-		title := strings.TrimSpace(chapter.Title)
+		title := normalizeChapterTitle(chapter.Title)
 		if isIntroChapterTitle(title) && isColdOpenChapterTitle(title) {
 			return true
 		}
@@ -154,7 +156,6 @@ func openingNamedGroups(candidates []Candidate) map[string]bool {
 // space, colon or dash and more text (3. OP, OP2, OP: <song>). The match is
 // case-sensitive, so a scene titled "Op ..." or "op-ed" does not count.
 func isExplicitOPChapterTitle(title string) bool {
-	title = stripChapterNumber(title)
 	if !strings.HasPrefix(title, "OP") {
 		return false
 	}
