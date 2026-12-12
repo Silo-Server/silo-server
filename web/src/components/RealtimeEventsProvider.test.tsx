@@ -2002,6 +2002,51 @@ describe("RealtimeEventsProvider", () => {
       expect(status).toHaveBeenCalledTimes(2);
     });
 
+    const hello = (index: number) => () =>
+      FakeWebSocket.instances[index]!.emitMessage({ type: "hello" });
+    const drop = (index: number) => () => {
+      FakeWebSocket.instances[index]!.emitClose();
+      vi.advanceTimersByTime(10_000);
+    };
+    const accessChange = (index: number) => () => {
+      FakeWebSocket.instances[index]!.emitClose(EVENTS_ACCESS_CHANGED_CLOSE_CODE);
+      vi.advanceTimersByTime(0);
+    };
+    it.each([
+      ["the first connection failed", [drop(0)], 1, true],
+      ["an access change's reconnect failed", [hello(0), accessChange(0), drop(1)], 2, true],
+      ["an access change's reconnect succeeds", [hello(0), accessChange(0)], 1, false],
+    ])(
+      "reads a person page's request-block check again at the hello after %s",
+      async (_, steps, last, rereads) => {
+        // An access change made while no socket was up sends no event.
+        const client = new QueryClient();
+        const capability = vi.fn(async () => ({ allowed: true }));
+        const observer = new QueryObserver(client, {
+          queryKey: requestKeys.personMissingCapability(),
+          queryFn: capability,
+          staleTime: Infinity,
+        });
+        onTestFinished(observer.subscribe(() => undefined));
+        const { refetchQueries } = await mount(client);
+        refetchQueries.mockRestore();
+        await vi.waitFor(() => expect(capability).toHaveBeenCalledTimes(1));
+        const settle = () =>
+          act(async () => {
+            for (let i = 0; i < 10; i++) await Promise.resolve();
+          });
+        for (const step of steps) {
+          await act(async () => step());
+          await settle();
+        }
+        const before = capability.mock.calls.length;
+
+        await act(async () => hello(last)());
+        await settle();
+        expect(capability.mock.calls.length - before).toBe(rereads ? 1 : 0);
+      },
+    );
+
     it("refreshes cached Home rows once after resubscribing while visible", async () => {
       setProfileId("profile-1");
       mockState.profile = { id: "profile-1", has_pin: false };

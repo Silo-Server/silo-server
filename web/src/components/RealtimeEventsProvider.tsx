@@ -656,10 +656,10 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
   // An unexpected drop on a visible page is not caught up at once, but the
   // next return from a hide catches up the frames it lost.
   const droppedSinceCatchUpRef = useRef(false);
-  // Every hello after the first follows a gap in which an access change may
-  // have gone unannounced, unless access_changed itself caused the gap.
-  const helloSeenRef = useRef(false);
-  const accessChangeAnnouncedRef = useRef(false);
+  // Set by every connection that failed or dropped without announcing an
+  // access change: an access change made while no socket was up sends no
+  // event, so the next hello recovers what depends on access.
+  const accessMayHaveChangedRef = useRef(false);
   const watchStateCatchUpRef = useRef<ProfileRequestContextSnapshot | null>(null);
   const homeProgressRefreshRef = useRef<{
     timer: number;
@@ -1255,6 +1255,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
         })
         .catch((error: unknown) => {
           if (closedByEffect || !authorityActive()) return;
+          accessMayHaveChangedRef.current = true;
           updateConnectionState("disconnected");
           scheduleReconnect(v2RetryDelayMs(error, 0));
         });
@@ -1269,6 +1270,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
           `silo.ticket.${ticket}`,
         ]);
       } catch {
+        accessMayHaveChangedRef.current = true;
         updateConnectionState("disconnected");
         scheduleReconnect();
         return;
@@ -1284,7 +1286,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
       const handleAccessChanged = () => {
         if (accessChangeHandled) return;
         accessChangeHandled = true;
-        accessChangeAnnouncedRef.current = true;
+        accessMayHaveChangedRef.current = false;
         invalidateAccessDependentState(queryClient, {
           allowDashboardRefetch: allowDashboardRealtimeUpdatesRef.current,
         });
@@ -1313,11 +1315,10 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
           case "hello":
             helloReceivedRef.current = true;
             reconnectFailures = 0;
-            if (helloSeenRef.current && !accessChangeAnnouncedRef.current) {
+            if (accessMayHaveChangedRef.current) {
+              accessMayHaveChangedRef.current = false;
               void recoverPersonMissingAfterSocketGap(queryClient);
             }
-            helloSeenRef.current = true;
-            accessChangeAnnouncedRef.current = false;
             sendSubscribe();
             return;
           case "subscribed": {
@@ -1413,6 +1414,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
         } else if (!closedByEffect) {
           droppedSinceCatchUpRef.current = true;
           watchStateMissedFramesRef.current = true;
+          accessMayHaveChangedRef.current = true;
         }
         if (!closedByEffect && event.code === EVENTS_CREDENTIAL_INVALID_CLOSE_CODE) {
           // A revoked session fails the refresh and signs out, which ends
@@ -1448,6 +1450,9 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
 
     return () => {
       closedByEffect = true;
+      // Closing a live socket (a long hide, a replaced socket, a new
+      // authority) opens a gap too.
+      if (helloReceivedRef.current) accessMayHaveChangedRef.current = true;
       connectionStateRef.current = "disconnected";
       adminRefresh.cancel();
       historyImportRefresh.cancel();
