@@ -703,7 +703,7 @@ func (h *PlaybackHandler) finishStop(ctx context.Context, record *playback.Attem
 	}
 	// The copy on another replica is dropped without telling providers, so
 	// the end recorded here does, unless its caller tells them itself.
-	if !leaveProviderNotice(ctx) {
+	if !leaveProviderNotice(ctx, result) {
 		h.notifyStoppedSession(ctx, session, result, reason)
 	}
 	return result.HistoryID, nil

@@ -82,7 +82,7 @@ func (h *PlaybackHandler) multipartPartsV3(ctx context.Context, file *models.Med
 		if candidate == nil || candidate.MediaFolderID != file.MediaFolderID || candidate.EditionKey != file.EditionKey ||
 			candidate.PresentationGroupKey != file.PresentationGroupKey || candidate.PresentationPartTotal != total ||
 			candidate.PresentationPartIndex < 1 || candidate.PresentationPartIndex > total ||
-			candidate.MissingSince != nil && candidate != file {
+			candidate.MissingSince != nil {
 			continue
 		}
 		part := &parts[candidate.PresentationPartIndex-1]
@@ -137,7 +137,11 @@ func placeMultipartPartV3(parts []multipartPartV3, file *models.MediaFile) multi
 }
 
 // itemPosition is local, a position inside the part, on the whole timeline.
-func (p multipartPlacementV3) itemPosition(local float64) float64 {
+func (p multipartPlacementV3) itemPosition(local float64, fileDuration int) float64 {
+	// A shorter version still reaches the part boundary at its own end.
+	if fileDuration > 0 && local >= float64(fileDuration) {
+		return p.offset + p.length
+	}
 	return p.offset + min(max(local, 0), p.length)
 }
 
@@ -215,7 +219,7 @@ func (h *PlaybackHandler) sessionProgressFrameErr(ctx context.Context, session *
 			thresholds.CreditsStartSeconds = 0
 		}
 	}
-	return progressFrame{position: placement.itemPosition(local), duration: placement.total, thresholds: thresholds}, nil
+	return progressFrame{position: placement.itemPosition(local, file.Duration), duration: placement.total, thresholds: thresholds}, nil
 }
 
 // isMultipartTimelineIncomplete reports whether err says a part's timeline is
@@ -228,8 +232,7 @@ func isMultipartTimelineIncomplete(err error) bool {
 // writers load the requested file, which keeps an alternate version's hints,
 // but a resume the server maps (applyStartResumeV3) can start a later part
 // than the one requested, and a position on that part placed at the requested
-// part's offset would save the wrong point. ok is false when the playing file
-// cannot be loaded.
+// part's offset would save the wrong point.
 func (h *PlaybackHandler) sessionPlayingFile(ctx context.Context, session *playback.Session, file *models.MediaFile) (*models.MediaFile, error) {
 	if session == nil || session.MediaFileID <= 0 || session.MediaFileID == file.ID {
 		return file, nil
@@ -258,9 +261,13 @@ func (h *PlaybackHandler) sessionScrobbleEvent(ctx context.Context, session *pla
 	if targetID == "" {
 		return watchsync.ScrobbleEvent{}, false
 	}
-	frame, ok := h.sessionProgressFrame(ctx, session, file, session.Position)
-	if !ok {
-		return watchsync.ScrobbleEvent{}, false
+	position, duration := session.Position, float64(file.Duration)
+	if file.PresentationPartTotal > 1 && !session.IsJellyfinCompat {
+		frame, ok := h.sessionProgressFrame(ctx, session, file, position)
+		if !ok {
+			return watchsync.ScrobbleEvent{}, false
+		}
+		position, duration = frame.position, frame.duration
 	}
-	return h.scrobbleEventForSession(ctx, session, targetID, frame.duration, frame.position), true
+	return h.scrobbleEventForSession(ctx, session, targetID, duration, position), true
 }

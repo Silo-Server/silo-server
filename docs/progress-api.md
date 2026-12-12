@@ -164,17 +164,23 @@ carry the book position for these attempts.
 
 A multipart movie (CD1/CD2) or split episode (part1/part2) keeps one progress
 row for the whole item. Its `position_seconds` and `duration_seconds` are on the
-item's whole timeline: the durations of the earlier parts, each the
-`total_duration_seconds` of that part in `playback_variants[].parts`, plus the
-position inside the part playing. Only the last part can mark the item watched,
+item's whole timeline. Add the durations of the earlier parts to the position
+inside the part playing. Each part spans the longest present version in the
+playing file's library and edition. Reaching the end of a shorter file reaches
+the end of its part. Only the last part can mark the item watched,
 and that part's end credits count from where it starts on the timeline.
 
 The server saves a part's session progress, stop and history only for an
 attempt that listed the client feature `multipart_item_timeline_v1` on start
 ([playback protocol](architecture/playback-protocol-v3.md#21-get-playbackcapabilities)).
 Such a client resumes the item by mapping the saved position to a part and a
-position inside it, or by omitting `start_position` so the server maps it. An
-attempt without the feature saves nothing for a part, because a client that sent
+position inside it, or by omitting `start_position` so the server maps it.
+The server can switch parts only when `allow_alternate_versions` permits it.
+When advancing to the next part, send `start_position: 0` explicitly.
+Watch detail reports `playback_variants[].parts[].total_duration_seconds`
+for the visible versions, which can differ across libraries or quality limits.
+
+An attempt without the feature saves nothing for a part, because a client that sent
 the whole-item position back as a position inside one part would seek wrongly
 and then overwrite it. A part's progress is also not saved when any part is
 missing or has no known duration. Jellyfin-protocol plays of a part still save

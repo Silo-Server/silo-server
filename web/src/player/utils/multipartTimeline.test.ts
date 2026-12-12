@@ -34,6 +34,15 @@ describe("multipartItemPosition", () => {
     expect(multipartItemPosition(variants, 12, 35)).toEqual({ position: 35, duration: 240 });
   });
 
+  it("maps the end of a shorter version to the end of its part", () => {
+    expect(multipartItemPosition(variants, 21, 60, 60)).toEqual({ position: 240, duration: 240 });
+  });
+
+  it("defers to the server when the visible parts disagree with saved duration", () => {
+    expect(multipartItemPosition(variants, 21, 35, 120, 260)).toBeNull();
+    expect(multipartResume(variants, 11, 175, { savedDuration: 260 })).toBeNull();
+  });
+
   it("leaves a single-file version alone", () => {
     expect(multipartItemPosition(variants, 99, 35)).toBeNull();
   });

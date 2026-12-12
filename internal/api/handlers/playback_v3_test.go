@@ -3051,7 +3051,7 @@ func TestResumePositionV3PropagatesProgressReadFailure(t *testing.T) {
 	handler.StoreProvider = testUserStoreProvider{store: failingProgressStoreV3{err: wantErr}}
 	file := &models.MediaFile{ContentID: "movie-1"}
 
-	if _, err := handler.resumePositionV3(context.Background(), 1, "profile-1", file); !errors.Is(err, wantErr) {
+	if _, err := handler.resumePositionV3(context.Background(), 1, "profile-1", file, nil); !errors.Is(err, wantErr) {
 		t.Fatalf("resumePositionV3 error = %v, want %v", err, wantErr)
 	}
 }

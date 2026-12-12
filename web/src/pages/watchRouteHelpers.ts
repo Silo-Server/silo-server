@@ -57,7 +57,11 @@ function rebindAudioTrackIndex(
   const picked = tracksOf(fromFileId)?.[index];
   const candidates = tracksOf(toFileId);
   if (!picked || !candidates) return undefined;
+  const commentary = (track: VersionAudioTrack) =>
+    /comment/i.test([track.title, track.embedded_title].join(" "));
+  const sameRole = (track: VersionAudioTrack) => commentary(track) === commentary(picked);
   const sameFormat = (track: VersionAudioTrack) =>
+    sameRole(track) &&
     track.language === picked.language &&
     track.codec === picked.codec &&
     track.channels === picked.channels;
@@ -71,7 +75,9 @@ function rebindAudioTrackIndex(
   if (exact >= 0) return exact;
   const format = candidates.findIndex(sameFormat);
   if (format >= 0) return format;
-  const sameLanguage = candidates.findIndex((track) => track.language === picked.language);
+  const sameLanguage = candidates.findIndex(
+    (track) => sameRole(track) && track.language === picked.language,
+  );
   return sameLanguage >= 0 ? sameLanguage : undefined;
 }
 
@@ -430,7 +436,10 @@ export function buildWatchPageProps({
   // A multipart item saves one position across its parts; resume opens the
   // part it falls in, at the position inside that part.
   const resumeFromFileId = request.fileId ?? multipartResumeFallbackFileId(item);
-  const partResume = multipartResume(item.playback_variants, resumeFromFileId, savedPosition);
+  const partResume = multipartResume(item.playback_variants, resumeFromFileId, savedPosition, {
+    explicitFile: request.fileId != null,
+    savedDuration: item.user_data?.duration_seconds,
+  });
   // A part whose timeline can't be mapped leaves the position to the server,
   // which maps it or starts the part over, rather than sending a whole-item
   // position as a position inside one part.

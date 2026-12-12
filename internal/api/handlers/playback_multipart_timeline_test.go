@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
+	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 // splitEpisodeParts is a two-part split episode whose first part also has a
@@ -90,6 +92,24 @@ func TestPersistStopAndHistoryMultipartItemTimeline(t *testing.T) {
 			t.Fatalf("progress = %+v (err %v), want 155 on the whole episode", progress, err)
 		}
 	})
+	t.Run("playing file removed before stop", func(t *testing.T) {
+		files := splitEpisodeParts()
+		files[42].MissingSince = new(time.Now())
+		_, stop := newMultipartPersistHandler(t, files)
+		if pos, _, _ := stop(115, 42); pos != -1 {
+			t.Fatalf("position %v for a missing final part", pos)
+		}
+	})
+	t.Run("shorter final version ends the presentation", func(t *testing.T) {
+		files := splitEpisodeParts()
+		shorter := *files[42]
+		shorter.ID, shorter.Duration = 43, 60
+		files[43] = &shorter
+		_, stop := newMultipartPersistHandler(t, files)
+		if _, _, completed := stop(60, 43); !completed {
+			t.Fatal("reached the end of the last file without finishing the episode")
+		}
+	})
 	t.Run("a missing part saves nothing", func(t *testing.T) {
 		files := splitEpisodeParts()
 		delete(files, 41)
@@ -135,5 +155,38 @@ func TestPersistStopAndHistoryMultipartLookupFailureIsRetried(t *testing.T) {
 	})
 	if result.WatchStateErr == nil {
 		t.Fatalf("result = %+v, want a retryable error", result)
+	}
+}
+
+func TestMultipartResumeAndReplan(t *testing.T) {
+	for _, rewatch := range []bool{false, true} {
+		t.Run(fmt.Sprintf("rewatch=%t", rewatch), func(t *testing.T) {
+			f := newVersionChangeFixtureV3(t, func(f *versionChangeFixtureV3) {
+				for i, file := range []*models.MediaFile{f.source, f.alternate} {
+					file.PresentationKind, file.PresentationGroupKey = "multipart_movie", "movie"
+					file.PresentationPartIndex, file.PresentationPartTotal, file.Duration = i+1, 2, 120
+				}
+				f.startRequest.ClientFeatures = append(f.startRequest.ClientFeatures, playback.FeatureMultipartItemTimelineV3)
+				f.startRequest.SubtitleTrackID, f.startRequest.SubtitleTrackIndex = "", nil
+				seed := func(pos float64) {
+					if err := f.store.SetProgress(t.Context(), "profile-1", f.source.ContentID, pos, 240, userstore.ProgressThresholds{}); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if rewatch {
+					seed(235)
+				}
+				seed(155)
+			})
+			f.handler.waitForPlaybackStartSideEffectsV3(t.Context(), f.started.SessionID)
+			plan := f.started.PlaybackPlan
+			if plan.EffectiveMediaFileID != f.alternate.ID || plan.Timeline.SourceStartSeconds != 35 {
+				t.Fatalf("resumed file %d at %v, want part 2 at 35", plan.EffectiveMediaFileID, plan.Timeline.SourceStartSeconds)
+			}
+			next := f.replan(t, f.started, "multipart-quality", playback.ReplanOperationQualityChangeV3, "original", plan.SelectedTracks)
+			if got := next.PlaybackPlan.EffectiveMediaFileID; got != f.alternate.ID {
+				t.Fatalf("quality change switched from part 2 to file %d", got)
+			}
+		})
 	}
 }

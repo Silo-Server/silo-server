@@ -859,8 +859,10 @@ function WatchPlaybackHostContent() {
         activeItem?.playback_variants,
         exitState.lastFileId,
         exitState.positionSeconds,
+        exitState.durationSeconds,
+        activeItem?.user_data?.duration_seconds,
       );
-      // An incomplete multipart item saved nothing, so its cached progress stays.
+      // Keep the server value when the visible parts cannot reproduce its timeline.
       if (!itemPosition && isMultipartPart(activeItem?.playback_variants, exitState.lastFileId)) {
         return;
       }
@@ -1070,6 +1072,8 @@ function WatchPlaybackHostContent() {
           {
             contentId: activeRequest.contentId,
             fileId: nextPartFileId,
+            // Never let a stale item resume move an automatic handoff back.
+            restart: true,
             // The next part of a version the viewer picked, before Play or
             // in the player, is still the viewer's pick.
             versionPicked: activeRequest.versionPicked || exitState?.versionPinned,

@@ -2383,7 +2383,7 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 		wave2.Add(1)
 		go func() {
 			defer wave2.Done()
-			resumePos, resumeErr = h.resumePositionV3(r.Context(), userID, profileID, effectiveFile)
+			resumePos, resumeErr = h.resumePositionV3(r.Context(), userID, profileID, effectiveFile, req.ClientFeatures)
 		}()
 	}
 	wave2.Wait()
@@ -4406,7 +4406,7 @@ func (h *PlaybackHandler) playableStartAudioV3(ctx context.Context, req playback
 // omission asks the server for its resume policy. Multipart progress is stored
 // as one item-level position and is translated to a part-local seek only when
 // the complete ordered part timeline is available.
-func (h *PlaybackHandler) resumePositionV3(ctx context.Context, userID int, profileID string, file *models.MediaFile) (*float64, error) {
+func (h *PlaybackHandler) resumePositionV3(ctx context.Context, userID int, profileID string, file *models.MediaFile, features []string) (*float64, error) {
 	if h.StoreProvider == nil {
 		return nil, nil
 	}
@@ -4424,7 +4424,12 @@ func (h *PlaybackHandler) resumePositionV3(ctx context.Context, userID int, prof
 		slog.ErrorContext(ctx, "protocol v3 start: resume progress lookup failed", "component", "api", "target", targetID, "error", err)
 		return nil, err
 	}
-	if progress == nil || progress.Completed || progress.PositionSeconds <= 0 {
+	if progress == nil || progress.PositionSeconds <= 0 {
+		return nil, nil
+	}
+	// Watched stays set during a rewatch. A positive multipart position is
+	// still a resume point for a client that understands the item clock.
+	if progress.Completed && (!isMultipartVideoV3(file) || !playback.HasFeatureV3(features, playback.FeatureMultipartItemTimelineV3)) {
 		return nil, nil
 	}
 	position := progress.PositionSeconds
@@ -6369,6 +6374,13 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 	currentEffectiveFile, err := h.loadFileByPreferredID(r.Context(), record.EffectiveMediaFileID, effectiveFallbackID)
 	if err != nil || currentEffectiveFile == nil {
 		return playback.DecisionResponseV3{}, *record, nil, &transportErrorV3{reason: "source_unavailable", message: "The effective media source is unavailable."}
+	}
+	// An implicit resume can move playback to another part. Keep the
+	// original ID for plan identity, but choose versions and remap tracks
+	// only within the part whose clock the client is reporting.
+	if isMultipartVideoV3(currentEffectiveFile) && requestedFile.PresentationPartIndex != currentEffectiveFile.PresentationPartIndex {
+		requestedFile = currentEffectiveFile
+		requestedEditionResolved = false
 	}
 	effectiveFile := currentEffectiveFile
 	if !seekReanchor {

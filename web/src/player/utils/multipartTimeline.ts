@@ -97,13 +97,17 @@ export function multipartItemPosition(
   variants: PlaybackVariant[] | undefined,
   fileId: number | null | undefined,
   localPosition: number,
+  fileDuration?: number,
+  savedDuration?: number,
 ): { position: number; duration: number } | null {
   const timeline = partSpans(variants, fileId);
-  if (!timeline) return null;
+  if (!timeline || (savedDuration && savedDuration !== timeline.total)) return null;
   const span = timeline.spans.find((candidate) => candidate.fileIds.includes(fileId as number));
   if (!span) return null;
+  const atEnd = fileDuration != null && fileDuration > 0 && localPosition >= fileDuration;
   return {
-    position: span.start + Math.min(Math.max(localPosition, 0), span.duration),
+    position:
+      span.start + (atEnd ? span.duration : Math.min(Math.max(localPosition, 0), span.duration)),
     duration: timeline.total,
   };
 }
@@ -111,22 +115,25 @@ export function multipartItemPosition(
 /**
  * Where a saved whole-item position resumes when playback asks for fileId:
  * the part the position falls in and the position inside it. A position in a
- * later part moves playback forward to that part. A position in an earlier
- * part means the viewer moved on (the next part starting after one ended),
- * so the requested part plays from its start. Null when fileId is not a part
- * of a multipart variant, and the position applies to the file as it is.
+ * later part moves playback forward to that part. Only an explicit file
+ * selection can advance past a saved position. A remembered file identifies
+ * the presentation, even when the viewer restarts or seeks back elsewhere.
  */
 export function multipartResume(
   variants: PlaybackVariant[] | undefined,
   fileId: number | null | undefined,
   itemPosition: number,
+  { explicitFile = true, savedDuration }: { explicitFile?: boolean; savedDuration?: number } = {},
 ): { fileId: number; position: number } | null {
   const timeline = partSpans(variants, fileId);
-  if (!timeline || itemPosition <= 0) return null;
+  if (!timeline || (explicitFile && itemPosition <= 0)) return null;
+  // The viewer may see a different set of versions from the one the
+  // server timed. Let the server map the saved point in that case.
+  if (itemPosition > 0 && savedDuration && savedDuration !== timeline.total) return null;
   const requested = timeline.spans.findIndex((span) => span.fileIds.includes(fileId as number));
   let target = timeline.spans.findIndex((span) => itemPosition < span.start + span.duration);
   if (target === -1) target = timeline.spans.length - 1;
-  if (target < requested) return { fileId: fileId as number, position: 0 };
+  if (explicitFile && target < requested) return { fileId: fileId as number, position: 0 };
   const span = timeline.spans[target];
   if (!span) return null;
   const targetFileId = target === requested ? (fileId as number) : span.defaultFileId;
