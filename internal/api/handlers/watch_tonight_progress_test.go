@@ -259,3 +259,16 @@ func TestColdDiscoverCardsSkipShownTitlesBeforeCuttingThePool(t *testing.T) {
 		}
 	}
 }
+
+func TestWatchTonightFillsPagePastMissingEpisode(t *testing.T) {
+	store := &pagedProgressStore{entries: []userstore.WatchProgress{{MediaItemID: "missing"}, {MediaItemID: "available"}}}
+	h := &RecommendationsHandler{
+		storeProvider:       store,
+		Fetcher:             stubDiscoverFetcher{items: []*models.MediaItem{{ContentID: "available", Type: "movie"}}},
+		WatchTonightFetcher: droppedPrefixFetcher{},
+	}
+	view, err := h.WatchTonightCards(t.Context(), 7, "p1", catalog.AccessFilter{}, "continue", nil, nil, 1)
+	if err != nil || len(view.Cards) != 1 || view.Cards[0].ContentID != "available" {
+		t.Fatalf("want next playable card, got %+v, %v", view.Cards, err)
+	}
+}

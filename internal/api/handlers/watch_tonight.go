@@ -316,12 +316,9 @@ type progressPageLister interface {
 	ListProgress(ctx context.Context, profileID, status string, limit, offset int) ([]userstore.WatchProgress, error)
 }
 
-// liveContinueWatchingProgress returns up to limit in-progress entries that do
-// not belong to a dropped series. Dropped entries are removed after the page
-// is read, so it reads further pages until limit entries remain, the source
-// runs out, or watchTonightProgressMaxPages pages were read. A failed
-// dropped-series lookup leaves the entries unfiltered.
-func (h *RecommendationsHandler) liveContinueWatchingProgress(ctx context.Context, store progressPageLister, userID int, profileID string, limit int) ([]userstore.WatchProgress, error) {
+// liveContinueWatchingProgress reads past dropped series and unavailable
+// titles until the page fills, the store runs out, or we hit the page cap.
+func (h *RecommendationsHandler) liveContinueWatchingProgress(ctx context.Context, store progressPageLister, userID int, profileID string, filter catalog.AccessFilter, limit int) ([]userstore.WatchProgress, error) {
 	if limit <= 0 {
 		return nil, nil
 	}
@@ -343,7 +340,22 @@ func (h *RecommendationsHandler) liveContinueWatchingProgress(ctx context.Contex
 				entries = filtered
 			}
 		}
+		// Only a full page can hide more progress. If this check fails,
+		// leave the final lookup to enrichItems, which owns error handling.
+		var visible map[string]*models.MediaItem
+		if h.Fetcher != nil && raw == limit && len(entries) > 0 {
+			ids := make([]string, len(entries))
+			for i, entry := range entries {
+				ids[i] = entry.MediaItemID
+			}
+			if items, _, err := h.watchTonightItems(ctx, filter, ids); err == nil {
+				visible = items.items
+			}
+		}
 		for _, entry := range entries {
+			if visible != nil && visible[entry.MediaItemID] == nil {
+				continue
+			}
 			if _, dup := seen[entry.MediaItemID]; dup {
 				continue
 			}
@@ -372,7 +384,7 @@ func (h *RecommendationsHandler) fetchLiveCWAndNextUp(ctx context.Context, userI
 		return nil, nil, err
 	}
 
-	progressEntries, err := h.liveContinueWatchingProgress(ctx, store, userID, profileID, limit)
+	progressEntries, err := h.liveContinueWatchingProgress(ctx, store, userID, profileID, filter, limit)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -431,22 +443,16 @@ type watchTonightEnrichment struct {
 	episodeMeta map[string]sections.SectionItemMeta
 }
 
-// enrichItems fetches full MediaItem objects, overlay summaries, and user states
-// for the given content IDs. Handles both movies/series (from media_items) and
-// episodes (from episodes table) since CW/Next-Up items are episode content IDs.
-// A failed item or episode lookup is an error: answering without the items
-// would look like an empty list. Overlays and user states are decorations and
-// degrade to absent.
-func (h *RecommendationsHandler) enrichItems(ctx context.Context, userID int, profileID string, filter catalog.AccessFilter, contentIDs []string) (watchTonightEnrichment, error) {
+func (h *RecommendationsHandler) watchTonightItems(ctx context.Context, filter catalog.AccessFilter, contentIDs []string) (watchTonightEnrichment, []*models.MediaItem, error) {
 	var out watchTonightEnrichment
 	if h.Fetcher == nil || len(contentIDs) == 0 {
-		return out, nil
+		return out, nil, nil
 	}
 
 	// Fetch movies/series from media_items table.
 	mediaItems, err := h.Fetcher.FetchItemsByContentIDs(ctx, contentIDs, filter)
 	if err != nil {
-		return out, fmt.Errorf("fetch items: %w", err)
+		return out, nil, fmt.Errorf("fetch items: %w", err)
 	}
 
 	out.items = make(map[string]*models.MediaItem, len(mediaItems)*2)
@@ -457,13 +463,26 @@ func (h *RecommendationsHandler) enrichItems(ctx context.Context, userID int, pr
 	// Also fetch episodes — CW/Next-Up content IDs are typically episode IDs.
 	episodeItems, epMeta, err := h.Fetcher.FetchPresentEpisodesByContentIDs(ctx, contentIDs, filter)
 	if err != nil {
-		return out, fmt.Errorf("fetch episodes: %w", err)
+		return out, nil, fmt.Errorf("fetch episodes: %w", err)
 	}
 	for _, item := range episodeItems {
 		out.items[item.ContentID] = item
 	}
 	out.episodeMeta = epMeta
-	mediaItems = append(mediaItems, episodeItems...)
+	return out, append(mediaItems, episodeItems...), nil
+}
+
+// enrichItems fetches full MediaItem objects, overlay summaries, and user states
+// for the given content IDs. Handles both movies/series (from media_items) and
+// episodes (from episodes table) since CW/Next-Up items are episode content IDs.
+// A failed item or episode lookup is an error: answering without the items
+// would look like an empty list. Overlays and user states are decorations and
+// degrade to absent.
+func (h *RecommendationsHandler) enrichItems(ctx context.Context, userID int, profileID string, filter catalog.AccessFilter, contentIDs []string) (watchTonightEnrichment, error) {
+	out, mediaItems, err := h.watchTonightItems(ctx, filter, contentIDs)
+	if err != nil || len(out.items) == 0 {
+		return out, err
+	}
 
 	overlays, err := h.Fetcher.ListOverlaySummaries(ctx, contentIDs, filter)
 	if err != nil {
