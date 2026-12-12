@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { ChevronLeft, CircleAlert, SearchX } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -17,6 +17,8 @@ interface PageUnavailableProps {
    */
   onRetry?: () => void;
   retrying?: boolean;
+  /** Take focus when this screen interrupts an open form or menu. */
+  autoFocusRetry?: boolean;
   /** Page-specific ways forward, placed between Back and Go home. */
   children?: ReactNode;
 }
@@ -30,12 +32,20 @@ export default function PageUnavailable({
   description,
   onRetry,
   retrying = false,
+  autoFocusRetry = false,
   children,
 }: PageUnavailableProps) {
   const t = useT();
   const navigate = useViewTransitionNavigate();
   // A cold entry — a shared link, a reload — has nothing behind it to go back to.
   const canGoBack = hasEarlierEntry();
+  const retryButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!autoFocusRetry || retrying) return;
+    // Radix restores focus to the previous trigger after its portal closes.
+    const timer = window.setTimeout(() => retryButton.current?.focus(), 0);
+    return () => window.clearTimeout(timer);
+  }, [autoFocusRetry, retrying]);
   const Icon = onRetry ? CircleAlert : SearchX;
 
   return (
@@ -49,7 +59,7 @@ export default function PageUnavailable({
       </div>
       <div className="flex flex-wrap items-center justify-center gap-3">
         {onRetry && (
-          <Button type="button" onClick={onRetry} disabled={retrying}>
+          <Button type="button" onClick={onRetry} disabled={retrying} ref={retryButton}>
             {t("common.tryAgain")}
           </Button>
         )}
