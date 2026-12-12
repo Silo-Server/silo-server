@@ -1,6 +1,7 @@
 package scanner
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"path/filepath"
@@ -12,13 +13,14 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/naming"
 	"github.com/Silo-Server/silo-server/internal/pathscope"
 )
 
 // The four scan snapshot tables (scanned_media_groups, observed_media_locations,
 // media_group_locations and scanned_media_roots) are reconciled by directory
 // scans and seeded by single-file scans. A file scan takes the four folder locks
-// in one batch, in root, group, location and group-location order. A directory
+// in one transaction, in root, group, location and group-location order. A directory
 // scan takes one table's folder lock per batch, upserts changed rows and, for a pruning
 // call, deletes the stored rows of one scope that the scan did not see. A full
 // scan also sweeps the first three with DeleteOutsideRoots, which takes the same
@@ -161,11 +163,10 @@ func newSnapshotTable[T any](name, scopeColumn string, scopePath func(*T) string
 	return table
 }
 
-// A file can reveal a conflict or carry a manual correction. A present
-// sample protects the group from losing provider IDs. The sample can move
-// to another folder for overrides, so a file with the full set of provider
-// tags can still correct an ID. When clearing ambiguity, check
-// siblings for the conflict reasons recorded by naming.InferGroupIdentity.
+// A file can reveal a conflict or carry a manual correction. Automatic
+// provider IDs have already been checked against the group's present files.
+// Clearing ambiguity also requires checking siblings for the conflict
+// reasons recorded by naming.InferGroupIdentity.
 // An identity override resolves a file even if its original name conflicted.
 func fileSnapshotConflict(table string, keys, values []snapshotColumnSpec) string {
 	if table == "scanned_media_groups" {
@@ -183,10 +184,7 @@ func fileSnapshotConflict(table string, keys, values []snapshotColumnSpec) strin
 			AND (t.override_source = 'manual' OR EXCLUDED.override_source = 'manual'
 				OR EXCLUDED.state = 'ambiguous'
 				OR (t.state = 'resolved'
-					AND (t.tmdb_id, t.imdb_id, t.tvdb_id) <> (EXCLUDED.tmdb_id, EXCLUDED.imdb_id, EXCLUDED.tvdb_id)
-					AND (t.tmdb_id = '' OR EXCLUDED.tmdb_id <> '')
-					AND (t.imdb_id = '' OR EXCLUDED.imdb_id <> '')
-					AND (t.tvdb_id = '' OR EXCLUDED.tvdb_id <> ''))
+					AND (t.tmdb_id, t.imdb_id, t.tvdb_id) <> (EXCLUDED.tmdb_id, EXCLUDED.imdb_id, EXCLUDED.tvdb_id))
 				OR NOT EXISTS (
 					SELECT 1 FROM media_files f
 					WHERE f.media_folder_id = t.media_folder_id AND f.group_key_version = t.group_key_version
@@ -309,16 +307,103 @@ func (tb snapshotTable[T]) deleteArgs(folderID int, scope string, rows []T) []an
 // seedFileSnapshots records newly discovered roots and groups for matching.
 // One file cannot describe its siblings, so only a directory scan may replace
 // existing file counts and usable samples. A conflict can invalidate a primary group.
-func seedFileSnapshots(ctx context.Context, pool *pgxpool.Pool, folderID int, roots []models.ScannedMediaRoot, groups groupInferenceResult, previous *scanStateFile) error {
+func seedFileSnapshots(ctx context.Context, pool *pgxpool.Pool, folder *models.MediaFolder, roots []models.ScannedMediaRoot, groups groupInferenceResult, previous *scanStateFile) error {
+	folderID := folder.ID
 	batch := &pgx.Batch{}
 	scannedRootSnapshot.queueFileSnapshot(batch, folderID, roots)
-	scannedGroupSnapshot.queueFileSnapshot(batch, folderID, groups.ScannedGroups)
-	observedLocationSnapshot.queueFileSnapshot(batch, folderID, groups.Locations)
-	groupLocationSnapshot.queueFileSnapshot(batch, folderID, groups.GroupLocations)
-	for _, current := range groups.ScannedGroups {
-		queueSnapshotRepair(batch, folderID, current, previous)
+	if len(groups.ScannedGroups) == 0 {
+		return sendSnapshotBatch(ctx, pool, batch)
 	}
-	return sendSnapshotBatch(ctx, pool, batch)
+
+	// One file has one group. Keep the root and group locks across the
+	// provider check and the write so competing file scans agree on the
+	// stored tags. Untagged files and manual matches need no extra read.
+	g := &groups.ScannedGroups[0]
+	batch.Queue(snapshotFolderLockSQL(scannedGroupSnapshot.name), snapshotFolderLockArg(folderID))
+	write := func(batch *pgx.Batch) {
+		batch.Queue(scannedGroupSnapshot.fileSQL, scannedGroupSnapshot.upsertArgs(folderID, groups.ScannedGroups)...)
+		observedLocationSnapshot.queueFileSnapshot(batch, folderID, groups.Locations)
+		groupLocationSnapshot.queueFileSnapshot(batch, folderID, groups.GroupLocations)
+		queueSnapshotRepair(batch, folderID, *g, previous)
+	}
+	if g.State != groupStateResolved || g.OverrideSource == overrideSourceManual ||
+		(g.TmdbID == "" && g.ImdbID == "" && g.TvdbID == "") {
+		write(batch)
+		return sendSnapshotBatch(ctx, pool, batch)
+	}
+
+	batch.Queue(disputedGroupIDsSQL, folderID, g.GroupKeyVersion, g.ContentGroupKey,
+		g.TmdbID, g.ImdbID, g.TvdbID).Query(func(rows pgx.Rows) error {
+		return reconcileGroupIDs(rows, g, folder.Paths)
+	})
+	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		if err := tx.SendBatch(ctx, batch).Close(); err != nil {
+			return err
+		}
+		updates := &pgx.Batch{}
+		write(updates)
+		return tx.SendBatch(ctx, updates).Close()
+	})
+}
+
+// The override path need not be the version that supplied a tag. Only
+// read members of this group when the incoming provider IDs differ.
+const disputedGroupIDsSQL = `SELECT g.tmdb_id, g.imdb_id, g.tvdb_id, f.file_path, f.observed_root_path,
+		COALESCE(f.identity_json #>> '{identity_override,forced_tmdb_id}', ''),
+		COALESCE(f.identity_json #>> '{identity_override,forced_imdb_id}', ''),
+		COALESCE(f.identity_json #>> '{identity_override,forced_tvdb_id}', '')
+	FROM scanned_media_groups g
+	JOIN media_files f USING (media_folder_id, group_key_version, content_group_key)
+	WHERE g.media_folder_id = $1 AND g.group_key_version = $2 AND g.content_group_key = $3
+		AND g.state = 'resolved'
+		AND (g.tmdb_id, g.imdb_id, g.tvdb_id) <> ($4, $5, $6)
+		AND f.missing_since IS NULL`
+
+func reconcileGroupIDs(rows pgx.Rows, group *models.ScannedMediaGroup, libraryPaths []string) error {
+	var tmdb, imdb, tvdb providerSupport
+	for rows.Next() {
+		var stored, forced naming.FolderIDHints
+		var file, root string
+		if err := rows.Scan(&stored.TmdbID, &stored.ImdbID, &stored.TvdbID, &file, &root,
+			&forced.TmdbID, &forced.ImdbID, &forced.TvdbID); err != nil {
+			return err
+		}
+		// A configured library directory is never an identity anchor.
+		for _, path := range libraryPaths {
+			if root == filepath.Clean(path) {
+				root = ""
+				break
+			}
+		}
+		ids := naming.GroupProviderIDs(file, root, "")
+		group.TmdbID = tmdb.observe(stored.TmdbID, cmp.Or(strings.TrimSpace(forced.TmdbID), ids.TmdbID))
+		group.ImdbID = imdb.observe(stored.ImdbID, cmp.Or(strings.TrimSpace(forced.ImdbID), ids.ImdbID))
+		group.TvdbID = tvdb.observe(stored.TvdbID, cmp.Or(strings.TrimSpace(forced.TvdbID), ids.TvdbID))
+	}
+	return rows.Err()
+}
+
+// Keep a supported tag. If its source left, only adopt a replacement
+// when the remaining versions that name this provider agree.
+type providerSupport struct {
+	id       string
+	conflict bool
+}
+
+func (s *providerSupport) observe(stored, id string) string {
+	switch {
+	case id == "":
+	case id == stored:
+		s.id, s.conflict = stored, false
+	case s.id == "":
+		s.id = id
+	case s.id != stored && s.id != id:
+		s.conflict = true
+	}
+	if s.conflict {
+		return ""
+	}
+	return s.id
 }
 
 func queueSnapshotRepair(batch *pgx.Batch, folderID int, current models.ScannedMediaGroup, previous *scanStateFile) {

@@ -1831,12 +1831,12 @@ func TestScanFileRepairsResolvedSampleDB(t *testing.T) {
 	root := t.TempDir()
 	const title = "Harbor (2025) {tmdb-321}"
 	a := filepath.Join(root, "A", title)
-	old := filepath.Join(a, "Harbor (2025) {imdb-tt1111111}.mkv")
+	old := filepath.Join(a, "Harbor (2025) {imdb-tt1111111} {tvdb-777}.mkv")
 	writeRelinkTestMedia(t, old, 1)
 	pool, folder, scan := snapshotReconcileLibraryOfType(t, "movies", root)
 	snapshotReconcileScan(t, scan, folder)
 	groups := fileScanGroups(t, pool, folder.ID)
-	if len(groups) != 1 || groups[0].State != groupStateResolved {
+	if len(groups) != 1 || groups[0].State != groupStateResolved || groups[0].TvdbID != "777" {
 		t.Fatalf("expected one resolved group, got %+v", groups)
 	}
 	b := snapshotReconcileMovie(t, filepath.Join(root, "B"), title, 2)
@@ -1885,13 +1885,61 @@ func TestScanFileRepairsResolvedSampleDB(t *testing.T) {
 	}
 	replacement := filepath.Join(a, "Harbor (2025) {imdb-tt2222222}.mkv")
 	writeRelinkTestMedia(t, replacement, 4)
-	for _, path := range []string{replacement, filepath.Join(b, title+".mkv")} {
+	for _, path := range []string{replacement, replacement, filepath.Join(b, title+".mkv")} {
 		if err := scan.ScanFile(ctx, path, folder); err != nil {
 			t.Fatal(err)
 		}
 	}
 	got, err = NewScannedGroupRepository(pool).Get(ctx, folder.ID, group.GroupKeyVersion, group.ContentGroupKey)
-	if err != nil || got == nil || got.ImdbID != "tt2222222" || got.SampleObservedRootPath != b {
+	if err != nil || got == nil || got.ImdbID != "tt2222222" || got.TvdbID != "" || got.SampleObservedRootPath != b {
 		t.Errorf("want the replacement ID and the usable sample at B, got %+v, %v", got, err)
 	}
+}
+
+func TestScanFileKeepsSupportedProviderIDsDB(t *testing.T) {
+	ctx := t.Context()
+	root := t.TempDir()
+	dir := filepath.Join(root, "Harbor (2025) {tmdb-123}")
+	first := filepath.Join(dir, "Harbor (2025) {imdb-tt1111111} {tvdb-777}.mkv")
+	writeRelinkTestMedia(t, first, 1)
+	pool, folder, scan := snapshotReconcileLibraryOfType(t, "movies", root)
+	snapshotReconcileScan(t, scan, folder)
+	other := filepath.Join(dir, "Harbor (2025) {imdb-tt2222222} {tvdb-888}.mp4")
+	writeRelinkTestMedia(t, other, 2)
+	scanAndCheck := func(path, imdb, tvdb string) {
+		t.Helper()
+		if err := scan.ScanFile(ctx, path, folder); err != nil {
+			t.Fatal(err)
+		}
+		groups := fileScanGroups(t, pool, folder.ID)
+		if len(groups) != 1 || groups[0].ImdbID != imdb || groups[0].TvdbID != tvdb {
+			t.Fatalf("want IMDb %s and TVDB %s, got %+v", imdb, tvdb, groups)
+		}
+	}
+	// A live version still supports both IDs, regardless of scan order.
+	for _, path := range []string{other, first, other} {
+		scanAndCheck(path, "tt1111111", "777")
+	}
+	// Only TVDB survives on a third version after the first leaves.
+	sibling := filepath.Join(dir, "Harbor (2025) {tvdb-777}.mkv")
+	writeRelinkTestMedia(t, sibling, 3)
+	scanAndCheck(sibling, "tt1111111", "777")
+	if err := os.Remove(first); err != nil {
+		t.Fatal(err)
+	}
+	if err := scan.ScanFile(ctx, first, folder); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{other, sibling, other} {
+		scanAndCheck(path, "tt2222222", "777")
+	}
+
+	// An override supplies evidence even when the file name lacks the tag.
+	if err := NewMediaIdentityOverrideRepository(pool).Upsert(ctx, models.MediaIdentityOverride{
+		MediaFolderID: folder.ID, Scope: "file", FilePath: sibling, ForcedTmdbID: "123", ForcedImdbID: "tt3333333",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	scanAndCheck(sibling, "tt3333333", "777")
+	scanAndCheck(other, "tt3333333", "777")
 }
