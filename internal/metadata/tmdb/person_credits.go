@@ -86,6 +86,10 @@ func (c *Client) PersonCredits(ctx context.Context, personID int) ([]PersonCredi
 	return out, nil
 }
 
+// maxPersonCreditsBody bounds a combined-credits answer, which for a
+// prolific voice actor or producer runs to several megabytes with overviews.
+const maxPersonCreditsBody = 16 << 20
+
 // cachedPersonCredits answers from the cache, or fetches once for every
 // caller waiting on the same person and caches the normalized list.
 func (c *Client) cachedPersonCredits(ctx context.Context, path string) ([]PersonCredit, error) {
@@ -94,7 +98,7 @@ func (c *Client) cachedPersonCredits(ctx context.Context, path string) ([]Person
 	}
 	value, err := c.sharedFetch(ctx, "person_credits:"+path, func(ctx context.Context) (any, error) {
 		var resp personCreditsResponse
-		if err := c.doGet(ctx, path, &resp); err != nil {
+		if err := c.doGetLimited(ctx, path, &resp, maxPersonCreditsBody); err != nil {
 			return nil, err
 		}
 		credits := normalizePersonCredits(resp)

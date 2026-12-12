@@ -1,9 +1,11 @@
 package tmdb
 
 import (
+	"fmt"
 	"net/http"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -71,5 +73,31 @@ func TestPersonCreditsListsTheTitlesThePersonWorkedOn(t *testing.T) {
 	}
 	if got := credits[slices.IndexFunc(credits, func(c PersonCredit) bool { return c.ID == 1399 })].PosterPath; got != "/got.jpg" {
 		t.Fatalf("poster paths not carried: %+v", credits)
+	}
+}
+
+// A prolific voice actor's combined credits, overviews included, run past the
+// 1 MB every other TMDB answer fits in; the person page still lists them.
+func TestPersonCreditsReadsALargeFilmography(t *testing.T) {
+	overview := strings.Repeat("x", 900)
+	client := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
+		var b strings.Builder
+		b.WriteString(`{"cast":[`)
+		for i := range 2000 {
+			if i > 0 {
+				b.WriteString(",")
+			}
+			fmt.Fprintf(&b, `{"id":%d,"media_type":"movie","title":"Film %d","release_date":"2000-01-01","character":"Voice","overview":%q}`, i+1, i, overview)
+		}
+		b.WriteString(`],"crew":[]}`)
+		_, _ = w.Write([]byte(b.String()))
+	})
+
+	credits, err := client.PersonCredits(t.Context(), 15831)
+	if err != nil {
+		t.Fatalf("PersonCredits: %v", err)
+	}
+	if len(credits) != 2000 {
+		t.Fatalf("credits = %d, want 2000", len(credits))
 	}
 }

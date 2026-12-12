@@ -148,6 +148,12 @@ func (c *Client) Close() {
 // exponential backoff on 5xx/429, and JSON decoding into dest. Every attempt
 // waits on the limiter.
 func (c *Client) doGet(ctx context.Context, path string, dest any) error {
+	return c.doGetLimited(ctx, path, dest, maxResponseBody)
+}
+
+// doGetLimited is doGet for an answer that may be larger than most: it
+// decodes at most limit bytes.
+func (c *Client) doGetLimited(ctx context.Context, path string, dest any, limit int64) error {
 	sep := "?"
 	if strings.Contains(path, "?") {
 		sep = "&"
@@ -216,7 +222,7 @@ func (c *Client) doGet(ctx context.Context, path string, dest any) error {
 			return errors.Join(notFound, fmt.Errorf("tmdb: HTTP %d", resp.StatusCode))
 		}
 
-		decodeErr := json.NewDecoder(io.LimitReader(resp.Body, maxResponseBody)).Decode(dest)
+		decodeErr := json.NewDecoder(io.LimitReader(resp.Body, limit)).Decode(dest)
 		resp.Body.Close()
 		if decodeErr != nil {
 			return fmt.Errorf("tmdb: decode response: %w", decodeErr)
