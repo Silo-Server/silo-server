@@ -2,6 +2,8 @@ package userdb
 
 import (
 	"context"
+	"database/sql"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -165,5 +167,59 @@ func TestSyncProgressUsesAttemptClock(t *testing.T) {
 	written, _, err = store.WriteSequencedPlaybackProgress(ctx, sample, "p", "episode", 300, 1800, userstore.ProgressThresholds{}, userstore.VersionHints{})
 	if err != nil || !written {
 		t.Fatalf("seek after clear written = %t, %v", written, err)
+	}
+}
+
+func TestPlaybackClockAllowsInterveningHeartbeat(t *testing.T) {
+	for _, action := range []string{"sync", "stop"} {
+		t.Run(action, func(t *testing.T) {
+			ctx := t.Context()
+			db, err := sql.Open("sqlite3", "file:"+filepath.Join(t.TempDir(), "progress.db")+"?_journal_mode=WAL&_busy_timeout=0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = db.Close() })
+			if err := InitSchema(db); err != nil {
+				t.Fatal(err)
+			}
+			store := NewSQLiteUserStore(db)
+			at := time.Now()
+			sample := userstore.PlaybackSample{SessionID: "other", Sequence: 1, AcceptedAt: at}
+			heartbeat := func() (bool, error) {
+				written, _, err := store.WriteSequencedPlaybackProgress(ctx, sample, "p", "movie", 900, 1800, userstore.ProgressThresholds{}, userstore.VersionHints{})
+				return written, err
+			}
+			// The clock response stalls after sampling. Another connection must
+			// be able to commit a newer heartbeat before that response arrives.
+			first := true
+			store.playbackClock = func(context.Context) (time.Time, error) {
+				if first {
+					first = false
+					if written, err := heartbeat(); err != nil || !written {
+						t.Fatalf("heartbeat during clock lookup = %t, %v", written, err)
+					}
+					return at.Add(-time.Second), nil
+				}
+				return at.Add(time.Second), nil
+			}
+			if action == "sync" {
+				err = store.UpdateProgress(ctx, "p", "movie", 300, 1800, userstore.ProgressThresholds{})
+			} else {
+				_, _, err = store.CommitPlaybackStop(ctx, userstore.PlaybackStopWrite{
+					Entry:       userstore.WatchHistoryEntry{ID: "stop", ProfileID: "p", MediaItemID: "movie", DurationSeconds: 1800},
+					ReplayUntil: at.Add(time.Hour), PositionSeconds: 300,
+				})
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if written, err := heartbeat(); err != nil || written {
+				t.Fatalf("replayed heartbeat replaced %s = %t, %v", action, written, err)
+			}
+			got, err := store.GetProgress(ctx, "p", "movie")
+			if err != nil || got == nil || got.PositionSeconds != 300 {
+				t.Fatalf("after %s and replay: got %+v, %v, want 300", action, got, err)
+			}
+		})
 	}
 }

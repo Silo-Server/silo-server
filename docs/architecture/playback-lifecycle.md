@@ -144,8 +144,11 @@ write in the same second as the sample as newer.
 A delayed heartbeat or expiry that reaches the watched threshold still marks
 the item watched. A start position alone never signals completion. Explicit
 stops, resume clears and watched marks use the attempt database clock for
-ordering, including when SQLite stores the profile. A clear samples that
-clock after reserving the write so a queued clear covers intervening reports.
+ordering, including when SQLite stores the profile. SQLite reads that
+clock before reserving the writer. If another connection committed during
+the lookup or the wait for the writer, SQLite releases the writer and
+samples again. After five conflicts the operation returns an error without
+changing progress.
 
 If credits or settings changed since the heartbeat, expiry clears the position
 only when the session and sample time identify its own heartbeat. A later

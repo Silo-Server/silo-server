@@ -19,13 +19,6 @@ type SQLiteUserStore struct {
 	playbackClock func(context.Context) (time.Time, error)
 }
 
-func (s *SQLiteUserStore) playbackTime(ctx context.Context) (time.Time, error) {
-	if s.playbackClock == nil {
-		return time.Now(), nil
-	}
-	return s.playbackClock(ctx)
-}
-
 // NewSQLiteUserStore wraps an existing *sql.DB as a UserStore.
 func NewSQLiteUserStore(db *sql.DB) *SQLiteUserStore {
 	return &SQLiteUserStore{db: db}
@@ -79,16 +72,47 @@ func (s *SQLiteUserStore) SetProgress(ctx context.Context, profileID, mediaItemI
 	})
 }
 
-// Reserve the writer before reading the attempt clock. Otherwise a delayed
-// sync or clear can replace a newer sample but retain an older ordering time.
+// SQLite changes data_version when another connection commits. Compare it on
+// the same connection around the remote clock read, taking the writer only for
+// the second check and the write. A heartbeat that committed in between must
+// precede the timestamp we save, or its replay could undo the explicit write.
 func (s *SQLiteUserStore) withPlaybackWrite(ctx context.Context, write func(preferenceSettingsExecutor, time.Time) error) error {
-	return s.withImmediateSettingsTransaction(ctx, func(tx preferenceSettingsExecutor) error {
-		at, err := s.playbackTime(ctx)
+	if s.playbackClock == nil {
+		return s.withImmediateSettingsTransaction(ctx, func(tx preferenceSettingsExecutor) error {
+			return write(tx, time.Now())
+		})
+	}
+	conn, err := s.db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close() }()
+
+	// Bound retries even when unrelated writes keep changing this database.
+	changed := errors.New("SQLite database changed during playback clock lookup")
+	for range 5 {
+		var before, after int64
+		if err := conn.QueryRowContext(ctx, "PRAGMA data_version").Scan(&before); err != nil {
+			return err
+		}
+		at, err := s.playbackClock(ctx)
 		if err != nil {
 			return err
 		}
-		return write(tx, at)
-	})
+		err = withImmediateTransaction(ctx, conn, func(tx preferenceSettingsExecutor) error {
+			if err := tx.QueryRowContext(ctx, "PRAGMA data_version").Scan(&after); err != nil {
+				return err
+			}
+			if before != after {
+				return changed
+			}
+			return write(tx, at)
+		})
+		if !errors.Is(err, changed) {
+			return err
+		}
+	}
+	return changed
 }
 
 // WriteSequencedPlaybackProgress commits the position and file hints together.
@@ -135,12 +159,33 @@ func (s *SQLiteUserStore) WriteSequencedPlaybackProgress(ctx context.Context, sa
 }
 
 func (s *SQLiteUserStore) CommitPlaybackStop(ctx context.Context, stop userstore.PlaybackStopWrite) ([]userstore.WatchHistoryEntry, bool, error) {
-	tx, err := s.db.BeginTx(ctx, nil)
+	var spanned []userstore.WatchHistoryEntry
+	var recorded bool
+	write := func(tx preferenceSettingsExecutor, at time.Time) error {
+		var err error
+		spanned, recorded, err = commitPlaybackStop(ctx, tx, stop, at)
+		return err
+	}
+	var err error
+	if stop.Expiry != nil && len(stop.SpannedTargets) == 0 {
+		// An expiry already carries its sample time.
+		err = s.withImmediateSettingsTransaction(ctx, func(tx preferenceSettingsExecutor) error {
+			return write(tx, time.Time{})
+		})
+	} else {
+		// A replay can succeed even if the attempt clock is unavailable.
+		if err := s.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM playback_stop_commits WHERE id = ?)", stop.Entry.ID).Scan(&recorded); err != nil || recorded {
+			return nil, recorded, err
+		}
+		err = s.withPlaybackWrite(ctx, write)
+	}
 	if err != nil {
 		return nil, false, err
 	}
-	defer func() { _ = tx.Rollback() }()
+	return spanned, recorded, nil
+}
 
+func commitPlaybackStop(ctx context.Context, tx preferenceSettingsExecutor, stop userstore.PlaybackStopWrite, writtenAt time.Time) ([]userstore.WatchHistoryEntry, bool, error) {
 	entry := stop.Entry
 	// Reserve the stop identity independently of its removable history.
 	marker, err := tx.ExecContext(ctx, `
@@ -160,16 +205,9 @@ func (s *SQLiteUserStore) CommitPlaybackStop(ctx context.Context, stop userstore
 		return nil, false, err
 	}
 	if _, err := addVisibleHistory(ctx, tx, entry); errors.Is(err, userstore.ErrHistoryEntryExists) {
-		return nil, true, tx.Commit()
+		return nil, true, nil
 	} else if err != nil {
 		return nil, false, err
-	}
-	var writtenAt time.Time
-	if stop.Expiry == nil || len(stop.SpannedTargets) != 0 {
-		writtenAt, err = s.playbackTime(ctx)
-		if err != nil {
-			return nil, false, err
-		}
 	}
 	if err := commitStopProgress(ctx, tx, stop, writtenAt); err != nil {
 		return nil, false, err
@@ -178,13 +216,10 @@ func (s *SQLiteUserStore) CommitPlaybackStop(ctx context.Context, stop userstore
 	if err != nil {
 		return nil, false, err
 	}
-	if err := tx.Commit(); err != nil {
-		return nil, false, err
-	}
 	return spanned, false, nil
 }
 
-func commitStopProgress(ctx context.Context, tx *sql.Tx, stop userstore.PlaybackStopWrite, writtenAt time.Time) error {
+func commitStopProgress(ctx context.Context, tx preferenceSettingsExecutor, stop userstore.PlaybackStopWrite, writtenAt time.Time) error {
 	sample := stop.Expiry
 	if sample != nil && sample.Sequence == 0 {
 		return nil
