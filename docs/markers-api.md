@@ -161,17 +161,22 @@ bounds and no provenance, so provider lookups and local detection may fill it
 like a kind nobody edited. A selected kind from another source keeps its
 marker, and so does a kind with bounds but no `source` while another kind has
 one (a catalog import writes those). A reset that finds no manual kind changes
-nothing. A reset is not
-contributed to providers; a manual marker already shared with a provider stays
-there. After a reset that changed a kind, the server tells active playback and
-asks the online marker providers to fill that file again, in the background.
-Only the reset file is filled, and the fill is best effort. The reset makes
-the file's settled provider lookups (found markers or found none) due again,
-so the fill asks those providers again; providers backing off after failures
-keep their backoff. When the fill does not run or does not finish, provider
-sync picks up the due lookups later. Local detection revisits the file on its
-schedule. The 200 response is the file's markers right after the reset;
-refilled markers arrive later through the playback update and the next read. A reset needs the same
+nothing. The server never contributes the reset to providers. A manual
+marker already shared with a provider stays there.
+
+When a reset changes a kind, the server tells active playback and requests
+a background fill for that file alone. The fill is best effort. The 200
+response shows the markers immediately after the reset. Active players can
+receive refilled markers in a later update. If the fill skips the file or
+stops early, recovery depends on `markers.online_storage`.
+
+- In `stored` mode, the reset makes settled provider lookups (hits and
+  misses) due again. **Sync online markers** can pick up outstanding
+  lookups on a later run.
+- In `on_demand` mode, scheduled sync skips provider lookups. A later
+  read or playback can use a cached answer or query the provider again.
+
+Both modes respect provider backoff and active leases. A reset needs the same
 `marker_edit` permission as a manual write, and each reset kind is recorded in
 the marker edit history with action `reset`. A reset of an intro, credits or
 preview also makes local detection analyze the file again; a recap reset does
