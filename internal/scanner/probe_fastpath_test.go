@@ -79,7 +79,7 @@ func TestProbeContainerParity(t *testing.T) {
 	t.Run("HEVC AC3", func(t *testing.T) {
 		requireProbeEncoder(t, ffmpeg, "libx265")
 		path := filepath.Join(dir, "hevc.mkv")
-		encodeProbeFixture(t, ffmpeg, path, "libx265", "ac3", []string{"-x265-params", "pools=1:bframes=0:log-level=error", "-b:a", "192k"})
+		encodeProbeFixture(t, ffmpeg, path, "libx265", "ac3", []string{"-x265-params", "pools=1:bframes=0:level-idc=6.2:high-tier=0:log-level=error", "-b:a", "192k"})
 		assertContainerProbeParity(t, ffprobe, path, true)
 		mp4 := filepath.Join(dir, "hevc.mp4")
 		runProbeFixtureFFmpeg(t, ffmpeg, "-i", path, "-c", "copy", "-tag:v", "hvc1", "-movflags", "+faststart", mp4)

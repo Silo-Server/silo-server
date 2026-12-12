@@ -86,7 +86,7 @@ type Stream struct {
 	// FrameColorRange is the range FFmpeg reported on that first frame.
 	FrameColorRange string `json:"-"`
 	// MaxDecPicBuffering is the decoded picture buffer the stream's sequence
-	// parameter set declares, read separately for the streams
+	// parameter set declares, read for the streams
 	// models.HEVCLevelNeedsDecPicBuffering selects. Nil when it was not read.
 	MaxDecPicBuffering *int `json:"-"`
 	// ExtradataSize is the size of an attachment stream's file (a Matroska

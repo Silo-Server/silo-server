@@ -654,6 +654,8 @@ func videoTrackFromStream(s ffprobeStream, isPrimary bool) VideoTrackInfo {
 		// is used, so a later stream is never left for a backfill that would
 		// not read it either.
 		normalized.HDR10PlusUnchecked = false
+		// FFprobe reads the buffer only for the primary video stream.
+		normalized.MaxDecPicBuffering = nil
 	}
 	return VideoTrackInfo{
 		Title:               normalized.Title,
