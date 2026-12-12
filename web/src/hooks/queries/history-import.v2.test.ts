@@ -6,7 +6,11 @@ import { createElement, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { isCapturedProfileAuthorityActive } from "@/api/client";
 import { v2 } from "@/api/v2/request";
-import { useCreateHistoryImportRun, useHistoryImportRun } from "./history-import";
+import {
+  useCreateHistoryImportRun,
+  useHistoryImportRun,
+  useHistoryImportRuns,
+} from "./history-import";
 
 vi.mock("@/api/v2/request", async (original) => ({
   ...(await original<typeof import("@/api/v2/request")>()),
@@ -51,6 +55,18 @@ describe("durable personal import monitor", () => {
     renderHook(() => useHistoryImportRun("run"), { wrapper: wrapper(client) });
     await act(async () => {});
     expect(client.getQueryData(key)).toMatchObject({ status: "completed" });
+  });
+
+  it("keeps live progress when a history list read finishes late", async () => {
+    const client = new QueryClient();
+    const key = [...historyImportKeys.runs(), ":1:owner"];
+    vi.mocked(v2).mockImplementationOnce(async () => {
+      client.setQueryData(key, [{ id: "run", status: "running", fetched: 50 }]);
+      return { items: [{ id: "run", status: "running", fetched: 25 }] } as never;
+    });
+    renderHook(() => useHistoryImportRuns(), { wrapper: wrapper(client) });
+    await act(async () => {});
+    expect(client.getQueryData(key)).toMatchObject([{ fetched: 50 }]);
   });
 
   it("honors polling interval and stops after terminal cancellation", async () => {

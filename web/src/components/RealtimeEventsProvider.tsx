@@ -487,6 +487,16 @@ function updateHistoryImportCaches(
       });
     };
     queryClient.setQueryData<PersonalImportRun>([...historyImportKeys.run(run.id), scope], update);
+    queryClient.setQueriesData<PersonalImportRun[]>(
+      {
+        queryKey: historyImportKeys.runs().slice(0, 2),
+        predicate: ({ queryKey }) => queryKey[3] === scope,
+      },
+      (items) =>
+        items?.some((item) => item.id === run.id)
+          ? items.map((item) => update(item) ?? item)
+          : undefined,
+    );
     queryClient.setQueryData<AdminImportRun>(
       [...adminKeys.historyImportAdminRun(run.id), scope],
       update,

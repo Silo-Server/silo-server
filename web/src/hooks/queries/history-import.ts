@@ -92,8 +92,10 @@ export function useHistoryImportCapability() {
 
 export function useHistoryImportRuns(limit = 10) {
   const scope = importScope();
+  const client = useQueryClient();
+  const queryKey = [...historyImportKeys.runs(limit), scope];
   return useQuery({
-    queryKey: [...historyImportKeys.runs(limit), scope],
+    queryKey,
     queryFn: async () => {
       if (scope !== importScope()) throw new StaleApiRequestContextError();
       const profileContext = importContext();
@@ -102,7 +104,11 @@ export function useHistoryImportRuns(limit = 10) {
         profileContext,
       });
       checkImportContext(profileContext);
-      return result.items.map(historyImportRunFromV2);
+      const current = client.getQueryData<PersonalImportRun[]>(queryKey);
+      const byId = new Map(current?.map((run) => [run.id, run]));
+      return result.items.map((run) =>
+        latestImportRun(byId.get(run.id), historyImportRunFromV2(run)),
+      );
     },
     retry: false,
     staleTime: 5_000,

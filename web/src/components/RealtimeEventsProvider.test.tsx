@@ -1181,6 +1181,8 @@ describe("RealtimeEventsProvider", () => {
       location: "/api/v2/history-imports/runs/run",
     };
     client.setQueryData(current, run);
+    const history = [...historyImportKeys.runs(), adminImportScope()];
+    client.setQueryData(history, [run]);
     client.setQueryData(other, run);
     await renderProvider(client);
     await act(async () => {
@@ -1208,6 +1210,7 @@ describe("RealtimeEventsProvider", () => {
       unmatched_samples: [],
     });
     expect(client.getQueryData(other)).toEqual(run);
+    expect(client.getQueryData(history)).toEqual([client.getQueryData(current)]);
     expect(client.getQueryData(key)).toBeUndefined();
     expect(
       client.getQueryData([...adminKeys.historyImportAdminRun("run"), adminImportScope()]),
