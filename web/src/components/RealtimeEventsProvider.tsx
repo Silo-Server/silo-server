@@ -1060,13 +1060,26 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
     // A suspended page (a phone browser in the background) runs no timers, so
     // the grace timer may not have closed the socket. Frames were probably
     // missed, and the socket may have died without a close event: replace it.
+    let replacingSocket = false;
     if (hiddenAt !== null && Date.now() - hiddenAt >= HIDDEN_EVENTS_SOCKET_GRACE_MS) {
       shouldCatchUpOnFocusRef.current = true;
       accessMayHaveChangedRef.current = true;
       if (socketRef.current) {
+        replacingSocket = true;
         watchStateMissedFramesRef.current = true;
         setSocketGeneration((generation) => generation + 1);
       }
+    }
+    // Any return from a hide recovers an open gap now, rather than at a
+    // hello that may never come. Until a socket is up again, an access
+    // change can still go unannounced, so the gap stays open for the
+    // reconnect's hello as well.
+    if (hiddenAt !== null && accessMayHaveChangedRef.current) {
+      const socket = socketRef.current;
+      const socketUp =
+        !replacingSocket && socket?.readyState === WebSocket.OPEN && helloReceivedRef.current;
+      if (socketUp) accessMayHaveChangedRef.current = false;
+      void recoverPersonMissingAfterSocketGap(queryClient);
     }
     if (hiddenAt !== null && droppedSinceCatchUpRef.current) {
       shouldCatchUpOnFocusRef.current = true;
@@ -1123,12 +1136,6 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
       type: "active",
       predicate: (query) => !isDashboardQueryKey(query.queryKey) && !isPersonMissingState(query),
     });
-    // Recover now rather than at a hello that may never come. A reconnect
-    // still waiting out its backoff leaves the gap open for its hello too.
-    if (accessMayHaveChangedRef.current) {
-      if (reconnectTimerRef.current === undefined) accessMayHaveChangedRef.current = false;
-      void recoverPersonMissingAfterSocketGap(queryClient);
-    }
     // The account record is not a query. An access change made while the
     // socket was down never sends access_changed: the reconnect's ticket
     // already carries the new access.
