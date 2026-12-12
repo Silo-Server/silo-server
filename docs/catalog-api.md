@@ -263,7 +263,11 @@ is smaller, as TMDB list collections do: the library titles' TMDB IDs, or the
 credits' IMDb and TVDB IDs. A library where every title has a TMDB ID costs one
 TMDB call per person for the credits, not one per credit; a rating-limited
 profile also costs the rating lookups below. The read writes no IDs back to the
-catalog. The viewer's rating ceiling then hides titles above it, as on
+catalog. Each title's request state comes from this matching. Creating
+the request checks the library again with the broader identity match request
+presence uses, so a series the library holds under the same TVDB ID but another
+TMDB ID can list here as missing, and its request answers `409` because the
+media is already available. The viewer's rating ceiling then hides titles above it, as on
 discovery. A page looks up ratings in order, a few at a time, and stops once
 it is full, so it does not rate the rest of the filmography, though a page
 whose titles are mostly above the ceiling keeps rating until it fills or the

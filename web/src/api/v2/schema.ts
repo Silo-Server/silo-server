@@ -9256,7 +9256,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** The movies and series a person is credited on (cast or crew) that the library does not have, from TMDB, each with the request state the viewer would see on discovery. A profile blocked from requests is refused. */
+    /** The movies and series a person is credited on (cast or crew) that the library does not have, from TMDB, each with the request state the viewer would see on discovery. The request state comes from this list's own library match; creating the request checks again with the broader identity match, so a series the library holds under the same TVDB ID but another TMDB ID can be listed and its request answer 409 as already available. A profile blocked from requests is refused. */
     get: operations["listPersonMissingTitles"];
     put?: never;
     post?: never;
