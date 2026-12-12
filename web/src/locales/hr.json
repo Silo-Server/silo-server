@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Ovo je uparivanje isteklo, otkazano je ili je već iskorišteno. Ponovno pokrenite „Dodaj Mac“ u administraciji."
+      "value": "Ovo je uparivanje isteklo, otkazano je ili je već iskorišteno. Ponovno uparite Mac iz administracije."
     }
   ],
   "error.not_acceptable": [
@@ -1191,6 +1191,30 @@
     {
       "type": 0,
       "value": "Nova izdanja"
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "Naslovi koje je bilo tko zatražio, a sada su u medijateci."
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "Nedavno zatraženo"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "Naslovi koje ste zatražili, a sada su u medijateci."
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "Vaši zahtjevi"
     }
   ],
   "home.recipe.returningShowsDefault.description": [
@@ -2126,6 +2150,276 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "profiles.farm.alpaca": [
+    {
+      "type": 0,
+      "value": "Alpaka"
+    }
+  ],
+  "profiles.farm.amina": [
+    {
+      "type": 0,
+      "value": "Amina u narančastom hidžabu"
+    }
+  ],
+  "profiles.farm.animals": [
+    {
+      "type": 0,
+      "value": "Životinje"
+    }
+  ],
+  "profiles.farm.apple": [
+    {
+      "type": 0,
+      "value": "Jabuka"
+    }
+  ],
+  "profiles.farm.arun": [
+    {
+      "type": 0,
+      "value": "Arun s plavom kapom"
+    }
+  ],
+  "profiles.farm.barn": [
+    {
+      "type": 0,
+      "value": "Staja"
+    }
+  ],
+  "profiles.farm.bea": [
+    {
+      "type": 0,
+      "value": "Bea s crvenom trakom za kosu"
+    }
+  ],
+  "profiles.farm.buildings": [
+    {
+      "type": 0,
+      "value": "Zgrade"
+    }
+  ],
+  "profiles.farm.carrot": [
+    {
+      "type": 0,
+      "value": "Mrkva"
+    }
+  ],
+  "profiles.farm.cat": [
+    {
+      "type": 0,
+      "value": "Mačka iz staje"
+    }
+  ],
+  "profiles.farm.corn": [
+    {
+      "type": 0,
+      "value": "Kukuruz"
+    }
+  ],
+  "profiles.farm.cow": [
+    {
+      "type": 0,
+      "value": "Krava"
+    }
+  ],
+  "profiles.farm.dev": [
+    {
+      "type": 0,
+      "value": "Dev u ljubičastom turbanu"
+    }
+  ],
+  "profiles.farm.donkey": [
+    {
+      "type": 0,
+      "value": "Magarac"
+    }
+  ],
+  "profiles.farm.duck": [
+    {
+      "type": 0,
+      "value": "Patka"
+    }
+  ],
+  "profiles.farm.farmers": [
+    {
+      "type": 0,
+      "value": "Farmeri"
+    }
+  ],
+  "profiles.farm.farmhouse": [
+    {
+      "type": 0,
+      "value": "Seoska kuća"
+    }
+  ],
+  "profiles.farm.goat": [
+    {
+      "type": 0,
+      "value": "Koza"
+    }
+  ],
+  "profiles.farm.hana": [
+    {
+      "type": 0,
+      "value": "Hana sa žutim štitnikom od sunca"
+    }
+  ],
+  "profiles.farm.harvest": [
+    {
+      "type": 0,
+      "value": "Urod"
+    }
+  ],
+  "profiles.farm.harvester": [
+    {
+      "type": 0,
+      "value": "Kombajn"
+    }
+  ],
+  "profiles.farm.hen": [
+    {
+      "type": 0,
+      "value": "Kokoš"
+    }
+  ],
+  "profiles.farm.horse": [
+    {
+      "type": 0,
+      "value": "Konj"
+    }
+  ],
+  "profiles.farm.june": [
+    {
+      "type": 0,
+      "value": "June sa slamnatim šeširom"
+    }
+  ],
+  "profiles.farm.kit": [
+    {
+      "type": 0,
+      "value": "Kit sa zelenoplavom kapom"
+    }
+  ],
+  "profiles.farm.loader": [
+    {
+      "type": 0,
+      "value": "Mini utovarivač"
+    }
+  ],
+  "profiles.farm.lou": [
+    {
+      "type": 0,
+      "value": "Lou sa zelenim naočalama"
+    }
+  ],
+  "profiles.farm.luis": [
+    {
+      "type": 0,
+      "value": "Luis s kaubojskim šeširom"
+    }
+  ],
+  "profiles.farm.machines": [
+    {
+      "type": 0,
+      "value": "Strojevi"
+    }
+  ],
+  "profiles.farm.malik": [
+    {
+      "type": 0,
+      "value": "Malik s dreadlocksima"
+    }
+  ],
+  "profiles.farm.max": [
+    {
+      "type": 0,
+      "value": "Max s riđim kovrčama"
+    }
+  ],
+  "profiles.farm.mei": [
+    {
+      "type": 0,
+      "value": "Mei sa srebrnom kosom"
+    }
+  ],
+  "profiles.farm.otis": [
+    {
+      "type": 0,
+      "value": "Otis s bijelim brkovima"
+    }
+  ],
+  "profiles.farm.pickup": [
+    {
+      "type": 0,
+      "value": "Kamionet"
+    }
+  ],
+  "profiles.farm.pig": [
+    {
+      "type": 0,
+      "value": "Svinja"
+    }
+  ],
+  "profiles.farm.pumpkin": [
+    {
+      "type": 0,
+      "value": "Bundeva"
+    }
+  ],
+  "profiles.farm.rabbit": [
+    {
+      "type": 0,
+      "value": "Kunić"
+    }
+  ],
+  "profiles.farm.rosa": [
+    {
+      "type": 0,
+      "value": "Rosa s crvenim naočalama"
+    }
+  ],
+  "profiles.farm.samir": [
+    {
+      "type": 0,
+      "value": "Samir sa sijedom bradom"
+    }
+  ],
+  "profiles.farm.sheep": [
+    {
+      "type": 0,
+      "value": "Ovca"
+    }
+  ],
+  "profiles.farm.sheepdog": [
+    {
+      "type": 0,
+      "value": "Ovčar"
+    }
+  ],
+  "profiles.farm.silo": [
+    {
+      "type": 0,
+      "value": "Silos za žito"
+    }
+  ],
+  "profiles.farm.tala": [
+    {
+      "type": 0,
+      "value": "Tala s pletenicom"
+    }
+  ],
+  "profiles.farm.tractor": [
+    {
+      "type": 0,
+      "value": "Traktor"
+    }
+  ],
+  "profiles.farm.windmill": [
+    {
+      "type": 0,
+      "value": "Vjetrenjača"
     }
   ],
   "requests.error.create": [
@@ -25407,7 +25701,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Ovaj se račun ne može prijaviti lozinkom pa ne može služiti za hitni pristup. Postavite mu lozinku."
+      "value": "Ovaj se račun ne može prijaviti lozinkom pa ne može služiti za hitni pristup."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -25850,6 +26144,12 @@
     {
       "type": 0,
       "value": " može se prijaviti Silo lozinkom."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Zamolite vlasnika poslužitelja da postavi Silo lozinku za vaš račun."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -28873,6 +29173,12 @@
     {
       "type": 0,
       "value": "Pokušaj ponovno sada"
+    }
+  ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "Trajanje filma previše se razlikuje od duljine videodatoteke."
     }
   ],
   "web.admin.common.libraryEditor.matcher.score": [
@@ -61924,12 +62230,6 @@
       "value": "Aplikacija Silo Node"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Dodaj Mac"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -62002,10 +62302,10 @@
       "value": "Stvori uparivanje"
     }
   ],
-  "web.admin.nodes.addMac.description": [
+  "web.admin.nodes.addMac.downloadApp": [
     {
       "type": 0,
-      "value": "Koristite Mac s čipom Apple silicon kao čvor za transkodiranje. Video pretvara vlastitim hardverom."
+      "value": "Preuzmi Silo Node"
     }
   ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
@@ -62130,16 +62430,40 @@
       "value": "Terminal"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Dodaj Mac"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "Ova veza nije šifrirana. Koristite je samo na mreži kojoj vjerujete."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Silo kontejner"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "Drugo računalo pokreće Silo Docker sliku kao transkod čvor. Vi unosite njegovu adresu."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "Kako se čvor izvodi"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Mac s Apple siliconom"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Aplikacija Silo Node uparuje Mac s ovim poslužiteljem, a Mac pretvara video vlastitim hardverom."
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [
@@ -86789,6 +87113,18 @@
     {
       "type": 0,
       "value": "Brisanje nije uspjelo."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "Na ovom su poslužitelju još zahtjevi u tijeku. Pričekajte da se dovrše ili najprije onemogućite poslužitelj: brisanje onemogućenog poslužitelja označava ih kao neuspjele kako bi se mogli ponovno pokušati."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "Pravila usmjeravanja još šalju zahtjeve na ovaj poslužitelj. Prije brisanja preusmjerite ih drugamo. Uz standardno usmjeravanje ta su pravila pauzirana: prijeđite na napredno usmjeravanje da biste ih promijenili."
     }
   ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [
@@ -111891,6 +112227,12 @@
       "value": "Na popisu za gledanje"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "Ključna riječ"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -135040,6 +135382,12 @@
       "value": "Odabrano iz vaše povijesti gledanja"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "Ono što ste zatražili, a sada je u medijateci"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -135205,6 +135553,12 @@
       "value": "Najnovije po datumu izlaska"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Zahtjevi svih, sada u medijateci"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -135219,6 +135573,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Vlastiti zahtjevi svakog gledatelja, sada u medijateci"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -136612,10 +136972,22 @@
       "value": "Naslovi po datumu izlaska, najnoviji prvi."
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Zahtjevi svih, sada u medijateci."
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "Odabrano iz povijesti gledanja svakog gledatelja."
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Vlastiti zahtjevi svakog gledatelja, sada u medijateci."
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -136822,10 +137194,22 @@
       "value": "Nova izdanja"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Nedavno zatraženo"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "Preporučeno za vas"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Vaši zahtjevi"
     }
   ],
   "web.home.rows.kinds.retiredAward": [
@@ -150726,7 +151110,7 @@
   "web.profiles.editor.presetsHint": [
     {
       "type": 0,
-      "value": "Odaberite stil DiceBear, nasumično izmiješajte zabavne opcije ili ostavite prazno da biste zadržali inicijale. Vlastita slika ima prednost pred zadanim avatarima."
+      "value": "Odaberite avatar ili ostavite prazno da bi se prikazali inicijali."
     }
   ],
   "web.profiles.editor.presetsShowing": [

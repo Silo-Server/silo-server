@@ -74,6 +74,13 @@ const (
 	IDBlockMore            = 0xA6
 	IDBlockAddID           = 0xEE
 	IDBlockAdditional      = 0xA5
+	IDBlockVirtual         = 0xA2
+	IDReferencePriority    = 0xFA
+	IDReferenceVirtual     = 0xFD
+	IDCodecState           = 0xA4
+	IDDiscardPadding       = 0x75A2
+	IDSlices               = 0x8E
+	IDReferenceFrame       = 0xC8
 	IDTags                 = 0x1254C367
 	IDTag                  = 0x7373
 	IDTargets              = 0x63C0

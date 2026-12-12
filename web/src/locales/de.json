@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Diese Kopplung ist abgelaufen, wurde abgebrochen oder bereits verwendet. Starte „Mac hinzufügen“ im Admin-Bereich erneut."
+      "value": "Diese Kopplung ist abgelaufen, wurde abgebrochen oder bereits verwendet. Kopple den Mac im Admin-Bereich erneut."
     }
   ],
   "error.not_acceptable": [
@@ -1191,6 +1191,30 @@
     {
       "type": 0,
       "value": "Neuerscheinungen"
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "Titel, die jemand angefragt hat und die jetzt in der Mediathek sind."
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "Kürzlich angefragt"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "Titel, die du angefragt hast und die jetzt in der Mediathek sind."
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "Deine Anfragen"
     }
   ],
   "home.recipe.returningShowsDefault.description": [
@@ -2123,6 +2147,276 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "profiles.farm.alpaca": [
+    {
+      "type": 0,
+      "value": "Alpaka"
+    }
+  ],
+  "profiles.farm.amina": [
+    {
+      "type": 0,
+      "value": "Amina mit orangem Hidschab"
+    }
+  ],
+  "profiles.farm.animals": [
+    {
+      "type": 0,
+      "value": "Tiere"
+    }
+  ],
+  "profiles.farm.apple": [
+    {
+      "type": 0,
+      "value": "Apfel"
+    }
+  ],
+  "profiles.farm.arun": [
+    {
+      "type": 0,
+      "value": "Arun mit blauer Kappe"
+    }
+  ],
+  "profiles.farm.barn": [
+    {
+      "type": 0,
+      "value": "Scheune"
+    }
+  ],
+  "profiles.farm.bea": [
+    {
+      "type": 0,
+      "value": "Bea mit rotem Stirnband"
+    }
+  ],
+  "profiles.farm.buildings": [
+    {
+      "type": 0,
+      "value": "Gebäude"
+    }
+  ],
+  "profiles.farm.carrot": [
+    {
+      "type": 0,
+      "value": "Karotte"
+    }
+  ],
+  "profiles.farm.cat": [
+    {
+      "type": 0,
+      "value": "Hofkatze"
+    }
+  ],
+  "profiles.farm.corn": [
+    {
+      "type": 0,
+      "value": "Mais"
+    }
+  ],
+  "profiles.farm.cow": [
+    {
+      "type": 0,
+      "value": "Kuh"
+    }
+  ],
+  "profiles.farm.dev": [
+    {
+      "type": 0,
+      "value": "Dev mit lila Turban"
+    }
+  ],
+  "profiles.farm.donkey": [
+    {
+      "type": 0,
+      "value": "Esel"
+    }
+  ],
+  "profiles.farm.duck": [
+    {
+      "type": 0,
+      "value": "Ente"
+    }
+  ],
+  "profiles.farm.farmers": [
+    {
+      "type": 0,
+      "value": "Menschen vom Hof"
+    }
+  ],
+  "profiles.farm.farmhouse": [
+    {
+      "type": 0,
+      "value": "Bauernhaus"
+    }
+  ],
+  "profiles.farm.goat": [
+    {
+      "type": 0,
+      "value": "Ziege"
+    }
+  ],
+  "profiles.farm.hana": [
+    {
+      "type": 0,
+      "value": "Hana mit gelbem Sonnenschild"
+    }
+  ],
+  "profiles.farm.harvest": [
+    {
+      "type": 0,
+      "value": "Ernte"
+    }
+  ],
+  "profiles.farm.harvester": [
+    {
+      "type": 0,
+      "value": "Mähdrescher"
+    }
+  ],
+  "profiles.farm.hen": [
+    {
+      "type": 0,
+      "value": "Henne"
+    }
+  ],
+  "profiles.farm.horse": [
+    {
+      "type": 0,
+      "value": "Pferd"
+    }
+  ],
+  "profiles.farm.june": [
+    {
+      "type": 0,
+      "value": "June mit Strohhut"
+    }
+  ],
+  "profiles.farm.kit": [
+    {
+      "type": 0,
+      "value": "Kit mit petrolfarbener Mütze"
+    }
+  ],
+  "profiles.farm.loader": [
+    {
+      "type": 0,
+      "value": "Kompaktlader"
+    }
+  ],
+  "profiles.farm.lou": [
+    {
+      "type": 0,
+      "value": "Lou mit grüner Brille"
+    }
+  ],
+  "profiles.farm.luis": [
+    {
+      "type": 0,
+      "value": "Luis mit Cowboyhut"
+    }
+  ],
+  "profiles.farm.machines": [
+    {
+      "type": 0,
+      "value": "Maschinen"
+    }
+  ],
+  "profiles.farm.malik": [
+    {
+      "type": 0,
+      "value": "Malik mit Locs"
+    }
+  ],
+  "profiles.farm.max": [
+    {
+      "type": 0,
+      "value": "Max mit roten Locken"
+    }
+  ],
+  "profiles.farm.mei": [
+    {
+      "type": 0,
+      "value": "Mei mit silbernem Haar"
+    }
+  ],
+  "profiles.farm.otis": [
+    {
+      "type": 0,
+      "value": "Otis mit weißem Schnurrbart"
+    }
+  ],
+  "profiles.farm.pickup": [
+    {
+      "type": 0,
+      "value": "Pick-up"
+    }
+  ],
+  "profiles.farm.pig": [
+    {
+      "type": 0,
+      "value": "Schwein"
+    }
+  ],
+  "profiles.farm.pumpkin": [
+    {
+      "type": 0,
+      "value": "Kürbis"
+    }
+  ],
+  "profiles.farm.rabbit": [
+    {
+      "type": 0,
+      "value": "Kaninchen"
+    }
+  ],
+  "profiles.farm.rosa": [
+    {
+      "type": 0,
+      "value": "Rosa mit roter Brille"
+    }
+  ],
+  "profiles.farm.samir": [
+    {
+      "type": 0,
+      "value": "Samir mit grauem Bart"
+    }
+  ],
+  "profiles.farm.sheep": [
+    {
+      "type": 0,
+      "value": "Schaf"
+    }
+  ],
+  "profiles.farm.sheepdog": [
+    {
+      "type": 0,
+      "value": "Hütehund"
+    }
+  ],
+  "profiles.farm.silo": [
+    {
+      "type": 0,
+      "value": "Getreidesilo"
+    }
+  ],
+  "profiles.farm.tala": [
+    {
+      "type": 0,
+      "value": "Tala mit Zopf"
+    }
+  ],
+  "profiles.farm.tractor": [
+    {
+      "type": 0,
+      "value": "Traktor"
+    }
+  ],
+  "profiles.farm.windmill": [
+    {
+      "type": 0,
+      "value": "Windmühle"
     }
   ],
   "requests.error.create": [
@@ -23090,7 +23384,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Dieses Konto kann sich nicht mit einem Passwort anmelden und kann daher nicht als Notfallkonto dienen. Lege ein Passwort dafür fest."
+      "value": "Dieses Konto kann sich nicht mit einem Passwort anmelden und kann daher nicht als Notfallkonto dienen."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -23529,6 +23823,12 @@
     {
       "type": 0,
       "value": " kann sich mit einem Silo-Passwort anmelden."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Bitte den Server-Eigentümer, ein Silo-Passwort für dein Konto festzulegen."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -26366,6 +26666,12 @@
     {
       "type": 0,
       "value": "Jetzt erneut versuchen"
+    }
+  ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "Die Laufzeit des Films weicht zu stark von der Länge der Videodatei ab."
     }
   ],
   "web.admin.common.libraryEditor.matcher.score": [
@@ -55445,12 +55751,6 @@
       "value": "App Silo Node"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Mac hinzufügen"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -55523,10 +55823,10 @@
       "value": "Kopplung erstellen"
     }
   ],
-  "web.admin.nodes.addMac.description": [
+  "web.admin.nodes.addMac.downloadApp": [
     {
       "type": 0,
-      "value": "Verwende einen Mac mit Apple Silicon als Transkodierungsknoten. Er konvertiert Video mit seiner eigenen Hardware."
+      "value": "Silo Node herunterladen"
     }
   ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
@@ -55647,16 +55947,40 @@
       "value": "Terminal"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Mac hinzufügen"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "Diese Verbindung ist nicht verschlüsselt. Verwende sie nur in einem Netzwerk, dem du vertraust."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Silo-Container"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "Ein anderer Rechner führt das Silo-Docker-Image als Transkodierknoten aus. Du gibst seine Adresse ein."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "Wie der Knoten läuft"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Mac mit Apple Silicon"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Die App Silo Node koppelt den Mac mit diesem Server, und der Mac konvertiert Video mit seiner eigenen Hardware."
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [
@@ -79076,6 +79400,18 @@
     {
       "type": 0,
       "value": "Löschen fehlgeschlagen."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "Auf diesem Server werden noch Anfragen bearbeitet. Warte, bis sie abgeschlossen sind, oder deaktiviere zuerst den Server: Beim Löschen eines deaktivierten Servers werden sie als fehlgeschlagen markiert, damit sie erneut versucht werden können."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "Routing-Regeln senden noch Anfragen an diesen Server. Leite sie an einen anderen Server um, bevor du ihn löschst. Beim Standard-Routing sind diese Regeln pausiert: Wechsle zum erweiterten Routing, um sie zu ändern."
     }
   ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [
@@ -102687,6 +103023,12 @@
       "value": "Auf der Merkliste"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "Schlagwort"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -123244,6 +123586,12 @@
       "value": "Ausgewählt anhand deines Wiedergabeverlaufs"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "Was du angefragt hast und jetzt in der Mediathek ist"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -123402,6 +123750,12 @@
       "value": "Die neuesten nach Erscheinungsdatum"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Anfragen von allen, jetzt in der Mediathek"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -123416,6 +123770,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Die eigenen Anfragen jeder Person, jetzt in der Mediathek"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -124734,10 +125094,22 @@
       "value": "Titel nach Erscheinungsdatum, neueste zuerst."
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Anfragen von allen, jetzt in der Mediathek."
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "Ausgewählt anhand des eigenen Wiedergabeverlaufs jeder Person."
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Die eigenen Anfragen jeder Person, jetzt in der Mediathek."
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -124944,10 +125316,22 @@
       "value": "Neuerscheinungen"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Kürzlich angefragt"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "Empfohlen für dich"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Deine Anfragen"
     }
   ],
   "web.home.rows.kinds.retiredAward": [
@@ -138038,7 +138422,7 @@
   "web.profiles.editor.presetsHint": [
     {
       "type": 0,
-      "value": "Wähle einen DiceBear-Stil, lass dir zufällig lustige Optionen anzeigen oder lass das Feld leer, um die Initialen zu behalten. Ein eigenes Bild hat Vorrang vor vorgefertigten Avataren."
+      "value": "Wähle einen Avatar oder lass das Feld leer, um die Initialen anzuzeigen."
     }
   ],
   "web.profiles.editor.presetsShowing": [

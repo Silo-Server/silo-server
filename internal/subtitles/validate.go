@@ -18,8 +18,9 @@ var (
 	// MicroDVD: {start frame}{end frame}text, with the text on the same line.
 	microDVDCue = regexp.MustCompile(`(?m)^[ \t]*\{(\d+)\}\{(\d*)\}[ \t]*(\S[^\r\n]*)`)
 	// SubViewer 2: 00:00:01.00,00:00:04.00 followed by a text line. Lines may
-	// end in LF, CRLF or a bare CR, as FFmpeg reads them.
-	subViewerCue = regexp.MustCompile(`(?m)^[ \t]*\d{1,2}:\d{2}:\d{2}[.,]\d{1,3}[ \t]*,[ \t]*\d{1,2}:\d{2}:\d{2}[.,]\d{1,3}[ \t]*(?:\r\n?|\n)[^\r\n]*\S`)
+	// end in LF, CRLF or a bare CR, as FFmpeg reads them; (?m)^ starts a line
+	// only after LF, so a timing line may also start after a bare CR.
+	subViewerCue = regexp.MustCompile(`(?m)(?:^|\r)[ \t]*\d{1,2}:\d{2}:\d{2}[.,]\d{1,3}[ \t]*,[ \t]*\d{1,2}:\d{2}:\d{2}[.,]\d{1,3}[ \t]*(?:\r\n?|\n)[^\r\n]*\S`)
 )
 
 // FFmpeg's demuxers for the two text formats a .sub can hold.

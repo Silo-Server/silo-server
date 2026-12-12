@@ -68,7 +68,7 @@ import {
 import { useLongPress } from "@/hooks/useLongPress";
 import { cn } from "@/lib/utils";
 import { useWatchPlaybackController } from "@/playback/watchPlaybackContext";
-import { buildMediaPlayHref } from "@/lib/mediaNavigation";
+import { buildMediaPlayHref, buildPlaybackHistoryHref } from "@/lib/mediaNavigation";
 import { canCurateMetadata as canCurateMetadataForUser, isActingAdmin } from "@/lib/permissions";
 import {
   mediaItemMenuIconClassName,
@@ -1181,7 +1181,7 @@ function MediaItemMenuEngine({
         return;
       }
       case "viewPlayHistory": {
-        navigate(`/admin/history?media_item_id=${encodeURIComponent(contentId)}`);
+        navigate(buildPlaybackHistoryHref({ contentId, type: mediaType }));
         return;
       }
       case "dismissFromHome": {

@@ -45,7 +45,7 @@ format still send. Media-source IDs take the same form (see
 [Playback negotiation and media](#playback-negotiation-and-media)). Item,
 library, and server IDs keep the dashed form.
 
-The user DTO carries `PrimaryImageTag` when the profile has an uploaded avatar
+The user DTO carries `PrimaryImageTag` when the profile has a preset or uploaded avatar
 and the caller signed in (a session for an `sa_` API key is never stored, so
 its avatar could not be served).
 The tag of an avatar stored in a version directory
@@ -54,18 +54,19 @@ that key alone, so it changes with each new picture and not when the profile is
 renamed or edited. The tag of an avatar an older build stored as a flat pair
 (`profile-avatars/{user}/{profile}/original.webp`) also changes whenever the
 profile row changes, because that pair can be overwritten in place. Either way a
-new upload busts client caches. Preset avatars are SVGs that most Jellyfin
-clients cannot draw, so they get no tag. `GET`/`HEAD /UserImage?userId=` and
+new upload busts client caches. A [farm preset](images-api.md#profile-avatars)
+has a tag derived from the bundled PNG path. `GET`/`HEAD /UserImage?userId=` and
 `/Users/{id}/Images/Primary` are anonymous, as in Jellyfin. They resolve the ID
-through the stored compat sessions, so any replica answers. They return the
-256px WebP with `Last-Modified`, a strong `ETag` (a versioned avatar's
+through the stored compat sessions, so any replica answers. For a preset they return a
+256px PNG with a digest `ETag` and `private, no-cache`, even on servers without
+upload storage. For uploads they return the 256px WebP with `Last-Modified`, a strong `ETag` (a versioned avatar's
 revision, which names its bytes, or a quoted digest of a legacy avatar's bytes),
 and `Cache-Control`: `private, max-age=604800, immutable` for a versioned avatar
 requested with its current tag, and `private, no-cache` for every other request
 (a legacy avatar, no tag, or a stale tag), which a client revalidates with
 `If-None-Match` and gets `304` when the bytes are unchanged. A versioned avatar's
 `304` is answered without reading the image from storage.
-They answer `404` for a user with no uploaded avatar, an unknown ID, or
+They answer `404` for a user with no avatar, an unknown ID, or
 no live session. A compat session whose login session was signed out or
 expired does not count as live. Seerr falls back to its default avatar on that
 `404`. Unlike item artwork, these routes spend the per-IP rate-limit budget,
@@ -992,6 +993,18 @@ starting another.
 
 ## Sessions and socket
 
+`POST /Users/AuthenticateByName` treats `owner#Kids` as a request for the
+`Kids` profile on `owner` when that account exists, even if another account
+has the full username `owner#Kids`.
+
+When a username and email identify the same account without a profile suffix,
+both select the profile named after the account's username. For an account
+without a username, Silo matches the login name instead. It rejects ambiguous
+matches. If none matches, sign-in requires exactly one profile without a PIN.
+An explicit suffix selects the named profile. Only local accounts can use
+`password#PIN` to sign in to a PIN-protected profile.
+Directory sign-in sends the password as typed.
+
 Sign-in refuses an account holding a temporary password with `401` and a message to
 sign in to Silo first: Jellyfin clients cannot run the password change it requires
 (see [temporary passwords](auth-api.md#temporary-passwords)). The account's other
@@ -1127,8 +1140,12 @@ connection's shared budget, as described in
 - `POST /Users/AuthenticateByName` spends the per-IP and `login` budgets before
   the global budget, like native sign-in (`POST /api/v2/auth/login`). It shares
   the per-IP `login` counter with every native operation that spends that
-  budget. The account name also spends its
-  sign-in attempt budget, shared with native sign-in on every node
+  budget. Once that budget is spent, a device known for the sign-in name
+  at the same address can still sign in. For `alice#Kids`, the server checks
+  whether the device is known for `alice`
+  ([Sign-in rate limits](auth-api.md#sign-in-rate-limits)). The account name
+  also has an attempt budget shared with native sign-in across all nodes.
+  Copies of one password check count once until the repeat limit is reached
   ([Sign-in attempts per name](auth-api.md#sign-in-attempts-per-name)); a
   locked name answers 429 `TooManyRequests` with `Retry-After`. It reads at
   most 64 KiB of the body: when decoding the JSON value needs more, it answers

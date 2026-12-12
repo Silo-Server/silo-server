@@ -451,6 +451,44 @@
           "admin_only": false
         },
         {
+          "type": "recently_requested",
+          "category": "library_staples",
+          "presets": [
+            {
+              "key": "recently_requested_default",
+              "display_name": "Recently Requested",
+              "icon": "📥",
+              "description_short": "Titles anyone requested that are now in the library.",
+              "description_long": "",
+              "default_params": {},
+              "display_name_key": "home.recipe.recentlyRequestedDefault.name",
+              "description_short_key": "home.recipe.recentlyRequestedDefault.description"
+            }
+          ],
+          "avoid_duplicates": false,
+          "supports_rotation": false,
+          "admin_only": false
+        },
+        {
+          "type": "requested_by_you",
+          "category": "library_staples",
+          "presets": [
+            {
+              "key": "requested_by_you_default",
+              "display_name": "Your Requests",
+              "icon": "📬",
+              "description_short": "Titles you requested that are now in the library.",
+              "description_long": "",
+              "default_params": {},
+              "display_name_key": "home.recipe.requestedByYouDefault.name",
+              "description_short_key": "home.recipe.requestedByYouDefault.description"
+            }
+          ],
+          "avoid_duplicates": false,
+          "supports_rotation": false,
+          "admin_only": false
+        },
+        {
           "type": "watchlist",
           "category": "library_staples",
           "presets": [
