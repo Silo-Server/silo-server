@@ -2,6 +2,7 @@ package scanner
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -25,6 +26,8 @@ const hevcParameterSetProbeTimeout = 15 * time.Second
 // hevcSPSNALType is the sequence parameter set NAL unit type (H.265 table 7-1).
 const hevcSPSNALType = 33
 
+var errHEVCConfigChanged = errors.New("HEVC parameter sets changed between FFprobe reads")
+
 // applyPrimaryHEVCDecPicBuffering records the decoded picture buffer the
 // primary video stream's sequence parameter set declares, when
 // models.HEVCLevelNeedsDecPicBuffering selects the stream. A stream whose
@@ -32,8 +35,8 @@ const hevcSPSNALType = 33
 // is larger than playback assumes (models.HEVCCodedDimension) records 0:
 // playback then refuses it as it would an unread one, and its probe repair
 // does not read it again on every view. A file whose bytes change is probed,
-// and read, again. A canceled or expired caller context is returned, so a
-// half-finished probe is not stored.
+// and read, again. Cancellation or a change in the stream configuration
+// aborts the probe so the caller can retry it.
 func applyPrimaryHEVCDecPicBuffering(ctx context.Context, ffprobePath, filePath string, streams []ffprobeStream, audioMedia bool, limits probeLimits) error {
 	for i := range streams {
 		// Pick streams as convertProbeDataForKind does, so this reads the
@@ -48,6 +51,9 @@ func applyPrimaryHEVCDecPicBuffering(ctx context.Context, ffprobePath, filePath 
 		if err != nil {
 			if ctxErr := ctx.Err(); ctxErr != nil {
 				return ctxErr
+			}
+			if errors.Is(err, errHEVCConfigChanged) {
+				return err
 			}
 			slog.WarnContext(ctx, "scanner: could not read the HEVC parameter sets; playback keeps transcoding this file for decoders below its level tag",
 				"component", "scanner",
@@ -66,6 +72,9 @@ func applyPrimaryHEVCDecPicBuffering(ctx context.Context, ffprobePath, filePath 
 // hevcDecPicBuffering describes. The main probe cannot ask for extradata:
 // -show_data would also dump every attachment, fonts included.
 func probeHEVCDecPicBuffering(ctx context.Context, ffprobePath, filePath string, stream ffprobeStream, limits probeLimits) (int, error) {
+	if stream.ExtradataHash == "" {
+		return 0, nil
+	}
 	probeCtx, cancel := context.WithTimeout(ctx, hevcParameterSetProbeTimeout)
 	defer cancel()
 	args := append(append([]string{}, limits.inputOptions...),
@@ -97,7 +106,16 @@ func probeHEVCDecPicBuffering(ctx context.Context, ffprobePath, filePath string,
 	if len(raw.Streams) == 0 {
 		return 0, nil
 	}
-	return hevcDecPicBuffering(parseFFprobeDataDump(raw.Streams[0].Extradata), stream.Width, stream.Height), nil
+	data := parseFFprobeDataDump(raw.Streams[0].Extradata)
+	if len(data) == 0 {
+		return 0, nil
+	}
+	// A replacement at the same path can pair the new SPS with the old
+	// bitrate and dimensions. Only use the bytes the first probe saw.
+	if !strings.EqualFold(stream.ExtradataHash, fmt.Sprintf("SHA256:%x", sha256.Sum256(data))) {
+		return 0, errHEVCConfigChanged
+	}
+	return hevcDecPicBuffering(data, stream.Width, stream.Height), nil
 }
 
 // parseFFprobeDataDump decodes the hex dump -show_data prints: lines of an

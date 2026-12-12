@@ -92,6 +92,9 @@ type Stream struct {
 	// ExtradataSize is the size of an attachment stream's file (a Matroska
 	// font, for example): FFmpeg carries attachment payloads as extradata.
 	ExtradataSize int64 `json:"extradata_size"`
+	// ExtradataHash lets the scanner match a later parameter set read to
+	// this stream without dumping every attachment in the main probe.
+	ExtradataHash string `json:"extradata_hash"`
 }
 
 // Disposition is the subset of FFprobe disposition flags used by scans.

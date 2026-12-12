@@ -195,6 +195,7 @@ func probeMediaFile(ctx context.Context, ffprobePath string, filePath string, li
 		"-print_format", "json",
 		"-show_format",
 		"-show_streams",
+		"-show_data_hash", "sha256",
 		"-show_chapters",
 	})
 	if !fspath.IsRelayed(filePath) {
