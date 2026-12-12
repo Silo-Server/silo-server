@@ -247,6 +247,7 @@ var restoredFlagColumns = map[string]string{
 	"media_folders.intro_detection_enabled":                   whyProcessing,
 	"media_folders.realtime_monitoring":                       whyProcessing,
 	"media_folders.trickplay_enabled":                         whyProcessing,
+	"media_folders.trickplay_generate":                        whyProcessing,
 	"media_group_locations.is_primary":                        whyFacts,
 	"media_items.episode_metadata_incomplete":                 whyFacts,
 	"media_request_targets.is_anime":                          whyFacts,

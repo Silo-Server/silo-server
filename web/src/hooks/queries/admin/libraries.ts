@@ -373,7 +373,7 @@ export function useCreateLibrary() {
     onSuccess: (_created, body) => {
       toast.success(t("web.admin.libraries.toast.libraryCreated"));
       queryClient.invalidateQueries({ queryKey: adminKeys.libraries() });
-      if (body.trickplay_enabled !== undefined) {
+      if (body.trickplay_enabled !== undefined || body.trickplay_generate !== undefined) {
         queryClient.invalidateQueries({ queryKey: adminKeys.trickplayLibraries() });
       }
     },
@@ -397,7 +397,11 @@ export function useUpdateLibrary() {
     onSuccess: (_updated, { body }) => {
       toast.success(t("web.admin.libraries.toast.libraryUpdated"));
       queryClient.invalidateQueries({ queryKey: adminKeys.libraries() });
-      if (body.trickplay_enabled !== undefined || body.enabled !== undefined) {
+      if (
+        body.trickplay_enabled !== undefined ||
+        body.trickplay_generate !== undefined ||
+        body.enabled !== undefined
+      ) {
         queryClient.invalidateQueries({ queryKey: adminKeys.trickplayLibraries() });
       }
     },

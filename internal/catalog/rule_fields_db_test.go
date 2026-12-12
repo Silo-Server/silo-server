@@ -8,11 +8,12 @@ import (
 	"time"
 )
 
-// The title, decade, runtime, rating, newest-episode and "not in the last"
-// rules run against PostgreSQL: LIKE wildcards in a title match literally, a
-// fractional bound compares against an integer column, a title without the
-// date matches neither relative operator, and a show's last watched date is
-// its most recently watched episode.
+// The title, decade, runtime, rating, newest-episode, keyword and "not in the
+// last" rules run against PostgreSQL: LIKE wildcards in a title match
+// literally, a fractional bound compares against an integer column, a title
+// without the date matches neither relative operator, a show's last watched
+// date is its most recently watched episode, and a keyword matches whole and
+// ignoring case.
 func TestRuleFieldsFilterCatalogDB(t *testing.T) {
 	pool := newBatchEquivTestPool(t)
 	ctx := context.Background()
@@ -52,6 +53,11 @@ func TestRuleFieldsFilterCatalogDB(t *testing.T) {
 			($1, 'series', 'Fresh Show', '{}', '2020-13-45', NOW() - INTERVAL '2 days', CURRENT_DATE - 2, CURRENT_DATE - 2),
 			($2, 'series', 'Stale Show', '{}', '2019-05-01', NOW() - INTERVAL '400 days', CURRENT_DATE - 1, CURRENT_DATE - 400)`,
 		id("fresh"), id("stale"))
+	// Keywords keep the spelling their source wrote: metadata's "Space Opera",
+	// a Sonarr tag's "anime" in an NFO.
+	batchEquivExec(t, pool, `UPDATE media_items SET keywords = $2 WHERE content_id = $1`, id("empire"), []string{"Space Opera", "sequel"})
+	batchEquivExec(t, pool, `UPDATE media_items SET keywords = $2 WHERE content_id = $1`, id("wolf"), []string{"werewolf"})
+	batchEquivExec(t, pool, `UPDATE media_items SET keywords = $2 WHERE content_id = $1`, id("fresh"), []string{"anime"})
 	for _, movie := range []string{"empire", "wolf", "undated"} {
 		batchEquivExec(t, pool, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, id(movie), movies)
 	}
@@ -115,6 +121,10 @@ func TestRuleFieldsFilterCatalogDB(t *testing.T) {
 		{"show title wildcard is literal", "episode", QueryRule{Field: "show_title", Op: "contains", Value: "%"}, []string{}},
 		{"movies have no show title", "movie", QueryRule{Field: "show_title", Op: "is_not", Value: "Fresh Show"}, []string{}},
 		{"shows have no parent show title", "series", QueryRule{Field: "show_title", Op: "contains", Value: "Show"}, []string{}},
+		{"keyword is, ignoring case", "movie", QueryRule{Field: "keyword", Op: "is", Value: " space opera "}, []string{"empire"}},
+		{"keyword is not, titles with no keywords too", "movie", QueryRule{Field: "keyword", Op: "is_not", Value: "WEREWOLF"}, []string{"empire", "undated"}},
+		{"keyword matches whole keywords", "movie", QueryRule{Field: "keyword", Op: "is", Value: "space"}, []string{}},
+		{"episodes take their show's keywords", "episode", QueryRule{Field: "keyword", Op: "is", Value: "Anime"}, []string{"fresh-e1"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

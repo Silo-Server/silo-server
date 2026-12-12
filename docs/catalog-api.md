@@ -1053,7 +1053,7 @@ PostgreSQL's earliest date (4714 BC), a non-numeric bound,
 a decade that is not a year from 10 on (decade 0 would catch every title with no
 year), a `title` or `show_title` value that is empty or not a string, or a
 `latest_episode_added` or `last_air_date` bound that is not a date (`2024-01-31`)
-or an RFC 3339 time.
+or an RFC 3339 time, or a `keyword` value that is empty or not a string.
 
 A Smart collection also needs at least one complete rule, since empty rule groups
 match every title. A rule is complete when it has a field, an operator and a value
@@ -1069,6 +1069,7 @@ restore doesn't apply it.
 | --- | --- | --- |
 | `contains`, `not_contains`, `is`, `is_not`, `begins_with`, `ends_with` | `title`, `show_title` | string, compared ignoring case; `%` and `_` match literally |
 | `is`, `is_not` | `decade` | the decade's first year (`1990` matches 1990 to 1999) |
+| `is`, `is_not` | `keyword` | one whole keyword, compared ignoring case and surrounding spaces |
 | `gt`, `gte`, `lt`, `lte`, `between` | `runtime` (minutes), `rating_imdb`, `rating_tmdb`, `rating_rt_critic`, `rating_rt_audience` | number, or `[min, max]` for `between` |
 | `gt`, `lt`, `between`, `in_last`, `not_in_last` | `added_at`, `release_date`, `latest_episode_added`, `last_air_date` | ISO date, `[from, to]`, or a span such as `30d` (`h`, `d`, `w`, `m` for months, `y`) |
 
@@ -1079,6 +1080,19 @@ to select watched episodes of a show while excluding particular episode titles.
 `GET /api/v2/catalog/search/capabilities` advertises `show_title_rules: true`
 when the server accepts the field. Clients should offer it only in episode
 rule editors and only while that flag is true.
+
+`keyword` compares a title's `keywords`: what its metadata provider supplied,
+or the `<tag>` values of its NFO file, which replace the provider's when both
+exist. Sonarr and Radarr write their tags into NFO files as `<tag>`, so a
+`custom_filter` row or Smart collection can follow a download client's tag. A
+tag added to the NFO after Silo first read it can take a metadata refresh of
+that title to reach its keywords, and a locked Tags field keeps the stored
+keywords.
+`is_not` also matches a title with no keywords. In the `episode` scope an
+episode takes its show's keywords. The comparison reads each candidate's
+keywords rather than the keywords index, so pair it with a library or type
+rule on a large catalog. `GET /api/v2/catalog/search/capabilities` advertises
+`keyword_rules: true` when the server accepts the field.
 
 `not_in_last` keeps titles whose date falls before the span; a title without the
 date matches neither `in_last` nor `not_in_last`, and a title with no runtime
@@ -1893,6 +1907,10 @@ ordinary localized fields; these members describe it:
   nothing about the overview.
 - `pending_translation_language` on the item detail is this profile's
   metadata language when the item's description is not available in it yet.
+  It is absent when that language is not a registered
+  `language[-script][-region]` tag (a private-use, extension or variant form),
+  since such a tag can't be a translation target. Otherwise it is the stored
+  language tag unchanged, the same key later detail reads use.
   `POST /api/v2/catalog/items/{id}/translate-description` with that value as
   `target_language` queues the translation, and a later detail read carries
   the translated text. Reading the detail queues nothing. `on_view` from
