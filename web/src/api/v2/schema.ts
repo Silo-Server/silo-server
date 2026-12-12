@@ -26683,7 +26683,7 @@ export interface components {
       global_window_days: number;
       requests_enabled: boolean;
       /**
-       * @description Adding a title that is not in the library to a watchlist also requests it; absent on update keeps the stored value
+       * @description Request titles added by TMDB ID when the library has no version within the viewer's playback quality limit. Omitting this field on update keeps the stored value.
        * @example true
        */
       watchlist_requests?: boolean;
@@ -36096,7 +36096,7 @@ export interface components {
       /** @description Series: the requested season numbers; empty means the whole series (requests made through v1 or before season requests) */
       seasons: number[];
       /**
-       * @description What created the request: direct (the Request button or an API create) or watchlist (adding a title that is not in the library to a watchlist); more values may be added
+       * @description What created the request: direct (the Request button or an API create) or watchlist (a watchlist add, including a title held only above the requester's playback quality limit). More values may be added.
        * @example direct
        */
       source: string;

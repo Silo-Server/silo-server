@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { v2 } from "@/api/v2/request";
 import { toast } from "sonner";
 import { t } from "@/i18n";
+import { requestKeys } from "./keys";
 import {
   cancelItemDetailQueries,
   scheduleMediaSurfaceInvalidation,
@@ -67,10 +68,12 @@ export function useToggleWatchlist(itemId: string) {
         skipItemDetail: true,
         skipSimilarItems: true,
       });
-      // Removing a title held only above the viewer's playback quality limit
-      // withdraws the request the watchlist made for it.
+      // A request card can show this item even without a library link.
+      // Removing it can also withdraw a request from the admin queue.
       if (currentlyInWatchlist) {
         invalidateRequestSurfaces(queryClient);
+      } else {
+        queryClient.invalidateQueries({ queryKey: requestKeys.all });
       }
     },
   });

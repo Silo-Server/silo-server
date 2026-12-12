@@ -341,9 +341,10 @@ kept. Promotion on library reads does not depend on that gate.
 Both mutations are `non_retryable`: an add can create or follow a request and a removal can
 cancel a watchlist-made request. The library watchlist mutations they reuse are
 `natural_idempotent`, because they notify only for a changed row.
-Discovery results and the title detail carry `in_watchlist`, hydrated with two
-reads per page: title entries by TMDB ID, and the library watchlist by
-`library_content_id`. `GET /api/v2/requests/status` advertises
+Discovery results and the title detail carry `in_watchlist`. The server checks
+title entries by TMDB ID and the library watchlist by `library_content_id`.
+For viewers with a quality limit, a card without a library link can also
+match one visible library item by TMDB ID. `GET /api/v2/requests/status` advertises
 `watchlist_titles_supported`, which is false while requests are off (the
 operations then answer `409 capability_disabled`) and for a profile blocked from
 requests (they answer `403`); either way the entries are kept. See [api-contract.md](api-contract.md#watchlist-titles).

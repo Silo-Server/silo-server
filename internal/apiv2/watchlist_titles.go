@@ -271,6 +271,7 @@ func (reg *Registry) addWatchlistTitle(ctx context.Context, in *WatchlistTitleIn
 	title := requestTitleOf(snap)
 	var state mediarequests.RequestState
 	if added.ItemID != "" {
+		title.LibraryItem = true
 		if state, err = reg.libraryTitleState(ctx, rv, title, added.ItemID); err != nil {
 			return nil, requestProblem(err)
 		}

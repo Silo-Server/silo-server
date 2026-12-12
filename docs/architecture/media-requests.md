@@ -461,7 +461,7 @@ nothing to follow); `GET /requests/status` advertises `follow_supported`.
 
 ## Watchlist requests
 
-Adding a movie or series the library doesn't have to a watchlist
+Adding a movie or series without a copy within the viewer's quality limit to a watchlist
 ([External watchlist titles](external-watchlist.md)) can also request it, so the
 fulfilled notification tells the profile when it arrives (without a request,
 the watchlist arrival notice does; see
@@ -478,8 +478,9 @@ answers that question, and `GET /requests/status` reports it as
 - No open request for the title: it creates one as the viewer, with
   `source = 'watchlist'`, through the normal `CreateRequest`, so limits,
   auto-approve, routing and the default seasons of a series all apply.
-- Another profile's open request: it follows that request. An
-  `ErrAlreadyRequested` race re-reads the open request and follows it.
+- Another profile's open request: it follows that request only for a title
+  saved outside the library. The same rule applies when another profile
+  requests the title between the availability check and creation.
 - The viewer's own open request: nothing.
 
 A refused request (request limit, blocked account, requests off for the

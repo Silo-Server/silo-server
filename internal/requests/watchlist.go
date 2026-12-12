@@ -180,6 +180,9 @@ type WatchlistTitle struct {
 	// FormerTMDBIDs are IDs TMDB replaced; a request made under one of them
 	// is still the title's request.
 	FormerTMDBIDs []int
+	// LibraryItem means the add saved a catalog item. It may request a
+	// playable copy but never follows another profile's request.
+	LibraryItem bool
 }
 
 // tmdbIDs returns the title's current TMDB ID followed by its former ones.
@@ -218,7 +221,7 @@ type WatchlistKey struct {
 //
 //   - No open request: request it as the viewer, recorded as source watchlist.
 //     A series gets the default seasons, every aired season still missing.
-//   - Someone else's open request: follow it.
+//   - Someone else's open request: follow it only for a title outside the library.
 //   - The viewer's own open request: nothing.
 //
 // A refused request (quota, blocked, requests disabled for the account) is
@@ -380,7 +383,7 @@ func (s *Service) applyWatchlistRequest(ctx context.Context, viewer Viewer, titl
 }
 
 func (s *Service) followFromWatchlist(ctx context.Context, viewer Viewer, title WatchlistTitle, req *Request) {
-	if req.requestedBy(viewer) {
+	if title.LibraryItem || req.requestedBy(viewer) {
 		return
 	}
 	// Follow under the request's own ID, which differs from the title's once
