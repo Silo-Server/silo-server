@@ -358,7 +358,7 @@ func (s *Service) heldWithoutTMDBID(ctx context.Context, results []MediaResult) 
 		}
 		var found []int
 		if finder, ok := s.tmdb.(TMDBFindClient); ok && len(titles) <= len(unmatched) {
-			found, err = s.matchLibraryGaps(ctx, finder, mediaType, titles, unmatched)
+			found, err = s.matchLibraryGaps(ctx, gaps, finder, mediaType, titles, unmatched)
 		} else {
 			found, err = s.matchByOtherIDs(ctx, gaps, mediaType, unmatched)
 		}
@@ -374,9 +374,11 @@ func (s *Service) heldWithoutTMDBID(ctx context.Context, results []MediaResult) 
 
 // matchLibraryGaps asks TMDB for the TMDB IDs of library titles known only by
 // IMDb or TVDB ID and returns those among unmatched that the library holds.
-// Each hit goes back through the presence check with the title's own IDs, so
-// it counts only as presence does (a title whose files are all gone does not).
-func (s *Service) matchLibraryGaps(ctx context.Context, finder TMDBFindClient, mediaType MediaType, titles []catalog.TitleWithoutTMDBID, unmatched []int) ([]int, error) {
+// Each hit goes back through the library, among titles without a TMDB ID as
+// matchByOtherIDs looks, with the title's own IDs, so it counts only as
+// presence does (a title whose files are all gone, or only in a disabled
+// library, does not).
+func (s *Service) matchLibraryGaps(ctx context.Context, gaps presenceGaps, finder TMDBFindClient, mediaType MediaType, titles []catalog.TitleWithoutTMDBID, unmatched []int) ([]int, error) {
 	ids := make([]int, len(titles))
 	group, groupCtx := errgroup.WithContext(ctx)
 	group.SetLimit(externalIDHydrationConcurrency)
@@ -404,7 +406,7 @@ func (s *Service) matchLibraryGaps(ctx context.Context, finder TMDBFindClient, m
 	if len(candidates) == 0 {
 		return nil, nil
 	}
-	matches, err := s.lookupPresence(withoutPresenceBackfill(ctx), mediaType, candidates)
+	matches, err := gaps.LookupWithoutTMDBID(withoutPresenceBackfill(ctx), mediaType, candidates)
 	if err != nil {
 		return nil, err
 	}

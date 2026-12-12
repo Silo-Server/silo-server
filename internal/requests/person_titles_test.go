@@ -400,6 +400,10 @@ func TestPersonMissingTitlesKnowsSeriesHeldByTVDBID(t *testing.T) {
 		// A second entry holds the series by IMDb ID alone: it is held even
 		// though the entry sharing its TVDB ID has another TMDB ID and would
 		// win a lookup across every entry.
+		// The only gap sharing credit 20's TVDB ID sits in a disabled
+		// library, so the library does not hold it; the entry with another
+		// TMDB ID must not stand in for it on the library-gap side either.
+		{"disabled gap beside an entry with another TMDB ID", []catalog.TitleWithoutTMDBID{gap("s-off", "555")}, true, false, []int{20, 21, 30}, 1, nil},
 		{"held by IMDb beside an entry with another TMDB ID", []catalog.TitleWithoutTMDBID{{ContentID: "s-twin", IMDbID: "tt555"}, gap("s-2", "556"), gap("s-3", "557")}, true, true, []int{21, 30}, 0, []int{20, 21}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
