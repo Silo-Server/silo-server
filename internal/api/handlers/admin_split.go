@@ -783,6 +783,9 @@ func splitTransactionError(ctx context.Context, err error) error {
 	if errors.Is(err, access.ErrMetadataCurationScope) {
 		return metadataCurationForbidden()
 	}
+	if errors.Is(err, metadata.ErrMatchRefreshPending) {
+		return apiError(http.StatusConflict, "conflict", "Another library is still matching this series. Retry when it finishes.")
+	}
 	slog.ErrorContext(ctx, "admin split: preparing split", "component", "api", "error", err)
 	return apiError(http.StatusInternalServerError, "internal_error", "Failed to prepare split")
 }

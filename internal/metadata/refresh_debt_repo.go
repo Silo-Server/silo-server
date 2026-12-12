@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -164,17 +163,9 @@ func (r *RefreshDebtRepository) UpsertDebt(ctx context.Context, contentID string
 	return r.UpsertTargetDebt(ctx, RefreshTargetItem, contentID, priority, reasonMask, nextRefreshAt)
 }
 
-type matchRefreshKey struct{}
-
-// WithNewMatchRefresh ties Identify and its immediate retry to the marker
-// written by this split. Older refreshes have no key or a different one.
-func WithNewMatchRefresh(ctx context.Context) context.Context {
-	return context.WithValue(ctx, matchRefreshKey{}, uuid.NewString())
-}
-
-func matchRefreshID(ctx context.Context) any {
-	return ctx.Value(matchRefreshKey{})
-}
+// ErrMatchRefreshPending protects a different library's unresolved match
+// on the same destination. Its providers must still be able to finish.
+var ErrMatchRefreshPending = errors.New("another library has an outstanding match on this series")
 
 // RecordMatchRefreshTx gives an admin's split a durable recovery path if
 // the server stops before Identify finishes. A successful Identify settles
@@ -189,7 +180,10 @@ func RecordMatchRefreshTx(ctx context.Context, tx pgx.Tx, contentID string, fold
 		return errors.New("missing match refresh request ID")
 	}
 	mask := refreshDebtReasonSavedMatch
-	_, err := tx.Exec(ctx, upsertTargetDebtSQL, RefreshTargetItem, contentID, refreshDebtPriority(mask), mask, time.Now().UTC().Add(recoveryDelay), folderID, requestID)
+	tag, err := tx.Exec(ctx, upsertTargetDebtSQL, RefreshTargetItem, contentID, refreshDebtPriority(mask), mask, time.Now().UTC().Add(recoveryDelay), folderID, requestID)
+	if err == nil && tag.RowsAffected() == 0 {
+		return ErrMatchRefreshPending
+	}
 	return err
 }
 
@@ -216,6 +210,13 @@ const upsertTargetDebtSQL = `
 			next_refresh_at = CASE WHEN EXCLUDED.match_request_id IS NOT NULL THEN EXCLUDED.next_refresh_at
 				ELSE LEAST(metadata_refresh_debt.next_refresh_at, EXCLUDED.next_refresh_at) END,
 			updated_at = NOW()
+		WHERE EXCLUDED.match_folder_id IS NULL OR metadata_refresh_debt.match_folder_id IS NULL
+		   OR metadata_refresh_debt.match_folder_id = EXCLUDED.match_folder_id
+		   OR NOT EXISTS (
+				SELECT 1 FROM media_item_libraries l JOIN media_folders f ON f.id=l.media_folder_id
+				WHERE l.content_id=metadata_refresh_debt.content_id
+				  AND l.media_folder_id=metadata_refresh_debt.match_folder_id AND f.enabled
+		   )
 	`
 
 func (r *RefreshDebtRepository) UpsertTargetDebt(ctx context.Context, targetType, contentID string, priority int, reasonMask int64, nextRefreshAt time.Time) error {

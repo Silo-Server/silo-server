@@ -440,7 +440,8 @@ that the files still belong to the requested series before clearing links
 and claims. If a correction has moved them, the old job fails without
 changing the new series. A job interrupted after clearing its own links
 can resume the scan while the series still belongs to the library and
-no other item owns the files. A podcast library keeps its links: the podcast scanner
+every cleared file still names that job. Another job cannot take over
+the cleared scope. A podcast library keeps its links: the podcast scanner
 finds a show through them and rewrites the show and its episodes from their tags
 on every scan, so clearing them would replace the show and episode IDs that
 favorites and progress refer to. An audiobook or ebook runs `complete` as
@@ -902,6 +903,8 @@ series unchanged. The split also returns `409` if the selected library or
 the remaining series has no playable file, the file selection changes,
 the destination conflicts with the selected provider ID, or a provider
 edit prevents Silo from confirming that only this library uses the specialist.
+If another library has an outstanding match on the destination, the split
+returns `409` and leaves the files in place. Retry after that match finishes.
 
 The files, group and root claims, and attributable history move together.
 Episode state follows an episode when no other present file still serves

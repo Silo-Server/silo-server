@@ -58,6 +58,8 @@ func (e *ScopeResolutionError) Error() string {
 }
 
 type ItemRefreshRequest struct {
+	// Set by the runner, including on requeue. Never accept it from the payload.
+	JobID                  string          `json:"-"`
 	RequestedContentID     string          `json:"requested_content_id"`
 	RequestedType          string          `json:"requested_type"`
 	RequestedSeriesID      string          `json:"requested_series_id,omitempty"`
@@ -114,7 +116,7 @@ type itemRefreshFileRepo interface {
 	GetByEpisodeID(ctx context.Context, episodeID string) ([]*models.MediaFile, error)
 	GetByFolderAndPathPrefix(ctx context.Context, folderID int, pathPrefix string) ([]*models.MediaFile, error)
 	ClearContentLinksByPathPrefix(ctx context.Context, folderID int, pathPrefix string) (int, error)
-	ClearSeriesForRefresh(ctx context.Context, folderID int, pathPrefix, root, seriesID string) error
+	ClearSeriesForRefresh(ctx context.Context, folderID int, pathPrefix, root, seriesID, jobID string) error
 }
 
 type itemRefreshRootClaimRepo interface {
@@ -801,7 +803,7 @@ func (e *ItemRefreshExecutor) prepareCompleteRefresh(ctx context.Context, folder
 		if req.RequestedType == "series" {
 			seriesID = req.RequestedContentID
 		}
-		return e.fileRepo.ClearSeriesForRefresh(ctx, req.ScanFolderID, req.ScanPath, req.CanonicalRootPath, seriesID)
+		return e.fileRepo.ClearSeriesForRefresh(ctx, req.ScanFolderID, req.ScanPath, req.CanonicalRootPath, seriesID, req.JobID)
 	}
 	if req.CanonicalRootPath != "" {
 		if err := e.rootClaimRepo.DeleteByFolderAndRoot(ctx, req.ScanFolderID, req.CanonicalRootPath); err != nil {

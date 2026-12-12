@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -39,6 +41,18 @@ const (
 	RefreshTargetSeason  = "season"
 	RefreshTargetEpisode = "episode"
 )
+
+type matchRefreshKey struct{}
+
+// WithNewMatchRefresh ties Identify and its immediate retry to the marker
+// written by this split. Older refreshes have no key or a different one.
+func WithNewMatchRefresh(ctx context.Context) context.Context {
+	return context.WithValue(ctx, matchRefreshKey{}, uuid.NewString())
+}
+
+func matchRefreshID(ctx context.Context) any {
+	return ctx.Value(matchRefreshKey{})
+}
 
 func NormalizeRefreshTargetType(targetType string) string {
 	switch strings.ToLower(strings.TrimSpace(targetType)) {

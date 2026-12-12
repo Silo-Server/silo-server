@@ -392,7 +392,7 @@ func (r *itemRefreshTestFileRepo) ClearContentLinksByPathPrefix(_ context.Contex
 	return 1, nil
 }
 
-func (r *itemRefreshTestFileRepo) ClearSeriesForRefresh(_ context.Context, _ int, path, root, _ string) error {
+func (r *itemRefreshTestFileRepo) ClearSeriesForRefresh(_ context.Context, _ int, path, root, _, _ string) error {
 	r.clearedPath, r.clearedRoot = path, root
 	return nil
 }

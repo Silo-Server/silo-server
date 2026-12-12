@@ -266,7 +266,9 @@ func testCompleteRefreshSeriesTarget(t *testing.T, dsn string, nonce int64, idPa
 	}
 	// A Match Item correction can transfer this root between queueing and
 	// execution. An old job must not unlink the new owner's files or rescan.
+	req.JobID = "current-job"
 	stale := *req
+	stale.JobID = "old-job"
 	if stale.RequestedType == "series" {
 		stale.RequestedContentID = "previous-series"
 		stale.RefreshContentID = "previous-series"
@@ -281,9 +283,10 @@ func testCompleteRefreshSeriesTarget(t *testing.T, dsn string, nonce int64, idPa
 		// Simulate an interrupted job after the unlink committed, before
 		// the scan started. Requeueing the same payload must finish it.
 		files := scanner.NewFileRepository(h.pool)
-		if err := files.ClearSeriesForRefresh(ctx, folder.ID, req.ScanPath, req.CanonicalRootPath, seriesID); err != nil {
+		if err := files.ClearSeriesForRefresh(ctx, folder.ID, req.ScanPath, req.CanonicalRootPath, seriesID, req.JobID); err != nil {
 			t.Fatal(err)
 		}
+		h.rejectStaleRefreshAfterClear(t, stale, seriesID)
 	}
 	result, err := h.refresh.Execute(ctx, *req, nil)
 	if err != nil {
@@ -293,6 +296,27 @@ func testCompleteRefreshSeriesTarget(t *testing.T, dsn string, nonce int64, idPa
 		t.Errorf("complete refresh rebuilt %q and refreshed %q, want %q", result.DetailContentID, h.refreshed.contentID, targetID)
 	}
 	wantLinked("after complete refresh")
+}
+
+func (h *seriesRefreshHarness) rejectStaleRefreshAfterClear(t *testing.T, stale adminjob.ItemRefreshRequest, seriesID string) {
+	t.Helper()
+	ctx := t.Context()
+	// The previous owner still has other content in the same library.
+	// It cannot use this job's interrupted clear to rescan the scope.
+	previous := "previous-" + seriesID
+	stale.RequestedContentID, stale.RefreshContentID = previous, previous
+	t.Cleanup(func() {
+		_, _ = h.pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id=$1`, previous)
+	})
+	if _, err := h.pool.Exec(ctx, `INSERT INTO media_items (content_id,type,title,status) VALUES ($1,'series','Previous','matched')`, previous); err != nil {
+		t.Fatal(err)
+	}
+	if err := catalog.NewLibraryItemRepository(h.pool).Upsert(ctx, previous, stale.ScanFolderID, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.refresh.Execute(ctx, stale, nil); err == nil || h.refreshed.contentID != "" {
+		t.Fatal("obsolete job resumed a different series' cleared scope")
+	}
 }
 
 // stubWrongMatch is a TVDB match that was wrong for a show. Once the admin

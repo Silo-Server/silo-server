@@ -377,7 +377,6 @@ func TestScheduledMatchRecoveryDB(t *testing.T) {
 		t.Fatalf("successful recovery left the item scoped: %v", err)
 	}
 
-	debts := metadata.NewRefreshDebtRepository(sim.pool)
 	t.Run("superseded request", func(t *testing.T) {
 		sim.saveMatch(t)
 		older := sim.claimMatch(t)
@@ -395,46 +394,65 @@ func TestScheduledMatchRecoveryDB(t *testing.T) {
 		}
 	})
 
+	t.Run("different library has an outstanding match", func(t *testing.T) {
+		sim.saveMatch(t)
+		tx, err := sim.pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		if err := metadata.RecordMatchRefreshTx(metadata.WithNewMatchRefresh(ctx), tx, sim.seriesID, other.ID); !errors.Is(err, metadata.ErrMatchRefreshPending) {
+			t.Fatalf("second library must not replace the outstanding match: %v", err)
+		}
+	})
+
 	for _, artwork := range []bool{false, true} {
 		t.Run(fmt.Sprintf("disabled after failure artwork=%t", artwork), func(t *testing.T) {
-			if _, err := sim.pool.Exec(ctx, `DELETE FROM metadata_refresh_debt WHERE target_type='item' AND content_id=$1`, sim.seriesID); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := sim.pool.Exec(ctx, `UPDATE media_folders SET enabled=true WHERE id=$1`, sim.folderID); err != nil {
-				t.Fatal(err)
-			}
-			if artwork {
-				if err := debts.UpsertDebt(ctx, sim.seriesID, 100, metadata.RefreshDebtReasonProviderArtwork, time.Now()); err != nil {
-					t.Fatal(err)
-				}
-			}
-			request := sim.saveMatch(t)
-			if err := debts.MarkFailure(request, sim.seriesID, 200, metadata.RefreshDebtReasonRefreshFailure, time.Now(), 1, "provider unavailable"); err != nil {
-				t.Fatal(err)
-			}
-			failed := sim.claimMatch(t)
-			if _, err := sim.pool.Exec(ctx, `UPDATE media_folders SET enabled=false WHERE id=$1`, sim.folderID); err != nil {
-				t.Fatal(err)
-			}
-			before, outside := sim.plugin.calls.Load(), sim.tmdb.calls.Load()
-			if err := tasks.NewRefreshMetadataTask(failed, sim.service).Execute(ctx, failed); err != nil {
-				t.Fatal(err)
-			}
-			if sim.plugin.calls.Load() != before || sim.tmdb.calls.Load() != outside {
-				t.Fatal("disabled match contacted a provider")
-			}
-			if err := debts.PruneDisabledLibraryDebt(ctx); err != nil {
-				t.Fatal(err)
-			}
-			debt, err := debts.Get(ctx, sim.seriesID)
-			if !artwork {
-				if !errors.Is(err, metadata.ErrRefreshDebtNotFound) {
-					t.Errorf("failed match escaped to another library: %+v, %v", debt, err)
-				}
-			} else if err != nil || debt.MatchFolderID != 0 || debt.ReasonMask != metadata.RefreshDebtReasonProviderArtwork {
-				t.Errorf("failed match displaced independent artwork work: %+v, %v", debt, err)
-			}
+			sim.checkDisabledMatchAfterFailure(t, artwork)
 		})
+	}
+}
+
+func (sim *chainSim) checkDisabledMatchAfterFailure(t *testing.T, artwork bool) {
+	t.Helper()
+	ctx := t.Context()
+	debts := metadata.NewRefreshDebtRepository(sim.pool)
+	if _, err := sim.pool.Exec(ctx, `DELETE FROM metadata_refresh_debt WHERE target_type='item' AND content_id=$1`, sim.seriesID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sim.pool.Exec(ctx, `UPDATE media_folders SET enabled=true WHERE id=$1`, sim.folderID); err != nil {
+		t.Fatal(err)
+	}
+	if artwork {
+		if err := debts.UpsertDebt(ctx, sim.seriesID, 100, metadata.RefreshDebtReasonProviderArtwork, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	request := sim.saveMatch(t)
+	if err := debts.MarkFailure(request, sim.seriesID, 200, metadata.RefreshDebtReasonRefreshFailure, time.Now(), 1, "provider unavailable"); err != nil {
+		t.Fatal(err)
+	}
+	failed := sim.claimMatch(t)
+	if _, err := sim.pool.Exec(ctx, `UPDATE media_folders SET enabled=false WHERE id=$1`, sim.folderID); err != nil {
+		t.Fatal(err)
+	}
+	before, outside := sim.plugin.calls.Load(), sim.tmdb.calls.Load()
+	if err := tasks.NewRefreshMetadataTask(failed, sim.service).Execute(ctx, failed); err != nil {
+		t.Fatal(err)
+	}
+	if sim.plugin.calls.Load() != before || sim.tmdb.calls.Load() != outside {
+		t.Fatal("disabled match contacted a provider")
+	}
+	if err := debts.PruneDisabledLibraryDebt(ctx); err != nil {
+		t.Fatal(err)
+	}
+	debt, err := debts.Get(ctx, sim.seriesID)
+	if !artwork {
+		if !errors.Is(err, metadata.ErrRefreshDebtNotFound) {
+			t.Errorf("failed match escaped to another library: %+v, %v", debt, err)
+		}
+	} else if err != nil || debt.MatchFolderID != 0 || debt.ReasonMask != metadata.RefreshDebtReasonProviderArtwork {
+		t.Errorf("failed match displaced independent artwork work: %+v, %v", debt, err)
 	}
 }
 
