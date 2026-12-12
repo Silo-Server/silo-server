@@ -272,7 +272,8 @@ type Candidate struct {
 	IntroMarkersSource     *string
 	IntroMarkersConfidence *float64
 	IntroMarkersAlgorithm  *string
-	// Only used to admit a pair of online intros to audio comparison.
+	IntroMarkersDetectedAt *time.Time
+	// Used to check a chapter against a pair and admit the file to comparison.
 	// Provider times never place or anchor a local marker.
 	ProviderIntros []models.MarkerSegment
 	// The season group sets this hint before the fingerprint cache lookup.
@@ -290,8 +291,8 @@ type Candidate struct {
 	MarkersSource *string
 }
 
-// expectedFile preserves the identity loaded with the candidate so a completed
-// analysis cannot write markers onto a replacement file.
+// expectedFile preserves the file identity for writes and the observed
+// intro for withdrawals that race with another analysis.
 func (c Candidate) expectedFile() *models.MediaFile {
 	return &models.MediaFile{
 		ID:             c.FileID,
@@ -304,6 +305,11 @@ func (c Candidate) expectedFile() *models.MediaFile {
 		FileSize:       c.FileSize,
 		FileModifiedAt: c.FileModifiedAt,
 		Duration:       int(c.DurationSeconds),
+
+		IntroStart:             c.IntroStart,
+		IntroEnd:               c.IntroEnd,
+		IntroMarkersConfidence: c.IntroMarkersConfidence,
+		IntroMarkersDetectedAt: c.IntroMarkersDetectedAt,
 	}
 }
 

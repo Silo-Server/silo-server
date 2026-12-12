@@ -245,30 +245,9 @@ func TestReconcileRecapOffsetIntrosPostgres(t *testing.T) {
 		}
 	}
 	a := &Analyzer{repo: repo, extractor: &fakeFingerprintExtractor{}, config: cfg, logger: slog.New(slog.DiscardHandler)}
-	scan := func() {
-		t.Helper()
-		// Restrict the scheduled scan to this fixture's page.
-		rows, err := pool.Query(ctx, baseCandidateSelect+" AND mf.id = ANY($1) ORDER BY mf.id", ids)
-		if err != nil {
-			t.Fatal(err)
-		}
-		files, err := scanCandidates(rows)
-		if err != nil {
-			t.Fatal(err)
-		}
-		page, jobs := a.checkEpisodePage(ctx, EpisodeMarkerKinds{Intro: true}, false, files)
-		if len(page.Errors) > 0 {
-			t.Fatal(page.Errors)
-		}
-		for _, job := range jobs {
-			summary, err := a.analyzeJob(ctx, job, analyzeGroupOptions{persistState: true, unsettledFileIDs: job.unsettledFileIDs})
-			if err != nil || len(summary.Errors) > 0 {
-				t.Fatalf("analyze group: %v, %v", err, summary.Errors)
-			}
-		}
-	}
+	var snapshot []Candidate
 	for range 2 {
-		scan()
+		snapshot = scanIntroFiles(t, pool, a, ids)
 		for i, id := range ids {
 			var start, end float64
 			var ranges int
@@ -281,12 +260,52 @@ func TestReconcileRecapOffsetIntrosPostgres(t *testing.T) {
 			}
 		}
 	}
+	// A scheduled comparison can finish after an episode refresh wrote a
+	// different result with the same detector on the same file.
+	before := snapshot[0]
+	if !before.holdsRecapCorrection() {
+		t.Fatal("expected a stored recap correction")
+	}
+	if wrote, err := repo.PatchMarker(ctx, MarkerPatch{Kind: kindIntro, FileID: before.FileID,
+		Source: models.MarkerSourceScanner, Algorithm: ChromaprintRecapAlgorithm, Start: 14, End: 64, Confidence: 0.9}); err != nil || !wrote {
+		t.Fatalf("refresh correction: wrote=%t, err=%v", wrote, err)
+	}
+	if cleared, err := repo.WithdrawMarker(ctx, MarkerWithdrawal{Kind: kindIntro, FileID: before.FileID,
+		Algorithm: ChromaprintRecapAlgorithm, ExpectedFile: before.expectedFile()}); err != nil || cleared {
+		t.Fatalf("stale withdrawal of refreshed correction: cleared=%t, err=%v", cleared, err)
+	}
+
 	// A later probe supplies corrected chapter metadata. It should regain
 	// precedence once the chapter no longer matches the displaced cut.
 	exec(`UPDATE media_files SET chapters='[{"title":"Intro","start_seconds":11,"end_seconds":62}]' WHERE id=$1`, ids[0])
-	scan()
+	scanIntroFiles(t, pool, a, ids)
 	var start float64
 	if err := pool.QueryRow(ctx, `SELECT intro_start FROM media_files WHERE id=$1`, ids[0]).Scan(&start); err != nil || start != 11 {
 		t.Fatalf("updated chapter: start=%v, err=%v", start, err)
 	}
+}
+
+func scanIntroFiles(t *testing.T, pool *pgxpool.Pool, a *Analyzer, ids []int) []Candidate {
+	t.Helper()
+	ctx := t.Context()
+	// Restrict the scheduled scan to this fixture's page.
+	rows, err := pool.Query(ctx, baseCandidateSelect+" AND mf.id = ANY($1) ORDER BY mf.id", ids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := scanCandidates(rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, jobs := a.checkEpisodePage(ctx, EpisodeMarkerKinds{Intro: true}, false, files)
+	if len(page.Errors) > 0 {
+		t.Fatal(page.Errors)
+	}
+	for _, job := range jobs {
+		summary, err := a.analyzeJob(ctx, job, analyzeGroupOptions{persistState: true, unsettledFileIDs: job.unsettledFileIDs})
+		if err != nil || len(summary.Errors) > 0 {
+			t.Fatalf("analyze group: %v, %v", err, summary.Errors)
+		}
+	}
+	return files
 }

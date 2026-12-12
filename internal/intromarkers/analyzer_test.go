@@ -897,6 +897,25 @@ func TestRecapChapterRequiresEvidenceToDisplaceProvider(t *testing.T) {
 	}
 }
 
+// A lone episode cannot use the season comparison. Its own chapter can
+// still resolve a provider pair if no recap makes that chapter suspect.
+func TestSingleEpisodeChapterResolvesProviderPair(t *testing.T) {
+	file := Candidate{FileID: 1, EpisodeID: "ep1", SeasonID: "season1", DurationSeconds: 1500,
+		Chapters:           []models.MediaChapter{chapter("Scene", 0, 120), chapter("Intro", 120, 200)},
+		IntroMarkersSource: new(models.MarkerSourcePlugin), IntroMarkersConfidence: new(1.0),
+		IntroStart: new(10.0), IntroEnd: new(90.0), ProviderIntros: []models.MarkerSegment{
+			{Kind: "intro", StartSeconds: 10, EndSeconds: 90},
+			{Kind: "intro", StartSeconds: 120, EndSeconds: 200},
+		}}
+	if got := runSeason(t, []Candidate{file}, nil); len(got) != 1 || got[0].Start != 120 || got[0].End != 200 {
+		t.Fatalf("unresolved provider pair despite matching chapter: %+v", got)
+	}
+	file.Chapters[0] = chapter("Recap", 0, 120)
+	if got := runSeason(t, []Candidate{file}, nil); len(got) != 0 {
+		t.Fatalf("chapter following a recap resolved the provider pair: %+v", got)
+	}
+}
+
 func TestOnlyCompleteComparisonCanReplaceRecapCorrection(t *testing.T) {
 	season, fingerprints := seasonWithSharedIntro(t)
 	file := &season[0]

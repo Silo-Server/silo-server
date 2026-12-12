@@ -1317,8 +1317,8 @@ func (r *FileRepository) UpsertMarkers(ctx context.Context, fileID int, update M
 // still holds the scanner result algorithm wrote, and reports whether it
 // cleared it. Local analysis uses it to take back a result its current rules
 // no longer produce. A marker another source or detector has written since
-// stays. expected, when set, guards the file identity like
-// MarkerUpdate.ExpectedFile.
+// stays. expected guards the file identity and the observed intro under
+// the same row lock. Another analysis can use the same detector again.
 func (r *FileRepository) WithdrawScannerMarker(ctx context.Context, fileID int, segment, algorithm string, expected *models.MediaFile) (bool, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -1341,6 +1341,9 @@ func (r *FileRepository) WithdrawScannerMarker(ctx context.Context, fileID int, 
 	switch {
 	case flags.intro:
 		target = &state.intro
+		if expected != nil && !target.matchesIntro(expected) {
+			return false, nil
+		}
 	case flags.credits:
 		target = &state.credits
 	default:
@@ -1367,6 +1370,17 @@ func (r *FileRepository) WithdrawScannerMarker(ctx context.Context, fileID int, 
 		return false, fmt.Errorf("commit marker withdrawal transaction: %w", err)
 	}
 	return wrote, nil
+}
+
+func (s segmentState) matchesIntro(file *models.MediaFile) bool {
+	if !ptrFloatEqual(s.start, file.IntroStart) || !ptrFloatEqual(s.end, file.IntroEnd) ||
+		!ptrFloatEqual(s.confidence, file.IntroMarkersConfidence) {
+		return false
+	}
+	if s.detectedAt == nil || file.IntroMarkersDetectedAt == nil {
+		return s.detectedAt == file.IntroMarkersDetectedAt
+	}
+	return s.detectedAt.Equal(*file.IntroMarkersDetectedAt)
 }
 
 // UpsertAndClearMarkers applies manual marker sets and clears in one row-locking

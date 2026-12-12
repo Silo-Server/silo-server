@@ -105,15 +105,17 @@ func (c Candidate) hasHigherPriority(kind markerKind, source string) bool {
 	return models.MarkerSourcePriority(c.effectiveSource(kind)) > models.MarkerSourcePriority(source)
 }
 
-// yieldsToChapter reports whether the candidate's marker of kind came from a
-// higher-priority source that the marker writer lets the chapter result
-// segment replace: an online provider that rated it below the chapter.
+// yieldsToChapter asks the writer whether this chapter can replace the
+// provider's answer, including when the answer has two possible timings.
 func (c Candidate) yieldsToChapter(kind markerKind, segment Segment) bool {
 	if !c.hasHigherPriority(kind, models.MarkerSourceScanner) {
 		return false
 	}
 	stored := c.marker(kind)
 	existing := markers.SegmentPayload{Start: stored.Start, End: stored.End, Source: c.effectiveSource(kind), Confidence: stored.Confidence}
+	if kind == kindIntro {
+		existing.Ranges = c.ProviderIntros
+	}
 	if stored.Algorithm != nil {
 		existing.Algorithm = *stored.Algorithm
 	}
@@ -124,7 +126,6 @@ func (c Candidate) yieldsToChapter(kind markerKind, segment Segment) bool {
 }
 
 // An ambiguous provider answer lets the season compare the file's audio.
-// The marker writer still requires that the audio resolve the pair.
 func (c Candidate) ambiguousIntro() bool {
 	return c.providerIntro() && markers.AmbiguousIntroPair(c.ProviderIntros)
 }

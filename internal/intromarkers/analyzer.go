@@ -958,9 +958,7 @@ func detectChapterIntros(candidates []Candidate, openingNamed map[string]bool) (
 // produce an intro (detectChapterIntros).
 func (a *Analyzer) chapterMayPlaceIntro(ctx context.Context, candidate Candidate, segment Segment, ok bool, sources []chapterSourceMarker, opts chapterProcessingOptions, summary *RunSummary, withdrawn map[int]struct{}) bool {
 	if candidate.hasHigherPriority(kindIntro, models.MarkerSourceScanner) {
-		// A chapter following a recap can belong to a different cut.
-		// Leave the provider's answer in place until audio resolves it.
-		return ok && !candidate.ambiguousIntro() && candidate.yieldsToChapter(kindIntro, segment)
+		return ok && candidate.yieldsToChapter(kindIntro, segment)
 	}
 	hasIntro := candidate.marker(kindIntro).present()
 	effectiveSource := candidate.effectiveSource(kindIntro)
