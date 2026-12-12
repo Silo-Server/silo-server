@@ -35,7 +35,9 @@ export default function PersonMissingTitles({
   const gridClasses = cardGridClasses(cardPresentation.poster_size);
   const { submit, isSubmitting } = useSubmitMediaRequest();
   const watchlist = useWatchlistTitleToggle();
-  const featureStatus = useRequestFeatureStatus();
+  // The list refreshes on window focus; the status that decides whether its
+  // cards can request follows, so the two do not disagree.
+  const featureStatus = useRequestFeatureStatus({ refetchOnWindowFocus: true });
   const query = useInfiniteQuery({
     queryKey: requestKeys.personMissing(personId, mediaType, tmdbId),
     initialPageParam: undefined as string | undefined,

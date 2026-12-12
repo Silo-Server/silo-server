@@ -93,7 +93,7 @@ export function useRequestDiscovery() {
 }
 
 export function useRequestFeatureStatus(
-  options: { enabled?: boolean; refetchOnMount?: boolean } = {},
+  options: { enabled?: boolean; refetchOnMount?: boolean; refetchOnWindowFocus?: boolean } = {},
 ) {
   return useQuery({
     queryKey: requestKeys.status(),
@@ -101,6 +101,9 @@ export function useRequestFeatureStatus(
     staleTime: REQUESTS_STALE_TIME,
     enabled: options.enabled ?? true,
     ...(options.refetchOnMount !== undefined && { refetchOnMount: options.refetchOnMount }),
+    ...(options.refetchOnWindowFocus !== undefined && {
+      refetchOnWindowFocus: options.refetchOnWindowFocus,
+    }),
   });
 }
 
