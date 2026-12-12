@@ -498,6 +498,9 @@ func (h *Handler) handleHLSFile(w http.ResponseWriter, r *http.Request) {
 	if h.beginNativePlaybackTransport(sid) {
 		defer h.endNativePlaybackTransport(sid)
 	}
+	if h.deps.NativeSessions != nil {
+		w = httpstream.NotifyDelivery(w, r, func() { h.deps.NativeSessions.TouchPlayback(sid, segment) })
+	}
 	h.serveSegmentFrom(w, r, sess, files, segment)
 }
 

@@ -23408,7 +23408,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Tällä tilillä ei voi kirjautua salasanalla, joten se ei voi toimia hätätilinä. Aseta tilille salasana."
+      "value": "Tällä tilillä ei voi kirjautua sisään salasanalla, joten se ei voi toimia hätätilinä."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -23891,6 +23891,12 @@
     {
       "type": 0,
       "value": " voi kirjautua Silo-salasanalla."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Pyydä palvelimen omistajaa asettamaan tilillesi Silo-salasana."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -137807,6 +137813,12 @@
     {
       "type": 0,
       "value": "Järjestelmänvalvoja lopetti tämän toistoistunnon."
+    }
+  ],
+  "web.player.session.endedNoProgress": [
+    {
+      "type": 0,
+      "value": "Toisto pysäytettiin, koska se oli jumissa liian kauan."
     }
   ],
   "web.player.session.endedPausedTimeout": [

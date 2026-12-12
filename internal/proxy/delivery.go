@@ -2,7 +2,10 @@ package proxy
 
 import (
 	"net/http"
+	"path"
 
+	"github.com/Silo-Server/silo-server/internal/httpstream"
+	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
 )
 
@@ -12,13 +15,15 @@ import (
 // receiver whose sender phone went to sleep) is reaped mid-playback.
 //
 // meterEgress gives every stream request one recorder; a playback handler names
-// the session with noteDelivery before it writes. Delivery is then recorded
+// the session, and the media it is about to send, with noteDelivery before it
+// writes. Delivery is then recorded
 // only as body bytes reach the client under a 2xx status, so a failed relay, an
 // unsatisfiable range, or a client that stopped reading records nothing, and a
 // long response keeps recording for as long as it flows.
 type deliveryRecorder struct {
-	record    func(sessionID string)
+	record    func(sessionID string, segment int)
 	sessionID string
+	segment   int
 	status    int
 	// delivered is set once media bytes went out under a 2xx status.
 	delivered bool
@@ -26,17 +31,28 @@ type deliveryRecorder struct {
 
 type deliveryRecorderKey struct{}
 
-// noteDelivery marks the response to r as playback media for the claims'
-// session. Responses that are not marked, such as subtitles, record nothing.
+// noteDelivery marks the response to r as playback for the claims' session.
+// segment is the media segment it carries, or httpstream.WholeStream or
+// httpstream.NotMedia: a playlist keeps the session alive but is not playback
+// progress. Responses that are not marked record nothing.
 // HEAD is never marked: net/http accepts and discards body writes for it, so a
 // handler that streams anyway would otherwise count bytes nobody received.
-func noteDelivery(r *http.Request, claims *streamtoken.Claims) {
+func noteDelivery(r *http.Request, claims *streamtoken.Claims, segment int) {
 	if r.Method == http.MethodHead || claims == nil {
 		return
 	}
 	if d, ok := r.Context().Value(deliveryRecorderKey{}).(*deliveryRecorder); ok {
-		d.sessionID = claims.SessionID
+		d.sessionID, d.segment = claims.SessionID, segment
 	}
+}
+
+// deliveredSegment is the media segment a transcode route serves under name,
+// or httpstream.NotMedia for a playlist, an init segment or a subtitle.
+func deliveredSegment(name string) int {
+	if segment, err := playback.ParseSegmentNumber(path.Base(name)); err == nil && segment >= 0 {
+		return segment
+	}
+	return httpstream.NotMedia
 }
 
 func (d *deliveryRecorder) wroteHeader(status int) {
@@ -55,7 +71,7 @@ func (d *deliveryRecorder) wroteBody(n int64) {
 		return
 	}
 	d.delivered = true
-	d.record(d.sessionID)
+	d.record(d.sessionID, d.segment)
 }
 
 // deliveredMedia reports whether the response to r has sent playback media

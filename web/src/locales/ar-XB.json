@@ -24824,7 +24824,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "\u200F\u202EThis account can't sign in with a password, so it can't act as break-glass. Set a password for it.\u202C"
+      "value": "\u200F\u202EThis account can't sign in with a password, so it can't act as break-glass.\u202C"
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -25303,6 +25303,12 @@
     {
       "type": 0,
       "value": "\u202E can sign in with a Silo password.\u202C"
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAsk the server owner to set a Silo password for your account.\u202C"
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -144445,6 +144451,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EAn administrator ended this playback session.\u202C"
+    }
+  ],
+  "web.player.session.endedNoProgress": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPlayback stopped because it stalled for too long.\u202C"
     }
   ],
   "web.player.session.endedPausedTimeout": [

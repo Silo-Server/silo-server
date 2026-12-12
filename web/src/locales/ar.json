@@ -32524,7 +32524,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "لا يمكن لهذا الحساب تسجيل الدخول بكلمة مرور، لذا لا يمكنه العمل كحساب طوارئ. عيّن كلمة مرور له."
+      "value": "لا يمكن لهذا الحساب تسجيل الدخول بكلمة مرور، لذا لا يمكنه العمل كحساب طوارئ."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -32991,6 +32991,12 @@
     {
       "type": 0,
       "value": " تسجيل الدخول بكلمة مرور Silo."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "اطلب من مالك الخادم تعيين كلمة مرور Silo لحسابك."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -181405,6 +181411,12 @@
     {
       "type": 0,
       "value": "أنهى أحد المسؤولين جلسة التشغيل هذه."
+    }
+  ],
+  "web.player.session.endedNoProgress": [
+    {
+      "type": 0,
+      "value": "توقف التشغيل لأنه بقي متعثرًا مدة طويلة جدًا."
     }
   ],
   "web.player.session.endedPausedTimeout": [

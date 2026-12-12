@@ -77,6 +77,177 @@ transition.
   follows database arrival order and writes only when it changes.
 - `stopped` is final.
 
+## Liveness and playback progress
+
+The server that holds a session's in-memory copy (`playback.SessionManager`) keeps two
+clocks for it, and the idle reaper (`CleanStale`, every 15 seconds from the reconciler)
+acts on both.
+
+- **Contact** (`LastActivityAt`): any report or request for the session. The contact
+  graces are unchanged: 45 seconds unpaused, 30 minutes paused, about five minutes for
+  proxy-served media, the 90-second startup window, and the 2-minute
+  `PausedStreamSlotGrace` on a paused session's stream slot.
+- **Playback progress** (`LastPlaybackAt`): when media bytes last reached the client or,
+  for a play sent as one response, when playback last moved its position forward,
+  whichever is later. It starts when the session does.
+
+One rule covers native, Jellyfin and Audiobookshelf sessions, whoever sends the media.
+The 5-minute step applies paused or not. The 30-minute end does not apply to a native
+session whose last accepted progress sample was a pause (below):
+
+| No playback progress for | What happens |
+|---|---|
+| 5 minutes (`NoProgressSlotGrace`) | The session stops counting toward its account's stream limit. It stays held and resumable, keeps its encoder and transcode slot, and counts again once it progresses |
+| 30 minutes (`NoProgressSessionGrace`), plus 1 for shared saves (`SharedProgressMargin`) | The session ends, and its encoder and transcode slot are freed |
+
+A confirmed native pause also protects the play until the next state change.
+Nothing else resets the progress clock. A repeated position, a larger jump, a resume, a ping, a playlist, a
+replan or an open response that sends nothing does not, so reporting alone cannot keep
+a ghost stream (#666, #5497). The contact rules can end a session sooner.
+
+A native session whose last accepted sample was a pause is never ended for lack of
+progress. The paused timeout below decides when it ends, with its setting and its
+exemptions: one set longer than 30 minutes or turned off, and Watch Together, Cast and
+audio-only sessions, keep the rules they had. The 30-minute paused contact grace still
+ends it once its client stops reporting. Jellyfin sessions have no paused timeout and
+end after 30 minutes without progress, paused or not. Audiobookshelf sessions never
+report a pause.
+
+A native session ended for lack of progress is stopped under `stalledStopID` and
+recorded as `expired`. Its progress, replan and media requests answer
+`410 playback_session_ended`, as after an administrator's end, so the player leaves
+instead of starting a new attempt that would stall again.
+
+### What counts as media
+
+- Body bytes of a successful (2xx) direct, remux or Audiobookshelf response
+  (`httpstream.NotifyDelivery`): the first ones, and about every 10 seconds while more
+  flow. A server can record delivery even when it holds no session copy.
+- An HLS media segment, once, with its first bytes, served or relayed. A Jellyfin
+  segment counts even when the server relaying it holds no copy. A segment whose index
+  is among the last four distinct ones sent for the session
+  (`httpstream.RecentSegments`) is a repeat and does not count. At the default segment
+  length that is about 8 seconds. A loop over five or more segments, or repeated
+  requests for the same part of a direct-play file or remux, still counts.
+- Not a failed response, a `HEAD`, a playlist, an init segment, a subtitle, trickplay or
+  a font.
+
+### When a moving position counts
+
+A client can download all of a direct-play file in a few minutes and then play it for
+hours without another request, so media alone would end a play that is being watched.
+For a play sent as one response, `SessionManager.TouchPosition` also counts a report
+that shows playback moving forward:
+
+- It covers direct play (including Audiobookshelf) and progressive remux. HLS plays, copied
+  or transcoded, count only media: their clients fetch as they play, and a stuck one can
+  hold an encoder (#666).
+- `WatchTime` decides what playback can explain: forward, while playing, and at most
+  three times real time plus 2 seconds between reports. The progress clock accepts
+  the fastest player speed. Watch history still uses twice real time. The first report a server sees,
+  a repeated position, movement while paused (up to the report that resumes), a rewind
+  and a larger jump do not count. The report of a pause can, for what was played before
+  it, and so can a jump small enough to have been played.
+- The position must also move at a quarter of real time or faster, judged over at least
+  5 seconds of playing, so a stuck player that creeps forward does not count however
+  close together its reports are. That time adds up across pauses, for a viewer who
+  plays less than that at a time. It must not be past the end of the file or book. With
+  no known runtime, no report counts.
+- Each server compares only the reports it received, so one that missed a pause can take
+  a seek made during it for playback, once.
+- A native report counts once, when the attempt accepts it, on whichever server receives
+  it. After a restart, a client with all its media sends nothing that rebuilds its
+  session, so a server without a copy measures the reports too and saves the time.
+  A Jellyfin report rebuilds the session first, and does not count if that is refused,
+  such as at the stream limit. An Audiobookshelf sync counts only on a server that holds
+  the session.
+
+### Node records
+
+Proxy nodes apply the media rules and keep two records per session in Redis for 36 minutes
+(`nodesessions.RecordDelivery`): media, and everything else, which is contact only. The
+reaper reads them for every session without progress for a minute, and does not end one
+for lack of progress while that read fails. A node from before the split writes every
+delivery to the legacy record, which the server reads with its original 6 minute lifetime.
+A server may first check a play with no local copy after 31 minutes, so the new records
+outlast both the progress and paused contact limits.
+
+### One shared time per play
+
+A server's own copy can be stale: another server may be sending the play's media or
+receiving its reports. So the time is also kept on the play's lifecycle row,
+`playback_session_lifecycle.activity_at` (`playback.SharedProgressSQL`).
+`StartLifecycle` sets it, and each reaper saves the progress its server saw, or found
+in the node records: the first after a gap at the next sweep, then at most every 30
+seconds (`saveProgress`). Servers send ages (`SharedProgressStore`), so only the
+database's clock matters, and the time never moves back. A rebuilt copy starts from it
+(`SharedProgressAt`), so rebuilding a stuck play does not restart its time. Apart from
+progress, only the sweep below moves it, to put off retrying an end that could not be
+recorded.
+
+A server's copy can only suggest the 30-minute end. While the session is still in
+contact, the shared time decides:
+
+- **Native and Audiobookshelf** plays go through `ExpireStalled`, which locks the
+  attempt and takes a shared lock on the lifecycle row before stopping the attempt.
+  A busy row can wait for the next sweep. One batch query first filters out copies
+  that paused or progressed on another server. Recent progress, an unknown time,
+  a paused last sample, a confirmed pause or an error keeps the play and the copy.
+  A native play gets one minute after a resume to deliver media or report movement.
+  The lifecycle transition time marks the resume, so repeated reports cannot extend
+  that minute. Only without a
+  shared store does the copy's own pause state keep it (`pausedLeftToTimeout`). That copy can be the only one: a server can relay media without
+  one. A stale copy goes when its own contact stops, and until then keeps its encoder
+  and transcode slot.
+- **Jellyfin** plays go through `ClaimNativeSessionExpiry` with `ByProgress`. It locks
+  the play row and then the lifecycle row, whose latest version it judges, so progress
+  saved while it waited is seen. It skips a lifecycle row another writer has locked, so one
+  cannot time out the whole batch; the next sweep tries again.
+- **Plays no server holds** are found by the lifecycle sweep (below), which makes the
+  same checks for native and Jellyfin plays after reading the node records.
+
+Without a shared store, the server's own copy decides at 30 minutes. `SaveProgress` and
+`saveWatch` lock lifecycle rows in session order, so they cannot deadlock.
+
+### Limits
+
+- A play whose progress time is unknown is never ended for lack of it: its row predates
+  these rules and nothing has saved one since, or its start could not be recorded. The
+  contact rules still apply.
+- A player that needs no media for 31 minutes loses its session although its viewer may
+  still be playing, if its position does not count either: it plays faster than three times
+  real time, sends no reports, or its runtime is unknown or shorter than the media. An
+  HLS play that buffered that far ahead does too. A native client's next report answers
+  `410 playback_session_ended`, and it leaves playback; the viewer starts it again.
+- A client that reports a steadily advancing position without playing keeps a
+  single-response play, and its stream slot, until the end of the file, or longer if it
+  jumps back and goes on. It need not have fetched any media. Such a play holds no
+  transcode slot. A progressive remux whose
+  response has stopped sending is closed by its write timeout.
+- Progress that restarts just as the 31 minutes pass can lose to the end, until the next
+  sweep saves it.
+- The 5-minute release uses each server's own copy, because admission is per process
+  (`activeCountLocked`, #305). Segments relayed, or reports received, by one server do
+  not move another's clock for it, whether or not both hold a copy. A play no server
+  holds uses no stream slot, and its reports can keep it that way after a restart.
+- A remux that is open when its play ends is stopped. An open direct or Audiobookshelf
+  response that is sending nothing is closed by its write timeout
+  (`httpstream.StallWindow`), and new requests are refused.
+- If an end cannot stop its attempt but still records the play as stopped, a copy still
+  in contact elsewhere stays until that contact stops or the attempt expires. That
+  predates these rules.
+- An Audiobookshelf play has no attempt to lock, so its check and its end are separate
+  steps. One no server holds ends as described below.
+- A Jellyfin candidate whose contact stopped is judged by `UpdatedAt` on the play row.
+  Reports and segments rarely write it, so after a play moves to another server, the old
+  server's copy can still retire it. That predates these rules.
+- A server from before these rules saves no progress time, so while servers of both
+  versions run, a newer server can end a play only the older one is serving. An older
+  server's sweep can also save contact as progress. That delays an idle play's end, but
+  it also makes an unknown progress time known, so the play can then end for lack of
+  progress. A node from before these rules records every playback response, playlists
+  included, as media.
+
 ## Ending a session
 
 Every end goes through the admin history writer with a reason (`stopped`,
@@ -93,19 +264,25 @@ exit) is not an end: it records its stretch and announces nothing.
 A purge of a live row is not an end: the client may continue on another server.
 `StartLifecycleSweep` runs every 15 seconds on each API server. It selects only rows it
 can act on now: live lifecycle rows no server has synced for 45 seconds, whose attempt
-was stopped or whose last activity is past their grace, oldest activity first, so
-sessions that are still active never fill its batch. For each one this server does not
-hold:
+was stopped, whose native or Jellyfin play has made no progress for 31 minutes (a
+native one only when its last accepted sample was not a pause), or
+whose last activity is past their grace. A play that turns out to go on, or whose end
+cannot be recorded, can stay a candidate. So the sweep takes up to 100 candidates at a time in session id order, each
+time after the last one it handled, and starts over after the last page. Ids never
+change, so no play can keep it from the others. For each one this server does not hold:
 
 - A native session with a live attempt ends once its client and its media have been
-  idle for 5 minutes while playing or 30 minutes while paused. Node delivery counts as
-  activity and is remembered on the lifecycle row. The claim stops the attempt only
+  idle for 5 minutes while playing or 30 minutes while paused. Anything a node served
+  counts as activity; media is also remembered on the lifecycle row. Unless its last
+  accepted sample was a pause, it also ends after 31 minutes without progress, however
+  often its client reports (`ExpireStalled`, above). The idle claim stops the attempt only
   while no progress has landed since the cutoff (`ExpireIdleAttempt`, under the row
   lock `ApplyProgress` takes), and only a session it ended loses its stream tokens.
 - A native session whose attempt is stopped but unfinalized is finalized once its
   lease is free; one whose attempt is finalized or gone is ended from the lifecycle row.
 - A Jellyfin session ends through the shared compatibility expiry claim
-  (`ClaimNativeSessionExpiry`), which re-checks the play row's activity under its lock.
+  (`ClaimNativeSessionExpiry`), which re-checks under its lock the play's progress,
+  after 31 minutes without any, or else the play row's activity. Media from a node counts.
 - An Audiobookshelf session ends after 24 hours without a holder.
 - An Audiobookshelf reported play ends 90 seconds after its last report. Closing its
   row is the claim, made only while no report has arrived since the cutoff, so a play
@@ -123,13 +300,12 @@ catalog is recorded without the item and duration only the file gave.
 
 **Guarantee.** Every session announced by `session.started` (native or Jellyfin) gets
 an admin history row with an `end_reason` and `lifecycle_seq` within its idle grace
-plus one sweep interval after its last activity, while at least one API server runs.
-Each sweep ends at most 100 sessions per server, oldest activity first, so a larger
-backlog (a server dying with many sessions) drains over the following sweeps.
+plus one pass of the sweep after its last activity, while at least one API server runs.
+A pass is one sweep interval per 100 candidates, so a larger backlog (a server dying
+with many sessions) drains over the following sweeps.
 When the history write of an end the sweep makes from the start row fails, the
 session stays live and the failure counts as activity: a session selected by its
-idleness is tried again after another grace instead of every 15 seconds, and sessions
-that keep failing move behind the others, so they never fill a batch. The row is
+idleness is tried again after another grace instead of every 15 seconds. The row is
 recorded once the cause is fixed.
 Lifecycle events themselves are at most once.
 
@@ -138,7 +314,9 @@ Lifecycle events themselves are at most once.
 A native session left paused longer than
 `playback.paused_session_timeout_minutes` (default 15, `0` off, read live
 through a per-server cache that keeps a value for a minute) is ended, so an
-abandoned pause stops holding a stream slot and its transcode. A server that
+abandoned pause stops holding a stream slot and its transcode. The no-progress end
+(above) leaves a session whose last accepted sample was a pause to this timeout,
+so the setting and the exemptions below decide how long it lasts. A server that
 has not read the setting successfully yet ends nothing, rather than apply the
 default an administrator may have turned off. The same sweep
 runs it on every API server (`playback_paused_timeout.go`). The attempt's

@@ -493,7 +493,9 @@ members even where RFC 9457 makes them optional:
 - `detail`: a safe occurrence-specific explanation that clients never parse for control flow;
 - `instance`: `urn:silo:request:<request-id>`, matching the `X-Request-ID` response header.
 
-Validation failures add an `errors` array. Each entry contains `location` using the documented
+Validation failures add an `errors` array. A `410 playback_session_ended` from playback progress
+or replan adds `reason`, a response enum (`admin`, `no_progress`) that says who ended the session;
+see [Playback API](../playback-api.md#progress-and-stop). No other problem carries it. Each entry contains `location` using the documented
 `body.*`, `query.*`, `path.*`, or `header.*` grammar, a stable `code`, and a safe `detail`.
 When a validation failure has no explanation beyond its field errors, its `detail` is the
 summary "The request did not pass validation; see errors.", except that with exactly one field

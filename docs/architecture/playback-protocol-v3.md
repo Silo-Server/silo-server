@@ -269,7 +269,7 @@ body cap: 256 KiB. Body: `ReplanRequestV3`
 | `404` | `not_found` | No such session, or its session has ended |
 | `409` | `conflict` | `failed_plan_id` is not the session's current plan, `playback_attempt_id` is not the session's attempt, or a newer replacement is already active (`detail` names which); this `replan_request_id` was used for a different replan; or an earlier request with this `replan_request_id` left an unexpired lease without finishing, for example because its server stopped mid-replan |
 | `409` | `installation_changed` | `installation_id` is not this server's (§2) |
-| `410` | `playback_session_ended` | An administrator ended the session, or the server ended it after it stayed paused too long and the attempt did not list `paused_timeout_v1` ([Playback API](../playback-api.md#progress-and-stop)) |
+| `410` | `playback_session_ended` | An administrator ended the session (`reason: "admin"`), the server ended it after 30 minutes without playback progress (`reason: "no_progress"`), or the server ended it after it stayed paused too long and the attempt did not list `paused_timeout_v1` (no `reason`) ([Playback API](../playback-api.md#progress-and-stop)) |
 | `410` | `playback_session_paused_timeout` | The server ended the session after it stayed paused too long, and the attempt listed `paused_timeout_v1` (§6.3) |
 | `422` | `validation_failed` | Failed validation, or no `X-Profile-Id` |
 | `500` | `internal_error` | Store outage |
@@ -350,23 +350,53 @@ own stop.
 Every 15 seconds the server ends each session that has shown no activity for
 **45 seconds**, or for **30 minutes** when the client's latest progress report
 said the player was paused. A session that has never sent a progress report is
-on the 45-second window. A session is never ended within **90 seconds** of its
+on the 45-second window. Neither window ends a session within **90 seconds** of its
 `start`, of a `replan` that returned a playable plan, or of being rebuilt on
 another server, however long it has been idle: a player that cannot start a
 plan has no position to report, and this window lets it wait out a startup
 timeout of up to 60 seconds and still ask for the next fallback. The windows are
 fixed.
 
-A paused session counts toward the account's stream limit only while it has
-shown activity within the last **2 minutes** (or is inside the 90-second startup
-window). A client that keeps reporting progress stays inside it, even from a
-background browser tab whose timers are throttled to about once a minute. Past
-that it keeps its 30-minute paused grace, so a client that comes back can still
-resume, but it no longer holds a stream slot: a player closed while paused frees
-its slot within about two minutes. It still counts toward the transcode limit
-until it ends, because its encoder is kept for it. Limits are checked when a
-stream starts: a paused session that reports again after another stream took
-its slot keeps playing, even if the account is then over its stream limit.
+Activity alone does not keep a session. The server also tracks its playback
+progress: media reaching the client or, for `original_http` and
+`server_remux_progressive`, reports that show playback moving forward.
+
+Media is body bytes of a successful response for an HLS media segment or for the
+`stream.url`, from the server or a proxy node. An open `stream.url` response counts while it is sending, and a segment
+counts once. A segment whose index is among the last four distinct ones sent
+for the session does not count; a loop over five or more segments still does.
+
+Reports answered `applied` show playback moving forward when, over at least 5
+seconds of playing, added up across pauses, the position advances by at least a
+quarter of that time. An advance between two reports of more than three times the time
+between them plus 2 seconds is a seek and adds nothing. The position must also be
+within the runtime the plan's source gives; without one, no report counts. This keeps a
+client that has already downloaded the rest of its file. The server goes by when
+reports arrive, and each server compares only the reports it received. For the
+HLS deliveries, no report counts.
+
+Nothing else counts: not a repeated position, a larger jump, a resume, a `replan`, a
+request that fails, an open response that sends nothing, an init segment, a
+playlist, a control-socket frame or any other activity below.
+
+- After **5 minutes** without progress, the session stops counting toward the
+  account's stream limit, paused or not. It stays open, and counts again once
+  it progresses. A paused session also stops counting toward it **2 minutes**
+  after its last activity, outside the 90-second startup window.
+- Either way it still counts toward the transcode limit until it ends, because
+  its encoder is kept for it. Limits are checked when a stream starts: a
+  session that progresses again after another stream took its slot keeps
+  playing, even if the account is then over its stream limit.
+- After **30 minutes** without progress, plus up to about a minute so that
+  progress on every server is counted, the session ends, however often its
+  client reports. The 90-second window does not extend this. Its progress,
+  replan and media requests then answer `410 playback_session_ended` (step 3).
+- A pause in the latest accepted report or a confirmed remote pause protects
+  the session from this end. After a resume the server allows a minute for
+  media or a moving position to reach the shared store. The paused timeout (§6.3) decides when it ends, with its setting (which
+  can be off or longer than 30 minutes) and its Watch Together, Cast and
+  audio-only exemptions, and the 30-minute paused window above still ends it
+  once its client stops reporting.
 
 These count as activity:
 
@@ -384,12 +414,14 @@ These count as activity:
 not count.
 
 When a proxy node serves the media, this server does not see the media
-requests. Instead the node records delivery in Redis
-(`silo:playback-delivery:{session_id}`) as media bytes reach the client: only
-a playlist, segment, or progressive response with a 2xx status that actually
-sends bytes counts, and a long progressive response keeps counting while it
-flows. The node writes at most once every 20 seconds per session, and a record
-expires six minutes after its last write. Delivery writes use a two-second
+requests. Instead the node records delivery in Redis as bytes of a playlist,
+segment, or progressive response with a 2xx status reach the client, and a long
+progressive response keeps counting while it flows. Media that is playback
+progress goes to `silo:playback-progress:{session_id}`; a playlist, an init
+segment or a segment sent again goes to `silo:playback-contact:{session_id}`.
+Both count as activity. The node writes at most once every 20 seconds per session, and a record
+expires 36 minutes after its last write. Older nodes use the six minute
+`silo:playback-delivery:{session_id}` record. Delivery writes use a two-second
 deadline that also bounds socket I/O, even when Redis socket timeouts are
 disabled. On every sweep this server reads the records of its proxy-served
 sessions and counts a live record as activity at
@@ -397,14 +429,17 @@ the time it was written. Such a session therefore ends five minutes after its
 last delivery or other activity, give or take the 20-second write interval and
 the sweep interval, or after the paused grace if its last progress report was a
 pause. A record lives longer than five minutes so that even a late sweep still
-finds the last delivery. The pause state still comes only from progress reports.
+finds the last delivery. The paused timeout still requires a paused progress report.
 A client that fetches media without reporting progress, such as a Cast receiver
 whose sender phone went to sleep, therefore keeps its session while it plays.
 If Redis cannot be read, the sweep falls back to the other activity. Sessions
 created through the Jellyfin compatibility layer are not marked as
-proxy-served and do not read these records. Whether progress reports
-alone should keep alive a session whose media requests have stopped is raised
-in [#666](https://github.com/Silo-Server/silo-server/issues/666).
+proxy-served and do not get its longer graces. Any session, Jellyfin's
+included, reads these records once it has gone a minute without progress, so
+media a proxy sends counts for the two limits above. Reports that do not show
+playback moving forward keep a session for about 30 minutes after its last
+progress at most, unless the latest one said paused
+([#666](https://github.com/Silo-Server/silo-server/issues/666)).
 
 A client therefore:
 
@@ -417,14 +452,19 @@ A client therefore:
    Otherwise both wait until the session expires: 45 to 60 seconds after its
    last activity but no sooner than 90 seconds after its latest plan, about
    five minutes for proxy-served media, or about 30 minutes if the last
-   progress report said paused.
+   progress report said paused. An unpaused client that keeps reporting the
+   same position waits about 30 minutes from its last playback progress.
 3. Treats `404 not_found` from `replan` or progress as the end of the session
    and, if the viewer is still watching, starts a new attempt (§6.2). A
-   `410 playback_session_ended` means an administrator ended it, and the
-   client leaves playback instead. So does
+   `410 playback_session_ended` means an administrator ended it, or the server
+   ended it after 30 minutes without playback progress, and the client leaves
+   playback instead: it does not start a new attempt by itself. The problem's
+   `reason` member (`admin` or `no_progress`) says which, so the client can tell
+   the viewer; an absent or unknown `reason` is the plain end. So does
    `410 playback_session_paused_timeout` (§6.3). Media requests for an ended
    session answer the same way: `410 playback_session_ended` after an
-   administrator's or the paused timeout's end, `404` after any other
+   administrator's, the paused timeout's or a no-progress end, `404` after any
+   other
    ([Playback API](../playback-api.md#revocation)). A proxy node, and a
    request authorized only by the plan URL's `st`, answer every ended session
    `410`, so a client confirms a media `404` or `410` with a replan or
@@ -452,7 +492,7 @@ Both can answer these errors:
 | `404` | `not_found` | No such session, (progress only) it has ended, or `X-Profile-Id` names no profile on this account |
 | `409` | `progress_conflict` | (progress only) The sequence was already used for a different sample |
 | `409` | `installation_changed` | `installation_id` is not this server's (§2) |
-| `410` | `playback_session_ended` | (progress only) An administrator ended the session, or the server ended it after it stayed paused too long and the attempt did not list `paused_timeout_v1` |
+| `410` | `playback_session_ended` | (progress only) An administrator ended the session (`reason: "admin"`), the server ended it after 30 minutes without playback progress (`reason: "no_progress"`), or the server ended it after it stayed paused too long and the attempt did not list `paused_timeout_v1` (no `reason`) |
 | `410` | `playback_session_paused_timeout` | (progress only) The server ended the session after it stayed paused too long, and the attempt listed `paused_timeout_v1` (§6.3) |
 | `422` | `validation_failed` | Failed validation (a non-positive sequence, a `stop_id` that is not a canonical UUID or is one the server reserves, a final sample missing `sequence` or `position`), or no `X-Profile-Id` |
 | `503` | `dependency_unavailable` | Store outage |
@@ -1716,8 +1756,10 @@ administrator's `playback.paused_session_timeout_minutes` (default 15 minutes,
 transcode. It ends only a session whose client still reports progress: one that
 went quiet is the idle expiry's (§2.5). Watch Together members, Cast receivers
 (`output.current_sink: "cast_receiver"`) and audio-only files are never ended
-this way. [Playback lifecycle](playback-lifecycle.md#paused-timeout) gives the
-server side.
+this way. The no-progress end of §2.5 does not apply to a paused session either,
+so this setting and these exemptions decide how long a paused session lasts while
+its client reports. [Playback lifecycle](playback-lifecycle.md#paused-timeout)
+gives the server side.
 
 The end is recorded as `expired`, and the session's requests answer `410`:
 

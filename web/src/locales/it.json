@@ -25625,7 +25625,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Questo account non può accedere con una password, quindi non può fungere da account di emergenza. Imposta una password."
+      "value": "Questo account non può accedere con una password, quindi non può fungere da account di emergenza."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -26068,6 +26068,12 @@
     {
       "type": 0,
       "value": " può accedere con una password di Silo."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Chiedi al proprietario del server di impostare una password di Silo per il tuo account."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -149092,6 +149098,12 @@
     {
       "type": 0,
       "value": "Un amministratore ha terminato questa sessione di riproduzione."
+    }
+  ],
+  "web.player.session.endedNoProgress": [
+    {
+      "type": 0,
+      "value": "La riproduzione si è interrotta perché è rimasta bloccata troppo a lungo."
     }
   ],
   "web.player.session.endedPausedTimeout": [

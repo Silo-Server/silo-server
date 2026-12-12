@@ -2328,8 +2328,8 @@ export function VideoPlayer({
   }, [handleExit, minimizeSettled]);
 
   // The server ended the session for good (an administrator stopped it while
-  // this player could not be told directly, or it stayed paused too long):
-  // leave instead of reconnecting.
+  // this player could not be told directly, it stayed paused too long, or it
+  // made no playback progress for a long time): leave instead of reconnecting.
   const sessionEndNoticeShownRef = useRef(false);
   const sessionEndExitStartedRef = useRef(false);
   // Set when an administrator's stop or terminate already showed the notice,
@@ -2344,6 +2344,10 @@ export function VideoPlayer({
       sessionEndNoticeShownRef.current = true;
       if (endReason === "paused_timeout") {
         toast.info(tRef.current("web.player.session.endedPausedTimeout"), {
+          id: SESSION_ENDED_TOAST_ID,
+        });
+      } else if (endReason === "no_progress") {
+        toast.info(tRef.current("web.player.session.endedNoProgress"), {
           id: SESSION_ENDED_TOAST_ID,
         });
       } else if (!adminEndNoticeShownRef.current) {

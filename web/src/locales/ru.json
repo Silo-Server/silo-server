@@ -28674,7 +28674,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Этот аккаунт не может входить по паролю, поэтому не может служить для аварийного доступа. Задайте для него пароль."
+      "value": "Этот аккаунт не может входить по паролю, поэтому не может служить для аварийного доступа."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -29153,6 +29153,12 @@
     {
       "type": 0,
       "value": " может входить с паролем Silo."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Попросите владельца сервера задать пароль Silo для вашего аккаунта."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -162760,6 +162766,12 @@
     {
       "type": 0,
       "value": "Администратор завершил этот сеанс воспроизведения."
+    }
+  ],
+  "web.player.session.endedNoProgress": [
+    {
+      "type": 0,
+      "value": "Воспроизведение остановлено, потому что оно слишком долго не продвигалось."
     }
   ],
   "web.player.session.endedPausedTimeout": [

@@ -917,6 +917,11 @@ func (m *TranscodeManager) reconstructSession(ctx context.Context, sessionID str
 			s.Watch = watch
 		}
 	}
+	if shared, ok := m.Sessions.(interface {
+		SharedProgressAt(ctx context.Context, sessionID string) time.Time
+	}); ok {
+		s.LastPlaybackAt = shared.SharedProgressAt(ctx, sessionID)
+	}
 	session, err := m.registerReconstructedSession(ctx, s)
 	if err != nil {
 		return nil, nil, err

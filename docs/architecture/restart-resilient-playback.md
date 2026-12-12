@@ -16,8 +16,8 @@ reconstruction + a server-side session-deny marker for revocation).
 > relay that signs a request to it checks the marker first, and the API's
 > resolve checks it before the node rebuilds a lost session or serves a
 > progressive remux. A denied session is never reconstructed. The API
-> answers it `410 playback_session_ended` when an administrator or the paused
-> timeout ended it, and `404` for any other end, as progress and replan do
+> answers it `410 playback_session_ended` when an administrator, the paused
+> timeout or the lack of playback progress ended it, and `404` for any other end, as progress and replan do
 > ([Playback API](../playback-api.md#revocation)). When Redis is
 > unavailable the check fails open with a rate-limited warning; lookups are
 > cached in process for about two seconds.
@@ -282,8 +282,8 @@ request to it checks the marker first, and the API's resolve checks it before
 the node rebuilds a session ([transcode nodes](transcode-nodes.md#relays)). The
 token routes on the proxy and transcode node send a plain-text body; the proxy's media-grant
 routes send JSON with the `playback_session_ended` code. The API answers `410
-playback_session_ended` only for a session an administrator or the paused
-timeout ended, and `404` for any other end ([Playback API](../playback-api.md#revocation)). Enforcement is
+playback_session_ended` only for a session an administrator, the paused
+timeout or the lack of playback progress ended, and `404` for any other end ([Playback API](../playback-api.md#revocation)). Enforcement is
 **byte-withholding, not client cooperation** — a revoked client that ignores the
 410 keeps hitting a wall.
 
@@ -372,7 +372,7 @@ package.
   the stream and subtitle handlers (`HandleStream`, `handleSubtitle`,
   `SubtitleFonts`). No reconstruct is attempted on a hit. It answers
   `410 playback_session_ended` when the session's attempt row records an
-  administrator's or the paused timeout's stop for the requesting account (and
+  administrator's, the paused timeout's or a no-progress stop for the requesting account (and
   its profile, when the request selects one and the attempt has one), and
   `404` otherwise (`writeDeniedPlaybackSession`), which lets a player resuming
   an expired session start over instead of leaving; whether it does is up to

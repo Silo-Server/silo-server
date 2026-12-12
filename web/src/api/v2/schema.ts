@@ -38820,6 +38820,11 @@ export interface components {
        */
       instance: string;
       /**
+       * @description Who ended the session, on playback_session_ended from progress and replan when the server knows. admin: an administrator ended it. no_progress: the server ended it because it made no playback progress. Absent otherwise; more values may be added.
+       * @enum {string}
+       */
+      reason?: "admin" | "no_progress";
+      /**
        * Format: int64
        * @description HTTP status code, equal to the response status
        * @example 422

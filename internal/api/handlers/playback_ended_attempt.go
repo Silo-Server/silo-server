@@ -38,6 +38,15 @@ func pausedTimeoutStopID(sessionID string) string {
 	return uuid.NewSHA1(uuid.NameSpaceOID, []byte("silo-paused-timeout:"+sessionID)).String()
 }
 
+// stalledStopID is the server-minted stop id of an attempt the server ended
+// because it made no playback progress for playback.NoProgressSessionGrace.
+// It ends as expired, but its requests answer 410 playback_session_ended so
+// the player leaves instead of starting over: a player that stopped making
+// progress would only get stuck again.
+func stalledStopID(sessionID string) string {
+	return uuid.NewSHA1(uuid.NameSpaceOID, []byte("silo-stalled:"+sessionID)).String()
+}
+
 // endReasonForStop is the end reason a winning stop id records: the
 // server-minted ids name who ended the attempt, and any other id is the
 // client's own stop.
@@ -45,7 +54,7 @@ func endReasonForStop(sessionID, stopID string) PlaybackEndReason {
 	switch stopID {
 	case adminStopID(sessionID):
 		return PlaybackEndTerminated
-	case expiredStopID(sessionID), pausedTimeoutStopID(sessionID):
+	case expiredStopID(sessionID), pausedTimeoutStopID(sessionID), stalledStopID(sessionID):
 		return PlaybackEndExpired
 	case abortStopID(sessionID):
 		return PlaybackEndAborted
@@ -58,15 +67,27 @@ func endReasonForStop(sessionID, stopID string) PlaybackEndReason {
 // makes itself.
 func serverStopID(sessionID, stopID string) bool {
 	return stopID == adminStopID(sessionID) || stopID == expiredStopID(sessionID) || stopID == abortStopID(sessionID) ||
-		stopID == pausedTimeoutStopID(sessionID)
+		stopID == pausedTimeoutStopID(sessionID) || stopID == stalledStopID(sessionID)
 }
 
 func attemptEndedByAdmin(record *playback.AttemptRecordV3) bool {
 	return record != nil && record.StoppedAt != nil && record.SessionID != "" && record.StopID == adminStopID(record.SessionID)
 }
 
+// The reasons a 410 playback_session_ended carries, so a player can name who
+// ended the play.
+const (
+	// PlaybackEndedReasonAdmin: an administrator ended it.
+	PlaybackEndedReasonAdmin = "admin"
+	// PlaybackEndedReasonNoProgress: the server ended it because it made no
+	// playback progress (stalledStopID).
+	PlaybackEndedReasonNoProgress = "no_progress"
+)
+
 func playbackSessionEndedByAdminError() *PlaybackOperationError {
-	return playbackOperationError(http.StatusGone, playbackSessionEndedErrorCode, "An administrator ended this playback session")
+	err := playbackOperationError(http.StatusGone, playbackSessionEndedErrorCode, "An administrator ended this playback session")
+	err.Reason = PlaybackEndedReasonAdmin
+	return err
 }
 
 // PlaybackCodeSessionPausedTimeout is the problem type for an attempt the
@@ -94,8 +115,18 @@ func pausedTimeoutError(advertised bool) *PlaybackOperationError {
 	return playbackOperationError(http.StatusGone, playbackSessionEndedErrorCode, "Playback stopped because it was paused for too long")
 }
 
+// stalledEndError is the 410 for an attempt the server ended because it made
+// no playback progress. It uses playback_session_ended, which every client
+// already leaves on, with reason no_progress so a player can say why.
+func stalledEndError() *PlaybackOperationError {
+	err := playbackOperationError(http.StatusGone, playbackSessionEndedErrorCode, "Playback stopped because it made no progress")
+	err.Reason = PlaybackEndedReasonNoProgress
+	return err
+}
+
 // endedAttemptError is the 410 for a stopped attempt the client must not
-// start over from (an administrator stop or the paused timeout), or nil.
+// start over from (an administrator stop, the paused timeout, or no playback
+// progress), or nil.
 func endedAttemptError(record *playback.AttemptRecordV3) *PlaybackOperationError {
 	if record == nil || record.StoppedAt == nil {
 		return nil
@@ -112,11 +143,15 @@ func finalStopError(sessionID, stopID string, clientFeatures []string) *Playback
 	if ended, advertised := pausedTimeoutEnd(sessionID, stopID, clientFeatures); ended {
 		return pausedTimeoutError(advertised)
 	}
+	if sessionID != "" && stopID == stalledStopID(sessionID) {
+		return stalledEndError()
+	}
 	return nil
 }
 
 // stoppedAttemptError is the answer for a request on an attempt that is no
-// longer live: 410 when an administrator or the paused timeout ended it,
+// longer live: 410 when an administrator, the paused timeout or the lack of
+// playback progress ended it,
 // otherwise the 404 that lets the client start over.
 func (h *PlaybackHandler) stoppedAttemptError(ctx context.Context, sessionID string, record *playback.AttemptRecordV3) *PlaybackOperationError {
 	if record == nil && h != nil && h.PlanStoreV3 != nil {

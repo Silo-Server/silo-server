@@ -25662,7 +25662,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "החשבון הזה לא יכול להתחבר עם סיסמה, ולכן הוא לא יכול לשמש כחשבון חירום. יש להגדיר לו סיסמה."
+      "value": "החשבון הזה לא יכול להתחבר עם סיסמה, ולכן הוא לא יכול לשמש כחשבון חירום."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -26141,6 +26141,12 @@
     {
       "type": 0,
       "value": " יכול להתחבר עם סיסמה של Silo."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "יש לבקש מהבעלים של השרת להגדיר סיסמה של Silo לחשבון שלך."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -147940,6 +147946,12 @@
     {
       "type": 0,
       "value": "מנהל סיים את סשן ההפעלה הזה."
+    }
+  ],
+  "web.player.session.endedNoProgress": [
+    {
+      "type": 0,
+      "value": "ההפעלה הופסקה כי היא נתקעה זמן רב מדי."
     }
   ],
   "web.player.session.endedPausedTimeout": [

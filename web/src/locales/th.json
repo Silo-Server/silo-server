@@ -21531,7 +21531,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "บัญชีนี้ลงชื่อเข้าใช้ด้วยรหัสผ่านไม่ได้ จึงใช้เป็นบัญชีฉุกเฉินไม่ได้ โปรดตั้งรหัสผ่านให้บัญชีนี้"
+      "value": "บัญชีนี้ลงชื่อเข้าใช้ด้วยรหัสผ่านไม่ได้ จึงใช้เป็นบัญชีฉุกเฉินไม่ได้"
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -21982,6 +21982,12 @@
     {
       "type": 0,
       "value": " ลงชื่อเข้าใช้ด้วยรหัสผ่าน Silo ได้"
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "โปรดขอให้เจ้าของเซิร์ฟเวอร์ตั้งรหัสผ่าน Silo ให้บัญชีของคุณ"
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -127283,6 +127289,12 @@
     {
       "type": 0,
       "value": "ผู้ดูแลระบบสิ้นสุดเซสชันการเล่นนี้แล้ว"
+    }
+  ],
+  "web.player.session.endedNoProgress": [
+    {
+      "type": 0,
+      "value": "การเล่นหยุดลงเนื่องจากค้างนานเกินไป"
     }
   ],
   "web.player.session.endedPausedTimeout": [

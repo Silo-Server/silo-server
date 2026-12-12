@@ -438,6 +438,7 @@ func (t *trackingNativeSessions) UpdateStreamState(string, playback.SessionStrea
 }
 func (t *trackingNativeSessions) BeginTransport(string) error                       { return nil }
 func (t *trackingNativeSessions) EndTransport(string) error                         { return nil }
+func (t *trackingNativeSessions) TouchPlayback(string, int)                         {}
 func (t *trackingNativeSessions) SetProgressPersistenceDisabled(string, bool) error { return nil }
 func (t *trackingNativeSessions) SetTimelineDuration(string, float64) error         { return nil }
 func (t *trackingNativeSessions) FinishSession(_ context.Context, sessionID string) error {

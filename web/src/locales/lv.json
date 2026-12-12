@@ -26345,7 +26345,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Šajā kontā nevar pierakstīties ar paroli, tāpēc tas nevar būt ārkārtas piekļuves konts. Iestatiet tam paroli."
+      "value": "Šajā kontā nevar pierakstīties ar paroli, tāpēc tas nevar būt ārkārtas piekļuves konts."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -26824,6 +26824,12 @@
     {
       "type": 0,
       "value": " var pierakstīties ar Silo paroli."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Lūdziet servera īpašniekam iestatīt jūsu kontam Silo paroli."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -151500,6 +151506,12 @@
     {
       "type": 0,
       "value": "Administrators beidza šo atskaņošanas sesiju."
+    }
+  ],
+  "web.player.session.endedNoProgress": [
+    {
+      "type": 0,
+      "value": "Atskaņošana tika apturēta, jo tā pārāk ilgi neturpinājās."
     }
   ],
   "web.player.session.endedPausedTimeout": [

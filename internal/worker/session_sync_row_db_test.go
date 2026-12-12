@@ -68,3 +68,58 @@ func TestSessionSyncRowJSONMatchesTheSyncedRowDB(t *testing.T) {
 		t.Fatalf("rendered row differs from the synced row:\nsynced   %s\nrendered %s", stored, read)
 	}
 }
+
+// TestSaveWatchKeepsTheLatestMeasurementDB pins that a save covers every live
+// session given, and that neither an older measurement, from a copy that
+// stopped receiving reports, nor one for a stopped session is saved.
+func TestSaveWatchKeepsTheLatestMeasurementDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	ctx := t.Context()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	var account int
+	if err := pool.QueryRow(ctx, `INSERT INTO users(username,role) VALUES($1,'user') RETURNING id`, "save-watch-"+uuid.NewString()).Scan(&account); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id=$1`, account) })
+	older, newer := `{"until": "2026-01-01T00:00:00Z"}`, `{"until": "2026-01-01T00:01:00Z"}`
+	var sessions []SessionSync
+	var want []string
+	for _, row := range []struct {
+		state, saved, offered, want string
+	}{
+		{"playing", "", older, older},
+		{"playing", older, newer, newer},
+		{"paused", newer, older, newer},
+		{"stopped", older, newer, older},
+	} {
+		id := uuid.NewString()
+		if _, err := pool.Exec(ctx, `INSERT INTO playback_session_lifecycle
+			(session_id, frontend, state, seq, user_id, profile_id, media_file_id, requested_media_file_id, started_at, watch, end_reason)
+			VALUES ($1, 'native', $2, nextval('playback_session_lifecycle_seq'), $3, 'p-1', 1, 1, NOW(), NULLIF($4, '')::jsonb,
+				CASE WHEN $2 = 'stopped' THEN 'stopped' END)`,
+			id, row.state, account, row.saved); err != nil {
+			t.Fatal(err)
+		}
+		sessions = append(sessions, SessionSync{SessionID: id, Watch: []byte(row.offered)})
+		want = append(want, row.want)
+	}
+	if err := NewReconciler(pool, "save-watch", nil).saveWatch(ctx, sessions); err != nil {
+		t.Fatal(err)
+	}
+	for i, session := range sessions {
+		var got string
+		if err := pool.QueryRow(ctx, `SELECT watch::text FROM playback_session_lifecycle WHERE session_id=$1`, session.SessionID).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != want[i] {
+			t.Errorf("session %d watch = %s, want %s", i, got, want[i])
+		}
+	}
+}

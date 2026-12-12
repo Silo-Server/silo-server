@@ -744,6 +744,9 @@ func (h *PlaybackHandler) HandleVideoStream(w http.ResponseWriter, r *http.Reque
 	if h.sessionMgr != nil && playSession.UpstreamSessionID != "" {
 		if err := h.sessionMgr.BeginTransport(playSession.UpstreamSessionID); err == nil {
 			upstreamSessionID := playSession.UpstreamSessionID
+			w = httpstream.NotifyDelivery(w, r, func() {
+				h.sessionMgr.TouchPlayback(upstreamSessionID, playback.WholeStream)
+			})
 			defer func() {
 				_ = h.sessionMgr.EndTransport(upstreamSessionID)
 			}()
@@ -1219,6 +1222,23 @@ func (h *PlaybackHandler) HandleHLSSegment(w http.ResponseWriter, r *http.Reques
 	}
 	segmentSourceFileID := source.FileID
 	attachCompatStream(r.Context(), session, playSession, segmentSourceFileID)
+	name := chiURLParam(r, "segmentId")
+	ext := chiURLParam(r, "segmentContainer")
+	requestedSegment := -1
+	if segNum, parseErr := playback.ParseSegmentNumber(name); parseErr == nil {
+		requestedSegment = segNum
+	}
+	// Whichever path below serves or relays the segment, it is playback
+	// progress once its bytes are out, unless it is one of the few segments
+	// just counted. A name without an index is an init segment, which a player
+	// that is playing follows with media. Like the rest of this handler it is
+	// not contact, which only reports and pings refresh.
+	if requestedSegment >= 0 {
+		upstreamSessionID := playSession.UpstreamSessionID
+		w = httpstream.NotifyDelivery(w, r, func() {
+			h.sessionMgr.TouchPlayback(upstreamSessionID, requestedSegment)
+		})
+	}
 	playSession, err := h.prepareCompatSegmentRecipe(r.Context(), playSession, *source)
 	if err != nil {
 		writeCompatTranscodeError(w, err)
@@ -1229,7 +1249,7 @@ func (h *PlaybackHandler) HandleHLSSegment(w http.ResponseWriter, r *http.Reques
 			writeCompatSessionEnded(w)
 			return
 		}
-		segmentName := chiURLParam(r, "segmentId") + "." + chiURLParam(r, "segmentContainer")
+		segmentName := name + "." + ext
 		local, relayErr := h.relayRemoteCompat(r.Context(), playSession, func(nodeURL string) error {
 			return h.proxyRemoteCompatSegment(w, r, nodeURL, playSession.UpstreamSessionID, segmentName)
 		})
@@ -1249,13 +1269,6 @@ func (h *PlaybackHandler) HandleHLSSegment(w http.ResponseWriter, r *http.Reques
 		}
 	}
 
-	name := chiURLParam(r, "segmentId")
-	ext := chiURLParam(r, "segmentContainer")
-
-	requestedSegment := -1
-	if segNum, parseErr := playback.ParseSegmentNumber(name); parseErr == nil {
-		requestedSegment = segNum
-	}
 	// Recover the playback session and local runtime as one transaction. If a
 	// frozen tone-map recipe cannot be rebuilt, the manager rolls back the exact
 	// provisional playback session before this handler returns an error.

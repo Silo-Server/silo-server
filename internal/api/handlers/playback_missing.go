@@ -72,7 +72,8 @@ func writePlaybackSessionNotFound(w http.ResponseWriter) {
 }
 
 // playbackSessionEndedErrorCode is the answer for a session the player must
-// not resume: an administrator or the paused timeout ended it, or (on media)
+// not resume: an administrator, the paused timeout or the lack of playback
+// progress ended it, or (on media)
 // no rebuild can serve the playlist it holds or the transport it names is
 // denied. A session's stream deny marker stops every token from serving or
 // reconstructing it, however it ended; see writeDeniedPlaybackSession for the
@@ -106,8 +107,8 @@ func writePlaybackSessionEndedError(w http.ResponseWriter, r *http.Request, stor
 // stream deny marker is set. The marker withholds the bytes for every way a
 // session ends; the status tells the owner which end it was, the way progress
 // and replan answer (docs/playback-api.md): 410 playback_session_ended when an
-// administrator or the paused timeout ended the attempt, so the player
-// leaves, and 404 for any other end (an idle expiry, the client's own stop,
+// administrator, the paused timeout or the lack of playback progress ended the
+// attempt, so the player leaves, and 404 for any other end (an idle expiry, the client's own stop,
 // an abort), so a player resuming after a long pause starts over at its
 // position instead of giving up (issue #5500).
 func writeDeniedPlaybackSession(w http.ResponseWriter, r *http.Request, store playback.PlanStoreV3, sessionID string) {

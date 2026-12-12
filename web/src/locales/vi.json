@@ -23468,7 +23468,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Tài khoản này không thể đăng nhập bằng mật khẩu nên không thể dùng làm tài khoản khẩn cấp. Hãy đặt mật khẩu cho tài khoản."
+      "value": "Tài khoản này không thể đăng nhập bằng mật khẩu, nên không thể dùng làm tài khoản khẩn cấp."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -23919,6 +23919,12 @@
     {
       "type": 0,
       "value": " có thể đăng nhập bằng mật khẩu Silo."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Hãy nhờ chủ sở hữu máy chủ đặt mật khẩu Silo cho tài khoản của bạn."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -137939,6 +137945,12 @@
     {
       "type": 0,
       "value": "Quản trị viên đã kết thúc phiên phát này."
+    }
+  ],
+  "web.player.session.endedNoProgress": [
+    {
+      "type": 0,
+      "value": "Đã dừng phát do bị đứng hình quá lâu."
     }
   ],
   "web.player.session.endedPausedTimeout": [

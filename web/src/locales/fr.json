@@ -25645,7 +25645,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Ce compte ne peut pas se connecter avec un mot de passe ; il ne peut donc pas servir de compte de secours. Définissez-lui un mot de passe."
+      "value": "Ce compte ne peut pas se connecter avec un mot de passe ; il ne peut donc pas servir de compte de secours."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -26100,6 +26100,12 @@
     {
       "type": 0,
       "value": " peut se connecter avec un mot de passe Silo."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Demandez au propriétaire du serveur de définir un mot de passe Silo pour votre compte."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -148854,6 +148860,12 @@
     {
       "type": 0,
       "value": "Un administrateur a mis fin à cette session de lecture."
+    }
+  ],
+  "web.player.session.endedNoProgress": [
+    {
+      "type": 0,
+      "value": "La lecture s’est arrêtée, car elle est restée bloquée trop longtemps."
     }
   ],
   "web.player.session.endedPausedTimeout": [

@@ -462,7 +462,7 @@ func (m liveStopSnapshotRace) GetSession(id string) (*playback.Session, error) {
 // of the ids the server mints for its own ends: it is refused, so a client
 // cannot record its play as terminated, expired or aborted.
 func TestStopPlaybackV2RefusesServerStopIDs(t *testing.T) {
-	for _, minted := range []func(string) string{adminStopID, expiredStopID, abortStopID, pausedTimeoutStopID} {
+	for _, minted := range []func(string) string{adminStopID, expiredStopID, abortStopID, pausedTimeoutStopID, stalledStopID} {
 		f := newPlaybackServiceFixture(t)
 		_, err := f.handler.StopPlaybackV2(f.ctx, f.caller, f.session.ID, PlaybackStopCommand{StopID: minted(f.session.ID)})
 		assertPlaybackOperationError(t, err, http.StatusBadRequest, "bad_request")
@@ -688,6 +688,104 @@ func TestReplayedStopFinishesAnUnfinalizedStop(t *testing.T) {
 	}
 }
 
+// lockedPlaybackAdminStore records history written by an expiry goroutine.
+type lockedPlaybackAdminStore struct {
+	mu      sync.Mutex
+	history []AdminPlaybackHistoryEntry
+}
+
+func (s *lockedPlaybackAdminStore) RecordHistory(_ context.Context, entry AdminPlaybackHistoryEntry) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.history = append(s.history, entry)
+	return nil
+}
+
+func (s *lockedPlaybackAdminStore) DeleteSession(context.Context, string) error { return nil }
+
+func (s *lockedPlaybackAdminStore) recorded() []AdminPlaybackHistoryEntry {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]AdminPlaybackHistoryEntry(nil), s.history...)
+}
+
+// A native session whose client keeps posting the same position, unpaused,
+// is ended by the reaper once it has gone NoProgressSessionGrace without
+// playback progress (#666). The expiry must not read its own reports as
+// another replica's and drop the copy: not when the database clock runs ahead
+// of this server's, not when a heartbeat has reached the row but not this copy,
+// and not when the last report was a pause a remote resume has since ended.
+func TestHeartbeatingSessionWithoutProgressIsEnded(t *testing.T) {
+	for name, last := range map[string]func(*testing.T, *playbackServiceFixture, func(int64, bool)){
+		"database clock ahead": func(_ *testing.T, f *playbackServiceFixture, heartbeat func(int64, bool)) {
+			heartbeat(3, false)
+			f.session.LastActivityAt = f.session.LastActivityAt.Add(-time.Second)
+		},
+		"heartbeat in flight": func(t *testing.T, f *playbackServiceFixture, _ func(int64, bool)) {
+			store := f.handler.PlanStoreV3.(playback.ProgressStoreV3)
+			if _, err := store.ApplyProgress(f.ctx, f.session.ID, playback.ProgressSampleV3{Sequence: 3, Position: 42}); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"resumed remotely after its last report": func(t *testing.T, f *playbackServiceFixture, heartbeat func(int64, bool)) {
+			heartbeat(3, true)
+			if _, err := f.manager.SetPaused(f.session.ID, false, 3, nil); err != nil {
+				t.Fatal(err)
+			}
+			f.session.LastPlaybackAt = f.session.PlanCommittedAt
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newPlaybackServiceFixture(t)
+			admin := &lockedPlaybackAdminStore{}
+			f.handler.AdminStore = admin
+			f.handler.StoreProvider = testUserStoreProvider{store: newPlaybackTestStore(t)}
+			f.handler.fileResolver = testPlaybackFileResolver{file: &models.MediaFile{ID: 100, ContentID: "movie-1", Duration: 3600}}
+			f.handler.StreamDeny = relayStreamDeny(t)
+			heartbeat := func(sequence int64, paused bool) {
+				t.Helper()
+				view, err := f.handler.ApplyProgressV2(f.ctx, f.caller, f.session.ID, PlaybackProgressCommand{Sequence: sequence, Position: 42, IsPaused: paused})
+				if err != nil || view.Outcome != PlaybackOutcomeApplied {
+					t.Fatalf("heartbeat %d = %+v, %v", sequence, view, err)
+				}
+			}
+			heartbeat(1, false)
+			stalled := time.Now().Add(-playback.NoProgressSessionGrace - time.Minute)
+			f.session.LastPlaybackAt, f.session.PlanCommittedAt = stalled, stalled
+			heartbeat(2, false)
+			last(t, f, heartbeat)
+
+			if expired := f.manager.CleanStale(); len(expired) != 1 {
+				t.Fatalf("reaped %d sessions, want the one reporting the same position", len(expired))
+			}
+			deadline := time.Now().Add(5 * time.Second)
+			for len(admin.recorded()) == 0 {
+				if time.Now().After(deadline) {
+					record, err := f.handler.PlanStoreV3.GetAttempt(context.Background(), f.session.ID)
+					if err != nil {
+						t.Fatalf("expiry recorded no end; attempt: %v", err)
+					}
+					t.Fatalf("expiry recorded no end; attempt stopped_at=%v stop_id=%q", record.StoppedAt, record.StopID)
+				}
+				time.Sleep(10 * time.Millisecond) //nolint:forbidigo // polls observable state: the recorded end
+			}
+			if history := admin.recorded(); len(history) != 1 || history[0].EndReason != PlaybackEndExpired {
+				t.Fatalf("history = %+v, want one expired end", history)
+			}
+			record, err := f.handler.PlanStoreV3.GetAttempt(context.Background(), f.session.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if record.StoppedAt == nil || record.StopID != stalledStopID(f.session.ID) {
+				t.Fatalf("attempt stopped_at=%v stop_id=%q, want it stopped under the stalled stop id", record.StoppedAt, record.StopID)
+			}
+			if !f.handler.StreamDeny.Denied(context.Background(), f.session.ID) {
+				t.Fatal("expiry did not deny the session's stream tokens")
+			}
+		})
+	}
+}
+
 // TestExpiryDefersToAStoppedOrActiveRow: a replica reaping a stale local
 // copy must not finalize an attempt another replica stopped or is still
 // feeding progress.
@@ -731,6 +829,68 @@ func TestExpiryDefersToAStoppedOrActiveRow(t *testing.T) {
 			}
 		})
 	})
+}
+
+// endingStore is a plan store whose shared progress ends every stalled play.
+type endingStore struct {
+	*playback.MemoryPlanStoreV3
+}
+
+func (endingStore) SaveProgress(context.Context, map[string]time.Duration) error { return nil }
+
+func (endingStore) ProgressAge(context.Context, string) (time.Duration, bool, error) {
+	return 0, false, nil
+}
+
+func (s endingStore) ExpireStalled(ctx context.Context, sessionID, stopID string) (bool, error) {
+	_, _, err := s.StopAttempt(ctx, sessionID, stopID, nil)
+	return err == nil, err
+}
+
+// The shared store's answer on a stalled copy is final: the play it ended gets
+// its one expired end and loses its tokens, even though the last report makes
+// the copy look like another server's is newer, and its player's next report is
+// told to leave (410) rather than start over.
+func TestStalledPlayTheStoreEndedIsFinished(t *testing.T) {
+	f := newPlaybackServiceFixture(t)
+	admin := &lockedPlaybackAdminStore{}
+	f.handler.AdminStore = admin
+	f.handler.StoreProvider = testUserStoreProvider{store: newPlaybackTestStore(t)}
+	f.handler.fileResolver = testPlaybackFileResolver{file: &models.MediaFile{ID: 100, ContentID: "movie-1", Duration: 3600}}
+	f.handler.StreamDeny = relayStreamDeny(t)
+	f.handler.UseSharedPlanStore(endingStore{f.handler.PlanStoreV3.(*playback.MemoryPlanStoreV3)})
+	if err := f.manager.TouchActivity(f.session.ID); err != nil {
+		t.Fatal(err)
+	}
+	store := f.handler.PlanStoreV3.(playback.ProgressStoreV3)
+	if _, err := store.ApplyProgress(t.Context(), f.session.ID, playback.ProgressSampleV3{Sequence: 1, Position: 42}); err != nil {
+		t.Fatal(err)
+	}
+	stalled := time.Now().Add(-playback.NoProgressSessionGrace - time.Minute)
+	f.session.LastPlaybackAt, f.session.PlanCommittedAt = stalled, stalled
+	expired := f.manager.CleanStale()
+	if len(expired) != 1 {
+		t.Fatalf("removed %d copies, want the stalled one", len(expired))
+	}
+	// The expire hook already runs this in the background; a second run must
+	// change nothing more.
+	f.handler.expireSessionCopy(t.Context(), expired[0])
+	deadline := time.Now().Add(5 * time.Second)
+	for len(admin.recorded()) == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("the ended play recorded no end")
+		}
+		time.Sleep(10 * time.Millisecond) //nolint:forbidigo // polls observable state: the recorded end
+	}
+	if history := admin.recorded(); len(history) != 1 || history[0].EndReason != PlaybackEndExpired {
+		t.Fatalf("history = %+v, want one expired end", history)
+	}
+	if !f.handler.StreamDeny.Denied(t.Context(), f.session.ID) {
+		t.Fatal("the ended play kept its tokens")
+	}
+	_, err := f.handler.ApplyProgressV2(f.ctx, f.caller, f.session.ID, PlaybackProgressCommand{Sequence: 2, Position: 42})
+	assertPlaybackOperationError(t, err, http.StatusGone, "playback_session_ended")
+	requireEndedReason(t, err, PlaybackEndedReasonNoProgress)
 }
 
 func TestSubtitleFontServiceReconstructsAndChecksAdmission(t *testing.T) {
@@ -859,11 +1019,11 @@ func TestStopFinalizationRunsOnce(t *testing.T) {
 	}
 }
 
-// An attempt an administrator or the paused timeout ended answers 410 on
-// progress and replan, so the player exits: the paused timeout with its own
-// type for a client that advertised paused_timeout_v1. An expired attempt
-// keeps answering 404 so the player renews. Another profile gets 403 either
-// way.
+// An attempt an administrator, the paused timeout or the lack of playback
+// progress ended answers 410 on progress and replan, so the player exits: the
+// paused timeout with its own type for a client that advertised
+// paused_timeout_v1. An expired attempt keeps answering 404 so the player
+// renews. Another profile gets 403 either way.
 func TestStoppedAttemptAnswersGoneWhenThePlayerMustLeave(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -871,11 +1031,14 @@ func TestStoppedAttemptAnswersGoneWhenThePlayerMustLeave(t *testing.T) {
 		features []string
 		status   int
 		code     string
+		// reason names who ended a 410 playback_session_ended.
+		reason string
 	}{
-		{"administrator", adminStopID, nil, http.StatusGone, "playback_session_ended"},
-		{"paused timeout", pausedTimeoutStopID, []string{playback.FeaturePausedTimeoutV3}, http.StatusGone, "playback_session_paused_timeout"},
-		{"paused timeout, legacy client", pausedTimeoutStopID, nil, http.StatusGone, "playback_session_ended"},
-		{"expiry", expiredStopID, []string{playback.FeaturePausedTimeoutV3}, http.StatusNotFound, "session_not_found"},
+		{"administrator", adminStopID, nil, http.StatusGone, "playback_session_ended", PlaybackEndedReasonAdmin},
+		{"paused timeout", pausedTimeoutStopID, []string{playback.FeaturePausedTimeoutV3}, http.StatusGone, "playback_session_paused_timeout", ""},
+		{"paused timeout, legacy client", pausedTimeoutStopID, nil, http.StatusGone, "playback_session_ended", ""},
+		{"no progress", stalledStopID, []string{playback.FeaturePausedTimeoutV3}, http.StatusGone, "playback_session_ended", PlaybackEndedReasonNoProgress},
+		{"expiry", expiredStopID, []string{playback.FeaturePausedTimeoutV3}, http.StatusNotFound, "session_not_found", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newPlaybackServiceFixture(t)
@@ -883,9 +1046,11 @@ func TestStoppedAttemptAnswersGoneWhenThePlayerMustLeave(t *testing.T) {
 			stopAttemptAs(f.handler, f.session.ID, tc.stopID(f.session.ID))
 			_, err := f.handler.ApplyProgressV2(f.ctx, f.caller, f.session.ID, PlaybackProgressCommand{Sequence: 1, Position: 10})
 			assertPlaybackOperationError(t, err, tc.status, tc.code)
+			requireEndedReason(t, err, tc.reason)
 			replan := PlaybackReplanCommand{Request: playback.ReplanRequestV3{ProtocolVersion: playback.ProtocolV3, PlaybackAttemptID: record.PlaybackAttemptID, ReplanRequestID: "replan-0123456789", FailedPlanID: "plan-0123456789", PlanAttemptID: "plan-attempt-0123", PlanAttemptKey: "v3:0123456789abcdef", AttemptCount: 1, QualityPreference: "auto"}, Digest: "d"}
 			_, err = f.handler.ReplanPlaybackV2(f.ctx, f.caller, f.session.ID, replan)
 			assertPlaybackOperationError(t, err, tc.status, tc.code)
+			requireEndedReason(t, err, tc.reason)
 			// Another profile is refused before it learns how the play ended.
 			other := f.caller
 			other.ProfileID = "profile-2"
@@ -895,6 +1060,14 @@ func TestStoppedAttemptAnswersGoneWhenThePlayerMustLeave(t *testing.T) {
 			_, err = f.handler.ReplanPlaybackV2(otherCtx, other, f.session.ID, replan)
 			assertPlaybackOperationError(t, err, http.StatusForbidden, "forbidden")
 		})
+	}
+}
+
+func requireEndedReason(t *testing.T, err error, want string) {
+	t.Helper()
+	operation, ok := errors.AsType[*PlaybackOperationError](err)
+	if !ok || operation.Reason != want {
+		t.Fatalf("reason of %v = %+v, want %q", err, operation, want)
 	}
 }
 
@@ -1524,4 +1697,65 @@ func (s *claimRacePlanStoreV3) ClaimStopFinalization(ctx context.Context, sessio
 		s.race()
 	}
 	return s.MemoryPlanStoreV3.ClaimStopFinalization(ctx, sessionID, lease)
+}
+
+// A client that has all of a single-response play reports its progress, so its
+// accepted reports count as playback progress, even on a server that does not
+// hold the session. Reports of an HLS play, and a report sent again, do not.
+func TestProgressReportsCountAsPlaybackProgressForSingleResponsePlays(t *testing.T) {
+	for delivery, want := range map[playback.DeliveryV3]bool{
+		playback.DeliveryOriginalHTTPV3:     true,
+		playback.DeliveryRemuxProgressiveV3: true,
+		playback.DeliveryRemuxHLSV3:         false,
+		playback.DeliveryTranscodeHLSV3:     false,
+	} {
+		t.Run(string(delivery), func(t *testing.T) {
+			f := newPlaybackServiceFixture(t)
+			manager := &positionReportManager{SessionManager: f.manager}
+			handler := newKeyedPlaybackHandler(manager)
+			handler.InstallationID = serviceInstallation
+			runtime := 3600.0
+			if err := handler.PlanStoreV3.SaveAttempt(context.Background(), playback.AttemptRecordV3{
+				PlaybackAttemptID: uuid.NewString(), SessionID: f.session.ID, UserID: 1, ProfileID: "profile-1",
+				RequestedMediaFileID: 100, EffectiveMediaFileID: 100, ExpiresAt: time.Now().Add(time.Hour),
+				CurrentPlan: playback.PlanV3{
+					Delivery: delivery,
+					Source:   playback.SourceDescriptorV3{DurationSeconds: &runtime},
+				},
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if err := f.manager.StopSession(f.session.ID); err != nil {
+				t.Fatal(err)
+			}
+			for _, command := range []PlaybackProgressCommand{
+				{Sequence: 1, Position: 100}, {Sequence: 2, Position: 110, IsPaused: true},
+				{Sequence: 2, Position: 110, IsPaused: true}, {Sequence: 1, Position: 100},
+			} {
+				if _, err := handler.ApplyProgressV2(f.ctx, f.caller, f.session.ID, command); err != nil {
+					t.Fatalf("report %+v: %v", command, err)
+				}
+			}
+			var wantReports []playback.PositionReport
+			if want {
+				wantReports = []playback.PositionReport{
+					{Position: 100, Runtime: runtime},
+					{Position: 110, Paused: true, Runtime: runtime},
+				}
+			}
+			if !slices.Equal(manager.reports, wantReports) {
+				t.Fatalf("counted %+v, want %+v", manager.reports, wantReports)
+			}
+		})
+	}
+}
+
+// positionReportManager records what TouchPosition is told.
+type positionReportManager struct {
+	*playback.SessionManager
+	reports []playback.PositionReport
+}
+
+func (m *positionReportManager) TouchPosition(_ string, report playback.PositionReport) {
+	m.reports = append(m.reports, report)
 }
