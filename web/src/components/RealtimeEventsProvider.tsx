@@ -50,7 +50,7 @@ import {
 import {
   createCatalogInvalidationScheduler,
   invalidateAccessDependentState,
-  recoverPersonMissingAfterSocketGap,
+  recoverPersonMissingState,
   isPersonMissingState,
   invalidateCatalogState,
   userStateChangeAffectsSectionMembership,
@@ -1076,7 +1076,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
     // reconnect's hello as well, which closes it (a socket that is up has
     // already had its hello, so the gap is never open then).
     if ((hiddenAt !== null || shouldCatchUpOnFocusRef.current) && accessMayHaveChangedRef.current) {
-      void recoverPersonMissingAfterSocketGap(queryClient);
+      void recoverPersonMissingState(queryClient);
     }
     if (hiddenAt !== null && droppedSinceCatchUpRef.current) {
       shouldCatchUpOnFocusRef.current = true;
@@ -1330,7 +1330,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
             reconnectFailures = 0;
             if (accessMayHaveChangedRef.current) {
               accessMayHaveChangedRef.current = false;
-              void recoverPersonMissingAfterSocketGap(queryClient);
+              void recoverPersonMissingState(queryClient);
             }
             sendSubscribe();
             return;

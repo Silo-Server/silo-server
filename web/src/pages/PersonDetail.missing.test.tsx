@@ -28,7 +28,7 @@ vi.mock("@/hooks/useIsActingAdmin", () => ({ useIsActingAdmin: () => false }));
 
 afterEach(cleanup);
 
-it("drops every cached missing list when the person turns out hidden", async () => {
+it("restarts the cached missing lists when the person turns out hidden", async () => {
   // A lowered rating limit can hide a person, and it changes what other
   // people's missing lists may show; no event may have said so.
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

@@ -5,7 +5,7 @@ import { Pencil, RefreshCw } from "lucide-react";
 
 import { getPerson, getPersonMissingTitlesCapability } from "@/api/v2/people";
 import { isNotFoundProblem } from "@/api/v2/request";
-import { recoverPersonMissingAfterSocketGap } from "@/components/realtimeCatalogInvalidation";
+import { recoverPersonMissingState } from "@/components/realtimeCatalogInvalidation";
 import { createEmptyQueryDefinition, type Person } from "@/api/types";
 import type { CatalogSearchState } from "@/pages/catalogSearchParams";
 import EditPersonDialog from "@/components/EditPersonDialog";
@@ -79,7 +79,7 @@ export default function PersonDetail() {
   // The person's missing view never mounts to see the refusal itself, and a
   // hidden person can mean an unannounced lowered rating limit.
   useEffect(() => {
-    if (personNotFound) void recoverPersonMissingAfterSocketGap(queryClient);
+    if (personNotFound) void recoverPersonMissingState(queryClient);
   }, [personNotFound, queryClient]);
 
   useDocumentTitle(

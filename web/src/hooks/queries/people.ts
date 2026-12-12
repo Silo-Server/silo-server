@@ -15,7 +15,7 @@ import { adminRefreshPerson, adminUpdatePerson } from "@/api/v2/people";
 import type { ItemDetail, Person, UpdatePersonRequest } from "@/api/types";
 import { getPerson, refreshPerson, type PersonRefreshResult } from "@/api/v2/people";
 import { isNotFoundProblem } from "@/api/v2/request";
-import { recoverPersonMissingAfterSocketGap } from "@/components/realtimeCatalogInvalidation";
+import { recoverPersonMissingState } from "@/components/realtimeCatalogInvalidation";
 import { scheduleWhenIdle } from "@/lib/routeChunkPrefetch";
 
 import { personKeys, requestKeys } from "./keys";
@@ -119,7 +119,7 @@ export function observePersonRefresh(queryClient: QueryClient, id: string) {
         // list may show: they restart as after a socket gap, once when the
         // person first turns out hidden, not on every poll.
         const notFound = isNotFoundProblem(result.error);
-        if (notFound && !hidden) void recoverPersonMissingAfterSocketGap(queryClient);
+        if (notFound && !hidden) void recoverPersonMissingState(queryClient);
         hidden = notFound;
         // Presigned URLs can rotate before the job finishes; this is not completion.
         if (
