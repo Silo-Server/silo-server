@@ -620,12 +620,19 @@ export function getAudioConversion(session: AdminSession): StreamConversion {
   };
 }
 
-/** How far through the title playback is, 0 to 1; null when the length is unknown. */
-export function getPlaybackProgress(session: AdminSession): number | null {
+/**
+ * How far through the title playback is, 0 to 1; null when the length is
+ * unknown. `position` defaults to the last observed one; live views pass the
+ * estimate from useLivePlaybackPosition.
+ */
+export function getPlaybackProgress(
+  session: AdminSession,
+  position: number = session.position_seconds,
+): number | null {
   if (session.file_duration == null || session.file_duration <= 0) {
     return null;
   }
-  return Math.min(1, Math.max(0, session.position_seconds / session.file_duration));
+  return Math.min(1, Math.max(0, position / session.file_duration));
 }
 
 export interface ActivityTotals {
@@ -768,9 +775,15 @@ function formatChannelLayout(channels?: number | null): string | null {
   return `${channels}ch`;
 }
 
-/** Playback position as "47:12 / 2:29:40", or the position alone when the duration is unknown. */
-export function formatPlaybackPosition(session: AdminSession): string {
-  const position = formatClock(session.position_seconds);
+/**
+ * Playback position as "47:12 / 2:29:40", or the position alone when the
+ * duration is unknown. `seconds` defaults to the last observed position.
+ */
+export function formatPlaybackPosition(
+  session: AdminSession,
+  seconds: number = session.position_seconds,
+): string {
+  const position = formatClock(seconds);
   if (session.file_duration == null || session.file_duration <= 0) {
     return position;
   }

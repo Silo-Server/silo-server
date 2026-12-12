@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Platnosť tohto párovania vypršala, párovanie bolo zrušené alebo už bolo použité. V administrácii znova spustite „Pridať Mac“."
+      "value": "Platnosť tohto párovania vypršala, párovanie bolo zrušené alebo už bolo použité. Spárujte počítač Mac znova v administrácii."
     }
   ],
   "error.not_acceptable": [
@@ -1191,6 +1191,30 @@
     {
       "type": 0,
       "value": "Novinky"
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "Tituly, ktoré si ktokoľvek vyžiadal a ktoré sú už v knižnici."
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "Nedávno vyžiadané"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "Tituly, ktoré ste si vyžiadali a ktoré sú už v knižnici."
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "Vaše žiadosti"
     }
   ],
   "home.recipe.returningShowsDefault.description": [
@@ -2137,6 +2161,276 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "profiles.farm.alpaca": [
+    {
+      "type": 0,
+      "value": "Alpaka"
+    }
+  ],
+  "profiles.farm.amina": [
+    {
+      "type": 0,
+      "value": "Amina v oranžovom hidžábe"
+    }
+  ],
+  "profiles.farm.animals": [
+    {
+      "type": 0,
+      "value": "Zvieratá"
+    }
+  ],
+  "profiles.farm.apple": [
+    {
+      "type": 0,
+      "value": "Jablko"
+    }
+  ],
+  "profiles.farm.arun": [
+    {
+      "type": 0,
+      "value": "Arun v modrej šiltovke"
+    }
+  ],
+  "profiles.farm.barn": [
+    {
+      "type": 0,
+      "value": "Stodola"
+    }
+  ],
+  "profiles.farm.bea": [
+    {
+      "type": 0,
+      "value": "Bea s červenou čelenkou"
+    }
+  ],
+  "profiles.farm.buildings": [
+    {
+      "type": 0,
+      "value": "Budovy"
+    }
+  ],
+  "profiles.farm.carrot": [
+    {
+      "type": 0,
+      "value": "Mrkva"
+    }
+  ],
+  "profiles.farm.cat": [
+    {
+      "type": 0,
+      "value": "Mačka zo stodoly"
+    }
+  ],
+  "profiles.farm.corn": [
+    {
+      "type": 0,
+      "value": "Kukurica"
+    }
+  ],
+  "profiles.farm.cow": [
+    {
+      "type": 0,
+      "value": "Krava"
+    }
+  ],
+  "profiles.farm.dev": [
+    {
+      "type": 0,
+      "value": "Dev vo fialovom turbane"
+    }
+  ],
+  "profiles.farm.donkey": [
+    {
+      "type": 0,
+      "value": "Somár"
+    }
+  ],
+  "profiles.farm.duck": [
+    {
+      "type": 0,
+      "value": "Kačica"
+    }
+  ],
+  "profiles.farm.farmers": [
+    {
+      "type": 0,
+      "value": "Farmári"
+    }
+  ],
+  "profiles.farm.farmhouse": [
+    {
+      "type": 0,
+      "value": "Statok"
+    }
+  ],
+  "profiles.farm.goat": [
+    {
+      "type": 0,
+      "value": "Koza"
+    }
+  ],
+  "profiles.farm.hana": [
+    {
+      "type": 0,
+      "value": "Hana so žltým šiltom"
+    }
+  ],
+  "profiles.farm.harvest": [
+    {
+      "type": 0,
+      "value": "Úroda"
+    }
+  ],
+  "profiles.farm.harvester": [
+    {
+      "type": 0,
+      "value": "Kombajn"
+    }
+  ],
+  "profiles.farm.hen": [
+    {
+      "type": 0,
+      "value": "Sliepka"
+    }
+  ],
+  "profiles.farm.horse": [
+    {
+      "type": 0,
+      "value": "Kôň"
+    }
+  ],
+  "profiles.farm.june": [
+    {
+      "type": 0,
+      "value": "June v slamenom klobúku"
+    }
+  ],
+  "profiles.farm.kit": [
+    {
+      "type": 0,
+      "value": "Kit v modrozelenej čiapke"
+    }
+  ],
+  "profiles.farm.loader": [
+    {
+      "type": 0,
+      "value": "Šmykom riadený nakladač"
+    }
+  ],
+  "profiles.farm.lou": [
+    {
+      "type": 0,
+      "value": "Lou so zelenými okuliarmi"
+    }
+  ],
+  "profiles.farm.luis": [
+    {
+      "type": 0,
+      "value": "Luis v kovbojskom klobúku"
+    }
+  ],
+  "profiles.farm.machines": [
+    {
+      "type": 0,
+      "value": "Stroje"
+    }
+  ],
+  "profiles.farm.malik": [
+    {
+      "type": 0,
+      "value": "Malik s dredmi"
+    }
+  ],
+  "profiles.farm.max": [
+    {
+      "type": 0,
+      "value": "Max s ryšavými kučerami"
+    }
+  ],
+  "profiles.farm.mei": [
+    {
+      "type": 0,
+      "value": "Mei so striebornými vlasmi"
+    }
+  ],
+  "profiles.farm.otis": [
+    {
+      "type": 0,
+      "value": "Otis s bielymi fúzmi"
+    }
+  ],
+  "profiles.farm.pickup": [
+    {
+      "type": 0,
+      "value": "Pikap"
+    }
+  ],
+  "profiles.farm.pig": [
+    {
+      "type": 0,
+      "value": "Prasa"
+    }
+  ],
+  "profiles.farm.pumpkin": [
+    {
+      "type": 0,
+      "value": "Tekvica"
+    }
+  ],
+  "profiles.farm.rabbit": [
+    {
+      "type": 0,
+      "value": "Králik"
+    }
+  ],
+  "profiles.farm.rosa": [
+    {
+      "type": 0,
+      "value": "Rosa s červenými okuliarmi"
+    }
+  ],
+  "profiles.farm.samir": [
+    {
+      "type": 0,
+      "value": "Samir so šedivou bradou"
+    }
+  ],
+  "profiles.farm.sheep": [
+    {
+      "type": 0,
+      "value": "Ovca"
+    }
+  ],
+  "profiles.farm.sheepdog": [
+    {
+      "type": 0,
+      "value": "Ovčiak"
+    }
+  ],
+  "profiles.farm.silo": [
+    {
+      "type": 0,
+      "value": "Obilné silo"
+    }
+  ],
+  "profiles.farm.tala": [
+    {
+      "type": 0,
+      "value": "Tala s vrkočom"
+    }
+  ],
+  "profiles.farm.tractor": [
+    {
+      "type": 0,
+      "value": "Traktor"
+    }
+  ],
+  "profiles.farm.windmill": [
+    {
+      "type": 0,
+      "value": "Veterný mlyn"
     }
   ],
   "requests.error.create": [
@@ -31460,6 +31754,12 @@
     {
       "type": 0,
       "value": "Skúsiť znova teraz"
+    }
+  ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "Dĺžka filmu sa príliš líši od dĺžky videosúboru."
     }
   ],
   "web.admin.common.libraryEditor.matcher.score": [
@@ -68231,12 +68531,6 @@
       "value": "Aplikácia Silo Node"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Pridať Mac"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -68309,10 +68603,10 @@
       "value": "Vytvoriť párovanie"
     }
   ],
-  "web.admin.nodes.addMac.description": [
+  "web.admin.nodes.addMac.downloadApp": [
     {
       "type": 0,
-      "value": "Použite Mac s čipom Apple silicon ako uzol na prekódovanie. Video konvertuje pomocou vlastného hardvéru."
+      "value": "Stiahnuť Silo Node"
     }
   ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
@@ -68437,16 +68731,40 @@
       "value": "Terminál"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Pridať Mac"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "Toto pripojenie nie je šifrované. Používajte ho iba v sieti, ktorej dôverujete."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Kontajner Silo"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "Iný počítač spúšťa obraz Silo pre Docker ako prekódovací uzol. Zadáte jeho adresu."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "Ako uzol beží"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Mac s čipom Apple silicon"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Aplikácia Silo Node spáruje Mac s týmto serverom a Mac konvertuje video pomocou vlastného hardvéru."
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [
@@ -120969,6 +121287,12 @@
       "value": "V zozname na pozretie"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "Kľúčové slovo"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -146590,6 +146914,12 @@
       "value": "Vybrané podľa vašej histórie pozerania"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "Čo ste si vyžiadali a je už v knižnici"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -146766,6 +147096,12 @@
       "value": "Najnovšie podľa dátumu vydania"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Žiadosti od všetkých, už v knižnici"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -146780,6 +147116,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Čo si každý divák vyžiadal a je už v knižnici"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -148236,10 +148578,22 @@
       "value": "Tituly podľa dátumu vydania, od najnovších."
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Čo si ktokoľvek na serveri vyžiadal a je už v knižnici."
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "Vybrané podľa vlastnej histórie sledovania každého diváka."
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Čo si každý divák vyžiadal a je už v knižnici."
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -148446,10 +148800,22 @@
       "value": "Nové vydania"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Nedávno vyžiadané"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "Odporúčané pre vás"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Vaše žiadosti"
     }
   ],
   "web.home.rows.kinds.retiredAward": [
@@ -163270,7 +163636,7 @@
   "web.profiles.editor.presetsHint": [
     {
       "type": 0,
-      "value": "Vyberte štýl DiceBear, zamiešajte zábavné možnosti alebo výber nechajte prázdny a ponechajte iniciály. Vlastný obrázok má prednosť pred predvolenými avatarmi."
+      "value": "Vyberte avatar alebo nechajte výber prázdny a zobrazia sa iniciály."
     }
   ],
   "web.profiles.editor.presetsShowing": [

@@ -33,7 +33,7 @@ func TestFolderPathPrefixQueryUsesPathRangeUnderGenericPlanDB(t *testing.T) {
 	}
 
 	query, _ := folderPathPrefixQuery(fileColumns, folderID, base+"/show-7")
-	requirePathRangeIndexed(t, pool, query, "file_path ~>=~ $3", "file_path ~<~ $4")
+	requirePathRangeIndexed(t, pool, query, "media_files", "file_path", "$3", "$4")
 }
 
 // TestListRootsWithCatalogedFilesUsesPathRangeUnderGenericPlanDB pins the plan
@@ -57,13 +57,13 @@ func TestListRootsWithCatalogedFilesUsesPathRangeUnderGenericPlanDB(t *testing.T
 		t.Fatalf("analyze media_files: %v", err)
 	}
 
-	requirePathRangeIndexed(t, pool, listRootsWithCatalogedFilesSQL, "file_path ~>=~", "file_path ~<~")
+	requirePathRangeIndexed(t, pool, listRootsWithCatalogedFilesSQL, "media_files", "file_path", "", "")
 }
 
 // requirePathRangeIndexed fails the test unless the generic plan PostgreSQL
 // would use for query, once a prepared statement switches to one, reads
-// media_files only through an index whose condition contains both bounds.
-func requirePathRangeIndexed(t *testing.T, pool *pgxpool.Pool, query, lowerCond, upperCond string) {
+// relation only through indexes that bound column; see requirePlanBoundsPath.
+func requirePathRangeIndexed(t *testing.T, pool *pgxpool.Pool, query, relation, column, lower, upper string) {
 	t.Helper()
 	ctx := t.Context()
 	conn, err := pool.Acquire(ctx)
@@ -73,33 +73,62 @@ func requirePathRangeIndexed(t *testing.T, pool *pgxpool.Pool, query, lowerCond,
 	defer conn.Release()
 	// GENERIC_PLAN plans the statement with its $n placeholders unbound, which
 	// only the simple query protocol accepts.
-	results, err := conn.Conn().PgConn().Exec(ctx, `EXPLAIN (GENERIC_PLAN, FORMAT JSON) `+query).ReadAll()
+	requirePlanBoundsPath(t, explainPlanJSON(t, conn, `EXPLAIN (GENERIC_PLAN, FORMAT JSON) `+query), relation, column, lower, upper)
+}
+
+// explainPlanJSON runs an EXPLAIN (FORMAT JSON) statement over the simple query
+// protocol and returns its one JSON document.
+func explainPlanJSON(t *testing.T, conn *pgxpool.Conn, explain string) []byte {
+	t.Helper()
+	results, err := conn.Conn().PgConn().Exec(t.Context(), explain).ReadAll()
 	if err != nil || len(results) != 1 || len(results[0].Rows) != 1 {
-		t.Fatalf("explain generic plan: %v", err)
+		t.Fatalf("explain %.60q: %v", explain, err)
 	}
-	raw := results[0].Rows[0][0]
+	return results[0].Rows[0][0]
+}
+
+// requirePlanBoundsPath fails the test unless every scan of relation in the plan
+// raw is an index scan whose condition bounds column: an equality on it, or both
+// range bounds (~>=~ and ~<~, the operators text_pattern_ops indexes serve), and
+// at least one scan carries both bounds. It walks the whole plan, so every
+// branch under a BitmapOr counts: one branch bounded by the folder alone would
+// read every row of the folder and filter them. A non-empty lower or upper is
+// the operand a range bound must have: a generic plan keeps the statement's
+// $n placeholders, so a bound that is a constant there was not planned from
+// the placeholder; a custom plan folds the arguments in, and passes "".
+func requirePlanBoundsPath(t *testing.T, raw []byte, relation, column, lower, upper string) {
+	t.Helper()
 	var explained []struct {
 		Plan planNode `json:"Plan"`
 	}
 	if err := json.Unmarshal(raw, &explained); err != nil || len(explained) != 1 {
 		t.Fatalf("decode plan %s: %v", raw, err)
 	}
-	var rangeIndexed bool
+	var bothBounds bool
 	var scans []string
-	explained[0].Plan.walk(func(node planNode) {
-		if node.RelationName == "media_files" && node.NodeType == "Seq Scan" {
-			t.Errorf("generic plan reads media_files sequentially: %s", raw)
+	explained[0].Plan.walkRelation("", func(node planNode, scanned string) {
+		if scanned != relation {
+			return
+		}
+		if node.NodeType == "Seq Scan" {
+			t.Errorf("plan reads %s sequentially: %s", relation, raw)
 		}
 		if node.IndexName == "" {
 			return
 		}
 		scans = append(scans, node.NodeType+" "+node.IndexName+" "+node.IndexCond)
-		if strings.Contains(node.IndexCond, lowerCond) && strings.Contains(node.IndexCond, upperCond) {
-			rangeIndexed = true
+		equal := strings.Contains(node.IndexCond, column+" = ")
+		both := strings.Contains(node.IndexCond, column+" ~>=~ "+lower) && strings.Contains(node.IndexCond, column+" ~<~ "+upper)
+		if !equal && !both {
+			t.Errorf("plan scans %s by index %s without bounding %s: %s", relation, node.IndexName, column, node.IndexCond)
 		}
+		bothBounds = bothBounds || both
 	})
-	if !rangeIndexed {
-		t.Fatalf("generic plan does not bound file_path in an index condition: %q", scans)
+	if len(scans) == 0 {
+		t.Fatalf("plan has no index scan of %s: %s", relation, raw)
+	}
+	if !bothBounds {
+		t.Fatalf("plan does not bound %s from both sides in an index condition: %q", column, scans)
 	}
 }
 
@@ -111,9 +140,15 @@ type planNode struct {
 	Plans        []planNode `json:"Plans"`
 }
 
-func (n planNode) walk(visit func(planNode)) {
-	visit(n)
+// walkRelation visits every node with the relation it reads: its own, or the
+// nearest ancestor's, since a Bitmap Index Scan has no relation of its own and
+// serves the Bitmap Heap Scan above it.
+func (n planNode) walkRelation(relation string, visit func(planNode, string)) {
+	if n.RelationName != "" {
+		relation = n.RelationName
+	}
+	visit(n, relation)
 	for _, child := range n.Plans {
-		child.walk(visit)
+		child.walkRelation(relation, visit)
 	}
 }

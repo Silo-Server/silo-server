@@ -71,19 +71,76 @@ func avatarError(err error, fallback *APIError) *APIError {
 type ProfileAvatarUpload struct {
 	UserID    int
 	ProfileID string
+	// ActiveProfileID is the profile the caller acts as ("" when none).
+	ActiveProfileID string
+	// VerifyProfile confirms a PIN-locked primary profile is verified for
+	// this request; it returns access.ErrProfileUnverified when it is not.
+	VerifyProfile func(profile *userstore.Profile) error
+	// AccountAdmin marks a server administrator managing this account's
+	// household through the admin API (the caller already passed the acting
+	// admin check and the Owner rules); it replaces the household-manager
+	// check.
+	AccountAdmin bool
 	// ContentType is the part's declared media type; JPEG, PNG and WebP are
 	// accepted.
 	ContentType string
 	File        io.Reader
 }
 
+// ProfileAvatarDeleteCommand is an avatar removal with its caller already
+// reduced to an identity. The caller fields mean what they do on
+// ProfileAvatarUpload.
+type ProfileAvatarDeleteCommand struct {
+	UserID          int
+	ProfileID       string
+	ActiveProfileID string
+	VerifyProfile   func(profile *userstore.Profile) error
+	AccountAdmin    bool
+}
+
+// authorizeAvatarWrite applies the profile edit's household rule to an avatar
+// write: the household manager, or a server administrator through the admin
+// API, may change any profile's avatar, and any other caller only the avatar
+// of the profile it acts as. As with CreateProfile's first profile, a caller
+// acting as no profile may change the avatar of an account's only profile:
+// there is no other member to protect, and the web app uploads a new first
+// profile's picture before it selects that profile.
+func authorizeAvatarWrite(
+	ctx context.Context,
+	store userstore.UserStore,
+	accountAdmin bool,
+	activeProfileID, profileID string,
+	verify func(*userstore.Profile) error,
+) error {
+	if activeProfileID != "" && activeProfileID == profileID {
+		return nil
+	}
+	if activeProfileID == "" && !accountAdmin {
+		profiles, err := store.ListProfiles(ctx)
+		if err != nil {
+			return apiError(http.StatusInternalServerError, "internal_error", "Failed to list profiles")
+		}
+		if len(profiles) == 1 && profiles[0].ID == profileID {
+			return nil
+		}
+	}
+	canManage, _, err := manageHouseholdAs(ctx, store, accountAdmin, activeProfileID, verify)
+	if err != nil {
+		return profileManagementError(err)
+	}
+	if !canManage {
+		return apiError(http.StatusForbidden, "forbidden", "You can only change the active profile's avatar")
+	}
+	return nil
+}
+
 // UploadAvatar stores a profile's uploaded avatar: the store guard, the
-// profile lookup, the media-type and size checks, the resized variants, the
-// object writes and the profile reference. v1 PUT /profiles/{id}/avatar and
-// v2 uploadProfileAvatar both call it; a failure is an *APIError carrying
-// the v1 status, code and message. The caller must have checked that the
-// upload store is configured (AvatarUploadEnabled) so a missing store is a
-// 503 rather than a bug.
+// profile lookup, the household check (authorizeAvatarWrite), the media-type
+// and size checks, the resized variants, the object writes and the profile
+// reference. uploadProfileAvatar and uploadAdminUserProfileAvatar call it; a
+// failure is an *APIError carrying the v1 status, code and message. The
+// caller must have checked that the upload store is configured
+// (AvatarUploadEnabled) so a missing store is a 503 rather than a bug.
 func (h *ProfileHandler) UploadAvatar(ctx context.Context, up ProfileAvatarUpload) (ProfileView, error) {
 	var none ProfileView
 	if !h.Avatars.Enabled() {
@@ -97,6 +154,9 @@ func (h *ProfileHandler) UploadAvatar(ctx context.Context, up ProfileAvatarUploa
 	profile, err := store.GetProfile(ctx, profileID)
 	if err != nil || profile == nil {
 		return none, apiError(http.StatusNotFound, "not_found", "Profile not found")
+	}
+	if err := authorizeAvatarWrite(ctx, store, up.AccountAdmin, up.ActiveProfileID, profileID, up.VerifyProfile); err != nil {
+		return none, err
 	}
 
 	if posterExtension(up.ContentType) == "" {
@@ -153,11 +213,13 @@ func (h *ProfileHandler) UploadAvatar(ctx context.Context, up ProfileAvatarUploa
 }
 
 // DeleteAvatar clears a profile's uploaded avatar (a preset reference is
-// left alone) and removes its objects, under the account's avatar lock. v1 DELETE /profiles/{id}/avatar and
-// v2 deleteProfileAvatar both call it; a failure is an *APIError carrying
+// left alone) and removes its objects, under the account's avatar lock, after
+// the household check (authorizeAvatarWrite). deleteProfileAvatar and
+// deleteAdminUserProfileAvatar call it; a failure is an *APIError carrying
 // the v1 status, code and message.
-func (h *ProfileHandler) DeleteAvatar(ctx context.Context, userID int, profileID string) (ProfileView, error) {
+func (h *ProfileHandler) DeleteAvatar(ctx context.Context, cmd ProfileAvatarDeleteCommand) (ProfileView, error) {
 	var none ProfileView
+	userID, profileID := cmd.UserID, cmd.ProfileID
 	store, err := h.storeProvider.ForUser(ctx, userID)
 	if err != nil {
 		return none, apiError(http.StatusInternalServerError, "internal_error", "Failed to access user store")
@@ -165,6 +227,9 @@ func (h *ProfileHandler) DeleteAvatar(ctx context.Context, userID int, profileID
 	profile, err := store.GetProfile(ctx, profileID)
 	if err != nil || profile == nil {
 		return none, apiError(http.StatusNotFound, "not_found", "Profile not found")
+	}
+	if err := authorizeAvatarWrite(ctx, store, cmd.AccountAdmin, cmd.ActiveProfileID, profileID, cmd.VerifyProfile); err != nil {
+		return none, err
 	}
 
 	err = h.Avatars.WithLock(ctx, userID, store, func(ctx context.Context, held *profileavatar.Held) error {

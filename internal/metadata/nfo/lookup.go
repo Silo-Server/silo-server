@@ -314,6 +314,27 @@ func (l *sidecarLookup) deletedFromLiveFolder(err error, file string, files []st
 	return isAbsent(err) && l.folderMedia(filepath.Dir(file), files) == nil
 }
 
+// itemMediaMissing returns why an item's folders cannot speak for its
+// sidecars, judged as findItemNFO judges them: a media file gone from a folder
+// that holds none of the item's files, or a sidecar folder that holds none of
+// them, as an unmounted share leaves its mountpoint. A permission problem
+// means the share is there, so it does not count.
+func (l *sidecarLookup) itemMediaMissing(contentType string, groupFiles, searchDirs []string) error {
+	if contentType != typeSeries {
+		for _, file := range groupFiles {
+			if err := mediaPresent(file); err != nil && !errors.Is(err, fs.ErrPermission) && !l.deletedFromLiveFolder(err, file, groupFiles) {
+				return err
+			}
+		}
+	}
+	for _, dir := range searchDirs {
+		if err := l.folderMedia(dir, groupFiles); err != nil && !errors.Is(err, fs.ErrPermission) {
+			return err
+		}
+	}
+	return nil
+}
+
 // within reports whether path lies under dir.
 func within(dir, path string) bool {
 	rel, err := filepath.Rel(dir, path)
