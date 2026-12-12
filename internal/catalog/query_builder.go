@@ -81,8 +81,7 @@ func (qb *QueryBuilder) WithMediaItemsRelation() *QueryBuilder {
 }
 
 // WithInlineRulePredicates renders the subtitle-language and Dolby Vision
-// rules without the SQL functions of migration
-// *_index_subtitle_language_and_dolby_vision_rules.sql, for a query that runs
+// rules without the indexed SQL functions, for a query that runs
 // on a schema older than that migration (a restore reading an old backup).
 // Without the indexes, each rule scans every file.
 func (qb *QueryBuilder) WithInlineRulePredicates() *QueryBuilder {
@@ -733,29 +732,27 @@ func (qb *QueryBuilder) buildDolbyVisionClause(rule QueryRule) (string, error) {
 	)`, qb.mediaFileJoinCondition("mf"), scopeClause, dolbyVisionPredicate("mf", value, qb.inlineRulePredicates)), nil
 }
 
-// The two functions the subtitle-language and Dolby Vision rules render. Each
-// helper below renders an expression that migration
-// *_index_subtitle_language_and_dolby_vision_rules.sql indexes: change a
-// helper and that migration's index together, or the index goes unused and
-// the rule gets slow, not wrong. ruleQueryArgs tests final statement text for
-// these names, so every statement that carries either predicate is planned for
-// its bound values.
+// Keep the predicates in sync with their expression and partial indexes.
+// ruleQueryArgs looks for these names to select per-run planning.
 const (
 	sidecarSubtitleLanguagesFunc = "public.jsonb_sidecar_subtitle_language_codes"
 	dolbyVisionTracksFunc        = "public.jsonb_tracks_have_dolby_vision"
 )
 
-// subtitleLanguagePredicate renders "a file of alias has a subtitle in the
-// language bound at $argIdx", embedded or sidecar. The first arm is the
+// subtitleLanguagePredicate binds the language and checks both embedded and
+// sidecar subtitles on the same file. The first arm is the
 // expression of idx_media_files_subtitle_lang_gin and the second that of
 // idx_media_files_subtitle_lang_all_gin. The embedded arm comes first so a
 // check on a common language stops before it builds the combined array.
 //
-// inline renders the same rows from the column itself, for a schema without
-// the function (WithInlineRulePredicates). The CASE guard makes a value that
-// is not a JSON array read as no sidecars, as the function does.
-func subtitleLanguagePredicate(alias string, argIdx int, inline bool) string {
-	if inline {
+// The index function skips codes over 512 bytes to keep GIN keys small.
+// Compare longer values directly, just as we do when reading an old backup.
+func (qb *QueryBuilder) subtitleLanguagePredicate(alias, value string) string {
+	code := strings.ToLower(value)
+	argIdx := qb.argIdx
+	qb.args = append(qb.args, code)
+	qb.argIdx++
+	if qb.inlineRulePredicates || len(code) > 512 {
 		return fmt.Sprintf(`(
 				%[1]s.subtitle_language_codes @> ARRAY[$%[2]d]::text[]
 				OR EXISTS (
@@ -827,10 +824,6 @@ func (qb *QueryBuilder) buildSubtitleLanguageClause(rule QueryRule) (string, err
 		return "", fmt.Errorf("subtitle_language requires a string value")
 	}
 	scopeClause := qb.mediaFileLibraryScopeClause("mf")
-	// subtitle_language_codes (migration 104) covers embedded subtitle_tracks
-	// only; the sidecar languages come from external_subtitles through the
-	// indexed expression of subtitleLanguagePredicate.
-	qb.args = append(qb.args, strings.ToLower(value))
 	clause := fmt.Sprintf(`EXISTS (
 		SELECT 1
 		FROM media_files mf
@@ -838,8 +831,7 @@ func (qb *QueryBuilder) buildSubtitleLanguageClause(rule QueryRule) (string, err
 		  AND mf.missing_since IS NULL
 		  AND %s
 		  AND %s
-	)`, qb.mediaFileJoinCondition("mf"), scopeClause, subtitleLanguagePredicate("mf", qb.argIdx, qb.inlineRulePredicates))
-	qb.argIdx++
+	)`, qb.mediaFileJoinCondition("mf"), scopeClause, qb.subtitleLanguagePredicate("mf", value))
 	if rule.Op == "is_not" {
 		return "NOT (" + clause + ")", nil
 	}
@@ -939,12 +931,7 @@ func (qb *QueryBuilder) buildTechnicalMediaFilePredicate(rule QueryRule, alias s
 		if !ok {
 			return "", fmt.Errorf("subtitle_language requires a string value")
 		}
-		// subtitle_language_codes (migration 104) covers embedded
-		// subtitle_tracks only; subtitleLanguagePredicate adds the sidecars.
-		qb.args = append(qb.args, strings.ToLower(value))
-		predicate := subtitleLanguagePredicate(alias, qb.argIdx, qb.inlineRulePredicates)
-		qb.argIdx++
-		return predicate, nil
+		return qb.subtitleLanguagePredicate(alias, value), nil
 	default:
 		return "", fmt.Errorf("field %q does not support same-file filtering", rule.Field)
 	}

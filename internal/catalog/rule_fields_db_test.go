@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"testing"
@@ -85,6 +86,12 @@ func TestRuleFieldsFilterCatalogDB(t *testing.T) {
 	// subtitle with a sidecar list that is an object, Dolby Vision and the
 	// subtitle on two files, and both on one file.
 	dolbyVision := `[{"dolby_vision":"Profile 8.1"}]`
+	// Catalog imports can contain a language too large for one GIN entry.
+	// Use varied text so PostgreSQL can't compress it down to a short key.
+	var longLanguage string
+	if err := pool.QueryRow(ctx, `SELECT string_agg(md5(i::text), '') FROM generate_series(1, 300) i`).Scan(&longLanguage); err != nil {
+		t.Fatal(err)
+	}
 	orNull := func(s string) any {
 		if s == "" {
 			return nil
@@ -101,7 +108,7 @@ func TestRuleFieldsFilterCatalogDB(t *testing.T) {
 		{"plain", "plain", `{}`, "", ""},
 		{"split", "dolby-vision", "", "", dolbyVision},
 		{"split", "subtitled", `[{"path":"b.te.srt","language":"te","format":"srt"}]`, "", ""},
-		{"same", "both", `[{"path":"c.te.srt","language":"te","format":"srt"}]`, "", dolbyVision},
+		{"same", "both", fmt.Sprintf(`[{"path":"c.te.srt","language":"te","format":"srt"},{"language":"%s"}]`, longLanguage), "", dolbyVision},
 	} {
 		batchEquivExec(t, pool, `
 			INSERT INTO media_files (content_id, media_folder_id, file_path, external_subtitles, subtitle_tracks, video_tracks)
@@ -200,6 +207,7 @@ func TestRuleFieldsFilterCatalogDB(t *testing.T) {
 		// A sidecar tagged "TE", an embedded track and a sidecar on one of two
 		// files all count.
 		{"subtitle is te", []QueryRule{{Field: "subtitle_language", Op: "is", Value: "te"}}, []string{"sidecar", "embedded", "split", "same"}},
+		{"oversized language", []QueryRule{{Field: "subtitle_language", Op: "is", Value: longLanguage}}, []string{"same"}},
 		// The plain title's sidecar list is an object, which counts as no sidecars.
 		{"subtitle is not te", []QueryRule{{Field: "subtitle_language", Op: "is_not", Value: "te"}}, []string{"plain"}},
 		{"dolby vision on", []QueryRule{{Field: "dolby_vision", Op: "is", Value: true}}, []string{"split", "same"}},
@@ -209,19 +217,26 @@ func TestRuleFieldsFilterCatalogDB(t *testing.T) {
 	// The inline form (a restore reading a schema without the migration's
 	// functions) lists the same titles.
 	inlineExecutor := &QueryExecutor{Pool: pool, InlineRulePredicates: true}
+	var collections []PersonalCollectionDefinition
 	for _, tt := range trackRules {
+		def := ApplySmartCollectionItemLimit(QueryDefinition{
+			MediaScope: "movie",
+			LibraryIDs: []int{tracks},
+			Match:      "all",
+			Groups:     []QueryGroup{{Match: "all", Rules: tt.rules}},
+			Sort:       QuerySort{Field: "title", Order: "asc"},
+		}.Normalize())
+		raw, err := json.Marshal(def)
+		if err != nil {
+			t.Fatal(err)
+		}
+		collections = append(collections, PersonalCollectionDefinition{ID: tt.name, CollectionType: "smart", QueryDefinition: string(raw)})
 		for _, run := range []struct {
 			suffix   string
 			executor *QueryExecutor
 		}{{"", executor}, {" inline", inlineExecutor}} {
 			t.Run(tt.name+run.suffix, func(t *testing.T) {
-				items, total, err := run.executor.Preview(ctx, ApplySmartCollectionItemLimit(QueryDefinition{
-					MediaScope: "movie",
-					LibraryIDs: []int{tracks},
-					Match:      "all",
-					Groups:     []QueryGroup{{Match: "all", Rules: tt.rules}},
-					Sort:       QuerySort{Field: "title", Order: "asc"},
-				}.Normalize()), viewer, 50)
+				items, total, err := run.executor.Preview(ctx, def, viewer, 50)
 				if err != nil {
 					t.Fatalf("Preview: %v", err)
 				}
@@ -236,6 +251,17 @@ func TestRuleFieldsFilterCatalogDB(t *testing.T) {
 					t.Fatalf("got %v (total %d), want %v", got, total, want)
 				}
 			})
+		}
+	}
+
+	// Preview can infer totals from a short page. The list executes batched counts.
+	counts, err := CountPersonalCollections(ctx, pool, userID, collections, viewer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range trackRules {
+		if got := counts[tt.name]; got != len(tt.want) {
+			t.Errorf("%s: list count %d, want %d", tt.name, got, len(tt.want))
 		}
 	}
 
