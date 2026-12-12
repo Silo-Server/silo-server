@@ -21143,7 +21143,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Akaun ini tidak boleh log masuk dengan kata laluan, jadi ia tidak boleh berfungsi sebagai akaun kecemasan. Tetapkan kata laluan untuknya."
+      "value": "Akaun ini tidak boleh log masuk dengan kata laluan, jadi ia tidak boleh berfungsi sebagai akaun kecemasan."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -21586,6 +21586,12 @@
     {
       "type": 0,
       "value": " boleh log masuk dengan kata laluan Silo."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Minta pemilik pelayan menetapkan kata laluan Silo untuk akaun anda."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -72176,6 +72182,18 @@
     {
       "type": 0,
       "value": "Pemadaman gagal."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "Permintaan masih dalam proses pada pelayan ini. Biarkan permintaan itu selesai, atau lumpuhkan pelayan ini dahulu: memadam pelayan yang dilumpuhkan akan menandakan permintaan itu sebagai gagal supaya permintaan itu boleh dicuba semula."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "Peraturan penghalaan masih menghantar permintaan ke pelayan ini. Hantar permintaan itu ke tempat lain sebelum memadam pelayan ini. Dalam Penghalaan standard, peraturan ini dijeda: tukar kepada Penghalaan lanjutan untuk mengubahnya."
     }
   ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [

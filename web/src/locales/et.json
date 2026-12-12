@@ -23756,7 +23756,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "See konto ei saa parooliga sisse logida, seega ei saa see olla hädajuurdepääsu konto. Määrake sellele parool."
+      "value": "See konto ei saa parooliga sisse logida, seega ei saa see olla hädajuurdepääsu konto."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -24227,6 +24227,12 @@
     {
       "type": 0,
       "value": " saab Silo parooliga sisse logida."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Paluge serveri omanikul määrata teie kontole Silo parool."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -80166,6 +80172,18 @@
     {
       "type": 0,
       "value": "Kustutamine ebaõnnestus."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "Selles serveris on veel pooleliolevaid taotlusi. Laske neil lõpule jõuda või keelake esmalt server: keelatud serveri kustutamisel märgitakse need ebaõnnestunuks, et neid saaks uuesti proovida."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "Marsruutimisreeglid saadavad endiselt taotlusi sellesse serverisse. Enne serveri kustutamist suunake need mujale. Režiimis „Tavaline marsruutimine“ on need reeglid peatatud: nende muutmiseks lülituge režiimile „Täpsem marsruutimine“."
     }
   ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [

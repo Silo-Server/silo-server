@@ -28054,7 +28054,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Tento účet se nemůže přihlásit heslem, takže nemůže sloužit jako nouzový. Nastavte mu heslo."
+      "value": "Tento účet se nemůže přihlásit heslem, takže nemůže sloužit jako nouzový."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -28533,6 +28533,12 @@
     {
       "type": 0,
       "value": " se může přihlásit heslem Silo."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Požádejte vlastníka serveru, aby pro váš účet nastavil heslo Silo."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -94696,6 +94702,18 @@
     {
       "type": 0,
       "value": "Smazání selhalo."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "Na tomto serveru stále probíhají žádosti. Nechte je dokončit, nebo server nejprve vypněte: smazáním vypnutého serveru se žádosti označí jako neúspěšné, aby je bylo možné zkusit znovu."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "Pravidla směrování stále posílají žádosti na tento server. Před jeho smazáním je nasměrujte jinam. V režimu Standardní směrování jsou tato pravidla pozastavena: pokud je chcete změnit, přepněte na Pokročilé směrování."
     }
   ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [

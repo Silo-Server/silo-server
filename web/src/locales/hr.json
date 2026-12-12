@@ -25689,7 +25689,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Ovaj se račun ne može prijaviti lozinkom pa ne može služiti za hitni pristup. Postavite mu lozinku."
+      "value": "Ovaj se račun ne može prijaviti lozinkom pa ne može služiti za hitni pristup."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -26132,6 +26132,12 @@
     {
       "type": 0,
       "value": " može se prijaviti Silo lozinkom."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Zamolite vlasnika poslužitelja da postavi Silo lozinku za vaš račun."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -87095,6 +87101,18 @@
     {
       "type": 0,
       "value": "Brisanje nije uspjelo."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "Na ovom su poslužitelju još zahtjevi u tijeku. Pričekajte da se dovrše ili najprije onemogućite poslužitelj: brisanje onemogućenog poslužitelja označava ih kao neuspjele kako bi se mogli ponovno pokušati."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "Pravila usmjeravanja još šalju zahtjeve na ovaj poslužitelj. Prije brisanja preusmjerite ih drugamo. Uz standardno usmjeravanje ta su pravila pauzirana: prijeđite na napredno usmjeravanje da biste ih promijenili."
     }
   ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [

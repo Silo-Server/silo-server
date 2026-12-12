@@ -28050,7 +28050,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Tento účet sa nemôže prihlásiť heslom, preto nemôže slúžiť ako núdzový. Nastavte mu heslo."
+      "value": "Tento účet sa nemôže prihlásiť heslom, preto nemôže slúžiť ako núdzový."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -28529,6 +28529,12 @@
     {
       "type": 0,
       "value": " sa môže prihlásiť heslom pre Silo."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Požiadajte vlastníka servera, aby pre váš účet nastavil heslo pre Silo."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -94784,6 +94790,18 @@
     {
       "type": 0,
       "value": "Odstránenie zlyhalo."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "Na tomto serveri ešte prebiehajú žiadosti. Počkajte, kým sa dokončia, alebo server najprv vypnite: odstránením vypnutého servera sa žiadosti označia ako neúspešné, aby sa dali skúsiť znova."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "Pravidlá smerovania stále posielajú žiadosti na tento server. Pred jeho odstránením ich presmerujte inam. V režime Štandardné smerovanie sú tieto pravidlá pozastavené: ak ich chcete zmeniť, prepnite na režim Rozšírené smerovanie."
     }
   ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [

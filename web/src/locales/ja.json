@@ -21303,7 +21303,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "このアカウントはパスワードでサインインできないため、緊急用アカウントとして機能しません。パスワードを設定してください。"
+      "value": "このアカウントはパスワードでサインインできないため、緊急用アカウントとして機能しません。"
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -21742,6 +21742,12 @@
     {
       "type": 0,
       "value": "はSiloのパスワードでサインインできます。"
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "アカウントにSiloのパスワードを設定するよう、サーバーのオーナーに依頼してください。"
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -72356,6 +72362,18 @@
     {
       "type": 0,
       "value": "削除に失敗しました。"
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "このサーバーでは、まだ処理中のリクエストがあります。完了するまで待つか、先にサーバーを無効にしてください。無効にしたサーバーを削除すると、それらのリクエストは失敗として扱われ、再試行できるようになります。"
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "ルーティングルールがまだこのサーバーにリクエストを送信しています。削除する前に、送信先を別のサーバーに変更してください。標準ルーティングではこれらのルールは一時停止されています。変更するには詳細ルーティングに切り替えてください。"
     }
   ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [

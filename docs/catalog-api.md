@@ -1060,10 +1060,20 @@ Unknown rule fields and unsupported operators return `422`.
 
 `name_prefix` matches the start of the key title sorting uses: the sort title,
 or the title when no sort title is set. "The Hobbit" with sort title
-"Hobbit, The" matches `h`, not `t` or `the`. Jellyfin's `NameStartsWith`
-follows the same rule, except in an Episode browse, which matches the
-episode's title. Recently added TV also matches an episode's own title so
-episode cards can be found by name.
+"Hobbit, The" matches `h`, not `t` or `the`. `name_prefix=#` lists the
+titles the [letter index](#letter-index) files under `#`: those whose
+key starts with anything but a letter A to Z after the index folds accents,
+such as a digit, a symbol, or another script.
+
+Recently added TV matches either the series sort key or the episode title.
+For example, `name_prefix=#` can return the episode "Alpha" from the series
+"1923". PostgreSQL cursor searches with `q` and no rule groups currently
+ignore `name_prefix` for every prefix, including `#`.
+
+Jellyfin item and episode browses also treat `NameStartsWith=#` as the
+`#` group. An Episode browse matches the episode's own title. Genre,
+studio, season, person, and collection (BoxSet name) lists still match
+`#` as written.
 
 Both operations return shared catalog cards, `page.next_cursor`, `page.has_more`,
 `total`, `total_exact`, and `window_cursor`. Send `next_cursor` unchanged as
@@ -1307,9 +1317,9 @@ A title files under the first character of its title sort key, the same key
 "The Hobbit" with sort title "Hobbit, The" files under H. Accented Latin
 initials fold to their base letter ("Élite" under E). Digits, symbols, and
 other scripts file under `#`. A letter missing from the list has no titles.
-The folding is the index's own: `name_prefix` still matches the characters
-as written, so `name_prefix=e` leaves out "Élite", and `#` has no
-`name_prefix` equivalent.
+`name_prefix=#` lists exactly the titles under `#`. The folding is
+otherwise the index's own: a letter `name_prefix` still matches the characters
+as written, so `name_prefix=e` leaves out "Élite".
 
 `position` is the zero-based index of the letter's first title in
 `queryCatalogItems` with the same scope and rules, `sort: "title"`, the same

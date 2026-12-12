@@ -23468,7 +23468,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Tài khoản này không thể đăng nhập bằng mật khẩu nên không thể dùng làm tài khoản khẩn cấp. Hãy đặt mật khẩu cho tài khoản."
+      "value": "Tài khoản này không thể đăng nhập bằng mật khẩu, nên không thể dùng làm tài khoản khẩn cấp."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -23919,6 +23919,12 @@
     {
       "type": 0,
       "value": " có thể đăng nhập bằng mật khẩu Silo."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Hãy nhờ chủ sở hữu máy chủ đặt mật khẩu Silo cho tài khoản của bạn."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -79818,6 +79824,18 @@
     {
       "type": 0,
       "value": "Xóa không thành công."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "Vẫn còn yêu cầu đang được xử lý trên máy chủ này. Hãy chờ các yêu cầu hoàn tất, hoặc tắt máy chủ trước: khi xóa một máy chủ đã tắt, các yêu cầu này sẽ được đánh dấu là không thành công để có thể thử lại."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "Các quy tắc định tuyến vẫn gửi yêu cầu đến máy chủ này. Hãy chuyển các quy tắc sang nơi khác trước khi xóa máy chủ. Ở chế độ định tuyến Tiêu chuẩn, các quy tắc này đang tạm dừng: chuyển sang định tuyến Nâng cao để thay đổi."
     }
   ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [

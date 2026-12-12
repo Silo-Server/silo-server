@@ -21143,7 +21143,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Akun ini tidak dapat masuk dengan kata sandi, sehingga tidak dapat berfungsi sebagai break-glass. Tetapkan kata sandi untuk akun ini."
+      "value": "Akun ini tidak dapat masuk dengan kata sandi, sehingga tidak dapat berfungsi sebagai break-glass."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -21586,6 +21586,12 @@
     {
       "type": 0,
       "value": " dapat masuk dengan kata sandi Silo."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Minta pemilik server untuk menetapkan kata sandi Silo untuk akun Anda."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -72188,6 +72194,18 @@
     {
       "type": 0,
       "value": "Gagal menghapus."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "Masih ada permintaan yang diproses di server ini. Biarkan selesai, atau nonaktifkan server terlebih dahulu: menghapus server yang nonaktif akan menandai permintaan itu gagal sehingga dapat dicoba lagi."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "Aturan perutean masih mengirim permintaan ke server ini. Arahkan ke tempat lain sebelum menghapus server ini. Dalam Perutean standar, aturan ini dijeda: beralih ke Perutean lanjutan untuk mengubahnya."
     }
   ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [

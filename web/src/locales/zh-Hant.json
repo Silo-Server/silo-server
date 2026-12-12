@@ -21415,7 +21415,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "此帳號無法使用密碼登入，因此無法作為緊急存取帳號。請為其設定密碼。"
+      "value": "此帳號無法使用密碼登入，因此無法作為緊急存取帳號。"
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -21858,6 +21858,12 @@
     {
       "type": 0,
       "value": " 可以使用 Silo 密碼登入。"
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "請要求伺服器擁有者為你的帳號設定 Silo 密碼。"
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -72994,6 +73000,18 @@
     {
       "type": 0,
       "value": "刪除失敗。"
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "此伺服器上仍有進行中的請求。請等待請求完成，或先停用此伺服器：刪除已停用的伺服器會將這些請求標記為失敗，以便重試。"
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "仍有路由規則將請求傳送至此伺服器。請先將這些規則改為傳送至其他伺服器，再刪除此伺服器。在標準路由下，這些規則已暫停：請切換至進階路由以變更規則。"
     }
   ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [

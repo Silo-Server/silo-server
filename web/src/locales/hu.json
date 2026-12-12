@@ -23472,7 +23472,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Ez a fiók nem jelentkezhet be jelszóval, ezért nem lehet vészhelyzeti fiók. Állítson be hozzá jelszót."
+      "value": "Ez a fiók nem jelentkezhet be jelszóval, ezért nem működhet vészhelyzeti fiókként."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -23915,6 +23915,12 @@
     {
       "type": 0,
       "value": " bejelentkezhet Silo-jelszóval."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Kérje meg a szerver tulajdonosát, hogy állítson be Silo-jelszót a fiókjához."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -79338,6 +79344,18 @@
     {
       "type": 0,
       "value": "Nem sikerült a törlés."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "Ezen a szerveren még folyamatban vannak kérések. Várja meg, amíg befejeződnek, vagy előbb tiltsa le a szervert: egy letiltott szerver törlésekor a kérések sikertelenként lesznek megjelölve, így újrapróbálhatók."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "Útválasztási szabályok még mindig erre a szerverre küldenek kéréseket. Törlés előtt irányítsa őket máshová. Standard útválasztás esetén ezek a szabályok szüneteltetve vannak: a módosításukhoz váltson Speciális útválasztásra."
     }
   ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [

@@ -1685,8 +1685,9 @@ func (r *EpisodeRepository) BrowseEpisodes(ctx context.Context, seriesID, season
 		index++
 	}
 	if filters.NamePrefix != "" {
-		conditions = append(conditions, fmt.Sprintf("LOWER(e.title) LIKE $%d ESCAPE '\\'", index))
-		args = append(args, likePrefixPattern(filters.NamePrefix))
+		condition, arg := namePrefixCondition(episodeTitleKey("e.title"), filters.NamePrefix, index)
+		conditions = append(conditions, condition)
+		args = append(args, arg)
 		index++
 	}
 	if filters.RequireBackdrop {
