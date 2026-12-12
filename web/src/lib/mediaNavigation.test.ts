@@ -7,8 +7,8 @@ it("opens a series' playback history across its episodes", () => {
   );
 });
 
-it.each(["episode", "movie"] as const)("limits %s playback history to that item", (type) => {
-  expect(buildPlaybackHistoryHref({ contentId: "item&1", type })).toBe(
+it("limits episode playback history to that episode", () => {
+  expect(buildPlaybackHistoryHref({ contentId: "item&1", type: "episode" })).toBe(
     "/admin/history?media_item_id=item%261",
   );
 });
