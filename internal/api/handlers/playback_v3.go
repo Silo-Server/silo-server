@@ -2449,9 +2449,10 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	}
 	var resumeTracks *playback.DesiredTracksV3
 	if effectiveFile.ID != requestedFile.ID && isMultipartVideoV3(effectiveFile) && intent.subtitle != nil {
+		subject := startRefusalSubjectV3{client: clientInfo, mediaItemID: playbackProgressTarget(effectiveFile)}
 		index := trackIdentityIndexV3(intent.subtitle, requestedFile, "subtitle")
 		if index < 0 {
-			return h.refuseStartV3(r.Context(), userID, profileID, req, requestDigests, requestedFile.ID, effectiveFile.ID, &transportErrorV3{reason: "subtitle_track_invalid", message: "The selected subtitle identity is invalid."})
+			return h.refuseStartV3(r.Context(), userID, profileID, req, requestDigests, requestedFile.ID, effectiveFile.ID, subject, &transportErrorV3{reason: "subtitle_track_invalid", message: "The selected subtitle identity is invalid."})
 		}
 		subtitle, err := h.desiredSubtitleFromFileV3(r.Context(), requestedFile, index)
 		if err == nil {
@@ -2459,7 +2460,7 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 			_, err = h.applyDesiredTracksV3(r.Context(), resumeTracks, effectiveFile, &req)
 		}
 		if err != nil {
-			return h.refuseStartV3(r.Context(), userID, profileID, req, requestDigests, requestedFile.ID, effectiveFile.ID, subtitleArtifactErrorV3("Failed to resolve the selected subtitle.", err))
+			return h.refuseStartV3(r.Context(), userID, profileID, req, requestDigests, requestedFile.ID, effectiveFile.ID, subject, subtitleArtifactErrorV3("Failed to resolve the selected subtitle.", err))
 		}
 	}
 	timings.mark("resume")
