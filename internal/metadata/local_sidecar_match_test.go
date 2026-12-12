@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -606,4 +607,27 @@ func TestFullScanSkipsASeriesItAlreadyChecked(t *testing.T) {
 			t.Fatalf("lookups after scans 3 and 4 = %d, %d, want none beyond %d", third, fourth, second)
 		}
 	})
+}
+
+// A library whose local metadata is off has no local provider in any chain: its
+// initial match takes no stamp and records nothing, and its scan finds no
+// record to apply.
+func TestMatchInALibraryWithLocalMetadataOffRecordsNothing(t *testing.T) {
+	f := newMatchMovie(t)
+	f.x.UseLocalSidecars(sidecarFolderID)
+	defer func() {
+		if r := recover(); r != nil {
+			t.Fatalf("match or scan panicked: %v\n%s", r, debug.Stack())
+		}
+	}()
+	f.match(t)
+	if got := f.fingerprint(); got != "" {
+		t.Fatalf("item fingerprint after the match = %q, want no record", got)
+	}
+	if n := f.scan(t); n != 0 {
+		t.Fatalf("scan re-applied %d items, want 0", n)
+	}
+	if got := f.fingerprint(); got != "" {
+		t.Fatalf("item fingerprint after the scan = %q, want no record", got)
+	}
 }

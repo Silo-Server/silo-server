@@ -115,6 +115,10 @@ func (s *MetadataService) snapshotMatchSidecars(ctx context.Context, req Process
 			"folder_id", folderID, "content_id", req.ContentID, "error", err)
 		return nil
 	}
+	if m == nil {
+		// No local provider in the library: nothing to record.
+		return nil
+	}
 	m.at(ctx, matchSidecarFirstStamp)
 	return m
 }

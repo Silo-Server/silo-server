@@ -272,7 +272,10 @@ func (x *NFOSeriesHarness) UseLocalSidecars(folderID int, chain ...Provider) {
 	if s.chainCache == nil {
 		s.chainCache = make(map[string]chainCacheEntry)
 	}
-	for _, level := range []string{"movie", "series", "season", "episode"} {
+	// Every level a library can have: with no local provider, the check for
+	// one walks them all, and a level left out would reach the service's
+	// chain repository, which the harness does not set.
+	for _, level := range ContentLevelsForLibraryType("mixed") {
 		s.chainCache[chainCacheKeyForTest(folderID, level)] = chainCacheEntry{
 			providers: chain,
 			expiresAt: time.Now().Add(time.Hour),
