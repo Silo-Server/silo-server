@@ -128,7 +128,7 @@ func commitStopProgress(ctx context.Context, tx *sql.Tx, stop userstore.Playback
 		}
 		return nil
 	}
-	if err := setPlaybackProgress(tx, entry.ProfileID, entry.MediaItemID, stop.PositionSeconds, entry.DurationSeconds, stop.Thresholds); err != nil {
+	if err := setPlaybackProgress(tx, entry.ProfileID, entry.MediaItemID, stop.PositionSeconds, entry.DurationSeconds, stop.Thresholds, stop.KeepProgressWrittenSince); err != nil {
 		return err
 	}
 	_, err = updatePlaybackProgressHints(tx, entry.ProfileID, entry.MediaItemID, stop.Hints)

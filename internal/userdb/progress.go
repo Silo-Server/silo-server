@@ -62,15 +62,20 @@ func UpdateProgress(db *sql.DB, profileID, mediaItemID string, position, duratio
 // The completed flag stays a one-way watched
 // latch: only ClearProgress/ClearProgressBatch (mark unwatched) release it.
 func SetProgress(db *sql.DB, profileID, mediaItemID string, position, duration float64, thresholds userstore.ProgressThresholds) error {
-	return setPlaybackProgress(db, profileID, mediaItemID, position, duration, thresholds)
+	return setPlaybackProgress(db, profileID, mediaItemID, position, duration, thresholds, time.Time{})
 }
 
-func setPlaybackProgress(db preferenceSettingsExecutor, profileID, mediaItemID string, position, duration float64, thresholds userstore.ProgressThresholds) error {
+func setPlaybackProgress(db preferenceSettingsExecutor, profileID, mediaItemID string, position, duration float64, thresholds userstore.ProgressThresholds, acceptedAt time.Time) error {
 	position, completed, skip := userstore.ResolveProgressState(position, duration, thresholds)
 	if skip {
 		return nil
 	}
-	now := nowUTC()
+	// When recovering a lost sample, preserve its order relative to
+	// other plays that may still be waiting for expiry.
+	if acceptedAt.IsZero() {
+		acceptedAt = time.Now()
+	}
+	stamp := acceptedAt.UTC().Format(time.RFC3339)
 	query := `
 		INSERT INTO watch_progress (profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at)
 		SELECT ?, ?, ?, ?, ?, ` + visibleTimestampSQL + `
@@ -86,7 +91,7 @@ func setPlaybackProgress(db preferenceSettingsExecutor, profileID, mediaItemID s
 			updated_at = excluded.updated_at,
 			event_at = excluded.updated_at
 	`
-	_, err := db.Exec(query, profileID, mediaItemID, position, duration, completed, now, now, profileID, mediaItemID)
+	_, err := db.Exec(query, profileID, mediaItemID, position, duration, completed, stamp, stamp, profileID, mediaItemID)
 	if err != nil {
 		return fmt.Errorf("setting progress: %w", err)
 	}

@@ -1,7 +1,6 @@
 package userdb
 
 import (
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -60,14 +59,10 @@ func TestClearResumePositionNeverMovesTimestampsBack(t *testing.T) {
 // keeps a row written in its cutoff's second when that row's timestamp carries
 // fractional seconds, as the Jellyfin-compat writer stores it (#6122).
 func TestExpiryStopKeepsAFractionalWriteInTheCutoffSecond(t *testing.T) {
-	db, err := NewUserDB(filepath.Join(t.TempDir(), "user.db"), 1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	store := NewSQLiteUserStore(db.DB)
+	db := newSchemaDB(t)
+	store := NewSQLiteUserStore(db)
 	ctx := t.Context()
-	if _, err := db.DB.ExecContext(ctx, `INSERT INTO watch_progress (profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at)
+	if _, err := db.ExecContext(ctx, `INSERT INTO watch_progress (profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at)
 		VALUES ('p-1', 'episode-1', 0, 600, 1, '2026-12-01T01:43:49.325Z')`); err != nil {
 		t.Fatal(err)
 	}

@@ -136,6 +136,15 @@ still marks the item watched when it keeps the newer resume point. Marking the i
 unwatched deletes its progress row, so an expiry after that writes the play's
 position as before.
 
+Postgres stamps native progress and stops with the database clock that stamps
+accepted samples. When an expiry recovers a missing position, both user stores
+date it to the sample or attempt creation. If two plays lost their progress writes,
+the later sample then wins in either sweep order when the store can distinguish
+the times. Marking the item unwatched after both samples raises the visibility
+cutoff past both, so the first recovery after that reset takes precedence.
+A kept row retains its version hints and timestamp, so expiry alone does not
+move it up in Continue Watching.
+
 The SQLite user store keeps whole seconds, so there a write in the same second as the
 accept time also counts as newer. That errs toward keeping: an earlier write in that
 second hides the expired play's position only when the play's own write of it failed.
