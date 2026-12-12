@@ -417,6 +417,21 @@ func (x *NFOSeriesHarness) SeedPendingItem(contentID, title, contentType string)
 	})
 }
 
+// UseEpisodeLinker lets the match synthesize fallback episodes from
+// the files already seeded in the harness.
+func (x *NFOSeriesHarness) UseEpisodeLinker() {
+	linker := newFakeEpisodeLinkerFileRepo()
+	linker.groupFiles = x.h.fileRepo.groupFiles
+	linker.contentIDs = x.h.fileRepo.contentIDs
+	for _, files := range linker.groupFiles {
+		for _, file := range files {
+			linker.addFile(file)
+		}
+	}
+	x.h.fileRepo = &linker.fakeFileRepo
+	x.h.service.fileRepo = linker
+}
+
 // SeedFallbackEpisode seeds an episode row a failed earlier match left, with
 // the filename title the fallback gives it.
 func (x *NFOSeriesHarness) SeedFallbackEpisode(seriesID, contentID string, season, number int, title string) error {

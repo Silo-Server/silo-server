@@ -2,6 +2,7 @@ package metadata
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -285,36 +286,32 @@ func (m *matchSidecars) currentLocalSources(ctx context.Context, level string) (
 	return localSourcesInChain(chain), nil
 }
 
-// An administrator can enable a level after the match took its first
-// stamp. A scan may already have checked the series before these rows
-// existed. Record the newly enabled files now, so the next edit applies.
-// The series marker still protects first sight if a lookup fails.
-func (m *matchSidecars) baselineNewlyEnabledChildren(ctx context.Context, created seriesChildWrites) {
-	inScope := func(string) bool { return true }
-	if len(m.seasonSources) == 0 && len(created.seasons) > 0 {
-		sources, err := m.currentLocalSources(ctx, "season")
-		if err == nil && len(sources) > 0 {
-			m.seasons, err = localSeasonFingerprints(ctx, sources, m.childCtx, func(number int) bool {
-				return created.seasons[number] != ""
-			}, inScope)
-		}
+// An activation scan can see the series before the match writes its
+// children. Read back the rows only for newly enabled levels, after
+// fallback synthesis has filled gaps in the providers' results.
+func (m *matchSidecars) newlyEnabledChildren(ctx context.Context, seriesID string) ([]localSidecarChild, error) {
+	var seasons, episodes localSources
+	var err error
+	if len(m.seasonSources) == 0 && len(m.childCtx.seasonDirectoryPaths) > 0 {
+		seasons, err = m.currentLocalSources(ctx, "season")
 		if err != nil {
-			slog.WarnContext(ctx, "metadata: could not record newly enabled season files", "component", "metadata",
-				"folder_id", m.folderID, "content_id", m.contentID, "error", err)
+			return nil, err
 		}
 	}
-	if len(m.episodeSources) == 0 && len(created.episodes) > 0 {
-		sources, err := m.currentLocalSources(ctx, "episode")
-		if err == nil && len(sources) > 0 {
-			m.episodes, err = localEpisodeFingerprints(ctx, sources, m.childCtx, func(key episodeResultKey) bool {
-				return created.episodes[key] != ""
-			}, inScope)
-		}
+	if len(m.episodeSources) == 0 && len(m.childCtx.episodeFilePaths) > 0 {
+		episodes, err = m.currentLocalSources(ctx, "episode")
 		if err != nil {
-			slog.WarnContext(ctx, "metadata: could not record newly enabled episode files", "component", "metadata",
-				"folder_id", m.folderID, "content_id", m.contentID, "error", err)
+			return nil, err
 		}
 	}
+	if len(seasons) == 0 && len(episodes) == 0 {
+		return nil, nil
+	}
+	seasonIDs, episodeIDs, err := m.s.localSidecars.SeriesChildren(ctx, seriesID)
+	if err != nil {
+		return nil, err
+	}
+	return localSidecarChildren(ctx, m.folderID, seriesID, seasons, episodes, m.childCtx, seasonIDs, episodeIDs, func(string) bool { return true })
 }
 
 // storeChildRecords records the local files of children the match created.
@@ -324,7 +321,8 @@ func (m *matchSidecars) storeChildRecords(ctx context.Context, series *models.Me
 		return
 	}
 	m.at(ctx, matchSidecarBeforeChildWrite)
-	if len(created.seasons) == 0 && len(created.episodes) == 0 {
+	disabled := disabledChildPrefix(m.seasonSources, m.episodeSources)
+	if disabled == "" && len(created.seasons) == 0 && len(created.episodes) == 0 {
 		return
 	}
 	// A series whose files name another title applies none of its seasons or
@@ -336,8 +334,12 @@ func (m *matchSidecars) storeChildRecords(ctx context.Context, series *models.Me
 		}
 		return
 	}
-	m.baselineNewlyEnabledChildren(ctx, created)
+	children, err := m.newlyEnabledChildren(ctx, series.ContentID)
 	var records []localSidecarRecord
+	for _, child := range children {
+		child.record.Baseline = true
+		records = append(records, child.record)
+	}
 	add := func(target, id, fingerprint string) {
 		records = append(records, localSidecarRecord{
 			FolderID: m.folderID, TargetType: target, ContentID: id,
@@ -354,13 +356,19 @@ func (m *matchSidecars) storeChildRecords(ctx context.Context, series *models.Me
 			add(RefreshTargetEpisode, id, fingerprint)
 		}
 	}
-	if len(records) == 0 {
+	if len(records) > 0 {
+		err = errors.Join(err, m.s.localSidecars.Upsert(ctx, records))
+	}
+	if err == nil {
 		return
 	}
-	if err := m.s.localSidecars.Upsert(ctx, records); err != nil {
-		slog.WarnContext(ctx, "metadata: storing a match's season and episode sidecar records failed", "component", "metadata",
-			"folder_id", m.folderID, "content_id", series.ContentID, "error", err)
+	// A scan may have settled the folder digest before the rows appeared.
+	// Retry activation even when no file changes. Leave a newer item alone.
+	if disabled != "" {
+		err = errors.Join(err, m.s.localSidecars.AdvanceFolderDigest(ctx, m.folderID, series.ContentID, m.itemFingerprint, disabled))
 	}
+	slog.WarnContext(ctx, "metadata: storing a match's season and episode sidecar records failed", "component", "metadata",
+		"folder_id", m.folderID, "content_id", series.ContentID, "error", err)
 }
 
 // at runs the test hook for a stage.

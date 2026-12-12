@@ -357,6 +357,53 @@ func TestEnableEpisodeMetadataDuringMatch(t *testing.T) {
 	}
 }
 
+func TestActivationDuringFallbackMatch(t *testing.T) {
+	f := newMatchSeries(t)
+	f.x.UseEpisodeLinker()
+	f.x.SetLevelChain(sidecarFolderID, "episode")
+	f.x.AtMatchSidecarStage(metadata.AfterMatchItemCommit, func() {
+		f.x.SetLevelChain(sidecarFolderID, "episode", nfo.NewProvider())
+		f.scan(t)
+	})
+	f.match(t)
+	if got := f.episodeTitle(t, 1); got != "Episode 1" {
+		t.Fatalf("fallback title = %q", got)
+	}
+	writeNewerFile(t, f.episodeNFO(1), editedEpisodeNFO)
+	f.wantEditApplied(t)
+	if got := f.episodeTitle(t, 2); got != "Episode 1" {
+		t.Fatalf("untouched NFO replaced the fallback title with %q", got)
+	}
+}
+
+func TestFailedActivationAfterRepeatedScans(t *testing.T) {
+	f := newMatchSeries(t)
+	remote := &remoteEpisodeStubProvider{slug: "remote", episodes: map[int][]metadata.EpisodeResult{
+		1: {{SeasonNumber: 1, EpisodeNumber: 1, Title: "Remote title"}},
+		2: {{SeasonNumber: 2, EpisodeNumber: 1, Title: "Untouched"}},
+	}}
+	episodes := &failingEpisodeStamp{Provider: nfo.NewProvider()}
+	f.x.SetLevelChain(sidecarFolderID, "episode", remote)
+	f.x.AtMatchSidecarStage(metadata.AfterMatchItemCommit, func() {
+		f.x.SetLevelChain(sidecarFolderID, "episode", episodes, remote)
+		f.scan(t)
+		f.scan(t)
+		episodes.fail = true
+	})
+	f.match(t)
+	episodes.fail = false
+	// Retry without a folder change, then edit just one episode.
+	f.scan(t)
+	if got := f.episodeTitle(t, 1); got != "Remote title" {
+		t.Fatalf("retry replaced the remote title with %q", got)
+	}
+	writeNewerFile(t, f.episodeNFO(1), editedEpisodeNFO)
+	f.wantEditApplied(t)
+	if got := f.episodeTitle(t, 2); got != "Untouched" {
+		t.Fatalf("untouched NFO replaced the remote title with %q", got)
+	}
+}
+
 type failingEpisodeStamp struct {
 	*nfo.Provider
 	fail bool

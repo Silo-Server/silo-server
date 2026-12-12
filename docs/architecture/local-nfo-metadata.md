@@ -943,10 +943,13 @@ unmatched (`match_ignored_at`) is not processed and takes none.
   at that level records the files without applying them. Subsequent edits
   apply as usual. If a level becomes active during a match, a scan can
   see the series before its child rows exist. After writing the rows, the
-  match checks the saved chain for levels that were off and records the
-  current files of children it created at a newly enabled level. A scan's
-  own record always wins. An older scanner ignores these prefixes and can apply
-  untouched files on activation. See the
+  match checks the saved chain for levels that were off. If one became
+  active, it reads the stored child IDs after fallback synthesis and records
+  their files, including those of episodes the scanner supplied. The match
+  keeps any record a scan already stored. If a lookup or write fails, the
+  match clears the folder hash for a retry while retaining the disabled
+  levels, provided the item fingerprint still matches. An older scanner
+  ignores these markers and can apply untouched files on activation. See the
   [cluster cutover policy](api-contract.md#cluster-cutover-policy) for the
   supported recovery procedure.
 - **Symbolic links.** The folder digest records whether each sidecar name is a
@@ -993,9 +996,12 @@ unmatched (`match_ignored_at`) is not processed and takes none.
   every season and episode the series' files name has a row: a match marks a
   series matched before it writes its children, and a scan that lists it in
   between stores a marker instead, so the next scan looks the series up again.
-  A scan that counts the same number of missing rows again stores the digest,
-  so a file no row will take (an episode numbered in another order) costs one
-  more lookup, not one on every scan. One window remains: two full scans inside
+  A second scan with the same count stores the digest. A file that never
+  gets a row costs just one extra lookup. When a newly active
+  level still needs a baseline, the digest keeps those flags after a `|`.
+  Scans compare the part before `|` to skip unchanged folders. A later
+  check still recognizes first sight if the match stopped before recording
+  the child files. One window remains: two full scans inside
   one match's gap between the item commit and the child writes, with no child
   written between them, count the same number, so the second stores the digest.
   An episode edit made in that gap then waits for the next change to the

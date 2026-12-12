@@ -185,8 +185,15 @@ func seriesFolderDigest(previous *localSidecarRecord, digest string, missing int
 	if previous != nil {
 		old = previous.FolderDigest
 	}
-	marker := childBaselinePrefix(old, digest) + childrenPendingDigest(missing)
+	baseline := childBaselinePrefix(old, digest)
+	marker := baseline + childrenPendingDigest(missing)
 	if old == marker {
+		// Stop polling a stable gap, but keep first sight for rows that
+		// were still absent at activation. A later check must not apply
+		// an untouched file if the match failed to record it.
+		if baseline != childBaselinePrefix(digest) {
+			return digest + "|" + baseline
+		}
 		return digest
 	}
 	return marker
@@ -467,9 +474,10 @@ func (c *localSidecarCheck) runContents(ctx context.Context, contents []localSid
 func (c *localSidecarCheck) processOne(ctx context.Context, content localSidecarContent, stored map[string]localSidecarRecord) error {
 	digest, covered := c.folderDigest(content.Dirs)
 	record, recorded := stored[content.ContentID]
-	// A plain digest already covers both child levels. Keep the common
-	// unchanged path free of provider chain lookups.
-	if covered && recorded && record.FolderDigest == digest {
+	// A stable gap can carry first-sight flags after the folder hash.
+	// They govern missing records, not whether the folders changed.
+	checked, _, _ := strings.Cut(record.FolderDigest, "|")
+	if covered && recorded && checked == digest {
 		return nil
 	}
 	prefix := ""
@@ -492,7 +500,7 @@ func (c *localSidecarCheck) processOne(ctx context.Context, content localSidecar
 	case covered:
 		if prefix != "" {
 			digest = prefix + digest
-			if recorded && record.FolderDigest == digest {
+			if recorded && checked == digest {
 				return nil
 			}
 		}
