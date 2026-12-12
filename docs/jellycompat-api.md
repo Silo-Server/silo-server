@@ -994,10 +994,11 @@ starting another.
 
 `POST /Users/AuthenticateByName` selects the same profile whether the account
 signs in with its username or email address. Without a `#profile` suffix, it
-first looks for a profile named after the account's username. If none matches,
-it signs in only if exactly one profile has no PIN. An explicit
-suffix selects the named profile. A PIN-protected profile still requires
-`password#pin`.
+it selects the profile named after the account's username and rejects
+ambiguous matches. If none matches, sign-in requires exactly one profile
+without a PIN. An explicit suffix selects the named profile. Only local
+accounts can use `password#PIN` to sign in to a PIN-protected profile.
+Directory sign-in sends the password as typed.
 
 Sign-in refuses an account holding a temporary password with `401` and a message to
 sign in to Silo first: Jellyfin clients cannot run the password change it requires
