@@ -15,6 +15,7 @@ import { adminRefreshPerson, adminUpdatePerson } from "@/api/v2/people";
 import type { ItemDetail, Person, UpdatePersonRequest } from "@/api/types";
 import { getPerson, refreshPerson, type PersonRefreshResult } from "@/api/v2/people";
 import { isNotFoundProblem } from "@/api/v2/request";
+import { recoverPersonMissingAfterSocketGap } from "@/components/realtimeCatalogInvalidation";
 import { scheduleWhenIdle } from "@/lib/routeChunkPrefetch";
 
 import { personKeys, requestKeys } from "./keys";
@@ -114,10 +115,11 @@ export function observePersonRefresh(queryClient: QueryClient, id: string) {
     if (needed && !observing) {
       observer.subscribe((result) => {
         // A person the profile can no longer see can mean a lowered rating
-        // limit, which also changes what other people's missing lists may show.
-        // Drop them when the person first turns out hidden, not on every poll.
+        // limit that no event announced, which also changes what every missing
+        // list may show: they restart as after a socket gap, once when the
+        // person first turns out hidden, not on every poll.
         const notFound = isNotFoundProblem(result.error);
-        if (notFound && !hidden) void dropPersonMissingLists(queryClient);
+        if (notFound && !hidden) void recoverPersonMissingAfterSocketGap(queryClient);
         hidden = notFound;
         // Presigned URLs can rotate before the job finishes; this is not completion.
         if (
@@ -311,8 +313,8 @@ export function useUpdatePersonMetadata(id: string | undefined) {
 
 /**
  * Drops every cached person missing list that holds pages, after the server
- * refused one or hid a person: a lowered rating limit can do either, and it
- * changes what every person's list may show. Dropped lists are not read
+ * refused one: a lowered rating limit can do that, and it changes what every
+ * person's list may show. Dropped lists are not read
  * again; a shown one waits behind its retry. `reload` names a list to load
  * again from its first page even without pages; `keep` one to leave alone.
  */

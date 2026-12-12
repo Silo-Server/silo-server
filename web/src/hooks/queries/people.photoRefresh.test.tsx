@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, QueryObserver, useQuery } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -250,9 +250,9 @@ describe("person refresh and cached item credits", () => {
     },
   );
 
-  it("drops cached missing lists once when a background read finds the person hidden", async () => {
+  it("restarts every missing list once when a background read finds the person hidden", async () => {
     // The page has moved on, but a cached related item keeps the person read
-    // polling; a 404 there can mean a lowered rating limit that also changes
+    // polling; a 404 there can mean a lowered rating limit, which also changes
     // what other people's missing lists may show.
     const { client, fetchMock } = setup();
     fetchMock.mockImplementation(async () =>
@@ -265,16 +265,33 @@ describe("person refresh and cached item credits", () => {
         404,
       ),
     );
-    const other = requestKeys.personMissing("8", undefined);
-    const list = { pages: [{ tmdb_linked: true, items: [] }], pageParams: [undefined] };
-    client.setQueryData(other, list);
+    const cached = requestKeys.personMissing("8", undefined);
+    const list = (name: string) => ({
+      pages: [{ tmdb_linked: true, items: [{ title: name }] }],
+      pageParams: [undefined],
+    });
+    client.setQueryData(cached, list("cached"));
+    // Another person's list is on screen, its first page still loading under
+    // the old access.
+    const shown = requestKeys.personMissing("9", undefined);
+    let releaseOld: (value: unknown) => void = () => {};
+    const reads = vi
+      .fn()
+      .mockImplementationOnce(() => new Promise((resolve) => (releaseOld = resolve)))
+      .mockResolvedValue(list("new"));
+    const screen = new QueryObserver(client, { queryKey: shown, queryFn: reads });
+    const unsubscribe = screen.subscribe(() => {});
 
     observePersonRefresh(client, personId);
 
-    await waitFor(() => expect(client.getQueryData(other)).toBeUndefined());
-    // Later polls that still find the person hidden leave a reloaded list alone.
-    client.setQueryData(other, list);
+    await waitFor(() => expect(client.getQueryData(cached)).toBeUndefined());
+    releaseOld(list("old"));
+    await waitFor(() => expect(client.getQueryData(shown)).toEqual(list("new")));
+    // Later polls that still find the person hidden leave the lists alone.
+    client.setQueryData(cached, list("cached"));
     await act(() => client.refetchQueries({ queryKey: personKeys.detail(personId) }));
-    expect(client.getQueryData(other)).toEqual(list);
+    expect(client.getQueryData(cached)).toEqual(list("cached"));
+    expect(reads).toHaveBeenCalledTimes(2);
+    unsubscribe();
   });
 });

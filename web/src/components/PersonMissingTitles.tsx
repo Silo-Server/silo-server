@@ -55,7 +55,7 @@ export default function PersonMissingTitles({
         return false;
       }
       // Otherwise the client's own policy, read the way TanStack reads it.
-    const retry = queryClient.getDefaultOptions().queries?.retry;
+      const retry = queryClient.getDefaultOptions().queries?.retry;
       if (typeof retry === "function") return retry(failureCount, failure);
       if (typeof retry === "number") return failureCount < retry;
       return retry ?? failureCount < 3;
