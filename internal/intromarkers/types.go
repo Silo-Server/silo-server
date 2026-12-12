@@ -352,6 +352,7 @@ type MarkerPatch struct {
 	DetectedAt   time.Time
 
 	ReplaceScannerIntro bool
+	IntroCopySource     *models.MediaFile
 }
 
 // MarkerWithdrawal takes back a file's marker of one kind that local analysis

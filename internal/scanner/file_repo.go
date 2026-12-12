@@ -1535,6 +1535,41 @@ type markerMutationState struct {
 	preview            segmentState
 }
 
+func (s *markerMutationState) matchesScannerIntro(expected *models.MediaFile) bool {
+	return expected != nil && existingSegmentPayload(s.intro, s.existingSource).Source == models.MarkerSourceScanner &&
+		s.intro.matchesIntro(expected) && sameIntroChapters(s.file.Chapters, expected.Chapters)
+}
+
+func loadMarkerWriteState(ctx context.Context, tx pgx.Tx, fileID int, update *MarkerUpdate) (markerMutationState, error) {
+	if update == nil || update.IntroCopySource == nil {
+		return loadMarkerMutationState(ctx, tx, fileID, update != nil && update.ReplaceScannerIntro)
+	}
+	// A season comparison can correct the source after a chapter pass
+	// selected it. Lock both versions in file ID order through the copy.
+	expected := update.IntroCopySource
+	if expected.ID == fileID || update.ExpectedFile == nil || expected.EpisodeID == "" ||
+		expected.EpisodeID != update.ExpectedFile.EpisodeID {
+		return markerMutationState{}, ErrStaleMarkerUpdate
+	}
+	source, err := loadMarkerMutationState(ctx, tx, min(expected.ID, fileID), true)
+	if err != nil {
+		return markerMutationState{}, err
+	}
+	target, err := loadMarkerMutationState(ctx, tx, max(expected.ID, fileID), true)
+	if err != nil {
+		return markerMutationState{}, err
+	}
+	if expected.ID > fileID {
+		source, target = target, source
+	}
+	if models.MarkerFileIdentity(&source.file) != models.MarkerFileIdentity(expected) ||
+		!source.matchesScannerIntro(expected) || !ptrFloatEqual(source.intro.start, update.IntroStart) ||
+		!ptrFloatEqual(source.intro.end, update.IntroEnd) || !sameIntroChapters(target.file.Chapters, update.ExpectedFile.Chapters) {
+		return markerMutationState{}, ErrStaleMarkerUpdate
+	}
+	return target, nil
+}
+
 func (r *FileRepository) upsertAndClearMarkers(ctx context.Context, fileID int, update *MarkerUpdate, clearSegments []string) (bool, error) {
 	hasUpdate := update != nil && update.HasAnySegment()
 	if hasUpdate && update.MarkersSource == "" && len(update.RefreshedProviders) == 0 {
@@ -1554,8 +1589,7 @@ func (r *FileRepository) upsertAndClearMarkers(ctx context.Context, fileID int, 
 	}
 	defer tx.Rollback(ctx)
 
-	replaceIntro := update != nil && update.ReplaceScannerIntro
-	state, err := loadMarkerMutationState(ctx, tx, fileID, replaceIntro)
+	state, err := loadMarkerWriteState(ctx, tx, fileID, update)
 	if err != nil {
 		return false, err
 	}
@@ -1563,16 +1597,18 @@ func (r *FileRepository) upsertAndClearMarkers(ctx context.Context, fileID int, 
 		return false, ErrStaleMarkerUpdate
 	}
 	before := state
-	if replaceIntro {
+	if update != nil && update.ReplaceScannerIntro {
 		// Only the observed scanner result can be replaced. The row stays
 		// locked through validation and the write.
 		if update.MarkersSource != models.MarkerSourceScanner || update.IntroStart == nil || update.IntroEnd == nil ||
-			update.ExpectedFile == nil || existingSegmentPayload(state.intro, state.existingSource).Source != models.MarkerSourceScanner ||
-			!state.intro.matchesIntro(update.ExpectedFile) ||
-			!sameIntroChapters(state.file.Chapters, update.ExpectedFile.Chapters) {
+			!state.matchesScannerIntro(update.ExpectedFile) {
 			return false, ErrStaleMarkerUpdate
 		}
-		state.intro = segmentState{}
+		// Switching detectors can override chapter precedence. A revision
+		// of the same detector still gets the normal duplicate check.
+		if !ptrStringEqual(state.intro.algorithm, &update.MarkersAlgorithm) {
+			state.intro = segmentState{}
+		}
 	}
 	mutationAt := time.Now().UTC()
 	if update != nil && !update.DetectedAt.IsZero() {

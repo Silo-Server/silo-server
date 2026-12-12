@@ -387,7 +387,8 @@ func TestCorrectDisplacedIntroOnEachComparedVersion(t *testing.T) {
 		}
 	}
 	a := &Analyzer{repo: repo, extractor: &fakeFingerprintExtractor{}, config: cfg, logger: slog.New(slog.DiscardHandler)}
-	scanIntroFiles(t, pool, a, ids)
+	// The first file is the earlier copy of the source episode.
+	first := scanIntroFiles(t, pool, a, ids)[0]
 	check := func() {
 		t.Helper()
 		for _, id := range []int{ids[0], ids[1], source, fresh, other} {
@@ -420,23 +421,48 @@ func TestCorrectDisplacedIntroOnEachComparedVersion(t *testing.T) {
 	}
 	scanIntroFiles(t, pool, a, ids)
 	check()
-	var ep string
-	if err := pool.QueryRow(ctx, "SELECT episode_id FROM media_files WHERE id=$1", source).Scan(&ep); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := a.AnalyzeEpisodeKinds(ctx, ep, EpisodeMarkerKinds{Intro: true}); err != nil {
-		t.Fatal(err)
+	refresh, err := a.AnalyzeEpisodeKinds(ctx, first.EpisodeID, EpisodeMarkerKinds{Intro: true})
+	if err != nil || len(refresh.Errors) != 0 || refresh.ChromaprintMarkersWritten != 0 {
+		t.Fatalf("refresh rewrote unchanged corrections: writes=%d, err=%v, errors=%v", refresh.ChromaprintMarkersWritten, err, refresh.Errors)
 	}
 	check()
 
+	checkRevisionAfterProbe(t, pool, a, first, source)
+	var start float64
+	scanIntroFiles(t, pool, a, ids)
+	if err := pool.QueryRow(ctx, "SELECT intro_start FROM media_files WHERE id=$1", source).Scan(&start); err != nil || start != 730 {
+		t.Fatalf("new chapter outside the sample: start=%v, err=%v", start, err)
+	}
+}
+
+func checkRevisionAfterProbe(t *testing.T, pool *pgxpool.Pool, a *Analyzer, first Candidate, source int) {
+	t.Helper()
+	ctx := t.Context()
+	// A new comparison would move an existing correction from 18 seconds
+	// back to 12. It reads the original chapter before a concurrent probe.
+	if wrote, err := a.repo.PatchMarker(ctx, MarkerPatch{
+		Kind: kindIntro, FileID: source, Source: models.MarkerSourceScanner,
+		Algorithm: markers.ChromaprintDisplacedAlgorithm, Start: 18, End: 67, Confidence: 0.90,
+	}); err != nil || !wrote {
+		t.Fatalf("seeding earlier correction: wrote=%t, err=%v", wrote, err)
+	}
+	beforeProbe, err := a.repo.ListCandidatesForGroup(ctx, first.MediaFolderID, first.SeasonID, first.AnalysisGroupKey())
+	if err != nil {
+		t.Fatal(err)
+	}
 	// A later probe can supply a chapter the comparison never sampled.
 	if _, err := pool.Exec(ctx, `UPDATE media_files SET chapters='[{"title":"Intro","start_seconds":730,"end_seconds":779}]' WHERE id=$1`, source); err != nil {
 		t.Fatal(err)
 	}
-	scanIntroFiles(t, pool, a, ids)
+	summary, err := a.analyzeGroup(ctx, newCandidateGroup(beforeProbe, kindIntro), analyzeGroupOptions{
+		force: true, patchFileIDs: map[int]struct{}{source: {}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	var start float64
-	if err := pool.QueryRow(ctx, "SELECT intro_start FROM media_files WHERE id=$1", source).Scan(&start); err != nil || start != 730 {
-		t.Fatalf("new chapter outside the sample: start=%v, err=%v", start, err)
+	if err := pool.QueryRow(ctx, "SELECT intro_start FROM media_files WHERE id=$1", source).Scan(&start); err != nil || start != 18 || len(summary.Errors) == 0 {
+		t.Fatalf("revision used obsolete chapters: start=%v, err=%v, errors=%v", start, err, summary.Errors)
 	}
 }
 
@@ -494,5 +520,57 @@ func TestChapterFallbackAfterProbePostgres(t *testing.T) {
 	got := read()
 	if !got.marker(kindIntro).present() || *got.IntroStart != 730 || *got.IntroEnd != 779 {
 		t.Fatal("retry did not restore the new 730–779 second chapter")
+	}
+}
+
+// A forced pass may lose its source write to another scan. A scheduled
+// pass may already have selected that same chapter for copying.
+func TestChapterCopyAfterSourceCorrectionPostgres(t *testing.T) {
+	pool := movieTestPool(t)
+	ctx := t.Context()
+	source := seedSilenceBackfillFixture(t, pool)[0]
+	var ep string
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO media_files (media_folder_id, file_path, episode_id, season_number,
+			episode_number, file_size, file_hash, duration, edition_key)
+		SELECT media_folder_id, file_path || '.copy', episode_id, season_number,
+			episode_number, file_size, file_hash || '.copy', duration, 'other'
+		FROM media_files WHERE id = $1 RETURNING episode_id`, source).Scan(&ep); err != nil {
+		t.Fatal(err)
+	}
+	repo := NewRepository(pool)
+	a := &Analyzer{repo: repo, config: DefaultConfig("ffmpeg"), logger: slog.New(slog.DiscardHandler)}
+	files, err := repo.ListCandidatesForEpisode(ctx, ep)
+	if err != nil || len(files) != 2 || files[0].FileID != source {
+		t.Fatalf("reading versions: count=%d, err=%v", len(files), err)
+	}
+	correction := introPatch(files[0], Segment{Start: 12, End: 72, Confidence: 0.9, Algorithm: markers.ChromaprintDisplacedAlgorithm})
+	correction.ReplaceScannerIntro = true
+	if wrote, err := repo.PatchMarker(ctx, correction); err != nil || !wrote {
+		t.Fatalf("correcting source: wrote=%t, err=%v", wrote, err)
+	}
+	for _, force := range []bool{true, false} {
+		a.processChapterCandidates(ctx, files, chapterProcessingOptions{forceExistingScanner: force, allowEpisodeCopy: true})
+		var start *float64
+		if err := pool.QueryRow(ctx, "SELECT intro_start FROM media_files WHERE id=$1", files[1].FileID).Scan(&start); err != nil {
+			t.Fatal(err)
+		}
+		if start != nil {
+			t.Fatalf("force=%t: copied a rejected chapter at %.3f", force, *start)
+		}
+	}
+
+	// A fresh pass can still copy a new chapter it just wrote.
+	if _, err := pool.Exec(ctx, `UPDATE media_files SET chapters='[{"title":"Opening","start_seconds":11,"end_seconds":71}]' WHERE id=$1`, source); err != nil {
+		t.Fatal(err)
+	}
+	files, err = repo.ListCandidatesForEpisode(ctx, ep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, summary, _, _ := a.processChapterCandidates(ctx, files, chapterProcessingOptions{allowEpisodeCopy: true})
+	var start float64
+	if err := pool.QueryRow(ctx, "SELECT intro_start FROM media_files WHERE id=$1", files[1].FileID).Scan(&start); err != nil || start != 11 {
+		t.Fatalf("copy of new chapter: start=%v, err=%v, errors=%v", start, err, summary.Errors)
 	}
 }

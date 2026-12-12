@@ -22,6 +22,14 @@ func introPatch(c Candidate, segment Segment) MarkerPatch {
 	}
 }
 
+// Use the exact result just stored when copying or comparing in the same pass.
+func (c *Candidate) applyIntroPatch(patch MarkerPatch) {
+	c.IntroStart, c.IntroEnd = &patch.Start, &patch.End
+	c.IntroMarkersSource, c.IntroMarkersAlgorithm = &patch.Source, &patch.Algorithm
+	c.IntroMarkersConfidence, c.IntroMarkersDetectedAt = &patch.Confidence, &patch.DetectedAt
+	c.ProviderIntros = nil
+}
+
 // When a comparison no longer finds an intro, the file may still have a
 // usable chapter outside the sample. Replace the observed audio atomically
 // so a failed write leaves the old timing in place for the retry.

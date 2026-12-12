@@ -954,6 +954,7 @@
 ./internal/intromarkers TestReconcileRecapOffsetIntrosPostgres
 ./internal/intromarkers TestCorrectDisplacedIntroOnEachComparedVersion
 ./internal/intromarkers TestChapterFallbackAfterProbePostgres
+./internal/intromarkers TestChapterCopyAfterSourceCorrectionPostgres
 
 # Credits tail failures replace legacy metadata verdicts and back off.
 ./internal/intromarkers TestMovieTailFailureReplacesMetadataUnusableRowPostgres

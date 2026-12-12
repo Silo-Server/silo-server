@@ -91,9 +91,12 @@ for a single item does not take the lock.
    into the next chapter. It withdraws a version copy (`episode-version-copy:v1`)
    once no version of the episode it could be copied from (a duration within
    three seconds) produces an intro with its start, and copies again from a
-   version that placed or kept its chapter intro in that run. A chapter
-   after a recap cannot supply or preserve a copy. The detector compares the
-   file's season group again even when its stored analysis still stands.
+   version that placed or kept its chapter intro in that run. To publish
+   a copy, the writer locks both files in ID order and verifies that the
+   source still holds the selected chapter marker and both chapter lists
+   still agree with the scan. A chapter after a recap cannot supply or
+   preserve a copy. The detector compares the file's season group again
+   even when its stored analysis still stands.
    The silence backfill runs after the nightly episode pass and leaves
    withdrawals to that pass, which can compare the whole group.
 2. **Chromaprint with silence edges** (`chromaprint:v5`). Remaining files are
@@ -235,9 +238,10 @@ the scanner restores it even if it falls outside the audio sample. Both
 this fallback and a correction of a displaced chapter replace the observed
 scanner marker in one transaction. Under a row lock the writer checks the
 file identity, the previous marker and the chapter titles and bounds in
-order. The chapter pass also checks those inputs before replacing a
-previous correction. A new probe can change the chapters even when the
-file identity stays the same. Thumbnail updates do not affect this check.
+order. The chapter pass and later audio comparisons also check those
+inputs before revising a correction. A new probe can change the chapters
+even when the file identity stays the same. Thumbnail updates do not
+affect this check.
 A failed replacement leaves the old marker available for playback until
 the next attempt. Without a fallback,
 `WithdrawMarker` clears only the scanner result that the comparison read.

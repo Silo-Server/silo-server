@@ -901,13 +901,7 @@ func (a *Analyzer) processChapterCandidates(ctx context.Context, candidates []Ca
 		}
 		segment, ok := detected[i], found[i]
 		if !a.chapterMayPlaceIntro(ctx, candidate, segment, ok, chapterSources[candidate.EpisodeID], opts, &summary, withdrawn) {
-			// A kept chapter intro is still a source for the episode's other
-			// versions, such as one whose stale copy was just withdrawn. A
-			// legacy chapter:silence:v1 end may run far past its chapter, so
-			// it is not copied.
-			if kept, current := currentChapterIntro(candidate, segment, ok); current && kept.Algorithm != legacyChapterSilenceAlgorithm {
-				addChapterSource(directByEpisode, candidate, kept)
-			}
+			addStoredChapterSource(directByEpisode, candidate, segment, ok)
 			continue
 		}
 		if !ok {
@@ -938,9 +932,10 @@ func (a *Analyzer) processChapterCandidates(ctx context.Context, candidates []Ca
 			summary.ChapterMarkersWritten++
 			patch.ExpectedFile = nil
 			chapterIntros[candidate.FileID] = patch
+			candidate.applyIntroPatch(patch)
 		}
 		directFileIDs[candidate.FileID] = struct{}{}
-		addChapterSource(directByEpisode, candidate, segment)
+		addStoredChapterSource(directByEpisode, candidate, segment, true)
 	}
 
 	if !opts.allowEpisodeCopy || len(directByEpisode) == 0 || len(remaining) == 0 {
@@ -1042,6 +1037,7 @@ func (a *Analyzer) copyChapterIntrosToVersions(ctx context.Context, remaining []
 		}
 		patch := introPatch(candidate, Segment{Start: source.segment.Start, End: source.segment.End,
 			Confidence: confidence, Algorithm: EpisodeVersionCopyAlgorithm})
+		patch.IntroCopySource = source.candidate.expectedFile()
 		applied, patchErr := a.repo.PatchMarker(ctx, patch)
 		if patchErr != nil {
 			msg := fmt.Sprintf("file %d: %v", candidate.FileID, patchErr)
@@ -1053,6 +1049,7 @@ func (a *Analyzer) copyChapterIntrosToVersions(ctx context.Context, remaining []
 		if applied {
 			summary.EpisodeVersionMarkersCopied++
 			patch.ExpectedFile = nil
+			patch.IntroCopySource = nil
 			chapterIntros[candidate.FileID] = patch
 		}
 	}
@@ -1180,6 +1177,15 @@ func (a *Analyzer) recordSilenceAttempt(ctx context.Context, candidate Candidate
 	if err := a.repo.UpsertSilenceRefinementAttempt(ctx, attempt); err != nil {
 		summary.Errors = append(summary.Errors, fmt.Sprintf("file %d: %v", candidate.FileID, err))
 		a.logger.WarnContext(ctx, "intro marker silence attempt record failed", "file_id", candidate.FileID, "error", err)
+	}
+}
+
+// A skipped write may mean either that the chapter already matched or
+// that a newer correction won. Only offer a stored chapter for copying.
+// Legacy silence extensions can run far past the actual chapter.
+func addStoredChapterSource(sources map[string][]chapterSourceMarker, c Candidate, segment Segment, ok bool) {
+	if kept, current := currentChapterIntro(c, segment, ok); current && kept.Algorithm != legacyChapterSilenceAlgorithm {
+		addChapterSource(sources, c, kept)
 	}
 }
 
@@ -1319,10 +1325,7 @@ func (a *Analyzer) analyzeJob(ctx context.Context, job groupJob, opts analyzeGro
 	for i := range job.group.Candidates {
 		c := &job.group.Candidates[i]
 		if patch, ok := job.chapterIntros[c.FileID]; ok {
-			c.IntroStart, c.IntroEnd = &patch.Start, &patch.End
-			c.IntroMarkersSource, c.IntroMarkersAlgorithm = &patch.Source, &patch.Algorithm
-			c.IntroMarkersConfidence, c.IntroMarkersDetectedAt = &patch.Confidence, &patch.DetectedAt
-			c.ProviderIntros = nil
+			c.applyIntroPatch(patch)
 		} else if _, withdrawn := job.unsettledFileIDs[c.FileID]; withdrawn {
 			// The chapter pass already cleared this marker. The comparison
 			// can now write an ordinary match against the empty slot.
@@ -1624,8 +1627,8 @@ func (a *Analyzer) analyzeGroup(ctx context.Context, group candidateGroup, opts 
 			continue
 		}
 		patch := introPatch(candidate, segment)
-		displaced := segment.Algorithm == markers.ChromaprintDisplacedAlgorithm && chapterClassIntro(candidate)
-		patch.ReplaceScannerIntro = displaced
+		// A revision depends on the same chapter evidence as the first correction.
+		patch.ReplaceScannerIntro = segment.Algorithm == markers.ChromaprintDisplacedAlgorithm
 		applied, patchErr := a.repo.PatchMarker(ctx, patch)
 		if patchErr != nil {
 			writeFailures++
@@ -1636,7 +1639,7 @@ func (a *Analyzer) analyzeGroup(ctx context.Context, group candidateGroup, opts 
 		}
 		if applied {
 			summary.ChromaprintMarkersWritten++
-			if displaced {
+			if patch.ReplaceScannerIntro && chapterClassIntro(candidate) {
 				summary.DisplacedChapterIntrosWithdrawn++
 				if corrected == nil {
 					corrected = make(map[int]bool)
