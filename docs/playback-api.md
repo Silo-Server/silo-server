@@ -291,8 +291,8 @@ has no active room caller and Android's room UI remains disabled.
 
 Progress accepts `{installation_id, sequence, position, is_paused}`. `sequence`
 is a positive 64-bit integer the client allocates once per sample for the
-session. The server applies it with a compare-and-set on the attempt row
-(`UPDATE ... WHERE stopped_at IS NULL AND last_sequence < $sequence`), so a
+session. The server applies it with a compare-and-set on the attempt row (it
+locks and updates the row only `WHERE stopped_at IS NULL AND last_sequence < $sequence`), so a
 higher sequence wins even when `position` moves backward, and no in-memory
 session is required: any replica accepts progress for any live attempt. The
 receipt is `{outcome, accepted?}`, where `accepted` is the latest committed
@@ -309,14 +309,13 @@ receipt is `{outcome, accepted?}`, where `accepted` is the latest committed
 | Attempt ended after it stayed paused too long | 410 `playback_session_paused_timeout` when the start listed `paused_timeout_v1`, otherwise 410 `playback_session_ended` |
 | Attempt already stopped otherwise, or unknown | 404 |
 
-An applied sample is persisted through the shared progress writers (resume
-position, scrobbles), from the live session when this replica holds it and from
-the attempt row otherwise. The writers run after the compare-and-set and the
-resume position is last-write-wins, so after writing, the server re-reads the
-row and rewrites if a newer sample landed meanwhile (on this or another
-replica); the stored resume position ends at the row's latest sample. A
-replayed sample persists again, since the client retried because the first
-reply was lost. An attempt started with `progress_persistence: "client"`
+The server persists an applied sample from the live session when this replica
+holds it and from the attempt row otherwise. It checks for a newer sequence
+after writing. A replay retries persistence in case the first write failed,
+using the original acceptance time. Retrying an older heartbeat therefore
+cannot replace a newer seek or completion from another device. An idle or
+paused session that expires without reporting progress leaves the resume
+point alone. An attempt started with `progress_persistence: "client"`
 records no resume position; multi-part audiobooks use it and report their
 global position through `POST /api/v2/sync/progress`.
 

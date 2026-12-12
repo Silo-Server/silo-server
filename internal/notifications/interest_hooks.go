@@ -411,11 +411,11 @@ func (s *interestTrackingStore) UpdateProgress(ctx context.Context, profileID, m
 var _ userstore.SequencedPlaybackProgressWriter = (*interestTrackingStore)(nil)
 
 func (s *interestTrackingStore) WriteSequencedPlaybackProgress(
-	ctx context.Context, sessionID string, sequence int64, profileID, mediaItemID string,
+	ctx context.Context, sample userstore.PlaybackSample, profileID, mediaItemID string,
 	position, duration float64, thresholds userstore.ProgressThresholds, hints userstore.VersionHints,
 ) (written, completed bool, err error) {
 	before := s.currentProgressState(ctx, profileID, mediaItemID)
-	written, completed, err = userstore.WritePlaybackProgress(ctx, s.UserStore, sessionID, sequence, profileID, mediaItemID, position, duration, thresholds, hints)
+	written, completed, err = userstore.WritePlaybackProgress(ctx, s.UserStore, sample, profileID, mediaItemID, position, duration, thresholds, hints)
 	if written {
 		s.queueOnTransition(profileID, mediaItemID, before, progressStateFromValues(position, duration, thresholds), time.Now())
 	}

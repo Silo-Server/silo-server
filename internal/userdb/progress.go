@@ -21,59 +21,31 @@ type WatchHistoryEntry = userstore.WatchHistoryEntry
 // UpdateProgress stores the latest resume position, including backward seeks.
 // Completion is a watched latch, and completing clears the resume position.
 func UpdateProgress(db *sql.DB, profileID, mediaItemID string, position, duration float64, thresholds userstore.ProgressThresholds) error {
-	position, completed, skip := userstore.ResolveProgressState(position, duration, thresholds)
-	if skip {
-		return nil
-	}
-	now := nowUTC()
-	// Mirrors the Postgres pgstore UpdateProgress: `completed` is a one-way
-	// watched latch; position resets to 0 on completion so `position_seconds
-	// > 0` means "has a resume point". Position itself is last-write-wins —
-	// a deliberate backward seek is a legitimate resume point (the old MAX
-	// clamp made "rewind and stop" resume at the stale, later position).
-	// Rewatching a completed row still re-enters Continue Watching (stored
-	// position is 0, any heartbeat replaces it) while the watched flag
-	// survives.
-	query := `
-		INSERT INTO watch_progress (profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at)
-		SELECT ?, ?, ?, ?, ?, ` + visibleTimestampSQL + `
-		FROM (SELECT 1) seed
-		LEFT JOIN hidden_history_items hhi
-		  ON hhi.profile_id = ?
-		 AND hhi.media_item_id = ?
-		WHERE true
-		ON CONFLICT(profile_id, media_item_id) DO UPDATE SET
-			position_seconds = CASE WHEN excluded.completed = 1 THEN 0
-				ELSE excluded.position_seconds END,
-			duration_seconds = excluded.duration_seconds,
-			completed = CASE WHEN excluded.completed = 1
-				THEN 1 ELSE watch_progress.completed END,
-			updated_at = excluded.updated_at,
-			event_at = excluded.updated_at
-	`
-	_, err := db.Exec(query, profileID, mediaItemID, position, duration, completed, now, now, profileID, mediaItemID)
-	if err != nil {
-		return fmt.Errorf("updating progress: %w", err)
-	}
-	return nil
+	return SetProgress(db, profileID, mediaItemID, position, duration, thresholds)
 }
 
-// SetProgress stores the latest position after the min-resume threshold.
-// The completed flag stays a one-way watched
-// latch: only ClearProgress/ClearProgressBatch (mark unwatched) release it.
 func SetProgress(db *sql.DB, profileID, mediaItemID string, position, duration float64, thresholds userstore.ProgressThresholds) error {
-	return setPlaybackProgress(db, profileID, mediaItemID, position, duration, thresholds)
+	_, err := setPlaybackProgress(db, profileID, mediaItemID, position, duration, thresholds, nil, nil)
+	return err
 }
 
-func setPlaybackProgress(db preferenceSettingsExecutor, profileID, mediaItemID string, position, duration float64, thresholds userstore.ProgressThresholds) error {
+// Keep the exact sample time separate from the whole-second visible timestamp.
+// For rows without a sample time, julianday handles fractional Jellyfin writes.
+func setPlaybackProgress(db preferenceSettingsExecutor, profileID, mediaItemID string, position, duration float64, thresholds userstore.ProgressThresholds, sample *userstore.PlaybackSample, hints *userstore.VersionHints) (bool, error) {
 	position, completed, skip := userstore.ResolveProgressState(position, duration, thresholds)
 	if skip {
-		return nil
+		return false, nil
 	}
-	now := nowUTC()
+	ordered := sample != nil && !sample.AcceptedAt.IsZero()
+	at := time.Now()
+	var sessionID string
+	if ordered {
+		at, sessionID = sample.AcceptedAt, sample.SessionID
+	}
+	stamp := at.UTC().Format(time.RFC3339)
 	query := `
-		INSERT INTO watch_progress (profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at)
-		SELECT ?, ?, ?, ?, ?, ` + visibleTimestampSQL + `
+		INSERT INTO watch_progress (profile_id, media_item_id, position_seconds, duration_seconds, completed, resume_at_ns, resume_session_id, updated_at)
+		SELECT ?, ?, ?, ?, ?, ?, NULLIF(?, ''), ` + visibleTimestampSQL + `
 		FROM (SELECT 1) seed
 		LEFT JOIN hidden_history_items hhi
 		  ON hhi.profile_id = ?
@@ -83,14 +55,26 @@ func setPlaybackProgress(db preferenceSettingsExecutor, profileID, mediaItemID s
 			position_seconds = excluded.position_seconds,
 			duration_seconds = excluded.duration_seconds,
 			completed = watch_progress.completed OR excluded.completed,
+			resume_at_ns = excluded.resume_at_ns,
+			resume_session_id = excluded.resume_session_id,
 			updated_at = excluded.updated_at,
 			event_at = excluded.updated_at
+		WHERE NOT ? OR CASE WHEN watch_progress.resume_at_ns IS NOT NULL
+			THEN watch_progress.resume_at_ns < excluded.resume_at_ns
+			ELSE julianday(watch_progress.updated_at) < julianday(?) END
 	`
-	_, err := db.Exec(query, profileID, mediaItemID, position, duration, completed, now, now, profileID, mediaItemID)
+	result, err := db.Exec(query, profileID, mediaItemID, position, duration, completed, at.UnixNano(), sessionID, stamp, stamp, profileID, mediaItemID, ordered, stamp)
 	if err != nil {
-		return fmt.Errorf("setting progress: %w", err)
+		return false, fmt.Errorf("setting progress: %w", err)
 	}
-	return nil
+	n, err := result.RowsAffected()
+	if err != nil || n == 0 {
+		return false, err
+	}
+	if hints != nil {
+		_, err = updatePlaybackProgressHints(db, profileID, mediaItemID, *hints)
+	}
+	return true, err
 }
 
 // SetProgressAt writes progress using an explicit timestamp and completion state.
@@ -388,7 +372,7 @@ func ClearResumePosition(db *sql.DB, profileID, mediaItemID string, at time.Time
 	atText := at.UTC().Format(time.RFC3339)
 	result, err := db.Exec(`
 		UPDATE watch_progress
-		SET position_seconds = 0,
+		SET position_seconds = 0, resume_at_ns = ?4, resume_session_id = NULL,
 			updated_at = CASE
 				WHEN julianday(updated_at) >= julianday(?1)
 				  AND julianday(updated_at) >= julianday(COALESCE(event_at, updated_at)) THEN updated_at
@@ -408,7 +392,7 @@ func ClearResumePosition(db *sql.DB, profileID, mediaItemID string, at time.Time
 			  AND hhi.media_item_id = watch_progress.media_item_id
 			  AND watch_progress.updated_at <= hhi.hidden_before
 		  )`,
-		atText, profileID, mediaItemID,
+		atText, profileID, mediaItemID, at.UnixNano(),
 	)
 	if err != nil {
 		return false, fmt.Errorf("clearing resume position: %w", err)

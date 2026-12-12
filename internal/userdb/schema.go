@@ -52,6 +52,8 @@ CREATE TABLE IF NOT EXISTS watch_progress (
     updated_at TEXT NOT NULL,
     event_at TEXT,
     synced_seq INTEGER,
+    resume_at_ns INTEGER,
+    resume_session_id TEXT,
     last_file_id INTEGER,
     last_resolution TEXT,
     last_hdr BOOLEAN,
@@ -775,6 +777,14 @@ BEGIN
         END
     WHERE rowid = NEW.rowid;
 END;
+-- Writers that replace progress without supplying a sample invalidate its
+-- ordering information. Hints and watched latch updates leave updated_at alone.
+CREATE TRIGGER IF NOT EXISTS clear_replaced_resume_sample AFTER UPDATE OF updated_at ON watch_progress
+WHEN OLD.resume_at_ns IS NOT NULL AND NEW.resume_at_ns = OLD.resume_at_ns
+     AND NEW.resume_session_id IS OLD.resume_session_id
+BEGIN
+    UPDATE watch_progress SET resume_at_ns = NULL, resume_session_id = NULL WHERE rowid = NEW.rowid;
+END;
 CREATE INDEX IF NOT EXISTS watch_progress_synced_idx ON watch_progress (profile_id, synced_seq);
 `
 
@@ -785,6 +795,8 @@ func ensureWatchProgressSyncColumns(db *sql.DB) error {
 	columns := []struct{ name, definition string }{
 		{name: "event_at", definition: "TEXT"},
 		{name: "synced_seq", definition: "INTEGER"},
+		{name: "resume_at_ns", definition: "INTEGER"},
+		{name: "resume_session_id", definition: "TEXT"},
 	}
 	for _, column := range columns {
 		var count int

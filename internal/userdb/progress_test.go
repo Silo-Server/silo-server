@@ -3,6 +3,8 @@ package userdb
 import (
 	"testing"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 // ClearResumePosition must only move a row's timestamps forward. The Jellyfin
@@ -50,5 +52,61 @@ func TestClearResumePositionNeverMovesTimestampsBack(t *testing.T) {
 				t.Fatalf("synced_seq = %d, want past %d so delta sync carries the clear", seqAfter, seqBefore)
 			}
 		})
+	}
+}
+
+// TestExpiryStopKeepsAFractionalWriteInTheCutoffSecond pins that an expiry
+// keeps a row written in its cutoff's second when that row's timestamp carries
+// fractional seconds, as the Jellyfin-compat writer stores it (#6122).
+func TestExpiryStopKeepsAFractionalWriteInTheCutoffSecond(t *testing.T) {
+	db := newSchemaDB(t)
+	store := NewSQLiteUserStore(db)
+	ctx := t.Context()
+	if _, err := db.ExecContext(ctx, `INSERT INTO watch_progress (profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at)
+		VALUES ('p-1', 'episode-1', 0, 600, 1, '2026-12-01T01:43:49.325Z')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := userstore.CommitPlaybackStop(ctx, store, userstore.PlaybackStopWrite{
+		Entry:           userstore.WatchHistoryEntry{ID: "expired-stop", ProfileID: "p-1", MediaItemID: "episode-1", DurationSeconds: 600},
+		ReplayUntil:     time.Now().Add(time.Hour),
+		PositionSeconds: 300,
+		Expiry:          &userstore.PlaybackSample{SessionID: "session", Sequence: 1, AcceptedAt: time.Date(2026, 12, 1, 1, 43, 49, 100_000_000, time.UTC)},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	progress, err := store.GetProgress(ctx, "p-1", "episode-1")
+	if err != nil || progress == nil || progress.PositionSeconds != 0 || !progress.Completed {
+		t.Fatalf("progress = %+v, %v; want the newer finished row kept", progress, err)
+	}
+}
+
+func TestExpiryRecoversSQLiteProgressAfterHintFailure(t *testing.T) {
+	ctx := t.Context()
+	db := newSchemaDB(t)
+	store := NewSQLiteUserStore(db)
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO watch_progress (profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at, last_file_id)
+		VALUES ('p', 'movie', 180, 1800, 0, '2026-01-01T00:00:00Z', 1);
+		CREATE TRIGGER fail_hints BEFORE UPDATE OF last_file_id ON watch_progress
+		BEGIN SELECT RAISE(ABORT, 'hint failure'); END;`); err != nil {
+		t.Fatal(err)
+	}
+	hints := userstore.VersionHints{FileID: 2}
+	sample := userstore.PlaybackSample{SessionID: "session", Sequence: 1, AcceptedAt: time.Now().Add(-time.Minute)}
+	if _, _, err := userstore.WritePlaybackProgress(ctx, store, sample, "p", "movie", 300, 1800, userstore.ProgressThresholds{}, hints); err == nil {
+		t.Fatal("expected the hint update to fail")
+	}
+	if _, err := db.ExecContext(ctx, "DROP TRIGGER fail_hints"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := userstore.CommitPlaybackStop(ctx, store, userstore.PlaybackStopWrite{
+		Entry:       userstore.WatchHistoryEntry{ID: "stop", ProfileID: "p", MediaItemID: "movie", DurationSeconds: 1800},
+		ReplayUntil: time.Now().Add(time.Hour), PositionSeconds: 300, Hints: hints, Expiry: &sample,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.GetProgress(ctx, "p", "movie")
+	if err != nil || got == nil || got.PositionSeconds != 300 || got.LastFileID == nil || *got.LastFileID != 2 {
+		t.Fatalf("progress after expiry = %+v, %v, want file 2 at 300 seconds", got, err)
 	}
 }

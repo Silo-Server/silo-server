@@ -121,6 +121,31 @@ An end the sweep makes records history from the row the session stored when it
 started, at the last position the attempt knows; a play whose media file left the
 catalog is recorded without the item and duration only the file gave.
 
+A native session that expires while idle or paused records its play in history.
+If it never reported progress, expiry leaves the resume point alone. Startup can
+read that position before another device finishes the item and save the attempt
+afterward. Attempt creation therefore cannot date the position.
+
+The attempt store stamps each accepted sample with `accepted_at` after locking
+the attempt. Replays return the original stamp. A replan does not change it.
+The stop receipt copies the stamp to `accepted_sample_at` so another server can
+finish an interrupted expiry. A sample from before stamping began still follows
+the old write behavior.
+
+Heartbeats and expiry recovery write the resume point and file hints together.
+Both stores compare the original acceptance time with the time of the saved
+position (`resume_at` in Postgres, `resume_at_ns` in SQLite). A later seek wins
+even if the earlier sample is retried or recovered last. A history reset can
+raise `updated_at` to keep the play visible without changing that comparison.
+Writers that replace progress without supplying an ordering time invalidate the
+old sample. Those rows use `updated_at` as a fallback. SQLite treats a fallback
+write in the same second as the sample as newer.
+
+An expiry that reaches the watched threshold still marks the item watched.
+If credits or settings changed since the heartbeat, expiry clears the position
+only when the session and sample time identify its own heartbeat. A later
+rewatch keeps its position, timestamp and file hints.
+
 **Guarantee.** Every session announced by `session.started` (native or Jellyfin) gets
 an admin history row with an `end_reason` and `lifecycle_seq` within its idle grace
 plus one sweep interval after its last activity, while at least one API server runs.
