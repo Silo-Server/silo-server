@@ -619,6 +619,7 @@
 ./internal/notifications TestPushReclaimWithoutRelayCredentialDB
 ./internal/notifications TestPushLostFirstReplyOnLastAttemptDB
 ./internal/notifications TestPushFinalReplayEvidenceDB
+./internal/notifications TestPushRetryFitsOriginalWindowDB
 ./internal/notifications TestPushRetryAfterRelayLimitDB
 ./internal/notifications TestPushCachedFCMRejectionDB
 ./internal/notifications TestPushReassignedBeforeReplayDB

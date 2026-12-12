@@ -321,12 +321,16 @@ func (s *pushSender) processAttempt(ctx context.Context, attempt PushDeliveryAtt
 	}
 	delay, more := pushRetryDelayWithHint(attempt.AttemptNumber+1, result.RetryAfter)
 	if more && retryableHTTPStatus(result.HTTPStatus) {
-		nextRetry := time.Now().Add(delay)
-		return s.finalize(ctx, attempt, PushOutcomeRetrying, result, &nextRetry)
+		// A replay keeps the first submission's deadline. If the delay
+		// reaches it, settle this response while we still have the evidence.
+		nextRetry := s.now().Add(delay)
+		if attempt.relayDeadline == nil || nextRetry.Before(*attempt.relayDeadline) {
+			return s.finalize(ctx, attempt, PushOutcomeRetrying, result, &nextRetry)
+		}
 	}
 	// Once retries end, an admission failure cannot settle a previous POST.
 	if result.evidence == relayDispatchUncertain || (*attempt.relayOwner != "" && result.evidence != relayLedgerAnswer) {
-		return s.finalize(ctx, attempt, PushOutcomeFailed, uncertainSend(), nil)
+		result = result.asDeliveryUnknown()
 	}
 	return s.finalize(ctx, attempt, PushOutcomeFailed, result, nil)
 }
@@ -389,6 +393,17 @@ func relayOwner(c PushRelayCredential, device *PushDevice) string {
 
 func uncertainSend() pushSendResult {
 	return pushSendResult{HTTPStatus: http.StatusConflict, UpstreamReason: relayCodeDeliveryUnknown, Message: relayCodeDeliveryUnknown}
+}
+
+// The last refusal explains why replay stopped. Keep its actual HTTP status
+// and request ID, but never treat it as a result for the registration.
+func (result pushSendResult) asDeliveryUnknown() pushSendResult {
+	if result.UpstreamReason != "" && result.UpstreamReason != relayCodeDeliveryUnknown {
+		result.Message = strings.TrimSpace(result.UpstreamReason + " " + result.Message)
+	}
+	result.UpstreamReason = relayCodeDeliveryUnknown
+	result.deviceResult = nil
+	return result
 }
 
 func (s *pushSender) reserveRelay(ctx context.Context, attempt PushDeliveryAttempt, owner string, seenAt *time.Time) *pushSendResult {
@@ -685,7 +700,7 @@ func (s *pushSender) sendWithCapability(ctx context.Context, attempt PushDeliver
 	case relayRecordedOtherTarget(result) && attempt.relayOwner != nil && *attempt.relayOwner == "":
 		// A stored payload contradicts the fresh claim. A second POST could
 		// be refused before lookup and mistakenly free that existing key.
-		return uncertainSend()
+		return result.asDeliveryUnknown()
 	case target != (pushRelayTarget{}) && relayRecordedOtherTarget(result):
 		other := pushRelayTarget{}
 		if sent == (pushRelayTarget{}) {

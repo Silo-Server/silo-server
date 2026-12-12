@@ -61,10 +61,18 @@ the original key. A cached reply settles the attempt. The worker updates
 device history or disables a device only if its registration still matches
 the original timestamp and destination.
 
+The sender honors both forms of `Retry-After`. It stops if a delay exceeds
+23 hours or the next retry would reach or pass the original replay deadline.
+For example, after two successive provider requests to wait 12 hours, the
+sender records the second refusal immediately. It keeps the provider's
+reason because the relay confirmed the result for that key.
+
 A replay can fail before the relay consults its ledger. For example, an
 ingress limit can return 429 even if the original push was accepted. When
 retries run out, that refusal, a gateway timeout or a dispatch still in
-progress leaves the earlier delivery unknown. The relay's
+progress leaves the earlier delivery unknown. The attempt keeps the last
+HTTP status and relay request ID when available, with the refusal code and
+message in `failure_message`. The relay's
 `upstream_rate_limited`, `upstream_auth_error` and `upstream_unavailable`
 responses report a known failure for that key. Neither kind of failure
 changes the registration.

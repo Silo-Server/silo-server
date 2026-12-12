@@ -510,8 +510,11 @@ func TestPushSenderRetriesLaterWhenAFailedIdentityLookupMismatchesTheRecordedAtt
 // every attempt within a few sweeps. The hint stays inside the relay's
 // idempotency window.
 func TestPushRetryDelayTreatsRetryAfterAsAMinimum(t *testing.T) {
-	if _, more := pushRetryDelayWithHint(1, 24*time.Hour); more {
-		t.Fatal("retry would outlive relay retention")
+	for _, header := range []string{"86400", "9223372037", "9223372036854775808"} {
+		hint := parseRetryAfter(header, time.Now())
+		if _, more := pushRetryDelayWithHint(1, hint); more {
+			t.Errorf("Retry-After %q became %v and allowed an early retry", header, hint)
+		}
 	}
 	for _, tc := range []struct {
 		retryAfter time.Duration

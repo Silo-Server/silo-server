@@ -563,7 +563,7 @@ func TestPushFinalReplayEvidenceDB(t *testing.T) {
 		body       string
 		wantReason string
 	}{
-		{"ingress limited", 429, `{"error":{"code":"ingress_rate_limited"}}`, "delivery_unknown"},
+		{"ingress limited", 429, `{"error":{"code":"ingress_rate_limited","message":"request rate exceeded","request_id":"refused"}}`, "delivery_unknown"},
 		{"gateway timeout", 504, "Gateway Timeout", "delivery_unknown"},
 		{"still dispatching", 425, `{"error":{"code":"idempotency_in_progress"}}`, "delivery_unknown"},
 		{"provider limited", 429, `{"error":{"code":"upstream_rate_limited"}}`, "upstream_rate_limited"},
@@ -606,6 +606,14 @@ func TestPushFinalReplayEvidenceDB(t *testing.T) {
 			if row.Outcome != PushOutcomeFailed || row.UpstreamReason == nil || *row.UpstreamReason != tc.wantReason {
 				t.Errorf("expected terminal %s, got %+v", tc.wantReason, row)
 			}
+			if tc.name == "ingress limited" {
+				if row.UpstreamStatus == nil || *row.UpstreamStatus != 429 || row.RelayRequestID == nil || *row.RelayRequestID != "refused" {
+					t.Error("lost the refusal status or request ID")
+				}
+				if row.FailureMessage == nil || !strings.Contains(*row.FailureMessage, "ingress_rate_limited") || !strings.Contains(*row.FailureMessage, "request rate exceeded") {
+					t.Error("lost the refusal code or message")
+				}
+			}
 			if tc.wantReason == "apns_rejected" {
 				device, _, err := h.repo.getPushDeviceByID(ctx, h.device.ID)
 				if err != nil || device == nil || device.Enabled {
@@ -615,6 +623,30 @@ func TestPushFinalReplayEvidenceDB(t *testing.T) {
 			}
 			h.checkRetryDeviceHistory(t, failureAt, false)
 		})
+	}
+}
+
+// Two 12 hour waits each fit the cap, but their sum exceeds the lifetime
+// of the original key. Advance the sender clock to the first retry.
+func TestPushRetryFitsOriginalWindowDB(t *testing.T) {
+	ctx := t.Context()
+	h := newPushLeaseHarness(t)
+	claim := h.claim(t, h.prefix+"-wait")
+	h.relay = func(*http.Request) (*http.Response, error) {
+		resp := relayResponse(429, `{"error":{"code":"upstream_rate_limited"}}`)
+		resp.Header.Set("Retry-After", "43200")
+		return resp, nil
+	}
+	now := time.Now().Truncate(time.Second)
+	h.sender.now = func() time.Time { return now }
+	first := h.sender.processAttempt(ctx, claim)
+	if first == nil || first.Outcome != PushOutcomeRetrying || first.NextRetryAt == nil || !first.NextRetryAt.Equal(now.Add(12*time.Hour)) {
+		t.Fatalf("expected the first 12 hour wait, got %+v", first)
+	}
+	now = *first.NextRetryAt
+	last := h.sender.processAttempt(ctx, h.reclaimLostPush(t, claim.ID, ""))
+	if last == nil || last.Outcome != PushOutcomeFailed || last.NextRetryAt != nil || last.UpstreamReason == nil || *last.UpstreamReason != "upstream_rate_limited" {
+		t.Fatalf("expected terminal provider limit before the replay deadline, got %+v", last)
 	}
 }
 

@@ -51,6 +51,7 @@ type PushDeliveryAttempt struct {
 	claimedAt         time.Time
 	relayOwner        *string
 	relayDeviceSeenAt *time.Time
+	relayDeadline     *time.Time
 	relayExpired      bool
 }
 
@@ -74,12 +75,13 @@ func newPushDeliveryAttempts(deliveryID string, devices []PushDevice) []PushDeli
 
 // Use the database clock both when claiming work and just before dispatch.
 // A claim can cross the replay deadline while waiting for credentials.
-const relayWindowOpenSQL = `(relay_started_at IS NULL OR relay_started_at > clock_timestamp() - interval '23 hours 55 minutes')`
+const relayDeadlineSQL = `(relay_started_at + interval '23 hours 55 minutes')`
+const relayWindowOpenSQL = `(relay_started_at IS NULL OR ` + relayDeadlineSQL + ` > clock_timestamp())`
 
 const pushAttemptColumns = `id, notification_delivery_id, push_device_id, trigger_type, provider, platform,
 	attempt_number, attempted_at, next_retry_at, outcome, relay_request_id,
 	upstream_status, upstream_reason, failure_message, created_at, updated_at, relay_owner, relay_device_seen_at,
-	NOT ` + relayWindowOpenSQL + ` AS relay_expired`
+	` + relayDeadlineSQL + ` AS relay_deadline, NOT ` + relayWindowOpenSQL + ` AS relay_expired`
 
 const pushAttemptReturning = " RETURNING " + pushAttemptColumns
 
@@ -107,6 +109,7 @@ func scanPushDeliveryAttempts(rows pgx.Rows) ([]PushDeliveryAttempt, error) {
 			&attempt.UpdatedAt,
 			&attempt.relayOwner,
 			&attempt.relayDeviceSeenAt,
+			&attempt.relayDeadline,
 			&attempt.relayExpired,
 		); err != nil {
 			return nil, fmt.Errorf("scan push attempt: %w", err)
