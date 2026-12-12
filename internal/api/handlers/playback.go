@@ -1094,7 +1094,7 @@ func resolvedPlaybackAudioLanguage(ctx context.Context, store userstore.UserStor
 // persistProgress saves the current playback position to the UserStore.
 // It resolves the mediaFileID to a mediaItemID via the file resolver.
 // Errors are logged but do not fail the HTTP request.
-func (h *PlaybackHandler) persistProgress(ctx context.Context, session *playback.Session, sample playback.ProgressSampleV3) {
+func (h *PlaybackHandler) persistProgress(ctx context.Context, session *playback.Session, sample playback.ProgressSampleV3, acceptedAt time.Time) {
 	if h.StoreProvider == nil || h.fileResolver == nil {
 		return
 	}
@@ -1130,7 +1130,8 @@ func (h *PlaybackHandler) persistProgress(ctx context.Context, session *playback
 		CodecVideo: file.CodecVideo,
 		EditionKey: file.EditionKey,
 	}
-	_, completed, err := userstore.WritePlaybackProgress(ctx, store, session.ID, sample.Sequence, session.ProfileID, targetID, sample.Position, duration, thresholds, hints)
+	accepted := userstore.PlaybackSample{SessionID: session.ID, Sequence: sample.Sequence, AcceptedAt: acceptedAt}
+	_, completed, err := userstore.WritePlaybackProgress(ctx, store, accepted, session.ProfileID, targetID, sample.Position, duration, thresholds, hints)
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to persist progress", "component", "api", "session", session.ID, "error", err)
 	}
@@ -1154,9 +1155,7 @@ type nativeStopKey struct{}
 // state, whichever server finishes it.
 type nativeStop struct {
 	historyID string
-	// keepProgressSince is set for an expiry: a resume point written since
-	// the play's last accepted sample stays (userstore.PlaybackStopWrite.KeepProgressWrittenSince).
-	keepProgressSince time.Time
+	expiry    *userstore.PlaybackSample
 }
 
 var nativeStopHistoryNamespace = uuid.MustParse("fd1d7ea1-cd63-4ddd-98af-4b07fe0a5346")
@@ -1164,7 +1163,10 @@ var nativeStopHistoryNamespace = uuid.MustParse("fd1d7ea1-cd63-4ddd-98af-4b07fe0
 func withNativeStop(ctx context.Context, sessionID string, receipt playback.StopReceiptV3) context.Context {
 	stop := nativeStop{historyID: uuid.NewSHA1(nativeStopHistoryNamespace, []byte(sessionID+":"+receipt.StopID)).String()}
 	if endReasonForStop(sessionID, receipt.StopID) == PlaybackEndExpired {
-		stop.keepProgressSince = receipt.AcceptedSampleAt
+		stop.expiry = &userstore.PlaybackSample{SessionID: sessionID, AcceptedAt: receipt.AcceptedSampleAt}
+		if receipt.Accepted != nil {
+			stop.expiry.Sequence = receipt.Accepted.Sequence
+		}
 	}
 	return context.WithValue(ctx, nativeStopKey{}, stop)
 }
@@ -1221,7 +1223,7 @@ func (h *PlaybackHandler) persistStopAndHistory(ctx context.Context, session *pl
 			// Attempts expire within MaxTokenTTL. Keep the marker that
 			// long from the write, including a finalization near expiry.
 			replayUntil := stoppedAt.Add(playback.MaxTokenTTL)
-			result, err = watchSvc.RecordFinalPlaybackStop(ctx, session.UserID, session.ProfileID, targetID, duration, session.Position, stoppedAt, replayUntil, nativeEnd.keepProgressSince, hints, thresholds, historyID, targets)
+			result, err = watchSvc.RecordFinalPlaybackStop(ctx, session.UserID, session.ProfileID, targetID, duration, session.Position, stoppedAt, replayUntil, nativeEnd.expiry, hints, thresholds, historyID, targets)
 		}
 	} else {
 		result, err = watchSvc.RecordPlaybackStop(ctx, session.UserID, session.ProfileID, targetID, duration, session.Position, stoppedAt, hints, thresholds)

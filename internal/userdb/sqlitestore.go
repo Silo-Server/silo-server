@@ -68,18 +68,36 @@ func (s *SQLiteUserStore) SetProgress(_ context.Context, profileID, mediaItemID 
 	return SetProgress(s.db, profileID, mediaItemID, position, duration, thresholds)
 }
 
-// UpdateProgressWithHints commits a heartbeat as a unit. Expiry keeps the
-// row written by that heartbeat, including its choice of file.
-func (s *SQLiteUserStore) UpdateProgressWithHints(ctx context.Context, profileID, mediaItemID string, position, duration float64, thresholds userstore.ProgressThresholds, hints userstore.VersionHints) error {
+// WriteSequencedPlaybackProgress commits the position and file hints together.
+// The attempt lives in Postgres, so use the acceptance time on its receipt.
+func (s *SQLiteUserStore) WriteSequencedPlaybackProgress(ctx context.Context, sample userstore.PlaybackSample, profileID, mediaItemID string, position, duration float64, thresholds userstore.ProgressThresholds, hints userstore.VersionHints) (bool, bool, error) {
+	_, completed, skip := userstore.ResolveProgressState(position, duration, thresholds)
+	if skip {
+		return false, false, nil
+	}
+	// Read before opening the write transaction so a competing writer
+	// cannot leave us trying to upgrade a stale WAL snapshot.
+	var wasCompleted bool
+	if completed {
+		prior, err := s.GetProgress(ctx, profileID, mediaItemID)
+		if err != nil {
+			return false, false, err
+		}
+		wasCompleted = prior != nil && prior.Completed
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return false, false, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if err := setPlaybackProgress(tx, profileID, mediaItemID, position, duration, thresholds, time.Time{}, &hints); err != nil {
-		return err
+	written, err := setPlaybackProgress(tx, profileID, mediaItemID, position, duration, thresholds, &sample, &hints)
+	if err != nil || !written {
+		return false, false, err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return false, false, err
+	}
+	return true, completed && !wasCompleted, nil
 }
 
 func (s *SQLiteUserStore) CommitPlaybackStop(ctx context.Context, stop userstore.PlaybackStopWrite) ([]userstore.WatchHistoryEntry, bool, error) {
@@ -125,43 +143,27 @@ func (s *SQLiteUserStore) CommitPlaybackStop(ctx context.Context, stop userstore
 	return spanned, false, nil
 }
 
-// commitStopProgress writes the stop's resume point and version hints. When
-// the item's progress was written since stop.KeepProgressWrittenSince, it keeps
-// that newer row and only sets the watched latch of a play that reached the end.
 func commitStopProgress(ctx context.Context, tx *sql.Tx, stop userstore.PlaybackStopWrite) error {
-	entry := stop.Entry
-	keep, err := progressWrittenSince(ctx, tx, entry.ProfileID, entry.MediaItemID, stop.KeepProgressWrittenSince)
-	if err != nil {
-		return err
-	}
-	if keep {
-		if _, completed, _ := userstore.ResolveProgressState(stop.PositionSeconds, entry.DurationSeconds, stop.Thresholds); completed {
-			_, err := tx.ExecContext(ctx, `UPDATE watch_progress SET completed = 1
-				WHERE profile_id = ? AND media_item_id = ? AND completed = 0`, entry.ProfileID, entry.MediaItemID)
-			return err
-		}
+	sample := stop.Expiry
+	if sample != nil && sample.Sequence == 0 {
 		return nil
 	}
-	return setPlaybackProgress(tx, entry.ProfileID, entry.MediaItemID, stop.PositionSeconds, entry.DurationSeconds, stop.Thresholds, stop.KeepProgressWrittenSince, &stop.Hints)
-}
-
-// progressWrittenSince reports whether the item's progress row was written at
-// or after since. Most rows keep whole seconds, so a write in since's second
-// counts. The Jellyfin-compat writer stores fractional seconds, which sort
-// before a whole-second value as text, so the comparison is by julianday().
-// A zero since reports false.
-func progressWrittenSince(ctx context.Context, tx *sql.Tx, profileID, mediaItemID string, since time.Time) (bool, error) {
-	if since.IsZero() {
-		return false, nil
+	entry := stop.Entry
+	written, err := setPlaybackProgress(tx, entry.ProfileID, entry.MediaItemID, stop.PositionSeconds, entry.DurationSeconds, stop.Thresholds, sample, &stop.Hints)
+	if err != nil || written || sample == nil {
+		return err
 	}
-	var written bool
-	err := tx.QueryRowContext(ctx, `
-		SELECT julianday(updated_at) >= julianday(?) FROM watch_progress WHERE profile_id = ? AND media_item_id = ?`,
-		since.UTC().Format(time.RFC3339), profileID, mediaItemID).Scan(&written)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
+	if _, completed, _ := userstore.ResolveProgressState(stop.PositionSeconds, entry.DurationSeconds, stop.Thresholds); !completed {
+		return nil
 	}
-	return written, err
+	// Reclassification clears this sample's position, never a later rewatch.
+	_, err = tx.ExecContext(ctx, `UPDATE watch_progress
+		SET completed = 1, position_seconds = CASE
+			WHEN resume_session_id = ?3 AND resume_at_ns = ?4 THEN 0 ELSE position_seconds END
+		WHERE profile_id = ?1 AND media_item_id = ?2
+		  AND (completed = 0 OR (resume_session_id = ?3 AND resume_at_ns = ?4 AND position_seconds > 0))`,
+		entry.ProfileID, entry.MediaItemID, sample.SessionID, sample.AcceptedAt.UnixNano())
+	return err
 }
 
 func (s *SQLiteUserStore) SetProgressAt(_ context.Context, profileID, mediaItemID string, position, duration float64, completed bool, updatedAt time.Time) error {

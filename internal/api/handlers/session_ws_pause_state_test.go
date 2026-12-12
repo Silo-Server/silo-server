@@ -58,12 +58,12 @@ func TestRealtimeConfirmedPauseAndResumeScrobbleOnce(t *testing.T) {
 	}
 
 	send("cmd-pause", playback.CommandPause)
-	handler.writeProgressSideEffectsV2(context.Background(), nil, session.ID, playback.ProgressSampleV3{Sequence: 1, Position: 30, IsPaused: true})
+	handler.writeProgressSideEffectsV2(context.Background(), nil, session.ID, playback.ProgressSampleV3{Sequence: 1, Position: 30, IsPaused: true}, time.Now())
 	if len(scrobbler.pauses) != 1 || len(scrobbler.starts) != 0 {
 		t.Fatalf("after pause: pauses = %d, starts = %d, want 1, 0", len(scrobbler.pauses), len(scrobbler.starts))
 	}
 	send("cmd-resume", playback.CommandUnpause)
-	handler.writeProgressSideEffectsV2(context.Background(), nil, session.ID, playback.ProgressSampleV3{Sequence: 2, Position: 31})
+	handler.writeProgressSideEffectsV2(context.Background(), nil, session.ID, playback.ProgressSampleV3{Sequence: 2, Position: 31}, time.Now())
 	if len(scrobbler.pauses) != 1 || len(scrobbler.starts) != 1 {
 		t.Fatalf("after resume: pauses = %d, starts = %d, want 1, 1", len(scrobbler.pauses), len(scrobbler.starts))
 	}

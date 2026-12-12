@@ -121,35 +121,30 @@ An end the sweep makes records history from the row the session stored when it
 started, at the last position the attempt knows; a play whose media file left the
 catalog is recorded without the item and duration only the file gave.
 
-An expiry of a native session (idle or paused too long, ended by the sweep or by the
-server holding it) records the play in history but leaves the item's resume point alone
-when its progress was written at or after the attempt accepted its last progress
-sample, or, for a session that never reported, at or after the attempt was created.
-The session's own last report already stored that position, and a later write is a
-newer play's, such as another device finishing the item, which the expired play
-must not move back. Only the sample's accept time counts: a replan or other change to
-the attempt does not move it. The stored sample carries that time (`accepted_at`) and
-the stop receipt copies it (`accepted_sample_at`), so whichever server finishes the
-expiry applies the same rule. A sample stored before the stamp existed has none, and
-its expiry writes the resume point as before. An expired play that reached the end
-still marks the item watched when it keeps the newer resume point. Marking the item
-unwatched deletes its progress row, so an expiry after that writes the play's
-position as before.
+A native session that expires while idle or paused records its play in history.
+If it never reported progress, expiry leaves the resume point alone. Startup can
+read that position before another device finishes the item and save the attempt
+afterward. Attempt creation therefore cannot date the position.
 
-Postgres stamps native progress and stops with the database clock that stamps
-accepted samples. When an expiry recovers a missing position, both user stores
-date it to the sample or attempt creation. If two plays lost their progress writes,
-the later sample then wins in either sweep order when the store can distinguish
-the times. Marking the item unwatched after both samples raises the visibility
-cutoff past both, so the first recovery after that reset takes precedence.
-A kept row retains its version hints and timestamp, so expiry alone does not
-move it up in Continue Watching.
+The attempt store stamps each accepted sample with `accepted_at` after locking
+the attempt. Replays return the original stamp. A replan does not change it.
+The stop receipt copies the stamp to `accepted_sample_at` so another server can
+finish an interrupted expiry. A sample from before stamping began still follows
+the old write behavior.
 
-The SQLite user store commits a heartbeat's position and file hints together.
-Otherwise a failed hint write could leave the previous file attached to a position
-that expiry will keep. SQLite keeps whole seconds, so a write in the same second as the
-accept time also counts as newer. That errs toward keeping: an earlier write in that
-second hides the expired play's position only when the play's own write of it failed.
+Heartbeats and expiry recovery write the resume point and file hints together.
+Both stores compare the original acceptance time with the time of the saved
+position (`resume_at` in Postgres, `resume_at_ns` in SQLite). A later seek wins
+even if the earlier sample is retried or recovered last. A history reset can
+raise `updated_at` to keep the play visible without changing that comparison.
+Writers that replace progress without supplying an ordering time invalidate the
+old sample. Those rows use `updated_at` as a fallback. SQLite treats a fallback
+write in the same second as the sample as newer.
+
+An expiry that reaches the watched threshold still marks the item watched.
+If credits or settings changed since the heartbeat, expiry clears the position
+only when the session and sample time identify its own heartbeat. A later
+rewatch keeps its position, timestamp and file hints.
 
 **Guarantee.** Every session announced by `session.started` (native or Jellyfin) gets
 an admin history row with an `end_reason` and `lifecycle_seq` within its idle grace

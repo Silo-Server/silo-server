@@ -67,10 +67,10 @@ func TestExpiryStopKeepsAFractionalWriteInTheCutoffSecond(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, _, err := userstore.CommitPlaybackStop(ctx, store, userstore.PlaybackStopWrite{
-		Entry:                    userstore.WatchHistoryEntry{ID: "expired-stop", ProfileID: "p-1", MediaItemID: "episode-1", DurationSeconds: 600},
-		ReplayUntil:              time.Now().Add(time.Hour),
-		PositionSeconds:          300,
-		KeepProgressWrittenSince: time.Date(2026, 12, 1, 1, 43, 49, 100_000_000, time.UTC),
+		Entry:           userstore.WatchHistoryEntry{ID: "expired-stop", ProfileID: "p-1", MediaItemID: "episode-1", DurationSeconds: 600},
+		ReplayUntil:     time.Now().Add(time.Hour),
+		PositionSeconds: 300,
+		Expiry:          &userstore.PlaybackSample{SessionID: "session", Sequence: 1, AcceptedAt: time.Date(2026, 12, 1, 1, 43, 49, 100_000_000, time.UTC)},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -92,8 +92,8 @@ func TestExpiryRecoversSQLiteProgressAfterHintFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	hints := userstore.VersionHints{FileID: 2}
-	accepted := time.Now().Add(-time.Minute)
-	if _, _, err := userstore.WritePlaybackProgress(ctx, store, "session", 1, "p", "movie", 300, 1800, userstore.ProgressThresholds{}, hints); err == nil {
+	sample := userstore.PlaybackSample{SessionID: "session", Sequence: 1, AcceptedAt: time.Now().Add(-time.Minute)}
+	if _, _, err := userstore.WritePlaybackProgress(ctx, store, sample, "p", "movie", 300, 1800, userstore.ProgressThresholds{}, hints); err == nil {
 		t.Fatal("expected the hint update to fail")
 	}
 	if _, err := db.ExecContext(ctx, "DROP TRIGGER fail_hints"); err != nil {
@@ -101,7 +101,7 @@ func TestExpiryRecoversSQLiteProgressAfterHintFailure(t *testing.T) {
 	}
 	if _, _, err := userstore.CommitPlaybackStop(ctx, store, userstore.PlaybackStopWrite{
 		Entry:       userstore.WatchHistoryEntry{ID: "stop", ProfileID: "p", MediaItemID: "movie", DurationSeconds: 1800},
-		ReplayUntil: time.Now().Add(time.Hour), PositionSeconds: 300, Hints: hints, KeepProgressWrittenSince: accepted,
+		ReplayUntil: time.Now().Add(time.Hour), PositionSeconds: 300, Hints: hints, Expiry: &sample,
 	}); err != nil {
 		t.Fatal(err)
 	}

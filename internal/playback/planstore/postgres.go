@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/playback"
@@ -520,11 +521,6 @@ func (s *Postgres) RecordRouteEvent(ctx context.Context, record playback.RouteEv
 	return tag.RowsAffected() == 1, nil
 }
 
-// Progress and stop sequencing. Both are single-statement compare-and-sets on
-// the attempt row, so they need neither the advisory session lock nor a
-// transaction: concurrent samples for one attempt serialize on the row lock
-// and the losers re-read the committed state to classify themselves.
-
 func decodeProgressSample(data []byte) (*playback.ProgressSampleV3, error) {
 	if len(data) == 0 {
 		return nil, nil
@@ -546,8 +542,8 @@ func (s *Postgres) ApplyProgress(ctx context.Context, sessionID string, sample p
 	// and the lifecycle statement reads after it, so the announced state is
 	// always the latest accepted sample's. The stored sample carries its
 	// accept time (accepted_at), which a replan's updated_at does not move;
-	// a stop receipt copies it as accepted_sample_at (see
-	// storedSampleAcceptedAtSQL). A sample that applies locks the row first
+	// a stop receipt copies it as accepted_sample_at.
+	// A sample that applies locks the row first
 	// and is stamped by a later statement: an UPDATE computes its SET values
 	// before it waits on a FOR UPDATE holder (the previous sample's progress
 	// writer), and the stamp must follow that writer's commit. A sample that
@@ -565,13 +561,14 @@ func (s *Postgres) ApplyProgress(ctx context.Context, sessionID string, sample p
 		return playback.ProgressReceiptV3{}, err
 	}
 	if result.RowsAffected() == 1 {
-		if _, err := tx.Exec(ctx, `
+		receipt := playback.ProgressReceiptV3{Outcome: playback.ProgressAppliedV3, Accepted: &sample}
+		if err := tx.QueryRow(ctx, `
 			UPDATE playback_v3_attempts
 			SET last_sequence = $2, last_sample = $3::jsonb || jsonb_build_object('accepted_at', clock_timestamp()), updated_at = NOW()
-			WHERE session_id = $1::uuid`, sessionID, sample.Sequence, sampleJSON); err != nil {
+			WHERE session_id = $1::uuid
+			RETURNING (last_sample->>'accepted_at')::timestamptz`, sessionID, sample.Sequence, sampleJSON).Scan(&receipt.AcceptedAt); err != nil {
 			return playback.ProgressReceiptV3{}, err
 		}
-		receipt := playback.ProgressReceiptV3{Outcome: playback.ProgressAppliedV3, Accepted: &sample}
 		change := playback.LifecycleChangeV3{Paused: sample.IsPaused}
 		state := "playing"
 		if sample.IsPaused {
@@ -599,9 +596,10 @@ func (s *Postgres) ApplyProgress(ctx context.Context, sessionID string, sample p
 	var lastSequence int64
 	var lastJSON []byte
 	var stoppedAt *time.Time
+	var acceptedAt pgtype.Timestamptz
 	err = s.db.QueryRow(ctx, `
-		SELECT last_sequence, last_sample, stopped_at FROM playback_v3_attempts
-		WHERE session_id = $1::uuid AND expires_at > NOW()`, sessionID).Scan(&lastSequence, &lastJSON, &stoppedAt)
+		SELECT last_sequence, last_sample, stopped_at, (last_sample->>'accepted_at')::timestamptz FROM playback_v3_attempts
+		WHERE session_id = $1::uuid AND expires_at > NOW()`, sessionID).Scan(&lastSequence, &lastJSON, &stoppedAt, &acceptedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return playback.ProgressReceiptV3{}, playback.ErrSessionNotFound
 	}
@@ -615,14 +613,8 @@ func (s *Postgres) ApplyProgress(ctx context.Context, sessionID string, sample p
 	if err != nil {
 		return playback.ProgressReceiptV3{}, err
 	}
-	return playback.ResolveUnappliedProgressV3(lastSequence, last, sample)
+	return playback.ResolveUnappliedProgressV3(lastSequence, last, sample, acceptedAt.Time)
 }
-
-// storedSampleAcceptedAtSQL is the stop receipt's accepted_sample_at for the
-// stored sample: its accept time, or the attempt's creation when no sample
-// was accepted, since the stop then ends at the position the play started
-// with. A sample stored before accept times were recorded yields NULL.
-const storedSampleAcceptedAtSQL = `CASE WHEN last_sample IS NULL THEN to_jsonb(created_at) ELSE last_sample->'accepted_at' END`
 
 func (s *Postgres) StopAttempt(ctx context.Context, sessionID, stopID string, final *playback.ProgressSampleV3) (playback.StopReceiptV3, bool, error) {
 	if _, err := uuid.Parse(stopID); err != nil {
@@ -650,7 +642,7 @@ func (s *Postgres) StopAttempt(ctx context.Context, sessionID, stopID string, fi
 		    stop_receipt = jsonb_strip_nulls(jsonb_build_object(
 		        'stop_id', $2::uuid::text,
 		        'accepted', CASE WHEN $3::bigint > last_sequence THEN $4::jsonb ELSE last_sample END,
-		        'accepted_sample_at', CASE WHEN $3::bigint > last_sequence THEN to_jsonb(clock_timestamp()) ELSE `+storedSampleAcceptedAtSQL+` END)),
+		        'accepted_sample_at', CASE WHEN $3::bigint > last_sequence THEN to_jsonb(clock_timestamp()) ELSE last_sample->'accepted_at' END)),
 		    updated_at = NOW()
 		WHERE session_id = $1::uuid AND expires_at > NOW() AND stopped_at IS NULL
 		RETURNING stop_receipt`, sessionID, stopID, finalSequence, finalJSON).Scan(&receiptJSON)
@@ -691,7 +683,7 @@ func (s *Postgres) ExpireIdleAttempt(ctx context.Context, sessionID, stopID stri
 		UPDATE playback_v3_attempts
 		SET stopped_at = NOW(),
 		    stop_id = $2::uuid,
-		    stop_receipt = jsonb_strip_nulls(jsonb_build_object('stop_id', $2::uuid::text, 'accepted', last_sample, 'accepted_sample_at', `+storedSampleAcceptedAtSQL+`)),
+		    stop_receipt = jsonb_strip_nulls(jsonb_build_object('stop_id', $2::uuid::text, 'accepted', last_sample, 'accepted_sample_at', last_sample->'accepted_at')),
 		    updated_at = NOW()
 		WHERE session_id = $1::uuid AND expires_at > NOW() AND stopped_at IS NULL AND updated_at < $3`,
 		sessionID, stopID, idleBefore)
@@ -759,7 +751,7 @@ func (s *Postgres) ExpirePausedAttempt(ctx context.Context, sessionID, stopID st
 		UPDATE playback_v3_attempts
 		SET stopped_at = NOW(),
 		    stop_id = $2::uuid,
-		    stop_receipt = jsonb_strip_nulls(jsonb_build_object('stop_id', $2::uuid::text, 'accepted', last_sample, 'accepted_sample_at', `+storedSampleAcceptedAtSQL+`)),
+		    stop_receipt = jsonb_strip_nulls(jsonb_build_object('stop_id', $2::uuid::text, 'accepted', last_sample, 'accepted_sample_at', last_sample->'accepted_at')),
 		    updated_at = NOW()
 		WHERE session_id = $1::uuid`, sessionID, stopID); err != nil {
 		return false, err

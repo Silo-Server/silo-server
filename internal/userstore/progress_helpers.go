@@ -8,35 +8,28 @@ import (
 	"time"
 )
 
-// SequencedPlaybackProgressWriter orders a heartbeat against the same attempt's
-// final stop. A skipped sample reports written=false and has no side effects.
+// PlaybackSample identifies the accepted heartbeat independently of when a
+// replica persists it. A replay carries the same identity and acceptance time.
+type PlaybackSample struct {
+	SessionID  string
+	Sequence   int64
+	AcceptedAt time.Time
+}
+
+// SequencedPlaybackProgressWriter commits an ordered heartbeat and its file
+// hints together. A skipped sample has no side effects.
 type SequencedPlaybackProgressWriter interface {
-	WriteSequencedPlaybackProgress(ctx context.Context, sessionID string, sequence int64, profileID, mediaItemID string,
+	WriteSequencedPlaybackProgress(ctx context.Context, sample PlaybackSample, profileID, mediaItemID string,
 		position, duration float64, thresholds ProgressThresholds, hints VersionHints) (written, completed bool, err error)
 }
 
-// playbackProgressWriter commits a position and its version hints together
-// in a user store that cannot lock the playback attempt.
-type playbackProgressWriter interface {
-	UpdateProgressWithHints(ctx context.Context, profileID, mediaItemID string, position, duration float64, thresholds ProgressThresholds, hints VersionHints) error
-}
-
-// WritePlaybackProgress prefers the attempt fence, then an atomic local write.
-func WritePlaybackProgress(ctx context.Context, store UserStore, sessionID string, sequence int64, profileID, mediaItemID string,
+func WritePlaybackProgress(ctx context.Context, store UserStore, sample PlaybackSample, profileID, mediaItemID string,
 	position, duration float64, thresholds ProgressThresholds, hints VersionHints) (written, completed bool, err error) {
 	if writer, ok := store.(SequencedPlaybackProgressWriter); ok {
-		return writer.WriteSequencedPlaybackProgress(ctx, sessionID, sequence, profileID, mediaItemID, position, duration, thresholds, hints)
+		return writer.WriteSequencedPlaybackProgress(ctx, sample, profileID, mediaItemID, position, duration, thresholds, hints)
 	}
-	_, watched, skip := ResolveProgressState(position, duration, thresholds)
-	if skip {
+	if _, _, skip := ResolveProgressState(position, duration, thresholds); skip {
 		return false, false, nil
-	}
-	if writer, ok := store.(playbackProgressWriter); ok {
-		changed := watched && !progressCompleted(ctx, store, profileID, mediaItemID)
-		if err := writer.UpdateProgressWithHints(ctx, profileID, mediaItemID, position, duration, thresholds, hints); err != nil {
-			return false, false, err
-		}
-		return true, changed, nil
 	}
 	completed, err = UpdateProgressReportingCompletion(ctx, store, profileID, mediaItemID, position, duration, thresholds)
 	if err != nil {
@@ -57,13 +50,10 @@ type PlaybackStopWrite struct {
 	Hints           VersionHints
 	SpannedTargets  []MarkWatchedTarget
 	SpannedHistory  []WatchHistoryEntry
-	// KeepProgressWrittenSince, when set, leaves the item's resume point and
-	// version hints alone if its progress was written at or after this time.
-	// An expiry sets it to its stop receipt's AcceptedSampleAt: a later write is
-	// either the play's own last report, which already holds this position,
-	// or a newer play's, which this stale one must not move back. A play that
-	// reached the end still sets the watched latch.
-	KeepProgressWrittenSince time.Time
+	// Expiry is nil for explicit stops. An expiry with no reported sample
+	// (sequence zero) records history only: start may have read a resume
+	// position before another device finished the item.
+	Expiry *PlaybackSample
 }
 
 type PlaybackStopWriter interface {
@@ -118,16 +108,12 @@ func UpdateProgressReportingCompletion(ctx context.Context, store UserStore, pro
 	if _, pastThreshold, skip := ResolveProgressState(position, duration, thresholds); skip || !pastThreshold {
 		return false, store.UpdateProgress(ctx, profileID, mediaItemID, position, duration, thresholds)
 	}
-	wasCompleted := progressCompleted(ctx, store, profileID, mediaItemID)
+	prior, err := store.GetProgress(ctx, profileID, mediaItemID)
+	wasCompleted := err == nil && prior != nil && prior.Completed
 	if err := store.UpdateProgress(ctx, profileID, mediaItemID, position, duration, thresholds); err != nil {
 		return false, err
 	}
 	return !wasCompleted, nil
-}
-
-func progressCompleted(ctx context.Context, store UserStore, profileID, mediaItemID string) bool {
-	prior, err := store.GetProgress(ctx, profileID, mediaItemID)
-	return err == nil && prior != nil && prior.Completed
 }
 
 // MarkWatchedTarget is one leaf item to mark watched, carrying the duration

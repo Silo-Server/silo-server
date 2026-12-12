@@ -390,29 +390,17 @@ const maxProgressWritePassesV2 = 3
 // a stale one carries the newer sample in Accepted. ok is false when the
 // attempt is stopped, gone, or the store failed, and nothing should be
 // persisted.
-func latestAcceptedSampleV2(ctx context.Context, store playback.ProgressStoreV3, sessionID string, sample playback.ProgressSampleV3) (latest playback.ProgressSampleV3, ok bool) {
+func latestAcceptedSampleV2(ctx context.Context, store playback.ProgressStoreV3, sessionID string, sample playback.ProgressSampleV3) (playback.ProgressSampleV3, time.Time, bool) {
 	receipt, err := store.ApplyProgress(ctx, sessionID, sample)
-	if err != nil {
-		return playback.ProgressSampleV3{}, false
+	if err != nil || receipt.Accepted == nil {
+		return playback.ProgressSampleV3{}, time.Time{}, false
 	}
-	if receipt.Outcome == playback.ProgressStaleSampleV3 && receipt.Accepted != nil {
-		return *receipt.Accepted, true
-	}
-	return sample, true
+	return *receipt.Accepted, receipt.AcceptedAt, true
 }
 
-// persistProgressV2 runs the v1 progress side effects and leaves them at the
-// attempt's latest accepted sample.
-//
-// The CAS orders samples on the row, but the writers run after it and the
-// user-store write is last-write-wins, so two replicas can finish in the
-// opposite order to the row: sequence 1 lands on replica A after sequence 2
-// landed on replica B. A process-local lock cannot order that, so the row is
-// the guard instead. The writers run for the row's latest sample, then the
-// row is read again; if it moved while they ran, the newer sample is written
-// on top. Whoever writes last therefore writes the latest: a later sample's
-// writer either ran after this caller's final check or was the one that moved
-// the row, and it finishes with the same check.
+// persistProgressV2 reconciles local side effects with the attempt after
+// each write. Another replica can accept a newer sequence during the write.
+// The user store also orders samples across attempts by acceptance time.
 func (h *PlaybackHandler) persistProgressV2(ctx context.Context, store playback.ProgressStoreV3, record *playback.AttemptRecordV3, sessionID string, sample playback.ProgressSampleV3) {
 	// Within one replica the passes are serialized per session so two local
 	// writers cannot interleave inside a pass.
@@ -420,7 +408,7 @@ func (h *PlaybackHandler) persistProgressV2(ctx context.Context, store playback.
 	defer unlock()
 	target := sample
 	for pass := 0; ; pass++ {
-		latest, ok := latestAcceptedSampleV2(ctx, store, sessionID, target)
+		latest, acceptedAt, ok := latestAcceptedSampleV2(ctx, store, sessionID, target)
 		if !ok {
 			return
 		}
@@ -432,13 +420,13 @@ func (h *PlaybackHandler) persistProgressV2(ctx context.Context, store playback.
 			return
 		}
 		target = latest
-		h.writeProgressSideEffectsV2(ctx, record, sessionID, target)
+		h.writeProgressSideEffectsV2(ctx, record, sessionID, target, acceptedAt)
 	}
 }
 
 // writeProgressSideEffectsV2 applies one sample to the live session when this
 // replica holds it and to the user-store writer either way.
-func (h *PlaybackHandler) writeProgressSideEffectsV2(ctx context.Context, record *playback.AttemptRecordV3, sessionID string, sample playback.ProgressSampleV3) {
+func (h *PlaybackHandler) writeProgressSideEffectsV2(ctx context.Context, record *playback.AttemptRecordV3, sessionID string, sample playback.ProgressSampleV3, acceptedAt time.Time) {
 	session, err := h.sessionMgr.GetSession(sessionID)
 	if err == nil && session != nil {
 		wasPaused := session.IsPaused
@@ -455,12 +443,12 @@ func (h *PlaybackHandler) writeProgressSideEffectsV2(ctx context.Context, record
 		}
 		if current, getErr := h.sessionMgr.GetSession(sessionID); getErr == nil && current != nil {
 			h.syncSessionsOnPauseChange(ctx, wasPaused, current.IsPaused)
-			h.persistProgress(ctx, current, sample)
+			h.persistProgress(ctx, current, sample, acceptedAt)
 			h.scrobblePauseTransitionV2(ctx, current, wasPaused)
 			return
 		}
 	}
-	h.persistProgress(ctx, h.attemptSessionV2(ctx, record, sample.Position, sample.IsPaused), sample)
+	h.persistProgress(ctx, h.attemptSessionV2(ctx, record, sample.Position, sample.IsPaused), sample, acceptedAt)
 }
 
 // progressSideEffectLock serializes progress side effects for one session.

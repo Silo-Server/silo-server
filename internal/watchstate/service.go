@@ -180,15 +180,14 @@ func (s *Service) RecordPlaybackStop(
 }
 
 // RecordFinalPlaybackStop persists the watch state for an arbitrated native
-// stop. The stop identity survives lease takeover and reply loss. A non-zero
-// keepProgressSince leaves a resume point written at or after it in place
-// (see userstore.PlaybackStopWrite.KeepProgressWrittenSince).
+// stop. The stop identity and expiry sample survive lease takeover and reply loss.
 func (s *Service) RecordFinalPlaybackStop(
 	ctx context.Context,
 	userID int,
 	profileID, targetID string,
 	duration, position float64,
-	watchedAt, replayUntil, keepProgressSince time.Time,
+	watchedAt, replayUntil time.Time,
+	expiry *userstore.PlaybackSample,
 	hints userstore.VersionHints,
 	thresholds userstore.ProgressThresholds,
 	historyID string,
@@ -217,7 +216,7 @@ func (s *Service) RecordFinalPlaybackStop(
 	targets, entries := s.markWatchedBatchEntries(ctx, profileID, spannedIDs, watchedAt, userstore.WatchHistorySourcePlayback, false)
 	spanned, alreadyRecorded, err := userstore.CommitPlaybackStop(ctx, store, userstore.PlaybackStopWrite{
 		Entry: entry, ReplayUntil: replayUntil, PositionSeconds: position, Thresholds: thresholds, Hints: hints, SpannedTargets: targets, SpannedHistory: entries,
-		KeepProgressWrittenSince: keepProgressSince,
+		Expiry: expiry,
 	})
 	if err != nil {
 		return result, err

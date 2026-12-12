@@ -404,7 +404,7 @@ func TestSQLitePlaybackProgressSkipsHintsBelowMinimumResume(t *testing.T) {
 	if err := store.UpdateProgressHints(ctx, "profile-1", "movie-1", userstore.VersionHints{FileID: 1}); err != nil {
 		t.Fatal(err)
 	}
-	written, completed, err := userstore.WritePlaybackProgress(ctx, store, "session-1", 1, "profile-1", "movie-1", 30, 3600, thresholds, userstore.VersionHints{FileID: 2})
+	written, completed, err := userstore.WritePlaybackProgress(ctx, store, userstore.PlaybackSample{SessionID: "session-1", Sequence: 1, AcceptedAt: time.Now()}, "profile-1", "movie-1", 30, 3600, thresholds, userstore.VersionHints{FileID: 2})
 	if err != nil || written || completed {
 		t.Fatalf("skipped sample: written=%t, completed=%t, err=%v", written, completed, err)
 	}
@@ -667,6 +667,63 @@ func TestExpiryLeavesProgressWrittenAfterTheSessionWentIdle(t *testing.T) {
 				t.Fatalf("the expired play's history row: %+v, %v", history, err)
 			}
 		})
+	}
+}
+
+// Both devices report on one profile. The first retries after the second
+// has sought backward, with and without a successful write of that seek.
+func TestExpiryAfterHeartbeatReplay(t *testing.T) {
+	for _, lost := range []bool{false, true} {
+		store := newPlaybackTestStore(t)
+		a, b := newPlaybackServiceFixture(t), newPlaybackServiceFixture(t)
+		for _, f := range []*playbackServiceFixture{a, b} {
+			f.handler.fileResolver = testPlaybackFileResolver{file: &models.MediaFile{ID: 100, ContentID: "movie", Duration: 3600}}
+			f.handler.StoreProvider = testUserStoreProvider{store: store}
+		}
+		report := func(f *playbackServiceFixture, position float64) {
+			t.Helper()
+			if _, err := f.handler.ApplyProgressV2(f.ctx, f.caller, f.session.ID, PlaybackProgressCommand{Sequence: 1, Position: position}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		report(a, 900)
+		if lost {
+			b.handler.StoreProvider = nil
+		}
+		report(b, 300)
+		b.handler.StoreProvider = testUserStoreProvider{store: store}
+		report(a, 900)
+		for _, f := range []*playbackServiceFixture{a, b} {
+			live, err := f.manager.GetSession(f.session.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.handler.expireSessionCopy(f.ctx, live)
+		}
+		got, err := store.GetProgress(t.Context(), "profile-1", "movie")
+		if err != nil || got == nil || got.PositionSeconds != 300 {
+			t.Errorf("lost write %v: got %+v, %v; want the later seek to 300", lost, got, err)
+		}
+	}
+}
+
+func TestExpiryCompletesItsOwnHeartbeat(t *testing.T) {
+	f := newPlaybackServiceFixture(t)
+	store := newPlaybackTestStore(t)
+	f.handler.StoreProvider = testUserStoreProvider{store: store}
+	f.handler.fileResolver = testPlaybackFileResolver{file: &models.MediaFile{ID: 100, ContentID: "movie", Duration: 1000}}
+	if _, err := f.handler.ApplyProgressV2(f.ctx, f.caller, f.session.ID, PlaybackProgressCommand{Sequence: 1, Position: 860}); err != nil {
+		t.Fatal(err)
+	}
+	f.handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"playback.watched_threshold": "85"}}
+	live, err := f.manager.GetSession(f.session.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.handler.expireSessionCopy(f.ctx, live)
+	got, err := store.GetProgress(t.Context(), "profile-1", "movie")
+	if err != nil || got == nil || !got.Completed || got.PositionSeconds != 0 {
+		t.Fatalf("got %+v, %v; want completed with no resume", got, err)
 	}
 }
 

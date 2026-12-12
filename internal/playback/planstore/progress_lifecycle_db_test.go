@@ -110,18 +110,27 @@ func TestLatePlaybackProgressCannotOverwriteFinalStopDB(t *testing.T) {
 			t.Fatalf("saved progress = %+v, %v, want %v", saved, err, want)
 		}
 	}
-	if _, err := attempts.ApplyProgress(ctx, session, playback.ProgressSampleV3{Sequence: 1, Position: 600}); err != nil {
+	receipt, err := attempts.ApplyProgress(ctx, session, playback.ProgressSampleV3{Sequence: 1, Position: 600})
+	if err != nil {
 		t.Fatal(err)
 	}
 	writeHeartbeat := func(wantWritten bool) {
 		t.Helper()
-		written, _, err := writer.WriteSequencedPlaybackProgress(ctx, session, 1, attempt.ProfileID, mediaID, 600, duration, thresholds, hints)
+		written, _, err := writer.WriteSequencedPlaybackProgress(ctx, userstore.PlaybackSample{SessionID: session, Sequence: 1, AcceptedAt: receipt.AcceptedAt}, attempt.ProfileID, mediaID, 600, duration, thresholds, hints)
 		if err != nil || written != wantWritten {
 			t.Fatalf("heartbeat write = %v, %v, want %v", written, err, wantWritten)
 		}
 	}
 	writeHeartbeat(true)
 	assertPosition(600)
+
+	// The attempt is still live, but a second device finished the item.
+	// Retrying the same sample must not make it the latest write.
+	if err := store.MarkWatched(ctx, attempt.ProfileID, mediaID, duration); err != nil {
+		t.Fatal(err)
+	}
+	writeHeartbeat(false)
+	assertPosition(0)
 
 	// Another replica wins the stop and stores its final position while
 	// the first replica still has an accepted heartbeat to persist.

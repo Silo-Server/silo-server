@@ -799,38 +799,41 @@ func TestLifecycleSweepExpiryKeepsANewerResumePointDB(t *testing.T) {
 	plans := planstore.NewPostgres(pool)
 	files := map[int]*models.MediaFile{}
 	type play struct {
-		item, session                             string
-		newerPlay, retried, replanned, unreported bool
-		finished, cleared                         bool
-		wantPosition                              float64
-		wantCompleted                             bool
+		item, session                                    string
+		lastPosition, wantPosition                       float64
+		newerPlay, retried, replanned                    bool
+		finished, cleared, savedHeartbeat, wantCompleted bool
 	}
 	plays := []*play{
-		{item: "newer", newerPlay: true, wantCompleted: true},
-		{item: "newer-retried", newerPlay: true, retried: true, wantCompleted: true},
-		{item: "newer-then-replanned", newerPlay: true, replanned: true, wantCompleted: true},
-		{item: "newer-unreported", newerPlay: true, unreported: true, wantCompleted: true},
-		{item: "finished-then-newer", newerPlay: true, finished: true, wantPosition: 300, wantCompleted: true},
-		{item: "finished-then-cleared", newerPlay: true, finished: true, cleared: true, wantCompleted: true},
-		{item: "idle", wantPosition: 1095},
+		{item: "newer", lastPosition: 1095, newerPlay: true, wantCompleted: true},
+		{item: "newer-retried", lastPosition: 1095, newerPlay: true, retried: true, wantCompleted: true},
+		{item: "newer-then-replanned", lastPosition: 1095, newerPlay: true, replanned: true, wantCompleted: true},
+		{item: "newer-unreported", newerPlay: true, wantCompleted: true},
+		{item: "finished-then-newer", lastPosition: 1380, newerPlay: true, finished: true, wantPosition: 300, wantCompleted: true},
+		{item: "finished-then-cleared", lastPosition: 1380, newerPlay: true, finished: true, cleared: true, wantCompleted: true},
+		{item: "idle", lastPosition: 1095, wantPosition: 1095},
+		{item: "threshold-changed", lastPosition: 1200, savedHeartbeat: true, retried: true, wantCompleted: true},
 	}
 	for _, p := range plays {
 		file := lifecycleTestFile(t, ctx, pool)
 		p.item = "episode:6122-" + p.item + "-" + uuid.NewString()
 		files[file] = &models.MediaFile{ID: file, ContentID: p.item, Duration: 1384}
 		p.session = uuid.NewString()
-		// The session's own last progress write is missing; an earlier one
-		// is stored.
-		lastPosition := 1095.0
-		switch {
-		case p.unreported:
-			lastPosition = 0
-		case p.finished:
-			lastPosition = 1380
-		}
-		seedAbandonedNativePlay(t, ctx, pool, plans, account, file, p.session, lastPosition)
+		seedAbandonedNativePlay(t, ctx, pool, plans, account, file, p.session, p.lastPosition)
 		if err := store.SetProgressAt(ctx, "p-1", p.item, 600, 1384, false, time.Now().Add(-time.Hour)); err != nil {
 			t.Fatal(err)
+		}
+		if p.savedHeartbeat {
+			// The heartbeat persisted at the default 90% threshold. A later
+			// finalizer sees an 85% threshold and must clear this same sample.
+			receipt, err := plans.ApplyProgress(ctx, p.session, playback.ProgressSampleV3{Sequence: 75, Position: p.lastPosition})
+			if err != nil || receipt.Outcome != playback.ProgressReplayedV3 {
+				t.Fatalf("replay = %+v, %v", receipt, err)
+			}
+			sample := userstore.PlaybackSample{SessionID: p.session, Sequence: 75, AcceptedAt: receipt.AcceptedAt}
+			if written, _, err := userstore.WritePlaybackProgress(ctx, store, sample, "p-1", p.item, p.lastPosition, 1384, userstore.ProgressThresholds{}, userstore.VersionHints{FileID: file}); err != nil || !written {
+				t.Fatalf("heartbeat written = %v, %v", written, err)
+			}
 		}
 		if p.retried {
 			// An earlier sweep stopped the attempt and its finalizer died.
@@ -839,7 +842,13 @@ func TestLifecycleSweepExpiryKeepsANewerResumePointDB(t *testing.T) {
 			}
 		}
 		if p.newerPlay {
-			writeNewerPlay(t, store, "p-1", p.item, 1384, p.finished, p.cleared, time.Now().Add(-8*time.Minute))
+			at := time.Now().Add(-8 * time.Minute)
+			if p.lastPosition == 0 {
+				// Start read 900 s before transport preparation. The other
+				// play finished before SaveAttempt inserted the attempt.
+				at = time.Now().Add(-61 * time.Minute)
+			}
+			writeNewerPlay(t, store, "p-1", p.item, 1384, p.finished, p.cleared, at)
 		}
 		if p.replanned {
 			// The session then switched plans without reporting progress.
@@ -853,7 +862,7 @@ func TestLifecycleSweepExpiryKeepsANewerResumePointDB(t *testing.T) {
 	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: files})
 	h.PlanStoreV3 = plans
 	h.AdminStore = NewPGPlaybackAdminStore(pool, nil)
-	h.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{}}
+	h.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"playback.watched_threshold": "85"}}
 	h.StoreProvider = provider
 	h.sweepLifecycle(ctx, pool, time.Now())
 

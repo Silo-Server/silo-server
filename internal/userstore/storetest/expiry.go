@@ -20,9 +20,32 @@ func RunExpiryOrder(t *testing.T, store userstore.UserStore) {
 	now := time.Now().UTC()
 	older := now.Add(-10 * time.Minute)
 	newer := now.Add(-9 * time.Minute)
-	for _, order := range [][]time.Time{{older, newer}, {newer, older}} {
+	for _, tc := range []struct {
+		order         [2]time.Time
+		cutoff        time.Time
+		finishBetween bool
+	}{
+		{order: [2]time.Time{older, newer}},
+		{order: [2]time.Time{newer, older}},
+		{order: [2]time.Time{older, newer}, cutoff: now.Add(time.Hour)},
+		{order: [2]time.Time{older, newer}, finishBetween: true},
+	} {
 		item := uuid.NewString()
-		for _, acceptedAt := range order {
+		// A restored history cutoff can move both visible timestamps past
+		// the wall clock. It must not change the order of the samples.
+		if !tc.cutoff.IsZero() {
+			if err := store.ClearWatchedState(ctx, "p1", []string{item}, tc.cutoff); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for i, acceptedAt := range tc.order {
+			if i == 1 && tc.finishBetween {
+				// A non-native writer replaces the first recovery. The second
+				// expiry must compare against that finish, not the old sample.
+				if err := store.SetProgressAt(ctx, "p1", item, 0, 3600, true, now); err != nil {
+					t.Fatal(err)
+				}
+			}
 			position := 900.0
 			if acceptedAt.Equal(newer) {
 				position = 300
@@ -30,17 +53,21 @@ func RunExpiryOrder(t *testing.T, store userstore.UserStore) {
 			_, _, err := userstore.CommitPlaybackStop(ctx, store, userstore.PlaybackStopWrite{
 				Entry: userstore.WatchHistoryEntry{ID: uuid.NewString(), ProfileID: "p1", MediaItemID: item,
 					WatchedAt: now.Format(time.RFC3339), DurationSeconds: 3600, Source: userstore.WatchHistorySourcePlayback},
-				ReplayUntil:              now.Add(time.Hour),
-				PositionSeconds:          position,
-				KeepProgressWrittenSince: acceptedAt,
+				ReplayUntil:     now.Add(time.Hour),
+				PositionSeconds: position,
+				Expiry:          &userstore.PlaybackSample{SessionID: uuid.NewString(), Sequence: 1, AcceptedAt: acceptedAt},
 			})
 			if err != nil {
 				t.Fatal(err)
 			}
 		}
 		progress, err := store.GetProgress(ctx, "p1", item)
-		if err != nil || progress == nil || progress.PositionSeconds != 300 {
-			t.Errorf("expiry order %v: got %+v, %v, want the later seek to 300 seconds", order, progress, err)
+		want := 300.0
+		if tc.finishBetween {
+			want = 0
+		}
+		if err != nil || progress == nil || progress.PositionSeconds != want || progress.Completed != tc.finishBetween {
+			t.Errorf("expiry %+v: got %+v, %v, want position %v completed=%t", tc, progress, err, want, tc.finishBetween)
 		}
 	}
 }

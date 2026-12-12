@@ -58,6 +58,8 @@ const (
 // ProgressReceiptV3 is the durable outcome of one ApplyProgress call.
 type ProgressReceiptV3 struct {
 	Outcome string
+	// AcceptedAt belongs to Accepted, including on a retry or stale request.
+	AcceptedAt time.Time
 	// Accepted is the latest sample the attempt holds after the call: the
 	// caller's sample when applied or replayed, the newer stored sample when
 	// stale, nil when nothing has been applied yet.
@@ -96,11 +98,8 @@ type StopReceiptV3 struct {
 	// effects (see ProgressStoreV3.ClaimStopFinalization). Zero when nobody
 	// holds the claim.
 	FinalizingUntil time.Time `json:"finalizing_until,omitempty"`
-	// AcceptedSampleAt is when the store accepted the Accepted sample, or
-	// when the attempt was created if it accepted none. An expiry keeps a
-	// resume point written since then (#6122); a replan or other change to
-	// the attempt does not move it. Zero when the sample predates the stamp,
-	// and the expiry then writes the resume point as before.
+	// AcceptedSampleAt survives finalizer takeover. No timestamp is available
+	// for an attempt without a sample or one written before stamping began.
 	AcceptedSampleAt time.Time `json:"accepted_sample_at,omitzero"`
 }
 
@@ -784,14 +783,14 @@ func (s *MemoryPlanStoreV3) ApplyProgress(_ context.Context, sessionID string, s
 			delete(s.pausedAt, sessionID)
 		}
 		s.attempts[attemptID] = *record
-		return ProgressReceiptV3{Outcome: ProgressAppliedV3, Accepted: &sample}, nil
+		return ProgressReceiptV3{Outcome: ProgressAppliedV3, Accepted: &sample, AcceptedAt: now}, nil
 	}
-	return ResolveUnappliedProgressV3(record.LastSequence, record.LastSample, sample)
+	return ResolveUnappliedProgressV3(record.LastSequence, record.LastSample, sample, record.acceptedSampleAt)
 }
 
 // ResolveUnappliedProgressV3 classifies a sample the compare-and-set rejected
 // against the row's committed state; shared by the memory and Postgres stores.
-func ResolveUnappliedProgressV3(lastSequence int64, last *ProgressSampleV3, sample ProgressSampleV3) (ProgressReceiptV3, error) {
+func ResolveUnappliedProgressV3(lastSequence int64, last *ProgressSampleV3, sample ProgressSampleV3, acceptedAt time.Time) (ProgressReceiptV3, error) {
 	var accepted *ProgressSampleV3
 	if last != nil {
 		copy := *last
@@ -799,11 +798,11 @@ func ResolveUnappliedProgressV3(lastSequence int64, last *ProgressSampleV3, samp
 	}
 	if sample.Sequence == lastSequence && last != nil {
 		if last.Position == sample.Position && last.IsPaused == sample.IsPaused {
-			return ProgressReceiptV3{Outcome: ProgressReplayedV3, Accepted: accepted}, nil
+			return ProgressReceiptV3{Outcome: ProgressReplayedV3, Accepted: accepted, AcceptedAt: acceptedAt}, nil
 		}
 		return ProgressReceiptV3{}, ErrProgressConflictV3
 	}
-	return ProgressReceiptV3{Outcome: ProgressStaleSampleV3, Accepted: accepted}, nil
+	return ProgressReceiptV3{Outcome: ProgressStaleSampleV3, Accepted: accepted, AcceptedAt: acceptedAt}, nil
 }
 
 func (s *MemoryPlanStoreV3) StopAttempt(_ context.Context, sessionID, stopID string, final *ProgressSampleV3) (StopReceiptV3, bool, error) {
@@ -825,9 +824,6 @@ func (s *MemoryPlanStoreV3) StopAttempt(_ context.Context, sessionID, stopID str
 	}
 	now := time.Now()
 	receipt := StopReceiptV3{StopID: stopID, AcceptedSampleAt: record.acceptedSampleAt}
-	if record.LastSample == nil {
-		receipt.AcceptedSampleAt = record.CreatedAt
-	}
 	if final != nil && final.Sequence > record.LastSequence {
 		applied := *final
 		record.LastSequence, record.LastSample = final.Sequence, &applied
