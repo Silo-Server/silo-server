@@ -249,8 +249,10 @@ Requests do not have to be on. With requests off the list stays, and items
 without an active request read `request.reason: requests_disabled`. Clients
 read `requests_enabled` from `GET /api/v2/requests/status` and, while it is
 false, show the titles without a request action and without linking to the
-request detail, which answers `409` while requests are off. A title is missing when no library on the server has it
-under its TMDB ID, so a title in a library the viewer cannot see appears in
+request detail, which answers `409` while requests are off. A user API key
+with `catalog:read` but not `requests` cannot read that status, so such a
+client shows the titles without request actions. A title is missing when no
+library on the server has it under its TMDB ID, so a title in a library the viewer cannot see appears in
 neither the library view nor this list. The list matches by TMDB ID first. Credits
 left over are checked against library titles that have no TMDB ID (such as a
 series scanned from TVDB whose TVDB entry has no TMDB link), from whichever side
