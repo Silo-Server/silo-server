@@ -688,7 +688,7 @@ launchctl call has its own timeout.
 
 ## Pairing a Mac
 
-**Add a Mac** in Admin adds a Mac as a transcode node without copying a binary, typing the Mac's
+Admin's **Add Transcode** dialog, with **Mac with Apple silicon** chosen, adds a Mac as a transcode node without copying a binary, typing the Mac's
 address, or copying a key (`internal/nodepairing`, rows in `internal/nodepool/pairing.go`).
 
 - **Pairing.** `POST /api/v2/admin/node-pairings` mints a `node_pairings` row: a public 128-bit

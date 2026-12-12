@@ -3,6 +3,7 @@ package translation
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
 	"fmt"
 	"strings"
@@ -535,5 +536,52 @@ func TestEnqueueStartsAFullSeriesJobWhileASeriesOnlyJobRuns(t *testing.T) {
 	}
 	if full.ID == narrow.ID || !full.IncludeChildren {
 		t.Fatalf("full-series request got %+v, want a new job with children", full)
+	}
+}
+
+func TestTranslationRejectsSyntheticLanguageTags(t *testing.T) {
+	invalid := []string{
+		"en-x-1", "en-x-2", "x-foo", "x-silo-original",
+		"en-u-foo", "en-u-co-phonebk", "en-1234", "ca-ES-valencia",
+		"en-aaa", "zz", "qaa", "und", "en-Qaaa", "en-Zmth", "en-ZZ", "en-XA",
+	}
+	for _, tag := range invalid {
+		repo, content, locs, chat := newFakeRepo(), seriesContent(), &fakeLocs{}, &upperChat{}
+		content.missing = 1
+		svc := queuedService(t, repo, content, locs, chat)
+		svc.UpdateConfig(Config{Enabled: true, Configured: true, ChatModel: "test-model", OnView: "auto"})
+
+		if _, err := svc.Enqueue(context.Background(), JobRequest{ContentID: "series1", TargetLanguage: tag}); !errors.Is(err, ErrInvalidRequest) {
+			t.Errorf("Enqueue(%q) err = %v, want ErrInvalidRequest", tag, err)
+		}
+		if _, err := svc.EnqueueLibrary(context.Background(), 7, tag, nil); !errors.Is(err, ErrInvalidRequest) {
+			t.Errorf("EnqueueLibrary(%q) err = %v, want ErrInvalidRequest", tag, err)
+		}
+		if _, err := svc.RequestOnView(context.Background(), TargetItem, "series1", tag, nil); !errors.Is(err, ErrInvalidRequest) {
+			t.Errorf("RequestOnView(%q) err = %v, want ErrInvalidRequest", tag, err)
+		}
+		svc.AutoEnqueue(context.Background(), "series1", tag)
+		if len(repo.jobs) != 0 {
+			t.Errorf("synthetic tag %q created %d job(s), want 0", tag, len(repo.jobs))
+		}
+	}
+
+	valid := map[string]string{
+		"en": "en", "pt-BR": "pt-BR", "pt_br": "pt-BR", "zh-Hans": "zh-Hans",
+		"es-419": "es-419", "sr-Latn": "sr-Latn", "nb": "nb", "en-GB": "en-GB", "fr-CA": "fr-CA",
+		// Written under the same key the catalog reads them back with.
+		"en-Latn-US": "en-Latn-US", "de-Latn": "de-Latn", "ar-001": "ar-001", "ar_001": "ar-001",
+	}
+	for in, want := range valid {
+		repo, content, locs, chat := newFakeRepo(), seriesContent(), &fakeLocs{}, &upperChat{}
+		svc := queuedService(t, repo, content, locs, chat)
+		job, err := svc.Enqueue(context.Background(), JobRequest{ContentID: "series1", TargetLanguage: in})
+		if err != nil {
+			t.Errorf("Enqueue(%q) unexpected error: %v", in, err)
+			continue
+		}
+		if job.TargetLanguage != want {
+			t.Errorf("Enqueue(%q) target = %q, want %q", in, job.TargetLanguage, want)
+		}
 	}
 }

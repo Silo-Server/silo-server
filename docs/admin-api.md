@@ -1285,7 +1285,7 @@ response advertises `deployment_nodes: true` when this server supports it.
 
 ## Pairing a Mac
 
-Admin > Nodes > **Add a Mac** adds a Mac as a transcode node from a one-time
+Admin > Nodes > **Add Transcode**, with **Mac with Apple silicon** chosen, adds a Mac as a transcode node from a one-time
 pairing: an administrator creates it, the Mac redeems it for a node and its key,
 and the server checks the Mac's address, reads its capabilities, and enables the
 node once they show VideoToolbox. `GET /api/v2/admin/nodes/capabilities`
@@ -2584,7 +2584,7 @@ window. The implementation and its edge cases are documented in
   whether Insights and its long-term per-node egress archive are configured (`available`,
   `node_egress_daily`), the Titles reads (`titles`), the `profile_id` filter
   (`profile_filter`), the Library read (`library`), the breakdown fields listed below
-  (`breakdowns`), and the AI usage read (`ai_usage`).
+  (`breakdowns`), the AI usage read (`ai_usage`), and the Problems read (`problems`).
 - `GET /api/v2/admin/insights/activity` (`getAdminInsightsActivity`) accepts optional
   `library_id`, `user_id` and `profile_id` filters and returns window totals (`plays`,
   `sessions`, completion and play-method counts over plays), auto-bucketed local-timezone
@@ -2676,6 +2676,46 @@ window. The implementation and its edge cases are documented in
   with a play, and `recently_added_unplayed` lists up to 20 of the newest still waiting. The
   first play is looked up to now, so a window that ended in the past still reports a title
   first played after it as played, with its full wait, though it is not "played in the window".
+- `GET /api/v2/admin/insights/problems` (`getAdminInsightsProblems`) classifies the window's
+  closed sessions at read time, so a threshold change also applies to past sessions. A session
+  counts once its history row has an end reason, and the window is the session's `started_at`.
+  It accepts the shared window filters and `client_name`, `device_platform`, `device_model`
+  (take a group row's `key`), `play_method` and `adaptation_reason` (match the plan that
+  carries the evidence: the stalled plan for heavy buffering, the failed plan for a failed
+  start, any plan otherwise; refused starts are left out when either is set), and `group_by`
+  (`client`, the default, `platform`, `device`, `play_method` or `adaptation_reason`; the last
+  two count a session under each group one of its plans belongs to and show no refused starts).
+  Each row in `playback_plan_outcomes` combines the server's route snapshots at start and
+  replan with the app's reports for that session and plan. The server keeps one row per
+  refused start in `playback_start_refusals` for 90 days. Each session starts, fails to start, ends before a picture, or has no data,
+  first match wins:
+  - Started: a plan reported a first frame, a verified summary recorded positive play
+    time, or history measured play. Only first frame reports count toward `pictured_sessions`.
+  - Failed start: no evidence of play, and either a plan failed or the player reported
+    and the server aborted the session. A player can omit its failure classification.
+  - Ended before picture: the player reported without evidence of play or failure.
+    These sessions stay outside `totals.problems`.
+  - No data: everything else. Sessions without player reports count toward coverage
+    but never toward failed starts, even if history records an abort.
+
+  A started session is heavy buffering when one of its plans, over its totals in the session,
+  has at least 30 s played, at least one stall and at least 10 s stalled in total, and stalled
+  for at least 10% of played plus stalled time. A Silo Web summary from a player that does not send the `stall_basis`
+  diagnostic is counted as `unverified_web_sessions` and leaves its numbers out. Refused starts
+  are `fault` (counted in `totals.problems`), `not_supported` (a route the client or file
+  cannot take, counted beside it, with `not_supported_reasons` naming each reason and its
+  clients) or `policy` (a limit or setting the admin chose, shown in `refusals` only); a reason
+  the server does not list is a fault. A 4K transcode blocked by policy counts as
+  `policy` even when its code is `no_alternate_version`. Refusals cover saved native
+  start decisions. They exclude preflight errors, dependency outages returned as 503,
+  and Jellyfin playback negotiation. The read excludes refusals older than 90 days
+  even before cleanup runs. `totals.problems` is `failed_starts` +
+  `heavy_buffering` + `refused_starts.fault`. `coverage.reports_since` is when the oldest stored
+  plan row was created. `groups` holds at most 200 rows,
+  and `problems` and `refusals` the newest 100. Each refusal group counts starts with the same
+  viewer, profile, title, reason, kind, client, platform and device model.
+  A preset range with no client, platform, device,
+  method or reason filter is cached like the other reads.
 
 The dashboard's Top Titles and Most active profiles widgets read `getAdminInsightsTitles` and
 `top_profiles`, so they count plays the same way as the Titles and People tabs. The older
@@ -2917,6 +2957,24 @@ platform; an Audiobookshelf play carries neither. A session rebuilt after a
 restart from the server's recovery card keeps its device; one rebuilt from a
 stream token comes back without it, as it does without its client name. The
 fields are absent when the client declared none.
+
+With `position_updated_at: true` in the capabilities, detailed rows may carry
+`position_updated_at`: when the server observed `position_seconds`, or when the
+pause state last changed. A row's position is only as fresh as the player's last
+report (about every 10 seconds) plus the live sync interval (15 seconds), so a
+client that shows a moving position extrapolates between reads: while
+`is_paused` is false, the player is near `position_seconds` plus the time since
+`position_updated_at`. The web admin caps that at 60 seconds past the
+observation and at the file's duration, so a stalled or vanished player stops
+advancing. The field is absent when the server has no observation time: for a
+session listed from its lifecycle row, and for a row whose position was observed
+before the session's last pause or resume, which the live sync has not caught up
+with yet. A client then shows `position_seconds` as is. A client
+that applies a `session.paused` or `session.resumed` event to a row it already
+holds takes the position and `position_updated_at` from the event's `session`
+when the event has a time. Otherwise it drops `position_updated_at` until its
+next read, stopping a pause at the position it had extrapolated to; keeping the
+row's time would count the pause as playback.
 
 With `lifecycle_events: true` in the capabilities, the admin sessions channel
 announces session starts, pauses, resumes and ends

@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { Link } from "react-router";
+import { useLivePlaybackPosition } from "@/hooks/admin/useLivePlaybackPosition";
 import { Pause, Play } from "lucide-react";
 import { JellyfinSessionPill } from "@/components/JellyfinSessionPill";
 import { PlaybackRouteBadges } from "@/components/PlaybackRouteBadges";
@@ -221,6 +222,11 @@ function useFittedCardCount(cardCount: number) {
   return { setViewport, setGrid, observeCard, visibleCount: Math.min(visibleCount, cardCount) };
 }
 
+// Its own component so the once-a-second live tick re-renders only the text.
+function LivePosition({ session }: { session: AdminSession }) {
+  return formatPlaybackPosition(session, useLivePlaybackPosition(session));
+}
+
 // A hidden card skips its poster request (the placeholder icon stands in); the
 // poster box has a fixed aspect ratio, so the card keeps the height the fit
 // measures either way.
@@ -242,7 +248,6 @@ function StreamCard({ session, showPoster }: { session: AdminSession; showPoster
     rounding: "floor",
     justNowLabel: t("web.admin.dashboard.widgets.nowPlaying.justNow"),
   });
-  const position = formatPlaybackPosition(session);
   const clientLabel = getSessionClientLabel(session);
   const method = classifyActivityMethod(session);
   const methodMeta = activityMethodMeta(method);
@@ -348,7 +353,9 @@ function StreamCard({ session, showPoster }: { session: AdminSession; showPoster
             </span>
           </Link>
           <span className="text-muted-foreground ms-auto shrink-0 text-[0.625rem] whitespace-nowrap">
-            <span className="tabular-nums">{position}</span>
+            <span className="tabular-nums">
+              <LivePosition session={session} />
+            </span>
             {/* eslint-disable-next-line formatjs/no-literal-string-in-jsx -- punctuation separating two already-formatted times */}
             <span> · {elapsed}</span>
           </span>

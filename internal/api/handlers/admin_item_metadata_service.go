@@ -21,7 +21,7 @@ import (
 // cannot run fails before anything is stored. A reset of one season or
 // episode of a series with its own episode order answers
 // metadata.ErrResetReorderedChild.
-func (h *AdminHandler) ResolveItemMetadataRefresh(ctx context.Context, contentID string, mode adminjob.ItemRefreshMode) (*adminjob.ItemRefreshRequest, error) {
+func (h *AdminHandler) ResolveItemMetadataRefresh(ctx context.Context, contentID string, libraryID int, mode adminjob.ItemRefreshMode) (*adminjob.ItemRefreshRequest, error) {
 	if h == nil || h.JobRepo == nil || h.ItemRefreshResolver == nil {
 		return nil, apiError(http.StatusServiceUnavailable, "unavailable", "Item refresh jobs are not configured")
 	}
@@ -36,7 +36,7 @@ func (h *AdminHandler) ResolveItemMetadataRefresh(ctx context.Context, contentID
 	default:
 		return nil, apiError(http.StatusBadRequest, "bad_request", "Invalid refresh mode")
 	}
-	payload, err := h.ItemRefreshResolver.ResolveWithMode(ctx, contentID, mode)
+	payload, err := h.ItemRefreshResolver.ResolveScope(ctx, contentID, libraryID, mode)
 	if err != nil {
 		if scopeErr, ok := errors.AsType[*adminjob.ScopeResolutionError](err); ok {
 			code := "bad_request"

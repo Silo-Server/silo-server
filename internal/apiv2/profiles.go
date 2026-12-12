@@ -16,8 +16,8 @@ import (
 
 // ProfileAvatar is a profile's avatar as every profile projection reports it.
 type ProfileAvatar struct {
-	Avatar       string `json:"avatar" doc:"Avatar reference; empty when none" example:"preset:fox"`
-	AvatarURL    string `json:"avatar_url,omitempty" format:"uri-reference" doc:"Where to fetch the avatar; absent when there is none to fetch" example:"/avatars/presets/fox.png"`
+	Avatar       string `json:"avatar" doc:"Avatar reference; empty when none" example:"preset:farm-cow"`
+	AvatarURL    string `json:"avatar_url,omitempty" format:"uri-reference" doc:"Where to fetch the avatar; absent when there is none to fetch" example:"/profile-avatars/farm-cow.png"`
 	AvatarSource string `json:"avatar_source" enum:"none,preset,upload" example:"preset"`
 }
 
@@ -58,7 +58,7 @@ type Profile struct {
 // leaves the field unchanged; null clears a nullable one.
 type ProfileUpdate struct {
 	Name                       *string       `json:"name,omitempty" nullable:"false" minLength:"1" maxLength:"64" doc:"Display name; leading and trailing spaces are trimmed" example:"Alice"`
-	Avatar                     Patch[string] `json:"avatar,omitzero" doc:"Preset avatar reference; null removes the avatar" example:"preset:fox"`
+	Avatar                     Patch[string] `json:"avatar,omitzero" doc:"Preset avatar reference; null removes the avatar" example:"preset:farm-cow"`
 	PIN                        Patch[string] `json:"pin,omitzero" minLength:"1" maxLength:"72" doc:"New PIN, 1 to 72 bytes; null removes the PIN. An empty string is rejected, not a clear" example:"1234"`
 	IsChild                    *bool         `json:"is_child,omitempty" nullable:"false" example:"false"`
 	MaxContentRating           Patch[string] `json:"max_content_rating,omitzero" doc:"Content-rating ceiling; null removes it" example:"PG-13"`
@@ -141,6 +141,7 @@ type ProfileCollection struct {
 	RequireAdvisoryAgeSupported bool `json:"require_advisory_age_supported" doc:"Whether profiles accept require_advisory_age and the server enforces it" example:"true"`
 	// RequestsAllowedSupported is the same kind of flag for requests_allowed.
 	RequestsAllowedSupported bool `json:"requests_allowed_supported" doc:"Whether profiles accept requests_allowed and the server enforces it" example:"true"`
+	FarmAvatarsSupported     bool `json:"farm_avatars_supported" doc:"Whether profile writes accept the bundled preset:farm- avatar references" example:"true"`
 	// MaxProfiles is the household limit createProfile enforces, so a client
 	// can stop offering a new profile the server would refuse.
 	MaxProfiles *int `json:"max_profiles,omitempty" nullable:"false" minimum:"1" doc:"How many profiles this account may have, from its effective access policy; createProfile answers 409 once the household holds this many. Omitted on a remote-playback handoff, which lists only its own profile and cannot create one, and when the server could not read the limit; in that second case a client keeps offering new profiles and createProfile stays the check" example:"5"`
@@ -157,7 +158,7 @@ type ProfileCollectionOutput struct {
 // profile that does not exist yet.
 type ProfileCreate struct {
 	Name                       string  `json:"name" minLength:"1" maxLength:"64" doc:"Display name; leading and trailing spaces are trimmed" example:"Alice"`
-	Avatar                     *string `json:"avatar,omitempty" nullable:"false" doc:"Preset avatar reference" example:"preset:fox"`
+	Avatar                     *string `json:"avatar,omitempty" nullable:"false" doc:"Preset avatar reference" example:"preset:farm-cow"`
 	PIN                        *string `json:"pin,omitempty" nullable:"false" minLength:"1" maxLength:"72" doc:"PIN, 1 to 72 bytes" example:"1234"`
 	IsChild                    *bool   `json:"is_child,omitempty" nullable:"false" example:"false"`
 	MaxContentRating           *string `json:"max_content_rating,omitempty" nullable:"false" doc:"Content-rating ceiling" example:"PG-13"`
@@ -730,6 +731,7 @@ func (reg *Registry) listProfiles(ctx context.Context, _ *struct{}) (*ProfileCol
 		MaxAdvisoryAgeSupported:     true,
 		RequireAdvisoryAgeSupported: true,
 		RequestsAllowedSupported:    true,
+		FarmAvatarsSupported:        true,
 		MaxProfiles:                 maxProfiles,
 	}}, nil
 }

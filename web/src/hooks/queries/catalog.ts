@@ -546,6 +546,7 @@ export function useCatalogWindow(
     data: {
       title,
       totalItems,
+      totalExact: page0Result.data?.total_exact,
       // Items known to exist: the exact total when the source reports one,
       // else the end of the furthest page loaded. Unlike `totalItems`, never
       // the scroll runway estimated past it.

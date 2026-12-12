@@ -539,7 +539,11 @@ func (r *MovieMatchQueueRepository) UpdateFailure(ctx context.Context, mediaFile
 	}
 	kind := normalizeMatchFailureKind(failure.Kind)
 	message := boundedMatchFailureMessage(failure.Message)
-	detail, err := json.Marshal(map[string]any{"message": message, "decision": boundedMatchDecision(failure.Decision)})
+	fields := map[string]any{"message": message, "decision": boundedMatchDecision(failure.Decision)}
+	if kind == MatchOutcomeCandidateRejected && failure.Decision != nil {
+		fields["local_digest"] = failure.Decision.localMovieDigest
+	}
+	detail, err := json.Marshal(fields)
 	if err != nil {
 		return fmt.Errorf("encoding movie queue failure: %w", err)
 	}
@@ -735,7 +739,7 @@ func (r *MovieMatchQueueRepository) ListByFolder(ctx context.Context, folderID i
 			q.last_error,
 			q.state,
 			q.failure_kind,
-			q.failure_detail,
+			q.failure_detail - 'local_digest',
 			q.deterministic_attempt_count,
 			q.input_fingerprint,
 			q.matcher_revision,

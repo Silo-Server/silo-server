@@ -338,9 +338,11 @@ type remuxIDRPrimer struct {
 const (
 	// remuxIDRPrimerBudget bounds how long a remux start waits for the
 	// primer lookup. A warm lookup is a few small reads; a cold one also
-	// reads the file's Cues, and keeps running past the budget to cache
-	// them for the next start.
-	remuxIDRPrimerBudget = 300 * time.Millisecond
+	// reads the file's Cues, and keeps running past the budget, and past
+	// its caller, for up to remuxIDRPrimerLookupTimeout to cache them for
+	// the next start.
+	remuxIDRPrimerBudget        = 300 * time.Millisecond
+	remuxIDRPrimerLookupTimeout = 10 * time.Second
 	// maxRemuxIDRPrimerLookups bounds the lookups in flight. When storage
 	// stalls they all wait on it, and later starts skip the primer at once
 	// rather than queue.
@@ -365,16 +367,23 @@ var lookupRemuxIDRPrimer = findRemuxIDRPrimer
 // on the keyframe at origin, or nil so the remux serves the plain seeked
 // copy. It runs no FFmpeg and waits at most remuxIDRPrimerBudget.
 func resolveRemuxIDRPrimer(ctx context.Context, filePath string, origin float64) *remuxIDRPrimer {
+	if ctx.Err() != nil {
+		return nil
+	}
 	select {
 	case remuxIDRPrimerLookups <- struct{}{}:
 	default:
 		return nil
 	}
 	lookup := lookupRemuxIDRPrimer
+	// A seek ends the stream that asked; the lookup carries on so the next
+	// start finds the index cached.
+	lookupCtx, cancelLookup := context.WithTimeout(context.WithoutCancel(ctx), remuxIDRPrimerLookupTimeout)
 	result := make(chan *remuxIDRPrimer, 1)
 	go func() {
+		defer cancelLookup()
 		defer func() { <-remuxIDRPrimerLookups }()
-		result <- lookup(filePath, origin)
+		result <- lookup(lookupCtx, filePath, origin)
 	}()
 	budget := time.NewTimer(remuxIDRPrimerBudget)
 	defer budget.Stop()
@@ -397,12 +406,12 @@ func resolveRemuxIDRPrimer(ctx context.Context, filePath string, origin float64)
 // reading through the core): the concat list would name it outside the
 // restrictions fspath.CommandContext gives it, so fspath.FFConcatFileURL
 // refuses it before any read.
-func findRemuxIDRPrimer(filePath string, origin float64) *remuxIDRPrimer {
+func findRemuxIDRPrimer(ctx context.Context, filePath string, origin float64) *remuxIDRPrimer {
 	fileURL, err := fspath.FFConcatFileURL(filePath)
 	if err != nil {
 		return nil
 	}
-	idx, err := keyframes.Load(context.Background(), filePath)
+	idx, err := keyframes.Load(ctx, filePath)
 	if err != nil || len(idx.Keyframes) < 2 || idx.Keyframes[0] > remuxIDRPrimerMaxFirstKeyframe {
 		return nil
 	}
@@ -420,10 +429,10 @@ func findRemuxIDRPrimer(filePath string, origin float64) *remuxIDRPrimer {
 	if !near(k, tolerance) || near(k-1, 2*tolerance) || near(k+1, 2*tolerance) {
 		return nil
 	}
-	if firstIDR, err := idx.HEVCKeyframeIsIDR(0); err != nil || !firstIDR {
+	if firstIDR, err := idx.HEVCKeyframeIsIDR(ctx, 0); err != nil || !firstIDR {
 		return nil
 	}
-	if anchorIDR, err := idx.HEVCKeyframeIsIDR(k); err != nil || anchorIDR {
+	if anchorIDR, err := idx.HEVCKeyframeIsIDR(ctx, k); err != nil || anchorIDR {
 		return nil
 	}
 	return &remuxIDRPrimer{fileURL: fileURL, firstPTS: cues[0], anchorPTS: cues[k], anchorSeconds: origin}

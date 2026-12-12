@@ -205,7 +205,8 @@ decision that a media proxy serves (its primary `stream.url` is absolute) return
 live session are untouched. When the device's enrollment cannot be read, the
 replay answers `503 dependency_unavailable` with `Retry-After`. Local direct and
 HLS media URLs in the plan are projected into the `/api/v2` namespace; the signed
-`st` query they carry is unchanged.
+`st` reference they carry (a query parameter, or a path segment on HLS URLs) is
+unchanged.
 
 A start that returns a playable decision registers the device the client
 declares in `X-Silo-Device-Id` (with the optional `X-Silo-Device-Name` and
@@ -402,8 +403,8 @@ id); clients never retry automatically and treat `429` as drop.
 | Operation | Method and path |
 | --- | --- |
 | Original bytes | GET/HEAD `/api/v2/stream/{session_id}` |
-| HLS manifest | GET/HEAD `/api/v2/playback/transcode/{session_id}/master.m3u8` |
-| HLS segment | GET `/api/v2/playback/transcode/{session_id}/segment/{name}`; `sub_NNNNN.vtt` names a subtitle rendition segment, `sub_<track>_NNNNN.vtt` one of an on-demand rendition (`hls_subtitle_renditions_all_v1`) |
+| HLS manifest | GET/HEAD `/api/v2/playback/transcode/{session_id}/master.m3u8`, or `/api/v2/playback/transcode/{session_id}/st/{st}/master.m3u8` when the plan carries a stream reference, the attempt did not list `hls_variable_substitution_v1`, and its `client_playback_context.output.sink_type` is not `cast` |
+| HLS segment | GET `/api/v2/playback/transcode/{session_id}/segment/{name}` (or `.../st/{st}/segment/{name}`, resolved from a path-reference playlist); `sub_NNNNN.vtt` names a subtitle rendition segment, `sub_<track>_NNNNN.vtt` one of an on-demand rendition (`hls_subtitle_renditions_all_v1`) |
 | Subtitle sidecar | GET/HEAD `/api/v2/stream/{session_id}/subtitles/{track}` |
 | Subtitle fonts | GET `/api/v2/stream/{session_id}/subtitles/{track}/fonts`, JSON `{items: [{name, data}]}` |
 
@@ -427,8 +428,19 @@ player; the conditions and the duration correction that follows are in the
 Jellyfin-compatible transcode answer it the same way.
 
 These reuse the shared byte-delivery handlers behind the native API listener, as the raw
-playback registry allows. The plan's URLs
-carry the signed stream reference `st`; a media element that cannot set headers
+playback registry allows. When a plan carries a signed stream reference `st` through the
+API, progressive URLs use the query parameter and HLS URLs normally use the
+`st/{st}` path segment. Relative segment URIs inherit the path, so the playlist
+can omit a copy of the reference on each line.
+
+The API keeps `?st=` for an attempt that lists `hls_variable_substitution_v1`
+or sets `client_playback_context.output.sink_type` to `cast`. Variable substitution
+names the reference once in the playlist. The Android Cast sender reads it from the
+query to sign sidecar subtitle URLs. Older HLS URLs with `?st=` still work.
+When a media proxy serves a signed HLS URL directly, it uses
+`/stream/transcode/{token}/master.m3u8` even for Cast.
+
+A media element that cannot set headers
 may send the account bearer as the `token` query parameter, and the viewer
 headers select the profile. Without an account credential, `st` on its own
 authorizes the media, sidecar and HLS requests of the one session it names, as
@@ -592,6 +604,11 @@ created_at, updated_at}`. `current` and `next` are catalog item cards; `next`
 equals `current` only when one item can play. `title` names the scope when the
 shuffle started, and `parent_title` is a season's series title.
 
+A shuffle card for a partly watched episode carries `position_seconds` and
+`duration_seconds` when both are positive. Use them to distinguish it from an
+unseen one when applying spoiler preferences. Start shuffled playback at
+the beginning even when a position is present.
+
 Picks never repeat an item until every playable item in the scope has played.
 The next cycle never starts with the item that just played. Each pick
 re-applies the profile's library access, file access, playback quality ceiling,
@@ -657,7 +674,17 @@ clients judge them against `bandwidth_probe_max_age_seconds`. It also adds
 `auto_budget_kbps`: 80% of the lower of the reading and the unexpired learned
 limit, then capped by the administrator limit, where the reading is the higher
 of the probe and the sample within their lifetime. Without either observation
-the budget is absent.
+the budget is absent. With `connection_recovery_v1` it adds optional
+`retest_after`, an RFC 3339 timestamp 10 minutes after the later of
+`learned_limit.observed_at` and `probe.measured_at`. It is present only while
+automatic probes are enabled, a target bitrate is known, and an active
+`learned_limit` is on its first strike (the only one an automatic test can
+clear), and only when that time falls before `learned_limit.expires_at`. A
+slow link with no learned limit never gets one, and a failed recovery probe
+pushes the next try past the first-strike expiry, so each first-strike limit
+gets at most one scheduled recovery probe. Clients defer automatic re-probing
+until `retest_after` and treat the link as due for a quick probe once
+`retest_after` has passed.
 `DELETE /api/v2/playback/connection/learned-limit` clears that connection's
 limit and returns 204. It requires `X-Silo-Device-Id`; a reset without one is
 a `422` validation problem, since it would clear nothing.
@@ -674,15 +701,63 @@ enrollment must send `connection_receipt` (see
 started with **Test speed**. A manual result clears the connection's
 `playback_sample` in the same write, so the reading becomes the test's result
 rather than an older, higher sample; one above the learned limit for the
-device and connection also clears the limit, as the reset does. An automatic
-result keeps the sample. The server keeps the latest result per device and
-connection.
+device and connection also clears the limit and resets its strike history, as
+the reset does. An automatic result keeps the sample, and clears an active
+learned limit on its first strike (preserving strike history) only when `kbps
+>= ceil(limit_kbps * 1.25)`, or when `kbps` reaches the probe target and
+exceeds the limit. A limit on its
+second or third strike holds against automatic results until it expires, a
+manual result beats it, or the viewer resets it. The server keeps the latest result per device and connection.
 
 A `plan_summary` route event may carry the diagnostics key `throughput_kbps`,
 the rate the plan's media requests received data. The server keeps the highest
 per device and connection as `playback_sample`, replacing it with a later one
 that is higher or once it is older than the reading lifetime. A manual probe
 result clears it.
+
+With `connection_recovery_v1`, a `plan_summary` may also carry
+`clean_played_ms` and `headroom_kbps`, the evidence that the link has recovered
+since the plan last stalled:
+
+- `clean_played_ms` is the continuous playing time since the latest of the
+  plan's adoption, its last counted stall, a pause (the resume starts a new
+  window), and the start of a transport outage, load trouble or silent-link
+  wait. Reaching the end of the media is not a pause: the summary sent then
+  keeps the window it played. The server ignores a value under `120000`.
+- `headroom_kbps` is the link rate over the same window, 100 to 1,000,000. The
+  client starts its tallies over at exactly the points above, so nothing
+  received before a pause or an outage counts. A completed media segment
+  counts when it is at least 262144 bytes and its own receiving span, first
+  byte to last, is at least 10 ms. Headroom needs at least 8 counted segments
+  whose receiving time together, overlaps counted once, is at least 100 ms;
+  that minimum is required, never rounded up to. Then `headroom_kbps =
+  floor(0.4 * bytes * 8 / union_ms)`, clamped to 100..1,000,000. A client that
+  times each segment's download duration instead of a union applies the same
+  10 ms and 100 ms minimums to their sum. A client that also times requests
+  that each received for at least a second may report their undiscounted rate
+  when it is higher.
+
+When a trusted single-entry plan reports both, the server applies them before
+it answers the route event. A constraint is outgrown when it predates the
+clean interval (`observed_at` or `measured_at <= min(now(), plan_end_at) -
+clean_played_ms`, where `plan_end_at` is bounded by the server's recorded stop,
+pause, or replan supersession time, and stale unstopped attempts are rejected)
+and `headroom_kbps >= ceil(constraint_kbps * 1.25)`. An outgrown active
+first-strike `learned_limit` is cleared, keeping its strike history. An
+outgrown settled `probe` below the probe target is replaced with a lower bound:
+`kbps` becomes `headroom_kbps`, `lower_bound` becomes true and `measured_at`
+the time of the write, and its `transport` stays. Recovery never lowers the
+reading the next start plans with. `headroom_kbps` is never written to
+`playback_sample`.
+
+The next start is planned from what the server holds, so a client sends the
+ending plan's `plan_summary` before the next `POST /api/v2/playback/start`.
+Before sending any start, and before any `GET /api/v2/playback/connection`, it
+waits for the `plan_summary` requests it has in flight, for at most 1000 ms in
+total, and proceeds on timeout or error. When it sends recovery evidence it
+applies the same probe replacement to its own kept reading, so the next start
+does not send the stale estimate, and it adopts later connection reads as the
+server returns them.
 The connection is the one the reported plan was served on. The attempt stores,
 with each plan it commits, the transport the plan was served on and, for a direct
 plan, the device's path generation. A summary counts for the regular connection

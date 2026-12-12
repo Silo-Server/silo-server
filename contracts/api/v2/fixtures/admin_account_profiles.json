@@ -3,8 +3,8 @@
     {
       "id": "profile-1",
       "name": "Parent",
-      "avatar": "preset:avatar-3",
-      "avatar_url": "/profile-avatars/avatar-3.svg",
+      "avatar": "preset:farm-pig",
+      "avatar_url": "/profile-avatars/farm-pig.png",
       "avatar_source": "preset",
       "has_pin": true,
       "is_primary": true,

@@ -25,7 +25,7 @@ func TestSignInLimiterKnownAddressesGetTheirOwnBudget(t *testing.T) {
 
 	reserve := func(source string) (auth.SignInLane, bool) {
 		t.Helper()
-		lane, retryAfter, ok := l.Reserve(ctx, name, source)
+		lane, retryAfter, ok := l.Reserve(ctx, name, source, "")
 		if !ok && retryAfter <= 0 {
 			t.Fatalf("refusal from %q has no time left", source)
 		}
@@ -95,5 +95,36 @@ func TestSignInTrustKeepsTheMostRecentAddresses(t *testing.T) {
 				t.Errorf("expired address known = %v (err %v)", got, err)
 			}
 		})
+	}
+}
+
+// A name keeps its devices under a cap of their own: many device sign-ins
+// at one address neither grow the store past the cap nor push out another
+// address the name signs in from, which keeps its own budget while the name
+// is locked.
+func TestSignInDevicesDoNotEvictAddresses(t *testing.T) {
+	ctx := context.Background()
+	l := NewMemorySignInLimiter(SignInNamePolicy, SignInSourcePolicy)
+	const name, work, home = "signin_name:alice", "192.0.2.1", "192.0.2.2"
+	device := func(i int) string { return fmt.Sprintf("%s\x00device-%d", home, i) }
+
+	l.Trust(ctx, []string{name}, work)
+	for i := range SignInTrustMaxAddresses + 8 {
+		l.Trust(ctx, []string{name}, device(i))
+	}
+	if !l.Known(ctx, name, work) {
+		t.Fatal("device sign-ins pushed out a known address")
+	}
+	known := 0
+	for i := range SignInTrustMaxAddresses + 8 {
+		if l.Known(ctx, name, device(i)) {
+			known++
+		}
+	}
+	if known != SignInTrustMaxAddresses {
+		t.Fatalf("%d devices known, want the cap of %d", known, SignInTrustMaxAddresses)
+	}
+	if l.Known(ctx, name, home) {
+		t.Fatal("a device's sign-in made its address known without the device")
 	}
 }

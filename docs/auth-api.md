@@ -489,6 +489,32 @@ Direct connections and requests through a network access provider, whose plugin 
 header itself, spend only the per-client budget. An exhausted budget answers 429 with
 `Retry-After`.
 
+Jellyfin clients such as Infuse can sign in several times at once every few minutes.
+Devices in one household often share an address. When the `login` budget or the proxy's
+share runs out, `POST /Users/AuthenticateByName` can still proceed if the server recognizes
+the device at that address for the sign-in name. The server uses the `DeviceId` in the
+`MediaBrowser` authorization and the `Username` in the request. For a name with a profile
+suffix it checks the part before the last `#`, such as `alice` for `alice#Kids`.
+
+A correct password makes the device known for the account's own sign-in names (username
+and email) for 30 days. This also covers the directory username used to sign in when
+no Silo account answers to that name. The server checks the device as well as the
+address because several households can share an address.
+
+The same [address rules](#sign-in-attempts-per-name) apply as for known addresses.
+The server keeps the 32 most recent device and address pairs per name,
+separately from its 32 known addresses (`ratelimit.SignInTrustMaxAddresses`). Without
+Redis, a restart clears both histories. An account that takes over a deleted account's
+name within 30 days inherits the devices known for that name. The new account's password
+and [attempt budget](#sign-in-attempts-per-name) still apply, including the repeat rules.
+
+The request body must be one JSON object of at most 64 KiB with a single `Username`
+field, in any letter case. The exception excludes native sign-in and authenticated
+requests such as directory linking. Each check can require a lookup, so checks have
+their own limit per address of ten times the `login` budget. Behind a proxy the limit
+for the connection's address is ten times that again. The general per-address and
+global request budgets still apply.
+
 ### When the server is too busy to check a password
 
 Every bcrypt hash and comparison, for account passwords and profile PINs alike, runs
@@ -579,6 +605,37 @@ password ends in a `#PIN` part counts twice, whether or not the name has a local
 because it may check the password both with and without that part.
 Attempts are counted before the password is checked, so concurrent guesses cannot overrun
 the limit.
+
+Clients such as Infuse can send several copies of one sign-in at once and retry an old
+password every few minutes. To keep those copies from locking the name, each budget counts
+a distinct password check once per window. Up to 100 repeats per budget and window
+(`ratelimit.SignInMaxRepeats`) go uncounted. Later repeats count like new attempts.
+A locked budget refuses repeats like any other attempt.
+
+The server still checks the password on each admitted request. The operation returns its
+usual result, such as 401 for an incorrect sign-in password or 422 at
+`body.directory_password` for incorrect directory credentials during linking.
+A directory can count each check toward its own limits.
+
+The server identifies a check by a keyed hash of the budget name, the name as typed, the
+password, its role and the requested provider. The roles distinguish the full password,
+the fallback without its `#PIN` part and a directory password being linked. The provider
+is empty for automatic routing and identifies the installation for linking. A different
+typed name, role or requested provider therefore counts as a separate check.
+Jellyfin includes the profile suffix in this name. Audiobookshelf selects the profile
+separately and passes only the account name to the password check.
+
+The hash uses the typed name so the count does not reveal which accounts exist. If a name
+starts resolving to another account after a deletion or rename, its existing IDs still
+apply until the window ends or a successful sign-in clears them. The hash key derives
+from the server's token signing secret (`auth.jwt_secret`), which Redis never holds.
+The store keeps only the first 128 bits of each hash, at most one per counted attempt,
+until the budget resets or expires.
+
+During a rolling upgrade, older API servers still count every copy and reset only the
+original counter. A new window started by an older server can retain repeat history
+from the previous window. The new counting rules apply consistently once all API
+servers run the new version and those windows have expired or reset.
 
 A locked name answers 429 with `Retry-After` giving the seconds left:
 
@@ -863,7 +920,7 @@ linking rule whether or not `network_sign_in` is served.
 | `POST /auth/refresh` (`refreshSession`) | the refresh token | A session opened through the provider is re-checked with it when due (see below). A refused account ends the session (401 `session_expired`). Under the `fail_closed` outage policy, an unreachable provider answers 503 `provider_unavailable`; the session stays valid and the client retries later. A database that cannot be read answers 503 `dependency_unavailable` with `Retry-After` (see [When the server cannot check a session](#when-the-server-cannot-check-a-session)). A provider answer the server received but could not apply, where a retry would not help, is 401 `invalid_token`: a refusal that could not be applied, a role sync that rolled back, or a replacement refresh token that could not be stored (the provider may accept only that token now). A refusal whose revocation rolled back stays on record and ends the session at the next check, and an unapplied active answer stays due. Any other database failure after an active answer is the retryable 503 above. |
 | `POST /admin/users/{id}/identities` (`createAdminUserIdentity`) | acting admin | Links by `installation_id` and the exact `external_subject`. Turns local password sign-in off unless the account is break-glass or the installation is a network identity provider. |
 | `DELETE /admin/users/{id}/identities/{identity_id}` (`deleteAdminUserIdentity`) | acting admin | May leave the account without a sign-in method; setting a password with `updateAdminUser` turns its local password sign-in back on. |
-| `PUT /admin/users/{id}` (`updateAdminUser`) | acting admin | `break_glass` sets or clears the flag: admin accounts only, and only the server Owner may change it (403 `permission_denied`). The Owner has it by default (set at first-run setup and on every ownership move) and may clear it on its own account. A `password` also turns the account's local password sign-in back on, so an admin other than the Owner may not set its own while its local sign-in is off (403 `permission_denied`). Demoting, disabling or clearing the last usable break-glass admin while local sign-in is off is 409 `break_glass_required`; so is deleting it (`deleteAdminUser`) or turning `auth.local_password_login` off without one (`updateAdminSettings`, `updateAdminSetting`). |
+| `PUT /admin/users/{id}` (`updateAdminUser`) | acting admin | `break_glass` sets or clears the flag: admin accounts only, and only the server Owner may change it (403 `permission_denied`). The Owner has it by default (set at first-run setup and on every ownership move) and may clear it on its own account. Clearing the flag (including by demotion) turns off local password sign-in for an account with a [usable OIDC or LDAP link](architecture/external-sign-in.md#local-password-policy), unless it must replace a temporary password or the update sets a password. A `password` also turns the account's local password sign-in back on, so an admin other than the Owner may not set its own while its local sign-in is off (403 `permission_denied`). Demoting, disabling or clearing the last usable break-glass admin while local sign-in is off is 409 `break_glass_required`; so is deleting it (`deleteAdminUser`) or turning `auth.local_password_login` off without one (`updateAdminSettings`, `updateAdminSetting`). |
 | `GET /admin/sign-in/local-password-off/accounts` (`listAdminLocalPasswordOffAccounts`) | acting admin | Who loses their way in if `auth.local_password_login` is turned off: enabled accounts whose local password signs in today (password sign-in on and a password set), that are not break-glass and have no linked identity at an enabled OIDC or LDAP provider. A link counts only to a provider that can sign people in, as the switch-off check judges it: not to a network provider (once passwords are off it signs the account in only from that network), and not to an OpenID Connect provider while `server.public_url` is unset. Disabled and break-glass accounts are not listed. `group` (required) picks one group: `email_match`, the ordinary accounts with an email that email auto-match can link at their first provider sign-in (the provider must assert that email as verified), or `admin_link`, everyone else, whom nothing links until an administrator does. Each account carries `reason`: `email_match`, `email_match_off` (it would match, but `auth.email_auto_match` is off), `administrator` (an admin or the Owner, which auto-match never links) or `no_email`. `email_auto_match` (`true` or `false`, optional) answers as if the setting had that value, for an edit that changes both; the response's `email_auto_match` is the value used. `totals` counts both groups on every page. Ordered by username (an account without one sorts first), then ID, and paginated with `limit` and `cursor`; pages are live, not a snapshot. Advertised by `local_password_off_accounts` in `getExternalSignInCapabilities`. |
 | `POST /admin/plugins/installations/{id}/auth-binding/test` (`testAdminPluginAuthBinding`) | acting admin | Sends staged `config` entries (blank secrets keep the stored value only while the rest of that entry is unchanged and no secret in it is typed) to the plugin's `TestConnection`; answers `ok`, the plugin's `steps` and `callback_url`, the redirect URI to register at an OAuth provider. If the public URL is unset or the binding mode cannot be read, the response keeps the test results and leaves the URL empty. A plugin without a connection test, or a disabled installation, is 409. Not retried automatically. |
 | `PUT /admin/plugins/installations/{id}/auth-binding` (`updateAdminPluginAuthBinding`) | acting admin | Applies without a restart (`X-Silo-Restart-Required: false`). `auto_provision` defaults to true. Enabling a second binding of the same kind is 409 `provider_already_enabled`; one network identity binding may be enabled beside the one OIDC or LDAP binding. |

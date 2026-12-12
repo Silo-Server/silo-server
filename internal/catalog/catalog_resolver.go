@@ -1603,6 +1603,7 @@ const (
 	columnStudios          = "studios"
 	columnNetworks         = "networks"
 	columnCountries        = "countries"
+	columnKeywords         = "keywords"
 	columnOriginalLanguage = "original_language"
 	columnContentRating    = "content_rating"
 )
@@ -1968,6 +1969,7 @@ var catalogQueryRuleFields = map[string]bool{
 	"studio":            true,
 	"network":           true,
 	"country":           true,
+	ruleFieldKeyword:    true,
 	"original_language": true,
 	"content_rating":    true,
 	"added_at":          true,
@@ -2011,6 +2013,7 @@ var catalogPersonalRuleFields = map[string]bool{
 	"studio":            true,
 	"network":           true,
 	"country":           true,
+	ruleFieldKeyword:    true,
 	"original_language": true,
 	"content_rating":    true,
 	"added_at":          true,
@@ -2879,11 +2882,16 @@ func filterCatalogSearchItems(items []*models.MediaItem, raw string) []*models.M
 
 // filterCatalogNamePrefix is the in-memory form of sortTitlePrefixCondition:
 // it matches the sort title, falling back to title when sort_title is empty,
-// so offset and cursor pages agree on which letter an item belongs to.
+// so offset and cursor pages agree on which letter an item belongs to. A
+// prefix of LetterOther keeps the titles the letter index files under it.
 func filterCatalogNamePrefix(items []*models.MediaItem, raw string) []*models.MediaItem {
 	prefix := strings.ToLower(strings.TrimSpace(raw))
 	if prefix == "" {
 		return items
+	}
+	matches := func(key string) bool { return strings.HasPrefix(strings.ToLower(key), prefix) }
+	if prefix == LetterOther {
+		matches = func(key string) bool { return letterOf(key) == LetterOther }
 	}
 
 	filtered := make([]*models.MediaItem, 0, len(items))
@@ -2896,7 +2904,7 @@ func filterCatalogNamePrefix(items []*models.MediaItem, raw string) []*models.Me
 		if key == "" {
 			key = item.Title
 		}
-		if strings.HasPrefix(strings.ToLower(key), prefix) {
+		if matches(key) {
 			filtered = append(filtered, item)
 		}
 	}
@@ -3003,6 +3011,8 @@ func catalogRuleMatchesItem(item *models.MediaItem, rule QueryRule) bool {
 		return compareCatalogStringSlice(item.Networks, rule.Op, rule.Value)
 	case "country":
 		return compareCatalogStringSlice(item.Countries, rule.Op, rule.Value)
+	case ruleFieldKeyword:
+		return compareCatalogStringSlice(item.Keywords, rule.Op, rule.Value)
 	case "original_language":
 		return compareCatalogString(item.OriginalLanguage, rule.Op, rule.Value)
 	case "content_rating":

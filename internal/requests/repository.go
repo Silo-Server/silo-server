@@ -1473,6 +1473,9 @@ func buildRequestListSQL(baseCondition string, baseArgs []any, filter ListFilter
 		args = append(args, filter.RequestedByProfileID)
 		conditions = append(conditions, "requested_by_profile_id = $"+strconv.Itoa(len(args)))
 	}
+	if filter.AvailableCandidates {
+		conditions = append(conditions, "(status = 'completed' OR (status <> 'pending' AND cardinality(seasons) > 0))")
+	}
 	if q := strings.TrimSpace(filter.Query); q != "" {
 		args = append(args, "%"+likeEscaper.Replace(q)+"%")
 		cond := "title ILIKE $" + strconv.Itoa(len(args))

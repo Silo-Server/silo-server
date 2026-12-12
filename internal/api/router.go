@@ -572,11 +572,8 @@ func newChiRouter(deps Dependencies) chi.Router {
 	// profile, which withholds admin powers from a profile-less admin
 	// request. Wired with checkPrimaryProfile; nil disables that check.
 	var householdRequiresProfile apimw.HouseholdProfileRequirement
-	// lookupProfile resolves a profile for the given user, returning nil when it
-	// does not exist. Shared by the acting-admin primary check and the
-	// diagnostics profile-attribution validator so both read profile state
-	// (IsPrimary, IsChild) the same way.
-	var lookupProfile func(ctx context.Context, userID int, profileID string) (*userstore.Profile, error)
+	// Both the acting admin check and diagnostics attribution use the account's profile store.
+	var lookupProfile diagnostics.ProfileLookup
 	if deps.UserStoreProvider != nil {
 		userStores := deps.UserStoreProvider
 		lookupProfile = func(ctx context.Context, userID int, profileID string) (*userstore.Profile, error) {
@@ -684,23 +681,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			diagnosticsStore,
 			slog.Default(),
 		)
-		if lookupProfile != nil {
-			// Attribute reports only to a profile that belongs to the account and
-			// is not a child profile; child profiles must not perform diagnostics
-			// actions per the design, so reject their attribution here.
-			diagnosticsService.SetProfileAttributionValidator(diagnostics.NewProfileAttributionValidator(
-				func(ctx context.Context, userID int, profileID string) (bool, bool, error) {
-					profile, err := lookupProfile(ctx, userID, profileID)
-					if err != nil {
-						return false, false, err
-					}
-					if profile == nil {
-						return false, false, nil
-					}
-					return true, profile.IsChild, nil
-				},
-			))
-		}
+		diagnosticsService.SetProfileLookup(lookupProfile)
 		diagnosticsHandler = handlers.NewDiagnosticsHandler(
 			diagnosticsService,
 		)
@@ -768,6 +749,12 @@ func newChiRouter(deps Dependencies) chi.Router {
 			signInAttempts = ratelimit.NewMemorySignInLimiter(ratelimit.SignInNamePolicy, ratelimit.SignInSourcePolicy)
 		}
 		authService.SetSignInAttempts(signInAttempts)
+		// A Jellyfin password sign-in from a device that signed in to its
+		// name from the same address is admitted past the shared login
+		// request budget; the name's attempt budget still counts it.
+		if deps.RateLimitMW != nil {
+			deps.RateLimitMW.AdmitOverEndpointBudget("login", jellycompat.SignInAdmission(authService))
+		}
 		if settingsRepo != nil {
 			invitationService = invitations.NewService(
 				invitations.NewRepository(deps.DB),
@@ -1234,7 +1221,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 					return strings.TrimSpace(enabled) != "false"
 				},
 			}
-			onboardingHandler = handlers.NewOnboardingHandler(deps.UserStoreProvider, onboardingGates)
+			onboardingHandler = handlers.NewOnboardingHandler(deps.UserStoreProvider, onboardingGates, invitations.NewRepository(deps.DB))
 		}
 
 		autoscanRepo := autoscan.NewRepository(deps.DB, deps.SecretCipher)
@@ -2041,6 +2028,10 @@ func newChiRouter(deps Dependencies) chi.Router {
 		if deps.RecWorker != nil {
 			adminSplitHandler.SetRecommendationStaler(recommendations.NewRepo(deps.DB))
 		}
+		adminSplitHandler.SetEventBus(deps.EventBus)
+		if adminMatchHandler != nil {
+			adminMatchHandler.Split = adminSplitHandler
+		}
 	}
 
 	// Build admin image handler for poster/backdrop/logo selection.
@@ -2360,6 +2351,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 		sectionFetcher.RatingSources = deps.RatingSources
 		if watchlistTitles != nil {
 			sectionFetcher.WatchlistPromoter = watchlistTitles
+		}
+		if requestSvc != nil {
+			sectionFetcher.RequestedTitles = requestSvc
 		}
 		sectionFetcher.CollectionRepo = catalog.NewLibraryCollectionRepository(deps.DB)
 		sectionFetcher.NextUpRepo = catalog.NewNextUpRepository(deps.DB, deps.UserStoreProvider)
@@ -3008,6 +3002,11 @@ func newChiRouter(deps Dependencies) chi.Router {
 				observeNative(deps.StreamTelemetry, http.MethodHead, "/api/v2/playback/transcode/{session_id}/master.m3u8", handlers.RefuseRelayRedirects(playbackHandler.HandleGetTranscodeManifest)),
 			),
 			Segment: observeNative(deps.StreamTelemetry, http.MethodGet, "/api/v2/playback/transcode/{session_id}/segment/{name}", handlers.RefuseRelayRedirects(playbackHandler.HandleGetTranscodeSegment)),
+			ReferenceManifest: methodHandlers(
+				observeNative(deps.StreamTelemetry, http.MethodGet, "/api/v2/playback/transcode/{session_id}/st/{st}/master.m3u8", handlers.RefuseRelayRedirects(playbackHandler.HandleGetTranscodeManifest)),
+				observeNative(deps.StreamTelemetry, http.MethodHead, "/api/v2/playback/transcode/{session_id}/st/{st}/master.m3u8", handlers.RefuseRelayRedirects(playbackHandler.HandleGetTranscodeManifest)),
+			),
+			ReferenceSegment: observeNative(deps.StreamTelemetry, http.MethodGet, "/api/v2/playback/transcode/{session_id}/st/{st}/segment/{name}", handlers.RefuseRelayRedirects(playbackHandler.HandleGetTranscodeSegment)),
 		}
 		if streamHandler != nil {
 			v2deps.PlaybackMedia.Original = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -3504,7 +3503,11 @@ func newChiRouter(deps Dependencies) chi.Router {
 	if sectionHandler != nil {
 		v2deps.HomeSections = sectionHandler
 	}
-	v2deps.Recipes = &handlers.RecipeHandler{}
+	recipeHandler := &handlers.RecipeHandler{}
+	if requestSvc != nil {
+		recipeHandler.RequestsEnabled = requestSvc.RequestsEnabled
+	}
+	v2deps.Recipes = recipeHandler
 	if personalDataHandler != nil && itemsHandler != nil {
 		v2deps.PersonalLists = personalDataHandler
 		v2deps.NotInterested = personalDataHandler
@@ -3853,6 +3856,8 @@ func skipNativeMediaCompression(r *http.Request) bool {
 		return true
 	case len(p) == 7 && p[2] == "playback" && p[3] == "transcode" && p[4] != "" && p[5] == "segment" && p[6] != "":
 		return !strings.HasSuffix(strings.ToLower(p[6]), ".vtt")
+	case len(p) == 9 && p[2] == "playback" && p[3] == "transcode" && p[4] != "" && p[5] == "st" && p[6] != "" && p[7] == "segment" && p[8] != "":
+		return !strings.HasSuffix(strings.ToLower(p[8]), ".vtt")
 	case len(p) == 5 && p[2] == "downloads" && p[3] != "" && (p[4] == "file" || p[4] == "file-proxy"):
 		return true
 	case len(p) == 3 && (p[2] == "direct-download" || p[2] == "direct-download-proxy"):

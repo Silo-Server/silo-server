@@ -49,6 +49,34 @@ func ObserveStoredRouteEvent(record RouteEventRecordV3) {
 	firstFrameSeconds.WithLabelValues(telemetry.ClientLabel(record.ClientName)).Observe(ms / 1000)
 }
 
+// The reasons route-event evidence is lost for the admin Problems view. Each
+// is a counted loss that today only logs (or, for a refusal, a lost row).
+const (
+	// EvidenceLostQueueFull: the per-replica route event queue was full and
+	// the event was dropped before it reached the store.
+	EvidenceLostQueueFull = "queue_full"
+	// EvidenceLostEventWriteFailed: the raw route event row could not be written.
+	EvidenceLostEventWriteFailed = "event_write_failed"
+	// EvidenceLostFoldFailed: the event was stored, but its plan row did not
+	// take it.
+	EvidenceLostFoldFailed = "fold_failed"
+	// EvidenceLostRefusalWriteFailed: a refused start's row could not be written.
+	EvidenceLostRefusalWriteFailed = "refusal_write_failed"
+)
+
+var evidenceLostReasons = []string{EvidenceLostQueueFull, EvidenceLostEventWriteFailed, EvidenceLostFoldFailed, EvidenceLostRefusalWriteFailed}
+
+var evidenceLost = promauto.NewCounterVec(prometheus.CounterOpts{
+	Name: "silo_playback_evidence_lost_total",
+	Help: "Playback problem evidence this process failed to store, by reason. It counts losses, not completeness: events still queued when the process exits are not counted.",
+}, []string{"reason"})
+
+// RecordEvidenceLost counts one piece of lost evidence; reason is one of the
+// EvidenceLost constants.
+func RecordEvidenceLost(reason string) {
+	evidenceLost.WithLabelValues(reason).Inc()
+}
+
 var stallRatio = promauto.NewHistogramVec(prometheus.HistogramOpts{
 	Name: "silo_playback_stall_ratio", Help: "Client-reported stall time divided by played time for completed plans.", Buckets: []float64{0, .001, .005, .01, .02, .05, .1, .25, .5, 1, 2},
 }, []string{telemetry.ClientLabelName, "delivery"})
@@ -81,6 +109,9 @@ func InitRouteEventMetrics() {
 		for _, action := range bufferingActionLabels {
 			bufferingActions.WithLabelValues(mode, action)
 		}
+	}
+	for _, reason := range evidenceLostReasons {
+		evidenceLost.WithLabelValues(reason)
 	}
 }
 
