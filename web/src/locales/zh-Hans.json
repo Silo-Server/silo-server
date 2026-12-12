@@ -9557,7 +9557,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "媒体库的忽略文件排除了此文件，因此未被扫描。"
+      "value": "扫描会跳过此路径，因为该文件或其所在的某个文件夹是隐藏的，或者媒体库的忽略规则排除了它。"
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [

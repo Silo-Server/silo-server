@@ -11174,7 +11174,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "تستبعد ملفات التجاهل في المكتبة هذا الملف، لذا لم يُفحص."
+      "value": "تتخطى عمليات الفحص هذا المسار لأن الملف أو أحد المجلدات مخفي، أو لأن قاعدة تجاهل في المكتبة تستبعده."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [

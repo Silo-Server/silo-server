@@ -9573,7 +9573,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "ライブラリの除外ファイルによってこのファイルは除外されているため、スキャンされませんでした。"
+      "value": "ファイルまたはフォルダーが隠し項目であるか、ライブラリの除外ルールで除外されているため、このパスはスキャンの対象外です。"
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [

@@ -10203,7 +10203,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "Os ficheiros de exclusão da biblioteca excluem este ficheiro, pelo que não foi analisado."
+      "value": "As análises ignoram este caminho porque o ficheiro ou uma pasta está oculto, ou uma regra de exclusão da biblioteca exclui-o."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [

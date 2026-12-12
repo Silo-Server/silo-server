@@ -9874,7 +9874,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "Bibliotekets ignoreringsfiler utelater denne filen, så den ble ikke skannet."
+      "value": "Skanninger hopper over denne stien fordi filen eller en mappe er skjult, eller fordi en ignoreringsregel i biblioteket utelater den."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [

@@ -9846,7 +9846,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "A könyvtár kizárási fájljai kizárják ezt a fájlt, ezért a rendszer nem vizsgálta át."
+      "value": "A vizsgálatok kihagyják ezt az útvonalat, mert a fájl vagy egy mappa rejtett, vagy a könyvtár egyik kizárási szabálya kizárja."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [

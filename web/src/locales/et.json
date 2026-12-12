@@ -9882,7 +9882,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "Meediakogu eiramisfailid välistavad selle faili, seega seda ei skannitud."
+      "value": "Skannimised jätavad selle tee vahele, sest fail või mõni kaust on peidetud või meediakogu eiramisreegel välistab selle."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [
