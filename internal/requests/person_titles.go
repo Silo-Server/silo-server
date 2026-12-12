@@ -28,15 +28,16 @@ type TMDBFindClient interface {
 	FindTMDBID(ctx context.Context, mediaType, imdbID, tvdbID string) (int, error)
 }
 
-// presenceGaps is the PresenceResolver side that lists library titles without
-// a TMDB ID. Detected by type assertion; *CatalogPresence implements it.
+// presenceGaps is the PresenceResolver side for library titles without a TMDB
+// ID: it lists them and matches candidates against them alone. Detected by
+// type assertion; *CatalogPresence implements it.
 type presenceGaps interface {
 	TitlesWithoutTMDBID(ctx context.Context, mediaType MediaType, limit int) ([]catalog.TitleWithoutTMDBID, error)
 	LookupWithoutTMDBID(ctx context.Context, mediaType MediaType, candidates []PresenceCandidate) (map[int]PresenceMatch, error)
 }
 
 // PersonTitle is a title a person is credited on, with the roles they had on
-// it and the request state discovery would show for it.
+// it and its request state as this list's library matching sees it.
 type PersonTitle struct {
 	MediaResult
 	Roles []string

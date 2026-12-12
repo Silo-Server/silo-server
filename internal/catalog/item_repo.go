@@ -1336,13 +1336,7 @@ func (r *ItemRepository) TitlesWithoutTMDBID(ctx context.Context, itemType strin
 		FROM media_items mi
 		LEFT JOIN media_item_provider_ids imdb ON imdb.content_id = mi.content_id AND imdb.provider = 'imdb'
 		LEFT JOIN media_item_provider_ids tvdb ON tvdb.content_id = mi.content_id AND tvdb.provider = 'tvdb'
-		WHERE mi.type = $1
-		  AND COALESCE(mi.tmdb_id, '') !~ '^[0-9]+$'
-		  AND NOT EXISTS (
-		      SELECT 1 FROM media_item_provider_ids tmdb
-		      WHERE tmdb.content_id = mi.content_id AND tmdb.provider = 'tmdb'
-		        AND tmdb.provider_id ~ '^[0-9]+$'
-		  )
+		WHERE mi.type = $1`+withoutTMDBIDSQL+`
 		  AND (COALESCE(NULLIF(mi.imdb_id, ''), imdb.provider_id, '') <> ''
 		       OR COALESCE(NULLIF(mi.tvdb_id, ''), tvdb.provider_id, '') <> '')
 		ORDER BY
