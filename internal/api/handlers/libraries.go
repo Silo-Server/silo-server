@@ -233,6 +233,8 @@ var validMetadataLanguages = map[string]bool{
 
 // createLibraryRequest represents the JSON body for POST /libraries.
 type createLibraryRequest struct {
+	Providers map[string][]ProviderChainEntryInput `json:"-"`
+
 	Paths                    []string `json:"paths"`
 	Type                     string   `json:"type"`
 	Name                     string   `json:"name"`
