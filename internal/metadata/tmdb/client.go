@@ -106,7 +106,7 @@ func NewClientWithLimiter(apiKey string, limiter Limiter) *Client {
 		findCache:            cache.NewTTLCache[*[]MediaResult](),
 		certificationCache:   cache.NewTTLCache[string](),
 		mediaDetailCache:     cache.NewTTLCache[*MediaDetail](),
-		personCreditsCache:   cache.NewTTLCache[*[]PersonCredit](),
+		personCreditsCache:   cache.NewBoundedTTLCache[*[]PersonCredit](maxCachedPersonCredits),
 		responseCacheTTL:     defaultResponseCacheTTL,
 	}
 }

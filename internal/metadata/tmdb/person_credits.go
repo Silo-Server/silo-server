@@ -90,6 +90,10 @@ func (c *Client) PersonCredits(ctx context.Context, personID int) ([]PersonCredi
 // prolific voice actor or producer runs to several megabytes with overviews.
 const maxPersonCreditsBody = 16 << 20
 
+// maxCachedPersonCredits bounds how many people's credits stay cached; any
+// person page reads them, so the set is otherwise open-ended.
+const maxCachedPersonCredits = 1000
+
 // cachedPersonCredits answers from the cache, or fetches once for every
 // caller waiting on the same person and caches the normalized list.
 func (c *Client) cachedPersonCredits(ctx context.Context, path string) ([]PersonCredit, error) {
