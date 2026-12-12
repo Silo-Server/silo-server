@@ -153,7 +153,7 @@ func newSnapshotTable[T any](name, scopeColumn string, scopePath func(*T) string
 	table := snapshotTable[T]{name: name, scopeColumn: scopeColumn, scopePath: scopePath, keys: keys, values: values}
 	keySpecs, valueSpecs := table.keySpecs(), table.valueSpecs()
 	insert := renderSnapshotInsert(name, keySpecs, valueSpecs)
-	table.upsertSQL = insert + renderSnapshotUpsert(name, keySpecs, valueSpecs)
+	table.upsertSQL = insert + renderSnapshotUpsert(name, keySpecs, valueSpecs, "")
 	table.fileSQL = insert + fileSnapshotConflict(name, keySpecs, valueSpecs)
 	if scopeColumn != "" {
 		table.deleteSQL = renderSnapshotDelete(name, scopeColumn, keySpecs)
@@ -161,8 +161,8 @@ func newSnapshotTable[T any](name, scopeColumn string, scopePath func(*T) string
 	return table
 }
 
-// A single file can reveal a conflict, but only a directory scan can
-// establish that all siblings agree again.
+// A file scan can reveal a conflict. Clear an inferred conflict only
+// when no other present file can disagree with the scanned file.
 func fileSnapshotConflict(table string, keys, values []snapshotColumnSpec) string {
 	switch table {
 	case "scanned_media_groups":
@@ -176,9 +176,26 @@ func fileSnapshotConflict(table string, keys, values []snapshotColumnSpec) strin
 			}
 			identity = append(identity, column)
 		}
-		return renderSnapshotUpsert(table, keys, identity) + `
+		// The roots dialog targets the sample path. A file that moved to
+		// another group must no longer be the target for this one.
+		const keepSample = `(sample_file_path, sample_observed_root_path) = (
+			SELECT COALESCE(f.file_path, EXCLUDED.sample_file_path),
+				COALESCE(f.observed_root_path, EXCLUDED.sample_observed_root_path)
+			FROM (VALUES (t.sample_file_path)) sample(path)
+			LEFT JOIN media_files f ON f.media_folder_id = t.media_folder_id
+				AND f.file_path = sample.path AND f.missing_since IS NULL
+				AND f.group_key_version = t.group_key_version AND f.content_group_key = t.content_group_key
+		),
+		`
+		return renderSnapshotUpsert(table, keys, identity, keepSample) + `
 			AND (t.override_source = 'manual' OR EXCLUDED.override_source = 'manual'
-				OR EXCLUDED.state = 'ambiguous')`
+				OR EXCLUDED.state = 'ambiguous'
+				OR (t.state = 'ambiguous' AND NOT EXISTS (
+					SELECT 1 FROM media_files f
+					WHERE f.media_folder_id = t.media_folder_id AND f.group_key_version = t.group_key_version
+						AND f.content_group_key = t.content_group_key AND f.missing_since IS NULL
+						AND f.file_path <> EXCLUDED.sample_file_path
+				)))`
 	case "observed_media_locations":
 		// A file can move into or out of a shared group. When the primary
 		// changes, count all present groups before allowing a root override.
@@ -255,7 +272,7 @@ func renderSnapshotInsert(table string, keys, values []snapshotColumnSpec) strin
 // renderSnapshotUpsert adds the update policy to the insert. The NOT EXISTS
 // filter keeps an equal row out of ON CONFLICT, which would otherwise lock it.
 // The conflict WHERE guards against older nodes that take no folder lock.
-func renderSnapshotUpsert(table string, keys, values []snapshotColumnSpec) string {
+func renderSnapshotUpsert(table string, keys, values []snapshotColumnSpec, extraAssignments string) string {
 	name := func(c snapshotColumnSpec) string { return c.name }
 	return "WHERE NOT EXISTS (\n" +
 		"\tSELECT 1 FROM " + table + " s\n" +
@@ -264,7 +281,7 @@ func renderSnapshotUpsert(table string, keys, values []snapshotColumnSpec) strin
 		"\t      IS NOT DISTINCT FROM (" + snapshotJoin(values, ", ", snapshotColumnSpec.incoming) + "))\n" +
 		"ON CONFLICT (media_folder_id, " + snapshotJoin(keys, ", ", name) + ") DO UPDATE SET\n" +
 		"\t" + snapshotJoin(values, ",\n\t", func(c snapshotColumnSpec) string { return c.name + " = EXCLUDED." + c.name }) + ",\n" +
-		"\tlast_seen_at = statement_timestamp()\n" +
+		extraAssignments + "\tlast_seen_at = statement_timestamp()\n" +
 		"WHERE (" + snapshotJoin(values, ", ", func(c snapshotColumnSpec) string { return "t." + c.name }) + ")\n" +
 		"      IS DISTINCT FROM (" + snapshotJoin(values, ", ", func(c snapshotColumnSpec) string { return "EXCLUDED." + c.name }) + ")"
 }

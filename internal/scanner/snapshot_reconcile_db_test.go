@@ -1396,6 +1396,23 @@ func TestScanFileSurfacesConflictingTitleDB(t *testing.T) {
 	if err != nil || location == nil || location.State != "ambiguous" {
 		t.Errorf("want ambiguous location, got %+v, %v", location, err)
 	}
+	if err := NewMediaIdentityOverrideRepository(pool).Upsert(ctx, models.MediaIdentityOverride{
+		MediaFolderID: folder.ID, Scope: "file", FilePath: second, ForcedTitle: "Other", ForcedTmdbID: "123",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{second, first} {
+		if err := scan.ScanFile(ctx, path, folder); err != nil {
+			t.Fatal(err)
+		}
+	}
+	current, _, err := NewScannedGroupRepository(pool).ListByFolder(ctx, folder.ID, "", "", 10, 0)
+	if err != nil || !slices.ContainsFunc(current, func(g models.ScannedMediaGroup) bool {
+		return g.ContentGroupKey == groups[0].ContentGroupKey && g.State == groupStateResolved
+	}) {
+		t.Errorf("original movie should be resolved after its conflicting sibling leaves: %v", err)
+	}
+
 }
 
 func TestScanFileChangesGroupDB(t *testing.T) {
@@ -1449,4 +1466,50 @@ func TestScanFileChangesGroupDB(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestScanFileAmbiguityTargetsCurrentGroupDB(t *testing.T) {
+	ctx := t.Context()
+	root := t.TempDir()
+	title := "On Fire (2024)"
+	a := filepath.Join(root, "A", title, title+".mkv")
+	b := filepath.Join(root, "B", title, title+".mkv")
+	writeRelinkTestMedia(t, a, 1)
+	writeRelinkTestMedia(t, b, 2)
+	pool, folder, scan := snapshotReconcileLibraryOfType(t, "movies", root)
+	snapshotReconcileScan(t, scan, folder)
+	list := func() []models.ScannedMediaGroup {
+		groups, _, err := NewScannedGroupRepository(pool).ListByFolder(ctx, folder.ID, "", "", 10, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return groups
+	}
+	initial := list()
+	if len(initial) != 1 {
+		t.Fatalf("expected a shared group, got %d", len(initial))
+	}
+	if initial[0].SampleFilePath == b {
+		a, b = b, a
+	}
+	if err := NewMediaIdentityOverrideRepository(pool).Upsert(ctx, models.MediaIdentityOverride{MediaFolderID: folder.ID, Scope: "file", FilePath: a, ForcedTitle: "Other", ForcedTmdbID: "123"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := scan.ScanFile(ctx, a, folder); err != nil {
+		t.Fatal(err)
+	}
+	conflict := filepath.Join(filepath.Dir(b), "Soul on Fire (2025).mkv")
+	writeRelinkTestMedia(t, conflict, 3)
+	if err := scan.ScanFile(ctx, conflict, folder); err != nil {
+		t.Fatal(err)
+	}
+	for _, group := range list() {
+		if group.ContentGroupKey == initial[0].ContentGroupKey && group.State == groupStateAmbiguous {
+			if group.SampleObservedRootPath != filepath.Dir(b) {
+				t.Errorf("ambiguous group points to %q, want %q", group.SampleObservedRootPath, filepath.Dir(b))
+			}
+			return
+		}
+	}
+	t.Fatal("missing ambiguous group")
 }

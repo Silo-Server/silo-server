@@ -2156,6 +2156,7 @@
 ./internal/scanner TestScanFileRefreshesGroupOverrideDB
 ./internal/scanner TestScanFileSurfacesConflictingTitleDB
 ./internal/scanner TestScanFileChangesGroupDB
+./internal/scanner TestScanFileAmbiguityTargetsCurrentGroupDB
 ./internal/scanner TestCompleteRescanPrunesUnseenSnapshotsDB
 ./internal/scanner TestFullScanWritesRootPromotedAboveLibraryFolderDB
 ./internal/scanner TestFullScanWritesPromotedGroupRowsDB
