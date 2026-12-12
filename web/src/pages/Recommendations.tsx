@@ -1,5 +1,6 @@
 import { useDiscover, useTasteProfile } from "@/hooks/queries/recommendations";
 import type { DiscoverRow } from "@/api/v2/recommendations";
+import RefreshFailedNotice from "@/components/RefreshFailedNotice";
 import MediaCarousel from "@/components/MediaCarousel";
 import SectionItemCard from "@/components/SectionItemCard";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
@@ -161,16 +162,15 @@ export default function Recommendations() {
   useDocumentTitle(t("web.recommendations.title"));
 
   const tasteProfileQuery = useTasteProfile();
-  const { data, isLoading, isError, isPaused, refetch } = useDiscover();
+  const { data, isLoading, isError, isPaused, isFetching, error, refetch } = useDiscover();
+  const rows = data?.rows ?? [];
   // A first read paused while the browser is offline has not failed, but it
   // must not read as a page with nothing to recommend either; it loads by
   // itself on reconnect.
-  const loadFailed = isError || (isPaused && data === undefined);
+  const loadFailed = (isError && rows.length === 0) || (isPaused && data === undefined);
   const { prefs: overlayPrefs, quickActionMode } = useOverlayPrefs();
   const { cardPresentation } = useUICustomization();
   const posterWidthClasses = carouselCardWidthClasses(cardPresentation.poster_size);
-
-  const rows = data?.rows ?? [];
 
   return (
     <div className="space-y-2 pb-10">
@@ -191,6 +191,16 @@ export default function Recommendations() {
           />
         </div>
       </div>
+
+      {isError && rows.length > 0 && (
+        <RefreshFailedNotice
+          className="mx-4 sm:mx-6 lg:mx-10 xl:mx-12"
+          message={t("web.settings.notInterestedList.refreshFailed")}
+          error={error}
+          onRetry={() => void refetch()}
+          retrying={isFetching}
+        />
+      )}
 
       {/* Content */}
       {isLoading ? (
