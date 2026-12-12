@@ -249,7 +249,10 @@ export function useCancelAdminRun() {
     retry: false,
     mutationFn: cancelAdminImportRun,
     onSuccess: (run) => {
-      queryClient.setQueryData([...adminKeys.historyImportAdminRun(run.id), scope], run);
+      queryClient.setQueryData<AdminImportRun>(
+        [...adminKeys.historyImportAdminRun(run.id), scope],
+        (current) => latestImportRun(current, run),
+      );
       toast.success(
         importRunActive(run)
           ? t("web.admin.historyImport.toast.cancelRequested")

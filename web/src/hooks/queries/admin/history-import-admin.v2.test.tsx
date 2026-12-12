@@ -5,7 +5,11 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 import { type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { v2 } from "@/api/v2/request";
-import { useAdminHistoryImportRuns, useCreateAdminRunForMapping } from "./history-import-admin";
+import {
+  useCancelAdminRun,
+  useAdminHistoryImportRuns,
+  useCreateAdminRunForMapping,
+} from "./history-import-admin";
 vi.mock("@/api/v2/request", async (original) => ({
   ...(await original<typeof import("@/api/v2/request")>()),
   v2: vi.fn(),
@@ -110,6 +114,20 @@ describe("durable admin import runs", () => {
       ]);
     },
   );
+
+  it("keeps a completion that arrives before the cancel response", async () => {
+    const client = new QueryClient();
+    const key = [...adminKeys.historyImportAdminRun("run"), ":1:owner"];
+    vi.mocked(v2).mockImplementationOnce(async () => {
+      client.setQueryData(key, { id: "run", status: "completed", terminal: true });
+      return { id: "run", status: "canceling", terminal: false } as never;
+    });
+    const { result } = renderHook(() => useCancelAdminRun(), { wrapper: wrapper(client) });
+    await act(async () => {
+      await result.current.mutateAsync("run");
+    });
+    expect(client.getQueryData(key)).toMatchObject({ status: "completed" });
+  });
 
   it("never retries an ambiguous start despite client mutation retry defaults", async () => {
     vi.mocked(v2).mockRejectedValue(new Error("connection closed"));

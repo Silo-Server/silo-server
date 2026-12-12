@@ -42,9 +42,15 @@ export function latestImportRun<T extends PersonalImportRun>(
   if (
     current !== atRequestStart &&
     (incoming.fetched < current.fetched ||
+      (incoming.fetched === current.fetched &&
+        (incoming.history_created < current.history_created ||
+          incoming.progress_updated < current.progress_updated ||
+          incoming.skipped < current.skipped)) ||
       (incoming.status === "queued" && current.status !== "queued"))
   )
-    return current;
+    return incoming.status === "canceling"
+      ? { ...current, status: "canceling", cancelable: false }
+      : current;
   // Socket payloads omit the pending cancellation flag.
   if (current.status === "canceling" && incoming.status !== "canceling")
     return { ...incoming, status: "canceling", cancelable: false };
