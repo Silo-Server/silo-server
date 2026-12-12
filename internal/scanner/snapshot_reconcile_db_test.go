@@ -1802,7 +1802,7 @@ func checkReplacementIdentity(t *testing.T, withSibling bool) {
 	if len(groups) != 1 || groups[0].ImdbID != "tt2222222" {
 		t.Fatalf("want the replacement's IMDb ID, got %+v", groups)
 	}
-	if sample := groups[0].SampleFilePath; sample != replacement && !(withSibling && sample == sibling) {
+	if sample := groups[0].SampleFilePath; sample != replacement && (!withSibling || sample != sibling) {
 		t.Errorf("sample %q is not a present version", sample)
 	}
 }
