@@ -4565,6 +4565,50 @@ async function startSession() {
   return hook;
 }
 
+it("sends the playing plan's summary before the next part's start", async () => {
+  const sent: string[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/playback/start")) {
+        sent.push("start");
+        return jsonResponse({
+          protocol_version: 3,
+          server_features: ["playback_plan_v3", "playback_plan_summary_v1"],
+          outcome: "playable",
+          session_id: `session-${sent.length}`,
+          playback_plan: fixturePlanV3({ session_id: `session-${sent.length}` }),
+        });
+      }
+      if (url.endsWith("/playback/route-events")) {
+        sent.push(JSON.parse(String(init?.body)).event);
+        return new Response(null, { status: 202 });
+      }
+      if (init?.method === "DELETE") return jsonResponse({ outcome: "stopped" });
+      throw new Error(`Unexpected request: ${url}`);
+    }),
+  );
+  // The next part of a multi-part file keeps the title, so only the session
+  // can send the playing plan's summary ahead of the start.
+  const { result, rerender, unmount } = renderHook(
+    ({ requestKey, fileId }: { requestKey: string; fileId: number }) =>
+      usePlaybackSession(requestKey, [], [], fileId, 0, false, "auto"),
+    { wrapper, initialProps: { requestKey: "part-1", fileId: 7 } },
+  );
+  await waitFor(() => expect(result.current.planRevision).toBe(1));
+  result.current.planSummaryFlushRef.current = () =>
+    result.current.reportEvent("plan_summary", { adoptionId: "1", diagnostics: { played_ms: 1 } });
+  rerender({ requestKey: "part-2", fileId: 8 });
+  await waitFor(() => expect(result.current.planRevision).toBe(2));
+  expect(sent.filter((event) => event !== "plan_selected")).toEqual([
+    "start",
+    "plan_summary",
+    "start",
+  ]);
+  unmount();
+});
+
 it("reports each adoption's summary once, with the estimate it was requested with", async () => {
   const plan = fixturePlanV3({ session_id: "session-1" });
   const summaries: Record<string, unknown>[] = [];

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/matroska"
@@ -88,12 +89,12 @@ func newHEVCLayout(entry, cues []byte, video uint64, ticks []uint64, segStart in
 // block's headers from the file version Load read the index from, a few
 // small reads, and fails with ErrNoHEVCBlock when it can't tell. A relayed
 // input is read through the relay, as Load reads it.
-func (idx Index) HEVCKeyframeIsIDR(k int) (bool, error) {
+func (idx Index) HEVCKeyframeIsIDR(ctx context.Context, k int) (bool, error) {
 	l := idx.hevc
 	if l == nil || k < 0 || k >= len(l.blocks) || l.blocks[k].cluster < 0 || idx.File.Path == "" {
 		return false, ErrNoHEVCBlock
 	}
-	f, err := fspath.OpenReader(context.Background(), idx.File.Path)
+	f, err := fspath.OpenReader(ctx, idx.File.Path)
 	if err != nil {
 		return false, err
 	}
@@ -105,7 +106,7 @@ func (idx Index) HEVCKeyframeIsIDR(k int) (bool, error) {
 	if info.Size() != idx.File.Size || !info.ModTime().Equal(idx.File.ModTime) {
 		return false, fmt.Errorf("%w: the file changed", ErrNoHEVCBlock)
 	}
-	nalType, err := l.firstSliceType(f, k)
+	nalType, err := l.firstSliceType(ctx, wrapContextReader(ctx, f), k)
 	if err != nil {
 		return false, err
 	}
@@ -114,7 +115,10 @@ func (idx Index) HEVCKeyframeIsIDR(k int) (bool, error) {
 
 // firstSliceType returns the NAL unit type of the first slice in the block
 // of keyframe k, after checking the block is that keyframe's.
-func (l *hevcLayout) firstSliceType(r io.ReaderAt, k int) (int, error) {
+func (l *hevcLayout) firstSliceType(ctx context.Context, r io.ReaderAt, k int) (int, error) {
+	if l.blocks[k].cluster > math.MaxInt64-l.segStart {
+		return 0, fmt.Errorf("%w: cluster offset overflow", ErrNoHEVCBlock)
+	}
 	clusterAt := l.segStart + l.blocks[k].cluster
 	id, _, headerLen, err := matroska.ReadElementHeader(r, clusterAt)
 	if err != nil {
@@ -124,13 +128,16 @@ func (l *hevcLayout) firstSliceType(r io.ReaderAt, k int) (int, error) {
 		return 0, fmt.Errorf("%w: cue points at element %#x, not a cluster", ErrNoHEVCBlock, id)
 	}
 	clusterData := clusterAt + headerLen
-	timestamp, err := clusterTimestamp(r, clusterData)
+	timestamp, err := clusterTimestamp(ctx, r, clusterData)
 	if err != nil {
 		return 0, err
 	}
 
+	if l.blocks[k].relative > math.MaxInt64-clusterData {
+		return 0, fmt.Errorf("%w: block offset overflow", ErrNoHEVCBlock)
+	}
 	blockAt := clusterData + l.blocks[k].relative
-	blockData, blockSize, err := cueBlockData(r, blockAt)
+	blockData, blockSize, err := cueBlockData(ctx, r, blockAt)
 	if err != nil {
 		return 0, err
 	}
@@ -147,6 +154,9 @@ func (l *hevcLayout) firstSliceType(r io.ReaderAt, k int) (int, error) {
 	at, end := blockData+blockHeaderLen, blockData+blockSize
 	var buf [6]byte
 	for range maxNALUnitsBeforeSlice {
+		if err := ctx.Err(); err != nil {
+			return 0, err
+		}
 		prefix := buf[:l.nalLength+2]
 		if at+int64(len(prefix)) > end {
 			break
@@ -169,9 +179,12 @@ func (l *hevcLayout) firstSliceType(r io.ReaderAt, k int) (int, error) {
 // clusterTimestamp reads the timestamp of the cluster whose data starts at
 // data. Muxers write it ahead of the blocks, after at most a CRC-32 or Void
 // element.
-func clusterTimestamp(r io.ReaderAt, data int64) (uint64, error) {
+func clusterTimestamp(ctx context.Context, r io.ReaderAt, data int64) (uint64, error) {
 	at := data
 	for range 3 {
+		if err := ctx.Err(); err != nil {
+			return 0, err
+		}
 		id, size, headerLen, err := matroska.ReadElementHeader(r, at)
 		if err != nil {
 			return 0, err
@@ -186,6 +199,9 @@ func clusterTimestamp(r io.ReaderAt, data int64) (uint64, error) {
 		case size == unknownSize || (id != idCRC32 && id != idVoid):
 			return 0, fmt.Errorf("%w: no timestamp at the start of the cluster at %d", ErrNoHEVCBlock, data)
 		}
+		if size > math.MaxInt64-headerLen || at > math.MaxInt64-(headerLen+size) {
+			return 0, fmt.Errorf("%w: no timestamp at the start of the cluster at %d", ErrNoHEVCBlock, data)
+		}
 		at += headerLen + size
 	}
 	return 0, fmt.Errorf("%w: no timestamp at the start of the cluster at %d", ErrNoHEVCBlock, data)
@@ -193,7 +209,10 @@ func clusterTimestamp(r io.ReaderAt, data int64) (uint64, error) {
 
 // cueBlockData returns where the frame block a cue points at starts and its
 // size: the SimpleBlock itself, or the Block inside a BlockGroup.
-func cueBlockData(r io.ReaderAt, at int64) (int64, int64, error) {
+func cueBlockData(ctx context.Context, r io.ReaderAt, at int64) (int64, int64, error) {
+	if err := ctx.Err(); err != nil {
+		return 0, 0, err
+	}
 	id, size, headerLen, err := matroska.ReadElementHeader(r, at)
 	if err != nil {
 		return 0, 0, err
@@ -203,7 +222,15 @@ func cueBlockData(r io.ReaderAt, at int64) (int64, int64, error) {
 	case id == idSimpleBlock:
 		return at + headerLen, size, nil
 	case id == idBlockGroup:
-		for child, end := at+headerLen, at+headerLen+size; child < end; {
+		dataStart := at + headerLen
+		if size > math.MaxInt64-dataStart {
+			break
+		}
+		end := dataStart + size
+		for child, n := dataStart, 0; child < end && n < maxBlockGroupChildren; n++ {
+			if err := ctx.Err(); err != nil {
+				return 0, 0, err
+			}
 			id, childSize, childHeaderLen, err := matroska.ReadElementHeader(r, child)
 			if err != nil {
 				return 0, 0, err
@@ -211,10 +238,14 @@ func cueBlockData(r io.ReaderAt, at int64) (int64, int64, error) {
 			if childSize == unknownSize {
 				break
 			}
-			if id == idBlock {
-				return child + childHeaderLen, childSize, nil
+			childData := child + childHeaderLen
+			if childSize > end-childData {
+				break
 			}
-			child += childHeaderLen + childSize
+			if id == idBlock {
+				return childData, childSize, nil
+			}
+			child = childData + childSize
 		}
 	}
 	return 0, 0, fmt.Errorf("%w: cue points at element %#x, not a block", ErrNoHEVCBlock, id)

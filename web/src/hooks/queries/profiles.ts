@@ -49,6 +49,7 @@ export interface ProfileList {
    * separately because it arrived after the limit itself.
    */
   require_advisory_age_supported: boolean;
+  farm_avatars_supported: boolean;
   /** Whether the server accepts and enforces `requests_allowed`. */
   requests_allowed_supported: boolean;
   /**
@@ -129,6 +130,7 @@ export async function listProfiles(): Promise<ProfileList> {
     max_advisory_age_supported: list.max_advisory_age_supported === true,
     // Absent on a server that predates the require-advisory-age option.
     require_advisory_age_supported: list.require_advisory_age_supported === true,
+    farm_avatars_supported: list.farm_avatars_supported === true,
     // Absent on a server that predates the per-profile requests switch.
     requests_allowed_supported: list.requests_allowed_supported === true,
     // Absent on a server that predates reporting the profile limit.
@@ -195,6 +197,7 @@ export function useProfiles(options?: { enabled?: boolean; refetchOnWindowFocus?
     avatarUploadEnabled: query.data?.avatar_upload_enabled ?? false,
     maxAdvisoryAgeSupported: query.data?.max_advisory_age_supported ?? false,
     requireAdvisoryAgeSupported: query.data?.require_advisory_age_supported ?? false,
+    farmAvatarsSupported: query.data?.farm_avatars_supported ?? false,
     requestsAllowedSupported: query.data?.requests_allowed_supported ?? false,
     maxProfiles: query.data?.max_profiles ?? null,
   };
@@ -235,6 +238,7 @@ export function useUpdateProfile() {
           avatar_upload_enabled: current?.avatar_upload_enabled ?? false,
           max_advisory_age_supported: current?.max_advisory_age_supported ?? false,
           require_advisory_age_supported: current?.require_advisory_age_supported ?? false,
+          farm_avatars_supported: current?.farm_avatars_supported ?? false,
           requests_allowed_supported: current?.requests_allowed_supported ?? false,
           max_profiles: current?.max_profiles ?? null,
         };
@@ -260,6 +264,7 @@ export function useUploadProfileAvatar(profileContext?: ProfileRequestContextSna
         avatar_upload_enabled: current?.avatar_upload_enabled ?? false,
         max_advisory_age_supported: current?.max_advisory_age_supported ?? false,
         require_advisory_age_supported: current?.require_advisory_age_supported ?? false,
+        farm_avatars_supported: current?.farm_avatars_supported ?? false,
         requests_allowed_supported: current?.requests_allowed_supported ?? false,
         max_profiles: current?.max_profiles ?? null,
       }));

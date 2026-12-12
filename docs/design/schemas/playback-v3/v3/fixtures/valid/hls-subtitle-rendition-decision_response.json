@@ -36,6 +36,7 @@
     "paused_timeout_v1",
     "hls_transport_marker_v1",
     "dv8_base_layer_compatibility_ids_v1",
+    "connection_recovery_v1",
     "multipart_item_timeline_v1"
   ],
   "outcome": "playable",
