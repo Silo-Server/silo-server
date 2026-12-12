@@ -62,10 +62,10 @@ func UpdateProgress(db *sql.DB, profileID, mediaItemID string, position, duratio
 // The completed flag stays a one-way watched
 // latch: only ClearProgress/ClearProgressBatch (mark unwatched) release it.
 func SetProgress(db *sql.DB, profileID, mediaItemID string, position, duration float64, thresholds userstore.ProgressThresholds) error {
-	return setPlaybackProgress(db, profileID, mediaItemID, position, duration, thresholds, time.Time{})
+	return setPlaybackProgress(db, profileID, mediaItemID, position, duration, thresholds, time.Time{}, nil)
 }
 
-func setPlaybackProgress(db preferenceSettingsExecutor, profileID, mediaItemID string, position, duration float64, thresholds userstore.ProgressThresholds, acceptedAt time.Time) error {
+func setPlaybackProgress(db preferenceSettingsExecutor, profileID, mediaItemID string, position, duration float64, thresholds userstore.ProgressThresholds, acceptedAt time.Time, hints *userstore.VersionHints) error {
 	position, completed, skip := userstore.ResolveProgressState(position, duration, thresholds)
 	if skip {
 		return nil
@@ -95,7 +95,10 @@ func setPlaybackProgress(db preferenceSettingsExecutor, profileID, mediaItemID s
 	if err != nil {
 		return fmt.Errorf("setting progress: %w", err)
 	}
-	return nil
+	if hints != nil {
+		_, err = updatePlaybackProgressHints(db, profileID, mediaItemID, *hints)
+	}
+	return err
 }
 
 // SetProgressAt writes progress using an explicit timestamp and completion state.

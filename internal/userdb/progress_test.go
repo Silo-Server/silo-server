@@ -79,3 +79,34 @@ func TestExpiryStopKeepsAFractionalWriteInTheCutoffSecond(t *testing.T) {
 		t.Fatalf("progress = %+v, %v; want the newer finished row kept", progress, err)
 	}
 }
+
+func TestExpiryRecoversSQLiteProgressAfterHintFailure(t *testing.T) {
+	ctx := t.Context()
+	db := newSchemaDB(t)
+	store := NewSQLiteUserStore(db)
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO watch_progress (profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at, last_file_id)
+		VALUES ('p', 'movie', 180, 1800, 0, '2026-01-01T00:00:00Z', 1);
+		CREATE TRIGGER fail_hints BEFORE UPDATE OF last_file_id ON watch_progress
+		BEGIN SELECT RAISE(ABORT, 'hint failure'); END;`); err != nil {
+		t.Fatal(err)
+	}
+	hints := userstore.VersionHints{FileID: 2}
+	accepted := time.Now().Add(-time.Minute)
+	if _, _, err := userstore.WritePlaybackProgress(ctx, store, "session", 1, "p", "movie", 300, 1800, userstore.ProgressThresholds{}, hints); err == nil {
+		t.Fatal("expected the hint update to fail")
+	}
+	if _, err := db.ExecContext(ctx, "DROP TRIGGER fail_hints"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := userstore.CommitPlaybackStop(ctx, store, userstore.PlaybackStopWrite{
+		Entry:       userstore.WatchHistoryEntry{ID: "stop", ProfileID: "p", MediaItemID: "movie", DurationSeconds: 1800},
+		ReplayUntil: time.Now().Add(time.Hour), PositionSeconds: 300, Hints: hints, KeepProgressWrittenSince: accepted,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.GetProgress(ctx, "p", "movie")
+	if err != nil || got == nil || got.PositionSeconds != 300 || got.LastFileID == nil || *got.LastFileID != 2 {
+		t.Fatalf("progress after expiry = %+v, %v, want file 2 at 300 seconds", got, err)
+	}
+}

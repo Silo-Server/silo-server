@@ -145,7 +145,9 @@ cutoff past both, so the first recovery after that reset takes precedence.
 A kept row retains its version hints and timestamp, so expiry alone does not
 move it up in Continue Watching.
 
-The SQLite user store keeps whole seconds, so there a write in the same second as the
+The SQLite user store commits a heartbeat's position and file hints together.
+Otherwise a failed hint write could leave the previous file attached to a position
+that expiry will keep. SQLite keeps whole seconds, so a write in the same second as the
 accept time also counts as newer. That errs toward keeping: an earlier write in that
 second hides the expired play's position only when the play's own write of it failed.
 

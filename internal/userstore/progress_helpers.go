@@ -15,15 +15,28 @@ type SequencedPlaybackProgressWriter interface {
 		position, duration float64, thresholds ProgressThresholds, hints VersionHints) (written, completed bool, err error)
 }
 
-// WritePlaybackProgress prefers the attempt fence. Stores without a shared
-// attempt table use their ordinary progress write.
+// playbackProgressWriter commits a position and its version hints together
+// in a user store that cannot lock the playback attempt.
+type playbackProgressWriter interface {
+	UpdateProgressWithHints(ctx context.Context, profileID, mediaItemID string, position, duration float64, thresholds ProgressThresholds, hints VersionHints) error
+}
+
+// WritePlaybackProgress prefers the attempt fence, then an atomic local write.
 func WritePlaybackProgress(ctx context.Context, store UserStore, sessionID string, sequence int64, profileID, mediaItemID string,
 	position, duration float64, thresholds ProgressThresholds, hints VersionHints) (written, completed bool, err error) {
 	if writer, ok := store.(SequencedPlaybackProgressWriter); ok {
 		return writer.WriteSequencedPlaybackProgress(ctx, sessionID, sequence, profileID, mediaItemID, position, duration, thresholds, hints)
 	}
-	if _, _, skip := ResolveProgressState(position, duration, thresholds); skip {
+	_, watched, skip := ResolveProgressState(position, duration, thresholds)
+	if skip {
 		return false, false, nil
+	}
+	if writer, ok := store.(playbackProgressWriter); ok {
+		changed := watched && !progressCompleted(ctx, store, profileID, mediaItemID)
+		if err := writer.UpdateProgressWithHints(ctx, profileID, mediaItemID, position, duration, thresholds, hints); err != nil {
+			return false, false, err
+		}
+		return true, changed, nil
 	}
 	completed, err = UpdateProgressReportingCompletion(ctx, store, profileID, mediaItemID, position, duration, thresholds)
 	if err != nil {
@@ -105,12 +118,16 @@ func UpdateProgressReportingCompletion(ctx context.Context, store UserStore, pro
 	if _, pastThreshold, skip := ResolveProgressState(position, duration, thresholds); skip || !pastThreshold {
 		return false, store.UpdateProgress(ctx, profileID, mediaItemID, position, duration, thresholds)
 	}
-	prior, priorErr := store.GetProgress(ctx, profileID, mediaItemID)
-	wasCompleted := priorErr == nil && prior != nil && prior.Completed
+	wasCompleted := progressCompleted(ctx, store, profileID, mediaItemID)
 	if err := store.UpdateProgress(ctx, profileID, mediaItemID, position, duration, thresholds); err != nil {
 		return false, err
 	}
 	return !wasCompleted, nil
+}
+
+func progressCompleted(ctx context.Context, store UserStore, profileID, mediaItemID string) bool {
+	prior, err := store.GetProgress(ctx, profileID, mediaItemID)
+	return err == nil && prior != nil && prior.Completed
 }
 
 // MarkWatchedTarget is one leaf item to mark watched, carrying the duration

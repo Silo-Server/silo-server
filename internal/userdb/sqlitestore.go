@@ -68,6 +68,20 @@ func (s *SQLiteUserStore) SetProgress(_ context.Context, profileID, mediaItemID 
 	return SetProgress(s.db, profileID, mediaItemID, position, duration, thresholds)
 }
 
+// UpdateProgressWithHints commits a heartbeat as a unit. Expiry keeps the
+// row written by that heartbeat, including its choice of file.
+func (s *SQLiteUserStore) UpdateProgressWithHints(ctx context.Context, profileID, mediaItemID string, position, duration float64, thresholds userstore.ProgressThresholds, hints userstore.VersionHints) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := setPlaybackProgress(tx, profileID, mediaItemID, position, duration, thresholds, time.Time{}, &hints); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 func (s *SQLiteUserStore) CommitPlaybackStop(ctx context.Context, stop userstore.PlaybackStopWrite) ([]userstore.WatchHistoryEntry, bool, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -128,11 +142,7 @@ func commitStopProgress(ctx context.Context, tx *sql.Tx, stop userstore.Playback
 		}
 		return nil
 	}
-	if err := setPlaybackProgress(tx, entry.ProfileID, entry.MediaItemID, stop.PositionSeconds, entry.DurationSeconds, stop.Thresholds, stop.KeepProgressWrittenSince); err != nil {
-		return err
-	}
-	_, err = updatePlaybackProgressHints(tx, entry.ProfileID, entry.MediaItemID, stop.Hints)
-	return err
+	return setPlaybackProgress(tx, entry.ProfileID, entry.MediaItemID, stop.PositionSeconds, entry.DurationSeconds, stop.Thresholds, stop.KeepProgressWrittenSince, &stop.Hints)
 }
 
 // progressWrittenSince reports whether the item's progress row was written at
