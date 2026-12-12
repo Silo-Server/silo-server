@@ -1472,9 +1472,11 @@ func TestScanFileAmbiguityTargetsCurrentGroupDB(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		empty bool
+		split bool
 	}{
-		{"sample moves after conflict", false},
-		{"empty group refills", true},
+		{name: "sample moves after conflict"},
+		{name: "empty group refills", empty: true},
+		{name: "sample stays in a split location", split: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := t.Context()
@@ -1510,7 +1512,12 @@ func TestScanFileAmbiguityTargetsCurrentGroupDB(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if !tc.empty {
+			if tc.split {
+				// Add a second group beside the sample without moving it.
+				a = filepath.Join(filepath.Dir(a), "Separate (2024).mkv")
+				writeRelinkTestMedia(t, a, 4)
+			}
+			if !tc.empty && !tc.split {
 				scanConflict()
 			}
 			if err := NewMediaIdentityOverrideRepository(pool).Upsert(ctx, models.MediaIdentityOverride{MediaFolderID: folder.ID, Scope: "file", FilePath: a, ForcedTitle: "Other", ForcedTmdbID: "123"}); err != nil {
@@ -1519,7 +1526,7 @@ func TestScanFileAmbiguityTargetsCurrentGroupDB(t *testing.T) {
 			if err := scan.ScanFile(ctx, a, folder); err != nil {
 				t.Fatal(err)
 			}
-			if tc.empty {
+			if tc.empty || tc.split {
 				scanConflict()
 			}
 			for _, group := range list() {

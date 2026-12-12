@@ -316,11 +316,12 @@ func (tb snapshotTable[T]) deleteArgs(folderID int, scope string, rows []T) []an
 
 // seedFileSnapshots records newly discovered roots and groups for matching.
 // One file cannot describe its siblings, so only a directory scan may replace
-// existing file counts and valid samples. A conflict can invalidate a primary group.
+// existing file counts and usable samples. A conflict can invalidate a primary group.
 func seedFileSnapshots(ctx context.Context, pool *pgxpool.Pool, folderID int, roots []models.ScannedMediaRoot, groups groupInferenceResult, previous *scanStateFile) error {
 	batch := &pgx.Batch{}
 	scannedRootSnapshot.queueFileSnapshot(batch, folderID, roots)
 	scannedGroupSnapshot.queueFileSnapshot(batch, folderID, groups.ScannedGroups)
+	observedLocationSnapshot.queueFileSnapshot(batch, folderID, groups.Locations)
 	// The root override dialog targets the sample. Check both the group
 	// receiving this file (it may have been empty) and the one it left.
 	if len(groups.ScannedGroups) == 1 {
@@ -330,8 +331,23 @@ func seedFileSnapshots(ctx context.Context, pool *pgxpool.Pool, folderID int, ro
 			(previous.ContentGroupKey != current.ContentGroupKey || previous.GroupKeyVersion != current.GroupKeyVersion) {
 			queueSampleRepair(batch, folderID, previous.GroupKeyVersion, previous.ContentGroupKey)
 		}
+		// Catalog Health submits the sample's root for overrides. If that
+		// root is split, prefer the scanned file only when its location
+		// now resolves uniquely to the ambiguous group.
+		if current.State == groupStateAmbiguous {
+			batch.Queue(`UPDATE scanned_media_groups g
+				SET sample_file_path = $4, sample_observed_root_path = $5
+				FROM observed_media_locations candidate
+				WHERE g.media_folder_id = $1 AND g.group_key_version = $2 AND g.content_group_key = $3
+					AND candidate.media_folder_id = $1 AND candidate.observed_root_path = $5
+					AND candidate.primary_group_key_version = $2 AND candidate.primary_content_group_key = $3
+					AND NOT EXISTS (
+						SELECT 1 FROM observed_media_locations l
+						WHERE l.media_folder_id = $1 AND l.observed_root_path = g.sample_observed_root_path
+							AND l.primary_group_key_version = $2 AND l.primary_content_group_key = $3
+					)`, folderID, current.GroupKeyVersion, current.ContentGroupKey, current.SampleFilePath, current.SampleObservedRootPath)
+		}
 	}
-	observedLocationSnapshot.queueFileSnapshot(batch, folderID, groups.Locations)
 	groupLocationSnapshot.queueFileSnapshot(batch, folderID, groups.GroupLocations)
 	return sendSnapshotBatch(ctx, pool, batch)
 }
