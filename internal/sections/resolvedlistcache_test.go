@@ -1310,3 +1310,29 @@ func TestRejectedStaleRowDiscardsEarlierRefresh(t *testing.T) {
 		t.Fatalf("got %v, %v; want [replacement]", itemIDs(items), err)
 	}
 }
+
+// Two readers check the same expired page. The first rebuilds it while
+// the other is still waiting for its membership query to return.
+func TestDelayedStaleRejectionReusesRebuiltRow(t *testing.T) {
+	resetResolvedListCacheForTest()
+	defer resetResolvedListCacheForTest()
+	now := time.Now()
+	const key = "delayed-rejection"
+	resolvedListSet(key, mediaItems("removed"), 1, now.Add(-20*time.Minute), resolvedListTTL, resolvedListMaxStale, resolvedListEvictionEpoch.Load(), resolvedListCatalogRevision.Load())
+
+	var loads int64
+	read := func(check resolvedListStaleCheck) {
+		t.Helper()
+		items, _, err := getOrRefreshChecked(t.Context(), key, now, 0, resolvedListMaxStale, staticLoader(mediaItems("replacement"), &loads), check)
+		if err != nil || !slices.Equal(itemIDs(items), []string{"replacement"}) {
+			t.Fatalf("got %v, %v; want [replacement]", itemIDs(items), err)
+		}
+	}
+	read(func(context.Context, []*models.MediaItem) (bool, error) {
+		read(func(context.Context, []*models.MediaItem) (bool, error) { return false, nil })
+		return false, nil
+	})
+	if got := atomic.LoadInt64(&loads); got != 1 {
+		t.Fatalf("rebuilt the same rejected page %d times, want 1", got)
+	}
+}

@@ -120,6 +120,9 @@ type resolvedListEntry struct {
 	// generation-independent keys with a full TTL, from the stale bound of the
 	// viewers the key names (see resolvedListStaleBound).
 	maxStale time.Duration
+	// Readers get copies of the same stale entry. Only the first rejection
+	// can evict a competing refresh. Later checks must leave its rebuild alone.
+	rejectOnce *sync.Once
 	// revision is resolvedListCatalogRevision when the entry's load started.
 	// Any catalog change this node hears of (a scan, a metadata refresh, a
 	// match, a membership change) advances it, and from then on the entry is
@@ -398,7 +401,7 @@ func getOrRefreshChecked(ctx context.Context, key string, now time.Time, emptyTT
 				var err error
 				valid, err = check(ctx, entry.items)
 				if err == nil && !valid {
-					rejectResolvedList(key)
+					entry.rejectOnce.Do(func() { rejectResolvedList(key) })
 				}
 				if err != nil {
 					valid = false
@@ -643,8 +646,9 @@ func resolvedListSet(key string, items []*models.MediaItem, total int, now time.
 		expiresAt:    now.Add(ttl),
 		revision:     revision,
 	}
-	if resolvedListServesStale(key, ttl, items) {
+	if maxStale > 0 && resolvedListServesStale(key, ttl, items) {
 		entry.maxStale = maxStale
+		entry.rejectOnce = new(sync.Once)
 	}
 	resolvedListCache[key] = entry
 	resolvedListCacheMu.Unlock()
