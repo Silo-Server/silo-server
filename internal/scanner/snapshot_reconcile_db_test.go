@@ -1404,11 +1404,17 @@ func TestScanFileSurfacesConflictingTitleDB(t *testing.T) {
 	dir := filepath.Join(root, "On Fire (2024)")
 	first := filepath.Join(dir, "On Fire (2024).mkv")
 	writeRelinkTestMedia(t, first, 1)
+	// Neither clean version can settle the conflict on its own.
+	copyPath := filepath.Join(dir, "On Fire (2024).mp4")
+	writeRelinkTestMedia(t, copyPath, 3)
 	pool, folder, scan := snapshotReconcileLibraryOfType(t, "movies", root)
 	snapshotReconcileScan(t, scan, folder)
 	second := filepath.Join(dir, "Soul on Fire (2025).mkv")
 	writeRelinkTestMedia(t, second, 2)
 	if err := scan.ScanFile(ctx, second, folder); err != nil {
+		t.Fatal(err)
+	}
+	if err := scan.ScanFile(ctx, first, folder); err != nil {
 		t.Fatal(err)
 	}
 	groups, _, err := NewScannedGroupRepository(pool).ListByFolder(ctx, folder.ID, "", "", 10, 0)
@@ -1427,7 +1433,7 @@ func TestScanFileSurfacesConflictingTitleDB(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{second, first} {
+	for _, path := range []string{second, first, copyPath} {
 		if err := scan.ScanFile(ctx, path, folder); err != nil {
 			t.Fatal(err)
 		}
@@ -1438,7 +1444,6 @@ func TestScanFileSurfacesConflictingTitleDB(t *testing.T) {
 	}) {
 		t.Errorf("original movie should be resolved after its conflicting sibling leaves: %v", err)
 	}
-
 }
 
 func TestScanFileChangesGroupDB(t *testing.T) {
@@ -1760,7 +1765,13 @@ func requireAmbiguousTarget(t *testing.T, pool *pgxpool.Pool, before models.Scan
 	}
 }
 
-func TestScanFileRefreshesSoleReplacementDB(t *testing.T) {
+func TestScanFileRefreshesReplacementDB(t *testing.T) {
+	t.Run("sole file", func(t *testing.T) { checkReplacementIdentity(t, false) })
+	t.Run("another version remains", func(t *testing.T) { checkReplacementIdentity(t, true) })
+}
+
+func checkReplacementIdentity(t *testing.T, withSibling bool) {
+	t.Helper()
 	ctx := t.Context()
 	root := t.TempDir()
 	dir := filepath.Join(root, "Harbor (2025) {tmdb-123}")
@@ -1768,6 +1779,14 @@ func TestScanFileRefreshesSoleReplacementDB(t *testing.T) {
 	writeRelinkTestMedia(t, old, 1)
 	pool, folder, scan := snapshotReconcileLibraryOfType(t, "movies", root)
 	snapshotReconcileScan(t, scan, folder)
+	sibling := filepath.Join(dir, "Harbor (2025).mp4")
+	if withSibling {
+		// Another version shares the TMDB key but supplies no IMDb ID.
+		writeRelinkTestMedia(t, sibling, 3)
+		if err := scan.ScanFile(ctx, sibling, folder); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := os.Remove(old); err != nil {
 		t.Fatal(err)
 	}
@@ -1779,8 +1798,42 @@ func TestScanFileRefreshesSoleReplacementDB(t *testing.T) {
 	if err := scan.ScanFile(ctx, replacement, folder); err != nil {
 		t.Fatal(err)
 	}
-	groups, _, err := NewScannedGroupRepository(pool).ListByFolder(ctx, folder.ID, "", "", 10, 0)
-	if err != nil || len(groups) != 1 || groups[0].ImdbID != "tt2222222" || groups[0].SampleFilePath != replacement {
-		t.Fatalf("want the replacement's IMDb ID and sample, got %+v, %v", groups, err)
+	groups := fileScanGroups(t, pool, folder.ID)
+	if len(groups) != 1 || groups[0].ImdbID != "tt2222222" {
+		t.Fatalf("want the replacement's IMDb ID, got %+v", groups)
+	}
+	if sample := groups[0].SampleFilePath; sample != replacement && !(withSibling && sample == sibling) {
+		t.Errorf("sample %q is not a present version", sample)
+	}
+}
+
+func TestScanFileRepairsResolvedSampleDB(t *testing.T) {
+	ctx := t.Context()
+	root := t.TempDir()
+	const title = "Harbor (2025)"
+	a := snapshotReconcileMovie(t, filepath.Join(root, "A"), title, 1)
+	b := snapshotReconcileMovie(t, filepath.Join(root, "B"), title, 2)
+	pool, folder, scan := snapshotReconcileLibraryOfType(t, "movies", root)
+	snapshotReconcileScan(t, scan, folder)
+	groups := fileScanGroups(t, pool, folder.ID)
+	if len(groups) != 1 || groups[0].State != groupStateResolved {
+		t.Fatalf("expected one resolved group, got %+v", groups)
+	}
+	if groups[0].SampleObservedRootPath == b {
+		a, b = b, a
+	}
+	// A directory scan committed the group with sample A, but stopped
+	// before updating A's location. A is the override path the API returns.
+	if _, err := pool.Exec(ctx, `UPDATE observed_media_locations SET primary_content_group_key = 'former'
+		WHERE media_folder_id = $1 AND observed_root_path = $2`, folder.ID, a); err != nil {
+		t.Fatal(err)
+	}
+	if err := scan.ScanFile(ctx, filepath.Join(b, title+".mkv"), folder); err != nil {
+		t.Fatal(err)
+	}
+	group := fileScanGroups(t, pool, folder.ID)[0]
+	location, err := NewObservedLocationRepository(pool).Get(ctx, folder.ID, group.SampleObservedRootPath)
+	if err != nil || location == nil || location.PrimaryContentGroupKey != group.ContentGroupKey {
+		t.Errorf("advertised root targets the wrong group: %+v, %v", location, err)
 	}
 }

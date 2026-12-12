@@ -161,8 +161,11 @@ func newSnapshotTable[T any](name, scopeColumn string, scopePath func(*T) string
 	return table
 }
 
-// A file can reveal a conflict or carry a manual correction. A resolved
-// automatic identity can replace another only if no sibling can disagree.
+// A file can reveal a conflict or carry a manual correction. Keep a resolved
+// identity while its sample is present. If the sample left the group, its
+// provider IDs must not block a replacement. When clearing ambiguity, check
+// siblings for the conflict reasons recorded by naming.InferGroupIdentity.
+// An identity override resolves a file even if its original name conflicted.
 func fileSnapshotConflict(table string, keys, values []snapshotColumnSpec) string {
 	if table == "scanned_media_groups" {
 		// Refresh an operator's match (including its removal) without
@@ -183,6 +186,13 @@ func fileSnapshotConflict(table string, keys, values []snapshotColumnSpec) strin
 					WHERE f.media_folder_id = t.media_folder_id AND f.group_key_version = t.group_key_version
 						AND f.content_group_key = t.content_group_key AND f.missing_since IS NULL
 						AND f.file_path <> EXCLUDED.sample_file_path
+						AND CASE WHEN t.state = 'ambiguous' THEN
+							NOT (f.identity_json ? 'identity_override') AND
+							COALESCE((f.identity_json->'reasons') ?| ARRAY[
+								'unrelated_title', 'episode_pattern', 'series_title_conflict',
+								'series_assignment_conflict', 'series_identity_missing'
+							], true)
+						ELSE t.sample_file_path = EXCLUDED.sample_file_path OR f.file_path = t.sample_file_path END
 				))`
 	}
 	return "ON CONFLICT DO NOTHING"
@@ -314,8 +324,8 @@ func queueSnapshotRepair(batch *pgx.Batch, folderID int, current models.ScannedM
 	batch.Queue(fileSnapshotRepairSQL, folderID, current.SampleObservedRootPath, previousVersion, previousKey, current.State)
 }
 
-// Catalog Health submits a group's sample root. Check the scanned root and
-// any affected ambiguous sample roots against the same view of media_files.
+// The roots API advertises each group's sample as its override path. Check
+// the scanned root and retained samples against the same view of media_files.
 // Another scan may have committed file changes without updating locations.
 // Old links survive retries, and the sample itself can predate those links.
 const fileSnapshotRepairSQL = `WITH candidates AS (
@@ -339,7 +349,7 @@ const fileSnapshotRepairSQL = `WITH candidates AS (
 ), roots AS (
 	SELECT $2::text AS observed_root_path
 	UNION
-	SELECT sample_observed_root_path FROM affected WHERE state = 'ambiguous'
+	SELECT sample_observed_root_path FROM affected
 ), membership AS MATERIALIZED (
 	SELECT r.observed_root_path, m.groups,
 		CASE WHEN m.groups = 1 THEN m.version ELSE 0 END AS version,
@@ -405,6 +415,8 @@ const fileSnapshotRepairSQL = `WITH candidates AS (
 	UPDATE observed_media_locations l
 	SET content_group_count = c.groups, primary_group_key_version = c.version, primary_content_group_key = c.key,
 		evidence_json = jsonb_set(l.evidence_json, '{group_count}', to_jsonb(c.groups)),
+		-- A file can reveal a conflict. Only a directory scan classifies
+		-- the whole location, including deliberate splits across groups.
 		state = CASE WHEN c.observed_root_path = $2 AND $5 = 'ambiguous' THEN $5 ELSE l.state END,
 		last_seen_at = statement_timestamp()
 	FROM targets c

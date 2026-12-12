@@ -2174,7 +2174,8 @@
 ./internal/scanner TestScanFileOverlappingGroupChangeDB
 ./internal/scanner TestScanFileRetiresReplacedConflictDB
 ./internal/scanner TestScanFileRepairsSplitSampleDB
-./internal/scanner TestScanFileRefreshesSoleReplacementDB
+./internal/scanner TestScanFileRefreshesReplacementDB
+./internal/scanner TestScanFileRepairsResolvedSampleDB
 ./internal/scanner TestCompleteRescanPrunesUnseenSnapshotsDB
 ./internal/scanner TestFullScanWritesRootPromotedAboveLibraryFolderDB
 ./internal/scanner TestFullScanWritesPromotedGroupRowsDB
