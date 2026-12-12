@@ -11,15 +11,20 @@ import (
 
 func setJellycompatProgress(ctx context.Context, tx *sql.Tx, profileID, itemID string, position, duration float64, completed bool, date, writtenAt time.Time) error {
 	_, err := tx.ExecContext(ctx, `INSERT INTO watch_progress
- (profile_id,media_item_id,position_seconds,duration_seconds,completed,updated_at,event_at,resume_at_ns)
- SELECT ?,?,?,?,?,MAX(strftime('%Y-%m-%dT%H:%M:%fZ','now'),COALESCE((SELECT strftime('%Y-%m-%dT%H:%M:%fZ',hidden_before,'+1 second') FROM hidden_history_items WHERE profile_id=? AND media_item_id=?),'')),?,? WHERE true ON CONFLICT(profile_id,media_item_id) DO UPDATE SET
+ (profile_id,media_item_id,position_seconds,duration_seconds,completed,updated_at,event_at)
+ SELECT ?,?,?,?,?,MAX(strftime('%Y-%m-%dT%H:%M:%fZ','now'),COALESCE((SELECT strftime('%Y-%m-%dT%H:%M:%fZ',hidden_before,'+1 second') FROM hidden_history_items WHERE profile_id=? AND media_item_id=?),'')),? WHERE true ON CONFLICT(profile_id,media_item_id) DO UPDATE SET
  position_seconds=excluded.position_seconds,duration_seconds=excluded.duration_seconds,
- completed=excluded.completed,resume_at_ns=excluded.resume_at_ns,resume_session_id=NULL,updated_at=excluded.updated_at,event_at=excluded.event_at`,
-		profileID, itemID, position, duration, completed, profileID, itemID, nil, writtenAt.UnixNano())
+ completed=excluded.completed,updated_at=excluded.updated_at,event_at=excluded.event_at`,
+		profileID, itemID, position, duration, completed, profileID, itemID, nil)
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, "UPDATE watch_progress SET event_at = ? WHERE profile_id = ? AND media_item_id = ?", date.UTC().Format(time.RFC3339Nano), profileID, itemID)
+	// A played edit can also write history using this same timestamp. Set
+	// the ordering time after the updated_at trigger invalidates the old sample.
+	_, err = tx.ExecContext(ctx, `UPDATE watch_progress
+		SET event_at = ?, resume_at_ns = ?, resume_session_id = NULL
+		WHERE profile_id = ? AND media_item_id = ?`,
+		date.UTC().Format(time.RFC3339Nano), writtenAt.UnixNano(), profileID, itemID)
 	return err
 }
 

@@ -1,6 +1,7 @@
 package userdb
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -131,5 +132,22 @@ func TestClearResumePositionFencesEarlierSamples(t *testing.T) {
 	write()
 	if got, err := store.GetProgress(ctx, "p", "movie"); err != nil || got == nil || got.PositionSeconds != 0 {
 		t.Fatalf("replay restored cleared position: %+v, %v", got, err)
+	}
+}
+
+func TestSyncProgressUsesAttemptClock(t *testing.T) {
+	ctx := t.Context()
+	store := NewSQLiteUserStore(newSchemaDB(t))
+	// Simulate a database clock behind the API. The newer native seek
+	// should still replace an earlier sync on the same item.
+	at := time.Now().Add(-time.Minute)
+	store.playbackClock = func(context.Context) (time.Time, error) { return at, nil }
+	if err := store.UpdateProgress(ctx, "p", "movie", 900, 1800, userstore.ProgressThresholds{}); err != nil {
+		t.Fatal(err)
+	}
+	sample := userstore.PlaybackSample{SessionID: "session", Sequence: 1, AcceptedAt: at.Add(time.Second)}
+	written, _, err := store.WriteSequencedPlaybackProgress(ctx, sample, "p", "movie", 300, 1800, userstore.ProgressThresholds{}, userstore.VersionHints{})
+	if err != nil || !written {
+		t.Fatalf("newer seek written = %t, %v", written, err)
 	}
 }

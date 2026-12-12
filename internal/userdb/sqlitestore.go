@@ -68,12 +68,17 @@ func (s *SQLiteUserStore) DeleteProfile(ctx context.Context, id string) ([]strin
 
 // --- Progress ---
 
-func (s *SQLiteUserStore) UpdateProgress(_ context.Context, profileID, mediaItemID string, position, duration float64, thresholds userstore.ProgressThresholds) error {
-	return UpdateProgress(s.db, profileID, mediaItemID, position, duration, thresholds)
+func (s *SQLiteUserStore) UpdateProgress(ctx context.Context, profileID, mediaItemID string, position, duration float64, thresholds userstore.ProgressThresholds) error {
+	return s.SetProgress(ctx, profileID, mediaItemID, position, duration, thresholds)
 }
 
-func (s *SQLiteUserStore) SetProgress(_ context.Context, profileID, mediaItemID string, position, duration float64, thresholds userstore.ProgressThresholds) error {
-	return SetProgress(s.db, profileID, mediaItemID, position, duration, thresholds)
+func (s *SQLiteUserStore) SetProgress(ctx context.Context, profileID, mediaItemID string, position, duration float64, thresholds userstore.ProgressThresholds) error {
+	at, err := s.playbackTime(ctx)
+	if err != nil {
+		return err
+	}
+	_, err = setPlaybackProgress(s.db, profileID, mediaItemID, position, duration, thresholds, nil, nil, at)
+	return err
 }
 
 // WriteSequencedPlaybackProgress commits the position and file hints together.
@@ -149,10 +154,17 @@ func (s *SQLiteUserStore) CommitPlaybackStop(ctx context.Context, stop userstore
 	} else if err != nil {
 		return nil, false, err
 	}
-	if err := s.commitStopProgress(ctx, tx, stop); err != nil {
+	var writtenAt time.Time
+	if stop.Expiry == nil || len(stop.SpannedTargets) != 0 {
+		writtenAt, err = s.playbackTime(ctx)
+		if err != nil {
+			return nil, false, err
+		}
+	}
+	if err := commitStopProgress(ctx, tx, stop, writtenAt); err != nil {
 		return nil, false, err
 	}
-	spanned, err := markWatchedBatchTx(ctx, tx, entry.ProfileID, stop.SpannedTargets, stop.SpannedHistory, time.Now())
+	spanned, err := markWatchedBatchTx(ctx, tx, entry.ProfileID, stop.SpannedTargets, stop.SpannedHistory, writtenAt)
 	if err != nil {
 		return nil, false, err
 	}
@@ -162,21 +174,13 @@ func (s *SQLiteUserStore) CommitPlaybackStop(ctx context.Context, stop userstore
 	return spanned, false, nil
 }
 
-func (s *SQLiteUserStore) commitStopProgress(ctx context.Context, tx *sql.Tx, stop userstore.PlaybackStopWrite) error {
+func commitStopProgress(ctx context.Context, tx *sql.Tx, stop userstore.PlaybackStopWrite, writtenAt time.Time) error {
 	sample := stop.Expiry
 	if sample != nil && sample.Sequence == 0 {
 		return nil
 	}
 	entry := stop.Entry
-	var explicitAt time.Time
-	if sample == nil {
-		var err error
-		explicitAt, err = s.playbackTime(ctx)
-		if err != nil {
-			return err
-		}
-	}
-	written, err := setPlaybackProgress(tx, entry.ProfileID, entry.MediaItemID, stop.PositionSeconds, entry.DurationSeconds, stop.Thresholds, sample, &stop.Hints, explicitAt)
+	written, err := setPlaybackProgress(tx, entry.ProfileID, entry.MediaItemID, stop.PositionSeconds, entry.DurationSeconds, stop.Thresholds, sample, &stop.Hints, writtenAt)
 	if err != nil || written || sample == nil {
 		return err
 	}

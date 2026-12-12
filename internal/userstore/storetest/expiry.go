@@ -88,6 +88,7 @@ func RunExpiryOrder(t *testing.T, store userstore.UserStore) {
 			}
 			err = editor.ApplyJellycompatProgress(ctx, "p1", userstore.JellycompatProgressEdit{
 				MediaItemID: path, Completed: true, EventAt: older, DurationSeconds: 3600,
+				History: &userstore.WatchHistoryEntry{WatchedAt: older.Format(time.RFC3339), Completed: true, Source: userstore.WatchHistorySourceJellycompat},
 			})
 		case "single":
 			err = store.MarkWatched(ctx, "p1", path, 3600)
