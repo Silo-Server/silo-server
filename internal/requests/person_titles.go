@@ -218,9 +218,9 @@ func (s *Service) PersonMissingTitles(ctx context.Context, viewer Viewer, query 
 // the extra one telling the caller a next page exists. Under a rating
 // ceiling it rates results in order, one round of concurrent lookups at a
 // time, stopping once the page is full. A round where only some lookups fail
-// goes on to the next. A page that ends empty after a failed lookup, or whose
-// first round fails entirely, is reported as a TMDB outage rather than an
-// empty page; once it holds titles, a round whose lookups all fail ends the
+// goes on to the next. A page that ends empty after a failed lookup, or meets
+// a round that fails entirely before it holds a title, is reported as a TMDB
+// outage rather than an empty page; once it holds titles, a round whose lookups all fail ends the
 // page at what it kept (cut), and the next page, starting at the first
 // unrated title, meets the outage itself.
 func (s *Service) takePage(ctx context.Context, results []MediaResult, ceiling string, limit int) (kept []MediaResult, cut bool, err error) {
