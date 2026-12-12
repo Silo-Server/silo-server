@@ -107,6 +107,12 @@ The scan summary counts files and episodes across the entire server. Only
 the selected libraries contribute to the workload fingerprint. The summary
 includes the number of failed scans and omits their error messages.
 
+Direct the live run to one server process. Task state is local to that process.
+The benchmark waits for the artwork task to finish backfill before checking
+the queue. Runs selecting more than 128 libraries need permission to create
+temporary PostgreSQL tables. The selection stays on the connection for one
+query and is dropped at commit.
+
 Artwork outcomes count each job for an item in the selected libraries once,
 including its season, episode and localized images. The window runs from the
 scan baseline until those libraries have no queued or running artwork jobs.

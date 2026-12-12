@@ -68,11 +68,20 @@ type dockerLiveSQL struct {
 }
 
 func (d *dockerLiveSQL) queryLines(ctx context.Context, sql string) ([]string, error) {
-	cmd := exec.CommandContext(ctx, "docker", "exec", "-u", "silo", d.container, //nolint:gosec // Operator-specified container name.
-		"psql", "-h", "/run/postgresql", "-U", "silo", "-d", "silo", "-At", "-F", "\t", "-c", sql)
-	out, err := cmd.CombinedOutput()
+	return d.runPSQL(ctx, nil, "-c", sql)
+}
+
+func (d *dockerLiveSQL) runPSQL(ctx context.Context, input io.Reader, args ...string) ([]string, error) {
+	const user = "silo"
+	options := []string{"exec", "-i", "-u", user, d.container,
+		"psql", "-XqAt", "-v", "ON_ERROR_STOP=1", "-h", "/run/postgresql", "-U", user, "-d", user, "-F", "\t"}
+	cmd := exec.CommandContext(ctx, "docker", append(options, args...)...) //nolint:gosec // Operator-specified container name.
+	cmd.Stdin = input
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
 	if err != nil {
-		return nil, fmt.Errorf("docker psql: %w: %s", err, strings.TrimSpace(string(out)))
+		return nil, fmt.Errorf("docker psql: %w: %s", err, strings.TrimSpace(stderr.String()))
 	}
 	trimmed := strings.TrimSpace(string(out))
 	if trimmed == "" {

@@ -9,9 +9,13 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 func TestCompareLiveRequiresSameWorkloadWithoutManifest(t *testing.T) {
@@ -165,7 +169,18 @@ func (db *artworkScopeDB) queryLines(ctx context.Context, sql string) ([]string,
 
 func TestLiveArtworkRequiresAcceptedOrRunningTask(t *testing.T) {
 	for _, code := range []int{http.StatusConflict, http.StatusForbidden} {
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(code) }))
+		var triggered atomic.Bool
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case r.Method == http.MethodPost:
+				triggered.Store(true)
+				w.WriteHeader(code)
+			case triggered.Load():
+				_, _ = fmt.Fprintf(w, finishedArtwork, "completed")
+			default:
+				_, _ = fmt.Fprint(w, runningArtwork)
+			}
+		}))
 		report := &LiveReport{}
 		scan := &liveScanScope{libraryIDs: []string{"2", "1"}, startMicros: 1_000_000}
 		err := runLiveArtworkPhase(t.Context(), LiveConfig{}, newLiveAPIClient(srv.URL), &artworkScopeDB{}, &liveSampler{}, func(context.Context, string, time.Duration) {}, scan, report)
@@ -260,5 +275,56 @@ func TestNoopRescanRequiresSuccessForEveryLibrary(t *testing.T) {
 				t.Fatalf("%s no-op rescan: report %+v, error %v", tc.status, report.NoopRescan, err)
 			}
 		})
+	}
+}
+
+// The first and last libraries share a title. It must contribute once,
+// and a job unique to the last library must not disappear at the cutoff.
+func TestLiveArtworkLargeSelectionDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	ctx := t.Context()
+	conn, err := pgx.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close(context.Background()) }()
+	_, err = conn.Exec(ctx, `
+		CREATE TEMP TABLE media_item_libraries AS
+		    SELECT * FROM (VALUES ('shared', 1001), ('shared', 1129), ('tail', 1129), ('other', 1130))
+		    AS m(content_id, media_folder_id);
+		CREATE TEMP TABLE metadata_image_cache_jobs AS
+		    SELECT series_id, 'item' AS target_type, 'poster' AS image_type, status,
+				NOW() AS updated_at, NOW() AS completed_at
+		    FROM (VALUES ('shared','succeeded'), ('tail','failed'), ('other','running')) AS j(series_id, status)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := []string{"1129"}
+	for id := 1001; id <= 1129; id++ {
+		ids = append(ids, strconv.Itoa(id))
+	}
+	jobs, err := selectedArtworkJobs(ids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(jobs.from, "1129") {
+		t.Fatal("library IDs leaked into the SQL command past the batch limit")
+	}
+	db := &pgxLiveSQL{conn: conn}
+	waitCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	end, err := waitNonPersonArtworkDrained(waitCtx, db, time.Millisecond, jobs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	summary, err := collectLiveArtworkSummary(ctx, db, "", jobs, 1, end)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary.NonPersonSucceeded != 1 || summary.NonPersonFailed != 1 {
+		t.Fatalf("got %+v, want one shared success and one failed job", summary)
 	}
 }

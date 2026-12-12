@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -384,13 +383,19 @@ func runLiveArtworkPhase(
 		return fmt.Errorf("read table statistics: %w", err)
 	}
 	beforeProm := scrapePromSnapshot(ctx, cfg.MetricsURL)
+	beforeTask, err := readArtworkTask(ctx, client)
+	if err != nil {
+		return err
+	}
 	startSample := sampler.startPhase()
-	// POST /admin/tasks/{key}/run reserves 409 for a task already running.
-	status, err := client.doJSON(ctx, http.MethodPost, "/api/v2/admin/tasks/cache_metadata_images/run", nil, nil)
-	if err != nil && status != http.StatusConflict {
-		return fmt.Errorf("trigger artwork cache: %w", err)
+	run, err := startArtworkTask(ctx, client, beforeTask)
+	if err != nil {
+		return err
 	}
 	scheduleProfile(phaseCtx, "artwork", 3*time.Second)
+	if err := waitArtworkTask(ctx, client, cfg.PollInterval, run); err != nil {
+		return err
+	}
 	endMicros, err := waitNonPersonArtworkDrained(ctx, db, cfg.PollInterval, jobs)
 	if err != nil {
 		return fmt.Errorf("wait artwork cache: %w", err)
@@ -640,13 +645,13 @@ func waitScanAndMatchDrained(ctx context.Context, db liveSQL, poll time.Duration
 	}
 }
 
-func waitNonPersonArtworkDrained(ctx context.Context, db liveSQL, poll time.Duration, jobs string) (int64, error) {
+func waitNonPersonArtworkDrained(ctx context.Context, db liveSQL, poll time.Duration, jobs artworkScope) (int64, error) {
 	// Include any existing backlog for the selected libraries. Take the
 	// cutoff from the same snapshot in which the queue is empty.
 	query := `SELECT ` + liveClockSQL + ` WHERE NOT EXISTS (
-		SELECT 1 ` + jobs + ` AND j.status IN ('queued','running'))`
+		SELECT 1 ` + jobs.from + ` AND j.status IN ('queued','running'))`
 	for {
-		lines, err := db.queryLines(ctx, query)
+		lines, err := jobs.queryLines(ctx, db, query)
 		if err != nil {
 			return 0, err
 		}
