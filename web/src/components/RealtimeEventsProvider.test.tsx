@@ -1,4 +1,4 @@
-import { useCreateHistoryImportRun } from "@/hooks/queries/history-import";
+import { useCreateHistoryImportRun, useHistoryImportRun } from "@/hooks/queries/history-import";
 import { useAdminHistoryImportRuns } from "@/hooks/queries/admin/history-import-admin";
 import { adminImportScope } from "@/api/v2/adminHistoryImports";
 import { adminSessionsKey } from "@/api/v2/adminSessionsCache";
@@ -1164,6 +1164,61 @@ describe("RealtimeEventsProvider", () => {
     expect(queryClient.getQueryState(homeRow)?.isInvalidated).toBe(true);
   });
 
+  it.each(["personal", "admin"])(
+    "keeps completion during the first %s detail read",
+    async (view) => {
+      setProfileId("primary");
+      mockState.profile = { id: "primary", has_pin: false };
+      const client = new QueryClient();
+      const run = {
+        id: "run",
+        user_id: 1,
+        profile_id: "primary",
+        status: "running",
+        fetched: 25,
+        terminal: false,
+        cancelable: view === "admin",
+      };
+      const scope = adminImportScope();
+      const wire = { ...run, user_id: "1" };
+      if (view === "personal") client.setQueryData([...historyImportKeys.runs(), scope], [run]);
+      await renderProvider(client);
+      const ticket = vi.mocked(fetch).getMockImplementation()!;
+      vi.mocked(fetch).mockImplementation(async (input, init) => {
+        if (String(input).endsWith("/runs/run")) {
+          FakeWebSocket.instances[0]!.emitMessage({
+            type: "event",
+            channel: "history_import",
+            event: "history_import.completed",
+            data: { ...run, status: "completed", fetched: 50 },
+          });
+          return Response.json(wire);
+        }
+        if (String(input).includes("/history-imports/runs"))
+          return Response.json({ items: [wire] });
+        return ticket(input, init);
+      });
+      const wrapper = ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      );
+      const { result } = renderHook(
+        view === "personal"
+          ? () => useHistoryImportRun("run").data
+          : () => useAdminHistoryImportRuns().data?.[0],
+        { wrapper },
+      );
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      expect(result.current).toMatchObject({
+        status: "completed",
+        terminal: true,
+        cancelable: false,
+        fetched: 50,
+      });
+    },
+  );
+
   it("applies import progress only to the current authority's known run", async () => {
     setProfileId("primary");
     mockState.profile = { id: "primary", has_pin: false };
@@ -1373,6 +1428,35 @@ describe("RealtimeEventsProvider", () => {
     });
     expect(result.current.data).toEqual([updated]);
     expect(client.getQueryData([...list, "other"])).toEqual(pages);
+  });
+
+  it("preserves an admin requeue and cancellation capability on late running events", async () => {
+    setProfileId("primary");
+    mockState.profile = { id: "primary", has_pin: false };
+    const client = new QueryClient();
+    const key = [...adminKeys.historyImportAdminRun("run"), adminImportScope()];
+    const run = {
+      id: "run",
+      user_id: 2,
+      profile_id: "child",
+      started_at: "2026-01-01T00:00:00Z",
+      fetched: 25,
+      terminal: false,
+      cancelable: true,
+    };
+    await renderProvider(client);
+    for (const status of ["queued", "canceling"]) {
+      client.setQueryData(key, { ...run, status });
+      await act(async () => {
+        FakeWebSocket.instances[0]!.emitMessage({
+          type: "event",
+          channel: "history_import",
+          event: "history_import.updated",
+          data: { ...run, status: "running" },
+        });
+      });
+      expect.soft(client.getQueryData(key)).toMatchObject({ status, cancelable: true });
+    }
   });
 
   it("does not roll back import progress, cancellation or a terminal result on late events", async () => {

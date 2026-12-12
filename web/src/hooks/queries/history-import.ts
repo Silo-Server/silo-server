@@ -127,6 +127,12 @@ export function useHistoryImportRun(id?: string) {
   const queryKey = [...historyImportKeys.run(id), scope];
   return useQuery({
     queryKey,
+    // The list already identified this run. Accept events during its first GET.
+    initialData: () =>
+      client
+        .getQueryData<PersonalImportRun[]>([...historyImportKeys.runs(), scope])
+        ?.find((run) => run.id === id),
+    initialDataUpdatedAt: 0,
     queryFn: async () => {
       if (scope !== importScope()) throw new StaleApiRequestContextError();
       const profileContext = importContext();
@@ -143,15 +149,12 @@ export function useHistoryImportRun(id?: string) {
       const metadata = h.metadata();
       if (metadata.location && metadata.location !== runLocation(id!))
         throw new Error(t("web.common.toast.historyImport.unexpectedLocation"));
-      return latestImportRun(
+      const latest = latestImportRun(
         client.getQueryData<PersonalImportRun>(queryKey),
-        {
-          ...historyImportRunFromV2(run),
-          ...metadata,
-          location: runLocation(id!),
-        },
+        historyImportRunFromV2(run),
         previous,
       );
+      return { ...latest, ...metadata, location: runLocation(id!) };
     },
     enabled: !!id,
     retry: false,

@@ -50,8 +50,19 @@ export function latestImportRun<T extends PersonalImportRun>(
   atRequestStart?: T,
 ): T {
   if (!current) return incoming;
-  if (current.terminal) return current;
+  if (current.terminal) return atRequestStart && incoming.terminal ? incoming : current;
   if (incoming.terminal) return incoming;
+  // A requeued run keeps its start time. An old running event can be
+  // indistinguishable from a restart until a counter advances or HTTP confirms it.
+  if (
+    !atRequestStart &&
+    current.status === "queued" &&
+    current.started_at &&
+    incoming.status === "running" &&
+    incoming.fetched === current.fetched &&
+    importCounters.every((key) => incoming[key] === current[key])
+  )
+    return current;
   if (
     current !== atRequestStart &&
     (incoming.fetched < current.fetched ||
@@ -60,10 +71,10 @@ export function latestImportRun<T extends PersonalImportRun>(
       (incoming.status === "queued" && current.status !== "queued"))
   )
     return incoming.status === "canceling"
-      ? { ...current, status: "canceling", cancelable: false }
+      ? { ...current, status: "canceling", cancelable: incoming.cancelable }
       : current;
   // Socket payloads omit the pending cancellation flag.
   if (current.status === "canceling" && incoming.status !== "canceling")
-    return { ...incoming, status: "canceling", cancelable: false };
+    return { ...incoming, status: "canceling", cancelable: current.cancelable };
   return incoming;
 }

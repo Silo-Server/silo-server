@@ -199,29 +199,23 @@ export function useAdminHistoryImportRuns(sourceId?: number, enabled = true) {
       if (adminImportScope() !== scope)
         throw new Error(t("web.admin.historyImport.toast.profileChanged"));
       const page = await getAdminImportRunsPage(sourceId, pageParam, profileContext);
-      const runs = await Promise.all(
+      const items = await Promise.all(
         page.items.map(async (run) => {
-          if (!importRunActive(run)) return { run };
+          if (!importRunActive(run)) return run;
           const key = [...adminKeys.historyImportAdminRun(run.id), scope];
-          const previous = queryClient.getQueryData<AdminImportRun>(key);
-          return {
-            previous,
-            run: await getAdminImportRun(run.id, previous?.location, profileContext),
-          };
+          // Register the list row before its first GET so events can update it
+          // even while this monitor or a sibling is still loading.
+          const previous =
+            queryClient.getQueryData<AdminImportRun>(key) ??
+            queryClient.setQueryData<AdminImportRun>(key, run);
+          const response = await getAdminImportRun(run.id, previous?.location, profileContext);
+          return (
+            queryClient.setQueryData<AdminImportRun>(key, (current) =>
+              latestImportRun(current, response, previous),
+            ) ?? response
+          );
         }),
       );
-      // An event can advance any row while the other monitors are loading.
-      const items = runs.map(({ run, previous }, index) => {
-        if (page.items[index]?.terminal) return run;
-        const key = [...adminKeys.historyImportAdminRun(run.id), scope];
-        const latest = latestImportRun(
-          queryClient.getQueryData<AdminImportRun>(key),
-          run,
-          previous,
-        );
-        queryClient.setQueryData(key, latest);
-        return latest;
-      });
       return { ...page, items };
     },
     getNextPageParam: (last, _pages, _lastParam, params) =>
