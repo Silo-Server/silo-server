@@ -111,7 +111,7 @@ export function invalidateAccessDependentState(
 }
 
 /** The missing lists and the check deciding whether the profile may use them. */
-const isPersonMissingState = (query: Query) =>
+export const isPersonMissingState = (query: Query) =>
   matchQuery({ queryKey: requestKeys.personMissingAll() }, query) ||
   matchQuery({ queryKey: requestKeys.personMissingCapability() }, query);
 

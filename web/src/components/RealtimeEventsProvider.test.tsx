@@ -1842,8 +1842,13 @@ describe("RealtimeEventsProvider", () => {
       expect(mockState.refreshAccount).toHaveBeenCalledTimes(1);
     });
 
-    it("drops a person's missing lists on the catch-up after a hidden gap", async () => {
-      // An access change missed meanwhile can change a person's missing list.
+    it.each([
+      ["the hide closed the socket", false],
+      ["a suspended page replaces the socket", true],
+    ])("drops a person's missing lists once on return when %s", async (_, suspended) => {
+      // An access change missed meanwhile can change a person's missing list;
+      // the return drops it even if the socket never comes back, and the
+      // reconnect's hello does not drop it again.
       const queryClient = new QueryClient();
       const missingKey = requestKeys.personMissing("7", "movie");
       queryClient.setQueryData(missingKey, { pages: [], pageParams: [] });
@@ -1851,20 +1856,29 @@ describe("RealtimeEventsProvider", () => {
       await act(async () => {
         FakeWebSocket.instances[0]!.emitMessage({ type: "hello" });
       });
-      const hiddenAt = Date.now();
 
       await show(false);
-      await act(async () => {
-        vi.advanceTimersByTime(HIDDEN_EVENTS_SOCKET_GRACE_MS);
-      });
-      vi.setSystemTime(hiddenAt);
+      if (suspended) {
+        vi.setSystemTime(Date.now() + HIDDEN_EVENTS_SOCKET_GRACE_MS);
+      } else {
+        await act(async () => {
+          vi.advanceTimersByTime(HIDDEN_EVENTS_SOCKET_GRACE_MS);
+        });
+      }
       await show(true);
-      expect(queryClient.getQueryData(missingKey)).toBeDefined();
-
-      await act(async () => {
-        FakeWebSocket.instances[1]!.emitMessage({ type: "hello" });
-      });
       await vi.waitFor(() => expect(queryClient.getQueryData(missingKey)).toBeUndefined());
+
+      queryClient.setQueryData(missingKey, { pages: [], pageParams: [] });
+      await act(async () => {
+        vi.advanceTimersByTime(0);
+      });
+      await act(async () => {
+        FakeWebSocket.instances.at(-1)!.emitMessage({ type: "hello" });
+      });
+      await act(async () => {
+        for (let i = 0; i < 10; i++) await Promise.resolve();
+      });
+      expect(queryClient.getQueryData(missingKey)).toBeDefined();
     });
 
     it("catches up after a long suspension even when the grace timer never ran", async () => {

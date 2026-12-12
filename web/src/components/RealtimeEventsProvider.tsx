@@ -4,7 +4,7 @@ import { latestImportRun, type PersonalImportRun } from "@/api/v2/historyImportT
 import { jellyfinCompatStatusKey } from "@/api/v2/jellyfinStatusCache";
 import { fetchAdminTaskJob } from "@/api/v2/adminTasks";
 import type { QueryClient, QueryFilters } from "@tanstack/react-query";
-import { matchQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import type {
   AdminJob,
   AppNotification,
@@ -51,6 +51,7 @@ import {
   createCatalogInvalidationScheduler,
   invalidateAccessDependentState,
   recoverPersonMissingAfterSocketGap,
+  isPersonMissingState,
   invalidateCatalogState,
   userStateChangeAffectsSectionMembership,
 } from "@/components/realtimeCatalogInvalidation";
@@ -660,6 +661,9 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
   // access change: an access change made while no socket was up sends no
   // event, so the next hello recovers what depends on access.
   const accessMayHaveChangedRef = useRef(false);
+  // A return from a hide recovers at once, even if the socket never comes
+  // back; the live socket it then replaces has not opened a new gap.
+  const accessRecoveredOnReturnRef = useRef(false);
   const watchStateCatchUpRef = useRef<ProfileRequestContextSnapshot | null>(null);
   const homeProgressRefreshRef = useRef<{
     timer: number;
@@ -1049,6 +1053,8 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
     hiddenAtRef.current = null;
     if (!authenticatedUserID) {
       shouldCatchUpOnFocusRef.current = false;
+      accessMayHaveChangedRef.current = false;
+      accessRecoveredOnReturnRef.current = false;
       watchStateCatchUpRef.current = null;
       watchStateScopeRef.current = null;
       watchStateMissedFramesRef.current = false;
@@ -1117,12 +1123,13 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
     droppedSinceCatchUpRef.current = false;
     void queryClient.refetchQueries({
       type: "active",
-      // The reconnect's hello restarts the missing lists; a refetch here
-      // would only race it.
-      predicate: (query) =>
-        !isDashboardQueryKey(query.queryKey) &&
-        !matchQuery({ queryKey: requestKeys.personMissingAll() }, query),
+      predicate: (query) => !isDashboardQueryKey(query.queryKey) && !isPersonMissingState(query),
     });
+    // An access change made during the gap sent no event. A connection that
+    // fails from here marks the gap again for the next hello.
+    accessMayHaveChangedRef.current = false;
+    accessRecoveredOnReturnRef.current = true;
+    void recoverPersonMissingAfterSocketGap(queryClient);
     // The account record is not a query. An access change made while the
     // socket was down never sends access_changed: the reconnect's ticket
     // already carries the new access.
@@ -1315,6 +1322,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
           case "hello":
             helloReceivedRef.current = true;
             reconnectFailures = 0;
+            accessRecoveredOnReturnRef.current = false;
             if (accessMayHaveChangedRef.current) {
               accessMayHaveChangedRef.current = false;
               void recoverPersonMissingAfterSocketGap(queryClient);
@@ -1452,7 +1460,10 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
       closedByEffect = true;
       // Closing a live socket (a long hide, a replaced socket, a new
       // authority) opens a gap too.
-      if (helloReceivedRef.current) accessMayHaveChangedRef.current = true;
+      if (helloReceivedRef.current && !accessRecoveredOnReturnRef.current) {
+        accessMayHaveChangedRef.current = true;
+      }
+      accessRecoveredOnReturnRef.current = false;
       connectionStateRef.current = "disconnected";
       adminRefresh.cancel();
       historyImportRefresh.cancel();
