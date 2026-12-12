@@ -696,6 +696,7 @@ GET /api/v2/capabilities/profile-export	non-media
 GET /api/v2/capabilities/ratings	non-media
 GET /api/v2/capabilities/title-allowances	non-media
 GET /api/v2/capabilities/trailers	non-media
+GET /api/v2/capabilities/unavailable-episodes	non-media
 GET /api/v2/catalog	non-media
 GET /api/v2/catalog/audiobook-groups	non-media
 GET /api/v2/catalog/box-sets	non-media
@@ -707,12 +708,14 @@ GET /api/v2/catalog/items/{id}/box-set	non-media
 GET /api/v2/catalog/items/{id}/collections	non-media
 GET /api/v2/catalog/items/{id}/episodes	non-media
 GET /api/v2/catalog/items/{id}/manga-files	non-media
+GET /api/v2/catalog/items/{id}/request-state	non-media
 GET /api/v2/catalog/items/{id}/themes/{theme_id}/audio	media	transfer	viewer_egress	false	true
 HEAD /api/v2/catalog/items/{id}/themes/{theme_id}/audio	media	transfer	viewer_egress	false	true
 POST /api/v2/catalog/items/{id}/themes/{theme_id}/playback	non-media
 GET /api/v2/catalog/items/{id}/title-allowances	non-media
 POST /api/v2/catalog/items/{id}/trailers/refresh	non-media
 POST /api/v2/catalog/items/{id}/translate-description	non-media
+GET /api/v2/catalog/items/{id}/unavailable-episodes	non-media
 GET /api/v2/catalog/items/{id}/versions	non-media
 POST /api/v2/catalog/letters	non-media
 GET /api/v2/catalog/people	non-media
@@ -1898,6 +1901,7 @@ GET /api/v2/capabilities/profile-export	non-media
 GET /api/v2/capabilities/ratings	non-media
 GET /api/v2/capabilities/title-allowances	non-media
 GET /api/v2/capabilities/trailers	non-media
+GET /api/v2/capabilities/unavailable-episodes	non-media
 GET /api/v2/catalog	non-media
 GET /api/v2/catalog/audiobook-groups	non-media
 GET /api/v2/catalog/box-sets	non-media
@@ -1909,12 +1913,14 @@ GET /api/v2/catalog/items/{id}/box-set	non-media
 GET /api/v2/catalog/items/{id}/collections	non-media
 GET /api/v2/catalog/items/{id}/episodes	non-media
 GET /api/v2/catalog/items/{id}/manga-files	non-media
+GET /api/v2/catalog/items/{id}/request-state	non-media
 GET /api/v2/catalog/items/{id}/themes/{theme_id}/audio	media	transfer	viewer_egress	false	true
 HEAD /api/v2/catalog/items/{id}/themes/{theme_id}/audio	media	transfer	viewer_egress	false	true
 POST /api/v2/catalog/items/{id}/themes/{theme_id}/playback	non-media
 GET /api/v2/catalog/items/{id}/title-allowances	non-media
 POST /api/v2/catalog/items/{id}/trailers/refresh	non-media
 POST /api/v2/catalog/items/{id}/translate-description	non-media
+GET /api/v2/catalog/items/{id}/unavailable-episodes	non-media
 GET /api/v2/catalog/items/{id}/versions	non-media
 POST /api/v2/catalog/letters	non-media
 GET /api/v2/catalog/people	non-media

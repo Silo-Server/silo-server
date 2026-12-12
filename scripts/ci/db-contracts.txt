@@ -10,6 +10,8 @@
 ./internal/catalog TestEpisodeOpensUnderEveryLibraryOfItsSeriesDB
 ./internal/catalog TestGetBySeriesAndFileNumberDB
 ./internal/catalog TestGetBySeriesAndProviderNumberDB
+./internal/catalog TestListFilelessBySeasonIDDB
+./internal/catalog TestRenumbersSeasonsFollowsLibraryNumberingDB
 ./internal/catalog/filesplit TestMoveRelinksByFileNumbersDB
 ./internal/catalog/filesplit TestMoveSpannedEpisodeStateByFileNumbersDB
 ./internal/apiv2 TestItemReadsIgnoreLibraryWithoutTheItemDB
@@ -2188,3 +2190,4 @@
 # The person refresh sweep claims never-looked-up people by credit prominence
 # first; a newer id only breaks ties.
 ./internal/catalog TestClaimRefreshCandidatesRanksProminenceBeforeIDDB
+./internal/api/handlers TestSyntheticSeasonReadsNeedTheSeasonsEpisodesDB

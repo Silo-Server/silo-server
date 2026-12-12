@@ -1,0 +1,195 @@
+import { useState } from "react";
+import type { EpisodeListItem } from "@/api/types";
+import {
+  useCatalogItemDetail,
+  useCatalogItemUnavailableEpisodes,
+} from "@/hooks/queries/catalogRead";
+import { useSeasonRequest } from "@/hooks/queries/useRequests";
+import { useCurrentProfile } from "@/hooks/useCurrentProfile";
+import { useEpisodeSpoilerPrefs } from "@/hooks/useEpisodeSpoilerPrefs";
+import { useT } from "@/i18n";
+import {
+  groupMissingRuns,
+  splitUnavailableEpisodes,
+  unavailableArtwork,
+} from "@/lib/upcomingEpisodes";
+import {
+  MissingEpisodeCard,
+  MissingFoldCard,
+  type MissingRequestState,
+  MissingStackCard,
+  UpcomingEpisodeCard,
+} from "./components/UnavailableEpisodeCards";
+import type { EpisodeGridExtra } from "./components/SeasonEpisodeGrid";
+
+/** The season whose episodes the grid lists: a season page's item, or a single-season show's only season. */
+export interface UnavailableEpisodesSeason {
+  content_id: string;
+  season_number?: number | null;
+  poster_url?: string;
+  series_id?: string | null;
+}
+
+/**
+ * The cards a season's episode grid shows for episodes the library has no file
+ * for: upcoming episodes, missing ones (runs of more than three folded into a
+ * stack), and the season request a missing card offers. Requests name seasons,
+ * so the request asks for this season; the server's request state for it
+ * decides whether a card offers it. `episodeLabels` is the series' label mode:
+ * "air_date" names the cards by date, as the playable cards are.
+ */
+
+export function useUnavailableEpisodeCards(
+  item: UnavailableEpisodesSeason,
+  episodes: EpisodeListItem[],
+  episodesLoading: boolean,
+  libraryId?: number,
+  episodeLabels?: string,
+): EpisodeGridExtra[] {
+  const t = useT();
+  const { profile } = useCurrentProfile();
+  const unavailable = useCatalogItemUnavailableEpisodes(item.content_id, libraryId);
+  const split = episodesLoading
+    ? { upcoming: [], missing: [] }
+    : splitUnavailableEpisodes(unavailable, episodes);
+  // The series' poster is only a gap card's fallback after the season's own,
+  // and reading the series' detail has side effects (a watchlist sync, a
+  // metadata refresh), so it is read only when a card can need it: the season
+  // has no poster, or the poster it has now failed to load.
+  const [failedSeasonPoster, setFailedSeasonPoster] = useState<string | null>(null);
+  const seasonPosterFailed = !!item.poster_url && failedSeasonPoster === item.poster_url;
+  const needsSeriesPoster =
+    (!item.poster_url || seasonPosterFailed) && split.upcoming.length + split.missing.length > 0;
+  const { data: seriesDetail } = useCatalogItemDetail(
+    needsSeriesPoster ? (item.series_id ?? undefined) : undefined,
+    libraryId,
+  );
+  const spoilerPrefs = useEpisodeSpoilerPrefs();
+  // Unfolded stacks, keyed by their first episode.
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
+  // The card that takes focus next, because the one that had it is gone: a
+  // stack's leading Fold card when it unfolds, the stack when it folds back.
+  const [refocus, setRefocus] = useState<string | null>(null);
+  // The page can move to another season without remounting: start it folded.
+  const [stateSeason, setStateSeason] = useState(item.content_id);
+  if (stateSeason !== item.content_id) {
+    setStateSeason(item.content_id);
+    setUnfolded(new Set());
+    setRefocus(null);
+  }
+
+  const artFor = (episode: EpisodeListItem) =>
+    unavailableArtwork(episode, item.poster_url, seriesDetail?.poster_url, {
+      // Until the settings are known, a still could be a spoiler the profile hides.
+      hideStills: spoilerPrefs.hideImages || spoilerPrefs.unresolved === true,
+      onSeasonPosterFail: () => setFailedSeasonPoster(item.poster_url ?? null),
+    });
+
+  const seasonRequest = useSeasonRequest(
+    item,
+    libraryId,
+    Boolean(profile?.id) && split.missing.length > 0,
+  );
+  // The server never offers season 0 (specials), so the season is numbered.
+  const seasonLabel = t("web.detail.seasons.numbered", { season: item.season_number ?? 0 });
+  const request: MissingRequestState =
+    seasonRequest.kind === "requestable"
+      ? {
+          kind: "requestable",
+          seasonLabel,
+          pending: seasonRequest.pending,
+          onRequest: seasonRequest.request,
+        }
+      : seasonRequest.kind === "followable"
+        ? {
+            kind: "followable",
+            seasonLabel,
+            following: seasonRequest.following,
+            pending: seasonRequest.pending,
+            onToggle: seasonRequest.toggle,
+          }
+        : seasonRequest;
+
+  const setFolded = (key: string, open: boolean) => {
+    setRefocus(open ? `${key}:start` : key);
+    setUnfolded((prev) => {
+      const next = new Set(prev);
+      if (open) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+  };
+  const missingCard = (episode: EpisodeListItem): EpisodeGridExtra => ({
+    key: episode.content_id,
+    episodeNumber: episode.episode_number,
+    node: (
+      <MissingEpisodeCard
+        episode={episode}
+        art={artFor(episode)}
+        request={request}
+        episodeLabels={episodeLabels}
+      />
+    ),
+  });
+
+  const groups = groupMissingRuns(
+    split.missing,
+    [...episodes, ...split.upcoming].map((episode) => episode.episode_number),
+  );
+  const missingCards = groups.flatMap((group): EpisodeGridExtra[] => {
+    if (group.kind === "single") return [missingCard(group.episode)];
+    const [first] = group.episodes;
+    const last = group.episodes[group.episodes.length - 1] ?? first;
+    const key = `stack:${first.content_id}`;
+    if (!unfolded.has(key)) {
+      return [
+        {
+          key,
+          episodeNumber: first.episode_number,
+          node: (
+            <MissingStackCard
+              episodes={group.episodes}
+              art={artFor(first)}
+              request={request}
+              focusOnMount={refocus === key}
+              onExpand={() => setFolded(key, true)}
+              episodeLabels={episodeLabels}
+            />
+          ),
+        },
+      ];
+    }
+    // A Fold card at each end, so a long unfolded run folds back from either side.
+    const fold = (end: string, episodeNumber: number): EpisodeGridExtra => ({
+      key: `${key}:${end}`,
+      episodeNumber,
+      node: (
+        <MissingFoldCard
+          count={group.episodes.length}
+          focusOnMount={refocus === `${key}:${end}`}
+          onFold={() => setFolded(key, false)}
+        />
+      ),
+    });
+    return [
+      fold("start", first.episode_number),
+      ...group.episodes.map(missingCard),
+      fold("end", last.episode_number),
+    ];
+  });
+
+  return [
+    ...missingCards,
+    ...split.upcoming.map((episode) => ({
+      key: episode.content_id,
+      episodeNumber: episode.episode_number,
+      node: (
+        <UpcomingEpisodeCard
+          episode={episode}
+          art={artFor(episode)}
+          episodeLabels={episodeLabels}
+        />
+      ),
+    })),
+  ];
+}

@@ -1,0 +1,20 @@
+{
+  "items": [
+    {
+      "content_id": "episode:severance-s01e08",
+      "season_number": 1,
+      "episode_number": 8,
+      "title": "What's for Dinner?",
+      "air_date": "2022-03-25",
+      "runtime": 0
+    },
+    {
+      "content_id": "episode:severance-s01e10",
+      "season_number": 1,
+      "episode_number": 10,
+      "title": "Next Week",
+      "air_date": "2099-01-07",
+      "runtime": 0
+    }
+  ]
+}

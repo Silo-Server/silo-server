@@ -5648,9 +5648,39 @@ type EpisodeOrderSummary struct {
 	CustomArrangement bool
 }
 
+// ownEpisodeOrder matches a series_episode_orders row (alias o) that sets an
+// episode order of its own: metadata.EpisodeOrderSettings.isDefault negated.
+const ownEpisodeOrder = `(o.provider <> '' OR o.order_id <> '' OR o.file_order <> '' OR o.layout <> 'seasons')`
+
+// renumberingEpisodeOrder matches a series_episode_orders row (alias o) whose
+// seasons need not be TMDB's: another order than the provider's default,
+// another layout than its seasons, or another provider than TMDB. A row that
+// only sets file_order changes file matching, not the seasons.
+const renumberingEpisodeOrder = `(o.order_id <> '' OR o.layout <> 'seasons' OR (o.provider <> '' AND o.provider <> 'tmdb'))`
+
+// RenumbersSeasons reports whether an admin chose an episode order whose
+// season numbers can differ from TMDB's: one of the series' own, or, while the
+// series names no provider of its own, its library's episode order provider
+// (the first enabled library holding it that sets one, as metadata reads it).
+// A library that sets none numbers the series by its episode chain, TVDB first
+// by default; that counts as TMDB's numbering, since the two usually agree.
+func (r *ItemRepository) RenumbersSeasons(ctx context.Context, seriesID string) (bool, error) {
+	var renumbered bool
+	err := r.pool.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM series_episode_orders o WHERE o.series_id = $1 AND `+renumberingEpisodeOrder+`)
+		    OR (NOT EXISTS (SELECT 1 FROM series_episode_orders o WHERE o.series_id = $1 AND o.provider <> '')
+		        AND COALESCE((
+		            SELECT f.episode_order_provider <> 'tmdb'
+		            FROM media_item_libraries mil
+		            JOIN media_folders f ON f.id = mil.media_folder_id
+		            WHERE mil.content_id = $1 AND f.enabled AND f.episode_order_provider <> ''
+		            ORDER BY f.sort_order, f.id
+		            LIMIT 1), false))`, seriesID).Scan(&renumbered)
+	return renumbered, err
+}
+
 // episodeOrderSummary reads the series' own episode order; nil while it
-// follows its library or on a read failure, which only hides the label. The
-// WHERE clause is metadata.EpisodeOrderSettings.isDefault negated.
+// follows its library or on a read failure, which only hides the label.
 func (s *DetailService) episodeOrderSummary(ctx context.Context, seriesID string) *EpisodeOrderSummary {
 	if s.itemRepo == nil || s.itemRepo.pool == nil {
 		return nil
@@ -5662,8 +5692,7 @@ func (s *DetailService) episodeOrderSummary(ctx context.Context, seriesID string
 		           SELECT 1 FROM episodes e
 		           WHERE e.series_id = o.series_id AND e.provider_season_number IS NOT NULL)
 		FROM series_episode_orders o
-		WHERE o.series_id = $1
-		  AND (o.provider <> '' OR o.order_id <> '' OR o.file_order <> '' OR o.layout <> 'seasons')`, seriesID).
+		WHERE o.series_id = $1 AND `+ownEpisodeOrder, seriesID).
 		Scan(&o.Provider, &o.OrderID, &o.OrderName, &o.Layout, &o.FileOrder, &o.CustomArrangement)
 	if err != nil {
 		return nil
