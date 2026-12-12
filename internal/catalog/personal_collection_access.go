@@ -61,12 +61,14 @@ func PersonalCollectionFilter(ctx context.Context, owners PersonalCollectionAcce
 // check would need a second library predicate on every catalog read path.
 func IntersectAccess(viewer, owner AccessFilter) AccessFilter {
 	out := viewer
+	// The owner narrows which titles list; the viewer still plays files from
+	// every library they can use.
 	switch {
 	case owner.AllowedLibraryIDs == nil:
 	case viewer.AllowedLibraryIDs == nil:
-		out.AllowedLibraryIDs = append([]int{}, owner.AllowedLibraryIDs...)
+		out = viewer.WithLibraryScope(append([]int{}, owner.AllowedLibraryIDs...))
 	default:
-		out.AllowedLibraryIDs = intersectInts(viewer.AllowedLibraryIDs, owner.AllowedLibraryIDs)
+		out = viewer.WithLibraryScope(intersectInts(viewer.AllowedLibraryIDs, owner.AllowedLibraryIDs))
 		if out.AllowedLibraryIDs == nil {
 			out.AllowedLibraryIDs = []int{}
 		}

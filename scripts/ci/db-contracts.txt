@@ -15,6 +15,9 @@
 ./internal/apiv2 TestItemReadsIgnoreLibraryWithoutTheItemDB
 ./internal/api/handlers TestListProfileLibrariesAppliesHiddenLibrariesDB
 ./internal/catalog TestCatalogQueryRequestedLibraryOutsideAccessDB
+./internal/catalog TestCatalogHidesMoviesAboveQualityCeilingDB
+./internal/catalog TestPersonalSourcesKeepMoviesAboveQualityCeilingDB
+./internal/jellycompat TestCompatItemsByIDKeepMoviesAboveQualityCeilingDB
 ./internal/catalog TestBrowseLibraryAllowanceListsEachTitleOnceDB
 ./internal/catalog TestCatalogSearchSortsByProfilePlaysDB
 ./internal/catalog TestCatalogQuerySortsDateViewedUnwatchedLastDB
@@ -48,6 +51,7 @@
 ./internal/sections TestChosenDateAddedSortKeepsCatalogDatesOnSmartCollectionDB
 ./internal/sections TestEpisodeScopeRowReadsPastOneCursorPagePostgres
 ./internal/sections TestPersonalSmartCollectionRowKeepsTheCollectionLimitPostgres
+./internal/sections TestPersonalCollectionRowKeepsMoviesAboveTheCeilingPostgres
 ./internal/sections TestNextUpDismissalKeepsTheRowFullPostgres
 ./internal/sections TestNextUpOutOfScopeSeriesKeepTheRowFullPostgres
 ./internal/sections TestContinueReadingFillsTheRowAfterCollapsingMangaChaptersPostgres
@@ -1298,6 +1302,7 @@
 ./internal/recommendations TestTopGenresRankByCrowdThenCatalogPostgres
 ./internal/recommendations TestTVLibrarySectionFillsFromTheMainRowTailPostgres
 ./internal/sections TestRecommendationSectionsTakeTheServedRowTitlePostgres
+./internal/sections TestBecauseYouWatchedNamesAnAnchorAboveTheCeilingPostgres
 ./internal/sections TestSectionTitleKeysFollowServerTitlesPostgres
 ./internal/apiv2 TestSectionTitleKeysOnRowReadsAndAdminSectionsDB
 ./internal/apiv2 TestReplaceProfileSectionOverridesScopedAdminSectionDB

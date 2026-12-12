@@ -126,8 +126,6 @@ func (h *PlaybackHandler) sourceBitratePercentile(ctx context.Context, filter ca
 	}
 	var builder strings.Builder
 	filter.WriteAccessScopeCacheKey(&builder)
-	builder.WriteString("|quality=")
-	builder.WriteString(filter.MaxPlaybackQuality)
 	key := builder.String()
 	// The capability read sends the last target, or none, and a stale scope
 	// is read again in the background, by one read that outlives the request

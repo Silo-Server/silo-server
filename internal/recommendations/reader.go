@@ -435,12 +435,10 @@ func scopeToLibraries(filter catalog.AccessFilter, libraryIDs []int) catalog.Acc
 	if libraryIDs == nil {
 		return filter
 	}
-	scoped := filter
-	scoped.AllowedLibraryIDs = []int{}
 	if ids, none := filter.LibraryScope(libraryIDs); len(libraryIDs) > 0 && !none {
-		scoped.AllowedLibraryIDs = ids
+		return filter.WithLibraryScope(ids)
 	}
-	return scoped
+	return filter.WithLibraryScope([]int{})
 }
 
 // SectionTasteMatchRow returns the strongest matching personalized cluster

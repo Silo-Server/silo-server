@@ -125,3 +125,24 @@ func nonZeroMaturityLimits(t *testing.T) []namedMaturityLimits {
 	}
 	return out
 }
+
+// TestAccessScopeCacheKeySeparatesPlaybackQualityCeilings keeps the playback
+// quality ceiling in the key: it hides movies with no version within it, so a
+// list warmed for an uncapped viewer must not be served to a capped one. The
+// key holds the normalized ceiling, so spellings of one ceiling share it.
+func TestAccessScopeCacheKeySeparatesPlaybackQualityCeilings(t *testing.T) {
+	none, hd, uhd := scopeKey(AccessFilter{}), scopeKey(AccessFilter{MaxPlaybackQuality: "1080p"}), scopeKey(AccessFilter{MaxPlaybackQuality: "4k"})
+	if none == hd || hd == uhd || none == uhd {
+		t.Errorf("ceilings share entries: none %q, 1080p %q, 4k %q", none, hd, uhd)
+	}
+	if got := scopeKey(AccessFilter{MaxPlaybackQuality: " 1080P "}); got != hd {
+		t.Errorf("ceiling \" 1080P \" keyed as %q, want the 1080p entry %q", got, hd)
+	}
+	// A list narrowed to one library still counts a movie's files from every
+	// library the viewer can use, so viewers who differ there differ in rows.
+	oneLibrary := AccessFilter{AllowedLibraryIDs: []int{1}, MaxPlaybackQuality: "1080p"}
+	twoLibraries := AccessFilter{AllowedLibraryIDs: []int{1, 2}, MaxPlaybackQuality: "1080p"}
+	if scopeKey(oneLibrary.WithLibraryScope([]int{1})) == scopeKey(twoLibraries.WithLibraryScope([]int{1})) {
+		t.Error("viewers with different library access share a narrowed entry")
+	}
+}

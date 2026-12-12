@@ -2412,7 +2412,9 @@ func (h *ItemsHandler) idsUnderParent(ctx context.Context, session *Session, que
 		if err != nil || collection == nil {
 			return query, false, err
 		}
-		members, err := h.collectionMemberIDs(ctx, session, collection)
+		// A read by ID keeps a movie the quality ceiling rules out, so a
+		// smart collection's membership check does too.
+		members, err := h.collectionMemberIDs(ctx, session, collection, true)
 		if err != nil {
 			return query, false, err
 		}

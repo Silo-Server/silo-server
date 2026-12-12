@@ -18,7 +18,9 @@ A collection without an assigned poster shows a collage of its members'
 posters. Each viewer sees the first four members it can access that have a poster, in
 collection order. Access uses the same predicates as the collection's member list
 (`itemAccessConditions`: library allow and deny lists, maturity limits, excluded media types),
-so a collage never shows a title the viewer's member list leaves out. A smart collection lists
+plus, for server collections, `ApplyMovieCeilingFilter`, which leaves out a movie with no file
+within the viewer's playback-quality ceiling, so the sources are chosen from titles the viewer's
+member list shows. A recorded smart collage keeps its sources until its next refresh. A smart collection lists
 its members from its query, so its sources are the first matches the viewer's list of it shows
 (see [Smart collections](#smart-collections)). Only `collection_type` makes a collection live: a
 query definition on any other type is ignored, and its members are its stored items
@@ -105,7 +107,7 @@ another pass or another node, can finish last and write an older number, which t
 corrects. Only a changed count is written, because any write to the row advances the collection's
 revision and so ends open catalog cursors and fails editor saves. A viewer whose
 access narrows the catalog (library allowlist or disabled libraries, maturity limits, excluded
-media types) is shown its own count instead: `LibraryCollectionRepository.ViewerCollectionCounts`
+media types, a playback-quality ceiling) is shown its own count instead: `LibraryCollectionRepository.ViewerCollectionCounts`
 counts the members the collection's catalog page lists for it (manga chapters excluded), and
 `catalog.CollectionsShownToViewer` applies it. A collection is left out for that viewer when it
 has members and the viewer can open none, or when its count could not be read; it never falls back
@@ -135,7 +137,9 @@ differences:
   are the first members with a poster in stored order (`position`, then item ID), with the same
   predicates as the collection's item count and pages, manga chapters excluded. A smart
   collection's sources are the first matches of its query, read like its item pages, so a smart
-  personal collection has a collage. The display filter is not applied.
+  personal collection has a collage. The display filter is not applied. A hand-picked or
+  imported collection keeps a movie above the viewer's playback-quality ceiling, as its pages
+  do, so its collage may show that movie; a smart one's sources follow its query and leave it out.
 - A smart collection's collage is recorded as [Smart collections](#smart-collections)
   describes, in `user_personal_collection_smart_collages`, with a hash of the query definition
   and an interval of `SmartRefreshInterval`.

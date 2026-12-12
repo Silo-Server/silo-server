@@ -461,6 +461,7 @@ func (s *directContentService) BrowseItems(ctx context.Context, session *Session
 		AudioLanguages:          splitCommaValues([]string{params.Get("audio_languages")}),
 		SubtitleLanguages:       splitCommaValues([]string{params.Get("subtitle_languages")}),
 		MaxPlaybackQuality:      filter.MaxPlaybackQuality,
+		KeepRuledOutMovies:      readsRecords(params),
 	}
 	if collectionID := params.Get("collection_id"); collectionID != "" {
 		filters.RestrictToLibraryCollection(collectionID)
@@ -1188,6 +1189,14 @@ func (s *directContentService) ListEpisodesBySeasonID(ctx context.Context, sessi
 	return s.ListEpisodes(ctx, session, season.SeriesID, season.SeasonNumber, libraryID)
 }
 
+// readsRecords reports whether a browse reads favorites, played history or
+// named items, which keep a movie the quality ceiling rules out, even when the
+// user store resolves the state after the browse.
+func readsRecords(params url.Values) bool {
+	return parseBool(params.Get("is_favorite"), false) || parseBool(params.Get("is_played"), false) ||
+		parseBool(params.Get("named_items"), false)
+}
+
 func (s *directContentService) ListItemFilters(ctx context.Context, session *Session, params url.Values) (*upstreamItemFiltersResponse, error) {
 	filter := s.resolveFilter(ctx, session)
 
@@ -1197,6 +1206,9 @@ func (s *directContentService) ListItemFilters(ctx context.Context, session *Ses
 		LibraryIDs:         filter.AllowedLibraryIDs,
 		DisabledLibraryIDs: filter.DisabledLibraryIDs,
 		MaturityLimits:     clampMaturityLimits(filter.MaturityLimits, params.Get("max_content_rating")),
+		// Offer only values of titles the browse can return.
+		MaxPlaybackQuality: filter.MaxPlaybackQuality,
+		KeepRuledOutMovies: readsRecords(params),
 	}
 
 	genres, err := s.browseRepo.ListGenres(ctx, filters)
@@ -1226,7 +1238,6 @@ func (s *directContentService) ListItemFilters(ctx context.Context, session *Ses
 		}); ok {
 			languageFilters := filters
 			languageFilters.Type = languageTypes
-			languageFilters.MaxPlaybackQuality = filter.MaxPlaybackQuality
 			languageFilters.ScopeFacetFilesToAccess = true
 			if result.AudioLanguages, err = facets.ListAudioLanguages(ctx, languageFilters); err != nil {
 				return nil, err

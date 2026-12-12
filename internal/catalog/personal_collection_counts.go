@@ -43,7 +43,8 @@ func personalCollectionCountQuery(userID int, c PersonalCollectionDefinition, ac
 	if !IsLiveQueryType(c.CollectionType) {
 		executor.SourceWhere = personalMembershipSourceWhere
 		executor.SourceArgs = []any{userID, c.ID}
-		return executor.buildCountQuery(display, access)
+		// Hand-picked members are the profile's own record (userCollectionAccess).
+		return executor.buildCountQuery(display, access.ForPersonalRecords())
 	}
 	def, err := parseCatalogCollectionQueryDefinition([]byte(c.QueryDefinition))
 	if err != nil {

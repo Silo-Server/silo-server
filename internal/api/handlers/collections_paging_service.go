@@ -110,7 +110,7 @@ func (h *CollectionHandler) PersonalCollectionItemsPage(ctx context.Context, use
 	page, visible, last, err := pageShownMembers(ctx, opts, func(o userstore.CollectionItemsPageOptions) (userstore.CollectionItemsPage, error) {
 		return pager.ListCollectionItemsPage(ctx, id, o)
 	}, func(ids []string) ([]*models.MediaItem, error) {
-		return catalogItems.GetListedByIDsWithAccess(ctx, ids, access)
+		return catalogItems.GetListedByIDsWithAccess(ctx, ids, access.ForPersonalRecords())
 	})
 	if err != nil {
 		return out, collectionPageError(err)

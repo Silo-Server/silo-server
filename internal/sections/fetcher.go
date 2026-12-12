@@ -1601,6 +1601,10 @@ func (f *Fetcher) fetchUserCollection(ctx context.Context, s ResolvedSection, li
 		return items, total, nil
 	}
 
+	// A hand-picked or imported collection is the profile's own record: it
+	// keeps a movie the playback-quality ceiling rules out, as its page does.
+	filter = filter.ForPersonalRecords()
+
 	// Exact collection: fetch stored items. The lookups below prefer the
 	// section's library scope over filter.AllowedLibraryIDs, so limit that
 	// scope to the owner-narrowed filter first.
@@ -3131,6 +3135,7 @@ func (f *Fetcher) fetchRandom(ctx context.Context, s ResolvedSection, libraryID 
 // the row's scope. An episode scope reads the listed episodes from the
 // episode catalog, as the row's See All page does.
 func (f *Fetcher) fetchPersonalListItems(ctx context.Context, contentIDs []string, libraryID *int, libraryIDs []int, cfgFilters SectionConfigFilters, filter catalog.AccessFilter) ([]*models.MediaItem, error) {
+	filter = filter.ForPersonalRecords()
 	if cfgFilters.MediaScope != mediaScopeEpisode {
 		return f.fetchItemsByContentIDsFiltered(ctx, contentIDs, libraryID, libraryIDs, cfgFilters, filter)
 	}
@@ -3484,21 +3489,19 @@ func applyEpisodeTargetLibraryAccess(
 // collectionRailQueryAccess expresses the section's explicit library scope as
 // an AccessFilter for collection queries routed through QueryExecutor.
 func collectionRailQueryAccess(filter catalog.AccessFilter, libraryID *int, libraryIDs []int) catalog.AccessFilter {
-	result := filter
 	effectiveLibraryIDs := effectiveFetchLibraryIDs(libraryIDs, filter)
 	if libraryID == nil {
 		// Clone keeps an empty scope non-nil, so it still denies everything.
-		result.AllowedLibraryIDs = slices.Clone(effectiveLibraryIDs)
-		return result
+		return filter.WithLibraryScope(slices.Clone(effectiveLibraryIDs))
 	}
 
+	result := filter
 	result.AllowedLibraryIDs = effectiveLibraryIDs
 	scoped, none := result.LibraryScope([]int{*libraryID})
 	if none {
 		scoped = []int{}
 	}
-	result.AllowedLibraryIDs = scoped
-	return result
+	return filter.WithLibraryScope(scoped)
 }
 
 func recentSeasonPremiereBadges(seasonNumber, episodeNumber int, airDate *time.Time) []string {

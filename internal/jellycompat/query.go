@@ -367,6 +367,7 @@ func buildBrowseParams(query itemsQuery) url.Values {
 	}
 	if len(query.specificIDs) > 0 {
 		params.Set("content_ids", strings.Join(query.specificIDs, ","))
+		params.Set("named_items", "true")
 	}
 	params.Set("limit", strconv.Itoa(query.limit))
 	params.Set("offset", strconv.Itoa(query.startIndex))

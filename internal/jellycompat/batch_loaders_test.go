@@ -2,9 +2,11 @@ package jellycompat
 
 import (
 	"context"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -136,5 +138,43 @@ func TestFetchCompatItemsByContentIDsFallback_LibraryOutsideAllowlistShortCircui
 	}
 	if repo.getByIDsWithAccessCalls != 0 {
 		t.Errorf("expected zero GetByIDsWithAccess calls; got %d", repo.getByIDsWithAccessCalls)
+	}
+}
+
+// TestCompatItemsByIDKeepMoviesAboveQualityCeilingDB keeps reads by ID, such
+// as played history and Included In, answering for a movie whose only version
+// is above the viewer's playback-quality ceiling: the ceiling hides movies
+// from discovery only.
+func TestCompatItemsByIDKeepMoviesAboveQualityCeilingDB(t *testing.T) {
+	pool := newCompatTestPool(t)
+	ctx := t.Context()
+	movie := fmt.Sprintf("compat-ceiling-%d", time.Now().UnixNano())
+	var library int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('movies', $1, true) RETURNING id`, movie).Scan(&library); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_files WHERE content_id = $1`, movie)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, movie)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, library)
+	})
+	if _, err := pool.Exec(ctx, `INSERT INTO media_items (content_id, type, title, status, genres) VALUES ($1, 'movie', $1, 'released', '{}')`, movie); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO media_files (content_id, media_folder_id, file_path, resolution) VALUES ($1, $2, $3, '2160p')`, movie, library, "/"+movie+".mkv"); err != nil {
+		t.Fatal(err)
+	}
+	h := &ItemsHandler{
+		browseRepo: catalog.NewBrowseRepository(pool),
+		accessFilter: func(context.Context, int, string) catalog.AccessFilter {
+			return catalog.AccessFilter{MaxPlaybackQuality: "1080p"}
+		},
+	}
+	items, err := h.loadCompatItemsByContentIDs(ctx, &Session{StreamAppUserID: 1, ProfileID: "p"}, []string{movie}, nil)
+	if err != nil {
+		t.Fatalf("load by ID: %v", err)
+	}
+	if len(items) != 1 || items[0].ContentID != movie {
+		t.Fatalf("items = %v, want %s", items, movie)
 	}
 }

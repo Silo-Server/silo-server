@@ -438,3 +438,93 @@ func decodedItemIDs(t *testing.T, codec *ResourceIDCodec, result queryResultDTO)
 	}
 	return ids
 }
+
+// ceilingSmartMembers is a smart collection limited to one title: its newest,
+// "movie-4k", has only a 2160p file, so under a 1080p ceiling the limit picks
+// "movie-hd" instead. It records the access each query ran with.
+type ceilingSmartMembers struct{ accesses []catalog.AccessFilter }
+
+func (s *ceilingSmartMembers) Preview(_ context.Context, _ catalog.QueryDefinition, access catalog.AccessFilter, _ int) ([]*models.MediaItem, int, error) {
+	s.accesses = append(s.accesses, access)
+	id := "movie-4k"
+	if access.MaxPlaybackQuality != "" {
+		id = "movie-hd"
+	}
+	return []*models.MediaItem{{ContentID: id}}, 1, nil
+}
+
+func (s *ceilingSmartMembers) PreviewPage(ctx context.Context, def catalog.QueryDefinition, access catalog.AccessFilter, limit, offset int, _ bool) ([]*models.MediaItem, int, bool, error) {
+	items, total, err := s.Preview(ctx, def, access, limit)
+	return items, total, false, err
+}
+
+func newCeilingSmartCollectionHandler() (*ItemsHandler, *ceilingSmartMembers, *models.LibraryCollection) {
+	movies := &mixedBrowseMovies{}
+	h, _ := newMixedBrowseHandler(movies)
+	h.content = &mixedBrowseMoviesWithLibraries{mixedBrowseMovies: movies}
+	h.accessFilter = func(context.Context, int, string) catalog.AccessFilter {
+		return catalog.AccessFilter{MaxPlaybackQuality: "1080p"}
+	}
+	collection := &models.LibraryCollection{ID: "collection-smart", LibraryID: 1, Title: "Newest", Visibility: "visible", CollectionType: "smart", QueryDefinition: []byte(`{"media_scope":"movie","match":"all","groups":[{"match":"all","rules":[{"field":"title","op":"is","value":"Movie 1"}]}]}`)}
+	h.collections = &fakeCollectionSource{collections: []*models.LibraryCollection{collection}}
+	smart := &ceilingSmartMembers{}
+	h.queryExecutor = smart
+	return h, smart, collection
+}
+
+// A record read of a smart collection (played, favorites, named items) keeps
+// the members the viewer's own listing shows and adds those the quality
+// ceiling rules out, even when the collection's item limit picks different
+// titles with and without the ceiling.
+func TestSmartCollectionRecordMembersKeepListedAndRuledOutMovies(t *testing.T) {
+	h, smart, collection := newCeilingSmartCollectionHandler()
+	listed, err := h.collectionMemberIDs(t.Context(), collectionsTestSession(), collection, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(listed, []string{"movie-hd"}) {
+		t.Fatalf("listing members = %v, want [movie-hd]", listed)
+	}
+	records, err := h.collectionMemberIDs(t.Context(), collectionsTestSession(), collection, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.Sort(records); !slices.Equal(records, []string{"movie-4k", "movie-hd"}) {
+		t.Fatalf("record members = %v, want movie-4k and movie-hd", records)
+	}
+
+	// Without a ceiling the two sets are identical. Resolving the entire
+	// collection a second time would double the work even for a single ID.
+	h.accessFilter = nil
+	smart.accesses = nil
+	records, err = h.collectionMemberIDs(t.Context(), collectionsTestSession(), collection, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(records, []string{"movie-4k"}) || len(smart.accesses) != 1 {
+		t.Errorf("uncapped records = %v in %d reads, want movie-4k in one read", records, len(smart.accesses))
+	}
+}
+
+// Played, favorites and named-item requests under a smart collection read
+// records; a plain browse of it does not.
+func TestSmartCollectionRecordBrowseKeepsRuledOutMovies(t *testing.T) {
+	for _, tc := range []struct {
+		params  string
+		records bool
+	}{
+		{"IncludeItemTypes=Movie&SortBy=SortName", false},
+		{"IncludeItemTypes=Movie&IsPlayed=true", true},
+		{"IncludeItemTypes=Movie&Filters=IsFavorite", true},
+		{"IncludeItemTypes=Movie&Ids=movie-hd", true},
+	} {
+		h, smart, _ := newCeilingSmartCollectionHandler()
+		params := strings.Replace(tc.params, "Ids=movie-hd", "Ids="+h.codec.EncodeStringID(EncodedIDItem, "movie-hd"), 1)
+		performItemsRequest(t, h, "/Items?"+params+"&ParentId="+h.codec.EncodeStringID(EncodedIDCollection, "collection-smart"))
+
+		uncapped := slices.ContainsFunc(smart.accesses, func(a catalog.AccessFilter) bool { return a.MaxPlaybackQuality == "" })
+		if len(smart.accesses) == 0 || uncapped != tc.records {
+			t.Errorf("%s: smart queries %+v, want a query without the ceiling %v", tc.params, smart.accesses, tc.records)
+		}
+	}
+}

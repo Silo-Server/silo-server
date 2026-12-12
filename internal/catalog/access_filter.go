@@ -77,6 +77,53 @@ type AccessFilter struct {
 	// "podcast" — they're served by the ABS-compat API instead). Applied by
 	// every query builder that consumes an AccessFilter.
 	ExcludedMediaTypes []string
+	// playableFiles is the viewer's own library access for deciding which of
+	// a movie's files they may play, kept when a read narrows
+	// AllowedLibraryIDs to the libraries it lists (WithLibraryScope). Nil means
+	// AllowedLibraryIDs and DisabledLibraryIDs are the viewer's own.
+	playableFiles *libraryAccess
+}
+
+// libraryAccess is a viewer's library allowlist and denylist, with the
+// meaning AccessFilter gives AllowedLibraryIDs and DisabledLibraryIDs.
+type libraryAccess struct {
+	allowed, disabled []int
+}
+
+// WithLibraryScope is f listing only the libraries ids, typically the result
+// of LibraryScope for the libraries a read asked for. Which of a movie's files
+// the viewer may play still follows their own library access: playback reaches
+// every library they can use, so a movie listed in one library stays playable
+// through a version in another.
+func (f AccessFilter) WithLibraryScope(ids []int) AccessFilter {
+	f.playableFiles = f.viewerLibraries()
+	f.AllowedLibraryIDs = ids
+	return f
+}
+
+// ForPersonalRecords is f for reading a profile's own favorites, watchlist,
+// watch history or hand-picked and imported personal collections, or items
+// named by ID. A movie stays in those after the playback-quality ceiling
+// rules out every version of it.
+func (f AccessFilter) ForPersonalRecords() AccessFilter {
+	f.MaxPlaybackQuality = ""
+	return f
+}
+
+// viewerLibraries is the viewer's own library access: playableFiles once a
+// read has narrowed f, else f's library lists.
+func (f AccessFilter) viewerLibraries() *libraryAccess {
+	if f.playableFiles != nil {
+		return f.playableFiles
+	}
+	return &libraryAccess{allowed: f.AllowedLibraryIDs, disabled: f.DisabledLibraryIDs}
+}
+
+// playableFileAccess is the file-level access of f: its ceiling and the
+// viewer's own library access.
+func (f AccessFilter) playableFileAccess() AccessFilter {
+	libraries := f.viewerLibraries()
+	return AccessFilter{AllowedLibraryIDs: libraries.allowed, DisabledLibraryIDs: libraries.disabled, MaxPlaybackQuality: f.MaxPlaybackQuality}
 }
 
 // WithoutPresentationLibrary is f read as if no library were named: no
@@ -141,6 +188,20 @@ func CanAccessLibraryCollection(collection *models.LibraryCollection, filter Acc
 
 func applyAccessFilter(alias string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
 	applyAccessFilterKeyed(alias, alias+".content_id", filter, conditions, args, argIdx)
+	ApplyMovieCeilingFilter(alias, filter, conditions, args, argIdx)
+}
+
+// ApplyMovieCeilingFilter leaves out of the media_items rows aliased alias a
+// movie with no present file within filter's playback-quality ceiling, for
+// readers that apply library and maturity access themselves.
+func ApplyMovieCeilingFilter(alias string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
+	if playable := moviePlayableUnderCeilingSQL(alias, filter, func(value any) int {
+		*args = append(*args, value)
+		*argIdx = *argIdx + 1
+		return *argIdx - 1
+	}); playable != "" {
+		*conditions = append(*conditions, playable)
+	}
 }
 
 // applyEpisodeRelationAccessFilter is applyAccessFilter for rows of
@@ -473,6 +534,27 @@ func EpisodePlayableUnderCeilingSQL(episodeExpr string, filter AccessFilter, bin
 		  AND mf.missing_since IS NULL
 		  AND ` + fileAccess + `
 	) OR ` + SpanningEpisodeFileExistsSQL(episodeExpr, fileAccess) + `)`
+}
+
+// moviePlayableUnderCeilingSQL renders, for the media_items row alias, the
+// condition that it is not a movie or has a present file that passes
+// FileAllowedByAccess under the viewer's own library access
+// (playableFileAccess), or "" when the filter sets no playback-quality ceiling.
+// It is the movie counterpart of EpisodePlayableUnderCeilingSQL: a movie whose
+// every file exceeds the ceiling has no version the viewer may play, so
+// listings leave it out rather than offer a title that cannot start. bind
+// records a value and returns its placeholder position.
+func moviePlayableUnderCeilingSQL(alias string, filter AccessFilter, bind func(any) int) string {
+	if MediaFileQualityCeilingSQL("mf", filter.MaxPlaybackQuality) == "" {
+		return ""
+	}
+	fileAccess := strings.Join(mediaFileAccessConditions("mf", filter.playableFileAccess(), bind), " AND ")
+	return `(` + alias + `.type <> 'movie' OR EXISTS (
+		SELECT 1 FROM media_files mf
+		WHERE mf.content_id = ` + alias + `.content_id
+		  AND mf.missing_since IS NULL
+		  AND ` + fileAccess + `
+	))`
 }
 
 // MediaFileAccessSQL renders FileAllowedByAccess as SQL conditions over the

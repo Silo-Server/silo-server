@@ -20,6 +20,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -662,7 +663,10 @@ func (h *ItemsHandler) handleBoxSetChildren(w http.ResponseWriter, r *http.Reque
 		}
 	}
 
-	contentIDs, err := h.collectionMemberIDs(r.Context(), session, collection)
+	// A played, favorites or named-item browse reads records, so a smart
+	// collection's members keep movies the quality ceiling rules out, as the
+	// stored browse above does.
+	contentIDs, err := h.collectionMemberIDs(r.Context(), session, collection, readsRecords(buildBrowseParams(query)))
 	if err != nil {
 		writeCompatUpstreamError(w, err)
 		return
@@ -753,9 +757,10 @@ func (h *ItemsHandler) writeStoredCollectionPage(w http.ResponseWriter, r *http.
 
 // storedCollectionContentIDPage returns the [offset, offset+limit) window of a
 // stored collection's members in curated order, plus the member total. Both
-// count only members the viewer can see, with the same access rules as
-// loadCompatItemsByContentIDs, so a hidden member neither shortens a page nor
-// shifts later pages. limit <= 0 means no cap.
+// count only members the viewer can see, with the library and maturity rules
+// of loadCompatItemsByContentIDs plus the playback-quality ceiling, so a
+// hidden member neither shortens a page nor shifts later pages. limit <= 0
+// means no cap.
 func (h *ItemsHandler) storedCollectionContentIDPage(ctx context.Context, session *Session, pool *pgxpool.Pool, collectionID string, offset, limit int) ([]string, int, error) {
 	access := h.resolveAccessFilter(ctx, session)
 	conditions := []string{"lci.collection_id = $1"}
@@ -934,7 +939,7 @@ func (h *ItemsHandler) writeResolvedCollectionPage(w http.ResponseWriter, r *htt
 func (h *ItemsHandler) resolvedCollectionMemberIDs(ctx context.Context, session *Session, collection *models.LibraryCollection, order *collectionOrder) ([]string, error) {
 	ids, _, ok, err := h.libraryCollectionPage(ctx, collection, order, 0, 0)
 	if !ok {
-		return h.collectionMemberIDs(ctx, session, collection)
+		return h.collectionMemberIDs(ctx, session, collection, false)
 	}
 	return ids, err
 }
@@ -1014,19 +1019,23 @@ func compareOptional[T any](a, b *T, compare func(T, T) int) int {
 	return compare(*a, *b)
 }
 
+func smartCollectionMediaScope(c *models.LibraryCollection) string {
+	if !catalog.IsLiveQueryType(c.CollectionType) || len(c.QueryDefinition) == 0 {
+		return ""
+	}
+	var def catalog.QueryDefinition
+	if err := json.Unmarshal(c.QueryDefinition, &def); err != nil {
+		return ""
+	}
+	return def.Normalize().MediaScope
+}
+
 // smartCollectionLeafType returns the item type of a smart collection whose
 // query is scoped to movies or episodes, whose members are therefore all
 // playable leaves. Episode-scoped queries only match episodes with a live file
 // in a library the viewer may access.
 func smartCollectionLeafType(c *models.LibraryCollection) (string, bool) {
-	if !catalog.IsLiveQueryType(c.CollectionType) || len(c.QueryDefinition) == 0 {
-		return "", false
-	}
-	var def catalog.QueryDefinition
-	if err := json.Unmarshal(c.QueryDefinition, &def); err != nil {
-		return "", false
-	}
-	switch scope := def.Normalize().MediaScope; scope {
+	switch scope := smartCollectionMediaScope(c); scope {
 	case compatMovieType, compatEpisodeType:
 		return scope, true
 	default:
@@ -1047,9 +1056,9 @@ const (
 // nothing for them — that previously left smart-collection BoxSets showing a
 // non-zero ChildCount but no browsable children. Resolve them via the query
 // executor; stored collections keep the materialized ListItems path.
-func (h *ItemsHandler) collectionMemberIDs(ctx context.Context, session *Session, collection *models.LibraryCollection) ([]string, error) {
+func (h *ItemsHandler) collectionMemberIDs(ctx context.Context, session *Session, collection *models.LibraryCollection, keepRuledOutMovies bool) ([]string, error) {
 	if catalog.IsLiveQueryType(collection.CollectionType) {
-		return h.smartCollectionContentIDs(ctx, session, collection)
+		return h.smartCollectionContentIDs(ctx, session, collection, keepRuledOutMovies)
 	}
 	members, err := h.collections.ListItems(ctx, collection.ID)
 	if err != nil {
@@ -1093,7 +1102,7 @@ func (h *ItemsHandler) handleBoxSetLeaves(w http.ResponseWriter, r *http.Request
 	if order != nil {
 		contentIDs, err = h.resolvedCollectionMemberIDs(ctx, session, collection, order)
 	} else {
-		contentIDs, err = h.collectionMemberIDs(ctx, session, collection)
+		contentIDs, err = h.collectionMemberIDs(ctx, session, collection, false)
 	}
 	if err != nil {
 		writeCompatUpstreamError(w, err)
@@ -1417,16 +1426,49 @@ func (h *ItemsHandler) smartCollectionContentIDPage(ctx context.Context, session
 // for the session. Used by the explicit-sort browse path, which re-sorts and
 // paginates the membership as an allowlist; the default (no explicit sort) path
 // uses smartCollectionContentIDPage to page directly in SQL.
-func (h *ItemsHandler) smartCollectionContentIDs(ctx context.Context, session *Session, c *models.LibraryCollection) ([]string, error) {
+func (h *ItemsHandler) smartCollectionContentIDs(ctx context.Context, session *Session, c *models.LibraryCollection, keepRuledOutMovies bool) ([]string, error) {
 	if order := h.hiddenOwnOrder(ctx, session, c); order != nil {
-		ids, _, err := h.resolver.LibraryCollectionPage(ctx, c, order.access, order.sort, 0, 0)
-		return ids, err
+		keepRuledOutMovies = keepRuledOutMovies && catalog.MediaScopeMatchesItemType(smartCollectionMediaScope(c), compatMovieType)
+		return smartCollectionMembers(order.access, keepRuledOutMovies, func(filter catalog.AccessFilter) ([]string, error) {
+			ids, _, err := h.resolver.LibraryCollectionPage(ctx, c, filter, order.sort, 0, 0)
+			return ids, err
+		})
 	}
-	def, access, ok := h.prepareSmartCollectionQuery(ctx, session, c)
+	def, filter, ok := h.prepareSmartCollectionQuery(ctx, session, c)
 	if !ok {
 		return nil, nil
 	}
+	keepRuledOutMovies = keepRuledOutMovies && catalog.MediaScopeMatchesItemType(def.MediaScope, compatMovieType)
+	return smartCollectionMembers(filter, keepRuledOutMovies, func(filter catalog.AccessFilter) ([]string, error) {
+		return h.previewSmartCollectionIDs(ctx, def, filter)
+	})
+}
 
+func smartCollectionMembers(filter catalog.AccessFilter, keepRuledOutMovies bool, load func(catalog.AccessFilter) ([]string, error)) ([]string, error) {
+	listed, err := load(filter)
+	if err != nil || !keepRuledOutMovies || access.NormalizePlaybackQuality(filter.MaxPlaybackQuality) == "" {
+		return listed, err
+	}
+	// A record read keeps every member the viewer's listing shows and adds
+	// the movies the quality ceiling rules out. Both are needed: with an item
+	// limit, the query picks different titles with and without the ceiling.
+	records, err := load(filter.ForPersonalRecords())
+	if err != nil {
+		return nil, err
+	}
+	seen := make(map[string]bool, len(listed))
+	for _, id := range listed {
+		seen[id] = true
+	}
+	for _, id := range records {
+		if !seen[id] {
+			listed = append(listed, id)
+		}
+	}
+	return listed, nil
+}
+
+func (h *ItemsHandler) previewSmartCollectionIDs(ctx context.Context, def catalog.QueryDefinition, access catalog.AccessFilter) ([]string, error) {
 	items, total, err := h.queryExecutor.Preview(ctx, def, access, 1)
 	if err != nil {
 		return nil, err

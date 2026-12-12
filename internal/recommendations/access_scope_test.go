@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -25,7 +26,8 @@ func (f *fakeScopeResolver) Resolve(_ context.Context, input access.ResolveInput
 }
 
 // The build filter is the request filter: the resolved scope's libraries,
-// hidden libraries and maturity limits, resolved without a PIN check.
+// hidden libraries, maturity limits and playback-quality ceiling, resolved
+// without a PIN check.
 func TestProfileAccessFilterUsesTheResolvedScope(t *testing.T) {
 	resolver := &fakeScopeResolver{scope: access.Scope{
 		AllowedLibraryIDs:  []int{3, 8},
@@ -58,8 +60,10 @@ func TestProfileAccessFilterUsesTheResolvedScope(t *testing.T) {
 	if !reflect.DeepEqual(filter.MaturityLimits, resolver.scope.MaturityLimits) {
 		t.Fatalf("maturity limits = %+v, want %+v", filter.MaturityLimits, resolver.scope.MaturityLimits)
 	}
-	if filter.MaxPlaybackQuality != "" {
-		t.Fatalf("MaxPlaybackQuality = %q; playback limits do not shape recommendations", filter.MaxPlaybackQuality)
+	// Reads leave out movies with no version within the ceiling, so rows are
+	// built without them too and keep their length.
+	if filter.MaxPlaybackQuality != "720p" {
+		t.Fatalf("MaxPlaybackQuality = %q, want the scope's 720p", filter.MaxPlaybackQuality)
 	}
 }
 
@@ -196,4 +200,18 @@ func TestNotifyPolicyChangedMarksEveryProfileWithoutRefreshing(t *testing.T) {
 
 	var nilWorker *Worker
 	nilWorker.NotifyPolicyChanged(t.Context(), 9) // recommendations disabled
+}
+
+// Highly Rated's cached title counts follow the playback-quality ceiling and
+// the viewer libraries it counts files from: both change which movies count.
+func TestTitleCountKeySeparatesPlaybackQualityScopes(t *testing.T) {
+	uncapped := catalog.AccessFilter{AllowedLibraryIDs: []int{1}}
+	capped := catalog.AccessFilter{AllowedLibraryIDs: []int{1}, MaxPlaybackQuality: "1080p"}
+	if titleCountKey(uncapped) == titleCountKey(capped) {
+		t.Error("capped and uncapped viewers share title counts")
+	}
+	wider := catalog.AccessFilter{AllowedLibraryIDs: []int{1, 2}, MaxPlaybackQuality: "1080p"}
+	if titleCountKey(capped.WithLibraryScope([]int{1})) == titleCountKey(wider.WithLibraryScope([]int{1})) {
+		t.Error("viewers counting files from different libraries share title counts")
+	}
 }

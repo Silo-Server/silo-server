@@ -63,7 +63,8 @@ type BrowseFilters struct {
 	RequireBackdrop    bool       // only return items with a non-empty backdrop_path (Jellyfin ImageTypes=Backdrop filter)
 	AudioLanguages     []string   // any accessible file has an audio track in one of these languages
 	SubtitleLanguages  []string   // any accessible file has an embedded or external subtitle in one of these languages
-	MaxPlaybackQuality string     // viewer quality ceiling for file-level language predicates and facets
+	MaxPlaybackQuality string     // viewer quality ceiling: hides movies with no version within it, and bounds file-level language predicates and facets
+	KeepRuledOutMovies bool       // a read of the profile's own records or of named items: MaxPlaybackQuality bounds only the file-level predicates
 	// Jellyfin-compat predicates, applied by appendCompatBrowsePredicates.
 	// NameLessThan and NameStartsWithOrGreater compare the sort_title order key
 	// so a count of the preceding rows is a grid position (letter jump).
@@ -80,6 +81,9 @@ type BrowseFilters struct {
 	// files the viewer may play (library lists and MaxPlaybackQuality), as the
 	// Jellyfin-compat Filters2 languages must agree with its language filters.
 	ScopeFacetFilesToAccess bool
+	// playableFiles is the viewer's own library access when LibraryIDs holds
+	// a narrower listing scope; see AccessFilter.playableFiles.
+	playableFiles *libraryAccess
 	// Internal source scope stays in SQL instead of materializing an ID allowlist.
 	contentSourceSQL  string
 	contentSourceArgs []any
@@ -286,6 +290,8 @@ func (r *BrowseRepository) BrowseRecentlyAddedAcrossLibraries(ctx context.Contex
 
 func recentlyAddedLibraryBrowseFilters(base BrowseFilters, libraryID, limit int) BrowseFilters {
 	base.LibraryID = libraryID
+	// The viewer still plays files from every library they can use.
+	base.playableFiles = compatMediaFileAccess(base).viewerLibraries()
 	// Clear the multi-library allowlist to select the direct single-library
 	// index path. Keep the global deny list: an item also linked to a disabled
 	// library must remain hidden even while this subquery walks an enabled one.
@@ -610,7 +616,7 @@ func (r *BrowseRepository) buildBrowsePlan(filters BrowseFilters) (browseQueryPl
 		argIdx++
 	}
 
-	applyAccessFilter("mi", AccessFilter{MaturityLimits: filters.MaturityLimits}, &conditions, &args, &argIdx)
+	applyAccessFilter("mi", browseRowAccess(filters), &conditions, &args, &argIdx)
 
 	// Manga chapters (type='ebook' rows linked into a manga series) are internal
 	// sub-units and must never surface as standalone catalog items.
@@ -824,7 +830,7 @@ func filterWhereClauseForSource(filters BrowseFilters, baseRelation string, medi
 		appendEpisodeParentLibraryAccessByEpisodeID(libraryContentExpr, parentAccess, &conditions, &args, &argIdx)
 		applyEpisodeRelationAccessFilter("mi", AccessFilter{MaturityLimits: filters.MaturityLimits}, &conditions, &args, &argIdx)
 	} else {
-		applyAccessFilter("mi", AccessFilter{MaturityLimits: filters.MaturityLimits}, &conditions, &args, &argIdx)
+		applyAccessFilter("mi", browseRowAccess(filters), &conditions, &args, &argIdx)
 	}
 
 	fromClause = baseRelation
@@ -1865,6 +1871,20 @@ func appendCompatBrowsePredicates(filters BrowseFilters, conditions *[]string, a
 	}
 }
 
+// browseRowAccess is the row-level access a browse applies to media items: the
+// maturity limits, and through the file-level access the playback-quality
+// ceiling, which leaves out a movie with no version the viewer may play.
+func browseRowAccess(filters BrowseFilters) AccessFilter {
+	rowAccess := compatMediaFileAccess(filters)
+	if filters.IsFavorite || filters.KeepRuledOutMovies {
+		// Records keep a ruled-out movie; the language filters still count
+		// only files within the ceiling (compatMediaFileAccess).
+		rowAccess = rowAccess.ForPersonalRecords()
+	}
+	rowAccess.MaturityLimits = filters.MaturityLimits
+	return rowAccess
+}
+
 // compatMediaFileAccess is the file-level part of the viewer's access carried
 // on BrowseFilters.
 func compatMediaFileAccess(filters BrowseFilters) AccessFilter {
@@ -1872,7 +1892,8 @@ func compatMediaFileAccess(filters BrowseFilters) AccessFilter {
 		AllowedLibraryIDs:  filters.LibraryIDs,
 		DisabledLibraryIDs: filters.DisabledLibraryIDs,
 		MaxPlaybackQuality: filters.MaxPlaybackQuality,
-	}
+		playableFiles:      filters.playableFiles,
+	}.playableFileAccess()
 }
 
 // facetFileAccessSQL returns " AND ..." conditions restricting a facet

@@ -337,3 +337,18 @@ func TestSearchLeavesOutItemsInNoLibraryPostgres(t *testing.T) {
 		}
 	}
 }
+
+// The outer query of a candidate search drops the viewer's library lists, as
+// its source already applied them, but its quality-ceiling check still counts
+// only files in libraries the viewer can open.
+func TestSearchCandidatesCeilingKeepsViewerLibraries(t *testing.T) {
+	access := AccessFilter{AllowedLibraryIDs: []int{1, 3}, DisabledLibraryIDs: []int{3}, MaxPlaybackQuality: "1080p"}
+	_, _, outer, err := (&ItemRepository{}).searchCandidatesExecutor(QueryDefinition{}, access, "SELECT unnest($1::text[])", []any{[]string{"movie-1"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := AccessFilter{AllowedLibraryIDs: []int{1, 3}, DisabledLibraryIDs: []int{3}, MaxPlaybackQuality: "1080p"}
+	if got := outer.playableFileAccess(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("outer file access = %+v, want %+v", got, want)
+	}
+}

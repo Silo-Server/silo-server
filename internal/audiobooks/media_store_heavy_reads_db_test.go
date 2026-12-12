@@ -229,6 +229,7 @@ func TestABSAuthorsEnforceAdvisoryAgeLimitDB(t *testing.T) {
 	}{
 		{"unrestricted", catalog.AccessFilter{}, allAuthors},
 		{"allowed library", catalog.AccessFilter{AllowedLibraryIDs: []int{f.folderID}}, allAuthors},
+		{"playback quality ceiling", catalog.AccessFilter{MaxPlaybackQuality: "1080p"}, allAuthors},
 		{"require flag without advisory limit", catalog.AccessFilter{MaturityLimits: access.MaturityLimits{RequireAdvisoryAge: true}}, allAuthors},
 		{"require advisory age hides unadvised and over-limit", strict, map[string]int{advisedAuthor: 1}},
 		{"require advisory age below all books", catalog.AccessFilter{MaturityLimits: access.MaturityLimits{MaxAdvisoryAge: 8, RequireAdvisoryAge: true}}, map[string]int{}},

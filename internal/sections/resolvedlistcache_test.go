@@ -797,21 +797,6 @@ func TestEvictResolvedListItemsRetriesCallerThatJoinedAnOlderRebuild(t *testing.
 	}
 }
 
-// Recently added TV rows hold only arrivals within the viewer's playback
-// quality ceiling, so a row cached for a viewer with one must not be served
-// to a viewer with another, or to one with none.
-func TestRecentlyAddedCacheKeySeparatesQualityCeilings(t *testing.T) {
-	recent := ResolvedSection{SectionType: SectionRecentlyAdded, ItemLimit: 20}
-	keys := map[string]string{}
-	for _, ceiling := range []string{"", "1080p", "2160p"} {
-		key := resolvedListCacheKey(recent, nil, []int{1}, catalog.AccessFilter{MaxPlaybackQuality: ceiling})
-		if other, ok := keys[key]; ok {
-			t.Fatalf("ceilings %q and %q share the key %q", other, ceiling, key)
-		}
-		keys[key] = ceiling
-	}
-}
-
 // Other rows can be empty for a moment while their source refreshes, so an
 // empty one is still rebuilt on every read.
 func TestEmptyNonSeasonalRowIsRebuiltOnEveryRead(t *testing.T) {
