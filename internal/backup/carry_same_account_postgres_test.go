@@ -102,6 +102,11 @@ func (s sameAccountServer) restoreWith(t *testing.T, src *Source, validate Valid
 		t.Fatal(err)
 	}
 	defer func() { _ = ctl.Close(ctx) }()
+	live, err := databaseName(s.url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitForClosedClients(t, ctl, live)
 	var out bytes.Buffer
 	var previous string
 	err = RestoreSwap(ctx, src, PGLoader{Tools: s.tools}, ctl, SwapOptions{
@@ -119,7 +124,8 @@ func (s sameAccountServer) restoreWith(t *testing.T, src *Source, validate Valid
 }
 
 // with runs fn on a pool over the live database, closed again before the
-// next backup or restore, which refuse other clients.
+// next backup or restore, which refuse other clients. A restore waits for
+// the closed pool's backends to go first.
 func (s sameAccountServer) with(t *testing.T, fn func(*pgxpool.Pool)) {
 	t.Helper()
 	pool, err := pgxpool.New(t.Context(), s.url)

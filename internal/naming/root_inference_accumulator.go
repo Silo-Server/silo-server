@@ -1,9 +1,9 @@
 package naming
 
 import (
-	"encoding/json"
 	"path/filepath"
 	"sort"
+	"strconv"
 
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -132,7 +132,7 @@ func (agg *rootAggregate) observe(assignment RootAssignment) {
 	agg.episodeEvidenceCount += countIf(assignment.HasEpisodePattern)
 	agg.movieEvidenceCount += countIf(assignment.HasMovieEvidence)
 	agg.contradictionCount += countIf(assignment.HasStrongContradiction)
-	agg.releaseDensityCount += countIf(inferReleaseTokenRe.MatchString(filepath.Base(assignment.RootPath)))
+	agg.releaseDensityCount += countIf(matchReleaseToken(filepath.Base(assignment.RootPath)))
 	if assignment.InferredType == seriesContentType {
 		agg.seriesTypeVotes++
 	} else {
@@ -179,7 +179,7 @@ func (agg *rootAggregate) snapshot(override models.MediaRootOverride, overridden
 	if overridden {
 		applyRootOverride(&root, override)
 	}
-	evidence, _ := json.Marshal(rootEvidence{
+	root.EvidenceJSON = appendRootEvidenceJSON(make([]byte, 0, 384), rootEvidence{
 		AncestorPromotions:   agg.ancestorPromotions,
 		ContradictionFiles:   agg.contradictionCount,
 		EpisodePatternFiles:  agg.episodeEvidenceCount,
@@ -194,8 +194,31 @@ func (agg *rootAggregate) snapshot(override models.MediaRootOverride, overridden
 		SeriesTypeVotes:      agg.seriesTypeVotes,
 		WrapperCollapses:     agg.wrapperCollapses,
 	})
-	root.EvidenceJSON = evidence
 	return root
+}
+
+// appendRootEvidenceJSON appends the encoding/json encoding of evidence. The
+// struct holds only ints and bools, so a fixed template produces the same
+// bytes without reflection.
+func appendRootEvidenceJSON(dst []byte, evidence rootEvidence) []byte {
+	dst = appendJSONIntField(dst, `{"ancestor_promotions":`, evidence.AncestorPromotions)
+	dst = appendJSONIntField(dst, `,"contradiction_files":`, evidence.ContradictionFiles)
+	dst = appendJSONIntField(dst, `,"episode_pattern_files":`, evidence.EpisodePatternFiles)
+	dst = strconv.AppendBool(append(dst, `,"has_folder_ids":`...), evidence.HasFolderIDs)
+	dst = appendJSONIntField(dst, `,"legacy_disagreements":`, evidence.LegacyDisagreements)
+	dst = appendJSONIntField(dst, `,"movie_evidence_files":`, evidence.MovieEvidenceFiles)
+	dst = appendJSONIntField(dst, `,"movie_type_votes":`, evidence.MovieTypeVotes)
+	dst = appendJSONIntField(dst, `,"observed_file_count":`, evidence.ObservedFileCount)
+	dst = strconv.AppendBool(append(dst, `,"override_applied":`...), evidence.OverrideApplied)
+	dst = appendJSONIntField(dst, `,"release_density_files":`, evidence.ReleaseDensityFiles)
+	dst = appendJSONIntField(dst, `,"season_structure_files":`, evidence.SeasonStructureFiles)
+	dst = appendJSONIntField(dst, `,"series_type_votes":`, evidence.SeriesTypeVotes)
+	dst = appendJSONIntField(dst, `,"wrapper_collapses":`, evidence.WrapperCollapses)
+	return append(dst, '}')
+}
+
+func appendJSONIntField(dst []byte, prefix string, value int) []byte {
+	return strconv.AppendInt(append(dst, prefix...), int64(value), 10)
 }
 
 func (agg *rootAggregate) inferredType() string {

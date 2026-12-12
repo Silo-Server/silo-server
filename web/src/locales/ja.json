@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "このペアリングは有効期限が切れたか、キャンセルされたか、すでに使用されています。管理画面で「Macを追加」をもう一度始めてください。"
+      "value": "このペアリングは有効期限が切れたか、キャンセルされたか、すでに使用されています。管理画面からMacをもう一度ペアリングしてください。"
     }
   ],
   "error.not_acceptable": [
@@ -2128,6 +2128,276 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "profiles.farm.alpaca": [
+    {
+      "type": 0,
+      "value": "アルパカ"
+    }
+  ],
+  "profiles.farm.amina": [
+    {
+      "type": 0,
+      "value": "オレンジのヒジャブを着けたアミナ"
+    }
+  ],
+  "profiles.farm.animals": [
+    {
+      "type": 0,
+      "value": "動物"
+    }
+  ],
+  "profiles.farm.apple": [
+    {
+      "type": 0,
+      "value": "リンゴ"
+    }
+  ],
+  "profiles.farm.arun": [
+    {
+      "type": 0,
+      "value": "青いキャップのアルン"
+    }
+  ],
+  "profiles.farm.barn": [
+    {
+      "type": 0,
+      "value": "納屋"
+    }
+  ],
+  "profiles.farm.bea": [
+    {
+      "type": 0,
+      "value": "赤いヘアバンドのビー"
+    }
+  ],
+  "profiles.farm.buildings": [
+    {
+      "type": 0,
+      "value": "建物"
+    }
+  ],
+  "profiles.farm.carrot": [
+    {
+      "type": 0,
+      "value": "ニンジン"
+    }
+  ],
+  "profiles.farm.cat": [
+    {
+      "type": 0,
+      "value": "納屋の猫"
+    }
+  ],
+  "profiles.farm.corn": [
+    {
+      "type": 0,
+      "value": "トウモロコシ"
+    }
+  ],
+  "profiles.farm.cow": [
+    {
+      "type": 0,
+      "value": "牛"
+    }
+  ],
+  "profiles.farm.dev": [
+    {
+      "type": 0,
+      "value": "紫のターバンのデーヴ"
+    }
+  ],
+  "profiles.farm.donkey": [
+    {
+      "type": 0,
+      "value": "ロバ"
+    }
+  ],
+  "profiles.farm.duck": [
+    {
+      "type": 0,
+      "value": "アヒル"
+    }
+  ],
+  "profiles.farm.farmers": [
+    {
+      "type": 0,
+      "value": "農家の人"
+    }
+  ],
+  "profiles.farm.farmhouse": [
+    {
+      "type": 0,
+      "value": "農場の家"
+    }
+  ],
+  "profiles.farm.goat": [
+    {
+      "type": 0,
+      "value": "ヤギ"
+    }
+  ],
+  "profiles.farm.hana": [
+    {
+      "type": 0,
+      "value": "黄色いサンバイザーのハナ"
+    }
+  ],
+  "profiles.farm.harvest": [
+    {
+      "type": 0,
+      "value": "収穫"
+    }
+  ],
+  "profiles.farm.harvester": [
+    {
+      "type": 0,
+      "value": "コンバイン"
+    }
+  ],
+  "profiles.farm.hen": [
+    {
+      "type": 0,
+      "value": "めんどり"
+    }
+  ],
+  "profiles.farm.horse": [
+    {
+      "type": 0,
+      "value": "馬"
+    }
+  ],
+  "profiles.farm.june": [
+    {
+      "type": 0,
+      "value": "麦わら帽子のジューン"
+    }
+  ],
+  "profiles.farm.kit": [
+    {
+      "type": 0,
+      "value": "青緑のニット帽のキット"
+    }
+  ],
+  "profiles.farm.loader": [
+    {
+      "type": 0,
+      "value": "スキッドステアローダー"
+    }
+  ],
+  "profiles.farm.lou": [
+    {
+      "type": 0,
+      "value": "緑の眼鏡のルー"
+    }
+  ],
+  "profiles.farm.luis": [
+    {
+      "type": 0,
+      "value": "カウボーイハットのルイス"
+    }
+  ],
+  "profiles.farm.machines": [
+    {
+      "type": 0,
+      "value": "機械"
+    }
+  ],
+  "profiles.farm.malik": [
+    {
+      "type": 0,
+      "value": "ドレッドロックスのマリク"
+    }
+  ],
+  "profiles.farm.max": [
+    {
+      "type": 0,
+      "value": "赤い巻き毛のマックス"
+    }
+  ],
+  "profiles.farm.mei": [
+    {
+      "type": 0,
+      "value": "銀髪のメイ"
+    }
+  ],
+  "profiles.farm.otis": [
+    {
+      "type": 0,
+      "value": "白い口ひげのオーティス"
+    }
+  ],
+  "profiles.farm.pickup": [
+    {
+      "type": 0,
+      "value": "ピックアップトラック"
+    }
+  ],
+  "profiles.farm.pig": [
+    {
+      "type": 0,
+      "value": "ブタ"
+    }
+  ],
+  "profiles.farm.pumpkin": [
+    {
+      "type": 0,
+      "value": "カボチャ"
+    }
+  ],
+  "profiles.farm.rabbit": [
+    {
+      "type": 0,
+      "value": "ウサギ"
+    }
+  ],
+  "profiles.farm.rosa": [
+    {
+      "type": 0,
+      "value": "赤い眼鏡のローザ"
+    }
+  ],
+  "profiles.farm.samir": [
+    {
+      "type": 0,
+      "value": "灰色のあごひげのサミール"
+    }
+  ],
+  "profiles.farm.sheep": [
+    {
+      "type": 0,
+      "value": "羊"
+    }
+  ],
+  "profiles.farm.sheepdog": [
+    {
+      "type": 0,
+      "value": "牧羊犬"
+    }
+  ],
+  "profiles.farm.silo": [
+    {
+      "type": 0,
+      "value": "穀物サイロ"
+    }
+  ],
+  "profiles.farm.tala": [
+    {
+      "type": 0,
+      "value": "三つ編みのタラ"
+    }
+  ],
+  "profiles.farm.tractor": [
+    {
+      "type": 0,
+      "value": "トラクター"
+    }
+  ],
+  "profiles.farm.windmill": [
+    {
+      "type": 0,
+      "value": "風車"
     }
   ],
   "requests.error.create": [
@@ -21033,7 +21303,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "このアカウントはパスワードでサインインできないため、緊急用アカウントとして機能しません。パスワードを設定してください。"
+      "value": "このアカウントはパスワードでサインインできないため、緊急用アカウントとして機能しません。"
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -21472,6 +21742,12 @@
     {
       "type": 0,
       "value": "はSiloのパスワードでサインインできます。"
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "アカウントにSiloのパスワードを設定するよう、サーバーのオーナーに依頼してください。"
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -24107,6 +24383,12 @@
     {
       "type": 0,
       "value": "今すぐ再試行"
+    }
+  ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "映画の上映時間が動画ファイルの長さと大きく異なります。"
     }
   ],
   "web.admin.common.libraryEditor.matcher.score": [
@@ -49633,12 +49915,6 @@
       "value": "Silo Nodeアプリ"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Macを追加"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -49709,12 +49985,6 @@
     {
       "type": 0,
       "value": "ペアリングを作成"
-    }
-  ],
-  "web.admin.nodes.addMac.description": [
-    {
-      "type": 0,
-      "value": "Appleシリコン搭載のMacをトランスコードノードとして使用します。Mac自身のハードウェアで動画を変換します。"
     }
   ],
   "web.admin.nodes.addMac.downloadApp": [
@@ -49841,16 +50111,40 @@
       "value": "ターミナル"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Macを追加"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "この接続は暗号化されていません。信頼できるネットワークでのみ使用してください。"
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Siloコンテナ"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "別のマシンでSiloのDockerイメージをトランスコードノードとして実行します。そのアドレスを入力してください。"
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "ノードの実行方法"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Appleシリコン搭載のMac"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Silo NodeアプリでMacをこのサーバーとペアリングし、Mac自体のハードウェアで動画を変換します。"
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [
@@ -72068,6 +72362,18 @@
     {
       "type": 0,
       "value": "削除に失敗しました。"
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "このサーバーでは、まだ処理中のリクエストがあります。完了するまで待つか、先にサーバーを無効にしてください。無効にしたサーバーを削除すると、それらのリクエストは失敗として扱われ、再試行できるようになります。"
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "ルーティングルールがまだこのサーバーにリクエストを送信しています。削除する前に、送信先を別のサーバーに変更してください。標準ルーティングではこれらのルールは一時停止されています。変更するには詳細ルーティングに切り替えてください。"
     }
   ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [
@@ -126403,7 +126709,7 @@
   "web.profiles.editor.presetsHint": [
     {
       "type": 0,
-      "value": "DiceBearのスタイルを選ぶか、楽しい候補をシャッフルするか、空欄のままにしてイニシャルを表示します。カスタムアップロードはプリセットより優先されます。"
+      "value": "アバターを選択するか、空欄のままにしてイニシャルを表示します。"
     }
   ],
   "web.profiles.editor.presetsShowing": [

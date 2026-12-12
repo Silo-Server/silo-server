@@ -526,8 +526,9 @@ func (r *BrowseRepository) buildBrowsePlan(filters BrowseFilters) (browseQueryPl
 	}
 
 	if prefix := strings.TrimSpace(filters.NamePrefix); prefix != "" {
-		conditions = append(conditions, sortTitlePrefixCondition(argIdx))
-		args = append(args, likePrefixPattern(prefix))
+		condition, arg := sortTitlePrefixCondition(prefix, argIdx)
+		conditions = append(conditions, condition)
+		args = append(args, arg)
 		argIdx++
 	}
 
@@ -757,8 +758,9 @@ func filterWhereClauseForSource(filters BrowseFilters, baseRelation string, medi
 		}
 	}
 	if prefix := strings.TrimSpace(filters.NamePrefix); prefix != "" {
-		conditions = append(conditions, sortTitlePrefixCondition(argIdx))
-		args = append(args, likePrefixPattern(prefix))
+		condition, arg := sortTitlePrefixCondition(prefix, argIdx)
+		conditions = append(conditions, condition)
+		args = append(args, arg)
 		argIdx++
 	}
 	if filters.Status != "" {
@@ -1572,8 +1574,8 @@ func likePrefixPattern(prefix string) string {
 // sortTitleKeyExpr, the key title sorting orders by, which falls back to title
 // when sort_title is empty. Matching the raw title too would list "The Hobbit"
 // (sort_title "Hobbit, The") under both T and H.
-func sortTitlePrefixCondition(argIdx int) string {
-	return fmt.Sprintf("%s LIKE $%d ESCAPE '\\'", sortTitleKeyExpr, argIdx)
+func sortTitlePrefixCondition(prefix string, argIdx int) (string, any) {
+	return namePrefixCondition(sortTitleKeyExpr, prefix, argIdx)
 }
 
 // scanBrowseItems scans rows returned by the browse query, which include an

@@ -690,10 +690,10 @@ func (h *PluginHandler) ListUserPluginSettings(ctx context.Context) ([]PluginUse
 			continue
 		}
 		manifest, err := plugins.LoadManifestFile(plugins.InstalledManifestPath(installation.InstallPath))
-		if errors.Is(err, plugins.ErrInvalidPluginIdentity) {
-			// A row admitted before the identity check never loads; it has
+		if errors.Is(err, plugins.ErrInvalidPluginIdentity) || errors.Is(err, plugins.ErrNonCanonicalPluginRoute) {
+			// A row admitted before these checks never loads. It has
 			// no settings to offer and must not hide the other plugins.
-			slog.WarnContext(ctx, "skipping plugin with an invalid identity", "component", "api", "installation_id", installation.ID, "error", err)
+			slog.WarnContext(ctx, "skipping plugin with an invalid identity or route", "component", "api", "installation_id", installation.ID, "error", err)
 			continue
 		}
 		if errors.Is(err, os.ErrNotExist) {

@@ -283,7 +283,8 @@ type AttemptIdentityV3 struct {
 }
 
 // AttemptPlanIdentityV3 is an attempt's identity and what its plan
-// attribution says about one reported plan.
+// attribution says about one reported plan, along with the server timestamps
+// that bound when the plan could have been playing.
 type AttemptPlanIdentityV3 struct {
 	AttemptIdentityV3
 	// Entries are the reported plan's distinct entries in the stored value;
@@ -292,6 +293,26 @@ type AttemptPlanIdentityV3 struct {
 	// Trusted reports that the value exists and its Rev equals the row's
 	// current_replan_request_id; see ReportedPlanAttribution.
 	Trusted bool
+	// CurrentPlanID is the attempt's latest committed plan_id.
+	CurrentPlanID string
+	// CreatedAt is when the attempt row was saved.
+	CreatedAt time.Time
+	// StoppedAt is when the attempt was stopped, or nil while it is live.
+	StoppedAt *time.Time
+	// UpdatedAt is when the attempt row last accepted a start, replan,
+	// progress sample, or stop.
+	UpdatedAt time.Time
+	// PausedAt is when the session entered its current paused state, or nil
+	// when it is not currently paused.
+	PausedAt *time.Time
+	// SupersededAt is when a completed replan first replaced the reported plan
+	// with a different plan, or nil when none is recorded. It is set even when
+	// the plan was adopted again later: a summary names only the plan_id, so the
+	// first replacement bounds every adoption of it.
+	SupersededAt *time.Time
+	// ReadAt is the store's clock when this identity was read, so freshness
+	// checks compare against the same clock that recorded the timestamps above.
+	ReadAt time.Time
 }
 
 type RouteEventRecordV3 struct {
@@ -302,6 +323,27 @@ type RouteEventRecordV3 struct {
 	// SampleLifetime is the speed reading lifetime when the event was
 	// received; a plan summary's throughput replaces an older sample.
 	SampleLifetime time.Duration
+	// EventPersisted reports that the handler already inserted the route event
+	// row for event_id deduplication, so the queued worker skips re-inserting it.
+	EventPersisted bool `json:"-"`
+	// ObservedAt is the plan store's clock when the summary arrived (the
+	// identity read's ReadAt). A sample write, synchronous or retried, yields
+	// to a Test speed that cleared the sample after it.
+	ObservedAt time.Time `json:"-"`
+	// SampleApplied reports that the synchronous plan_summary handler already
+	// persisted this event's playback sample, so the queued route-event writer
+	// must not write it a second time and overwrite a manual probe taken
+	// in between.
+	SampleApplied bool `json:"-"`
+	// RecoveryApplied reports that the synchronous plan_summary handler already
+	// applied any eligible post-stall recovery update. When false and
+	// RecoveryHeadroomKbps > 0, the queued worker retries the update once using
+	// the original server-anchored RecoveryCleanEndAt.
+	RecoveryApplied      bool          `json:"-"`
+	RecoveryHeadroomKbps int           `json:"-"`
+	RecoveryCleanPlayed  time.Duration `json:"-"`
+	RecoveryTargetKbps   int           `json:"-"`
+	RecoveryCleanEndAt   time.Time     `json:"-"`
 	RouteEventV3
 	// EventID is the client-minted identity of one report. Empty for legacy
 	// v1 reports; a v2 report always carries one so a retry after a lost 202
@@ -370,6 +412,8 @@ type memoryReplanV3 struct {
 	leaseToken string
 	completed  bool
 	response   json.RawMessage
+	planID     string
+	updatedAt  time.Time
 }
 
 type MemoryPlanStoreV3 struct {
@@ -377,11 +421,16 @@ type MemoryPlanStoreV3 struct {
 	attempts     map[string]AttemptRecordV3
 	replans      map[string]memoryReplanV3
 	stopReceipts map[string]StopReceiptV3
+	pausedAt     map[string]time.Time
 	events       []RouteEventRecordV3
 }
 
 func NewMemoryPlanStoreV3() *MemoryPlanStoreV3 {
-	return &MemoryPlanStoreV3{attempts: make(map[string]AttemptRecordV3), replans: make(map[string]memoryReplanV3)}
+	return &MemoryPlanStoreV3{
+		attempts: make(map[string]AttemptRecordV3),
+		replans:  make(map[string]memoryReplanV3),
+		pausedAt: make(map[string]time.Time),
+	}
 }
 
 // AcquireSessionLock is deliberately a no-op. The store lock exists to
@@ -419,6 +468,7 @@ func (s *MemoryPlanStoreV3) SaveAttempt(_ context.Context, record AttemptRecordV
 	}
 	record.LastSequence, record.LastSample, record.StoppedAt, record.StopID = 0, nil, nil, ""
 	record.CreatedAt = now
+	record.LastSampleAt = now
 	s.attempts[record.PlaybackAttemptID] = record
 	return nil
 }
@@ -446,6 +496,7 @@ func (s *MemoryPlanStoreV3) deleteAttemptLocked(attemptID string) {
 		return
 	}
 	delete(s.stopReceipts, record.SessionID)
+	delete(s.pausedAt, record.SessionID)
 	for key := range s.replans {
 		if strings.HasPrefix(key, record.SessionID+":") {
 			delete(s.replans, key)
@@ -543,10 +594,15 @@ func (s *MemoryPlanStoreV3) CompleteReplan(_ context.Context, sessionID, request
 	if entry.completed || entry.leaseToken != leaseToken {
 		return ErrReplanSupersededV3
 	}
+	now := time.Now()
 	entry.completed = true
 	entry.response = append(json.RawMessage(nil), response...)
+	entry.planID = record.CurrentPlanID
+	entry.updatedAt = now
 	s.replans[key] = entry
+	record.CreatedAt = existing.CreatedAt
 	record.LastSequence, record.LastSample, record.StoppedAt, record.StopID = existing.LastSequence, existing.LastSample, existing.StoppedAt, existing.StopID
+	record.LastSampleAt = now
 	record.PlanAttribution = AdvancePlanAttribution(existing.PlanAttribution, baseReplanRequestID, record.PlanAttribution)
 	s.attempts[attemptID] = record
 	return nil
@@ -572,26 +628,84 @@ func attemptIdentityFromRecordV3(record *AttemptRecordV3) *AttemptIdentityV3 {
 	return &AttemptIdentityV3{PlaybackAttemptID: record.PlaybackAttemptID, SessionID: record.SessionID, UserID: record.UserID, ProfileID: record.ProfileID, Stopped: record.StoppedAt != nil, StopID: record.StopID, ClientFeatures: record.NormalizedRequest.ClientFeatures, LoginSessionID: record.LoginSessionID}
 }
 
-func attemptPlanIdentityFromRecordV3(record *AttemptRecordV3, planID string) *AttemptPlanIdentityV3 {
-	identity := &AttemptPlanIdentityV3{AttemptIdentityV3: *attemptIdentityFromRecordV3(record)}
+func (s *MemoryPlanStoreV3) earliestSupersedingReplanLocked(record *AttemptRecordV3, planID string) *time.Time {
+	if record.SessionID == "" {
+		return nil
+	}
+	var startPlanID string
+	if record.PlanAttribution != nil && len(record.PlanAttribution.Plans) > 0 {
+		startPlanID = record.PlanAttribution.Plans[0].PlanID
+	}
+	prefix := record.SessionID + ":"
+	var earliest time.Time
+	for key, entry := range s.replans {
+		if !strings.HasPrefix(key, prefix) || !entry.completed || entry.planID == planID {
+			continue
+		}
+		if !s.replanReplacesPlanLocked(prefix, startPlanID, entry, planID) {
+			continue
+		}
+		if earliest.IsZero() || entry.updatedAt.Before(earliest) {
+			earliest = entry.updatedAt
+		}
+	}
+	if earliest.IsZero() {
+		return nil
+	}
+	return &earliest
+}
+
+func (s *MemoryPlanStoreV3) replanReplacesPlanLocked(prefix, startPlanID string, entry memoryReplanV3, planID string) bool {
+	if entry.base == "" {
+		return startPlanID == planID
+	}
+	prev, ok := s.replans[prefix+entry.base]
+	return ok && prev.completed && prev.planID == planID
+}
+
+func (s *MemoryPlanStoreV3) attemptPlanIdentityLocked(record *AttemptRecordV3, planID string) *AttemptPlanIdentityV3 {
+	now := time.Now()
+	identity := &AttemptPlanIdentityV3{
+		AttemptIdentityV3: *attemptIdentityFromRecordV3(record),
+		CurrentPlanID:     record.CurrentPlanID,
+		CreatedAt:         record.CreatedAt,
+		UpdatedAt:         record.LastSampleAt,
+		ReadAt:            now,
+		SupersededAt:      s.earliestSupersedingReplanLocked(record, planID),
+	}
+	if record.StoppedAt != nil {
+		stopped := *record.StoppedAt
+		identity.StoppedAt = &stopped
+	}
+	if record.SessionID != "" {
+		if paused, ok := s.pausedAt[record.SessionID]; ok {
+			p := paused
+			identity.PausedAt = &p
+		}
+	}
 	identity.Entries, identity.Trusted = ReportedPlanAttribution(record.PlanAttribution, record.CurrentReplanRequestID, planID)
 	return identity
 }
 
-func (s *MemoryPlanStoreV3) GetAttemptPlanIdentity(ctx context.Context, sessionID, planID string) (*AttemptPlanIdentityV3, error) {
-	record, err := s.GetAttempt(ctx, sessionID)
-	if err != nil {
-		return nil, err
+func (s *MemoryPlanStoreV3) GetAttemptPlanIdentity(_ context.Context, sessionID, planID string) (*AttemptPlanIdentityV3, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, record := s.findAttemptLocked(sessionID)
+	if record == nil {
+		return nil, ErrSessionNotFound
 	}
-	return attemptPlanIdentityFromRecordV3(record, planID), nil
+	return s.attemptPlanIdentityLocked(record, planID), nil
 }
 
-func (s *MemoryPlanStoreV3) GetAttemptPlanIdentityByPlaybackAttemptID(ctx context.Context, attemptID, planID string) (*AttemptPlanIdentityV3, error) {
-	record, err := s.GetAttemptByPlaybackAttemptID(ctx, attemptID)
-	if err != nil {
-		return nil, err
+func (s *MemoryPlanStoreV3) GetAttemptPlanIdentityByPlaybackAttemptID(_ context.Context, attemptID, planID string) (*AttemptPlanIdentityV3, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	record, ok := s.attempts[attemptID]
+	if !ok || !record.ExpiresAt.After(time.Now()) {
+		return nil, ErrSessionNotFound
 	}
-	return attemptPlanIdentityFromRecordV3(record, planID), nil
+	copyRecord := record
+	return s.attemptPlanIdentityLocked(&copyRecord, planID), nil
 }
 
 func (s *MemoryPlanStoreV3) RecordRouteEvent(_ context.Context, record RouteEventRecordV3) (bool, error) {
@@ -643,9 +757,20 @@ func (s *MemoryPlanStoreV3) ApplyProgress(_ context.Context, sessionID string, s
 		return ProgressReceiptV3{}, ErrAttemptStoppedV3
 	}
 	if sample.Sequence > record.LastSequence {
+		now := time.Now()
 		applied := sample
 		record.LastSequence, record.LastSample = sample.Sequence, &applied
-		record.LastSampleAt = time.Now()
+		record.LastSampleAt = now
+		if s.pausedAt == nil {
+			s.pausedAt = make(map[string]time.Time)
+		}
+		if sample.IsPaused {
+			if _, alreadyPaused := s.pausedAt[sessionID]; !alreadyPaused {
+				s.pausedAt[sessionID] = now
+			}
+		} else {
+			delete(s.pausedAt, sessionID)
+		}
 		s.attempts[attemptID] = *record
 		return ProgressReceiptV3{Outcome: ProgressAppliedV3, Accepted: &sample}, nil
 	}
@@ -694,6 +819,7 @@ func (s *MemoryPlanStoreV3) StopAttempt(_ context.Context, sessionID, stopID str
 	record.StoppedAt = &now
 	record.StopID = stopID
 	record.LastSampleAt = now
+	delete(s.pausedAt, sessionID)
 	s.attempts[attemptID] = *record
 	receipt := StopReceiptV3{StopID: stopID}
 	if record.LastSample != nil {

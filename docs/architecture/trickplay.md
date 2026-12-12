@@ -3,8 +3,9 @@
 Trickplay previews are the thumbnails a player shows while the viewer hovers
 over or drags the seek bar. Silo generates them per media file, for the video
 libraries whose `trickplay_enabled` setting is on (off by default), as JPEG
-sprite sheets of thumbnails, and publishes a manifest that says how to cut
-them. `internal/trickplay` owns the queue, the manifests, and the storage
+sprite sheets of thumbnails, or imports them from a sidecar another tool wrote
+beside the video (see [Sidecars](#sidecars)), and publishes a manifest that
+says how to cut them. `internal/trickplay` owns the queue, the manifests, and the storage
 lifecycle; `internal/mediasample` decodes and tiles the frames (see
 [media sampling](media-sampling.md#sheets)).
 
@@ -13,10 +14,14 @@ lifecycle; `internal/mediasample` decodes and tiles the frames (see
 A library opts in through `trickplay_enabled` on the v2 library resources
 (`createLibrary`, `updateLibrary`); `trickplay_supported` reports whether the
 server can generate them (an assets store is configured), and
-`GET /api/v2/libraries/capabilities` reports `trickplay: true`. Turning it on or off, or changing
-the library's type or whether it is enabled, runs a reconcile pass right away
-on the server that handled the change; turning it off, disabling the library,
-or changing it to a non-video type deletes the library's previews.
+`GET /api/v2/libraries/capabilities` reports `trickplay: true`.
+`trickplay_generate` (on by default, capability `trickplay_sidecars`) makes
+previews with FFmpeg for files without a usable sidecar; off, the library only
+imports sidecars and keeps the FFmpeg previews it already has. Changing
+either, the library's type, or whether it is enabled runs a reconcile pass
+right away on the server that handled the change; turning previews off,
+disabling the library, or changing it to a non-video type deletes the
+library's previews.
 
 ## The row
 
@@ -29,6 +34,7 @@ manifest.
 | `pending` | Waiting for `available_at`, then for a server to claim it. |
 | `running` | Leased by `lease_owner` until `lease_expires_at`. |
 | `ready` | The last generation published. |
+| `pending`, `available_at` = infinity | Parked: its library only imports sidecars and none is usable (`sidecar_status`). A scan seeing its sidecars change, the file changing, or the library generating again requeues it. |
 | `unusable` | The file cannot yield sheets: four permanent-cause failures in a row (`no_stream`, `invalid_data`); it waits until the file changes. Rows marked `unusable` before `damaged_failures` existed got there on one such failure; the migration leaves them, and only the usual requeues (a changed file, a newer algorithm, an administrator's regenerate) bring them back. |
 
 A row in any state may also carry a published manifest (`revision` and the
@@ -70,10 +76,13 @@ serializes it across servers.
   server's own (a shutdown, no transcode node to run on) returns the row
   without counting a failure.
 
-`recipe_version` is the newest generation algorithm (`AlgorithmVersion`)
-that has touched a row. A server claims, requeues, and invalidates only rows
-at or below its own version, so servers on different versions during a
-rolling upgrade never undo each other's work. The one exception is the HDR
+`recipe_version` is the newest queue version (`AlgorithmVersion`) that has
+touched a row. A server claims, requeues, and invalidates only rows at or
+below its own version, so servers on different versions during a rolling
+upgrade never undo each other's work: version 2 servers import sidecars,
+which version 1 servers would replace with FFmpeg sheets. How sheets are made
+is versioned separately, in the recipe string (`sheetsVersion`), so raising
+the queue version regenerates nothing. The one exception is the HDR
 conversion check (reconcile step 5), which servers at the same version but
 with a different classification can repeat, at most once per walk of the
 queue.
@@ -90,10 +99,15 @@ so a large library drains without waiting for the next scheduled task:
    opted-in libraries that have no row.
 3. Deletes the rows of libraries that opted out, are disabled, or no longer
    have a video type; their sheets are queued for deletion.
-4. Requeues finished rows whose sheets no longer fit: made by an older
-   algorithm, with other settings (`published_recipe`), in another store, or
-   from a different file. An `unusable` row is requeued when its file
-   changes.
+4. Requeues finished and parked rows whose sheets no longer fit: made by an
+   older algorithm, with other settings (`published_recipe`; FFmpeg sheets a
+   library that stopped generating keeps are left alone), in another store,
+   or from a different file; whose sidecars a scan saw change
+   (`observed_sidecar_fp` differs from `evaluated_sidecar_fp`), which also
+   wakes a row backing off after failures; or parked in a library that
+   generates again. An `unusable` or parked row is requeued
+   when its file changes. A requeue forgets `sidecar_status`, so the next
+   attempt reads the sidecar again.
 5. Checks the HDR conversion of the finished rows among the next 5,000 queue
    rows, in file order from a cursor kept in the database
    (`trickplay_tone_map_cursor`), so the whole queue is covered over successive
@@ -265,6 +279,95 @@ the lease, and the uploads; a node only decodes and tiles
 - The request carries a hardware attempt and a software attempt; a node
   whose accelerator cannot decode drops the hardware attempt.
 
+## Sidecars
+
+[Media Preview Generator](https://github.com/stevezau/media_preview_generator)
+and Jellyfin or Emby themselves can write previews beside a video. Silo reads
+two layouts, with the video's file name minus its extension as `<stem>`:
+
+- A Jellyfin "saved with media" folder, `<stem>.trickplay/<width> -
+  <columns>x<rows>/<n>.jpg`: full-grid sheets, black after the last
+  thumbnail. The resolution folder whose width is closest to the recipe's
+  and whose sheets fit 3200 pixels is copied as it is, once every sheet
+  decodes as a JPEG of the folder's grid. A tile's width is the
+  sheet's width over its columns, so portrait video, which writers scale to
+  narrower tiles, keeps its own. The layout records no interval, so it is the
+  journal's when it names one (below), else `playback.trickplay_interval_seconds`.
+  Without a frame count, Silo allows one sheet more or fewer than expected.
+  It estimates the frame count from the last visible tile and allows up to two
+  extra frames. For more than 15 expected frames, at least two thirds must be
+  visible. This tolerates dark endings, but a small interval mismatch can still
+  put previews at the wrong times. Silo and the writer should use the same
+  interval (both default to 10 seconds).
+- An Emby/Roku BIF file, `<stem>.bif`, `<stem>-<width>.bif`, or
+  `<stem>-<width>-<interval>.bif`. Its index gives the interval (timestamps
+  in units of the header's multiplier, which Media Preview Generator sets to
+  the interval with timestamps 0, 1, 2...; other writers leave it 0, meaning
+  1000 ms, and count seconds) and the frame count, which must fit the
+  duration to within 5%. Its frames are drawn onto sheets of Silo's grid for
+  their size and encoded at quality 80. The longest matching video stem wins.
+  If both `Clip.mkv` and `Clip-2.mkv` exist, `Clip-2.bif` belongs to `Clip-2.mkv`.
+
+A `.trickplay` folder is tried first, then BIF files by how close their names'
+width and interval are to the recipe's, four sidecars at most. An optional JSON journal beside the
+sidecar (`<resolution folder>/0.jpg.meta` or `<bif>.meta`), as Media Preview
+Generator writes it, schema 1, names the source file by
+`source_fingerprint` (`[dev, ino, size, mtime_ns, ctime_ns]`, of which only
+the size and modification time are compared, to within a second) or by
+`source_size` and `source_mtime`. A journal naming another version of the
+video makes the sidecar stale; a missing or unrecognized journal, or one this
+server may not read, proves nothing, and an error reading one that is there
+retries the job. A writer may add `interval_seconds` and `frame_count`, which a
+Jellyfin folder otherwise lacks; the frame count must fit the duration to
+within 5%, as a BIF's must.
+
+Reading goes through an `os.Root` on the video's folder, opening files
+non-blocking and only as regular files with size caps, and folders only once
+a stat shows a folder (a FIFO named like one would block the open), and
+uploads exactly the bytes it validated. A Jellyfin folder's sheets, stored as they are, may
+take no more than their pixels as raw RGB, so padded or hard-linked sheets
+cannot fill the store, and the sheets one job stores across every sidecar it
+tries 1 GiB in all, BIF sheets included, which Silo encodes from frames that
+may take far less; a job stops trying sidecars once it reaches that. An
+import also decodes no more than 4 Gi pixels of sheets or frames. Imported sheets publish under `published_recipe`
+`sidecar_trickplay:<recipe>` or `sidecar_bif:<recipe>`, so a settings change
+reads them again.
+
+- A job lists the video's folder first. With a usable sidecar it imports it.
+  Otherwise it records what it saw (`evaluated_sidecar_fp`, `sidecar_status`)
+  and FFmpeg makes the sheets, or, in a library that only imports, parks the
+  row, keeping published FFmpeg sheets of the file as it is now and queuing
+  any others for deletion. A sidecar refused partway gives up the revision it
+  started uploading. A sidecar already refused and unchanged since is not read
+  again until a requeue or a regenerate forgets the verdict; a reconcile pass
+  requeues one refused under other preview settings (`sidecar_recipe`), such
+  as a `.trickplay` folder made at an interval Silo has since been set to.
+- A sidecar that vanished or changed while it was read returns the row for a
+  minute. A sidecar this server may not read, such as one another media
+  server wrote under its own user, is invalid, as is a file where a folder
+  belongs or a dangling link. An I/O error counts as a failure. A server that
+  cannot list the folder, or reads the file through a relay, hands the file back for an hour
+  when a scan saw a sidecar there or the library only imports, and otherwise
+  generates as before.
+- Video library scans record the `.trickplay` folders and `.bif` files of the
+  directories they read (`scanner.TrickplaySidecarListing`), from listings
+  the walk already makes. After the scan, `Service.CheckSidecars` fingerprints
+  the sidecars of each queued file in those directories (names, sizes, and
+  modification times to the second of each BIF, folder, sheet, and journal;
+  no device or inode numbers, which differ between mounts) into
+  `observed_sidecar_fp`, and a reconcile pass
+  requeues rows whose fingerprint differs from the one their last attempt
+  read, including one backing off after failures. A sidecar written while a
+  job runs is therefore picked up after it finishes.
+- Real-time monitoring and autoscan resolve a change to a `.bif` file, a
+  `.trickplay` folder, or anything inside one to a scan of the video's folder
+  (`scanner.TrickplaySidecarOwner`, used by `internal/scantrigger` beside the
+  rule that widens a `Subs/` folder), so a sidecar that appears or disappears
+  is checked within seconds. As for other sidecars, a change directly under a
+  flat library's root waits for the next library scan.
+- A library that only imports is skipped by the HDR conversion check
+  (reconcile step 5): it keeps whatever sheets it has and cannot make new ones.
+
 ## Serving
 
 A manifest is served only while all of these hold:
@@ -334,17 +437,22 @@ operations (`internal/trickplay/admin.go`):
 - `getAdminItemTrickplay` reports each of an item's media files (a series
   covers every episode file): its state, `off` when the library does not
   generate previews, whether players are served previews now, the failure
-  count and last error, and the published sheets' size. Failures stay
-  visible here rather than only in logs.
+  count and last error, the published sheets' size, where they came from
+  (`source`: `generated`, `sidecar_trickplay`, or `sidecar_bif`), and why the
+  file has no sidecar previews (`sidecar_status`: `awaiting_sidecar`,
+  `sidecar_stale`, or `sidecar_invalid`). Failures stay visible here rather
+  than only in logs.
 - `regenerateAdminItemTrickplay` requeues the item's rows ahead of the
-  backlog and clears their backoff, including `unusable` rows. A row being
+  backlog and clears their backoff and sidecar verdict, including `unusable`
+  and parked rows. A row being
   generated is left to finish, and published sheets keep serving until the
   new ones publish. It checks the current library setting and answers 409
   `capability_disabled` when none of the files belongs to an opted-in
   library. Eligible files not yet reconciled are queued by the same request. A replay after the work
   finishes makes the previews again, so it is non-retryable.
 - `listAdminTrickplayLibraries` counts each enabled, opted-in video library's
-  generation states. Tracked files that become ineligible count as `unusable`;
+  generation states, with `trickplay_generate` and the pending files parked
+  until a usable sidecar arrives (`awaiting_sidecar`). Tracked files that become ineligible count as `unusable`;
   ineligible files never added to the queue are excluded. Retained published
   sheets still contribute to storage bytes.
 
