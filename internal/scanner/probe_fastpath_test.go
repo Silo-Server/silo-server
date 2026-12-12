@@ -8,11 +8,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/google/go-cmp/cmp"
 	"github.com/prometheus/client_golang/prometheus"
 )
 
@@ -407,8 +407,8 @@ func assertContainerProbeParity(t *testing.T, ffprobe, path string, requireConta
 	if err != nil {
 		t.Fatal(err)
 	}
-	if diff := cmp.Diff(want, got); diff != "" {
-		t.Fatalf("scanner probe differs from FFprobe (-want +got):\n%s", diff)
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("scanner probe differs from FFprobe\nwant: %+v\n got: %+v", want, got)
 	}
 	if requireContainer {
 		assertProbeProcesses(t, ffprobe, path, 0)
