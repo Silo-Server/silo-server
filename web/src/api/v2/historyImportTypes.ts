@@ -27,3 +27,21 @@ export function historyImportRunFromV2(
     mapping_id: run.mapping_id === undefined ? undefined : Number(run.mapping_id),
   };
 }
+
+// Events and HTTP responses can arrive out of order. Import runs have no
+// revision, but fetched counts advance and terminal states are immutable.
+export function latestImportRun<T extends PersonalImportRun>(
+  current: T | undefined,
+  incoming: T,
+): T {
+  if (!current) return incoming;
+  if (current.terminal) return current;
+  if (incoming.terminal) return incoming;
+  if (
+    incoming.fetched < current.fetched ||
+    (incoming.status === "queued" && current.status !== "queued") ||
+    (current.status === "canceling" && incoming.status !== "canceling")
+  )
+    return current;
+  return incoming;
+}

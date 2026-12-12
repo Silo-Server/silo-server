@@ -1,3 +1,4 @@
+import { latestImportRun } from "@/api/v2/historyImportTypes";
 import { useMutation, useQuery, useQueryClient, useInfiniteQuery } from "@tanstack/react-query";
 import {
   adminImportScope,
@@ -183,16 +184,22 @@ export function useAdminHistoryImportRuns(sourceId?: number, enabled = true) {
       if (adminImportScope() !== scope)
         throw new Error(t("web.admin.historyImport.toast.profileChanged"));
       const page = await getAdminImportRunsPage(sourceId, pageParam, profileContext);
-      const items = await Promise.all(
+      const runs = await Promise.all(
         page.items.map(async (run) => {
           if (!importRunActive(run)) return run;
           const key = [...adminKeys.historyImportAdminRun(run.id), scope];
           const previous = queryClient.getQueryData<AdminImportRun>(key);
-          const latest = await getAdminImportRun(run.id, previous?.location, profileContext);
-          queryClient.setQueryData(key, latest);
-          return latest;
+          return getAdminImportRun(run.id, previous?.location, profileContext);
         }),
       );
+      // An event can advance any row while the other monitors are loading.
+      const items = runs.map((run, index) => {
+        if (page.items[index]?.terminal) return run;
+        const key = [...adminKeys.historyImportAdminRun(run.id), scope];
+        const latest = latestImportRun(queryClient.getQueryData<AdminImportRun>(key), run);
+        queryClient.setQueryData(key, latest);
+        return latest;
+      });
       return { ...page, items };
     },
     getNextPageParam: (last, _pages, _lastParam, params) =>

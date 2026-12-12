@@ -21,7 +21,11 @@ export {
   historyImportSourceFromV2,
   type PersonalImportRun,
 } from "@/api/v2/historyImportTypes";
-import { historyImportRunFromV2, historyImportSourceFromV2 } from "@/api/v2/historyImportTypes";
+import {
+  latestImportRun,
+  historyImportRunFromV2,
+  historyImportSourceFromV2,
+} from "@/api/v2/historyImportTypes";
 import type { PersonalImportRun } from "@/api/v2/historyImportTypes";
 function importContext() {
   const context = captureProfileRequestContext();
@@ -127,7 +131,11 @@ export function useHistoryImportRun(id?: string) {
       const metadata = h.metadata();
       if (metadata.location && metadata.location !== runLocation(id!))
         throw new Error(t("web.common.toast.historyImport.unexpectedLocation"));
-      return { ...historyImportRunFromV2(run), ...metadata, location: runLocation(id!) };
+      return latestImportRun(client.getQueryData<PersonalImportRun>(queryKey), {
+        ...historyImportRunFromV2(run),
+        ...metadata,
+        location: runLocation(id!),
+      });
     },
     enabled: !!id,
     retry: false,

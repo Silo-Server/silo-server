@@ -1,3 +1,4 @@
+import { adminImportScope } from "@/api/v2/adminHistoryImports";
 import { adminSessionsKey } from "@/api/v2/adminSessionsCache";
 import { adminDownloadPreparationsKey } from "@/api/v2/adminDownloadPreparations";
 import { makePreparation, makePreparationList } from "@/test/downloadPreparations";
@@ -1159,6 +1160,153 @@ describe("RealtimeEventsProvider", () => {
     });
     expect(queryClient.getQueryData(refreshSignal)).toBe(1);
     expect(queryClient.getQueryState(homeRow)?.isInvalidated).toBe(true);
+  });
+
+  it("applies import progress only to the current authority's known run", async () => {
+    setProfileId("primary");
+    mockState.profile = { id: "primary", has_pin: false };
+    const client = new QueryClient();
+    const key = historyImportKeys.run("run");
+    const current = [...key, adminImportScope()];
+    const other = [...key, "another-session"];
+    const run = {
+      id: "run",
+      user_id: 1,
+      profile_id: "primary",
+      status: "running",
+      fetched: 25,
+      terminal: false,
+      cancelable: false,
+      retryAfterMs: 2000,
+      location: "/api/v2/history-imports/runs/run",
+    };
+    client.setQueryData(current, run);
+    client.setQueryData(other, run);
+    await renderProvider(client);
+    await act(async () => {
+      FakeWebSocket.instances[0]!.emitMessage({
+        type: "event",
+        channel: "history_import",
+        event: "history_import.completed",
+        data: {
+          id: "run",
+          user_id: 1,
+          profile_id: "primary",
+          status: "completed",
+          fetched: 50,
+          warnings: null,
+          unmatched_samples: null,
+        },
+      });
+    });
+    expect(client.getQueryData(current)).toEqual({
+      ...run,
+      status: "completed",
+      fetched: 50,
+      terminal: true,
+      warnings: [],
+      unmatched_samples: [],
+    });
+    expect(client.getQueryData(other)).toEqual(run);
+    expect(client.getQueryData(key)).toBeUndefined();
+    expect(
+      client.getQueryData([...adminKeys.historyImportAdminRun("run"), adminImportScope()]),
+    ).toBeUndefined();
+  });
+
+  it("updates matching admin import pages and detail without losing monitor metadata", async () => {
+    setProfileId("primary");
+    mockState.profile = { id: "primary", has_pin: false };
+    const client = new QueryClient();
+    const scope = adminImportScope();
+    const detail = [...adminKeys.historyImportAdminRun("run"), scope];
+    const list = adminKeys.historyImportAdminRuns({ source_id: 1 });
+    const run = {
+      id: "run",
+      user_id: 2,
+      profile_id: "child",
+      status: "running",
+      fetched: 25,
+      terminal: false,
+      cancelable: true,
+      played_since: "2026-01-01",
+      retryAfterMs: 2000,
+    };
+    const pages = { pages: [{ items: [] }, { items: [run] }], pageParams: [undefined, "next"] };
+    client.setQueryData(detail, run);
+    client.setQueryData([...list, scope], pages);
+    client.setQueryData([...list, "other"], pages);
+    await renderProvider(client);
+    await act(async () => {
+      FakeWebSocket.instances[0]!.emitMessage({
+        type: "event",
+        channel: "history_import",
+        event: "history_import.cancelled",
+        data: {
+          id: "run",
+          user_id: 2,
+          profile_id: "child",
+          status: "cancelled",
+          fetched: 50,
+          error_message: "cancelled",
+        },
+      });
+    });
+    const updated = {
+      ...run,
+      status: "cancelled",
+      fetched: 50,
+      terminal: true,
+      cancelable: false,
+      warnings: [],
+      unmatched_samples: [],
+    };
+    expect(client.getQueryData(detail)).toEqual(updated);
+    expect(client.getQueryData([...list, scope])).toEqual({
+      ...pages,
+      pages: [{ items: [] }, { items: [updated] }],
+    });
+    expect(client.getQueryData([...list, "other"])).toEqual(pages);
+  });
+
+  it("does not roll back import progress, cancellation or a terminal result on late events", async () => {
+    setProfileId("primary");
+    mockState.profile = { id: "primary", has_pin: false };
+    const client = new QueryClient();
+    const key = [...historyImportKeys.run("run"), adminImportScope()];
+    const run = {
+      id: "run",
+      user_id: 1,
+      profile_id: "primary",
+      status: "running",
+      fetched: 25,
+      terminal: false,
+      cancelable: false,
+    };
+    client.setQueryData(key, run);
+    await renderProvider(client);
+    const emit = async (status: string, fetched: number) =>
+      act(async () => {
+        FakeWebSocket.instances[0]!.emitMessage({
+          type: "event",
+          channel: "history_import",
+          event: "history_import.updated",
+          data: { ...run, status, fetched },
+        });
+      });
+    await emit("running", 50);
+    await emit("running", 25);
+    expect(client.getQueryData(key)).toMatchObject({ status: "running", fetched: 50 });
+    client.setQueryData(key, { ...run, status: "canceling" });
+    await emit("running", 50);
+    expect(client.getQueryData(key)).toMatchObject({ status: "canceling" });
+    await emit("completed", 75);
+    await emit("running", 75);
+    expect(client.getQueryData(key)).toMatchObject({
+      status: "completed",
+      terminal: true,
+      fetched: 75,
+    });
   });
 
   // A bulk import sends an event per run change. The admin page's runs list

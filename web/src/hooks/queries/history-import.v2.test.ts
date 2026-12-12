@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { historyImportKeys } from "./keys";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
@@ -24,10 +25,11 @@ vi.mock("@/api/client", async (original) => ({
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
-function wrapper() {
-  const client = new QueryClient({
+function wrapper(
+  client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: 3 } },
-  });
+  }),
+) {
   return ({ children }: { children: ReactNode }) =>
     createElement(QueryClientProvider, { client }, children);
 }
@@ -39,6 +41,18 @@ afterEach(() => {
 });
 
 describe("durable personal import monitor", () => {
+  it("keeps a realtime completion when an earlier poll resolves", async () => {
+    const client = new QueryClient();
+    const key = [...historyImportKeys.run("run"), ":1:owner"];
+    vi.mocked(v2).mockImplementationOnce(async () => {
+      client.setQueryData(key, { id: "run", status: "completed", terminal: true });
+      return { id: "run", status: "running", terminal: false } as never;
+    });
+    renderHook(() => useHistoryImportRun("run"), { wrapper: wrapper(client) });
+    await act(async () => {});
+    expect(client.getQueryData(key)).toMatchObject({ status: "completed" });
+  });
+
   it("honors polling interval and stops after terminal cancellation", async () => {
     vi.useFakeTimers();
     let reads = 0;
