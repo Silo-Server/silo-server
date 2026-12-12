@@ -195,7 +195,7 @@ export default function Recommendations() {
       {isError && rows.length > 0 && (
         <RefreshFailedNotice
           className="mx-4 sm:mx-6 lg:mx-10 xl:mx-12"
-          message={t("web.settings.notInterestedList.refreshFailed")}
+          message={t("web.library.recommended.refreshFailed")}
           error={error}
           onRetry={() => void refetch()}
           retrying={isFetching}

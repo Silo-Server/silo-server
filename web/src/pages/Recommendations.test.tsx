@@ -41,7 +41,7 @@ describe("For You load failures", () => {
     });
     await client.invalidateQueries({ queryKey: key });
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("may be out of date");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't refresh recommendations.");
     expect(screen.getByText("Beacon")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
     client.clear();
