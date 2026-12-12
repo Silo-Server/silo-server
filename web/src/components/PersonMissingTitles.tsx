@@ -208,9 +208,7 @@ export default function PersonMissingTitles({
   return (
     <div className="space-y-4">
       {refreshFailed}
-      {requestsOff ? (
-        <p className="text-muted-foreground text-sm">{t("web.person.missingRequestsOff")}</p>
-      ) : featureStatus.isError ? (
+      {featureStatus.isError ? (
         <div
           className="text-muted-foreground flex flex-wrap items-center gap-3 text-sm"
           role="alert"
@@ -221,6 +219,8 @@ export default function PersonMissingTitles({
             {t("common.retry")}
           </Button>
         </div>
+      ) : requestsOff ? (
+        <p className="text-muted-foreground text-sm">{t("web.person.missingRequestsOff")}</p>
       ) : null}
       <div className={gridClasses}>
         {items.map((item) => (

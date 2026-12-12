@@ -155,19 +155,26 @@ it.each([
   expect(screen.queryAllByRole("link")).toHaveLength(0);
 });
 
-it("says the request status failed and reads it again on retry", async () => {
-  // The inert cards are explained, and the viewer can read the status again.
-  featureStatus.isError = true;
-  load.mockResolvedValue({ tmdb_linked: true, items: [title()] });
-  mount();
+it.each([
+  ["", undefined],
+  // A list cached while requests were off says so, but they may be on now.
+  [" over a list read while requests were off", "requests_disabled"],
+] as const)(
+  "says the request status failed%s and reads it again on retry",
+  async (_case, reason) => {
+    // The inert cards are explained, and the viewer can read the status again.
+    featureStatus.isError = true;
+    load.mockResolvedValue({ tmdb_linked: true, items: [title(reason)] });
+    mount();
 
-  expect(await screen.findByText("Heat")).toBeTruthy();
-  expect(screen.getByText(/Can't check whether requests are on/)).toBeTruthy();
-  expect(screen.queryByText(/Can't load the titles/)).toBeNull();
-  await userEvent.click(screen.getByRole("button", { name: /retry|try again/i }));
-  expect(featureStatus.refetch).toHaveBeenCalled();
-  expect(load).toHaveBeenCalledTimes(1);
-});
+    expect(await screen.findByText("Heat")).toBeTruthy();
+    expect(screen.getByText(/Can't check whether requests are on/)).toBeTruthy();
+    expect(screen.queryByText(/Can't load the titles/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /retry|try again/i }));
+    expect(featureStatus.refetch).toHaveBeenCalled();
+    expect(load).toHaveBeenCalledTimes(1);
+  },
+);
 
 it("reloads a list cached while requests were off once requests are on", async () => {
   load

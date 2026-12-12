@@ -39,3 +39,33 @@ it("leaves request queries it has nothing to change in alone", async () => {
 
   expect(client.getQueryState(requestKeys.status())?.status).toBe("error");
 });
+
+it("leaves a request list whose refresh failed alone even when it holds the title", async () => {
+  // The failed refresh keeps its retry and stops paging over old pages; the
+  // settled toggle reloads the list anyway.
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Promise.reject(new TypeError("offline"))),
+  );
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const list = requestKeys.personMissing("7", undefined);
+  client.setQueryData(list, {
+    pages: [{ items: [{ media_type: "movie", tmdb_id: 949, in_watchlist: false, request: {} }] }],
+    pageParams: [undefined],
+  });
+  await client
+    .fetchQuery({ queryKey: list, queryFn: () => Promise.reject(new Error("down")), staleTime: 0 })
+    .catch(() => undefined);
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+  const { result } = renderHook(() => useToggleWatchlistTitle(), { wrapper });
+
+  await act(() =>
+    result.current
+      .mutateAsync({ mediaType: "movie", tmdbID: 949, inWatchlist: false, title: "Heat" })
+      .catch(() => undefined),
+  );
+
+  expect(client.getQueryState(list)?.status).toBe("error");
+});

@@ -175,12 +175,15 @@ function setCachedInWatchlist(
   tmdbID: number,
   inWatchlist: boolean,
 ) {
-  // A query with nothing to change is left alone: rewriting its data would
-  // also clear a failed read's error.
-  queryClient.setQueriesData({ queryKey: requestKeys.all }, (data: unknown) => {
+  // Writing a query's data also clears a failed read's error, so a query
+  // with nothing to change is left alone, and so is one whose last read
+  // failed: the settled toggle reloads it.
+  for (const query of queryClient.getQueryCache().findAll({ queryKey: requestKeys.all })) {
+    if (query.state.status === "error") continue;
+    const data = query.state.data;
     const next = patchCachedInWatchlist(data, mediaType, tmdbID, inWatchlist);
-    return next === data ? undefined : next;
-  });
+    if (next !== data) queryClient.setQueryData(query.queryKey, next);
+  }
 }
 
 function isWatchlistCatalogQuery(queryKey: readonly unknown[]): boolean {
