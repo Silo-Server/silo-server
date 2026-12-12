@@ -16,6 +16,117 @@ display token, at push registration. Android fetches `GET /api/v2/notifications/
 through the app's normal auth path, which refreshes on `401`, and needs no display
 token.
 
+## Mobile delivery retries
+
+The server sends each alert with its attempt ID as the relay idempotency key.
+Before the first POST, the worker saves the start time, the registration's
+`last_seen_at` and a digest of the relay origin, deployment and destination.
+The worker must still hold a live claim after acquiring the row locks
+to reserve a send or record its result. If the lease expires, the retry
+worker can reclaim the attempt and consult the original relay ledger.
+
+The worker checks the account, profile, token hashes, routing fields and
+registration eligibility again when reserving each POST. A changed destination
+stops a first submission with `device_changed`. A refresh with the same token
+can still replay the key. Database locks end before network I/O, so a change
+after reservation can still race a POST. The registration check at finalization
+protects the newer device state.
+
+A renewed capability for the same deployment can replay that key.
+The sender saves a renewal only if the stored origin, deployment and capability
+still match. A concurrent rotation, replacement or clear takes precedence.
+A first submission rejected before dispatch can move to a replacement
+deployment. For a 401 the sender releases the reservation before credential
+recovery. For a 429 from the relay's ingress, deployment or device limiter,
+it clears the owner and both timestamps in the transaction that schedules
+the retry. The retry keeps the original key and respects `Retry-After`.
+A provider limit, an unrecognized 429 or a refusal on replay keeps the
+original owner. The sender controls each POST so a transparent HTTP retry
+cannot hide a lost reply behind a later refusal.
+
+An earlier server may have sent a claimed row even when its attempt count is
+zero. On reclaim, an unknown owner or five minutes or less left in the 24 hour
+replay window stops the attempt before credential lookup. The worker also
+stops if the destination changed. If the device now belongs
+to another account or profile, an unsent attempt records `device_reassigned`.
+An attempt with an outstanding submission records `delivery_unknown`.
+The worker logs `device_reassigned` with the attempt ID.
+
+A worker with a known owner can retry a temporary credential failure. If it
+exhausts its retries with a submission still unresolved, the result is
+`delivery_unknown`. The same applies if the first POST loses its reply on
+the last available try. An attempt that never submitted a push keeps its
+credential error.
+
+A terminal provider rejection ends that attempt. Only a device rejection for
+the same registration can disable the device. The server reads
+`provider_reason`, `device_action` and the optional APNs `invalidated_at_ms`
+from the relay error, with a fallback to older relay messages. If the app
+registers the same token again, the sender can still retrieve the result for
+the original key. A cached reply settles the attempt. The worker updates
+device history or disables a device only if its registration still matches
+the original timestamp and destination.
+
+The worker reserves the last five seconds of its lease to record the result.
+After locking the attempt, PostgreSQL checks the lease and schedules any retry
+in the same write. It uses one clock reading for the normal delay, the relay's
+`Retry-After` in seconds or as an HTTP date, and the replay deadline.
+
+The worker stops if a delay exceeds 23 hours or the retry would reach or pass
+the original deadline. For example, after two successive provider requests to
+wait 12 hours, it records the second refusal immediately. It keeps the
+provider's reason because the relay confirmed the result for that key.
+
+If the worker stops locally or later requests hit only admission limits,
+the last confirmed provider refusal still describes the attempt. Before a
+new POST, the worker clears the stored reply in the reservation transaction.
+It restores the earlier refusal only when the new request could not have
+dispatched. A target mismatch during a server identity outage is one such
+refusal. A crash or lost reply leaves delivery uncertain until the relay
+answers for that key again.
+
+When a bound attempt stops locally, the worker keeps the full stored
+message, HTTP status and relay request ID. It uses the local explanation
+as the failure message only if the attempt has no saved message. The worker
+logs the stop reason with the attempt ID and, for a known admission limit,
+the limiter code. The worker keeps unfamiliar codes out of the log.
+
+During backoff, `upstream_reason` holds the last error code. If the worker
+closes the attempt as `delivery_unknown`, it saves the code that this
+classification replaces in `relay_error_code`. This includes an unfamiliar
+429 code from a proxy. A confirmed provider refusal keeps its original
+`upstream_reason`. The sender never uses `relay_error_code` to decide
+whether to retry or retire a device.
+
+A replay can fail before the relay consults its ledger. For example, an
+ingress limit can return 429 even if the original push was accepted. When
+retries run out, that refusal, a gateway timeout or a dispatch still in
+progress leaves the earlier delivery unknown. If the final POST gets a
+refusal, the attempt keeps its HTTP status and relay request ID when
+available, with the refusal code and message in `failure_message`. The relay's
+`upstream_rate_limited`, `upstream_auth_error` and `upstream_unavailable`
+responses report a known failure for that key. Neither kind of failure
+changes the registration.
+
+### Queue compatibility
+
+The dispatcher, retry sweep and administrator test sends share the same
+relay ownership contract. Earlier workers ignore `relay_owner`. They can
+replay an alert accepted by deployment A through deployment B, whose
+ledger has no record of it.
+
+A nonempty `relay_owner` binds the attempt to its original ledger. Only a
+compatible worker can settle a bound attempt or a legacy retry with a
+`NULL` owner. That rule includes active claims and retries in backoff, even
+when `attempt_number` is zero. An empty string permits a first submission.
+Clearing a binding or resetting the outcome to `pending` loses the distinction.
+
+Queue state alone cannot establish database compatibility across releases.
+Under the [release policy](release-versioning.md#backups-and-rollback),
+release notes specify which versions can share a database. The
+[user manual](https://siloserver.org/docs/updates#if-the-update-fails)
+covers recovery from a failed update.
+
 ## Discovery
 
 ```

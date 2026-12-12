@@ -613,7 +613,24 @@
 # nothing, on the attempt or on its device or subscription.
 ./internal/notifications TestPushSkipsSendWithoutEnoughLeaseDB
 ./internal/notifications TestPushSendRunsInsideTheClaimLeaseDB
+./internal/notifications TestPushRetryRecordsWithOneConnectionDB
 ./internal/notifications TestPushLateFinishAfterReclaimLeavesTheNewClaimDB
+./internal/notifications TestPushExpiredClaimCannotFinalizeDB
+./internal/notifications TestPushRetryKeepsRelayOwnerDB
+./internal/notifications TestPushReclaimWithoutRelayCredentialDB
+./internal/notifications TestPushLostFirstReplyOnLastAttemptDB
+./internal/notifications TestPushFinalReplayEvidenceDB
+./internal/notifications TestPushRetryFitsOriginalWindowDB
+./internal/notifications TestPushRetryDateAtReplayDeadlineDB
+./internal/notifications TestPushExpiredAdmissionRefusalDB
+./internal/notifications TestPushProviderRefusalAcrossClaimsDB
+./internal/notifications TestPushRetryAfterRelayLimitDB
+./internal/notifications TestPushDestinationDuringIdentityLookupDB
+./internal/notifications TestPushCachedFCMRejectionDB
+./internal/notifications TestPushReassignedBeforeReplayDB
+./internal/notifications TestPushRetirementMatchesRegistrationDB
+./internal/notifications TestPushRetryAfterRejectedFirstSubmissionDB
+./internal/notifications TestPushAdoptsAdminReplacementOnFirstRejectionDB
 ./internal/notifications TestWebPushLateFinishAfterReclaimLeavesTheNewClaimDB
 
 # Session-less Android push retirement is ordered against registration by generation.

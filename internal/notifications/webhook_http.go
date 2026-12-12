@@ -185,20 +185,30 @@ const maxRetryAfter = 24 * time.Hour
 // parseRetryAfter interprets a Retry-After header in both RFC 9110 forms —
 // delta-seconds and HTTP-date — returning 0 when absent or unusable.
 func parseRetryAfter(header string, now time.Time) time.Duration {
+	delay, date := retryAfterHint(header)
+	if date != nil {
+		return min(max(date.Sub(now), 0), maxRetryAfter)
+	}
+	return delay
+}
+
+// Keep an HTTP date absolute until the clock that schedules the retry is
+// available. A delta in seconds needs no clock.
+func retryAfterHint(header string) (time.Duration, *time.Time) {
 	header = strings.TrimSpace(header)
 	if header == "" {
-		return 0
+		return 0, nil
 	}
-	delay := time.Duration(0)
-	if seconds, err := strconv.Atoi(header); err == nil {
-		delay = time.Duration(seconds) * time.Second
-	} else if when, err := http.ParseTime(header); err == nil {
-		delay = when.Sub(now)
+	// Clamp seconds before multiplying. A large positive delay can overflow
+	// time.Duration and look like a missing hint, allowing an early retry.
+	if seconds, err := strconv.ParseInt(header, 10, 64); err == nil || errors.Is(err, strconv.ErrRange) {
+		seconds = min(max(seconds, 0), int64(maxRetryAfter/time.Second))
+		return time.Duration(seconds) * time.Second, nil
 	}
-	if delay <= 0 {
-		return 0
+	if when, err := http.ParseTime(header); err == nil {
+		return 0, &when
 	}
-	return min(delay, maxRetryAfter)
+	return 0, nil
 }
 
 // classifyWebhookError maps transport errors to short diagnostic classes.
