@@ -162,8 +162,11 @@ it("says the request status failed and reads it again on retry", async () => {
   mount();
 
   expect(await screen.findByText("Heat")).toBeTruthy();
+  expect(screen.getByText(/Can't check whether requests are on/)).toBeTruthy();
+  expect(screen.queryByText(/Can't load the titles/)).toBeNull();
   await userEvent.click(screen.getByRole("button", { name: /retry|try again/i }));
   expect(featureStatus.refetch).toHaveBeenCalled();
+  expect(load).toHaveBeenCalledTimes(1);
 });
 
 it("reloads a list cached while requests were off once requests are on", async () => {

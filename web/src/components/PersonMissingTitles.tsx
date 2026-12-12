@@ -166,12 +166,7 @@ export default function PersonMissingTitles({
       <Button
         variant="outline"
         size="sm"
-        onClick={() => {
-          if (cursorRefused || held) return startOver();
-          // A list that loaded fine is not read again for a failed status.
-          if (!(featureStatus.isError && query.isSuccess)) void refetch();
-          if (featureStatus.isError) void featureStatus.refetch();
-        }}
+        onClick={() => (cursorRefused || held ? startOver() : void refetch())}
       >
         <RefreshCw className="size-4" />
         {t("common.retry")}
@@ -180,10 +175,9 @@ export default function PersonMissingTitles({
   );
   // A failed later page keeps the titles read so far; only a failed first
   // page replaces the grid. A failed refresh keeps the list it had, with a
-  // retry above it, whether or not the list has more to load; so does a
-  // failed request-status read, which leaves the cards inert.
+  // retry above it, whether or not the list has more to load.
   if (!query.data || refusal || cursorRefused || held) return loadFailed("py-16");
-  const refreshFailed = query.isRefetchError || featureStatus.isError ? loadFailed("py-6") : null;
+  const refreshFailed = query.isRefetchError ? loadFailed("py-6") : null;
 
   const linked = query.data.pages[0]?.tmdb_linked ?? false;
   if (!linked || items.length === 0) {
@@ -206,7 +200,8 @@ export default function PersonMissingTitles({
   // already_requested, and a list cached before then still reads requestable,
   // so the feature status decides as well. Until it loads, and while its last
   // read failed (the answer kept may predate an access change), cards stay inert.
-  const requestsOff = featureStatus.data?.requests_enabled === false || listSaysOff;
+  const requestsOff =
+    (!featureStatus.isError && featureStatus.data?.requests_enabled === false) || listSaysOff;
   const canRequest =
     !featureStatus.isError && featureStatus.data?.requests_enabled === true && !requestsOff;
 
@@ -215,6 +210,17 @@ export default function PersonMissingTitles({
       {refreshFailed}
       {requestsOff ? (
         <p className="text-muted-foreground text-sm">{t("web.person.missingRequestsOff")}</p>
+      ) : featureStatus.isError ? (
+        <div
+          className="text-muted-foreground flex flex-wrap items-center gap-3 text-sm"
+          role="alert"
+        >
+          <p>{t("web.person.missingRequestStatusFailed")}</p>
+          <Button variant="outline" size="sm" onClick={() => void featureStatus.refetch()}>
+            <RefreshCw className="size-4" />
+            {t("common.retry")}
+          </Button>
+        </div>
       ) : null}
       <div className={gridClasses}>
         {items.map((item) => (
