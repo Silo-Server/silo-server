@@ -181,10 +181,14 @@ func fileSnapshotConflict(table string, keys, values []snapshotColumnSpec) strin
 			identity = append(identity, column)
 		}
 		return renderSnapshotUpsert(table, keys, identity) + `
-			AND (t.override_source = 'manual' OR EXCLUDED.override_source = 'manual'
-				OR EXCLUDED.state = 'ambiguous'
-				OR (t.state = 'resolved'
-					AND (t.tmdb_id, t.imdb_id, t.tvdb_id) <> (EXCLUDED.tmdb_id, EXCLUDED.imdb_id, EXCLUDED.tvdb_id))
+			AND (EXCLUDED.state = 'ambiguous'
+				OR (t.state = 'resolved' AND (t.override_source = 'manual' OR EXCLUDED.override_source = 'manual'
+					OR (t.tmdb_id, t.imdb_id, t.tvdb_id) <> (EXCLUDED.tmdb_id, EXCLUDED.imdb_id, EXCLUDED.tvdb_id)))
+				OR (EXCLUDED.override_source = 'manual' AND EXISTS (
+					SELECT 1 FROM media_group_overrides o
+					WHERE o.media_folder_id = t.media_folder_id AND o.group_key_version = t.group_key_version
+						AND o.content_group_key = t.content_group_key
+				))
 				OR NOT EXISTS (
 					SELECT 1 FROM media_files f
 					WHERE f.media_folder_id = t.media_folder_id AND f.group_key_version = t.group_key_version
@@ -394,7 +398,8 @@ func queueProviderCheck(batch *pgx.Batch, folder *models.MediaFolder, g *models.
 // An episode omitting another version's tag is not a dispute. Return
 // the stored tags alone in that case. Only expand the group on conflicting
 // evidence, loss of a source or a manual correction. OFFSET 0 keeps the
-// gate inside the lateral query, ahead of the member lookup.
+// gate ahead of the member lookup. Lock the files used as evidence
+// until the snapshot commits so they cannot disappear mid-decision.
 const disputedGroupIDsSQL = `SELECT g.tmdb_id, g.imdb_id, g.tvdb_id,
 		COALESCE(f.file_path, ''), COALESCE(f.observed_root_path, ''),
 		COALESCE(f.identity_json ? 'identity_override', false),
@@ -413,7 +418,7 @@ const disputedGroupIDsSQL = `SELECT g.tmdb_id, g.imdb_id, g.tvdb_id,
 				OR NOT EXISTS (SELECT 1 FROM media_files s WHERE s.media_folder_id=$1
 					AND s.file_path=g.sample_file_path AND s.missing_since IS NULL
 					AND s.group_key_version=$2 AND s.content_group_key=$3))
-		OFFSET 0
+		OFFSET 0 FOR SHARE
 	) f ON true
 	WHERE g.media_folder_id=$1 AND g.group_key_version=$2 AND g.content_group_key=$3
 		AND g.state='resolved'
@@ -533,11 +538,14 @@ const fileSnapshotRepairSQL = `WITH candidates AS (
 	SELECT sample_observed_root_path FROM affected
 ), membership AS MATERIALIZED (
 	SELECT r.observed_root_path, m.groups,
+		CASE WHEN r.observed_root_path = $2 AND ($5 = 'ambiguous'
+			OR (m.files = 1 AND m.sample = $6)) THEN NULLIF($5, '') END AS new_state,
 		CASE WHEN m.groups = 1 THEN m.version ELSE 0 END AS version,
 		CASE WHEN m.groups = 1 THEN m.key ELSE '' END AS key
 	FROM roots r CROSS JOIN LATERAL (
 		SELECT count(DISTINCT (group_key_version, content_group_key)) AS groups,
-			min(group_key_version) AS version, min(content_group_key) AS key
+			min(group_key_version) AS version, min(content_group_key) AS key,
+			count(*) AS files, min(file_path) AS sample
 		FROM media_files WHERE media_folder_id = $1 AND observed_root_path = r.observed_root_path
 			AND missing_since IS NULL
 	) m
@@ -601,25 +609,25 @@ const fileSnapshotRepairSQL = `WITH candidates AS (
 	FROM chosen WHERE unrecorded AND groups = 1
 	ON CONFLICT DO NOTHING
 ), targets AS (
-	SELECT observed_root_path, groups, version, key FROM membership
+	SELECT observed_root_path, groups, version, key, new_state FROM membership
 	UNION
 	SELECT observed_root_path, groups,
 		CASE WHEN groups = 1 THEN group_key_version ELSE 0 END AS version,
-		CASE WHEN groups = 1 THEN content_group_key ELSE '' END AS key
-	FROM chosen
+		CASE WHEN groups = 1 THEN content_group_key ELSE '' END AS key, NULL
+	FROM chosen c WHERE NOT EXISTS (SELECT 1 FROM membership m WHERE m.observed_root_path = c.observed_root_path)
 ), repaired AS (
 	UPDATE observed_media_locations l
 	SET content_group_count = c.groups, primary_group_key_version = c.version, primary_content_group_key = c.key,
 		evidence_json = jsonb_set(l.evidence_json, '{group_count}', to_jsonb(c.groups)),
-		-- A file can reveal a conflict. Only a directory scan classifies
-		-- the whole location, including deliberate splits across groups.
-		state = CASE WHEN c.observed_root_path = $2 AND $5 = 'ambiguous' THEN $5 ELSE l.state END,
+		-- A file can reveal a conflict. Only the sole remaining file
+		-- can clear it without a directory scan.
+		state = COALESCE(c.new_state, l.state),
 		last_seen_at = statement_timestamp()
 	FROM targets c
 	WHERE l.media_folder_id = $1 AND l.observed_root_path = c.observed_root_path
 		AND ((l.content_group_count, l.primary_group_key_version, l.primary_content_group_key)
 			IS DISTINCT FROM (c.groups, c.version, c.key)
-			OR (c.observed_root_path = $2 AND $5 = 'ambiguous' AND l.state <> 'ambiguous'))
+			OR l.state <> c.new_state)
 )
 UPDATE scanned_media_groups g
 SET sample_file_path = c.file_path, sample_observed_root_path = c.observed_root_path,

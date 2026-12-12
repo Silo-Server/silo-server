@@ -1428,6 +1428,18 @@ func TestScanFileSurfacesConflictingTitleDB(t *testing.T) {
 	if err != nil || location == nil || location.State != "ambiguous" {
 		t.Errorf("want ambiguous location, got %+v, %v", location, err)
 	}
+	// Correcting just the clean file does not resolve its sibling.
+	if err := NewMediaIdentityOverrideRepository(pool).Upsert(ctx, models.MediaIdentityOverride{
+		MediaFolderID: folder.ID, Scope: "file", FilePath: first, ForcedTitle: "On Fire",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := scan.ScanFile(ctx, first, folder); err != nil {
+		t.Fatal(err)
+	}
+	if got := fileScanGroups(t, pool, folder.ID); len(got) != 1 || got[0].State != groupStateAmbiguous {
+		t.Fatalf("file override hid sibling conflict: %+v", got)
+	}
 	if err := NewMediaIdentityOverrideRepository(pool).Upsert(ctx, models.MediaIdentityOverride{
 		MediaFolderID: folder.ID, Scope: "file", FilePath: second, ForcedTitle: "Other", ForcedTmdbID: "123",
 	}); err != nil {
@@ -1590,6 +1602,26 @@ func TestScanFileRetiresReplacedConflictDB(t *testing.T) {
 	if len(groups) != 1 || groups[0].State != groupStateAmbiguous {
 		t.Fatalf("expected one ambiguous group, got %+v", groups)
 	}
+	override := NewMediaGroupOverrideRepository(pool)
+	g := groups[0]
+	if err := override.Upsert(ctx, models.MediaGroupOverride{
+		MediaFolderID: folder.ID, GroupKeyVersion: g.GroupKeyVersion, ContentGroupKey: g.ContentGroupKey, ForcedTitle: "On Fire",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := scan.ScanFile(ctx, old, folder); err != nil {
+		t.Fatal(err)
+	}
+	location, err := NewObservedLocationRepository(pool).Get(ctx, folder.ID, dir)
+	if err != nil || location == nil || location.State != groupStateResolved {
+		t.Errorf("sole corrected file left location ambiguous: %+v, %v", location, err)
+	}
+	if err := override.Delete(ctx, folder.ID, g.GroupKeyVersion, g.ContentGroupKey); err != nil {
+		t.Fatal(err)
+	}
+	if err := scan.ScanFile(ctx, old, folder); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Remove(old); err != nil {
 		t.Fatal(err)
 	}
@@ -1729,17 +1761,17 @@ func TestScanFileAmbiguityTargetsCurrentGroupDB(t *testing.T) {
 			if err := NewMediaIdentityOverrideRepository(pool).Upsert(ctx, models.MediaIdentityOverride{MediaFolderID: folder.ID, Scope: "file", FilePath: a, ForcedTitle: "Other", ForcedTmdbID: "123"}); err != nil {
 				t.Fatal(err)
 			}
+			if tc.noLocation {
+				if _, err := pool.Exec(ctx, `DELETE FROM observed_media_locations WHERE media_folder_id = $1 AND observed_root_path = $2`, folder.ID, filepath.Dir(b)); err != nil {
+					t.Fatal(err)
+				}
+			}
 			if tc.retry {
 				// The only remaining root has a stale primary. The repair
 				// must update both the sample and the override target.
 				if _, err := pool.Exec(ctx, `UPDATE observed_media_locations SET primary_content_group_key = 'stale'
 					WHERE media_folder_id = $1 AND observed_root_path = $2`, folder.ID, filepath.Dir(b)); err != nil {
 					t.Fatal(err)
-				}
-				if tc.noLocation {
-					if _, err := pool.Exec(ctx, `DELETE FROM observed_media_locations WHERE media_folder_id = $1 AND observed_root_path = $2`, folder.ID, filepath.Dir(b)); err != nil {
-						t.Fatal(err)
-					}
 				}
 				// The file write committed, but the snapshot batch did not.
 				// The retry no longer sees the original key in media_files.
