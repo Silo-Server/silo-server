@@ -866,6 +866,13 @@ export function VideoPlayer({
   const [activeSubtitleIndex, setActiveSubtitleIndex] = useState<number | null>(
     () => plan.selected_tracks.subtitle?.index ?? null,
   );
+  // A version switch reuses this player. Adopt the new grant before any
+  // effect can request the previous file's ordinal on the new session.
+  const [subtitleSessionId, setSubtitleSessionId] = useState(sessionId);
+  if (subtitleSessionId !== sessionId) {
+    setSubtitleSessionId(sessionId);
+    setActiveSubtitleIndex(plan.selected_tracks.subtitle?.index ?? null);
+  }
   const lastSubtitleIndexRef = useRef<number | null>(null);
   const subtitleSelectionWasManualRef = useRef(false);
   // The stored subtitle the viewer picked and its ordinal. The track list can
@@ -4453,6 +4460,9 @@ export function VideoPlayer({
       tracks: candidateTracks,
       preferredLanguage: preferredSubtitleLanguage ?? null,
       preferredTrackSignature: preferredSubtitleTrackSignature ?? null,
+      // The track this session's plan started, not one a previous file's
+      // session left behind.
+      currentTrackIndex: grantedSubtitleIndexRef.current,
       audioLanguage: audioLang,
       showForcedSubtitles: showForcedSubtitles ?? true,
     });
