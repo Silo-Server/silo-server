@@ -279,7 +279,8 @@ func testCompleteRefreshSeriesTarget(t *testing.T, dsn string, nonce int64, idPa
 		t.Fatalf("stale refresh reached the new owner: %q, %v", h.refreshed.contentID, err)
 	}
 	wantLinked("after stale refresh")
-	if req.RequestedType == "series" {
+	switch req.RequestedType {
+	case "series":
 		// Simulate an interrupted job after the unlink committed, before
 		// the scan started. Requeueing the same payload must finish it.
 		files := scanner.NewFileRepository(h.pool)
@@ -287,6 +288,8 @@ func testCompleteRefreshSeriesTarget(t *testing.T, dsn string, nonce int64, idPa
 			t.Fatal(err)
 		}
 		h.rejectStaleRefreshAfterClear(t, stale, seriesID)
+	case "season":
+		h.interruptSeasonRefresh(t, *req)
 	}
 	result, err := h.refresh.Execute(ctx, *req, nil)
 	if err != nil {
@@ -296,6 +299,30 @@ func testCompleteRefreshSeriesTarget(t *testing.T, dsn string, nonce int64, idPa
 		t.Errorf("complete refresh rebuilt %q and refreshed %q, want %q", result.DetailContentID, h.refreshed.contentID, targetID)
 	}
 	wantLinked("after complete refresh")
+}
+
+// Stop after one of the two files has rejoined the series. Another job
+// for the same series cannot claim the file still waiting to be linked.
+func (h *seriesRefreshHarness) interruptSeasonRefresh(t *testing.T, req adminjob.ItemRefreshRequest) {
+	t.Helper()
+	ctx := t.Context()
+	files := scanner.NewFileRepository(h.pool)
+	clearScope := func(job string) error {
+		return files.ClearSeriesForRefresh(ctx, req.ScanFolderID, req.ScanPath, req.CanonicalRootPath, req.RequestedSeriesID, job)
+	}
+	if err := clearScope(req.JobID); err != nil {
+		t.Fatal(err)
+	}
+	tag, err := h.pool.Exec(ctx, `
+		UPDATE media_files SET content_id=$2
+		WHERE media_folder_id=$1 AND file_path LIKE '%S01E01.mkv' AND content_id IS NULL`,
+		req.ScanFolderID, req.RequestedSeriesID)
+	if err != nil || tag.RowsAffected() != 1 {
+		t.Fatalf("relinking the first episode: %v, %v", tag, err)
+	}
+	if err := clearScope("other-job"); err == nil {
+		t.Fatal("another job cleared the partially relinked season")
+	}
 }
 
 func (h *seriesRefreshHarness) rejectStaleRefreshAfterClear(t *testing.T, stale adminjob.ItemRefreshRequest, seriesID string) {

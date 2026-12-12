@@ -3757,11 +3757,13 @@ func (r *FileRepository) ClearSeriesForRefresh(ctx context.Context, folderID int
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	var owned, cleared bool
+	var owned, resumable bool
 	err = tx.QueryRow(ctx, `
-		SELECT COALESCE(bool_and(content_id=$4),false),
-		       count(*)>0 AND count(content_id)=0 AND $5::text<>''
-		       AND bool_and(refresh_unlink_job_id IS NOT DISTINCT FROM $5) AND EXISTS (
+		SELECT COALESCE(bool_and(content_id IS NOT DISTINCT FROM $4), false),
+		       count(content_id) < count(*) AND $5::text <> ''
+		       AND bool_and(refresh_unlink_job_id IS NOT DISTINCT FROM $5
+		                    AND (content_id IS NULL OR content_id=$4))
+		       AND EXISTS (
 		           SELECT FROM media_item_libraries WHERE media_folder_id=$1 AND content_id=$4
 		       )
 		FROM (
@@ -3769,13 +3771,13 @@ func (r *FileRepository) ClearSeriesForRefresh(ctx context.Context, folderID int
 			WHERE media_folder_id=$1 AND missing_since IS NULL AND extra_id IS NULL
 			  AND (file_path=$2 OR file_path LIKE $3)
 			ORDER BY id FOR UPDATE
-		) AS files`, folderID, pathPrefix, pathPrefixLike(pathPrefix), seriesID, jobID).Scan(&owned, &cleared)
+		) AS files`, folderID, pathPrefix, pathPrefixLike(pathPrefix), seriesID, jobID).Scan(&owned, &resumable)
 	if err != nil {
 		return fmt.Errorf("checking series refresh ownership: %w", err)
 	}
-	// An unlinked scope may belong to another series whose job is between
-	// the clear and the scan. Only the job that cleared every file can resume.
-	if cleared && seriesID != "" {
+	// A scan can stop after relinking only some files. While any remain
+	// unlinked, only the job that cleared them can resume the scan.
+	if resumable && seriesID != "" {
 		return nil
 	}
 	if !owned || seriesID == "" {
