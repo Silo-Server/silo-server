@@ -157,7 +157,7 @@ func insightsPeopleProfilesSQL(with, counted string, outsidePostgres, searching 
 		)
 		SELECT
 			g.user_id, COALESCE(u.username, ''), COALESCE(u.role, ''),
-			g.profile_id, ` + insightsProfileNameSQL("g") + `, COALESCE(pn.profile_name, ''),
+			g.profile_id, ` + insightsProfileNameSQL("g") + `, COALESCE(pn.profile_name, g.profile_id),
 			g.plays, g.sessions, g.movies, g.episodes, g.watch_seconds,
 			g.measured_sessions, g.route_facts_sessions,
 			g.direct_plays, g.remux_plays, g.transcode_plays, g.completed_plays,
@@ -194,12 +194,12 @@ func queryInsightsPeopleProfiles(
 	byUser := make(map[int]*insightsPeopleAccount)
 	for rows.Next() {
 		var uid int
-		var username, role, profileID, profileName, recordedName string
+		var username, role, profileID, profileName, historyLabel string
 		var plays, sessions, movies, episodes, measured, routeFacts, direct, remux, transcode, completed int64
 		var watchSecF float64
 		var lastSeen *time.Time
 		if err := rows.Scan(
-			&uid, &username, &role, &profileID, &profileName, &recordedName,
+			&uid, &username, &role, &profileID, &profileName, &historyLabel,
 			&plays, &sessions, &movies, &episodes, &watchSecF, &measured, &routeFacts,
 			&direct, &remux, &transcode, &completed, &lastSeen,
 		); err != nil {
@@ -230,7 +230,7 @@ func queryInsightsPeopleProfiles(
 		}
 		if !acc.matchesSearch {
 			acc.matchesSearch = strings.Contains(strings.ToLower(profileName), search) ||
-				strings.Contains(strings.ToLower(recordedName), search)
+				strings.Contains(strings.ToLower(historyLabel), search)
 		}
 		acc.Plays += plays
 		acc.Sessions += sessions

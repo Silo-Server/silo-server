@@ -296,12 +296,26 @@ func assertPeopleRenameSearchDB(t *testing.T, pool *pgxpool.Pool) {
 	}) {
 		t.Fatalf("missing renamed profile in %+v", all.Accounts)
 	}
-	for _, term := range []string{"junior", " KiD "} {
+	assertHousehold := func(term string) {
+		t.Helper()
 		got := search(term)
 		if got.TotalAccounts != 1 || len(got.Accounts) != 1 || !reflect.DeepEqual(got.Accounts[0], all.Accounts[idx]) {
 			t.Errorf("search %q returned %+v, want the full account with its current profile names", term, got.Accounts)
 		}
 	}
+	assertHousehold("junior")
+	assertHousehold(" KiD ")
+	if got := search("p-kids"); got.TotalAccounts != 0 || len(got.Accounts) != 0 {
+		t.Errorf("profile ID matched despite recorded name Kids: %+v", got.Accounts)
+	}
+
+	// Before current names were available, an unnamed profile listed under its ID.
+	if _, err := pool.Exec(ctx, `UPDATE admin_playback_history SET profile_name = ''
+		WHERE user_id = $1 AND profile_id = 'p-kids'`, all.Accounts[idx].UserID); err != nil {
+		t.Fatal(err)
+	}
+	assertHousehold("p-kids")
+	assertHousehold("junior")
 }
 
 func assertInsightsActivityDB(t *testing.T, h *AdminHandler, seed insightsTestSeed) {
