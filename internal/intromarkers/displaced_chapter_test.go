@@ -110,16 +110,20 @@ func TestChapterIntroInPlace(t *testing.T) {
 	}
 }
 
-// Only a chapter intro may be contradicted by the comparison: an audio-placed
-// marker is the comparison's own answer.
-func TestStoredChapterIntro(t *testing.T) {
-	if !storedChapterIntro(chapterCandidate(206.114, 284.906, ChapterAlgorithm)) {
+// Only a chapter result may be contradicted by the comparison: an audio-placed
+// marker is the comparison's own answer. A copy of another version's chapter
+// result counts as a chapter result, so a forced pass can still supersede it.
+func TestChapterClassIntro(t *testing.T) {
+	if !chapterClassIntro(chapterCandidate(206.114, 284.906, ChapterAlgorithm)) {
 		t.Fatal("a stored chapter intro must report true")
 	}
-	if storedChapterIntro(chapterCandidate(206.114, 284.906, ChromaprintAlgorithm)) {
-		t.Fatal("a chromaprint intro is not a chapter intro")
+	if !chapterClassIntro(chapterCandidate(206.114, 284.906, EpisodeVersionCopyAlgorithm)) {
+		t.Fatal("a copied chapter intro must report true, so a forced pass can replace it")
 	}
-	if storedChapterIntro(Candidate{FileID: 7}) {
-		t.Fatal("a file without an intro has no chapter intro")
+	if chapterClassIntro(chapterCandidate(206.114, 284.906, ChromaprintAlgorithm)) {
+		t.Fatal("a chromaprint intro is not a chapter result")
+	}
+	if chapterClassIntro(Candidate{FileID: 7}) {
+		t.Fatal("a file without an intro has no chapter result")
 	}
 }
