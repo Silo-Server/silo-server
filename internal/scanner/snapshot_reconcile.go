@@ -321,7 +321,7 @@ func queueSnapshotRepair(batch *pgx.Batch, folderID int, current models.ScannedM
 	if previous != nil {
 		previousVersion, previousKey = previous.GroupKeyVersion, previous.ContentGroupKey
 	}
-	batch.Queue(fileSnapshotRepairSQL, folderID, current.SampleObservedRootPath, previousVersion, previousKey, current.State)
+	batch.Queue(fileSnapshotRepairSQL, folderID, current.SampleObservedRootPath, previousVersion, previousKey, current.State, current.SampleFilePath)
 }
 
 // The roots API advertises each group's sample as its override path. Check
@@ -335,7 +335,7 @@ const fileSnapshotRepairSQL = `WITH candidates AS (
 	WHERE media_folder_id = $1 AND observed_root_path = $2
 	UNION
 	SELECT group_key_version, content_group_key FROM scanned_media_groups
-	WHERE media_folder_id = $1 AND state = 'ambiguous' AND sample_observed_root_path = $2
+	WHERE media_folder_id = $1 AND sample_observed_root_path = $2
 ), affected AS (
 	SELECT g.group_key_version, g.content_group_key, g.sample_observed_root_path, g.state,
 		EXISTS (
@@ -362,11 +362,11 @@ const fileSnapshotRepairSQL = `WITH candidates AS (
 	) m
 ), invalid AS MATERIALIZED (
 	SELECT a.*, m.groups FROM affected a
-	LEFT JOIN membership m ON m.observed_root_path = a.sample_observed_root_path
-	WHERE NOT a.present OR (a.state = 'ambiguous' AND (m.groups <> 1 OR NOT EXISTS (
+	JOIN membership m ON m.observed_root_path = a.sample_observed_root_path
+	WHERE NOT a.present OR m.groups <> 1 OR NOT EXISTS (
 		SELECT 1 FROM observed_media_locations l
 		WHERE l.media_folder_id = $1 AND l.observed_root_path = a.sample_observed_root_path
-	)))
+	)
 ), retired AS (
 	-- A different title can take over the root without reusing the filename.
 	DELETE FROM scanned_media_groups g USING invalid a
@@ -388,7 +388,9 @@ const fileSnapshotRepairSQL = `WITH candidates AS (
 	FROM invalid a CROSS JOIN LATERAL (
 		SELECT member.file_path, member.observed_root_path, membership.groups
 		FROM (
-			SELECT observed_root_path, min(file_path) AS file_path FROM media_files
+			-- Prefer the replacement that supplied the new provider IDs.
+			SELECT observed_root_path, COALESCE(min(file_path) FILTER (WHERE file_path = $6), min(file_path)) AS file_path
+			FROM media_files
 			WHERE media_folder_id = $1 AND group_key_version = a.group_key_version
 				AND content_group_key = a.content_group_key AND missing_since IS NULL
 			GROUP BY observed_root_path
@@ -401,7 +403,7 @@ const fileSnapshotRepairSQL = `WITH candidates AS (
 		LEFT JOIN observed_media_locations l ON l.media_folder_id = $1
 			AND l.observed_root_path = member.observed_root_path
 		WHERE NOT a.present OR (membership.groups = 1 AND l.observed_root_path IS NOT NULL)
-		ORDER BY l.observed_root_path IS NULL, membership.groups <> 1, member.file_path
+		ORDER BY l.observed_root_path IS NULL, membership.groups <> 1, member.file_path <> $6, member.file_path
 		LIMIT 1
 	) pick
 ), targets AS (

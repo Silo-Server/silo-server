@@ -1779,7 +1779,7 @@ func checkReplacementIdentity(t *testing.T, withSibling bool) {
 	writeRelinkTestMedia(t, old, 1)
 	pool, folder, scan := snapshotReconcileLibraryOfType(t, "movies", root)
 	snapshotReconcileScan(t, scan, folder)
-	sibling := filepath.Join(dir, "Harbor (2025).mp4")
+	sibling := filepath.Join(dir, "Harbor (2025) - 1080p.mp4")
 	if withSibling {
 		// Another version shares the TMDB key but supplies no IMDb ID.
 		writeRelinkTestMedia(t, sibling, 3)
@@ -1804,6 +1804,24 @@ func checkReplacementIdentity(t *testing.T, withSibling bool) {
 	}
 	if sample := groups[0].SampleFilePath; sample != replacement && (!withSibling || sample != sibling) {
 		t.Errorf("sample %q is not a present version", sample)
+	}
+	if withSibling {
+		// A second replacement must not inherit a departed ID just because
+		// the untagged version sorts first.
+		if err := os.Remove(replacement); err != nil {
+			t.Fatal(err)
+		}
+		if err := scan.ScanFile(ctx, replacement, folder); err != nil {
+			t.Fatal(err)
+		}
+		next := filepath.Join(dir, "Harbor (2025) {imdb-tt3333333}.mkv")
+		writeRelinkTestMedia(t, next, 4)
+		if err := scan.ScanFile(ctx, next, folder); err != nil {
+			t.Fatal(err)
+		}
+		if got := fileScanGroups(t, pool, folder.ID)[0].ImdbID; got != "tt3333333" {
+			t.Errorf("second replacement kept IMDb ID %q", got)
+		}
 	}
 }
 
@@ -1835,5 +1853,23 @@ func TestScanFileRepairsResolvedSampleDB(t *testing.T) {
 	location, err := NewObservedLocationRepository(pool).Get(ctx, folder.ID, group.SampleObservedRootPath)
 	if err != nil || location == nil || location.PrimaryContentGroupKey != group.ContentGroupKey {
 		t.Errorf("advertised root targets the wrong group: %+v, %v", location, err)
+	}
+
+	// A now splits. B still identifies the original group uniquely.
+	other := filepath.Join(a, "Other (2025).mkv")
+	writeRelinkTestMedia(t, other, 3)
+	if err := NewMediaIdentityOverrideRepository(pool).Upsert(ctx, models.MediaIdentityOverride{
+		MediaFolderID: folder.ID, Scope: "file", FilePath: other, ForcedTitle: "Other", ForcedTmdbID: "123",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{other, filepath.Join(b, title+".mkv")} {
+		if err := scan.ScanFile(ctx, path, folder); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := NewScannedGroupRepository(pool).Get(ctx, folder.ID, group.GroupKeyVersion, group.ContentGroupKey)
+	if err != nil || got == nil || got.SampleObservedRootPath != b {
+		t.Errorf("want usable sample at B, got %+v, %v", got, err)
 	}
 }
