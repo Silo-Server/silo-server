@@ -77,6 +77,9 @@ func NeedsCriticalProbeRepair(file *models.MediaFile) bool {
 		if videoTracksHaveLegacyDVProvenance(file.VideoTracks) {
 			return true
 		}
+		if primaryVideoTrackMissingDecPicBuffering(file.VideoTracks) {
+			return true
+		}
 	}
 	if file.Chapters == nil {
 		return true
@@ -150,6 +153,15 @@ func videoTracksHaveLegacyDVProvenance(tracks []models.VideoTrack) bool {
 		}
 	}
 	return false
+}
+
+// primaryVideoTrackMissingDecPicBuffering reports whether the primary video
+// track is an HEVC stream whose declared picture buffer playback may need to
+// admit it on a lower-level decoder, and the buffer was never read: the file
+// was probed before the scanner read it. A failed or unusable read records 0.
+func primaryVideoTrackMissingDecPicBuffering(tracks []models.VideoTrack) bool {
+	return len(tracks) > 0 && tracks[0].MaxDecPicBuffering == nil &&
+		models.HEVCLevelNeedsDecPicBuffering(tracks[0].Codec, tracks[0].Level)
 }
 
 func videoTracksMissingColorRange(tracks []models.VideoTrack) bool {
