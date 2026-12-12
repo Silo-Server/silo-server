@@ -473,7 +473,7 @@ func buildListNextUpQuery(q NextUpQuery, limit int, cursor *nextUpWalkCursor) (s
 	}
 
 	// The successor stays the next episode with any present file. When none of
-	// its files fits the viewer's quality ceiling the series waits off Next Up
+	// its files meets the viewer's access and quality limits, the series waits
 	// until one arrives, rather than skipping to a later episode. An excluded
 	// successor also leaves its series out, and so does a series outside the
 	// requested libraries or the viewer's access. Filtering here rather than
@@ -485,12 +485,14 @@ func buildListNextUpQuery(q NextUpQuery, limit int, cursor *nextUpWalkCursor) (s
 		DisabledLibraryIDs: q.AccessFilter.DisabledLibraryIDs,
 	}, &resultConditions, &args, &nextArg)
 	ApplySectionAccessFilter("si", q.AccessFilter, &resultConditions, &args, &nextArg)
-	if playable := EpisodePlayableUnderCeilingSQL("next_ep.content_id", q.AccessFilter, func(value any) int {
-		// Numbered from args itself: the release scope above binds a value
-		// without advancing argIdx.
-		args = append(args, value)
-		return len(args)
-	}); playable != "" {
+	access := q.AccessFilter
+	if access.AllowedLibraryIDs != nil || len(access.DisabledLibraryIDs) > 0 || access.MaxPlaybackQuality != "" {
+		playable := episodePlayableSQL("next_ep.content_id", access, func(value any) int {
+			// Numbered from args itself: the release scope above binds a value
+			// without advancing argIdx.
+			args = append(args, value)
+			return len(args)
+		})
 		resultConditions = append(resultConditions, playable)
 	}
 	if len(q.ExcludeEpisodeIDs) > 0 {

@@ -369,4 +369,23 @@ func TestResumableNextUpWaitsForAccessibleFilePostgres(t *testing.T) {
 	// A replacement file covering both episodes restores the resume point.
 	f.exec(t, "UPDATE media_files SET multi_episode_start = 1, multi_episode_end = 2 WHERE episode_id = $1", series+"-s01e01")
 	check(AccessFilter{AllowedLibraryIDs: []int{f.folder}}, started)
+
+	// Both series are visible, but the newer one's successor is only in a
+	// hidden library. It must not consume the last slot on a page.
+	hidden := newNextUpSpecialsFixture(t)
+	for i, id := range []string{f.prefix + "-visible", f.prefix + "-split"} {
+		f.seedSeries(t, id, episodes, episodes[:1], time.Now().Add(time.Duration(i)*time.Hour))
+		f.exec(t, "INSERT INTO media_item_libraries (content_id,media_folder_id) VALUES ($1,$2)", id, f.folder)
+	}
+	f.exec(t, "UPDATE media_files SET media_folder_id = $1 WHERE episode_id = $2", hidden.folder, f.prefix+"-split-s01e02")
+	rows, err := repo.ListNextUp(t.Context(), NextUpQuery{
+		UserID: f.userID, ProfileID: f.profileID, Limit: 1,
+		AccessFilter: AccessFilter{AllowedLibraryIDs: []int{f.folder}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 || rows[0].ContentID != f.prefix+"-visible-s01e02" {
+		t.Errorf("Next Up = %v, want the visible series' second episode", rows)
+	}
 }
