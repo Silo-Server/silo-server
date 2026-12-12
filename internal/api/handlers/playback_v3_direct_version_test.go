@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
@@ -22,11 +23,22 @@ func TestPlanStartV3PrefersDirectPlayVersion(t *testing.T) {
 		{name: "explicit quality", change: func(req *playback.StartRequestV3, _ *models.MediaFile) {
 			req.QualityPreference = "1080p"
 		}},
+		{name: "lower resolution without estimate", change: func(_ *playback.StartRequestV3, sibling *models.MediaFile) {
+			sibling.Resolution = "480p"
+			sibling.VideoTracks[0].Width, sibling.VideoTracks[0].Height = 854, 480
+			sibling.Bitrate, sibling.VideoTracks[0].Bitrate = 1200, 1200
+		}},
 		{name: "lower resolution on fast link", change: func(req *playback.StartRequestV3, sibling *models.MediaFile) {
 			req.BandwidthEstimateKbps = new(100_000)
 			sibling.Resolution = "480p"
 			sibling.VideoTracks[0].Width, sibling.VideoTracks[0].Height = 854, 480
 			sibling.Bitrate, sibling.VideoTracks[0].Bitrate = 1200, 1200
+		}},
+		{name: "sibling over bandwidth budget", change: func(req *playback.StartRequestV3, _ *models.MediaFile) {
+			req.BandwidthEstimateKbps = new(9_000)
+		}},
+		{name: "sibling within bandwidth budget", wantMethod: playback.PlayDirect, change: func(req *playback.StartRequestV3, _ *models.MediaFile) {
+			req.BandwidthEstimateKbps = new(12_000)
 		}},
 		{name: "copy remux", wantMethod: playback.PlayRemux, change: func(req *playback.StartRequestV3, sibling *models.MediaFile) {
 			delete(req.ClientPlaybackContext.Deliveries, playback.DeliveryClassOriginalHTTPV3)
@@ -149,5 +161,24 @@ func TestRankPlaybackVersionsV3PrefersSourceRangeThenBitrate(t *testing.T) {
 		func(*models.MediaFile, playback.SourceDescriptorV3) bool { return true })
 	if !slices.Equal(ranked, []*models.MediaFile{higherHDR, lowerHDR, higherSDR}) {
 		t.Fatal("expected the two HDR versions in descending bitrate order, followed by SDR")
+	}
+}
+
+func TestFindAlternateFilesReusesStartRowsAndRechecksAccess(t *testing.T) {
+	source := &models.MediaFile{ID: 42, ContentID: "movie-1", MediaFolderID: 1}
+	sibling := &models.MediaFile{ID: 84, ContentID: source.ContentID, MediaFolderID: 2}
+	rows := map[string][]*models.MediaFile{source.ContentID: {source, sibling}}
+	handler := &PlaybackHandler{FileVersionFetcher: testPlaybackFileVersionFetcher{byContent: rows}}
+	ctx := withPlaybackVersionRowsV3(t.Context())
+
+	restricted, err := handler.findAlternateFiles(ctx, source, catalog.AccessFilter{AllowedLibraryIDs: []int{1}})
+	if err != nil || len(restricted) != 0 {
+		t.Fatalf("restricted candidates = %v, error = %v", restricted, err)
+	}
+	delete(rows, source.ContentID)
+
+	allowed, err := handler.findAlternateFiles(ctx, source, catalog.AccessFilter{AllowedLibraryIDs: []int{1, 2}})
+	if err != nil || !slices.Equal(allowed, []*models.MediaFile{sibling}) {
+		t.Fatalf("expected the authorized sibling from the cached rows, got %v, error = %v", allowed, err)
 	}
 }

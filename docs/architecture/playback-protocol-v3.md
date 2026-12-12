@@ -2423,7 +2423,9 @@ part and total, a known duration within five seconds before and after probing,
 and at least the planned output height. It must also preserve HDR when the
 original plan would deliver HDR, the selected audio language and commentary
 role, and the selected subtitle without burn-in. The candidate must fit the
-same access, bitrate and client constraints as the original plan.
+same access, bitrate and client constraints as the original plan. An estimate
+or client bandwidth cap also bounds the sibling using the buffering search's
+stream budget.
 
 Playback uses the same edition alias groups as the native catalog. It checks
 the viewer's live, authorized file inventory and stored durations before

@@ -2192,8 +2192,10 @@ func (h *PlaybackHandler) preferCopyVersionV3(ctx context.Context, f alternateFa
 	f.alternates = slices.DeleteFunc(f.alternates, func(file *models.MediaFile) bool {
 		return !copyVersionTimelineMatchesV3(planned.file, file)
 	})
-	versions := h.rankPlaybackVersionsV3(ctx, f, source.Source, func(file *models.MediaFile, _ playback.SourceDescriptorV3) bool {
-		return copyVersionTimelineMatchesV3(planned.file, file)
+	budget := bufferedVersionBudgetV3(planned.request)
+	versions := h.rankPlaybackVersionsV3(ctx, f, source.Source, func(file *models.MediaFile, descriptor playback.SourceDescriptorV3) bool {
+		return copyVersionTimelineMatchesV3(planned.file, file) &&
+			(budget <= 0 || (descriptor.BitrateKbps > 0 && descriptor.BitrateKbps <= budget))
 	})
 	candidate, ok := h.firstCopyVideoVersionV3(ctx, &f, planned.request, versions, func(candidate *alternateCandidateV3) bool {
 		if candidate.result.Plan == nil || candidate.result.Plan.Delivery == playback.DeliveryTranscodeHLSV3 {

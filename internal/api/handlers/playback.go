@@ -2889,18 +2889,6 @@ func (h *PlaybackHandler) maybeStartThrottler(ctx context.Context, session *play
 	playback.StartConfiguredTranscodeThrottler(ctx, h.SettingsRepo, session)
 }
 
-// findAlternateFiles returns every compatible edition/version candidate in
-// fallback order. Non-4K versions come first because they can escape a
-// disabled-4K-transcode terminal; within each class SDR comes first, then
-// resolution, then bitrate. Callers that plan candidates must keep trying
-// after a terminal: a lower-resolution candidate can still fail while a later
-// 4K candidate direct-plays or remuxes without forbidden video encoding.
-//
-// Only versions the viewer may play are returned: the per-file checks
-// loadAuthorizedFile applies to a requested file (library access and the
-// maximum playback quality), and present on disk. The sibling query itself is
-// unfiltered, and the requested file's authorization says nothing about which
-// library a sibling version lives in or how high its resolution is.
 type playbackVersionRowsKeyV3 struct{}
 
 type playbackVersionItemV3 struct {
@@ -2936,6 +2924,18 @@ func (h *PlaybackHandler) playbackVersionRowsV3(ctx context.Context, source *mod
 	return files, err
 }
 
+// findAlternateFiles returns every compatible edition/version candidate in
+// fallback order. Non-4K versions come first because they can escape a
+// disabled-4K-transcode terminal; within each class SDR comes first, then
+// resolution, then bitrate. Callers that plan candidates must keep trying
+// after a terminal: a lower-resolution candidate can still fail while a later
+// 4K candidate direct-plays or remuxes without forbidden video encoding.
+//
+// Only versions the viewer may play are returned: the per-file checks
+// loadAuthorizedFile applies to a requested file (library access and the
+// maximum playback quality), and present on disk. The sibling query itself is
+// unfiltered, and the requested file's authorization says nothing about which
+// library a sibling version lives in or how high its resolution is.
 func (h *PlaybackHandler) findAlternateFiles(ctx context.Context, source *models.MediaFile, filter catalog.AccessFilter) ([]*models.MediaFile, error) {
 	if h.FileVersionFetcher == nil {
 		return nil, errors.New("file version fetcher not configured")
