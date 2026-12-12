@@ -5,6 +5,7 @@ import "@/styles/player-hud.css";
 import { useMediaSkipHandlers } from "../hooks/useMediaSkipHandlers";
 import {
   MEDIA_ENDED_EVENT,
+  START_SETTLED_PAUSED_EVENT,
   bufferedAheadMs,
   useAutoQualityDownshift,
 } from "../hooks/useAutoQualityDownshift";
@@ -159,7 +160,11 @@ import { toast } from "sonner";
 import { codeNumber, numberText, useServerText, useT, type Translate } from "@/i18n";
 import { joinList } from "@/lib/appLocale";
 import { MediaDataMeter } from "../media-data-meter";
-import { mediaElementReleased, sourceLoadStarted } from "../bandwidth-probe";
+import {
+  mediaElementReleased,
+  noteConstrainedPlayback,
+  sourceLoadStarted,
+} from "../bandwidth-probe";
 import { networkInformation, type NetworkInformationLike } from "../network-information";
 import { isRightToLeft } from "@/lib/direction";
 
@@ -359,6 +364,8 @@ interface VideoPlayerProps {
     summary: BufferingSummary,
     pageEnding?: boolean,
   ) => void;
+  /** Set to a function that sends the playing plan's summary at once, ahead of a start. */
+  planSummaryFlushRef?: React.RefObject<(() => void) | undefined>;
   /** The playback attempt; a new start drops the kept step-down estimate. */
   playbackAttemptId?: string | null;
   /** The latest Auto lowering's estimate, for the session's own later Auto replans. */
@@ -597,6 +604,7 @@ export function VideoPlayer({
   networkTierRevision = 0,
   bufferingTitleId,
   onBufferingSummary,
+  planSummaryFlushRef,
   playbackAttemptId,
   onKeptEstimate,
   credits,
@@ -3020,7 +3028,8 @@ export function VideoPlayer({
 
     // Settles the player into a deliberate paused state: the startup guard is
     // told playback is viable so it does not report a bogus startup timeout,
-    // and the first frame is shown with the controls up.
+    // the first frame is shown with the controls up, and the start's wait
+    // ends uncounted, as a pause ends it.
     const settlePaused = () => {
       playbackStarted = true;
       streamFramedRef.current = true;
@@ -3030,6 +3039,7 @@ export function VideoPlayer({
       setAwaitingFirstFrame(false);
       setFramedSessionId(sessionIdRef.current);
       setPlaying(false);
+      video.dispatchEvent(new Event(START_SETTLED_PAUSED_EVENT));
       pausedSourceLoading = true;
       endHoldOnceLoaded();
     };
@@ -3363,8 +3373,9 @@ export function VideoPlayer({
             });
             hls.on(Hls.Events.FRAG_LOADED, (_event, { frag }) => {
               if (destroyed || frag.type === "subtitle") return;
-              const { loaded, loading } = frag.stats;
+              const { loaded, loading, aborted } = frag.stats;
               meter.received(frag.stats, loaded, loading.first, loading.end);
+              if (!aborted) meter.completedSegment(loaded, loading.first, loading.end);
             });
 
             hls.on(Hls.Events.BUFFER_APPENDED, (_event, data) => {
@@ -5241,10 +5252,23 @@ export function VideoPlayer({
   // a sample under the connection of the request that delivers it.
   const planThroughputKbps = (adoptionId: string | undefined) => {
     const current = mediaMeterRef.current;
-    if (!current || String(current.planRevision) !== adoptionId) return undefined;
-    if (String(networkChangedInRevisionRef.current) === adoptionId) return undefined;
+    // A restored adoption ID after bfcache is "<revision>.<restores>".
+    const revision = adoptionId?.split(".")[0];
+    if (!current || String(current.planRevision) !== revision) return undefined;
+    if (String(networkChangedInRevisionRef.current) === revision) return undefined;
     return current.meter.throughputKbps(performance.now());
   };
+  const planHeadroomKbps = (adoptionId: string | undefined, cleanPlayedMs: number) => {
+    const current = mediaMeterRef.current;
+    const revision = adoptionId?.split(".")[0];
+    if (!current || String(current.planRevision) !== revision) return undefined;
+    if (String(networkChangedInRevisionRef.current) === revision) return undefined;
+    return current.meter.headroomKbps(performance.now(), cleanPlayedMs);
+  };
+
+  useEffect(() => {
+    if (plan.bandwidth_limit != null) noteConstrainedPlayback();
+  }, [plan.bandwidth_limit]);
 
   // When playback keeps buffering, lower quality, ask first, or only report,
   // as the viewer's setting says. Rooms have their own lower-quality offer.
@@ -5317,12 +5341,22 @@ export function VideoPlayer({
     },
     onSummary: (summaryPlan, summary, pageEnding) => {
       const kbps = planThroughputKbps(summaryPlan.adoption_id);
+      const headroom =
+        summary.clean_played_ms !== undefined
+          ? planHeadroomKbps(summaryPlan.adoption_id, summary.clean_played_ms)
+          : undefined;
       onBufferingSummary?.(
         summaryPlan,
-        kbps !== undefined ? { ...summary, throughput_kbps: kbps } : summary,
+        {
+          ...summary,
+          ...(kbps !== undefined ? { throughput_kbps: kbps } : {}),
+          ...(headroom !== undefined ? { headroom_kbps: headroom } : {}),
+        },
         pageEnding,
       );
     },
+    onCleanWindowRestart: () => mediaMeterRef.current?.meter.resetRecovery(performance.now()),
+    summaryFlushRef: planSummaryFlushRef,
     onKeptEstimate,
   });
   startDeadlinePassedRef.current = bufferingQuality.startDeadlinePassed;

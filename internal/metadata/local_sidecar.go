@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/fspath"
@@ -112,8 +114,13 @@ type localSidecarSource interface {
 }
 
 // localSidecarUpsertBatch bounds how many records a scan check holds before
-// storing them.
-const localSidecarUpsertBatch = 500
+// storing them. localSidecarCheckWorkers bounds concurrent sidecar stat/NFO
+// checks across items so large libraries on networked filesystems do not run
+// serially on a single goroutine.
+const (
+	localSidecarUpsertBatch  = 500
+	localSidecarCheckWorkers = 24
+)
 
 // emptySidecarFingerprint is the fingerprint of a target with no sidecars.
 var emptySidecarFingerprint = hashSidecarEntries(nil)
@@ -186,49 +193,15 @@ func (s *MetadataService) CheckLocalSidecars(ctx context.Context, folderID int, 
 	if err != nil {
 		return nil, err
 	}
-	check := &localSidecarCheck{s: s, listing: listing, digests: make(map[string]string)}
-	lookedUp := 0
-	for _, content := range contents {
-		if err := ctx.Err(); err != nil {
-			return check.reapplied, err
-		}
-		digest, covered := check.folderDigest(content.Dirs)
-		record, recorded := stored[content.ContentID]
-		if covered && recorded && record.FolderDigest == digest {
-			continue
-		}
-		var previous *localSidecarRecord
-		if recorded {
-			previous = &record
-		}
-		// A scan narrower than a recorded item (one season's folder) checks
-		// only the seasons and episodes it read, so it keeps the stored folder
-		// digest: the next full scan still sees what changed in the folders it
-		// skipped. An item seen for the first time is recorded whole, reading
-		// the folders the scan did not, so no season or episode outside the
-		// scan later reads as new.
-		inScope := func(string) bool { return true }
-		switch {
-		case covered:
-		case listing != nil && previous != nil:
-			inScope = func(dir string) bool { _, ok := listing[dir]; return ok }
-			digest = previous.FolderDigest
-		default:
-			digest = check.diskFolderDigest(content.Dirs)
-		}
-		lookedUp++
-		if err := check.content(ctx, content, digest, previous, inScope); localSidecarOnlyBusy(err) {
-			slog.DebugContext(ctx, "metadata: local sidecar check skipped an item another check is applying", "component", "metadata",
-				"folder_id", folderID, "content_id", content.ContentID)
-		} else if err != nil {
-			slog.WarnContext(ctx, "metadata: local sidecar check failed", "component", "metadata",
-				"folder_id", folderID, "content_id", content.ContentID, "error", err)
-		}
-		if len(check.pending) >= localSidecarUpsertBatch {
-			if err := check.flush(ctx); err != nil {
-				return check.reapplied, err
-			}
-		}
+	check := &localSidecarCheck{
+		s:         s,
+		folderID:  folderID,
+		listing:   listing,
+		digests:   make(map[string]func() string),
+		providers: make(map[string]localSources),
+	}
+	if err := check.runContents(ctx, contents, stored); err != nil {
+		return check.reapplied, err
 	}
 	if err := check.flush(ctx); err != nil {
 		return check.reapplied, err
@@ -239,7 +212,7 @@ func (s *MetadataService) CheckLocalSidecars(ctx context.Context, folderID int, 
 		slog.WarnContext(ctx, "metadata: local artwork reconcile failed", "component", "metadata",
 			"folder_id", folderID, "scope", scopePath, "error", err)
 	}
-	if lookedUp > 0 {
+	if lookedUp := check.lookedUp.Load(); lookedUp > 0 {
 		slog.DebugContext(ctx, "metadata: checked local sidecars", "component", "metadata",
 			"folder_id", folderID, "scope", scopePath, "items", len(contents), "looked_up", lookedUp, "reapplied", len(check.reapplied))
 	}
@@ -319,11 +292,166 @@ func (s *MetadataService) CheckLocalSidecarTarget(ctx context.Context, targetTyp
 // listing, the directory digests computed from it, the records waiting to be
 // stored, and the items re-applied.
 type localSidecarCheck struct {
-	s         *MetadataService
-	listing   scanner.SidecarListing
-	digests   map[string]string
+	s        *MetadataService
+	folderID int
+	listing  scanner.SidecarListing
+
+	digestsMu sync.Mutex
+	digests   map[string]func() string
+
+	providersMu sync.RWMutex
+	providers   map[string]localSources
+
+	mu        sync.Mutex
 	pending   []localSidecarRecord
 	reapplied []string
+
+	flushMu  sync.Mutex
+	lookedUp atomic.Int64
+}
+
+func (c *localSidecarCheck) runContents(ctx context.Context, contents []localSidecarContent, stored map[string]localSidecarRecord) error {
+	if len(contents) <= 1 {
+		for _, content := range contents {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if err := c.processOne(ctx, content, stored); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+
+	workCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	workers := min(localSidecarCheckWorkers, len(contents))
+	jobs := make(chan localSidecarContent, workers*2)
+
+	var (
+		errOnce  sync.Once
+		firstErr error
+		wg       sync.WaitGroup
+	)
+	recordErr := func(err error) {
+		errOnce.Do(func() {
+			firstErr = err
+			cancel()
+		})
+	}
+
+	for range workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for content := range jobs {
+				if workCtx.Err() != nil {
+					continue
+				}
+				if err := c.processOne(workCtx, content, stored); err != nil {
+					recordErr(err)
+				}
+			}
+		}()
+	}
+
+	for _, content := range contents {
+		if workCtx.Err() != nil {
+			break
+		}
+		select {
+		case jobs <- content:
+		case <-workCtx.Done():
+		}
+	}
+	close(jobs)
+	wg.Wait()
+
+	slices.Sort(c.reapplied)
+	if firstErr != nil {
+		return firstErr
+	}
+	return ctx.Err()
+}
+
+func (c *localSidecarCheck) processOne(ctx context.Context, content localSidecarContent, stored map[string]localSidecarRecord) error {
+	digest, covered := c.folderDigest(content.Dirs)
+	record, recorded := stored[content.ContentID]
+	if covered && recorded && record.FolderDigest == digest {
+		return nil
+	}
+	var previous *localSidecarRecord
+	if recorded {
+		previous = &record
+	}
+	// A scan narrower than a recorded item (one season's folder) checks
+	// only the seasons and episodes it read, so it keeps the stored folder
+	// digest: the next full scan still sees what changed in the folders it
+	// skipped. An item seen for the first time is recorded whole, reading
+	// the folders the scan did not, so no season or episode outside the
+	// scan later reads as new.
+	inScope := func(string) bool { return true }
+	switch {
+	case covered:
+	case c.listing != nil && previous != nil:
+		inScope = func(dir string) bool { _, ok := c.listing[dir]; return ok }
+		digest = previous.FolderDigest
+	default:
+		digest = c.diskFolderDigest(content.Dirs)
+	}
+	c.lookedUp.Add(1)
+	pending, reappliedID, err := c.content(ctx, content, digest, previous, inScope)
+	if localSidecarOnlyBusy(err) {
+		slog.DebugContext(ctx, "metadata: local sidecar check skipped an item another check is applying", "component", "metadata",
+			"folder_id", c.folderID, "content_id", content.ContentID)
+	} else if err != nil {
+		slog.WarnContext(ctx, "metadata: local sidecar check failed", "component", "metadata",
+			"folder_id", c.folderID, "content_id", content.ContentID, "error", err)
+	}
+	return c.recordItemResult(ctx, pending, reappliedID)
+}
+
+func (c *localSidecarCheck) recordItemResult(ctx context.Context, pending []localSidecarRecord, reappliedID string) error {
+	if len(pending) == 0 && reappliedID == "" {
+		return nil
+	}
+	var batch []localSidecarRecord
+	c.mu.Lock()
+	if reappliedID != "" {
+		c.reapplied = append(c.reapplied, reappliedID)
+	}
+	if len(pending) > 0 {
+		c.pending = append(c.pending, pending...)
+		if len(c.pending) >= localSidecarUpsertBatch {
+			batch = c.pending
+			c.pending = make([]localSidecarRecord, 0, localSidecarUpsertBatch)
+		}
+	}
+	c.mu.Unlock()
+	if len(batch) == 0 {
+		return nil
+	}
+	c.flushMu.Lock()
+	defer c.flushMu.Unlock()
+	return c.s.localSidecars.Upsert(ctx, batch)
+}
+
+func (c *localSidecarCheck) sidecarProvidersForLevel(ctx context.Context, level string) (localSources, error) {
+	c.providersMu.RLock()
+	sources, ok := c.providers[level]
+	c.providersMu.RUnlock()
+	if ok {
+		return sources, nil
+	}
+	sources, err := c.s.localSidecarProviders(ctx, c.folderID, level)
+	if err != nil {
+		return nil, err
+	}
+	c.providersMu.Lock()
+	c.providers[level] = sources
+	c.providersMu.Unlock()
+	return sources, nil
 }
 
 // content checks one item in one library: the item itself and, for a series,
@@ -335,29 +463,30 @@ func (c *localSidecarCheck) content(
 	folderDigest string,
 	previous *localSidecarRecord,
 	inScope func(dir string) bool,
-) error {
+) ([]localSidecarRecord, string, error) {
 	s := c.s
 	item, err := s.itemRepo.GetByID(ctx, content.ContentID)
 	if err != nil {
-		return err
+		return nil, "", err
 	}
 	// An unreadable media file or folder means an offline mount or a deleted
 	// file: its sidecars would read as removed. Record nothing until it is back.
 	if !strings.EqualFold(strings.TrimSpace(item.Status), "matched") || !localMediaReachable(content) {
-		return nil
+		return nil, "", nil
 	}
-	record, outcome, err := s.checkLocalItemSidecars(ctx, content.FolderID, item, folderDigest, previous)
+	sources, err := c.sidecarProvidersForLevel(ctx, providerChainContentLevel(item.Type))
+	if err != nil {
+		return nil, "", err
+	}
+	record, outcome, err := s.checkLocalItemSidecarsWithSources(ctx, content.FolderID, item, folderDigest, previous, sources)
 	if outcome == localReapplyRefreshed {
 		// A full refresh rewrote the seasons and episodes too, and the record
 		// was stored under the item's content ID after it, the new one when
 		// the refresh re-anchored the item.
-		if record.ContentID != "" {
-			c.reapplied = append(c.reapplied, record.ContentID)
-		}
-		return err
+		return nil, record.ContentID, err
 	}
 	if err != nil {
-		return err
+		return nil, "", err
 	}
 	// A merged or newly recorded item's record was stored under its lock and
 	// is not stored again here, outside it, where it could overwrite a newer
@@ -366,8 +495,9 @@ func (c *localSidecarCheck) content(
 	isSeries := strings.EqualFold(item.Type, matchContentTypeSeries)
 	merged := outcome == localReapplyMerged
 	storedUnderLock := merged || outcome == localReapplyRecorded
+	reappliedID := ""
 	if merged {
-		c.reapplied = append(c.reapplied, item.ContentID)
+		reappliedID = item.ContentID
 	}
 	// Written outside the lock below: a first record only where none exists,
 	// any other only while the stored record is still the one read here.
@@ -376,36 +506,37 @@ func (c *localSidecarCheck) content(
 		read := previous.Fingerprint
 		record.ifFingerprint = &read
 	}
+	var pending []localSidecarRecord
 	if isSeries {
 		children, reapplied, err := s.checkLocalSeriesChildSidecars(ctx, content.FolderID, item, record.ProviderIDs, previous == nil, inScope)
 		if err != nil && previous == nil {
 			// Recorded without all its children, the series would see the
 			// rest as new on the next check: leave it all to that check's
 			// first sight.
-			return err
+			return nil, reappliedID, err
 		}
-		c.pending = append(c.pending, children...)
+		pending = append(pending, children...)
 		if reapplied > 0 && !merged {
-			c.reapplied = append(c.reapplied, item.ContentID)
+			reappliedID = item.ContentID
 		}
 		if err != nil {
 			if !storedUnderLock {
 				// Without the new digest the next scan checks the children
 				// again.
 				record.FolderDigest = ""
-				c.pending = append(c.pending, record)
+				pending = append(pending, record)
 			}
-			return err
+			return pending, reappliedID, err
 		}
 	}
 	switch {
 	case storedUnderLock && isSeries:
-		return s.localSidecars.AdvanceFolderDigest(ctx, record.FolderID, record.ContentID, record.Fingerprint, record.FolderDigest)
+		return pending, reappliedID, s.localSidecars.AdvanceFolderDigest(ctx, record.FolderID, record.ContentID, record.Fingerprint, record.FolderDigest)
 	case storedUnderLock:
-		return nil
+		return pending, reappliedID, nil
 	}
-	c.pending = append(c.pending, record)
-	return nil
+	pending = append(pending, record)
+	return pending, reappliedID, nil
 }
 
 // seriesLocalIdentityConflicts reports whether the IDs the series' local
@@ -422,12 +553,16 @@ func (s *MetadataService) seriesLocalIdentityConflicts(ctx context.Context, decl
 }
 
 func (c *localSidecarCheck) flush(ctx context.Context) error {
-	if len(c.pending) == 0 {
+	c.mu.Lock()
+	batch := c.pending
+	c.pending = nil
+	c.mu.Unlock()
+	if len(batch) == 0 {
 		return nil
 	}
-	err := c.s.localSidecars.Upsert(ctx, c.pending)
-	c.pending = c.pending[:0]
-	return err
+	c.flushMu.Lock()
+	defer c.flushMu.Unlock()
+	return c.s.localSidecars.Upsert(ctx, batch)
 }
 
 // folderDigest hashes the sidecars the scan listed in dirs, or reports false
@@ -438,11 +573,10 @@ func (c *localSidecarCheck) folderDigest(dirs []string) (string, bool) {
 	}
 	entries := make([]string, 0, len(dirs))
 	for _, dir := range dirs {
-		names, ok := c.listing[dir]
-		if !ok {
+		if _, ok := c.listing[dir]; !ok {
 			return "", false
 		}
-		entries = append(entries, dir+"\x00"+c.dirDigest(dir, names))
+		entries = append(entries, dir+"\x00"+c.dirDigest(dir))
 	}
 	return hashSidecarEntries(entries), true
 }
@@ -453,11 +587,7 @@ func (c *localSidecarCheck) folderDigest(dirs []string) (string, bool) {
 func (c *localSidecarCheck) diskFolderDigest(dirs []string) string {
 	entries := make([]string, 0, len(dirs))
 	for _, dir := range dirs {
-		names, ok := c.listing[dir]
-		if !ok {
-			names = scanner.ReadSidecarListing([]string{dir})[dir]
-		}
-		entries = append(entries, dir+"\x00"+c.dirDigest(dir, names))
+		entries = append(entries, dir+"\x00"+c.dirDigest(dir))
 	}
 	return hashSidecarEntries(entries)
 }
@@ -467,10 +597,24 @@ func (c *localSidecarCheck) diskFolderDigest(dirs []string) string {
 // link and the size and modification time of what it names, so editing a
 // linked file changes the digest, and so does replacing a link with a copy
 // (artwork discovery skips linked images but applies the copy).
-func (c *localSidecarCheck) dirDigest(dir string, names []string) string {
-	if digest, ok := c.digests[dir]; ok {
-		return digest
+func (c *localSidecarCheck) dirDigest(dir string) string {
+	c.digestsMu.Lock()
+	digest := c.digests[dir]
+	if digest == nil {
+		digest = sync.OnceValue(func() string {
+			names, ok := c.listing[dir]
+			if !ok {
+				names = scanner.ReadSidecarListing([]string{dir})[dir]
+			}
+			return sidecarDirectoryDigest(dir, names)
+		})
+		c.digests[dir] = digest
 	}
+	c.digestsMu.Unlock()
+	return digest()
+}
+
+func sidecarDirectoryDigest(dir string, names []string) string {
 	entries := make([]string, 0, len(names))
 	for _, name := range names {
 		path := filepath.Join(dir, name)
@@ -486,9 +630,7 @@ func (c *localSidecarCheck) dirDigest(dir string, names []string) string {
 		}
 		entries = append(entries, sidecarEntryKey(name, info.Size(), info.ModTime().UnixNano())+"\x00"+strconv.FormatBool(linked))
 	}
-	digest := hashSidecarEntries(entries)
-	c.digests[dir] = digest
-	return digest
+	return hashSidecarEntries(entries)
 }
 
 // checkLocalItemSidecars compares an item's applied sidecar files with its
@@ -501,6 +643,28 @@ func (s *MetadataService) checkLocalItemSidecars(
 	folderDigest string,
 	previous *localSidecarRecord,
 ) (localSidecarRecord, localReapplyOutcome, error) {
+	sources, err := s.localSidecarProviders(ctx, folderID, providerChainContentLevel(item.Type))
+	if err != nil {
+		return localSidecarRecord{
+			FolderID:     folderID,
+			TargetType:   RefreshTargetItem,
+			ContentID:    item.ContentID,
+			ItemID:       item.ContentID,
+			Fingerprint:  emptySidecarFingerprint,
+			FolderDigest: folderDigest,
+		}, localReapplyNone, err
+	}
+	return s.checkLocalItemSidecarsWithSources(ctx, folderID, item, folderDigest, previous, sources)
+}
+
+func (s *MetadataService) checkLocalItemSidecarsWithSources(
+	ctx context.Context,
+	folderID int,
+	item *models.MediaItem,
+	folderDigest string,
+	previous *localSidecarRecord,
+	sources localSources,
+) (localSidecarRecord, localReapplyOutcome, error) {
 	record := localSidecarRecord{
 		FolderID:     folderID,
 		TargetType:   RefreshTargetItem,
@@ -508,10 +672,6 @@ func (s *MetadataService) checkLocalItemSidecars(
 		ItemID:       item.ContentID,
 		Fingerprint:  emptySidecarFingerprint,
 		FolderDigest: folderDigest,
-	}
-	sources, err := s.localSidecarProviders(ctx, folderID, providerChainContentLevel(item.Type))
-	if err != nil {
-		return record, localReapplyNone, err
 	}
 	if len(sources) == 0 {
 		// Only the seasons or episodes take local metadata; the record keeps

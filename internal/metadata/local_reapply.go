@@ -129,7 +129,7 @@ func (s *MetadataService) localItemIdentityOutcome(ctx context.Context, folderID
 	if err != nil {
 		return localReapplyNone, err
 	}
-	anchors := canonicalIdentityProviderIDs(storedItemIdentity(item, durable))
+	anchors := canonicalIdentityProviderIDs(storedItemIdentity(item, durable, stale))
 	stored := maps.Clone(anchors)
 	suppressProviderIDValues(stored, stale)
 	// The re-anchoring refresh is a manual one, which an admin's Identify

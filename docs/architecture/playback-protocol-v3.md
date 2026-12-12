@@ -1926,7 +1926,8 @@ every value is truncated to 256 characters.
 `network_metered`, `network_validated`, `bandwidth_estimate_kbps`,
 `link_downstream_kbps`, `target_source_position_seconds`, `reason`,
 `played_ms`, `stall_count`, `stall_total_ms`, `stall_longest_ms`,
-`delivered_kbps`, `buffering_mode`, `buffering_action`, `throughput_kbps`.
+`delivered_kbps`, `buffering_mode`, `buffering_action`, `throughput_kbps`,
+`headroom_kbps`, `clean_played_ms`.
 
 On a `first_frame` event, `first_frame_ms` is the whole milliseconds from the
 viewer's request to play (the tap, or the in-player action that started the
@@ -2985,8 +2986,14 @@ account is deleted, in either user store: forgetting the device and deleting a
 profile check the account's registry after their delete commits.
 
 Only a start or replan that the client sent with
-`bandwidth_estimate_source: "observed_rebuffer"` on Auto records a limit, and
-recording restarts its 24 hours. `observed_throughput_kbps` is the throughput
+`bandwidth_estimate_source: "observed_rebuffer"` on Auto records a limit.
+Learned limit TTLs escalate across repeated stall episodes within a 6-hour
+strike window (`20m` → `4h` → `24h`), with a 10-minute deduplication cooldown
+so multiple step-downs within one outage keep the same strike count while
+refreshing the lower limit and expiry. Only a first-strike limit can be cleared
+automatically, by a recovery probe or by playback headroom; a limit on its
+second or third strike holds until it expires, a **Test speed** result beats
+it, or the viewer resets it. `observed_throughput_kbps` is the throughput
 the plan that kept buffering received, timed from first byte to last as
 `plan_summary` `throughput_kbps` is, even where the client sends no such
 sample; the server plans with, and records, the lower of it and
@@ -3063,12 +3070,28 @@ field when the plan it replaces had it.
 `playback_plan_summary_v1` advertises the `plan_summary` route event. It adds
 `played_ms`, `stall_count`, `stall_total_ms`, `stall_longest_ms`,
 `delivered_kbps`, `buffering_mode`, `buffering_action` and `throughput_kbps`
-to the diagnostics allowlist; the existing `bandwidth_estimate_kbps` key
-reports the requested estimate. `throughput_kbps`, the rate the plan's media
-arrived at, becomes the connection's `playback_sample` when it is higher than
-the kept one or the kept one has outlived the reading lifetime; a **Test
-speed** result (`manual: true`) clears it. Clients send a summary when a plan stops playing, whether it was
-replaced, stopped or failed. A newly inserted summary becomes its connection's
+to the diagnostics allowlist; `connection_recovery_v1` adds `headroom_kbps`
+and `clean_played_ms` for post-stall recovery; the existing
+`bandwidth_estimate_kbps` key reports the requested estimate. `throughput_kbps`,
+the rate the plan's media arrived at, becomes the connection's `playback_sample`
+when it is higher than the kept one or the kept one has outlived the reading
+lifetime; a **Test speed** result (`manual: true`) clears it. When a trusted
+single-entry plan reports `headroom_kbps` and `clean_played_ms >= 120000`, the
+server, before it answers, clears an active first-strike learned limit (keeping
+strike history) and replaces a stale sub-target settled probe with a lower
+bound at `headroom_kbps` measured now, for each constraint that predates the
+server-anchored clean interval (`observed_at` or `measured_at <=
+min(now(), plan_end_at) - clean_played_ms`) and is outgrown (`headroom_kbps >=
+ceil(constraint_kbps * 1.25)`). The
+[Playback API](../playback-api.md#buffering-quality) defines the clean window,
+which starts over at adoption, a counted stall, a viewer's pause (not the
+media's end) and its resume, and an outage's start, and the segment rule for
+`headroom_kbps`. Clients send a
+summary when a plan stops playing, whether it was replaced, stopped or failed,
+and send the ending plan's summary before the next start. A start and a
+connection read wait up to 1000 ms in total for the summaries in flight. A
+summary whose `event_id` is already recorded is not applied again; one the
+server recorded but could not queue is finished before the server answers. A newly inserted summary becomes its connection's
 latest and feeds `silo_playback_stall_ratio{client,delivery}` and
 `silo_playback_buffering_actions_total{mode,action}`; a retried event counts
 once. The delivery is the reported plan's, read from the stored start or replan
