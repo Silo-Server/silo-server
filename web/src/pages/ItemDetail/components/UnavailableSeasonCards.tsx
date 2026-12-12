@@ -37,7 +37,8 @@ function seasonName(season: UnavailableSeason): string {
 
 /**
  * The season poster, else the series poster, faded; a blank frame names the
- * season instead. A poster that fails to load gives way to the next one.
+ * season instead, near its top so the centred badge leaves it readable. A
+ * poster that fails to load gives way to the next one.
  */
 function FadedPoster({
   season,
@@ -52,7 +53,7 @@ function FadedPoster({
   const url = [season.poster_url, seriesPosterUrl].find((u) => u && !failed.has(u));
   if (!url) {
     return (
-      <div className="text-muted-foreground bg-surface flex h-full items-center justify-center p-4 text-center text-sm font-medium">
+      <div className="text-muted-foreground bg-surface flex h-full items-start justify-center p-4 pt-6 text-center text-sm font-medium">
         {seasonName(season)}
       </div>
     );
