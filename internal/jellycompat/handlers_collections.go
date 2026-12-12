@@ -1019,19 +1019,23 @@ func compareOptional[T any](a, b *T, compare func(T, T) int) int {
 	return compare(*a, *b)
 }
 
+func smartCollectionMediaScope(c *models.LibraryCollection) string {
+	if !catalog.IsLiveQueryType(c.CollectionType) || len(c.QueryDefinition) == 0 {
+		return ""
+	}
+	var def catalog.QueryDefinition
+	if err := json.Unmarshal(c.QueryDefinition, &def); err != nil {
+		return ""
+	}
+	return def.Normalize().MediaScope
+}
+
 // smartCollectionLeafType returns the item type of a smart collection whose
 // query is scoped to movies or episodes, whose members are therefore all
 // playable leaves. Episode-scoped queries only match episodes with a live file
 // in a library the viewer may access.
 func smartCollectionLeafType(c *models.LibraryCollection) (string, bool) {
-	if !catalog.IsLiveQueryType(c.CollectionType) || len(c.QueryDefinition) == 0 {
-		return "", false
-	}
-	var def catalog.QueryDefinition
-	if err := json.Unmarshal(c.QueryDefinition, &def); err != nil {
-		return "", false
-	}
-	switch scope := def.Normalize().MediaScope; scope {
+	switch scope := smartCollectionMediaScope(c); scope {
 	case compatMovieType, compatEpisodeType:
 		return scope, true
 	default:
@@ -1424,6 +1428,7 @@ func (h *ItemsHandler) smartCollectionContentIDPage(ctx context.Context, session
 // uses smartCollectionContentIDPage to page directly in SQL.
 func (h *ItemsHandler) smartCollectionContentIDs(ctx context.Context, session *Session, c *models.LibraryCollection, keepRuledOutMovies bool) ([]string, error) {
 	if order := h.hiddenOwnOrder(ctx, session, c); order != nil {
+		keepRuledOutMovies = keepRuledOutMovies && catalog.MediaScopeMatchesItemType(smartCollectionMediaScope(c), compatMovieType)
 		return smartCollectionMembers(order.access, keepRuledOutMovies, func(filter catalog.AccessFilter) ([]string, error) {
 			ids, _, err := h.resolver.LibraryCollectionPage(ctx, c, filter, order.sort, 0, 0)
 			return ids, err
