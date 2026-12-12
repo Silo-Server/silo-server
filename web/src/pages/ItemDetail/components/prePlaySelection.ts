@@ -25,6 +25,8 @@ import {
 export interface PrePlaySubtitleCandidate extends VersionSubtitleInventoryRow {
   selection: PrePlaySubtitleSelection;
   summary: string;
+  /** Older item pages numbered unnamed tracks within each source section. */
+  legacyLabel?: string;
 }
 
 export interface PrePlaySubtitleCandidateSections {
@@ -194,11 +196,12 @@ export function buildPrePlaySubtitleCandidates(
   const all: PrePlaySubtitleCandidate[] = [];
 
   const mapBuiltIn = (rows: VersionSubtitleInventoryRow[], source: "embedded" | "external") =>
-    rows.map((row) => {
+    rows.map((row, index) => {
       const track = row.catalogPosition == null ? undefined : tracks?.[row.catalogPosition];
       const label = track ? normalizeTrackLabel(track) : row.title || "";
       const candidate: PrePlaySubtitleCandidate = {
         ...row,
+        legacyLabel: label ? undefined : `Subtitle ${index + 1}`,
         selection: {
           source,
           language: row.language,
@@ -269,7 +272,10 @@ export function resolveAutoSubtitleSelection(options: {
     index,
     language: candidate.language,
     codec: candidate.codec,
-    label: candidate.selection.label ?? "",
+    label:
+      candidate.selection.label ||
+      (preferredSubtitleTrackSignature?.label ? candidate.legacyLabel : "") ||
+      "",
     source: candidate.source,
     forced: candidate.forced,
     hearing_impaired: candidate.hearingImpaired,

@@ -371,6 +371,12 @@ describe("initial subtitle track", () => {
       currentProfile: profile,
     });
 
+    const restored = resolveAutoSubtitleSelection({
+      candidates: buildPrePlaySubtitleCandidates(version.subtitle_tracks, []).all,
+      preferredSubtitleTrackSignature: props.preferredSubtitleTrackSignature,
+      subtitleMode: props.subtitleMode,
+    });
+    expect(restored?.index).toBe(1);
     expect(props.initialSubtitleTrackIndexByFileId).toEqual({ 7: 1 });
   });
 
