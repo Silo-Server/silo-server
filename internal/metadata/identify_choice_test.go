@@ -52,4 +52,16 @@ func TestSharedSeriesChoice(t *testing.T) {
 	if target, err = h.service.PrepareSeriesMatch(t.Context(), tv, 1, folders, choice); err != nil || target == nil || target.ContentID != "series-tvdb-22" || target.Existing {
 		t.Fatalf("conflicting cross ID chose %+v, %v", target, err)
 	}
+
+	// TMDB search can omit the stronger TVDB ID until the detail lookup.
+	remote.slug = "tmdb"
+	search := map[string]string{"tmdb": "33"}
+	target, err = h.service.PrepareSeriesMatch(t.Context(), tv, 1, folders, search)
+	if err != nil || target == nil || target.Existing || target.ContentID != "series-tvdb-22" || target.VerifiedIDs["tvdb"] != "22" || target.VerifiedIDs["tmdb"] != "33" {
+		t.Fatalf("TMDB detail conflicts with existing owner: %+v, %v", target, err)
+	}
+	remote.metadataResult.ProviderIDs = map[string]string{"tmdb": "33", "tvdb": "11"}
+	if target, err = h.service.PrepareSeriesMatch(t.Context(), tv, 1, folders, search); err != nil || target != nil {
+		t.Fatalf("TMDB detail confirms the shared series: %+v, %v", target, err)
+	}
 }

@@ -33,10 +33,13 @@ func (s *MetadataService) PrepareSeriesMatch(ctx context.Context, source *models
 		return nil, err
 	}
 	chosen := canonicalIdentityProviderIDs(ids)
+	current := canonicalIdentityProviderIDs(itemIdentityProviderIDs(source, stored))
+	confirmsSource := func(anchor string) bool {
+		return anchor == source.ContentID || (len(current) > 0 && !identityChoiceCorrects(chosen, current))
+	}
 	anchor, anchored := contentid.ForSeries(providerIDsStruct(chosen))
 	if anchored {
-		current := canonicalIdentityProviderIDs(itemIdentityProviderIDs(source, stored))
-		if anchor == source.ContentID || (len(current) > 0 && !identityChoiceCorrects(chosen, current)) {
+		if confirmsSource(anchor) {
 			return nil, nil
 		}
 		if len(current) == 0 && len(stored) == 0 && !contentid.IsProviderAnchored(source.ContentID) {
@@ -54,7 +57,6 @@ func (s *MetadataService) PrepareSeriesMatch(ctx context.Context, source *models
 	if !anchored && !contentid.IsProviderAnchored(source.ContentID) && (len(stored) == 0 || stored[provider] == ids[provider]) {
 		return nil, nil
 	}
-	target := &SeriesMatchTarget{ContentID: anchor, Provider: provider}
 	if provider != "" {
 		chosen[provider] = ids[provider]
 	}
@@ -62,15 +64,18 @@ func (s *MetadataService) PrepareSeriesMatch(ctx context.Context, source *models
 	if err != nil {
 		return nil, err
 	}
-	target.Title, target.Year = detail.Title, detail.Year
+	// A TMDB search, for example, may reveal the stronger TVDB ID only
+	// on detail. Use that identity for both owners and the locked split.
+	maps.Copy(chosen, canonicalIdentityProviderIDs(detail.ProviderIDs))
+	anchor, anchored = contentid.ForSeries(providerIDsStruct(chosen))
+	if anchored && confirmsSource(anchor) {
+		return nil, nil
+	}
+	target := &SeriesMatchTarget{
+		ContentID: anchor, Provider: provider, VerifiedIDs: chosen,
+		Title: detail.Title, Year: detail.Year,
+	}
 	if target.Provider != "" {
-		// Detail may carry an anchor the search result omitted. Use it
-		// both when choosing an existing owner and when rechecking it.
-		maps.Copy(chosen, canonicalIdentityProviderIDs(detail.ProviderIDs))
-		target.VerifiedIDs = chosen
-		if id, ok := contentid.ForSeries(providerIDsStruct(chosen)); ok {
-			target.ContentID = id
-		}
 		for _, key := range providerIDLookupKeys(detail.ProviderIDs) {
 			if key == target.Provider || slices.Contains(trustedSearchIDKeys, key) || stored[key] != detail.ProviderIDs[key] {
 				continue
@@ -80,9 +85,6 @@ func (s *MetadataService) PrepareSeriesMatch(ctx context.Context, source *models
 			}
 			target.RelatedIDs[key] = stored[key]
 		}
-	}
-	if target.ContentID == source.ContentID {
-		return nil, nil
 	}
 	owner, err := s.findExistingByProviderIDs(ctx, chosen, source.Type, source.ContentID)
 	if err != nil {
