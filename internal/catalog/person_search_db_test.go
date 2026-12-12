@@ -210,6 +210,25 @@ func TestJellyfinPersonReadsMatchNativeVisibilityPostgres(t *testing.T) {
 		})
 	}
 
+	t.Run("a movie above the ceiling gives no search credit", func(t *testing.T) {
+		exec(`INSERT INTO media_files(content_id,media_folder_id,file_path,resolution) VALUES($1,$2,$3,'2160p')`, movie, movies, "/"+movie+".mkv")
+		t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_files WHERE content_id=$1`, movie) })
+		filter := AccessFilter{AllowedLibraryIDs: []int{movies}, MaturityLimits: ceiling, MaxPlaybackQuality: "1080p"}
+		found, err := repo.SearchScoped(ctx, prefix, 20, "movie", filter)
+		if err != nil || len(found) != 0 {
+			t.Errorf("people search returned %d results, want none: %v", len(found), err)
+		}
+		if got := search(PersonSearchOptions{Filter: filter}); len(got) != 0 {
+			t.Errorf("Jellyfin people = %v, want none", got)
+		}
+		if got := search(PersonSearchOptions{Filter: filter, ContentID: movie}); !slices.Equal(got, people(movieCast, visibleAndHidden)) {
+			t.Errorf("cast for the movie by ID = %v", got)
+		}
+		if _, err := repo.GetVisible(ctx, ids[movieCast], filter); err != nil {
+			t.Errorf("opening the person by ID: %v", err)
+		}
+	})
+
 	t.Run("paging keeps the visible total", func(t *testing.T) {
 		page, total, err := repo.SearchVisibleWithOptions(ctx, PersonSearchOptions{Term: prefix, Limit: 2, Offset: 1, Filter: restricted, IncludeTotal: true})
 		if err != nil {

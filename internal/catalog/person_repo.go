@@ -651,7 +651,7 @@ func (r *PersonRepository) GetByName(ctx context.Context, name string) (*models.
 
 // SearchAlphabetical finds persons by name substring (case-insensitive), ordered by
 // name, among the people the viewer can see through at least one credit (the
-// predicate SearchScoped and GetVisible apply with no media scope). It keeps
+// predicate SearchScoped applies with no media scope). It keeps
 // the v1 bridge search's untrimmed query and alphabetical order; only the
 // visibility filter is added.
 //
@@ -835,6 +835,11 @@ func personVisibleCreditsSQL(personIDExpr string, types []string, scope personCr
 	// media types describe the credited item itself.
 	if scope.Listed {
 		appendListedLibraryAccessConditions("access_item.content_id", filter, &conditions, args, argIdx)
+		// Count only movies the filmography lists. A cast lookup for a
+		// specific item still shows its credits when opened from history.
+		if scope.ContentID == "" {
+			ApplyMovieCeilingFilter("access_item", filter, &conditions, args, argIdx)
+		}
 	} else {
 		appendLibraryAccessConditions("access_item.content_id", filter, &conditions, args, argIdx)
 	}
@@ -1906,9 +1911,9 @@ type PersonSearchOptions struct {
 }
 
 // SearchVisibleWithOptions lists the people the viewer can see through a
-// credit on a video item, ordered by name. Visibility is the person-detail
-// rule (GetVisible), narrowed to videoCreditTypes, so an episode credit counts
-// when the viewer can see the parent series.
+// credit on a video item, ordered by name. An episode credit counts when the
+// viewer can see the parent series. Movie credits follow the listing's
+// quality limit unless the request names the credited item.
 func (r *PersonRepository) SearchVisibleWithOptions(ctx context.Context, opts PersonSearchOptions) ([]models.Person, int, error) {
 	args := []any{}
 	argIdx := 1

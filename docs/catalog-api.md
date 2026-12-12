@@ -594,7 +594,8 @@ own records keep it: favorites, the watchlist, watch history (including the
 Jellyfin played filter) and hand-picked or imported personal collections,
 including ones another profile shares with the viewer, in their pages, counts,
 filter values and Home rows. Smart personal collections leave it out. A
-read by ID still answers with no playable version.
+read by ID still answers with no playable version. People search and ranking
+count only listed movie credits. Opening the movie by ID still shows its cast.
 
 A `Section` whose filter names exactly one library the viewer can open carries
 that library as `library_id` (`listHomeSections`, `getHomeLayout`'s `included_sections`,
