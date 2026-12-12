@@ -657,13 +657,11 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
   // An unexpected drop on a visible page is not caught up at once, but the
   // next return from a hide catches up the frames it lost.
   const droppedSinceCatchUpRef = useRef(false);
-  // Set by every connection that failed or dropped without announcing an
-  // access change: an access change made while no socket was up sends no
-  // event, so the next hello recovers what depends on access.
+  // Set whenever no socket is up to announce an access change: a connection
+  // that failed or dropped unannounced, a socket closed for a long hide or
+  // replaced after one. The next hello, or the return from the hide if that
+  // comes first, recovers what depends on access and clears it.
   const accessMayHaveChangedRef = useRef(false);
-  // A return from a hide recovers at once, even if the socket never comes
-  // back; the live socket it then replaces has not opened a new gap.
-  const accessRecoveredOnReturnRef = useRef(false);
   const watchStateCatchUpRef = useRef<ProfileRequestContextSnapshot | null>(null);
   const homeProgressRefreshRef = useRef<{
     timer: number;
@@ -1054,7 +1052,6 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
     if (!authenticatedUserID) {
       shouldCatchUpOnFocusRef.current = false;
       accessMayHaveChangedRef.current = false;
-      accessRecoveredOnReturnRef.current = false;
       watchStateCatchUpRef.current = null;
       watchStateScopeRef.current = null;
       watchStateMissedFramesRef.current = false;
@@ -1065,6 +1062,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
     // missed, and the socket may have died without a close event: replace it.
     if (hiddenAt !== null && Date.now() - hiddenAt >= HIDDEN_EVENTS_SOCKET_GRACE_MS) {
       shouldCatchUpOnFocusRef.current = true;
+      accessMayHaveChangedRef.current = true;
       if (socketRef.current) {
         watchStateMissedFramesRef.current = true;
         setSocketGeneration((generation) => generation + 1);
@@ -1125,11 +1123,11 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
       type: "active",
       predicate: (query) => !isDashboardQueryKey(query.queryKey) && !isPersonMissingState(query),
     });
-    // An access change made during the gap sent no event. A connection that
-    // fails from here marks the gap again for the next hello.
-    accessMayHaveChangedRef.current = false;
-    accessRecoveredOnReturnRef.current = true;
-    void recoverPersonMissingAfterSocketGap(queryClient);
+    // Recover now rather than at a hello that may never come.
+    if (accessMayHaveChangedRef.current) {
+      accessMayHaveChangedRef.current = false;
+      void recoverPersonMissingAfterSocketGap(queryClient);
+    }
     // The account record is not a query. An access change made while the
     // socket was down never sends access_changed: the reconnect's ticket
     // already carries the new access.
@@ -1164,6 +1162,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
     if (!keepSocketOpen) {
       // Frames sent from now on are missed; catch up when the page returns.
       shouldCatchUpOnFocusRef.current = true;
+      accessMayHaveChangedRef.current = true;
       watchStateMissedFramesRef.current = true;
       updateConnectionState("disconnected");
       return;
@@ -1322,7 +1321,6 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
           case "hello":
             helloReceivedRef.current = true;
             reconnectFailures = 0;
-            accessRecoveredOnReturnRef.current = false;
             if (accessMayHaveChangedRef.current) {
               accessMayHaveChangedRef.current = false;
               void recoverPersonMissingAfterSocketGap(queryClient);
@@ -1458,12 +1456,6 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
 
     return () => {
       closedByEffect = true;
-      // Closing a live socket (a long hide, a replaced socket, a new
-      // authority) opens a gap too.
-      if (helloReceivedRef.current && !accessRecoveredOnReturnRef.current) {
-        accessMayHaveChangedRef.current = true;
-      }
-      accessRecoveredOnReturnRef.current = false;
       connectionStateRef.current = "disconnected";
       adminRefresh.cancel();
       historyImportRefresh.cancel();

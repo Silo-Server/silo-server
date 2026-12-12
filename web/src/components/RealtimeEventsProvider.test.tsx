@@ -1881,6 +1881,32 @@ describe("RealtimeEventsProvider", () => {
       expect(queryClient.getQueryData(missingKey)).toBeDefined();
     });
 
+    it("drops a person's missing lists only once when the socket came back during a short hide", async () => {
+      const queryClient = new QueryClient();
+      const missingKey = requestKeys.personMissing("7", "movie");
+      queryClient.setQueryData(missingKey, { pages: [], pageParams: [] });
+      const { show } = await mount(queryClient);
+      await act(async () => {
+        FakeWebSocket.instances[0]!.emitMessage({ type: "hello" });
+      });
+      await show(false);
+      await act(async () => {
+        FakeWebSocket.instances[0]!.emitClose();
+        vi.advanceTimersByTime(1_000);
+      });
+      await act(async () => {
+        FakeWebSocket.instances[1]!.emitMessage({ type: "hello" });
+      });
+      await vi.waitFor(() => expect(queryClient.getQueryData(missingKey)).toBeUndefined());
+
+      queryClient.setQueryData(missingKey, { pages: [], pageParams: [] });
+      await show(true);
+      await act(async () => {
+        for (let i = 0; i < 10; i++) await Promise.resolve();
+      });
+      expect(queryClient.getQueryData(missingKey)).toBeDefined();
+    });
+
     it("catches up after a long suspension even when the grace timer never ran", async () => {
       const { refetchQueries, show } = await mount();
 
