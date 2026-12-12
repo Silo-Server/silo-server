@@ -310,8 +310,6 @@ func diagnosticsServiceFailure(err error) error {
 		return &DiagnosticsUploadFailure{Status: http.StatusBadRequest, Code: "archive_mismatch", Message: "Diagnostics archive metadata does not match"}
 	case errors.Is(err, diagnostics.ErrProfileMismatch):
 		return &DiagnosticsUploadFailure{Status: http.StatusBadRequest, Code: "profile_mismatch", Message: "Diagnostics profile does not match the captured report"}
-	case errors.Is(err, diagnostics.ErrChildProfileForbidden):
-		return &DiagnosticsUploadFailure{Status: http.StatusForbidden, Code: "child_profile_forbidden", Message: "Diagnostics cannot be attributed to a child profile"}
 	case errors.Is(err, diagnostics.ErrInvalidBundle):
 		return &DiagnosticsUploadFailure{Status: http.StatusBadRequest, Code: diagnosticsInvalidBundleCode, Message: "Invalid diagnostics bundle"}
 	default:
