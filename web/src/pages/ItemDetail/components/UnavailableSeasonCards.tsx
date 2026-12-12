@@ -1,5 +1,6 @@
 import { CalendarClock, ChevronsLeftRight, ChevronsRightLeft, CircleAlert } from "lucide-react";
 import { useContext, useState, type ReactNode } from "react";
+import { ClampedText } from "@/components/ClampedText";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
 import type { UnavailableSeason } from "@/hooks/queries/catalogRead";
 import { useSeasonRequest, type RefusedSeasons } from "@/hooks/queries/useRequests";
@@ -57,7 +58,7 @@ function FadedPoster({
   if (!url) {
     return (
       <div className="text-muted-foreground bg-surface flex h-full items-start justify-center p-4 pt-6 text-center text-sm font-medium">
-        <span className="line-clamp-2">{blankLabel ?? seasonName(season)}</span>
+        <ClampedText as="span" text={blankLabel ?? seasonName(season)} className="line-clamp-2" />
       </div>
     );
   }
