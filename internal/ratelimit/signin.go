@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -17,8 +18,9 @@ import (
 
 // SignInSourcePolicy bounds password attempts at a locked name from one
 // client address the account is known to sign in from: the same ten
-// attempts, then fifteen minutes locked, as the name's own budget.
-var SignInSourcePolicy = AttemptPolicy{MaxAttempts: 10, Window: 15 * time.Minute}
+// attempts, then fifteen minutes locked, and the same repeats, as the name's
+// own budget.
+var SignInSourcePolicy = AttemptPolicy{MaxAttempts: 10, Window: 15 * time.Minute, MaxRepeats: SignInMaxRepeats}
 
 // SignInTrustTTL is how long a client address stays known for a name after
 // the account last signed in or refreshed a session from it.
@@ -37,7 +39,9 @@ const signInTrustCallTimeout = time.Second
 
 // SignInLimiter is the password sign-in budget (auth.SignInAttemptLimiter).
 //
-// Every attempt spends the name's budget (SignInNamePolicy) while it lasts.
+// Every attempt spends the name's budget (SignInNamePolicy) while it lasts,
+// once per window for each distinct attempt ID, so the copies a client sends
+// of one sign-in, or the same stale password it keeps retrying, spend one.
 // Once it is used the name is locked for attempts from unknown addresses,
 // which bounds guessing at one name from many addresses. An address the
 // account signed in or refreshed a session from within SignInTrustTTL then
@@ -97,9 +101,10 @@ func NewMemorySignInLimiter(names, sources AttemptPolicy) *SignInLimiter {
 	}
 }
 
-// Reserve spends one attempt at nameKey from source. See SignInLimiter.
-func (l *SignInLimiter) Reserve(ctx context.Context, nameKey, source string) (auth.SignInLane, time.Duration, bool) {
-	nameRetry, ok := l.names.Reserve(ctx, nameKey)
+// Reserve spends one attempt at nameKey from source, identified by attempt
+// ("" for an attempt counted every time). See SignInLimiter.
+func (l *SignInLimiter) Reserve(ctx context.Context, nameKey, source, attempt string) (auth.SignInLane, time.Duration, bool) {
+	nameRetry, ok := l.names.ReserveAttempt(ctx, nameKey, attempt)
 	if ok {
 		return auth.SignInLaneName, 0, true
 	}
@@ -110,7 +115,7 @@ func (l *SignInLimiter) Reserve(ctx context.Context, nameKey, source string) (au
 	if pair == "" || !l.known(ctx, signInTrustEntry{nameKey: nameKey, pair: pair}) {
 		return auth.SignInLaneName, nameRetry, false
 	}
-	sourceRetry, ok := l.sources.Reserve(ctx, "signin_source:"+pair)
+	sourceRetry, ok := l.sources.ReserveAttempt(ctx, "signin_source:"+pair, attempt)
 	if !ok {
 		// The name may unlock before this address does.
 		return auth.SignInLaneSource, min(nameRetry, sourceRetry), false
@@ -136,7 +141,7 @@ func (l *SignInLimiter) Trust(ctx context.Context, nameKeys []string, source str
 	entries := make([]signInTrustEntry, 0, len(nameKeys))
 	for _, nameKey := range nameKeys {
 		if pair := signInSourcePair(nameKey, source); pair != "" {
-			entries = append(entries, signInTrustEntry{nameKey: nameKey, pair: pair})
+			entries = append(entries, signInTrustEntry{nameKey: signInTrustSet(nameKey, source), pair: pair})
 		}
 	}
 	if len(entries) == 0 {
@@ -147,6 +152,23 @@ func (l *SignInLimiter) Trust(ctx context.Context, nameKeys []string, source str
 	if err := l.trust.remember(ctx, entries, SignInTrustTTL); err != nil {
 		slog.WarnContext(ctx, "sign-in known address write failed", "component", "ratelimit", "error", err)
 	}
+}
+
+// Known reports whether source is an address nameKey signs in from (Trust).
+func (l *SignInLimiter) Known(ctx context.Context, nameKey, source string) bool {
+	pair := signInSourcePair(nameKey, source)
+	return pair != "" && l.known(ctx, signInTrustEntry{nameKey: signInTrustSet(nameKey, source), pair: pair})
+}
+
+// signInTrustSet is the set a source's entry for nameKey lives in. A source
+// that names a client keeps it apart from the name's addresses, with a cap
+// of its own, so a household's many devices cannot evict an address the
+// name signs in from, which keeps its own budget while the name is locked.
+func signInTrustSet(nameKey, source string) string {
+	if strings.Contains(source, "\x00") {
+		return nameKey + ":devices"
+	}
+	return nameKey
 }
 
 // known reports whether entry's address is known for its name. A backend
@@ -165,11 +187,18 @@ func (l *SignInLimiter) known(ctx context.Context, entry signInTrustEntry) bool 
 
 // signInSourcePair keys one name and one client address together, hashed so
 // neither appears in keys or logs. It is empty when the address is unknown.
+// A source that also names a client after a NUL (auth.SignInAttemptLimiter
+// Trust) keys that client at the address, which counts as the address does.
 func signInSourcePair(nameKey, source string) string {
-	if source == "" {
+	addr, client, hasClient := strings.Cut(source, "\x00")
+	if addr == "" {
 		return ""
 	}
-	sum := sha256.Sum256([]byte(nameKey + "\x00" + SourceKey(source)))
+	key := nameKey + "\x00" + SourceKey(addr)
+	if hasClient {
+		key += "\x00" + client
+	}
+	sum := sha256.Sum256([]byte(key))
 	return hex.EncodeToString(sum[:])
 }
 

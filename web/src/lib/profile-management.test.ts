@@ -83,7 +83,7 @@ describe("profile-management", () => {
       clearKidsPreset(
         createProfileDraft(
           makeProfile({
-            avatar: avatarPresetRef("dicebear:identicon:swift-fox"),
+            avatar: avatarPresetRef("farm-sheepdog"),
             is_child: true,
             max_content_rating: "PG",
             library_restrictions_enabled: true,
@@ -93,7 +93,7 @@ describe("profile-management", () => {
         ),
       ),
     ).toMatchObject({
-      avatarPreset: "dicebear:identicon:swift-fox",
+      avatarPreset: "farm-sheepdog",
       isChild: false,
       maxContentRating: "",
       maxPlaybackQuality: "any",
@@ -105,7 +105,7 @@ describe("profile-management", () => {
   it("builds a PATCH body that clears with null and omits an unchanged PIN", () => {
     const draft = createProfileDraft(
       makeProfile({
-        avatar: avatarPresetRef("fox"),
+        avatar: avatarPresetRef("farm-sheepdog"),
         max_content_rating: "PG",
         max_playback_quality: "1080p",
         library_restrictions_enabled: true,
@@ -134,8 +134,8 @@ describe("profile-management", () => {
 
     expect(buildProfileUpdateFromDraft({ ...draft, clearPin: true }).pin).toBeNull();
     expect(buildProfileUpdateFromDraft({ ...draft, pin: " 1234 " }).pin).toBe("1234");
-    expect(buildProfileUpdateFromDraft({ ...draft, avatarPreset: "fox" })).toMatchObject({
-      avatar: avatarPresetRef("fox"),
+    expect(buildProfileUpdateFromDraft({ ...draft, avatarPreset: "farm-sheepdog" })).toMatchObject({
+      avatar: avatarPresetRef("farm-sheepdog"),
       max_content_rating: "PG",
       max_playback_quality: "1080p",
       allowed_library_ids: ["1", "3"],

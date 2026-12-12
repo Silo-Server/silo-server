@@ -1277,6 +1277,7 @@ func (s *DetailService) PendingTranslationLanguageChecked(ctx context.Context, i
 // The batch detail path reuses it after a single bulk localization lookup so it
 // yields an identical result to the per-item method.
 func pendingTranslationLanguageWith(item *models.MediaItem, language string, loc *models.MediaItemLocalization) string {
+	language = lang.TranslationTag(language)
 	if item == nil || strings.TrimSpace(item.Overview) == "" || language == "" || sameMetadataLanguage(item.DefaultMetadataLanguage, language) {
 		return ""
 	}
@@ -1411,7 +1412,10 @@ func (s *DetailService) pendingPresentationLanguage(ctx context.Context, filter 
 	if errors.Is(err, ErrItemNotFound) {
 		return "", nil
 	}
-	return language, err
+	if err != nil {
+		return "", err
+	}
+	return lang.TranslationTag(language), nil
 }
 
 // validatePresentationItemAccess checks that the presentation library holds
@@ -1758,10 +1762,12 @@ func (s *DetailService) LocalizeEpisodeModels(ctx context.Context, episodes []*m
 			localized[i] = applyEpisodeLocalization(ep, loc)
 		}
 		if strings.TrimSpace(ep.Overview) != "" && (loc == nil || loc.Overview == "") {
-			if localized[i] == ep {
-				localized[i] = cloneEpisode(ep)
+			if pending := lang.TranslationTag(target); pending != "" {
+				if localized[i] == ep {
+					localized[i] = cloneEpisode(ep)
+				}
+				localized[i].PendingTranslationLanguage = pending
 			}
-			localized[i].PendingTranslationLanguage = target
 		}
 	}
 	return localized, nil

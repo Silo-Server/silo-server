@@ -545,7 +545,7 @@ func scanItemsWithTotal(rows pgx.Rows) ([]*models.MediaItem, int, error) {
 // Upsert inserts a new media item or updates all mutable fields if the
 // content_id already exists. The created_at timestamp is preserved on update.
 func (r *ItemRepository) Upsert(ctx context.Context, item *models.MediaItem) error {
-	if r.searchIndexEvents.disabledByActiveProvider() {
+	if r.searchIndexEvents.enqueueKnownDisabled(ctx) {
 		return r.upsert(ctx, r.pool, item)
 	}
 	tx, err := r.pool.Begin(ctx)
@@ -573,7 +573,7 @@ func (r *ItemRepository) UpsertTx(ctx context.Context, tx pgx.Tx, item *models.M
 // concurrent creators of a deterministic content_id can tell the winner apart
 // without overwriting metadata another writer already stored.
 func (r *ItemRepository) InsertIfAbsent(ctx context.Context, item *models.MediaItem) (bool, error) {
-	if r.searchIndexEvents.disabledByActiveProvider() {
+	if r.searchIndexEvents.enqueueKnownDisabled(ctx) {
 		return r.writeItem(ctx, r.pool, item, false)
 	}
 	tx, err := r.pool.Begin(ctx)
@@ -592,13 +592,31 @@ func (r *ItemRepository) InsertIfAbsent(ctx context.Context, item *models.MediaI
 	return inserted, nil
 }
 
+// SetEpisodeMetadataState stores a series' episode-completeness flag and the
+// time it was checked, leaving every other column as stored. Neither column is
+// searchable, so no search event is queued. It returns ErrItemNotFound when no
+// item has contentID.
+func (r *ItemRepository) SetEpisodeMetadataState(ctx context.Context, contentID string, incomplete bool, checkedAt *time.Time) error {
+	tag, err := r.pool.Exec(ctx, `
+		UPDATE media_items
+		SET episode_metadata_incomplete = $2, episode_metadata_last_checked_at = $3, updated_at = NOW()
+		WHERE content_id = $1`, contentID, incomplete, checkedAt)
+	if err != nil {
+		return fmt.Errorf("setting episode metadata state: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrItemNotFound
+	}
+	return nil
+}
+
 // SetStatusUnlessMatched sets an item's status and leaves a matched item
 // untouched. It reports whether a row changed, and returns ErrItemNotFound when
 // no item has contentID. The condition is part of the UPDATE, so a match
 // another writer stores at the same time is kept; reading the item and then
 // calling Upsert would write the stale copy over it.
 func (r *ItemRepository) SetStatusUnlessMatched(ctx context.Context, contentID, status string) (bool, error) {
-	if r.searchIndexEvents.disabledByActiveProvider() {
+	if r.searchIndexEvents.enqueueKnownDisabled(ctx) {
 		return r.setStatusUnlessMatched(ctx, r.pool, contentID, status)
 	}
 	tx, err := r.pool.Begin(ctx)
@@ -2727,8 +2745,14 @@ func (r *ItemRepository) GetItemsInLibrary(ctx context.Context, contentIDs []str
 	return result, nil
 }
 
-// ReplacePeople deletes all item_people rows for the given content_id and inserts new ones.
+// ReplacePeople replaces all item_people rows for the given content_id with
+// people.
 func (r *ItemRepository) ReplacePeople(ctx context.Context, contentID string, people []models.ItemPerson) error {
+	// The replacement is one statement, so with no search event to queue it
+	// needs no transaction of its own.
+	if r.searchIndexEvents.enqueueKnownDisabled(ctx) {
+		return r.writePeople(ctx, r.pool, contentID, nil, people)
+	}
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin tx: %w", err)
@@ -2743,10 +2767,7 @@ func (r *ItemRepository) ReplacePeople(ctx context.Context, contentID string, pe
 
 // ReplacePeopleTx is ReplacePeople in the caller's transaction.
 func (r *ItemRepository) ReplacePeopleTx(ctx context.Context, tx pgx.Tx, contentID string, people []models.ItemPerson) error {
-	if _, err := tx.Exec(ctx, "DELETE FROM item_people WHERE content_id = $1", contentID); err != nil {
-		return fmt.Errorf("delete existing people: %w", err)
-	}
-	return r.insertPeopleTx(ctx, tx, contentID, people)
+	return r.writePeople(ctx, tx, contentID, nil, people)
 }
 
 // PersonKindsOf returns the distinct credit kinds in people, in first-seen
@@ -2771,21 +2792,39 @@ func (r *ItemRepository) ReplacePeopleKindsTx(ctx context.Context, tx pgx.Tx, co
 	for i, k := range kinds {
 		kindValues[i] = int(k)
 	}
-	if _, err := tx.Exec(ctx, "DELETE FROM item_people WHERE content_id = $1 AND kind = ANY($2)", contentID, kindValues); err != nil {
-		return fmt.Errorf("delete existing people: %w", err)
-	}
-	return r.insertPeopleTx(ctx, tx, contentID, people)
+	return r.writePeople(ctx, tx, contentID, kindValues, people)
 }
 
-// insertPeopleTx inserts credits and queues the item's search-index update.
-func (r *ItemRepository) insertPeopleTx(ctx context.Context, tx pgx.Tx, contentID string, people []models.ItemPerson) error {
-	if len(people) == 0 {
-		if err := r.searchIndexEvents.EnqueueUpsert(ctx, tx, contentID); err != nil {
-			return fmt.Errorf("enqueueing catalog search people update: %w", err)
-		}
-		return nil
-	}
+// replaceItemPeopleSQL replaces an item's credits in one statement.
+// Arguments: $1 content_id; $2-$6 the new rows' ids, person ids, kinds,
+// characters and sort orders; $7 the kinds replaced, NULL for all.
+//
+// removed deletes the replaced kinds' credits the new set does not name; a
+// credit it still names keeps its row and is rewritten only when its order
+// moved. The deleted and upserted keys are disjoint, so the two never touch
+// the same row. The text is constant, so it is prepared once however many
+// credits an item has.
+const replaceItemPeopleSQL = `
+	WITH incoming AS (
+		SELECT * FROM unnest($2::bigint[], $3::bigint[], $4::smallint[], $5::text[], $6::int[])
+			AS t(id, person_id, kind, character, sort_order)
+	), removed AS (
+		DELETE FROM item_people ip
+		WHERE ip.content_id = $1
+		  AND ($7::smallint[] IS NULL OR ip.kind = ANY($7::smallint[]))
+		  AND NOT EXISTS (
+				SELECT 1 FROM incoming i
+				WHERE i.person_id = ip.person_id AND i.kind = ip.kind AND i.character = ip.character
+		  )
+	)
+	INSERT INTO item_people (id, content_id, person_id, kind, character, sort_order)
+	SELECT i.id, $1, i.person_id, i.kind, i.character, i.sort_order FROM incoming i
+	ON CONFLICT (content_id, person_id, kind, character) DO UPDATE SET sort_order = EXCLUDED.sort_order
+	WHERE item_people.sort_order IS DISTINCT FROM EXCLUDED.sort_order`
 
+// writePeople replaces the credits of kinds (all kinds when nil) with people
+// and queues the item's search-index update.
+func (r *ItemRepository) writePeople(ctx context.Context, execer itemExecer, contentID string, kinds []int, people []models.ItemPerson) error {
 	// Deduplicate by (person_id, kind, character) — PostgreSQL's ON CONFLICT
 	// cannot handle the same row appearing twice in a single INSERT.
 	type dedupKey struct {
@@ -2794,40 +2833,34 @@ func (r *ItemRepository) insertPeopleTx(ctx context.Context, tx pgx.Tx, contentI
 		Character string
 	}
 	seen := make(map[dedupKey]struct{}, len(people))
-	deduped := make([]models.ItemPerson, 0, len(people))
+	n := len(people)
+	ids := make([]int64, 0, n)
+	personIDs := make([]int64, 0, n)
+	personKinds := make([]int, 0, n)
+	characters := make([]string, 0, n)
+	sortOrders := make([]int, 0, n)
 	for _, p := range people {
-		key := dedupKey{p.Person.ID, p.Kind, p.Character}
+		key := dedupKey{p.ID, p.Kind, p.Character}
 		if _, exists := seen[key]; exists {
 			continue
 		}
 		seen[key] = struct{}{}
-		deduped = append(deduped, p)
-	}
-
-	var sb strings.Builder
-	sb.WriteString("INSERT INTO item_people (id, content_id, person_id, kind, character, sort_order) VALUES ")
-	args := make([]interface{}, 0, len(deduped)*6)
-	for i, p := range deduped {
-		if i > 0 {
-			sb.WriteString(", ")
-		}
-		base := i * 6
-		fmt.Fprintf(&sb, "($%d, $%d, $%d, $%d, $%d, $%d)", base+1, base+2, base+3, base+4, base+5, base+6)
-
 		rowIDStr, err := idgen.NextID()
 		if err != nil {
 			return fmt.Errorf("generate content-person id: %w", err)
 		}
 		rowID, _ := strconv.ParseInt(rowIDStr, 10, 64)
-		args = append(args, rowID, contentID, p.Person.ID, p.Kind, p.Character, p.SortOrder)
+		ids = append(ids, rowID)
+		personIDs = append(personIDs, p.ID)
+		personKinds = append(personKinds, int(p.Kind))
+		characters = append(characters, p.Character)
+		sortOrders = append(sortOrders, p.SortOrder)
 	}
-	sb.WriteString(" ON CONFLICT (content_id, person_id, kind, character) DO UPDATE SET sort_order = EXCLUDED.sort_order")
 
-	if _, err := tx.Exec(ctx, sb.String(), args...); err != nil {
-		return fmt.Errorf("insert people: %w", err)
+	if _, err := execer.Exec(ctx, replaceItemPeopleSQL, contentID, ids, personIDs, personKinds, characters, sortOrders, kinds); err != nil {
+		return fmt.Errorf("replace people: %w", err)
 	}
-
-	if err := r.searchIndexEvents.EnqueueUpsert(ctx, tx, contentID); err != nil {
+	if err := r.searchIndexEvents.EnqueueUpsert(ctx, execer, contentID); err != nil {
 		return fmt.Errorf("enqueueing catalog search people update: %w", err)
 	}
 	return nil

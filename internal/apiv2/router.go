@@ -953,7 +953,7 @@ type ProfileService interface {
 	ListHouseholdSessions(ctx context.Context, q handlers.HouseholdSessionsQuery) ([]handlers.PlaybackSessionView, error)
 	VerifyPIN(ctx context.Context, cmd handlers.ProfileVerifyPINCommand) (handlers.ProfileVerification, error)
 	UploadAvatar(ctx context.Context, up handlers.ProfileAvatarUpload) (handlers.ProfileView, error)
-	DeleteAvatar(ctx context.Context, userID int, profileID string) (handlers.ProfileView, error)
+	DeleteAvatar(ctx context.Context, cmd handlers.ProfileAvatarDeleteCommand) (handlers.ProfileView, error)
 }
 
 // ProfileSectionService is the slice of *handlers.SectionHandler the
@@ -1107,7 +1107,7 @@ type HomeSectionService interface {
 // RecipeService is the slice of *handlers.RecipeHandler the section recipe
 // gallery reads use.
 type RecipeService interface {
-	Recipes() []handlers.RecipeCategoryView
+	Recipes(ctx context.Context) []handlers.RecipeCategoryView
 	RecipeCandidates(ctx context.Context, recipeType string) ([]handlers.Candidate, error)
 }
 

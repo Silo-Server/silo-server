@@ -63,7 +63,7 @@ func readIndex(t *testing.T, path string) Index {
 	if err != nil {
 		t.Fatal(err)
 	}
-	idx, err := readPlanIndex(f, info.Size())
+	idx, err := readPlanIndex(t.Context(), f, info.Size())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,7 +158,7 @@ func checkPlanMatchesFFmpegHLS(t *testing.T, ffmpeg, path string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	idx, err := readPlanIndex(f, info.Size())
+	idx, err := readPlanIndex(t.Context(), f, info.Size())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,7 +247,7 @@ func TestReadMatroskaVideoEndMatchesFFprobe(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	idx, err := readPlanIndex(f, info.Size())
+	idx, err := readPlanIndex(t.Context(), f, info.Size())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -295,7 +295,7 @@ func TestReadMatroskaReadsLittleOfTheFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := &regionReaderAt{r: f, regions: map[int64]bool{}}
-	idx, err := readPlanIndex(r, info.Size())
+	idx, err := readPlanIndex(t.Context(), r, info.Size())
 	if err != nil {
 		t.Fatal(err)
 	}

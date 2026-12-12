@@ -319,6 +319,44 @@ func (p *capturingMetadataProvider) lastRequest() MetadataRequest {
 	return p.lastReq
 }
 
+func TestSeriesMatchKeepsDurableIdentity(t *testing.T) {
+	t.Parallel()
+	const id, title = "series-tvdb-810001", "The Signal"
+	const kept, rival = "810001", "810002"
+	for name, mode := range map[string]RefreshMode{"initial": ModeInitialMatch, "scheduled": ModeScheduledRefresh, "manual": ModeManualRefresh} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			h := newTestHarness()
+			repo, _ := seedProviderIdentity(t, h, &models.MediaItem{
+				ContentID: id, Type: matchContentTypeSeries, Status: "matched", Title: title, Year: 2024, TvdbID: rival,
+			}, []string{testTVDBProvider, kept}, nil)
+			req := ProcessRequest{ContentID: id, Mode: mode, Language: "en"}
+			if mode == ModeInitialMatch {
+				req.Hints = &MatchHints{Type: matchContentTypeSeries, Title: title, Year: 2024, TvdbID: rival}
+			}
+			remote := &remoteStubProvider{
+				slug: testTVDBProvider,
+				searchResults: []SearchResult{
+					{Name: title, Year: 2024, Provider: testTVDBProvider, ProviderIDs: map[string]string{testTVDBProvider: rival}},
+					{Name: title, Year: 2024, Provider: testTVDBProvider, ProviderIDs: map[string]string{testTVDBProvider: kept}},
+				},
+				metadata: &MetadataResult{HasMetadata: true, Title: title, Year: 2024},
+			}
+			result, err := h.service.ProcessWithProviders(t.Context(), req, []Provider{remote})
+			if err != nil || result == nil || !result.Updated || result.ContentID != id {
+				t.Fatalf("matching existing series: %+v, %v", result, err)
+			}
+			if remote.lastSearchIDs[testTVDBProvider] != kept || remote.lastMetadataIDs()[testTVDBProvider] != kept {
+				t.Fatalf("search IDs %v, metadata IDs %v, want TVDB %s", remote.lastSearchIDs, remote.lastMetadataIDs(), kept)
+			}
+			item, err := h.itemRepo.GetByID(t.Context(), id)
+			if err != nil || item.TvdbID != kept || repo.lastReplace[id][testTVDBProvider] != kept {
+				t.Fatalf("expected stored series, got item %+v, IDs %v, err %v", item, repo.lastReplace[id], err)
+			}
+		})
+	}
+}
+
 func TestProcess_ScheduledRefreshReplacesRecordedStaleCurrentID(t *testing.T) {
 	h := newTestHarness()
 	ctx := context.Background()

@@ -1,11 +1,15 @@
 package apiv2
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
+	"image"
+	"image/png"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -13,6 +17,11 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
+	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
+	"github.com/Silo-Server/silo-server/internal/blobstore/blobstoretest"
+	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/profileavatar"
+	"github.com/Silo-Server/silo-server/internal/userdb"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -194,7 +203,7 @@ func TestListProfiles(t *testing.T) {
 	if rec.Code != 200 {
 		t.Fatal(rec.Body.String())
 	}
-	want := `{"items":[{"id":"p-owner","name":"Laura","avatar":"preset:fox","avatar_url":"/avatars/presets/fox.png","avatar_source":"preset","has_pin":false,"is_child":false,"is_primary":true,"max_content_rating":"","max_advisory_age":null,"require_advisory_age":false,"requests_allowed":true,"excluded_tags":[],"quality_preference":"auto","language":"en","preferred_metadata_language":"","subtitle_language":"","subtitle_mode":"auto","auto_skip_intro":true,"auto_skip_credits":false,"auto_skip_recap":false,"auto_play_next_preview":false,"show_forced_subtitles":false,"library_restrictions_enabled":false,"allowed_library_ids":["3"],"max_playback_quality":"1080p","created_at":"2026-01-02T03:04:05.000Z","updated_at":"2026-01-02T03:04:05.000Z"}],"avatar_upload_enabled":true,"max_advisory_age_supported":true,"require_advisory_age_supported":true,"requests_allowed_supported":true,"excluded_tags_supported":true}` + "\n"
+	want := `{"items":[{"id":"p-owner","name":"Laura","avatar":"preset:farm-cow","avatar_url":"/profile-avatars/farm-cow.png","avatar_source":"preset","has_pin":false,"is_child":false,"is_primary":true,"max_content_rating":"","max_advisory_age":null,"require_advisory_age":false,"requests_allowed":true,"excluded_tags":[],"quality_preference":"auto","language":"en","preferred_metadata_language":"","subtitle_language":"","subtitle_mode":"auto","auto_skip_intro":true,"auto_skip_credits":false,"auto_skip_recap":false,"auto_play_next_preview":false,"show_forced_subtitles":false,"library_restrictions_enabled":false,"allowed_library_ids":["3"],"max_playback_quality":"1080p","created_at":"2026-01-02T03:04:05.000Z","updated_at":"2026-01-02T03:04:05.000Z"}],"avatar_upload_enabled":true,"max_advisory_age_supported":true,"require_advisory_age_supported":true,"requests_allowed_supported":true,"excluded_tags_supported":true,"farm_avatars_supported":true}` + "\n"
 	if rec.Body.String() != want {
 		t.Fatalf("body = %s", rec.Body.String())
 	}
@@ -361,6 +370,71 @@ func TestUploadProfileAvatar(t *testing.T) {
 	requireProblem(t, do(t, h, http.MethodPut, "/api/v2/profiles/p-missing/avatar", body, with(bearer(memberToken), "Content-Type", ct)), TypeNotFound)
 	requireProblem(t, do(t, newTestHandler(t, pilotDeps(nil, &fakeProfiles{view: fixtureProfileView(), noAvatarStore: true})), http.MethodPut, "/api/v2/profiles/p-owner/avatar", body, with(bearer(memberToken), "Content-Type", ct)), TypeDependencyUnavailable)
 	requireProblem(t, do(t, newTestHandler(t, pilotDeps(nil, &fakeProfiles{err: errors.New("boom")})), http.MethodPut, "/api/v2/profiles/p-owner/avatar", body, with(bearer(memberToken), "Content-Type", ct)), TypeInternalError)
+	// The household check's refusals keep updateProfile's problem types.
+	refused := &handlers.APIError{Status: http.StatusForbidden, Code: "forbidden", Message: "You can only change the active profile's avatar"}
+	requireProblem(t, do(t, newTestHandler(t, pilotDeps(nil, &fakeProfiles{err: refused})), http.MethodPut, "/api/v2/profiles/p-owner/avatar", body, with(bearer(memberToken), "Content-Type", ct)), TypePermissionDenied)
+	unverified := &handlers.APIError{Status: http.StatusForbidden, Code: codeProfileManagement, Message: "Profile management requires verifying the primary profile PIN"}
+	requireProblem(t, do(t, newTestHandler(t, pilotDeps(nil, &fakeProfiles{err: unverified})), http.MethodPut, "/api/v2/profiles/p-owner/avatar", body, with(bearer(memberToken), "Content-Type", ct)), TypeProfileVerificationRequired)
+}
+
+// TestAvatarWritesActAsTheGatedProfile drives the avatar writes through the
+// real viewer gate and profile service: the acting profile is the one the gate
+// verified, not the profile in the path. A kids profile may not change a
+// PIN-protected member's avatar; before the household check it could.
+func TestAvatarWritesActAsTheGatedProfile(t *testing.T) {
+	const ref = userstore.AvatarUploadPrefix + "avatars/1/bob/r1/original"
+	var img bytes.Buffer
+	if err := png.Encode(&img, image.NewRGBA(image.Rect(0, 0, 4, 4))); err != nil {
+		t.Fatal(err)
+	}
+	form, formType := avatarForm("image/png", img.String())
+	// An upload needs an avatar store, whose lock needs Postgres, so an
+	// admitted upload would stop at a 503 here; a removal runs without one.
+	for _, tc := range []struct{ method, body, contentType string }{
+		{http.MethodDelete, "", ""},
+		{http.MethodPut, form, formType},
+	} {
+		t.Run(tc.method, func(t *testing.T) {
+			ctx := t.Context()
+			db, err := userdb.NewUserDB(filepath.Join(t.TempDir(), "user.db"), 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = db.Close() })
+			store := userdb.NewSQLiteUserStore(db.DB)
+			for _, p := range []userstore.Profile{
+				{ID: "parent", Name: "Parent"},
+				{ID: "bob", Name: "Bob", PINHash: hashPIN(t, "1234"), Avatar: ref},
+				{ID: "kid", Name: "Kid", MaxContentRating: "PG"},
+			} {
+				if err := store.CreateProfile(ctx, p); err != nil {
+					t.Fatal(err)
+				}
+			}
+			users := &revisionUsers{user: &models.User{ID: 1, Role: "user", Enabled: true, MaxProfiles: new(5)}}
+			stores := singleStoreProvider{store: store}
+			tokens := access.NewProfileTokenService("avatar-household-test-secret", 0)
+			profiles := handlers.NewProfileHandler(stores)
+			profiles.UserRepo, profiles.ProfileTokens = users, tokens
+			if tc.method == http.MethodPut {
+				profiles.Avatars = profileavatar.New(profileavatar.Config{Store: blobstoretest.New()})
+			}
+			deps := pilotDeps(nil, nil)
+			deps.Profiles = profiles
+			deps.ViewerAccess = apimw.NewViewerAccessMiddleware(access.NewResolver(users, stores, tokens))
+			h := newTestHandler(t, deps)
+
+			headers := with(bearer(memberToken), "X-Profile-Id", "kid")
+			if tc.contentType != "" {
+				headers = with(headers, "Content-Type", tc.contentType)
+			}
+			requireProblem(t, do(t, h, tc.method, "/api/v2/profiles/bob/avatar", tc.body, headers), TypePermissionDenied)
+			bob, err := store.GetProfile(ctx, "bob")
+			if err != nil || bob == nil || bob.Avatar != ref {
+				t.Fatalf("bob = %+v, %v; want avatar %q unchanged", bob, err, ref)
+			}
+		})
+	}
 }
 
 // TestUploadProfileAvatarChunkedTooLarge sends an oversized form without a

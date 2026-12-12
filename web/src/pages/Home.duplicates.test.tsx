@@ -41,10 +41,6 @@ vi.mock("react-router", () => ({
   Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
 }));
 
-vi.mock("@/components/TasteSeedBanner", () => ({
-  default: () => <div data-kind="taste-seed" />,
-}));
-
 vi.mock("@/components/HeroBanner", () => ({
   default: () => <div data-kind="hero" />,
 }));
