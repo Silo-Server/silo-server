@@ -105,29 +105,45 @@ func (c Candidate) hasHigherPriority(kind markerKind, source string) bool {
 	return models.MarkerSourcePriority(c.effectiveSource(kind)) > models.MarkerSourcePriority(source)
 }
 
-// yieldsToChapter reports whether the candidate's marker of kind came from a
-// higher-priority source that the marker writer lets the chapter result
-// segment replace: an online provider that rated it below the chapter.
+// yieldsToChapter asks the writer whether this chapter can replace the
+// provider's answer, including when the answer has two possible timings.
 func (c Candidate) yieldsToChapter(kind markerKind, segment Segment) bool {
 	if !c.hasHigherPriority(kind, models.MarkerSourceScanner) {
 		return false
 	}
 	stored := c.marker(kind)
 	existing := markers.SegmentPayload{Start: stored.Start, End: stored.End, Source: c.effectiveSource(kind), Confidence: stored.Confidence}
+	if kind == kindIntro {
+		existing.Ranges = c.ProviderIntros
+	}
 	if stored.Algorithm != nil {
 		existing.Algorithm = *stored.Algorithm
 	}
 	return markers.CanWriteMarkerUpdate(existing, markers.SegmentPayload{
 		Start: &segment.Start, End: &segment.End, Source: models.MarkerSourceScanner,
 		Confidence: &segment.Confidence, Algorithm: segment.Algorithm,
-	})
+	}, c.Chapters)
 }
 
-// ownsMarker reports whether local analysis may write the candidate's marker
-// of kind: it has none, or the one it has came from local analysis.
+// An ambiguous provider answer lets the season compare the file's audio.
+func (c Candidate) ambiguousIntro() bool {
+	return c.providerIntro() && markers.AmbiguousIntroPair(c.ProviderIntros)
+}
+
+func (c Candidate) providerIntro() bool {
+	return c.marker(kindIntro).present() && c.IntroMarkersSource != nil &&
+		(*c.IntroMarkersSource == models.MarkerSourceOnline || *c.IntroMarkersSource == models.MarkerSourcePlugin)
+}
+
+func (c Candidate) holdsRecapCorrection() bool {
+	return c.IntroMarkersAlgorithm != nil && *c.IntroMarkersAlgorithm == ChromaprintRecapAlgorithm
+}
+
+// ownsMarker reports whether local analysis can place this kind.
 func (c Candidate) ownsMarker(kind markerKind) bool {
 	if c.hasHigherPriority(kind, models.MarkerSourceScanner) {
-		return false
+		return kind == kindIntro && (c.ambiguousIntro() ||
+			(c.recap.prefix > 0 && c.providerIntro() && c.marker(kind).startsAt(c.recap.chapter)))
 	}
 	return !c.marker(kind).present() || c.effectiveSource(kind) == models.MarkerSourceScanner
 }
@@ -136,8 +152,13 @@ func (c Candidate) ownsMarker(kind markerKind) bool {
 // may write. Each kind is judged on its own, so a file whose intro came from
 // a higher-priority source can still get a local credits marker.
 func ownCandidates(candidates []Candidate, kind markerKind) []Candidate {
+	var recaps map[int]recapChapter
+	if kind == kindIntro {
+		recaps = recapChapters(candidates, false)
+	}
 	remaining := make([]Candidate, 0, len(candidates))
 	for _, candidate := range candidates {
+		candidate.recap = recaps[candidate.FileID]
 		if candidate.ownsMarker(kind) {
 			remaining = append(remaining, candidate)
 		}
