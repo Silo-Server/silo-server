@@ -256,3 +256,42 @@ func TestMultipartResumeChoosesVersionContainingPosition(t *testing.T) {
 		t.Fatalf("resume at %v (err %v), want 90 on the longer second part", local, err)
 	}
 }
+
+func TestMultipartResumeFallback(t *testing.T) {
+	for _, short := range []bool{false, true} {
+		t.Run(fmt.Sprintf("short=%t", short), func(t *testing.T) {
+			f := newVersionChangeFixtureV3(t, func(f *versionChangeFixtureV3) {
+				for i, file := range []*models.MediaFile{f.source, f.alternate} {
+					file.PresentationKind, file.PresentationGroupKey = "multipart_movie", "movie"
+					file.PresentationPartIndex, file.PresentationPartTotal, file.Duration = i+1, 2, 120
+				}
+				f.startRequest.ClientFeatures = append(f.startRequest.ClientFeatures, playback.FeatureMultipartItemTimelineV3)
+				high := *f.source
+				high.ID, high.PresentationPartIndex = 70, 2
+				high.ExternalSubtitles = nil
+				if short {
+					// Only the larger copy stretches as far as this resume point.
+					f.alternate.Duration = 30
+					f.startRequest.SubtitleTrackID, f.startRequest.SubtitleTrackIndex = "", nil
+				} else {
+					f.alternate.ExternalSubtitles = append([]models.ExternalSubtitle(nil), f.source.ExternalSubtitles...)
+				}
+				f.startRequest.BandwidthEstimateKbps = new(12000)
+				f.handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{f.source.ContentID: {f.source, &high, f.alternate}}}
+				f.handler.fileResolver = mapPlaybackFileResolver{files: map[int]*models.MediaFile{f.source.ID: f.source, high.ID: &high, f.alternate.ID: f.alternate}}
+				if err := f.store.SetProgress(t.Context(), "profile-1", f.source.ContentID, 155, 240, userstore.ProgressThresholds{}); err != nil {
+					t.Fatal(err)
+				}
+			})
+			f.handler.waitForPlaybackStartSideEffectsV3(t.Context(), f.started.SessionID)
+			plan := f.started.PlaybackPlan
+			if short {
+				if plan.EffectiveMediaFileID == f.alternate.ID {
+					t.Fatalf("seek to %v on a 30 second copy", plan.Timeline.SourceStartSeconds)
+				}
+			} else if plan.EffectiveMediaFileID != f.alternate.ID || plan.SelectedTracks.Subtitle == nil {
+				t.Fatalf("fallback picked %d with subtitle %v", plan.EffectiveMediaFileID, plan.SelectedTracks.Subtitle)
+			}
+		})
+	}
+}

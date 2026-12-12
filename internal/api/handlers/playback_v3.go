@@ -1981,9 +1981,12 @@ type planningV3 struct {
 	// plannerRequestedFile is the planner's RequestedFile: the version the
 	// attempt was started for, whichever version plays.
 	plannerRequestedFile *models.MediaFile
-	settings             playback.PlannerSettingsV3
-	lowerVersion         *playback.LowerVersionV3
-	attemptedKeys        []string
+	// A multipart resume can move to a part with several copies. Match
+	// tracks from the original selection even if the first copy lacks it.
+	resumeTracks  *playback.DesiredTracksV3
+	settings      playback.PlannerSettingsV3
+	lowerVersion  *playback.LowerVersionV3
+	attemptedKeys []string
 }
 
 // plannerInputV3 assembles the planner input for one pass of file. The HLS
@@ -2038,7 +2041,7 @@ type startPassV3 struct {
 // keys. It writes the request's own observations only when keys says so, and
 // leaves the caller's request, file and audio track untouched so another pass
 // can start from them again.
-func (h *PlaybackHandler) planStartPassV3(r *http.Request, keys keyPassV3, req playback.StartRequestV3, requestedFile, alternateBase, effectiveFile *models.MediaFile, audioIndex, preferredAudio int, serverAudio bool, settings playback.PlannerSettingsV3, settingsErr error) startPassV3 {
+func (h *PlaybackHandler) planStartPassV3(r *http.Request, keys keyPassV3, req playback.StartRequestV3, requestedFile, alternateBase, effectiveFile *models.MediaFile, audioIndex, preferredAudio int, serverAudio bool, settings playback.PlannerSettingsV3, settingsErr error, resumeTracks *playback.DesiredTracksV3) startPassV3 {
 	pass := startPassV3{read: keys.read}
 	connRow, hasConnRow, err := h.applyConnectionReadingRow(r, &req, keys.read)
 	if err != nil {
@@ -2057,14 +2060,14 @@ func (h *PlaybackHandler) planStartPassV3(r *http.Request, keys keyPassV3, req p
 	}
 	pass.learnedLimit = learnedLimit
 	bufferedBase := effectiveFile
-	effectiveFile, req, audioIndex = h.lowerBufferedVersion(r, req, effectiveFile, audioIndex, settings)
+	effectiveFile, req, audioIndex = h.lowerBufferedVersionForIntent(r, req, effectiveFile, effectiveFile, audioIndex, settings, resumeTracks)
 	if serverAudio && settingsErr == nil && effectiveFile != bufferedBase {
 		// A track refined on the requested file means little on another
 		// version: refine the preference again on the one that plays.
 		audioIndex = h.playableStartAudioV3(r.Context(), req, requestedFile, effectiveFile, remapAudioIndexV3(requestedFile, effectiveFile, preferredAudio), settings)
 	}
 	lowerVersion := h.lowerVersionV3(r.Context(), req, alternateBase, settings, requestAccessFilter(r))
-	pass.planning = planningV3{plannerRequestedFile: requestedFile, settings: settings, lowerVersion: lowerVersion}
+	pass.planning = planningV3{plannerRequestedFile: requestedFile, settings: settings, lowerVersion: lowerVersion, resumeTracks: resumeTracks}
 	planned, fallbackWarnings := h.planStartV3(r, pass.planning, req, alternateBase, effectiveFile, audioIndex)
 	pass.req, pass.file, pass.audioIndex = planned.request, planned.file, planned.audioIndex
 	pass.warnings = fallbackWarnings
@@ -2113,6 +2116,10 @@ func (h *PlaybackHandler) planStartV3(r *http.Request, p planningV3, req playbac
 		planned, subtitleDegraded, subtitleNotShown = h.planAlternateVersionV3(ctx, alternateFallbackV3{
 			planning: p, accessFilter: accessFilter, alternates: alternates,
 			mapTracks: func(candidate *models.MediaFile, candidateReq *playback.StartRequestV3) (int, bool, error) {
+				if p.resumeTracks != nil {
+					dropped, err := h.applyDesiredTracksV3(ctx, p.resumeTracks, candidate, candidateReq)
+					return requestAudioIndexV3(candidate, *candidateReq), dropped, err
+				}
 				candidateAudioIndex := remapAudioIndexV3(alternateBase, candidate, audioIndex)
 				subtitleDropped, err := h.remapSubtitleSelectionV3(ctx, effectiveFile, candidate, candidateReq)
 				return candidateAudioIndex, subtitleDropped, err
@@ -2214,7 +2221,7 @@ func (h *PlaybackHandler) planAlternateCandidateV3(ctx context.Context, f altern
 	file := h.ensurePlaybackProbe(ctx, alternate)
 	// The sibling was authorized on its stored resolution, which its first
 	// probe can fill in above the viewer's ceiling.
-	if !catalog.FileAllowedByAccess(file, f.accessFilter) {
+	if !catalog.FileAllowedByAccess(file, f.accessFilter) || multipartSeekPastEnd(file, request.StartPosition) {
 		return alternateCandidateV3{}, false, false
 	}
 	candidate = alternateCandidateV3{file: file, request: request}
@@ -2427,15 +2434,19 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 			return playback.DecisionResponseV3{}, opErr
 		}
 	}
+	var resumeTracks *playback.DesiredTracksV3
 	if effectiveFile.ID != requestedFile.ID && isMultipartVideoV3(effectiveFile) && intent.subtitle != nil {
-		// The selection names the requested part's inventory. Rebind it
-		// before planning, just as for a change of version.
-		dropped, err := h.remapSubtitleSelectionV3(r.Context(), requestedFile, effectiveFile, &req)
+		index := trackIdentityIndexV3(intent.subtitle, requestedFile, "subtitle")
+		if index < 0 {
+			return h.refuseStartV3(r.Context(), userID, profileID, req, requestDigests, requestedFile.ID, effectiveFile.ID, &transportErrorV3{reason: "subtitle_track_invalid", message: "The selected subtitle identity is invalid."})
+		}
+		subtitle, err := h.desiredSubtitleFromFileV3(r.Context(), requestedFile, index)
+		if err == nil {
+			resumeTracks = &playback.DesiredTracksV3{Audio: playback.DesiredAudioFromFile(requestedFile, intent.audioIndex), Subtitle: subtitle}
+			_, err = h.applyDesiredTracksV3(r.Context(), resumeTracks, effectiveFile, &req)
+		}
 		if err != nil {
 			return h.refuseStartV3(r.Context(), userID, profileID, req, requestDigests, requestedFile.ID, effectiveFile.ID, subtitleArtifactErrorV3("Failed to resolve the selected subtitle.", err))
-		}
-		if dropped {
-			warnings = append(warnings, playback.SubtitleTrackUnavailableWarningV3())
 		}
 	}
 	timings.mark("resume")
@@ -2453,7 +2464,7 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	r = r.WithContext(withCueIndexReadsV3(r.Context()))
 	pass, r := planUnderKeysV3(h, r, h.connectionKeyV3(r.Context(), mediaHostAPI),
 		func(keys keyPassV3) startPassV3 {
-			return h.planStartPassV3(r, keys, baseReq, requestedFile, alternateBase, baseFile, baseAudioIndex, preferredAudio, serverAudio, settings, settingsErr)
+			return h.planStartPassV3(r, keys, baseReq, requestedFile, alternateBase, baseFile, baseAudioIndex, preferredAudio, serverAudio, settings, settingsErr, resumeTracks)
 		},
 		func(p startPassV3) playback.PlannerResultV3 { return p.result },
 		func(p startPassV3) mediaAuthModeV3 {
@@ -2465,6 +2476,9 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	}
 	req, effectiveFile, audioIndex, planning := pass.req, pass.file, pass.audioIndex, pass.planning
 	learnedLimit, unlimitedReq, unlimitedFile, unlimitedAudioIndex := pass.learnedLimit, pass.unlimitedReq, pass.unlimitedFile, pass.unlimitedAudioIndex
+	if resumeTracks != nil && pass.result.Plan != nil && pass.result.Plan.SelectedTracks.Subtitle == nil && len(pass.warnings) == 0 {
+		warnings = append(warnings, playback.SubtitleTrackUnavailableWarningV3())
+	}
 	warnings = append(warnings, pass.warnings...)
 	timings.mark("planning")
 	result := pass.result
@@ -2509,7 +2523,7 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 		// the same version, or nothing plays without it, the limit lowered
 		// nothing.
 		readingErr := h.applyConnectionReading(r, &unlimitedReq, pass.read)
-		unlimitedFile, unlimitedReq, unlimitedAudioIndex = h.lowerBufferedVersion(r, unlimitedReq, unlimitedFile, unlimitedAudioIndex, settings)
+		unlimitedFile, unlimitedReq, unlimitedAudioIndex = h.lowerBufferedVersionForIntent(r, unlimitedReq, unlimitedFile, unlimitedFile, unlimitedAudioIndex, settings, resumeTracks)
 		unlimited, _ := h.planStartV3(r, planning, unlimitedReq, alternateBase, unlimitedFile, unlimitedAudioIndex)
 		if readingErr != nil || unlimited.result.Plan == nil || deliveredKbpsV3(result.Plan) >= deliveredKbpsV3(unlimited.result.Plan) {
 			result.Plan.BandwidthLimit = nil

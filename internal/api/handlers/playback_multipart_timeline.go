@@ -33,6 +33,11 @@ func isMultipartVideoV3(file *models.MediaFile) bool {
 	return file.PresentationKind == "multipart_movie" || file.PresentationKind == "split_episode"
 }
 
+// A shorter alternate cannot carry a seek already past its end.
+func multipartSeekPastEnd(file *models.MediaFile, position *float64) bool {
+	return isMultipartVideoV3(file) && position != nil && *position > 0 && *position >= float64(file.Duration)
+}
+
 // multipartPartV3 is one part of a presentation: the file that represents it
 // and the longest duration in the library. A shorter preferred version
 // cannot serve a saved position beyond its end.
