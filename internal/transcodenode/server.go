@@ -73,6 +73,7 @@ type TranscodeStartRequest struct {
 	SourceVideoProgressive     bool                   `json:"source_video_progressive,omitempty"`
 	SourceVideoWidth           int                    `json:"source_video_width,omitempty"`
 	SourceVideoHeight          int                    `json:"source_video_height,omitempty"`
+	SourceFrameRate            float64                `json:"source_frame_rate,omitempty"`
 	SourceAudioChannels        int                    `json:"source_audio_channels,omitempty"`
 	AudioRecipeVersion         string                 `json:"audio_recipe_version,omitempty"`
 	CopyFMP4RecipeVersion      string                 `json:"copy_fmp4_recipe_version,omitempty"`
@@ -108,6 +109,7 @@ type TranscodeStartRequest struct {
 	TargetBitrateKbps      int     `json:"target_bitrate_kbps"`
 	SegmentDuration        int     `json:"segment_duration"`
 	HWAccel                string  `json:"hw_accel"`
+	TranscodePreset        string  `json:"transcode_preset,omitempty"`
 	AudioTrackIndex        int     `json:"audio_track_index"`
 	RequireAudioTrack      bool    `json:"require_audio_track,omitempty"`
 	SubtitleTrackIndex     int     `json:"subtitle_track_index"`
@@ -383,6 +385,23 @@ type HealthResponse struct {
 	// configuration read: it was rotated or the node deleted. The core treats
 	// the node as unhealthy until a read succeeds.
 	KeyRejected bool `json:"key_rejected,omitempty"`
+	// Pairing is this node's pairing while the core has not put it in
+	// service yet, as its last address report learned it. The Silo Node app
+	// shows it instead of "ready"; the core reads its own record. Absent on a
+	// node in service and on one set up by hand.
+	Pairing *PairingStatus `json:"pairing,omitempty"`
+	// PathMappings is the node's last look at the folders its path mappings
+	// name, with local source access; absent without mappings. See
+	// PathMappingsStatus.
+	PathMappings *PathMappingsStatus `json:"path_mappings,omitempty"`
+}
+
+// PairingStatus is a paired node's setup state from its last address report
+// (nodecontrol.AddressState): a pairing state and, after a failed check of
+// its address, why.
+type PairingStatus struct {
+	State  string `json:"state"`
+	Reason string `json:"reason,omitempty"`
 }
 
 // sessionIdleTTL is how long a job may go without a manifest or segment
@@ -436,7 +455,10 @@ type Server struct {
 	opener SourceOpener
 	// keyRejected reports whether the core refuses this node's key; nil
 	// reports false.
-	keyRejected     func() bool
+	keyRejected func() bool
+	// pairing is what health reports as pairing; see SetPairingState.
+	pairing         atomic.Pointer[PairingStatus]
+	pathMappings    *pathMappingsCheck
 	ffmpegSink      playback.FFmpegLogSink
 	prepareProgress prepareProgressRegistry
 	transcodeDir    string
@@ -1212,6 +1234,9 @@ func (s *Server) router() chi.Router {
 	declareTranscodeNodeMediaRoutes()
 	s.startIdleReaper()
 	r := chi.NewRouter()
+	// Compress the JSON control routes; media routes stay unwrapped
+	// (skipTranscodeNodeMediaCompression).
+	r.Use(httpstream.CompressExcept(skipTranscodeNodeMediaCompression))
 	r.Get("/api/v1/health", s.handleHealth)
 	// Unauthenticated, matching the main server's dedicated metrics listener: a
 	// scrape target that needs a credential is a scrape target that goes
@@ -1221,6 +1246,7 @@ func (s *Server) router() chi.Router {
 	r.Group(func(r chi.Router) {
 		r.Use(s.requireBearer)
 		r.Get("/hw-capabilities", s.handleHWCapabilities)
+		r.Get("/identify", s.handleIdentify) // nodeauth.IdentifyPath
 		r.Post("/chapter-thumbnails/extract", s.handleChapterThumbnailExtract)
 		r.Post("/trickplay/extract", s.handleTrickplayExtract)
 		r.Post("/media-samples/run", s.handleMediaSample) // mediasample.RemotePath
@@ -1244,6 +1270,25 @@ func (s *Server) router() chi.Router {
 		r.Get("/status", s.handleStatus)
 	})
 	return r
+}
+
+// skipTranscodeNodeMediaCompression leaves media routes unwrapped so their
+// bytes keep io.ReaderFrom. That includes WebVTT segments: only a Silo relay
+// fetches them, and it encodes for its own client. An encoded hop would cost
+// the node an encode and the relay a decode, and lose the length the relay
+// forwards.
+func skipTranscodeNodeMediaCompression(r *http.Request) bool {
+	p := strings.Split(strings.TrimPrefix(r.URL.Path, "/"), "/")
+	switch {
+	case len(p) == 3 && p[0] == "downloads" && p[1] == "artifacts":
+		return true
+	case len(p) == 2 && p[0] == "remux":
+		return true
+	case len(p) == 4 && p[0] == Mode && p[2] == "segment":
+		return true
+	default:
+		return false
+	}
 }
 
 // handleDownloadPrepare validates and starts a prepared-download job.
@@ -1628,6 +1673,8 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 		Artifacts:          artifacts,
 		NodeControlVersion: nodepool.NodeControlVersion,
 		KeyRejected:        s.keyRejected != nil && s.keyRejected(),
+		Pairing:            s.pairing.Load(),
+		PathMappings:       s.pathMappings.current(),
 	})
 }
 
@@ -1939,9 +1986,10 @@ func (s *Server) handleChapterThumbnailExtract(w http.ResponseWriter, r *http.Re
 const chapterNodeUnavailable = chapterthumbs.RemoteNodeUnavailableReason
 
 // chapterSourceReason is the reason a chapter extraction's source failure
-// carries, by its status: a mount mismatch (409) or a core this node could not
-// ask (503) is this node unavailable, which the core answers by extracting
-// locally; a missing or refused grant (400) is an invalid request, which it
+// carries, by its status: a mount mismatch (409), or a core this node could
+// not ask or a mount that is not answering (503), is this node unavailable,
+// which the core answers by extracting locally, remembering only a 409 for
+// the file; a missing or refused grant (400) is an invalid request, which it
 // records against the chapter.
 func chapterSourceReason(status int) string {
 	if status == http.StatusServiceUnavailable || status == http.StatusConflict {
@@ -1974,6 +2022,37 @@ func (s *Server) requireBearer(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// handleIdentify answers the server's identity challenge (nodeauth.IdentifyPath)
+// with a proof only this node's key can make, so the server knows this node
+// answers at the address it reached.
+func (s *Server) handleIdentify(w http.ResponseWriter, r *http.Request) {
+	challenge := r.URL.Query().Get("c")
+	if len(challenge) < 16 || len(challenge) > 128 {
+		http.Error(w, "challenge required", http.StatusBadRequest)
+		return
+	}
+	nodeID, err := nodepool.ParseNodeKey(s.nodeKey)
+	if err != nil {
+		http.Error(w, "no node key", http.StatusServiceUnavailable)
+		return
+	}
+	proof, err := nodeauth.IdentifyProof(s.nodeKey, challenge, nodeID)
+	if err != nil {
+		http.Error(w, "proof failed", http.StatusInternalServerError)
+		return
+	}
+	body, _ := json.Marshal(IdentifyResponse{NodeID: nodeID, Proof: proof})
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(body)
+}
+
+// IdentifyResponse is the body of a node's answer to an identity challenge.
+type IdentifyResponse struct {
+	NodeID int    `json:"node_id"`
+	Proof  string `json:"proof"`
 }
 
 // handleStart validates and starts a remote HLS transcode.
@@ -2066,6 +2145,7 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 		SourceVideoProgressive:     req.SourceVideoProgressive,
 		SourceVideoWidth:           req.SourceVideoWidth,
 		SourceVideoHeight:          req.SourceVideoHeight,
+		SourceFrameRate:            req.SourceFrameRate,
 		SourceAudioChannels:        req.SourceAudioChannels,
 		SoftwareVideoDecode:        req.SoftwareVideoDecode,
 		ToneMapPolicy:              req.ToneMapPolicy,
@@ -2103,6 +2183,7 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 		// resolves it to one GPU), matching what reconstruction uses so fresh
 		// and reconstructed sessions balance identically.
 		HWDevice:           cfg.Playback.HWDevice,
+		TranscodePreset:    req.TranscodePreset,
 		AudioTrackIndex:    req.AudioTrackIndex,
 		RequireAudioTrack:  req.RequireAudioTrack,
 		SubtitleTrackIndex: req.SubtitleTrackIndex,
@@ -2119,6 +2200,9 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 
 	if opts.HWAccel == "" && cfg.Playback.HWAccel != "" {
 		opts.HWAccel = cfg.Playback.HWAccel
+	}
+	if strings.TrimSpace(opts.TranscodePreset) == "" {
+		opts.TranscodePreset = cfg.Playback.TranscodePreset
 	}
 	opts.AudiobookFiles = startAudiobookFiles(req)
 	if err := runAudiobook(&opts, source); err != nil {
@@ -2490,12 +2574,13 @@ func (s *Server) spawnReconstruct(r *http.Request, sessionID string, requestedSe
 }
 
 // reconstructSourceError is a rebuild's failure to open the source the core
-// granted: a refused grant or a mount that does not show the source is a
-// session this node cannot rebuild (nil, answered as not found), anything
-// else a core it could not ask.
+// granted: a refused grant, or a mount that does not show the source or is
+// not answering, is a session this node cannot rebuild (nil, answered as not
+// found, so the player plans the stream again rather than waiting on this
+// node's mount), anything else a core it could not ask.
 func reconstructSourceError(ctx context.Context, sessionID, playbackSessionID string, err error) error {
 	slog.WarnContext(ctx, "transcode node reconstruct input unavailable", "component", "transcodenode", "session", sessionID, "playback_session_id", playbackSessionID, "error", err)
-	if sourceRefused(err) || errors.Is(err, nodesource.ErrMountMismatch) {
+	if sourceRefused(err) || errors.Is(err, nodesource.ErrMountMismatch) || errors.Is(err, nodesource.ErrMountUnresponsive) {
 		return nil
 	}
 	return fmt.Errorf("%w: %w", errReconstructUnavailable, err)
@@ -2543,6 +2628,7 @@ func (s *Server) reconstructOpts(sessionID string, card playback.RecipeCard, cfg
 	// rebuild. Run as a transcode node, not integrated (card.TranscodeOpts defaults).
 	opts.HWAccel = cfg.Playback.HWAccel
 	opts.HWDevice = cfg.Playback.HWDevice
+	opts.TranscodePreset = playback.NormalizeTranscodePreset(opts.TranscodePreset)
 	opts.SegmentRetentionSeconds = cfg.Playback.SegmentRetentionSeconds
 	opts.NodeType = "transcode"
 	opts.ExecutionMode = "transcode_node"

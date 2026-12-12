@@ -539,6 +539,12 @@
       "value": "Šis mazgas nustatytas serverio diegimo konfigūracijoje. Pašalinkite jį iš ten ir paleiskite API serverius iš naujo, kad galėtumėte jį tvarkyti čia."
     }
   ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "Šio susiejimo galiojimas baigėsi, jis buvo atšauktas arba jau panaudotas. Susiekite „Mac“ kompiuterį iš naujo skiltyje „Administravimas“."
+    }
+  ],
   "error.not_acceptable": [
     {
       "type": 0,
@@ -1185,6 +1191,30 @@
     {
       "type": 0,
       "value": "Naujausi leidimai"
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "Kūriniai, dėl kurių bet kas pateikė užklausą ir kurie dabar yra bibliotekoje."
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "Neseniai užklausta"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "Kūriniai, dėl kurių pateikėte užklausą ir kurie dabar yra bibliotekoje."
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "Jūsų užklausos"
     }
   ],
   "home.recipe.returningShowsDefault.description": [
@@ -2149,6 +2179,276 @@
       "pluralType": "cardinal"
     }
   ],
+  "profiles.farm.alpaca": [
+    {
+      "type": 0,
+      "value": "Alpaka"
+    }
+  ],
+  "profiles.farm.amina": [
+    {
+      "type": 0,
+      "value": "Amina su oranžiniu hidžabu"
+    }
+  ],
+  "profiles.farm.animals": [
+    {
+      "type": 0,
+      "value": "Gyvūnai"
+    }
+  ],
+  "profiles.farm.apple": [
+    {
+      "type": 0,
+      "value": "Obuolys"
+    }
+  ],
+  "profiles.farm.arun": [
+    {
+      "type": 0,
+      "value": "Arun su mėlyna kepuraite"
+    }
+  ],
+  "profiles.farm.barn": [
+    {
+      "type": 0,
+      "value": "Tvartas"
+    }
+  ],
+  "profiles.farm.bea": [
+    {
+      "type": 0,
+      "value": "Bea su raudonu galvos raiščiu"
+    }
+  ],
+  "profiles.farm.buildings": [
+    {
+      "type": 0,
+      "value": "Pastatai"
+    }
+  ],
+  "profiles.farm.carrot": [
+    {
+      "type": 0,
+      "value": "Morka"
+    }
+  ],
+  "profiles.farm.cat": [
+    {
+      "type": 0,
+      "value": "Tvarto katė"
+    }
+  ],
+  "profiles.farm.corn": [
+    {
+      "type": 0,
+      "value": "Kukurūzas"
+    }
+  ],
+  "profiles.farm.cow": [
+    {
+      "type": 0,
+      "value": "Karvė"
+    }
+  ],
+  "profiles.farm.dev": [
+    {
+      "type": 0,
+      "value": "Dev su violetiniu turbanu"
+    }
+  ],
+  "profiles.farm.donkey": [
+    {
+      "type": 0,
+      "value": "Asilas"
+    }
+  ],
+  "profiles.farm.duck": [
+    {
+      "type": 0,
+      "value": "Antis"
+    }
+  ],
+  "profiles.farm.farmers": [
+    {
+      "type": 0,
+      "value": "Ūkininkai"
+    }
+  ],
+  "profiles.farm.farmhouse": [
+    {
+      "type": 0,
+      "value": "Ūkininko namas"
+    }
+  ],
+  "profiles.farm.goat": [
+    {
+      "type": 0,
+      "value": "Ožka"
+    }
+  ],
+  "profiles.farm.hana": [
+    {
+      "type": 0,
+      "value": "Hana su geltonu snapeliu nuo saulės"
+    }
+  ],
+  "profiles.farm.harvest": [
+    {
+      "type": 0,
+      "value": "Derlius"
+    }
+  ],
+  "profiles.farm.harvester": [
+    {
+      "type": 0,
+      "value": "Javų kombainas"
+    }
+  ],
+  "profiles.farm.hen": [
+    {
+      "type": 0,
+      "value": "Višta"
+    }
+  ],
+  "profiles.farm.horse": [
+    {
+      "type": 0,
+      "value": "Arklys"
+    }
+  ],
+  "profiles.farm.june": [
+    {
+      "type": 0,
+      "value": "June su šiaudine skrybėle"
+    }
+  ],
+  "profiles.farm.kit": [
+    {
+      "type": 0,
+      "value": "Kit su žalsvai mėlyna megzta kepure"
+    }
+  ],
+  "profiles.farm.loader": [
+    {
+      "type": 0,
+      "value": "Mini krautuvas"
+    }
+  ],
+  "profiles.farm.lou": [
+    {
+      "type": 0,
+      "value": "Lou su žaliais akiniais"
+    }
+  ],
+  "profiles.farm.luis": [
+    {
+      "type": 0,
+      "value": "Luis su kaubojaus skrybėle"
+    }
+  ],
+  "profiles.farm.machines": [
+    {
+      "type": 0,
+      "value": "Technika"
+    }
+  ],
+  "profiles.farm.malik": [
+    {
+      "type": 0,
+      "value": "Malik su dredais"
+    }
+  ],
+  "profiles.farm.max": [
+    {
+      "type": 0,
+      "value": "Max su rudai raudonomis garbanomis"
+    }
+  ],
+  "profiles.farm.mei": [
+    {
+      "type": 0,
+      "value": "Mei su sidabriniais plaukais"
+    }
+  ],
+  "profiles.farm.otis": [
+    {
+      "type": 0,
+      "value": "Otis su baltais ūsais"
+    }
+  ],
+  "profiles.farm.pickup": [
+    {
+      "type": 0,
+      "value": "Pikapas"
+    }
+  ],
+  "profiles.farm.pig": [
+    {
+      "type": 0,
+      "value": "Kiaulė"
+    }
+  ],
+  "profiles.farm.pumpkin": [
+    {
+      "type": 0,
+      "value": "Moliūgas"
+    }
+  ],
+  "profiles.farm.rabbit": [
+    {
+      "type": 0,
+      "value": "Triušis"
+    }
+  ],
+  "profiles.farm.rosa": [
+    {
+      "type": 0,
+      "value": "Rosa su raudonais akiniais"
+    }
+  ],
+  "profiles.farm.samir": [
+    {
+      "type": 0,
+      "value": "Samir su žila barzda"
+    }
+  ],
+  "profiles.farm.sheep": [
+    {
+      "type": 0,
+      "value": "Avis"
+    }
+  ],
+  "profiles.farm.sheepdog": [
+    {
+      "type": 0,
+      "value": "Aviganis"
+    }
+  ],
+  "profiles.farm.silo": [
+    {
+      "type": 0,
+      "value": "Grūdų bokštas"
+    }
+  ],
+  "profiles.farm.tala": [
+    {
+      "type": 0,
+      "value": "Tala su kasa"
+    }
+  ],
+  "profiles.farm.tractor": [
+    {
+      "type": 0,
+      "value": "Traktorius"
+    }
+  ],
+  "profiles.farm.windmill": [
+    {
+      "type": 0,
+      "value": "Vėjo malūnas"
+    }
+  ],
   "requests.error.create": [
     {
       "type": 0,
@@ -2297,6 +2597,12 @@
     {
       "type": 0,
       "value": "Išjungta"
+    }
+  ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Ryškumas išsaugomas tik šiame įrenginyje. Kituose įrenginiuose naudojami profilio nustatymai."
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
@@ -2819,6 +3125,18 @@
     {
       "type": 0,
       "value": "Subtitrų išvaizda"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "Nustatykite atskirą subtitrų ryškumą SDR, HDR ir Dolby Vision atkūrimui."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "Subtitrų ryškumas"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -31766,6 +32084,12 @@
       "value": "Bandyti dabar"
     }
   ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "Filmo trukmė per daug skiriasi nuo vaizdo failo trukmės."
+    }
+  ],
   "web.admin.common.libraryEditor.matcher.score": [
     {
       "type": 0,
@@ -44646,6 +44970,12 @@
     {
       "type": 0,
       "value": ", kad pereitumėte į kitą administravimo puslapį."
+    }
+  ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "Subtitrų ryškumas"
     }
   ],
   "web.admin.devices.title": [
@@ -68756,6 +69086,254 @@
       "value": "Nesutapatinta"
     }
   ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "„Mac“ kompiuteryje atidarykite programą „Silo Node“ ir įklijuokite į ją šį tekstą. Jis veikia vieną kartą ir tik valandą."
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "Programa „Silo Node“"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "Atšaukti susiejimą"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "Pasirinktiniai adresai"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "Abu adresus įveskite rankiniu būdu, pavyzdžiui, kai naudojamas atvirkštinis tarpinis serveris."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "Vietinis tinklas"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "Serveris ir „Mac“ kompiuteris yra tame pačiame tinkle."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "Tailscale"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "Abu yra tame pačiame tailnet tinkle. „Tailscale“ turi veikti pačiame serverio kompiuteryje, ne tik „Silo“ papildinyje „Tailscale“."
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "Kaip serveris ir „Mac“ kompiuteris pasiekia vienas kitą"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko įkelti šio serverio adresų, todėl susiejimo dar negalima sukurti."
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "Nukopijuota"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "Kopijuoti"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "Sukurti susiejimą"
+    }
+  ],
+  "web.admin.nodes.addMac.downloadApp": [
+    {
+      "type": 0,
+      "value": "Atsisiųsti „Silo Node“"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "„Mac“ kompiuteris pranešė adresą, kuris nepriklauso nei jūsų tinklui, nei „Tailscale“ tinklui. Naudokite pasirinktinius adresus."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "Kitas mazgas jau naudoja „Mac“ kompiuterio adresą."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "Serveris pasiekė „Mac“ kompiuterį, bet nepavyko nuskaityti jo galimybių."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "„Mac“ kompiuterio FFmpeg neišlaikė VideoToolbox patikros. Peržiūrėkite mazgo žurnalą „Mac“ kompiuteryje."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "„Mac“ kompiuterio adresu atsako kažkas kita. Patikrinkite prievadą arba naudokite pasirinktinius adresus."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "Serveris negali pasiekti „Mac“ kompiuterio. Jei kompiuterio užkarda įjungta, leiskite gaunamuosius ryšius „Silo“ mazgui arba naudokite pasirinktinius adresus."
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "Adresas, kuriuo serveris pasiekia „Mac“ kompiuterį"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "Pavadinimas"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "Panašu, kad tai viešas adresas, todėl mazgo vaizdo įrašai išeitų už jūsų tinklo ribų. Jei galite, naudokite vietinį arba „Tailscale“ adresą."
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "„Mac“ kompiuteriui reikia „Apple silicon“ procesoriaus ir naudotojo, kuris neatsijungia. „Mac mini“ kompiuteryje be ekrano įjunkite automatinį prisijungimą ir neleiskite jam užmigti."
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "Adresas, kuriuo „Mac“ kompiuteris pasiekia šį serverį"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "„Mac“ kompiuteryje vyksta diegimas. Serveris tikrina, ar gali jį pasiekti…"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 0,
+      "value": "Mazgas „"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "“ paruoštas ir konvertuoja vaizdo įrašus naudodamas VideoToolbox."
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "Šio susiejimo galiojimas baigėsi. Pradėkite iš naujo."
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "„Mac“ kompiuteris bandys toliau, kol baigsis šio susiejimo galiojimas."
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "Šis susiejimas atšauktas."
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "Laukiama „Mac“ kompiuterio…"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "„Mac“ kompiuteryje atidarykite programą „Terminalas“, įklijuokite šią komandą ir paspauskite Return. Ji veikia vieną kartą ir tik valandą."
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "Terminalas"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "Šis ryšys nešifruojamas. Naudokite jį tik patikimame tinkle."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "„Silo“ konteineris"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "Kitame kompiuteryje „Silo“ Docker atvaizdas veikia kaip perkodavimo mazgas. Jūs įvedate jo adresą."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "Kaip veikia mazgas"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "„Mac“ kompiuteris su „Apple silicon“"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Programa „Silo Node“ susieja „Mac“ kompiuterį su šiuo serveriu, o „Mac“ kompiuteris konvertuoja vaizdo įrašus naudodamas savo aparatinę įrangą."
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -69302,6 +69880,66 @@
     {
       "type": 0,
       "value": "Ištrinti mazgą"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bibliotekos aplankas, kurio šiam mazgui neleidžiama skaityti:"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bibliotekos aplankai, kurių šiam mazgui neleidžiama skaityti:"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bibliotekos aplanko, kurių šiam mazgui neleidžiama skaityti:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bibliotekos aplankų, kurių šiam mazgui neleidžiama skaityti:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Mazgas mato šiuos aplankus, bet jam neleidžiama jų skaityti. Pataisykite aplankų leidimus arba „Mac“ kompiuteryje suteikite mazgui prieigą skiltyje „Sistemos nustatymai › Privatumas ir saugumas › Failai ir aplankai“. Iki tol šiuose aplankuose esančių failų darbai vykdomi kitame mazge arba serveryje."
     }
   ],
   "web.admin.nodes.devicePicker.balanced": [
@@ -69856,6 +70494,64 @@
     {
       "type": 0,
       "value": "Perkodavimo mazgas 1"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "Pridėti aplanką"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "Mazgui neleidžiama skaityti šio aplanko. Pataisykite jo leidimus arba „Mac“ kompiuteryje suteikite mazgui prieigą skiltyje „Sistemos nustatymai › Privatumas ir saugumas › Failai ir aplankai“."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "Bibliotekos aplankai šiame mazge"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "Reikia tik tada, kai šis mazgas prijungia biblioteką kitais keliais nei serveris, pavyzdžiui, kai „Mac“ kompiuteris prijungia SMB bendrinamą aplanką kataloge /Volumes. Nenurodyti aplankai skaitomi serverio keliu."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "Abu aplankus nurodykite visais keliais, prasidedančiais simboliu /."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "Mazgas nemato šio aplanko. Patikrinkite, ar bendrinamas aplankas jame prijungtas."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "Tas pats aplankas šiame mazge"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 0,
+      "value": "Pašalinti aplanką "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "Aplankas serveryje"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -70946,6 +71642,66 @@
     {
       "type": 0,
       "value": "Tinklas"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bibliotekos aplankas, kurio trūksta šiame mazge:"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bibliotekos aplankai, kurių trūksta šiame mazge:"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bibliotekos aplanko, kurių trūksta šiame mazge:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bibliotekos aplankų, kurių trūksta šiame mazge:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Trūkstamame aplanke esančių failų darbai vykdomi kitame mazge arba serveryje, kol aplankas vėl atsiras šiame mazge."
     }
   ],
   "web.admin.nodes.network.detail": [
@@ -90611,6 +91367,36 @@
     {
       "type": 0,
       "value": "Perkoduoti iš 1080p versijos, o ne iš 4K failo, kai yra abu."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Perkodavimo profilis"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Subalansuotas"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Perkoduojant atkūrimą, nustato pusiausvyrą tarp kodavimo spartos ir srautų talpos bei vaizdo kokybės."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Kokybė"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Sparta"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
@@ -121429,6 +122215,12 @@
       "value": "Žiūrėjimo sąraše"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "Raktažodis"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -147148,6 +147940,12 @@
       "value": "Atrinkta pagal jūsų žiūrėjimo istoriją"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "Kūriniai, dėl kurių pateikėte užklausą ir kurie dabar yra bibliotekoje"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -147328,6 +148126,12 @@
       "value": "Naujausi pagal išleidimo datą"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Visų naudotojų užklausti kūriniai, kurie dabar yra bibliotekoje"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -147342,6 +148146,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Kiekvienam žiūrovui – jo paties užklausti kūriniai, kurie dabar yra bibliotekoje"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -148798,10 +149608,22 @@
       "value": "Kūriniai pagal išleidimo datą, naujausi pirmiausia."
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Visų naudotojų užklausti kūriniai, kurie dabar yra bibliotekoje."
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "Atrinkta pagal kiekvieno žiūrovo žiūrėjimo istoriją."
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Kiekvienam žiūrovui – jo paties užklausti kūriniai, kurie dabar yra bibliotekoje."
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -149008,10 +149830,22 @@
       "value": "Naujai išleista"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Neseniai užklausta"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "Rekomenduojama jums"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Jūsų užklausos"
     }
   ],
   "web.home.rows.kinds.retiredAward": [
@@ -164007,7 +164841,7 @@
   "web.profiles.editor.presetsHint": [
     {
       "type": 0,
-      "value": "Pasirinkite „DiceBear“ stilių, maišykite smagias parinktis arba palikite tuščią, kad būtų rodomi inicialai. Įkeltas paveikslėlis turi pirmenybę prieš parengtus avatarus."
+      "value": "Pasirinkite avatarą arba palikite tuščią, kad būtų rodomi inicialai."
     }
   ],
   "web.profiles.editor.presetsShowing": [
@@ -170882,6 +171716,12 @@
     {
       "type": 0,
       "value": "Nepavyko patikrinti nustatymų suderinamumo"
+    }
+  ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "Keisti ryškumą"
     }
   ],
   "web.settings.device.changedCount": [
@@ -179256,6 +180096,60 @@
       "value": "Fonas ir padėtis"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "Nustatykite atskirą subtitrų ryškumą SDR, HDR ir Dolby Vision atkūrimui. Tekstiniai, ASS ir PGS subtitrai pritemdomi, bet netampa permatomi."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Ryškumas atkuriant Dolby Vision turinį."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Dolby Vision ryškumas"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "Ryškumas atkuriant HDR10, HDR10+ ir HLG turinį."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "HDR ryškumas"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "Peržiūros diapazonas"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "Ryškumas atkuriant standartinio dinaminio diapazono turinį."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "SDR ryškumas"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "Ryškumas"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -179736,6 +180630,46 @@
     {
       "type": 0,
       "value": "Fono neskaidrumas"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "Ryškumas"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "Leidžiama: "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "Tekstiniai, ASS ir PGS subtitrai pritemdomi, bet netampa permatomi."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

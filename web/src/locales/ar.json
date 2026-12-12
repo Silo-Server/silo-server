@@ -539,6 +539,12 @@
       "value": "تُعيَّن هذه العقدة من إعدادات نشر الخادم. أزلها من هناك وأعد تشغيل خوادم API لإدارتها من هنا."
     }
   ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "انتهت صلاحية هذا الإقران أو أُلغي أو سبق استخدامه. أقرن جهاز Mac مرة أخرى من لوحة الإدارة."
+    }
+  ],
   "error.not_acceptable": [
     {
       "type": 0,
@@ -1185,6 +1191,30 @@
     {
       "type": 0,
       "value": "إصدارات جديدة"
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "عناوين طلبها أي شخص وأصبحت الآن في المكتبة."
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "المطلوبة مؤخرًا"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "عناوين طلبتها وأصبحت الآن في المكتبة."
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "طلباتك"
     }
   ],
   "home.recipe.returningShowsDefault.description": [
@@ -2149,6 +2179,276 @@
       "pluralType": "cardinal"
     }
   ],
+  "profiles.farm.alpaca": [
+    {
+      "type": 0,
+      "value": "ألبكة"
+    }
+  ],
+  "profiles.farm.amina": [
+    {
+      "type": 0,
+      "value": "أمينة بحجاب برتقالي"
+    }
+  ],
+  "profiles.farm.animals": [
+    {
+      "type": 0,
+      "value": "الحيوانات"
+    }
+  ],
+  "profiles.farm.apple": [
+    {
+      "type": 0,
+      "value": "تفاحة"
+    }
+  ],
+  "profiles.farm.arun": [
+    {
+      "type": 0,
+      "value": "أرون بقبعة زرقاء"
+    }
+  ],
+  "profiles.farm.barn": [
+    {
+      "type": 0,
+      "value": "حظيرة"
+    }
+  ],
+  "profiles.farm.bea": [
+    {
+      "type": 0,
+      "value": "بيا بعصابة رأس حمراء"
+    }
+  ],
+  "profiles.farm.buildings": [
+    {
+      "type": 0,
+      "value": "المباني"
+    }
+  ],
+  "profiles.farm.carrot": [
+    {
+      "type": 0,
+      "value": "جزرة"
+    }
+  ],
+  "profiles.farm.cat": [
+    {
+      "type": 0,
+      "value": "قطة الحظيرة"
+    }
+  ],
+  "profiles.farm.corn": [
+    {
+      "type": 0,
+      "value": "ذرة"
+    }
+  ],
+  "profiles.farm.cow": [
+    {
+      "type": 0,
+      "value": "بقرة"
+    }
+  ],
+  "profiles.farm.dev": [
+    {
+      "type": 0,
+      "value": "ديف بعمامة بنفسجية"
+    }
+  ],
+  "profiles.farm.donkey": [
+    {
+      "type": 0,
+      "value": "حمار"
+    }
+  ],
+  "profiles.farm.duck": [
+    {
+      "type": 0,
+      "value": "بطة"
+    }
+  ],
+  "profiles.farm.farmers": [
+    {
+      "type": 0,
+      "value": "المزارعون"
+    }
+  ],
+  "profiles.farm.farmhouse": [
+    {
+      "type": 0,
+      "value": "بيت المزرعة"
+    }
+  ],
+  "profiles.farm.goat": [
+    {
+      "type": 0,
+      "value": "عنزة"
+    }
+  ],
+  "profiles.farm.hana": [
+    {
+      "type": 0,
+      "value": "هانا بقبعة شمسية صفراء"
+    }
+  ],
+  "profiles.farm.harvest": [
+    {
+      "type": 0,
+      "value": "المحصول"
+    }
+  ],
+  "profiles.farm.harvester": [
+    {
+      "type": 0,
+      "value": "حصادة دراسة"
+    }
+  ],
+  "profiles.farm.hen": [
+    {
+      "type": 0,
+      "value": "دجاجة"
+    }
+  ],
+  "profiles.farm.horse": [
+    {
+      "type": 0,
+      "value": "حصان"
+    }
+  ],
+  "profiles.farm.june": [
+    {
+      "type": 0,
+      "value": "جون بقبعة من القش"
+    }
+  ],
+  "profiles.farm.kit": [
+    {
+      "type": 0,
+      "value": "كيت بقبعة صوفية خضراء مزرقة"
+    }
+  ],
+  "profiles.farm.loader": [
+    {
+      "type": 0,
+      "value": "جرافة انزلاقية التوجيه"
+    }
+  ],
+  "profiles.farm.lou": [
+    {
+      "type": 0,
+      "value": "لو بنظارة خضراء"
+    }
+  ],
+  "profiles.farm.luis": [
+    {
+      "type": 0,
+      "value": "لويس بقبعة رعاة البقر"
+    }
+  ],
+  "profiles.farm.machines": [
+    {
+      "type": 0,
+      "value": "الآلات"
+    }
+  ],
+  "profiles.farm.malik": [
+    {
+      "type": 0,
+      "value": "مالك بخصلات مجدولة"
+    }
+  ],
+  "profiles.farm.max": [
+    {
+      "type": 0,
+      "value": "ماكس بشعر أحمر مجعّد"
+    }
+  ],
+  "profiles.farm.mei": [
+    {
+      "type": 0,
+      "value": "مي بشعر فضي"
+    }
+  ],
+  "profiles.farm.otis": [
+    {
+      "type": 0,
+      "value": "أوتيس بشارب أبيض"
+    }
+  ],
+  "profiles.farm.pickup": [
+    {
+      "type": 0,
+      "value": "شاحنة بيك أب"
+    }
+  ],
+  "profiles.farm.pig": [
+    {
+      "type": 0,
+      "value": "خنزير"
+    }
+  ],
+  "profiles.farm.pumpkin": [
+    {
+      "type": 0,
+      "value": "يقطينة"
+    }
+  ],
+  "profiles.farm.rabbit": [
+    {
+      "type": 0,
+      "value": "أرنب"
+    }
+  ],
+  "profiles.farm.rosa": [
+    {
+      "type": 0,
+      "value": "روزا بنظارة حمراء"
+    }
+  ],
+  "profiles.farm.samir": [
+    {
+      "type": 0,
+      "value": "سمير بلحية رمادية"
+    }
+  ],
+  "profiles.farm.sheep": [
+    {
+      "type": 0,
+      "value": "خروف"
+    }
+  ],
+  "profiles.farm.sheepdog": [
+    {
+      "type": 0,
+      "value": "كلب رعي"
+    }
+  ],
+  "profiles.farm.silo": [
+    {
+      "type": 0,
+      "value": "صومعة حبوب"
+    }
+  ],
+  "profiles.farm.tala": [
+    {
+      "type": 0,
+      "value": "تالا بضفيرة"
+    }
+  ],
+  "profiles.farm.tractor": [
+    {
+      "type": 0,
+      "value": "جرار"
+    }
+  ],
+  "profiles.farm.windmill": [
+    {
+      "type": 0,
+      "value": "طاحونة هواء"
+    }
+  ],
   "requests.error.create": [
     {
       "type": 0,
@@ -2329,6 +2629,12 @@
     {
       "type": 0,
       "value": "معطّل"
+    }
+  ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "يُحفظ السطوع على هذا الجهاز فقط. تستخدم الأجهزة الأخرى إعدادات الملف الشخصي."
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
@@ -2851,6 +3157,18 @@
     {
       "type": 0,
       "value": "مظهر الترجمة"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "اضبط سطوعًا منفصلًا للترجمة عند تشغيل SDR وHDR وDolby Vision."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "سطوع الترجمة"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -36208,6 +36526,12 @@
       "value": "إعادة المحاولة الآن"
     }
   ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "تختلف مدة الفيلم كثيرًا عن طول ملف الفيديو."
+    }
+  ],
   "web.admin.common.libraryEditor.matcher.score": [
     {
       "type": 0,
@@ -51304,6 +51628,12 @@
     {
       "type": 0,
       "value": " للانتقال إلى صفحة إدارة أخرى."
+    }
+  ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "سطوع الترجمة"
     }
   ],
   "web.admin.devices.title": [
@@ -79037,6 +79367,250 @@
       "value": "غير مطابَق"
     }
   ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "افتح تطبيق Silo Node على جهاز Mac والصق هذا النص فيه. يعمل مرة واحدة فقط، خلال ساعة."
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "تطبيق Silo Node"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "إلغاء الإقران"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "عناوين مخصصة"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "اكتب العنوانين بنفسك، مثلًا خلف وكيل عكسي."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "الشبكة المحلية"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "الخادم وجهاز Mac على الشبكة نفسها."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "Tailscale"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "كلاهما على شبكة tailnet نفسها. يجب أن يعمل Tailscale على جهاز الخادم نفسه، لا في المكون الإضافي Silo Tailscale فقط."
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "كيف يتصل الخادم وجهاز Mac أحدهما بالآخر"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "تعذّر تحميل عناوين هذا الخادم، لذا لا يمكن إنشاء إقران بعد."
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "تم النسخ"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "نسخ"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "إنشاء الإقران"
+    }
+  ],
+  "web.admin.nodes.addMac.downloadApp": [
+    {
+      "type": 0,
+      "value": "تنزيل Silo Node"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "أبلغ جهاز Mac عن عنوان خارج شبكتك أو Tailscale. استخدم عناوين مخصصة."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "تستخدم عقدة أخرى عنوان جهاز Mac بالفعل."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "وصل الخادم إلى جهاز Mac لكن تعذّرت قراءة قدراته."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "لم يجتز FFmpeg على جهاز Mac فحص VideoToolbox. راجع سجل العقدة على جهاز Mac."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "هناك شيء آخر يستجيب على عنوان جهاز Mac. تحقق من المنفذ، أو استخدم عناوين مخصصة."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "لا يستطيع الخادم الوصول إلى جهاز Mac. إذا كان جدار الحماية على جهاز Mac مفعّلًا، فاسمح بالاتصالات الواردة لعقدة Silo، أو استخدم عناوين مخصصة."
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "العنوان الذي يستخدمه الخادم للوصول إلى جهاز Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "الاسم"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "يبدو هذا عنوانًا عامًا، لذا سيغادر فيديو العقدة شبكتك. استخدم عنوانًا محليًا أو عنوان Tailscale إن أمكن."
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "يحتاج جهاز Mac إلى معالج Apple silicon ومستخدم يبقى مسجّل الدخول. على Mac mini بلا شاشة، فعّل تسجيل الدخول التلقائي، وامنعه من الدخول في وضع السكون."
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "العنوان الذي يستخدمه جهاز Mac للوصول إلى هذا الخادم"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "يجري التثبيت على جهاز Mac. يتحقق الخادم من قدرته على الوصول إليه…"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " جاهز ويحوّل الفيديو باستخدام VideoToolbox."
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "انتهت صلاحية هذا الإقران. ابدأ من جديد."
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "يواصل جهاز Mac المحاولة إلى أن تنتهي صلاحية هذا الإقران."
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "تم إلغاء هذا الإقران."
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "في انتظار جهاز Mac…"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "افتح Terminal على جهاز Mac، والصق هذا الأمر، واضغط على Return. يعمل مرة واحدة فقط، خلال ساعة."
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "Terminal"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "هذا الاتصال غير مشفّر. استخدمه على شبكة تثق بها فقط."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "حاوية Silo"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "يشغّل جهاز آخر صورة Silo على Docker بوصفه عقدة تحويل ترميز. تُدخل أنت عنوانه."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "طريقة تشغيل العقدة"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "جهاز Mac بمعالج Apple silicon"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "يُقرن تطبيق Silo Node جهاز Mac بهذا الخادم، ويحوّل جهاز Mac الفيديو باستخدام عتاده الخاص."
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -79669,6 +80243,79 @@
       "value": "حذف العقدة"
     }
   ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "لا مجلدات مكتبة لا يُسمح لهذه العقدة بقراءتها:"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "مجلد مكتبة لا يُسمح لهذه العقدة بقراءته:"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "مجلدا مكتبة لا يُسمح لهذه العقدة بقراءتهما:"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " مجلدات مكتبة لا يُسمح لهذه العقدة بقراءتها:"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " مجلدًا للمكتبة لا يُسمح لهذه العقدة بقراءتها:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " مجلد مكتبة لا يُسمح لهذه العقدة بقراءتها:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "ترى العقدة هذه المجلدات لكن لا يُسمح لها بقراءتها. أصلح أذونات المجلدات، أو على جهاز Mac اسمح للعقدة في إعدادات النظام ← الخصوصية والأمن ← الملفات والمجلدات. وحتى ذلك الحين، تعمل العمليات الخاصة بالملفات الموجودة فيها على عقدة أخرى أو على الخادم."
+    }
+  ],
   "web.admin.nodes.devicePicker.balanced": [
     {
       "type": 0,
@@ -80245,6 +80892,64 @@
     {
       "type": 0,
       "value": "عقدة تحويل الترميز 1"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "إضافة مجلد"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "لا يُسمح للعقدة بقراءة هذا المجلد. أصلح أذوناته، أو على جهاز Mac اسمح للعقدة في إعدادات النظام ← الخصوصية والأمن ← الملفات والمجلدات."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "مجلدات المكتبة على هذه العقدة"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "مطلوب فقط عندما تحمّل هذه العقدة المكتبة على مسارات مختلفة عن مسارات الخادم، مثل جهاز Mac يحمّل مشاركة SMB ضمن \u200E/Volumes. المجلدات التي لا تدرجها تُقرأ من مسار الخادم."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "املأ كلا المجلدين بمسارات كاملة تبدأ بـ /."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "لا تستطيع العقدة رؤية هذا المجلد. تحقق من أن المشاركة محمّلة عليها."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "المجلد نفسه على هذه العقدة"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 0,
+      "value": "إزالة المجلد "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "المجلد على الخادم"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -81400,6 +82105,79 @@
     {
       "type": 0,
       "value": "الشبكة"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "لا مجلدات مكتبة مفقودة على هذه العقدة:"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "مجلد مكتبة مفقود على هذه العقدة:"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "مجلدا مكتبة مفقودان على هذه العقدة:"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " مجلدات مكتبة مفقودة على هذه العقدة:"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " مجلدًا للمكتبة مفقودًا على هذه العقدة:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " مجلد مكتبة مفقود على هذه العقدة:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "تعمل العمليات الخاصة بالملفات الموجودة في مجلد مفقود على عقدة أخرى أو على الخادم إلى أن يعود المجلد إلى هذه العقدة."
     }
   ],
   "web.admin.nodes.network.detail": [
@@ -102499,6 +103277,36 @@
     {
       "type": 0,
       "value": "تحويل الترميز من إصدار 1080p بدلًا من ملف 4K عند وجود كليهما."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "إعداد تحويل الترميز المسبق"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "متوازن"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "يوازن بين سرعة الترميز وسعة البث من جهة وجودة الصورة من جهة أخرى عند التشغيل مع تحويل الترميز."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "الجودة"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "السرعة"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
@@ -135136,6 +135944,12 @@
       "value": "في قائمة المشاهدة"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "الكلمة المفتاحية"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -164330,6 +165144,12 @@
       "value": "مختارة من سجل مشاهدتك"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "ما طلبته وأصبح الآن في المكتبة"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -164522,6 +165342,12 @@
       "value": "الأحدث حسب تاريخ الإصدار"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "طلبات الجميع، وقد أصبحت الآن في المكتبة"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -164536,6 +165362,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "طلبات كل مشاهد الخاصة به، وقد أصبحت الآن في المكتبة"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -166076,10 +166908,22 @@
       "value": "العناوين حسب تاريخ الإصدار، الأحدث أولًا."
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "طلبات الجميع، وقد أصبحت الآن في المكتبة."
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "مختارة من سجل المشاهدة الخاص بكل مشاهد."
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "طلبات كل مشاهد الخاصة به، وقد أصبحت الآن في المكتبة."
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -166286,10 +167130,22 @@
       "value": "إصدارات جديدة"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "المطلوبة مؤخرًا"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "موصى به لك"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "طلباتك"
     }
   ],
   "web.home.rows.kinds.retiredAward": [
@@ -182417,7 +183273,7 @@
   "web.profiles.editor.presetsHint": [
     {
       "type": 0,
-      "value": "اختر نمطًا من DiceBear، أو اعرض خيارات طريفة بشكل عشوائي، أو اتركه فارغًا للإبقاء على الأحرف الأولى. الصورة المرفوعة تتقدّم على الصور الجاهزة."
+      "value": "اختر صورة رمزية أو اتركها فارغة لعرض الأحرف الأولى."
     }
   ],
   "web.profiles.editor.presetsShowing": [
@@ -189732,6 +190588,12 @@
     {
       "type": 0,
       "value": "تعذّر التحقق من توافق الإعدادات"
+    }
+  ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "تغيير السطوع"
     }
   ],
   "web.settings.device.changedCount": [
@@ -198687,6 +199549,60 @@
       "value": "الخلفية والموضع"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "اضبط سطوعًا منفصلًا للترجمة عند تشغيل SDR وHDR وDolby Vision. يخفّف سطوع الترجمة النصية وترجمة ASS وPGS دون شفافية."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "السطوع عند تشغيل Dolby Vision."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "سطوع Dolby Vision"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "السطوع عند تشغيل HDR10 وHDR10+\u200E وHLG."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "سطوع HDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "نطاق المعاينة"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "السطوع عند تشغيل محتوى النطاق الديناميكي القياسي."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "سطوع SDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "السطوع"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -199167,6 +200083,46 @@
     {
       "type": 0,
       "value": "عتامة الخلفية"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "السطوع"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "التشغيل الحالي بتنسيق "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "يخفّف سطوع الترجمة النصية وترجمة ASS وPGS دون جعلها شفافة."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

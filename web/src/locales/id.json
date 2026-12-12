@@ -539,6 +539,12 @@
       "value": "Node ini ditetapkan oleh konfigurasi deployment server. Hapus node ini di sana, lalu mulai ulang server API agar dapat mengelolanya di sini."
     }
   ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "Penyandingan ini sudah kedaluwarsa, dibatalkan, atau sudah digunakan. Pasangkan Mac lagi dari Admin."
+    }
+  ],
   "error.not_acceptable": [
     {
       "type": 0,
@@ -1185,6 +1191,30 @@
     {
       "type": 0,
       "value": "Rilis baru"
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "Judul yang diminta siapa pun dan kini ada di perpustakaan."
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "Baru diminta"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "Judul yang Anda minta dan kini ada di perpustakaan."
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "Permintaan Anda"
     }
   ],
   "home.recipe.returningShowsDefault.description": [
@@ -2100,6 +2130,276 @@
       "pluralType": "cardinal"
     }
   ],
+  "profiles.farm.alpaca": [
+    {
+      "type": 0,
+      "value": "Alpaka"
+    }
+  ],
+  "profiles.farm.amina": [
+    {
+      "type": 0,
+      "value": "Amina dengan hijab oranye"
+    }
+  ],
+  "profiles.farm.animals": [
+    {
+      "type": 0,
+      "value": "Hewan"
+    }
+  ],
+  "profiles.farm.apple": [
+    {
+      "type": 0,
+      "value": "Apel"
+    }
+  ],
+  "profiles.farm.arun": [
+    {
+      "type": 0,
+      "value": "Arun dengan topi biru"
+    }
+  ],
+  "profiles.farm.barn": [
+    {
+      "type": 0,
+      "value": "Lumbung"
+    }
+  ],
+  "profiles.farm.bea": [
+    {
+      "type": 0,
+      "value": "Bea dengan bando merah"
+    }
+  ],
+  "profiles.farm.buildings": [
+    {
+      "type": 0,
+      "value": "Bangunan"
+    }
+  ],
+  "profiles.farm.carrot": [
+    {
+      "type": 0,
+      "value": "Wortel"
+    }
+  ],
+  "profiles.farm.cat": [
+    {
+      "type": 0,
+      "value": "Kucing lumbung"
+    }
+  ],
+  "profiles.farm.corn": [
+    {
+      "type": 0,
+      "value": "Jagung"
+    }
+  ],
+  "profiles.farm.cow": [
+    {
+      "type": 0,
+      "value": "Sapi"
+    }
+  ],
+  "profiles.farm.dev": [
+    {
+      "type": 0,
+      "value": "Dev dengan sorban ungu"
+    }
+  ],
+  "profiles.farm.donkey": [
+    {
+      "type": 0,
+      "value": "Keledai"
+    }
+  ],
+  "profiles.farm.duck": [
+    {
+      "type": 0,
+      "value": "Bebek"
+    }
+  ],
+  "profiles.farm.farmers": [
+    {
+      "type": 0,
+      "value": "Petani"
+    }
+  ],
+  "profiles.farm.farmhouse": [
+    {
+      "type": 0,
+      "value": "Rumah pertanian"
+    }
+  ],
+  "profiles.farm.goat": [
+    {
+      "type": 0,
+      "value": "Kambing"
+    }
+  ],
+  "profiles.farm.hana": [
+    {
+      "type": 0,
+      "value": "Hana dengan topi visor kuning"
+    }
+  ],
+  "profiles.farm.harvest": [
+    {
+      "type": 0,
+      "value": "Hasil panen"
+    }
+  ],
+  "profiles.farm.harvester": [
+    {
+      "type": 0,
+      "value": "Mesin pemanen kombinasi"
+    }
+  ],
+  "profiles.farm.hen": [
+    {
+      "type": 0,
+      "value": "Ayam betina"
+    }
+  ],
+  "profiles.farm.horse": [
+    {
+      "type": 0,
+      "value": "Kuda"
+    }
+  ],
+  "profiles.farm.june": [
+    {
+      "type": 0,
+      "value": "June dengan topi jerami"
+    }
+  ],
+  "profiles.farm.kit": [
+    {
+      "type": 0,
+      "value": "Kit dengan kupluk hijau toska"
+    }
+  ],
+  "profiles.farm.loader": [
+    {
+      "type": 0,
+      "value": "Loader skid-steer"
+    }
+  ],
+  "profiles.farm.lou": [
+    {
+      "type": 0,
+      "value": "Lou dengan kacamata hijau"
+    }
+  ],
+  "profiles.farm.luis": [
+    {
+      "type": 0,
+      "value": "Luis dengan topi koboi"
+    }
+  ],
+  "profiles.farm.machines": [
+    {
+      "type": 0,
+      "value": "Mesin"
+    }
+  ],
+  "profiles.farm.malik": [
+    {
+      "type": 0,
+      "value": "Malik dengan rambut gimbal"
+    }
+  ],
+  "profiles.farm.max": [
+    {
+      "type": 0,
+      "value": "Max dengan rambut keriting merah"
+    }
+  ],
+  "profiles.farm.mei": [
+    {
+      "type": 0,
+      "value": "Mei dengan rambut perak"
+    }
+  ],
+  "profiles.farm.otis": [
+    {
+      "type": 0,
+      "value": "Otis dengan kumis putih"
+    }
+  ],
+  "profiles.farm.pickup": [
+    {
+      "type": 0,
+      "value": "Truk pikap"
+    }
+  ],
+  "profiles.farm.pig": [
+    {
+      "type": 0,
+      "value": "Babi"
+    }
+  ],
+  "profiles.farm.pumpkin": [
+    {
+      "type": 0,
+      "value": "Labu"
+    }
+  ],
+  "profiles.farm.rabbit": [
+    {
+      "type": 0,
+      "value": "Kelinci"
+    }
+  ],
+  "profiles.farm.rosa": [
+    {
+      "type": 0,
+      "value": "Rosa dengan kacamata merah"
+    }
+  ],
+  "profiles.farm.samir": [
+    {
+      "type": 0,
+      "value": "Samir dengan janggut abu-abu"
+    }
+  ],
+  "profiles.farm.sheep": [
+    {
+      "type": 0,
+      "value": "Domba"
+    }
+  ],
+  "profiles.farm.sheepdog": [
+    {
+      "type": 0,
+      "value": "Anjing gembala"
+    }
+  ],
+  "profiles.farm.silo": [
+    {
+      "type": 0,
+      "value": "Silo biji-bijian"
+    }
+  ],
+  "profiles.farm.tala": [
+    {
+      "type": 0,
+      "value": "Tala dengan rambut kepang"
+    }
+  ],
+  "profiles.farm.tractor": [
+    {
+      "type": 0,
+      "value": "Traktor"
+    }
+  ],
+  "profiles.farm.windmill": [
+    {
+      "type": 0,
+      "value": "Kincir angin"
+    }
+  ],
   "requests.error.create": [
     {
       "type": 0,
@@ -2182,6 +2482,12 @@
     {
       "type": 0,
       "value": "Nonaktif"
+    }
+  ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Kecerahan hanya disimpan di perangkat ini. Perangkat lain menggunakan pengaturan profil."
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
@@ -2704,6 +3010,18 @@
     {
       "type": 0,
       "value": "Tampilan subtitel"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "Atur kecerahan subtitel secara terpisah untuk pemutaran SDR, HDR, dan Dolby Vision."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "Kecerahan subtitel"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -23925,6 +24243,12 @@
       "value": "Coba lagi sekarang"
     }
   ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "Durasi film terlalu berbeda dengan panjang file video."
+    }
+  ],
   "web.admin.common.libraryEditor.matcher.score": [
     {
       "type": 0,
@@ -32698,6 +33022,12 @@
     {
       "type": 0,
       "value": " untuk beralih ke halaman admin lain."
+    }
+  ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "Kecerahan subtitel"
     }
   ],
   "web.admin.devices.title": [
@@ -49463,6 +49793,250 @@
       "value": "Belum dicocokkan"
     }
   ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "Buka aplikasi Silo Node di Mac, lalu tempel teks ini ke dalamnya. Teks ini hanya berfungsi sekali, dalam waktu satu jam."
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "Aplikasi Silo Node"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "Batalkan penyandingan"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "Alamat kustom"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "Ketik sendiri kedua alamat, misalnya di belakang reverse proxy."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "Jaringan lokal"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "Server dan Mac berada di jaringan yang sama."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "Tailscale"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "Keduanya berada di tailnet yang sama. Tailscale harus berjalan di mesin server itu sendiri, tidak hanya di plugin Tailscale Silo."
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "Cara server dan Mac saling terhubung"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memuat alamat server ini, jadi penyandingan belum dapat dibuat."
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "Disalin"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "Salin"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "Buat penyandingan"
+    }
+  ],
+  "web.admin.nodes.addMac.downloadApp": [
+    {
+      "type": 0,
+      "value": "Unduh Silo Node"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "Mac melaporkan alamat di luar jaringan Anda atau Tailscale. Gunakan alamat kustom."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "Node lain sudah menggunakan alamat Mac ini."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "Server dapat menjangkau Mac, tetapi tidak dapat membaca kemampuan Mac."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "FFmpeg di Mac tidak lolos pemeriksaan VideoToolbox. Lihat log node di Mac."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "Ada layanan lain yang menjawab di alamat Mac. Periksa port, atau gunakan alamat kustom."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "Server tidak dapat menjangkau Mac. Jika firewall Mac aktif, izinkan koneksi masuk untuk node Silo, atau gunakan alamat kustom."
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "Alamat yang digunakan server untuk Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "Nama"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "Ini tampaknya alamat publik, sehingga video node akan keluar dari jaringan Anda. Gunakan alamat lokal atau Tailscale jika memungkinkan."
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "Mac memerlukan Apple silicon dan pengguna yang tetap masuk. Di Mac mini tanpa layar, aktifkan login otomatis, dan cegah Mac masuk ke mode tidur."
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "Alamat yang digunakan Mac untuk server ini"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "Mac sedang menginstal. Server sedang memeriksa apakah dapat menjangkau Mac…"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " siap dan mengonversi video dengan VideoToolbox."
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "Penyandingan ini sudah kedaluwarsa. Mulai lagi."
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "Mac akan terus mencoba sampai penyandingan ini kedaluwarsa."
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "Penyandingan ini dibatalkan."
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "Menunggu Mac…"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "Buka Terminal di Mac, tempel perintah ini, lalu tekan Return. Perintah ini hanya berfungsi sekali, dalam waktu satu jam."
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "Terminal"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "Koneksi ini tidak dienkripsi. Gunakan hanya di jaringan yang Anda percayai."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Container Silo"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "Mesin lain menjalankan image Docker Silo sebagai node transkode. Anda memasukkan alamat mesin tersebut."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "Cara node berjalan"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Mac dengan Apple silicon"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Aplikasi Silo Node memasangkan Mac dengan server ini, dan Mac mengonversi video dengan perangkat kerasnya sendiri."
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -49781,6 +50355,33 @@
     {
       "type": 0,
       "value": "Hapus node"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " folder perpustakaan yang tidak boleh dibaca node ini:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Node melihat folder ini tetapi tidak boleh membacanya. Perbaiki izin folder, atau di Mac, izinkan node di Pengaturan Sistem › Privasi & Keamanan › File & Folder. Sampai saat itu, pekerjaan untuk file di folder ini berjalan di node lain atau di server."
     }
   ],
   "web.admin.nodes.devicePicker.balanced": [
@@ -50287,6 +50888,64 @@
     {
       "type": 0,
       "value": "Node Transkode 1"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "Tambahkan folder"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "Node tidak boleh membaca folder ini. Perbaiki izin folder ini, atau di Mac, izinkan node di Pengaturan Sistem › Privasi & Keamanan › File & Folder."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "Folder perpustakaan di node ini"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "Hanya diperlukan jika node ini me-mount perpustakaan di path yang berbeda dari server, seperti Mac yang me-mount share SMB di bawah /Volumes. Folder yang tidak Anda cantumkan dibaca di path server."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "Isi kedua folder sebagai path lengkap yang diawali dengan /."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "Node tidak dapat melihat folder ini. Periksa apakah share sudah di-mount di node ini."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "Folder yang sama di node ini"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 0,
+      "value": "Hapus folder "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "Folder di server"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -51159,6 +51818,33 @@
     {
       "type": 0,
       "value": "Jaringan"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " folder perpustakaan tidak ada di node ini:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Pekerjaan untuk file di folder yang hilang berjalan di node lain atau di server sampai folder itu kembali ada di node ini."
     }
   ],
   "web.admin.nodes.network.detail": [
@@ -67529,6 +68215,36 @@
     {
       "type": 0,
       "value": "Transkode dari versi 1080p alih-alih file 4K jika keduanya tersedia."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Preset transkode"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Seimbang"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Menyeimbangkan kecepatan encoding dan kapasitas stream dengan kualitas gambar untuk pemutaran yang ditranskode."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Kualitas"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Kecepatan"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
@@ -93892,6 +94608,12 @@
       "value": "Di daftar tonton"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "Kata kunci"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -112519,6 +113241,12 @@
       "value": "Dipilih dari riwayat tontonan Anda"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "Yang Anda minta dan kini ada di perpustakaan"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -112662,6 +113390,12 @@
       "value": "Terbaru menurut tanggal rilis"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Permintaan dari semua orang, kini ada di perpustakaan"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -112676,6 +113410,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Permintaan masing-masing penonton, kini ada di perpustakaan"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -113943,10 +114683,22 @@
       "value": "Judul menurut tanggal rilis, terbaru lebih dulu."
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Permintaan dari semua orang, kini ada di perpustakaan."
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "Dipilih dari riwayat tontonan setiap penonton."
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Permintaan masing-masing penonton, kini ada di perpustakaan."
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -114153,10 +114905,22 @@
       "value": "Rilis baru"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Baru diminta"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "Rekomendasi untuk Anda"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Permintaan Anda"
     }
   ],
   "web.home.rows.kinds.retiredAward": [
@@ -126387,7 +127151,7 @@
   "web.profiles.editor.presetsHint": [
     {
       "type": 0,
-      "value": "Pilih gaya DiceBear, acak opsi seru, atau biarkan kosong untuk tetap memakai inisial. Unggahan kustom menggantikan avatar bawaan."
+      "value": "Pilih avatar atau biarkan kosong untuk menampilkan inisial."
     }
   ],
   "web.profiles.editor.presetsShowing": [
@@ -132170,6 +132934,12 @@
     {
       "type": 0,
       "value": "Tidak dapat memeriksa kompatibilitas pengaturan"
+    }
+  ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "Ubah kecerahan"
     }
   ],
   "web.settings.device.changedCount": [
@@ -139217,6 +139987,60 @@
       "value": "Latar & Posisi"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "Atur kecerahan subtitel secara terpisah untuk pemutaran SDR, HDR, dan Dolby Vision. Meredupkan subtitel teks, ASS, dan PGS tanpa transparansi."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Kecerahan untuk pemutaran Dolby Vision."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Kecerahan Dolby Vision"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "Kecerahan untuk pemutaran HDR10, HDR10+, dan HLG."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "Kecerahan HDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "Rentang pratinjau"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "Kecerahan untuk pemutaran rentang dinamis standar."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "Kecerahan SDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "Kecerahan"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -139697,6 +140521,46 @@
     {
       "type": 0,
       "value": "Opasitas latar belakang"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "Kecerahan"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "Diputar dalam "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "Meredupkan subtitel teks, ASS, dan PGS tanpa membuatnya transparan."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

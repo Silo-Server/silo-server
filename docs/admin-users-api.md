@@ -38,7 +38,11 @@ stale guards return 412. The account revision check, configuration change, and
 revocation of affected direct and impersonation login sessions commit in one
 transaction. A failed write rolls back all three. Existing account writers also
 advance the revision. After a successful update (204), fetch the canonical editor
-again before editing further. Deletion returns 204.
+again before editing further. Deletion returns 204 and, on a server with an avatar
+store, also removes the account's uploaded avatars (best effort; see
+[blob storage](architecture/blob-storage.md#delivery)). It first takes the account's avatar lock, so
+while an avatar write on the account holds it for 30 seconds the account is not
+deleted and the answer is 503 `dependency_unavailable` with `Retry-After: 30`.
 
 An update signs the account out everywhere (its login, impersonation and
 Audiobookshelf-compatible sessions, approved device sign-ins not yet collected,
@@ -396,7 +400,10 @@ limit and the per-account name check still apply (409), and the primary profile
 cannot be deleted (409). The Owner rules apply to every write: only the Owner may
 change the Owner's or another administrator's profiles (403 `permission_denied`
 otherwise), because a primary profile's PIN guards that account's admin access. A profile that is not one of the account's answers 404,
-as does an unknown account. Writes are audited like other admin mutations.
+as does an unknown account. Writes are audited like other admin mutations. A
+profile delete, and an update that changes `avatar`, take the account's avatar lock:
+while another write on the account's avatars holds it for 30 seconds, nothing
+changes and the answer is 503 `dependency_unavailable` with `Retry-After: 30`.
 
 ### Profile page layouts
 
@@ -682,7 +689,7 @@ upgrade that lands after that check are not detected.
 
 | Route below `/api/v2/admin/users/{id}` | As |
 | --- | --- |
-| `PUT`, `DELETE /profiles/{profile_id}/avatar` | `uploadProfileAvatar`, `deleteProfileAvatar` |
+| `PUT`, `DELETE /profiles/{profile_id}/avatar` | `uploadProfileAvatar`, `deleteProfileAvatar`; both answer 503 `dependency_unavailable` with `Retry-After: 30` while another write on the account's avatars holds its avatar lock, and an upload that waited behind the account's deletion answers 404 |
 | `GET /profiles/{profile_id}/allowed-titles`, `PUT`/`DELETE .../allowed-titles/{item_id}` | `listAllowedTitles`, `allowTitle`, `disallowTitle` |
 | `POST /profiles/{profile_id}/allowed-titles/copy-collection` | `allowCollectionTitles` |
 | `GET /profiles/{profile_id}/allowed-collections`, `PUT`/`DELETE .../allowed-collections/{collection_id}` | `listAllowedCollections`, `allowCollection`, `disallowCollection` |

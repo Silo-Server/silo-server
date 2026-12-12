@@ -106,7 +106,6 @@ export const catalogKeys = {
 export const favoriteKeys = {
   all: ["favorites"] as const,
   list: () => ["favorites", "list"] as const,
-  exists: () => ["favorites", "exists"] as const,
   check: (itemId: string) => ["favorites", "check", itemId] as const,
 };
 
@@ -444,6 +443,7 @@ export const adminKeys = {
   nodes: () => ["admin", "nodes"] as const,
   // Outside "nodes": every node write refreshes the list, not what the build supports.
   nodeCapabilities: () => ["admin", "nodeCapabilities"] as const,
+  nodePairing: (id: string) => ["admin", "nodePairing", id] as const,
   stats: () => ["admin", "stats"] as const,
   sessions: () => ["admin", "sessions"] as const,
   downloadPreparations: () => ["admin", "downloadPreparations"] as const,

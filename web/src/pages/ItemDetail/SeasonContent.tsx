@@ -119,7 +119,10 @@ export default function SeasonContent({
 
   const breadcrumb = (
     <DetailBreadcrumb
-      segments={[{ label: seriesTitle, href: seriesHref }, { label: seasonIndicator }]}
+      segments={[
+        { label: seriesTitle, href: seriesHref, itemType: "series" },
+        { label: seasonIndicator },
+      ]}
     />
   );
 
@@ -130,6 +133,7 @@ export default function SeasonContent({
       <div className="px-4 py-6 sm:px-6 sm:py-10 lg:px-12">
         <ViewTransitionLink
           to={seriesHref}
+          itemType="series"
           up
           className="text-muted-foreground hover:text-foreground text-sm"
         >

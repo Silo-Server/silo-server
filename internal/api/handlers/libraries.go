@@ -62,6 +62,10 @@ type LibraryHandler struct {
 	appCtx                context.Context
 	EventBus              cache.EventBus
 	EventsHub             *evt.Hub
+	// ArtworkReservations reserves a poster upload's key with the artwork
+	// collector before the object is written. NewLibraryHandler sets it when
+	// it has a pool; an upload refuses to write while it is nil.
+	ArtworkReservations collectionArtworkReserver
 	// RealtimeHub, when set, publishes catalog.library.changed when a
 	// library is turned on or off.
 	RealtimeHub  *notifications.Hub
@@ -189,7 +193,7 @@ func NewLibraryHandler(
 		groupOverrideRepo = scanner.NewMediaGroupOverrideRepository(pool)
 		observedLocationRepo = scanner.NewObservedLocationRepository(pool)
 	}
-	return &LibraryHandler{
+	h := &LibraryHandler{
 		folderRepo:           folderRepo,
 		ingester:             ingester,
 		userRepo:             userRepo,
@@ -200,6 +204,10 @@ func NewLibraryHandler(
 		ObservedLocationRepo: observedLocationRepo,
 		appCtx:               ctx,
 	}
+	if pool != nil {
+		h.ArtworkReservations = catalog.NewArtworkReservations(pool)
+	}
+	return h
 }
 
 func (h *LibraryHandler) SetChainCacheInvalidator(invalidator interface{ InvalidateChainCache() }) {
@@ -237,8 +245,10 @@ type createLibraryRequest struct {
 	// RealtimeMonitoring is set only by the v2 createLibrary operation; the
 	// frozen /api/v1 body never carries it. nil means on.
 	RealtimeMonitoring *bool `json:"-"`
-	// TrickplayEnabled is set only by the v2 createLibrary operation.
-	TrickplayEnabled bool `json:"-"`
+	// TrickplayEnabled and TrickplayGenerate are set only by the v2
+	// createLibrary operation. TrickplayGenerate nil means on.
+	TrickplayEnabled  bool  `json:"-"`
+	TrickplayGenerate *bool `json:"-"`
 	// The box set settings are set only by the v2 createLibrary operation.
 	BoxSetsEnabled  bool  `json:"-"`
 	BoxSetMinMovies int   `json:"-"`
@@ -261,8 +271,10 @@ type updateLibraryRequest struct {
 	// RealtimeMonitoring is set only by the v2 updateLibrary operation; the
 	// frozen /api/v1 body never carries it, so v1 updates leave it unchanged.
 	RealtimeMonitoring *bool `json:"-"`
-	// TrickplayEnabled is set only by the v2 updateLibrary operation.
-	TrickplayEnabled *bool `json:"-"`
+	// TrickplayEnabled and TrickplayGenerate are set only by the v2
+	// updateLibrary operation.
+	TrickplayEnabled  *bool `json:"-"`
+	TrickplayGenerate *bool `json:"-"`
 	// The box set settings are set only by the v2 updateLibrary operation.
 	BoxSetsEnabled  *bool `json:"-"`
 	BoxSetMinMovies *int  `json:"-"`
@@ -275,7 +287,7 @@ type updateLibraryRequest struct {
 // library's files get seek previews: the setting itself, the library type,
 // or whether the library is enabled.
 func (r updateLibraryRequest) affectsTrickplay() bool {
-	return r.TrickplayEnabled != nil || r.Type != nil || r.Enabled != nil
+	return r.TrickplayEnabled != nil || r.TrickplayGenerate != nil || r.Type != nil || r.Enabled != nil
 }
 
 const (
@@ -317,9 +329,10 @@ type libraryResponse struct {
 	// RealtimeMonitoring is read by the v2 library view only; the frozen
 	// /api/v1 response does not carry it.
 	RealtimeMonitoring bool `json:"-"`
-	// TrickplayEnabled and TrickplaySupported are read by the v2 library
+	// TrickplayEnabled, TrickplayGenerate, and TrickplaySupported are read by the v2 library
 	// view only.
 	TrickplayEnabled   bool `json:"-"`
+	TrickplayGenerate  bool `json:"-"`
 	TrickplaySupported bool `json:"-"`
 	// The box set settings are read by the v2 library view only.
 	BoxSetsEnabled  bool `json:"-"`
@@ -463,6 +476,7 @@ func toLibraryResponse(f *models.MediaFolder) libraryResponse {
 		ScanWarningAt:              f.ScanWarningAt,
 		RealtimeMonitoring:         f.RealtimeMonitoring,
 		TrickplayEnabled:           f.TrickplayEnabled,
+		TrickplayGenerate:          f.TrickplayGenerate,
 		BoxSetsEnabled:             f.BoxSetsEnabled,
 		BoxSetMinMovies:            f.BoxSetMinMovies,
 		BoxSetsInSearch:            f.BoxSetsInSearch,

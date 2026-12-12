@@ -137,7 +137,8 @@ func TestSeriesRootSyncInScopeQueuesRootsUnderScopeDB(t *testing.T) {
 			folderID := insertTestFolder(t, pool, "series")
 			seedSeriesRootScopeFiles(t, pool, folderID, files)
 
-			if err := NewSeriesRootMatchQueueRepository(pool).SyncInScope(t.Context(), folderID, tc.scope); err != nil {
+			queue := NewSeriesRootMatchQueueRepository(pool)
+			if err := queue.SyncInScope(t.Context(), folderID, tc.scope); err != nil {
 				t.Fatalf("case %q: sync series roots in scope %q: %v", tc.name, tc.scope, err)
 			}
 
@@ -162,6 +163,23 @@ func TestSeriesRootSyncInScopeQueuesRootsUnderScopeDB(t *testing.T) {
 			}
 			if !slices.Equal(got, tc.want) {
 				t.Errorf("case %q: scope %q queued %q, want %q", tc.name, tc.scope, got, tc.want)
+			}
+
+			// Flushing the same scope must reach the queued root even when
+			// the root is above it, without waking an unrelated show.
+			if err := queue.EnqueueSeriesRoot(t.Context(), folderID, showC); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := pool.Exec(t.Context(), `UPDATE series_root_match_queue
+				SET available_at = NOW() + INTERVAL '1 day' WHERE media_folder_id = $1`, folderID); err != nil {
+				t.Fatal(err)
+			}
+			if n, err := queue.FlushQuietWindow(t.Context(), folderID, tc.scope); err != nil || n != len(tc.want) {
+				t.Fatalf("flushed %d roots, want %d: %v", n, len(tc.want), err)
+			}
+			jobs, err := queue.ClaimByFolderAndPathPrefix(t.Context(), folderID, tc.scope, len(tc.want), time.Time{})
+			if err != nil || len(jobs) != len(tc.want) {
+				t.Fatalf("claimed %d roots, want %d: %v", len(jobs), len(tc.want), err)
 			}
 		})
 	}

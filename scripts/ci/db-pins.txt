@@ -146,6 +146,9 @@
 # One series' watch rollup runs on a generic plan that looks up each episode's
 # completed history instead of hashing a heavy profile's whole history.
 ./internal/userstore/pgstore TestOneSeriesWatchCountsLooksUpHistoryPerEpisode
+# A page of series reads the profile's progress by each series' key range and
+# matches the per-episode rollup, unanchored episode IDs included.
+./internal/userstore/pgstore TestSeriesWatchCountsReadsProgressByKeyRangeDB
 
 # Home Recently Added TV: the newest cards take one round trip for the cutoff
 # and one for the window, with the JIT guard in the same batches.
@@ -241,6 +244,13 @@
 # The empty-root check probes each root on the folder path index under a
 # generic plan instead of reading every file of the folder.
 ./internal/scanner TestListRootsWithCatalogedFilesUsesPathRangeUnderGenericPlanDB
+
+# Each scoped delete of the scan snapshot tables bounds its path column on the
+# scope path index, and each delete plans for its own values on a connection
+# whose cached statements went generic, then leaves that connection's setting
+# alone.
+./internal/scanner TestSnapshotScopeDeletesUsePathRangeDB
+./internal/scanner TestSnapshotDeletesPlanPerRunDB
 
 # Subtree theme passes read the scanned subtree and probe canonical roots above
 # it on their indexes instead of reading every file in the library.
@@ -396,3 +406,11 @@
 # Series root queue scoped sync: root discovery bounds file_path on the folder path
 # index under a generic plan instead of reading every file in the folder.
 ./internal/metadata TestSeriesRootSyncInScopeUsesPathRangeUnderGenericPlanDB
+
+# Whole-library and selective-subtree ingest: a rescan that finds nothing changed
+# runs no probe and has an exact per-table write ratchet and per-phase statement
+# budget.
+./internal/metadata TestScanCostNoopRescanDB
+# The scan-cost write counter sees writes inside CTEs and triggers, and
+# setup writes do not leak into a measured interval.
+./internal/metadata TestScanCostCounterSeesNestedWritesDB

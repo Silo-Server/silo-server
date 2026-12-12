@@ -224,12 +224,15 @@ type Dependencies struct {
 	// cannot presign.
 	AdminBackupSigner *artworkurl.Signer
 	// ProfileTransfer exports and imports the acting profile's own data.
-	ProfileTransfer               ProfileTransferService
-	AdminDiagnosticReads          AdminDiagnosticReadsService
-	AdminDashboardInsights        AdminDashboardInsightsService
-	AdminInsights                 AdminInsightsService
-	AdminAPIClients               AdminAPIClientsService
-	AdminNodesRead                AdminNodesReadService
+	ProfileTransfer        ProfileTransferService
+	AdminDiagnosticReads   AdminDiagnosticReadsService
+	AdminDashboardInsights AdminDashboardInsightsService
+	AdminInsights          AdminInsightsService
+	AdminAPIClients        AdminAPIClientsService
+	AdminNodesRead         AdminNodesReadService
+	// NodePairings adds Macs as transcode nodes; nil answers 503 and the
+	// node capabilities report mac_pairing false.
+	NodePairings                  NodePairingService
 	AdminNodeCommands             AdminNodeCommandsService
 	AdminNodeDrain                AdminNodeDrainService
 	AdminNodeReload               AdminNodeReloadService
@@ -949,7 +952,7 @@ type ProfileService interface {
 	ListHouseholdSessions(ctx context.Context, q handlers.HouseholdSessionsQuery) ([]handlers.PlaybackSessionView, error)
 	VerifyPIN(ctx context.Context, cmd handlers.ProfileVerifyPINCommand) (handlers.ProfileVerification, error)
 	UploadAvatar(ctx context.Context, up handlers.ProfileAvatarUpload) (handlers.ProfileView, error)
-	DeleteAvatar(ctx context.Context, userID int, profileID string) (handlers.ProfileView, error)
+	DeleteAvatar(ctx context.Context, cmd handlers.ProfileAvatarDeleteCommand) (handlers.ProfileView, error)
 }
 
 // ProfileSectionService is the slice of *handlers.SectionHandler the
@@ -1103,7 +1106,7 @@ type HomeSectionService interface {
 // RecipeService is the slice of *handlers.RecipeHandler the section recipe
 // gallery reads use.
 type RecipeService interface {
-	Recipes() []handlers.RecipeCategoryView
+	Recipes(ctx context.Context) []handlers.RecipeCategoryView
 	RecipeCandidates(ctx context.Context, recipeType string) ([]handlers.Candidate, error)
 }
 

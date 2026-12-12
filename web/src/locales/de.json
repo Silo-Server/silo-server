@@ -539,6 +539,12 @@
       "value": "Dieser Knoten wird über die Bereitstellungskonfiguration des Servers festgelegt. Entferne ihn dort und starte die API-Server neu, um ihn hier zu verwalten."
     }
   ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "Diese Kopplung ist abgelaufen, wurde abgebrochen oder bereits verwendet. Kopple den Mac im Admin-Bereich erneut."
+    }
+  ],
   "error.not_acceptable": [
     {
       "type": 0,
@@ -1185,6 +1191,30 @@
     {
       "type": 0,
       "value": "Neuerscheinungen"
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "Titel, die jemand angefragt hat und die jetzt in der Mediathek sind."
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "Kürzlich angefragt"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "Titel, die du angefragt hast und die jetzt in der Mediathek sind."
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "Deine Anfragen"
     }
   ],
   "home.recipe.returningShowsDefault.description": [
@@ -2119,6 +2149,276 @@
       "pluralType": "cardinal"
     }
   ],
+  "profiles.farm.alpaca": [
+    {
+      "type": 0,
+      "value": "Alpaka"
+    }
+  ],
+  "profiles.farm.amina": [
+    {
+      "type": 0,
+      "value": "Amina mit orangem Hidschab"
+    }
+  ],
+  "profiles.farm.animals": [
+    {
+      "type": 0,
+      "value": "Tiere"
+    }
+  ],
+  "profiles.farm.apple": [
+    {
+      "type": 0,
+      "value": "Apfel"
+    }
+  ],
+  "profiles.farm.arun": [
+    {
+      "type": 0,
+      "value": "Arun mit blauer Kappe"
+    }
+  ],
+  "profiles.farm.barn": [
+    {
+      "type": 0,
+      "value": "Scheune"
+    }
+  ],
+  "profiles.farm.bea": [
+    {
+      "type": 0,
+      "value": "Bea mit rotem Stirnband"
+    }
+  ],
+  "profiles.farm.buildings": [
+    {
+      "type": 0,
+      "value": "Gebäude"
+    }
+  ],
+  "profiles.farm.carrot": [
+    {
+      "type": 0,
+      "value": "Karotte"
+    }
+  ],
+  "profiles.farm.cat": [
+    {
+      "type": 0,
+      "value": "Hofkatze"
+    }
+  ],
+  "profiles.farm.corn": [
+    {
+      "type": 0,
+      "value": "Mais"
+    }
+  ],
+  "profiles.farm.cow": [
+    {
+      "type": 0,
+      "value": "Kuh"
+    }
+  ],
+  "profiles.farm.dev": [
+    {
+      "type": 0,
+      "value": "Dev mit lila Turban"
+    }
+  ],
+  "profiles.farm.donkey": [
+    {
+      "type": 0,
+      "value": "Esel"
+    }
+  ],
+  "profiles.farm.duck": [
+    {
+      "type": 0,
+      "value": "Ente"
+    }
+  ],
+  "profiles.farm.farmers": [
+    {
+      "type": 0,
+      "value": "Menschen vom Hof"
+    }
+  ],
+  "profiles.farm.farmhouse": [
+    {
+      "type": 0,
+      "value": "Bauernhaus"
+    }
+  ],
+  "profiles.farm.goat": [
+    {
+      "type": 0,
+      "value": "Ziege"
+    }
+  ],
+  "profiles.farm.hana": [
+    {
+      "type": 0,
+      "value": "Hana mit gelbem Sonnenschild"
+    }
+  ],
+  "profiles.farm.harvest": [
+    {
+      "type": 0,
+      "value": "Ernte"
+    }
+  ],
+  "profiles.farm.harvester": [
+    {
+      "type": 0,
+      "value": "Mähdrescher"
+    }
+  ],
+  "profiles.farm.hen": [
+    {
+      "type": 0,
+      "value": "Henne"
+    }
+  ],
+  "profiles.farm.horse": [
+    {
+      "type": 0,
+      "value": "Pferd"
+    }
+  ],
+  "profiles.farm.june": [
+    {
+      "type": 0,
+      "value": "June mit Strohhut"
+    }
+  ],
+  "profiles.farm.kit": [
+    {
+      "type": 0,
+      "value": "Kit mit petrolfarbener Mütze"
+    }
+  ],
+  "profiles.farm.loader": [
+    {
+      "type": 0,
+      "value": "Kompaktlader"
+    }
+  ],
+  "profiles.farm.lou": [
+    {
+      "type": 0,
+      "value": "Lou mit grüner Brille"
+    }
+  ],
+  "profiles.farm.luis": [
+    {
+      "type": 0,
+      "value": "Luis mit Cowboyhut"
+    }
+  ],
+  "profiles.farm.machines": [
+    {
+      "type": 0,
+      "value": "Maschinen"
+    }
+  ],
+  "profiles.farm.malik": [
+    {
+      "type": 0,
+      "value": "Malik mit Locs"
+    }
+  ],
+  "profiles.farm.max": [
+    {
+      "type": 0,
+      "value": "Max mit roten Locken"
+    }
+  ],
+  "profiles.farm.mei": [
+    {
+      "type": 0,
+      "value": "Mei mit silbernem Haar"
+    }
+  ],
+  "profiles.farm.otis": [
+    {
+      "type": 0,
+      "value": "Otis mit weißem Schnurrbart"
+    }
+  ],
+  "profiles.farm.pickup": [
+    {
+      "type": 0,
+      "value": "Pick-up"
+    }
+  ],
+  "profiles.farm.pig": [
+    {
+      "type": 0,
+      "value": "Schwein"
+    }
+  ],
+  "profiles.farm.pumpkin": [
+    {
+      "type": 0,
+      "value": "Kürbis"
+    }
+  ],
+  "profiles.farm.rabbit": [
+    {
+      "type": 0,
+      "value": "Kaninchen"
+    }
+  ],
+  "profiles.farm.rosa": [
+    {
+      "type": 0,
+      "value": "Rosa mit roter Brille"
+    }
+  ],
+  "profiles.farm.samir": [
+    {
+      "type": 0,
+      "value": "Samir mit grauem Bart"
+    }
+  ],
+  "profiles.farm.sheep": [
+    {
+      "type": 0,
+      "value": "Schaf"
+    }
+  ],
+  "profiles.farm.sheepdog": [
+    {
+      "type": 0,
+      "value": "Hütehund"
+    }
+  ],
+  "profiles.farm.silo": [
+    {
+      "type": 0,
+      "value": "Getreidesilo"
+    }
+  ],
+  "profiles.farm.tala": [
+    {
+      "type": 0,
+      "value": "Tala mit Zopf"
+    }
+  ],
+  "profiles.farm.tractor": [
+    {
+      "type": 0,
+      "value": "Traktor"
+    }
+  ],
+  "profiles.farm.windmill": [
+    {
+      "type": 0,
+      "value": "Windmühle"
+    }
+  ],
   "requests.error.create": [
     {
       "type": 0,
@@ -2223,6 +2523,12 @@
     {
       "type": 0,
       "value": "Aus"
+    }
+  ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Die Helligkeit wird nur auf diesem Gerät gespeichert. Andere Geräte verwenden die Einstellungen des Profils."
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
@@ -2745,6 +3051,18 @@
     {
       "type": 0,
       "value": "Darstellung der Untertitel"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "Lege die Untertitelhelligkeit getrennt für die Wiedergabe in SDR, HDR und Dolby Vision fest."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "Untertitelhelligkeit"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -26332,6 +26650,12 @@
       "value": "Jetzt erneut versuchen"
     }
   ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "Die Laufzeit des Films weicht zu stark von der Länge der Videodatei ab."
+    }
+  ],
   "web.admin.common.libraryEditor.matcher.score": [
     {
       "type": 0,
@@ -36410,6 +36734,12 @@
     {
       "type": 0,
       "value": ", um zu einer anderen Admin-Seite zu springen."
+    }
+  ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "Untertitelhelligkeit"
     }
   ],
   "web.admin.devices.title": [
@@ -55391,6 +55721,250 @@
       "value": "Nicht zugeordnet"
     }
   ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "Öffne die App Silo Node auf dem Mac und füge diesen Text dort ein. Er funktioniert einmal, innerhalb einer Stunde."
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "App Silo Node"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "Kopplung abbrechen"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "Eigene Adressen"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "Gib beide Adressen selbst ein, zum Beispiel hinter einem Reverse Proxy."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "Lokales Netzwerk"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "Der Server und der Mac sind im selben Netzwerk."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "Tailscale"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "Beide sind im selben Tailnet. Tailscale muss direkt auf dem Rechner des Servers laufen, nicht nur im Silo-Tailscale-Plugin."
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "Wie Server und Mac einander erreichen"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Die Adressen dieses Servers konnten nicht geladen werden, daher kann noch keine Kopplung erstellt werden."
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "Kopiert"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "Kopieren"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "Kopplung erstellen"
+    }
+  ],
+  "web.admin.nodes.addMac.downloadApp": [
+    {
+      "type": 0,
+      "value": "Silo Node herunterladen"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "Der Mac hat eine Adresse außerhalb deines Netzwerks oder von Tailscale gemeldet. Verwende eigene Adressen."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "Ein anderer Knoten verwendet bereits die Adresse des Macs."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "Der Server hat den Mac erreicht, konnte aber nicht auslesen, was er kann."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "FFmpeg auf dem Mac hat die VideoToolbox-Prüfung nicht bestanden. Sieh im Protokoll des Knotens auf dem Mac nach."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "Unter der Adresse des Macs antwortet etwas anderes. Prüfe den Port oder verwende eigene Adressen."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "Der Server kann den Mac nicht erreichen. Wenn die Firewall des Macs aktiv ist, erlaube eingehende Verbindungen für den Silo-Knoten oder verwende eigene Adressen."
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "Adresse, die der Server für den Mac verwendet"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "Name"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "Das sieht nach einer öffentlichen Adresse aus, daher würde das Video des Knotens dein Netzwerk verlassen. Verwende nach Möglichkeit eine lokale oder Tailscale-Adresse."
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "Der Mac braucht Apple Silicon und einen Benutzer, der angemeldet bleibt. Aktiviere auf einem Mac mini ohne Bildschirm die automatische Anmeldung und verhindere den Ruhezustand."
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "Adresse, die der Mac für diesen Server verwendet"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "Der Mac wird eingerichtet. Der Server prüft, ob er ihn erreichen kann …"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ist bereit und konvertiert Video mit VideoToolbox."
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "Diese Kopplung ist abgelaufen. Beginne von vorn."
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "Der Mac versucht es weiter, bis diese Kopplung abläuft."
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "Diese Kopplung wurde abgebrochen."
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "Warte auf den Mac …"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "Öffne Terminal auf dem Mac, füge diesen Befehl ein und drücke Return. Er funktioniert einmal, innerhalb einer Stunde."
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "Terminal"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "Diese Verbindung ist nicht verschlüsselt. Verwende sie nur in einem Netzwerk, dem du vertraust."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Silo-Container"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "Ein anderer Rechner führt das Silo-Docker-Image als Transkodierknoten aus. Du gibst seine Adresse ein."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "Wie der Knoten läuft"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Mac mit Apple Silicon"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Die App Silo Node koppelt den Mac mit diesem Server, und der Mac konvertiert Video mit seiner eigenen Hardware."
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -55761,6 +56335,41 @@
     {
       "type": 0,
       "value": "Knoten löschen"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Mediathek-Ordner, den dieser Knoten nicht lesen darf:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Mediathek-Ordner, die dieser Knoten nicht lesen darf:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Der Knoten sieht diese Ordner, darf sie aber nicht lesen. Korrigiere die Ordnerberechtigungen oder erlaube den Knoten auf einem Mac unter Systemeinstellungen › Datenschutz & Sicherheit › Dateien und Ordner. Bis dahin laufen Aufträge für Dateien darin auf einem anderen Knoten oder dem Server."
     }
   ],
   "web.admin.nodes.devicePicker.balanced": [
@@ -56287,6 +56896,68 @@
     {
       "type": 0,
       "value": "Transkodierknoten 1"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "Ordner hinzufügen"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "Der Knoten darf diesen Ordner nicht lesen. Korrigiere die Berechtigungen oder erlaube den Knoten auf einem Mac unter Systemeinstellungen › Datenschutz & Sicherheit › Dateien und Ordner."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "Mediathek-Ordner auf diesem Knoten"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "Nur nötig, wenn dieser Knoten die Mediathek unter anderen Pfaden einhängt als der Server, etwa ein Mac, der eine SMB-Freigabe unter /Volumes einhängt. Ordner, die du nicht aufführst, werden über den Pfad des Servers gelesen."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "Gib beide Ordner als vollständige Pfade an, die mit / beginnen."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "Der Knoten sieht diesen Ordner nicht. Prüfe, ob die Freigabe auf ihm eingehängt ist."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "Derselbe Ordner auf diesem Knoten"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 0,
+      "value": "Ordner "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": " entfernen"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "Ordner auf dem Server"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -57217,6 +57888,41 @@
     {
       "type": 0,
       "value": "Netz"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Mediathek-Ordner fehlt auf diesem Knoten:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Mediathek-Ordner fehlen auf diesem Knoten:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Aufträge für Dateien in einem fehlenden Ordner laufen auf einem anderen Knoten oder dem Server, bis der Ordner auf diesem Knoten wieder verfügbar ist."
     }
   ],
   "web.admin.nodes.network.detail": [
@@ -74612,6 +75318,36 @@
     {
       "type": 0,
       "value": "Aus der 1080p-Version statt aus der 4K-Datei transkodieren, wenn beide vorhanden sind."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Transkodier-Voreinstellung"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Ausgewogen"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Wägt bei transkodierter Wiedergabe Kodiergeschwindigkeit und Stream-Kapazität gegen die Bildqualität ab."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Qualität"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Geschwindigkeit"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
@@ -102257,6 +102993,12 @@
       "value": "Auf der Merkliste"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "Schlagwort"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -122814,6 +123556,12 @@
       "value": "Ausgewählt anhand deines Wiedergabeverlaufs"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "Was du angefragt hast und jetzt in der Mediathek ist"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -122972,6 +123720,12 @@
       "value": "Die neuesten nach Erscheinungsdatum"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Anfragen von allen, jetzt in der Mediathek"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -122986,6 +123740,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Die eigenen Anfragen jeder Person, jetzt in der Mediathek"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -124304,10 +125064,22 @@
       "value": "Titel nach Erscheinungsdatum, neueste zuerst."
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Anfragen von allen, jetzt in der Mediathek."
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "Ausgewählt anhand des eigenen Wiedergabeverlaufs jeder Person."
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Die eigenen Anfragen jeder Person, jetzt in der Mediathek."
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -124514,10 +125286,22 @@
       "value": "Neuerscheinungen"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Kürzlich angefragt"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "Empfohlen für dich"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Deine Anfragen"
     }
   ],
   "web.home.rows.kinds.retiredAward": [
@@ -137608,7 +138392,7 @@
   "web.profiles.editor.presetsHint": [
     {
       "type": 0,
-      "value": "Wähle einen DiceBear-Stil, lass dir zufällig lustige Optionen anzeigen oder lass das Feld leer, um die Initialen zu behalten. Ein eigenes Bild hat Vorrang vor vorgefertigten Avataren."
+      "value": "Wähle einen Avatar oder lass das Feld leer, um die Initialen anzuzeigen."
     }
   ],
   "web.profiles.editor.presetsShowing": [
@@ -143678,6 +144462,12 @@
     {
       "type": 0,
       "value": "Kompatibilität der Einstellungen konnte nicht geprüft werden"
+    }
+  ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "Helligkeit ändern"
     }
   ],
   "web.settings.device.changedCount": [
@@ -151142,6 +151932,60 @@
       "value": "Hintergrund & Position"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "Lege die Untertitelhelligkeit getrennt für die Wiedergabe in SDR, HDR und Dolby Vision fest. Dunkelt Text-, ASS- und PGS-Untertitel ab, ohne sie transparent zu machen."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Helligkeit für die Wiedergabe in Dolby Vision."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Helligkeit für Dolby Vision"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "Helligkeit für die Wiedergabe in HDR10, HDR10+ und HLG."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "Helligkeit für HDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "Dynamikbereich der Vorschau"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "Helligkeit für die Wiedergabe mit Standard-Dynamikumfang (SDR)."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "Helligkeit für SDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "Helligkeit"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -151622,6 +152466,46 @@
     {
       "type": 0,
       "value": "Deckkraft des Hintergrunds"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "Helligkeit"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "Wiedergabe in "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "Dunkelt Text-, ASS- und PGS-Untertitel ab, ohne sie transparent zu machen."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

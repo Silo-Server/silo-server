@@ -35,7 +35,6 @@ ENV GONOSUMDB=github.com/Silo-Server/*
 RUN apt-get update && apt-get install -y --no-install-recommends libvips-dev && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY go.mod go.sum ./
-COPY internal/compat/zishang520-webtransport-go/ internal/compat/zishang520-webtransport-go/
 RUN go mod download
 COPY internal/ internal/
 COPY migrations/ migrations/
@@ -66,7 +65,6 @@ ENV GOPRIVATE=github.com/Silo-Server/*
 ENV GONOSUMDB=github.com/Silo-Server/*
 WORKDIR /app
 COPY go.mod go.sum ./
-COPY internal/compat/zishang520-webtransport-go/ internal/compat/zishang520-webtransport-go/
 RUN go mod download
 COPY internal/ internal/
 COPY migrations/ migrations/
@@ -81,6 +79,12 @@ ARG BUILD_DATE
 RUN --network=none CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -tags silo_node -trimpath \
     -ldflags "-s -w -X github.com/Silo-Server/silo-server/internal/buildinfo.revisionOverride=${BUILD_REVISION} -X github.com/Silo-Server/silo-server/internal/buildinfo.dirtyOverride=${BUILD_DIRTY} -X github.com/Silo-Server/silo-server/internal/buildinfo.buildNumberOverride=${BUILD_NUMBER} -X github.com/Silo-Server/silo-server/internal/buildinfo.builtAtOverride=${BUILD_DATE}" \
     -o /silo-darwin-arm64 ./cmd/silo/
+
+# Allow CI to inject a Developer ID signed and notarized macOS node binary
+# via a named `node_darwin_dist` context while local builds keep compiling
+# the ad-hoc signed binary in Docker.
+FROM scratch AS node_darwin_dist
+COPY --from=node_darwin /silo-darwin-arm64 /silo-darwin-arm64
 
 # Stage 3: Runtime
 # CI rebuilds this stage without the layer cache (no-cache-filters: runtime in
@@ -98,9 +102,9 @@ ARG INTEL_NEO_VERSION=26.18.38308.1
 # IGC 1.x compiler, which install alongside the current ones.
 ARG INTEL_IGC_LEGACY_VERSION=1.0.17537.24
 ARG INTEL_NEO_LEGACY_VERSION=24.35.30872.36
-ARG SILO_FFMPEG_VERSION=8.1.3-silo3
-ARG SILO_FFMPEG_SHA256_AMD64=ecc6556fb91327505f0df8ce7ec18f830d2444299c7aa7d6bfd7952fe5f86217
-ARG SILO_FFMPEG_SHA256_ARM64=2e6b8725b68cb2f7986d2765096d79aa0b7ede601ecd7323000dc2789a8029b1
+ARG SILO_FFMPEG_VERSION=8.1.3-silo6
+ARG SILO_FFMPEG_SHA256_AMD64=d53bd4509e40645ec18675d5f7eeed8400848e82ebcb9d10e9fdee6d20303d83
+ARG SILO_FFMPEG_SHA256_ARM64=e7f73e4cff7d20f23e18bbb55bf52786fcac82a1637ff8d7b885a32dcd05f746
 # SHA-256 of the PGDG signing key file (primary key B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8).
 # The key comes from the same host as the packages, so pin it here.
 ARG PGDG_KEY_SHA256=0144068502a1eddd2a0280ede10ef607d1ec592ce819940991203941564e8e76
@@ -188,7 +192,7 @@ ENV NODE_OPTIONS=--use-openssl-ca
 LABEL io.silo.intel-qsv-runtime="${INTEL_QSV_RUNTIME}"
 COPY --from=build /silo /usr/local/bin/silo
 # Not run here: a Mac copies it out to run a transcode node with VideoToolbox.
-COPY --from=node_darwin /silo-darwin-arm64 /usr/share/silo/nodes/silo-darwin-arm64
+COPY --chmod=0755 --from=node_darwin_dist /silo-darwin-arm64 /usr/share/silo/nodes/silo-darwin-arm64
 EXPOSE 8080 8096 13378 8094/udp
 # Silo runs database migrations before its HTTP listener starts, and an
 # upgrade on a large library can migrate for many minutes. The start period

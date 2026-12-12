@@ -82,6 +82,17 @@ func TestAttachmentServesActualFontAndRejectsWrongRoute(t *testing.T) {
 	if delivered.Code != 200 || !bytes.Equal(delivered.Body.Bytes(), font) {
 		t.Fatalf("discovered font: %d %d bytes", delivered.Code, delivered.Body.Len())
 	}
+	// The URL is per play session: revalidate, don't keep the font for a month.
+	if cc := delivered.Header().Get("Cache-Control"); cc != "private, no-cache" {
+		t.Fatalf("attachment Cache-Control = %q, want private, no-cache", cc)
+	}
+	revalReq := httptest.NewRequest("GET", attachment["DeliveryUrl"].(string), nil)
+	revalReq.Header.Set("If-None-Match", delivered.Header().Get("ETag"))
+	reval := httptest.NewRecorder()
+	router.ServeHTTP(reval, revalReq)
+	if reval.Code != 304 || reval.Body.Len() != 0 {
+		t.Fatalf("attachment If-None-Match = %d len=%d, want 304 empty", reval.Code, reval.Body.Len())
+	}
 	second := response.MediaSources[0].MediaAttachments[1]
 	delivered = httptest.NewRecorder()
 	router.ServeHTTP(delivered, httptest.NewRequest("GET", second["DeliveryUrl"].(string), nil))

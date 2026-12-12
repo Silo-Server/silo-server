@@ -356,12 +356,12 @@ func (f *fakeProfiles) UploadAvatar(_ context.Context, up handlers.ProfileAvatar
 	return view, nil
 }
 
-func (f *fakeProfiles) DeleteAvatar(_ context.Context, _ int, profileID string) (handlers.ProfileView, error) {
-	f.lastAvatarDelete = profileID
+func (f *fakeProfiles) DeleteAvatar(_ context.Context, cmd handlers.ProfileAvatarDeleteCommand) (handlers.ProfileView, error) {
+	f.lastAvatarDelete = cmd.ProfileID
 	if f.err != nil {
 		return handlers.ProfileView{}, f.err
 	}
-	if profileID != f.view.ID {
+	if cmd.ProfileID != f.view.ID {
 		return handlers.ProfileView{}, &handlers.APIError{Status: http.StatusNotFound, Code: TypeNotFound.ID, Message: "Profile not found"}
 	}
 	return f.view, nil
@@ -465,7 +465,7 @@ func fixedTime() time.Time { return time.Date(2026, 1, 2, 3, 4, 5, 678_000_000, 
 
 func fixtureProfileView() handlers.ProfileView {
 	return handlers.ProfileView{
-		ID: "p-owner", Name: "Laura", Avatar: "preset:fox", AvatarURL: "/avatars/presets/fox.png", AvatarSource: "preset",
+		ID: "p-owner", Name: "Laura", Avatar: "preset:farm-cow", AvatarURL: "/profile-avatars/farm-cow.png", AvatarSource: "preset",
 		IsPrimary: true, QualityPreference: "auto", Language: "en", SubtitleMode: "auto",
 		AutoSkipIntro: true, AllowedLibraryIDs: []int{3}, MaxPlaybackQuality: "1080p",
 		CreatedAt: "2026-01-02T03:04:05Z", UpdatedAt: "2026-01-02T03:04:05Z",

@@ -186,6 +186,18 @@ function notificationHref(notification: AppNotification): string | null {
   return null;
 }
 
+/** The type of the item `notificationHref` opens; a link to anything else ignores it. */
+function notificationItemType(notification: AppNotification) {
+  if (notification.episode_id) return "episode";
+  if (!notification.series_id) return undefined;
+  // These carry a movie's id in series_id too; media_type says which it is.
+  if (notification.type === "request.fulfilled" || notification.type === "watchlist.available") {
+    const mediaType = notification.reason_flags?.media_type;
+    return mediaType === "movie" || mediaType === "series" ? mediaType : undefined;
+  }
+  return "series";
+}
+
 function unreadIds(entry: InboxEntry) {
   return entry.notifications.filter((n) => !n.read_at).map((n) => n.id);
 }
@@ -369,6 +381,7 @@ function InboxEntryRow({
     row = (
       <ViewTransitionLink
         to={href}
+        itemType={notificationItemType(newest)}
         onClick={() => unread.length > 0 && onMarkRead(unread)}
         className={rowClass}
       >
@@ -421,6 +434,7 @@ function InboxEntryRow({
                 {lineHref ? (
                   <ViewTransitionLink
                     to={lineHref}
+                    itemType={notificationItemType(notification)}
                     onClick={() => lineUnread && onMarkRead([notification.id])}
                     className={lineClass}
                   >

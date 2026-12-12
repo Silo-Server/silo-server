@@ -237,10 +237,11 @@
     opacity: 1;
   }
 }
+/* --slide-up-from sets the start offset for one element (PlayingNextScreen). */
 @keyframes slide-up {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(var(--slide-up-from, 8px));
   }
   to {
     opacity: 1;

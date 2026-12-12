@@ -2,12 +2,14 @@ package jellycompat
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/config"
@@ -32,12 +34,9 @@ func TestHandleItemImageServesCurrentImageForTagSignedWithOldSecret(t *testing.T
 		PosterThumbhash: "poster-thumbhash",
 		UpdatedAt:       updatedAt,
 	}
-	cache := NewImageCache(time.Hour, func() time.Time { return updatedAt })
-	cache.RememberSized(routeID, "Primary", "https://cdn.example.test/previous-poster.jpg", compatCardImageSize)
 	tag := movieListPrimaryImageTag(codec, "old-secret", item)
 	h := &ImagesHandler{
 		codec:     codec,
-		images:    cache,
 		itemRepo:  fakeImageItemRepo{item: item},
 		imageTags: newImageTagSigner("new-secret"),
 	}
@@ -49,7 +48,7 @@ func TestHandleItemImageServesCurrentImageForTagSignedWithOldSecret(t *testing.T
 	h.HandleItemImage(rec, req)
 
 	// A tag signed with an old secret is only a stale cache hint. The item's
-	// current image is served, not the older URL this node's route cache holds.
+	// current image is served.
 	assertImageRedirect(t, rec, upstream.URL)
 	if called {
 		t.Fatal("compat image route proxied the upstream image instead of redirecting")
@@ -71,6 +70,17 @@ func TestRedirectImageURLRejectsNonHTTPURL(t *testing.T) {
 	}
 }
 
+type fakeImagePersonRepo struct {
+	person *models.Person
+}
+
+func (r fakeImagePersonRepo) Get(_ context.Context, id int64) (*models.Person, error) {
+	if r.person != nil && r.person.ID == id {
+		return r.person, nil
+	}
+	return nil, errors.New("person not found")
+}
+
 func assertImageRedirect(t *testing.T, rec *httptest.ResponseRecorder, wantLocation string) {
 	t.Helper()
 	if rec.Code != http.StatusFound {
@@ -88,7 +98,7 @@ type fakeImageItemRepo struct {
 	item *models.MediaItem
 }
 
-func (r fakeImageItemRepo) GetByID(_ context.Context, contentID string) (*models.MediaItem, error) {
+func (r fakeImageItemRepo) GetArtworkByID(_ context.Context, contentID string) (*models.MediaItem, error) {
 	if r.item != nil && r.item.ContentID == contentID {
 		return r.item, nil
 	}
@@ -99,29 +109,37 @@ func (r fakeImageItemRepo) EnsureAccessible(context.Context, string, catalog.Acc
 	return nil
 }
 
-type fakeLibraryPosterPresigner struct {
+type fakeImageFolderRepo struct {
+	folder *models.MediaFolder
+}
+
+func (r fakeImageFolderRepo) GetByID(_ context.Context, id int) (*models.MediaFolder, error) {
+	if r.folder != nil && r.folder.ID == id {
+		return r.folder, nil
+	}
+	return nil, catalog.ErrFolderNotFound
+}
+
+// fakeLibraryArtwork resolves every key to one URL, as the artwork resolver
+// does for a stored key.
+type fakeLibraryArtwork struct {
 	url string
 }
 
-func (p fakeLibraryPosterPresigner) PresignGetURL(context.Context, string, string, time.Duration) (string, error) {
-	return p.url, nil
-}
-
-func (p fakeLibraryPosterPresigner) Bucket() string {
-	return "test-bucket"
+func (p fakeLibraryArtwork) ResolveLibraryArtwork(_ context.Context, key string) catalog.ResolvedImageURL {
+	return catalog.ResolvedImageURL{URL: p.url, Key: key, Exact: true}
 }
 
 // movieListPrimaryImageTag is the Primary image tag a list response advertises
 // for the movie item, with image tags signed by secret.
 func movieListPrimaryImageTag(codec *ResourceIDCodec, secret string, item *models.MediaItem) string {
 	return newMapper(codec, &config.Config{Auth: config.AuthConfig{JWTSecret: secret}}).itemFromList(upstreamListItem{
-		ContentID:       item.ContentID,
-		Type:            "movie",
-		Title:           "Movie",
-		PosterURL:       item.PosterPath,
-		PosterPath:      item.PosterPath,
-		PosterThumbhash: item.PosterThumbhash,
-		UpdatedAt:       item.UpdatedAt,
+		ContentID:  item.ContentID,
+		Type:       "movie",
+		Title:      "Movie",
+		PosterURL:  item.PosterPath,
+		PosterPath: item.PosterPath,
+		UpdatedAt:  item.UpdatedAt,
 	}, false, nil, nil).ImageTags["Primary"]
 }
 
@@ -130,6 +148,13 @@ func withImageRouteParams(r *http.Request, routeID, imageType string) *http.Requ
 	routeCtx.URLParams.Add("id", routeID)
 	routeCtx.URLParams.Add("imageType", imageType)
 	return r.WithContext(context.WithValue(r.Context(), chi.RouteCtxKey, routeCtx))
+}
+
+func (r fakeImagePersonRepo) EnsureAccessible(_ context.Context, id int64, filter catalog.AccessFilter) error {
+	if r.person == nil || r.person.ID != id || (filter.AllowedLibraryIDs != nil && len(filter.AllowedLibraryIDs) == 0) {
+		return pgx.ErrNoRows
+	}
+	return nil
 }
 
 type countingImageResolver struct {

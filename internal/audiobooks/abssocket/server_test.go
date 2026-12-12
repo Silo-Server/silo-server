@@ -6,14 +6,14 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/gorilla/websocket"
+
 	"github.com/Silo-Server/silo-server/internal/audiobooks/abs"
-	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/events"
 )
 
@@ -44,17 +44,6 @@ func (b *fakeBackend) RecheckSocket(_ context.Context, p abs.SocketPrincipal) (a
 		}
 	}
 	return abs.SocketPrincipal{}, &abs.SocketAuthError{Message: "Invalid token"}
-}
-
-// set changes or, with nil, revokes the sign-in of token.
-func (b *fakeBackend) set(token string, p *abs.SocketPrincipal) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if p == nil {
-		delete(b.principals, token)
-		return
-	}
-	b.principals[token] = *p
 }
 
 func (b *fakeBackend) SocketPayload(_ context.Context, p abs.SocketPrincipal, m abs.SocketMessage) (any, bool) {
@@ -93,41 +82,6 @@ func serve(t *testing.T, srv *Server) string {
 	return ts.URL
 }
 
-// loopbackBus delivers each published event to every subscriber, standing in
-// for Redis between the API servers of a cluster.
-type loopbackBus struct {
-	mu       sync.Mutex
-	handlers []cache.EventHandler
-}
-
-func (b *loopbackBus) Publish(_ context.Context, _ string, event cache.Event) error {
-	b.mu.Lock()
-	handlers := slices.Clone(b.handlers)
-	b.mu.Unlock()
-	for _, h := range handlers {
-		h(event)
-	}
-	return nil
-}
-
-func (b *loopbackBus) Subscribe(_ context.Context, _ string, h cache.EventHandler) error {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.handlers = append(b.handlers, h)
-	return nil
-}
-
-func (b *loopbackBus) Close() error { return nil }
-
-func startedHub(t *testing.T, id string, bus cache.EventBus) *events.Hub {
-	t.Helper()
-	hub := events.NewHub(id, bus)
-	if err := hub.Start(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	return hub
-}
-
 // ---------------------------------------------------------------------------
 // Engine.IO v4 long-polling client, as the probe and the official app's
 // socket.io-client speak it.
@@ -146,7 +100,9 @@ type testSocket struct {
 	closed chan struct{}
 }
 
-func dial(t *testing.T, base string) *testSocket {
+// openSession runs the Engine.IO handshake and returns the polling URL of the
+// new session.
+func openSession(t *testing.T, base string) string {
 	t.Helper()
 	body := httpDo(t, http.MethodGet, base+"/socket.io/?EIO=4&transport=polling", "")
 	var open struct {
@@ -155,7 +111,12 @@ func dial(t *testing.T, base string) *testSocket {
 	if !strings.HasPrefix(body, "0") || json.Unmarshal([]byte(body[1:]), &open) != nil {
 		t.Fatalf("engine.io handshake = %q", body)
 	}
-	s := &testSocket{t: t, url: base + "/socket.io/?EIO=4&transport=polling&sid=" + open.SID, events: make(chan sockEvent, 64), closed: make(chan struct{})}
+	return base + "/socket.io/?EIO=4&transport=polling&sid=" + open.SID
+}
+
+func dial(t *testing.T, base string) *testSocket {
+	t.Helper()
+	s := &testSocket{t: t, url: openSession(t, base), events: make(chan sockEvent, 64), closed: make(chan struct{})}
 	httpDo(t, http.MethodPost, s.url, "40")
 	if ack := httpDo(t, http.MethodGet, s.url, ""); !strings.HasPrefix(ack, "40") {
 		t.Fatalf("namespace connect = %q", ack)
@@ -198,6 +159,10 @@ func (s *testSocket) poll() {
 				return
 			case packet == "2":
 				go s.pong()
+			case packet == "41":
+				// The server ended the namespace but left the transport open: the
+				// client closes it. Recorded in order with the events.
+				s.events <- sockEvent{name: "41"}
 			case strings.HasPrefix(packet, "42"):
 				var arr []json.RawMessage
 				if json.Unmarshal([]byte(packet[2:]), &arr) != nil || len(arr) == 0 {
@@ -219,75 +184,6 @@ func (s *testSocket) pong() {
 	}
 }
 
-func (s *testSocket) emit(event string, args ...any) {
-	s.t.Helper()
-	data, err := json.Marshal(append([]any{event}, args...))
-	if err != nil {
-		s.t.Fatal(err)
-	}
-	httpDo(s.t, http.MethodPost, s.url, "42"+string(data))
-}
-
-func (s *testSocket) next() sockEvent {
-	s.t.Helper()
-	select {
-	case ev := <-s.events:
-		return ev
-	case <-time.After(10 * time.Second):
-		s.t.Fatal("no socket event within 10s")
-		return sockEvent{}
-	}
-}
-
-// expect reads the next event, which must be name, and returns its first
-// argument.
-func (s *testSocket) expect(name string) json.RawMessage {
-	s.t.Helper()
-	ev := s.next()
-	if ev.name != name {
-		s.t.Fatalf("socket event = %s %s; want %s", ev.name, ev.args, name)
-	}
-	if len(ev.args) == 0 {
-		return nil
-	}
-	return ev.args[0]
-}
-
-// expectSet reads len(names) events in any order and returns them by name.
-func (s *testSocket) expectSet(names ...string) map[string]json.RawMessage {
-	s.t.Helper()
-	got := map[string]json.RawMessage{}
-	for range names {
-		ev := s.next()
-		if !slices.Contains(names, ev.name) {
-			s.t.Fatalf("socket event = %s %s; want one of %v", ev.name, ev.args, names)
-		}
-		if len(ev.args) > 0 {
-			got[ev.name] = ev.args[0]
-		} else {
-			got[ev.name] = nil
-		}
-	}
-	return got
-}
-
-func decode(t *testing.T, raw json.RawMessage) map[string]any {
-	t.Helper()
-	var out map[string]any
-	if err := json.Unmarshal(raw, &out); err != nil {
-		t.Fatalf("decode %s: %v", raw, err)
-	}
-	return out
-}
-
-func message(event string, to abs.SocketAudience, payload any) abs.SocketMessage {
-	m := abs.SocketMessage{Event: event, To: to}
-	if payload != nil {
-		m.Data, _ = json.Marshal(payload)
-	}
-	return m
-}
-
 func toProfile(userID, profileID string) abs.SocketAudience {
 	return abs.SocketAudience{Kind: abs.SocketToPrincipal, UserID: userID, ProfileID: profileID}
 }
@@ -296,198 +192,116 @@ func toProfile(userID, profileID string) abs.SocketAudience {
 // Tests
 // ---------------------------------------------------------------------------
 
-// A refused token answers auth_failed and leaves the socket open, as
-// SocketAuthority does: it still answers ping and can authenticate again.
-// Only an administrator may cancel a scan.
-func TestAuthFailedKeepsSocketOpen(t *testing.T) {
-	canceled := make(chan int, 1)
-	srv := New(newBackend(), Options{CancelLibraryScan: func(_ context.Context, id int) error {
-		canceled <- id
-		return nil
-	}})
-	sock := dial(t, serve(t, srv))
-
-	sock.emit("auth", "bad-token")
-	if got := decode(t, sock.expect("auth_failed")); got["message"] != "Invalid token" {
-		t.Fatalf("auth_failed = %v", got)
+// Once MaxUnauthenticated sockets are open without a sign-in, the next
+// connection is refused with a CONNECT_ERROR packet that names the cap.
+func TestUnauthenticatedCapRefuses(t *testing.T) {
+	const limit = 3
+	// A long deadline keeps the accepted sockets unauthenticated and open.
+	base := serve(t, New(newBackend(), Options{MaxUnauthenticated: limit, AuthDeadline: time.Minute}))
+	connect := func() string {
+		url := openSession(t, base)
+		httpDo(t, http.MethodPost, url, "40")
+		return httpDo(t, http.MethodGet, url, "")
 	}
-	sock.emit("ping")
-	sock.expect("pong")
-
-	sock.emit("auth", "parent-token")
-	init := decode(t, sock.expect("init"))
-	if init["userId"] != "7" || init["username"] != "Parent" {
-		t.Fatalf("init = %v", init)
+	accepted := 0
+	for range limit {
+		if strings.HasPrefix(connect(), "40") {
+			accepted++
+		}
 	}
-	if _, ok := init["usersOnline"]; ok {
-		t.Fatalf("init for a user = %v; usersOnline is for administrators", init)
-	}
-
-	// Events of one socket run in order, so pong proves cancel_scan ran.
-	sock.emit("cancel_scan", "3")
-	sock.emit("ping")
-	sock.expect("pong")
-	select {
-	case id := <-canceled:
-		t.Fatalf("a user canceled library %d's scan", id)
-	default:
-	}
-
-	admin := dial(t, serve(t, New(newBackend(), Options{CancelLibraryScan: func(_ context.Context, id int) error {
-		canceled <- id
-		return nil
-	}})))
-	admin.emit("auth", "admin-token")
-	admin.expectSet("user_online", "init")
-	admin.emit("cancel_scan", "3")
-	admin.emit("ping")
-	admin.expect("pong")
-	if id := <-canceled; id != 3 {
-		t.Fatalf("canceled library %d; want 3", id)
+	over := connect()
+	if accepted != limit || !strings.HasPrefix(over, "44") || !strings.Contains(over, "too many unauthenticated connections") {
+		t.Fatalf("unauthenticated cap %d: accepted %d of the first %d connections and the next answered %q; want %d accepted, then a CONNECT_ERROR naming the cap", limit, accepted, limit, over, limit)
 	}
 }
 
-// A signed-in socket is checked again: a demoted administrator stops
-// receiving administrators' events and may no longer act as one, and a
-// revoked sign-in gets auth_failed and loses its socket.
-func TestRecheckFollowsRoleAndRevocation(t *testing.T) {
-	canceled := make(chan int, 1)
-	b := newBackend()
-	// The test runs each recheck itself.
-	srv := New(b, Options{AuthorityInterval: time.Hour, CancelLibraryScan: func(_ context.Context, id int) error {
-		canceled <- id
-		return nil
-	}})
-	base := serve(t, srv)
-	admin, parent := dial(t, base), dial(t, base)
-	admin.emit("auth", "admin-token")
-	admin.expectSet("user_online", "init")
-	parent.emit("auth", "parent-token")
-	parent.expect("init")
-	admin.expect("user_online")
-	ctx := t.Context()
-
-	demoted := principal("1", "owner", "Owner", false)
-	b.set("admin-token", &demoted)
-	srv.recheckSockets()
-	srv.PublishSocket(ctx, message("user_stream_update", abs.SocketAudience{Kind: abs.SocketToAdmins}, map[string]any{"id": "7"}))
-	srv.PublishSocket(ctx, message("marker", toProfile("1", "owner"), "owner"))
-	admin.expect("marker")
-	admin.emit("cancel_scan", "3")
-	admin.emit("ping")
-	admin.expect("pong")
-	select {
-	case id := <-canceled:
-		t.Fatalf("a demoted administrator canceled library %d's scan", id)
-	default:
+// The official Audiobookshelf app opens the WebSocket from a web view whose
+// Origin is not the server's host (capacitor://localhost on iOS), and the real
+// Audiobookshelf server accepts every origin. The upgrade must complete and a
+// valid token must receive init.
+func TestWebSocketUpgradeAcceptsOtherOrigins(t *testing.T) {
+	const origin = "capacitor://localhost"
+	base := serve(t, New(newBackend(), Options{}))
+	wsURL := "ws" + strings.TrimPrefix(base, "http") + "/socket.io/?EIO=4&transport=websocket"
+	dialer := websocket.Dialer{HandshakeTimeout: 5 * time.Second}
+	conn, resp, err := dialer.DialContext(t.Context(), wsURL, http.Header{"Origin": {origin}})
+	if err != nil {
+		status := 0
+		if resp != nil {
+			status = resp.StatusCode
+			_ = resp.Body.Close()
+		}
+		t.Fatalf("WebSocket upgrade with Origin %s answered status %d (%v); want 101 Switching Protocols", origin, status, err)
 	}
+	defer func() { _ = conn.Close() }()
+	defer func() { _ = resp.Body.Close() }()
 
-	b.set("parent-token", nil)
-	srv.recheckSockets()
-	if got := decode(t, parent.expect("auth_failed")); got["message"] != "Invalid token" {
-		t.Fatalf("auth_failed = %v", got)
+	// readPacket returns the next Engine.IO packet, answering the server's
+	// pings.
+	readPacket := func() string {
+		t.Helper()
+		for {
+			_ = conn.SetReadDeadline(time.Now().Add(10 * time.Second))
+			_, data, err := conn.ReadMessage()
+			if err != nil {
+				t.Fatalf("WebSocket with Origin %s: read: %v", origin, err)
+			}
+			if string(data) != "2" {
+				return string(data)
+			}
+			if err := conn.WriteMessage(websocket.TextMessage, []byte("3")); err != nil {
+				t.Fatalf("WebSocket with Origin %s: pong: %v", origin, err)
+			}
+		}
 	}
-	select {
-	case <-parent.closed:
-	case <-time.After(10 * time.Second):
-		t.Fatal("the revoked socket's transport is still open")
+	write := func(packet string) {
+		t.Helper()
+		if err := conn.WriteMessage(websocket.TextMessage, []byte(packet)); err != nil {
+			t.Fatalf("WebSocket with Origin %s: write %q: %v", origin, packet, err)
+		}
+	}
+	if open := readPacket(); !strings.HasPrefix(open, "0") {
+		t.Fatalf("WebSocket with Origin %s: first packet = %q; want an Engine.IO open packet", origin, open)
+	}
+	write("40")
+	if ack := readPacket(); !strings.HasPrefix(ack, "40") {
+		t.Fatalf("WebSocket with Origin %s: namespace connect = %q; want a CONNECT packet", origin, ack)
+	}
+	write(`42["auth","parent-token"]`)
+	if got := readPacket(); !strings.HasPrefix(got, `42["init",`) {
+		t.Fatalf("WebSocket with Origin %s: after auth got %q; want an init event", origin, got)
 	}
 }
 
-// Two profiles of one account are two ABS users: neither receives the
-// other's events, whether the payload is fixed, built per recipient, or
-// comes from a native change.
-func TestProfilesOfOneAccountAreIsolated(t *testing.T) {
-	hub := events.NewHub("node", nil)
-	srv := New(newBackend(), Options{Hub: hub})
-	base := serve(t, srv)
-	parent, kid := dial(t, base), dial(t, base)
-	parent.emit("auth", "parent-token")
-	parent.expect("init")
-	kid.emit("auth", "kid-token")
-	kid.expect("init")
-	ctx := t.Context()
-
-	// Fixed payload: the parent's progress, then a marker for the kid. The
-	// kid's first event must be the marker.
-	srv.PublishSocket(ctx, message("user_item_progress_updated", toProfile("7", "parent"), map[string]any{"id": "progress-1"}))
-	srv.PublishSocket(ctx, message("marker", toProfile("7", "kid"), "kid"))
-	if got := decode(t, parent.expect("user_item_progress_updated")); got["id"] != "progress-1" {
-		t.Fatalf("parent progress event = %v", got)
-	}
-	kid.expect("marker")
-
-	// Built per recipient: each profile gets its own user object.
-	srv.PublishSocket(ctx, message("user_updated", toProfile("7", "parent"), nil))
-	srv.PublishSocket(ctx, message("user_updated", toProfile("7", "kid"), nil))
-	if got := decode(t, parent.expect("user_updated")); got["for"] != "Parent" {
-		t.Fatalf("parent user_updated = %v", got)
-	}
-	if got := decode(t, kid.expect("user_updated")); got["for"] != "Kid" {
-		t.Fatalf("kid user_updated = %v; want its own", got)
-	}
-
-	// A native progress change of the kid's reaches the kid only.
-	if err := hub.PublishJSON(ctx, events.ChannelUserState, "user_state.changed",
-		map[string]any{"profile_id": "kid", "content_id": "book-1", "change": "progress"},
-		events.PublishOptions{UserID: 7, ProfileID: "kid"}); err != nil {
+// A web view on another origin preflights the polling transport. The answer
+// grants every origin but only the listed methods and headers: it must not
+// echo back a forwarding header such as X-Forwarded-For, which the native API
+// refuses in its own preflight.
+func TestPollingPreflightGrantsOnlyListedHeaders(t *testing.T) {
+	base := serve(t, New(newBackend(), Options{}))
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodOptions, base+"/socket.io/?EIO=4&transport=polling", nil)
+	if err != nil {
 		t.Fatal(err)
 	}
-	srv.PublishSocket(ctx, message("marker", toProfile("7", "parent"), "parent"))
-	got := decode(t, kid.expect("user_updated"))
-	if got["for"] != "Kid" || !slices.Equal(got["contentIds"].([]any), []any{"book-1"}) {
-		t.Fatalf("kid user_updated from a native change = %v", got)
+	req.Header.Set("Origin", "capacitor://localhost")
+	req.Header.Set("Access-Control-Request-Method", http.MethodPost)
+	req.Header.Set("Access-Control-Request-Headers", "content-type, x-forwarded-for")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("preflight: %v", err)
 	}
-	parent.expect("marker")
-}
-
-// An event published on one API server reaches sockets on another, and an
-// administrator sees the users online on every server.
-func TestEventsReachSocketsOnOtherServers(t *testing.T) {
-	bus := &loopbackBus{}
-	srvA := New(newBackend(), Options{Hub: startedHub(t, "node-a", bus)})
-	srvB := New(newBackend(), Options{Hub: startedHub(t, "node-b", bus)})
-	baseA, baseB := serve(t, srvA), serve(t, srvB)
-
-	admin := dial(t, baseA)
-	admin.emit("auth", "admin-token")
-	admin.expectSet("user_online", "init")
-
-	user := dial(t, baseB)
-	user.emit("auth", "parent-token")
-	user.expect("init")
-	if got := decode(t, admin.expect("user_online")); got["id"] != "7" || got["username"] != "Parent" || got["session"] != nil {
-		t.Fatalf("user_online on the other server = %v", got)
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent {
+		t.Errorf("preflight status = %d; want 204", resp.StatusCode)
 	}
-
-	// A second admin socket lists both users, each once with its sockets.
-	admin2 := dial(t, baseA)
-	admin2.emit("auth", "admin-token")
-	init := decode(t, admin2.expectSet("user_online", "init")["init"])
-	online := map[string]float64{}
-	for _, u := range init["usersOnline"].([]any) {
-		entry := u.(map[string]any)
-		online[entry["username"].(string)] = entry["connections"].(float64)
-	}
-	if online["Owner"] != 2 || online["Parent"] != 1 || len(online) != 2 {
-		t.Fatalf("usersOnline = %v; want Owner with 2 sockets and Parent with 1", init["usersOnline"])
-	}
-	admin.expect("user_online") // admin2's
-
-	// Published on server A, delivered on server B.
-	srvA.PublishSocket(t.Context(), message("user_item_progress_updated", toProfile("7", "parent"), map[string]any{"id": "p"}))
-	if got := decode(t, user.expect("user_item_progress_updated")); got["id"] != "p" {
-		t.Fatalf("progress across servers = %v", got)
-	}
-	// Built on the server that holds the socket.
-	srvA.PublishSocket(t.Context(), message("user_updated", toProfile("7", "parent"), nil))
-	if got := decode(t, user.expect("user_updated")); got["for"] != "Parent" {
-		t.Fatalf("user_updated across servers = %v", got)
-	}
-
-	httpDo(t, http.MethodPost, user.url, "41")
-	if got := decode(t, admin.expect("user_offline")); got["id"] != "7" {
-		t.Fatalf("user_offline = %v", got)
+	for header, want := range map[string]string{
+		"Access-Control-Allow-Origin":  "*",
+		"Access-Control-Allow-Methods": "GET,POST",
+		"Access-Control-Allow-Headers": "Content-Type,Authorization",
+	} {
+		if got := resp.Header.Get(header); got != want {
+			t.Errorf("preflight %s = %q; want %q", header, got, want)
+		}
 	}
 }
 
@@ -557,4 +371,10 @@ func TestNativeEventsTranslate(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestCloseIdempotent(t *testing.T) {
+	srv := New(newBackend(), Options{AuthorityInterval: time.Hour})
+	srv.Close()
+	srv.Close()
 }

@@ -8,14 +8,53 @@ import { randomUUID } from "@/lib/uuid";
 
 type RouteEventBody = components["schemas"]["PlaybackRouteEventBody"];
 
+/** The longest a start or a connection read waits for plan summaries in flight. */
+export const PLAN_SUMMARY_WAIT_MS = 1_000;
+
+/** The `plan_summary` reports sent and not yet answered. */
+const planSummariesInFlight = new Set<Promise<void>>();
+
+/**
+ * Resolves once every `plan_summary` report sent so far has been answered, or
+ * after PLAN_SUMMARY_WAIT_MS, whichever is first. A playback start and a
+ * connection read wait on it, so the server has applied the ending plan's
+ * recovery evidence before it plans the next one or reports the connection.
+ */
+export function planSummariesSettled(): Promise<void> {
+  if (planSummariesInFlight.size === 0) return Promise.resolve();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    Promise.allSettled(planSummariesInFlight).then(() => undefined),
+    new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, PLAN_SUMMARY_WAIT_MS);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
+
 /**
  * Reports a route event for a v2 attempt. Diagnostics never control
  * playback: the event carries a fresh id, is sent once, and any failure is
  * swallowed. A lost 202 is not retried by this helper; a caller that does
  * retry must reuse the same event_id. `keepalive` lets the request outlive
- * a page that is closing.
+ * a page that is closing. A `plan_summary` is tracked until it is answered
+ * (see planSummariesSettled).
  */
-export async function reportRouteEventV2(
+export function reportRouteEventV2(
+  config: PlayerConfig,
+  installationId: string,
+  event: RouteEventV3,
+  options?: { keepalive?: boolean },
+): Promise<void> {
+  const sent = sendRouteEventV2(config, installationId, event, options);
+  if (event.event === "plan_summary") {
+    planSummariesInFlight.add(sent);
+    const answered = () => planSummariesInFlight.delete(sent);
+    sent.then(answered, answered);
+  }
+  return sent;
+}
+
+async function sendRouteEventV2(
   config: PlayerConfig,
   installationId: string,
   event: RouteEventV3,
