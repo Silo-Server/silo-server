@@ -224,8 +224,8 @@ function ProfileEditorForm({
     () => (avatarFile ? URL.createObjectURL(avatarFile) : ""),
     [avatarFile],
   );
-  const existingUploadedAvatarURL =
-    !avatarChanged && profile?.avatar_source === "upload" ? (profile.avatar_url ?? "") : "";
+  const keepUpload = !avatarChanged && profile?.avatar_source === "upload";
+  const existingUploadedAvatarURL = keepUpload ? (profile.avatar_url ?? "") : "";
   const previewImage = filePreviewURL || selectedPreset?.previewUrl || existingUploadedAvatarURL;
 
   useEffect(() => {
@@ -482,9 +482,11 @@ function ProfileEditorForm({
           <div className="space-y-3">
             <div className="space-y-1">
               <Label>{t("web.profiles.editor.presets")}</Label>
-              <p className="text-muted-foreground text-xs">
-                {t("web.profiles.editor.presetsHint")}
-              </p>
+              {!keepUpload && !avatarFile && (
+                <p className="text-muted-foreground text-xs">
+                  {t("web.profiles.editor.presetsHint")}
+                </p>
+              )}
             </div>
             <div
               className="flex flex-wrap gap-2"
