@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"strconv"
 
@@ -411,14 +412,18 @@ func (s *Service) matchLibraryGaps(ctx context.Context, finder TMDBFindClient, m
 }
 
 // matchByOtherIDs looks the TMDB IDs up with their IMDb and TVDB IDs, as the
-// request presence check does, and returns those the library holds. It
-// writes no TMDB ID back to the catalog: this is a read.
+// request presence check does, and returns those the library holds under a
+// title without a TMDB ID. The presence check also accepts a series sharing
+// the TVDB ID under another TMDB ID, but the TMDB ID already decided such a
+// title, so it does not count here. It writes no TMDB ID back to the
+// catalog: this is a read.
 func (s *Service) matchByOtherIDs(ctx context.Context, mediaType MediaType, tmdbIDs []int) ([]int, error) {
 	ctx = withoutPresenceBackfill(withFullPresence(ctx))
 	matches, err := s.lookupAvailable(ctx, mediaType, tmdbIDs)
 	if err != nil {
 		return nil, err
 	}
+	maps.DeleteFunc(matches, func(_ int, match PresenceMatch) bool { return match.ItemHasTMDBID })
 	return availableIDs(matches), nil
 }
 

@@ -19,6 +19,9 @@ type PresenceMatch struct {
 	Available       bool
 	ContentID       string
 	MatchedProvider string
+	// ItemHasTMDBID reports whether the library title has a TMDB ID of its
+	// own, which may differ from the looked-up one when another ID matched.
+	ItemHasTMDBID bool
 }
 
 type PresenceResolver interface {
@@ -122,6 +125,7 @@ func (p *CatalogPresence) Lookup(ctx context.Context, mediaType MediaType, candi
 			Available:       true,
 			ContentID:       row.MediaID,
 			MatchedProvider: row.MatchedProvider,
+			ItemHasTMDBID:   row.ItemHasTMDBID,
 		}
 		if row.MatchedProvider != "tmdb" && p.tmdbBackfill != nil && presenceBackfillAllowed(ctx) {
 			if err := p.tmdbBackfill.AttachTMDBID(ctx, row.MediaID, string(mediaType), id); err != nil {
