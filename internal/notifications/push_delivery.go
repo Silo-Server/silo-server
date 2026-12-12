@@ -399,6 +399,8 @@ func (r *PushDeviceRepository) bindRelay(ctx context.Context, attempt PushDelive
 	tag, err := r.pool.Exec(ctx, `
 		UPDATE push_delivery_attempts
 		SET relay_owner = $3,
+		    upstream_status = NULL, upstream_reason = NULL,
+		    relay_request_id = NULL, failure_message = NULL,
             relay_started_at = CASE WHEN $3 = '' THEN NULL ELSE COALESCE(relay_started_at, now()) END,
             relay_device_seen_at = CASE
                 WHEN $3 = '' THEN NULL

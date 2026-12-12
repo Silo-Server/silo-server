@@ -627,6 +627,81 @@ func TestPushFinalReplayEvidenceDB(t *testing.T) {
 	}
 }
 
+// A provider refusal settles all earlier submissions. A later worker can
+// keep that answer only if its own request never reached dispatch.
+func TestPushProviderRefusalAcrossClaimsDB(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		reason string
+		posts  int
+	}{
+		{"expired", "upstream_unavailable", 1},
+		{"limited", "upstream_unavailable", pushMaxAttempts},
+		{"lost", "delivery_unknown", pushMaxAttempts},
+		{"interrupted", "delivery_unknown", pushMaxAttempts + 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			h := newPushLeaseHarness(t)
+			claim := h.claim(t, h.prefix+"-refusal")
+			posts := 0
+			h.relay = func(*http.Request) (*http.Response, error) {
+				posts++
+				if posts == 1 {
+					return relayResponse(503, `{"error":{"code":"upstream_unavailable","message":"provider unavailable","request_id":"provider"}}`), nil
+				}
+				if posts == 2 && tc.name == "lost" {
+					return nil, errors.New("lost reply")
+				}
+				return relayResponse(429, `{"error":{"code":"ingress_rate_limited","message":"slow down","request_id":"ingress"}}`), nil
+			}
+			if first := h.sender.processAttempt(ctx, claim); first == nil || first.Outcome != PushOutcomeRetrying {
+				t.Fatalf("expected provider backoff: %+v", first)
+			}
+			if tc.name == "expired" {
+				if _, err := h.pool.Exec(ctx, `UPDATE push_delivery_attempts SET relay_started_at=now()-interval '24 hours' WHERE id=$1`, claim.ID); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.name == "interrupted" {
+				// Stop after a second POST but before the worker saves any result.
+				retry := h.reclaimLostPush(t, claim.ID, "")
+				if got := h.sender.send(ctx, retry, h.device, strings.Repeat("a", 64)); got.HTTPStatus != 429 || posts != 2 {
+					t.Fatal("second submission did not reach the relay")
+				}
+			}
+			failureAt := h.seedDeviceFailure(t)
+			var row *PushDeliveryAttempt
+			for range pushMaxAttempts - 1 {
+				row = h.sender.processAttempt(ctx, h.reclaimLostPush(t, claim.ID, ""))
+				if row == nil || row.Outcome != PushOutcomeRetrying {
+					break
+				}
+			}
+			if row == nil || row.Outcome != PushOutcomeFailed || row.UpstreamReason == nil || row.NextRetryAt != nil {
+				t.Fatalf("expected terminal attempt, got %+v", row)
+			}
+			h.checkRetryDeviceHistory(t, failureAt, false)
+			if *row.UpstreamReason != tc.reason || posts != tc.posts {
+				t.Fatalf("got %s after %d POSTs, want %s after %d", *row.UpstreamReason, posts, tc.reason, tc.posts)
+			}
+			if tc.reason == "upstream_unavailable" {
+				checkStoredProviderRefusal(t, row)
+			}
+		})
+	}
+}
+
+func checkStoredProviderRefusal(t *testing.T, row *PushDeliveryAttempt) {
+	t.Helper()
+	if row.UpstreamStatus == nil || *row.UpstreamStatus != 503 || row.RelayRequestID == nil || *row.RelayRequestID != "provider" {
+		t.Error("lost the provider status or request ID")
+	}
+	if row.FailureMessage == nil || !strings.Contains(*row.FailureMessage, "provider unavailable") {
+		t.Error("lost the provider message")
+	}
+}
+
 // A sender ahead of PostgreSQL must not strand a retry that fits. A sender
 // behind it must not retry early or wait past the original key's lifetime.
 func TestPushRetryFitsOriginalWindowDB(t *testing.T) {
@@ -718,7 +793,7 @@ func TestPushRetryAfterRelayLimitDB(t *testing.T) {
 					replacementPosts++
 					return relayResponse(200, `{"status":"accepted"}`), nil
 				}
-				resp := relayResponse(429, `{"error":{"code":"`+tc.code+`"}}`)
+				resp := relayResponse(429, `{"error":{"code":"`+tc.code+`","request_id":"limited"}}`)
 				resp.Header.Set("Retry-After", "180")
 				return resp, nil
 			}
@@ -745,8 +820,17 @@ func TestPushRetryAfterRelayLimitDB(t *testing.T) {
 				if retry == nil || retry.Outcome != PushOutcomeDelivered || replacementPosts != 1 {
 					t.Fatalf("unadmitted push stranded: %+v, replacement POSTs %d", retry, replacementPosts)
 				}
-			} else if replacementPosts != 0 || retry == nil || retry.UpstreamReason == nil || *retry.UpstreamReason != "delivery_unknown" {
-				t.Fatalf("unsafe replay: %+v, replacement POSTs %d", retry, replacementPosts)
+				return
+			}
+			want := "delivery_unknown"
+			if tc.code == "upstream_rate_limited" {
+				want = tc.code
+			}
+			if replacementPosts != 0 || retry == nil || retry.Outcome != PushOutcomeFailed || retry.UpstreamReason == nil || *retry.UpstreamReason != want {
+				t.Fatalf("want %s without a replacement POST, got %+v, POSTs %d", want, retry, replacementPosts)
+			}
+			if retry.RelayRequestID == nil || *retry.RelayRequestID != "limited" || retry.UpstreamStatus == nil || *retry.UpstreamStatus != 429 {
+				t.Fatal("local stop lost the last refusal")
 			}
 		})
 	}

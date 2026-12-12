@@ -39,14 +39,14 @@ cannot hide a lost reply behind a later refusal.
 
 An earlier server may have sent a claimed row even when its attempt count is
 zero. On reclaim, an unknown owner or five minutes or less left in the 24 hour
-replay window ends the attempt with `delivery_unknown` before credential lookup.
-The worker also stops if the destination changed. If the device now belongs
+replay window stops the attempt before credential lookup. The worker also
+stops if the destination changed. If the device now belongs
 to another account or profile, an unsent attempt records `device_reassigned`.
 An attempt with an outstanding submission records
 `delivery_unknown` and keeps the local reason in the failure message.
 
 A worker with a known owner can retry a temporary credential failure. If it
-exhausts its retries without reaching the original ledger, the result is
+exhausts its retries with a submission still unresolved, the result is
 `delivery_unknown`. The same applies if the first POST loses its reply on
 the last available try. An attempt that never submitted a push keeps its
 credential error. Drain old senders before switching the queue to the new
@@ -69,6 +69,13 @@ the original deadline.
 For example, after two successive provider requests to wait 12 hours, the
 sender records the second refusal immediately. It keeps the provider's
 reason because the relay confirmed the result for that key.
+
+If the worker stops locally or later requests hit only admission limits,
+the last confirmed provider refusal still describes the attempt. Before a
+new POST, the worker clears the stored reply in the reservation transaction.
+It restores the earlier refusal only when the new request could not have
+dispatched. A crash or lost reply therefore leaves delivery uncertain until
+the relay answers for that key again.
 
 A replay can fail before the relay consults its ledger. For example, an
 ingress limit can return 429 even if the original push was accepted. When
