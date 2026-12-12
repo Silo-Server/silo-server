@@ -1667,11 +1667,13 @@ func groupInputSignature(group candidateGroup) string {
 // chapterDigest is a digest of the titles and bounds of the candidates'
 // chapters, or empty when none has chapters. A file's identity does not
 // cover them: a new probe of an unchanged file can read them differently.
+// Hash the titles the matchers see. A previously settled group may now have
+// a new opening anchor or need fallback credits after a chapter withdrawal.
 func chapterDigest(candidates []Candidate) string {
 	var parts []string
 	for _, candidate := range candidates {
 		for _, chapter := range candidate.Chapters {
-			parts = append(parts, fmt.Sprintf("%d:%q:%.3f:%.3f", candidate.FileID, chapter.Title, chapter.StartSeconds, chapter.EndSeconds))
+			parts = append(parts, fmt.Sprintf("%d:%q:%.3f:%.3f", candidate.FileID, normalizeChapterTitle(chapter.Title), chapter.StartSeconds, chapter.EndSeconds))
 		}
 	}
 	if len(parts) == 0 {

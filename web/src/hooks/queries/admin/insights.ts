@@ -23,6 +23,7 @@ export type AdminInsightsAI = V2Result<"GET /api/v2/admin/insights/ai">;
 export type AdminInsightsTitles = V2Result<"GET /api/v2/admin/insights/titles">;
 export type AdminInsightsTitle = V2Result<"GET /api/v2/admin/insights/titles/{content_id}">;
 export type AdminInsightsLibrary = V2Result<"GET /api/v2/admin/insights/library">;
+export type AdminInsightsProblems = V2Result<"GET /api/v2/admin/insights/problems">;
 
 export type AdminInsightsActivityQuery = V2Query<"GET /api/v2/admin/insights/activity">;
 export type AdminInsightsPeopleQuery = V2Query<"GET /api/v2/admin/insights/people">;
@@ -32,6 +33,7 @@ export type AdminInsightsAIQuery = V2Query<"GET /api/v2/admin/insights/ai">;
 export type AdminInsightsTitlesQuery = V2Query<"GET /api/v2/admin/insights/titles">;
 export type AdminInsightsTitleQuery = V2Query<"GET /api/v2/admin/insights/titles/{content_id}">;
 export type AdminInsightsLibraryQuery = V2Query<"GET /api/v2/admin/insights/library">;
+export type AdminInsightsProblemsQuery = V2Query<"GET /api/v2/admin/insights/problems">;
 
 const INSIGHTS_STALE_TIME = 45_000;
 
@@ -368,6 +370,26 @@ export function useAdminInsightsLibrary(
     adminKeys.insightsLibrary(query as Record<string, unknown>),
     (profileContext, signal) =>
       v2("GET /api/v2/admin/insights/library", {
+        query: withRefreshFlag(query),
+        profileContext,
+        signal,
+      }),
+    options,
+  );
+}
+
+/**
+ * The key sits under the Insights root, so the page's Refresh drops it with the
+ * other tabs. It has no factory in `adminKeys`, which this change does not touch.
+ */
+export function useAdminInsightsProblems(
+  query: AdminInsightsProblemsQuery,
+  options: InsightTabQueryOptions = {},
+) {
+  return useAdminInsightQuery(
+    [...adminKeys.insightsRoot(), "problems", query],
+    (profileContext, signal) =>
+      v2("GET /api/v2/admin/insights/problems", {
         query: withRefreshFlag(query),
         profileContext,
         signal,

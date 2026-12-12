@@ -186,6 +186,11 @@ func swapPluginProvisionRestore(t, suite *testing.T, src *Source, loader PGLoade
 			suite.Errorf("dropping the previous database %s: %v", previous, err)
 		}
 	})
+	live, err := databaseName(dstURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitForClosedClients(t, ctl, live)
 	if err := RestoreSwap(ctx, src, loader, ctl, opts); err != nil {
 		t.Fatal(err)
 	}

@@ -256,6 +256,18 @@ describe("Catalog page", () => {
     expect(markup).not.toContain("Find films, series, performances");
   });
 
+  it("keeps the virtual grid estimate out of the catalog count", () => {
+    appInitialEntries = ["/catalog?source=query&library_id=17&type=episode&sort=date_viewed"];
+    const page = mockUseCatalogWindow();
+    mockUseCatalogWindow.mockReturnValue({
+      ...page,
+      data: { ...page.data, totalItems: 420, totalExact: false },
+    });
+    const markup = staticApp();
+    expect(mockItemGrid.mock.calls.at(-1)?.[0].totalItems).toBe(420);
+    expect(markup).not.toContain(">420<");
+  });
+
   it("lists a filtered query across libraries without search text", () => {
     appInitialEntries = [
       "/catalog?source=query&type=movie&groups%5B0%5D%5Brules%5D%5B0%5D%5Bfield%5D=studio&groups%5B0%5D%5Brules%5D%5B0%5D%5Bop%5D=is&groups%5B0%5D%5Brules%5D%5B0%5D%5Bvalue%5D=Pixar",

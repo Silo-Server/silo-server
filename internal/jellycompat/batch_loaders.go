@@ -233,7 +233,7 @@ func (h *ItemsHandler) fetchCompatEpisodeTargetsByContentIDs(ctx context.Context
 	}
 	defer rows.Close()
 
-	result := make(map[string]compatEpisodeTarget, len(normalized))
+	scanned := make([]compatEpisodeTarget, 0, len(normalized))
 	for rows.Next() {
 		var (
 			contentID        string
@@ -306,10 +306,6 @@ func (h *ItemsHandler) fetchCompatEpisodeTargetsByContentIDs(ctx context.Context
 			RatingIMDB:    ratingIMDB,
 			RatingTMDB:    ratingTMDB,
 			Overview:      overview,
-			PosterURL:     compatPresignImage(h.detailSvc, ctx, stillPath, "still", compatCardImageSize),
-			BackdropURL:   compatPresignImage(h.detailSvc, ctx, seriesBackdrop, "backdrop", compatCardImageSize),
-			LogoURL:       compatPresignImage(h.detailSvc, ctx, seriesLogoPath, "logo", compatCardImageSize),
-			StillURL:      compatPresignImage(h.detailSvc, ctx, stillPath, "still", compatCardImageSize),
 			PosterPath:    stillPath,
 			BackdropPath:  seriesBackdrop,
 			LogoPath:      seriesLogoPath,
@@ -329,15 +325,12 @@ func (h *ItemsHandler) fetchCompatEpisodeTargetsByContentIDs(ctx context.Context
 			listItem.AirDate = airDate.Format(time.DateOnly)
 		}
 
-		result[contentID] = compatEpisodeTarget{
+		target := compatEpisodeTarget{
 			Item: listItem,
 			SeriesImages: seriesImageSet{
 				ContentID:    seriesID,
-				PosterURL:    compatPresignImage(h.detailSvc, ctx, seriesPosterPath, "poster", compatCardImageSize),
 				PosterPath:   seriesPosterPath,
-				BackdropURL:  compatPresignImage(h.detailSvc, ctx, seriesBackdrop, "backdrop", compatCardImageSize),
 				BackdropPath: seriesBackdrop,
-				LogoURL:      listItem.LogoURL,
 				LogoPath:     seriesLogoPath,
 				ThumbPath:    seriesThumbPath,
 			},
@@ -345,20 +338,79 @@ func (h *ItemsHandler) fetchCompatEpisodeTargetsByContentIDs(ctx context.Context
 			SeasonName: seasonName,
 		}
 		if seasonID != "" && seasonPoster != "" {
-			target := result[contentID]
 			target.SeasonImages = seriesImageSet{
 				ContentID:  seasonID,
-				PosterURL:  compatPresignImage(h.detailSvc, ctx, seasonPoster, "poster", compatCardImageSize),
 				PosterPath: seasonPoster,
 			}
-			result[contentID] = target
 		}
+		scanned = append(scanned, target)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterating compat episode targets: %w", err)
 	}
+	// Release the pool connection before resolving images: plugin-prefixed
+	// paths cost a plugin RPC, and Postgres would otherwise sit in ClientWrite
+	// waiting for this process to read the next row.
+	rows.Close()
 
-	return result, nil
+	return presignCompatEpisodeTargets(ctx, h.detailSvc, scanned), nil
+}
+
+// presignCompatEpisodeTargets fills the image URLs of scanned episode targets
+// from their *Path fields and returns them keyed by episode content ID. Like
+// presignCompatListItems it makes one batched PresignImageURLsWithExpiry call
+// per image type (still, backdrop, logo, poster) for the whole page, however
+// many targets there are; do not reintroduce a per-target presign body.
+//
+// Every target carries its series' paths and, when set, its season poster. An
+// episode's Primary and Thumb both show its still, and its backdrop and logo
+// are the series'. With a nil detailSvc each URL is its path, as
+// compatPresignImage does.
+func presignCompatEpisodeTargets(ctx context.Context, detailSvc *catalog.DetailService, targets []compatEpisodeTarget) map[string]compatEpisodeTarget {
+	result := make(map[string]compatEpisodeTarget, len(targets))
+	if len(targets) == 0 {
+		return result
+	}
+
+	var stillURLs, backdropURLs, logoURLs, posterURLs map[string]catalog.ResolvedImageURL
+	if detailSvc != nil {
+		// The paths are deduplicated here and again inside the presign call,
+		// so a series repeated across the page resolves once per type.
+		stillURLs = detailSvc.PresignImageURLsWithExpiry(ctx,
+			collectImagePaths(targets, func(t compatEpisodeTarget) string { return t.Item.StillPath }),
+			"still", compatCardImageSize)
+		backdropURLs = detailSvc.PresignImageURLsWithExpiry(ctx,
+			collectImagePaths(targets, func(t compatEpisodeTarget) string { return t.Item.BackdropPath }),
+			"backdrop", compatCardImageSize)
+		logoURLs = detailSvc.PresignImageURLsWithExpiry(ctx,
+			collectImagePaths(targets, func(t compatEpisodeTarget) string { return t.Item.LogoPath }),
+			"logo", compatCardImageSize)
+		posterURLs = detailSvc.PresignImageURLsWithExpiry(ctx, append(
+			collectImagePaths(targets, func(t compatEpisodeTarget) string { return t.SeriesImages.PosterPath }),
+			collectImagePaths(targets, func(t compatEpisodeTarget) string { return t.SeasonImages.PosterPath })...),
+			"poster", compatCardImageSize)
+	}
+	resolve := func(resolved map[string]catalog.ResolvedImageURL, path string) string {
+		if detailSvc == nil {
+			return path
+		}
+		return resolvedListImageURL(resolved, path)
+	}
+
+	for _, target := range targets {
+		target.Item.StillURL = resolve(stillURLs, target.Item.StillPath)
+		target.Item.PosterURL = target.Item.StillURL
+		target.Item.BackdropURL = resolve(backdropURLs, target.Item.BackdropPath)
+		target.Item.LogoURL = resolve(logoURLs, target.Item.LogoPath)
+		target.SeriesImages.PosterURL = resolve(posterURLs, target.SeriesImages.PosterPath)
+		target.SeriesImages.BackdropURL = target.Item.BackdropURL
+		target.SeriesImages.LogoURL = target.Item.LogoURL
+		if target.SeasonImages.PosterPath != "" {
+			target.SeasonImages.PosterURL = resolve(posterURLs, target.SeasonImages.PosterPath)
+		}
+		result[target.Item.ContentID] = target
+	}
+	return result
 }
 
 // fetchCompatEpisodeTargetsByContentIDsWithDurations is for paths that build
@@ -374,9 +426,8 @@ func (h *ItemsHandler) fetchCompatEpisodeTargetsByContentIDsWithDurations(ctx co
 }
 
 func (h *ItemsHandler) fetchCompatEpisodeTargetsByContentIDsFallback(ctx context.Context, session *Session, contentIDs []string, libraryID *int) (map[string]compatEpisodeTarget, error) {
-	result := make(map[string]compatEpisodeTarget, len(contentIDs))
 	if h.episodeRepo == nil || h.itemRepo == nil {
-		return result, nil
+		return map[string]compatEpisodeTarget{}, nil
 	}
 
 	// Library filter for the episode IDs themselves (uses episode_libraries
@@ -387,7 +438,7 @@ func (h *ItemsHandler) fetchCompatEpisodeTargetsByContentIDsFallback(ctx context
 		return nil, err
 	}
 	if len(filteredContentIDs) == 0 {
-		return result, nil
+		return map[string]compatEpisodeTarget{}, nil
 	}
 
 	episodes, err := h.episodeRepo.GetByIDs(ctx, filteredContentIDs)
@@ -412,7 +463,7 @@ func (h *ItemsHandler) fetchCompatEpisodeTargetsByContentIDsFallback(ctx context
 	access := h.resolveAccessFilter(ctx, session)
 	if libraryID != nil && *libraryID > 0 {
 		if !narrowAccessToLibrary(&access, *libraryID) {
-			return result, nil
+			return map[string]compatEpisodeTarget{}, nil
 		}
 	}
 
@@ -427,6 +478,7 @@ func (h *ItemsHandler) fetchCompatEpisodeTargetsByContentIDsFallback(ctx context
 		seriesByID[item.ContentID] = item
 	}
 
+	targets := make([]compatEpisodeTarget, 0, len(episodes))
 	for _, episode := range episodes {
 		series, ok := seriesByID[episode.SeriesID]
 		if !ok {
@@ -442,10 +494,6 @@ func (h *ItemsHandler) fetchCompatEpisodeTargetsByContentIDsFallback(ctx context
 			RatingIMDB:    episode.RatingIMDB,
 			RatingTMDB:    episode.RatingTMDB,
 			Overview:      episode.Overview,
-			PosterURL:     compatPresignImage(h.detailSvc, ctx, episode.StillPath, "still", compatCardImageSize),
-			BackdropURL:   compatPresignImage(h.detailSvc, ctx, series.BackdropPath, "backdrop", compatCardImageSize),
-			LogoURL:       compatPresignImage(h.detailSvc, ctx, series.LogoPath, "logo", compatCardImageSize),
-			StillURL:      compatPresignImage(h.detailSvc, ctx, episode.StillPath, "still", compatCardImageSize),
 			PosterPath:    episode.StillPath,
 			BackdropPath:  series.BackdropPath,
 			LogoPath:      series.LogoPath,
@@ -464,23 +512,20 @@ func (h *ItemsHandler) fetchCompatEpisodeTargetsByContentIDsFallback(ctx context
 		if episode.AirDate != nil {
 			listItem.AirDate = episode.AirDate.Format(time.DateOnly)
 		}
-		result[episode.ContentID] = compatEpisodeTarget{
+		targets = append(targets, compatEpisodeTarget{
 			Item: listItem,
 			SeriesImages: seriesImageSet{
 				ContentID:    series.ContentID,
-				PosterURL:    compatPresignImage(h.detailSvc, ctx, series.PosterPath, "poster", compatCardImageSize),
 				PosterPath:   series.PosterPath,
-				BackdropURL:  compatPresignImage(h.detailSvc, ctx, series.BackdropPath, "backdrop", compatCardImageSize),
 				BackdropPath: series.BackdropPath,
-				LogoURL:      listItem.LogoURL,
 				LogoPath:     series.LogoPath,
 				ThumbPath:    series.ThumbPath,
 			},
 			SeasonID: episode.SeasonID,
-		}
+		})
 	}
 
-	return result, nil
+	return presignCompatEpisodeTargets(ctx, h.detailSvc, targets), nil
 }
 
 func (h *ItemsHandler) compatPool() *pgxpool.Pool {

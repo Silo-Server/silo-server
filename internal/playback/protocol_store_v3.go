@@ -358,6 +358,15 @@ type RouteEventRecordV3 struct {
 	ClientBuild   string
 	ClientChannel string
 	ClientModel   string
+	// RouteSnapshot and OutcomeSessionID feed the plan outcome fold and are
+	// never read from a client: they sit on the record, not on the wire type
+	// RouteEventV3. The server's own start and replan emitters set
+	// RouteSnapshot to the route they just committed; ReportRouteEventV2 sets
+	// OutcomeSessionID to the session of the attempt identity it read, which
+	// is how a client that reports by attempt id alone reaches its session's
+	// row. The raw row keeps the event's own session_id.
+	RouteSnapshot    *PlanRouteSnapshotV3
+	OutcomeSessionID string
 }
 
 type ReplanLeaseStateV3 string
@@ -402,6 +411,11 @@ type PlanStoreV3 interface {
 	// repeats an event_id already stored for its attempt is a no-op and
 	// returns false, so derived metrics count a retried report once.
 	RecordRouteEvent(context.Context, RouteEventRecordV3) (inserted bool, err error)
+	// RecordPlanOutcome merges one stored route event's evidence into its
+	// plan's outcome row; RecordStartRefusal stores one refused start. Both
+	// feed the admin Problems view, which a DB-less deployment does not have.
+	RecordPlanOutcome(context.Context, PlanOutcomeV3) error
+	RecordStartRefusal(context.Context, StartRefusalV3) error
 	CleanupExpired(context.Context, time.Time) (int64, error)
 }
 
@@ -721,6 +735,12 @@ func (s *MemoryPlanStoreV3) RecordRouteEvent(_ context.Context, record RouteEven
 	s.events = append(s.events, record)
 	return true, nil
 }
+
+// RecordPlanOutcome and RecordStartRefusal store nothing: the Problems view
+// reads PostgreSQL, which the memory store's DB-less deployment does not have.
+func (s *MemoryPlanStoreV3) RecordPlanOutcome(context.Context, PlanOutcomeV3) error { return nil }
+
+func (s *MemoryPlanStoreV3) RecordStartRefusal(context.Context, StartRefusalV3) error { return nil }
 
 func (s *MemoryPlanStoreV3) CleanupExpired(_ context.Context, now time.Time) (int64, error) {
 	s.mu.Lock()
