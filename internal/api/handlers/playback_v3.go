@@ -33,6 +33,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/keptsub"
 	"github.com/Silo-Server/silo-server/internal/lang"
 	"github.com/Silo-Server/silo-server/internal/logredact"
+	"github.com/Silo-Server/silo-server/internal/mediatrack"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/netaccess"
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
@@ -2128,10 +2129,10 @@ func (h *PlaybackHandler) alternateStartAudioV3(ctx context.Context, p planningV
 }
 
 // planStartV3 plans a start of effectiveFile. When the planner refuses it for a
-// reason another version can avoid and the request allows other versions, the
-// first authorized version of alternateBase that plans replaces it, with the
-// warnings that choice adds. A refusal that stands is planned once more as
-// though the item had no lower version.
+// reason another version can avoid, it tries authorized versions with the
+// warnings that choice adds. It also prefers a direct-play version over a
+// successful transcode if it can keep the viewer's tracks. A refusal that
+// stands is planned once more as though the item had no lower version.
 func (h *PlaybackHandler) planStartV3(r *http.Request, p planningV3, req playback.StartRequestV3, alternateBase, effectiveFile *models.MediaFile, audioIndex int) (alternateCandidateV3, []playback.DegradationWarningV3) {
 	ctx := r.Context()
 	requestedFile := p.plannerRequestedFile
@@ -2139,14 +2140,15 @@ func (h *PlaybackHandler) planStartV3(r *http.Request, p planningV3, req playbac
 	result, toneMapCapabilityErr := h.planPlaybackWithCapabilitiesV3(ctx, input)
 	planned := alternateCandidateV3{file: effectiveFile, request: req, audioIndex: audioIndex, result: result, toneMapErr: toneMapCapabilityErr}
 	var warnings []playback.DegradationWarningV3
-	if req.AllowsAlternateVersions() && result.AnotherVersionMayPlay() {
+	preferDirect := effectiveFile.ID == requestedFile.ID && result.Plan != nil &&
+		(result.PlayMethod == playback.PlayTranscode || result.TranscodeAudio)
+	if req.AllowsAlternateVersions() && (result.AnotherVersionMayPlay() || preferDirect) {
 		accessFilter := requestAccessFilter(r)
 		alternates, alternateErr := h.findAlternateFiles(ctx, alternateBase, accessFilter)
 		if alternateErr != nil {
 			alternates = nil
 		}
-		var subtitleDegraded, subtitleNotShown bool
-		planned, subtitleDegraded, subtitleNotShown = h.planAlternateVersionV3(ctx, alternateFallbackV3{
+		fallback := alternateFallbackV3{
 			planning: p, accessFilter: accessFilter, alternates: alternates,
 			mapTracks: func(candidate *models.MediaFile, candidateReq *playback.StartRequestV3) (int, bool, error) {
 				subtitleDropped, err := h.remapSubtitleSelectionV3(ctx, requestedFile, candidate, candidateReq)
@@ -2155,7 +2157,12 @@ func (h *PlaybackHandler) planStartV3(r *http.Request, p planningV3, req playbac
 				}
 				return remapAudioIndexV3(alternateBase, candidate, audioIndex), subtitleDropped, err
 			},
-		}, planned)
+		}
+		if preferDirect {
+			return h.preferDirectPlayVersionV3(ctx, fallback, planned), nil
+		}
+		var subtitleDegraded, subtitleNotShown bool
+		planned, subtitleDegraded, subtitleNotShown = h.planAlternateVersionV3(ctx, fallback, planned)
 		switch {
 		case subtitleNotShown:
 			warnings = append(warnings, playback.SubtitleNotShownWarningV3())
@@ -2169,6 +2176,57 @@ func (h *PlaybackHandler) planStartV3(r *http.Request, p planningV3, req playbac
 		}
 	}
 	return planned, warnings
+}
+
+// directPlayVersionRuntimeToleranceV3 allows small mux and credit offsets
+// while keeping automatic switches between versions of the same cut.
+const directPlayVersionRuntimeToleranceV3 = 10 // seconds
+
+func (h *PlaybackHandler) preferDirectPlayVersionV3(ctx context.Context, f alternateFallbackV3, planned alternateCandidateV3) alternateCandidateV3 {
+	for _, alternate := range f.alternates {
+		if alternate.ID == planned.file.ID || !directPlayVersionRuntimeMatchesV3(planned.file, alternate) {
+			continue
+		}
+		candidate, subtitleDropped, ok := h.planAlternateCandidateV3(ctx, f, planned.request, alternate)
+		if !ok || subtitleDropped || candidate.result.Plan == nil ||
+			candidate.result.Plan.Delivery != playback.DeliveryOriginalHTTPV3 ||
+			!directPlayVersionRuntimeMatchesV3(planned.file, candidate.file) ||
+			!directPlayVersionKeepsTracksV3(planned, candidate) {
+			continue
+		}
+		return candidate
+	}
+	return planned
+}
+
+func directPlayVersionRuntimeMatchesV3(source, sibling *models.MediaFile) bool {
+	return source.PresentationPartIndex == sibling.PresentationPartIndex &&
+		source.PresentationPartTotal == sibling.PresentationPartTotal &&
+		source.Duration > 0 && sibling.Duration > 0 &&
+		source.Duration-sibling.Duration <= directPlayVersionRuntimeToleranceV3 &&
+		sibling.Duration-source.Duration <= directPlayVersionRuntimeToleranceV3
+}
+
+func directPlayVersionKeepsTracksV3(source, candidate alternateCandidateV3) bool {
+	tracks := candidate.result.Plan.SelectedTracks
+	if candidate.request.SubtitleTrackIndex != nil &&
+		(tracks.Subtitle == nil || tracks.Subtitle.ID != candidate.request.SubtitleTrackID) {
+		return false
+	}
+	if len(source.file.AudioTracks) == 0 {
+		// File-level audio metadata cannot establish a track or language match.
+		return source.file.CodecAudio == "" && tracks.Audio == nil
+	}
+	if source.audioIndex < 0 || source.audioIndex >= len(source.file.AudioTracks) ||
+		tracks.Audio == nil || tracks.Audio.Index == nil ||
+		*tracks.Audio.Index != candidate.audioIndex || candidate.audioIndex < 0 ||
+		candidate.audioIndex >= len(candidate.file.AudioTracks) {
+		return false
+	}
+	want := source.file.AudioTracks[source.audioIndex]
+	got := candidate.file.AudioTracks[candidate.audioIndex]
+	return lang.PrimaryLanguage(want.Language) == lang.PrimaryLanguage(got.Language) &&
+		mediatrack.IsCommentaryTrack(want) == mediatrack.IsCommentaryTrack(got)
 }
 
 // alternateFallbackV3 is how a start or a replan looks for another version of
