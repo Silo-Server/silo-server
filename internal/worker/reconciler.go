@@ -116,16 +116,16 @@ type Reconciler struct {
 	sessionProvider SessionSyncProvider
 	interval        time.Duration
 	stop            chan struct{}
+	work            sync.WaitGroup
 	EventBus        cache.EventBus
 	EventsHub       *evt.Hub
 	PreSync         PreSyncHook
-	// syncMu guards syncRunning/syncPending. Session syncs are coalesced onto a
-	// single owner so concurrent callers (the periodic tick plus request-path
-	// start/stop triggers) can never commit an older session snapshot after a
-	// newer one — which would resurrect stopped sessions or drop freshly
-	// started ones — and so request goroutines never queue behind a slow sync.
+	// syncMu guards admission, syncCancel and syncPending. Session syncs are
+	// coalesced onto a single owner so the periodic tick and request-path
+	// triggers commit snapshots in capture order and request goroutines never
+	// queue behind a slow sync.
 	syncMu      sync.Mutex
-	syncRunning bool
+	syncCancel  context.CancelFunc
 	syncPending bool
 }
 
@@ -730,7 +730,12 @@ func (r *Reconciler) ReconcileAggregates(ctx context.Context, userID int, totals
 // Start begins the background reconciliation loop. It runs until Stop is
 // called. On each tick it syncs active playback sessions to PostgreSQL.
 func (r *Reconciler) Start() {
-	go func() {
+	r.syncMu.Lock()
+	defer r.syncMu.Unlock()
+	if r.stopping() {
+		return
+	}
+	r.work.Go(func() {
 		ticker := time.NewTicker(r.interval)
 		defer ticker.Stop()
 
@@ -742,7 +747,7 @@ func (r *Reconciler) Start() {
 				r.tick()
 			}
 		}
-	}()
+	})
 }
 
 // tick runs one reconciliation cycle.
@@ -772,14 +777,22 @@ func (r *Reconciler) SyncNow(ctx context.Context) error {
 	}
 
 	r.syncMu.Lock()
-	if r.syncRunning {
+	if r.stopping() {
+		r.syncMu.Unlock()
+		return nil
+	}
+	if r.syncCancel != nil {
 		// The in-flight sync may have captured a snapshot that predates this
 		// caller's state change; have the owner run one more pass.
 		r.syncPending = true
 		r.syncMu.Unlock()
 		return nil
 	}
-	r.syncRunning = true
+	ctx, cancel := context.WithCancel(ctx)
+	r.syncCancel = cancel
+	r.work.Add(1)
+	defer r.work.Done()
+	defer cancel()
 	// The fresh capture below supersedes any pass queued before ownership.
 	r.syncPending = false
 	r.syncMu.Unlock()
@@ -789,8 +802,8 @@ func (r *Reconciler) SyncNow(ctx context.Context) error {
 		r.syncMu.Lock()
 		// Leave a queued pass for the next caller (the periodic tick at the
 		// latest) rather than burning it on an already-expired context.
-		if !r.syncPending || ctx.Err() != nil {
-			r.syncRunning = false
+		if !r.syncPending || ctx.Err() != nil || r.stopping() {
+			r.syncCancel = nil
 			r.syncMu.Unlock()
 			return err
 		}
@@ -824,9 +837,27 @@ func (r *Reconciler) syncOnce(ctx context.Context) error {
 	return r.ReconcileSessions(ctx, sessions)
 }
 
-// Stop signals the reconciliation loop to stop.
+func (r *Reconciler) stopping() bool {
+	select {
+	case <-r.stop:
+		return true
+	default:
+		return false
+	}
+}
+
+// Stop rejects new work, cancels the active session sync and waits for both
+// the periodic loop and any request-owned session sync to finish.
 func (r *Reconciler) Stop() {
-	close(r.stop)
+	r.syncMu.Lock()
+	if !r.stopping() {
+		close(r.stop)
+		if r.syncCancel != nil {
+			r.syncCancel()
+		}
+	}
+	r.syncMu.Unlock()
+	r.work.Wait()
 }
 
 func equalOptionalString(a, b *string) bool {
