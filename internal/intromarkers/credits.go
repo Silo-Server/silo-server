@@ -160,7 +160,7 @@ func creditsTailSettledHashes() []string {
 // a settled group again.
 func creditsInputSignature(candidates []Candidate) string {
 	signature := creditsFileSignature(candidates)
-	if digest := chapterDigest(candidates, kindCredits); digest != "" {
+	if digest := chapterDigest(candidates); digest != "" {
 		signature += creditsChaptersSignaturePart + digest
 	}
 	return signature

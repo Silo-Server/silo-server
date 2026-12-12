@@ -433,9 +433,10 @@ end within 15 seconds of the end of the file becomes the end of the file.
    end of the file. Chapter credits are authoritative, so they outrank every
    audio and video result. When a file's chapters no longer produce the
    chapter or version-copy credits stored for it, such as after a remux or a
-   change to these title rules, analysis withdraws them and analyzes the
-   file's season again, even when its stored analysis still stands, so audio
-   or video can replace them.
+   change to these title rules, analysis withdraws them and compares the
+   season again. The credits comparison hashes normalized chapter titles,
+   so if an upgrade rules out a chapter such as `Post – Credits` and the run
+   stops after withdrawal, the next run can still find a replacement.
 2. **Version copy.** Another file of the same episode whose duration is
    within three seconds copies the chapter result of the closest such
    version, keeping its distance from the end of the file (`credits-version-copy:v1`, confidence 0.85). Credits
