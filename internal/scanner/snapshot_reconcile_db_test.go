@@ -1866,6 +1866,22 @@ func checkReplacementIdentity(t *testing.T, withSibling bool) {
 	if got := fileScanGroups(t, pool, folder.ID)[0].ImdbID; got != "tt3333333" {
 		t.Errorf("second replacement kept IMDb ID %q", got)
 	}
+
+	// A rename can reuse the old row before a removal event arrives.
+	// The surviving sample still has the group key, but neither version
+	// supports the IMDb tag any more.
+	renamed := filepath.Join(dir, "Harbor (2025) - 2160p.mkv")
+	if err := os.Rename(next, renamed); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{renamed, next, renamed} {
+		if err := scan.ScanFile(ctx, path, folder); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := fileScanGroups(t, pool, folder.ID)[0].ImdbID; got != "" {
+		t.Errorf("rename kept unsupported IMDb ID %q", got)
+	}
 }
 
 func TestScanFileRepairsResolvedSampleDB(t *testing.T) {

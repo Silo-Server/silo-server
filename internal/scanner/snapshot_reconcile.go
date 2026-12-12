@@ -311,7 +311,7 @@ func (tb snapshotTable[T]) deleteArgs(folderID int, scope string, rows []T) []an
 // seedFileSnapshots records newly discovered roots and groups for matching.
 // One file cannot describe its siblings, so only a directory scan may replace
 // existing file counts and usable samples. A conflict can invalidate a primary group.
-func seedFileSnapshots(ctx context.Context, pool *pgxpool.Pool, folder *models.MediaFolder, roots []models.ScannedMediaRoot, groups groupInferenceResult, previous *scanStateFile) error {
+func seedFileSnapshots(ctx context.Context, pool *pgxpool.Pool, folder *models.MediaFolder, roots []models.ScannedMediaRoot, groups groupInferenceResult, previous *scanStateFile, moved bool) error {
 	folderID := folder.ID
 	batch := &pgx.Batch{}
 	scannedRootSnapshot.queueFileSnapshot(batch, folderID, roots)
@@ -340,7 +340,9 @@ func seedFileSnapshots(ctx context.Context, pool *pgxpool.Pool, folder *models.M
 		return sendSnapshotBatch(ctx, pool, batch)
 	}
 
-	queueProviderCheck(batch, folder, g, false)
+	// A relink moves the row before the old path can report a departure.
+	// A tag missing from the new name may have lost its only source.
+	queueProviderCheck(batch, folder, g, moved)
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		if err := tx.SendBatch(ctx, batch).Close(); err != nil {
 			return err
@@ -376,7 +378,10 @@ func reconcileDepartedSnapshot(ctx context.Context, pool *pgxpool.Pool, folder *
 			type_confidence=COALESCE(NULLIF($11, ''), type_confidence),
 			last_seen_at=statement_timestamp()
 			WHERE media_folder_id=$1 AND group_key_version=$2 AND content_group_key=$3 AND state='resolved'
-				AND (tmdb_id, imdb_id, tvdb_id, override_source) IS DISTINCT FROM ($4, $5, $6, $7)
+				AND ((tmdb_id, imdb_id, tvdb_id, override_source) IS DISTINCT FROM ($4, $5, $6, $7)
+					OR ($8 <> '' AND (base_title, base_year) IS DISTINCT FROM ($8, $9))
+					OR ($10 <> '' AND inferred_type <> $10)
+					OR ($11 <> '' AND type_confidence <> $11))
 				AND EXISTS (SELECT 1 FROM media_files WHERE media_folder_id=$1 AND group_key_version=$2
 					AND content_group_key=$3 AND missing_since IS NULL)`,
 			folder.ID, g.GroupKeyVersion, g.ContentGroupKey, g.TmdbID, g.ImdbID, g.TvdbID, g.OverrideSource, g.BaseTitle, g.BaseYear, g.InferredType, g.TypeConfidence)
@@ -388,9 +393,9 @@ func reconcileDepartedSnapshot(ctx context.Context, pool *pgxpool.Pool, folder *
 	})
 }
 
-func queueProviderCheck(batch *pgx.Batch, folder *models.MediaFolder, g *models.ScannedMediaGroup, removed bool) {
+func queueProviderCheck(batch *pgx.Batch, folder *models.MediaFolder, g *models.ScannedMediaGroup, recheck bool) {
 	batch.Queue(disputedGroupIDsSQL, folder.ID, g.GroupKeyVersion, g.ContentGroupKey,
-		g.TmdbID, g.ImdbID, g.TvdbID, removed).Query(func(rows pgx.Rows) error {
+		g.TmdbID, g.ImdbID, g.TvdbID, recheck).Query(func(rows pgx.Rows) error {
 		return reconcileGroupIDs(rows, g, folder.Paths)
 	})
 }
