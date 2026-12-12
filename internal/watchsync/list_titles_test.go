@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 type watchlistBatchProviderStub struct {
@@ -94,7 +96,16 @@ func (s *titlesStub) RemoveWatchlistTitle(_ context.Context, _ int, _ string, ti
 	return nil
 }
 
-func (s *titlesStub) WithdrawLibraryItemRequest(_ context.Context, _ int, _ string, itemID string) error {
+func (s *titlesStub) WithdrawLibraryItemRequest(_ context.Context, _ int, _ string, itemID string, stillListed func() (bool, error)) error {
+	open := s.openItems[itemID]
+	if stillListed != nil {
+		if on, err := stillListed(); err != nil || on {
+			return err
+		}
+		if !open {
+			return nil
+		}
+	}
 	s.withdrawnItems = append(s.withdrawnItems, itemID)
 	delete(s.openItems, itemID)
 	if s.requestAfterWithdraw == itemID {
@@ -492,5 +503,42 @@ func TestServiceWatchlistPromotedTitleRemovalWithdrawsItsRequest(t *testing.T) {
 	}
 	if !slices.Contains(titles.withdrawnItems, "item-550") {
 		t.Fatalf("withdrawn = %v, want item-550's watchlist request withdrawn", titles.withdrawnItems)
+	}
+}
+
+type readdingWatchlist struct {
+	userstore.UserStore
+	afterAbsent func()
+}
+
+func (s *readdingWatchlist) InWatchlist(ctx context.Context, profile, item string) (bool, error) {
+	listed, err := s.UserStore.InWatchlist(ctx, profile, item)
+	if err == nil && !listed && s.afterAbsent != nil {
+		add := s.afterAbsent
+		s.afterAbsent = nil
+		add()
+	}
+	return listed, err
+}
+
+func TestProviderRemovalKeepsLaterRequest(t *testing.T) {
+	store, repo, conn := favoriteImportFixture(t)
+	ctx := t.Context()
+	titles := &titlesStub{openItems: map[string]bool{}}
+	add := func() {
+		if _, err := store.AddToWatchlist(ctx, conn.ProfileID, testMovieMediaID); err != nil {
+			t.Fatal(err)
+		}
+		titles.openItems[testMovieMediaID] = true
+	}
+	add()
+	wrapped := &readdingWatchlist{UserStore: store, afterAbsent: add}
+	service := NewService(repo, NewRegistry())
+	service.SetWatchlistTitles(titles)
+	if err := service.removeLibraryWatchlistItem(ctx, wrapped, conn, service.watchlistBinding(), testMovieMediaID); err != nil {
+		t.Fatal(err)
+	}
+	if on, err := store.InWatchlist(ctx, conn.ProfileID, testMovieMediaID); err != nil || !on || !titles.openItems[testMovieMediaID] {
+		t.Fatalf("replacement listed=%v, request open=%v, err=%v", on, titles.openItems[testMovieMediaID], err)
 	}
 }

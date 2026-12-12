@@ -54,9 +54,9 @@ type WatchlistTitles interface {
 	// RemoveWatchlistTitle takes the profile's entry for the title off.
 	RemoveWatchlistTitle(ctx context.Context, userID int, profileID string, title WatchlistTitle) error
 	// WithdrawLibraryItemRequest withdraws the request the profile's
-	// watchlist made for a library item's title, before the item leaves the
-	// watchlist.
-	WithdrawLibraryItemRequest(ctx context.Context, userID int, profileID string, itemID string) error
+	// watchlist made for a library item's title. When stillListed is set,
+	// read candidate request IDs before calling it and skip a listed item.
+	WithdrawLibraryItemRequest(ctx context.Context, userID int, profileID string, itemID string, stillListed func() (bool, error)) error
 	// RequestQueuedWatchlistTitles applies watchlist requests, in order, to
 	// the listed titles, so a title a request quota refused at import is
 	// requested on a later run.
@@ -453,20 +453,15 @@ func (s *Service) removeLibraryWatchlistItem(ctx context.Context, store userstor
 	if !listed {
 		return nil
 	}
-	if err := titles.WithdrawLibraryItemRequest(ctx, conn.UserID, conn.ProfileID, itemID); err != nil {
+	if err := titles.WithdrawLibraryItemRequest(ctx, conn.UserID, conn.ProfileID, itemID, nil); err != nil {
 		return err
 	}
 	if err := b.localRemove(ctx, store, conn.ProfileID, itemID); err != nil {
 		return err
 	}
-	still, err := store.InWatchlist(ctx, conn.ProfileID, itemID)
-	if err != nil {
-		return err
-	}
-	if still {
-		return nil
-	}
-	return titles.WithdrawLibraryItemRequest(ctx, conn.UserID, conn.ProfileID, itemID)
+	return titles.WithdrawLibraryItemRequest(ctx, conn.UserID, conn.ProfileID, itemID, func() (bool, error) {
+		return store.InWatchlist(ctx, conn.ProfileID, itemID)
+	})
 }
 
 // removePromotedListTitle takes the one library item with the title's IDs off

@@ -2426,3 +2426,14 @@ func TestSubmitApprovedDedupesDuplicateQualityTargets(t *testing.T) {
 		t.Fatalf("targets = %d, want 1 (duplicate quality deduped)", len(targets))
 	}
 }
+
+func (f *fakeStore) LibraryWatchlistRequestIDs(ctx context.Context, viewer Viewer, itemID string) ([]string, error) {
+	reqs, err := f.ListProfileWatchlistRequests(ctx, viewer.UserID, viewer.ProfileID)
+	var ids []string
+	for _, req := range reqs {
+		if fakePresenceContentID(req.MediaType, req.TMDBID) == itemID {
+			ids = append(ids, req.ID)
+		}
+	}
+	return ids, err
+}

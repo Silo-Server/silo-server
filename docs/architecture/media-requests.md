@@ -499,7 +499,9 @@ cancels the viewer's open request only when that request's source is
 or approved with no target sent, checked under the row lock), with the outcome
 reason "Removed from the watchlist". It then removes the profile's follows on
 the title. A request someone made directly, or one already sent to a download
-server, is left alone.
+server, is left alone. Removing a library item through the item endpoint or
+provider sync uses `WithdrawLibraryWatchlistRequests` instead. A library add
+never follows a request, so the removal preserves independent follows.
 
 `WatchlistRequestStates` gives the watchlist page each title's request state
 from the stored IDs, without a TMDB call, and the download progress of the

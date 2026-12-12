@@ -19,6 +19,7 @@ import (
 // returned, so the entry stays until a later sync withdraws it.
 type SyncRequests interface {
 	RequestWatchlistTitle(ctx context.Context, userID int, profileID string, title Title)
+	WithdrawLibraryItemRequest(ctx context.Context, userID int, profileID string, itemID string, stillListed func() (bool, error)) error
 	WithdrawWatchlistTitle(ctx context.Context, userID int, profileID string, mediaType string, tmdbIDs []int) error
 	// RequestQueuedWatchlistTitles requests, in order, the titles no request
 	// was ever made for, while the profile's quota has room.
@@ -195,18 +196,12 @@ func (t syncTitles) RequestQueuedWatchlistTitles(ctx context.Context, userID int
 	return nil
 }
 
-// WithdrawLibraryItemRequest withdraws the request the profile's watchlist
-// made for a library item's title, under every TMDB ID the item has carried,
-// before sync takes the item off the library watchlist.
-func (t syncTitles) WithdrawLibraryItemRequest(ctx context.Context, userID int, profileID string, itemID string) error {
+// WithdrawLibraryItemRequest leaves independent follows intact.
+func (t syncTitles) WithdrawLibraryItemRequest(ctx context.Context, userID int, profileID string, itemID string, stillListed func() (bool, error)) error {
 	if t.requests == nil {
 		return nil
 	}
-	mediaType, ids, err := t.titles.ItemTMDBIDs(ctx, itemID)
-	if err != nil || len(ids) == 0 {
-		return err
-	}
-	return t.requests.WithdrawWatchlistTitle(ctx, userID, profileID, mediaType, ids)
+	return t.requests.WithdrawLibraryItemRequest(ctx, userID, profileID, itemID, stillListed)
 }
 
 // RemoveWatchlistTitle takes the profile's entry for the title off, the way

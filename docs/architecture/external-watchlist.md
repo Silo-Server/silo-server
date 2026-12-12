@@ -279,9 +279,13 @@ failed request never loses the entry, and a repeated add is a no-op once either
 step has succeeded. Removing the title withdraws a request the watchlist made
 while it is still withdrawable and drops the profile's follows. Removing a
 library item from the watchlist (`DELETE /api/v2/watchlist/{item_id}`, or a
-provider removal that sync applies) does the same for its title, before and
-again after the removal, since a library title can carry a watchlist request
-too (see below). An item that is not on the watchlist touches no request.
+provider removal that sync applies) withdraws the profile’s own unsent
+watchlist requests and preserves independent follows. The server checks the
+item’s TMDB IDs and matches IMDb and TVDB IDs using the catalog’s title
+identity rules. It withdraws before removal and checks again afterwards for
+requests created during removal. It reads candidate request IDs before
+rechecking membership so a later add keeps its new request. An item that is
+absent at the initial check touches no request.
 Remove watched from watchlist takes a watched movie off without withdrawing:
 marking it watched says nothing about wanting the copy the request asks for.
 

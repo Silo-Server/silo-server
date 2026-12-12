@@ -66,6 +66,7 @@ type WatchlistRequestService interface {
 	WatchlistCeiling(ctx context.Context, viewer mediarequests.Viewer) (string, error)
 	WatchlistTitleDetail(ctx context.Context, viewer mediarequests.Viewer, mediaType mediarequests.MediaType, tmdbID int) (*tmdb.MediaDetail, error)
 	RequestFromWatchlist(ctx context.Context, viewer mediarequests.Viewer, title mediarequests.WatchlistTitle) (mediarequests.RequestState, error)
+	WithdrawLibraryWatchlistRequests(ctx context.Context, viewer mediarequests.Viewer, itemID string, stillListed func() (bool, error)) error
 	WithdrawWatchlistRequest(ctx context.Context, viewer mediarequests.Viewer, mediaType mediarequests.MediaType, tmdbID int) error
 	WatchlistRequestStates(ctx context.Context, viewer mediarequests.Viewer, titles []mediarequests.WatchlistTitle) (map[mediarequests.WatchlistKey]mediarequests.RequestState, error)
 }
@@ -281,7 +282,7 @@ func (reg *Registry) addWatchlistTitle(ctx context.Context, in *WatchlistTitleIn
 	// An open request hides whether it is, so the add leaves that title alone.
 	if added.ItemID == "" || state.Requestable {
 		var p *Problem
-		if state, p = reg.requestWatchlistTitle(ctx, viewer, rv, snap, title); p != nil {
+		if state, p = reg.requestWatchlistTitle(ctx, viewer, rv, snap, title, added.ItemID); p != nil {
 			return nil, p
 		}
 	}
@@ -341,7 +342,7 @@ func (reg *Registry) libraryTitleState(ctx context.Context, rv mediarequests.Vie
 
 // requestWatchlistTitle applies watchlist requests to a title just saved to
 // the watchlist and returns its request state.
-func (reg *Registry) requestWatchlistTitle(ctx context.Context, viewer handlers.PersonalListViewer, rv mediarequests.Viewer, snap watchlist.Snapshot, title mediarequests.WatchlistTitle) (mediarequests.RequestState, *Problem) {
+func (reg *Registry) requestWatchlistTitle(ctx context.Context, viewer handlers.PersonalListViewer, rv mediarequests.Viewer, snap watchlist.Snapshot, title mediarequests.WatchlistTitle, itemID string) (mediarequests.RequestState, *Problem) {
 	state, err := reg.deps.WatchlistRequests.RequestFromWatchlist(ctx, rv, title)
 	if err != nil {
 		return state, requestProblem(err)
@@ -357,7 +358,14 @@ func (reg *Registry) requestWatchlistTitle(ctx context.Context, viewer handlers.
 	if !off {
 		return state, nil
 	}
-	if err := reg.withdrawWatchlistRequests(ctx, rv, snap.MediaType, append([]int{snap.TMDBID}, snap.FormerTMDBIDs...)); err != nil {
+	if itemID != "" {
+		err = reg.deps.WatchlistRequests.WithdrawLibraryWatchlistRequests(ctx, rv, itemID, func() (bool, error) {
+			return reg.libraryWatchlistHas(ctx, viewer, itemID)
+		})
+	} else {
+		err = reg.withdrawWatchlistRequests(ctx, rv, snap.MediaType, append([]int{snap.TMDBID}, snap.FormerTMDBIDs...))
+	}
+	if err != nil {
 		return state, requestProblem(err)
 	}
 	if state, err = reg.watchlistTitleState(ctx, rv, title); err != nil {

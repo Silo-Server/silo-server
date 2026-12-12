@@ -65,3 +65,8 @@ func syncRequestTitle(title watchlist.Title) mediarequests.WatchlistTitle {
 		Title: title.Title, Year: title.Year, PosterPath: title.PosterPath, FormerTMDBIDs: title.FormerTMDBIDs,
 	}
 }
+
+func (r watchlistSyncRequests) WithdrawLibraryItemRequest(ctx context.Context, userID int, profileID string, itemID string, stillListed func() (bool, error)) error {
+	viewer := mediarequests.Viewer{UserID: userID, ProfileID: profileID}
+	return r.requests.WithdrawLibraryWatchlistRequests(ctx, viewer, itemID, stillListed)
+}

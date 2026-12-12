@@ -158,6 +158,7 @@ type fakeWatchlistRequests struct {
 	// open holds the TMDB IDs with an open watchlist request, which a
 	// withdrawal closes. requestAfterWithdraw opens one after the first
 	// withdrawal, as an add running alongside a delete would.
+	itemTitles           map[string]watchlist.TitleKey
 	open                 map[int]bool
 	requestAfterWithdraw int
 }
@@ -218,6 +219,7 @@ func watchlistTitleEntry(id int64, tmdbID int, cert string, added time.Time) wat
 func watchlistTitlesDeps(titles *fakeWatchlistTitles, reqs *fakeWatchlistRequests) Dependencies {
 	deps := favoritesDeps(&fakePersonalLists{watchlist: watchlistRows()})
 	deps.WatchlistTitles = titles
+	reqs.itemTitles = titles.itemTitles
 	deps.WatchlistRequests = reqs
 	return deps
 }
@@ -437,4 +439,18 @@ func (r qualityResolver) Resolve(ctx context.Context, in access.ResolveInput) (a
 	scope, err := fakeResolver{}.Resolve(ctx, in)
 	scope.MaxPlaybackQuality = r.quality
 	return scope, err
+}
+
+func (f *fakeWatchlistRequests) WithdrawLibraryWatchlistRequests(ctx context.Context, viewer mediarequests.Viewer, itemID string, stillListed func() (bool, error)) error {
+	key := f.itemTitles[itemID]
+	open := f.open[key.TMDBID]
+	if stillListed != nil {
+		if on, err := stillListed(); err != nil || on {
+			return err
+		}
+	}
+	if !open {
+		return nil
+	}
+	return f.WithdrawWatchlistRequest(ctx, viewer, mediarequests.MediaType(key.MediaType), key.TMDBID)
 }
