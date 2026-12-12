@@ -55,6 +55,34 @@ type TranscodeOpts struct {
 	// subtitleFilterFontsDir holds the source's attached fonts when the
 	// burn-in track is staged (stageBurnInSubtitle); empty otherwise.
 	subtitleFilterFontsDir string
+	// bitmapSubtitleStageDir is the staging directory under OutputDir created
+	// by stageBitmapBurnInSubtitle for bitmapSubtitleInputPath, kept so
+	// abandoned staging directories can be removed cleanly on fallback/re-stage.
+	bitmapSubtitleStageDir string
+	// bitmapSubtitleInputPath is the local staged one-track Matroska file
+	// (.mks written by embeddedsub.WriteKept) for a burned-in bitmap subtitle
+	// track. Populated once per session on the first seek and retained across
+	// seek restarts so subsequent seeks resolve the active display set locally.
+	bitmapSubtitleInputPath string
+	// bitmapSubtitleSourceStart is the source file's format start_time, used to
+	// translate SeekSeconds onto the container timeline of the staged track.
+	bitmapSubtitleSourceStart time.Duration
+	// bitmapSubtitleSeekIndex holds the precomputed container-timeline recovery
+	// table built during bounded staging so initial and restart seeks resolve
+	// active display sets in memory without re-reading the staged file.
+	bitmapSubtitleSeekIndex *bitmapSubtitleSeekIndex
+	// bitmapSubtitleInputSeek holds the absolute container-timeline seek target
+	// (-seek_timestamp 1 -ss ...) for bitmapSubtitleInputPath when
+	// bitmapSubtitleInputSeekSet is true. When false, FFmpeg reads from the
+	// start of the staged track (e.g. when the active display set is the first
+	// cue, where seeking before the first packet fails).
+	bitmapSubtitleInputSeek    time.Duration
+	bitmapSubtitleInputSeekSet bool
+	// bitmapSubtitleStageUnusable records that this session's source track
+	// cannot be staged (non-Matroska container, missing/incomplete Cues,
+	// unsupported encoding, over-budget track, or slow random reads) so later
+	// seek restarts skip re-probing and take the bounded preroll fallback.
+	bitmapSubtitleStageUnusable bool
 	// OutputSubdir is the signed, root-relative reconstruction directory. Empty
 	// retains the legacy flat {session_id} layout.
 	OutputSubdir         string
@@ -707,6 +735,18 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 		_ = os.Remove(opts.OutputDir)
 		return nil, err
 	}
+	prevBitmapStageDir := opts.bitmapSubtitleStageDir
+	if err := prepareBitmapSubtitleInput(ctx, &opts, stageSubtitleTimeout); err != nil {
+		releaseHWDevice()
+		_ = os.Remove(opts.OutputDir)
+		return nil, err
+	}
+	bitmapStageOwned := opts.bitmapSubtitleStageDir != "" && opts.bitmapSubtitleStageDir != prevBitmapStageDir
+	defer func() {
+		if bitmapStageOwned {
+			clearStagedBitmapSubtitle(&opts)
+		}
+	}()
 	copyPlan, err := resolveCopyPlan(ctx, opts)
 	if err != nil {
 		releaseHWDevice()
@@ -797,6 +837,7 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 		s.logFFmpegEvent(ctx, "ffmpeg process exit error", err.Error())
 		return nil, fmt.Errorf("start ffmpeg: %w", err)
 	}
+	bitmapStageOwned = false
 	s.cmd = cmd
 	s.stdinPipe = stdinPipe
 	s.generationStartedAt = startedAt
@@ -1298,6 +1339,7 @@ func buildFFmpegArgs(opts TranscodeOpts) []string {
 		args = append(args, localMediaInputRestrictions()...)
 	}
 	args = append(args, "-i", opts.InputPath)
+	args = appendBitmapSubtitlePrerollInputArgs(args, opts, analyzeDuration, probeSize)
 	args = append(args, "-map_metadata", "-1")
 	args = append(args, "-map_chapters", "-1")
 	args = appendStreamSelectionArgs(args, opts)
@@ -1422,6 +1464,7 @@ func buildFFmpegArgs(opts TranscodeOpts) []string {
 	}
 	args = append(args, manifestPath)
 	args = appendSubtitleRenditionOutputArgs(args, opts)
+	args = appendBitmapSubtitlePrerollOutputArgs(args, opts)
 
 	return args
 }
@@ -1489,6 +1532,98 @@ func bitmapBurnInActive(opts TranscodeOpts) bool {
 		opts.SubtitleTrackIndex >= 0 &&
 		NeedsBurnIn(opts.SubtitleCodec) &&
 		!strings.EqualFold(opts.TargetCodecVideo, "copy")
+}
+
+// bitmapSubtitleSeekPrerollSeconds is how far ahead of SeekSeconds the fallback
+// dual-input bitmap-subtitle seek starts when the subtitle track is not staged
+// through the Matroska Cues index (e.g. MPEG-TS, MKV without Cues, or a track
+// that timed out / exceeded the staging budget).
+const bitmapSubtitleSeekPrerollSeconds = 15.0
+
+// bitmapSubtitlePrerollActive reports whether this transcode opens a second
+// input as input 1 so an active bitmap subtitle cue is decoded before the first
+// frame at SeekSeconds. Prepared single-file encodes always start at zero and
+// never add a second input.
+func bitmapSubtitlePrerollActive(opts TranscodeOpts) bool {
+	return bitmapBurnInActive(opts) && opts.SeekSeconds > 0 && !opts.preparedFileEncode
+}
+
+// bitmapSubtitleStagedActive reports whether seek preroll reads from a staged
+// one-track Matroska file (track 0) instead of reopening opts.InputPath.
+func bitmapSubtitleStagedActive(opts TranscodeOpts) bool {
+	return bitmapSubtitlePrerollActive(opts) && opts.bitmapSubtitleInputPath != ""
+}
+
+// bitmapSubtitlePrerollSeekSeconds returns the fallback preroll input seek for
+// an unstaged bitmap subtitle burn-in, clamped to the start of the source.
+func bitmapSubtitlePrerollSeekSeconds(seekSeconds float64) float64 {
+	return max(0, seekSeconds-bitmapSubtitleSeekPrerollSeconds)
+}
+
+// bitmapSubtitleInputPad returns the filtergraph input pad for the burned-in
+// bitmap subtitle track: [1:s:0] for a staged one-track .mks, [1:s:N] for the
+// fallback dual-input source preroll, and [0:s:N] when no seek preroll is used.
+func bitmapSubtitleInputPad(opts TranscodeOpts) string {
+	if bitmapSubtitleStagedActive(opts) {
+		return "[1:s:0]"
+	}
+	inputIndex := 0
+	if bitmapSubtitlePrerollActive(opts) {
+		inputIndex = 1
+	}
+	return fmt.Sprintf("[%d:s:%d]", inputIndex, opts.SubtitleTrackIndex)
+}
+
+// appendBitmapSubtitlePrerollInputArgs adds input 1 for bitmap subtitle
+// decoding on a seek. When the track was staged as a seekable one-track .mks
+// (embeddedsub.WriteKept), input 1 opens that local file directly at the active
+// display set's container timestamp (-seek_timestamp 1 -ss ... -noaccurate_seek,
+// or from the start when the active cue is the first cue), avoiding both video
+// demuxing and any fixed preroll window cap. Otherwise it falls back to opening
+// opts.InputPath a second time at max(0, SeekSeconds-15) with -noaccurate_seek.
+// Input 0's hardware decode flags apply only to input 0, so input 1 stays on CPU.
+func appendBitmapSubtitlePrerollInputArgs(args []string, opts TranscodeOpts, analyzeDuration, probeSize string) []string {
+	if !bitmapSubtitlePrerollActive(opts) {
+		return args
+	}
+	if opts.bitmapSubtitleInputPath != "" {
+		args = append(args, "-f", "matroska")
+		if opts.bitmapSubtitleInputSeekSet {
+			args = append(args,
+				"-seek_timestamp", "1",
+				"-ss", formatMicroseconds(opts.bitmapSubtitleInputSeek),
+				"-noaccurate_seek",
+			)
+		}
+		return append(args, "-i", opts.bitmapSubtitleInputPath)
+	}
+	args = append(args,
+		"-fflags", "+genpts+fastseek",
+		"-analyzeduration", analyzeDuration,
+		"-probesize", probeSize,
+	)
+	if subSeek := bitmapSubtitlePrerollSeekSeconds(opts.SeekSeconds); subSeek > 0 {
+		args = append(args, "-ss", fmt.Sprintf("%.3f", subSeek), "-noaccurate_seek")
+	}
+	return append(args, "-i", opts.InputPath)
+}
+
+// appendBitmapSubtitlePrerollOutputArgs consumes input 1's video packets via
+// stream copy into the null muxer when falling back to a second open of
+// opts.InputPath, so FFmpeg keeps emitting sub2video heartbeats without
+// decoding video twice or stalling across quiet gaps / past the last cue.
+// A staged one-track .mks has no video stream and reaches the next cue or EOF
+// immediately, so it omits this output.
+func appendBitmapSubtitlePrerollOutputArgs(args []string, opts TranscodeOpts) []string {
+	if !bitmapSubtitlePrerollActive(opts) || opts.bitmapSubtitleInputPath != "" {
+		return args
+	}
+	return append(args,
+		"-map", "1:v:0",
+		"-c:v", codecCopyV3,
+		"-an", "-sn", "-dn",
+		"-f", ffmpegNullMuxer, "-",
+	)
 }
 
 // appendStreamSelectionArgs limits output to primary video/audio streams.
@@ -2967,7 +3102,7 @@ func toneMappedTextSubtitleFilter(opts TranscodeOpts) string {
 // appendToneMappedBitmapSubtitleArgs builds a complex graph that converts the
 // video before overlaying a bitmap subtitle and then restores encoder surfaces.
 func appendToneMappedBitmapSubtitleArgs(args []string, opts TranscodeOpts) []string {
-	subInput := fmt.Sprintf("[0:s:%d]", opts.SubtitleTrackIndex)
+	subInput := bitmapSubtitleInputPad(opts)
 	var graph string
 	before, after := bitmapSubtitleScale(opts)
 	scaleBeforeOverlay := before != ""
@@ -2994,7 +3129,7 @@ func appendToneMappedBitmapSubtitleArgs(args []string, opts TranscodeOpts) []str
 			}
 			mainPrefix := softwareToneMapUploadFilter(opts) + tonemap.IntelFilter(opts.ToneMapFilter, opts.ToneMapSourceKind, height)
 			postTail := qsvToneMapScaleFilter(postScale) + "," + tonemap.HDRMetadataRemovalFilter()
-			graph = gpuBitmapSubtitleGraph(mainPrefix, subInput, vaapiBitmapSubtitleUploadFilter, overlayVAAPIFilter, postTail, fit)
+			graph = gpuBitmapSubtitleGraph(mainPrefix, subInput, vaapiBitmapSubtitleUploadFilter, overlayVAAPIFilter, postTail, fit, bitmapSubtitleStagedActive(opts))
 		} else {
 			graph = openCLBitmapSubtitleGraph(opts, subInput)
 		}
@@ -3009,7 +3144,7 @@ func appendToneMappedBitmapSubtitleArgs(args []string, opts TranscodeOpts) []str
 				mainPrefix = joinFilters(mainPrefix, vaapiTargetScaleFilter(opts.TargetResolution))
 				postTail = vaapiNV12Filter + "," + tonemap.HDRMetadataRemovalFilter()
 			}
-			graph = gpuBitmapSubtitleGraph(mainPrefix, subInput, vaapiBitmapSubtitleUploadFilter, overlayVAAPIFilter, postTail, fit)
+			graph = gpuBitmapSubtitleGraph(mainPrefix, subInput, vaapiBitmapSubtitleUploadFilter, overlayVAAPIFilter, postTail, fit, bitmapSubtitleStagedActive(opts))
 		}
 	case transcodeHWNVENC:
 		cudaHandlesSource := tonemap.CUDASupportsSDR(opts.ToneMapFilter) || !tonemap.IsSDRSource(opts.ToneMapSourceKind)
@@ -3064,7 +3199,7 @@ func cudaToneMappedBitmapSubtitleGraph(opts TranscodeOpts, subInput string) stri
 		mainPrefix = tonemap.SourceParameters(opts.ToneMapSourceKind) + "," + tonemap.CUDAFilterWith(opts.ToneMapFilter, opts.ToneMapSourceKind, 0) + "," + nvencOverlayScaleFilter("")
 		postTail = nvencScaleFilter(opts.TargetResolution) + "," + tonemap.HDRMetadataRemovalFilter()
 	}
-	return gpuBitmapSubtitleGraph(mainPrefix, subInput, cudaBitmapSubtitleUploadFilter, overlayCUDAFilter, postTail, fit)
+	return gpuBitmapSubtitleGraph(mainPrefix, subInput, cudaBitmapSubtitleUploadFilter, overlayCUDAFilter, postTail, fit, bitmapSubtitleStagedActive(opts))
 }
 
 // openCLBitmapSubtitleGraph composites a bitmap subtitle onto an HDR frame
@@ -3099,7 +3234,7 @@ func openCLBitmapSubtitleGraph(opts TranscodeOpts, subInput string) string {
 		mainPrefix = softwareToneMapUploadFilter(opts) + tonemap.IntelOpenCLToneMapFilter(opts.ToneMapFilter, opts.ToneMapSourceKind, 0)
 		postTail = joinFilters(scale, tail, tonemap.HDRMetadataRemovalFilter())
 	}
-	return gpuBitmapSubtitleGraph(mainPrefix, subInput, openCLBitmapSubtitleUploadFilter, overlayOpenCLFilter, postTail, fit)
+	return gpuBitmapSubtitleGraph(mainPrefix, subInput, openCLBitmapSubtitleUploadFilter, overlayOpenCLFilter, postTail, fit, bitmapSubtitleStagedActive(opts))
 }
 
 // vaapiOpenCLToneMap reports whether a VAAPI recipe tone maps on OpenCL, as
@@ -3580,7 +3715,7 @@ func vtGPUTextSubtitleEligible(opts TranscodeOpts) bool {
 // video size to 1920x1080, keeps chroma offsets even-aligned on YUVA420P
 // overlays, and works uniformly with overlay_opencl's integer-only x/y and
 // overlay_vaapi's init-time coordinate evaluation.
-func gpuBitmapSubtitleGraph(mainPrefix, subInput, subUpload, gpuOverlay, postTail string, fit bool) string {
+func gpuBitmapSubtitleGraph(mainPrefix, subInput, subUpload, gpuOverlay, postTail string, fit, staged bool) string {
 	overlayTail := joinFilters(gpuOverlay, postTail)
 	if !fit {
 		if mainPrefix == "" {
@@ -3588,9 +3723,18 @@ func gpuBitmapSubtitleGraph(mainPrefix, subInput, subUpload, gpuOverlay, postTai
 		}
 		return "[0:v:0]" + mainPrefix + "[vmain];" + subInput + subUpload + "[sub];[vmain][sub]" + overlayTail + "[vout]"
 	}
-	mainSplit := "[0:v:0]split=3[bsmain][bsref1][bsref2];"
+	split := "split=3[bsmain][bsref1][bsref2];"
+	if staged {
+		// A staged subtitle-only .mks has no video stream to drive sub2video
+		// heartbeats, so keeping live reference branches would stall [bsmain]
+		// across long gaps between subtitle packets while scale's framesync
+		// pulls video up to the next subtitle PTS. One frame at PTS 0 supplies
+		// rw/rh/rdar for scale's default eof_action=repeat without blocking.
+		split = "split[bsmain][bsref];[bsref]trim=end_frame=1,setpts=0,split[bsref1][bsref2];"
+	}
+	mainSplit := "[0:v:0]" + split
 	if mainPrefix != "" {
-		mainSplit = "[0:v:0]" + mainPrefix + ",split=3[bsmain][bsref1][bsref2];"
+		mainSplit = "[0:v:0]" + mainPrefix + "," + split
 	}
 	return mainSplit +
 		gpuFittedSubtitleSubgraph(subInput, subUpload) +
@@ -3644,6 +3788,18 @@ func resolveBitmapSubtitleFit(opts TranscodeOpts) TranscodeOpts {
 func bitmapSubtitleComposite(opts TranscodeOpts, main, sub string) string {
 	if !fitsBitmapSubtitle(opts) {
 		return main + sub + "overlay=eof_action=pass"
+	}
+	if bitmapSubtitleStagedActive(opts) {
+		// A staged subtitle-only .mks has no video stream to drive sub2video
+		// heartbeats, so keeping [bsref] live would stall [bsmain] across long
+		// gaps between subtitle packets while scale's framesync pulls video up
+		// to the next subtitle PTS. One frame at PTS 0 supplies rw/rh/rdar for
+		// scale's default eof_action=repeat without blocking.
+		return main + "split[bsmain][bsrefin];" +
+			"[bsrefin]trim=end_frame=1,setpts=0[bsref];" +
+			sub + "premultiply=inplace=1[bspre];" +
+			"[bspre][bsref]scale=w='min(rw,iw*rw/(ih*rdar))':h='min(rh,ih*rdar*rh/iw)':eval=frame[bsub];" +
+			"[bsmain][bsub]overlay=x=(main_w-overlay_w)/2:y=(main_h-overlay_h)/2:eof_action=pass:alpha=premultiplied"
 	}
 	return main + "split[bsmain][bsref];" +
 		sub + "premultiply=inplace=1[bspre];" +
@@ -3716,9 +3872,9 @@ func bitmapSubtitleGraph(opts TranscodeOpts, sub, filters, tail string) string {
 // unavailable or fails verification. See appendSubtitleBurnInArgs for the TEXT
 // path, which must stay on CPU because libass is a software renderer.
 func appendBitmapSubtitleBurnInArgs(args []string, opts TranscodeOpts) []string {
-	// [0:s:N] indexes subtitle streams only, matching the si=N semantics of
+	// [N:s:track] indexes subtitle streams only, matching the si=N semantics of
 	// the text path — SubtitleTrackIndex is the embedded subtitle ordinal.
-	subInput := fmt.Sprintf("[0:s:%d]", opts.SubtitleTrackIndex)
+	subInput := bitmapSubtitleInputPad(opts)
 
 	var graph string
 	switch opts.HWAccel {
@@ -3738,7 +3894,7 @@ func appendBitmapSubtitleBurnInArgs(args []string, opts TranscodeOpts) []string 
 		} else {
 			postTail = qsvScaleFilter(opts.TargetResolution)
 		}
-		graph = gpuBitmapSubtitleGraph(mainPrefix, subInput, vaapiBitmapSubtitleUploadFilter, overlayVAAPIFilter, postTail, fit)
+		graph = gpuBitmapSubtitleGraph(mainPrefix, subInput, vaapiBitmapSubtitleUploadFilter, overlayVAAPIFilter, postTail, fit, bitmapSubtitleStagedActive(opts))
 	case "vaapi":
 		if opts.SoftwareVideoDecode {
 			graph = softwareDecodedBitmapBurnInGraph(opts, subInput, false)
@@ -3754,7 +3910,7 @@ func appendBitmapSubtitleBurnInArgs(args []string, opts TranscodeOpts) []string 
 		} else {
 			postTail = vaapiScaleFilter(opts.TargetResolution)
 		}
-		graph = gpuBitmapSubtitleGraph(mainPrefix, subInput, vaapiBitmapSubtitleUploadFilter, overlayVAAPIFilter, postTail, fit)
+		graph = gpuBitmapSubtitleGraph(mainPrefix, subInput, vaapiBitmapSubtitleUploadFilter, overlayVAAPIFilter, postTail, fit, bitmapSubtitleStagedActive(opts))
 	case transcodeHWNVENC:
 		if opts.SoftwareVideoDecode {
 			// CPU-decoded frames need no download; upload the composite to the
@@ -3775,7 +3931,7 @@ func appendBitmapSubtitleBurnInArgs(args []string, opts TranscodeOpts) []string 
 				mainPrefix = nvencOverlayScaleFilter("")
 				postTail = nvencScaleFilter(opts.TargetResolution)
 			}
-			graph = gpuBitmapSubtitleGraph(mainPrefix, subInput, cudaBitmapSubtitleUploadFilter, overlayCUDAFilter, postTail, fit)
+			graph = gpuBitmapSubtitleGraph(mainPrefix, subInput, cudaBitmapSubtitleUploadFilter, overlayCUDAFilter, postTail, fit, bitmapSubtitleStagedActive(opts))
 			break
 		}
 		// Fallback when overlay_cuda is unavailable or fails verification:
@@ -5510,6 +5666,12 @@ func (s *TranscodeSession) shutdown(removeOutput bool) error {
 	s.segmentGeneration++
 	s.segmentPruneRunning = false
 
+	// Remove this session's staged bitmap subtitle directory before returning.
+	// Process-only shutdown (CloseProcess) keeps s.outputDir and shared segments
+	// intact, so removing the session's own staging directory here avoids leaks
+	// across reconstruct retries and duplicate-race losers.
+	clearStagedBitmapSubtitle(&s.opts)
+
 	// Clean up temporary directory.
 	if removeOutput && s.outputDir != "" {
 		s.outputRemoved = true
@@ -5995,6 +6157,20 @@ func (s *TranscodeSession) restart(
 		opts.subtitleCueFile = subtitleCueFileName(s.subtitleCueBase + s.segmentGeneration)
 		s.mu.Unlock()
 	}
+	// Resolve (and, on first seek, stage) the active bitmap subtitle display
+	// set under a bounded restart budget detached from request cancellation so
+	// a disconnected segment request cannot abort a restart mid-flight.
+	if err := prepareBitmapSubtitleInput(context.WithoutCancel(ctx), &opts, restartBitmapStageTimeout); err != nil {
+		clearStagedBitmapSubtitle(&opts)
+		slog.InfoContext(ctx, "bitmap burn-in subtitle preparation failed on restart; using bounded preroll fallback",
+			"component", "playback", "playback_session_id", opts.LogSessionID(),
+			"subtitle_track", opts.SubtitleTrackIndex, "error", err)
+	}
+	cleanupNewBitmapStage := func() {
+		if opts.bitmapSubtitleStageDir != "" && opts.bitmapSubtitleStageDir != previousOpts.bitmapSubtitleStageDir {
+			clearStagedBitmapSubtitle(&opts)
+		}
+	}
 
 	// Old segments are only reusable when this generation emits the same recipe
 	// as the previous one; otherwise they, and the manifest describing them,
@@ -6031,6 +6207,7 @@ func (s *TranscodeSession) restart(
 	stdinPipe, err := cmd.StdinPipe()
 	if err != nil {
 		cancel()
+		cleanupNewBitmapStage()
 		s.mu.Lock()
 		flight.err = err
 		s.restarting = nil
@@ -6058,6 +6235,7 @@ func (s *TranscodeSession) restart(
 		processmetrics.Record(processmetrics.Transcode, nil, err, ctx.Err())
 		cancel()
 		releaseHWDevice()
+		cleanupNewBitmapStage()
 		s.mu.Lock()
 		flight.err = err
 		s.restarting = nil
@@ -6076,6 +6254,7 @@ func (s *TranscodeSession) restart(
 		cancel()
 		_ = cmd.Wait()
 		releaseHWDevice()
+		cleanupNewBitmapStage()
 		s.mu.Lock()
 		flight.err = errSessionClosing
 		s.restarting = nil
