@@ -186,7 +186,7 @@ type pushSendResult struct {
 	RelayRequestID   string
 	UpstreamReason   string
 	Message          string
-	TerminalDevice   bool
+	deviceResult     *pushDeviceResult
 }
 
 type pushSender struct {
@@ -300,30 +300,21 @@ func (s *pushSender) processAttempt(ctx context.Context, attempt PushDeliveryAtt
 	attemptNumber := attempt.AttemptNumber + 1
 	if result.OK {
 		return s.finalizeResult(ctx, attempt, PushOutcomeDelivered, result.UpstreamReason, "",
-			&result.HTTPStatus, result.RelayRequestID, nil, &pushDeviceResult{device: device})
+			&result.HTTPStatus, result.RelayRequestID, nil, result.deviceResult)
 	}
 
 	statusPtr := (*int)(nil)
 	if result.HTTPStatus > 0 {
 		statusPtr = &result.HTTPStatus
 	}
-	code := result.UpstreamReason
-	if code == "" {
-		code = result.Message
-	}
-	if code == "" {
-		code = "push_delivery_failed"
-	}
-	// The device's failure, and its disabling for a rejected token, commit
-	// with the attempt's outcome and only under its claim: a send counts once,
-	// and a rejected device can't stay enabled after its attempt failed.
-	failure := &pushDeviceResult{device: device, code: code, disable: result.TerminalDevice}
+	// Only relay responses carry a device result. In particular, refusing
+	// to replay an old attempt says nothing about the current registration.
 	delay, more := pushRetryDelayWithHint(attemptNumber, result.RetryAfter)
-	if more && !result.TerminalDevice && retryableHTTPStatus(result.HTTPStatus) {
+	if more && retryableHTTPStatus(result.HTTPStatus) {
 		nextRetry := time.Now().Add(delay)
-		return s.finalizeResult(ctx, attempt, PushOutcomeRetrying, result.UpstreamReason, result.Message, statusPtr, result.RelayRequestID, &nextRetry, failure)
+		return s.finalizeResult(ctx, attempt, PushOutcomeRetrying, result.UpstreamReason, result.Message, statusPtr, result.RelayRequestID, &nextRetry, result.deviceResult)
 	}
-	return s.finalizeResult(ctx, attempt, PushOutcomeFailed, result.UpstreamReason, result.Message, statusPtr, result.RelayRequestID, nil, failure)
+	return s.finalizeResult(ctx, attempt, PushOutcomeFailed, result.UpstreamReason, result.Message, statusPtr, result.RelayRequestID, nil, result.deviceResult)
 }
 
 func (s *pushSender) finalize(ctx context.Context, attempt PushDeliveryAttempt, outcome string, reason, message string, statusPtr *int, relayRequestID string, nextRetryAt *time.Time) *PushDeliveryAttempt {
@@ -500,7 +491,7 @@ func (s *pushSender) prepareRelayCredential(ctx context.Context) (PushRelayCrede
 	if RelayCredentialNeedsRenewal(s.now(), current.ExpiresAt, current.DeploymentID) {
 		result, err := RenewRelayCredential(ctx, s.settings, s.client, current)
 		if err == nil {
-			return result.Credential, nil
+			return s.adoptStoredRelayCredential(result.Credential)
 		}
 		if code, rejected := relayCredentialRejection(err); rejected {
 			return s.handleRelayRejectionLocked(ctx, current, code)
@@ -570,7 +561,7 @@ func (s *pushSender) recoverRelayCredential(ctx context.Context, failed PushRela
 	}
 	result, err := RenewRelayCredential(ctx, s.settings, s.client, current)
 	if err == nil {
-		return result.Credential, nil
+		return s.adoptStoredRelayCredential(result.Credential)
 	}
 	if rejectionCode, rejected := relayCredentialRejection(err); rejected {
 		// Past the renewal grace, or no longer the relay's current
@@ -777,6 +768,7 @@ func (s *pushSender) postRelay(ctx context.Context, attempt PushDeliveryAttempt,
 			OK:             true,
 			HTTPStatus:     resp.StatusCode,
 			RelayRequestID: parsed.RequestID,
+			deviceResult:   &pushDeviceResult{device: device},
 		}
 	}
 
@@ -800,7 +792,7 @@ func (s *pushSender) postRelay(ctx context.Context, attempt PushDeliveryAttempt,
 		RelayRequestID: parsed.Error.RequestID,
 		UpstreamReason: code,
 		Message:        strings.TrimSpace(message),
-		TerminalDevice: shouldRetireDevice(device, resp.StatusCode, parsed),
+		deviceResult:   &pushDeviceResult{device: device, code: code, disable: shouldRetireDevice(device, resp.StatusCode, parsed)},
 	}
 }
 

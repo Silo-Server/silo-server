@@ -21,8 +21,10 @@ token.
 The server sends each alert with its attempt ID as the relay idempotency key.
 The first worker to submit an attempt records the start time and a digest of the
 relay origin, deployment and device registration under the current database
-claim. A renewed capability for the same deployment can replay that key. If
-the relay rejects the first submission before dispatch, the worker can record
+claim. A renewed capability for the same deployment can replay that key.
+The sender saves a renewal only if the stored origin, deployment and capability
+still match. A concurrent rotation, replacement or clear takes precedence.
+If the relay rejects the first submission before dispatch, the worker can record
 a replacement deployment before trying again.
 
 A reclaimed attempt with an unknown owner, a changed destination or less than
@@ -35,7 +37,9 @@ A terminal provider rejection ends that attempt. Only a device rejection for
 the same registration can disable the device. The server reads
 `provider_reason`, `device_action` and the optional APNs `invalidated_at_ms`
 from the relay error, with a fallback to older relay messages. A newer
-registration survives a delayed provider response.
+registration survives a delayed provider response. Only a relay response
+updates device history. A local refusal to replay or a transport failure
+appears on the attempt alone.
 
 ## Discovery
 

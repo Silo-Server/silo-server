@@ -187,11 +187,11 @@ func TestPushSenderRenewsExpiredCapabilityAndRetriesStableDelivery(t *testing.T)
 	}))
 	defer server.Close()
 
-	store := mapSettingStore{
+	store := &atomicRelaySettings{lockedRelaySettings: lockedRelaySettings{values: map[string]string{
 		SettingPushRelayURL:          server.URL,
 		SettingPushRelayDeploymentID: "deployment-renew",
 		SettingPushRelayAPIKey:       "expired-capability",
-	}
+	}}}
 	sender := newPushSender(nil, nil, nil, NewSettings(store))
 	sender.client = server.Client()
 	sender.developmentRelayURL = server.URL
@@ -204,7 +204,7 @@ func TestPushSenderRenewsExpiredCapabilityAndRetriesStableDelivery(t *testing.T)
 	if !result.OK || result.RelayRequestID != "relay-request-renewed" {
 		t.Fatalf("result = %+v", result)
 	}
-	if got := store[SettingPushRelayAPIKey]; got != "renewed-capability" {
+	if got := store.values[SettingPushRelayAPIKey]; got != "renewed-capability" {
 		t.Fatalf("stored renewed capability = %q", got)
 	}
 	if len(sendKeys) != 2 || sendKeys[0] != "attempt-renew" || sendKeys[1] != "attempt-renew" {

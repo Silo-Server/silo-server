@@ -220,6 +220,12 @@ func TestPushRetryKeepsRelayOwnerDB(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			// A newer delivery recorded a failure on the current registration.
+			var failureAt time.Time
+			if err := h.pool.QueryRow(ctx, `UPDATE push_devices SET last_failure_code='newer', last_failure_at=now()
+				WHERE id=$1 RETURNING last_failure_at`, h.device.ID).Scan(&failureAt); err != nil {
+				t.Fatal(err)
+			}
 			update := "next_retry_at=now()-interval '1 second'"
 			if tc == "expired" {
 				update += ", relay_started_at=now()-interval '24 hours'"
@@ -235,7 +241,9 @@ func TestPushRetryKeepsRelayOwnerDB(t *testing.T) {
 				t.Fatalf("reclaim %v: %v", rows, err)
 			}
 			result := h.sender.processAttempt(ctx, rows[0])
-			if tc == "same" || tc == "refreshed" {
+			wantDelivery := tc == "same" || tc == "refreshed"
+			h.checkRetryDeviceHistory(t, failureAt, wantDelivery)
+			if wantDelivery {
 				if result == nil || result.Outcome != PushOutcomeDelivered || calls != 2 {
 					t.Fatalf("same ledger result %+v calls %d", result, calls)
 				}
@@ -249,6 +257,24 @@ func TestPushRetryKeepsRelayOwnerDB(t *testing.T) {
 				t.Fatalf("result %+v calls %d want unknown after %d", result, calls, want)
 			}
 		})
+	}
+}
+
+func (h *pushLeaseHarness) checkRetryDeviceHistory(t *testing.T, failureAt time.Time, delivered bool) {
+	t.Helper()
+	var code *string
+	var failedAt *time.Time
+	if err := h.pool.QueryRow(t.Context(), `SELECT last_failure_code, last_failure_at FROM push_devices WHERE id=$1`, h.device.ID).Scan(&code, &failedAt); err != nil {
+		t.Fatal(err)
+	}
+	if delivered {
+		if code != nil || failedAt != nil {
+			t.Fatal("accepted retry left a stale failure on the matching registration")
+		}
+		return
+	}
+	if code == nil || *code != "newer" || failedAt == nil || !failedAt.Equal(failureAt) {
+		t.Fatal("local replay refusal changed device history")
 	}
 }
 
