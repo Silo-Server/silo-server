@@ -121,8 +121,12 @@ func TestLiveSummaryErrorsAreNotEmptyCounts(t *testing.T) {
 	if _, err := collectLiveScanSummary(t.Context(), db); !errors.Is(err, errUnavailableCount) {
 		t.Errorf("scan: %v", err)
 	}
+	jobs, err := selectedArtworkJobs([]string{"1"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	db.failOn = "target_type = 'person'"
-	if _, err := collectLiveArtworkSummary(t.Context(), db, ""); !errors.Is(err, errUnavailableCount) {
+	if _, err := collectLiveArtworkSummary(t.Context(), db, "", jobs, 1, 2); !errors.Is(err, errUnavailableCount) {
 		t.Errorf("artwork: %v", err)
 	}
 	db.failOn = "metadata_refresh_attempted_at"
@@ -141,14 +145,36 @@ func TestLiveRejectsNoTargets(t *testing.T) {
 	}
 }
 
+type artworkScopeDB struct{ captureQueryDB }
+
+func (db *artworkScopeDB) queryLines(ctx context.Context, sql string) ([]string, error) {
+	if !strings.Contains(sql, "FROM metadata_image_cache_jobs") {
+		return db.captureQueryDB.queryLines(ctx, sql)
+	}
+	if !strings.Contains(sql, "m.media_folder_id IN (1,2)") {
+		return nil, errors.New("artwork query omitted the selected libraries")
+	}
+	if strings.Contains(sql, "WHERE NOT EXISTS") {
+		return []string{"2000000"}, nil
+	}
+	if !strings.Contains(sql, "to_timestamp(1000000 /") || !strings.Contains(sql, "to_timestamp(2000000 /") {
+		return nil, errors.New("artwork query omitted the scan or drain timestamp")
+	}
+	return []string{"item\tposter\tsucceeded\t2", "episode\tstill\tfailed\t1", "person\tprofile\tsucceeded\t5"}, nil
+}
+
 func TestLiveArtworkRequiresAcceptedOrRunningTask(t *testing.T) {
 	for _, code := range []int{http.StatusConflict, http.StatusForbidden} {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(code) }))
 		report := &LiveReport{}
-		err := runLiveArtworkPhase(t.Context(), LiveConfig{}, newLiveAPIClient(srv.URL), &captureQueryDB{}, &liveSampler{}, func(context.Context, string, time.Duration) {}, report)
+		scan := &liveScanScope{libraryIDs: []string{"2", "1"}, startMicros: 1_000_000}
+		err := runLiveArtworkPhase(t.Context(), LiveConfig{}, newLiveAPIClient(srv.URL), &artworkScopeDB{}, &liveSampler{}, func(context.Context, string, time.Duration) {}, scan, report)
 		srv.Close()
-		if code == http.StatusConflict && (err != nil || report.Artwork == nil) {
-			t.Fatalf("running task: %v", err)
+		if code == http.StatusConflict {
+			a := report.Artwork
+			if err != nil || a == nil || a.NonPersonScope != artworkOutcomeScope || a.NonPersonSucceeded != 2 || a.NonPersonFailed != 1 || a.PersonSucceeded != 5 {
+				t.Fatalf("running task: %+v, %v", a, err)
+			}
 		}
 		if code == http.StatusForbidden && (err == nil || report.ArtworkCache != nil) {
 			t.Fatalf("rejected trigger gave phase %+v, error %v", report.ArtworkCache, err)
@@ -161,7 +187,7 @@ func TestCompareLiveArtworkIncludesJobOutcomes(t *testing.T) {
 		return &Report{Kind: ReportKindLive, Live: &LiveReport{
 			Workload:     LiveWorkload{FilesSHA256: "same"},
 			ArtworkCache: &LivePhaseMetrics{WallS: float64(succeeded)},
-			Artwork:      &LiveArtworkSummary{NonPersonSucceeded: succeeded, NonPersonFailed: failed},
+			Artwork:      &LiveArtworkSummary{NonPersonScope: artworkOutcomeScope, NonPersonSucceeded: succeeded, NonPersonFailed: failed},
 		}}
 	}
 	base, candidate := makeReport(10, 0), makeReport(8, 2)
@@ -177,6 +203,10 @@ func TestCompareLiveArtworkIncludesJobOutcomes(t *testing.T) {
 	}
 	if len(outcomes) != 0 {
 		t.Errorf("missing artwork regressions %v in %v", outcomes, rows)
+	}
+	candidate.Live.Artwork.NonPersonScope = ""
+	if _, err := CompareReports(base, candidate); err == nil {
+		t.Error("compared selected artwork outcomes with a legacy server total")
 	}
 	candidate.Live.Artwork = nil
 	if _, err := CompareReports(base, candidate); err == nil {

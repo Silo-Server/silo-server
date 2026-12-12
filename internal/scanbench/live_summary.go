@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -51,31 +50,80 @@ func collectLiveScanSummary(ctx context.Context, db liveSQL) (LiveScanSummary, e
 	return s, nil
 }
 
-func collectLiveArtworkSummary(ctx context.Context, db liveSQL, configDir string) (LiveArtworkSummary, error) {
-	var a LiveArtworkSummary
-	err := readLiveCounts(ctx, db, []liveCount{
-		{&a.NonPersonSucceeded, `SELECT count(*) FROM metadata_image_cache_jobs WHERE target_type <> 'person' AND status = 'succeeded'`},
-		{&a.NonPersonFailed, `SELECT count(*) FROM metadata_image_cache_jobs WHERE target_type <> 'person' AND status = 'failed'`},
-		{&a.NonPersonRemaining, `SELECT count(*) FROM metadata_image_cache_jobs WHERE target_type <> 'person' AND status IN ('queued','running')`},
-		{&a.PersonSucceeded, `SELECT count(*) FROM metadata_image_cache_jobs WHERE target_type = 'person' AND status = 'succeeded'`},
-		{&a.PersonQueued, `SELECT count(*) FROM metadata_image_cache_jobs WHERE target_type = 'person' AND status IN ('queued','running')`},
-	})
+const liveClockSQL = `(extract(epoch FROM statement_timestamp()) * 1000000)::bigint`
+
+// Scanning can finish artwork before the explicit image task starts. Use
+// the database clock for both ends of the interval and for job timestamps.
+func readScanBaseline(ctx context.Context, db liveSQL) (done int, startMicros int64, err error) {
+	lines, err := db.queryLines(ctx, `SELECT count(*), `+liveClockSQL+`
+		FROM scan_runs WHERE status IN ('completed','failed','cancelled')`)
+	if err != nil {
+		return 0, 0, err
+	}
+	if len(lines) != 1 {
+		return 0, 0, fmt.Errorf("expected one scan baseline, got %d", len(lines))
+	}
+	_, err = fmt.Sscan(lines[0], &done, &startMicros)
+	return done, startMicros, err
+}
+
+const artworkOutcomeScope = "selected_libraries_scan_through_drain"
+
+// series_id is the owning item for every non-person target, including
+// movies, localizations, backdrops and episodes. EXISTS counts a shared
+// item once even when it appears in multiple selected libraries.
+func selectedArtworkJobs(libraryIDs []string) (string, error) {
+	ids, err := liveLibraryIDs(libraryIDs)
+	if err != nil {
+		return "", err
+	}
+	if len(ids) == 0 {
+		return "", errors.New("no libraries for artwork measurement")
+	}
+	return `FROM metadata_image_cache_jobs j WHERE j.target_type <> 'person'
+		AND EXISTS (SELECT 1 FROM media_item_libraries m
+		            WHERE m.content_id = j.series_id AND m.media_folder_id IN (` + strings.Join(ids, ",") + `))`, nil
+}
+
+func collectLiveArtworkSummary(ctx context.Context, db liveSQL, configDir, jobs string, startMicros, endMicros int64) (LiveArtworkSummary, error) {
+	if startMicros <= 0 || endMicros < startMicros {
+		return LiveArtworkSummary{}, errors.New("invalid artwork observation window")
+	}
+	// MarkFailed sets updated_at only. MarkSucceeded sets completed_at.
+	// The queue reuses job IDs, so created_at would miss fresh attempts.
+	lines, err := db.queryLines(ctx, fmt.Sprintf(`
+		SELECT j.target_type, j.image_type, j.status, count(*) %s
+		AND j.status IN ('succeeded','failed')
+		AND CASE WHEN j.status = 'failed' THEN j.updated_at ELSE j.completed_at END
+		    BETWEEN to_timestamp(%d / 1000000.0) AND to_timestamp(%d / 1000000.0)
+		GROUP BY 1, 2, 3
+		UNION ALL
+		SELECT target_type, image_type, status, count(*) FROM metadata_image_cache_jobs
+		WHERE target_type = 'person' AND status IN ('succeeded','queued','running')
+		GROUP BY 1, 2, 3`, jobs, startMicros, endMicros))
 	if err != nil {
 		return LiveArtworkSummary{}, err
 	}
-	lines, err := db.queryLines(ctx, `SELECT target_type || ':' || image_type, count(*) FROM metadata_image_cache_jobs WHERE status = 'succeeded' GROUP BY 1 ORDER BY 2 DESC`)
-	if err != nil {
-		return LiveArtworkSummary{}, err
-	}
-	if len(lines) > 0 {
-		a.ByTargetImage = make(map[string]int, len(lines))
-		for _, line := range lines {
-			k, v, ok := strings.Cut(line, "\t")
-			n, err := strconv.Atoi(v)
-			if !ok || err != nil {
-				return LiveArtworkSummary{}, errors.New("invalid artwork count by type")
-			}
-			a.ByTargetImage[k] = n
+	a := LiveArtworkSummary{NonPersonScope: artworkOutcomeScope, ByTargetImage: make(map[string]int)}
+	for _, line := range lines {
+		var target, image, status string
+		var n int
+		if _, err := fmt.Sscan(line, &target, &image, &status, &n); err != nil {
+			return LiveArtworkSummary{}, fmt.Errorf("invalid artwork count: %w", err)
+		}
+		succeeded := status == "succeeded"
+		if succeeded {
+			a.ByTargetImage[target+":"+image] = n
+		}
+		switch {
+		case target == "person" && succeeded:
+			a.PersonSucceeded += n
+		case target == "person":
+			a.PersonQueued += n
+		case succeeded:
+			a.NonPersonSucceeded += n
+		case status == "failed":
+			a.NonPersonFailed += n
 		}
 	}
 	if configDir != "" {
@@ -103,7 +151,7 @@ func queryPeopleCounts(ctx context.Context, db liveSQL) (peopleCounts, error) {
 		           AND metadata_refresh_outcome IS NULL
 		           AND metadata_refresh_due_at IS NULL
 		           AND metadata_refresh_attempted_at > NOW() - make_interval(secs => %d)),
-		       (extract(epoch FROM statement_timestamp()) * 1000000)::bigint
+		       `+liveClockSQL+`
 		FROM people`, int(catalog.PersonRefreshRetryAfter.Seconds())))
 	if err != nil {
 		return peopleCounts{}, err

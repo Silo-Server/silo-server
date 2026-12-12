@@ -107,6 +107,13 @@ The scan summary counts files and episodes across the entire server. Only
 the selected libraries contribute to the workload fingerprint. The summary
 includes the number of failed scans and omits their error messages.
 
+Artwork outcomes count each job for an item in the selected libraries once,
+including its season, episode and localized images. The window runs from the
+scan baseline until those libraries have no queued or running artwork jobs.
+This includes work completed during scanning and excludes older outcomes.
+Person jobs and the artwork directory size still cover the entire server.
+Regenerate live artwork reports that lack `non_person_scope` before comparing.
+
 ## Live accuracy
 
 Pass the same manifest file to both runs. Include only the libraries and titles

@@ -216,6 +216,9 @@ func compareLiveReports(cb *compareBuilder, bl, cl *LiveReport) error {
 		return errors.New("artwork comparison requires job outcomes for both runs")
 	}
 	if bl.Artwork != nil && cl.Artwork != nil {
+		if bl.Artwork.NonPersonScope != artworkOutcomeScope || cl.Artwork.NonPersonScope != artworkOutcomeScope {
+			return errors.New("artwork outcomes require selected library counts: regenerate both reports with scanbench live")
+		}
 		cb.add("Artwork succeeded", "jobs", float64(bl.Artwork.NonPersonSucceeded), float64(cl.Artwork.NonPersonSucceeded), true)
 		cb.add("Artwork failed", "jobs", float64(bl.Artwork.NonPersonFailed), float64(cl.Artwork.NonPersonFailed), false)
 		cb.add("Artwork disk", "MiB", bl.Artwork.ArtworkDiskMiB, cl.Artwork.ArtworkDiskMiB, false)

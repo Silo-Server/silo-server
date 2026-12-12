@@ -86,9 +86,10 @@ type LiveScanSummary struct {
 
 // LiveArtworkSummary breaks down cached artwork jobs by target and image type.
 type LiveArtworkSummary struct {
+	NonPersonScope     string         `json:"non_person_scope"`
 	NonPersonSucceeded int            `json:"non_person_succeeded"`
 	NonPersonFailed    int            `json:"non_person_failed"`
-	NonPersonRemaining int            `json:"non_person_remaining"`
+	NonPersonRemaining int            `json:"non_person_remaining"` // Zero at the drain snapshot.
 	PersonSucceeded    int            `json:"person_succeeded"`
 	PersonQueued       int            `json:"person_queued"`
 	ByTargetImage      map[string]int `json:"by_target_image,omitempty"`
@@ -211,12 +212,13 @@ func RunLiveBenchmark(ctx context.Context, cfg LiveConfig) (*LiveReport, error) 
 		profiles.schedule(profileCtx, phaseCtx, label, delay)
 	}
 
-	libIDs, err := runLiveScanPhase(ctx, cfg, client, db, sampler, scheduleProfile, report)
+	scan, err := runLiveScanPhase(ctx, cfg, client, db, sampler, scheduleProfile, report)
 	if err != nil {
 		return nil, err
 	}
+	libIDs := scan.libraryIDs
 	if cfg.WaitArtwork {
-		if err := runLiveArtworkPhase(ctx, cfg, client, db, sampler, scheduleProfile, report); err != nil {
+		if err := runLiveArtworkPhase(ctx, cfg, client, db, sampler, scheduleProfile, scan, report); err != nil {
 			return nil, err
 		}
 	}
@@ -312,7 +314,10 @@ func setupLiveLibraries(ctx context.Context, cfg LiveConfig, client *liveAPIClie
 	return libIDs, nil
 }
 
-const scanBaselineSQL = `SELECT count(*) FROM scan_runs WHERE status IN ('completed','failed','cancelled')`
+type liveScanScope struct {
+	libraryIDs  []string
+	startMicros int64
+}
 
 func runLiveScanPhase(
 	ctx context.Context,
@@ -322,7 +327,7 @@ func runLiveScanPhase(
 	sampler *liveSampler,
 	scheduleProfile func(context.Context, string, time.Duration),
 	report *LiveReport,
-) ([]string, error) {
+) (*liveScanScope, error) {
 	phaseCtx, cancelPhase := context.WithCancel(ctx)
 	defer cancelPhase()
 	beforeTuples, err := queryTableTuplesLive(ctx, db)
@@ -330,7 +335,7 @@ func runLiveScanPhase(
 		return nil, fmt.Errorf("read table statistics: %w", err)
 	}
 	beforeProm := scrapePromSnapshot(ctx, cfg.MetricsURL)
-	priorDone, err := querySingleInt(ctx, db, scanBaselineSQL)
+	priorDone, startMicros, err := readScanBaseline(ctx, db)
 	if err != nil {
 		return nil, fmt.Errorf("scan completion baseline: %w", err)
 	}
@@ -355,7 +360,7 @@ func runLiveScanPhase(
 	if err != nil {
 		return nil, fmt.Errorf("scan counts: %w", err)
 	}
-	return libIDs, nil
+	return &liveScanScope{libraryIDs: libIDs, startMicros: startMicros}, nil
 }
 
 func runLiveArtworkPhase(
@@ -365,8 +370,13 @@ func runLiveArtworkPhase(
 	db liveSQL,
 	sampler *liveSampler,
 	scheduleProfile func(context.Context, string, time.Duration),
+	scan *liveScanScope,
 	report *LiveReport,
 ) error {
+	jobs, err := selectedArtworkJobs(scan.libraryIDs)
+	if err != nil {
+		return err
+	}
 	phaseCtx, cancelPhase := context.WithCancel(ctx)
 	defer cancelPhase()
 	beforeTuples, err := queryTableTuplesLive(ctx, db)
@@ -381,7 +391,8 @@ func runLiveArtworkPhase(
 		return fmt.Errorf("trigger artwork cache: %w", err)
 	}
 	scheduleProfile(phaseCtx, "artwork", 3*time.Second)
-	if err := waitNonPersonArtworkDrained(ctx, db, cfg.PollInterval); err != nil {
+	endMicros, err := waitNonPersonArtworkDrained(ctx, db, cfg.PollInterval, jobs)
+	if err != nil {
 		return fmt.Errorf("wait artwork cache: %w", err)
 	}
 	cancelPhase()
@@ -393,7 +404,7 @@ func runLiveArtworkPhase(
 	afterProm := scrapePromSnapshot(ctx, cfg.MetricsURL)
 	artPhase := buildLivePhase(sampler, startSample, endSample, beforeProm, afterProm, beforeTuples, afterTuples)
 	report.ArtworkCache = &artPhase
-	artSummary, err := collectLiveArtworkSummary(ctx, db, cfg.ArtworkConfigOn)
+	artSummary, err := collectLiveArtworkSummary(ctx, db, cfg.ArtworkConfigOn, jobs, scan.startMicros, endMicros)
 	if err != nil {
 		return fmt.Errorf("artwork counts: %w", err)
 	}
@@ -629,21 +640,22 @@ func waitScanAndMatchDrained(ctx context.Context, db liveSQL, poll time.Duration
 	}
 }
 
-func waitNonPersonArtworkDrained(ctx context.Context, db liveSQL, poll time.Duration) error {
+func waitNonPersonArtworkDrained(ctx context.Context, db liveSQL, poll time.Duration, jobs string) (int64, error) {
+	// Include any existing backlog for the selected libraries. Take the
+	// cutoff from the same snapshot in which the queue is empty.
+	query := `SELECT ` + liveClockSQL + ` WHERE NOT EXISTS (
+		SELECT 1 ` + jobs + ` AND j.status IN ('queued','running'))`
 	for {
-		remaining, err := querySingleInt(ctx, db, `
-			SELECT count(*) FROM metadata_image_cache_jobs
-			WHERE target_type <> 'person' AND status IN ('queued','running')
-		`)
+		lines, err := db.queryLines(ctx, query)
 		if err != nil {
-			return err
+			return 0, err
 		}
-		if remaining == 0 {
-			return nil
+		if len(lines) == 1 {
+			return strconv.ParseInt(lines[0], 10, 64)
 		}
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			return 0, ctx.Err()
 		case <-time.After(poll):
 		}
 	}
