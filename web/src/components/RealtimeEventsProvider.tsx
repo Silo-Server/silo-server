@@ -1,3 +1,4 @@
+import { recordEarlyImportEvent } from "@/hooks/queries/history-import-start";
 import { adminImportScope, type AdminImportRun } from "@/api/v2/adminHistoryImports";
 import { latestImportRun, type PersonalImportRun } from "@/api/v2/historyImportTypes";
 import { jellyfinCompatStatusKey } from "@/api/v2/jellyfinStatusCache";
@@ -468,6 +469,14 @@ function updateHistoryImportCaches(
   if (run?.id && authority.profileId) {
     const scope = adminImportScope(authority);
     const terminal = ["completed", "failed", "cancelled"].includes(run.status);
+    const event = {
+      ...run,
+      terminal,
+      error_message: run.status === "cancelled" ? undefined : run.error_message,
+      warnings: run.warnings ?? [],
+      unmatched_samples: run.unmatched_samples ?? [],
+    };
+    recordEarlyImportEvent(queryClient, scope, { ...event, cancelable: false });
     const update = (previous?: AdminImportRun) => {
       if (
         !previous ||
@@ -478,12 +487,8 @@ function updateHistoryImportCaches(
         return;
       return latestImportRun(previous, {
         ...previous,
-        ...run,
-        terminal,
+        ...event,
         cancelable: previous.cancelable && !terminal,
-        error_message: run.status === "cancelled" ? undefined : run.error_message,
-        warnings: run.warnings ?? [],
-        unmatched_samples: run.unmatched_samples ?? [],
       });
     };
     queryClient.setQueryData<PersonalImportRun>([...historyImportKeys.run(run.id), scope], update);

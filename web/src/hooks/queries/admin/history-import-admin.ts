@@ -1,3 +1,4 @@
+import { importStartOptions } from "@/hooks/queries/history-import-start";
 import { latestImportRun } from "@/api/v2/historyImportTypes";
 import {
   type QueryClient,
@@ -123,9 +124,11 @@ export function useCreateAdminRunForMapping() {
   const queryClient = useQueryClient();
   const scope = adminImportScope();
   return useMutation({
+    ...importStartOptions(scope),
     retry: false,
     mutationFn: ({ id, lookbackHours }: AdminRunStart) => createAdminImportRun(id, lookbackHours),
-    onSuccess: (run) => {
+    onSuccess: (response, _, start) => {
+      const run = start.reconcile(response);
       recordRunResponse(queryClient, scope, run);
       toast.success(t("web.admin.historyImport.toast.importQueued"));
       queryClient.invalidateQueries({ queryKey: ["admin", "historyImportAdminRuns"] });
@@ -143,11 +146,12 @@ export function useAdminBulkRun() {
   const queryClient = useQueryClient();
   const scope = adminImportScope();
   return useMutation({
+    ...importStartOptions(scope),
     retry: false,
     mutationFn: ({ id, lookbackHours }: AdminRunStart) => bulkAdminImportRuns(id, lookbackHours),
-    onSuccess: (data) => {
+    onSuccess: (data, _, start) => {
       for (const outcome of data.outcomes)
-        if (outcome.run) recordRunResponse(queryClient, scope, outcome.run);
+        if (outcome.run) recordRunResponse(queryClient, scope, start.reconcile(outcome.run));
       toast.success(
         t("web.admin.historyImport.toast.bulkQueued", {
           accepted: data.accepted,

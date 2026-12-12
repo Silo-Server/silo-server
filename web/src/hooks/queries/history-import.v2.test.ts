@@ -67,20 +67,23 @@ describe("durable personal import monitor", () => {
     expect(client.getQueryData(key)).toMatchObject({ status: "completed" });
   });
 
-  it.each([25, 50])(
-    "keeps live progress when a history list read with %i fetched finishes late",
-    async (fetched) => {
+  it.each([
+    [25, "history_created"],
+    [50, "history_created"],
+    [50, "favorites_imported"],
+    [50, "ratings_imported"],
+  ] as const)(
+    "keeps newer counts when a list read with %i fetched and fewer %s finishes late",
+    async (fetched, counter) => {
       const client = new QueryClient();
       const key = [...historyImportKeys.runs(), ":1:owner"];
       vi.mocked(v2).mockImplementationOnce(async () => {
-        client.setQueryData(key, [
-          { id: "run", status: "running", fetched: 50, history_created: 60 },
-        ]);
-        return { items: [{ id: "run", status: "running", fetched, history_created: 40 }] } as never;
+        client.setQueryData(key, [{ id: "run", status: "running", fetched: 50, [counter]: 60 }]);
+        return { items: [{ id: "run", status: "running", fetched, [counter]: 40 }] } as never;
       });
       renderHook(() => useHistoryImportRuns(), { wrapper: wrapper(client) });
       await act(async () => {});
-      expect(client.getQueryData(key)).toMatchObject([{ fetched: 50, history_created: 60 }]);
+      expect(client.getQueryData(key)).toMatchObject([{ fetched: 50, [counter]: 60 }]);
     },
   );
 

@@ -1,3 +1,4 @@
+import { useCreateHistoryImportRun } from "@/hooks/queries/history-import";
 import { useAdminHistoryImportRuns } from "@/hooks/queries/admin/history-import-admin";
 import { adminImportScope } from "@/api/v2/adminHistoryImports";
 import { adminSessionsKey } from "@/api/v2/adminSessionsCache";
@@ -1216,6 +1217,43 @@ describe("RealtimeEventsProvider", () => {
     expect(
       client.getQueryData([...adminKeys.historyImportAdminRun("run"), adminImportScope()]),
     ).toBeUndefined();
+  });
+
+  it("keeps completion before the start response identifies a new run", async () => {
+    setProfileId("primary");
+    mockState.profile = { id: "primary", has_pin: false };
+    const client = new QueryClient();
+    await renderProvider(client);
+    const { result } = renderHook(() => useCreateHistoryImportRun(), {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    });
+    const key = [...historyImportKeys.run("new"), adminImportScope()];
+    const run = { id: "new", user_id: 1, profile_id: "primary" };
+    const location = "/api/v2/history-imports/runs/new";
+    vi.mocked(fetch).mockImplementationOnce(async () => {
+      FakeWebSocket.instances[0]!.emitMessage({
+        type: "event",
+        channel: "history_import",
+        event: "history_import.completed",
+        data: { ...run, status: "completed", fetched: 50 },
+      });
+      expect(client.getQueryData(key)).toBeUndefined();
+      return Response.json(
+        { ...run, user_id: "1", status: "queued", fetched: 0, terminal: false },
+        { status: 202, headers: { Location: location } },
+      );
+    });
+    await act(async () => {
+      await result.current.mutateAsync({ profile_id: "primary", source: "plex" });
+    });
+    expect(client.getQueryData(key)).toMatchObject({
+      status: "completed",
+      terminal: true,
+      fetched: 50,
+      location,
+    });
   });
 
   it("polls a sibling import even while progress events keep arriving", async () => {

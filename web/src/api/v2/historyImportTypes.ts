@@ -28,6 +28,19 @@ export function historyImportRunFromV2(
   };
 }
 
+// Favorites and ratings for previously counted watches can advance without
+// increasing fetched.
+const importCounters = [
+  "matched",
+  "unmatched",
+  "history_created",
+  "progress_updated",
+  "skipped",
+  "watchlist_added",
+  "favorites_imported",
+  "ratings_imported",
+] as const;
+
 // Events and HTTP responses can arrive out of order. Import runs have no
 // revision. An uncontested HTTP read can reconcile a checkpoint requeue,
 // while a late event or an overlapping read must not undo newer progress.
@@ -43,9 +56,7 @@ export function latestImportRun<T extends PersonalImportRun>(
     current !== atRequestStart &&
     (incoming.fetched < current.fetched ||
       (incoming.fetched === current.fetched &&
-        (incoming.history_created < current.history_created ||
-          incoming.progress_updated < current.progress_updated ||
-          incoming.skipped < current.skipped)) ||
+        importCounters.some((key) => incoming[key] < current[key])) ||
       (incoming.status === "queued" && current.status !== "queued"))
   )
     return incoming.status === "canceling"

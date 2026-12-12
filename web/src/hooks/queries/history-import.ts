@@ -1,3 +1,4 @@
+import { importStartOptions } from "@/hooks/queries/history-import-start";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
   CreateHistoryImportRunRequest,
@@ -188,6 +189,7 @@ export function useCreateHistoryImportRun() {
   const queryClient = useQueryClient();
   const scope = importScope();
   return useMutation({
+    ...importStartOptions(scope),
     retry: false,
     mutationFn: async (body: CreateHistoryImportRunRequest) => {
       if (scope !== importScope()) throw new StaleApiRequestContextError();
@@ -208,7 +210,8 @@ export function useCreateHistoryImportRun() {
         throw new Error(t("web.common.toast.historyImport.acceptanceUnconfirmed"));
       return { ...historyImportRunFromV2(run), ...metadata };
     },
-    onSuccess: (run) => {
+    onSuccess: (response, _, start) => {
+      const run = start.reconcile(response);
       if (scope !== importScope()) return;
       queryClient.setQueryData<PersonalImportRun>(
         [...historyImportKeys.run(run.id), scope],
