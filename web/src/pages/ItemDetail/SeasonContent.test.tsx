@@ -1,18 +1,18 @@
 import type { ReactNode } from "react";
-import { QueryClient, QueryClientProvider, onlineManager, useQuery } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EpisodeListItem } from "@/api/types";
-import { V2ProblemError } from "@/api/v2/request";
+import { V2ProblemError, V2TimeoutError } from "@/api/v2/request";
 import SeasonContent from "./SeasonContent";
 import { makeItemDetail } from "./itemDetail.test-support";
 
 const fetchEpisodes = vi.hoisted(() => vi.fn());
 
-vi.mock("@/hooks/queries/episodes", () => ({
-  useItemEpisodes: (id: string) =>
-    useQuery({ queryKey: ["season-episodes", id], queryFn: fetchEpisodes }),
+vi.mock(import("@/api/v2/request"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  v2: fetchEpisodes,
 }));
 vi.mock("@/hooks/queries/shuffles", () => ({
   useStartShuffle: () => ({ startShuffle: vi.fn() }),
@@ -89,7 +89,7 @@ describe("SeasonContent", () => {
   it("keeps the season on screen when its episodes fail, and Try again loads them", async () => {
     fetchEpisodes
       .mockRejectedValueOnce(new Error("Internal error"))
-      .mockResolvedValueOnce({ episodes: [{ content_id: "episode-1", title: "Pilot" }] });
+      .mockResolvedValueOnce({ items: [{ content_id: "episode-1", title: "Pilot" }] });
 
     renderSeason();
 
@@ -105,7 +105,7 @@ describe("SeasonContent", () => {
   it("does not call the season empty while a retry waits for the connection", async () => {
     fetchEpisodes
       .mockRejectedValueOnce(new Error("Internal error"))
-      .mockResolvedValueOnce({ episodes: [{ content_id: "episode-1", title: "Pilot" }] });
+      .mockResolvedValueOnce({ items: [{ content_id: "episode-1", title: "Pilot" }] });
     renderSeason();
 
     const retry = await screen.findByRole("button", { name: "Try again" });
@@ -119,9 +119,10 @@ describe("SeasonContent", () => {
     expect(await screen.findByText("Pilot")).toBeTruthy();
   });
 
-  it("drops the episodes it has when a refetch finds the season gone", async () => {
+  it("keeps episodes hidden after a 404 until a retry succeeds", async () => {
     fetchEpisodes
-      .mockResolvedValueOnce({ episodes: [{ content_id: "episode-1", title: "Pilot" }] })
+      .mockResolvedValueOnce({ items: [{ content_id: "episode-1", title: "Pilot" }] })
+      .mockRejectedValueOnce(new Error("Internal error"))
       .mockRejectedValueOnce(
         new V2ProblemError("GET /api/v2/catalog/items/{id}/episodes", {
           type: "https://silo.example/problems/not_found",
@@ -130,13 +131,24 @@ describe("SeasonContent", () => {
           detail: "Not found",
           instance: "/api/v2/catalog/items/season-1/episodes",
         }),
-      );
+      )
+      .mockRejectedValueOnce(new V2TimeoutError("GET /api/v2/catalog/items/{id}/episodes", 30000))
+      .mockResolvedValueOnce({ items: [{ content_id: "episode-2", title: "Return" }] });
     const client = renderSeason();
     expect(await screen.findByText("Pilot")).toBeTruthy();
 
     await act(() => client.refetchQueries());
+    expect(screen.getByText("Pilot")).toBeTruthy();
 
-    expect(await screen.findByRole("button", { name: "Try again" })).toBeTruthy();
+    await act(() => client.refetchQueries());
+    const retry = await screen.findByRole("button", { name: "Try again" });
     expect(screen.queryByText("Pilot")).toBeNull();
+
+    fireEvent.click(retry);
+    await screen.findByText(/server isn't responding/i);
+    expect(screen.queryByText("Pilot")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Return")).toBeTruthy();
   });
 });

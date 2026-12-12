@@ -62,10 +62,14 @@ export default function SeasonContent({
     error: episodesError,
     refetch: refetchEpisodes,
   } = useItemEpisodes(item.content_id, libraryId);
-  // A 404 outranks cached episodes, as it does cached detail on the item page:
-  // a refetch that finds the season gone, or out of the viewer's reach, must
-  // not leave its old list up.
-  const episodesData = isNotFoundProblem(episodesError) ? undefined : cachedEpisodes;
+  // Keep a list already on screen through transient failures. A 404 retires
+  // it: a later failed retry replaces the error but still carries the old data.
+  const [shown, setShown] = useState<typeof cachedEpisodes>();
+  const episodesData =
+    !episodesError || (cachedEpisodes === shown && !isNotFoundProblem(episodesError))
+      ? cachedEpisodes
+      : undefined;
+  if (shown !== episodesData) setShown(episodesData);
 
   const episodes = episodesData?.episodes ?? [];
   // The season's pending language also covers its episodes. While an episode
@@ -223,8 +227,6 @@ export default function SeasonContent({
               </div>
             </div>
 
-            {/* A failed list keeps the season on screen; only this section
-              says so. A failed refetch keeps the list it already has. */}
             {episodesError && !episodesData ? (
               <div
                 role="alert"
