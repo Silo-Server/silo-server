@@ -20,7 +20,7 @@ import (
 // or re-analysis cannot overwrite markers the old version wrote.
 const (
 	AlgorithmVersion            = 1
-	AnalysisBehaviorVersion     = 9
+	AnalysisBehaviorVersion     = 10
 	ChapterAlgorithm            = "chapter:v1"
 	ChapterSilenceAlgorithm     = "chapter:silence:v2"
 	EpisodeVersionCopyAlgorithm = "episode-version-copy:v1"
@@ -458,6 +458,10 @@ type RunSummary struct {
 	// AnchorMarkersWritten counts the ChromaprintMarkersWritten that were
 	// placed from an anchor episode.
 	AnchorMarkersWritten int `json:"anchor_markers_written"`
+	// DisplacedChapterIntrosWithdrawn counts chapter intros cleared because the
+	// season's own comparison found that block at a different placement in the
+	// same file: the chapter list was authored for another cut of the episode.
+	DisplacedChapterIntrosWithdrawn int `json:"displaced_chapter_intros_withdrawn"`
 	// Credits counters. Credits season groups and tail fingerprints are
 	// counted apart from the intro groups and fingerprints above.
 	CreditsSeasonGroupsConsidered int `json:"credits_season_groups_considered"`

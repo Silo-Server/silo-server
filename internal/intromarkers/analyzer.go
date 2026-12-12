@@ -560,10 +560,11 @@ func (a *Analyzer) checkEpisodePage(ctx context.Context, kinds EpisodeMarkerKind
 	if len(candidates) == 0 {
 		return summary, nil
 	}
+	var chapterIntros map[int]Segment
 	var withdrawnIntros map[int]struct{}
 	if kinds.Intro {
 		var chapterSummary RunSummary
-		_, chapterSummary, withdrawnIntros = a.processChapterCandidates(ctx, candidates, chapterProcessingOptions{
+		_, chapterSummary, withdrawnIntros, chapterIntros = a.processChapterCandidates(ctx, candidates, chapterProcessingOptions{
 			allowEpisodeCopy: true,
 			openingNamed:     openingNamedGroups(candidates),
 			withdrawStale:    true,
@@ -593,7 +594,11 @@ func (a *Analyzer) checkEpisodePage(ctx context.Context, kinds EpisodeMarkerKind
 			unsettled = withdrawnIntros
 		}
 		for _, group := range groupCandidates(candidates, kind, minimumGroupEpisodes(kind, creditsTail)) {
-			jobs = append(jobs, groupJob{kind: kind, group: group, unsettledFileIDs: unsettled})
+			job := groupJob{kind: kind, group: group, unsettledFileIDs: unsettled}
+			if kind == kindIntro {
+				job.chapterIntros = chapterIntros
+			}
+			jobs = append(jobs, job)
 		}
 	}
 	return summary, jobs
@@ -712,18 +717,20 @@ func (a *Analyzer) analyzeEpisode(ctx context.Context, episodeID string, kinds E
 	}
 
 	var jobKinds []markerKind
+	var chapterIntros map[int]Segment
 	seasonCandidates := map[string][]Candidate{}
 	if kinds.Intro {
 		openingNamed, err := a.loadOpeningNamedGroups(ctx, candidates, seasonCandidates)
 		if err != nil {
 			return summary, err
 		}
-		_, chapterSummary, _ := a.processChapterCandidates(ctx, candidates, chapterProcessingOptions{
+		_, chapterSummary, _, introPlacements := a.processChapterCandidates(ctx, candidates, chapterProcessingOptions{
 			forceExistingScanner: true,
 			allowEpisodeCopy:     true,
 			openingNamed:         openingNamed,
 			withdrawStale:        true,
 		})
+		chapterIntros = introPlacements
 		mergeRunSummary(&summary, chapterSummary)
 		if err := ctx.Err(); err != nil {
 			return summary, err
@@ -754,7 +761,11 @@ func (a *Analyzer) analyzeEpisode(ctx context.Context, episodeID string, kinds E
 		}
 		targetFileIDs := candidateFileIDs(remaining)
 		for _, group := range groups {
-			jobs = append(jobs, groupJob{kind: kind, group: group, patchFileIDs: targetFileIDs})
+			job := groupJob{kind: kind, group: group, patchFileIDs: targetFileIDs}
+			if kind == kindIntro {
+				job.chapterIntros = chapterIntros
+			}
+			jobs = append(jobs, job)
 		}
 	}
 	if len(jobs) == 0 {
@@ -861,7 +872,7 @@ const episodeVersionCopyDurationToleranceSeconds = 3.0
 // not place an intro on. It also withdraws intros placed from chapters that no
 // longer produce one, and returns the IDs of those files, whose season groups
 // must be compared again to replace them.
-func (a *Analyzer) processChapterCandidates(ctx context.Context, candidates []Candidate, opts chapterProcessingOptions) ([]Candidate, RunSummary, map[int]struct{}) {
+func (a *Analyzer) processChapterCandidates(ctx context.Context, candidates []Candidate, opts chapterProcessingOptions) ([]Candidate, RunSummary, map[int]struct{}, map[int]Segment) {
 	summary := RunSummary{}
 	remaining := make([]Candidate, 0, len(candidates))
 	directByEpisode := map[string][]chapterSourceMarker{}
@@ -870,15 +881,19 @@ func (a *Analyzer) processChapterCandidates(ctx context.Context, candidates []Ca
 	// run did not store. They wait for their own chapter, not a sibling's copy.
 	ownPending := map[int]struct{}{}
 	withdrawn := map[int]struct{}{}
+	// chapterIntros holds the intro of every file whose chapters produced it,
+	// including the ones this run wrote moments ago: the candidates handed to
+	// the comparison were read before those writes.
+	chapterIntros := map[int]Segment{}
 	detected, found, chapterSources := detectChapterIntros(candidates, opts.openingNamed)
 
 	for i, candidate := range candidates {
 		if err := ctx.Err(); err != nil {
 			summary.Errors = append(summary.Errors, err.Error())
-			return remaining, summary, withdrawn
+			return remaining, summary, withdrawn, chapterIntros
 		}
 		if !opts.deadline.IsZero() && time.Now().After(opts.deadline) {
-			return remaining, summary, withdrawn
+			return remaining, summary, withdrawn, chapterIntros
 		}
 		segment, ok := detected[i], found[i]
 		if !a.chapterMayPlaceIntro(ctx, candidate, segment, ok, chapterSources[candidate.EpisodeID], opts, &summary, withdrawn) {
@@ -924,15 +939,18 @@ func (a *Analyzer) processChapterCandidates(ctx context.Context, candidates []Ca
 		if applied {
 			summary.ChapterMarkersWritten++
 		}
+		if inPlace, ok := chapterIntroInPlace(candidate, segment, applied); ok {
+			chapterIntros[candidate.FileID] = inPlace
+		}
 		directFileIDs[candidate.FileID] = struct{}{}
 		addChapterSource(directByEpisode, candidate, segment)
 	}
 
 	if !opts.allowEpisodeCopy || len(directByEpisode) == 0 || len(remaining) == 0 {
-		return remaining, summary, withdrawn
+		return remaining, summary, withdrawn, chapterIntros
 	}
 	unresolved := a.copyChapterIntrosToVersions(ctx, remaining, directByEpisode, directFileIDs, ownPending, opts, &summary)
-	return unresolved, summary, withdrawn
+	return unresolved, summary, withdrawn, chapterIntros
 }
 
 // detectChapterIntros runs DetectChapterIntro over candidates, each read
@@ -968,11 +986,40 @@ func (a *Analyzer) chapterMayPlaceIntro(ctx context.Context, candidate Candidate
 	if hasIntro && effectiveSource != "" && effectiveSource != models.MarkerSourceScanner {
 		return false
 	}
-	if opts.withdrawStale && hasIntro && staleChapterIntro(candidate, segment, ok, sources) && a.withdrawChapterIntro(ctx, candidate, summary) {
-		withdrawn[candidate.FileID] = struct{}{}
-		hasIntro = false
+	// A forced pass re-reads the file's chapters, so it replaces the chapter
+	// result an earlier pass placed, including a copy of another version's
+	// chapter result, which staleChapterIntro below can then withdraw. It does
+	// not replace an intro the season's audio placed: chapters are one source
+	// of evidence and the comparison has already decided. Keeping that rule
+	// also stops a chapter the comparison will contradict from coming back on a
+	// re-analysis that never reaches the comparison, as when Chromaprint
+	// preflight fails.
+	if opts.forceExistingScanner && hasIntro && !chapterClassIntro(candidate) {
+		return false
+	}
+	if opts.withdrawStale && hasIntro && staleChapterIntro(candidate, segment, ok, sources) {
+		cleared, err := a.withdrawStaleChapterIntro(ctx, candidate, summary)
+		if err != nil {
+			return opts.forceExistingScanner
+		}
+		if cleared {
+			withdrawn[candidate.FileID] = struct{}{}
+			hasIntro = false
+		}
 	}
 	return !hasIntro || opts.forceExistingScanner
+}
+
+// withdrawStaleChapterIntro clears the file's stored intro by the algorithm it
+// was written with, and reports whether it cleared it. The algorithm comes from
+// the marker, not from the chapter pass: the two can differ, and the repository
+// matches on it.
+func (a *Analyzer) withdrawStaleChapterIntro(ctx context.Context, candidate Candidate, summary *RunSummary) (bool, error) {
+	algorithm, known := storedIntroAlgorithm(candidate)
+	if !known {
+		return false, nil
+	}
+	return a.withdrawChapterIntro(ctx, candidate, algorithm, summary)
 }
 
 // copyChapterIntrosToVersions copies the chapter intros placed on an episode
@@ -1246,7 +1293,7 @@ func (a *Analyzer) runSilenceBackfill(ctx context.Context, kinds EpisodeMarkerKi
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, shareSummary, _ := a.processChapterCandidates(ctx, share, opts)
+			_, shareSummary, _, _ := a.processChapterCandidates(ctx, share, opts)
 			mu.Lock()
 			mergeRunSummary(&summary, shareSummary)
 			mu.Unlock()
@@ -1267,6 +1314,10 @@ type groupJob struct {
 	// of the job's kind was just withdrawn; analyzeGroups passes them as the
 	// job's analyzeGroupOptions.unsettledFileIDs.
 	unsettledFileIDs map[int]struct{}
+	// chapterIntros are the intros the page's chapter pass placed, including
+	// the ones it wrote in this run: the group's candidates were read before
+	// those writes, so they do not carry them.
+	chapterIntros map[int]Segment
 }
 
 // countGroupJobs counts the season groups each marker kind considers.
@@ -1310,6 +1361,7 @@ func (a *Analyzer) analyzeGroups(ctx context.Context, opts analyzeGroupOptions, 
 			for job := range work {
 				jobOpts := opts
 				jobOpts.unsettledFileIDs = job.unsettledFileIDs
+				jobOpts.chapterIntros = job.chapterIntros
 				groupSummary, err := a.analyzeJob(ctx, job, jobOpts)
 				if err != nil {
 					a.logger.WarnContext(ctx, "marker group analysis failed",
@@ -1415,6 +1467,10 @@ type analyzeGroupOptions struct {
 	// stored analysis still stands, so Chromaprint, audio, or video can
 	// replace it.
 	unsettledFileIDs map[int]struct{}
+	// chapterIntros are the intros the chapter pass placed for the job's
+	// files, which the candidates do not carry when the pass wrote them in
+	// this run.
+	chapterIntros map[int]Segment
 }
 
 // anyCandidateIn reports whether any candidate's file is in fileIDs.
@@ -1542,6 +1598,10 @@ func (a *Analyzer) analyzeGroup(ctx context.Context, group candidateGroup, opts 
 	}
 
 	segments := CompareFingerprints(inputs, a.config)
+	// The season's own comparison is kept apart from everything an anchor adds:
+	// only the placement the season's shared audio produced may contradict a
+	// file's chapter, never one a chapter (or a person) transferred onto it.
+	compared := maps.Clone(segments)
 	// An anchor's bounds were authored for its episode, so where one is found
 	// in a file it replaces what the season's shared audio gave.
 	profile := introProfile(a.config)
@@ -1569,6 +1629,22 @@ func (a *Analyzer) analyzeGroup(ctx context.Context, group candidateGroup, opts 
 				writeFailures++
 			}
 			continue
+		}
+		// A chapter intro the season's own comparison contradicts as a whole
+		// was authored for another cut of the episode: both its edges lie the
+		// same distance from the block every other file shares. It outranks the
+		// comparison in the marker writer, so left in place it would keep a
+		// placement no other file of the season agrees with (and every client
+		// reading the marker would submit it back). Clear it, and place what
+		// the season's audio found where the patch below would otherwise write
+		// an anchor's placement: a chapter anchor can hold the same block.
+		shared, replaced, err := a.comparedIntroBehindDisplacedChapter(ctx, candidate, compared, complete, opts.chapterIntros, &summary)
+		if err != nil {
+			writeFailures++
+			continue
+		}
+		if replaced {
+			segment = shared
 		}
 		applied, patchErr := a.repo.PatchMarker(ctx, MarkerPatch{
 			Kind:         kindIntro,
@@ -1772,6 +1848,110 @@ func currentChapterIntro(candidate Candidate, segment Segment, ok bool) (Segment
 	return Segment{Start: *stored.Start, End: *stored.End, Algorithm: *stored.Algorithm}, true
 }
 
+// chapterIntroInPlace reports the intro the file holds once the chapter pass is
+// done with it, and whether chapters produced it: the one this run wrote
+// (applied), or the one the file already stored starting where the chapter
+// does. The comparison reads the candidates it was handed, which were read
+// before the chapter pass wrote, so it cannot ask the file itself.
+func chapterIntroInPlace(candidate Candidate, detected Segment, applied bool) (Segment, bool) {
+	if applied {
+		return Segment{Start: detected.Start, End: detected.End, Algorithm: detected.Algorithm}, true
+	}
+	return currentChapterIntro(candidate, detected, true)
+}
+
+// chapterIntroOf reports the chapter intro of a file under analysis: the one
+// the chapter pass placed in this run (placed), else the chapter result the
+// file already stored.
+func chapterIntroOf(candidate Candidate, placed map[int]Segment) (Segment, bool) {
+	if segment, ok := placed[candidate.FileID]; ok {
+		return segment, true
+	}
+	stored := candidate.marker(kindIntro)
+	if !stored.present() || stored.Algorithm == nil || candidate.effectiveSource(kindIntro) != models.MarkerSourceScanner ||
+		!slices.Contains(fileChapterIntroAlgorithms, *stored.Algorithm) {
+		return Segment{}, false
+	}
+	return Segment{Start: *stored.Start, End: *stored.End, Algorithm: *stored.Algorithm}, true
+}
+
+// storedIntroAlgorithm returns the algorithm of the file's stored intro, which
+// a withdrawal must name for the repository to match the marker.
+func storedIntroAlgorithm(candidate Candidate) (string, bool) {
+	stored := candidate.marker(kindIntro)
+	if stored.Algorithm == nil || *stored.Algorithm == "" {
+		return "", false
+	}
+	return *stored.Algorithm, true
+}
+
+// chapterClassIntro reports whether the file's intro came from chapters: its
+// own chapters, or a copy another version of the episode placed from them. A
+// forced chapter pass may replace these; it may not replace an intro the
+// season's audio placed.
+func chapterClassIntro(candidate Candidate) bool {
+	stored := candidate.marker(kindIntro)
+	if !stored.present() || stored.Algorithm == nil || candidate.effectiveSource(kindIntro) != models.MarkerSourceScanner {
+		return false
+	}
+	return slices.Contains(fileChapterIntroAlgorithms, *stored.Algorithm) || *stored.Algorithm == EpisodeVersionCopyAlgorithm
+}
+
+// comparedIntroBehindDisplacedChapter withdraws the intro of a file whose
+// chapters placed it a whole block away from the placement the season's own
+// comparison found in that file, and returns that placement for the caller to
+// write in its place.
+//
+// Only a complete comparison may decide this: a file whose extraction failed,
+// or one held out because another source marked it, could be the partner that
+// confirms the chapter.
+func (a *Analyzer) comparedIntroBehindDisplacedChapter(ctx context.Context, candidate Candidate, compared map[int]Segment, complete bool, placed map[int]Segment, summary *RunSummary) (Segment, bool, error) {
+	if !complete {
+		return Segment{}, false, nil
+	}
+	shared, ok := compared[candidate.FileID]
+	if !ok {
+		return Segment{}, false, nil
+	}
+	chapter, ok := chapterIntroOf(candidate, placed)
+	if !ok {
+		return Segment{}, false, nil
+	}
+	withdrawn, err := a.withdrawDisplacedChapterIntro(ctx, candidate, chapter, shared, summary)
+	if err != nil || !withdrawn {
+		return Segment{}, false, err
+	}
+	return shared, true, nil
+}
+
+// withdrawDisplacedChapterIntro clears the intro of a file whose chapters
+// placed it a whole block away from the placement the season's own comparison
+// found in that file (displacedChapter), and reports whether it did. A chapter
+// marker outranks the comparison in the marker writer, so left in place it
+// keeps a placement no other file of the season agrees with, and each client
+// that reads it submits the same block back to its marker provider.
+func (a *Analyzer) withdrawDisplacedChapterIntro(ctx context.Context, candidate Candidate, chapter, shared Segment, summary *RunSummary) (bool, error) {
+	if !displacedChapter(chapter, shared) {
+		return false, nil
+	}
+	// The marker on disk is the one the chapter pass placed, whose algorithm
+	// the candidate may predate; withdrawing by the candidate's would not match
+	// it, or panic when the candidate has none.
+	if chapter.Algorithm == "" {
+		return false, nil
+	}
+	withdrawn, err := a.withdrawChapterIntro(ctx, candidate, chapter.Algorithm, summary)
+	if err != nil || !withdrawn {
+		return false, err
+	}
+	summary.DisplacedChapterIntrosWithdrawn++
+	a.logger.InfoContext(ctx, "displaced chapter intro withdrawn in favor of the season comparison",
+		"file_id", candidate.FileID, "path", candidate.FilePath,
+		"chapter_start", chapter.Start, "chapter_end", chapter.End,
+		"compared_start", shared.Start, "compared_end", shared.End)
+	return true, nil
+}
+
 // withdrawChapterIntro clears a file's chapter intro once staleChapterIntro
 // holds, as after a change to the chapter title rules or a remux, and reports
 // whether it did. A chapter result outranks every Chromaprint result, so left
@@ -1782,13 +1962,12 @@ func currentChapterIntro(candidate Candidate, segment Segment, ok bool) (Segment
 // stops before that comparison, as on a failed Chromaprint preflight, the
 // next run no longer sees the withdrawn intro and would otherwise skip the
 // season while its stored analysis stands, leaving the file without an intro.
-func (a *Analyzer) withdrawChapterIntro(ctx context.Context, candidate Candidate, summary *RunSummary) bool {
-	algorithm := *candidate.marker(kindIntro).Algorithm
+func (a *Analyzer) withdrawChapterIntro(ctx context.Context, candidate Candidate, algorithm string, summary *RunSummary) (bool, error) {
 	group := SeasonState{SeasonID: candidate.SeasonID, MediaFolderID: candidate.MediaFolderID, AnalysisGroupKey: candidate.AnalysisGroupKey()}
 	if err := a.repo.UnsettleSeasonState(ctx, group, a.config.AnalysisConfigHash()); err != nil {
 		summary.Errors = append(summary.Errors, fmt.Sprintf("file %d: %v", candidate.FileID, err))
 		a.logger.WarnContext(ctx, "intro season analysis reset failed; chapter intro kept", "file_id", candidate.FileID, "algorithm", algorithm, "error", err)
-		return false
+		return false, err
 	}
 	withdrawn, err := a.repo.WithdrawMarker(ctx, MarkerWithdrawal{
 		Kind:         kindIntro,
@@ -1799,12 +1978,12 @@ func (a *Analyzer) withdrawChapterIntro(ctx context.Context, candidate Candidate
 	if err != nil {
 		summary.Errors = append(summary.Errors, fmt.Sprintf("file %d: %v", candidate.FileID, err))
 		a.logger.WarnContext(ctx, "intro chapter marker withdrawal failed", "file_id", candidate.FileID, "algorithm", algorithm, "error", err)
-		return false
+		return false, err
 	}
 	if withdrawn {
 		summary.ChapterMarkersWithdrawn++
 	}
-	return withdrawn
+	return withdrawn, nil
 }
 
 func candidateFileIDs(candidates []Candidate) map[int]struct{} {
