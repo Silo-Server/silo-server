@@ -1,7 +1,6 @@
 package catalog
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -76,40 +75,13 @@ const overlaySummaryHasSubtitlesSQL = `(
 			CASE jsonb_typeof(mf.subtitle_tracks) WHEN 'array' THEN jsonb_array_length(mf.subtitle_tracks) > 0 ELSE false END
 			OR CASE jsonb_typeof(mf.external_subtitles) WHEN 'array' THEN jsonb_array_length(mf.external_subtitles) > 0 ELSE false END)`
 
-// Equal-ranked files tie on these columns, ascending: a series card takes
-// its first episode's file, and a file with no episode comes after the
-// episodes. The file ID comes last so equal-ranked files always resolve to
-// the same winner. Sections and catalog lists share this order, so a card
-// shows the same badges on both, and the scanner's overlay projection sorts
-// the same way for the handler's fallback.
+// Match overlays.bestFile. Ties go to the lowest episode ID, with
+// unlinked files last, then to the lowest file ID.
 var overlayTieColumns = []string{cursorContentIDColumn, "episode_id", "id"}
-
-// CompareOverlayTieOrder orders files by overlayTieColumns: content ID, then
-// episode with a file that has none last, then file ID. overlays.BuildSummary
-// keeps the first of equally ranked files, so a caller that builds badges
-// from files in another order sorts them with this first to keep the file
-// the overlay query picks.
-func CompareOverlayTieOrder(a, b *models.MediaFile) int {
-	if n := strings.Compare(a.ContentID, b.ContentID); n != 0 {
-		return n
-	}
-	if (a.EpisodeID == "") != (b.EpisodeID == "") {
-		if a.EpisodeID == "" {
-			return 1
-		}
-		return -1
-	}
-	if n := strings.Compare(a.EpisodeID, b.EpisodeID); n != 0 {
-		return n
-	}
-	return cmp.Compare(a.ID, b.ID)
-}
 
 // overlaySummaryBatch caps the cards one overlay summary statement looks up.
 // Each card costs one top-1 lookup, so a statement's work grows with its
-// cards. A typical Home (~600 cards) and a large one (~1,000) stay one
-// statement; a longer list costs several bounded ones. It is a variable so
-// tests can split a list across statements.
+// cards. Tests lower the limit to split a short list.
 var overlaySummaryBatch = 2000
 
 // ListOverlaySummaries reduces accessible files to one badge winner per card.
@@ -207,7 +179,7 @@ func overlaySummariesQuery(contentIDs []string, filter AccessFilter) (string, []
 			SELECT DISTINCT ON (group_key) group_key, id
 			FROM (
 				SELECT best.*
-				FROM (SELECT DISTINCT card_id FROM unnest($1::text[]) AS requested(card_id)) card
+				FROM unnest($1::text[]) AS card(card_id)
 				CROSS JOIN LATERAL (
 					SELECT mf.content_id AS group_key, %[2]s
 					FROM media_files mf

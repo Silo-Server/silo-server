@@ -141,7 +141,7 @@
 ./internal/catalog TestPlayableTargetResolverStaleCompletedProgressPlan
 ./internal/catalog TestPlayableTargetResolverAnchoredCompletedRangePlan
 ./internal/catalog TestCatalogOverlaySummariesBreakTiesLikeSections
-# Card badges read each card's winner from the rank index, one entry per card.
+# Card badges use a Limit over the rank index for each card.
 ./internal/catalog TestOverlaySummariesReadWinnersFromRankIndexDB
 # Card badges look up a long card list in bounded statements, each card once.
 ./internal/catalog TestOverlaySummariesQueryBoundedBatchesDB

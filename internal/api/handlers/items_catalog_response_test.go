@@ -204,7 +204,7 @@ func (r *fullFileOnlyRepo) ListByEpisodeIDs(context.Context, []string) (map[stri
 }
 
 // Badges built from full files break rank ties as the overlay query does:
-// a series takes its first episode's file, an episode served by its own file
+// a series uses the lowest episode ID, an episode served by its own file
 // and a multi-episode file takes the one whose episode sorts first, and a
 // file with no episode comes after the episodes, whatever the file IDs.
 func TestListOverlaySummariesFullFileFallbackKeepsTieOrder(t *testing.T) {
@@ -214,7 +214,7 @@ func TestListOverlaySummariesFullFileFallbackKeepsTieOrder(t *testing.T) {
 		MultiEpisodeStart: 1, MultiEpisodeEnd: 2}
 	repo := &fullFileOnlyRepo{
 		byContent: map[string][]*models.MediaFile{"series-1": {unlinked, direct, span}},
-		byEpisode: map[string][]*models.MediaFile{"episode-b": {direct, span}},
+		byEpisode: map[string][]*models.MediaFile{"episode-a": {span}, "episode-b": {direct, span}},
 	}
 	handler := &ItemsHandler{fileRepo: repo}
 
@@ -233,6 +233,16 @@ func TestListOverlaySummariesFullFileFallbackKeepsTieOrder(t *testing.T) {
 		if got := summaries[id]; !reflect.DeepEqual(got, want) {
 			t.Fatalf("%s overlay summary = %+v, want the multi-episode file's %+v", id, got, want)
 		}
+	}
+	episodes := handler.buildEpisodeResponses(t.Context(), ItemViewer{}, []*models.Episode{
+		{ContentID: "episode-a", SeriesID: "series-1", SeasonNumber: 1, EpisodeNumber: 1},
+		{ContentID: "episode-b", SeriesID: "series-1", SeasonNumber: 1, EpisodeNumber: 2},
+	})
+	if len(episodes) != 2 {
+		t.Fatalf("got %d season rows, want both episodes", len(episodes))
+	}
+	if !reflect.DeepEqual(episodes[1].OverlaySummary, want) {
+		t.Fatalf("season row badges = %+v, want catalog badges %+v", episodes[1].OverlaySummary, want)
 	}
 	if got := repo.byEpisode["episode-b"]; got[0] != direct || got[1] != span {
 		t.Fatalf("full-file list reordered to %v, want file ID order kept for its other readers", got)

@@ -8,7 +8,6 @@ import (
 	"maps"
 	"os"
 	"reflect"
-	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -23,9 +22,7 @@ import (
 
 // Run against the complete migrated schema, including file ownership triggers.
 // Catalog lists and sections break rank ties the same way: episode, then file
-// ID, so one rank order serves both. Catalog lists used to break ties by file
-// ID alone; the switch changed a visible badge on 1.3% of the cards of a
-// 1.5M-file library, all of them series whose tied files were equally valid.
+// ID, with unlinked files last among otherwise equal candidates.
 func TestCatalogOverlaySummariesBreakTiesLikeSections(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -271,10 +268,8 @@ func insertOverlayTestFiles(t *testing.T, pool *pgxpool.Pool, prefix string, fil
 	}
 }
 
-// overlayTestWinner is the summary of id's best accessible file, ties broken
-// as CompareOverlayTieOrder does. A file is a candidate for its content and
-// episode cards, and the multi-episode file also for spanned, its range's
-// later episode.
+// Build the expected badges in Go from accessible files, including the
+// span for its second episode.
 func overlayTestWinner(files []*models.MediaFile, id, spanned string, filter AccessFilter) *models.OverlaySummary {
 	var candidates []*models.MediaFile
 	for _, file := range files {
@@ -282,7 +277,6 @@ func overlayTestWinner(files []*models.MediaFile, id, spanned string, filter Acc
 			candidates = append(candidates, file)
 		}
 	}
-	slices.SortFunc(candidates, CompareOverlayTieOrder)
 	return overlays.BuildSummary(candidates)
 }
 
@@ -478,23 +472,21 @@ func checkOverlayRankIndexPlan(t *testing.T, kind string, tc overlayRankIndexCas
 	if fromRankIndex && tc.filter.AllowedLibraryIDs != nil && !strings.Contains(scan.IndexCond, "media_folder_id") {
 		t.Fatalf("%s plan, filter %+v: library limit not an index condition of the rank index: %s", kind, tc.filter, raw)
 	}
-	// The rank index reads each card's winner plus the hidden files ranked
-	// above it that the index condition does not reject; any other path
-	// reads the card's visible files. EXPLAIN rounds per-loop filter counts,
-	// hence the half row per loop.
+	// EXPLAIN counts rows returned or rejected by the scan filter, but
+	// omits entries skipped by an index condition. Roundoff in the
+	// per-loop averages can account for half a row per loop.
 	read, bound := (scan.Rows+scan.FilterRows)*scan.Loops, float64(tc.visible)
 	if fromRankIndex {
 		bound = float64(len(tc.cards) + tc.hidden)
 	}
 	if read > bound+scan.Loops/2 {
-		t.Fatalf("%s plan, filter %+v: read %v entries through %s %s, more than %v: %s", kind, tc.filter, read, scan.NodeType, scan.Index, bound, raw)
+		t.Fatalf("%s plan, filter %+v: processed %v rows through %s %s, more than %v: %s", kind, tc.filter, read, scan.NodeType, scan.Index, bound, raw)
 	}
-	t.Logf("%s plan, filter %+v: %s %s (sorted: %t), read %v entries", kind, tc.filter.AllowedLibraryIDs, scan.NodeType, scan.Index, !fromRankIndex, read)
+	t.Logf("%s plan, filter %+v: %s %s (sorted: %t), processed %v rows", kind, tc.filter.AllowedLibraryIDs, scan.NodeType, scan.Index, !fromRankIndex, read)
 }
 
-// Each card's own files must be read from idx_media_files_overlay_winner,
-// one entry per card plus the hidden files it walks past, under custom and
-// generic plans, for an unrestricted profile, one listing every library, a
+// The lookup should use a Limit over idx_media_files_overlay_winner in
+// custom and generic plans for an unrestricted profile, all libraries, a
 // quality ceiling, and a profile limited to a library of copies whose cards
 // have better files in another library. The index holds the query's rank
 // expressions, so this also fails when they drift from the migration. A
