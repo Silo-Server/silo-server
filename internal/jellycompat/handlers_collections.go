@@ -1430,7 +1430,7 @@ func (h *ItemsHandler) smartCollectionContentIDs(ctx context.Context, session *S
 	if order := h.hiddenOwnOrder(ctx, session, c); order != nil {
 		def, err := catalog.ParseCatalogCollectionQueryDefinition(c.QueryDefinition)
 		if err != nil {
-			return nil, nil
+			return nil, err
 		}
 		return smartCollectionMembers(order.access, catalog.ApplySmartCollectionItemLimit(def), keepRuledOutMovies, func(filter catalog.AccessFilter) ([]string, error) {
 			ids, _, err := h.resolver.LibraryCollectionPage(ctx, c, filter, order.sort, 0, 0)
