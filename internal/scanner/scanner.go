@@ -2848,7 +2848,7 @@ func (s *Scanner) ScanFile(ctx context.Context, filePath string, folder *models.
 		// Nothing was cataloged, so no root or group is recorded for the path.
 		return s.reconcileRetiredNoVideoFile(ctx, folder, cleanFile, existingByPath[filePath])
 	}
-	if err := seedFileSnapshots(ctx, s.fileRepo.Pool(), folder.ID, rootInference.Snapshots, groupInference); err != nil {
+	if err := seedFileSnapshots(ctx, s.fileRepo.Pool(), folder.ID, rootInference.Snapshots, groupInference, existingByPath[filePath]); err != nil {
 		return fmt.Errorf("recording snapshots for file: %w", err)
 	}
 	scopePath := filepath.Dir(filePath)

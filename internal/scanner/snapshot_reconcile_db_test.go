@@ -1492,15 +1492,15 @@ func TestScanFileAmbiguityTargetsCurrentGroupDB(t *testing.T) {
 	if initial[0].SampleFilePath == b {
 		a, b = b, a
 	}
+	conflict := filepath.Join(filepath.Dir(b), "Soul on Fire (2025).mkv")
+	writeRelinkTestMedia(t, conflict, 3)
+	if err := scan.ScanFile(ctx, conflict, folder); err != nil {
+		t.Fatal(err)
+	}
 	if err := NewMediaIdentityOverrideRepository(pool).Upsert(ctx, models.MediaIdentityOverride{MediaFolderID: folder.ID, Scope: "file", FilePath: a, ForcedTitle: "Other", ForcedTmdbID: "123"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := scan.ScanFile(ctx, a, folder); err != nil {
-		t.Fatal(err)
-	}
-	conflict := filepath.Join(filepath.Dir(b), "Soul on Fire (2025).mkv")
-	writeRelinkTestMedia(t, conflict, 3)
-	if err := scan.ScanFile(ctx, conflict, folder); err != nil {
 		t.Fatal(err)
 	}
 	for _, group := range list() {

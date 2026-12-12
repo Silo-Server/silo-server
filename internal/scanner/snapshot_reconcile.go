@@ -153,7 +153,7 @@ func newSnapshotTable[T any](name, scopeColumn string, scopePath func(*T) string
 	table := snapshotTable[T]{name: name, scopeColumn: scopeColumn, scopePath: scopePath, keys: keys, values: values}
 	keySpecs, valueSpecs := table.keySpecs(), table.valueSpecs()
 	insert := renderSnapshotInsert(name, keySpecs, valueSpecs)
-	table.upsertSQL = insert + renderSnapshotUpsert(name, keySpecs, valueSpecs, "")
+	table.upsertSQL = insert + renderSnapshotUpsert(name, keySpecs, valueSpecs)
 	table.fileSQL = insert + fileSnapshotConflict(name, keySpecs, valueSpecs)
 	if scopeColumn != "" {
 		table.deleteSQL = renderSnapshotDelete(name, scopeColumn, keySpecs)
@@ -176,18 +176,7 @@ func fileSnapshotConflict(table string, keys, values []snapshotColumnSpec) strin
 			}
 			identity = append(identity, column)
 		}
-		// The roots dialog targets the sample path. A file that moved to
-		// another group must no longer be the target for this one.
-		const keepSample = `(sample_file_path, sample_observed_root_path) = (
-			SELECT COALESCE(f.file_path, EXCLUDED.sample_file_path),
-				COALESCE(f.observed_root_path, EXCLUDED.sample_observed_root_path)
-			FROM (VALUES (t.sample_file_path)) sample(path)
-			LEFT JOIN media_files f ON f.media_folder_id = t.media_folder_id
-				AND f.file_path = sample.path AND f.missing_since IS NULL
-				AND f.group_key_version = t.group_key_version AND f.content_group_key = t.content_group_key
-		),
-		`
-		return renderSnapshotUpsert(table, keys, identity, keepSample) + `
+		return renderSnapshotUpsert(table, keys, identity) + `
 			AND (t.override_source = 'manual' OR EXCLUDED.override_source = 'manual'
 				OR EXCLUDED.state = 'ambiguous'
 				OR (t.state = 'ambiguous' AND NOT EXISTS (
@@ -272,7 +261,7 @@ func renderSnapshotInsert(table string, keys, values []snapshotColumnSpec) strin
 // renderSnapshotUpsert adds the update policy to the insert. The NOT EXISTS
 // filter keeps an equal row out of ON CONFLICT, which would otherwise lock it.
 // The conflict WHERE guards against older nodes that take no folder lock.
-func renderSnapshotUpsert(table string, keys, values []snapshotColumnSpec, extraAssignments string) string {
+func renderSnapshotUpsert(table string, keys, values []snapshotColumnSpec) string {
 	name := func(c snapshotColumnSpec) string { return c.name }
 	return "WHERE NOT EXISTS (\n" +
 		"\tSELECT 1 FROM " + table + " s\n" +
@@ -281,7 +270,7 @@ func renderSnapshotUpsert(table string, keys, values []snapshotColumnSpec, extra
 		"\t      IS NOT DISTINCT FROM (" + snapshotJoin(values, ", ", snapshotColumnSpec.incoming) + "))\n" +
 		"ON CONFLICT (media_folder_id, " + snapshotJoin(keys, ", ", name) + ") DO UPDATE SET\n" +
 		"\t" + snapshotJoin(values, ",\n\t", func(c snapshotColumnSpec) string { return c.name + " = EXCLUDED." + c.name }) + ",\n" +
-		extraAssignments + "\tlast_seen_at = statement_timestamp()\n" +
+		"\tlast_seen_at = statement_timestamp()\n" +
 		"WHERE (" + snapshotJoin(values, ", ", func(c snapshotColumnSpec) string { return "t." + c.name }) + ")\n" +
 		"      IS DISTINCT FROM (" + snapshotJoin(values, ", ", func(c snapshotColumnSpec) string { return "EXCLUDED." + c.name }) + ")"
 }
@@ -328,10 +317,27 @@ func (tb snapshotTable[T]) deleteArgs(folderID int, scope string, rows []T) []an
 // seedFileSnapshots records newly discovered roots and groups for matching.
 // One file cannot describe its siblings, so only a directory scan may replace
 // existing file counts and samples. A conflict can invalidate a primary group.
-func seedFileSnapshots(ctx context.Context, pool *pgxpool.Pool, folderID int, roots []models.ScannedMediaRoot, groups groupInferenceResult) error {
+func seedFileSnapshots(ctx context.Context, pool *pgxpool.Pool, folderID int, roots []models.ScannedMediaRoot, groups groupInferenceResult, previous *scanStateFile) error {
 	batch := &pgx.Batch{}
 	scannedRootSnapshot.queueFileSnapshot(batch, folderID, roots)
 	scannedGroupSnapshot.queueFileSnapshot(batch, folderID, groups.ScannedGroups)
+	// The root override dialog targets the group's sample. When that file
+	// moves, point the old group at a remaining member under the same lock.
+	if previous != nil && previous.ContentGroupKey != "" && len(groups.ScannedGroups) == 1 {
+		current := groups.ScannedGroups[0]
+		if previous.ContentGroupKey != current.ContentGroupKey || previous.GroupKeyVersion != current.GroupKeyVersion {
+			batch.Queue(`UPDATE scanned_media_groups g
+				SET sample_file_path = remaining.file_path, sample_observed_root_path = remaining.observed_root_path
+				FROM (
+					SELECT file_path, observed_root_path FROM media_files
+					WHERE media_folder_id = $1 AND group_key_version = $2 AND content_group_key = $3
+						AND missing_since IS NULL AND file_path <> $4
+					ORDER BY file_path LIMIT 1
+				) remaining
+				WHERE g.media_folder_id = $1 AND g.group_key_version = $2 AND g.content_group_key = $3
+					AND g.sample_file_path = $4`, folderID, previous.GroupKeyVersion, previous.ContentGroupKey, previous.FilePath)
+		}
+	}
 	observedLocationSnapshot.queueFileSnapshot(batch, folderID, groups.Locations)
 	groupLocationSnapshot.queueFileSnapshot(batch, folderID, groups.GroupLocations)
 	return sendSnapshotBatch(ctx, pool, batch)
