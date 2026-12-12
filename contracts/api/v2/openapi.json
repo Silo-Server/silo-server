@@ -2138,7 +2138,7 @@
           "avatar": {
             "description": "Avatar reference; empty when none",
             "examples": [
-              "preset:fox"
+              "preset:farm-cow"
             ],
             "type": "string"
           },
@@ -2156,7 +2156,7 @@
           "avatar_url": {
             "description": "Where to fetch the avatar; absent when there is none to fetch",
             "examples": [
-              "/avatars/presets/fox.png"
+              "/profile-avatars/farm-cow.png"
             ],
             "format": "uri-reference",
             "type": "string"
@@ -56880,7 +56880,7 @@
           "avatar": {
             "description": "Avatar reference; empty when none",
             "examples": [
-              "preset:fox"
+              "preset:farm-cow"
             ],
             "type": "string"
           },
@@ -56898,7 +56898,7 @@
           "avatar_url": {
             "description": "Where to fetch the avatar; absent when there is none to fetch",
             "examples": [
-              "/avatars/presets/fox.png"
+              "/profile-avatars/farm-cow.png"
             ],
             "format": "uri-reference",
             "type": "string"
@@ -57105,6 +57105,13 @@
             ],
             "type": "boolean"
           },
+          "farm_avatars_supported": {
+            "description": "Whether profile writes accept the bundled preset:farm- avatar references",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          },
           "items": {
             "description": "The page's items; empty, never null",
             "items": {
@@ -57152,6 +57159,7 @@
           "max_advisory_age_supported",
           "require_advisory_age_supported",
           "requests_allowed_supported",
+          "farm_avatars_supported",
           "items"
         ],
         "type": "object"
@@ -57204,7 +57212,7 @@
           "avatar": {
             "description": "Preset avatar reference",
             "examples": [
-              "preset:fox"
+              "preset:farm-cow"
             ],
             "type": "string"
           },
@@ -57810,7 +57818,7 @@
           "avatar": {
             "description": "Preset avatar reference; null removes the avatar",
             "examples": [
-              "preset:fox"
+              "preset:farm-cow"
             ],
             "type": [
               "string",

@@ -16176,7 +16176,7 @@ export interface components {
     AdminAccountProfile: {
       /**
        * @description Avatar reference; empty when none
-       * @example preset:fox
+       * @example preset:farm-cow
        */
       avatar: string;
       /**
@@ -16187,7 +16187,7 @@ export interface components {
       /**
        * Format: uri-reference
        * @description Where to fetch the avatar; absent when there is none to fetch
-       * @example /avatars/presets/fox.png
+       * @example /profile-avatars/farm-cow.png
        */
       avatar_url?: string;
       /** @description Whether the profile is locked with a PIN */
@@ -38878,7 +38878,7 @@ export interface components {
       auto_skip_recap: boolean;
       /**
        * @description Avatar reference; empty when none
-       * @example preset:fox
+       * @example preset:farm-cow
        */
       avatar: string;
       /**
@@ -38889,7 +38889,7 @@ export interface components {
       /**
        * Format: uri-reference
        * @description Where to fetch the avatar; absent when there is none to fetch
-       * @example /avatars/presets/fox.png
+       * @example /profile-avatars/farm-cow.png
        */
       avatar_url?: string;
       /**
@@ -38992,6 +38992,11 @@ export interface components {
        * @example true
        */
       avatar_upload_enabled: boolean;
+      /**
+       * @description Whether profile writes accept the bundled preset:farm- avatar references
+       * @example true
+       */
+      farm_avatars_supported: boolean;
       /** @description The page's items; empty, never null */
       items: components["schemas"]["Profile"][];
       /**
@@ -39037,7 +39042,7 @@ export interface components {
       auto_skip_recap?: boolean;
       /**
        * @description Preset avatar reference
-       * @example preset:fox
+       * @example preset:farm-cow
        */
       avatar?: string;
       /** @example false */
@@ -39343,7 +39348,7 @@ export interface components {
       auto_skip_recap?: boolean;
       /**
        * @description Preset avatar reference; null removes the avatar
-       * @example preset:fox
+       * @example preset:farm-cow
        */
       avatar?: string | null;
       /** @example false */
