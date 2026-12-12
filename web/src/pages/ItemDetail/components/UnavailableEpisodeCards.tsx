@@ -64,7 +64,11 @@ function UnavailableArt({ art, className }: { art: UnavailableArtwork; className
     );
   }
   const url = shown.url;
-  const onError = () => setFailed((prev) => new Set(prev).add(url));
+  const onFail = shown.onFail;
+  const onError = () => {
+    onFail?.();
+    setFailed((prev) => new Set(prev).add(url));
+  };
   if (shown.kind === "still") {
     return (
       <img
