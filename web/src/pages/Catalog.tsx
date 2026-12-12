@@ -185,11 +185,11 @@ function CatalogResults({
     [searchParams, setSearchParams],
   );
 
-  const showExactResultCount = state.source !== "section" && !showingWatchlistTitles;
+  const requestTotal = state.source !== "section" && !showingWatchlistTitles;
   const catalogQuery = useCatalogWindow(state, {
     limit,
     visibleRange,
-    includeTotal: showExactResultCount,
+    includeTotal: requestTotal,
   });
   // The server resolves a collection or personal list's effective order when
   // the URL carries no sort.
@@ -315,6 +315,8 @@ function CatalogResults({
     });
   }, []);
 
+  // The grid reserves space for more pages when the total is unknown.
+  const showExactResultCount = requestTotal && catalogQuery.data?.totalExact !== false;
   const totalItems = catalogQuery.data?.totalItems ?? 0;
   const shuffleCollectionId = isCollectionSource ? state.collection_id?.trim() : undefined;
   const shuffleKind = state.source === "user_collection" ? "user_collection" : "library_collection";

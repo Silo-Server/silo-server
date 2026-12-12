@@ -628,6 +628,7 @@ type AdminInsightsSource interface {
 	Bandwidth(ctx context.Context, q AdminInsightsBandwidthQuery) (*AdminInsightsBandwidth, error)
 	Titles(ctx context.Context, q AdminInsightsTitlesQuery) (*AdminInsightsTitles, error)
 	Library(ctx context.Context, q AdminInsightsWindowQuery) (*AdminInsightsLibrary, error)
+	Problems(ctx context.Context, q AdminInsightsProblemsQuery) (*AdminInsightsProblems, error)
 	Invalidate()
 	// Refresh handles a user's refresh=true read: it marks every cached read
 	// stale and returns the context the caller reads with to wait for fresh
@@ -713,6 +714,19 @@ func (h *AdminHandler) ReadAdminInsightsLibrary(ctx context.Context, q AdminInsi
 		return nil, ErrAdminDashboardUnavailable
 	}
 	return queryAdminInsightsLibrary(ctx, h.pool, q)
+}
+
+func (h *AdminHandler) ReadAdminInsightsProblems(ctx context.Context, q AdminInsightsProblemsQuery, refresh bool) (*AdminInsightsProblems, error) {
+	if h.InsightsSource != nil {
+		if refresh {
+			ctx = h.InsightsSource.Refresh(ctx)
+		}
+		return h.InsightsSource.Problems(ctx, q)
+	}
+	if h.pool == nil {
+		return nil, ErrAdminDashboardUnavailable
+	}
+	return queryAdminInsightsProblems(ctx, h.pool, q)
 }
 
 // ReadAdminInsightsTitle reads one title's detail. It is small and keyed by an

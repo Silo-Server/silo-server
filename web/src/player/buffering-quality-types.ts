@@ -136,4 +136,11 @@ export interface BufferingSummary {
   clean_played_ms?: number;
   /** Conservative post-stall link headroom for clearing learned limits / slow probes. */
   headroom_kbps?: number;
+  /**
+   * How the stall fields were timed: `playing` means a start the player left
+   * paused (as when the browser refuses autoplay) ended its wait uncounted,
+   * as a pause does. The player adds it; the controller never does, and a
+   * summary without it is unverified.
+   */
+  stall_basis?: "playing";
 }

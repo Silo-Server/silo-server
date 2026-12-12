@@ -2028,6 +2028,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		if deps.RecWorker != nil {
 			adminSplitHandler.SetRecommendationStaler(recommendations.NewRepo(deps.DB))
 		}
+		adminSplitHandler.SetEventBus(deps.EventBus)
 	}
 
 	// Build admin image handler for poster/backdrop/logo selection.
