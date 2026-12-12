@@ -792,6 +792,12 @@ episode order that can renumber its seasons (another order than the provider's d
 layout than the provider's seasons, or TVDB as the provider): its season numbers need not be
 TMDB's, so a request could name the wrong season. A stored order that only names which provider's
 numbers the file names follow, or that picks TMDB's default order by hand, keeps the request.
+A series with no provider of its own answers `none` too when its library's episode order provider
+is TVDB (the first enabled library holding it that sets one, as metadata reads it). Known limit: a
+library that sets no provider numbers its series by its episode chain, which lists TVDB first by
+default; the answer treats that numbering as TMDB's, since the two usually agree, so a series whose
+TVDB and TMDB seasons differ (an anime season TVDB splits in two, say) can be offered a request
+that names the wrong TMDB season.
 Known limit: the answer follows the saved order as soon as an admin changes it, while a background
 refresh renumbers the catalog. Until that refresh finishes, or after it fails until a later refresh
 succeeds, the answer may reflect the saved order rather than the numbering the season shows. The read takes the same

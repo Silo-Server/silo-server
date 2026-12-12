@@ -8,6 +8,7 @@
 ./internal/catalog TestGetBySeriesAndFileNumberDB
 ./internal/catalog TestGetBySeriesAndProviderNumberDB
 ./internal/catalog TestListFilelessBySeasonIDDB
+./internal/catalog TestRenumbersSeasonsFollowsLibraryNumberingDB
 ./internal/catalog/filesplit TestMoveRelinksByFileNumbersDB
 ./internal/catalog/filesplit TestMoveSpannedEpisodeStateByFileNumbersDB
 ./internal/apiv2 TestItemReadsIgnoreLibraryWithoutTheItemDB

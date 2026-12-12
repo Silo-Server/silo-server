@@ -64,3 +64,56 @@ func TestListFilelessBySeasonIDDB(t *testing.T) {
 		t.Fatalf("fileless episodes = %q, want %q", titles, want)
 	}
 }
+
+// A season request names the season by the number the page shows, which is
+// TMDB's only while TMDB numbers the series. An admin can renumber a series
+// without giving it an order of its own, by setting its library's episode
+// order provider to TVDB; metadata reads that setting from the first enabled
+// library, in library order, that sets one. A library that sets none keeps
+// the request, whatever its episode chain lists first.
+func TestRenumbersSeasonsFollowsLibraryNumberingDB(t *testing.T) {
+	pool := newBatchEquivTestPool(t)
+	ctx := context.Background()
+	suffix := time.Now().UnixNano()
+
+	for i, tc := range []struct {
+		name          string
+		libraryOrders []string // media_folders.episode_order_provider, in library order
+		seriesOrder   string   // series_episode_orders.provider; "-" for no row
+		wantRenumbers bool
+	}{
+		{"a TVDB-ordered library, no series order", []string{"tvdb"}, "-", true},
+		{"a TMDB-ordered library", []string{"tmdb"}, "-", false},
+		{"a library that sets no order", []string{""}, "-", false},
+		{"a TVDB-ordered library after a TMDB-ordered one", []string{"tmdb", "tvdb"}, "-", false},
+		{"a TVDB-ordered library after one that sets none", []string{"", "tvdb"}, "-", true},
+		{"a series ordered by TMDB in a TVDB library", []string{"tvdb"}, "tmdb", false},
+		{"a series ordered by TVDB", []string{""}, "tvdb", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			series := fmt.Sprintf("series:renumber-%d-%d", suffix, i)
+			batchEquivExec(t, pool, `INSERT INTO media_items (content_id, type, title, status, genres) VALUES ($1, 'series', 'Renumbered', 'matched', '{}'::text[])`, series)
+			t.Cleanup(func() { batchEquivExec(t, pool, `DELETE FROM media_items WHERE content_id = $1`, series) })
+			for order, provider := range tc.libraryOrders {
+				var folder int
+				if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled, episode_order_provider, sort_order)
+					VALUES ('series', $1, true, $2, $3) RETURNING id`, fmt.Sprintf("renumber-%d-%d-%d", suffix, i, order), provider, order).Scan(&folder); err != nil {
+					t.Fatalf("seed folder: %v", err)
+				}
+				t.Cleanup(func() { batchEquivExec(t, pool, `DELETE FROM media_folders WHERE id = $1`, folder) })
+				batchEquivExec(t, pool, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, series, folder)
+			}
+			if tc.seriesOrder != "-" {
+				batchEquivExec(t, pool, `INSERT INTO series_episode_orders (series_id, provider) VALUES ($1, $2)`, series, tc.seriesOrder)
+			}
+
+			got, err := NewItemRepository(pool).RenumbersSeasons(ctx, series)
+			if err != nil {
+				t.Fatalf("RenumbersSeasons: %v", err)
+			}
+			if got != tc.wantRenumbers {
+				t.Fatalf("RenumbersSeasons = %v, want %v", got, tc.wantRenumbers)
+			}
+		})
+	}
+}
