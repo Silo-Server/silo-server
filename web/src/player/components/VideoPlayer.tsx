@@ -3598,12 +3598,20 @@ export function VideoPlayer({
     const video = videoRef.current;
     if (!video) return;
 
+    // Native and HLS end events can describe the same finish. Accept another
+    // one only after playback restarts or the viewer seeks back into the file.
+    const resumeAfterEnd = () => {
+      if (!endedFiredRef.current || video.ended || video.currentTime >= video.duration) return;
+      endedFiredRef.current = false;
+      setHasEnded(false);
+    };
     const onPlay = () => {
       // Nothing can play until the reconnect hands over a new transport.
       if (connectionReplacedRef.current || connectionStatusRef.current !== "connected") {
         video.pause();
         return;
       }
+      resumeAfterEnd();
       viewerPlayingRef.current = true;
       setPlaying(true);
       const idleSince = transportIdleSinceRef.current;
@@ -3809,6 +3817,8 @@ export function VideoPlayer({
     video.addEventListener("play", onPlay);
     video.addEventListener("pause", onPause);
     video.addEventListener("timeupdate", onTimeUpdate);
+    // A seek outside the buffer can take longer than a pending settings read.
+    video.addEventListener("seeking", resumeAfterEnd);
     video.addEventListener("seeked", onSeeked);
     video.addEventListener("durationchange", onDurationChange);
     video.addEventListener("progress", onProgress);
@@ -3833,6 +3843,7 @@ export function VideoPlayer({
       video.removeEventListener("play", onPlay);
       video.removeEventListener("pause", onPause);
       video.removeEventListener("timeupdate", onTimeUpdate);
+      video.removeEventListener("seeking", resumeAfterEnd);
       video.removeEventListener("seeked", onSeeked);
       video.removeEventListener("durationchange", onDurationChange);
       video.removeEventListener("progress", onProgress);
@@ -5530,9 +5541,18 @@ export function VideoPlayer({
       currentTime,
       duration,
       playing,
+      ended: hasEnded,
       fileId: activeFileId ?? selectedVersion?.file_id,
     });
-  }, [activeFileId, currentTime, duration, onPlaybackStateChange, playing, selectedVersion]);
+  }, [
+    activeFileId,
+    currentTime,
+    duration,
+    hasEnded,
+    onPlaybackStateChange,
+    playing,
+    selectedVersion,
+  ]);
 
   useEffect(() => {
     if (!onPlaybackTransportReady) {

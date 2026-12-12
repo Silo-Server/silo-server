@@ -45,7 +45,7 @@ import {
   useEffectiveSettings,
   useSettingsCapabilities,
 } from "@/hooks/queries/settingValues";
-import { SETTING_DEFINITIONS, SETTING_KEYS, type SettingKey } from "@/lib/settingsContract";
+import { SETTING_KEYS, type SettingKey } from "@/lib/settingsContract";
 import { useWatchDetail } from "@/hooks/queries/items";
 import { catalogKeys } from "@/hooks/queries/keys";
 import { applyPlaybackProgressToCache } from "@/hooks/queries/playbackProgressCache";
@@ -93,7 +93,7 @@ import {
 import { canEditMarkers as canEditMarkersForUser } from "@/lib/permissions";
 import { markPlaybackIntent } from "@/player/first-frame";
 import { usePlaybackNetworkTier } from "@/hooks/queries/qualityPreference";
-import { isInNextUpPromptWindow } from "./nextUpPrompt";
+import { isInNextUpPromptWindow, resolveNextUp } from "./nextUpPrompt";
 import { playbackQualitySettings } from "./playbackQualitySettings";
 
 const importWatchPage = () => import("@/player/components/WatchPage");
@@ -670,6 +670,14 @@ function WatchPlaybackHostContent() {
       settingsCapabilities.data,
       SETTING_KEYS.PLAYBACK_SHOW_MARKER_CONFIDENCE,
     );
+  // Whether Next Up can be turned off: a server below revision 33 does not
+  // define the key and rejects the whole batch for it.
+  const supportsNextUpEnabled =
+    capabilitiesKnown &&
+    settingsCapabilitiesSupportKey(
+      settingsCapabilities.data,
+      SETTING_KEYS.PLAYBACK_NEXT_UP_ENABLED,
+    );
   // Resolved through the contract, so a device override winning over the
   // profile's own choice is the manifest's resolution order rather than a
   // precedence rule spelled out here.
@@ -692,8 +700,10 @@ function WatchPlaybackHostContent() {
         ? SETTING_KEYS.PLAYBACK_INTRO_SKIP_MODE
         : SETTING_KEYS.PLAYBACK_AUTO_SKIP_INTRO,
       SETTING_KEYS.PLAYBACK_AUTO_SKIP_RECAP,
-      // How long before the end of the file Next Up opens.
+      // How long before the end of the file Next Up opens, and whether it
+      // opens at all.
       SETTING_KEYS.PLAYBACK_NEXT_UP_PROMPT_SECONDS,
+      ...(supportsNextUpEnabled ? [SETTING_KEYS.PLAYBACK_NEXT_UP_ENABLED] : []),
       // The resolution cap, which the quality picker writes canonically and
       // no longer mirrors into the profile column playback used to read.
       SETTING_KEYS.PLAYBACK_PREFERRED_QUALITY,
@@ -992,22 +1002,23 @@ function WatchPlaybackHostContent() {
 
   const requestKeyValue = activeRequest?.requestKey ?? "";
 
-  // -- Early post-roll trigger (the viewer's Show Next Up lead time) --
-  // 0 means "At end", which leaves post-roll to the `ended` fallback below.
-  // Until the setting loads nothing opens early, so an "At end" viewer who
-  // starts near the end is not shown Next Up on the default; a failed read
-  // falls back to the contract default.
-  const nextUpPromptSeconds =
-    effectivePlaybackSettings === undefined && !settingsReadFailed
-      ? 0
-      : Number(
-          effectivePlaybackSettings?.[SETTING_KEYS.PLAYBACK_NEXT_UP_PROMPT_SECONDS]?.value ??
-            SETTING_DEFINITIONS[SETTING_KEYS.PLAYBACK_NEXT_UP_PROMPT_SECONDS].defaultValue,
-        );
-  const nextUpPromptSecondsRef = useRef(nextUpPromptSeconds);
+  // -- Next Up: the early post-roll trigger and what the end of the file does --
+  // A promptSeconds of 0 never opens post-roll early: "At end" leaves it to
+  // the `ended` handler below, and Off closes the player there instead. Wait
+  // for capabilities because the first read can omit next_up_enabled.
+  const capabilitiesPending = settingsCapabilities.isPending;
+  const nextUp = resolveNextUp({
+    settings: capabilitiesPending ? undefined : effectivePlaybackSettings,
+    readFailed: !capabilitiesPending && settingsReadFailed,
+    shuffled: Boolean(shuffleId),
+  });
+  const nextUpPromptSecondsRef = useRef(nextUp.promptSeconds);
+  const nextUpAtEndRef = useRef(nextUp.atEnd);
+  const pendingEndRef = useRef<{ exitState?: PlaybackExitState } | null>(null);
   useEffect(() => {
-    nextUpPromptSecondsRef.current = nextUpPromptSeconds;
-  }, [nextUpPromptSeconds]);
+    nextUpPromptSecondsRef.current = nextUp.promptSeconds;
+    nextUpAtEndRef.current = nextUp.atEnd;
+  }, [nextUp.promptSeconds, nextUp.atEnd]);
   const postRollEnteredRef = useRef(false);
   const [postRollVideoEnded, setPostRollVideoEnded] = useState(false);
 
@@ -1033,9 +1044,38 @@ function WatchPlaybackHostContent() {
 
   // Reset post-roll tracking when the playback session changes.
   useEffect(() => {
+    pendingEndRef.current = null;
     postRollEnteredRef.current = false;
     setPostRollVideoEnded(false);
   }, [requestKeyValue]);
+
+  const handlePostRollClose = useCallback(() => {
+    if (activeRequest) {
+      stopPlayback();
+      // A shuffle returns to the library, series, or collection it started
+      // from rather than to whichever item happened to play last.
+      navigate(
+        activeRequest.shuffleId
+          ? buildPlaybackReturnHref(activeRequest)
+          : buildWatchItemHref(activeRequest),
+        { up: true },
+      );
+    }
+  }, [activeRequest, stopPlayback, navigate]);
+
+  // Off can arrive after the end has opened the card: the settings were still
+  // loading, or another device turned Next Up off during the countdown. The
+  // card then closes as the end of the episode would have closed the player.
+  useEffect(() => {
+    if (
+      nextUp.atEnd === "close" &&
+      episodeSeriesId &&
+      state.mode === "post-roll" &&
+      postRollVideoEnded
+    ) {
+      handlePostRollClose();
+    }
+  }, [nextUp.atEnd, episodeSeriesId, state.mode, postRollVideoEnded, handlePostRollClose]);
 
   // -- Handle video ended → enter post-roll or exit --
   const handleEnded = useCallback(
@@ -1070,6 +1110,26 @@ function WatchPlaybackHostContent() {
           },
           "automatic",
         );
+        return;
+      }
+
+      // The card starts its own countdown. Wait for the viewer's choice
+      // before mounting it, even on a resume right at the end of the file.
+      if (episodeSeriesId && nextUpAtEndRef.current === "pending") {
+        if (modeRef.current === "foreground" || modeRef.current === "post-roll") {
+          pendingEndRef.current = { exitState };
+        }
+        return;
+      }
+
+      // With Next Up off a series episode ends as the player's Close does:
+      // no card, no countdown, no automatic next episode. A card that opened
+      // before the viewer turned it off closes as its own Close does. A
+      // minimized or picture-in-picture player leaves the page the viewer is
+      // browsing alone, as post-roll does there.
+      if (episodeSeriesId && nextUpAtEndRef.current === "close") {
+        if (modeRef.current === "foreground") void handleExit(exitState);
+        else if (modeRef.current === "post-roll") handlePostRollClose();
         return;
       }
 
@@ -1119,22 +1179,17 @@ function WatchPlaybackHostContent() {
       stopPlayback,
       navigate,
       controller,
+      handleExit,
+      handlePostRollClose,
     ],
   );
 
-  const handlePostRollClose = useCallback(() => {
-    if (activeRequest) {
-      stopPlayback();
-      // A shuffle returns to the library, series, or collection it started
-      // from rather than to whichever item happened to play last.
-      navigate(
-        activeRequest.shuffleId
-          ? buildPlaybackReturnHref(activeRequest)
-          : buildWatchItemHref(activeRequest),
-        { up: true },
-      );
-    }
-  }, [activeRequest, stopPlayback, navigate]);
+  useEffect(() => {
+    const pending = pendingEndRef.current;
+    if (!pending || nextUp.atEnd === "pending") return;
+    pendingEndRef.current = null;
+    if (state.mode === "foreground" || state.mode === "post-roll") handleEnded(pending.exitState);
+  }, [handleEnded, nextUp.atEnd, state.mode]);
 
   const handlePictureInPictureChange = useCallback(
     (change: PlayerPictureInPictureChange) => {
@@ -1148,11 +1203,12 @@ function WatchPlaybackHostContent() {
     (snapshot: PlayerPlaybackStateChange) => {
       if (!requestKeyValue) return;
       updatePlaybackSnapshot(requestKeyValue, snapshot);
+      if (snapshot.ended === false) pendingEndRef.current = null;
 
       // Only series episodes and shuffles reach post-roll. Waiting until the
       // item plays keeps the screen's download out of the way of the first
       // frame.
-      if (hasPostRollRef.current && snapshot.playing) {
+      if (hasPostRollRef.current && snapshot.playing && nextUpAtEndRef.current === "post-roll") {
         prefetchPlayingNextScreen(shuffledRef.current);
       }
 
