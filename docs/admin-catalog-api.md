@@ -891,8 +891,9 @@ library's files to a separate series. This applies to a first match and
 to a different TV provider match. Confirming the same identity keeps the
 series shared. A specialist result without a TV provider ID can separate
 the files when only the selected library uses that provider in place of
-the TV providers. If no other library has a playable copy,
-the split returns `409` instead of changing the whole series.
+the TV providers. The split returns `409` if the selected library or
+the remaining series has no playable file, the file selection changes,
+or the destination conflicts with the selected provider ID.
 
 The files, group and root claims, and attributable history move together.
 Episode state follows an episode when no other present file still serves

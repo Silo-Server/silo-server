@@ -487,7 +487,7 @@ func (h *AdminSplitHandler) loadItemFiles(ctx context.Context, contentID string)
 		       COALESCE(group_key_version, 1),
 		       COALESCE(content_group_key, ''),
 		       COALESCE(base_type, ''),
-		       COALESCE(season_number, 0),
+		       COALESCE(season_number, -1),
 		       COALESCE(episode_number, 0),
 		       COALESCE(episode_id, '')
 		FROM media_files
@@ -505,7 +505,7 @@ func loadSelectedSplitFiles(ctx context.Context, tx pgx.Tx, sourceID string, ids
 		SELECT id, COALESCE(content_id, ''), media_folder_id, file_path,
 		       COALESCE(canonical_root_path, ''), COALESCE(observed_root_path, ''),
 		       COALESCE(group_key_version, 1), COALESCE(content_group_key, ''),
-		       COALESCE(base_type, ''), COALESCE(season_number, 0),
+		       COALESCE(base_type, ''), COALESCE(season_number, -1),
 		       COALESCE(episode_number, 0), COALESCE(episode_id, '')
 		FROM media_files WHERE content_id = $1 AND id = ANY($2::bigint[])
 		ORDER BY id FOR UPDATE`, sourceID, ids)

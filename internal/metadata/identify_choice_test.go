@@ -97,6 +97,10 @@ func TestSeriesMatchLookupIDs(t *testing.T) {
 			h := newTestHarness()
 			p := &searchMetadataProvider{slug: tc.provider, metadataResult: &MetadataResult{HasMetadata: true, Title: "Other", ProviderIDs: tc.detail}}
 			entry := chainCacheEntry{providers: []Provider{p}, expiresAt: time.Now().Add(time.Hour)}
+			if tc.provider == "league" {
+				tvdb := &searchMetadataProvider{slug: "tvdb", metadataResult: &MetadataResult{HasMetadata: true, Title: "Other", ProviderIDs: map[string]string{"tvdb": "22"}}}
+				entry.providers = []Provider{tvdb, p}
+			}
 			h.service.chainCache = map[string]chainCacheEntry{"1:series": entry, "2:series": entry}
 			src := &models.MediaItem{ContentID: "series-tvdb-11", Type: "series", TvdbID: "11"}
 			target, err := h.service.PrepareSeriesMatch(t.Context(), src, 1, []int{1, 2}, tc.search)

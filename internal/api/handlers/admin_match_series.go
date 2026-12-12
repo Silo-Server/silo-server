@@ -147,24 +147,18 @@ func moveMatchClaims(ctx context.Context, tx pgx.Tx, sourceID string, target spl
 	// Move only this exact provider identity. Other IDs, edits and aliases
 	// remain with the original show. A concurrent third owner aborts the move.
 	key := target.matchPlugin
-	// Drop the alias only if this exact claim is leaving the source.
-	if _, err := tx.Exec(ctx, `DELETE FROM media_item_aliases a
-		USING media_item_provider_ids p
-		WHERE a.content_id=$1 AND a.provider=$2 AND p.content_id=a.content_id
-		  AND p.provider=a.provider AND p.provider_id=$3`, sourceID, key, target.providerIDs[key]); err != nil {
-		return err
-	}
-	tag, err := tx.Exec(ctx, `
-		INSERT INTO media_item_provider_ids(content_id,item_type,provider,provider_id)
-		VALUES ($1,'series',$2,$3)
-		ON CONFLICT (item_type,provider,provider_id) DO UPDATE
-		SET content_id=excluded.content_id, updated_at=now()
-		WHERE media_item_provider_ids.content_id IN ($1,$4)`, target.contentID, key, target.providerIDs[key], sourceID)
+	tag, err := tx.Exec(ctx, `UPDATE media_item_provider_ids SET content_id=$1,updated_at=now()
+		WHERE content_id=$2 AND provider=$3 AND provider_id=$4`, target.contentID, sourceID, key, target.providerIDs[key])
 	if err != nil {
 		return err
 	}
-	if tag.RowsAffected() != 1 {
-		return errors.New("series provider owner changed during match")
+	if tag.RowsAffected() == 0 {
+		// The source did not own this exact claim. Its aliases and related
+		// IDs may belong to a different series, even if one cross-ID agrees.
+		return ensureMatchProvider(ctx, tx, target)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM media_item_aliases WHERE content_id=$1 AND provider=$2`, sourceID, key); err != nil {
+		return err
 	}
 	for provider, id := range target.relatedIDs {
 		if _, err := tx.Exec(ctx, `UPDATE media_item_provider_ids SET content_id=$1,updated_at=now()
@@ -172,6 +166,24 @@ func moveMatchClaims(ctx context.Context, tx pgx.Tx, sourceID string, target spl
 			  AND NOT EXISTS (SELECT 1 FROM media_item_provider_ids WHERE content_id=$1 AND provider=$3)`, target.contentID, sourceID, provider, id); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// ensureMatchProvider accepts the destination's own ID or claims a free
+// one. A concurrent third owner must never lose its claim.
+func ensureMatchProvider(ctx context.Context, tx pgx.Tx, target splitTarget) error {
+	key := target.matchPlugin
+	tag, err := tx.Exec(ctx, `
+		INSERT INTO media_item_provider_ids(content_id,item_type,provider,provider_id)
+		VALUES ($1,'series',$2,$3)
+		ON CONFLICT (item_type,provider,provider_id) DO UPDATE SET updated_at=now()
+		WHERE media_item_provider_ids.content_id=$1`, target.contentID, key, target.providerIDs[key])
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() != 1 {
+		return apiError(http.StatusConflict, "conflict", "The selected provider ID now belongs to another series")
 	}
 	return nil
 }

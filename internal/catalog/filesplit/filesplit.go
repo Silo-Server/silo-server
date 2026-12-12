@@ -260,7 +260,7 @@ func movedEpisodeSlots(ctx context.Context, tx pgx.Tx, opts Options, fileIDs []i
 	seen := make(map[string]bool)
 	slots := make([]episodeSlotPair, 0, len(opts.Files))
 	for _, file := range opts.Files {
-		if file.EpisodeID == "" || file.SeasonNumber <= 0 || file.EpisodeNumber <= 0 || seen[file.EpisodeID] {
+		if file.EpisodeID == "" || file.SeasonNumber < 0 || file.EpisodeNumber <= 0 || seen[file.EpisodeID] {
 			continue
 		}
 		seen[file.EpisodeID] = true

@@ -127,33 +127,45 @@ func (s *MetadataService) separateSeriesProvider(ctx context.Context, folderID i
 	return provider, nil
 }
 
-// A provider can resolve its own ID even when the same provider is used
-// elsewhere. That does not give us permission to move its claim. Ask named
-// providers first, then try a cross-ID lookup (e.g. IMDb through TMDB).
+type seriesLookup struct {
+	provider MetadataProvider
+	key      string
+}
+
+// Look up a selected specialist ID before a TV cross-reference that
+// cannot confirm it. Verification does not confer ownership of the ID.
+func seriesLookups(chain []Provider, ids map[string]string) []seriesLookup {
+	var specialist, direct, cross []seriesLookup
+	keys := providerIDLookupKeys(canonicalIdentityProviderIDs(ids))
+	for _, p := range chain {
+		mp, ok := p.(MetadataProvider)
+		_, local := p.(IdentityHintProvider)
+		if !ok || local {
+			continue
+		}
+		key := p.Slug()
+		switch {
+		case ids[key] == "":
+			for _, other := range keys {
+				cross = append(cross, seriesLookup{mp, other})
+			}
+		case slices.Contains(trustedSearchIDKeys, key):
+			direct = append(direct, seriesLookup{mp, key})
+		default:
+			specialist = append(specialist, seriesLookup{mp, key})
+		}
+	}
+	return slices.Concat(specialist, direct, cross)
+}
+
 func verifySeriesChoice(ctx context.Context, chain []Provider, ids map[string]string, language string) (*MetadataResult, map[string]string, error) {
-	crossIDs := providerIDLookupKeys(canonicalIdentityProviderIDs(ids))
 	var failure error
-	for _, direct := range []bool{true, false} {
-		for _, p := range chain {
-			mp, ok := p.(MetadataProvider)
-			_, local := p.(IdentityHintProvider)
-			named := ids[p.Slug()] != ""
-			if !ok || local || named != direct {
-				continue
-			}
-			key := p.Slug()
-			if !direct {
-				if len(crossIDs) == 0 {
-					continue
-				}
-				key = crossIDs[0]
-			}
-			detail, verified, err := lookupSeriesChoice(ctx, mp, key, ids, language)
-			if err != nil {
-				failure = err
-			} else if detail != nil {
-				return detail, verified, nil
-			}
+	for _, lookup := range seriesLookups(chain, ids) {
+		detail, verified, err := lookupSeriesChoice(ctx, lookup.provider, lookup.key, ids, language)
+		if err != nil {
+			failure = err
+		} else if detail != nil {
+			return detail, verified, nil
 		}
 	}
 	if failure == nil {

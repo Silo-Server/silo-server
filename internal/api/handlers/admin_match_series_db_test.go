@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -36,6 +37,13 @@ func matchTestPool(t *testing.T) *pgxpool.Pool {
 // Earlier Identify passes may already have assigned the league ID to the TV
 // item. The group must follow the files before Identify looks up that ID again.
 func TestMatchSharedSeriesInLibraryDB(t *testing.T) {
+	for _, season := range []int{0, 2025} {
+		t.Run(strconv.Itoa(season), func(t *testing.T) { checkSeriesMatch(t, season) })
+	}
+}
+
+func checkSeriesMatch(t *testing.T, season int) {
+	t.Helper()
 	ctx := t.Context()
 	pool := matchTestPool(t)
 	suffix := strconv.FormatInt(time.Now().UnixNano(), 10)
@@ -43,7 +51,7 @@ func TestMatchSharedSeriesInLibraryDB(t *testing.T) {
 	folders := catalog.NewFolderRepository(pool)
 	tvdb := "9" + suffix[len(suffix)-8:]
 	source := "series-tvdb-" + tvdb
-	file := filepath.Join(folder.Paths[0], "Races", "Race S2025E01-E02.mkv")
+	file := filepath.Join(folder.Paths[0], "Races", fmt.Sprintf("Race S%02dE01-E02.mkv", season))
 	destination := contentid.ForLocal(file)
 	t.Cleanup(func() {
 		bg := context.Background()
@@ -70,9 +78,9 @@ func TestMatchSharedSeriesInLibraryDB(t *testing.T) {
 	user := insertTestUser(t, pool, "series-split-"+suffix, []int{tv.ID, folder.ID})
 	first, second := source+"-a", source+"-b"
 	exec(`INSERT INTO episodes (content_id,series_id,season_number,episode_number)
-		VALUES ($1,$3,2025,1),($2,$3,2025,2)`, first, second, source)
-	exec(`UPDATE media_files SET episode_id=$1,season_number=2025,episode_number=1,
-		multi_episode_start=1,multi_episode_end=2 WHERE media_folder_id=$2`, first, folder.ID)
+		VALUES ($1,$3,$4,1),($2,$3,$4,2)`, first, second, source, season)
+	exec(`UPDATE media_files SET episode_id=$1,season_number=$3,episode_number=1,
+		multi_episode_start=1,multi_episode_end=2 WHERE media_folder_id=$2`, first, folder.ID, season)
 	exec(`INSERT INTO user_watch_progress (user_id,profile_id,media_item_id,position_seconds,duration_seconds)
 		VALUES ($1,'00000000-0000-4000-8000-000000000001',$2,123,600)`, user, first)
 	exec(`INSERT INTO user_watch_history (id,user_id,profile_id,media_item_id,completed)
@@ -125,9 +133,9 @@ func TestMatchSharedSeriesInLibraryDB(t *testing.T) {
 	err = pool.QueryRow(ctx, `SELECT
 		EXISTS (SELECT 1 FROM user_watch_progress p JOIN episodes e ON e.content_id=p.media_item_id
 			JOIN media_files f ON f.episode_id=e.content_id
-			WHERE p.user_id=$1 AND p.position_seconds=123 AND e.series_id=$2 AND e.episode_number=1)
+			WHERE p.user_id=$1 AND p.position_seconds=123 AND e.series_id=$2 AND e.season_number=$3 AND e.episode_number=1)
 		AND EXISTS (SELECT 1 FROM user_watch_history h JOIN episodes e ON e.content_id=h.media_item_id
-			WHERE h.user_id=$1 AND h.completed AND e.series_id=$2 AND e.episode_number=2)`, user, destination).Scan(&ok)
+			WHERE h.user_id=$1 AND h.completed AND e.series_id=$2 AND e.season_number=$3 AND e.episode_number=2)`, user, destination, season).Scan(&ok)
 	if err != nil || !ok {
 		t.Fatalf("episode progress or history did not follow the moved file: %v", err)
 	}
@@ -189,6 +197,7 @@ func TestExistingMatchOwnerDB(t *testing.T) {
 		t.Error("accepted a destination with another league ID")
 	}
 	target.providerIDs["league"] = to
+	target.relatedIDs = map[string]string{"extra": from}
 	if err := moveMatchClaims(ctx, tx, from, target, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -196,7 +205,19 @@ func TestExistingMatchOwnerDB(t *testing.T) {
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM media_item_aliases WHERE content_id=$1)`, from).Scan(&retained); err != nil || !retained {
 		t.Errorf("removed alias of the league left on the source: %v", err)
 	}
-	target.relatedIDs = map[string]string{"extra": from}
+	exec(`DELETE FROM media_item_provider_ids WHERE content_id=$1 AND provider='extra'`, to)
+	if err := moveMatchClaims(ctx, tx, from, target, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM media_item_provider_ids WHERE content_id=$1 AND provider='extra')`, from).Scan(&retained); err != nil || !retained {
+		t.Errorf("took a related ID from a different confirmed league: %v", err)
+	}
+	// Even when the source owns the selected league, the destination's
+	// existing cross-reference must not be overwritten.
+	exec(`DELETE FROM media_item_provider_ids WHERE content_id=$1 AND provider='league'`, to)
+	exec(`INSERT INTO media_item_provider_ids(content_id,item_type,provider,provider_id)
+		VALUES ($1,'series','extra',$1)`, to)
+	target.providerIDs["league"] = from
 	if err := moveMatchClaims(ctx, tx, from, target, 0); err != nil {
 		t.Fatalf("different related ID on destination: %v", err)
 	}
