@@ -1399,6 +1399,7 @@
 ./internal/api/handlers TestLearnedLimitMarksOnlyAStartItLoweredDB
 ./internal/api/handlers TestLearnedLimitMarksOnlyAReplanItLoweredDB
 ./internal/api/handlers TestConnectionReadingsDB
+./internal/api/handlers TestAutoKeepsPlayableAudioAfterConnectionReadingDB
 ./internal/api/handlers TestAdminPeerNamesQueryCountDB
 ./internal/api/handlers TestDirectStartPassesUseMediaHostKeyDB
 ./internal/api/handlers TestDirectStartClearRemovesTheServingConnectionsLimitDB

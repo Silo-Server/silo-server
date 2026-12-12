@@ -174,24 +174,43 @@ func TestStartV3AudioTranscodingOffPlaysAnotherVersion(t *testing.T) {
 
 		// Echo the selected tracks. A quality change must not restore the
 		// unplayable AC-3 choice from the original version.
-		change := playback.ReplanRequestV3{
-			ProtocolVersion: playback.ProtocolV3, Operation: playback.ReplanOperationQualityChangeV3,
-			PlaybackAttemptID: request.PlaybackAttemptID, ReplanRequestID: "audio-quality-change",
-			FailedPlanID: plan.PlanID, PlanAttemptID: "audio-quality-attempt", PlanAttemptKey: plan.PlanAttemptKey,
-			AttemptCount: 1, QualityPreference: playback.QualityAutoV3, BandwidthCapKbps: new(5100),
-			SelectedTracks: plan.SelectedTracks, ClientFeatures: request.ClientFeatures,
-			Capabilities: request.Capabilities, ClientPlaybackContext: request.ClientPlaybackContext,
-		}
 		caller := PlaybackCaller{UserID: 1, ProfileID: "profile-1", InstallationID: serviceInstallation}
-		repl, err := handler.ReplanPlaybackV2(newAuthorizedPlaybackContext(), caller, played.SessionID, PlaybackReplanCommand{Request: change, Digest: "audio-quality-digest"})
+		repl, err := handler.ReplanPlaybackV2(newAuthorizedPlaybackContext(), caller, played.SessionID, autoAudioQualityChangeV3(request, plan))
 		if err != nil || repl.PlaybackPlan == nil || repl.PlaybackPlan.EffectiveMediaFileID != small.ID || repl.PlaybackPlan.SelectedTracks.Audio == nil || repl.PlaybackPlan.SelectedTracks.Audio.Index == nil || *repl.PlaybackPlan.SelectedTracks.Audio.Index != 1 {
 			t.Fatalf("quality change error %v, terminal %+v; want AAC on the smaller version", err, repl.Terminal)
 		}
 	})
 }
 
+func autoAudioQualityChangeV3(request playback.StartRequestV3, plan *playback.PlanV3) PlaybackReplanCommand {
+	change := playback.ReplanRequestV3{
+		ProtocolVersion: playback.ProtocolV3, Operation: playback.ReplanOperationQualityChangeV3,
+		PlaybackAttemptID: request.PlaybackAttemptID, ReplanRequestID: "audio-quality-change",
+		FailedPlanID: plan.PlanID, PlanAttemptID: "audio-quality-attempt", PlanAttemptKey: plan.PlanAttemptKey,
+		AttemptCount: 1, QualityPreference: playback.QualityAutoV3, BandwidthCapKbps: new(5100),
+		SelectedTracks: plan.SelectedTracks, ClientFeatures: request.ClientFeatures,
+		Capabilities: request.Capabilities, ClientPlaybackContext: request.ClientPlaybackContext,
+	}
+	return PlaybackReplanCommand{Request: change, Digest: "audio-quality-digest"}
+}
+
 func startWithAudioLimitsV3(t *testing.T, limits playback.SessionLimits, request playback.StartRequestV3, requested *models.MediaFile, versions ...*models.MediaFile) (*PlaybackHandler, playback.DecisionResponseV3) {
 	t.Helper()
+	handler := audioLimitsHandlerV3(limits, requested, versions...)
+	request.FileID = requested.ID
+	request.ClientPlaybackContext.Deliveries[playback.DeliveryClassProgressiveV3] = playback.DeliveryCapabilityV3{Enabled: true, SupportedOnDevice: true}
+	request.ClientPlaybackContext.Deliveries[playback.DeliveryClassHLSV3] = playback.DeliveryCapabilityV3{
+		Enabled: true, SupportedOnDevice: true, Containers: []string{"hls"},
+		VideoCodecs: []string{"h264"}, AudioDecodeCodecs: []string{"aac"},
+	}
+	response, err := handler.StartPlaybackV2(newAuthorizedPlaybackContext(), PlaybackCaller{UserID: 1, ProfileID: "profile-1", InstallationID: serviceInstallation}, request)
+	if err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	return handler, response
+}
+
+func audioLimitsHandlerV3(limits playback.SessionLimits, requested *models.MediaFile, versions ...*models.MediaFile) *PlaybackHandler {
 	sessions := playback.NewSessionManager(0, 0)
 	sessions.SetLimitProvider(func(context.Context, int) (playback.SessionLimits, error) { return limits, nil })
 	files := make(map[int]*models.MediaFile, len(versions))
@@ -209,17 +228,7 @@ func startWithAudioLimitsV3(t *testing.T, limits playback.SessionLimits, request
 	}))
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 	handler.InstallationID = serviceInstallation
-	request.FileID = requested.ID
-	request.ClientPlaybackContext.Deliveries[playback.DeliveryClassProgressiveV3] = playback.DeliveryCapabilityV3{Enabled: true, SupportedOnDevice: true}
-	request.ClientPlaybackContext.Deliveries[playback.DeliveryClassHLSV3] = playback.DeliveryCapabilityV3{
-		Enabled: true, SupportedOnDevice: true, Containers: []string{"hls"},
-		VideoCodecs: []string{"h264"}, AudioDecodeCodecs: []string{"aac"},
-	}
-	response, err := handler.StartPlaybackV2(newAuthorizedPlaybackContext(), PlaybackCaller{UserID: 1, ProfileID: "profile-1", InstallationID: serviceInstallation}, request)
-	if err != nil {
-		t.Fatalf("start: %v", err)
-	}
-	return handler, response
+	return handler
 }
 
 // A worker can serve HLS but not the progressive copy. If that HLS

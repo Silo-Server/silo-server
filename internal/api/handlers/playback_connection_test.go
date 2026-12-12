@@ -18,6 +18,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/directconn"
+	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/netaccess"
 	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/playback"
@@ -466,6 +467,50 @@ func TestLearnedLimitMarksOnlyAReplanItLoweredDB(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A cached reading lowers Auto after start has already preferred stereo AAC
+// on the large file. On the smaller file that stereo match would need conversion.
+func TestAutoKeepsPlayableAudioAfterConnectionReadingDB(t *testing.T) {
+	_, user, connections, _ := connectionsTestUser(t)
+	large, small := v3HandlerFixtureFile(t), v3HandlerFixtureFile(t)
+	large.CodecAudio, large.AudioChannels = "dts", 6
+	large.AudioTracks = []models.AudioTrack{
+		{Language: "en", Codec: "dts", Channels: 6, Layout: "5.1", Default: true},
+		{Language: "en", Codec: "aac", Channels: 2, Layout: "stereo"},
+	}
+	small.ID, small.Bitrate, small.VideoTracks[0].Bitrate = 85, 4000, 4000
+	small.AudioChannels = 6
+	small.AudioTracks = []models.AudioTrack{
+		{Language: "en", Codec: "aac", Channels: 6, Layout: "5.1", Default: true},
+		{Language: "en", Codec: "dts", Channels: 2, Layout: "stereo"},
+	}
+	handler := audioLimitsHandlerV3(playback.SessionLimits{TranscodingDisabled: true, AudioTranscodingDisabled: true}, large, large, small)
+	handler.Connections, handler.JWTSecret = connections, "audio-reading-secret"
+	caller := PlaybackCaller{UserID: user, ProfileID: "profile-1", InstallationID: serviceInstallation, ConnectionDeviceID: "tv"}
+	ctx := apimw.SetProfileID(apimw.SetClaims(t.Context(), &auth.Claims{UserID: user, Role: "user", TokenType: auth.TokenTypeAccess}), caller.ProfileID)
+	ctx = clientip.SetContext(ctx, "203.0.113.7")
+	reportReadingV3(t, handler, ctx, caller.ConnectionDeviceID, 6500)
+	request := v3HandlerStartRequest()
+	request.ClientFeatures = append(request.ClientFeatures, playback.FeatureBufferingQualityV1)
+	request.QualityPreference = playback.QualityAutoV3
+	original := request.ClientPlaybackContext.Deliveries[playback.DeliveryClassOriginalHTTPV3]
+	original.ValidatedClaims = []string{playback.ClaimClientSelectedAudioTrackV3}
+	request.ClientPlaybackContext.Deliveries[playback.DeliveryClassOriginalHTTPV3] = original
+	request.ClientPlaybackContext.Deliveries[playback.DeliveryClassHLSV3] = playback.DeliveryCapabilityV3{
+		Enabled: true, SupportedOnDevice: true, VideoCodecs: []string{"h264"}, AudioDecodeCodecs: []string{"aac"},
+	}
+	check := func(response playback.DecisionResponseV3, err error) *playback.PlanV3 {
+		t.Helper()
+		plan := response.PlaybackPlan
+		if err != nil || plan == nil || plan.EffectiveMediaFileID != small.ID || plan.SelectedTracks.Audio == nil || plan.SelectedTracks.Audio.Index == nil || *plan.SelectedTracks.Audio.Index != 0 {
+			t.Fatalf("error %v, plan %+v, terminal %+v, want six-channel AAC on the smaller file", err, plan, response.Terminal)
+		}
+		return plan
+	}
+	played, err := handler.StartPlaybackV2(ctx, caller, request)
+	plan := check(played, err)
+	check(handler.ReplanPlaybackV2(ctx, caller, played.SessionID, autoAudioQualityChangeV3(request, plan)))
 }
 
 // reportReadingV3 stores a speed test for device, or nothing for zero.

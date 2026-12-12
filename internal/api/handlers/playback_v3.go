@@ -2538,11 +2538,11 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 		}
 		timings.mark("unlimited_planning")
 	}
-	// If the server refined its automatic choice on another version,
-	// remember the playable track. Otherwise a quality change can remap
-	// the original preference straight back to the refused conversion.
+	// A quality change restores the captured track, which the server may
+	// already have refined on the requested file. Keep the playable choice
+	// if that track would map to different audio on the selected version.
 	if planning.preferredAudio != nil && effectiveFile.ID != requestedFile.ID &&
-		audioIndex != remapAudioIndexV3(requestedFile, effectiveFile, *planning.preferredAudio) {
+		(intent.audio == nil || intent.audio.ResolveOn(effectiveFile) != audioIndex) {
 		intent.audio = playback.DesiredAudioFromFile(effectiveFile, audioIndex)
 	}
 	appendStartWarningsV3(&result, warnings)
