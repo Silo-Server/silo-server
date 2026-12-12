@@ -398,7 +398,7 @@ func getOrRefreshChecked(ctx context.Context, key string, now time.Time, emptyTT
 				var err error
 				valid, err = check(ctx, entry.items)
 				if err == nil && !valid {
-					rejectResolvedList(key, now)
+					rejectResolvedList(key)
 				}
 				if err != nil {
 					valid = false
@@ -417,11 +417,12 @@ func getOrRefreshChecked(ctx context.Context, key string, now time.Time, emptyTT
 
 // A refresh can publish its earlier snapshot during the membership query.
 // Discard it and fence any load still running, just as an item eviction does.
-// A later reader may already have rebuilt the row after this request began.
-func rejectResolvedList(key string, now time.Time) {
+// A refresh that started after the reader can still have read the title
+// before it left the library. Request timestamps cannot order those reads.
+func rejectResolvedList(key string) {
 	resolvedListCacheMu.Lock()
 	defer resolvedListCacheMu.Unlock()
-	if current, ok := resolvedListCache[key]; ok && !current.builtAt.After(now) {
+	if _, ok := resolvedListCache[key]; ok {
 		delete(resolvedListCache, key)
 		resolvedListEvictionEpoch.Add(1)
 	}

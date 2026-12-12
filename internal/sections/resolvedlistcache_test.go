@@ -1300,7 +1300,9 @@ func TestRejectedStaleRowDiscardsEarlierRefresh(t *testing.T) {
 	}
 	store(now.Add(-20 * time.Minute))
 	check := func(context.Context, []*models.MediaItem) (bool, error) {
-		store(now.Add(-time.Second))
+		// The refresh started after this request but read the title
+		// before the membership change this query observed.
+		store(now.Add(time.Millisecond))
 		return false, nil
 	}
 	items, _, err := getOrRefreshChecked(t.Context(), key, now, 0, resolvedListMaxStale, staticLoader(mediaItems("replacement"), nil), check)
