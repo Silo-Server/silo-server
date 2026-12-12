@@ -210,7 +210,14 @@ export function useCreateHistoryImportRun() {
     },
     onSuccess: (run) => {
       if (scope !== importScope()) return;
-      queryClient.setQueryData([...historyImportKeys.run(run.id), scope], run);
+      queryClient.setQueryData<PersonalImportRun>(
+        [...historyImportKeys.run(run.id), scope],
+        (current) => ({
+          ...latestImportRun(current, run),
+          location: run.location,
+          retryAfterMs: current?.retryAfterMs ?? run.retryAfterMs,
+        }),
+      );
       toast.success(t("web.common.toast.historyImport.queued"));
       queryClient.invalidateQueries({ queryKey: historyImportKeys.runs() });
     },

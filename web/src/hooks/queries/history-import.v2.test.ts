@@ -119,6 +119,29 @@ describe("durable personal import monitor", () => {
     });
     expect(reads).toBe(2);
   });
+  it("keeps a realtime completion when the start response arrives late", async () => {
+    const client = new QueryClient();
+    const key = [...historyImportKeys.run("run"), ":1:owner"];
+    const location = "/api/v2/history-imports/runs/run";
+    vi.mocked(v2).mockImplementationOnce(async (_op, options) => {
+      client.setQueryData(key, { id: "run", status: "completed", terminal: true, fetched: 50 });
+      (options as { onResponse?: (r: Response) => void }).onResponse?.(
+        new Response(null, { headers: { Location: location } }),
+      );
+      return { id: "run", status: "queued", terminal: false, fetched: 0 } as never;
+    });
+    const { result } = renderHook(() => useCreateHistoryImportRun(), { wrapper: wrapper(client) });
+    await act(async () => {
+      await result.current.mutateAsync({ profile_id: "owner", source: "plex" });
+    });
+    expect(client.getQueryData(key)).toMatchObject({
+      status: "completed",
+      terminal: true,
+      fetched: 50,
+      location,
+    });
+  });
+
   it("does not retry uncertain acceptance despite mutation retry defaults", async () => {
     vi.mocked(v2).mockRejectedValue(
       new Error("Acceptance could not be confirmed; check imports before submitting again"),
