@@ -3981,8 +3981,7 @@ func (s *MetadataService) mergeAndPersist(
 		if childErr != nil {
 			return nil, fmt.Errorf("metadata: persist seasons and episodes: %w", childErr)
 		}
-		// Only a successful write can record applied files. Include fallback
-		// rows when recording which levels had no local provider.
+		// Only a successful write can record applied files.
 		req.sidecarMatch.storeChildRecords(ctx, item, created)
 	}
 

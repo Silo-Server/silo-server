@@ -35,9 +35,9 @@ import (
 // An item seen for the first time is only recorded: detection reacts to edits
 // made after Silo first saw an item's files. A match that moves an item to
 // matched is that first sight, and records the files it read (see
-// local_sidecar_match.go), so an edit made after the match is applied. A season
-// or episode that appears later in an item already recorded is new, so its
-// local metadata applies. A fingerprint advances only after its re-apply
+// local_sidecar_match.go), so an edit made after the match is applied. New
+// seasons and episodes take local metadata once their level has had its
+// first check. A fingerprint advances only after its re-apply
 // succeeds, so a failure is retried by the next check.
 
 // LocalSidecarProvider is implemented by a provider that reads local sidecar
@@ -127,6 +127,38 @@ const (
 // emptySidecarFingerprint is the fingerprint of a target with no sidecars.
 var emptySidecarFingerprint = hashSidecarEntries(nil)
 
+// Prefix the folder hash or pending marker with the child levels that
+// still need a baseline when a local provider becomes available.
+const (
+	noLocalSeason  = "no-season:"
+	noLocalEpisode = "no-episode:"
+)
+
+func disabledChildPrefix(seasons, episodes localSources) string {
+	var prefix string
+	if len(seasons) == 0 {
+		prefix += noLocalSeason
+	}
+	if len(episodes) == 0 {
+		prefix += noLocalEpisode
+	}
+	return prefix
+}
+
+// Keep disabled levels when invalidating a digest or waiting on child rows.
+func childBaselinePrefix(digests ...string) string {
+	var season, episode string
+	for _, digest := range digests {
+		if strings.Contains(digest, noLocalSeason) {
+			season = noLocalSeason
+		}
+		if strings.Contains(digest, noLocalEpisode) {
+			episode = noLocalEpisode
+		}
+	}
+	return season + episode
+}
+
 // childrenPendingDigest is stored in place of a series' folder digest while
 // files of its seasons or episodes have no row yet: a match marks a series
 // matched before it writes its children, and a scan that lists it between the
@@ -149,8 +181,12 @@ func seriesFolderDigest(previous *localSidecarRecord, digest string, missing int
 	if missing == 0 {
 		return digest
 	}
-	marker := childrenPendingDigest(missing)
-	if previous != nil && previous.FolderDigest == marker {
+	var old string
+	if previous != nil {
+		old = previous.FolderDigest
+	}
+	marker := childBaselinePrefix(old, digest) + childrenPendingDigest(missing)
+	if old == marker {
 		return digest
 	}
 	return marker
@@ -359,12 +395,7 @@ func (c *localSidecarCheck) loadChildSources(ctx context.Context) {
 		if c.childSourceErr != nil {
 			return
 		}
-		if len(c.seasonSources) == 0 {
-			c.seriesDigestPrefix += "no-season:"
-		}
-		if len(c.episodeSources) == 0 {
-			c.seriesDigestPrefix += "no-episode:"
-		}
+		c.seriesDigestPrefix = disabledChildPrefix(c.seasonSources, c.episodeSources)
 	})
 }
 
@@ -580,7 +611,7 @@ func (c *localSidecarCheck) content(
 	var pending []localSidecarRecord
 	missingChildren := 0
 	if isSeries {
-		children, reapplied, missing, err := c.checkLocalSeriesChildSidecars(ctx, item, record.ProviderIDs, previous == nil, inScope)
+		children, reapplied, missing, err := c.checkLocalSeriesChildSidecars(ctx, item, record.ProviderIDs, previous, inScope)
 		if err != nil && previous == nil {
 			// Recorded without all its children, the series would see the
 			// rest as new on the next check: leave it all to that check's
@@ -595,7 +626,7 @@ func (c *localSidecarCheck) content(
 			if !storedUnderLock {
 				// Without the new digest the next scan checks the children
 				// again.
-				record.FolderDigest = ""
+				record.FolderDigest = childBaselinePrefix(previous.FolderDigest, record.FolderDigest)
 				pending = append(pending, record)
 			}
 			return pending, reappliedID, err
@@ -609,6 +640,14 @@ func (c *localSidecarCheck) content(
 	}
 	switch {
 	case storedUnderLock && isSeries:
+		// Do not clear a level's first-sight marker before its children
+		// are durable. A stopped scan must leave the series retryable.
+		if len(pending) > 0 && childBaselinePrefix(previous.FolderDigest) != "" {
+			if err := s.localSidecars.Upsert(ctx, pending); err != nil {
+				return nil, reappliedID, err
+			}
+			pending = nil
+		}
 		return pending, reappliedID, s.localSidecars.AdvanceFolderDigest(ctx, record.FolderID, record.ContentID, record.Fingerprint, record.FolderDigest)
 	case storedUnderLock:
 		return pending, reappliedID, nil
@@ -829,7 +868,7 @@ func (s *MetadataService) reapplyChangedLocalItem(
 		if record.ProviderIDs, err = s.localDeclaredProviderIDs(ctx, sources, req); err != nil {
 			return record, localReapplyNone, err
 		}
-		return record, localReapplyRecorded, s.storeLockedItemRecord(ctx, item, record, localReapplyRecorded)
+		return record, localReapplyRecorded, s.storeLockedItemRecord(ctx, item, record, previous, localReapplyRecorded)
 	}
 	if previous.Fingerprint == record.Fingerprint {
 		record.ProviderIDs = previous.ProviderIDs
@@ -858,16 +897,15 @@ func (s *MetadataService) reapplyChangedLocalItem(
 			record.ContentID, record.ItemID = newID, newID
 		}
 	}
-	return record, outcome, s.storeLockedItemRecord(ctx, item, record, outcome)
+	return record, outcome, s.storeLockedItemRecord(ctx, item, record, previous, outcome)
 }
 
-// storeLockedItemRecord stores an item's record under its lock. A series
-// whose seasons and episodes are still to be checked keeps a cleared folder
-// digest until they are, so a check stopped in between (a canceled scan, a
-// node going down) leaves the next scan to look at them again.
-func (s *MetadataService) storeLockedItemRecord(ctx context.Context, item *models.MediaItem, record localSidecarRecord, outcome localReapplyOutcome) error {
+// storeLockedItemRecord stores an item's record under its lock. Until
+// a series check finishes, keep the disabled levels but clear the folder
+// hash so the next scan can retry after an interruption.
+func (s *MetadataService) storeLockedItemRecord(ctx context.Context, item *models.MediaItem, record, previous localSidecarRecord, outcome localReapplyOutcome) error {
 	if outcome != localReapplyRefreshed && strings.EqualFold(item.Type, matchContentTypeSeries) {
-		record.FolderDigest = ""
+		record.FolderDigest = childBaselinePrefix(previous.FolderDigest, record.FolderDigest)
 	}
 	return s.localSidecars.Upsert(ctx, []localSidecarRecord{record})
 }
@@ -888,9 +926,9 @@ func itemSidecarFingerprint(ctx context.Context, sources localSources, req Metad
 
 // checkLocalSeriesChildSidecars compares a series' seasons and episodes in
 // scope with their stored records and re-applies the local metadata of those
-// whose sidecar files changed. A child with no record is recorded when the
-// series is seen for the first time, and otherwise is new, so its local
-// metadata applies. Nothing is checked while the IDs the series' files
+// whose sidecar files changed. An unrecorded child gets a baseline on first
+// sight of its series or level. Otherwise it takes local metadata.
+// Nothing is checked while the IDs the series' files
 // declare (declaredIDs) name another title. It returns the records to store,
 // how many children it re-applied, and how many seasons and episodes in scope
 // the series' files name that have no row yet (pendingSeriesChildren), counted
@@ -899,7 +937,7 @@ func (c *localSidecarCheck) checkLocalSeriesChildSidecars(
 	ctx context.Context,
 	series *models.MediaItem,
 	declaredIDs map[string]string,
-	seriesFirstSeen bool,
+	previous *localSidecarRecord,
 	inScope func(dir string) bool,
 ) ([]localSidecarRecord, int, int, error) {
 	c.loadChildSources(ctx)
@@ -928,7 +966,7 @@ func (c *localSidecarCheck) checkLocalSeriesChildSidecars(
 		return nil, 0, missing, err
 	}
 
-	unchanged, changed, err := s.classifyLocalSidecarChildren(ctx, folderID, children, seriesFirstSeen)
+	unchanged, changed, err := s.classifyLocalSidecarChildren(ctx, folderID, children, previous)
 	if err != nil || len(changed) == 0 {
 		return unchanged, 0, missing, err
 	}
@@ -958,7 +996,7 @@ func (c *localSidecarCheck) checkLocalSeriesChildSidecars(
 	if changed, err = localSidecarChildren(ctx, folderID, series.ContentID, seasonSources, episodeSources, childCtx, changedSeasonIDs, changedEpisodeIDs, inScope); err != nil {
 		return unchanged, 0, missing, err
 	}
-	recorded, changed, err := s.classifyLocalSidecarChildren(ctx, folderID, changed, seriesFirstSeen)
+	recorded, changed, err := s.classifyLocalSidecarChildren(ctx, folderID, changed, previous)
 	unchanged = append(unchanged, recorded...)
 	if err != nil || len(changed) == 0 {
 		return unchanged, 0, missing, err
@@ -1011,6 +1049,11 @@ func pendingSeriesChildren(
 	return missing
 }
 
+func (series *localSidecarRecord) childLevelWasOff(target string) bool {
+	return target == RefreshTargetSeason && strings.Contains(series.FolderDigest, noLocalSeason) ||
+		target == RefreshTargetEpisode && strings.Contains(series.FolderDigest, noLocalEpisode)
+}
+
 // classifyLocalSidecarChildren compares children with their stored records.
 // It returns the records to store as they are (first sight, or no sidecars)
 // and the children whose local metadata must be applied.
@@ -1018,7 +1061,7 @@ func (s *MetadataService) classifyLocalSidecarChildren(
 	ctx context.Context,
 	folderID int,
 	children []localSidecarChild,
-	seriesFirstSeen bool,
+	series *localSidecarRecord,
 ) ([]localSidecarRecord, []localSidecarChild, error) {
 	stored := make(map[string]map[string]localSidecarRecord, 2)
 	for _, targetType := range []string{RefreshTargetSeason, RefreshTargetEpisode} {
@@ -1040,7 +1083,8 @@ func (s *MetadataService) classifyLocalSidecarChildren(
 		previous, ok := stored[c.record.TargetType][c.record.ContentID]
 		switch {
 		case ok && previous.Fingerprint == c.record.Fingerprint:
-		case seriesFirstSeen, ok && previous.Fingerprint == "", !ok && c.record.Fingerprint == emptySidecarFingerprint:
+		case series == nil, ok && previous.Fingerprint == "",
+			!ok && (c.record.Fingerprint == emptySidecarFingerprint || series.childLevelWasOff(c.record.TargetType)):
 			// First sight records only, even over a child stored before;
 			// outside the lock, so only over the record read here.
 			c.record.Baseline = !ok

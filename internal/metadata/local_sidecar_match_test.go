@@ -338,6 +338,35 @@ func TestEnableEpisodeMetadataAfterMatch(t *testing.T) {
 	}
 }
 
+// The series commit can survive a crash before the match stores any
+// child fingerprints. Only the level disabled at match needs a baseline.
+func TestEnableEpisodeMetadataWithoutMatchChildRecords(t *testing.T) {
+	f := newMatchSeries(t)
+	remote := &remoteEpisodeStubProvider{slug: "remote", episodes: map[int][]metadata.EpisodeResult{
+		1: {{SeasonNumber: 1, EpisodeNumber: 1, Title: "Remote title"}},
+	}}
+	f.x.SetLevelChain(sidecarFolderID, "episode", remote)
+	f.match(t)
+	for _, season := range f.x.Seasons(matchSeriesID) {
+		f.x.ForgetLocalSidecar(sidecarFolderID, metadata.RefreshTargetSeason, season.ContentID)
+	}
+	for _, episode := range f.x.Episodes(matchSeriesID) {
+		f.x.ForgetLocalSidecar(sidecarFolderID, metadata.RefreshTargetEpisode, episode.ContentID)
+	}
+
+	writeNewerFile(t, filepath.Join(f.season[1], "season.nfo"), `<season><title>Revised</title><seasonnumber>1</seasonnumber></season>`)
+	f.x.SetLevelChain(sidecarFolderID, "episode", nfo.NewProvider(), remote)
+	f.scan(t)
+	if got := f.episodeTitle(t, 1); got != "Remote title" {
+		t.Fatalf("activation overwrote the remote title with %q", got)
+	}
+	if got := f.x.Seasons(matchSeriesID)[0].Title; got != "Revised" {
+		t.Fatalf("season title = %q, want the edit to the enabled level", got)
+	}
+	writeNewerFile(t, f.episodeNFO(1), editedEpisodeNFO)
+	f.wantEditApplied(t)
+}
+
 func TestMatchRecordsSeriesChildren(t *testing.T) {
 	t.Run("a scan during the match and a restored file are both applied", func(t *testing.T) {
 		f := newMatchSeries(t)

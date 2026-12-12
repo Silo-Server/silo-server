@@ -934,13 +934,17 @@ unmatched (`match_ignored_at`) is not processed and takes none.
   results with `MergeReplaceUnlocked` through `persistSeasonAndEpisodeRows`.
 - **Chain order.** A level's local provider always runs ahead of its remote
   ones (see Precedence), so wherever a level has one, its NFO text, artwork
-  and identity are tracked and re-applied. If a series match uses local
-  metadata at some levels only, it stores an empty fingerprint for each
-  disabled level's existing seasons or episodes with media in the library.
-  The series folder digest also records which child levels were off. When
-  a level gains a local provider, the next full scan checks the series even
-  if its files have not changed. It records the existing files at that level
-  without applying them. Subsequent edits apply as usual.
+  and identity are tracked and re-applied. A series match records which
+  child levels were off in the same transaction that marks the series
+  matched. The `no-season:` and `no-episode:` prefixes in `folder_digest`
+  survive a missing child batch, a partial scan or a failed check. When a
+  level gains a local provider, the next full scan checks the series even
+  if its files have not changed. The first check of an unrecorded child
+  at that level records the files without applying them. Subsequent edits
+  apply as usual. An older scanner ignores these prefixes and can apply
+  untouched files on activation. See the
+  [cluster cutover policy](api-contract.md#cluster-cutover-policy) for the
+  supported recovery procedure.
 - **Symbolic links.** The folder digest records whether each sidecar name is a
   link, and the size and time of what it names: an edit to a linked NFO is
   seen, and so is replacing a linked image (which discovery skips) with a copy.
@@ -966,16 +970,15 @@ unmatched (`match_ignored_at`) is not processed and takes none.
   could not read the item's files, the match stores `unsettled` for the item
   so the next check retries it. A season or episode whose stamps differ
   gets no record. The same applies when its level could not be read or
-  the child write failed. A later scan treats an unrecorded child of a
-  recorded series as new. A narrow scan, offline mount or busy lock can
+  the child write failed. A later scan treats an unrecorded child as new if
+  its level was already enabled. A narrow scan, offline mount or busy lock can
   delay that check. The scheduled refresh also checks the item itself.
   A scan of an item without a record, including one matched before upgrade,
   records the files without applying them. It covers all seasons and
-  episodes even when the scan targets one season folder. A season or
-  episode that appears in an item already recorded is new, so its sidecars
-  apply. An item whose media file cannot be read (an offline mount) is
-  skipped, so its sidecars never read as removed, and an item whose files
-  cannot be loaded from the database records nothing. Nor does one whose NFO
+  episodes even when the scan targets one season folder. An item whose
+  media file cannot be read (an offline mount) is skipped, so its sidecars
+  never read as removed. An item whose files cannot be loaded from the
+  database records nothing. Nor does one whose NFO
   lookup fails (no NFO applies and one cannot be read, or its share is not
   there), as `GetMetadata` would fail; or a series seen for the first
   time whose seasons and episodes could not be checked: it stays in
