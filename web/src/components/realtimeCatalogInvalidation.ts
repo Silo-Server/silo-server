@@ -106,9 +106,8 @@ export function invalidateAccessDependentState(
       predicate: (query) => !isPersonMissingState(query),
     });
   }
-  void refreshPersonMissingCapability(queryClient).then(() =>
-    restartPersonMissingLists(queryClient),
-  );
+  void refreshPersonMissingCapability(queryClient);
+  void restartPersonMissingLists(queryClient);
 }
 
 /** The missing lists and the check deciding whether the profile may use them. */
@@ -117,22 +116,21 @@ const isPersonMissingState = (query: Query) =>
   matchQuery({ queryKey: requestKeys.personMissingCapability() }, query);
 
 /**
- * After a socket gap an access change may have gone unannounced. Whether the
- * profile may use the missing lists at all (its request block, cached for the
- * session) and whether requests are on are read again first, so a blocked
- * profile's page drops the view rather than flashing the list's refusal and
- * the restarted cards follow the current request status; then the lists
- * restart.
+ * After a socket gap an access change may have gone unannounced. The lists
+ * restart at once, so titles above a lowered rating limit leave the screen
+ * without waiting on other reads; whether the profile may use them at all
+ * (its request block, cached for the session) and whether requests are on,
+ * which decides what the cards offer, are read again alongside.
  */
 export async function recoverPersonMissingAfterSocketGap(queryClient: QueryClient) {
   const lists = queryClient.getQueryCache().findAll({ queryKey: requestKeys.personMissingAll() });
   await Promise.all([
+    restartPersonMissingLists(queryClient),
     refreshPersonMissingCapability(queryClient),
     lists.length > 0
       ? queryClient.invalidateQueries({ queryKey: requestKeys.status(), exact: true })
       : undefined,
   ]);
-  await restartPersonMissingLists(queryClient);
 }
 
 /**
