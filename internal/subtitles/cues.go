@@ -26,6 +26,10 @@ var srtBlankLine = regexp.MustCompile(`(?m)^[ \t]+$`)
 // only spaces or tabs; WebVTT blocks end at an empty line only. Malformed
 // individual cues are skipped rather than failing the whole document.
 func ParseCues(data []byte) ([]SubtitleCue, error) {
+	return parseCues(data, true)
+}
+
+func parseCues(data []byte, splitSpaceLines bool) ([]SubtitleCue, error) {
 	text := string(data)
 	text = strings.TrimPrefix(text, "\ufeff")
 	if strings.HasPrefix(text, "WEBVTT") {
@@ -35,7 +39,9 @@ func ParseCues(data []byte) ([]SubtitleCue, error) {
 		// In SRT, \r\r\n (a CRLF file converted twice) is one line break, as
 		// in the playback converter; the longest sequence goes first.
 		text = strings.NewReplacer("\r\r\n", "\n", "\r\n", "\n", "\r", "\n").Replace(text)
-		text = srtBlankLine.ReplaceAllString(text, "")
+		if splitSpaceLines {
+			text = srtBlankLine.ReplaceAllString(text, "")
+		}
 	}
 
 	var cues []SubtitleCue
