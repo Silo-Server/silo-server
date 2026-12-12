@@ -172,13 +172,21 @@ export function TagOption({
   );
 }
 
+function normalizeTag(tag: string) {
+  return tag.trim().replace(/\s+/gu, " ");
+}
+
+function tagKey(tag: string) {
+  return normalizeTag(tag).toLowerCase();
+}
+
 interface TagInputProps {
   id?: string;
   value: string[];
   onChange: (tags: string[]) => void;
   placeholder?: string;
   className?: string;
-  /** Values offered in a list under the field as the user types; picking one adds it. */
+  /** When suggestions are present, match typed entries and suggestions ignoring case and extra spaces. */
   suggestions?: string[];
   /** The accessible name of the suggestion list. */
   suggestionsLabel?: string;
@@ -202,17 +210,19 @@ export function TagInput({
   const anchorRef = useRef<HTMLDivElement>(null);
   const listboxId = useId();
 
-  const taken = new Set(value.map((tag) => tag.toLowerCase()));
-  const query = input.trim().toLowerCase();
-  const offered = (suggestions ?? []).filter(
-    (s) => !taken.has(s.toLowerCase()) && (!query || s.toLowerCase().includes(query)),
-  );
+  const taken = new Set(value.map(tagKey));
+  const query = tagKey(input);
+  const offered = (suggestions ?? []).filter((suggestion) => {
+    const key = tagKey(suggestion);
+    return !taken.has(key) && key.includes(query);
+  });
   const showList = open && offered.length > 0;
   const index = active < offered.length ? active : -1;
 
   function addTag(tag: string) {
-    const trimmed = tag.trim();
-    if (trimmed && !value.includes(trimmed)) {
+    const trimmed = suggestions ? normalizeTag(tag) : tag.trim();
+    const duplicate = suggestions ? taken.has(tagKey(trimmed)) : value.includes(trimmed);
+    if (trimmed && !duplicate) {
       onChange([...value, trimmed]);
     }
     setInput("");

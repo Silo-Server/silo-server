@@ -172,7 +172,7 @@ function TagPicker({
       contentClassName="w-[min(max(var(--radix-popover-trigger-width),18rem),calc(100vw_-_1rem))]"
       field={field}
     >
-      {options.length === 0 ? (
+      {!open ? null : options.length === 0 ? (
         <p role="status" className="text-muted-foreground px-2 py-1.5 text-sm">
           {t("web.ui.select.noMatches")}
         </p>

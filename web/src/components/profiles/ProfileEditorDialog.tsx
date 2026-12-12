@@ -118,7 +118,9 @@ export function ProfileEditorDialog({
             requireAdvisoryAgeSupported={requireAdvisoryAgeSupported}
             farmAvatarsSupported={farmAvatarsSupported}
             requestsAllowedSupported={requestsAllowedSupported}
-            excludedTagsSupported={excludedTagsSupported}
+            // Household setup has no acting profile to list tags with. An admin
+            // creating another account's first profile still has one.
+            excludedTagsSupported={excludedTagsSupported && (!createsPrimary || !!save)}
             profileContext={profileContext}
             save={save}
             onOpenChange={onOpenChange}

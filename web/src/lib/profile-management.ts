@@ -28,6 +28,7 @@ export interface ProfileDraft {
   /** Whether titles with any of excludedTags are hidden. Off keeps the tags in the draft. */
   excludedTagsEnabled: boolean;
   excludedTags: string[];
+  initialExcludedTags: readonly string[];
 }
 
 export interface ContentRatingOption {
@@ -148,6 +149,7 @@ export function createProfileDraft(profile?: Profile | null): ProfileDraft {
     requestsAllowed: profile?.requests_allowed ?? true,
     excludedTagsEnabled: (profile?.excluded_tags?.length ?? 0) > 0,
     excludedTags: profile?.excluded_tags ?? [],
+    initialExcludedTags: profile?.excluded_tags ?? [],
   };
 }
 
@@ -223,9 +225,9 @@ export function buildProfileRequestFromDraft(
 }
 
 /**
- * The v2 PATCH body for an edited profile. Every field the editor owns is sent
- * so the profile matches the draft; a cleared value goes on the wire as null
- * (the contract's clearing form), and the PIN is omitted unless it changes.
+ * The v2 PATCH body for an edited profile. Omit unchanged exclusions so a
+ * rename cannot overwrite tags saved since this editor opened or resubmit
+ * a restored list that exceeds the current write limit.
  */
 export function buildProfileUpdateFromDraft(
   draft: ProfileDraft,
@@ -257,7 +259,10 @@ export function buildProfileUpdateFromDraft(
     body.requests_allowed = draft.requestsAllowed;
   }
   if (options.excludedTagsSupported) {
-    body.excluded_tags = draft.excludedTagsEnabled ? draft.excludedTags : [];
+    const tags = draft.excludedTagsEnabled ? draft.excludedTags : [];
+    if (JSON.stringify(tags) !== JSON.stringify(draft.initialExcludedTags)) {
+      body.excluded_tags = tags;
+    }
   }
 
   if (draft.clearPin) {

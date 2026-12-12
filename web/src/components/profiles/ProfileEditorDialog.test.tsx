@@ -37,7 +37,7 @@ const kid = {
 } as unknown as Profile;
 
 function show(
-  profile: Profile,
+  profile: Profile | null,
   tags = [
     { tag: "Gore", title_count: 11 },
     { tag: "Scary", title_count: 1 },
@@ -55,6 +55,7 @@ function show(
       <ProfileEditorDialog
         open
         profile={profile}
+        createsPrimary={profile === null}
         libraries={[]}
         excludedTagsSupported
         onOpenChange={() => {}}
@@ -69,6 +70,21 @@ const sentTags = () =>
     ?.excluded_tags;
 
 describe("ProfileEditorDialog excluded tags", () => {
+  it("does not request profile-scoped tags before the household has a profile", () => {
+    show(null);
+    expect(v2Recorder.callsOf("GET /api/v2/catalog/custom-tags")).toHaveLength(0);
+  });
+
+  it("does not replace another editor's exclusions when saving a rename", async () => {
+    show(kid);
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Junior" } });
+    save();
+    await vi.waitFor(() =>
+      expect(v2Recorder.callsOf("PATCH /api/v2/profiles/{id}")).toHaveLength(1),
+    );
+    expect(sentTags()).toBeUndefined();
+  });
+
   it("saves the picked tags, and asks for one before saving none", async () => {
     show(kid);
     fireEvent.click(await screen.findByRole("switch", { name: "Hide titles with tags" }));

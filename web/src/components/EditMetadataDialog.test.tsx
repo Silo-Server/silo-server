@@ -162,6 +162,8 @@ describe("EditMetadataPanel", () => {
     fireEvent.click(screen.getByRole("option", { name: "Gore" }));
     fireEvent.change(field, { target: { value: "Comfort" } });
     fireEvent.keyDown(field, { key: "Enter" });
+    fireEvent.change(field, { target: { value: "comfort" } });
+    fireEvent.keyDown(field, { key: "Enter" });
     fireEvent.click(await screen.findByRole("button", { name: "Save Changes" }));
 
     await vi.waitFor(() =>

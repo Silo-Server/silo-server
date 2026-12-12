@@ -259,7 +259,7 @@ describe("profile-management", () => {
 
     const hiding = createProfileDraft(makeProfile({ excluded_tags: ["Gore", "Scary"] }));
     expect(hiding.excludedTagsEnabled).toBe(true);
-    expect(buildProfileUpdateFromDraft(hiding, supported).excluded_tags).toEqual(["Gore", "Scary"]);
+    expect(buildProfileUpdateFromDraft(hiding, supported).excluded_tags).toBeUndefined();
     // Switched off, the tags stay in the draft and the update clears them.
     const off = { ...hiding, excludedTagsEnabled: false };
     expect(off.excludedTags).toEqual(["Gore", "Scary"]);
