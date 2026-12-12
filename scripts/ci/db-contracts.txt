@@ -11,6 +11,7 @@
 ./internal/catalog TestGetBySeriesAndFileNumberDB
 ./internal/catalog TestGetBySeriesAndProviderNumberDB
 ./internal/catalog/filesplit TestMoveRelinksByFileNumbersDB
+./internal/api/handlers TestMatchSharedSeriesInLibraryDB
 ./internal/catalog/filesplit TestMoveSpannedEpisodeStateByFileNumbersDB
 ./internal/apiv2 TestItemReadsIgnoreLibraryWithoutTheItemDB
 ./internal/api/handlers TestListProfileLibrariesAppliesHiddenLibrariesDB

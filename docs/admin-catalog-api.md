@@ -424,8 +424,11 @@ library deleted while it ran can still be stopped.
 ## Item metadata edits and refresh
 
 `POST /api/v2/admin/items/{id}/refresh-metadata` accepts `mode: "quick"` (the
-default), `mode: "complete"` or `mode: "reset"`. The existing resolver chooses
-the refresh scope, then a job is persisted with the requesting account ID.
+default), `mode: "complete"` or `mode: "reset"`. Supply `library_id` as a string to
+choose a present file from that library for the scan. If none is available
+in that scope the request fails before it queues a job. Omitting it lets
+the resolver choose across libraries. The job records the resolved folder,
+path and requesting account ID.
 Success is `202` with the typed administrator job, a job `Location`, and
 `Retry-After: 5`. Delegated curators receive the permitted job projection and
 can poll their own item jobs. The web waits on that job; it does not equate
@@ -883,7 +886,13 @@ returned `content_id` differs from the path ID when the item moved: a `local-`
 item takes its provider-anchored ID, and an item whose match the choice
 corrects moves to the ID its new identity derives (see
 [deterministic content IDs](architecture/deterministic-content-id.md#re-anchor-on-a-corrected-match)).
-Callers holding the old ID should switch to the returned one. Apply records the
+For a shared series, a correction in one library can split its files into
+another series. This includes a provider such as Sportarr when only that
+library uses it instead of the TV providers. The selected library's files,
+group and root claims, and history attributable to those files move
+together. The original ID still serves the other libraries. Follow the
+returned ID in the selected library and invalidate cached details for both
+IDs. Apply records the
 choice on the item: later refreshes keep it when a local `.nfo` names another
 title, instead of re-matching to the file's `<uniqueid>`. Neither web mutation automatically retries or refreshes
 and replays authentication.

@@ -156,21 +156,24 @@ func NewItemRefreshResolver(
 }
 
 func (r *ItemRefreshResolver) Resolve(ctx context.Context, contentID string) (*ItemRefreshRequest, error) {
-	return r.resolve(ctx, contentID, 0, ItemRefreshModeQuick)
+	return r.ResolveScope(ctx, contentID, 0, ItemRefreshModeQuick)
 }
 
 func (r *ItemRefreshResolver) ResolveWithMode(ctx context.Context, contentID string, mode ItemRefreshMode) (*ItemRefreshRequest, error) {
-	return r.resolve(ctx, contentID, 0, normalizeItemRefreshMode(mode))
+	return r.ResolveScope(ctx, contentID, 0, mode)
 }
 
 func (r *ItemRefreshResolver) ResolveForLibrary(ctx context.Context, contentID string, libraryID int) (*ItemRefreshRequest, error) {
 	if libraryID <= 0 {
 		return nil, fmt.Errorf("library_id is required")
 	}
-	return r.resolve(ctx, contentID, libraryID, ItemRefreshModeQuick)
+	return r.ResolveScope(ctx, contentID, libraryID, ItemRefreshModeQuick)
 }
 
-func (r *ItemRefreshResolver) resolve(ctx context.Context, contentID string, libraryID int, mode ItemRefreshMode) (*ItemRefreshRequest, error) {
+// ResolveScope restricts every refresh mode to the requested library. Zero
+// keeps the catalog-wide choice when the caller has no library context.
+func (r *ItemRefreshResolver) ResolveScope(ctx context.Context, contentID string, libraryID int, mode ItemRefreshMode) (*ItemRefreshRequest, error) {
+	mode = normalizeItemRefreshMode(mode)
 	if item, err := r.itemRepo.GetByID(ctx, contentID); err == nil {
 		if item.Type == "series" {
 			return r.resolveSeries(ctx, item, libraryID, mode)

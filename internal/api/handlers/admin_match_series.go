@@ -1,0 +1,150 @@
+package handlers
+
+import (
+	"context"
+	"errors"
+	"slices"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/catalog/reattribute"
+	"github.com/Silo-Server/silo-server/internal/contentid"
+	"github.com/Silo-Server/silo-server/internal/models"
+)
+
+// splitSeriesMatch separates the selected library only for a different
+// identity. Confirming a match across libraries keeps one shared series.
+func (h *AdminSplitHandler) splitSeriesMatch(ctx context.Context, source *models.MediaItem, folderID int, ids map[string]string) (string, error) {
+	folders, err := (&PoolFolderLookup{Pool: h.pool}).GetFolderIDsForItem(ctx, source.ContentID)
+	if err != nil {
+		return "", err
+	}
+	if !slices.Contains(folders, folderID) {
+		return "", errInvalidMatchLibrary
+	}
+	if len(folders) < 2 {
+		return "", nil
+	}
+
+	choice, err := h.metadata.PrepareSeriesMatch(ctx, source, folderID, folders, ids)
+	if err != nil || choice == nil {
+		return "", err
+	}
+	files, err := h.loadItemFiles(ctx, source.ContentID)
+	if err != nil {
+		return "", err
+	}
+	selected := slices.DeleteFunc(files, func(f splitFile) bool { return f.MediaFolderID != folderID })
+	if len(selected) == 0 {
+		return "", errInvalidMatchLibrary
+	}
+	target := splitTarget{
+		contentID:   choice.ContentID,
+		itemType:    source.Type,
+		providerIDs: ids,
+		created:     !choice.Existing,
+		matchPlugin: choice.Provider,
+		title:       choice.Title,
+		year:        choice.Year,
+	}
+	if target.contentID == "" {
+		target.contentID = contentid.ForLocal(selected[0].FilePath)
+	}
+	if target.contentID == source.ContentID {
+		return "", errInvalidMatchLibrary
+	}
+	// A title-only override denotes an intentionally unmatched split.
+	anchored := choice.Provider == ""
+	req := AdminSplitRequest{FileIDs: splitFileIDs(selected), PersistOverride: &anchored}
+	// Reuse the split's path check when the first file anchors a new local ID.
+	req.Target.Unmatched = choice.ContentID == ""
+	result, err := h.moveSplit(ctx, source, target, req, reattribute.HistoryModeEvidence, folderID)
+	return result.TargetContentID, err
+}
+
+func splitFileIDs(files []splitFile) []int {
+	ids := make([]int, len(files))
+	for i, f := range files {
+		ids[i] = f.ID
+	}
+	return ids
+}
+
+// The selection must still cover this library and leave a playable source.
+// The split transaction has locked the selected files and both parents.
+func checkMatchSelection(ctx context.Context, tx pgx.Tx, sourceID string, folderID int, files []splitFile) error {
+	for _, f := range files {
+		if f.MediaFolderID != folderID {
+			return errInvalidMatchLibrary
+		}
+	}
+	var current, other bool
+	var total int
+	if err := tx.QueryRow(ctx, `
+		SELECT count(*) FILTER (WHERE media_folder_id=$2),
+		       count(*) FILTER (WHERE media_folder_id=$2 AND missing_since IS NULL)>0,
+		       count(*) FILTER (WHERE media_folder_id<>$2 AND missing_since IS NULL)>0
+		FROM media_files WHERE content_id=$1`, sourceID, folderID).Scan(&total, &current, &other); err != nil {
+		return err
+	}
+	if total != len(files) || !current || !other {
+		return errInvalidMatchLibrary
+	}
+	return nil
+}
+
+// Re-read a pre-existing destination after locking it. A concurrent
+// correction may have changed the owner since the provider lookup.
+func checkMatchOwner(ctx context.Context, tx pgx.Tx, target splitTarget) error {
+	var stored map[string]string
+	err := tx.QueryRow(ctx, `
+		SELECT jsonb_build_object('tvdb',COALESCE(i.tvdb_id,''),'tmdb',COALESCE(i.tmdb_id,''),'imdb',COALESCE(i.imdb_id,''))
+		       || COALESCE((SELECT jsonb_object_agg(provider,provider_id) FROM media_item_provider_ids WHERE content_id=i.content_id),'{}'::jsonb)
+		FROM media_items i WHERE i.content_id=$1`, target.contentID).Scan(&stored)
+	if err != nil {
+		return err
+	}
+	if !catalog.IdentityProviderIDsContradict(target.itemType, target.providerIDs, stored) {
+		for key, id := range target.providerIDs {
+			if stored[key] == id && (key == target.matchPlugin || slices.Contains(contentid.AnchorPrecedence(target.itemType), key)) {
+				return nil
+			}
+		}
+	}
+	return errors.New("series provider owner changed during match")
+}
+
+func moveMatchClaims(ctx context.Context, tx pgx.Tx, sourceID string, target splitTarget, folderID int) error {
+	if _, err := tx.Exec(ctx, `
+		UPDATE media_item_groups g SET content_id=$1,last_seen_at=now()
+		WHERE g.media_folder_id=$2 AND g.content_id=$3
+		  AND EXISTS (SELECT 1 FROM media_files f WHERE f.media_folder_id=g.media_folder_id
+		    AND f.group_key_version=g.group_key_version AND f.content_group_key=g.content_group_key
+		    AND f.content_id=$1 AND f.missing_since IS NULL)
+		  AND NOT EXISTS (SELECT 1 FROM media_files f WHERE f.media_folder_id=g.media_folder_id
+		    AND f.group_key_version=g.group_key_version AND f.content_group_key=g.content_group_key
+		    AND f.content_id IS DISTINCT FROM $1 AND f.missing_since IS NULL)`, target.contentID, folderID, sourceID); err != nil {
+		return err
+	}
+	if target.matchPlugin == "" {
+		return nil
+	}
+	// Move only this exact provider identity. Other IDs, edits and aliases
+	// remain with the original show. A concurrent third owner aborts the move.
+	key := target.matchPlugin
+	tag, err := tx.Exec(ctx, `
+		INSERT INTO media_item_provider_ids(content_id,item_type,provider,provider_id)
+		VALUES ($1,'series',$2,$3)
+		ON CONFLICT (item_type,provider,provider_id) DO UPDATE
+		SET content_id=excluded.content_id, updated_at=now()
+		WHERE media_item_provider_ids.content_id IN ($1,$4)`, target.contentID, key, target.providerIDs[key], sourceID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() != 1 {
+		return errors.New("series provider owner changed during match")
+	}
+	_, err = tx.Exec(ctx, `DELETE FROM media_item_aliases WHERE content_id=$1 AND provider=$2`, sourceID, key)
+	return err
+}

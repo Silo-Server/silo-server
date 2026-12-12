@@ -410,6 +410,12 @@ func (r *FolderRepository) loadPaths(ctx context.Context, folders []*models.Medi
 
 // Create inserts a new media folder with its paths and returns the created row.
 func (r *FolderRepository) Create(ctx context.Context, input CreateFolderInput) (*models.MediaFolder, error) {
+	return r.CreateWithSetup(ctx, input, nil)
+}
+
+// CreateWithSetup commits a folder and its initial configuration together,
+// before any monitor or scan worker can discover the new library.
+func (r *FolderRepository) CreateWithSetup(ctx context.Context, input CreateFolderInput, setup func(pgx.Tx, int) error) (*models.MediaFolder, error) {
 	defer folderReadRevision.Add(1)
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -420,6 +426,11 @@ func (r *FolderRepository) Create(ctx context.Context, input CreateFolderInput) 
 	folder, err := CreateFolderInTx(ctx, tx, input)
 	if err != nil {
 		return nil, err
+	}
+	if setup != nil {
+		if err := setup(tx, folder.ID); err != nil {
+			return nil, err
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, fmt.Errorf("committing create transaction: %w", err)

@@ -23,10 +23,11 @@ import { ItemWorkspace } from "./ItemWorkspace";
 export interface ItemMetadataDialogProps {
   /** A movie, series, season or episode. */
   item: ItemDetail;
+  libraryId?: number;
   onClose: () => void;
 }
 
-export default function ItemMetadataDialog({ item, onClose }: ItemMetadataDialogProps) {
+export default function ItemMetadataDialog({ item, libraryId, onClose }: ItemMetadataDialogProps) {
   const nested = item.type === "season" || item.type === "episode";
   const seriesId = nested ? item.series_id : item.content_id;
   const t = useT();
@@ -70,6 +71,7 @@ export default function ItemMetadataDialog({ item, onClose }: ItemMetadataDialog
             {seriesId && (
               <ItemWorkspace
                 id={seriesId}
+                libraryId={libraryId}
                 closeButton={
                   <DialogClose asChild>
                     <Button

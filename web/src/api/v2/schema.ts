@@ -22941,6 +22941,11 @@ export interface components {
     };
     AdminItemMetadataRefreshInputBody: {
       /**
+       * @description Restrict the scan to a present file in this library. Omit for an item opened outside a library.
+       * @example 1
+       */
+      library_id?: string;
+      /**
        * @description quick rescans the item's folder and refreshes its metadata; complete rebuilds the item from its files first; reset is a quick refresh that also clears the item's field locks and every field its providers have no value for, and fails without changing the item when a provider lookup, search or fallback-language lookup fails for any reason other than a not-found answer or an enrichment provider whose key is missing or rejected, or when the item is pinned unmatched. A reset of one season or episode of a series that uses its own episode order answers 422 with the field code reordered_series on body.mode, before any job is queued; reset the series instead. Through a library whose metadata language is not the item's own, it keeps the item's own-language title, overview and tagline. getAdminCatalogCapabilities reports item_metadata_reset when reset is accepted; a server without it rejects reset with 422
        * @default quick
        * @enum {string}
@@ -35064,6 +35069,8 @@ export interface components {
        *     ]
        */
       paths: string[];
+      /** @description Initial metadata provider chains, saved before scanning. Omit to use the defaults for this library type. */
+      providers?: components["schemas"]["LibraryProvidersSet"];
       /**
        * @description Scan automatically when files in the library's folders change; omitted means true. Takes effect only while the server-wide scanner.realtime_monitoring setting is on.
        * @example true

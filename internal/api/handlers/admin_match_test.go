@@ -44,6 +44,8 @@ func (f *fakeMatchFolderLookup) GetFolderIDsForItem(_ context.Context, contentID
 }
 
 type fakeMatchMetadataService struct {
+	retryID       string
+	splitChoice   *metadata.SeriesMatchTarget
 	searchResults []metadata.MatchCandidate
 	searchErr     error
 	processResult *metadata.ProcessResult
@@ -60,6 +62,14 @@ func (f *fakeMatchMetadataService) Process(_ context.Context, req metadata.Proce
 	return f.processResult, f.processErr
 }
 
-// --- Helpers ---
+func (f *fakeMatchMetadataService) PrepareSeriesMatch(_ context.Context, _ *models.MediaItem, _ int, _ []int, ids map[string]string) (*metadata.SeriesMatchTarget, error) {
+	if ids["meta"] != "" {
+		return f.splitChoice, nil
+	}
+	return nil, nil
+}
 
-// --- Tests ---
+func (f *fakeMatchMetadataService) RequestStaleMetadataRefresh(_ context.Context, _ string, id string) error {
+	f.retryID = id
+	return nil
+}

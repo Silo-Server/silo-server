@@ -306,7 +306,11 @@ export default function AudiobookContent({
             onOpenChange={setRefreshOpen}
             onConfirm={(mode) => {
               setRefreshOpen(false);
-              refreshMetadataMutation.mutate({ item, mode, onReplaced: followReplacedItem });
+              refreshMetadataMutation.mutate({
+                item: scopedItem,
+                mode,
+                onReplaced: followReplacedItem,
+              });
             }}
             isPending={refreshMetadataMutation.isPending}
           />

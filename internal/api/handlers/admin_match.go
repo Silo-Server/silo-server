@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -37,6 +38,8 @@ type MatchGroupLookup interface {
 // MatchMetadataService exposes search and process operations needed by the
 // admin match endpoints.
 type MatchMetadataService interface {
+	PrepareSeriesMatch(context.Context, *models.MediaItem, int, []int, map[string]string) (*metadata.SeriesMatchTarget, error)
+	RequestStaleMetadataRefresh(context.Context, string, string) error
 	SearchAndNormalize(ctx context.Context, query metadata.SearchQuery, folderID int) ([]metadata.MatchCandidate, error)
 	Process(ctx context.Context, req metadata.ProcessRequest) (*metadata.ProcessResult, error)
 }
@@ -50,6 +53,7 @@ type AdminMatchHandler struct {
 	EventBus cache.EventBus
 	// Groups supplies AdminItemMatchHints; without it the hints are empty.
 	Groups MatchGroupLookup
+	Split  *AdminSplitHandler
 }
 
 // NewAdminMatchHandler creates a handler for admin match search/apply endpoints.
@@ -178,9 +182,18 @@ func (h *AdminMatchHandler) ApplyAdminItemMatch(ctx context.Context, contentID s
 		return AdminMatchApplyResult{}, apiError(http.StatusBadRequest, "bad_request", "At least one provider ID is required")
 	}
 
-	_, folderID, err := h.matchTarget(ctx, contentID, req.LibraryID, "apply")
+	item, folderID, err := h.matchTarget(ctx, contentID, req.LibraryID, "apply")
 	if err != nil {
 		return AdminMatchApplyResult{}, err
+	}
+	if h.Split != nil && req.LibraryID != nil && item.Type == itemTypeSeries {
+		targetID, err := h.Split.splitSeriesMatch(ctx, item, folderID, providerIDs)
+		if err != nil {
+			return AdminMatchApplyResult{}, splitTransactionError(ctx, err)
+		}
+		if targetID != "" {
+			contentID = targetID
+		}
 	}
 	folderIDStr := ""
 	if folderID > 0 {
@@ -193,6 +206,20 @@ func (h *AdminMatchHandler) ApplyAdminItemMatch(ctx context.Context, contentID s
 		FolderID:    folderIDStr,
 		Mode:        metadata.ModeIdentify,
 	})
+	// A committed split is a saved match even if subsequent enrichment
+	// failed. Give the client the destination and retry its missing metadata.
+	if item.ContentID != contentID && !errors.Is(err, access.ErrMetadataCurationScope) && (err != nil || result == nil || !result.Updated) {
+		if result != nil && result.ContentID != "" {
+			contentID = result.ContentID
+		}
+		retryCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		if retryErr := h.metadata.RequestStaleMetadataRefresh(retryCtx, metadata.RefreshTargetItem, contentID); retryErr != nil {
+			slog.WarnContext(ctx, "admin match: could not queue split target refresh", "content_id", contentID, "error", retryErr)
+		}
+		publishCatalogItemChanged(ctx, h.EventBus, item.ContentID, contentID)
+		return AdminMatchApplyResult{ContentID: contentID, Updated: true}, nil
+	}
 	if err != nil {
 		// A failed Identify that moved the item before it failed returns the
 		// ID the item has now.

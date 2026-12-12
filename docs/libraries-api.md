@@ -3,6 +3,12 @@
 The native library administration operations are acting-admin operations. Their
 complete request and response schemas are generated in `contracts/api/v2/openapi.json`.
 
+`POST /api/v2/libraries` accepts an optional `providers` object with the
+same `levels` array as `PUT /api/v2/libraries/{id}/providers`. The server
+saves the folder and its providers together before it starts monitoring or
+queues the first scan. If a provider entry fails to save, creation fails and
+the path stays available. Omitting `providers` uses the library type's defaults.
+
 `GET /api/v2/libraries/roots`, `GET /api/v2/libraries/skipped-roots`,
 `GET /api/v2/libraries/stale-ids`, and `GET /api/v2/libraries/unmatched-items` return
 `{items, page, total}` collections, where `total`

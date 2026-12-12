@@ -801,6 +801,7 @@ export function MetadataActionDialogHost({
   const { item, error, retry } = useFreshCatalogItemDetail(contentId, libraryId);
 
   if (item) {
+    const scopedItem = libraryId === undefined ? item : { ...item, library_id: libraryId };
     return (
       <LocalErrorBoundary
         fallback={(dialogError) => (
@@ -828,11 +829,15 @@ export function MetadataActionDialogHost({
           }
         >
           {action === "edit" ? (
-            <EditMetadataDialog item={item} open onOpenChange={(open) => !open && onClose()} />
+            <EditMetadataDialog
+              item={scopedItem}
+              open
+              onOpenChange={(open) => !open && onClose()}
+            />
           ) : (
             <MatchItemDialog
               key={item.content_id}
-              item={libraryId === undefined ? item : { ...item, library_id: libraryId }}
+              item={scopedItem}
               open
               onOpenChange={(open) => !open && onClose()}
             />
@@ -1229,7 +1234,10 @@ function MediaItemMenuEngine({
 
   function handleRefreshConfirm(mode: "quick" | "complete") {
     setRefreshDialogOpen(false);
-    refreshMetadataMutation.mutate({ item: { content_id: contentId, type: mediaType }, mode });
+    refreshMetadataMutation.mutate({
+      item: { content_id: contentId, type: mediaType, library_id: libraryId },
+      mode,
+    });
   }
 
   return (

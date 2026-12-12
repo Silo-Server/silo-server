@@ -450,7 +450,7 @@ export default function EpisodeContent({
                 canCurateMetadata
                   ? (mode) =>
                       refreshMetadataMutation.mutate({
-                        item,
+                        item: { ...item, library_id: libraryId },
                         mode,
                         onReplaced: (contentID) =>
                           navigate(buildItemHref({ contentId: contentID, libraryId }), {
@@ -557,7 +557,11 @@ export default function EpisodeContent({
         {item.crew && item.crew.length > 0 && <CrewList crew={item.crew} />}
       </div>
       {canCurateMetadata && editOpen && (
-        <ItemMetadataDialogLoader item={item} onClose={() => setEditOpen(false)} />
+        <ItemMetadataDialogLoader
+          libraryId={libraryId}
+          item={item}
+          onClose={() => setEditOpen(false)}
+        />
       )}
       {downloadMounted && (
         <Suspense fallback={null}>
