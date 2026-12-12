@@ -565,11 +565,9 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		// Match only the scope-specific sort key that title sorting orders by,
 		// like sortTitlePrefixCondition in browse.go: title="The Office" with
 		// sort_title="Office, The" belongs under O, not also under T.
-		conditions = append(conditions, fmt.Sprintf(
-			"%s LIKE $%d ESCAPE '\\'",
-			builder.normalizedTitleExpr(), argIdx,
-		))
-		args = append(args, escapePrefixForLike(prefix)+"%")
+		condition, arg := namePrefixCondition(builder.normalizedTitleExpr(), prefix, argIdx)
+		conditions = append(conditions, condition)
+		args = append(args, arg)
 		argIdx++
 	}
 
