@@ -16,6 +16,9 @@ import { useWatchlistTitleToggle } from "@/hooks/useWatchlistTitleToggle";
 import { useT } from "@/i18n";
 import { cardGridClasses } from "@/lib/uiCustomization";
 
+/** A list held empty after its cursor was refused again; see below. */
+const HELD_LIST = { pages: [], pageParams: [] };
+
 /**
  * A person's movies and series the library does not have, as Discover cards
  * with the person's roles and a hover Request action. The list stays when
@@ -39,8 +42,12 @@ export default function PersonMissingTitles({
   // cards can request follows, so the two do not disagree.
   const featureStatus = useRequestFeatureStatus({ refetchOnWindowFocus: true });
   const queryClient = useQueryClient();
+  const ownKey = useMemo(
+    () => requestKeys.personMissing(personId, mediaType, tmdbId),
+    [personId, mediaType, tmdbId],
+  );
   const query = useInfiniteQuery({
-    queryKey: requestKeys.personMissing(personId, mediaType, tmdbId),
+    queryKey: ownKey,
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) =>
       getPersonMissingTitles(personId, mediaType, pageParam, { signal }),
@@ -49,16 +56,6 @@ export default function PersonMissingTitles({
       last.page?.next_cursor && !params.includes(last.page.next_cursor)
         ? last.page.next_cursor
         : undefined,
-    // A refused cursor is refused again; the list starts over instead.
-    retry: (failureCount, failure) => {
-      if (failure instanceof V2ProblemError && failure.problemType === "invalid_cursor") {
-        return false;
-      }
-      const retry = queryClient.getDefaultOptions().queries?.retry;
-      if (typeof retry === "function") return retry(failureCount, failure);
-      if (typeof retry === "number") return failureCount < retry;
-      return retry ?? failureCount < 3;
-    },
     staleTime: 5 * 60 * 1000,
     // A scan marks the list stale without reloading it; coming back to the
     // window picks that up.
@@ -95,17 +92,17 @@ export default function PersonMissingTitles({
   // Dropped lists are not read again; the shown one is named so it loads
   // again from its first page even when the refusal left it without pages.
   const startOver = useCallback(() => {
-    const own = requestKeys.personMissing(personId, mediaType, tmdbId);
     void queryClient.resetQueries({
       queryKey: requestKeys.personMissingAll(),
       predicate: (cached) =>
-        cached.state.data !== undefined || matchQuery({ queryKey: own, exact: true }, cached),
+        cached.state.data !== undefined || matchQuery({ queryKey: ownKey, exact: true }, cached),
     });
-  }, [queryClient, personId, mediaType, tmdbId]);
+  }, [queryClient, ownKey]);
   // Past the one automatic restart, a refusal still drops the pages it
-  // refused (and every other cached list), and the list waits empty behind
-  // the retry, so no later cache update can show them again.
-  const { errorUpdatedAt: refusedAt } = query;
+  // refused (and every other cached list), and the list is held empty behind
+  // the retry, so no later cache update can show them again. A reload of the
+  // held list (a request event, a stale return) reads its first page afresh.
+  const { errorUpdatedAt } = query;
   useEffect(() => {
     if (!cursorRefused) return;
     if (restartedFor.current !== listKey) {
@@ -113,37 +110,31 @@ export default function PersonMissingTitles({
       startOver();
       return;
     }
-    const own = requestKeys.personMissing(personId, mediaType, tmdbId);
     void queryClient.resetQueries({
       queryKey: requestKeys.personMissingAll(),
       predicate: (cached) =>
-        cached.state.data !== undefined && !matchQuery({ queryKey: own, exact: true }, cached),
+        cached.state.data !== undefined && !matchQuery({ queryKey: ownKey, exact: true }, cached),
     });
-    queryClient.setQueryData(own, { pages: [], pageParams: [] });
-  }, [cursorRefused, refusedAt, listKey, startOver, queryClient, personId, mediaType, tmdbId]);
-  // A read always holds at least one page, so no pages means held.
-  const held = query.data?.pages.length === 0;
+    queryClient.setQueryData(ownKey, HELD_LIST);
+  }, [cursorRefused, errorUpdatedAt, listKey, startOver, queryClient, ownKey]);
   // A refusal of the list itself (a request block, or a person the profile
   // can no longer see, that no event reported) drops the titles read so far,
-  // in every cached filter it covers (any person's lists for a block, this
-  // person's for a hidden person), so no later failure or filter switch
-  // brings them back; what decides whether the view shows is read again: the
+  // in every cached list (a hidden person can mean a lowered rating limit,
+  // which changes other people's lists too), so no later failure or filter
+  // switch brings them back; what decides whether the view shows is read again: the
   // request-block check, or the person. Only lists still holding pages are
-  // dropped (a shown one loads again), so a refusal that repeats cannot loop.
+  // dropped, the shown one waiting behind the retry, so a refusal that
+  // repeats cannot loop.
   const refusal =
     query.isError &&
     error instanceof V2ProblemError &&
     (error.problemType === "permission_denied" || error.problemType === "not_found")
       ? error.problemType
       : null;
-  const { errorUpdatedAt } = query;
   useEffect(() => {
     if (!refusal) return;
     void queryClient.resetQueries({
-      queryKey:
-        refusal === "permission_denied"
-          ? requestKeys.personMissingAll()
-          : requestKeys.personMissingOf(personId),
+      queryKey: requestKeys.personMissingAll(),
       predicate: (cached) => cached.state.data !== undefined,
     });
     const decider = {
@@ -155,7 +146,9 @@ export default function PersonMissingTitles({
     void queryClient.cancelQueries(decider).then(() => queryClient.invalidateQueries(decider));
   }, [refusal, errorUpdatedAt, queryClient, personId]);
 
-  if (query.isLoading) {
+  // A read always holds at least one page, so no pages means held.
+  const held = query.data?.pages.length === 0;
+  if (query.isLoading || (held && query.isFetching)) {
     return (
       <div className={gridClasses} aria-hidden>
         {Array.from({ length: 12 }).map((_, index) => (

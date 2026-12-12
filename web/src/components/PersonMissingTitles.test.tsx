@@ -286,8 +286,9 @@ it.each([
     const client = newClient();
     client.setQueryData(requestKeys.personMissingCapability(), { allowed: true });
     client.setQueryData(personKeys.detail("7"), { id: 7 });
-    // Another filter of the list, cached earlier, goes too.
-    const sibling = requestKeys.personMissing("7", "series");
+    // Another person's list, cached earlier, goes too: a lowered rating
+    // limit can hide this person and still change what the other one shows.
+    const sibling = requestKeys.personMissing("8", undefined);
     client.setQueryData(sibling, {
       pages: [{ tmdb_linked: true, items: [] }],
       pageParams: [undefined],
@@ -423,28 +424,6 @@ const invalidCursor = () =>
     title: "Invalid cursor",
     status: 400,
   } as never);
-
-it("starts over at a refused cursor instead of retrying it", async () => {
-  // With the app's retry-once policy, a retry of the refused cursor that
-  // then failed another way would hide the refusal.
-  stubIntersecting();
-  load
-    .mockResolvedValueOnce({
-      tmdb_linked: true,
-      items: [title()],
-      page: { has_more: true, next_cursor: "c1" },
-    })
-    .mockRejectedValueOnce(invalidCursor())
-    .mockResolvedValue({
-      tmdb_linked: true,
-      items: [title(undefined, undefined, 2, "Ronin")],
-      page: { has_more: false },
-    });
-  mount(new QueryClient({ defaultOptions: { queries: { retry: 1, retryDelay: 0 } } }));
-
-  expect(await screen.findByText("Ronin")).toBeTruthy();
-  expect(load.mock.calls.map((call) => call[2])).toEqual([undefined, "c1", undefined]);
-});
 
 it("keeps a list refused a second time empty until it starts over", async () => {
   // The automatic restart runs once; a second refusal drops the pages too,

@@ -25,6 +25,14 @@ function isNotFoundAnswer(error: unknown): boolean {
 }
 
 /**
+ * A cursor the server refused (it was issued under other access, or for a
+ * list whose basis changed) is refused again; the list has to start over.
+ */
+function isRefusedCursor(error: unknown): boolean {
+  return error instanceof V2ProblemError && error.problemType === "invalid_cursor";
+}
+
+/**
  * A timed-out read has already waited the full deadline. Retrying it would
  * hold the page on a loading state for a second deadline before the error and
  * its Try again appear, and a server that went quiet seldom recovers within
@@ -43,6 +51,7 @@ export const queryClient = new QueryClient({
         failureCount < 1 &&
         !isAuthorizationRefusal(error) &&
         !isNotFoundAnswer(error) &&
+        !isRefusedCursor(error) &&
         !isTimeout(error),
       refetchOnWindowFocus: false,
       refetchOnReconnect: true,
