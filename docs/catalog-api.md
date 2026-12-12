@@ -243,7 +243,10 @@ list to `movie` or `series`; the default `all` keeps both. Items are newest
 first, undated titles last, and titles with the same date order by media type
 and then TMDB ID. The list pages with `limit` and `cursor` like other v2
 collections. A cursor resumes after the last title's place in that order, so a
-title that joins the library between pages does not shift the rest.
+title that joins the library between pages does not shift the rest. The list
+pages live: a title whose TMDB release date changes between pages can move
+across the cursor and come back on a later page or be skipped, so clients drop
+a `media_type` and `tmdb_id` pair they already show.
 
 Requests do not have to be on. With requests off the list stays, and items
 without an active request read `request.reason: requests_disabled`. Clients
