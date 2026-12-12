@@ -41,6 +41,7 @@ type pushSendResult struct {
 	retryAfter       string
 	RelayRequestID   string
 	UpstreamReason   string
+	relayErrorCode   string // original reason when delivery_unknown replaces it
 	Message          string
 	deviceResult     *pushDeviceResult
 }
@@ -53,6 +54,7 @@ func uncertainSend() pushSendResult {
 // and request ID, but never treat it as a result for the registration.
 func (result pushSendResult) asDeliveryUnknown() pushSendResult {
 	if result.UpstreamReason != "" && result.UpstreamReason != relayCodeDeliveryUnknown {
+		result.relayErrorCode = result.UpstreamReason
 		result.Message = strings.TrimSpace(result.UpstreamReason + " " + result.Message)
 	}
 	result.UpstreamReason = relayCodeDeliveryUnknown
@@ -105,6 +107,7 @@ func (a PushDeliveryAttempt) stoppedReplay(message string) pushSendResult {
 	if last.evidence == relayLedgerAnswer {
 		return last
 	}
+	last.relayErrorCode = last.UpstreamReason
 	last.UpstreamReason = relayCodeDeliveryUnknown
 	if last.Message == "" {
 		last.Message = message

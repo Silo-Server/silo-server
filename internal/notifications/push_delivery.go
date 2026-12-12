@@ -418,7 +418,7 @@ func (r *PushDeviceRepository) bindRelay(ctx context.Context, attempt PushDelive
 	tag, err := r.pool.Exec(ctx, pushClaimRowSQL+pushDestinationSQL+pushClaimClockSQL+`
 		UPDATE push_delivery_attempts
 		SET relay_owner = $3,
-		    upstream_status = NULL, upstream_reason = NULL,
+		    upstream_status = NULL, upstream_reason = NULL, relay_error_code = NULL,
 		    relay_request_id = NULL, failure_message = NULL,
 		    relay_started_at = CASE WHEN $3 = '' THEN NULL ELSE COALESCE(relay_started_at, checked_at) END,
 		    relay_device_seen_at = CASE
@@ -500,6 +500,7 @@ func (r *PushDeviceRepository) FinalizePushAttempt(ctx context.Context, claimed 
 		    relay_request_id = NULLIF($6, ''),
 		    upstream_status = $7,
 		    upstream_reason = left(NULLIF(CASE WHEN due_at IS NULL THEN $8 ELSE $13 END, ''), 256),
+		    relay_error_code = CASE WHEN due_at IS NULL THEN left(NULLIF($15, ''), 256) END,
 		    failure_message = left(NULLIF(CASE WHEN due_at IS NULL THEN $9 ELSE $14 END, ''), 256),
 		    relay_owner = CASE WHEN $10 AND due_at IS NOT NULL THEN '' ELSE relay_owner END,
 		    relay_started_at = CASE WHEN $10 AND due_at IS NOT NULL THEN NULL ELSE relay_started_at END,
@@ -508,7 +509,7 @@ func (r *PushDeviceRepository) FinalizePushAttempt(ctx context.Context, claimed 
 		FROM decision WHERE id = claim_id`+pushAttemptReturning,
 		claimed.ID, claimed.NextRetryAt, outcome, claimed.AttemptNumber+1, plan.delay,
 		send.RelayRequestID, upstreamStatus, send.UpstreamReason, send.Message, release,
-		plan.notBefore, pushRelayMaxRetryAfter, plan.reason, plan.message)
+		plan.notBefore, pushRelayMaxRetryAfter, plan.reason, plan.message, send.relayErrorCode)
 	if err != nil {
 		return nil, fmt.Errorf("finalize push attempt: %w", err)
 	}

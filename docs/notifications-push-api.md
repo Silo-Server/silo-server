@@ -89,8 +89,14 @@ When a bound attempt stops locally, the worker keeps the full stored
 message, HTTP status and relay request ID. It uses the local explanation
 as the failure message only if the attempt has no saved message. The worker
 logs the stop reason with the attempt ID and, for a known admission limit,
-the limiter code. Only a confirmed provider refusal keeps its original
-`upstream_reason`. An admission limit leaves delivery unknown.
+the limiter code. The worker keeps unfamiliar codes out of the log.
+
+During backoff, `upstream_reason` holds the last error code. If the worker
+closes the attempt as `delivery_unknown`, it saves the code that this
+classification replaces in `relay_error_code`. This includes an unfamiliar
+429 code from a proxy. A confirmed provider refusal keeps its original
+`upstream_reason`. The sender never uses `relay_error_code` to decide
+whether to retry or retire a device.
 
 A replay can fail before the relay consults its ledger. For example, an
 ingress limit can return 429 even if the original push was accepted. When

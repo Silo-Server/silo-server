@@ -699,6 +699,7 @@ func TestPushFinalReplayEvidenceDB(t *testing.T) {
 				t.Errorf("expected terminal %s, got %+v", tc.wantReason, row)
 			}
 			if tc.name == "ingress limited" {
+				h.checkRelayErrorCode(t, claim.ID, "ingress_rate_limited")
 				if row.UpstreamStatus == nil || *row.UpstreamStatus != 429 || row.RelayRequestID == nil || *row.RelayRequestID != "refused" {
 					t.Error("lost the refusal status or request ID")
 				}
@@ -718,9 +719,18 @@ func TestPushFinalReplayEvidenceDB(t *testing.T) {
 	}
 }
 
-// An ingress refusal can fill the entire message column. Local expiry
-// cannot settle the original POST or replace any part of the saved reply.
+// An unfamiliar 429 can hide a previous acceptance just as an ingress
+// limit can. Its code must survive even when the message fills the column.
 func TestPushExpiredAdmissionRefusalDB(t *testing.T) {
+	for _, code := range []string{"ingress_rate_limited", "other_proxy_limit"} {
+		t.Run(code, func(t *testing.T) {
+			checkExpiredAdmissionRefusal(t, code)
+		})
+	}
+}
+
+func checkExpiredAdmissionRefusal(t *testing.T, code string) {
+	t.Helper()
 	ctx := t.Context()
 	h := newPushLeaseHarness(t)
 	claim := h.claim(t, h.prefix+"-ingress")
@@ -731,11 +741,12 @@ func TestPushExpiredAdmissionRefusalDB(t *testing.T) {
 		if posts == 1 {
 			return nil, errors.New("lost response")
 		}
-		return relayResponse(429, `{"error":{"code":"ingress_rate_limited","request_id":"refused","message":"`+detail+`"}}`), nil
+		return relayResponse(429, `{"error":{"code":"`+code+`","request_id":"refused","message":"`+detail+`"}}`), nil
 	}
 	h.sender.processAttempt(ctx, claim)
 	saved := h.sender.processAttempt(ctx, h.reclaimLostPush(t, claim.ID, ""))
-	if saved == nil || saved.Outcome != PushOutcomeRetrying || saved.FailureMessage == nil || *saved.FailureMessage != detail {
+	if saved == nil || saved.Outcome != PushOutcomeRetrying || saved.UpstreamReason == nil || *saved.UpstreamReason != code ||
+		saved.FailureMessage == nil || *saved.FailureMessage != detail {
 		t.Fatalf("missing refusal during backoff: %+v", saved)
 	}
 	if _, err := h.pool.Exec(ctx, `UPDATE push_delivery_attempts SET relay_started_at=now()-interval '24 hours' WHERE id=$1`, claim.ID); err != nil {
@@ -749,9 +760,21 @@ func TestPushExpiredAdmissionRefusalDB(t *testing.T) {
 	}
 	if row.UpstreamStatus == nil || *row.UpstreamStatus != 429 || row.RelayRequestID == nil || *row.RelayRequestID != "refused" ||
 		row.FailureMessage == nil || *row.FailureMessage != detail {
-		t.Error("local expiry changed the stored ingress refusal")
+		t.Error("local expiry changed the stored refusal")
 	}
+	h.checkRelayErrorCode(t, claim.ID, code)
 	h.checkRetryDeviceHistory(t, failureAt, false)
+}
+
+func (h *pushLeaseHarness) checkRelayErrorCode(t *testing.T, id, code string) {
+	t.Helper()
+	var stored *string
+	if err := h.pool.QueryRow(t.Context(), `SELECT relay_error_code FROM push_delivery_attempts WHERE id=$1`, id).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if stored == nil || *stored != code {
+		t.Errorf("attempt lost the relay error code %q", code)
+	}
 }
 
 // A provider refusal settles all earlier submissions. A later worker can
