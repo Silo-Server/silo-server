@@ -747,3 +747,64 @@ func TestScanFileKeepsSupportedProviderIDsDB(t *testing.T) {
 		t.Error("retry rewrote unchanged group")
 	}
 }
+
+// A rename can commit the file row and then lose its snapshot transaction.
+// On retry the old path has no row and the new one already looks unchanged.
+func TestScanFileRetriesInterruptedRenameDB(t *testing.T) {
+	ctx := t.Context()
+	root := t.TempDir()
+	dir := filepath.Join(root, "Harbor (2025) {tmdb-123}")
+	sample := filepath.Join(dir, "Harbor (2025) - 1080p.mp4")
+	old := filepath.Join(dir, "Harbor (2025) {imdb-tt1111111}.mkv")
+	next := filepath.Join(dir, "Harbor (2025) - 2160p.mkv")
+	writeRelinkTestMedia(t, sample, 1)
+	pool, folder, scan := snapshotReconcileLibraryOfType(t, "movies", root)
+	snapshotReconcileScan(t, scan, folder)
+	writeRelinkTestMedia(t, old, 2)
+	if err := scan.ScanFile(ctx, old, folder); err != nil {
+		t.Fatal(err)
+	}
+	before, err := scan.fileRepo.GetByPath(ctx, old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if groups := fileScanGroups(t, pool, folder.ID); len(groups) != 1 || groups[0].ImdbID != "tt1111111" || groups[0].SampleFilePath != sample {
+		t.Fatalf("expected the tag and a different sample, got %+v", groups)
+	}
+	if err := os.Rename(old, next); err != nil {
+		t.Fatal(err)
+	}
+
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	if _, err := tx.Exec(ctx, snapshotFolderLockSQL("scanned_media_roots"), snapshotFolderLockArg(folder.ID)); err != nil {
+		t.Fatal(err)
+	}
+	scanCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- scan.ScanFile(scanCtx, next, folder) }()
+	awaitBlockedBy(t, pool, backendPID(t, tx), done)
+	cancel()
+	if err := <-done; err == nil {
+		t.Fatal("scan succeeded while the root lock was held")
+	}
+	if err := tx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	after, err := scan.fileRepo.GetByPath(ctx, next)
+	if err != nil || after.ID != before.ID {
+		t.Fatalf("rename did not commit the original file row: %v", err)
+	}
+	for _, path := range []string{old, next} {
+		if err := scan.ScanFile(ctx, path, folder); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if groups := fileScanGroups(t, pool, folder.ID); len(groups) != 1 || groups[0].ImdbID != "" || groups[0].TmdbID != "123" || groups[0].SampleFilePath != sample {
+		t.Errorf("retry should clear only the unsupported IMDb tag, got %+v", groups)
+	}
+}

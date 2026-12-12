@@ -1,8 +1,11 @@
 package scanner
 
 import (
+	"bytes"
 	"cmp"
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"sort"
@@ -308,10 +311,33 @@ func (tb snapshotTable[T]) deleteArgs(folderID int, scope string, rows []T) []an
 	return args
 }
 
+// Keep the pending check on the file itself. A relink replaces the old path,
+// so neither a retry nor a removal event can recover it from the old name.
+func providerCheckPending(file *scanStateFile) bool {
+	return file != nil && bytes.Contains(file.IdentityJSON, []byte(`"pending_provider_check":`))
+}
+
+func withProviderCheck(group fileGroupAssignment) (fileGroupAssignment, error) {
+	var evidence map[string]json.RawMessage
+	if err := json.Unmarshal(group.EvidenceJSON, &evidence); err != nil {
+		return group, err
+	}
+	if evidence == nil {
+		return group, errors.New("missing file identity evidence")
+	}
+	evidence["pending_provider_check"] = json.RawMessage("true")
+	data, err := json.Marshal(evidence)
+	if err != nil {
+		return group, err
+	}
+	group.EvidenceJSON = data
+	return group, nil
+}
+
 // seedFileSnapshots records newly discovered roots and groups for matching.
 // One file cannot describe its siblings, so only a directory scan may replace
 // existing file counts and usable samples. A conflict can invalidate a primary group.
-func seedFileSnapshots(ctx context.Context, pool *pgxpool.Pool, folder *models.MediaFolder, roots []models.ScannedMediaRoot, groups groupInferenceResult, previous *scanStateFile, moved bool) error {
+func seedFileSnapshots(ctx context.Context, pool *pgxpool.Pool, folder *models.MediaFolder, roots []models.ScannedMediaRoot, groups groupInferenceResult, previous *scanStateFile, recheck bool) error {
 	folderID := folder.ID
 	batch := &pgx.Batch{}
 	scannedRootSnapshot.queueFileSnapshot(batch, folderID, roots)
@@ -329,6 +355,13 @@ func seedFileSnapshots(ctx context.Context, pool *pgxpool.Pool, folder *models.M
 		}
 	}
 	batch.Queue(snapshotFolderLockSQL(scannedGroupSnapshot.name), snapshotFolderLockArg(folderID))
+	if recheck {
+		// Lock the relinked row before reading provider evidence. A rollback
+		// leaves its pending check in place for the next attempt.
+		batch.Queue(`UPDATE media_files SET identity_json = identity_json - 'pending_provider_check'
+			WHERE media_folder_id = $1 AND file_path = $2 AND group_key_version = $3 AND content_group_key = $4
+				AND identity_json ? 'pending_provider_check'`, folderID, g.SampleFilePath, g.GroupKeyVersion, g.ContentGroupKey)
+	}
 	write := func(batch *pgx.Batch) {
 		batch.Queue(scannedGroupSnapshot.fileSQL, scannedGroupSnapshot.upsertArgs(folderID, groups.ScannedGroups)...)
 		observedLocationSnapshot.queueFileSnapshot(batch, folderID, groups.Locations)
@@ -342,7 +375,7 @@ func seedFileSnapshots(ctx context.Context, pool *pgxpool.Pool, folder *models.M
 
 	// A relink moves the row before the old path can report a departure.
 	// A tag missing from the new name may have lost its only source.
-	queueProviderCheck(batch, folder, g, moved)
+	queueProviderCheck(batch, folder, g, recheck)
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		if err := tx.SendBatch(ctx, batch).Close(); err != nil {
 			return err

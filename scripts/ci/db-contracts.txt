@@ -2177,6 +2177,7 @@
 ./internal/scanner TestScanFileRefreshesReplacementDB
 ./internal/scanner TestScanFileRepairsResolvedSampleDB
 ./internal/scanner TestScanFileKeepsSupportedProviderIDsDB
+./internal/scanner TestScanFileRetriesInterruptedRenameDB
 ./internal/scanner TestCompleteRescanPrunesUnseenSnapshotsDB
 ./internal/scanner TestFullScanWritesRootPromotedAboveLibraryFolderDB
 ./internal/scanner TestFullScanWritesPromotedGroupRowsDB

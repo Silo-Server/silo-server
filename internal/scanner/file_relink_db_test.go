@@ -897,7 +897,7 @@ func processRelinkFile(t *testing.T, s *Scanner, folder *models.MediaFolder, fil
 	roots := inferRootAssignments([]string{filePath}, folder.Type, folder.ID, rootOverrides, folder.Paths...)
 	groups := inferGroupAssignments([]string{filePath}, folder.Type, folder.ID, roots.Assignments, identityOverrides)
 	if _, _, err := s.processFile(ctx, filePath, folder, map[string]*scanStateFile{filePath: existing}, nil,
-		roots.Assignments[filePath], groups.Assignments[filePath], newExternalSubtitleDirCache(folder.Type)); err != nil {
+		roots.Assignments[filePath], groups.Assignments[filePath], newExternalSubtitleDirCache(folder.Type), false); err != nil {
 		t.Fatalf("processing %s: %v", filePath, err)
 	}
 }
