@@ -477,6 +477,7 @@ export async function invalidateMediaSurfaceQueries(
       : options;
   const matches = (query: Query) =>
     shouldInvalidateMediaSurfaceQuery(query.queryKey, scoped, relatedIds);
+  await restartSeriesSeasonFirstReads(queryClient, matches);
   const runningLetterIndexes = refetchLetterIndexesWhenDone(queryClient, matches);
   const holdsCatalogLists =
     !options.skipFirstReadHold && holdCatalogListsForFirstReads(queryClient, matches);
@@ -486,6 +487,26 @@ export async function invalidateMediaSurfaceQueries(
       !runningLetterIndexes.has(query) &&
       !(holdsCatalogLists && isCatalogListQuery(query)),
   });
+}
+
+const SERIES_KEY = [...catalogKeys.all, "series"] as const;
+
+// A series' season list on its first read (the seasons it has, and those it
+// has no file for) started before the change, and invalidation would join that
+// read rather than start another: it restarts only a read that already has an
+// answer. Such a read is cancelled first, so the invalidation reads it again.
+async function restartSeriesSeasonFirstReads(
+  queryClient: QueryClient,
+  matches: (query: Query) => boolean,
+) {
+  const firstReads = queryClient.getQueryCache().findAll({
+    queryKey: SERIES_KEY,
+    fetchStatus: "fetching",
+    predicate: (query) =>
+      query.queryKey[3] === "seasons" && query.state.data === undefined && matches(query),
+  });
+  if (firstReads.length === 0) return;
+  await queryClient.cancelQueries({ predicate: (query) => firstReads.includes(query) });
 }
 
 const CATALOG_LIST_KEY = [...catalogKeys.all, "list"] as const;

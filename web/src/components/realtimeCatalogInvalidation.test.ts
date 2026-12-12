@@ -101,9 +101,11 @@ describe("createCatalogInvalidationScheduler", () => {
   // A season's first read that started before the series was matched again
   // must not settle its state: invalidating a query with no answer yet would
   // only join that read.
-  it("restarts a season request state's first read that a catalog update overtakes", async () => {
+  it.each([
+    ["season request state", requestKeys.seasonState("series-1", "series-1-s1")],
+    ["unavailable seasons", catalogKeys.seriesUnavailableSeasons("series-1", "2026-06-01")],
+  ])("restarts a %s first read that a catalog update overtakes", async (_name, key) => {
     const queryClient = new QueryClient();
-    const key = requestKeys.seasonState("series-1", "series-1-s1");
     const answers = ["before the match changed", "after the match changed"];
     let release: ((value: string) => void) | undefined;
     const reads: string[] = [];
