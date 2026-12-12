@@ -2198,10 +2198,10 @@ session recorded before watch time was measured only knows where it ended
 (`end_position_seconds`), so its end position is capped at its wall-clock length;
 that estimate still counts pauses and seeks.
 
-Profile display names live in the per-user stores rather than in watch history,
-so they are read back from that profile's most recent `admin_playback_history`
-row with a nonempty profile name; a profile with no such row falls back to its
-profile id, even if it has unnamed rows. Ties are broken on a stable key
+A profile lists under its current display name (`user_profiles.name`), so a
+rename shows at once. A profile that no longer exists lists under the name on
+its most recent `admin_playback_history` row with a nonempty profile name, and
+under its profile id when it has no such row. Ties are broken on a stable key
 (`media_item_id`, or `user_id`/`profile_id`) so equal rows keep their order
 between refreshes. No poster URLs are returned — the bar-list widgets do not need them, and it keeps
 the query cheap.
@@ -2443,7 +2443,12 @@ to the operation, acting account and profile, filters and limit; `offset` is ref
 read the live log. Account and file identifiers are strings, instants are RFC 3339, and
 `duration_seconds` is null when the media duration was never recorded. A deleted account
 lists with an empty `username`; an item no longer in the catalog lists with an empty
-`media_title` and `media_type`. A missing database returns 503; storage errors are
+`media_title` and `media_type`. `profile_name` is the profile's current display name, so
+renaming a profile renames it on the attempts recorded before the rename, and `search`
+matches the same name. The stored row keeps the name the profile had when the attempt
+ended; a deleted profile lists under that name, or under its profile id when none was
+recorded. Insights (people, title viewers, problems and refused starts) name profiles the
+same way. A missing database returns 503; storage errors are
 masked as 500.
 
 `ended_after` and `ended_before`

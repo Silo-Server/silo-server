@@ -286,21 +286,13 @@ func queryAdminTopActivity(ctx context.Context, db adminTopActivityQuerier, days
 		SELECT r.user_id,
 		       COALESCE(u.username, '') AS username,
 		       r.profile_id,
-		       COALESCE(pn.profile_name, r.profile_id) AS profile_name,
+		       `+insightsProfileNameSQL("r")+` AS profile_name,
 		       r.plays,
 		       COALESCE(w.total_seconds, 0)::bigint AS total_seconds
 		FROM ranked r
 		LEFT JOIN users u ON u.id = r.user_id
 		LEFT JOIN watched w ON w.user_id = r.user_id AND w.profile_id = r.profile_id
-		LEFT JOIN LATERAL (
-			SELECT p.profile_name
-			FROM admin_playback_history p
-			WHERE p.user_id = r.user_id
-			  AND p.profile_id = r.profile_id
-			  AND p.profile_name <> ''
-			ORDER BY p.ended_at DESC
-			LIMIT 1
-		) pn ON TRUE
+		`+insightsProfileJoinSQL("r")+`
 		ORDER BY r.plays DESC, total_seconds DESC, r.user_id, r.profile_id
 	`, days, limit)
 	if err != nil {
