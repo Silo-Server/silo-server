@@ -108,7 +108,7 @@ function Tag({ tone, children }: { tone: "upcoming" | "missing"; children: strin
       className={
         tone === "upcoming"
           ? "border-primary/60 text-primary rounded-sm border px-1.5 py-px text-[0.625rem] font-bold tracking-wider uppercase"
-          : "rounded-sm border border-amber-500/70 px-1.5 py-px text-[0.625rem] font-bold tracking-wider text-amber-500 uppercase"
+          : "text-warning-label rounded-sm border border-amber-500/70 px-1.5 py-px text-[0.625rem] font-bold tracking-wider uppercase"
       }
     >
       {children}
@@ -475,11 +475,11 @@ export function MissingFoldCard({
       type="button"
       aria-labelledby={`${titleId} ${countId}`}
       onClick={onFold}
-      className={`flex aspect-video w-full flex-col items-center justify-center gap-2 border-2 border-dashed border-amber-500/50 px-3 text-center text-sm font-semibold text-amber-500 transition-colors hover:border-amber-500 hover:bg-amber-500/10 ${CARD_FRAME}`}
+      className={`text-warning-label flex aspect-video w-full flex-col items-center justify-center gap-2 border-2 border-dashed border-amber-500/50 px-3 text-center text-sm font-semibold transition-colors hover:border-amber-500 hover:bg-amber-500/10 ${CARD_FRAME}`}
     >
       <ChevronsRightLeft className="h-6 w-6" aria-hidden />
       <span id={titleId}>{t("web.detail.missing.fold")}</span>
-      <span id={countId} className="text-xs font-medium text-amber-500/80">
+      <span id={countId} className="text-warning-label text-xs font-medium">
         {t("web.detail.missing.stackCount", { count })}
       </span>
     </button>
