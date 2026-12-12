@@ -210,9 +210,11 @@ export function useAdminHistoryImportRuns(sourceId?: number, enabled = true) {
             queryClient.setQueryData<AdminImportRun>(key, run);
           const response = await getAdminImportRun(run.id, previous?.location, profileContext);
           return (
-            queryClient.setQueryData<AdminImportRun>(key, (current) =>
-              latestImportRun(current, response, previous),
-            ) ?? response
+            queryClient.setQueryData<AdminImportRun>(key, (current) => ({
+              ...latestImportRun(current, response, previous),
+              location: response.location,
+              retryAfterMs: response.retryAfterMs,
+            })) ?? response
           );
         }),
       );

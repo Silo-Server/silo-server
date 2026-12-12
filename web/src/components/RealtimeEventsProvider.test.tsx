@@ -1164,60 +1164,61 @@ describe("RealtimeEventsProvider", () => {
     expect(queryClient.getQueryState(homeRow)?.isInvalidated).toBe(true);
   });
 
-  it.each(["personal", "admin"])(
-    "keeps completion during the first %s detail read",
-    async (view) => {
-      setProfileId("primary");
-      mockState.profile = { id: "primary", has_pin: false };
-      const client = new QueryClient();
-      const run = {
-        id: "run",
-        user_id: 1,
-        profile_id: "primary",
-        status: "running",
-        fetched: 25,
-        terminal: false,
-        cancelable: view === "admin",
-      };
-      const scope = adminImportScope();
-      const wire = { ...run, user_id: "1" };
-      if (view === "personal") client.setQueryData([...historyImportKeys.runs(), scope], [run]);
-      await renderProvider(client);
-      const ticket = vi.mocked(fetch).getMockImplementation()!;
-      vi.mocked(fetch).mockImplementation(async (input, init) => {
-        if (String(input).endsWith("/runs/run")) {
-          FakeWebSocket.instances[0]!.emitMessage({
-            type: "event",
-            channel: "history_import",
-            event: "history_import.completed",
-            data: { ...run, status: "completed", fetched: 50 },
-          });
-          return Response.json(wire);
-        }
-        if (String(input).includes("/history-imports/runs"))
-          return Response.json({ items: [wire] });
-        return ticket(input, init);
-      });
-      const wrapper = ({ children }: { children: ReactNode }) => (
-        <QueryClientProvider client={client}>{children}</QueryClientProvider>
-      );
-      const { result } = renderHook(
-        view === "personal"
-          ? () => useHistoryImportRun("run").data
-          : () => useAdminHistoryImportRuns().data?.[0],
-        { wrapper },
-      );
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(1);
-      });
-      expect(result.current).toMatchObject({
-        status: "completed",
-        terminal: true,
-        cancelable: false,
-        fetched: 50,
-      });
-    },
-  );
+  it.each([
+    ["personal", "completed"],
+    ["admin", "completed"],
+    ["admin", "running"],
+  ])("keeps the first %s detail read in sync with a %s event", async (view, status) => {
+    setProfileId("primary");
+    mockState.profile = { id: "primary", has_pin: false };
+    const client = new QueryClient();
+    const run = {
+      id: "run",
+      user_id: 1,
+      profile_id: "primary",
+      status: "running",
+      fetched: 25,
+      terminal: false,
+      cancelable: view === "admin",
+    };
+    const scope = adminImportScope();
+    const wire = { ...run, user_id: "1" };
+    if (view === "personal") client.setQueryData([...historyImportKeys.runs(), scope], [run]);
+    await renderProvider(client);
+    const ticket = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      if (String(input).endsWith("/runs/run")) {
+        FakeWebSocket.instances[0]!.emitMessage({
+          type: "event",
+          channel: "history_import",
+          event: status === "completed" ? "history_import.completed" : "history_import.updated",
+          data: { ...run, status, fetched: 50 },
+        });
+        return Response.json(wire, { headers: { "Retry-After": "2" } });
+      }
+      if (String(input).includes("/history-imports/runs")) return Response.json({ items: [wire] });
+      return ticket(input, init);
+    });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    const { result } = renderHook(
+      view === "personal"
+        ? () => useHistoryImportRun("run").data
+        : () => useAdminHistoryImportRuns().data?.[0],
+      { wrapper },
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(result.current).toMatchObject({
+      status,
+      terminal: status === "completed",
+      cancelable: status === "running",
+      fetched: 50,
+      retryAfterMs: 2000,
+    });
+  });
 
   it("applies import progress only to the current authority's known run", async () => {
     setProfileId("primary");
@@ -1309,6 +1310,48 @@ describe("RealtimeEventsProvider", () => {
       fetched: 50,
       location,
     });
+  });
+
+  it("still polls the personal monitor while stale progress keeps arriving", async () => {
+    setProfileId("primary");
+    mockState.profile = { id: "primary", has_pin: false };
+    const client = new QueryClient({ defaultOptions: { queries: { staleTime: 120000 } } });
+    const run = {
+      id: "run",
+      user_id: 1,
+      profile_id: "primary",
+      status: "running",
+      fetched: 50,
+      terminal: false,
+      retryAfterMs: 2000,
+    };
+    const key = [...historyImportKeys.run("run"), adminImportScope()];
+    client.setQueryData(key, run);
+    await renderProvider(client);
+    const ticket = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) =>
+      String(input).endsWith("/runs/run")
+        ? Response.json({ ...run, user_id: "1", status: "completed", terminal: true })
+        : ticket(input, init),
+    );
+    renderHook(() => useHistoryImportRun("run"), {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    });
+    await act(async () => {
+      for (const fetched of [20, 30, 40]) {
+        await vi.advanceTimersByTimeAsync(600);
+        FakeWebSocket.instances[0]!.emitMessage({
+          type: "event",
+          channel: "history_import",
+          event: "history_import.updated",
+          data: { ...run, fetched },
+        });
+      }
+      await vi.advanceTimersByTimeAsync(201);
+    });
+    expect(client.getQueryData(key)).toMatchObject({ status: "completed" });
   });
 
   it("polls a sibling import even while progress events keep arriving", async () => {

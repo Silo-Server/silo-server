@@ -485,11 +485,13 @@ function updateHistoryImportCaches(
         previous.profile_id !== run.profile_id
       )
         return;
-      return latestImportRun(previous, {
+      const latest = latestImportRun(previous, {
         ...previous,
         ...event,
         cancelable: previous.cancelable && !terminal,
       });
+      // Even writing the same object restarts the monitor's poll timer.
+      return latest === previous ? undefined : latest;
     };
     queryClient.setQueryData<PersonalImportRun>([...historyImportKeys.run(run.id), scope], update);
     queryClient.setQueriesData<PersonalImportRun[]>(
