@@ -1,4 +1,4 @@
-import { matchQuery, type Query, type QueryClient } from "@tanstack/react-query";
+import { matchQuery, type Query, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import {
   adminKeys,
   calendarKeys,
@@ -116,33 +116,37 @@ export const isPersonMissingState = (query: Query) =>
   matchQuery({ queryKey: requestKeys.personMissingCapability() }, query);
 
 /**
- * After a socket gap an access change may have gone unannounced. The lists
+ * After a socket gap, or a person read that finds the person hidden, an
+ * access change may have gone unannounced. The lists
  * restart at once, so titles above a lowered rating limit leave the screen
  * without waiting on other reads; whether the profile may use them at all
  * (its request block, cached for the session) and whether requests are on,
  * which decides what the cards offer, are read again alongside.
  */
-export async function recoverPersonMissingAfterSocketGap(queryClient: QueryClient) {
+export async function recoverPersonMissingState(queryClient: QueryClient) {
   const lists = queryClient.getQueryCache().findAll({ queryKey: requestKeys.personMissingAll() });
   await Promise.all([
     restartPersonMissingLists(queryClient),
     refreshPersonMissingCapability(queryClient),
-    lists.length > 0
-      ? queryClient.invalidateQueries({ queryKey: requestKeys.status(), exact: true })
-      : undefined,
+    lists.length > 0 ? readAgain(queryClient, requestKeys.status()) : undefined,
   ]);
 }
 
 /**
- * Reads the request-block check for the missing lists again. A read still in
- * flight answers for the access before the change, and a refetch would join
- * it, so it is cancelled first.
+ * Reads a query again for the access after a change. A read still in flight
+ * answers for the access before it, and a refetch would join it, so it is
+ * cancelled first.
  */
-async function refreshPersonMissingCapability(queryClient: QueryClient) {
-  const capability = { queryKey: requestKeys.personMissingCapability() };
-  if (queryClient.getQueryCache().findAll(capability).length === 0) return;
-  await queryClient.cancelQueries(capability);
-  await queryClient.invalidateQueries(capability);
+async function readAgain(queryClient: QueryClient, queryKey: QueryKey) {
+  const filters = { queryKey, exact: true };
+  if (queryClient.getQueryCache().findAll(filters).length === 0) return;
+  await queryClient.cancelQueries(filters);
+  await queryClient.invalidateQueries(filters);
+}
+
+/** Reads the request-block check for the missing lists again. */
+function refreshPersonMissingCapability(queryClient: QueryClient) {
+  return readAgain(queryClient, requestKeys.personMissingCapability());
 }
 
 /**

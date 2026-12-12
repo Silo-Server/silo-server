@@ -198,9 +198,11 @@ export default function PersonMissingTitles({
 
   // A title requested before requests were turned off reads
   // already_requested, and a list cached before then still reads requestable,
-  // so the feature status decides as well. Until it loads, cards stay inert.
+  // so the feature status decides as well. Until it loads, and while its last
+  // read failed (the answer kept may predate an access change), cards stay inert.
   const requestsOff = featureStatus.data?.requests_enabled === false || listSaysOff;
-  const canRequest = featureStatus.data?.requests_enabled === true && !requestsOff;
+  const canRequest =
+    !featureStatus.isError && featureStatus.data?.requests_enabled === true && !requestsOff;
 
   return (
     <div className="space-y-4">

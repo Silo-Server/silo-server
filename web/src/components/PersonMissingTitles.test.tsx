@@ -13,6 +13,7 @@ const load = vi.hoisted(() => vi.fn());
 const submit = vi.hoisted(() => vi.fn());
 const featureStatus = vi.hoisted(() => ({
   data: { requests_enabled: true } as { requests_enabled: boolean } | undefined,
+  isError: false,
 }));
 vi.mock("@/hooks/queries/useRequests", () => ({
   useRequestFeatureStatus: () => featureStatus,
@@ -96,6 +97,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
   featureStatus.data = { requests_enabled: true };
+  featureStatus.isError = false;
   watchlist.enabled = false;
 });
 
@@ -136,11 +138,14 @@ it("keeps already-requested titles from linking when requests are off", async ()
 });
 
 it.each([
-  ["requests are off", { requests_enabled: false }],
-  ["the request status has not loaded", undefined],
-])("offers no request action or link while %s", async (_case, status) => {
+  ["requests are off", { requests_enabled: false }, false],
+  ["the request status has not loaded", undefined, false],
+  // A failed re-read after an access change keeps the answer from before it.
+  ["the latest request status read failed", { requests_enabled: true }, true],
+])("offers no request action or link while %s", async (_case, status, failed) => {
   // A list cached from before requests were turned off still reads requestable.
   featureStatus.data = status;
+  featureStatus.isError = failed;
   load.mockResolvedValue({ tmdb_linked: true, items: [title()] });
   mount();
 

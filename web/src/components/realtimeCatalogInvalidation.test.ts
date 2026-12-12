@@ -11,6 +11,7 @@ import {
   sectionKeys,
 } from "@/hooks/queries/keys";
 import {
+  recoverPersonMissingState,
   createCatalogInvalidationScheduler,
   invalidateAccessDependentState,
   userStateChangeAffectsSectionMembership,
@@ -317,6 +318,37 @@ describe("invalidateAccessDependentState", () => {
       finishes[0]?.({ allowed: true });
       finishes[1]?.({ allowed: false });
       await vi.waitFor(() => expect(observer.getCurrentResult().data).toEqual({ allowed: false }));
+    } finally {
+      unsubscribe();
+      queryClient.clear();
+    }
+  });
+
+  it("reads request status again after a socket gap when its first read predates the gap", async () => {
+    // Requests may have been turned off during the gap; a read in flight
+    // answers for before it, and a refetch would join it.
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(requestKeys.personMissing("7", undefined), {
+      pages: [],
+      pageParams: [],
+    });
+    const finishes: Array<(value: unknown) => void> = [];
+    const status = vi.fn(() => new Promise((resolve) => finishes.push(resolve)));
+    const observer = new QueryObserver(queryClient, {
+      queryKey: requestKeys.status(),
+      queryFn: status,
+      staleTime: Infinity,
+    });
+    const unsubscribe = observer.subscribe(() => undefined);
+
+    try {
+      void recoverPersonMissingState(queryClient);
+      await vi.waitFor(() => expect(status).toHaveBeenCalledTimes(2));
+      finishes[0]?.({ requests_enabled: true });
+      finishes[1]?.({ requests_enabled: false });
+      await vi.waitFor(() =>
+        expect(observer.getCurrentResult().data).toEqual({ requests_enabled: false }),
+      );
     } finally {
       unsubscribe();
       queryClient.clear();
