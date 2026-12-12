@@ -302,6 +302,35 @@ func TestLinkSkipsCurrentStillJobsDB(t *testing.T) {
 	}
 	check(ctx, 5, 6, 7, 8)
 	check(WithExplicitReread(ctx), 1, 7)
+
+	// The same sources now have different destinations. Correct the queued
+	// episode number, and let the active provider copy finish before its rerun.
+	if _, err := pool.Exec(ctx, `
+		UPDATE metadata_image_cache_jobs SET
+			episode_number = CASE WHEN episode_number = 2 THEN 42 ELSE episode_number END,
+			provider_content_id = CASE WHEN episode_number = 3 THEN 'old' ELSE provider_content_id END,
+			locked_by = CASE WHEN episode_number = 3 THEN 'worker' ELSE '' END
+		WHERE series_id = $1 AND episode_number IN (2, 3)`, seriesID); err != nil {
+		t.Fatal(err)
+	}
+	check(ctx, 2, 3, 7)
+	check(ctx, 7)
+	var runningID int64
+	if err := pool.QueryRow(ctx, `
+		SELECT id FROM metadata_image_cache_jobs
+		WHERE series_id = $1 AND episode_number = 3 AND provider_content_id = $1
+		  AND status = 'running' AND locked_by = 'worker' AND rerun_requested`, seriesID).Scan(&runningID); err != nil {
+		t.Fatalf("missing replacement under the original lease: %v", err)
+	}
+	if err := q.MarkSucceeded(ctx, runningID, "worker"); err != nil {
+		t.Fatal(err)
+	}
+	var queued int
+	if err := pool.QueryRow(ctx, `
+		SELECT COUNT(*) FROM metadata_image_cache_jobs
+		WHERE series_id = $1 AND episode_number IN (2, 3) AND status = 'queued'`, seriesID).Scan(&queued); err != nil || queued != 2 {
+		t.Fatalf("corrected jobs queued = %d, want both: %v", queued, err)
+	}
 }
 
 // batchedDebtRepo counts the bulk calls the series sweep makes.
