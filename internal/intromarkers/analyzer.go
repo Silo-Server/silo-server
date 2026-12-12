@@ -1542,6 +1542,10 @@ func (a *Analyzer) analyzeGroup(ctx context.Context, group candidateGroup, opts 
 	}
 
 	segments := CompareFingerprints(inputs, a.config)
+	// The season's own comparison is kept apart from everything an anchor adds:
+	// only the placement the season's shared audio produced may contradict a
+	// file's chapter, never one a chapter (or a person) transferred onto it.
+	compared := maps.Clone(segments)
 	// An anchor's bounds were authored for its episode, so where one is found
 	// in a file it replaces what the season's shared audio gave.
 	profile := introProfile(a.config)
@@ -1570,6 +1574,14 @@ func (a *Analyzer) analyzeGroup(ctx context.Context, group candidateGroup, opts 
 			}
 			continue
 		}
+		// A chapter intro that the season's own comparison contradicts as a
+		// whole was authored for another cut of the episode: both its edges lie
+		// the same distance from the block every other file shares. It outranks
+		// the comparison in the marker writer, so left in place it would keep a
+		// placement no other file of the season agrees with (and every client
+		// reading the marker would submit it back). Clear it and let the compared
+		// placement land in its place.
+		a.withdrawDisplacedChapterIntro(ctx, candidate, compared, &summary)
 		applied, patchErr := a.repo.PatchMarker(ctx, MarkerPatch{
 			Kind:         kindIntro,
 			ExpectedFile: candidate.expectedFile(),
@@ -1770,6 +1782,27 @@ func currentChapterIntro(candidate Candidate, segment Segment, ok bool) (Segment
 		return Segment{}, false
 	}
 	return Segment{Start: *stored.Start, End: *stored.End, Algorithm: *stored.Algorithm}, true
+}
+
+// withdrawDisplacedChapterIntro clears a file's chapter intro when the season's
+// own comparison found the same block elsewhere in that file (see
+// chapterIntroDisplaced). The chapter marker outranks the comparison in the
+// writer, so without this the file keeps a placement no other file of the season
+// agrees with.
+func (a *Analyzer) withdrawDisplacedChapterIntro(ctx context.Context, candidate Candidate, compared map[int]Segment, summary *RunSummary) {
+	shared, ok := compared[candidate.FileID]
+	if !ok {
+		return
+	}
+	chapter, displaced := chapterIntroDisplaced(candidate, shared)
+	if !displaced || !a.withdrawChapterIntro(ctx, candidate, summary) {
+		return
+	}
+	summary.DisplacedChapterIntrosWithdrawn++
+	a.logger.InfoContext(ctx, "displaced chapter intro withdrawn in favor of the season comparison",
+		"file_id", candidate.FileID, "path", candidate.FilePath,
+		"chapter_start", chapter.Start, "chapter_end", chapter.End,
+		"compared_start", shared.Start, "compared_end", shared.End)
 }
 
 // withdrawChapterIntro clears a file's chapter intro once staleChapterIntro
