@@ -992,12 +992,16 @@ starting another.
 
 ## Sessions and socket
 
-`POST /Users/AuthenticateByName` selects the same profile whether the account
-signs in with its username or email address. Without a `#profile` suffix, it
-selects the profile named after the account's username and rejects
-ambiguous matches. If none matches, sign-in requires exactly one profile
-without a PIN. An explicit suffix selects the named profile. Only local
-accounts can use `password#PIN` to sign in to a PIN-protected profile.
+`POST /Users/AuthenticateByName` treats `owner#Kids` as a request for the
+`Kids` profile on `owner` when that account exists, even if another account
+has the full username `owner#Kids`.
+
+When a username and email identify the same account without a profile suffix,
+both select the profile named after the account's username. For an account
+without a username, Silo matches the login name instead. It rejects ambiguous
+matches. If none matches, sign-in requires exactly one profile without a PIN.
+An explicit suffix selects the named profile. Only local accounts can use
+`password#PIN` to sign in to a PIN-protected profile.
 Directory sign-in sends the password as typed.
 
 Sign-in refuses an account holding a temporary password with `401` and a message to

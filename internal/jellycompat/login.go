@@ -1,6 +1,7 @@
 package jellycompat
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -135,7 +136,9 @@ func (r *LoginResolver) Resolve(ctx context.Context, combinedUsername, password,
 		})
 	}
 
-	profile, err := selectProfile(user.Username, requestedProfile, hasExplicitProfile, profiles)
+	// Restored accounts can have an email but no username.
+	profileName := cmp.Or(user.Username, accountUsername)
+	profile, err := selectProfile(profileName, requestedProfile, hasExplicitProfile, profiles)
 	if err != nil {
 		return nil, err
 	}

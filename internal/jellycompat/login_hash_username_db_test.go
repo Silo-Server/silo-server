@@ -85,6 +85,14 @@ func TestLoginAccountNameWithHashDB(t *testing.T) {
 	signIn(plain.Email, plain, plainName)
 	signIn(plain.Username+"#Kid", plain, "Kid")
 
+	// Restored accounts can have an email but no username.
+	email := fmt.Sprintf("jfrestored-%d@example.test", suffix)
+	restored := account(email, "Kids", email)
+	if _, err := pool.Exec(ctx, `UPDATE users SET username = NULL, email = $1 WHERE id = $2`, email, restored.ID); err != nil {
+		t.Fatal(err)
+	}
+	signIn(email, restored, email)
+
 	pinned := account(fmt.Sprintf("jfhashpin-%d#1234", suffix), "Main")
 	store, err := stores.ForUser(ctx, pinned.ID)
 	if err != nil {
