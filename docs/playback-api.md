@@ -592,6 +592,11 @@ created_at, updated_at}`. `current` and `next` are catalog item cards; `next`
 equals `current` only when one item can play. `title` names the scope when the
 shuffle started, and `parent_title` is a season's series title.
 
+A shuffle card for a partly watched episode carries `position_seconds` and
+`duration_seconds` when both are positive. Use them to distinguish it from an
+unseen one when applying spoiler preferences. Start shuffled playback at
+the beginning even when a position is present.
+
 Picks never repeat an item until every playable item in the scope has played.
 The next cycle never starts with the item that just played. Each pick
 re-applies the profile's library access, file access, playback quality ceiling,
