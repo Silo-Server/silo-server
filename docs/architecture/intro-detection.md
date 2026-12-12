@@ -243,8 +243,9 @@ inputs before revising a correction. A new probe can change the chapters
 even when the file identity stays the same. Thumbnail updates do not
 affect this check.
 A failed replacement leaves the old marker available for playback until
-the next attempt. Without a fallback,
-`WithdrawMarker` clears only the scanner result that the comparison read.
+the next attempt. Without a fallback, the writer checks the same chapter
+evidence before withdrawing the scanner result. If a probe has added an
+opening, the next scan can restore it without a gap in playback markers.
 Only a comparison over the whole season group withdraws: a group with a
 failed or deferred fingerprint, or with a file left out because a manual or
 online marker holds its intro, withdraws nothing, since the missing file
@@ -449,6 +450,13 @@ tombstone is no marker to clients, as a manual clear is.
   An older server can restore a rejected chapter or copy during a rolling
   upgrade or rollback. The next complete comparison on an upgraded server
   detects that change and can repair it from the cached fingerprints.
+- Older servers also treat `chromaprint:displaced:v5` as an unknown
+  detector. An old playback server can show both provider timings while
+  the database holds one correction. An old provider refresh can store
+  both timings in place of that correction. After upgrading the playback
+  and marker servers, check the stored intro and the playback response
+  with provider results. A stored pair needs a qualifying local match to
+  resolve it again.
 - A season group whose stored state settled it is skipped while its input
   signature is unchanged. The database clears a file's derived markers when
   its identity changes (hash, size, modification time, duration, item,

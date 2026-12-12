@@ -1320,8 +1320,8 @@ func (r *FileRepository) UpsertMarkers(ctx context.Context, fileID int, update M
 // still holds the scanner result algorithm wrote, and reports whether it
 // cleared it. Local analysis uses it to take back a result its current rules
 // no longer produce. A marker another source or detector has written since
-// stays. expected guards the file identity and the observed intro under
-// the same row lock. Another analysis can use the same detector again.
+// stays. For intros, a probe can change which chapter should be restored
+// without changing the file identity or the observed audio marker.
 func (r *FileRepository) WithdrawScannerMarker(ctx context.Context, fileID int, segment, algorithm string, expected *models.MediaFile) (bool, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -1329,7 +1329,7 @@ func (r *FileRepository) WithdrawScannerMarker(ctx context.Context, fileID int, 
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	state, err := loadMarkerMutationState(ctx, tx, fileID, false)
+	state, err := loadMarkerMutationState(ctx, tx, fileID, segment == models.MarkerSegmentIntro && expected != nil)
 	if err != nil {
 		return false, err
 	}
@@ -1346,6 +1346,9 @@ func (r *FileRepository) WithdrawScannerMarker(ctx context.Context, fileID int, 
 		target = &state.intro
 		if expected != nil && !target.matchesIntro(expected) {
 			return false, nil
+		}
+		if expected != nil && !sameIntroChapters(state.file.Chapters, expected.Chapters) {
+			return false, ErrStaleMarkerUpdate
 		}
 	case flags.credits:
 		target = &state.credits

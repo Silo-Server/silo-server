@@ -267,6 +267,10 @@ func TestReconcileRecapOffsetIntrosPostgres(t *testing.T) {
 			}
 		}
 	}
+	// A named recap keeps its chapters out of audio alignment. The write
+	// still needs those same chapters to verify an unmatched withdrawal.
+	checkRecapWithdrawal(t, a, repo, snapshot, ids[2])
+
 	// A scheduled comparison can finish after an episode refresh wrote a
 	// different result with the same detector on the same file.
 	before := snapshot[0]
@@ -289,6 +293,23 @@ func TestReconcileRecapOffsetIntrosPostgres(t *testing.T) {
 	var start float64
 	if err := pool.QueryRow(ctx, `SELECT intro_start FROM media_files WHERE id=$1`, ids[0]).Scan(&start); err != nil || start != 11 {
 		t.Fatalf("updated chapter: start=%v, err=%v", start, err)
+	}
+}
+
+func checkRecapWithdrawal(t *testing.T, a *Analyzer, repo *Repository, files []Candidate, id int) {
+	t.Helper()
+	ctx := t.Context()
+	group := newCandidateGroup(files, kindIntro)
+	i := slices.IndexFunc(group.Candidates, func(c Candidate) bool { return c.FileID == id })
+	if i < 0 || group.Candidates[i].recap.prefix == 0 {
+		t.Fatal("missing recap candidate")
+	}
+	if err := repo.UpsertFingerprint(ctx, *cachedFingerprint(group.Candidates[i], a.config, randomPoints(1400, 822, 0))); err != nil {
+		t.Fatal(err)
+	}
+	got, err := a.analyzeGroup(ctx, group, analyzeGroupOptions{force: true, patchFileIDs: map[int]struct{}{id: {}}})
+	if err != nil || len(got.Errors) != 0 || got.ChromaprintMarkersWithdrawn != 1 {
+		t.Fatalf("withdrawal with unchanged recap chapters: withdrawn=%d, err=%v, errors=%v", got.ChromaprintMarkersWithdrawn, err, got.Errors)
 	}
 }
 
@@ -489,10 +510,19 @@ func TestChapterFallbackAfterProbePostgres(t *testing.T) {
 		return files[0]
 	}
 	before := read()
+	// A corrected copy can have no chapters of its own when a scan
+	// decides to withdraw the audio marker.
+	if _, err := pool.Exec(ctx, "UPDATE media_files SET chapters = '[]' WHERE id = $1", id); err != nil {
+		t.Fatal(err)
+	}
+	withoutChapter := read()
 	if _, err := pool.Exec(ctx, `
 		UPDATE media_files SET chapters = '[{"title":"Opening","start_seconds":730,"end_seconds":779}]'
 		WHERE id = $1`, id); err != nil {
 		t.Fatal(err)
+	}
+	if err := a.reconcileUnmatchedIntro(ctx, withoutChapter, false, &RunSummary{}); !errors.Is(err, scanner.ErrStaleMarkerUpdate) {
+		t.Fatalf("withdrawal ignored the new chapter: err=%v, marker present=%t", err, read().marker(kindIntro).present())
 	}
 	err := a.reconcileUnmatchedIntro(ctx, before, false, &RunSummary{})
 	after := read()

@@ -90,12 +90,14 @@ func (r recapChapter) correct(audio Segment) (Segment, bool) {
 	return audio, true
 }
 
-// seasonIntros consumes the group's inputs. Ignore the suspect chapter
-// list during alignment so that snapping cannot hide a displacement and
-// the chapter cannot place other files' intros.
+// Ignore suspect chapters during alignment so they cannot move a match
+// or place another file's intro. The writer still needs the original
+// chapter evidence to detect a concurrent probe.
 func (g candidateGroup) seasonIntros(inputs, manualInputs []fingerprintInput, cfg Config, complete bool) map[int]Segment {
+	hidden := make(map[int][]models.MediaChapter)
 	for i := range inputs {
 		if inputs[i].Candidate.recap.prefix > 0 {
+			hidden[i] = inputs[i].Candidate.Chapters
 			inputs[i].Candidate.Chapters = nil
 		}
 	}
@@ -103,6 +105,9 @@ func (g candidateGroup) seasonIntros(inputs, manualInputs []fingerprintInput, cf
 	profile := introProfile(cfg)
 	anchors := append(chapterIntroAnchors(inputs, g.OpeningNamed, segments), manualIntroAnchors(manualInputs, profile)...)
 	placed := transferAnchorIntros(inputs, anchors, profile)
+	for i, chapters := range hidden {
+		inputs[i].Candidate.Chapters = chapters
+	}
 	for _, input := range inputs {
 		id, recap := input.Candidate.FileID, input.Candidate.recap
 		if recap.prefix == 0 {
