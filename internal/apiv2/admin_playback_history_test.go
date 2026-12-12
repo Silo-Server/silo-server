@@ -2,7 +2,10 @@ package apiv2
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
+	"net/url"
+	"testing"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
@@ -90,4 +93,45 @@ func adminPlaybackHistoryDetailFixtureCases() []fixtureCase {
 	return []fixtureCase{
 		{name: "get_admin_playback_history_entry_ok", operationID: opGetAdminPlaybackHistoryEntry, method: http.MethodGet, path: Prefix + "/admin/playback-history/sess-9007199254740993", headers: actingRequestAdmin, status: 200, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/AdminPlaybackHistoryEntry", scenario: "Administrator playback history entry returns delivered route facts and source file metadata for one finalized session."},
 	}
+}
+
+func TestAdminPlaybackHistorySeasonFilter(t *testing.T) {
+	deps := pilotDeps(nil, nil)
+	svc := &fakeAdminPlaybackHistory{episode: true}
+	deps.AdminPlaybackHistory = svc
+	h := NewHandler(deps)
+
+	capRec := do(t, h, http.MethodGet, Prefix+"/admin/playback-history/capabilities", "", actingRequestAdmin)
+	if capRec.Code != http.StatusOK {
+		t.Fatalf("capabilities status = %d, body = %s", capRec.Code, capRec.Body.String())
+	}
+	var caps AdminPlaybackHistoryCapabilities
+	if err := json.Unmarshal(capRec.Body.Bytes(), &caps); err != nil {
+		t.Fatal(err)
+	}
+	if !caps.SeasonFilter {
+		t.Fatalf("expected capabilities.season_filter=true, got %+v", caps)
+	}
+
+	pageRec := do(t, h, http.MethodGet, Prefix+"/admin/playback-history?season_id=season-1&limit=1", "", actingRequestAdmin)
+	if pageRec.Code != http.StatusOK {
+		t.Fatalf("list status = %d, body = %s", pageRec.Code, pageRec.Body.String())
+	}
+	if svc.filter.SeasonID != "season-1" {
+		t.Fatalf("filter.SeasonID = %q, want season-1", svc.filter.SeasonID)
+	}
+	var page AdminPlaybackHistoryCollection
+	if err := json.Unmarshal(pageRec.Body.Bytes(), &page); err != nil {
+		t.Fatal(err)
+	}
+	if page.Page.NextCursor == "" {
+		t.Fatalf("expected non-empty next_cursor, got %+v", page.Page)
+	}
+
+	nextPath := Prefix + "/admin/playback-history?season_id=season-1&limit=1&cursor=" + url.QueryEscape(page.Page.NextCursor)
+	if rec := do(t, h, http.MethodGet, nextPath, "", actingRequestAdmin); rec.Code != http.StatusOK {
+		t.Fatalf("next page status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	wrongSeasonPath := Prefix + "/admin/playback-history?season_id=season-2&limit=1&cursor=" + url.QueryEscape(page.Page.NextCursor)
+	requireProblem(t, do(t, h, http.MethodGet, wrongSeasonPath, "", actingRequestAdmin), TypeInvalidCursor)
 }

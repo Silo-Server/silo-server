@@ -50,9 +50,8 @@ export function buildPlaybackHistoryHref({
   contentId: string;
   type: PlayableMediaType | undefined;
 }) {
-  return appendQuery("/admin/history", {
-    [type === "series" ? "series_id" : "media_item_id"]: contentId,
-  });
+  const param = type === "series" ? "series_id" : type === "season" ? "season_id" : "media_item_id";
+  return appendQuery("/admin/history", { [param]: contentId });
 }
 
 export function buildMediaPlayHref({

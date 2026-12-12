@@ -7456,7 +7456,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"c4462f214716927d99b14e40bac3930412ef510c5181319b97e156aa190f62a1\""
+        "ETag": "W/\"6e345f676c642cd70875016072f4e8c6cb4ba365737e7b3d3cd94af4bfb5d531\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminPlaybackHistoryCapabilities",
