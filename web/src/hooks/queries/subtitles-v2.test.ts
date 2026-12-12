@@ -1,8 +1,10 @@
 import { createElement, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { renderHook } from "@testing-library/react";
+import { renderHook, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { buildPrePlaySubtitleCandidates } from "@/pages/ItemDetail/components/prePlaySelection";
+import { itemKeys } from "./keys";
+import { useWatchDetail } from "./items";
 
 const mocks = vi.hoisted(() => ({ v2: vi.fn(), capture: vi.fn(), active: vi.fn() }));
 vi.mock("@/api/v2/request", () => ({ v2: mocks.v2 }));
@@ -143,4 +145,25 @@ it("saves an untagged item-page pick with no subtitle language", async () => {
     { language: "", signature: "", label: "" },
     { language: "zh-cmn", signature: "zh-cmn", label: "Movie.zh-cmn.srt" },
   ]);
+});
+
+it("does not start Play with the series language cleared by an untagged pick", async () => {
+  mocks.capture.mockReturnValue({ profileId: "p-owner" });
+  mocks.v2.mockResolvedValue(undefined);
+  const client = new QueryClient();
+  const wrapper = ({ children }: { children: ReactNode }) =>
+    createElement(QueryClientProvider, { client }, children);
+  const key = itemKeys.watchDetail("episode-2", 7);
+  client.setQueryData(key, { series_id: "series", effective_subtitle_language: "es" });
+  const { result } = renderHook(useSetSubtitlePreference, { wrapper });
+  await result.current.mutateAsync({
+    prefId: "series",
+    selection: { source: "external", language: "unknown", codec: "srt", label: "", track_index: 3 },
+  });
+
+  // Play can start with cached data even while a stale query refetches.
+  mocks.v2.mockResolvedValue({ versions: [], subtitles: [], effective_subtitle_language: "fr" });
+  const watch = renderHook(() => useWatchDetail("episode-2", 7), { wrapper });
+  expect(watch.result.current.data?.effective_subtitle_language).not.toBe("es");
+  await waitFor(() => expect(watch.result.current.data?.effective_subtitle_language).toBe("fr"));
 });

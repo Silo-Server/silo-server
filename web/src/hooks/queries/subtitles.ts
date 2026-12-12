@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { t } from "@/i18n";
 
@@ -17,9 +17,10 @@ import type {
   SubtitleSearchRequest,
   SubtitleSearchResponse,
   SubtitleUploadRequest,
+  WatchDetail,
 } from "@/api/types";
 
-import { settingsKeys, subtitleKeys } from "./keys";
+import { itemKeys, settingsKeys, subtitleKeys } from "./keys";
 import { settingWriteOptions, toastSettingWriteError } from "./settingWriteOffline";
 import { invalidateItemDetails, runOrderedPreferenceWrite } from "./trackPreferences";
 import { canonicalLanguageWireValue } from "@/lib/languageNames";
@@ -166,6 +167,20 @@ export function useSubtitleProviderStatus() {
   });
 }
 
+function refreshSubtitlePreference(client: QueryClient, prefId: string) {
+  // Play uses prefetched defaults immediately, even during a refetch. Drop
+  // the movie or series and any pending prefetch whose series is still unknown.
+  client.removeQueries({
+    queryKey: [...itemKeys.all, "watchDetail"],
+    type: "inactive",
+    predicate: ({ state }) => {
+      const detail = state.data as WatchDetail | undefined;
+      return !detail || detail.content_id === prefId || detail.series_id === prefId;
+    },
+  });
+  void invalidateItemDetails(client);
+}
+
 /**
  * Clears the persisted subtitle override (saved when a track is manually
  * selected during playback) so profile-level auto selection applies again.
@@ -190,8 +205,8 @@ export function useDeleteSubtitlePreference() {
       ),
     // Not awaited: the write has landed, and a caller waiting on mutateAsync
     // to learn that should not also wait for these refetches.
-    onSuccess: () => {
-      void invalidateItemDetails(queryClient);
+    onSuccess: (_, prefId) => {
+      refreshSubtitlePreference(queryClient, prefId);
       // The player and the settings screens read these keys through the
       // effective endpoint, so the cleared rows have to leave that cache too.
       void queryClient.invalidateQueries({ queryKey: [...settingsKeys.all, "values"] });
@@ -254,8 +269,8 @@ export function useSetSubtitlePreference() {
       );
     },
     // Not awaited, as in useDeleteSubtitlePreference.
-    onSuccess: () => {
-      void invalidateItemDetails(queryClient);
+    onSuccess: (_, { prefId }) => {
+      refreshSubtitlePreference(queryClient, prefId);
     },
     onError: (err) => {
       toastSettingWriteError(err, t("web.common.toast.subtitles.savePreferenceFailed"));
