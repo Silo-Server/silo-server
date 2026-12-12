@@ -723,6 +723,13 @@ func TestRunEpisodesPlacesIntrosFromAManualAnchor(t *testing.T) {
 		t.Fatalf("patch %+v, want the manual intro's 20-45 s moved by %.2f s onto episode 2", patch, shift)
 	}
 
+	recapped := slices.Clone(season)
+	recapped[1].Chapters = []models.MediaChapter{chapter("Recap", 0, 80), chapter("Scene", 80, 101), chapter("Intro", 101, 126)}
+	recapRepo, _ := run(recapped)
+	if !slices.ContainsFunc(recapRepo.patches, func(p MarkerPatch) bool { return p.FileID == 2 && p.Start == 21 && p.End == 46 }) {
+		t.Errorf("manual theme alignment did not correct the shifted chapter: %+v", recapRepo.patches)
+	}
+
 	moved := slices.Clone(season)
 	moved[0].IntroStart, moved[0].IntroEnd = floatPtr(75), floatPtr(100)
 	moved[1].IntroStart, moved[1].IntroEnd, moved[1].IntroMarkersSource, moved[1].IntroMarkersAlgorithm = &patch.Start, &patch.End, &scanner, strPtr(ChromaprintAnchorAlgorithm)
@@ -877,4 +884,67 @@ func TestRunEpisodesCopiesFromAVersionOfMatchingDuration(t *testing.T) {
 		}
 	}
 	t.Fatalf("patches %+v, want an intro copied to file 3", repo.patches)
+}
+
+// A low provider score alone cannot confirm the timing of a chapter
+// after a recap. It must not replace an earlier intro before comparison.
+func TestRecapChapterRequiresEvidenceToDisplaceProvider(t *testing.T) {
+	file := Candidate{FileID: 1, EpisodeID: "ep1", DurationSeconds: 1500,
+		Chapters:           []models.MediaChapter{chapter("Recap", 0, 90), chapter("Scene", 90, 102), chapter("Intro", 102, 152)},
+		IntroMarkersSource: strPtr(models.MarkerSourcePlugin), IntroMarkersConfidence: floatPtr(0.8), IntroStart: floatPtr(12), IntroEnd: floatPtr(62)}
+	if got := runSeason(t, []Candidate{file}, nil); len(got) > 0 {
+		t.Fatalf("overwrote an online intro with an unverified chapter: %+v", got)
+	}
+}
+
+// A lone episode cannot use the season comparison. Its own chapter can
+// still resolve a provider pair if no recap makes that chapter suspect.
+func TestSingleEpisodeChapterResolvesProviderPair(t *testing.T) {
+	file := Candidate{FileID: 1, EpisodeID: "ep1", SeasonID: "season1", DurationSeconds: 1500,
+		Chapters:           []models.MediaChapter{chapter("Scene", 0, 120), chapter("Intro", 120, 200)},
+		IntroMarkersSource: new(models.MarkerSourcePlugin), IntroMarkersConfidence: new(1.0),
+		IntroStart: new(10.0), IntroEnd: new(90.0), ProviderIntros: []models.MarkerSegment{
+			{Kind: "intro", StartSeconds: 10, EndSeconds: 90},
+			{Kind: "intro", StartSeconds: 120, EndSeconds: 200},
+		}}
+	if got := runSeason(t, []Candidate{file}, nil); len(got) != 1 || got[0].Start != 120 || got[0].End != 200 {
+		t.Fatalf("unresolved provider pair despite matching chapter: %+v", got)
+	}
+	file.Chapters[0] = chapter("Recap", 0, 120)
+	if got := runSeason(t, []Candidate{file}, nil); len(got) != 0 {
+		t.Fatalf("chapter following a recap resolved the provider pair: %+v", got)
+	}
+}
+
+func TestOnlyCompleteComparisonCanReplaceRecapCorrection(t *testing.T) {
+	season, fingerprints := seasonWithSharedIntro(t)
+	file := &season[0]
+	file.Chapters = []models.MediaChapter{chapter("Recap", 0, 90), chapter("Scene", 90, 130), chapter("Intro", 130, 180)}
+	file.IntroStart, file.IntroEnd = new(40.0), new(90.0)
+	file.IntroMarkersSource, file.IntroMarkersAlgorithm = new(models.MarkerSourceScanner), new(ChromaprintRecapAlgorithm)
+	file.IntroMarkersConfidence = new(0.9)
+	held := season[1]
+	held.FileID, held.EpisodeID = 3, "ep3"
+	held.IntroStart, held.IntroEnd, held.IntroMarkersSource = new(10.0), new(60.0), new(models.MarkerSourcePlugin)
+	for _, patch := range runSeason(t, append(season, held), fingerprints) {
+		if patch.FileID == file.FileID {
+			t.Errorf("incomplete comparison replaced a correction: %+v", patch)
+		}
+	}
+	// Once the whole group agrees on different audio, an episode refresh
+	// must not put the suspect chapter back over that new match.
+	placed := runSeason(t, season, fingerprints)
+	if len(placed) == 0 || placed[0].FileID != file.FileID || placed[0].Start >= 20 {
+		t.Fatalf("complete comparison missed the earlier theme: %+v", placed)
+	}
+	file.IntroStart, file.IntroEnd = &placed[0].Start, &placed[0].End
+	file.IntroMarkersAlgorithm, file.IntroMarkersConfidence = &placed[0].Algorithm, &placed[0].Confidence
+	repo := &fakeIntroRepository{episodeCandidates: map[string][]Candidate{file.EpisodeID: {*file}}}
+	a := &Analyzer{repo: repo, extractor: &fakeFingerprintExtractor{}, config: DefaultConfig("ffmpeg"), logger: slog.New(slog.DiscardHandler)}
+	if _, err := a.AnalyzeEpisodeKinds(t.Context(), file.EpisodeID, EpisodeMarkerKinds{Intro: true}); err != nil {
+		t.Fatal(err)
+	}
+	if len(repo.patches) != 0 {
+		t.Fatalf("refresh restored the suspect chapter: %+v", repo.patches)
+	}
 }

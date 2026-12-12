@@ -1184,9 +1184,9 @@ type segmentState struct {
 }
 
 func applySegmentRanges(
-	state *segmentState, legacySharedSource *string, source string, provider *string,
+	state *segmentState, mutation *markerMutationState, source string, provider *string,
 	confidence *float64, algorithm string, patchStart, patchEnd *float64,
-	ranges []models.MarkerSegment, duration float64, segmentName string, mutationAt time.Time,
+	ranges []models.MarkerSegment, segmentName string, mutationAt time.Time,
 ) (bool, error) {
 	if len(ranges) == 0 {
 		if patchStart == nil && patchEnd == nil {
@@ -1210,8 +1210,8 @@ func applySegmentRanges(
 		if !segment.Valid() || segment.Kind != segmentName {
 			return false, fmt.Errorf("invalid %s marker range %.3f-%.3f", segmentName, segment.StartSeconds, segment.EndSeconds)
 		}
-		if duration > 0 && segment.EndSeconds > duration+1 {
-			return false, fmt.Errorf("%s marker end %.3f exceeds duration %.3f", segmentName, segment.EndSeconds, duration)
+		if mutation.duration > 0 && segment.EndSeconds > mutation.duration+1 {
+			return false, fmt.Errorf("%s marker end %.3f exceeds duration %.3f", segmentName, segment.EndSeconds, mutation.duration)
 		}
 	}
 	// placedCredits has already dropped misplaced credits, so the credits
@@ -1220,7 +1220,7 @@ func applySegmentRanges(
 	singular := models.SingularMarkerSegment(segmentName, ranges)
 	incoming := markers.SegmentPayload{Start: &singular.StartSeconds, End: &singular.EndSeconds, Ranges: ranges,
 		Source: source, Provider: provider, Confidence: confidence, Algorithm: algorithm}
-	if !markers.CanWriteMarkerUpdate(existingSegmentPayload(*state, legacySharedSource), incoming) {
+	if !markers.CanWriteMarkerUpdate(existingSegmentPayload(*state, mutation.existingSource), incoming, mutation.file.Chapters) {
 		return false, nil
 	}
 	next := segmentState{start: incoming.Start, end: incoming.End, ranges: ranges, source: &source,
@@ -1239,11 +1239,11 @@ func applySegmentRanges(
 // applyAbsentSegment writes a provider's absent answer as a tombstone, its
 // provenance without bounds, when source precedence lets it replace state.
 func applyAbsentSegment(
-	state *segmentState, legacySharedSource *string, source string, provider *string,
+	state *segmentState, mutation *markerMutationState, source string, provider *string,
 	confidence *float64, algorithm string, mutationAt time.Time,
 ) bool {
 	incoming := markers.SegmentPayload{Source: source, Provider: provider, Confidence: confidence, Algorithm: algorithm}
-	if !markers.CanWriteMarkerUpdate(existingSegmentPayload(*state, legacySharedSource), incoming) {
+	if !markers.CanWriteMarkerUpdate(existingSegmentPayload(*state, mutation.existingSource), incoming, mutation.file.Chapters) {
 		return false
 	}
 	next := segmentState{source: &source, provider: provider, confidence: confidence, algorithm: &algorithm, detectedAt: &mutationAt}
@@ -1320,8 +1320,8 @@ func (r *FileRepository) UpsertMarkers(ctx context.Context, fileID int, update M
 // still holds the scanner result algorithm wrote, and reports whether it
 // cleared it. Local analysis uses it to take back a result its current rules
 // no longer produce. A marker another source or detector has written since
-// stays. expected, when set, guards the file identity like
-// MarkerUpdate.ExpectedFile.
+// stays. expected guards the file identity and the observed intro under
+// the same row lock. Another analysis can use the same detector again.
 func (r *FileRepository) WithdrawScannerMarker(ctx context.Context, fileID int, segment, algorithm string, expected *models.MediaFile) (bool, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -1344,6 +1344,9 @@ func (r *FileRepository) WithdrawScannerMarker(ctx context.Context, fileID int, 
 	switch {
 	case flags.intro:
 		target = &state.intro
+		if expected != nil && !target.matchesIntro(expected) {
+			return false, nil
+		}
 	case flags.credits:
 		target = &state.credits
 	default:
@@ -1370,6 +1373,17 @@ func (r *FileRepository) WithdrawScannerMarker(ctx context.Context, fileID int, 
 		return false, fmt.Errorf("commit marker withdrawal transaction: %w", err)
 	}
 	return wrote, nil
+}
+
+func (s segmentState) matchesIntro(file *models.MediaFile) bool {
+	if !ptrFloatEqual(s.start, file.IntroStart) || !ptrFloatEqual(s.end, file.IntroEnd) ||
+		!ptrFloatEqual(s.confidence, file.IntroMarkersConfidence) || !ptrStringEqual(s.algorithm, file.IntroMarkersAlgorithm) {
+		return false
+	}
+	if s.detectedAt == nil || file.IntroMarkersDetectedAt == nil {
+		return s.detectedAt == file.IntroMarkersDetectedAt
+	}
+	return s.detectedAt.Equal(*file.IntroMarkersDetectedAt)
 }
 
 // UpsertAndClearMarkers applies manual marker sets and clears in one row-locking
@@ -1624,7 +1638,10 @@ func loadMarkerMutationState(ctx context.Context, tx pgx.Tx, fileID int) (marker
 		        preview_markers_detected_at,
                 marker_segments, id, COALESCE(file_hash, ''), COALESCE(file_size, 0), file_modified_at,
                 COALESCE(content_id, ''), COALESCE(episode_id, ''), COALESCE(extra_id, ''),
-                COALESCE(season_number, 0), COALESCE(episode_number, 0)
+                COALESCE(season_number, 0), COALESCE(episode_number, 0),
+                CASE WHEN intro_markers_algorithm LIKE 'chapter:%'
+                       OR COALESCE(intro_markers_source, markers_source) IN ('online', 'plugin')
+                     THEN chapters END
          FROM media_files WHERE id = $1 FOR UPDATE`,
 		fileID,
 	).Scan(
@@ -1637,6 +1654,7 @@ func loadMarkerMutationState(ctx context.Context, tx pgx.Tx, fileID int) (marker
 		&state.preview.start, &state.preview.end, &state.preview.source, &state.preview.provider, &state.preview.confidence, &state.preview.algorithm, &state.preview.detectedAt,
 		&ranges, &state.file.ID, &state.file.FileHash, &state.file.FileSize, &state.file.FileModifiedAt,
 		&state.file.ContentID, &state.file.EpisodeID, &state.file.ExtraID, &state.file.SeasonNumber, &state.file.EpisodeNumber,
+		&state.file.Chapters,
 	); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return markerMutationState{}, ErrFileNotFound
@@ -1687,7 +1705,7 @@ func applyMarkerUpdateToMutationState(update *MarkerUpdate, state *markerMutatio
 	} {
 		if patch.provenance != nil && patch.provenance.Absent {
 			source, provider, confidence, algorithm := resolveSegmentProvenance(*update, patch.provenance)
-			*patch.changed = applyAbsentSegment(patch.state, state.existingSource, source, provider, confidence, algorithm, mutationAt)
+			*patch.changed = applyAbsentSegment(patch.state, state, source, provider, confidence, algorithm, mutationAt)
 			continue
 		}
 		start, end, kindRanges := patch.start, patch.end, ranges[patch.kind]
@@ -1697,8 +1715,16 @@ func applyMarkerUpdateToMutationState(update *MarkerUpdate, state *markerMutatio
 			start, end, kindRanges = placedCredits(state, start, end, kindRanges)
 		}
 		source, provider, confidence, algorithm := resolveSegmentProvenance(*update, patch.provenance)
-		changed, err := applySegmentRanges(patch.state, state.existingSource, source, provider, confidence, algorithm,
-			start, end, kindRanges, state.duration, patch.kind, mutationAt)
+		// A concurrent episode scan may have corrected the intro since
+		// this comparison read it. Only a scan that saw that correction
+		// may supersede it. The same pass can still replace its own chapter.
+		if patch.kind == models.MarkerSegmentIntro && source == models.MarkerSourceScanner &&
+			update.ExpectedFile != nil && patch.state.algorithm != nil &&
+			*patch.state.algorithm == markers.ChromaprintRecapAlgorithm && !patch.state.matchesIntro(update.ExpectedFile) {
+			continue
+		}
+		changed, err := applySegmentRanges(patch.state, state, source, provider, confidence, algorithm,
+			start, end, kindRanges, patch.kind, mutationAt)
 		if err != nil {
 			return markerSegmentFlags{}, err
 		}
