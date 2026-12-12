@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"reflect"
 	"slices"
 	"strings"
@@ -113,7 +114,11 @@ func (q *facetSnapshotQuery) read(ctx context.Context, s *FacetSnapshots, list f
 		WITH ready AS MATERIALIZED (SELECT %s AS ok)
 		SELECT ok, CASE WHEN ok THEN ARRAY(%s) END FROM ready`, q.ready, list(where))
 	if err := s.pool.QueryRow(ctx, query, q.args...).Scan(&served, dest); err != nil {
-		return false, fmt.Errorf("reading facet snapshots: %w", err)
+		if ctx.Err() != nil {
+			return false, ctx.Err()
+		}
+		slog.WarnContext(ctx, "facet snapshot read failed, using live query", "component", "catalog", "err", err)
+		return false, nil
 	}
 	return served, nil
 }

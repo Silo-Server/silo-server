@@ -88,7 +88,8 @@ var facetSnapshotColumns = []string{columnGenres, columnStudios, columnNetworks,
 // from them; see the comment at the top of this file. A nil *FacetSnapshots
 // answers nothing, so every list runs the live query.
 type FacetSnapshots struct {
-	pool *pgxpool.Pool
+	pool       *pgxpool.Pool
+	recordOnly bool
 
 	// poll and statementTimeout are facetSnapshotPoll and
 	// facetSnapshotStatementTimeout outside tests.
@@ -106,11 +107,12 @@ type FacetSnapshots struct {
 // building them with Run. A builder holds one connection across the whole
 // pass, so keep single-connection pools available for live requests.
 func NewFacetSnapshots(pool *pgxpool.Pool) *FacetSnapshots {
-	if pool == nil || pool.Config().MaxConns == 1 {
+	if pool == nil {
 		return nil
 	}
 	return &FacetSnapshots{
 		pool:             pool,
+		recordOnly:       pool.Config().MaxConns == 1,
 		poll:             facetSnapshotPoll,
 		statementTimeout: facetSnapshotStatementTimeout,
 		changedLibs:      map[int]struct{}{},
@@ -162,6 +164,11 @@ func (s *FacetSnapshots) Run(ctx context.Context) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
+		// Another node may have a larger pool and serve snapshots. This
+		// node still records its events for that builder.
+		if s.recordOnly {
+			return
+		}
 		ticker := time.NewTicker(s.poll)
 		defer ticker.Stop()
 		for {
@@ -181,6 +188,11 @@ func (s *FacetSnapshots) Run(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			<-done
+			flushCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			if err := s.recordChanges(flushCtx); err != nil {
+				slog.WarnContext(flushCtx, "facet snapshots: recording final changes failed", "component", "catalog", "err", err)
+			}
+			cancel()
 			return
 		case <-retry.C:
 		case <-s.wake:

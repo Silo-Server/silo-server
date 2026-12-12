@@ -106,6 +106,10 @@ func (s *stubBrowseSource) ListGenres(_ context.Context, _ catalog.BrowseFilters
 	return nil, nil
 }
 
+func (s *stubBrowseSource) ListLiveGenres(ctx context.Context, filters catalog.BrowseFilters) ([]string, error) {
+	return s.ListGenres(ctx, filters)
+}
+
 type recordingCatalogSearchProvider struct {
 	requests []catalog.CatalogSearchRequest
 	result   *catalog.CatalogSearchResult

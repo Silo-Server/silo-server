@@ -285,7 +285,7 @@ type Dependencies struct {
 	FFmpegLogSink             playback.FFmpegLogSink
 	RedisClient               *redis.Client              // for session listing (may be nil)
 	DownloadBandwidthRedis    *redis.Client              // deadline-enabled client for shared download budgets (may be nil)
-	CatalogFacetSnapshots     *catalog.FacetSnapshots    // catalog filter lists over whole libraries, kept current by NewRouter (nil runs every list live)
+	CatalogFacetSnapshots     *catalog.FacetSnapshots    // catalog filter lists over whole libraries, maintained by the API server (nil runs every list live)
 	TaskManager               *taskmanager.TaskManager   // task manager (may be nil)
 	Issues                    *issues.Service            // reported issues (nil without a database)
 	IssueTrackers             *issues.Trackers           // issue tracker connections (nil without a database)
@@ -2514,33 +2514,20 @@ func newChiRouter(deps Dependencies) chi.Router {
 		// groups; the periodic refresh catches enrichment and edits.
 		groupStats := catalog.NewAudiobookGroupStatsRefresher(deps.DB, 10*time.Minute, time.Minute, time.Minute)
 		go groupStats.Run(appCtx)
-		// Catalog filter lists over whole libraries read facet snapshots,
-		// which the API servers keep in PostgreSQL; the hourly rebuild of
-		// each library catches enrichment and anything no event marks.
-		facetSnapshots := deps.CatalogFacetSnapshots
-		go facetSnapshots.Run(appCtx)
 		// A scan that adds or removes titles publishes scan_complete with the
-		// library ID, and an edit or a metadata refresh publishes
-		// catalog_item_changed with the title's content ID. Observing the
-		// publish, rather than subscribing, counts each once on the node that
-		// published it, with or without Redis.
+		// library ID. Observing the publish, rather than subscribing, counts
+		// each scan once on the node that ran it, with or without Redis.
 		if observed, ok := deps.EventBus.(interface {
 			ObservePublishes(cache.PublishObserver)
 		}); ok {
 			scheduler := catalog.NewSmartCountScheduler(refresher, 10*time.Second)
 			observed.ObservePublishes(func(channel string, event cache.Event) {
-				if channel != cache.ChannelCatalog {
+				if channel != cache.ChannelCatalog || event.Type != cache.EventScanComplete {
 					return
 				}
-				switch event.Type {
-				case cache.EventCatalogItemChanged:
-					facetSnapshots.ItemChanged(event.Payload)
-				case cache.EventScanComplete:
-					if libraryID, err := strconv.Atoi(event.Payload); err == nil {
-						scheduler.LibraryChanged(libraryID)
-						groupStats.LibraryChanged(libraryID)
-						facetSnapshots.LibraryChanged(libraryID)
-					}
+				if libraryID, err := strconv.Atoi(event.Payload); err == nil {
+					scheduler.LibraryChanged(libraryID)
+					groupStats.LibraryChanged(libraryID)
 				}
 			})
 			go scheduler.Run(appCtx)

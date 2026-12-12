@@ -118,6 +118,9 @@ func NewBrowseRepository(pool *pgxpool.Pool) *BrowseRepository {
 // WithFacetSnapshots answers this repository's filter lists from snapshots
 // where they can; see facetSnapshotServe.
 func (r *BrowseRepository) WithFacetSnapshots(snapshots *FacetSnapshots) *BrowseRepository {
+	if snapshots != nil && snapshots.recordOnly {
+		snapshots = nil
+	}
 	if r != nil {
 		r.facetSnapshots = snapshots
 	}
@@ -980,6 +983,12 @@ func listDistinctScalarColumnWithSource(
 // ListGenres returns the distinct genres matching the supplied browse filters.
 func (r *BrowseRepository) ListGenres(ctx context.Context, filters BrowseFilters) ([]string, error) {
 	return r.listDistinctArrayColumn(ctx, "genres", filters)
+}
+
+// ListLiveGenres checks current library contents for callers that use
+// genre membership to decide whether a resource exists.
+func (r *BrowseRepository) ListLiveGenres(ctx context.Context, filters BrowseFilters) ([]string, error) {
+	return listDistinctArrayColumnWithSource(ctx, r.pool, columnGenres, filters, mediaItemsBaseRelation, "")
 }
 
 // ListStudios returns the distinct studios matching the supplied browse filters.
