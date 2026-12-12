@@ -55,7 +55,8 @@ type QueryExecutor struct {
 	// snapshot.
 	SeekAnchors *seekAnchorCache
 	// LetterIndexes, when set, caches LetterIndex answers per query.
-	LetterIndexes *letterIndexCache
+	LetterIndexes         *letterIndexCache
+	allowDateViewedStream bool
 }
 
 func (e *QueryExecutor) Preview(ctx context.Context, def QueryDefinition, access AccessFilter, limit int) ([]*models.MediaItem, int, error) {
@@ -426,12 +427,6 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 	limit int,
 	offset int,
 ) (previewPagePlan, error) {
-	return e.buildPagePlan(def, access, limit, offset, false)
-}
-
-// Only the cursor page reader can skip the count and run the stream with JIT
-// off. Membership subqueries, offset pages and tuple lookups use the general plan.
-func (e *QueryExecutor) buildPagePlan(def QueryDefinition, access AccessFilter, limit, offset int, allowStream bool) (previewPagePlan, error) {
 	def = def.Normalize()
 	allowPersonalized := strings.TrimSpace(access.ProfileID) != ""
 	if err := def.ValidateWithOptions(allowPersonalized, allowPersonalized); err != nil {
@@ -478,7 +473,7 @@ func (e *QueryExecutor) buildPagePlan(def QueryDefinition, access AccessFilter, 
 	if e.limitsCandidates(access) {
 		builder.WithPerRowCompletion()
 	}
-	if allowStream && e.streamsDateViewed(def, effectiveScope, access) {
+	if e.allowDateViewedStream && e.streamsDateViewed(def, effectiveScope, access) {
 		builder.WithDateViewedStream()
 		// The stream already selects visible completed plays. Its gate
 		// guarantees the watched rule is the entire filter.

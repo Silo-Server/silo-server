@@ -424,7 +424,7 @@ func TestCatalogDateViewedStreamPlanDB(t *testing.T) {
 		Sort:       QuerySort{Field: "date_viewed", Order: "desc"},
 	}
 	access := AccessFilter{UserID: 1, ProfileID: "plan-pin", DisabledLibraryIDs: []int{1}}
-	plan, err := (&QueryExecutor{Scope: "episode"}).buildPagePlan(def, access, 100, 0, true)
+	plan, err := (&QueryExecutor{Scope: "episode"}).forCursorPage().buildPreviewPagePlan(def, access, 100, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

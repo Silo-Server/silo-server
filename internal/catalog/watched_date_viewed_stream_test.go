@@ -49,7 +49,7 @@ func TestDateViewedStreamSkipsCandidateSources(t *testing.T) {
 			access := access
 			access.AllowedContentIDs = tc.allowed
 			access.NamePrefix = tc.prefix
-			plan, err := tc.executor.buildPagePlan(def, access, 20, 0, true)
+			plan, err := tc.executor.forCursorPage().buildPreviewPagePlan(def, access, 20, 0)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -109,7 +109,7 @@ func TestDateViewedStreamOnlyWhenWatchedIsTheOnlyRule(t *testing.T) {
 				Groups:     tc.groups,
 				Sort:       QuerySort{Field: querySortDateViewed, Order: "desc"},
 			}
-			plan, err := (&QueryExecutor{}).buildPagePlan(def, access, 20, 0, true)
+			plan, err := (&QueryExecutor{}).forCursorPage().buildPreviewPagePlan(def, access, 20, 0)
 			if err != nil {
 				t.Fatal(err)
 			}

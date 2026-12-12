@@ -27,7 +27,7 @@ func (qb *QueryBuilder) WithDateViewedStream() *QueryBuilder {
 }
 
 // WithPerRowCompletion keeps the watched rule in its correlated per-row form
-// in every scope. buildPagePlan sets it for an executor whose source
+// in every scope. buildPreviewPagePlan sets it for an executor whose source
 // already limits the rows to a candidate set, such as a search's candidates or
 // a collection's members. There the array of userStateCompletedClause would
 // still read the whole history, and PostgreSQL compares a row against a
