@@ -128,7 +128,7 @@ func ambiguousCreditsTitle(title string) bool {
 	return !explicitEDChapterPattern.MatchString(title) && !namedCreditsPattern.MatchString(title)
 }
 
-// isCreditsChapterTitle reports whether a chapter title names end credits.
+// isCreditsChapterTitle reports whether a normalized title names end credits.
 func isCreditsChapterTitle(title string, isMovie bool) bool {
 	if title == "" || generatedChapterPattern.MatchString(title) || isIntroChapterTitle(title) ||
 		openingWordPattern.MatchString(title) || aroundCreditsPattern.MatchString(title) {

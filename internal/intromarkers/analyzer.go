@@ -1644,7 +1644,7 @@ func groupInputSignature(group candidateGroup) string {
 		sort.Strings(noAudio)
 		signature += ":no-audio=" + strings.Join(noAudio, ",")
 	}
-	if digest := chapterDigest(group.Candidates); digest != "" {
+	if digest := chapterDigest(group.Candidates, kindIntro); digest != "" {
 		signature += ":chapters=" + digest
 	}
 	if group.OpeningNamed {
@@ -1667,11 +1667,17 @@ func groupInputSignature(group candidateGroup) string {
 // chapterDigest is a digest of the titles and bounds of the candidates'
 // chapters, or empty when none has chapters. A file's identity does not
 // cover them: a new probe of an unchanged file can read them differently.
-func chapterDigest(candidates []Candidate) string {
+func chapterDigest(candidates []Candidate, kind markerKind) string {
 	var parts []string
 	for _, candidate := range candidates {
 		for _, chapter := range candidate.Chapters {
-			parts = append(parts, fmt.Sprintf("%d:%q:%.3f:%.3f", candidate.FileID, chapter.Title, chapter.StartSeconds, chapter.EndSeconds))
+			// A newly recognized opening can anchor other episodes even if
+			// the season already had an opening and no marker was withdrawn.
+			title := chapter.Title
+			if kind == kindIntro {
+				title = normalizeChapterTitle(title)
+			}
+			parts = append(parts, fmt.Sprintf("%d:%q:%.3f:%.3f", candidate.FileID, title, chapter.StartSeconds, chapter.EndSeconds))
 		}
 	}
 	if len(parts) == 0 {

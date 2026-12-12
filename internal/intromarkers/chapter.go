@@ -82,6 +82,7 @@ func DetectChapterIntro(chapters []models.MediaChapter, releaseNamesOpening bool
 	return Segment{}, false
 }
 
+// isIntroChapterTitle matches titles returned by normalizeChapterTitle.
 func isIntroChapterTitle(title string) bool {
 	if title == "" || generatedChapterPattern.MatchString(title) {
 		return false
@@ -95,8 +96,8 @@ func namesOpeningIntro(title string) bool {
 		openingIntroTitlePattern.MatchString(title)
 }
 
-// Normalize once before matching so OP and ED keep their case and a title
-// such as "03 - OP" reads the same as "3. OP" or "3–OP".
+// normalizeChapterTitle preserves case for OP and ED and makes a title
+// such as "03 - OP" read the same as "3. OP" or "3–OP".
 func normalizeChapterTitle(title string) string {
 	title = typographicDashes.Replace(strings.TrimSpace(title))
 	return chapterNumberPattern.ReplaceAllString(title, "")
@@ -151,7 +152,7 @@ func openingNamedGroups(candidates []Candidate) map[string]bool {
 	return named
 }
 
-// isExplicitOPChapterTitle reports whether a title, after any chapter number,
+// isExplicitOPChapterTitle reports whether a normalized title
 // names the opening song OP: OP alone, followed by a number, or followed by a
 // space, colon or dash and more text (3. OP, OP2, OP: <song>). The match is
 // case-sensitive, so a scene titled "Op ..." or "op-ed" does not count.

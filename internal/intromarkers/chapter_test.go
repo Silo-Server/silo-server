@@ -238,7 +238,7 @@ func TestDetectChapterCreditsEndingSong(t *testing.T) {
 		{"5. Ed\u2014Blue Sky", false},
 		{"5. EDIT", false},
 		{"05 - Opening Credits", false},
-		{"05 - Post\u2013Credits Scene", false},
+		{"05 - Post \u2013 Credits", false},
 	} {
 		t.Run(tc.title, func(t *testing.T) {
 			// A run over three minutes requires an explicit credits title.
