@@ -214,3 +214,45 @@ func TestMultipartResumeAndReplan(t *testing.T) {
 		})
 	}
 }
+
+func TestMultipartResumeSubtitleOnPlayingPart(t *testing.T) {
+	for _, idOnly := range []bool{true, false} {
+		t.Run(fmt.Sprintf("idOnly=%t", idOnly), func(t *testing.T) {
+			f := newVersionChangeFixtureV3(t, func(f *versionChangeFixtureV3) {
+				for i, file := range []*models.MediaFile{f.source, f.alternate} {
+					file.PresentationKind, file.PresentationGroupKey = "multipart_movie", "movie"
+					file.PresentationPartIndex, file.PresentationPartTotal, file.Duration = i+1, 2, 120
+				}
+				f.startRequest.ClientFeatures = append(f.startRequest.ClientFeatures, playback.FeatureMultipartItemTimelineV3)
+				if idOnly {
+					f.startRequest.SubtitleTrackIndex = nil
+				} else {
+					f.startRequest.SubtitleTrackID = ""
+				}
+				f.alternate.ExternalSubtitles = []models.ExternalSubtitle{
+					{Path: writePlaybackTestMediaFile(t, "part2.ja.ass"), Language: "jpn", Format: "ass"},
+					{Path: writePlaybackTestMediaFile(t, "part2.en.ass"), Language: "eng", Format: "ass"},
+				}
+				if err := f.store.SetProgress(t.Context(), "profile-1", f.source.ContentID, 155, 240, userstore.ProgressThresholds{}); err != nil {
+					t.Fatal(err)
+				}
+			})
+			f.handler.waitForPlaybackStartSideEffectsV3(t.Context(), f.started.SessionID)
+			if got := selectedTrackIDV3(f.started.PlaybackPlan.SelectedTracks.Subtitle); got != playback.TrackIDV3(f.alternate.ID, "subtitle", 1) {
+				t.Fatalf("resumed with %q, want part 2 English track", got)
+			}
+		})
+	}
+}
+
+func TestMultipartResumeChoosesVersionContainingPosition(t *testing.T) {
+	files := splitEpisodeParts()
+	short := *files[42]
+	short.ID, short.Duration = 40, 60
+	files[40] = &short
+	handler, _ := newMultipartPersistHandler(t, files)
+	part, local, err := handler.multipartResumeFileV3(t.Context(), files[41], 210, catalog.AccessFilter{})
+	if err != nil || part == nil || part.ID != 42 || local != 90 {
+		t.Fatalf("resume at %v (err %v), want 90 on the longer second part", local, err)
+	}
+}

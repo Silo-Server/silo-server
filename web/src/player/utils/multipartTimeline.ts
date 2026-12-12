@@ -1,4 +1,4 @@
-import type { PlaybackVariant } from "@/api/types";
+import type { FileVersion, PlaybackVariant } from "@/api/types";
 
 /**
  * A multipart presentation (a movie's CD1/CD2, an episode's part1/part2) saves
@@ -9,7 +9,7 @@ import type { PlaybackVariant } from "@/api/types";
  */
 
 interface PartSpan {
-  fileIds: number[];
+  versions: FileVersion[];
   defaultFileId?: number;
   start: number;
   duration: number;
@@ -79,7 +79,7 @@ function partSpans(variants: PlaybackVariant[] | undefined, fileId: number | nul
     // so there is no whole-item position to map.
     if (!part.total_duration || part.total_duration <= 0) return null;
     spans.push({
-      fileIds: part.versions.map((version) => version.file_id),
+      versions: part.versions,
       defaultFileId: part.default_file_id ?? part.versions[0]?.file_id,
       start,
       duration: part.total_duration,
@@ -102,7 +102,9 @@ export function multipartItemPosition(
 ): { position: number; duration: number } | null {
   const timeline = partSpans(variants, fileId);
   if (!timeline || (savedDuration && savedDuration !== timeline.total)) return null;
-  const span = timeline.spans.find((candidate) => candidate.fileIds.includes(fileId as number));
+  const span = timeline.spans.find((candidate) =>
+    candidate.versions.some((v) => v.file_id === fileId),
+  );
   if (!span) return null;
   const atEnd = fileDuration != null && fileDuration > 0 && localPosition >= fileDuration;
   return {
@@ -130,7 +132,9 @@ export function multipartResume(
   // The viewer may see a different set of versions from the one the
   // server timed. Let the server map the saved point in that case.
   if (itemPosition > 0 && savedDuration && savedDuration !== timeline.total) return null;
-  const requested = timeline.spans.findIndex((span) => span.fileIds.includes(fileId as number));
+  const requested = timeline.spans.findIndex((span) =>
+    span.versions.some((v) => v.file_id === fileId),
+  );
   let target = timeline.spans.findIndex((span) => itemPosition < span.start + span.duration);
   if (target === -1) target = timeline.spans.length - 1;
   if (explicitFile && target < requested) return { fileId: fileId as number, position: 0 };
@@ -138,5 +142,12 @@ export function multipartResume(
   if (!span) return null;
   const targetFileId = target === requested ? (fileId as number) : span.defaultFileId;
   if (targetFileId == null) return null;
-  return { fileId: targetFileId, position: Math.min(itemPosition - span.start, span.duration) };
+  const position = Math.min(itemPosition - span.start, span.duration);
+  // The default copy of another part may end before the saved point.
+  const preferred = span.versions.find((v) => v.file_id === targetFileId);
+  if (target !== requested && preferred && preferred.duration <= position) {
+    const longer = span.versions.find((v) => v.duration > position);
+    if (longer) return { fileId: longer.file_id, position };
+  }
+  return { fileId: targetFileId, position };
 }

@@ -15,8 +15,8 @@ import (
 // one item whose files each play on their own clock. Its progress row is the
 // item's, so a part's position is saved on the item's whole timeline: the
 // durations of the earlier parts plus the position inside this part. The
-// catalog publishes the same durations in playback_variants[].parts, so a
-// client maps a saved position back to a part with the same arithmetic.
+// catalog uses the same arithmetic over the versions visible to a viewer.
+// That set can differ from the versions in the playing file's library.
 
 var (
 	errMultipartIncomplete = errors.New("multipart sequence incomplete")
@@ -34,10 +34,11 @@ func isMultipartVideoV3(file *models.MediaFile) bool {
 }
 
 // multipartPartV3 is one part of a presentation: the file that represents it
-// and its duration, the longest of its versions, as the catalog publishes it in
-// playback_variants[].parts[].total_duration_seconds.
+// and the longest duration in the library. A shorter preferred version
+// cannot serve a saved position beyond its end.
 type multipartPartV3 struct {
 	file     *models.MediaFile
+	longest  *models.MediaFile // longest version the viewer can play
 	duration float64
 }
 
@@ -90,9 +91,7 @@ func (h *PlaybackHandler) multipartPartsV3(ctx context.Context, file *models.Med
 		if candidate != file && !catalog.FileAllowedByAccess(candidate, access) {
 			continue
 		}
-		if part.file == nil || candidate == file || part.file != file && preferPartFileV3(candidate, part.file) {
-			part.file = candidate
-		}
+		part.considerVersion(candidate, file)
 	}
 	for _, part := range parts {
 		if part.file == nil {
@@ -103,6 +102,17 @@ func (h *PlaybackHandler) multipartPartsV3(ctx context.Context, file *models.Med
 		}
 	}
 	return parts, nil
+}
+
+// Keep a playable fallback for a seek beyond the preferred copy's end.
+func (part *multipartPartV3) considerVersion(candidate, requested *models.MediaFile) {
+	if part.longest == nil || candidate.Duration > part.longest.Duration ||
+		candidate.Duration == part.longest.Duration && candidate.ID < part.longest.ID {
+		part.longest = candidate
+	}
+	if part.file == nil || candidate == requested || part.file != requested && preferPartFileV3(candidate, part.file) {
+		part.file = candidate
+	}
 }
 
 // preferPartFileV3 reports whether candidate represents its part better than

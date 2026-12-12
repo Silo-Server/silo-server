@@ -2114,7 +2114,7 @@ func (h *PlaybackHandler) planStartV3(r *http.Request, p planningV3, req playbac
 			planning: p, accessFilter: accessFilter, alternates: alternates,
 			mapTracks: func(candidate *models.MediaFile, candidateReq *playback.StartRequestV3) (int, bool, error) {
 				candidateAudioIndex := remapAudioIndexV3(alternateBase, candidate, audioIndex)
-				subtitleDropped, err := h.remapSubtitleSelectionV3(ctx, requestedFile, candidate, candidateReq)
+				subtitleDropped, err := h.remapSubtitleSelectionV3(ctx, effectiveFile, candidate, candidateReq)
 				return candidateAudioIndex, subtitleDropped, err
 			},
 		}, planned)
@@ -2425,6 +2425,17 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 		effectiveFile, audioIndex, req.StartPosition, opErr = h.applyStartResumeV3(r, req, requestedFile, effectiveFile, audioIndex, resumePos)
 		if opErr != nil {
 			return playback.DecisionResponseV3{}, opErr
+		}
+	}
+	if effectiveFile.ID != requestedFile.ID && isMultipartVideoV3(effectiveFile) && intent.subtitle != nil {
+		// The selection names the requested part's inventory. Rebind it
+		// before planning, just as for a change of version.
+		dropped, err := h.remapSubtitleSelectionV3(r.Context(), requestedFile, effectiveFile, &req)
+		if err != nil {
+			return h.refuseStartV3(r.Context(), userID, profileID, req, requestDigests, requestedFile.ID, effectiveFile.ID, subtitleArtifactErrorV3("Failed to resolve the selected subtitle.", err))
+		}
+		if dropped {
+			warnings = append(warnings, playback.SubtitleTrackUnavailableWarningV3())
 		}
 	}
 	timings.mark("resume")
@@ -4289,12 +4300,16 @@ func (h *PlaybackHandler) multipartResumeFileV3(ctx context.Context, file *model
 	for i, part := range parts {
 		end := offset + part.duration
 		if absolute < end || i == len(parts)-1 {
+			local := max(absolute-offset, 0)
+			if isMultipartVideoV3(file) && part.file.ID != file.ID && local >= float64(part.file.Duration) && local < float64(part.longest.Duration) {
+				return part.longest, local, nil
+			}
 			// The seek is bounded by the file that plays, so its own duration
 			// must be known.
 			if part.file.Duration <= 0 {
 				return nil, 0, errMultipartDuration
 			}
-			return part.file, min(max(absolute-offset, 0), float64(part.file.Duration)), nil
+			return part.file, min(local, float64(part.file.Duration)), nil
 		}
 		offset = end
 	}

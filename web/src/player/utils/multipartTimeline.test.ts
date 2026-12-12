@@ -53,6 +53,28 @@ describe("multipartResume", () => {
     expect(multipartResume(variants, 11, 155)).toEqual({ fileId: 21, position: 35 });
   });
 
+  it("selects a copy that reaches the saved point in the next part", () => {
+    const copies = [
+      {
+        variant_id: "movie",
+        part_count: 2,
+        parts: [
+          { part_index: 1, total_duration: 120, versions: [version(11)] },
+          {
+            part_index: 2,
+            total_duration: 120,
+            default_file_id: 21,
+            versions: [
+              { ...version(21), duration: 60 },
+              { ...version(22), duration: 120 },
+            ],
+          },
+        ],
+      },
+    ];
+    expect(multipartResume(copies, 11, 210)).toEqual({ fileId: 22, position: 90 });
+  });
+
   it("keeps the requested version of the part it falls in", () => {
     expect(multipartResume(variants, 12, 35)).toEqual({ fileId: 12, position: 35 });
   });
