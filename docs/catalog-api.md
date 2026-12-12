@@ -800,7 +800,9 @@ TVDB and TMDB seasons differ (an anime season TVDB splits in two, say) can be of
 that names the wrong TMDB season.
 Known limit: the answer follows the saved order as soon as an admin changes it, while a background
 refresh renumbers the catalog. Until that refresh finishes, or after it fails until a later refresh
-succeeds, the answer may reflect the saved order rather than the numbering the season shows. The read takes the same
+succeeds, the answer may reflect the saved order rather than the numbering the season shows. The
+same holds when an admin changes a library's episode order provider or reorders libraries, which
+can change which library's setting applies to a series before a refresh renumbers it. The read takes the same
 `library_id` parameter and visibility rules as the season itself, so a season the viewer cannot
 open answers 404. Clients read it only for a season with a missing card, treat a failure or 404 as
 `none`. After posting a request, whatever its outcome, they treat every loaded season of the title as stale

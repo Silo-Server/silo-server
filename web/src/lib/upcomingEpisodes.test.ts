@@ -40,8 +40,16 @@ describe("splitUnavailableEpisodes", () => {
       [
         episode({ content_id: "early", air_date: "2026-12-20" }),
         episode({ content_id: "found", air_date: "2026-11-01" }),
+        // A multi-episode file's row plays this one too.
+        episode({ content_id: "spanned", air_date: "2026-11-08" }),
       ],
-      [episode({ content_id: "early" }), episode({ content_id: "found" })],
+      [
+        episode({ content_id: "early" }),
+        episode({
+          content_id: "found",
+          spanned_episodes: [{ content_id: "spanned", episode_number: 2, title: "" }],
+        }),
+      ],
       today,
     );
     expect(upcoming).toEqual([]);
