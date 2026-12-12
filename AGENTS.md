@@ -70,8 +70,9 @@ For behavior users notice, check Apple, Android, Roku and Web. Track gaps
 ## Translations
 
 For interface text and server labels, follow [Adding a string](docs/architecture/i18n.md#adding-a-string)
-and the [web guide](web/src/i18n/README.md). Change English in silo-translations,
-preserve stored data and reuse a key only if meaning and English match. Never edit
+and the [web guide](web/src/i18n/README.md). Follow the
+[catalog PR and release process](https://github.com/Silo-Server/silo-translations/blob/main/CONTRIBUTING.md#adding-or-changing-english).
+Preserve stored data and reuse a key only if meaning and English match. Never edit
 generated locales or handwrite translations. Use `--local` during development, then
 sync the released catalog with `--version` and commit generated files and both pins.
 Check web text under `en-XA`.

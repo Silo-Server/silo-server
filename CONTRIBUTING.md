@@ -75,8 +75,10 @@ These rules apply to authors without triage or higher access.
   a maintainer has labeled `accepted`.
 - Open the pull request ready for review. The workflow closes drafts,
   including pull requests converted to drafts.
-- Supply evidence promptly. The workflow closes the pull request if the
-  `Evidence` check still asks for it 24 hours after opening or reopening.
+- If the `Evidence` check still needs evidence after 24 hours, the workflow
+  closes the pull request. The clock starts when the PR opens. It restarts
+  when a maintainer reopens it or someone marks it ready for review.
+  Reopening your own PR as a contributor does not reset the clock.
 
 If the workflow closes your pull request, link it from the bug report or
 feature idea. Once you meet the requirements, ask a maintainer to reopen it.
@@ -551,11 +553,9 @@ Agents must never approve that login or read the saved key.
 The pull request's `Evidence` check asks for evidence on every pull request and
 passes once evidence is published or attached. A maintainer can waive it with
 the `evidence-not-needed` label, for example for an automated dependency
-update. A pull request from someone without triage or write access whose check
-still asks for evidence 24 hours after it opens is closed without review; a
-maintainer can reopen it once evidence is up. If you could not capture part of
-the evidence, say why; the reviewer decides whether the pull request can merge
-without it.
+update. See [contributor eligibility](#contributor-eligibility) for the
+deadline. If you could not capture part of the evidence, explain why so the
+reviewer can decide whether the pull request can merge without it.
 
 ## Review expectations
 
