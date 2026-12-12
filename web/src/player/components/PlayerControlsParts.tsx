@@ -61,7 +61,7 @@ export function TitleBlock({
               {index > 0 ? <span aria-hidden="true" className="hud-dot" /> : null}
               <span
                 dir={part.isTitle ? "auto" : undefined}
-                className={cn(index === 0 ? "shrink-0" : "truncate", part.isTitle && "bidi-text")}
+                className={cn("truncate", part.isTitle && "bidi-text")}
               >
                 {part.text}
               </span>

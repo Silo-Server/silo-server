@@ -168,7 +168,9 @@ export default function ItemGrid(props: ItemGridProps) {
     : props.pages;
   const pageSize = hasStaticItems(props) ? Math.max(props.items.length, 1) : props.pageSize;
   const onVisibleRangeChange = hasStaticItems(props) ? () => undefined : props.onVisibleRangeChange;
+  const showsItems = !loading && totalItems > 0;
   const { containerRef, layout } = useGridLayout({
+    enabled: showsItems,
     gap: gridGap,
     textAreaHeight: CARD_TEXT_AREA_HEIGHT,
     posterRatio: posterAspect === "square" ? 1 : 1.5,
@@ -194,6 +196,10 @@ export default function ItemGrid(props: ItemGridProps) {
   const rowGap = measured?.estimate === estimatedRowHeight ? measured.gap : gridGap;
   const scrollAnchorRef = useRef<{ index: number; offset: number } | null>(null);
   const scrollMargin = anchorEl ? anchorEl.getBoundingClientRect().top + window.scrollY : 0;
+  // A phone can adjust the scroll position before ResizeObserver delivers
+  // the new grid width. Keep the last anchor and pitch until the columns
+  // match the cards on screen again.
+  const resizing = showsItems && layout.width > 0 && anchorEl?.clientWidth !== layout.width;
 
   // Use the full totalItems for virtualizer height so the scrollbar reflects
   // the true list size from the first render. Unloaded positions render as
@@ -222,15 +228,14 @@ export default function ItemGrid(props: ItemGridProps) {
   // A scroll to make once the window requested at `start` has rendered:
   // absolute row `row` at `offset` pixels below the grid's top edge.
   const windowScrollRef = useRef<{ row: number; offset: number; start: number } | null>(null);
-  // The item at the start of the viewport's top row, and how far into that
-  // row, as of the last scroll the grid saw; a window that changes under the
-  // viewer keeps them on it.
+  // Index and depth into the first row visible below the sticky header.
   const topItemRef = useRef<{ index: number; offset: number } | null>(null);
   const committedWindowRef = useRef<{
     requested: number;
     start: number;
     rows: number;
     columns: number;
+    estimate: number;
     windowed: boolean;
   } | null>(null);
 
@@ -272,12 +277,10 @@ export default function ItemGrid(props: ItemGridProps) {
     }
   }, [rowHeight, virtualizer]);
 
-  // A window that changes under the viewer without a move of the grid's own
-  // (a new requested start), when the list's total, its columns or the
-  // pointer change, keeps the item they were on: in the new window if it
-  // holds that item's row, else in one centered on it. An empty list, as
-  // while a new sort loads, has nothing to keep. Grids that weren't and
-  // aren't windowed are left alone.
+  // Folding or rotating a phone can change both the columns and the poster
+  // height. Keep the top item and its offset, even on grids short enough to
+  // fit the whole list. On a windowed grid a changed total or pointer can
+  // also move that item outside the window, so recenter it when needed.
   useLayoutEffect(() => {
     const previous = committedWindowRef.current;
     committedWindowRef.current = {
@@ -285,19 +288,19 @@ export default function ItemGrid(props: ItemGridProps) {
       start: windowStart,
       rows: windowRows,
       columns: columnCount,
+      estimate: estimatedRowHeight,
       windowed,
     };
-    if (!previous || previous.requested !== requestedWindowStart) return;
-    if (
-      previous.start === windowStart &&
-      previous.rows === windowRows &&
-      previous.columns === columnCount
-    ) {
-      return;
-    }
-    if ((!windowed && !previous.windowed) || rowCount === 0) return;
+    if (!previous || previous.requested !== requestedWindowStart || rowCount === 0) return;
+    const resized = previous.columns !== columnCount || previous.estimate !== estimatedRowHeight;
+    const windowChanged =
+      (windowed || previous.windowed) &&
+      (previous.start !== windowStart || previous.rows !== windowRows);
+    if (!windowChanged && (!resized || window.scrollY === 0)) return;
     const top = topItemRef.current;
     if (!top || windowScrollRef.current || awaitingGridRestore()) return;
+    // Do not pull the viewer away from content above or below the grid.
+    if (top.offset < 0 || top.index >= (previous.start + previous.rows) * previous.columns) return;
     const savedRow = Math.floor(top.index / columnCount);
     const row = Math.min(savedRow, rowCount - 1);
     const offset = row === savedRow ? Math.min(top.offset, rowHeight - 1) : 0;
@@ -305,7 +308,7 @@ export default function ItemGrid(props: ItemGridProps) {
       row < windowStart || row >= windowStart + windowRows
         ? windowStartFor(row)
         : requestedWindowStart;
-    windowScrollRef.current = { row, offset, start };
+    windowScrollRef.current = { row, offset: offset - stickyHeaderInset(), start };
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the viewer's item left the window; move to one that holds it
     if (start !== requestedWindowStart) setWindowStart(start);
   }, [
@@ -314,6 +317,7 @@ export default function ItemGrid(props: ItemGridProps) {
     windowRows,
     windowed,
     columnCount,
+    estimatedRowHeight,
     rowCount,
     rowHeight,
     windowStartFor,
@@ -345,7 +349,6 @@ export default function ItemGrid(props: ItemGridProps) {
   });
 
   const virtualRows = virtualizer.getVirtualItems();
-  const showsItems = !loading && totalItems > 0;
   const restoreVersion = useSyncExternalStore(subscribeScrollRestoration, scrollRestorationVersion);
 
   // A row past the current extent may still be on its way: an estimated
@@ -413,6 +416,9 @@ export default function ItemGrid(props: ItemGridProps) {
       scrollToItem: (index: number) => {
         const row = Math.max(0, Math.min(Math.floor(index / columnCount), rowCount - 1));
         const offset = -stickyHeaderInset();
+        // The chosen letter may start partway through the row. Keep its
+        // own title on screen when a fold splits the row across several.
+        topItemRef.current = { index, offset: 0 };
         // A windowed grid moves its window to put the row in its middle, then
         // scrolls once the moved window has rendered.
         const start = windowStartFor(row);
@@ -433,15 +439,14 @@ export default function ItemGrid(props: ItemGridProps) {
   // Sticky headers only change height at layout breakpoints, so measure them
   // on resize rather than on every scroll frame.
   const headerInsetRef = useRef(0);
-  useEffect(() => {
-    if (!onTopRowChange) return;
+  useLayoutEffect(() => {
     const measure = () => {
       headerInsetRef.current = stickyHeaderInset();
     };
     measure();
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
-  }, [onTopRowChange]);
+  }, []);
 
   const scrollOffset = virtualizer.scrollOffset ?? 0;
   useEffect(() => {
@@ -459,14 +464,20 @@ export default function ItemGrid(props: ItemGridProps) {
   // Note the viewer's top item after every scroll and window move, for the
   // window to keep them on when it changes under them.
   useLayoutEffect(() => {
-    if (!anchorEl || windowScrollRef.current) return;
-    const top = window.scrollY - scrollMargin;
-    const row = Math.max(0, Math.floor(top / rowHeight));
+    if (!anchorEl || resizing || windowScrollRef.current) return;
+    const top = window.scrollY + headerInsetRef.current - scrollMargin;
+    // Browsers round scroll positions to device pixels. A jump just shy
+    // of a fractional row boundary still belongs to the target row.
+    const row = Math.max(0, Math.floor((top + 1) / rowHeight));
+    const first = (windowStart + row) * columnCount;
+    // Folding back should return to the same title even when unfolding
+    // moved it from the first column into the middle of a wider row.
+    const saved = topItemRef.current?.index ?? first;
     topItemRef.current = {
-      index: (windowStart + row) * columnCount,
-      offset: top - row * rowHeight,
+      index: saved >= first && saved < first + columnCount ? saved : first,
+      offset: top < -1 ? top : Math.max(0, top - row * rowHeight),
     };
-  }, [anchorEl, scrollOffset, scrollMargin, rowHeight, windowStart, columnCount]);
+  }, [anchorEl, resizing, scrollOffset, scrollMargin, rowHeight, windowStart, columnCount]);
 
   // Once the scroll position has rested for WINDOW_SETTLE_MS in the first or
   // last quarter of the row window, the window moves half its length that
@@ -478,7 +489,8 @@ export default function ItemGrid(props: ItemGridProps) {
   // only reaches through the window's first rows, puts the window back at the
   // start of the list; that needs no scroll.
   useLayoutEffect(() => {
-    if (!windowed || !anchorEl || windowScrollRef.current || awaitingGridRestore()) return;
+    if (!windowed || !anchorEl || resizing || windowScrollRef.current || awaitingGridRestore())
+      return;
     const step = Math.floor(windowRows / 2);
     const edge = Math.floor(windowRows / 4);
     // Moves the window to `next`, keeping the row on screen now in place.
@@ -524,6 +536,7 @@ export default function ItemGrid(props: ItemGridProps) {
     return () => window.clearTimeout(timer);
   }, [
     scrollOffset,
+    resizing,
     windowed,
     anchorEl,
     scrollMargin,
@@ -544,7 +557,7 @@ export default function ItemGrid(props: ItemGridProps) {
   // it can't be pulled back and forth by which cards are on screen.
   useLayoutEffect(() => {
     const grid = containerRef.current;
-    if (!showsItems || !grid) return;
+    if (!showsItems || !grid || resizing) return;
     let tallest = 0;
     for (const cell of Array.from(grid.children)) {
       const card = cell.firstElementChild;
@@ -562,12 +575,16 @@ export default function ItemGrid(props: ItemGridProps) {
       // Growing every row also moves the content above the viewport. Keep
       // the first visible row at its current offset instead of jumping back
       // to earlier items when a taller card or a loaded page enters overscan.
+      const visibleTop = window.scrollY + headerInsetRef.current + 1;
       const anchor = virtualizer
         .getVirtualItems()
-        .find((row) => row.start <= window.scrollY && row.end > window.scrollY);
+        .find((row) => row.start <= visibleTop && row.end > visibleTop);
       scrollAnchorRef.current =
         pitch > rowHeight && anchor
-          ? { index: anchor.index, offset: window.scrollY - anchor.start }
+          ? {
+              index: anchor.index,
+              offset: Math.max(-headerInsetRef.current, window.scrollY - anchor.start),
+            }
           : null;
       setMeasured({
         estimate: estimatedRowHeight,
@@ -577,6 +594,7 @@ export default function ItemGrid(props: ItemGridProps) {
     }
   }, [
     showsItems,
+    resizing,
     firstRow,
     lastRow,
     content,
@@ -615,6 +633,7 @@ export default function ItemGrid(props: ItemGridProps) {
   ]);
 
   useEffect(() => {
+    if (resizing) return;
     // Until a restore lands, the rows on screen are not where the page is
     // headed. Ask for the saved row's window instead, so that page is the one
     // fetched, whatever range the page last asked for.
@@ -629,6 +648,7 @@ export default function ItemGrid(props: ItemGridProps) {
   }, [
     firstRow,
     lastRow,
+    resizing,
     windowStart,
     columnCount,
     totalItems,
@@ -649,7 +669,7 @@ export default function ItemGrid(props: ItemGridProps) {
   return (
     <div ref={setAnchorEl}>
       {loading ? (
-        <div ref={containerRef} role="list" className={gridClasses}>
+        <div role="list" className={gridClasses}>
           {Array.from({ length: 24 }).map((_, i) => (
             <div key={i} role="listitem">
               <Skeleton className={cn(skeletonAspect, "rounded-lg")} />

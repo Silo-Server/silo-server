@@ -127,6 +127,7 @@ describe("ItemGrid row window", () => {
     resetScrollRestoration();
     setScrollY(0);
     gridLayout.columnCount = 2;
+    gridLayout.rowHeight = 300;
   });
 
   it("keeps a desktop grid at the whole list's height", () => {
@@ -328,5 +329,52 @@ describe("ItemGrid row window", () => {
     act(() => gridRef.current?.scrollToItem(901));
 
     expect(window.scrollY).toBe(450 * 300);
+  });
+
+  it("keeps a letter jump below the sticky header when folding to fewer columns", () => {
+    usePointer(true);
+    const header = document.createElement("header");
+    header.dataset.stickyHeader = "";
+    header.style.position = "sticky";
+    header.style.top = "0px";
+    header.getBoundingClientRect = () => ({ height: 57 }) as DOMRect;
+    document.body.appendChild(header);
+    try {
+      gridLayout.columnCount = 5;
+      const { gridRef, rerender } = renderGrid(1_000, pagesAround(5));
+      act(() => gridRef.current?.scrollToItem(513));
+      act(() => userScroll(window.scrollY));
+      expect(window.scrollY).toBe(102 * 300 - 57);
+
+      gridLayout.columnCount = 2;
+      act(() => rerender(1_000));
+      expect(window.scrollY).toBe(256 * 300 - 57);
+    } finally {
+      header.remove();
+    }
+  });
+
+  it("keeps the same title in view when a short grid unfolds and its posters resize", () => {
+    usePointer(true);
+    const { rendered, rerender } = renderGrid(1_000, pagesAround(5));
+    act(() => userScroll(256 * 300 + 19));
+
+    // Item 512 moves to row 102. The new row starts with item 510.
+    gridLayout.columnCount = 5;
+    gridLayout.rowHeight = 330;
+    act(() => rerender(1_000));
+    expect(window.scrollY).toBe(102 * 330 + 19);
+    expect(rendered(512)).toBe(true);
+
+    // A wider window can still change the row height within a breakpoint.
+    gridLayout.rowHeight = 350;
+    act(() => rerender(1_000));
+    expect(window.scrollY).toBe(102 * 350 + 19);
+
+    // Folding back without scrolling returns to item 512, not 510.
+    gridLayout.columnCount = 2;
+    gridLayout.rowHeight = 300;
+    act(() => rerender(1_000));
+    expect(window.scrollY).toBe(256 * 300 + 19);
   });
 });

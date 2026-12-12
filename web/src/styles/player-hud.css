@@ -32,7 +32,7 @@
   );
   /* Post-roll: the finishing episode keeps a real share of the screen, and
      the end screen lays out beside it. */
-  --postroll-video-width: 20rem;
+  --postroll-video-width: min(20rem, 48vw, 48dvh);
 }
 
 @media (min-width: 64rem) {
@@ -578,7 +578,9 @@
   /* Touch: menus become a bottom sheet with a handle, title and close. */
   .hud-sheet {
     inset-inline: 0;
-    max-height: 75dvh;
+    max-height: min(75dvh, 100cqh);
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
     border-radius: 1.25rem 1.25rem 0 0;
     color: var(--hud-paper);
     background: var(--hud-panel);
@@ -588,12 +590,13 @@
     backdrop-filter: blur(24px) saturate(1.4);
   }
   /* A landscape phone keeps the picture: the sheet becomes a side drawer. */
-  @media (orientation: landscape) and (max-height: 32rem) {
+  @container player-controls (orientation: landscape) and (height <= 32rem) {
     .hud-sheet {
       top: 0;
       inset-inline-start: auto;
-      width: min(24rem, 55vw);
+      width: min(100cqw, clamp(20rem, 55cqw, 24rem));
       max-height: none;
+      padding-inline-start: 0;
       border-radius: 0;
       border-start-start-radius: 1.25rem;
       border-end-start-radius: 1.25rem;
@@ -715,6 +718,10 @@
     width: 1rem;
     height: 1rem;
   }
+  .hud-sheet .hud-mini-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
 
   /* ── Cards: overlays that float over the picture ───────────── */
   .hud-card {
@@ -818,6 +825,93 @@
    only phone-sized players move it over the picture, where touch
    controls already live.                                          */
 @layer utilities {
+  /* The credits preview and Close stay put while Up Next scrolls underneath
+     their row, or beside them on a landscape phone. */
+  @media (width < 64rem), (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2) {
+    .player-container.hud-postroll-preview {
+      top: max(1rem, env(safe-area-inset-top));
+      inset-inline-start: max(1rem, env(safe-area-inset-left), env(safe-area-inset-right));
+      translate: none;
+    }
+    .hud-postroll {
+      padding: max(1.5rem, env(safe-area-inset-top)) env(safe-area-inset-right)
+        env(safe-area-inset-bottom) env(safe-area-inset-left);
+    }
+    .hud-postroll-content {
+      container: postroll / size;
+      margin-top: 2.75rem;
+    }
+    .hud-postroll[data-credits="true"] .hud-postroll-content {
+      margin-top: max(2.75rem, calc(var(--postroll-video-width) * 9 / 16));
+    }
+  }
+  @container postroll (height < 24rem) {
+    .hud-postroll-still {
+      display: none;
+    }
+  }
+  @media (width < 64rem) and (orientation: landscape) {
+    .hud-postroll[data-credits="true"] .hud-postroll-content {
+      margin-top: 0;
+      margin-inline: calc(var(--postroll-video-width) + 1rem) 4rem;
+    }
+  }
+
+  /* Keep every video renderer and its subtitle layers together in the first
+     segment. The controls and their menus fill the other side of the hinge.
+     Segment indices start at the physical top left in every language. */
+  @media (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2) {
+    .player-container.hud {
+      inset: 0 auto auto 0;
+      width: env(viewport-segment-width 0 0);
+      height: env(viewport-segment-height 0 0);
+    }
+    .player-container.hud::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      background: black;
+    }
+    .player-container .player-controls {
+      position: fixed;
+      cursor: auto;
+      background: var(--hud-ink);
+    }
+  }
+  @media (horizontal-viewport-segments: 2) {
+    .hud-postroll-preview {
+      --postroll-video-width: min(
+        20rem,
+        calc(env(viewport-segment-width 0 0) - 3rem),
+        calc(env(viewport-segment-width 1 0) - 3rem)
+      );
+    }
+    .player-container .player-controls {
+      left: env(viewport-segment-left 1 0);
+    }
+    .hud-postroll[data-credits] .hud-postroll-content {
+      margin: 2.75rem 0 0;
+      margin-inline-start: env(viewport-segment-left 1 0);
+      padding-inline: 1rem;
+    }
+    :root[dir="rtl"] .hud-postroll[data-credits] .hud-postroll-content {
+      margin-inline-start: calc(100vw - env(viewport-segment-right 0 0));
+    }
+  }
+  @media (vertical-viewport-segments: 2) {
+    .hud-postroll-preview {
+      --postroll-video-width: min(20rem, 48vw, 48dvh);
+    }
+    .player-container .player-controls {
+      top: env(viewport-segment-top 0 1);
+    }
+    .hud-postroll[data-credits] .hud-postroll-content {
+      margin: env(viewport-segment-top 0 1) 0 0;
+      padding-inline: 1rem;
+    }
+  }
+
   /* A touch sheet owns the screen while it is up: the player's top bar
      steps back instead of drawing over the sheet's header. In this layer
      so it outranks the bar's own opacity utility. */
@@ -926,6 +1020,37 @@
       mask-image: none !important;
       -webkit-mask-image: none !important;
     }
+    .player-controls .player-hud {
+      padding-left: max(1rem, env(safe-area-inset-left));
+      padding-right: max(1rem, env(safe-area-inset-right));
+    }
+  }
+
+  /* Five episode controls must still fit on a narrow cover display, even
+     with large text. Keep a 44px touch target as the gaps close up. */
+  @container player-controls (width < 21rem) {
+    .player-controls .hud-transport {
+      gap: 2cqw;
+    }
+    .hud-transport .hud-transport-btn,
+    .hud-transport .hud-play-btn {
+      min-width: 44px;
+      width: clamp(44px, 15cqw, 3rem);
+      height: auto;
+      aspect-ratio: 1;
+    }
+    .hud-transport .hud-play-btn {
+      width: clamp(44px, 18cqw, 3.75rem);
+    }
+    .player-controls .player-compact-row {
+      gap: 0.25rem;
+    }
+    .player-compact-row .hud-icon-btn {
+      min-width: 44px;
+    }
+    .player-compact-row .hud-icon-btn--labeled {
+      padding-inline: 0.25rem;
+    }
   }
 
   /* A short landscape player (or very large text) keeps the controls and
@@ -933,6 +1058,10 @@
   @container player-controls (height < 22rem) {
     .hud-touch-title {
       display: none;
+    }
+    .player-controls .player-hud {
+      padding-top: 0.25rem;
+      padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
     }
   }
 

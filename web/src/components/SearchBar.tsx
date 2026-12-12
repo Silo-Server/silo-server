@@ -210,14 +210,15 @@ export default function SearchBar({
           input:
             "font-display h-auto rounded-none border-0 bg-transparent py-3 ps-10 pe-12 text-3xl leading-tight font-extrabold tracking-[-0.04em] shadow-none focus-visible:ring-0 sm:ps-12 sm:text-4xl md:text-4xl lg:text-5xl dark:bg-transparent",
           clear:
-            "bg-surface hover:bg-surface-hover absolute end-0 flex size-9 items-center justify-center rounded-full transition-colors",
+            "bg-surface hover:bg-surface-hover absolute end-0 flex size-9 items-center max-lg:size-11 justify-center rounded-full transition-colors",
         }
       : {
           form: "relative w-full max-w-xl",
           icon: "absolute start-4 top-4 h-5 w-5",
           input:
-            "search-paint-surface h-14 rounded-[1.4rem] border ps-12 pe-10 text-base shadow-none",
-          clear: "absolute end-4 top-1/2 -translate-y-1/2 p-1",
+            "search-paint-surface h-14 rounded-[1.4rem] border ps-12 pe-12 text-base shadow-none md:text-base",
+          clear:
+            "absolute end-4 top-1/2 -translate-y-1/2 p-1 max-lg:end-1 max-lg:grid max-lg:size-11 max-lg:place-content-center",
         };
     return (
       <form onSubmit={handleSubmit} role={hero ? "search" : undefined} className={look.form}>
@@ -228,7 +229,10 @@ export default function SearchBar({
         <Input
           ref={inputRef}
           placeholder={t("web.search.placeholderProminent")}
-          aria-label={hero ? t("web.search.placeholderProminent") : undefined}
+          aria-label={t("web.search.placeholderProminent")}
+          enterKeyHint="search"
+          autoCapitalize="none"
+          autoCorrect="off"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           className={look.input}

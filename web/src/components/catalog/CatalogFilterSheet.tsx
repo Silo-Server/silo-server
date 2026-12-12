@@ -120,7 +120,7 @@ export default function CatalogFilterSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
-        className="flex flex-col sm:max-w-md"
+        className="catalog-filter-sheet flex w-full flex-col gap-2 ps-(--safe-start) pe-(--safe-end) pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] sm:max-w-md lg:gap-4 max-lg:[&_[data-slot=select-trigger]]:min-h-11 max-lg:[&_[data-variant][data-size]]:min-h-11"
         showCloseButton={false}
         onCloseAutoFocus={(event) => {
           const opener = returnFocusRef?.current;
@@ -139,7 +139,7 @@ export default function CatalogFilterSheet({
         />
 
         <PortalContainerContext.Provider value={portalContainer}>
-          <SheetHeader className="border-b pb-3">
+          <SheetHeader className="border-b pb-3 [@media(max-height:30rem)]:max-h-[32dvh] [@media(max-height:30rem)]:overflow-y-auto">
             {/* The mode buttons drop below the text on a narrow phone rather than
                 squeezing the title and subtitle into a column a few letters wide. */}
             <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
@@ -206,7 +206,7 @@ export default function CatalogFilterSheet({
             </div>
           </ScrollArea>
 
-          <SheetFooter className="flex-row justify-between border-t pt-4">
+          <SheetFooter className="flex-row flex-wrap justify-between border-t pt-4">
             <Button
               type="button"
               variant="outline"

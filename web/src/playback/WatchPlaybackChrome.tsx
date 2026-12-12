@@ -1383,7 +1383,7 @@ function WatchPlaybackHostContent() {
 
 export function WatchPlaybackBar() {
   const t = useT();
-  const barRef = useRootHeightProperty("--watch-bar-height", { includeBottomInset: true });
+  const barRef = useRootHeightProperty("--watch-bar-height");
   const controller = useContext(WatchPlaybackControllerContext);
   if (!controller) {
     throw new Error("Watch playback bar is unavailable outside WatchPlaybackProvider");
@@ -1415,10 +1415,10 @@ export function WatchPlaybackBar() {
   return (
     <div
       ref={barRef}
-      className="follows-sidebar-collapse pointer-events-none fixed start-[calc(var(--app-sidebar-offset,0px)+0.75rem)] end-3 bottom-3 z-40 flex justify-center [--sidebar-follow-shift:98px]"
+      className="follows-sidebar-collapse pointer-events-none fixed start-[calc(var(--app-sidebar-offset,0px)+var(--safe-start)+0.75rem)] end-[calc(var(--safe-end)+0.75rem)] bottom-(--bottom-inset) z-40 flex justify-center pb-3 [--sidebar-follow-shift:98px]"
     >
-      <div className="glass-dark border-border/70 pointer-events-auto w-full max-w-4xl rounded-2xl border px-4 py-3 shadow-[0_24px_80px_-32px_rgba(0,0,0,0.7)] backdrop-blur-xl">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+      <div className="glass-dark border-border/70 pointer-events-auto w-full max-w-4xl rounded-2xl border px-3 py-2 shadow-[0_24px_80px_-32px_rgba(0,0,0,0.7)] backdrop-blur-xl sm:px-4 sm:py-3">
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               <div className="bg-primary/15 text-primary flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
@@ -1429,7 +1429,7 @@ export function WatchPlaybackBar() {
                 <div dir="auto" className="bidi-text truncate text-sm font-semibold text-white">
                   {title}
                 </div>
-                <div className="text-xs text-white/60">
+                <div className="truncate text-xs text-white/60">
                   {subtitle ??
                     (snapshot
                       ? t("web.player.bar.backgroundPlayback")
@@ -1445,7 +1445,7 @@ export function WatchPlaybackBar() {
             </div>
 
             {/* The timeline reads left to right in every language, like the player's. */}
-            <div dir="ltr" className="mt-3 space-y-1.5">
+            <div dir="ltr" className="mt-2 space-y-1.5 sm:mt-3">
               <Slider
                 dir="ltr"
                 value={[displayedTime]}
@@ -1483,11 +1483,11 @@ export function WatchPlaybackBar() {
             </div>
           </div>
 
-          <div dir="ltr" className="flex items-center gap-2">
+          <div dir="ltr" className="flex items-center justify-evenly gap-0.5 sm:gap-2">
             <Button
               variant="glass"
               size="icon"
-              className="h-10 w-10 rounded-full"
+              className="size-[44px] rounded-full lg:size-10"
               onClick={() => transport?.skipBack()}
               disabled={!transport}
               title={t("web.player.bar.skipBackTitle", { count: seekPreferences.skipBack })}
@@ -1496,21 +1496,23 @@ export function WatchPlaybackBar() {
               <SkipBack className="h-4 w-4" />
             </Button>
             <Button
-              className="h-10 rounded-full px-4"
+              className="size-[44px] rounded-full px-0 lg:h-10 lg:w-auto lg:px-4"
               onClick={() => transport?.playPause()}
               disabled={!transport}
             >
               {snapshot?.playing ? (
-                <Pause className="me-2 h-4 w-4" />
+                <Pause className="h-4 w-4 lg:me-2" />
               ) : (
-                <Play className="me-2 h-4 w-4 fill-current" />
+                <Play className="h-4 w-4 fill-current lg:me-2" />
               )}
-              {snapshot?.playing ? t("web.player.bar.pause") : t("web.player.bar.play")}
+              <span className="max-lg:sr-only">
+                {snapshot?.playing ? t("web.player.bar.pause") : t("web.player.bar.play")}
+              </span>
             </Button>
             <Button
               variant="glass"
               size="icon"
-              className="h-10 w-10 rounded-full"
+              className="size-[44px] rounded-full lg:size-10"
               onClick={() => transport?.skipForward()}
               disabled={!transport}
               title={t("web.player.bar.skipForwardTitle", { count: seekPreferences.skipForward })}
@@ -1522,17 +1524,17 @@ export function WatchPlaybackBar() {
             </Button>
             <Button
               variant="glass"
-              className="h-10 rounded-full px-4"
+              className="size-[44px] rounded-full px-0 lg:h-10 lg:w-auto lg:px-4"
               onClick={returnToWatch}
               title={t("web.player.bar.returnTitle")}
             >
-              <Tv className="me-2 h-4 w-4" />
-              {t("web.player.bar.watch")}
+              <Tv className="h-4 w-4 lg:me-2" />
+              <span className="max-lg:sr-only">{t("web.player.bar.watch")}</span>
             </Button>
             <Button
               variant="glass"
               size="icon"
-              className="h-10 w-10 rounded-full"
+              className="size-[44px] rounded-full lg:size-10"
               onClick={stopPlayback}
               title={t("web.player.bar.stopTitle")}
               aria-label={t("web.player.bar.stopTitle")}

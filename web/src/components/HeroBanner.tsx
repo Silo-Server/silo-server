@@ -342,7 +342,7 @@ export default function HeroBanner({
       })
     );
   const overviewFallback = overviewShown ? (
-    <div className="mb-7 max-w-2xl">
+    <div className="mb-4 max-w-2xl lg:mb-7">
       <HeroOverviewText overview={current.overview} />
       {current.machine_translated_fields?.includes("overview") && (
         <MachineTranslatedLabel className="mt-1.5" />
@@ -460,13 +460,13 @@ export default function HeroBanner({
       {/* Content */}
       <div
         className={cn(
-          "relative z-10 flex flex-1 items-end px-4 pb-10 sm:px-6 sm:pb-12 lg:px-10 lg:pb-16 xl:px-12",
+          "home-hero-copy relative z-10 flex flex-1 items-end px-4 pb-6 sm:px-6 sm:pb-12 lg:px-10 lg:pb-16 xl:px-12",
           // A tall title block grows the hero rather than overflowing it;
           // the top padding keeps the title off the top edge (and, below
           // sm, clear of the slide controls) when that happens.
           reserveHeaderSpace
             ? cn(slides.length > 1 ? "pt-36" : "pt-24", "sm:pt-28 lg:pt-32")
-            : "pt-16",
+            : "pt-16 sm:pt-6 lg:pt-16",
         )}
       >
         <div className="w-full max-w-[1380px]">
@@ -475,7 +475,7 @@ export default function HeroBanner({
               // A fixed box, so the details below do not move while the logo loads.
               <div
                 key={current.content_id}
-                className="mb-5 h-20 w-full max-w-[420px] sm:h-24 lg:h-28 lg:max-w-[480px]"
+                className="mb-3 h-[clamp(3rem,14svh,5rem)] w-full max-w-[420px] lg:mb-5 lg:h-28 lg:max-w-[480px]"
               >
                 <h1 className="sr-only">{current.title}</h1>
                 {titleLogoUrl && (
@@ -491,7 +491,7 @@ export default function HeroBanner({
             ) : (
               <h1
                 key={current.content_id}
-                className="bidi-text font-display mb-4 max-w-4xl text-4xl font-extrabold tracking-[-0.04em] text-balance sm:text-5xl lg:text-6xl xl:text-7xl"
+                className="bidi-text font-display mb-3 max-w-4xl text-3xl font-extrabold tracking-[-0.04em] text-balance wrap-anywhere sm:text-4xl lg:mb-4 lg:text-6xl xl:text-7xl"
                 data-cursive={hasArabicScript(current.title) || undefined}
                 style={{ textShadow: "var(--hero-text-shadow, none)" }}
               >
@@ -499,7 +499,7 @@ export default function HeroBanner({
               </h1>
             )}
             {metadata.length > 0 && (
-              <div className="hero-meta-track mb-5 text-white/85">
+              <div className="hero-meta-track mb-3 wrap-anywhere text-white/85 lg:mb-5">
                 {metadata.map((entry) =>
                   entry.rating ? (
                     <RatingEntry key={entry.key} rating={entry.rating} size="sm" />
@@ -520,11 +520,11 @@ export default function HeroBanner({
                 />
               </Suspense>
             </LocalErrorBoundary>
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
               <Link
                 to={playHref}
                 onClick={handlePlayClick}
-                className="pill pill-primary transition-colors duration-(--duration-fast)"
+                className="pill pill-primary transition-colors duration-(--duration-fast) max-sm:px-4"
               >
                 {current.type === "ebook" ? (
                   <BookOpen className="h-4 w-4" />
@@ -538,7 +538,7 @@ export default function HeroBanner({
               <ViewTransitionLink
                 to={buildItemHref({ contentId: current.content_id, libraryId })}
                 itemType={current.type}
-                className="pill pill-glass transition-colors duration-(--duration-fast)"
+                className="pill pill-glass transition-colors duration-(--duration-fast) max-sm:px-4"
               >
                 <Info className="h-4 w-4" />
                 {t("web.home.hero.moreInfo")}
@@ -562,7 +562,7 @@ export default function HeroBanner({
       {slides.length > 1 && (
         <div
           className={cn(
-            "absolute end-4 z-20 flex items-center gap-3 sm:end-6 sm:top-auto sm:bottom-2 lg:end-10 lg:bottom-6 xl:end-12",
+            "home-hero-controls absolute end-4 z-20 flex items-center gap-3 sm:end-6 sm:top-auto sm:bottom-2 lg:end-10 lg:bottom-6 xl:end-12",
             reserveHeaderSpace ? "top-24" : "top-4",
           )}
         >

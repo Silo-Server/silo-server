@@ -111,10 +111,21 @@ export default function DetailHero({
   const posterPlaceholder = posterThumbhash ? decodeThumbhash(posterThumbhash) : "";
   const isCompact = variant === "compact";
   const isViewportBounded = variant === "episode" || variant === "series" || variant === "season";
-  // Below lg a viewport-bounded hero hides its poster (detailLayout.css), so
-  // it is not rendered there and its image is never downloaded.
+  // A book fold gives the poster a pane of its own. A single small screen
+  // omits the TV poster and the fallback that repeats the title as artwork.
   const wideViewport = useMediaQuery("(min-width: 64rem)", true);
-  const showPoster = !hidePoster && (!isViewportBounded || wideViewport);
+  const bookFold = useMediaQuery("(horizontal-viewport-segments: 2)");
+  const showPoster =
+    !hidePoster && (wideViewport || (!!posterUrl && (!isViewportBounded || bookFold)));
+
+  // On phones put Play before the synopsis in both reading and tab order.
+  // Keep the same keyed child of the information block as the screen unfolds.
+  const earlyActions = variant === "full" && (!wideViewport || bookFold);
+  const actionBar = actions && (
+    <div key="actions" className="detail-action-bar mt-6" style={{ textShadow: "none" }}>
+      {actions}
+    </div>
+  );
 
   const posterSizeClass = (() => {
     switch (posterOrientation) {
@@ -147,6 +158,7 @@ export default function DetailHero({
     <section
       className="item-detail-hero border-border/10 relative isolate overflow-hidden border-b"
       data-variant={variant}
+      data-book-fold={bookFold || undefined}
       data-viewport-bounded={isViewportBounded || undefined}
     >
       {topNav}
@@ -239,90 +251,95 @@ export default function DetailHero({
                 role={isViewportBounded ? "region" : undefined}
                 aria-label={isViewportBounded ? t("web.detail.hero.mediaDetailsRegion") : undefined}
               >
-                {context && !eyebrowType && (
-                  <div className="detail-hero-context text-muted-foreground mb-4 text-sm font-medium">
-                    {context}
-                  </div>
-                )}
+                <div className="detail-hero-heading contents">
+                  {context && !eyebrowType && (
+                    <div className="detail-hero-context text-muted-foreground mb-4 text-sm font-medium">
+                      {context}
+                    </div>
+                  )}
 
-                {(eyebrowType || studioLabel) && (
-                  <p className="detail-hero-context text-muted-foreground mb-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-semibold tracking-[0.16em] uppercase">
-                    {eyebrowType && <span>{eyebrowType}</span>}
-                    {eyebrowType && studioLabel && (
-                      <span aria-hidden="true" className="size-[3px] rounded-full bg-current" />
-                    )}
-                    {studioLabel &&
-                      (studioHref ? (
-                        <ViewTransitionLink
-                          to={studioHref}
-                          className="text-foreground/85 hover:text-foreground transition-colors"
-                        >
-                          {studioLabel}
-                        </ViewTransitionLink>
-                      ) : (
-                        <span className="text-foreground/85">{studioLabel}</span>
-                      ))}
-                  </p>
-                )}
+                  {(eyebrowType || studioLabel) && (
+                    <p className="detail-hero-context text-muted-foreground mb-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-semibold tracking-[0.16em] uppercase">
+                      {eyebrowType && <span>{eyebrowType}</span>}
+                      {eyebrowType && studioLabel && (
+                        <span aria-hidden="true" className="size-[3px] rounded-full bg-current" />
+                      )}
+                      {studioLabel &&
+                        (studioHref ? (
+                          <ViewTransitionLink
+                            to={studioHref}
+                            className="text-foreground/85 hover:text-foreground transition-colors"
+                          >
+                            {studioLabel}
+                          </ViewTransitionLink>
+                        ) : (
+                          <span className="text-foreground/85">{studioLabel}</span>
+                        ))}
+                    </p>
+                  )}
 
-                {titleLogoUrl ? (
-                  <>
-                    <h1 className="sr-only">{title}</h1>
-                    <img
-                      src={titleLogoUrl}
-                      alt=""
-                      decoding="async"
-                      className="mb-4 h-20 w-full max-w-[420px] object-contain object-left lg:h-28 lg:max-w-[480px]"
-                      onError={() => setFailedLogoUrl(titleLogoUrl)}
+                  {titleLogoUrl ? (
+                    <>
+                      <h1 className="sr-only">{title}</h1>
+                      <img
+                        src={titleLogoUrl}
+                        alt=""
+                        decoding="async"
+                        className="mb-4 h-20 w-full max-w-[420px] object-contain object-left lg:h-28 lg:max-w-[480px]"
+                        onError={() => setFailedLogoUrl(titleLogoUrl)}
+                      />
+                    </>
+                  ) : holdTitle ? (
+                    <>
+                      <h1 className="sr-only">{title}</h1>
+                      <div
+                        aria-hidden="true"
+                        data-testid="detail-hero-title-pending"
+                        className="mb-4 h-20 w-full max-w-[420px] lg:h-28 lg:max-w-[480px]"
+                      />
+                    </>
+                  ) : (
+                    <DetailTitle
+                      title={title}
+                      bounded={isViewportBounded}
+                      className={`text-foreground mb-3 font-extrabold tracking-tight ${
+                        isCompact
+                          ? "font-display text-3xl leading-[1.1] sm:text-4xl"
+                          : "font-display text-4xl leading-[0.98] tracking-[-0.05em] sm:text-5xl lg:text-7xl"
+                      }`}
                     />
-                  </>
-                ) : holdTitle ? (
-                  <>
-                    <h1 className="sr-only">{title}</h1>
+                  )}
+
+                  {/* Tagline (italic) — falls back to subtitle */}
+                  {(tagline || subtitle) && (
                     <div
-                      aria-hidden="true"
-                      data-testid="detail-hero-title-pending"
-                      className="mb-4 h-20 w-full max-w-[420px] lg:h-28 lg:max-w-[480px]"
-                    />
-                  </>
-                ) : (
-                  <DetailTitle
-                    title={title}
-                    bounded={isViewportBounded}
-                    className={`text-foreground mb-3 font-extrabold tracking-tight ${
-                      isCompact
-                        ? "font-display text-3xl leading-[1.1] sm:text-4xl"
-                        : "font-display text-4xl leading-[0.98] tracking-[-0.05em] sm:text-5xl lg:text-7xl"
-                    }`}
-                  />
-                )}
-
-                {/* Tagline (italic) — falls back to subtitle */}
-                {(tagline || subtitle) && (
-                  <div
-                    className={`bidi-text text-muted-foreground mb-4 text-[0.8125rem] ${
-                      tagline
-                        ? "text-foreground/72 italic"
-                        : "text-muted-foreground text-base font-medium not-italic"
-                    }`}
-                  >
-                    {tagline || subtitle}
-                    {tagline && taglineMachineTranslated && (
-                      <MachineTranslatedLabel compact className="ms-1.5 align-middle not-italic" />
-                    )}
-                  </div>
-                )}
-
+                      className={`bidi-text text-muted-foreground mb-4 text-[0.8125rem] ${
+                        tagline
+                          ? "text-foreground/72 italic"
+                          : "text-muted-foreground text-base font-medium not-italic"
+                      }`}
+                    >
+                      {tagline || subtitle}
+                      {tagline && taglineMachineTranslated && (
+                        <MachineTranslatedLabel
+                          compact
+                          className="ms-1.5 align-middle not-italic"
+                        />
+                      )}
+                    </div>
+                  )}
+                </div>
                 <div className="detail-hero-facts">
                   {metadata && <div className="mb-4">{metadata}</div>}
                   {scoreRow && <div className="mb-4">{scoreRow}</div>}
                 </div>
 
+                {earlyActions && actionBar}
                 {overview && (
                   <DetailOverview
                     overview={overview}
                     compact={isCompact}
-                    clamp={isViewportBounded}
+                    clamp={isViewportBounded || !wideViewport || bookFold}
                     translating={overviewTranslating}
                     onTranslate={onTranslateOverview}
                     machineTranslated={overviewMachineTranslated}
@@ -355,13 +372,10 @@ export default function DetailHero({
                     )}
                   </div>
                 )}
+                {!isViewportBounded && !earlyActions && actionBar}
               </div>
 
-              {actions && (
-                <div className="detail-action-bar mt-6" style={{ textShadow: "none" }}>
-                  {actions}
-                </div>
-              )}
+              {isViewportBounded && actionBar}
             </div>
           </div>
 

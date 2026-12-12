@@ -12,7 +12,7 @@ export function HeroOverviewText({ overview }: { overview: string }) {
     <p
       ref={ref}
       dir="auto"
-      className="bidi-text text-foreground/72 line-clamp-2 text-sm leading-7 sm:line-clamp-3 sm:text-base"
+      className="bidi-text text-foreground/72 line-clamp-2 text-sm leading-6 sm:text-base lg:line-clamp-3 lg:leading-7"
     >
       {overview}
     </p>

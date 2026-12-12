@@ -1,4 +1,4 @@
-/* TV detail layout (episode, season, series). Imported by the lazy item-detail
+/* Title detail layout. Imported by the lazy item-detail
    route so these rules stay out of the eager launch bundle; they extend the
    `utilities` layer declared in app.css, which always loads first. */
 
@@ -7,10 +7,11 @@
      independently instead of growing the hero and displacing the episode rail.
      Layout measures the shell header, including text-size customization. */
   .episode-detail-viewport {
-    --detail-player-height: max(var(--watch-bar-height, 0px), var(--audiobook-bar-height, 0px));
-    height: calc(
-      100dvh - var(--detail-header-height, calc(4.75rem + 2px)) - var(--detail-player-height)
+    --detail-available-height: calc(
+      100dvh - var(--detail-header-height, 0px) - var(--impersonation-banner-height, 0px) -
+        var(--playback-bar-clearance, 0px)
     );
+    height: var(--detail-available-height);
     display: grid;
     grid-template-rows: minmax(0, 1fr) min(var(--detail-navigation-height, 18rem), 40%);
     container-type: size;
@@ -90,12 +91,6 @@
     display: none; /* Chrome, Safari, Edge: hide vertical scrollbar */
   }
 
-  @media (min-width: 1024px) {
-    .episode-detail-viewport {
-      height: calc(100dvh - var(--detail-header-height, 0px) - var(--detail-player-height));
-    }
-  }
-
   /* Phones in landscape bring the navigation closer to the screen edge. */
   @media (max-width: 1023px) and (max-height: 650px) and (orientation: landscape) {
     .episode-detail-navigation,
@@ -166,7 +161,7 @@
     .item-detail-hero:is([data-variant="series"], [data-variant="season"])
       .detail-hero-primary-content
       > .media-card-image {
-      height: min(150px, 50%);
+      height: min(42dvh, 330px);
     }
   }
 }
@@ -208,38 +203,35 @@
     .item-detail-hero[data-viewport-bounded="true"] .detail-hero-layout {
       height: auto;
       min-height: 0;
-      padding: 52px 16px 16px;
+      padding: 4.75rem 16px 16px;
     }
     .item-detail-hero[data-viewport-bounded="true"] .detail-hero-layout > .grid,
     .item-detail-hero[data-viewport-bounded="true"] .detail-hero-primary-content,
     .item-detail-hero[data-viewport-bounded="true"] .detail-hero-copy {
       height: auto;
     }
-    .item-detail-hero[data-viewport-bounded="true"]
-      .detail-hero-primary-content
-      > .media-card-image {
-      display: none;
-    }
     .detail-hero-information {
       overflow: visible;
       margin-top: 0;
       flex: none;
     }
-    .detail-hero-information .detail-hero-context {
+    .detail-hero-context {
       margin-bottom: 8px;
       font-size: 0.75rem;
     }
-    .detail-hero-information h1:not(.sr-only) {
-      font-size: clamp(1.25rem, 6vw, 1.875rem);
+    .detail-hero-heading h1:not(.sr-only) {
+      font-size: clamp(1.375rem, 6.5vw, 2rem);
+      line-height: 1.15;
       margin-bottom: 12px;
     }
-    .detail-hero-information > img {
+    .detail-hero-heading > img {
       height: 72px;
       max-width: 320px;
       margin-bottom: 12px;
     }
     .detail-hero-facts {
       display: flex;
+      margin-bottom: 8px;
       flex-wrap: wrap;
       align-items: center;
       gap: 8px 12px;
@@ -264,9 +256,15 @@
       gap: 8px;
       flex-wrap: wrap;
     }
+    .detail-primary-actions > button {
+      max-width: 100%;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      height: auto;
+      min-height: 44px;
+    }
     [data-compact-mobile] .detail-primary-actions > button {
       min-width: 44px;
-      height: 44px;
       padding-inline: 14px;
       font-size: 0.875rem;
       gap: 8px;
@@ -274,12 +272,6 @@
     [data-compact-mobile] .detail-primary-actions > button[aria-haspopup="menu"] {
       width: 44px;
       padding-inline: 0;
-    }
-    /* A play pill showing the resume bar grows with its text (ActionBar), so
-       the label never runs into the bar under it. */
-    [data-compact-mobile] .detail-primary-actions > button:has([data-resume-progress]) {
-      height: auto;
-      min-height: 44px;
     }
     [data-compact-mobile] .detail-stream-actions {
       gap: 8px;
@@ -368,10 +360,6 @@
   @media (max-width: 1023px) {
     .detail-hero-context nav > div > span {
       min-width: 0;
-      flex-shrink: 0;
-    }
-    .detail-hero-context nav > div > span:first-child {
-      flex-shrink: 1;
     }
     .detail-hero-context nav a {
       min-width: 0;
@@ -380,7 +368,7 @@
       white-space: nowrap;
     }
     .detail-hero-context nav [aria-current] {
-      white-space: nowrap;
+      overflow-wrap: anywhere;
     }
     .detail-hero-context nav svg {
       flex-shrink: 0;
@@ -390,7 +378,7 @@
 
 @layer utilities {
   @media (max-width: 1023px) {
-    .item-detail-hero[data-viewport-bounded="true"] .detail-hero-layout > .grid {
+    .item-detail-hero .detail-hero-layout > .grid {
       grid-template-columns: minmax(0, 1fr);
       min-width: 0;
     }
@@ -398,7 +386,8 @@
       min-width: 0;
       width: 100%;
     }
-    .item-detail-hero[data-viewport-bounded="true"] .detail-hero-copy {
+    .item-detail-hero .detail-hero-copy {
+      overflow-wrap: anywhere;
       min-width: 0;
       max-width: 100%;
     }
@@ -428,7 +417,10 @@
     .episode-detail-viewport {
       grid-template-rows: minmax(max-content, 1fr) minmax(0, max-content);
     }
-    .item-detail-hero[data-viewport-bounded="true"] .detail-hero-information > img {
+    .item-detail-hero[data-viewport-bounded="true"]
+      .detail-hero-information
+      .detail-hero-heading
+      > img {
       height: 5rem;
     }
   }
@@ -476,7 +468,7 @@
     .series-detail-viewport,
     .episode-detail-viewport:has(> .episode-detail-navigation) {
       height: auto;
-      min-height: calc(100dvh - var(--detail-header-height, 0px) - var(--detail-player-height));
+      min-height: var(--detail-available-height);
       container-type: normal;
       grid-template-rows: minmax(max-content, 1fr) max-content;
     }
@@ -484,10 +476,7 @@
        taller episode grid starts lower instead of shrinking the hero. */
     .series-detail-viewport:has(> .series-detail-navigation) > .item-detail-hero {
       max-height: none;
-      min-height: calc(
-        100dvh - var(--detail-header-height, 0px) - var(--detail-player-height) -
-          var(--detail-navigation-height)
-      );
+      min-height: calc(var(--detail-available-height) - var(--detail-navigation-height));
     }
     /* A percentage height has nothing to resolve against in a content-sized
        hero and would inflate it, so pin the poster to its full size. */
@@ -501,6 +490,117 @@
     }
     .series-detail-viewport > .series-detail-navigation > section {
       height: auto;
+    }
+  }
+}
+
+@layer utilities {
+  @media (width < 64rem) {
+    /* Use the width of an open fold or landscape phone for the poster
+       instead of pushing the title and the Play button down by its height. */
+    .item-detail-hero[data-variant="full"] .detail-hero-layout {
+      padding-block: 4.75rem 1rem;
+      min-height: 0;
+    }
+    .item-detail-hero[data-variant="full"] .detail-hero-primary-content {
+      flex-direction: row;
+      align-items: start;
+      gap: 1rem;
+    }
+    .item-detail-hero[data-variant="full"] .detail-hero-primary-content > .media-card-image {
+      flex-shrink: 0;
+      width: clamp(8rem, 23vw, 12rem);
+    }
+    .item-detail-hero[data-variant="full"] .detail-hero-copy > .contents > .detail-action-bar {
+      margin-block: 1rem;
+    }
+    /* The copy can now cover either side of a bright backdrop. */
+    .item-detail-hero .detail-hero-scrim-over {
+      background: linear-gradient(
+        to bottom,
+        transparent,
+        color-mix(in srgb, var(--background) 58%, transparent) 4.75rem,
+        color-mix(in srgb, var(--background) 72%, transparent) 55%,
+        var(--background)
+      );
+    }
+    .item-detail-hero .detail-hero-description p {
+      line-height: 1.5;
+    }
+    .detail-hero-description button,
+    .detail-overflow-menu [role="menuitem"] {
+      min-height: 44px;
+    }
+    .detail-hero-description button {
+      min-width: 44px;
+    }
+  }
+  @media (width < 23rem), (horizontal-viewport-segments: 2) {
+    [data-compact-mobile] .detail-primary-actions > button {
+      padding-inline: 10px;
+      gap: 6px;
+    }
+    [data-compact-mobile] .detail-stream-actions button {
+      padding-inline: 8px;
+      gap: 4px;
+    }
+    [data-compact-mobile] .detail-watched-action > svg {
+      display: none;
+    }
+  }
+
+  /* On a cover screen only the heading shares the poster row. Metadata,
+     the synopsis and controls each have the full screen width. */
+  @media (width < 40rem) {
+    .item-detail-hero[data-variant="full"]:not([data-book-fold])
+      .detail-hero-primary-content:has(> .media-card-image) {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: center;
+      row-gap: 0;
+      > .media-card-image {
+        width: clamp(5rem, 26vw, 7.5rem);
+      }
+      .detail-hero-copy {
+        display: contents;
+      }
+      .detail-hero-heading {
+        display: block;
+      }
+      .detail-hero-heading > :last-child {
+        margin-bottom: 0;
+      }
+      .detail-hero-copy > .contents > :not(.detail-hero-heading) {
+        grid-column: 1 / -1;
+      }
+      .detail-hero-facts {
+        margin-top: 1rem;
+      }
+    }
+  }
+
+  /* Measure the copy from the end edge of the screen. The other pane holds
+     the poster and, at desktop widths, the collapsed sidebar. */
+  @media (horizontal-viewport-segments: 2) {
+    .item-detail-hero .detail-hero-layout {
+      max-width: none;
+    }
+    .item-detail-hero .detail-hero-primary-content > .media-card-image {
+      margin-inline: auto;
+    }
+    /* Portals use inline coordinates on a continuous screen. Keep them in
+       the same pane as their trigger even when it wraps to its own line. */
+    .detail-track-popover,
+    .detail-overflow-menu {
+      inset-inline-start: auto !important;
+      inset-inline-end: calc(var(--safe-end) + 0.5rem) !important;
+      max-width: calc(var(--panel-end) - 1rem);
+    }
+    .item-detail-hero .detail-hero-primary-content .detail-hero-copy {
+      width: calc(var(--panel-end) - 4rem);
+      margin-inline-start: auto;
+      flex-shrink: 0;
+      overflow-wrap: anywhere;
     }
   }
 }

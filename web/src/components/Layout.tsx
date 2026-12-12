@@ -5,21 +5,13 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
-  useRef,
   useState,
 } from "react";
 import { Link, useLocation } from "react-router";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { Menu, Search, X } from "lucide-react";
+import { X } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import {
-  Sheet,
-  SheetClose,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet";
+import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useAuth } from "@/hooks/useAuth";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 import { useIsActingAdmin } from "@/hooks/useIsActingAdmin";
@@ -28,11 +20,13 @@ import { LocalErrorBoundary } from "@/components/LocalErrorBoundary";
 import { SiloBrand } from "@/components/SiloBrand";
 import { GlobalSearch } from "@/components/GlobalSearch";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
-import { buildQueryCatalogHref, parseCatalogSearchParams } from "@/pages/catalogSearchParams";
-import { prefetchCatalog } from "@/pages/catalogRoute";
+import { parseCatalogSearchParams } from "@/pages/catalogSearchParams";
+import { MobileActions, MobileNavigation } from "@/components/MobileNavigation";
+import PageBack from "@/components/PageBack";
+import { useRootHeightProperty } from "@/hooks/useRootHeightProperty";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { useUserLibraries } from "@/hooks/queries/libraries";
 import type { ReactNode, TransitionEvent as ReactTransitionEvent } from "react";
-import { useWatchPlaybackController } from "@/playback/watchPlaybackContext";
-import { useAudiobookPlaybackController } from "@/pages/audiobooks/player/audiobookPlaybackContext";
 import { useImmediateSidebarCollapse } from "@/hooks/useImmediateSidebarCollapse";
 import { prefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import SidebarItemNavigationProvider from "@/components/SidebarItemNavigationProvider";
@@ -71,9 +65,20 @@ function AdminActivityIndicator() {
   return (
     <LocalErrorBoundary>
       <Suspense fallback={null}>
-        <ServerActivity hideWhenEmpty />
+        <ServerActivity hideWhenEmpty className="max-lg:size-11" />
       </Suspense>
     </LocalErrorBoundary>
+  );
+}
+
+function MobileLibraryName({ pathname }: { pathname: string }) {
+  const { data: libraries } = useUserLibraries();
+  const library = libraries?.find((entry) => pathname === `/library/${entry.id}`);
+  const t = useT();
+  return (
+    <span dir="auto" className="truncate text-base font-bold">
+      {library?.name ?? t("web.library.page.titleFallback")}
+    </span>
   );
 }
 
@@ -83,30 +88,13 @@ interface LayoutProps {
 
 export default function Layout({ children }: LayoutProps) {
   const t = useT();
-  const shellRef = useRef<HTMLDivElement>(null);
-  const mobileHeaderRef = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const shell = shellRef.current;
-    const header = mobileHeaderRef.current;
-    if (!shell || !header) return;
-    const measureHeader = () => {
-      const height = header.getBoundingClientRect().height;
-      const margin = height ? parseFloat(getComputedStyle(header).marginTop) || 0 : 0;
-      shell.style.setProperty("--detail-header-height", `${height + margin}px`);
-    };
-    const observer = new ResizeObserver(measureHeader);
-    observer.observe(header);
-    window.addEventListener("resize", measureHeader);
-    measureHeader();
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", measureHeader);
-    };
-  }, []);
+  const mobileHeaderRef = useRootHeightProperty("--detail-header-height");
   const location = useLocation();
   const navigate = useViewTransitionNavigate();
   const queryClient = useQueryClient();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const hasDesktopSidebar = useMediaQuery(DESKTOP_MEDIA_QUERY);
+  const shortViewport = useMediaQuery("(height < 30rem)");
   // Tracks whether the mobile header should slide off-screen on scroll.
   // We auto-hide on Calendar to maximize vertical room for the sticky week strip
   // and the day timeline below it. Pulling up restores the header.
@@ -116,9 +104,6 @@ export default function Layout({ children }: LayoutProps) {
   const criticalContentLoaded = useCriticalContentLoaded();
   // The indicator's four requests wait for Home's first rows (see startupPriority).
   const showAdminActivity = useIsActingAdmin() && criticalContentLoaded;
-  const { isBackgroundBarVisible } = useWatchPlaybackController();
-  const audiobookPlayback = useAudiobookPlaybackController();
-  const hasBackgroundBar = isBackgroundBarVisible || audiobookPlayback?.isBackgroundBarVisible;
 
   const isHomePath = location.pathname === "/";
   // Only Home marks its own first content; every other page releases the
@@ -134,15 +119,11 @@ export default function Layout({ children }: LayoutProps) {
   const settingsReturnPath = useSettingsReturnPath(isSettingsRoute, "/");
   const sidebarSwap = useSidebarSwap(isSettingsRoute);
   const itemRouteLocation = `${location.pathname}${location.search}`;
-  // Breakpoint changes naturally cause other layout renders; navigation only
-  // needs the viewport value at the moment it is attempted.
-  const hasDesktopSidebar = window.matchMedia(DESKTOP_MEDIA_QUERY).matches;
-  const isSearchLandingRoute =
-    location.pathname === "/catalog" &&
-    (() => {
-      const state = parseCatalogSearchParams(new URLSearchParams(location.search));
-      return state.source === "query" && !state.q;
-    })();
+  const catalog =
+    location.pathname === "/catalog"
+      ? parseCatalogSearchParams(new URLSearchParams(location.search))
+      : null;
+  const isSearchLandingRoute = catalog?.source === "query" && !catalog.q;
   const isRecommendationsRoute = location.pathname === "/recommendations";
   const isCalendarRoute = location.pathname === "/calendar";
   // The Requests hub, its Discover row pages, and its studio/network/genre
@@ -160,6 +141,9 @@ export default function Layout({ children }: LayoutProps) {
     /^\/requests\/(movie|series)\//.test(location.pathname);
   // A watch-party room owns its own full-height layout; the hub does not.
   const isWatchPartyRoomRoute = /^\/rooms\/(?!join$)[^/]+$/.test(location.pathname);
+  // A phone on its side needs the height for content. Move Search and the
+  // drawer trigger up beside the profile, keeping just one row of controls.
+  const showMobileTabs = !hasDesktopSidebar && !shortViewport;
   const needsNoPadding =
     isHomePath ||
     isWatchPartyRoomRoute ||
@@ -413,13 +397,7 @@ export default function Layout({ children }: LayoutProps) {
       itemDetailsReady={itemDetailsReady}
       enteredItemFromHome={enteredItemFromHome}
     >
-      {/* `flow-root` keeps the phone header's top margin inside this wrapper.
-        With `overflow-x-clip` alone the margin collapses through it, and the
-        body's background shows as a band above the header. */}
-      <div
-        ref={shellRef}
-        className="bg-background relative flow-root min-h-[100dvh] overflow-x-clip"
-      >
+      <div className="bg-background relative flow-root min-h-dvh overflow-x-clip max-lg:ps-(--safe-start) max-lg:pe-(--safe-end)">
         <a
           href="#main-content"
           className="focus:bg-background focus:text-foreground focus:ring-ring sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-4 focus:z-50 focus:rounded-lg focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:ring-2 focus:outline-none"
@@ -453,51 +431,33 @@ export default function Layout({ children }: LayoutProps) {
           )}
         </div>
 
-        {/* The Sheet root wraps the mobile header too, so its Open menu button
-            is the drawer's trigger and gets focus back when the drawer closes. */}
         <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-          {/* Mobile header — visible below lg, pinned below any impersonation
-          banner. Slides up on scroll-down within the Calendar route to free
-          vertical space; pulling up reveals it. */}
           <div
             ref={mobileHeaderRef}
             data-sticky-header
-            className={`mobile-header glass-dark border-border/70 sticky top-(--impersonation-banner-height) z-30 mx-3 mt-3 flex items-center justify-between rounded-2xl border px-4 py-3 transition-transform duration-200 ease-out motion-reduce:transition-none lg:hidden ${
-              mobileHeaderHidden ? "-translate-y-[140%]" : "translate-y-0"
-            }`}
+            className={`mobile-header bg-background/95 border-border/50 sticky top-(--impersonation-banner-height) z-30 flex items-center justify-between gap-1 border-b px-3 pt-[env(safe-area-inset-top)] backdrop-blur-xl transition-transform duration-200 ease-out motion-reduce:transition-none lg:hidden ${mobileHeaderHidden ? "-translate-y-[140%]" : ""}`}
           >
-            <div className="flex items-center gap-3">
-              <SheetTrigger asChild>
-                <button
-                  className="text-muted-foreground hover:text-foreground hover:bg-accent/60 flex h-10 w-10 items-center justify-center rounded-xl transition-all active:scale-[0.98]"
-                  aria-label={t("web.shell.layout.openMenu")}
-                >
-                  <Menu className="h-5 w-5" />
-                </button>
-              </SheetTrigger>
-              <ViewTransitionLink to="/" className="flex items-center gap-2.5">
-                <SiloBrand className="h-10 w-[94px]" />
-              </ViewTransitionLink>
+            <div className="flex h-14 min-w-0 items-center gap-1">
+              {(isLibraryRoute || catalog) && <PageBack inline />}
+              {isLibraryRoute && !hasDesktopSidebar ? (
+                <MobileLibraryName pathname={location.pathname} />
+              ) : (
+                <ViewTransitionLink to="/" className="flex h-11 min-w-0 items-center">
+                  <SiloBrand className="-ms-3 h-10 w-[104px] max-w-full" />
+                </ViewTransitionLink>
+              )}
             </div>
-            <div className="flex items-center gap-2">
-              <ViewTransitionLink
-                to={buildQueryCatalogHref()}
-                onPointerDown={prefetchCatalog}
-                onFocus={prefetchCatalog}
-                aria-label={t("web.shell.sidebar.search")}
-                className="text-muted-foreground hover:text-foreground hover:bg-accent/60 flex h-10 w-10 items-center justify-center rounded-xl transition-all active:scale-[0.98]"
-              >
-                <Search className="h-5 w-5" />
-              </ViewTransitionLink>
+            <div className="flex shrink-0 items-center gap-1">
+              {!showMobileTabs && <MobileActions compact searching={catalog?.source === "query"} />}
               {showAdminActivity && <AdminActivityIndicator />}
               <Link
                 to="/settings"
                 aria-label={t("web.shell.layout.profileSettings", {
                   name: profile?.name ?? user?.username ?? t("web.shell.profile.fallbackName"),
                 })}
-                className="flex h-9 w-9 items-center justify-center rounded-full transition-transform active:scale-[0.98]"
+                className="flex size-11 items-center justify-center rounded-full transition-transform active:scale-[0.98]"
               >
-                <Avatar className="h-9 w-9 shadow-[0_16px_32px_-22px_rgba(0,0,0,0.7)]">
+                <Avatar className="size-8">
                   {profile?.avatar_url ? (
                     <AvatarImage src={profile.avatar_url} alt={profile.name} />
                   ) : null}
@@ -508,11 +468,9 @@ export default function Layout({ children }: LayoutProps) {
               </Link>
             </div>
           </div>
+          {showMobileTabs && <MobileNavigation home={isHomePath} source={catalog?.source} />}
 
-          {/* Mobile sidebar drawer */}
-          {/* Matches AppSidebar's 260px surface. That surface is fixed at z-40, so
-              it would cover the sheet's built-in close button; this one sits
-              above it, centred in the sidebar's logo row. */}
+          {/* The drawer's close button sits above the sidebar in its logo row. */}
           <SheetContent
             side="left"
             showCloseButton={false}
@@ -531,7 +489,7 @@ export default function Layout({ children }: LayoutProps) {
                 document.getElementById("main-content")?.focus({ preventScroll: true });
               }
             }}
-            className="w-[260px] border-e-0 p-0 sm:max-w-[260px]"
+            className="mobile-drawer w-[260px] max-w-full border-e-0 p-0 sm:max-w-[260px]"
           >
             <SheetHeader className="sr-only">
               <SheetTitle>{t("web.shell.layout.navigationTitle")}</SheetTitle>
@@ -540,7 +498,7 @@ export default function Layout({ children }: LayoutProps) {
               <button
                 type="button"
                 aria-label={t("web.ui.close")}
-                className="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring/60 absolute end-3 top-12 z-50 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-xl transition-colors focus-visible:ring-[3px] focus-visible:outline-none"
+                className="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring/60 absolute end-3 top-[calc(2.25rem+env(safe-area-inset-top))] z-50 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-xl transition-colors focus-visible:ring-[3px] focus-visible:outline-none"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>
@@ -564,9 +522,9 @@ export default function Layout({ children }: LayoutProps) {
           tabIndex={-1}
           data-sidebar-target-collapsed={targetDetailImmersion ? "true" : undefined}
           data-sidebar-visual-collapsed={visualDetailImmersion ? "true" : undefined}
-          className={`sidebar-main-stage relative min-h-screen scroll-mt-24 outline-none lg:scroll-mt-0 ${
+          className={`sidebar-main-stage relative min-h-[calc(100dvh-var(--detail-header-height,0px))] scroll-mt-24 pb-(--playback-bar-clearance) outline-none lg:scroll-mt-0 ${
             targetDetailImmersion ? "lg:ms-16" : "lg:ms-[260px]"
-          } ${hasBackgroundBar ? "pb-32 sm:pb-36" : ""}`}
+          }`}
           style={{ viewTransitionName: "main-content" }}
         >
           {needsNoPadding ? (

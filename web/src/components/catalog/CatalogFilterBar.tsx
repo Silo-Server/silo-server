@@ -91,7 +91,7 @@ export default function CatalogFilterBar({
       );
 
   return (
-    <div className="flex flex-wrap items-center gap-3">
+    <div className="flex flex-wrap items-center gap-2 lg:gap-3">
       {showMediaScopeSelector ? (
         <Select
           value={state.mediaScope}
@@ -114,7 +114,7 @@ export default function CatalogFilterBar({
             });
           }}
         >
-          <SelectTrigger>
+          <SelectTrigger className="max-w-full max-lg:min-h-11">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -169,7 +169,7 @@ export default function CatalogFilterBar({
           onUpdate(patch);
         }}
       >
-        <SelectTrigger>
+        <SelectTrigger className="max-w-full max-lg:min-h-11">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -190,7 +190,7 @@ export default function CatalogFilterBar({
           value={state.sortOrder}
           onValueChange={(v) => onUpdate({ sortOrder: v as "asc" | "desc" })}
         >
-          <SelectTrigger>
+          <SelectTrigger className="max-w-full max-lg:min-h-11">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -206,7 +206,7 @@ export default function CatalogFilterBar({
         variant="outline"
         size="sm"
         onClick={onOpenFilters}
-        className="gap-2"
+        className="gap-2 max-lg:min-h-11"
       >
         <SlidersHorizontal className="h-4 w-4" />
         {t("web.catalog.filters.open")}
