@@ -1077,6 +1077,11 @@ func main() {
 			log.Fatalf("failed to run migrations: %v", migErr)
 		}
 		slog.Info("database migrations applied")
+	} else if bc.Mode == "frontend" {
+		// Frontends serve catalog requests but leave migrations to the primary.
+		if err := catalog.CheckRuleFunctions(ctx, pool); err != nil {
+			log.Fatalf("frontend requires the smart collection migrations on the primary: %v", err)
+		}
 	}
 
 	// Step 3: Load settings from DB. settingsRepo is the encrypting decorator so
@@ -1304,12 +1309,21 @@ func main() {
 		switch event.Type {
 		case cache.EventScanComplete:
 			sections.InvalidateResolvedListCache()
+		case cache.EventMetadataUpdated:
+			sections.NoteResolvedListCatalogChange()
 		case cache.EventCatalogItemChanged:
 			sections.EvictResolvedListItems(event.Payload)
 		}
 	}); err != nil {
 		slog.Warn("subscribe section cache invalidation failed", "error", err)
 	}
+	// The node that changed the catalog stops serving stale home rows even when
+	// the bus delivers nothing: without Redis, or when the publish fails.
+	eventBus.ObservePublishes(func(channel string, event cache.Event) {
+		if channel == cache.ChannelCatalog && (event.Type == cache.EventScanComplete || event.Type == cache.EventMetadataUpdated) {
+			sections.NoteResolvedListCatalogChange()
+		}
+	})
 	logStreamHub := logstream.NewHub(nodeID, eventBus)
 	if err := logStreamHub.Start(appCtx); err != nil {
 		log.Fatalf("log stream hub start: %v", err)
@@ -1319,6 +1333,9 @@ func main() {
 		log.Fatalf("realtime hub start: %v", err)
 	}
 	eventsHub := realtimeHub.EventsHub()
+	// Matches, membership changes and per-item refreshes reach the cache only
+	// as realtime catalog events.
+	sections.WatchCatalogEvents(appCtx, eventsHub)
 	scanRegistry := evt.NewScanRegistry()
 	opsRepo, opsPM, stopOperationalLog := configureOperationalLogging(appCtx, pool, settingsRepo, logStreamHub, quietFilter, nodeID)
 	defer func() {
@@ -4478,7 +4495,7 @@ func main() {
 			itemRefreshExecutor,
 			libraryRefreshExecutor,
 			adminjob.NewLibraryDeleteExecutor(deps.FolderRepo, sectionRepo,
-				librarySettingsCleaner(deps.DB, userStoreProvider)),
+				librarySettingsCleaner(deps.DB, userStoreProvider), deps.EventBus),
 			adminjob.NewImageCacheCleanupExecutor(deps.Blobs.Assets),
 			templateBundleApplyExecutor,
 			deps.RealtimeHub,

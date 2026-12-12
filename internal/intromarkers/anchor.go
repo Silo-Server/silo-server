@@ -99,8 +99,8 @@ func chapterIntroAnchors(inputs []fingerprintInput, openingNamed bool, compared 
 // off the same way by more than anchorDisplacedSeconds and by about the same
 // amount. Audio the season shares has the chapter's length there but starts
 // and ends elsewhere, as when the chapters were authored for another cut of
-// the episode. Such a chapter stays the file's own marker, but placing other
-// files from it would move intros the comparison had right.
+// the episode. This alone rules out using the chapter as an anchor.
+// Correcting the file itself also requires evidence of a recap offset.
 func displacedChapter(chapter, shared Segment) bool {
 	start, end := shared.Start-chapter.Start, shared.End-chapter.End
 	return math.Abs(start) > anchorDisplacedSeconds && math.Abs(end) > anchorDisplacedSeconds &&
