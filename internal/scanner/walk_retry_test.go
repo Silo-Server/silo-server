@@ -143,7 +143,12 @@ func testWalkSymlinkAlias(t *testing.T, first, second string) {
 	if err := os.MkdirAll(target, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(target, "movie.mkv"), []byte("media"), 0o644); err != nil {
+	for _, name := range []string{"movie.mkv", "movie.nfo", "movie.bif"} {
+		if err := os.WriteFile(filepath.Join(target, name), []byte("media"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Mkdir(filepath.Join(target, "movie.trickplay"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Mkdir(filepath.Join(root, first), 0o755); err != nil {
@@ -171,7 +176,7 @@ func testWalkSymlinkAlias(t *testing.T, first, second string) {
 		return fspath.ReadDirBatched(path, 1, beforeMore)
 	}
 	var files, failures []string
-	sidecars := make(SidecarListing)
+	sidecars := newWalkSidecars()
 	err = walkLogicalTree(context.Background(), root, root, walkModeVideo, make(map[string]struct{}), nil, &files, &failures, sidecars, readDir)
 	if err != nil {
 		t.Fatal(err)
@@ -180,7 +185,16 @@ func testWalkSymlinkAlias(t *testing.T, first, second string) {
 	if !reflect.DeepEqual(files, want) || len(failures) != 0 {
 		t.Fatalf("files=%v failures=%v; want %v and no failures", files, failures, want)
 	}
-	if _, ok := sidecars[target]; ok {
+	winner := filepath.Dir(want[0])
+	if got := sidecars.metadata[winner]; !reflect.DeepEqual(got, []string{"movie.nfo"}) {
+		t.Fatalf("metadata sidecars under the winning alias: %v", got)
+	}
+	if got := sidecars.trickplay[winner]; !reflect.DeepEqual(got, []string{"movie.bif", "movie.trickplay", "movie.mkv"}) {
+		t.Fatalf("trickplay sidecars and BIF owner under the winning alias: %v", got)
+	}
+	_, metadata := sidecars.metadata[target]
+	_, trickplay := sidecars.trickplay[target]
+	if metadata || trickplay {
 		t.Fatalf("sidecars recorded the losing alias %s", target)
 	}
 }

@@ -7,7 +7,9 @@
       "running": 1,
       "ready": 840,
       "unusable": 2,
-      "sheet_bytes": 1800000000
+      "sheet_bytes": 1800000000,
+      "trickplay_generate": false,
+      "awaiting_sidecar": 0
     }
   ]
 }

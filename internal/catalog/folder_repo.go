@@ -107,7 +107,9 @@ type CreateFolderInput struct {
 	ChapterThumbnailsEnabled bool
 	IntroDetectionEnabled    bool
 	TrickplayEnabled         bool
-	BoxSetsEnabled           bool
+	// TrickplayGenerate nil means on.
+	TrickplayGenerate *bool
+	BoxSetsEnabled    bool
 	// BoxSetMinMovies is the fewest library movies that make a box set;
 	// zero applies the default.
 	BoxSetMinMovies int
@@ -154,6 +156,7 @@ type UpdateFolderInput struct {
 	ChapterThumbnailsEnabled *bool
 	IntroDetectionEnabled    *bool
 	TrickplayEnabled         *bool
+	TrickplayGenerate        *bool
 	BoxSetsEnabled           *bool
 	BoxSetMinMovies          *int
 	BoxSetsInSearch          *bool
@@ -283,7 +286,7 @@ func normalizeTrailerKindsInput(kinds []string) []string {
 
 // folderColumns is the list of columns returned by all SELECT queries.
 // Kept in one place so scanFolder stays in sync.
-const folderColumns = `id, type, name, enabled, metadata_language, auto_translate_metadata, chapter_thumbnails_enabled, intro_detection_enabled, trickplay_enabled, box_sets_enabled, box_set_min_movies, box_sets_in_search, realtime_monitoring, trailer_kinds, poster_path, last_scanned_at,
+const folderColumns = `id, type, name, enabled, metadata_language, auto_translate_metadata, chapter_thumbnails_enabled, intro_detection_enabled, trickplay_enabled, trickplay_generate, box_sets_enabled, box_set_min_movies, box_sets_in_search, realtime_monitoring, trailer_kinds, poster_path, last_scanned_at,
 	scan_warning_code, scan_warning_message, scan_warning_at, allow_empty_cleanup_once, sort_order, episode_order_provider`
 
 // scanFolder scans a single row into a *models.MediaFolder.
@@ -300,6 +303,7 @@ func scanFolder(row pgx.Row) (*models.MediaFolder, error) {
 		&f.ChapterThumbnailsEnabled,
 		&f.IntroDetectionEnabled,
 		&f.TrickplayEnabled,
+		&f.TrickplayGenerate,
 		&f.BoxSetsEnabled,
 		&f.BoxSetMinMovies,
 		&f.BoxSetsInSearch,
@@ -340,6 +344,7 @@ func scanFolders(rows pgx.Rows) ([]*models.MediaFolder, error) {
 			&f.ChapterThumbnailsEnabled,
 			&f.IntroDetectionEnabled,
 			&f.TrickplayEnabled,
+			&f.TrickplayGenerate,
 			&f.BoxSetsEnabled,
 			&f.BoxSetMinMovies,
 			&f.BoxSetsInSearch,
@@ -460,17 +465,21 @@ func CreateFolderInTx(ctx context.Context, tx pgx.Tx, input CreateFolderInput) (
 	if input.BoxSetsInSearch != nil {
 		boxSetsInSearch = *input.BoxSetsInSearch
 	}
+	trickplayGenerate := true
+	if input.TrickplayGenerate != nil {
+		trickplayGenerate = *input.TrickplayGenerate
+	}
 	ungroupedOrder := 9999
 	if input.CollectionUngroupedSortOrder != nil {
 		ungroupedOrder = *input.CollectionUngroupedSortOrder
 	}
 	query := `INSERT INTO media_folders (id, type, name, metadata_language, chapter_thumbnails_enabled, intro_detection_enabled, realtime_monitoring, trailer_kinds, trickplay_enabled,
 			box_sets_enabled, box_set_min_movies, box_sets_in_search,
-			enabled, auto_translate_metadata, poster_path, collection_ungrouped_sort_order, sort_order, episode_order_provider)
+			enabled, auto_translate_metadata, poster_path, collection_ungrouped_sort_order, sort_order, episode_order_provider, trickplay_generate)
 		OVERRIDING SYSTEM VALUE
 		VALUES (COALESCE($9::bigint, nextval(pg_get_serial_sequence('public.media_folders', 'id'))), $1, $2, $3, $4, $5, $6, $7, $8,
 			$14, $15, $16,
-			$10, $11, $12, $13, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM media_folders), $17)
+			$10, $11, $12, $13, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM media_folders), $17, $18)
 		RETURNING ` + folderColumns
 
 	var id *int
@@ -495,6 +504,7 @@ func CreateFolderInTx(ctx context.Context, tx pgx.Tx, input CreateFolderInput) (
 		boxSetMinMovies,
 		boxSetsInSearch,
 		input.EpisodeOrderProvider,
+		trickplayGenerate,
 	)
 
 	folder, err := scanFolder(row)
@@ -778,6 +788,9 @@ func folderUpdateAssignments(input UpdateFolderInput) (clauses []string, args []
 	}
 	if input.TrickplayEnabled != nil {
 		set("trickplay_enabled", *input.TrickplayEnabled)
+	}
+	if input.TrickplayGenerate != nil {
+		set("trickplay_generate", *input.TrickplayGenerate)
 	}
 	if input.BoxSetsEnabled != nil {
 		set("box_sets_enabled", *input.BoxSetsEnabled)

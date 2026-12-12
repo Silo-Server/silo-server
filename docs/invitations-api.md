@@ -79,6 +79,9 @@ Administrator creation takes optional `delivery`, `email`, optional `role`
 (default `user`), optional
 string `access_group_id`, optional string-ID array `library_ids`, optional
 `create_profile` and `show_tour` (both default true), and optional `note`.
+Setting `show_tour` to false skips the current tour for the account's primary
+profile, including when the profile is created after acceptance. Other
+household profiles still get their own tour.
 Omitted library IDs inherit access; `[]` is an explicit empty override. An ID
 that names no library returns `422 validation_failed` at `body.library_ids`, and
 deleting a library removes its ID from stored invitations. Omit optional members

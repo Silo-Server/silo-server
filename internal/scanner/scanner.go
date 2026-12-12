@@ -9,6 +9,7 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -614,7 +615,7 @@ func walkLogicalTree(
 	ignoreRulesStack []ignoreRules,
 	filePaths *[]string,
 	walkFailures *[]string,
-	sidecars SidecarListing,
+	sidecars *walkSidecars,
 	readDir walkDirectoryReader,
 ) error {
 	root := walkTask{
@@ -649,7 +650,9 @@ func walkLogicalTree(
 		*walkFailures = append(*walkFailures, walk.failures...)
 	}
 	if sidecars != nil {
-		sidecars.merge(walk.sidecars)
+		// Only publish the final walk, so both maps use the winning alias.
+		sidecars.metadata.merge(walk.sidecars.metadata)
+		maps.Copy(sidecars.trickplay, walk.sidecars.trickplay)
 	}
 	return nil
 }
@@ -671,7 +674,7 @@ type logicalTreeWalk struct {
 	orderDependent bool              // a later logical path won a claim race
 	files          []string
 	failures       []string
-	sidecars       SidecarListing
+	sidecars       *walkSidecars
 
 	qMu       sync.Mutex
 	cond      *sync.Cond
@@ -696,7 +699,7 @@ func newLogicalTreeWalk(mode walkMode, prior map[string]struct{}, recordSidecars
 		wideListings: make(chan struct{}, wideListingWorkers),
 	}
 	if recordSidecars {
-		w.sidecars = make(SidecarListing)
+		w.sidecars = newWalkSidecars()
 	}
 	w.cond = sync.NewCond(&w.qMu)
 	return w
@@ -1066,16 +1069,16 @@ func collectLogicalFilePaths(ctx context.Context, walkRoots []string, libraryTyp
 }
 
 // collectLogicalFilePathsAndSidecars is collectLogicalFilePaths that also
-// returns the local metadata sidecars in every directory a video walk read
-// (nil for other library types).
-func collectLogicalFilePathsAndSidecars(ctx context.Context, walkRoots []string, libraryType string, libraryRoots []string) ([]string, []string, SidecarListing, error) {
+// returns the sidecars in every directory a video walk read (nil for other
+// library types).
+func collectLogicalFilePathsAndSidecars(ctx context.Context, walkRoots []string, libraryType string, libraryRoots []string) ([]string, []string, *walkSidecars, error) {
 	filePaths := make([]string, 0)
 	visitedPhysicalDirs := make(map[string]struct{})
 	mode := walkModeFor(libraryType)
 	walkFailures := make([]string, 0)
-	var sidecars SidecarListing
+	var sidecars *walkSidecars
 	if mode == walkModeVideo || mode == walkModeMovie {
-		sidecars = make(SidecarListing)
+		sidecars = newWalkSidecars()
 	}
 
 	for _, rootPath := range walkRoots {
@@ -1169,11 +1172,11 @@ func (s *Scanner) scanPaths(
 		Message:      "Discovering media files",
 		CurrentScope: firstScope(reconcileRoots),
 	})
-	filePaths, walkFailures, sidecars, walkErr := collectLogicalFilePathsAndSidecars(ctx, walkRoots, folder.Type, folder.Paths)
+	filePaths, walkFailures, listings, walkErr := collectLogicalFilePathsAndSidecars(ctx, walkRoots, folder.Type, folder.Paths)
 	if walkErr != nil {
 		return nil, fmt.Errorf("walking media roots: %w", walkErr)
 	}
-	result.Sidecars = sidecars
+	listings.into(result)
 	slog.InfoContext(ctx, "scanner: discovered files", "component", "scanner",
 		"folder_id", folder.ID,
 		"scope", firstScope(reconcileRoots),
@@ -1377,7 +1380,7 @@ func (s *Scanner) scanPaths(
 		return result, ctx.Err()
 	}
 
-	extraStats := s.processExtraFiles(ctx, folder, extraCandidates, existingByPath, sidecars)
+	extraStats := s.processExtraFiles(ctx, folder, extraCandidates, existingByPath, result.Sidecars)
 	result.New += extraStats.New
 	result.Updated += extraStats.Updated
 	result.Unchanged += extraStats.Unchanged
@@ -2116,11 +2119,11 @@ func (s *Scanner) scanScope(
 		return nil, fmt.Errorf("getting existing files for folder %d path %q: %w", folder.ID, reconcileRoots[0], err)
 	}
 
-	filePaths, walkFailures, sidecars, walkErr := collectLogicalFilePathsAndSidecars(ctx, walkRoots, folder.Type, folder.Paths)
+	filePaths, walkFailures, listings, walkErr := collectLogicalFilePathsAndSidecars(ctx, walkRoots, folder.Type, folder.Paths)
 	if walkErr != nil {
 		return nil, fmt.Errorf("walking media roots for %q: %w", reconcileRoots[0], walkErr)
 	}
-	result.Sidecars = sidecars
+	listings.into(result)
 	slog.InfoContext(ctx, "scanner: discovered files", "component", "scanner",
 		"folder_id", folder.ID,
 		"scope", firstScope(reconcileRoots),
@@ -2156,7 +2159,7 @@ func (s *Scanner) scanScope(
 	result.Errors = int(run.errorCount.Load())
 	reportProgress(ctx, run.progress("reconciling", "Reconciling scan state"))
 
-	if err := s.processScopeExtras(ctx, folder, extraCandidates, sidecars, result); err != nil {
+	if err := s.processScopeExtras(ctx, folder, extraCandidates, result.Sidecars, result); err != nil {
 		return nil, err
 	}
 
@@ -2269,6 +2272,12 @@ func mergeScanResult(dst *ScanResult, src *ScanResult) {
 			dst.Sidecars = make(SidecarListing, len(src.Sidecars))
 		}
 		dst.Sidecars.merge(src.Sidecars)
+	}
+	if src.TrickplaySidecars != nil {
+		if dst.TrickplaySidecars == nil {
+			dst.TrickplaySidecars = make(TrickplaySidecarListing, len(src.TrickplaySidecars))
+		}
+		maps.Copy(dst.TrickplaySidecars, src.TrickplaySidecars)
 	}
 }
 

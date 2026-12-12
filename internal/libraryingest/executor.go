@@ -50,6 +50,13 @@ type LocalSidecarChecker interface {
 	CheckLocalSidecars(ctx context.Context, folderID int, scopePath string, listing scanner.SidecarListing) (reapplied []string, err error)
 }
 
+// TrickplaySidecarChecker records the seek-preview sidecars a scan of a
+// library saw, so files whose sidecars changed are imported again. listing
+// maps each directory the scan read to its sidecar names.
+type TrickplaySidecarChecker interface {
+	CheckSidecars(ctx context.Context, folderID int, listing map[string][]string) error
+}
+
 // FolderRepository provides scan bookkeeping for library ingest.
 type FolderRepository interface {
 	UpdateLastScanned(ctx context.Context, id int, scannedAt time.Time) error
@@ -131,8 +138,10 @@ type Executor struct {
 	// waiting the full production interval.
 	tvDrainSettleWindow time.Duration
 
-	mu      sync.Mutex
-	running []*runningClaim
+	mu sync.Mutex
+	// trickplaySidecars is set after scans may have started, so mu guards it.
+	trickplaySidecars TrickplaySidecarChecker
+	running           []*runningClaim
 	// waiting holds claims blocked behind an overlapping claim, in arrival
 	// order, so CancelLibrary reaches them before they start scanning.
 	waiting []*runningClaim
@@ -172,6 +181,16 @@ func (e *Executor) SetAvailabilityDetector(detector *notifications.AvailabilityD
 func (e *Executor) SetLocalSidecarChecker(checker LocalSidecarChecker) {
 	if e != nil {
 		e.localSidecars = checker
+	}
+}
+
+// SetTrickplaySidecarChecker makes scans of video libraries with seek
+// previews record the sidecars they saw.
+func (e *Executor) SetTrickplaySidecarChecker(checker TrickplaySidecarChecker) {
+	if e != nil {
+		e.mu.Lock()
+		e.trickplaySidecars = checker
+		e.mu.Unlock()
 	}
 }
 
@@ -446,6 +465,7 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 		}
 	}
 	e.checkLocalSidecars(scanCtx, folder, matchScopes, scanResult, result)
+	e.checkTrickplaySidecars(scanCtx, folder, scanResult)
 
 	if mode == scopeModeLibrary && e.folders != nil {
 		if err := e.folders.UpdateLastScanned(scanCtx, folder.ID, e.now().UTC()); err != nil {
@@ -614,6 +634,21 @@ func (e *Executor) checkLocalSidecars(ctx context.Context, folder *models.MediaF
 			slog.WarnContext(ctx, "library ingest: local sidecar check failed", "component", "libraryingest",
 				"folder_id", folder.ID, "scope", scopePath, "error", err)
 		}
+	}
+}
+
+// checkTrickplaySidecars records the seek-preview sidecars the scan saw. A
+// failure is logged, not returned: the next scan checks again.
+func (e *Executor) checkTrickplaySidecars(ctx context.Context, folder *models.MediaFolder, scanResult *scanner.ScanResult) {
+	e.mu.Lock()
+	checker := e.trickplaySidecars
+	e.mu.Unlock()
+	if checker == nil || scanResult == nil || len(scanResult.TrickplaySidecars) == 0 || !folder.TrickplayEnabled {
+		return
+	}
+	if err := checker.CheckSidecars(ctx, folder.ID, scanResult.TrickplaySidecars); err != nil && ctx.Err() == nil {
+		slog.WarnContext(ctx, "library ingest: seek preview sidecar check failed", "component", "libraryingest",
+			"folder_id", folder.ID, "error", err)
 	}
 }
 
