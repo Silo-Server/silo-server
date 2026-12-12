@@ -584,7 +584,8 @@ type FilelessSeasonSummary struct {
 // ListFilelessSummaries returns, in season order, the series' stored seasons
 // other than specials that have at least one listed, dated episode and no
 // episode in any library, whether it belongs to the season by ID or by number
-// (an admin can edit a season's number without its episodes'), with their
+// (an admin can edit a season's number without its episodes'; two checks, so
+// each uses its own index), with their
 // dated episodes split at today (a calendar date). Episodes are counted as
 // ListFilelessBySeasonID lists them.
 func (r *SeasonRepository) ListFilelessSummaries(ctx context.Context, seriesID string, today time.Time) ([]FilelessSeasonSummary, error) {
@@ -599,8 +600,13 @@ func (r *SeasonRepository) ListFilelessSummaries(ctx context.Context, seriesID s
 		  AND NOT EXISTS (
 			SELECT 1
 			FROM episodes
-			WHERE (episodes.season_id = s.content_id
-			       OR (episodes.series_id = s.series_id AND episodes.season_number = s.season_number))
+			WHERE episodes.season_id = s.content_id
+			  AND ` + episodeAvailabilityPredicate + `
+		  )
+		  AND NOT EXISTS (
+			SELECT 1
+			FROM episodes
+			WHERE episodes.series_id = s.series_id AND episodes.season_number = s.season_number
 			  AND ` + episodeAvailabilityPredicate + `
 		  )
 		GROUP BY s.season_number

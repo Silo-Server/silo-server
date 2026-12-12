@@ -831,7 +831,9 @@ while the setting is off: an invalid artwork parameter such as `image_size` or `
 the seasons of a series item that no library has a file for, in season order, so a season picker
 can show them beside the seasons `listSeriesSeasons` returns (which leaves them out). A season is
 listed when it has a season row, a number above 0 (specials stay hidden), at least one listed
-episode with an `air_date`, and no episode of that season number in any library. Each entry
+episode with an `air_date`, and no episode in any library that belongs to it, either by the
+season row (`season_id`) or by its season number. Matching both keeps a season whose number an
+admin edited off the list while its episodes still carry the old number. Each entry
 carries `content_id`, `season_number`, `title`, `poster_url` and `poster_thumbhash`,
 `first_air_date` and `last_air_date` (the span of its dated episodes), and
 `aired_episode_count` and `upcoming_episode_count`. `state` is `missing` when an episode aired
