@@ -2,6 +2,7 @@ package intromarkers
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"math"
@@ -13,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/database"
+	"github.com/Silo-Server/silo-server/internal/markers"
 	"github.com/Silo-Server/silo-server/internal/mediaartifact"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/scanner"
@@ -435,5 +437,62 @@ func TestCorrectDisplacedIntroOnEachComparedVersion(t *testing.T) {
 	var start float64
 	if err := pool.QueryRow(ctx, "SELECT intro_start FROM media_files WHERE id=$1", source).Scan(&start); err != nil || start != 730 {
 		t.Fatalf("new chapter outside the sample: start=%v, err=%v", start, err)
+	}
+}
+
+// A probe can change chapter evidence without invalidating the audio marker.
+// Only a scan that saw the new chapter may restore it when the match is lost.
+func TestChapterFallbackAfterProbePostgres(t *testing.T) {
+	pool := movieTestPool(t)
+	ctx := t.Context()
+	id := seedSilenceBackfillFixture(t, pool)[0]
+	var ep string
+	if err := pool.QueryRow(ctx, `
+		UPDATE media_files SET intro_start = 12, intro_end = 62, intro_markers_algorithm = $2
+		WHERE id = $1 RETURNING episode_id`, id, markers.ChromaprintDisplacedAlgorithm).Scan(&ep); err != nil {
+		t.Fatal(err)
+	}
+	repo := NewRepository(pool)
+	a := &Analyzer{repo: repo, config: DefaultConfig("ffmpeg"), logger: slog.New(slog.DiscardHandler)}
+	read := func() Candidate {
+		t.Helper()
+		files, err := repo.ListCandidatesForEpisode(ctx, ep)
+		if err != nil || len(files) != 1 {
+			t.Fatalf("loading candidate: count=%d, err=%v", len(files), err)
+		}
+		return files[0]
+	}
+	before := read()
+	if _, err := pool.Exec(ctx, `
+		UPDATE media_files SET chapters = '[{"title":"Opening","start_seconds":730,"end_seconds":779}]'
+		WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	err := a.reconcileUnmatchedIntro(ctx, before, false, &RunSummary{})
+	after := read()
+	if !after.marker(kindIntro).present() {
+		t.Fatal("obsolete fallback cleared the audio marker")
+	}
+	if !errors.Is(err, scanner.ErrStaleMarkerUpdate) || *after.IntroStart != 12 || *after.IntroEnd != 62 {
+		t.Fatalf("obsolete fallback: intro=%.3f–%.3f, err=%v", *after.IntroStart, *after.IntroEnd, err)
+	}
+	// A scheduled chapter pass can also replace a correction when the
+	// chapter duration has changed since the original match.
+	_, summary, _, _ := a.processChapterCandidates(ctx, []Candidate{before}, chapterProcessingOptions{})
+	if len(summary.Errors) == 0 || summary.ChapterMarkersWritten != 0 {
+		t.Fatalf("scheduled scan accepted a stale chapter: wrote=%d, errors=%v", summary.ChapterMarkersWritten, summary.Errors)
+	}
+	// Thumbnail generation updates the same column without changing timing.
+	if _, err := pool.Exec(ctx, `
+		UPDATE media_files SET chapters = jsonb_set(chapters, '{0,thumbnail_path}', '"frame.jpg"')
+		WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.reconcileUnmatchedIntro(ctx, after, false, &RunSummary{}); err != nil {
+		t.Fatal(err)
+	}
+	got := read()
+	if !got.marker(kindIntro).present() || *got.IntroStart != 730 || *got.IntroEnd != 779 {
+		t.Fatal("retry did not restore the new 730–779 second chapter")
 	}
 }

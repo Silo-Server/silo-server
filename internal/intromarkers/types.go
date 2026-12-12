@@ -292,8 +292,8 @@ type Candidate struct {
 	MarkersSource *string
 }
 
-// expectedFile preserves the file identity for writes and the observed
-// intro for replacements and withdrawals that race with another analysis.
+// expectedFile preserves the file identity, intro and chapter evidence an
+// analysis read before a concurrent scan or probe can change them.
 func (c Candidate) expectedFile() *models.MediaFile {
 	return &models.MediaFile{
 		ID:             c.FileID,
@@ -306,6 +306,7 @@ func (c Candidate) expectedFile() *models.MediaFile {
 		FileSize:       c.FileSize,
 		FileModifiedAt: c.FileModifiedAt,
 		Duration:       int(c.DurationSeconds),
+		Chapters:       c.Chapters,
 
 		IntroStart:             c.IntroStart,
 		IntroEnd:               c.IntroEnd,

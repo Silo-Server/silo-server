@@ -29,7 +29,7 @@ var (
 	// ErrFileChanged means a media file's bytes changed since a reader saw
 	// them (FileRevision), so a result made from them is not written.
 	ErrFileChanged       = errors.New("media file changed since it was read")
-	ErrStaleMarkerUpdate = errors.New("marker result superseded by a newer file identity")
+	ErrStaleMarkerUpdate = errors.New("marker inputs changed since they were read")
 	// ErrStaleCopySafetyScan reports that a multi-PPS verdict was computed from
 	// a generation of the file the row no longer holds — it was rewritten (or
 	// removed) while the scan ran. The verdict is not wrong, it just describes
@@ -1329,7 +1329,7 @@ func (r *FileRepository) WithdrawScannerMarker(ctx context.Context, fileID int, 
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	state, err := loadMarkerMutationState(ctx, tx, fileID)
+	state, err := loadMarkerMutationState(ctx, tx, fileID, false)
 	if err != nil {
 		return false, err
 	}
@@ -1392,6 +1392,14 @@ func (s segmentState) matchesIntro(file *models.MediaFile) bool {
 		return s.detectedAt == file.IntroMarkersDetectedAt
 	}
 	return s.detectedAt.Equal(*file.IntroMarkersDetectedAt)
+}
+
+// A probe can revise the chapters without changing the file identity.
+// Compare the ordered inputs to intro detection, ignoring thumbnail updates.
+func sameIntroChapters(a, b []models.MediaChapter) bool {
+	return slices.EqualFunc(a, b, func(x, y models.MediaChapter) bool {
+		return x.Title == y.Title && x.StartSeconds == y.StartSeconds && x.EndSeconds == y.EndSeconds
+	})
 }
 
 // UpsertAndClearMarkers applies manual marker sets and clears in one row-locking
@@ -1546,7 +1554,8 @@ func (r *FileRepository) upsertAndClearMarkers(ctx context.Context, fileID int, 
 	}
 	defer tx.Rollback(ctx)
 
-	state, err := loadMarkerMutationState(ctx, tx, fileID)
+	replaceIntro := update != nil && update.ReplaceScannerIntro
+	state, err := loadMarkerMutationState(ctx, tx, fileID, replaceIntro)
 	if err != nil {
 		return false, err
 	}
@@ -1554,12 +1563,13 @@ func (r *FileRepository) upsertAndClearMarkers(ctx context.Context, fileID int, 
 		return false, ErrStaleMarkerUpdate
 	}
 	before := state
-	if update != nil && update.ReplaceScannerIntro {
-		// Only this observed local result can yield to a lower ranked
-		// detector. The row stays locked through validation and the write.
+	if replaceIntro {
+		// Only the observed scanner result can be replaced. The row stays
+		// locked through validation and the write.
 		if update.MarkersSource != models.MarkerSourceScanner || update.IntroStart == nil || update.IntroEnd == nil ||
 			update.ExpectedFile == nil || existingSegmentPayload(state.intro, state.existingSource).Source != models.MarkerSourceScanner ||
-			!state.intro.matchesIntro(update.ExpectedFile) {
+			!state.intro.matchesIntro(update.ExpectedFile) ||
+			!sameIntroChapters(state.file.Chapters, update.ExpectedFile.Chapters) {
 			return false, ErrStaleMarkerUpdate
 		}
 		state.intro = segmentState{}
@@ -1619,7 +1629,7 @@ func markerClearFlags(segments []string) (markerSegmentFlags, error) {
 	return flags, nil
 }
 
-func loadMarkerMutationState(ctx context.Context, tx pgx.Tx, fileID int) (markerMutationState, error) {
+func loadMarkerMutationState(ctx context.Context, tx pgx.Tx, fileID int, checkChapters bool) (markerMutationState, error) {
 	var state markerMutationState
 	var ranges []models.MarkerSegment
 	if err := tx.QueryRow(ctx,
@@ -1657,11 +1667,11 @@ func loadMarkerMutationState(ctx context.Context, tx pgx.Tx, fileID int) (marker
                 marker_segments, id, COALESCE(file_hash, ''), COALESCE(file_size, 0), file_modified_at,
                 COALESCE(content_id, ''), COALESCE(episode_id, ''), COALESCE(extra_id, ''),
                 COALESCE(season_number, 0), COALESCE(episode_number, 0),
-                CASE WHEN intro_markers_algorithm LIKE 'chapter:%'
+                CASE WHEN $2::boolean OR intro_markers_algorithm LIKE 'chapter:%'
                        OR COALESCE(intro_markers_source, markers_source) IN ('online', 'plugin')
                      THEN chapters END
          FROM media_files WHERE id = $1 FOR UPDATE`,
-		fileID,
+		fileID, checkChapters,
 	).Scan(
 		&state.duration,
 		&state.existingSource,

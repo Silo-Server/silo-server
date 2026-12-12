@@ -196,8 +196,8 @@ type MarkerUpdate struct {
 	MarkersConfidence  *float64
 	MarkersAlgorithm   string
 
-	// ReplaceScannerIntro exchanges the scanner intro in ExpectedFile for
-	// another local result under the same row lock.
+	// ReplaceScannerIntro exchanges the scanner intro only if the stored
+	// marker and chapter evidence still match ExpectedFile under the row lock.
 	ReplaceScannerIntro bool
 
 	// Optional per-segment provenance overrides. When set for a segment,

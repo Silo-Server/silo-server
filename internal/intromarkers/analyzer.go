@@ -923,6 +923,9 @@ func (a *Analyzer) processChapterCandidates(ctx context.Context, candidates []Ca
 			continue
 		}
 		patch := introPatch(candidate, segment)
+		// A new probe can supersede a correction. Check that this is still
+		// the chapter list we read before replacing the audio marker.
+		patch.ReplaceScannerIntro = candidate.holdsDisplacedCorrection()
 		applied, patchErr := a.repo.PatchMarker(ctx, patch)
 		if patchErr != nil {
 			summary.Errors = append(summary.Errors, patchErr.Error())

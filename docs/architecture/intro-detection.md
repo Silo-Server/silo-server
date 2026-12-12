@@ -233,9 +233,13 @@ identifier), as after a stricter matching rule or a change to the season's
 files. If the file has a usable intro chapter without a preceding recap,
 the scanner restores it even if it falls outside the audio sample. Both
 this fallback and a correction of a displaced chapter replace the observed
-scanner marker in one transaction. The writer checks the file and the
-previous marker under a row lock. A failed replacement leaves the old
-marker available for playback until the next attempt. Without a fallback,
+scanner marker in one transaction. Under a row lock the writer checks the
+file identity, the previous marker and the chapter titles and bounds in
+order. The chapter pass also checks those inputs before replacing a
+previous correction. A new probe can change the chapters even when the
+file identity stays the same. Thumbnail updates do not affect this check.
+A failed replacement leaves the old marker available for playback until
+the next attempt. Without a fallback,
 `WithdrawMarker` clears only the scanner result that the comparison read.
 Only a comparison over the whole season group withdraws: a group with a
 failed or deferred fingerprint, or with a file left out because a manual or

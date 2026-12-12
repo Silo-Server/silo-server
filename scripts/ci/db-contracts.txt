@@ -953,6 +953,7 @@
 # A season scan repairs displaced intro chapters and duplicate online timings.
 ./internal/intromarkers TestReconcileRecapOffsetIntrosPostgres
 ./internal/intromarkers TestCorrectDisplacedIntroOnEachComparedVersion
+./internal/intromarkers TestChapterFallbackAfterProbePostgres
 
 # Credits tail failures replace legacy metadata verdicts and back off.
 ./internal/intromarkers TestMovieTailFailureReplacesMetadataUnusableRowPostgres
