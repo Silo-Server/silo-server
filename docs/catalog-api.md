@@ -264,10 +264,10 @@ it is full, so it does not rate the rest of the filmography, though a page
 whose titles are mostly above the ceiling keeps rating until it fills or the
 filmography ends; ratings are cached for every profile. A title whose rating
 cannot be fetched is hidden like an unrated one, rather than failing the list.
-When TMDB cannot be reached, because the credits call fails or a rating
-lookup fails before the page holds a title, the list answers `503`
-`dependency_unavailable` with `Retry-After`, so a client shows a retry instead
-of an empty list. A page that already holds titles when a round of lookups all
+When TMDB cannot be reached, because the credits call fails or, while a page
+holds no title yet, a round of rating lookups has a failure and yields no
+title, the list answers `503` `dependency_unavailable` with `Retry-After`, so a
+client shows a retry instead of an empty list. A page that already holds titles when a round of lookups all
 fail ends there with `has_more`, and the next page meets the outage itself.
 
 A profile blocked from requests is refused with `403`.
