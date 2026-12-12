@@ -489,6 +489,32 @@ Direct connections and requests through a network access provider, whose plugin 
 header itself, spend only the per-client budget. An exhausted budget answers 429 with
 `Retry-After`.
 
+Jellyfin clients such as Infuse can sign in several times at once every few minutes.
+Devices in one household often share an address. When the `login` budget or the proxy's
+share runs out, `POST /Users/AuthenticateByName` can still proceed if the server recognizes
+the device at that address for the sign-in name. The server uses the `DeviceId` in the
+`MediaBrowser` authorization and the `Username` in the request. For a name with a profile
+suffix it checks the part before the last `#`, such as `alice` for `alice#Kids`.
+
+A correct password makes the device known for the account's own sign-in names (username
+and email) for 30 days. This also covers the directory username used to sign in when
+no Silo account answers to that name. The server checks the device as well as the
+address because several households can share an address.
+
+The same [address rules](#sign-in-attempts-per-name) apply as for known addresses.
+The server keeps the 32 most recent device and address pairs per name,
+separately from its 32 known addresses (`ratelimit.SignInTrustMaxAddresses`). Without
+Redis, a restart clears both histories. An account that takes over a deleted account's
+name within 30 days inherits the devices known for that name. The new account's password
+and [attempt budget](#sign-in-attempts-per-name) still apply, including the repeat rules.
+
+The request body must be one JSON object of at most 64 KiB with a single `Username`
+field, in any letter case. The exception excludes native sign-in and authenticated
+requests such as directory linking. Each check can require a lookup, so checks have
+their own limit per address of ten times the `login` budget. Behind a proxy the limit
+for the connection's address is ten times that again. The general per-address and
+global request budgets still apply.
+
 ### When the server is too busy to check a password
 
 Every bcrypt hash and comparison, for account passwords and profile PINs alike, runs
@@ -579,6 +605,37 @@ password ends in a `#PIN` part counts twice, whether or not the name has a local
 because it may check the password both with and without that part.
 Attempts are counted before the password is checked, so concurrent guesses cannot overrun
 the limit.
+
+Clients such as Infuse can send several copies of one sign-in at once and retry an old
+password every few minutes. To keep those copies from locking the name, each budget counts
+a distinct password check once per window. Up to 100 repeats per budget and window
+(`ratelimit.SignInMaxRepeats`) go uncounted. Later repeats count like new attempts.
+A locked budget refuses repeats like any other attempt.
+
+The server still checks the password on each admitted request. The operation returns its
+usual result, such as 401 for an incorrect sign-in password or 422 at
+`body.directory_password` for incorrect directory credentials during linking.
+A directory can count each check toward its own limits.
+
+The server identifies a check by a keyed hash of the budget name, the name as typed, the
+password, its role and the requested provider. The roles distinguish the full password,
+the fallback without its `#PIN` part and a directory password being linked. The provider
+is empty for automatic routing and identifies the installation for linking. A different
+typed name, role or requested provider therefore counts as a separate check.
+Jellyfin includes the profile suffix in this name. Audiobookshelf selects the profile
+separately and passes only the account name to the password check.
+
+The hash uses the typed name so the count does not reveal which accounts exist. If a name
+starts resolving to another account after a deletion or rename, its existing IDs still
+apply until the window ends or a successful sign-in clears them. The hash key derives
+from the server's token signing secret (`auth.jwt_secret`), which Redis never holds.
+The store keeps only the first 128 bits of each hash, at most one per counted attempt,
+until the budget resets or expires.
+
+During a rolling upgrade, older API servers still count every copy and reset only the
+original counter. A new window started by an older server can retain repeat history
+from the previous window. The new counting rules apply consistently once all API
+servers run the new version and those windows have expired or reset.
 
 A locked name answers 429 with `Retry-After` giving the seconds left:
 
