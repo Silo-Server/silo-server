@@ -7,6 +7,7 @@ import {
   fixtureClientPlaybackContextV3,
   fixturePlanV3,
 } from "./protocol-v3.fixtures";
+import { PLAN_SUMMARY_WAIT_MS, reportRouteEventV2 } from "./route-events-v2";
 import { resetSessionMutations, sessionInstallation } from "./session-mutations";
 import { playbackCapabilitiesV2, resetPlaybackCapabilitiesV2, startPlaybackV2 } from "./start-v2";
 
@@ -96,6 +97,52 @@ describe("startPlaybackV2", () => {
     );
     await startPlaybackV2(config, fixtureStartRequestV3());
     expect(startEnded).not.toHaveBeenCalled();
+  });
+
+  // The ending plan's summary may lift a learned limit the start would plan under.
+  it("sends the start after the plan summaries in flight, waiting at most a second", async () => {
+    vi.useFakeTimers();
+    const sent: string[] = [];
+    const answers: (() => void)[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith("/route-events")) {
+          sent.push("summary");
+          return new Promise<Response>((resolve) => {
+            answers.push(() => resolve(new Response(null, { status: 202 })));
+          });
+        }
+        if (url.endsWith("/playback/start")) sent.push("start");
+        return url.endsWith("/capabilities") ? json(capabilities) : json(wireDecision(), 201);
+      }),
+    );
+    const summary = {
+      protocol_version: 3,
+      playback_attempt_id: "attempt-0123456789",
+      event: "plan_summary" as const,
+      diagnostics: {},
+    };
+    try {
+      void reportRouteEventV2(config, capabilities.installation_id, summary);
+      const started = startPlaybackV2(config, fixtureStartRequestV3());
+      await vi.advanceTimersByTimeAsync(10);
+      expect(sent).toEqual(["summary"]);
+      answers.shift()!();
+      await started;
+      expect(sent).toEqual(["summary", "start"]);
+      // A summary that never answers holds the next start back for one second only.
+      void reportRouteEventV2(config, capabilities.installation_id, summary);
+      const late = startPlaybackV2(config, fixtureStartRequestV3());
+      await vi.advanceTimersByTimeAsync(PLAN_SUMMARY_WAIT_MS - 10);
+      expect(sent).toEqual(["summary", "start", "summary"]);
+      await vi.advanceTimersByTimeAsync(10);
+      await late;
+      expect(sent).toEqual(["summary", "start", "summary", "start"]);
+    } finally {
+      for (const answer of answers) answer();
+    }
   });
 
   it("requires advertised support before starting playback with a fixed version", async () => {

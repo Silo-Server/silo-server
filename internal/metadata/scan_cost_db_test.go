@@ -1261,77 +1261,57 @@ func scanCostLibraryBudget(kind string) scanCostBudget {
 	if kind == "movies" {
 		return scanCostBudget{
 			writes: map[string]scanCostTuples{
-				// legitimate: 1 last-scanned update; debt: 1 warning rewrite.
-				"media_folders": {upd: 2},
-				// debt: replace unchanged group-location pairs.
-				"media_group_locations": {ins: 40, del: 40},
+				// legitimate: 1 last-scanned update.
+				"media_folders": {upd: 1},
 				// legitimate: one-time cleanup; the next sync deletes the rows of the four untagged titles, whose queued match failed
 				// and which the post-scan retry then matched without deleting the row.
 				"movie_match_queue": {del: 4},
-				// debt: replace unchanged observed locations.
-				"observed_media_locations": {ins: 40, del: 40},
-				// debt: replace unchanged groups.
-				"scanned_media_groups": {ins: 40, del: 40},
-				// debt: rewrite root last-seen state.
-				"scanned_media_roots": {upd: 40},
 				// legitimate: sighting writes; last_seen_at is a shown sighting time the admin Skipped Roots list sorts on.
 				"skipped_media_roots": {upd: 4},
 			},
-			statements:  map[string]int64{"finalize": 4, "match": 14, "other": 277},
-			folderReads: 6,
+			// other includes the removed-path sweep: three batches of two statements (folder lock, delete).
+			statements:  map[string]int64{"finalize": 4, "match": 12, "other": 93},
+			folderReads: 4,
 		}
 	}
 	return scanCostBudget{
 		writes: map[string]scanCostTuples{
-			// legitimate: 1 last-scanned update; debt: 1 warning rewrite.
-			"media_folders": {upd: 2},
-			// debt: replace unchanged group-location pairs.
-			"media_group_locations": {ins: 6, del: 6},
-			// debt: replace unchanged observed locations.
-			"observed_media_locations": {ins: 6, del: 6},
-			// debt: replace unchanged groups.
-			"scanned_media_groups": {ins: 6, del: 6},
-			// debt: rewrite root last-seen state.
-			"scanned_media_roots": {upd: 6},
+			// legitimate: 1 last-scanned update.
+			"media_folders": {upd: 1},
+			// legitimate: one-time cleanup; the next sync deletes the row of the untagged show, whose queued match failed
+			// and which the post-scan retry then matched without deleting the row.
+			"series_root_match_queue": {del: 1},
 			// legitimate: sighting writes; last_seen_at is a shown sighting time the admin Skipped Roots list sorts on.
 			"skipped_media_roots": {upd: 1},
 		},
-		statements:  map[string]int64{"finalize": 4, "match": 14, "other": 107},
-		folderReads: 6,
+		// other includes the removed-path sweep: three batches of two statements (folder lock, delete).
+		statements:  map[string]int64{"finalize": 4, "match": 12, "other": 93},
+		folderReads: 4,
 	}
 }
 
 // scanCostScopeBudget is the budget of a no-op IngestSubtree on the recipe's scope.
 func scanCostScopeBudget(kind string) scanCostBudget {
 	if kind == "movies" {
-		// The scope is one title's folder: its group and locations lie inside it.
+		// The scope is one title's folder: its group and locations lie inside it,
+		// and an unchanged scope writes nothing.
 		return scanCostBudget{
-			writes: map[string]scanCostTuples{
-				// debt: replace the scope's unchanged group-location pair.
-				"media_group_locations": {ins: 1, del: 1},
-				// debt: replace the scope's unchanged observed location.
-				"observed_media_locations": {ins: 1, del: 1},
-				// debt: replace the scope's unchanged group.
-				"scanned_media_groups": {ins: 1, del: 1},
-				// debt: rewrite the scope's root last-seen state.
-				"scanned_media_roots": {upd: 1},
-			},
-			statements:  map[string]int64{"finalize": 2, "match": 7, "other": 56},
+			writes:      map[string]scanCostTuples{},
+			statements:  map[string]int64{"finalize": 2, "match": 5, "other": 55},
 			folderReads: 4,
 		}
 	}
-	// The scope is one season: its group, locations and root lie above it, so no
-	// group or location row is written, but the ancestor series root's snapshot is.
+	// The scope is one season: its group, locations and root lie above it, so the
+	// scan writes none of them, and the ancestor series root's snapshot is not
+	// written either: a complete scan writes only the roots at or under its scope.
 	return scanCostBudget{
 		writes: map[string]scanCostTuples{
 			// legitimate: checked_at of the item record whose folder digest the narrower scan keeps
 			// (LocalSidecarRepository.AdvanceFolderDigest in internal/metadata/local_sidecar_repo.go); not this arc's to remove.
 			"local_sidecar_fingerprints": {upd: 1},
-			// debt: rewrite the ancestor series root's last-seen state.
-			"scanned_media_roots": {upd: 1},
 		},
-		statements:  map[string]int64{"finalize": 2, "match": 7, "other": 87},
-		folderReads: 6,
+		statements:  map[string]int64{"finalize": 2, "match": 5, "other": 84},
+		folderReads: 4,
 	}
 }
 
@@ -1367,8 +1347,108 @@ func scanCostCheckNoop(t testing.TB, label string, pass scanCostPass, files int,
 		t.Errorf("scan-cost %s drain polls: observed %d, want >= 1; drain statements=%d", label, pass.polls, tracer.statements["drain"])
 	}
 	// Each drain poll issues the same statements, so the drain budget is per poll.
-	const statementsPerPoll int64 = 3
+	const statementsPerPoll int64 = 1
 	scanCostCheckValue(t, label+" drain statements", tracer.statements["drain"], pass.polls*statementsPerPoll)
+}
+
+// scanCostSnapshotTables are the four scanner snapshot tables with the columns
+// that name their rows, in primary-key order.
+var scanCostSnapshotTables = []struct{ name, order string }{
+	{"media_group_locations", "group_key_version, content_group_key, observed_root_path"},
+	{"observed_media_locations", "observed_root_path"},
+	{"scanned_media_groups", "group_key_version, content_group_key"},
+	{"scanned_media_roots", "root_path"},
+}
+
+// scanCostRowVersion is one stored row as the heap holds it: where, which
+// transaction wrote it, which transaction locked or deleted it, and its content.
+type scanCostRowVersion struct {
+	ctid, xmin, xmax, body string
+}
+
+// changes names what differs between two reads of one row. xmax moves when a
+// row is locked, which the tuple counters do not see.
+func (row scanCostRowVersion) changes(other scanCostRowVersion) []string {
+	var parts []string
+	if row.ctid != other.ctid {
+		parts = append(parts, "ctid")
+	}
+	if row.xmin != other.xmin {
+		parts = append(parts, "xmin")
+	}
+	if row.xmax != other.xmax {
+		parts = append(parts, "xmax")
+	}
+	if row.body != other.body {
+		parts = append(parts, "row")
+	}
+	return parts
+}
+
+// scanCostSnapshotRows reads every row of folderID in the four snapshot tables,
+// with the identity of its heap tuple, on a pool of its own that closes before it
+// returns.
+func scanCostSnapshotRows(t testing.TB, config *pgxpool.Config, folderID int) map[string][]scanCostRowVersion {
+	t.Helper()
+	pool, err := scanCostOpenPool(t.Context(), config, nil)
+	if err != nil {
+		t.Fatalf("scan-cost snapshot read pool: %v", err)
+	}
+	defer pool.Close()
+	rows := make(map[string][]scanCostRowVersion, len(scanCostSnapshotTables))
+	for _, table := range scanCostSnapshotTables {
+		result, err := pool.Query(t.Context(), `SELECT t.ctid::text, t.xmin::text, t.xmax::text, to_jsonb(t)::text
+			FROM `+table.name+` t WHERE t.media_folder_id = $1 ORDER BY `+table.order, folderID)
+		if err != nil {
+			t.Fatalf("scan-cost snapshot read %s: %v", table.name, err)
+		}
+		for result.Next() {
+			var row scanCostRowVersion
+			if err := result.Scan(&row.ctid, &row.xmin, &row.xmax, &row.body); err != nil {
+				result.Close()
+				t.Fatalf("scan-cost snapshot read %s row: %v", table.name, err)
+			}
+			rows[table.name] = append(rows[table.name], row)
+		}
+		result.Close()
+		if err := result.Err(); err != nil {
+			t.Fatalf("scan-cost snapshot read %s rows: %v", table.name, err)
+		}
+	}
+	return rows
+}
+
+// scanCostCheckSnapshotsUntouched fails unless every snapshot row of the folder
+// is the same heap tuple after a no-op pass as before it: same place, same
+// writer, no lock or delete mark, same content. The tuple counters count only
+// inserts, updates and deletes; xmax catches the row lock an equal row would
+// take if a write path skipped its equality filter. Each table must hold rows
+// before the pass, or the check would pass on an empty fixture.
+func scanCostCheckSnapshotsUntouched(t testing.TB, label string, before, after map[string][]scanCostRowVersion) {
+	t.Helper()
+	for _, table := range scanCostSnapshotTables {
+		was, now := before[table.name], after[table.name]
+		if len(was) == 0 {
+			t.Errorf("scan-cost %s snapshot %s: observed 0 rows before the pass, want rows", label, table.name)
+			continue
+		}
+		if len(was) != len(now) {
+			t.Errorf("scan-cost %s snapshot %s: observed %d rows after the pass, want %d", label, table.name, len(now), len(was))
+			continue
+		}
+		changed, first := 0, ""
+		for i := range was {
+			if parts := was[i].changes(now[i]); len(parts) > 0 {
+				if changed == 0 {
+					first = fmt.Sprintf("row %d changed [%s] before %+v after %+v", i, strings.Join(parts, " "), was[i], now[i])
+				}
+				changed++
+			}
+		}
+		if changed > 0 {
+			t.Errorf("scan-cost %s snapshot %s: observed %d of %d rows changed, want 0; first: %s", label, table.name, changed, len(was), first)
+		}
+	}
 }
 
 func scanCostGate(t *testing.T, kind string) {
@@ -1397,19 +1477,25 @@ func scanCostGate(t *testing.T, kind string) {
 	if t.Failed() {
 		t.FailNow()
 	}
+	rows := scanCostSnapshotRows(t, config, folder.ID)
 	second := scanCostIngest(t, config, nil, &folder, probe, provider, "")
 	scanCostCheckNoop(t, "library no-op", second, tree.wantFiles, scanCostLibraryBudget(kind))
+	afterLibrary := scanCostSnapshotRows(t, config, folder.ID)
+	scanCostCheckSnapshotsUntouched(t, "library no-op", rows, afterLibrary)
 	third := scanCostIngest(t, config, nil, &folder, probe, provider, tree.scope)
 	scanCostCheckNoop(t, "scoped no-op", third, tree.scopeFiles, scanCostScopeBudget(kind))
+	scanCostCheckSnapshotsUntouched(t, "scoped no-op", afterLibrary, scanCostSnapshotRows(t, config, folder.ID))
 }
 
 // TestScanCostNoopRescanDB measures a whole-library ingest twice, then a
 // selective subtree ingest, on owned movie and series databases. Each no-op
 // pass pins outcomes, probes, provider calls, per-table writes, and per-phase
-// statements, including concurrent drain polls. The series case takes about 12 s
-// because its first pass waits out the executor's fixed 11 s TV settle window
-// (scopedTVDrainSettleWindow in internal/libraryingest/executor.go); the real
-// ingest path, not a shortened window, is what the gate measures.
+// statements, including concurrent drain polls, and requires every row the
+// folder holds in the four scan snapshot tables to be the same heap tuple
+// afterwards (same place, writer, lock mark and content), which the tuple
+// counters do not show for a row lock. Completed directory scans flush the TV
+// queue's quiet window when the matcher supports it; otherwise the series first
+// pass waits out the executor's fixed 11 s settle window.
 func TestScanCostNoopRescanDB(t *testing.T) {
 	t.Run("movies", func(t *testing.T) {
 		scanCostGate(t, "movies")

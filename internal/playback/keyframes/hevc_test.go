@@ -47,7 +47,7 @@ func TestHEVCKeyframeIsIDRReadsTheFirstSlice(t *testing.T) {
 				t.Fatalf("keyframes = %v, want at least 3", idx.Keyframes)
 			}
 			for k := range idx.Keyframes {
-				idr, err := idx.HEVCKeyframeIsIDR(k)
+				idr, err := idx.HEVCKeyframeIsIDR(t.Context(), k)
 				if err != nil {
 					t.Fatalf("keyframe %d at %gs: %v", k, idx.Keyframes[k], err)
 				}
@@ -63,7 +63,7 @@ func TestHEVCKeyframeIsIDRReadsTheFirstSlice(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := idx.HEVCKeyframeIsIDR(0); !errors.Is(err, ErrNoHEVCBlock) {
+		if _, err := idx.HEVCKeyframeIsIDR(t.Context(), 0); !errors.Is(err, ErrNoHEVCBlock) {
 			t.Fatalf("err = %v, want ErrNoHEVCBlock", err)
 		}
 	})
