@@ -2,6 +2,7 @@ package jellycompat
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -1907,31 +1908,27 @@ type jellyfinSubtitleTrackEvent struct {
 	EndPositionTicks   int64  `json:"EndPositionTicks"`
 }
 
-func writeJellyfinJSONSubtitleResponse(w http.ResponseWriter, data []byte) error {
-	cues, err := subtitles.ParseCues(data)
-	if err != nil {
-		return err
+// jellyfinJSONSubtitle encodes WebVTT cues as Jellyfin's JSON subtitle
+// document (TrackEvents).
+func jellyfinJSONSubtitle(data []byte) ([]byte, error) {
+	events := []jellyfinSubtitleTrackEvent{}
+	if bytes.Contains(data, []byte(" --> ")) {
+		cues, err := subtitles.ParseCues(data)
+		if err != nil {
+			return nil, err
+		}
+		for i, cue := range cues {
+			events = append(events, jellyfinSubtitleTrackEvent{
+				ID:                 strconv.Itoa(i + 1),
+				Text:               strings.Join(cue.Lines, "\n"),
+				StartPositionTicks: int64(cue.Start / (100 * time.Nanosecond)),
+				EndPositionTicks:   int64(cue.End / (100 * time.Nanosecond)),
+			})
+		}
 	}
-	events := make([]jellyfinSubtitleTrackEvent, 0, len(cues))
-	for i, cue := range cues {
-		events = append(events, jellyfinSubtitleTrackEvent{
-			ID:                 strconv.Itoa(i + 1),
-			Text:               strings.Join(cue.Lines, "\n"),
-			StartPositionTicks: int64(cue.Start / (100 * time.Nanosecond)),
-			EndPositionTicks:   int64(cue.End / (100 * time.Nanosecond)),
-		})
-	}
-	payload, err := json.Marshal(struct {
+	return json.Marshal(struct {
 		TrackEvents []jellyfinSubtitleTrackEvent `json:"TrackEvents"`
 	}{TrackEvents: events})
-	if err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Content-Length", strconv.Itoa(len(payload)))
-	w.WriteHeader(http.StatusOK)
-	_, err = w.Write(payload)
-	return err
 }
 
 // HandleSessionPlaying handles POST /Sessions/Playing.

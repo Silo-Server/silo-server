@@ -1,0 +1,95 @@
+package naming
+
+import (
+	"math/rand"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// The prefilters in fastmatch.go must never reject text their regexp
+// matches, and the hand-written matchers must return what their regexp
+// returns. A pattern edited without its prefilter fails here.
+func TestFastMatchersAgreeWithRegexps(t *testing.T) {
+	t.Parallel()
+
+	pieces := []string{
+		"a", "S", "s", "x", "X", "e", "E", "k", "K", "p", "i", "d", "b", "t", "T", "0", "1", "2", "9", "19", "20", "2016",
+		" ", "  ", ".", "..", "_", "-", "(", ")", "[", "]", "{", "}", "\t", "\n", "'", "&",
+		"tmdb", "imdb", "tvdb", "tt1234567", "season", "Season", "temporada", "kausi", "series", "part", "cd", "disc", "pt",
+		"multi", "MULTI", "1080p", "4k", "x264", "h.265", "1920x1080", "aac", "DDP5.1", "dts", "hdr", "web-dl", "BluRay",
+		"remux", "atmos", "dv", "edition",
+		"hevc", "avc", "av1", "xvid", "divx", "mpeg-4", "eac3", "flac", "opus", "truehd", "uhd", "ultra hd", "sdr", "dvdrip",
+		"hdtv", "pdtv", "nvenc", "720p", "2160p", "h264", "remastered", "uncut", "special", "collector", "black", "chrome", "Extended", "director's", "cut", "imax", "justice", "anniversary", "noir",
+		"ſ", "K", "é", "é", "シーズン", "\xff",
+	}
+	r := rand.New(rand.NewSource(1))
+	random := func() string {
+		var b strings.Builder
+		for range 1 + r.Intn(9) {
+			b.WriteString(pieces[r.Intn(len(pieces))])
+		}
+		return b.String()
+	}
+
+	prefilters := []struct {
+		name string
+		re   *regexp.Regexp
+		may  func(string) bool
+	}{
+		{"labeled episode", labeledEpisodeRe, func(s string) bool { return mayMatchEpisodeCoordinate(labeledEpisodeRe, s) }},
+		{"x episode", xEpisodeRe, func(s string) bool { return mayMatchEpisodeCoordinate(xEpisodeRe, s) }},
+		{"technical suffix", inferTechnicalSuffixRe, mayHaveTechnicalSuffix},
+		{"episode technical", episodeTechnicalRe, mayHaveEpisodeTechnicalTerm},
+		{"release token", inferReleaseTokenRe, mayHaveReleaseToken},
+		{"air date", airDateRe, mayHaveAirDate},
+		{"folder tag", folderTagRe, mayHaveProviderTag},
+		{"provider tag", inferProviderTagRe, func(s string) bool { return strings.ContainsAny(s, "{[") && containsFoldASCII(s, "db") }},
+		{"season token", seasonDirectoryTokenRe, func(s string) bool { return !isASCIIText(s) || mayHaveSeasonLabel(s) }},
+		{"dotted acronym", nameAcronymRe, mayHaveDottedAcronym},
+		{"presentation part", presentationPartRe, mayHavePresentationPart},
+		{"edition", regexp.MustCompile(`(?i)` + editionAlternation()), func(s string) bool { return !isASCIIText(s) || mayNameEdition(s) }},
+	}
+	for range 20000 {
+		s := random()
+		for _, p := range prefilters {
+			if p.re.MatchString(s) && !p.may(s) {
+				t.Fatalf("%s prefilter rejects %q, which the pattern matches", p.name, s)
+			}
+		}
+		for _, squareToo := range []bool{false, true} {
+			re := inferTitleYearRe
+			if squareToo {
+				re = inferBracketTitleYearRe
+			}
+			var got []int
+			if loc, ok := matchTitleYear(s, squareToo); ok {
+				got = []int{0, loc.end, 0, loc.titleEnd, loc.digits, loc.digits + 4}
+			}
+			if want := re.FindStringSubmatchIndex(s); !slices.Equal(got, want) {
+				t.Fatalf("matchTitleYear(%q, %v) = %v, want %v", s, squareToo, got, want)
+			}
+		}
+		if got, want := nameSeparatorMatches(s), nameSeparatorRe.FindAllStringIndex(s, -1); !slices.EqualFunc(got, want, slices.Equal[[]int]) {
+			t.Fatalf("nameSeparatorMatches(%q) = %v, want %v", s, got, want)
+		}
+		if got, want := collapseRegexpSpace(s), regexp.MustCompile(`\s+`).ReplaceAllString(s, " "); got != want {
+			t.Fatalf("collapseRegexpSpace(%q) = %q, want %q", s, got, want)
+		}
+		if got, want := replaceSeparatorRuns(s), regexp.MustCompile(`[.\-_]+`).ReplaceAllString(s, " "); got != want {
+			t.Fatalf("replaceSeparatorRuns(%q) = %q, want %q", s, got, want)
+		}
+		if got, want := collapseWhitespace(s), strings.Join(strings.Fields(s), " "); got != want {
+			t.Fatalf("collapseWhitespace(%q) = %q, want %q", s, got, want)
+		}
+	}
+}
+
+func editionAlternation() string {
+	patterns := make([]string, 0, len(editionRules))
+	for _, rule := range editionRules {
+		patterns = append(patterns, strings.TrimPrefix(rule.re.String(), "(?i)"))
+	}
+	return "(?:" + strings.Join(patterns, "|") + ")"
+}

@@ -205,13 +205,22 @@ const RULE_ROW_SIZES = {
     field: "w-36",
     op: "w-24",
     value: "flex-1",
+    dateRange: "",
+    remove: "",
   },
+  // Below 36rem the rule wraps, so the field leads its own line with the
+  // remove button beside it; the condition and value follow. The remove
+  // button (1.75rem) and one gap (0.5rem) leave the field 100% - 2.25rem.
   roomy: {
-    row: "flex flex-wrap items-center gap-2",
+    row: "@container/rule flex flex-wrap items-center gap-2",
     control: "h-9 text-sm",
-    field: "w-48",
+    field: "order-first w-[calc(100%-2.25rem)] @xl/rule:order-none @xl/rule:w-48",
     op: "w-36",
     value: "min-w-40 flex-1",
+    // Two date inputs need about 18rem, so a narrow row puts them on their
+    // own line rather than beside the condition, never wider than the row.
+    dateRange: "min-w-[min(100%,18rem)] @xl/rule:min-w-40",
+    remove: "order-first @xl/rule:order-none",
   },
 };
 
@@ -343,7 +352,10 @@ export function FilterRuleRow({
         variant="ghost"
         size="sm"
         aria-label={t("web.catalog.rules.removeRule")}
-        className="text-muted-foreground hover:text-destructive h-7 w-7 shrink-0 p-0"
+        className={cn(
+          "text-muted-foreground hover:text-destructive h-7 w-7 shrink-0 p-0",
+          size.remove,
+        )}
         onClick={onRemove}
       >
         <Trash2 className="h-3.5 w-3.5" />
@@ -375,7 +387,13 @@ function RuleValueControl({
   if (fieldDef.supportsRange && rule.op === "between") {
     const range = Array.isArray(rule.value) && rule.value.length === 2 ? rule.value : ["", ""];
     return (
-      <div className={cn("flex items-center gap-2", size.value)}>
+      <div
+        className={cn(
+          "flex items-center gap-2",
+          size.value,
+          fieldDef.inputType === "date" && size.dateRange,
+        )}
+      >
         {(["web.catalog.rules.rangeFrom", "web.catalog.rules.rangeTo"] as const).map(
           (key, index) => {
             const name = t(key);

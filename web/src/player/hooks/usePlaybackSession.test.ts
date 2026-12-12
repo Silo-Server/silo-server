@@ -3904,6 +3904,49 @@ describe("usePlaybackSession mid-stream reconnect", () => {
       unmount();
     });
 
+    it("reconnects when a report finds the reopened session gone at the drop", async () => {
+      // A session the server no longer has is no route failure: the remux
+      // stays eligible, and a new session starts at the same position.
+      const sessionGone = () =>
+        jsonResponse(
+          { error: "not_found", message: "Playback session not found" },
+          { status: 404 },
+        );
+      const harness = reconnectHarness({
+        initialPlan: remuxPlan,
+        replan: () =>
+          harness.replanBodies.length === 1
+            ? jsonResponse(playable("session-1", reopenedPlan))
+            : sessionGone(),
+        restart: () =>
+          jsonResponse(playable("session-2", { ...hlsPlan, session_id: "session-2" }), {
+            status: 201,
+          }),
+      });
+      const { result, unmount } = await startPlaying();
+      act(() => result.current.recoverConnection(2.8, true));
+      await advance(RECONNECT_BASE_DELAY_MS);
+      act(() => {
+        result.current.reportFirstFrame();
+        result.current.updatePlaybackState(2.8, true);
+        result.current.updatePlaybackState(2.8, false);
+      });
+      act(() => {
+        expect(result.current.recoverConnection(2.8, false, "session-1")).toBe(true);
+      });
+      await advance(RECONNECT_MAX_DELAY_MS);
+
+      expect(harness.replanBodies.map((body) => body.operation)).toEqual([
+        "seek_reanchor",
+        "seek_reanchor",
+      ]);
+      expect(harness.startBodies).toHaveLength(2);
+      expect(harness.startBodies[1]?.start_position).toBe(2.8);
+      expect(result.current.sessionId).toBe("session-2");
+
+      unmount();
+    });
+
     it("reopens it again after the viewer seeks back inside the buffer", async () => {
       // A browser whose seekable range covers what it buffered takes the seek
       // without a reanchor, so the plan stays the same.
@@ -4001,6 +4044,61 @@ describe("usePlaybackSession mid-stream reconnect", () => {
     expect(result.current.shouldAutoPlay).toBe(false);
     expect(harness.stopped).toEqual(["/api/v2/playback/session-1"]);
 
+    unmount();
+  });
+
+  // A progress report can find the session gone after the hook adopted another
+  // one, or while a version switch that retired it is still starting. Neither
+  // may start a reconnect of its own.
+  it("ignores a lost session reported for a session already replaced", async () => {
+    const harness = reconnectHarness({
+      replan: () =>
+        jsonResponse(
+          { error: "not_found", message: "Playback session not found" },
+          { status: 404 },
+        ),
+    });
+    const { result, unmount } = await startPlaying();
+
+    act(() => {
+      expect(result.current.recoverConnection(240, false, "replaced-session")).toBe(false);
+    });
+    await advance(RECONNECT_BASE_DELAY_MS);
+
+    expect(harness.replanBodies).toHaveLength(0);
+    expect(harness.startBodies).toHaveLength(1);
+    expect(result.current.connectionStatus).toBe("connected");
+
+    unmount();
+  });
+
+  it("leaves a lost session to the replan already in flight for it", async () => {
+    let answerReplan: (response: Response) => void = () => {};
+    const harness = reconnectHarness({
+      replan: () =>
+        new Promise<Response>((resolve) => {
+          answerReplan = resolve;
+        }),
+    });
+    const { result, unmount } = await startPlaying();
+
+    act(() => {
+      result.current.changeQuality("720p", 100);
+    });
+    act(() => {
+      expect(result.current.recoverConnection(240, false, result.current.sessionId ?? "")).toBe(
+        false,
+      );
+    });
+    await advance(RECONNECT_BASE_DELAY_MS * 4);
+
+    expect(harness.replanBodies).toHaveLength(1);
+    expect(harness.startBodies).toHaveLength(1);
+    expect(result.current.connectionStatus).toBe("connected");
+
+    answerReplan(
+      jsonResponse({ error: "not_found", message: "Playback session not found" }, { status: 404 }),
+    );
     unmount();
   });
 
@@ -4464,6 +4562,50 @@ async function startSession() {
   await waitFor(() => expect(hook.result.current.planRevision).toBe(1));
   return hook;
 }
+
+it("sends the playing plan's summary before the next part's start", async () => {
+  const sent: string[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/playback/start")) {
+        sent.push("start");
+        return jsonResponse({
+          protocol_version: 3,
+          server_features: ["playback_plan_v3", "playback_plan_summary_v1"],
+          outcome: "playable",
+          session_id: `session-${sent.length}`,
+          playback_plan: fixturePlanV3({ session_id: `session-${sent.length}` }),
+        });
+      }
+      if (url.endsWith("/playback/route-events")) {
+        sent.push(JSON.parse(String(init?.body)).event);
+        return new Response(null, { status: 202 });
+      }
+      if (init?.method === "DELETE") return jsonResponse({ outcome: "stopped" });
+      throw new Error(`Unexpected request: ${url}`);
+    }),
+  );
+  // The next part of a multi-part file keeps the title, so only the session
+  // can send the playing plan's summary ahead of the start.
+  const { result, rerender, unmount } = renderHook(
+    ({ requestKey, fileId }: { requestKey: string; fileId: number }) =>
+      usePlaybackSession(requestKey, [], [], fileId, 0, false, "auto"),
+    { wrapper, initialProps: { requestKey: "part-1", fileId: 7 } },
+  );
+  await waitFor(() => expect(result.current.planRevision).toBe(1));
+  result.current.planSummaryFlushRef.current = () =>
+    result.current.reportEvent("plan_summary", { adoptionId: "1", diagnostics: { played_ms: 1 } });
+  rerender({ requestKey: "part-2", fileId: 8 });
+  await waitFor(() => expect(result.current.planRevision).toBe(2));
+  expect(sent.filter((event) => event !== "plan_selected")).toEqual([
+    "start",
+    "plan_summary",
+    "start",
+  ]);
+  unmount();
+});
 
 it("reports each adoption's summary once, with the estimate it was requested with", async () => {
   const plan = fixturePlanV3({ session_id: "session-1" });
