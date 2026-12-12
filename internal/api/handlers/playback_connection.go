@@ -336,19 +336,52 @@ func (h *PlaybackHandler) lowerBufferedVersion(r *http.Request, req playback.Sta
 		// The mounted alias no longer shares the requested timeline.
 		return base, req, audio
 	}
+	fallback := alternateFallbackV3{
+		planning:     planningV3{plannerRequestedFile: base, settings: p.settings},
+		accessFilter: filter, alternates: alternates,
+		mapTracks: func(candidate *models.MediaFile, next *playback.StartRequestV3) (int, bool, error) {
+			mapped, index, ok := h.bufferedCandidateTracksV3(r, *next, base, candidate, audio, p.desired)
+			*next = mapped
+			return index, !ok, nil
+		},
+	}
+	if p.preferredAudio != nil {
+		fallback.refineAudio = func(candidate *models.MediaFile, next playback.StartRequestV3) int {
+			return h.alternateStartAudioV3(r.Context(), *p, next, candidate)
+		}
+	}
+	versions := h.rankPlaybackVersionsV3(r.Context(), fallback, source, func(_ *models.MediaFile, descriptor playback.SourceDescriptorV3) bool {
+		return descriptor.BitrateKbps > 0 && descriptor.BitrateKbps <= budget
+	})
+	if candidate, ok := h.firstCopyVideoVersionV3(r.Context(), &fallback, req, versions, func(candidate *alternateCandidateV3) bool {
+		if candidate.result.Terminal != nil && candidate.result.Terminal.Reason == playback.TerminalAudioTranscodingDisabledV3 {
+			// Carry the selected language into later candidates and ordinary fallback.
+			p.audioLanguage = p.selectedAudioLanguage(base, audio)
+			fallback.planning.audioLanguage = p.audioLanguage
+		}
+		return true
+	}); ok {
+		return candidate.file, candidate.request, candidate.audioIndex
+	}
+	return base, req, audio
+}
+
+// rankPlaybackVersionsV3 ranks eligible versions by dynamic-range retention,
+// then by descending bitrate. Refusal fallback has its own ordering.
+func (h *PlaybackHandler) rankPlaybackVersionsV3(ctx context.Context, f alternateFallbackV3, source playback.SourceDescriptorV3, eligible func(*models.MediaFile, playback.SourceDescriptorV3) bool) []*models.MediaFile {
 	type fittingVersion struct {
 		file       *models.MediaFile
 		keepsRange bool
 		bitrate    int
 	}
 	var fitting []fittingVersion
-	for _, candidate := range alternates {
-		if candidate.PresentationPartIndex != base.PresentationPartIndex {
+	for _, candidate := range f.alternates {
+		if candidate.PresentationPartIndex != f.planning.plannerRequestedFile.PresentationPartIndex {
 			continue
 		}
-		candidate = h.ensurePlaybackProbe(r.Context(), candidate)
+		candidate = h.ensurePlaybackProbe(ctx, candidate)
 		descriptor := playback.SourceDescriptorFromFileV3(candidate, 0)
-		if descriptor.BitrateKbps <= 0 || descriptor.BitrateKbps > budget || !catalog.FileAllowedByAccess(candidate, filter) {
+		if !eligible(candidate, descriptor) || !catalog.FileAllowedByAccess(candidate, f.accessFilter) {
 			continue
 		}
 		keepsRange := isHDRRangeV3(descriptor.DynamicRange) == isHDRRangeV3(source.DynamicRange)
@@ -363,32 +396,25 @@ func (h *PlaybackHandler) lowerBufferedVersion(r *http.Request, req playback.Sta
 		}
 		return cmp.Compare(b.bitrate, a.bitrate)
 	})
+	versions := make([]*models.MediaFile, 0, len(fitting))
 	for _, version := range fitting {
-		candidate := version.file
-		next, nextAudio, ok := h.bufferedCandidateTracksV3(r, req, base, candidate, audio, p.desired)
-		if !ok {
+		versions = append(versions, version.file)
+	}
+	return versions
+}
+
+// firstCopyVideoVersionV3 plans already probed versions in preference order.
+func (h *PlaybackHandler) firstCopyVideoVersionV3(ctx context.Context, f *alternateFallbackV3, req playback.StartRequestV3, versions []*models.MediaFile, accepts func(*alternateCandidateV3) bool) (alternateCandidateV3, bool) {
+	for _, file := range versions {
+		candidate, subtitleDropped, ok := h.planProbedAlternateCandidateV3(ctx, *f, req, file, true)
+		if !ok || subtitleDropped || !accepts(&candidate) {
 			continue
 		}
-		if err := preflightPlaybackFile(r.Context(), candidate, h.MissingMarker, h.EventsHub); err != nil {
-			continue
-		}
-		if p.preferredAudio != nil {
-			nextAudio = h.alternateStartAudioV3(r.Context(), *p, next, candidate)
-		}
-		if p.audioLanguage != "" && fallbackAudioLanguageV3(candidate, nextAudio) != p.audioLanguage {
-			continue
-		}
-		result, _ := h.planPlaybackWithCapabilitiesV3(r.Context(), h.plannerInputV3(r.Context(), planningV3{plannerRequestedFile: base, settings: p.settings}, next, candidate, nextAudio))
-		if result.Terminal != nil && result.Terminal.Reason == playback.TerminalAudioTranscodingDisabledV3 {
-			// As in ordinary fallback, a smaller copy must keep the selected
-			// language when it replaces a route that cannot convert audio.
-			p.audioLanguage = p.selectedAudioLanguage(base, audio)
-		}
-		if result.Plan != nil && result.Plan.Delivery != playback.DeliveryTranscodeHLSV3 {
-			return candidate, next, nextAudio
+		if candidate.result.Plan != nil && candidate.result.Plan.Delivery != playback.DeliveryTranscodeHLSV3 {
+			return candidate, true
 		}
 	}
-	return base, req, audio
+	return alternateCandidateV3{}, false
 }
 
 // bufferedCandidateTracksV3 moves req's audio and subtitle to candidate, from

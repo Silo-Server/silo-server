@@ -2901,18 +2901,47 @@ func (h *PlaybackHandler) maybeStartThrottler(ctx context.Context, session *play
 // maximum playback quality), and present on disk. The sibling query itself is
 // unfiltered, and the requested file's authorization says nothing about which
 // library a sibling version lives in or how high its resolution is.
-func (h *PlaybackHandler) findAlternateFiles(ctx context.Context, source *models.MediaFile, filter catalog.AccessFilter) ([]*models.MediaFile, error) {
-	if h.FileVersionFetcher == nil {
-		return nil, fmt.Errorf("file version fetcher not configured")
-	}
+type playbackVersionRowsKeyV3 struct{}
 
+type playbackVersionItemV3 struct {
+	contentID string
+	episodeID string
+}
+
+// A start's serial planning passes share one catalog snapshot per item.
+// Access, edition and part checks still use each search's source.
+func withPlaybackVersionRowsV3(ctx context.Context) context.Context {
+	return context.WithValue(ctx, playbackVersionRowsKeyV3{}, make(map[playbackVersionItemV3][]*models.MediaFile))
+}
+
+func (h *PlaybackHandler) playbackVersionRowsV3(ctx context.Context, source *models.MediaFile) ([]*models.MediaFile, error) {
+	rows, _ := ctx.Value(playbackVersionRowsKeyV3{}).(map[playbackVersionItemV3][]*models.MediaFile)
+	key := playbackVersionItemV3{episodeID: source.EpisodeID}
 	var files []*models.MediaFile
 	var err error
-	if source.EpisodeID != "" {
-		files, err = h.FileVersionFetcher.GetByEpisodeID(ctx, source.EpisodeID)
-	} else {
-		files, err = h.FileVersionFetcher.GetByContentID(ctx, source.ContentID)
+	if key.episodeID == "" {
+		key.contentID = source.ContentID
 	}
+	if files, ok := rows[key]; ok {
+		return files, nil
+	}
+	if key.episodeID != "" {
+		files, err = h.FileVersionFetcher.GetByEpisodeID(ctx, key.episodeID)
+	} else {
+		files, err = h.FileVersionFetcher.GetByContentID(ctx, key.contentID)
+	}
+	if err == nil && rows != nil {
+		rows[key] = files
+	}
+	return files, err
+}
+
+func (h *PlaybackHandler) findAlternateFiles(ctx context.Context, source *models.MediaFile, filter catalog.AccessFilter) ([]*models.MediaFile, error) {
+	if h.FileVersionFetcher == nil {
+		return nil, errors.New("file version fetcher not configured")
+	}
+
+	files, err := h.playbackVersionRowsV3(ctx, source)
 	if err != nil {
 		return nil, err
 	}

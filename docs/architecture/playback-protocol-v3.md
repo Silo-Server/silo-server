@@ -2415,6 +2415,16 @@ remaining candidates until one produces a plan. A refused lower-resolution
 candidate therefore does not hide a later 4K version that can direct-play or
 remux without video encoding.
 
+An Auto start that still uses the requested file after the buffering search
+can prefer a copy-only sibling over a successful video or audio conversion.
+It uses the buffering search's order: versions that keep the source's dynamic
+range first, then highest bitrate. The sibling must have the same presentation
+part and total, a known duration within five seconds before and after probing,
+and at least the planned output height. It must also preserve HDR when the
+original plan would deliver HDR, the selected audio language and commentary
+role, and the selected subtitle without burn-in. The candidate must fit the
+same access, bitrate and client constraints as the original plan.
+
 Playback uses the same edition alias groups as the native catalog. It checks
 the viewer's live, authorized file inventory and stored durations before
 choosing a new alias source. Grouping adds no media probes. When an automatic

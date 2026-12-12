@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/access"
@@ -15,9 +16,25 @@ func TestPlanStartV3PrefersDirectPlayVersion(t *testing.T) {
 	tests := []struct {
 		name       string
 		change     func(*playback.StartRequestV3, *models.MediaFile)
-		wantDirect bool
+		wantMethod playback.PlayMethod
 	}{
-		{name: "automatic", wantDirect: true},
+		{name: "automatic", wantMethod: playback.PlayDirect},
+		{name: "explicit quality", change: func(req *playback.StartRequestV3, _ *models.MediaFile) {
+			req.QualityPreference = "1080p"
+		}},
+		{name: "lower resolution on fast link", change: func(req *playback.StartRequestV3, sibling *models.MediaFile) {
+			req.BandwidthEstimateKbps = new(100_000)
+			sibling.Resolution = "480p"
+			sibling.VideoTracks[0].Width, sibling.VideoTracks[0].Height = 854, 480
+			sibling.Bitrate, sibling.VideoTracks[0].Bitrate = 1200, 1200
+		}},
+		{name: "copy remux", wantMethod: playback.PlayRemux, change: func(req *playback.StartRequestV3, sibling *models.MediaFile) {
+			delete(req.ClientPlaybackContext.Deliveries, playback.DeliveryClassOriginalHTTPV3)
+			sibling.Container = "mkv"
+		}},
+		{name: "runtime outside alias tolerance", change: func(_ *playback.StartRequestV3, sibling *models.MediaFile) {
+			sibling.Duration -= 3
+		}},
 		{name: "pinned", change: func(req *playback.StartRequestV3, _ *models.MediaFile) {
 			req.AllowAlternateVersions = new(false)
 		}},
@@ -78,12 +95,12 @@ func TestPlanStartV3PrefersDirectPlayVersion(t *testing.T) {
 			r = r.WithContext(access.SetScope(r.Context(), access.Scope{AllowedLibraryIDs: []int{1}}))
 			settings := playback.PlannerSettingsV3{TranscodeEnabled: true, Allow4KTranscode: true}
 			planned, warnings := handler.planStartV3(r, planningV3{plannerRequestedFile: source, settings: settings}, req, source, source, 0)
-			checkDirectPlayVersionPlan(t, planned, warnings, source.ID, sibling.ID, tt.wantDirect)
+			checkDirectPlayVersionPlan(t, planned, warnings, source.ID, sibling.ID, tt.wantMethod)
 		})
 	}
 }
 
-func checkDirectPlayVersionPlan(t *testing.T, planned alternateCandidateV3, warnings []playback.DegradationWarningV3, sourceID, siblingID int, direct bool) {
+func checkDirectPlayVersionPlan(t *testing.T, planned alternateCandidateV3, warnings []playback.DegradationWarningV3, sourceID, siblingID int, method playback.PlayMethod) {
 	t.Helper()
 	plan := planned.result.Plan
 	if plan == nil {
@@ -100,8 +117,8 @@ func checkDirectPlayVersionPlan(t *testing.T, planned alternateCandidateV3, warn
 	}
 	t.Log(string(excerpt))
 	wantID, wantMethod := sourceID, playback.PlayTranscode
-	if direct {
-		wantID, wantMethod = siblingID, playback.PlayDirect
+	if method != "" {
+		wantID, wantMethod = siblingID, method
 	}
 	if plan.RequestedMediaFileID != sourceID || plan.EffectiveMediaFileID != wantID || planned.result.PlayMethod != wantMethod || len(warnings) != 0 {
 		t.Fatalf("expected effective file %d via %s without fallback warnings", wantID, wantMethod)
@@ -109,5 +126,28 @@ func checkDirectPlayVersionPlan(t *testing.T, planned alternateCandidateV3, warn
 	if plan.SelectedTracks.Audio == nil || plan.SelectedTracks.Audio.ID != playback.TrackIDV3(wantID, "audio", 0) ||
 		plan.SelectedTracks.Subtitle == nil || plan.SelectedTracks.Subtitle.ID != playback.TrackIDV3(wantID, "subtitle", 0) {
 		t.Fatal("expected selected audio and subtitle to be preserved")
+	}
+}
+
+func TestRankPlaybackVersionsV3PrefersSourceRangeThenBitrate(t *testing.T) {
+	source := uhdSourceFileV3(t)
+	source.VideoTracks[0].VideoRange, source.VideoTracks[0].VideoRangeType = "HDR", "HDR10"
+	lowerHDR := lowerAlternateFileV3(source)
+	higherHDR := lowerAlternateFileV3(source)
+	higherHDR.ID = 85
+	higherHDR.VideoTracks[0].Bitrate = 12_000
+	higherSDR := lowerAlternateFileV3(source)
+	higherSDR.ID = 86
+	higherSDR.VideoTracks[0].Bitrate = 16_000
+	higherSDR.VideoTracks[0].VideoRange, higherSDR.VideoTracks[0].VideoRangeType = "SDR", "SDR"
+	fallback := alternateFallbackV3{
+		planning:   planningV3{plannerRequestedFile: source},
+		alternates: []*models.MediaFile{higherSDR, lowerHDR, higherHDR},
+	}
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
+	ranked := handler.rankPlaybackVersionsV3(t.Context(), fallback, playback.SourceDescriptorFromFileV3(source, 0),
+		func(*models.MediaFile, playback.SourceDescriptorV3) bool { return true })
+	if !slices.Equal(ranked, []*models.MediaFile{higherHDR, lowerHDR, higherSDR}) {
+		t.Fatal("expected the two HDR versions in descending bitrate order, followed by SDR")
 	}
 }
