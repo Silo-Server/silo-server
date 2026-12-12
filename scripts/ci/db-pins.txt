@@ -150,6 +150,11 @@
 # matches the per-episode rollup, unanchored episode IDs included.
 ./internal/userstore/pgstore TestSeriesWatchCountsReadsProgressByKeyRangeDB
 
+# A watchlist page in list order stays linear in a heavy profile's list and
+# history under a generic plan: added_at from the joined member row, and one
+# key lookup per episode for the finished-series check.
+./internal/catalog TestWatchlistCursorPageGenericPlanDB
+
 # Home Recently Added TV: the newest cards take one round trip for the cutoff
 # and one for the window, with the JIT guard in the same batches.
 ./internal/catalog TestRecentTVListNewestRoundTrips
