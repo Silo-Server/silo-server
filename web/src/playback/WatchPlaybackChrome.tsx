@@ -92,6 +92,7 @@ import {
 } from "@/pages/watchRouteHelpers";
 import { canEditMarkers as canEditMarkersForUser } from "@/lib/permissions";
 import { markPlaybackIntent } from "@/player/first-frame";
+import { isMultipartPart, multipartItemPosition } from "@/player/utils/multipartTimeline";
 import { usePlaybackNetworkTier } from "@/hooks/queries/qualityPreference";
 import { isInNextUpPromptWindow } from "./nextUpPrompt";
 import { playbackQualitySettings } from "./playbackQualitySettings";
@@ -853,10 +854,24 @@ function WatchPlaybackHostContent() {
         return;
       }
 
+      // The catalog may omit versions or combine copies from other
+      // libraries. Only cache a part when we can check the saved total.
+      const variants = activeItem?.playback_variants;
+      const savedDuration = activeItem?.user_data?.duration_seconds;
+      const itemPosition = savedDuration
+        ? multipartItemPosition(
+            variants,
+            exitState.lastFileId,
+            exitState.positionSeconds,
+            exitState.durationSeconds,
+            savedDuration,
+          )
+        : null;
+      if (!itemPosition && isMultipartPart(variants, exitState.lastFileId)) return;
       applyPlaybackProgressToCache(queryClient, {
         contentId,
-        positionSeconds: exitState.positionSeconds,
-        durationSeconds: exitState.durationSeconds,
+        positionSeconds: itemPosition?.position ?? exitState.positionSeconds,
+        durationSeconds: itemPosition?.duration ?? exitState.durationSeconds,
         lastFileId: exitState.lastFileId,
         lastResolution: exitState.lastResolution,
         lastHDR: exitState.lastHDR,
@@ -1059,6 +1074,8 @@ function WatchPlaybackHostContent() {
           {
             contentId: activeRequest.contentId,
             fileId: nextPartFileId,
+            // Never let a stale item resume move an automatic handoff back.
+            restart: true,
             // The next part of a version the viewer picked, before Play or
             // in the player, is still the viewer's pick.
             versionPicked: activeRequest.versionPicked || exitState?.versionPinned,

@@ -153,6 +153,7 @@ These are the protocol-v3 feature strings this server version advertises:
 | `parallel_range_origin_v1` | The client sends it in `client_features`; the plan's `stream.parallel_range_url` may then name where to read the file's ranges over several connections (§4.2), unless the client also sends `header_authenticated_media_v1`. The client promises to use that URL exactly as given, adding no account token to it, and to read `stream.url` when the plan has none |
 | `paused_timeout_v1` | The client sends it in `client_features` and promises to leave the player, with its own notice, on `410 playback_session_paused_timeout`: the server ended the session because it stayed paused longer than the administrator allows (§6.3). A client without it gets `410 playback_session_ended` for the same end. Attempt-sticky |
 | `dv8_base_layer_compatibility_ids_v1` | The server honors `dv8_base_layer_compatibility_ids` on an `original_http` delivery, which limits `client_dv8_base_layer_fallback_v1` to the base-layer compatibility ids it names (§3). A server without it does not honor the list, and one whose delivery schema is closed rejects it as an unknown field, so a client sends the list only when this is advertised |
+| `multipart_item_timeline_v1` | The client sends it in `client_features` and resumes a multipart movie or split episode from the saved position on the whole item, mapping it to a part or omitting `start_position`. The server then saves that attempt's progress, stop and history for a part on the item's whole timeline, where only the last part can mark it watched ([progress API](../progress-api.md#multipart-video)). An attempt without it saves nothing for a part. Attempt-sticky |
 
 `plan_source_duration_v1` is the reason feature detection is a list and not a version
 number: without it, a client cannot tell a server that never sends the runtime
@@ -234,7 +235,7 @@ constant:
 
 | Field | Omitted | Present |
 | --- | --- | --- |
-| `start_position` | The profile's saved resume point for this item, or `0` when there is none, it is already complete, or the file is one part of a multipart item (every part shares the item's resume point, so a part-local seek to it would land somewhere arbitrary). It is required when `progress_persistence` is `client` | Exactly that position. `0` means *start over* |
+| `start_position` | The profile's saved resume point, or `0` when absent or complete. For multipart video, the server maps the item position to a part when possible ([progress API](../progress-api.md#multipart-video)). With `multipart_item_timeline_v1`, a positive rewatch position still resumes while the watched flag stays set. It is required when `progress_persistence` is `client` | Exactly that position. `0` means *start over* |
 | `audio_track_id` / `audio_track_index` | The profile's preferred audio track, resolved from the series preference, then the profile's audio-language setting, then the library override. Only tracks FFmpeg can decode are candidates while the file has one, so a track ffprobe names no codec for (AVS3 audio, for example) is passed over. Unless the series preference names the track, the request's capabilities then refine it: when the plan for the preferred track converts its audio (or does not plan) and the plan for another main track in the same language plays it unconverted with at least as many channels, that track plays. Commentary and audio-description tracks are never substituted in, and among several candidates the most channels, then Atmos, then the codec wins. A file with TrueHD 7.1 and E-AC-3 5.1 tracks plays the E-AC-3 track on a client without TrueHD and keeps TrueHD on one that decodes it. A client therefore omits the track when the viewer has not picked one, rather than echoing `effective_audio_track_index` | Exactly that track. When the file has no track at that index (a selection carried over from another episode or version), the file's default track plays and the plan carries `audio_track_unavailable`. A track FFmpeg cannot decode ends in the non-retryable `audio_conversion_unsupported` terminal |
 
 `progress_persistence` separates the live session clock from durable resume
@@ -438,7 +439,8 @@ defines their sequenced bodies, their `200` receipts, and their replay rules.
 Progress `position` is the source position: the player position plus
 `timeline_offset_seconds` (§5). The position also feeds resume and history
 unless the session was started with `progress_persistence: "client"` (§2.2) or
-plays one part of a multipart item. Every later `DELETE` for a session answers
+plays one part of a multipart item without listing `multipart_item_timeline_v1`
+(a multipart audiobook never saves a part's position). Every later `DELETE` for a session answers
 `200` with `outcome: "replayed"` and the stored receipt.
 
 Both can answer these errors:

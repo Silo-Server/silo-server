@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"math"
 	"net/http"
@@ -460,7 +461,12 @@ func (h *PlaybackHandler) writeProgressSideEffectsV2(ctx context.Context, record
 			return
 		}
 	}
-	h.persistProgress(ctx, h.attemptSessionV2(ctx, record, sample.Position, sample.IsPaused), sample)
+	session, err = h.attemptSessionV2(ctx, record, sample.Position, sample.IsPaused)
+	if err != nil {
+		slog.WarnContext(ctx, "skipped progress write for an unreadable played file", "component", "api", "session", sessionID, "error", err)
+		return
+	}
+	h.persistProgress(ctx, session, sample)
 }
 
 // progressSideEffectLock serializes progress side effects for one session.
@@ -493,11 +499,10 @@ func (h *PlaybackHandler) scrobblePauseTransitionV2(ctx context.Context, sess *p
 	if loadErr != nil || file == nil {
 		return
 	}
-	targetID := playbackProgressTarget(file)
-	if targetID == "" {
+	event, ok := h.sessionScrobbleEvent(ctx, sess, file)
+	if !ok {
 		return
 	}
-	event := h.scrobbleEventForSession(ctx, sess, targetID, float64(file.Duration), sess.Position)
 	if sess.IsPaused {
 		if err := h.WatchScrobbler.ScrobblePause(ctx, event); err != nil {
 			slog.WarnContext(ctx, "failed to queue watch provider pause scrobble", "component", "api", "session", sess.ID, "error", err)
@@ -669,7 +674,11 @@ func (h *PlaybackHandler) finishStop(ctx context.Context, record *playback.Attem
 	if accepted == nil {
 		position = playback.PositionUnknown
 	}
-	session := h.attemptSessionV2(ctx, record, position, paused)
+	session, err := h.attemptSessionV2(ctx, record, position, paused)
+	if err != nil {
+		// Retried like a failed history write.
+		return "", err
+	}
 	carried := endWatch(ctx)
 	session.Watch = carried
 	fromLiveRow := h.fillDetachedSession(ctx, session, record.CreatedAt)
@@ -694,7 +703,7 @@ func (h *PlaybackHandler) finishStop(ctx context.Context, record *playback.Attem
 	}
 	// The copy on another replica is dropped without telling providers, so
 	// the end recorded here does, unless its caller tells them itself.
-	if !leaveProviderNotice(ctx) {
+	if !leaveProviderNotice(ctx, result) {
 		h.notifyStoppedSession(ctx, session, result, reason)
 	}
 	return result.HistoryID, nil
@@ -702,8 +711,11 @@ func (h *PlaybackHandler) finishStop(ctx context.Context, record *playback.Attem
 
 // attemptSessionV2 synthesizes the session the v1 writers read when this
 // replica does not hold the live one. Only the fields the writers consult are
-// populated.
-func (h *PlaybackHandler) attemptSessionV2(ctx context.Context, record *playback.AttemptRecordV3, position float64, paused bool) *playback.Session {
+// populated. It fails when it cannot read the played file to tell whether the
+// attempt may save a part's progress: an attempt that did not negotiate
+// multipart_item_timeline_v1 must not save one, and the writer's own read of
+// the file could succeed where this one failed.
+func (h *PlaybackHandler) attemptSessionV2(ctx context.Context, record *playback.AttemptRecordV3, position float64, paused bool) (*playback.Session, error) {
 	session := &playback.Session{
 		ID:                   record.SessionID,
 		UserID:               record.UserID,
@@ -715,11 +727,15 @@ func (h *PlaybackHandler) attemptSessionV2(ctx context.Context, record *playback
 	}
 	session.DisableProgressPersistence = record.NormalizedRequest.ProgressPersistence == playback.ProgressPersistenceClientV3
 	if !session.DisableProgressPersistence && h.fileResolver != nil {
-		if file, err := h.fileResolver.GetByID(ctx, record.EffectiveMediaFileID); err == nil && !sessionOwnsResumeTimelineV3(file) {
-			session.DisableProgressPersistence = true
+		file, err := h.fileResolver.GetByID(ctx, record.EffectiveMediaFileID)
+		switch {
+		case err == nil:
+			session.DisableProgressPersistence = !sessionKeepsMultipartProgressV3(file, record.NormalizedRequest.ClientFeatures)
+		case !isPlaybackFileLookupMissing(err) && !playback.HasFeatureV3(record.NormalizedRequest.ClientFeatures, playback.FeatureMultipartItemTimelineV3):
+			return nil, fmt.Errorf("load played file %d: %w", record.EffectiveMediaFileID, err)
 		}
 	}
-	return session
+	return session, nil
 }
 
 // ownedAttemptV2 loads the live attempt row for sessionID and checks it

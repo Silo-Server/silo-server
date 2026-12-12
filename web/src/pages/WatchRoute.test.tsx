@@ -212,6 +212,105 @@ describe("buildWatchPageProps", () => {
     });
   });
 
+  function splitDetail(position: number, lastFileId: number) {
+    const versions = [11, 21].map(
+      (file_id, i) =>
+        ({
+          file_id,
+          audio_tracks: [
+            { title: "Main", language: "en" },
+            { title: "Commentary CD" + (i + 1), language: "en" },
+          ],
+        }) as FileVersion,
+    );
+    return makeWatchDetail({
+      versions,
+      playback_variants: [
+        {
+          variant_id: "movie",
+          part_count: 2,
+          parts: versions.map((v, i) => ({
+            part_index: i + 1,
+            total_duration: 120,
+            versions: [v],
+          })),
+        },
+      ],
+      user_data: {
+        played: true,
+        is_in_progress: position > 0,
+        position_seconds: position,
+        duration_seconds: 240,
+        last_file_id: lastFileId,
+      },
+    });
+  }
+
+  it.each([
+    ["restart=1", 155, 11, 0],
+    ["", 0, 11, 0],
+    ["", 35, 11, 35],
+    ["fileId=21", 35, 21, 0],
+  ] as const)(
+    "starts %s at the right part with %i seconds saved",
+    (query, saved, fileId, initialPosition) => {
+      const props = buildWatchPageProps({
+        request: makeRequest(query),
+        item: splitDetail(saved, 21),
+        currentProfile: profile,
+      });
+      expect(props).toMatchObject({ fileId, initialPosition, forceInitialPosition: true });
+    },
+  );
+
+  it("resumes in the next part with the chosen commentary even when its title changes", () => {
+    const props = buildWatchPageProps({
+      request: { ...makeRequest("fileId=11"), audioTrackIndex: 1 },
+      item: splitDetail(155, 11),
+      currentProfile: profile,
+    });
+    expect(props).toMatchObject({
+      fileId: 21,
+      initialPosition: 35,
+      forceInitialPosition: true,
+      explicitAudioTrackIndex: 1,
+    });
+  });
+
+  it("leaves resume to the server when the last-played part is no longer listed", () => {
+    const version = (file_id: number) => ({ file_id }) as FileVersion;
+    const props = buildWatchPageProps({
+      request: makeRequest(),
+      item: makeWatchDetail({
+        playback_variants: [
+          {
+            variant_id: "movie",
+            part_count: 2,
+            parts: [
+              { part_index: 1, default_file_id: 11, total_duration: 120, versions: [version(11)] },
+              { part_index: 2, default_file_id: 21, total_duration: 120, versions: [version(21)] },
+            ],
+          },
+          {
+            variant_id: "single",
+            part_count: 1,
+            parts: [{ part_index: 1, total_duration: 240, versions: [version(31)] }],
+          },
+        ],
+        user_data: {
+          played: false,
+          is_in_progress: true,
+          position_seconds: 155,
+          duration_seconds: 240,
+          last_file_id: 999,
+        },
+      }),
+      currentProfile: profile,
+    });
+
+    expect(props).toMatchObject({ initialPosition: 0, forceInitialPosition: false });
+  });
+
   it("forces a session-scoped restart when restart=1 is present", () => {
     const props = buildWatchPageProps({
       request: makeRequest("restart=1"),

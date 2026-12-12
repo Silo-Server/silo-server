@@ -1,4 +1,4 @@
-import type { Profile, WatchDetail } from "@/api/types";
+import type { Profile, VersionAudioTrack, WatchDetail } from "@/api/types";
 import type {
   EpisodeRef,
   IntroSkipMode,
@@ -11,8 +11,75 @@ import type {
   WatchPageProps,
 } from "@/player";
 import { resolveVersionAudioLanguage } from "@/player/utils/effectiveAudioLanguage";
+import {
+  isMultipartPart,
+  isMultipartVariant,
+  multipartResume,
+} from "@/player/utils/multipartTimeline";
 import { subtitleNeedsBurnIn } from "@/player/utils/subtitleCodecs";
 import { resolveSubtitleAutoSelect } from "@/player/utils/subtitleSort";
+
+/**
+ * The file a saved position resumes from when playback names none: the last
+ * file played, while the item still lists it, else the first file of an item
+ * whose every version is in parts. Undefined when neither applies.
+ */
+function multipartResumeFallbackFileId(item: WatchDetail): number | undefined {
+  const variants = item.playback_variants ?? [];
+  const lastFileId = item.user_data?.last_file_id ?? undefined;
+  const listed = (fileId: number) =>
+    variants.some((variant) =>
+      variant.parts.some((part) => part.versions.some((version) => version.file_id === fileId)),
+    );
+  if (lastFileId != null && listed(lastFileId)) return lastFileId;
+  if (variants.length > 0 && variants.every(isMultipartVariant)) {
+    return variants[0]?.default_file_id ?? variants[0]?.parts[0]?.versions[0]?.file_id;
+  }
+  return undefined;
+}
+
+/**
+ * The index on toFileId of the audio track picked at index on fromFileId: the
+ * same position when it holds the same track, else the track with the same
+ * title, language, codec and channel count, then without the title, then the
+ * same language. Undefined when nothing matches, so the server's audio preference
+ * decides rather than an ordinal that means another track there.
+ */
+function rebindAudioTrackIndex(
+  item: WatchDetail,
+  index: number | undefined,
+  fromFileId: number,
+  toFileId: number,
+): number | undefined {
+  if (index == null) return undefined;
+  const tracksOf = (fileId: number) =>
+    item.versions.find((version) => version.file_id === fileId)?.audio_tracks;
+  const picked = tracksOf(fromFileId)?.[index];
+  const candidates = tracksOf(toFileId);
+  if (!picked || !candidates) return undefined;
+  const commentary = (track: VersionAudioTrack) =>
+    /comment/i.test([track.title, track.embedded_title].join(" "));
+  const sameRole = (track: VersionAudioTrack) => commentary(track) === commentary(picked);
+  const sameFormat = (track: VersionAudioTrack) =>
+    sameRole(track) &&
+    track.language === picked.language &&
+    track.codec === picked.codec &&
+    track.channels === picked.channels;
+  const sameTitle = (track: VersionAudioTrack) =>
+    (track.title ?? track.embedded_title) === (picked.title ?? picked.embedded_title);
+  // Parts of one presentation usually list their tracks in the same order, so
+  // the same position with the same track keeps a commentary a commentary.
+  const samePosition = candidates[index];
+  if (samePosition && sameFormat(samePosition) && sameTitle(samePosition)) return index;
+  const exact = candidates.findIndex((track) => sameFormat(track) && sameTitle(track));
+  if (exact >= 0) return exact;
+  const format = candidates.findIndex(sameFormat);
+  if (format >= 0) return format;
+  const sameLanguage = candidates.findIndex(
+    (track) => sameRole(track) && track.language === picked.language,
+  );
+  return sameLanguage >= 0 ? sameLanguage : undefined;
+}
 
 export interface WatchRouteRequest {
   contentId: string;
@@ -196,6 +263,7 @@ function currentProfileQualityFallback(profile?: Profile | null): string | null 
 function buildInitialSubtitleTrackIndexes({
   item,
   audioTrackIndex,
+  audioTrackIndexOverride,
   subtitleMode,
   preferredSubtitleLanguage,
   preferredSubtitleTrackSignature,
@@ -203,6 +271,8 @@ function buildInitialSubtitleTrackIndexes({
 }: {
   item: WatchDetail;
   audioTrackIndex?: number;
+  /** One file's own audio track, when it differs from audioTrackIndex. */
+  audioTrackIndexOverride?: { fileId: number; index: number | undefined };
   subtitleMode: SubtitleMode;
   preferredSubtitleLanguage: string | null;
   preferredSubtitleTrackSignature: PlayerSubtitleTrackSignature | null;
@@ -243,8 +313,12 @@ function buildInitialSubtitleTrackIndexes({
       hearing_impaired: track.hearing_impaired,
       url: "",
     }));
+    const versionAudioTrackIndex =
+      audioTrackIndexOverride?.fileId === version.file_id
+        ? audioTrackIndexOverride.index
+        : audioTrackIndex;
     const selectedAudioTrackIndex =
-      audioTrackIndex ??
+      versionAudioTrackIndex ??
       version.effective_audio_track_index ??
       (version.audio_tracks?.length ? 0 : null);
     const selectedSubtitleTrackIndex = resolveSubtitleAutoSelect({
@@ -356,9 +430,39 @@ export function buildWatchPageProps({
       : request.prePlaySubtitleMode === "off"
         ? null
         : preferredSubtitleTrackSignature;
+  // Watched items store position 0, so any nonzero position is a live resume
+  // point — including a rewatch in flight (played stays true).
+  const savedPosition = request.restart ? 0 : (item.user_data?.position_seconds ?? 0);
+  // A multipart item saves one position across its parts; resume opens the
+  // part it falls in, at the position inside that part.
+  const resumeFromFileId = request.fileId ?? multipartResumeFallbackFileId(item);
+  const partResume = multipartResume(item.playback_variants, resumeFromFileId, savedPosition, {
+    explicitFile: request.fileId != null,
+    savedDuration: item.user_data?.duration_seconds,
+  });
+  // A part whose timeline can't be mapped leaves the position to the server,
+  // which maps it or starts the part over, rather than sending a whole-item
+  // position as a position inside one part.
+  // The same holds when the file to resume is unknown and the item has a
+  // multipart version: the file playback picks may be one of its parts.
+  const unmappedPart =
+    !partResume &&
+    (isMultipartPart(item.playback_variants, resumeFromFileId) ||
+      (resumeFromFileId == null && (item.playback_variants ?? []).some(isMultipartVariant)));
+  const initialPosition = partResume?.position ?? (unmappedPart ? 0 : savedPosition);
+  // An audio track picked before Play belongs to the file playback asked for.
+  // When resume opens another part, the same track there plays instead.
+  const explicitAudioTrackIndex =
+    partResume && resumeFromFileId != null && partResume.fileId !== resumeFromFileId
+      ? rebindAudioTrackIndex(item, request.audioTrackIndex, resumeFromFileId, partResume.fileId)
+      : request.audioTrackIndex;
+
   const initialSubtitleTrackIndexes = buildInitialSubtitleTrackIndexes({
     item,
     audioTrackIndex: request.audioTrackIndex,
+    audioTrackIndexOverride: partResume
+      ? { fileId: partResume.fileId, index: explicitAudioTrackIndex }
+      : undefined,
     subtitleMode,
     preferredSubtitleLanguage,
     preferredSubtitleTrackSignature: effectivePreferredSubtitleTrackSignature,
@@ -374,10 +478,6 @@ export function buildWatchPageProps({
   // enum whenever the connected server advertises it.
   const introSkipMode: IntroSkipMode = currentProfile?.auto_skip_intro ? "always" : "ask";
   const autoSkipRecap = currentProfile?.auto_skip_recap ?? false;
-  // Watched items store position 0, so any nonzero position is a live resume
-  // point — including a rewatch in flight (played stays true).
-  const initialPosition = request.restart ? 0 : (item.user_data?.position_seconds ?? 0);
-
   const resumeHints: ResumeHints | undefined =
     item.user_data?.last_file_id != null ||
     item.user_data?.last_resolution != null ||
@@ -410,16 +510,19 @@ export function buildWatchPageProps({
     title: item.title,
     year: item.year,
     backdrop: { url: item.backdrop_url, thumbhash: item.backdrop_thumbhash },
-    fileId: request.fileId,
+    fileId: partResume?.fileId ?? request.fileId,
     versionPicked: request.versionPicked,
     libraryId: request.libraryId,
     versions: item.versions,
     playbackVariants: item.playback_variants ?? [],
     subtitles,
     initialPosition,
-    forceInitialPosition: request.restart,
+    // A mapped part position is sent even when it is zero: left out, the
+    // server would resume from the saved position and could pick an earlier
+    // part than the one starting.
+    forceInitialPosition: request.restart || partResume != null,
     qualityPreference,
-    explicitAudioTrackIndex: request.audioTrackIndex ?? null,
+    explicitAudioTrackIndex: explicitAudioTrackIndex ?? null,
     initialSubtitleTrackIndexByFileId: initialSubtitleTrackIndexes.start,
     initialBitmapSubtitleTrackIndexByFileId: initialSubtitleTrackIndexes.bitmap,
     preferredSubtitleLanguage,

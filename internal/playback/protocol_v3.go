@@ -233,6 +233,19 @@ func ProgressiveRangeRefusalV3(request StartRequestV3) bool {
 // /api/v2 (see NativeServerFeaturesV3).
 const FeaturePausedTimeoutV3 = "paused_timeout_v1"
 
+// FeatureMultipartItemTimelineV3 is the client's statement that it reads a
+// multipart presentation's saved position (a multipart movie's CD1/CD2, a
+// split episode's part1/part2) as a position on the whole item: it resumes
+// by mapping that position to a part and a position inside it, or by leaving
+// start_position out. With it, the server saves a part's progress, history,
+// and watched state on the item's whole timeline. Without it the server saves
+// nothing for a part, because a client that sent the whole-item position back
+// as a position inside one part would seek wrongly and overwrite it.
+// Multipart audiobooks are unaffected: their clients report the item position
+// themselves. It is attempt-sticky (see AttemptStickyFeaturesV3). It exists
+// only on /api/v2 (see NativeServerFeaturesV3).
+const FeatureMultipartItemTimelineV3 = "multipart_item_timeline_v1"
+
 // FeatureHLSTransportMarkerV3 is an hls delivery feature: the client accepts
 // the TransportQueryParam marker on the HLS URLs a plan publishes and follows
 // the playlist's URIs as given, so its requests keep naming the transport its
@@ -391,7 +404,7 @@ func ServerFeaturesV3() []string {
 // advertises and honors only on /api/v2. They postdate the /api/v1 freeze, so
 // the frozen surface neither advertises nor negotiates them.
 func NativeServerFeaturesV3() []string {
-	return append(ServerFeaturesV3(), FeatureBufferingQualityV1, FeaturePlaybackPlanSummaryV1, FeatureSubripSidecarV3, FeatureMarkerThumbnailsV3, FeatureHLSSubtitleRenditionsV3, FeaturePlanActiveQualityV3, FeatureHLSRemuxSubtitleRenditionsV3, FeatureHLSCopyMPEGTSV3, FeatureHLSVariableSubstitutionV3, FeatureCodecChannelCeilingsV3, FeatureNativeEmbeddedLimitationsV3, FeatureHLSSubtitleRenditionsAllV3, FeatureProgressiveRangeRefusalV3, FeatureSurroundBitstreamConversionV3, FeatureParallelRangeOriginV1, FeaturePausedTimeoutV3, FeatureHLSTransportMarkerV3, FeatureDV8BaseLayerCompatibilityIDsV3, FeatureConnectionRecoveryV1)
+	return append(ServerFeaturesV3(), FeatureBufferingQualityV1, FeaturePlaybackPlanSummaryV1, FeatureSubripSidecarV3, FeatureMarkerThumbnailsV3, FeatureHLSSubtitleRenditionsV3, FeaturePlanActiveQualityV3, FeatureHLSRemuxSubtitleRenditionsV3, FeatureHLSCopyMPEGTSV3, FeatureHLSVariableSubstitutionV3, FeatureCodecChannelCeilingsV3, FeatureNativeEmbeddedLimitationsV3, FeatureHLSSubtitleRenditionsAllV3, FeatureProgressiveRangeRefusalV3, FeatureSurroundBitstreamConversionV3, FeatureParallelRangeOriginV1, FeaturePausedTimeoutV3, FeatureHLSTransportMarkerV3, FeatureDV8BaseLayerCompatibilityIDsV3, FeatureConnectionRecoveryV1, FeatureMultipartItemTimelineV3)
 }
 
 // HLSVariableSubstitutionV3 reports whether the request's hls delivery
@@ -1889,10 +1902,14 @@ func HasFeatureV3(features []string, wanted string) bool {
 //     stayed paused too long. The server reads it from the durable normalized
 //     request, which a replan rewrites, so a replan that omitted it would
 //     turn the client's notice into the legacy answer.
+//   - multipart_item_timeline_v1 decides whether a part's progress is saved
+//     on its item's whole timeline or not at all. A writer on another replica
+//     reads it from the durable normalized request, so a replan that omitted
+//     it would stop saving the play partway through.
 //
 // Stop/start is the explicit boundary for changing any of them.
 func AttemptStickyFeaturesV3() []string {
-	return []string{FeatureHeaderAuthenticatedMediaV3, FeatureAuthorizedMediaOriginsV3, FeatureSoftwareVideoDecodeV3, FeatureSubripSidecarV3, FeatureMarkerThumbnailsV3, FeatureHLSSubtitleRenditionsV3, FeatureHLSRemuxSubtitleRenditionsV3, FeatureHLSSubtitleRenditionsAllV3, FeaturePausedTimeoutV3}
+	return []string{FeatureHeaderAuthenticatedMediaV3, FeatureAuthorizedMediaOriginsV3, FeatureSoftwareVideoDecodeV3, FeatureSubripSidecarV3, FeatureMarkerThumbnailsV3, FeatureHLSSubtitleRenditionsV3, FeatureHLSRemuxSubtitleRenditionsV3, FeatureHLSSubtitleRenditionsAllV3, FeaturePausedTimeoutV3, FeatureMultipartItemTimelineV3}
 }
 
 // PinAttemptStickyFeaturesV3 returns requested with every attempt-sticky

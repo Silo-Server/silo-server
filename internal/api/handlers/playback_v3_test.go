@@ -3051,7 +3051,7 @@ func TestResumePositionV3PropagatesProgressReadFailure(t *testing.T) {
 	handler.StoreProvider = testUserStoreProvider{store: failingProgressStoreV3{err: wantErr}}
 	file := &models.MediaFile{ContentID: "movie-1"}
 
-	if _, err := handler.resumePositionV3(context.Background(), 1, "profile-1", file); !errors.Is(err, wantErr) {
+	if _, err := handler.resumePositionV3(context.Background(), 1, "profile-1", file, nil); !errors.Is(err, wantErr) {
 		t.Fatalf("resumePositionV3 error = %v, want %v", err, wantErr)
 	}
 }
@@ -4895,22 +4895,33 @@ func TestReplanPlaybackV2FailureRecoveryPreservesOmittedQuality(t *testing.T) {
 func TestStartPlaybackV2MultipartSuppressesProgressPersistence(t *testing.T) {
 	for _, tc := range []struct {
 		name         string
+		kind         string
 		partTotal    int
+		features     []string
 		persistence  playback.ProgressPersistenceV3
 		wantDisabled bool
 	}{
 		{name: "single part owns its item timeline", partTotal: 1, wantDisabled: false},
 		{name: "multipart shares one resume key", partTotal: 6, wantDisabled: true},
 		{name: "client owns a single part timeline", partTotal: 1, persistence: playback.ProgressPersistenceClientV3, wantDisabled: true},
+		// A movie part is saved on the item's whole timeline only for a
+		// client that resumes from that timeline; an audiobook part never.
+		{name: "movie part without the whole-item timeline", kind: "multipart_movie", partTotal: 2, wantDisabled: true},
+		{name: "movie part with the whole-item timeline", kind: "multipart_movie", partTotal: 2, features: []string{playback.FeatureMultipartItemTimelineV3}, wantDisabled: false},
+		{name: "audiobook part with the whole-item timeline", partTotal: 6, features: []string{playback.FeatureMultipartItemTimelineV3}, wantDisabled: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			kind := tc.kind
+			if kind == "" {
+				kind = "multipart"
+			}
 			file := &models.MediaFile{
 				ID: 42, ContentID: "book-1", BaseType: "audiobook", FilePath: writePlaybackTestMediaFile(t, "book.m4b"),
 				Container: "mp4", CodecAudio: "aac", Bitrate: 128, AudioChannels: 2, Duration: 39_600,
 				AudioTracks:           []models.AudioTrack{{Codec: "aac", Channels: 2, Layout: "stereo"}},
-				PresentationKind:      "multipart",
+				PresentationKind:      kind,
 				PresentationGroupKey:  "book-1",
-				PresentationPartIndex: 4,
+				PresentationPartIndex: 1,
 				PresentationPartTotal: tc.partTotal,
 			}
 			manager := playback.NewSessionManager(0, 0)
@@ -4919,6 +4930,7 @@ func TestStartPlaybackV2MultipartSuppressesProgressPersistence(t *testing.T) {
 			handler.ItemAccess = allowAllPlaybackItemAccess{}
 			request := v3HandlerStartRequest()
 			request.ProgressPersistence = tc.persistence
+			request.ClientFeatures = append(request.ClientFeatures, tc.features...)
 			if tc.persistence == playback.ProgressPersistenceClientV3 {
 				zero := 0.0
 				request.StartPosition = &zero
