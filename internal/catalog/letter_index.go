@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // LetterOther is the letter index bucket for titles that start with anything
@@ -41,8 +42,8 @@ type LetterIndex struct {
 // letter, so "Élite" files under E rather than #. Capitals are listed too:
 // under a C ctype the title key's LOWER() leaves non-ASCII letters as they are.
 const (
-	letterFoldFrom = "àáâãäåāăąçćĉċčďđèéêëēĕėęěĝğġģĥħìíîïĩīĭįıĵķĺļľŀłñńņňòóôõöøōŏőŕŗřśŝşšţťŧùúûüũūŭůűųŵýÿŷźżžÀÁÂÃÄÅĀĂĄÇĆĈĊČĎĐÈÉÊËĒĔĖĘĚĜĞĠĢĤĦÌÍÎÏĨĪĬĮĴĶĹĻĽĿŁÑŃŅŇÒÓÔÕÖØŌŎŐŔŖŘŚŜŞŠŢŤŦÙÚÛÜŨŪŬŮŰŲŴÝŸŶŹŻŽșțȘȚ"
-	letterFoldTo   = "aaaaaaaaacccccddeeeeeeeeegggghhiiiiiiiiijklllllnnnnooooooooorrrsssstttuuuuuuuuuuwyyyzzzaaaaaaaaacccccddeeeeeeeeegggghhiiiiiiiijklllllnnnnooooooooorrrsssstttuuuuuuuuuuwyyyzzzstst"
+	letterFoldFrom = "àáâãäåāăąçćĉċčďđèéêëēĕėęěĝğġģĥħìíîïĩīĭįıĵķĺļľŀłñńņňòóôõöøōŏőŕŗřśŝşšţťŧùúûüũūŭůűųŵýÿŷźżžÀÁÂÃÄÅĀĂĄÇĆĈĊČĎĐÈÉÊËĒĔĖĘĚĜĞĠĢĤĦÌÍÎÏĨĪĬĮĴĶĹĻĽĿŁÑŃŅŇÒÓÔÕÖØŌŎŐŔŖŘŚŜŞŠŢŤŦÙÚÛÜŨŪŬŮŰŲŴÝŸŶŹŻŽșțȘȚİKÅ"
+	letterFoldTo   = "aaaaaaaaacccccddeeeeeeeeegggghhiiiiiiiiijklllllnnnnooooooooorrrsssstttuuuuuuuuuuwyyyzzzaaaaaaaaacccccddeeeeeeeeegggghhiiiiiiiijklllllnnnnooooooooorrrsssstttuuuuuuuuuuwyyyzzzststika"
 )
 
 // letterBucketSQL files the initial of a lowercased title key (its first
@@ -52,6 +53,56 @@ const (
 func letterBucketSQL(initial string) string {
 	folded := fmt.Sprintf("translate(%s, '%s', '%s')", initial, letterFoldFrom, letterFoldTo)
 	return fmt.Sprintf("CASE WHEN ascii(%[1]s) BETWEEN 97 AND 122 THEN upper(%[1]s) ELSE '%[2]s' END", folded, LetterOther)
+}
+
+// letterFold maps letterFoldFrom to letterFoldTo rune by rune, as SQL
+// translate() does.
+var letterFold = func() map[rune]rune {
+	from, to := []rune(letterFoldFrom), []rune(letterFoldTo)
+	fold := make(map[rune]rune, len(from))
+	for i, r := range from {
+		if _, ok := fold[r]; !ok && i < len(to) {
+			fold[r] = to[i]
+		}
+	}
+	return fold
+}()
+
+// letterOf is the Go form of letterBucketSQL: the letter a title key files
+// under.
+func letterOf(key string) string {
+	first, _ := utf8.DecodeRuneInString(strings.ToLower(key))
+	if folded, ok := letterFold[first]; ok {
+		first = folded
+	}
+	if first >= 'a' && first <= 'z' {
+		return strings.ToUpper(string(first))
+	}
+	return LetterOther
+}
+
+// namePrefixCondition matches a name_prefix against titleKey, a lowercased
+// title sort key, and returns the condition with its bind argument for
+// $argIdx. A prefix of LetterOther selects the titles the letter index files
+// under it, so a client can filter by every letter the index lists; any
+// other prefix matches the start of the key. A NULL key, such as an untitled
+// episode's episodeTitleKey, has no initial and matches neither.
+func namePrefixCondition(titleKey, prefix string, argIdx int) (string, any) {
+	if strings.TrimSpace(prefix) == LetterOther {
+		// A key that starts with a to z files under that letter, so the
+		// ascii() test rules out most rows before the fold has to run. It is
+		// NULL for a NULL key, which therefore matches nothing.
+		return fmt.Sprintf("(ascii(%[1]s) NOT BETWEEN 97 AND 122 AND %[2]s = $%[3]d)",
+			titleKey, letterBucketSQL("left("+titleKey+", 1)"), argIdx), LetterOther
+	}
+	return fmt.Sprintf("%s LIKE $%d ESCAPE '\\'", titleKey, argIdx), likePrefixPattern(prefix)
+}
+
+// episodeTitleKey is the name_prefix key of an episode's own title. An
+// untitled episode's title is missing or empty; the key is then NULL, so it
+// files under no letter.
+func episodeTitleKey(title string) string {
+	return "NULLIF(LOWER(" + title + "), '')"
 }
 
 // LetterIndex answers, for def in title order, how many matches file under

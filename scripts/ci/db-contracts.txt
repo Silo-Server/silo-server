@@ -2,6 +2,9 @@
 # The dbpins runner requires every named test and subtest to pass without
 # skipping. Run against a disposable, migrated database with make test-db-contracts.
 
+# Live benchmark artwork across multiple library roots.
+./internal/scanbench TestLiveArtworkLargeSelectionDB
+
 # Library visibility, rating ceilings, mixed catalogs, and section results.
 ./internal/catalog TestDualLibraryItemDeniedByDisabledLibraryDB
 ./internal/catalog TestEpisodeOpensUnderEveryLibraryOfItsSeriesDB
@@ -1136,6 +1139,7 @@
 # list, marked failed, leaves the user settings list working, and turning it off
 # returns its row.
 ./internal/api/handlers TestPluginListsKeepWorkingWithAnUnreadableArchiveDB
+./internal/api/handlers TestPluginSettingsSkipLegacyRouteDB
 
 # A refused automatic plugin update stays on its installation until it is
 # cleared or the installed version changes.

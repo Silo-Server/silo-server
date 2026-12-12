@@ -2,7 +2,9 @@ package auth
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"log/slog"
@@ -43,11 +45,20 @@ type SignInAttemptLimiter interface {
 	// Reserve counts one attempt at the name keyed nameKey from the client
 	// address source ("" when unknown) before its password is checked. It
 	// reports the lane spent, or false with the time left on the lock.
-	Reserve(ctx context.Context, nameKey, source string) (lane SignInLane, retryAfter time.Duration, ok bool)
+	// attempt identifies the password tried (signInAttemptID): a lane counts
+	// each distinct one once per window, so copies of one sign-in spend one
+	// attempt; "" counts every call.
+	Reserve(ctx context.Context, nameKey, source, attempt string) (lane SignInLane, retryAfter time.Duration, ok bool)
 	// Reset clears the lane's count after the password matched.
 	Reset(ctx context.Context, nameKey, source string, lane SignInLane)
 	// Trust records that the names keyed nameKeys sign in from source.
+	// A source may also name one client: the address, a NUL, then the
+	// client's device ID (signInDeviceSource). That entry is known only for
+	// that device; a name keeps its devices under a cap of their own, apart
+	// from its addresses.
 	Trust(ctx context.Context, nameKeys []string, source string)
+	// Known reports whether the name keyed nameKey signs in from source.
+	Known(ctx context.Context, nameKey, source string) bool
 }
 
 // SignInThrottledError refuses a password attempt for a name that has used
@@ -181,7 +192,11 @@ func (c *signInFoldCache) put(names, folded []string) {
 // key, the client address it came from, and whether an attempt spent the
 // name's own budget.
 type signInSpend struct {
-	name      string
+	name string
+	// typed is the name as the person typed it (WithSignInTypedName), else
+	// name. Attempt IDs use it rather than the account a lookup resolved, so
+	// they do not depend on which accounts exist.
+	typed     string
 	key       string
 	source    string
 	spentName bool
@@ -202,8 +217,13 @@ func (s *Service) newSignInSpend(ctx context.Context, name, loginName string) *s
 		names = append(names, loginName)
 	}
 	keys, folded := s.signInNameKeys(ctx, names...)
+	typed := name
+	if t, ok := ctx.Value(signInTypedNameKey{}).(string); ok && t != "" {
+		typed = t
+	}
 	return &signInSpend{
 		name:    name,
+		typed:   typed,
 		key:     keys[0],
 		source:  signInSource(ctx),
 		folded:  folded,
@@ -237,15 +257,63 @@ func signInSource(ctx context.Context) string {
 	return ip
 }
 
-// reserveSignIn counts one password attempt against spend's name. When the
-// name is locked for the request's address it returns a
+// Roles of a password in a sign-in, kept apart in its attempt ID: a
+// compatibility sign-in's fallback goes to the local provider only, while
+// its full password may go to a directory, and linking checks a directory
+// password for an account that is already signed in.
+const (
+	signInPasswordRole = "password"
+	signInFallbackRole = "fallback"
+	signInLinkRole     = "link"
+)
+
+// signInAttemptIDLabel derives the attempt ID key from the token signing
+// secret; changing it makes every stored ID unmatched once.
+const signInAttemptIDLabel = "silo sign-in attempt id v1"
+
+// signInAttemptID identifies one password check that spends spend's
+// budget, so the budget counts it once per window
+// (SignInAttemptLimiter.Reserve): a client that sends each sign-in several
+// times at once, or keeps retrying a stale password, spends one attempt,
+// while every distinct check still spends one. A check is the password, its
+// role, the provider the caller asked for ("" when the name is routed, or
+// the installation a link names), and the name as typed, which can differ
+// from the budget's name (a Jellyfin "bob#x" spends the budget of "bob"):
+// one password checked against another provider or typed name is another
+// attempt. The typed name, not the account a lookup found, keeps the count
+// from telling a stranger which accounts exist.
+//
+// It is a keyed hash whose key derives from the server's token signing
+// secret, which the limiter's store (Redis) never holds, so the IDs it keeps
+// until the window ends cannot be tested against guesses offline, and it is
+// truncated to 128 bits. It depends only on what was sent, so it treats a
+// name with no account like any other. It is "" when the server has no
+// signing secret: every copy then counts.
+func (s *Service) signInAttemptID(spend *signInSpend, role, provider, password string) string {
+	if s.jwt == nil || len(s.jwt.secret) == 0 {
+		return ""
+	}
+	derive := hmac.New(sha256.New, s.jwt.secret)
+	derive.Write([]byte(signInAttemptIDLabel))
+	mac := hmac.New(sha256.New, derive.Sum(nil))
+	for _, part := range []string{spend.key, spend.typed, role, provider, password} {
+		// Length-prefixed, so no two checks hash the same input.
+		mac.Write(binary.BigEndian.AppendUint64(nil, uint64(len(part))))
+		mac.Write([]byte(part))
+	}
+	return hex.EncodeToString(mac.Sum(nil)[:16])
+}
+
+// reserveSignIn counts one password attempt against spend's name, once per
+// window for each distinct attempt (signInAttemptID; "" counts every call).
+// When the name is locked for the request's address it returns a
 // *SignInThrottledError and the caller must not check the password; a
 // request whose context is done gets the context's error instead.
-func (s *Service) reserveSignIn(ctx context.Context, spend *signInSpend) error {
+func (s *Service) reserveSignIn(ctx context.Context, spend *signInSpend, attempt string) error {
 	if s.signInAttempts == nil {
 		return nil
 	}
-	lane, retryAfter, ok := s.signInAttempts.Reserve(ctx, spend.key, spend.source)
+	lane, retryAfter, ok := s.signInAttempts.Reserve(ctx, spend.key, spend.source, attempt)
 	if !ok {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -279,7 +347,7 @@ func (s *Service) finishSignIn(ctx context.Context, spend *signInSpend, user *mo
 		// holds this one guess at that account without end, alternating with
 		// sign-ins of their own; so would a key the database did not fold.
 		if ownFolded {
-			s.signInAttempts.Trust(ctx, own, spend.source)
+			s.trustSignIn(ctx, own, spend.source)
 		}
 		return
 	}
@@ -292,7 +360,7 @@ func (s *Service) finishSignIn(ctx context.Context, spend *signInSpend, user *mo
 	if !slices.Contains(own, spend.key) {
 		own = append(own, spend.key)
 	}
-	s.signInAttempts.Trust(ctx, own, spend.source)
+	s.trustSignIn(ctx, own, spend.source)
 }
 
 // signInRefusedMessage is the server log message of every refused password
@@ -430,6 +498,95 @@ func (s *Service) ownsSignInBudget(ctx context.Context, spend *signInSpend, own 
 	defer cancel()
 	_, err := LookupLogin(ctx, s.users, spend.name)
 	return IsNotFound(err)
+}
+
+// maxSignInDeviceBytes bounds the device ID a sign-in's admission keys on;
+// Jellyfin clients send a UUID or a short hash.
+const maxSignInDeviceBytes = 256
+
+type (
+	signInDeviceKey    struct{}
+	signInTypedNameKey struct{}
+)
+
+// WithSignInTypedName records on ctx the name a password sign-in was typed
+// with, for a caller that signs in to an account it resolved from that text
+// by looking accounts up (a Jellyfin "name#Profile" or "name#1234"). The
+// sign-in's attempt IDs then depend on the typed text alone.
+func WithSignInTypedName(ctx context.Context, name string) context.Context {
+	if name = NormalizeUsername(name); name == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, signInTypedNameKey{}, name)
+}
+
+// WithSignInDevice records on ctx the device a password sign-in comes from:
+// the DeviceId a Jellyfin client names in its MediaBrowser authorization. A
+// successful sign-in makes the device known for the account's names at the
+// request's address (KnowsSignInDevice). "" or an over-long ID records none.
+func WithSignInDevice(ctx context.Context, device string) context.Context {
+	if device == "" || len(device) > maxSignInDeviceBytes {
+		return ctx
+	}
+	return context.WithValue(ctx, signInDeviceKey{}, device)
+}
+
+func signInDevice(ctx context.Context) string {
+	device, _ := ctx.Value(signInDeviceKey{}).(string)
+	return device
+}
+
+// signInDeviceSource is the trust source of one device at the address
+// source (SignInAttemptLimiter.Trust). The limiter keeps such entries in a
+// capped set per name apart from its addresses, so devices can neither grow
+// the store without bound nor evict an address the name signs in from.
+func signInDeviceSource(source, device string) string {
+	return source + "\x00" + device
+}
+
+// KnowsSignInDevice reports whether device has signed in with a correct
+// password, from ctx's client address within ratelimit.SignInTrustTTL, to
+// an account that owns one of names (ownsSignInBudget). The rate limiter
+// admits such a Jellyfin sign-in past the per-address login request budget.
+// The name's attempt budget still applies, including its repeat rules.
+// The device distinguishes clients sharing an address.
+func (s *Service) KnowsSignInDevice(ctx context.Context, device string, names ...string) bool {
+	if s.signInAttempts == nil || device == "" || len(device) > maxSignInDeviceBytes {
+		return false
+	}
+	source := signInSource(ctx)
+	if source == "" {
+		return false
+	}
+	trimmed := make([]string, 0, len(names))
+	for _, name := range names {
+		if name = NormalizeUsername(name); name != "" {
+			trimmed = append(trimmed, name)
+		}
+	}
+	if len(trimmed) == 0 {
+		return false
+	}
+	keys, folded := s.signInNameKeys(ctx, trimmed...)
+	if !folded {
+		return false
+	}
+	for _, key := range slices.Compact(keys) {
+		if s.signInAttempts.Known(ctx, key, signInDeviceSource(source, device)) {
+			return true
+		}
+	}
+	return false
+}
+
+// trustSignIn makes source known for the budget keys own, and, when the
+// sign-in named its device (WithSignInDevice), that device known for them at
+// source too.
+func (s *Service) trustSignIn(ctx context.Context, own []string, source string) {
+	s.signInAttempts.Trust(ctx, own, source)
+	if device := signInDevice(ctx); device != "" && source != "" {
+		s.signInAttempts.Trust(ctx, own, signInDeviceSource(source, device))
+	}
 }
 
 // trustSignInSource records the request's address as one user's names sign

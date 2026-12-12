@@ -25733,7 +25733,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Aquest compte no pot iniciar la sessió amb una contrasenya, per tant no pot fer de compte d’emergència. Defineix-li una contrasenya."
+      "value": "Aquest compte no pot iniciar la sessió amb una contrasenya, per tant no pot fer de compte d’emergència."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -26196,6 +26196,12 @@
     {
       "type": 0,
       "value": " pot iniciar la sessió amb una contrasenya de Silo."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Demana al propietari del servidor que defineixi una contrasenya de Silo per al teu compte."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -87081,6 +87087,18 @@
     {
       "type": 0,
       "value": "No s’ha pogut eliminar."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "Encara hi ha sol·licituds en curs en aquest servidor. Deixa que acabin, o desactiva primer el servidor: si elimines un servidor desactivat, les sol·licituds es marquen com a sol·licituds que han fallat perquè es puguin tornar a provar."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "Les regles d’encaminament encara envien sol·licituds a aquest servidor. Envia-les a un altre lloc abans d’eliminar-lo. Amb l’encaminament estàndard, aquestes regles estan en pausa: canvia a l’encaminament avançat per modificar-les."
     }
   ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [

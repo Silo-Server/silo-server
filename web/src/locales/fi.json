@@ -23408,7 +23408,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Tällä tilillä ei voi kirjautua salasanalla, joten se ei voi toimia hätätilinä. Aseta tilille salasana."
+      "value": "Tällä tilillä ei voi kirjautua sisään salasanalla, joten se ei voi toimia hätätilinä."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -23891,6 +23891,12 @@
     {
       "type": 0,
       "value": " voi kirjautua Silo-salasanalla."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Pyydä palvelimen omistajaa asettamaan tilillesi Silo-salasana."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -79578,6 +79584,18 @@
     {
       "type": 0,
       "value": "Poistaminen epäonnistui."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "Tällä palvelimella on vielä käsittelyssä olevia pyyntöjä. Anna niiden valmistua tai poista palvelin ensin käytöstä: käytöstä poistetun palvelimen poistaminen merkitsee pyynnöt epäonnistuneiksi, jotta niitä voidaan yrittää uudelleen."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "Reitityssäännöt lähettävät yhä pyyntöjä tälle palvelimelle. Ohjaa ne muualle ennen palvelimen poistamista. Kun käytössä on Vakioreititys, nämä säännöt on keskeytetty: muuta niitä vaihtamalla Edistynyt reititys -tilaan."
     }
   ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [

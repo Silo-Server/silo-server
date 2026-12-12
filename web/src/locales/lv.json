@@ -26345,7 +26345,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Šajā kontā nevar pierakstīties ar paroli, tāpēc tas nevar būt ārkārtas piekļuves konts. Iestatiet tam paroli."
+      "value": "Šajā kontā nevar pierakstīties ar paroli, tāpēc tas nevar būt ārkārtas piekļuves konts."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -26824,6 +26824,12 @@
     {
       "type": 0,
       "value": " var pierakstīties ar Silo paroli."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Lūdziet servera īpašniekam iestatīt jūsu kontam Silo paroli."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -88190,6 +88196,18 @@
     {
       "type": 0,
       "value": "Neizdevās dzēst."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "Šajā serverī joprojām tiek apstrādāti pieprasījumi. Ļaujiet tiem pabeigties vai vispirms atspējojiet serveri: dzēšot atspējotu serveri, pieprasījumi tiek atzīmēti kā neizdevušies, lai tos varētu mēģināt vēlreiz."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "Maršrutēšanas kārtulas joprojām sūta pieprasījumus uz šo serveri. Pirms servera dzēšanas novirziet tos citur. Režīmā „Standarta maršrutēšana” šīs kārtulas ir pauzētas: lai tās mainītu, pārslēdzieties uz režīmu „Papildu maršrutēšana”."
     }
   ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [

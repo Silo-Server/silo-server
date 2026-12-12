@@ -23480,7 +23480,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "This account can't sign in with a password, so it can't act as break-glass. Set a password for it."
+      "value": "This account can't sign in with a password, so it can't act as break-glass."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -23923,6 +23923,12 @@
     {
       "type": 0,
       "value": " can sign in with a Silo password."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Ask the server owner to set a Silo password for your account."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -79582,6 +79588,18 @@
     {
       "type": 0,
       "value": "Delete failed."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "Requests are still in progress on this server. Let them finish, or disable the server first: deleting a disabled server marks them failed so they can be retried."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "Routing rules still send requests to this server. Send them elsewhere before deleting it. Under Standard routing these rules are paused: switch to Advanced routing to change them."
     }
   ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [
