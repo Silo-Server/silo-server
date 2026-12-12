@@ -403,3 +403,94 @@ func TestPathInsideFolderStopsOnALinkLoop(t *testing.T) {
 		t.Fatalf("link up and out resolved inFolder=%v err=%v, want neither", inFolder, err)
 	}
 }
+
+// renumberedFolders makes the folder checks see a file system that numbers
+// what they open differently from what they stat: sameLocalFolder answers
+// false for a pair that renumbered answers true for, and as os.SameFile does
+// for every other pair.
+func renumberedFolders(t *testing.T, renumbered func(a, b os.FileInfo) bool) {
+	t.Helper()
+	previous := sameLocalFolder
+	sameLocalFolder = func(a, b os.FileInfo) bool {
+		if renumbered(a, b) {
+			return false
+		}
+		return previous(a, b)
+	}
+	t.Cleanup(func() { sameLocalFolder = previous })
+}
+
+// A folder or file that differs from the one opened or cataloged only by its
+// identity, as a network file system's renumbering makes it, is a retry, not
+// an answer about the path: the job must not park under the outside-roots
+// text. A later file that vouches for the folder still wins.
+func TestLocalImageFolderIdentityMismatchIsTransient(t *testing.T) {
+	t.Run("library root", func(t *testing.T) {
+		library := t.TempDir()
+		poster := writeLocalPoster(t, library)
+		renumberedFolders(t, func(a, _ os.FileInfo) bool { return a.IsDir() })
+
+		_, err := readLocalImageOfTitle(context.Background(), &fakeLibraryRootResolver{roots: []string{library}}, "movie-1", poster, []string{library})
+		if err == nil || !strings.Contains(err.Error(), "local image read failed: library root changed while it was opened") {
+			t.Fatalf("err = %v, want the changed-root failure", err)
+		}
+		if isStableProviderImageFailure(err.Error()) {
+			t.Fatalf("%q parks the job for good; a renumbered root must retry", err)
+		}
+	})
+
+	t.Run("cataloged file", func(t *testing.T) {
+		library, title := symlinkedTitle(t, map[string]string{
+			"Example (2020).mkv": "video",
+			"poster.jpg":         "poster-bytes",
+		})
+		video := filepath.Join(title, "Example (2020).mkv")
+		renumberedFolders(t, func(a, _ os.FileInfo) bool { return a.Name() == "Example (2020).mkv" })
+
+		_, err := readLocalImageOfTitle(context.Background(), &catalogedRootResolver{roots: []string{library}, files: []string{video}}, "movie-1", filepath.Join(title, "poster.jpg"), []string{library})
+		if err == nil || !strings.Contains(err.Error(), "local image read failed: cataloged file changed while it was checked") {
+			t.Fatalf("err = %v, want the changed-file failure", err)
+		}
+		if isStableProviderImageFailure(err.Error()) {
+			t.Fatalf("%q parks the job for good; a renumbered cataloged file must retry", err)
+		}
+	})
+
+	t.Run("a later cataloged file vouches", func(t *testing.T) {
+		library, title := symlinkedTitle(t, map[string]string{
+			"a-renumbered.mkv": "video",
+			"zz-video.mkv":     "video",
+			"poster.jpg":       "poster-bytes",
+		})
+		renumberedFolders(t, func(a, _ os.FileInfo) bool { return a.Name() == "a-renumbered.mkv" })
+
+		resolver := &catalogedRootResolver{roots: []string{library}, files: []string{
+			filepath.Join(title, "a-renumbered.mkv"), filepath.Join(title, "zz-video.mkv"),
+		}}
+		data, err := readLocalImageOfTitle(context.Background(), resolver, "movie-1", filepath.Join(title, "poster.jpg"), []string{library})
+		if err != nil || string(data) != "poster-bytes" {
+			t.Fatalf("read %q, %v; want the poster once a later file vouches", data, err)
+		}
+	})
+
+	t.Run("a later page vouches", func(t *testing.T) {
+		// A whole page of cataloged files that differ only by identity sorts
+		// before the one that vouches, so the answer rests on the next page.
+		contents := map[string]string{"zz-video.mkv": "video", "poster.jpg": "poster-bytes"}
+		for i := range catalogedFilePageSize {
+			contents[fmt.Sprintf("a-%02d.mkv", i)] = "video"
+		}
+		library, title := symlinkedTitle(t, contents)
+		renumberedFolders(t, func(a, _ os.FileInfo) bool { return strings.HasPrefix(a.Name(), "a-") })
+
+		cataloged := []string{filepath.Join(title, "zz-video.mkv")}
+		for i := range catalogedFilePageSize {
+			cataloged = append(cataloged, filepath.Join(title, fmt.Sprintf("a-%02d.mkv", i)))
+		}
+		resolver := &catalogedRootResolver{roots: []string{library}, files: cataloged}
+		data, err := readLocalImageOfTitle(context.Background(), resolver, "movie-1", filepath.Join(title, "poster.jpg"), []string{library})
+		if err != nil || string(data) != "poster-bytes" {
+			t.Fatalf("read %q, %v; want the poster once a later page vouches", data, err)
+		}
+	})
+}

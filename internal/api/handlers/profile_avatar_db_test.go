@@ -397,14 +397,16 @@ func (w *avdbWorld) adminCtx(ctx context.Context, holder string, audited bool) c
 	return scoped
 }
 
+// upload and clear write as a server administrator through the admin API, so
+// the household check passes and the tests exercise the avatar lock.
 func (w *avdbWorld) upload(ctx context.Context, holder string, userID int, profileID string, shade uint8) (ProfileView, error) {
 	return w.h.UploadAvatar(avdbHolder(ctx, holder), ProfileAvatarUpload{
-		UserID: userID, ProfileID: profileID, ContentType: "image/png", File: bytes.NewReader(avdbPNG(shade)),
+		UserID: userID, ProfileID: profileID, AccountAdmin: true, ContentType: "image/png", File: bytes.NewReader(avdbPNG(shade)),
 	})
 }
 
 func (w *avdbWorld) clear(ctx context.Context, holder string, userID int, profileID string) (ProfileView, error) {
-	return w.h.DeleteAvatar(avdbHolder(ctx, holder), userID, profileID)
+	return w.h.DeleteAvatar(avdbHolder(ctx, holder), ProfileAvatarDeleteCommand{UserID: userID, ProfileID: profileID, AccountAdmin: true})
 }
 
 // setPreset switches the profile to a preset through the profile update.
@@ -1331,8 +1333,9 @@ func TestAvatarRemovalAtOnceDB(t *testing.T) {
 		if err := w.setPreset(ctx, "P1", uid, "kid"); err != nil {
 			t.Fatal(err)
 		}
-		if profile := w.profile(uid, "kid"); profile == nil || profile.Avatar != "preset:avatar-1" {
-			t.Errorf("profile after the switch = %+v, want the preset", profile)
+		// The old client sends avatar-1. The profile ID "kid" maps to the horse.
+		if profile := w.profile(uid, "kid"); profile == nil || profile.Avatar != "preset:farm-horse" {
+			t.Errorf("profile after the switch = %+v, want preset:farm-horse", profile)
 		}
 		if keys := w.store.under(avdbPrefix(uid, "kid")); len(keys) != 0 {
 			t.Errorf("files left after the switch: %v", keys)

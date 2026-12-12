@@ -75,6 +75,8 @@ type fixtureBlock struct {
 	// addition, when not nil, is written as the BlockAdditional of a
 	// BlockMore with BlockAddID 1.
 	addition []byte
+	// voidBytes, when positive, appends a Void child to a BlockGroup.
+	voidBytes int
 }
 
 type fixtureCluster struct {
@@ -300,6 +302,9 @@ func (b fixtureBlock) element() []byte {
 	if b.addition != nil {
 		parts = append(parts, el(matroska.IDBlockAdditions, el(matroska.IDBlockMore,
 			uintEl(matroska.IDBlockAddID, 1), el(matroska.IDBlockAdditional, b.addition))))
+	}
+	if b.voidBytes > 0 {
+		parts = append(parts, el(matroska.IDVoid, make([]byte, b.voidBytes)))
 	}
 	return el(matroska.IDBlockGroup, parts...)
 }

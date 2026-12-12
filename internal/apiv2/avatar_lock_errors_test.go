@@ -24,7 +24,7 @@ func (busyProfiles) UploadAvatar(context.Context, handlers.ProfileAvatarUpload) 
 	return handlers.ProfileView{}, busyAvatarLock()
 }
 
-func (busyProfiles) DeleteAvatar(context.Context, int, string) (handlers.ProfileView, error) {
+func (busyProfiles) DeleteAvatar(context.Context, handlers.ProfileAvatarDeleteCommand) (handlers.ProfileView, error) {
 	return handlers.ProfileView{}, busyAvatarLock()
 }
 
@@ -62,8 +62,8 @@ func TestAvatarLockBusyAnswersRetryAfter(t *testing.T) {
 		{"uploadAdminUserProfileAvatar", http.MethodPut, adminProfilesBase + "/p-owner/avatar", form, with(actingRequestAdmin, "Content-Type", formType)},
 		{"deleteProfileAvatar", http.MethodDelete, "/api/v2/profiles/p-owner/avatar", "", member},
 		{"deleteAdminUserProfileAvatar", http.MethodDelete, adminProfilesBase + "/p-owner/avatar", "", actingRequestAdmin},
-		{"updateProfile", http.MethodPatch, "/api/v2/profiles/p-owner", `{"avatar":"preset:fox"}`, member},
-		{"updateAdminUserProfile", http.MethodPatch, adminProfilesBase + "/p-owner", `{"avatar":"preset:fox"}`, actingRequestAdmin},
+		{"updateProfile", http.MethodPatch, "/api/v2/profiles/p-owner", `{"avatar":"preset:farm-cow"}`, member},
+		{"updateAdminUserProfile", http.MethodPatch, adminProfilesBase + "/p-owner", `{"avatar":"preset:farm-cow"}`, actingRequestAdmin},
 		{"deleteProfile", http.MethodDelete, "/api/v2/profiles/p-owner", "", member},
 		{"deleteAdminUserProfile", http.MethodDelete, adminProfilesBase + "/p-owner", "", actingRequestAdmin},
 		{"deleteAdminUser", http.MethodDelete, Prefix + "/admin/users/7", "", with(actingRequestAdmin, "If-Match", "*")},

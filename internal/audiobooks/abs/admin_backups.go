@@ -215,6 +215,7 @@ func (h *Handler) handleDeleteBackup(w http.ResponseWriter, r *http.Request) {
 // zip, each as Silo's backup service opens it: an encrypted backup's files
 // stay encrypted except its restore set, which the service decrypts.
 func (h *Handler) handleDownloadBackup(w http.ResponseWriter, r *http.Request) {
+	setABSMediaNoStore(w.Header(), absMediaCacheControl, "Authorization")
 	if !h.adminBackups(w, r) {
 		return
 	}
