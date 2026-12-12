@@ -271,6 +271,7 @@ const refused = (problem: string, status: number) =>
     title: problem,
     status,
   } as never);
+const invalidCursor = () => refused("invalid_cursor", 400);
 
 it.each([
   ["its next page", "permission_denied", 403, { has_more: true, next_cursor: "c1" }, false],
@@ -353,18 +354,13 @@ it("retries only the page that failed", async () => {
 
 it("starts over from scratch when the first page fails after a refused cursor", async () => {
   stubIntersecting();
-  const refused = new V2ProblemError("op", {
-    type: "https://siloserver.org/docs/api/v2/problems/invalid_cursor",
-    title: "Invalid cursor",
-    status: 400,
-  } as never);
   load
     .mockResolvedValueOnce({
       tmdb_linked: true,
       items: [title()],
       page: { has_more: true, next_cursor: "c1" },
     })
-    .mockRejectedValueOnce(refused)
+    .mockRejectedValueOnce(invalidCursor())
     .mockRejectedValue(new Error("offline"));
   mount();
 
@@ -374,11 +370,6 @@ it("starts over from scratch when the first page fails after a refused cursor", 
 
 it("drops a list whose refresh meets a refused cursor", async () => {
   // The access changed between the refresh's first and second page.
-  const cursorRefused = new V2ProblemError("op", {
-    type: "https://siloserver.org/docs/api/v2/problems/invalid_cursor",
-    title: "Invalid cursor",
-    status: 400,
-  } as never);
   const client = newClient();
   client.setQueryData(requestKeys.personMissing("7", undefined), {
     pages: [
@@ -402,7 +393,7 @@ it("drops a list whose refresh meets a refused cursor", async () => {
       items: [title()],
       page: { has_more: true, next_cursor: "c2" },
     })
-    .mockRejectedValueOnce(cursorRefused)
+    .mockRejectedValueOnce(invalidCursor())
     .mockResolvedValue({
       tmdb_linked: true,
       items: [title(undefined, undefined, 3, "Thief")],
@@ -418,12 +409,27 @@ it("drops a list whose refresh meets a refused cursor", async () => {
   expect(client.getQueryData(sibling)).toBeUndefined();
 });
 
-const invalidCursor = () =>
-  new V2ProblemError("op", {
-    type: "https://siloserver.org/docs/api/v2/problems/invalid_cursor",
-    title: "Invalid cursor",
-    status: 400,
-  } as never);
+it("starts over at a refused cursor instead of retrying it", async () => {
+  // With the app's retry-once policy, a retry of the refused cursor that
+  // then failed another way would hide the refusal.
+  stubIntersecting();
+  load
+    .mockResolvedValueOnce({
+      tmdb_linked: true,
+      items: [title()],
+      page: { has_more: true, next_cursor: "c1" },
+    })
+    .mockRejectedValueOnce(invalidCursor())
+    .mockResolvedValue({
+      tmdb_linked: true,
+      items: [title(undefined, undefined, 2, "Ronin")],
+      page: { has_more: false },
+    });
+  mount(new QueryClient({ defaultOptions: { queries: { retry: 1, retryDelay: 0 } } }));
+
+  expect(await screen.findByText("Ronin")).toBeTruthy();
+  expect(load.mock.calls.map((call) => call[2])).toEqual([undefined, "c1", undefined]);
+});
 
 it("keeps a list refused a second time empty until it starts over", async () => {
   // The automatic restart runs once; a second refusal drops the pages too,
@@ -483,13 +489,7 @@ it("starts again from the first page when the server refuses the cursor", async 
       items: [title()],
       page: { has_more: true, next_cursor: "c1" },
     })
-    .mockRejectedValueOnce(
-      new V2ProblemError("op", {
-        type: "https://siloserver.org/docs/api/v2/problems/invalid_cursor",
-        title: "Invalid cursor",
-        status: 400,
-      } as never),
-    )
+    .mockRejectedValueOnce(invalidCursor())
     .mockResolvedValue({
       tmdb_linked: true,
       items: [title(undefined, undefined, 500, "Ronin")],

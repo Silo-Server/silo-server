@@ -298,3 +298,16 @@ export function useUpdatePersonMetadata(id: string | undefined) {
     },
   });
 }
+
+/**
+ * Drops every cached person missing list that holds pages, after the server
+ * refused one or hid a person: a lowered rating limit can do either, and it
+ * changes what every person's list may show. Lists are not read again; a
+ * shown one waits behind its retry.
+ */
+export function dropPersonMissingLists(queryClient: QueryClient) {
+  return queryClient.resetQueries({
+    queryKey: requestKeys.personMissingAll(),
+    predicate: (cached) => cached.state.data !== undefined,
+  });
+}

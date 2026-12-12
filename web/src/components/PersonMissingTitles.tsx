@@ -9,6 +9,7 @@ import { LoadMoreOnScroll } from "@/components/LoadMoreOnScroll";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { personKeys, requestKeys } from "@/hooks/queries/keys";
+import { dropPersonMissingLists } from "@/hooks/queries/people";
 import { useRequestFeatureStatus } from "@/hooks/queries/useRequests";
 import { useSubmitMediaRequest } from "@/hooks/useSubmitMediaRequest";
 import { useUICustomization } from "@/hooks/useUICustomization";
@@ -48,6 +49,16 @@ export default function PersonMissingTitles({
   );
   const query = useInfiniteQuery({
     queryKey: ownKey,
+    // A refused cursor is refused again; the list starts over instead.
+    retry: (failureCount, failure) => {
+      if (failure instanceof V2ProblemError && failure.problemType === "invalid_cursor") {
+        return false;
+      }
+      const retry = queryClient.getDefaultOptions().queries?.retry;
+      if (typeof retry === "function") return retry(failureCount, failure);
+      if (typeof retry === "number") return failureCount < retry;
+      return retry ?? failureCount < 3;
+    },
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) =>
       getPersonMissingTitles(personId, mediaType, pageParam, { signal }),
@@ -133,10 +144,7 @@ export default function PersonMissingTitles({
       : null;
   useEffect(() => {
     if (!refusal) return;
-    void queryClient.resetQueries({
-      queryKey: requestKeys.personMissingAll(),
-      predicate: (cached) => cached.state.data !== undefined,
-    });
+    void dropPersonMissingLists(queryClient);
     const decider = {
       queryKey:
         refusal === "permission_denied"

@@ -35,17 +35,6 @@ describe("query retry policy", () => {
     expect(retry(0, error)).toBe(false);
   });
 
-  it("does not retry a refused cursor, which is refused again", () => {
-    const refused = new V2ProblemError("listPersonMissingTitles", {
-      type: "https://siloserver.org/docs/api/v2/problems/invalid_cursor",
-      title: "Invalid cursor",
-      status: 400,
-      detail: "The cursor does not belong to this list.",
-      instance: "/api/v2/catalog/people/7/missing-titles",
-    });
-    expect(retry(0, refused)).toBe(false);
-  });
-
   it("does not retry a 404 problem, which answers the same every time", () => {
     expect(retry(0, problem(404))).toBe(false);
   });

@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { useCatalogWindow } from "@/hooks/queries/catalog";
 import { personKeys, requestKeys } from "@/hooks/queries/keys";
 import {
+  dropPersonMissingLists,
   invalidatePersonItemDetails,
   observePersonRefresh,
   useRefreshPerson,
@@ -75,6 +76,10 @@ export default function PersonDetail() {
   // data, and a person it finds gone must not keep their old page.
   const personNotFound = isNotFoundProblem(personError);
   const person = personNotFound ? undefined : cachedPerson;
+  // The person's missing view never mounts to see the refusal itself.
+  useEffect(() => {
+    if (personNotFound) void dropPersonMissingLists(queryClient);
+  }, [personNotFound, queryClient]);
 
   useDocumentTitle(
     personNotFound
