@@ -1133,6 +1133,7 @@
 # list, marked failed, leaves the user settings list working, and turning it off
 # returns its row.
 ./internal/api/handlers TestPluginListsKeepWorkingWithAnUnreadableArchiveDB
+./internal/api/handlers TestPluginSettingsSkipLegacyRouteDB
 
 # A refused automatic plugin update stays on its installation until it is
 # cleared or the installed version changes.
