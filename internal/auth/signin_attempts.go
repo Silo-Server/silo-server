@@ -546,13 +546,10 @@ func signInDeviceSource(source, device string) string {
 
 // KnowsSignInDevice reports whether device has signed in with a correct
 // password, from ctx's client address within ratelimit.SignInTrustTTL, to
-// an account one of names is a sign-in name of: a success makes the device
-// known for all of the account's own names (its username and email). The rate limiter admits such a Jellyfin sign-in
-// past the per-address login request budget, so a household whose devices
-// sign in often from home is not refused there; the name's attempt budget
-// still counts the attempt. Keying on the device, which only the client
-// knows, keeps the admission from telling someone who shares the address
-// which names sign in from it.
+// an account that owns one of names (ownsSignInBudget). The rate limiter
+// admits such a Jellyfin sign-in past the per-address login request budget.
+// The name's attempt budget still applies, including its repeat rules.
+// The device distinguishes clients sharing an address.
 func (s *Service) KnowsSignInDevice(ctx context.Context, device string, names ...string) bool {
 	if s.signInAttempts == nil || device == "" || len(device) > maxSignInDeviceBytes {
 		return false

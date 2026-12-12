@@ -497,8 +497,12 @@ the device at that address for the sign-in name. The server uses the `DeviceId` 
 suffix it checks the part before the last `#`, such as `alice` for `alice#Kids`.
 
 A correct password makes the device known for the account's own sign-in names (username
-and email) for 30 days. The same [address rules](#sign-in-attempts-per-name) apply as for
-known addresses. The server keeps the 32 most recent device and address pairs per name,
+and email) for 30 days. This also covers the directory username used to sign in when
+no Silo account answers to that name. The server checks the device as well as the
+address because several households can share an address.
+
+The same [address rules](#sign-in-attempts-per-name) apply as for known addresses.
+The server keeps the 32 most recent device and address pairs per name,
 separately from its 32 known addresses (`ratelimit.SignInTrustMaxAddresses`). Without
 Redis, a restart clears both histories. An account that takes over a deleted account's
 name within 30 days inherits the devices known for that name. The new account's password
@@ -618,6 +622,8 @@ password, its role and the requested provider. The roles distinguish the full pa
 the fallback without its `#PIN` part and a directory password being linked. The provider
 is empty for automatic routing and identifies the installation for linking. A different
 typed name, role or requested provider therefore counts as a separate check.
+Jellyfin includes the profile suffix in this name. Audiobookshelf selects the profile
+separately and passes only the account name to the password check.
 
 The hash uses the typed name so the count does not reveal which accounts exist. If a name
 starts resolving to another account after a deletion or rename, its existing IDs still
@@ -625,6 +631,11 @@ apply until the window ends or a successful sign-in clears them. The hash key de
 from the server's token signing secret (`auth.jwt_secret`), which Redis never holds.
 The store keeps only the first 128 bits of each hash, at most one per counted attempt,
 until the budget resets or expires.
+
+During a rolling upgrade, older API servers still count every copy and reset only the
+original counter. A new window started by an older server can retain repeat history
+from the previous window. The new counting rules apply consistently once all API
+servers run the new version and those windows have expired or reset.
 
 A locked name answers 429 with `Retry-After` giving the seconds left:
 
