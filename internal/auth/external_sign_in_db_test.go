@@ -437,11 +437,14 @@ func TestLocalPasswordPolicyClearBreakGlassDB(t *testing.T) {
 			env.setSetting(t, config.ServerPublicURLSettingKey, "https://silo.example.test")
 			admin := env.localAccount(t, tc.name, models.RoleAdmin)
 			env.exec(t, "UPDATE users SET break_glass = true WHERE id = $1", admin.ID)
-			if _, err := NewIdentityService(env.pool).AdminLink(ctx, AdminLinkInput{
+			linked, err := NewIdentityService(env.pool).AdminLink(ctx, AdminLinkInput{
 				UserID: admin.ID, ActorID: admin.ID, InstallationID: tc.provider, Identity: env.identity(tc.name),
-			}); err != nil {
+			})
+			if err != nil {
 				t.Fatal(err)
 			}
+			env.exec(t, `INSERT INTO auth_sessions (id, user_id, device_name, expires_at)
+				VALUES ($1, $2, 'local', NOW() + interval '1 hour')`, uuid.New(), admin.ID)
 			switch tc.name {
 			case "no-url":
 				env.setSetting(t, config.ServerPublicURLSettingKey, "")
@@ -459,6 +462,15 @@ func TestLocalPasswordPolicyClearBreakGlassDB(t *testing.T) {
 			}
 			if got.User.BreakGlass || got.User.LocalPasswordLoginEnabled != tc.wantPassword {
 				t.Errorf("break-glass = %t, password sign-in = %t, want false, %t", got.User.BreakGlass, got.User.LocalPasswordLoginEnabled, tc.wantPassword)
+			}
+			var attached, local bool
+			if err := env.pool.QueryRow(ctx, `SELECT COALESCE(identity_id = $2 AND provider_since = created_at, false),
+				identity_id IS NULL AND provider_since IS NULL FROM auth_sessions WHERE user_id = $1`,
+				admin.ID, linked.ID).Scan(&attached, &local); err != nil {
+				t.Fatal(err)
+			}
+			if attached == tc.wantPassword || local != tc.wantPassword {
+				t.Errorf("session attached = %t, local = %t, want local = %t", attached, local, tc.wantPassword)
 			}
 		})
 	}

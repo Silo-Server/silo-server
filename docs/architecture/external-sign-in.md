@@ -965,7 +965,9 @@ refreshing. The host therefore asks the provider again.
   password sign-ins routed to LDAP), a device sign-in approved
   from such a session (`device_login_requests.approved_identity_id`), and the
   open sessions of an account when an identity is linked to it, unless the
-  account is break-glass. Local and impersonation sessions carry none.
+  account is break-glass. When clearing break-glass turns off local password
+  sign-in, the same rule attaches open local sessions to the linked identity.
+  Impersonation sessions stay separate.
   Unlinking the identity clears it (`ON DELETE SET NULL`).
 - **Absolute age.** `auth_sessions.provider_since` is when the provider last
   vouched for the chain a session belongs to: the provider sign-in that opened

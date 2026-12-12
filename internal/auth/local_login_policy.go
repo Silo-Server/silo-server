@@ -565,17 +565,22 @@ func EnsureBreakGlassAfterAdminChange(ctx context.Context, tx pgx.Tx, current *m
 	if err != nil || len(providers) == 0 {
 		return err
 	}
-	var linked bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM plugin_auth_identities
+	// Hold the provider's answer stable through commit. A pending refusal
+	// can be recorded without locking the account, so a key lock alone
+	// would protect the identity from deletion but allow that update.
+	var identityID int64
+	err = tx.QueryRow(ctx, `SELECT id FROM plugin_auth_identities
 		WHERE user_id = $1 AND plugin_installation_id = ANY($2)
-		AND NOT (last_check_status = ANY($3) OR pending_refusal = ANY($3)))`,
-		current.ID, providers, refusalStatuses).Scan(&linked); err != nil {
+		AND NOT (last_check_status = ANY($3) OR pending_refusal = ANY($3))
+		ORDER BY id LIMIT 1 FOR SHARE`, current.ID, providers, refusalStatuses).Scan(&identityID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
 		return fmt.Errorf("checking for a linked sign-in provider: %w", err)
 	}
-	if linked {
-		input.LocalPasswordLoginEnabled = new(false)
-	}
-	return nil
+	input.LocalPasswordLoginEnabled = new(false)
+	return attachLocalSessions(ctx, tx, current.ID, identityID)
 }
 
 func ensureOtherBreakGlassAdmin(ctx context.Context, tx pgx.Tx, excludeID int) error {
