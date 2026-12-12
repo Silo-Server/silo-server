@@ -99,39 +99,12 @@ func chapterIntroAnchors(inputs []fingerprintInput, openingNamed bool, compared 
 // off the same way by more than anchorDisplacedSeconds and by about the same
 // amount. Audio the season shares has the chapter's length there but starts
 // and ends elsewhere, as when the chapters were authored for another cut of
-// the episode. This alone rules out using the chapter as an anchor.
-// Correcting the file itself also requires evidence of a recap offset.
+// the episode. The displacement rules out using the chapter as an anchor.
+// Replacing the file's marker requires additional evidence.
 func displacedChapter(chapter, shared Segment) bool {
 	start, end := shared.Start-chapter.Start, shared.End-chapter.End
 	return math.Abs(start) > anchorDisplacedSeconds && math.Abs(end) > anchorDisplacedSeconds &&
 		start*end > 0 && math.Abs(start-end) <= introClusterEdgeTolSeconds
-}
-
-// chapterIntroDisplaced reports whether the candidate's stored intro came from
-// its own chapters and lies a whole block away from shared, the placement the
-// season's own comparison found in the same file (displacedChapter, applied to
-// the marker the file would be served rather than to an anchor).
-//
-// A chapter list is authored against one cut of an episode. Where it belongs to
-// another cut, the chapter still names the intro but both of its edges sit an
-// intro-length away from the audio every file of the season shares. Such a
-// chapter is stored at chapter confidence, which outranks the comparison in the
-// marker writer, so nothing else would ever move it: the file keeps a placement
-// no other file of the season agrees with, and each client that reads it
-// submits the same wrong block back with the season's real one.
-func chapterIntroDisplaced(candidate Candidate, shared Segment) (Segment, bool) {
-	stored := candidate.marker(kindIntro)
-	if !stored.present() || stored.Algorithm == nil || stored.Start == nil || stored.End == nil {
-		return Segment{}, false
-	}
-	if !slices.Contains(fileChapterIntroAlgorithms, *stored.Algorithm) {
-		return Segment{}, false
-	}
-	chapter := Segment{Start: *stored.Start, End: *stored.End}
-	if !displacedChapter(chapter, shared) {
-		return Segment{}, false
-	}
-	return chapter, true
 }
 
 // manualIntroAnchors returns the inputs whose stored intro a person set and
