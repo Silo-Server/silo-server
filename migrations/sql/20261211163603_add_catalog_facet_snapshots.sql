@@ -16,8 +16,8 @@
 CREATE TABLE public.catalog_facet_snapshots (
     media_folder_id integer     PRIMARY KEY REFERENCES public.media_folders (id) ON DELETE CASCADE,
     built_at        timestamptz,                -- start of the last successful build; NULL before the first
-    changed_at      timestamptz,                -- first change since the last build; NULL when none
-    marked_at       timestamptz,                -- latest change, so one made during a build outlives it
+    changed_at      timestamptz,                -- first event waiting for the refresh delay
+    marked_at       timestamptz,                -- queued build, including work for a dependent library
     last_attempt_at timestamptz,
     last_status     text        NOT NULL DEFAULT '', -- 'ok' | 'error'
     last_error      text        NOT NULL DEFAULT ''

@@ -7,6 +7,7 @@ import (
 	"maps"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -102,8 +103,12 @@ type FacetSnapshots struct {
 }
 
 // NewFacetSnapshots returns the facet snapshots of pool's libraries. Start
-// building them with Run.
+// building them with Run. A builder holds one connection across the whole
+// pass, so keep single-connection pools available for live requests.
 func NewFacetSnapshots(pool *pgxpool.Pool) *FacetSnapshots {
+	if pool == nil || pool.Config().MaxConns == 1 {
+		return nil
+	}
 	return &FacetSnapshots{
 		pool:             pool,
 		poll:             facetSnapshotPoll,
@@ -151,78 +156,84 @@ func (s *FacetSnapshots) Run(ctx context.Context) {
 	if s == nil || s.pool == nil {
 		return
 	}
-	ticker := time.NewTicker(s.poll)
-	defer ticker.Stop()
+	// Keep recording changes even during a slow build pass. Only the
+	// builder polls for work, so a burst of events cannot trigger repeated
+	// scans of the schedule or repeated attempts to take the advisory lock.
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		ticker := time.NewTicker(s.poll)
+		defer ticker.Stop()
+		for {
+			if _, err := s.buildDue(ctx); err != nil && ctx.Err() == nil {
+				slog.WarnContext(ctx, "facet snapshots: build pass failed", "component", "catalog", "err", err)
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+			}
+		}
+	}()
+	retry := time.NewTicker(s.poll)
+	defer retry.Stop()
 	for {
+		select {
+		case <-ctx.Done():
+			<-done
+			return
+		case <-retry.C:
+		case <-s.wake:
+		}
 		if err := s.recordChanges(ctx); err != nil && ctx.Err() == nil {
 			slog.WarnContext(ctx, "facet snapshots: recording changed libraries failed", "component", "catalog", "err", err)
 		}
-		if _, err := s.buildDue(ctx); err != nil && ctx.Err() == nil {
-			slog.WarnContext(ctx, "facet snapshots: build pass failed", "component", "catalog", "err", err)
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-		case <-s.wake:
-		}
 	}
 }
 
-// recordChanges writes the changes LibraryChanged and ItemChanged noted. A
-// library's changed_at keeps its first change since its last build, so a
-// burst of scans waits facetSnapshotDelay from the first; marked_at keeps the
-// latest, so a change made while the library builds outlives that build.
-// Changes that cannot be written are kept for the next attempt.
+// recordChanges starts the delay with the first event in a burst. Only
+// queueFacetSnapshotChanges consumes these events. A build never clears them.
 func (s *FacetSnapshots) recordChanges(ctx context.Context) error {
 	s.marksMu.Lock()
-	libraryIDs := slices.Sorted(maps.Keys(s.changedLibs))
-	contentIDs := slices.Sorted(maps.Keys(s.changedItems))
-	clear(s.changedLibs)
-	clear(s.changedItems)
-	s.marksMu.Unlock()
-	if len(libraryIDs) == 0 && len(contentIDs) == 0 {
+	if len(s.changedLibs) == 0 && len(s.changedItems) == 0 {
+		s.marksMu.Unlock()
 		return nil
 	}
+	libs, items := s.changedLibs, s.changedItems
+	s.changedLibs, s.changedItems = map[int]struct{}{}, map[string]struct{}{}
+	s.marksMu.Unlock()
 	_, err := s.pool.Exec(ctx, `
-		INSERT INTO catalog_facet_snapshots (media_folder_id, changed_at, marked_at)
-		SELECT f.id, now(), now()
+		INSERT INTO catalog_facet_snapshots (media_folder_id, changed_at)
+		SELECT f.id, now()
 		FROM media_folders f
 		WHERE f.id = ANY($1::int[])
 		   OR f.id IN (SELECT mil.media_folder_id FROM media_item_libraries mil WHERE mil.content_id = ANY($2::text[]))
+		ORDER BY f.id
 		ON CONFLICT (media_folder_id) DO UPDATE
-		SET changed_at = COALESCE(catalog_facet_snapshots.changed_at, EXCLUDED.changed_at),
-		    marked_at = EXCLUDED.marked_at`, libraryIDs, contentIDs)
+		SET changed_at = EXCLUDED.changed_at
+		WHERE catalog_facet_snapshots.changed_at IS NULL`, slices.Collect(maps.Keys(libs)), slices.Collect(maps.Keys(items)))
 	if err != nil {
 		s.marksMu.Lock()
-		for _, id := range libraryIDs {
-			s.changedLibs[id] = struct{}{}
-		}
-		for _, id := range contentIDs {
-			s.changedItems[id] = struct{}{}
-		}
+		maps.Copy(s.changedLibs, libs)
+		maps.Copy(s.changedItems, items)
 		s.marksMu.Unlock()
-		return err
 	}
-	return nil
+	return err
 }
 
-// facetSnapshotDueSQL lists the libraries to build: those without a snapshot,
-// those marked changed facetSnapshotDelay ago ($1), those built
-// facetSnapshotInterval ago ($2), and those whose last build failed, each
-// only once facetSnapshotRetry ($3) has passed since its own last failure.
-// changed reports a library with a change its last build did not see, for
-// whatever reason it is due: its rebuild takes up that change, so it also
-// covers the libraries depending on it.
+// A pending event (changed_at) must first fan out to its dependents. A
+// queued build (marked_at) can run independently, subject to its own retry.
+// The initial poll checks for both. After fan-out, select only builds.
 const facetSnapshotDueSQL = `
-	SELECT f.id, s.changed_at IS NOT NULL AS changed
+	SELECT f.id
 	FROM media_folders f
 	LEFT JOIN catalog_facet_snapshots s ON s.media_folder_id = f.id
-	WHERE s.media_folder_id IS NULL
+	WHERE ($4 AND s.changed_at <= now() - $1::interval)
+	   OR s.media_folder_id IS NULL
 	   OR ((s.last_status <> 'error' OR s.last_attempt_at IS NULL OR s.last_attempt_at <= now() - $3::interval)
 	       AND (s.built_at IS NULL
 	            OR s.built_at <= now() - $2::interval
-	            OR s.changed_at <= now() - $1::interval
+	            OR s.marked_at IS NOT NULL
 	            OR s.last_status = 'error'))
 	ORDER BY f.id`
 
@@ -238,7 +249,7 @@ type facetSnapshotPass struct {
 // an error that leaves the lock's session unusable ends it.
 func (s *FacetSnapshots) buildDue(ctx context.Context) (facetSnapshotPass, error) {
 	pass := facetSnapshotPass{failed: map[int]error{}}
-	if due, _, err := dueFacetSnapshotLibraries(ctx, s.pool); err != nil || len(due) == 0 {
+	if due, err := dueFacetSnapshotLibraries(ctx, s.pool, true); err != nil || len(due) == 0 {
 		return pass, err
 	}
 	lock, acquired, err := pglock.TryAcquire(ctx, s.pool, facetSnapshotLock)
@@ -248,19 +259,12 @@ func (s *FacetSnapshots) buildDue(ctx context.Context) (facetSnapshotPass, error
 	}
 	defer func() { _ = lock.Release(context.WithoutCancel(ctx)) }()
 	conn := lock.Conn()
-	// That server may have built some of them before this one got the lock.
-	targets, changed, err := dueFacetSnapshotLibraries(ctx, conn)
+	if err := queueFacetSnapshotChanges(ctx, conn); err != nil {
+		return pass, fmt.Errorf("queueing changed libraries: %w", err)
+	}
+	targets, err := dueFacetSnapshotLibraries(ctx, conn, false)
 	if err != nil || len(targets) == 0 {
 		return pass, err
-	}
-	if len(changed) > 0 {
-		dependents, err := facetSnapshotDependentLibraryIDs(ctx, conn, changed)
-		if err != nil {
-			return pass, err
-		}
-		targets = slices.Concat(targets, dependents)
-		slices.Sort(targets)
-		targets = slices.Compact(targets)
 	}
 	began := time.Now()
 	for _, libraryID := range targets {
@@ -284,29 +288,41 @@ func (s *FacetSnapshots) buildDue(ctx context.Context) (facetSnapshotPass, error
 	return pass, nil
 }
 
-// dueFacetSnapshotLibraries lists the libraries facetSnapshotDueSQL selects,
-// and among them those marked changed.
-func dueFacetSnapshotLibraries(ctx context.Context, q rowQuerier) (due, changed []int, err error) {
-	rows, err := q.Query(ctx, facetSnapshotDueSQL, facetSnapshotDelay, facetSnapshotInterval, facetSnapshotRetry)
+func dueFacetSnapshotLibraries(ctx context.Context, q rowQuerier, includeChanges bool) ([]int, error) {
+	rows, err := q.Query(ctx, facetSnapshotDueSQL, facetSnapshotDelay, facetSnapshotInterval, facetSnapshotRetry, includeChanges)
 	if err != nil {
-		return nil, nil, fmt.Errorf("listing libraries to build: %w", err)
+		return nil, fmt.Errorf("listing libraries to build: %w", err)
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var id int
-		var isChanged bool
-		if err := rows.Scan(&id, &isChanged); err != nil {
-			return nil, nil, fmt.Errorf("listing libraries to build: %w", err)
+	return pgx.CollectRows(rows, pgx.RowTo[int])
+}
+
+// queueFacetSnapshotChanges replaces each due event with durable work for
+// both the source and its dependents before the first build can commit.
+// A new event waits for the row lock, then starts its own delay. A library
+// can be queued as a dependent while its own event is still waiting.
+func queueFacetSnapshotChanges(ctx context.Context, conn *pgxpool.Conn) error {
+	return pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `
+			UPDATE catalog_facet_snapshots SET changed_at = NULL, marked_at = now()
+			WHERE changed_at <= now() - $1::interval
+			RETURNING media_folder_id`, facetSnapshotDelay)
+		if err != nil {
+			return err
 		}
-		due = append(due, id)
-		if isChanged {
-			changed = append(changed, id)
+		changed, err := pgx.CollectRows(rows, pgx.RowTo[int])
+		if err != nil || len(changed) == 0 {
+			return err
 		}
-	}
-	if err := rows.Err(); err != nil {
-		return nil, nil, fmt.Errorf("listing libraries to build: %w", err)
-	}
-	return due, changed, nil
+		dependents, err := facetSnapshotDependentLibraryIDs(ctx, tx, changed)
+		if err != nil || len(dependents) == 0 {
+			return err
+		}
+		_, err = tx.Exec(ctx, `
+			INSERT INTO catalog_facet_snapshots (media_folder_id, marked_at)
+			SELECT id, now() FROM media_folders WHERE id = ANY($1) ORDER BY id
+			ON CONFLICT (media_folder_id) DO UPDATE SET marked_at = EXCLUDED.marked_at`, dependents)
+		return err
+	})
 }
 
 // facetSnapshotDependentLibraryIDs lists the libraries outside libraryIDs
@@ -352,14 +368,12 @@ func (s *FacetSnapshots) buildLibrary(ctx context.Context, conn *pgxpool.Conn, l
 	if err != nil {
 		return err
 	}
-	// now() is the transaction's start, so a change marked after it is
-	// newer than what this build read and stays marked.
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO catalog_facet_snapshots (media_folder_id, built_at, last_attempt_at, last_status)
 		VALUES ($1, now(), now(), 'ok')
 		ON CONFLICT (media_folder_id) DO UPDATE
 		SET built_at = now(),
-		    changed_at = CASE WHEN catalog_facet_snapshots.marked_at >= now() THEN catalog_facet_snapshots.marked_at END,
+		    marked_at = NULL,
 		    last_attempt_at = now(),
 		    last_status = 'ok',
 		    last_error = ''`, libraryID); err != nil {
@@ -389,7 +403,7 @@ func (s *FacetSnapshots) buildLibrary(ctx context.Context, conn *pgxpool.Conn, l
 func recordFacetSnapshotFailure(ctx context.Context, conn *pgxpool.Conn, libraryID int, buildErr error) error {
 	message := buildErr.Error()
 	if len(message) > facetSnapshotErrorLength {
-		message = message[:facetSnapshotErrorLength]
+		message = strings.ToValidUTF8(message[:facetSnapshotErrorLength], "")
 	}
 	_, err := conn.Exec(ctx, `
 		INSERT INTO catalog_facet_snapshots (media_folder_id, last_attempt_at, last_status, last_error)

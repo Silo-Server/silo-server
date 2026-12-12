@@ -115,23 +115,38 @@ func TestFacetSnapshotSchedulingDB(t *testing.T) {
 		t.Fatalf("change still marked after the rebuild: %v", changedAt)
 	}
 
-	// An edit marks the libraries holding the title. A change made while
-	// the library builds, here one stamped after the build's start, stays
-	// marked.
+	// Movies is due and shares a title with Movies 2. Movies 2 also has
+	// its own newer scan. Rebuilding it for Movies must not consume that
+	// scan before it can refresh the other libraries it affects.
+	batchEquivExec(t, pool, `UPDATE catalog_facet_snapshots
+		SET changed_at = now() - $2::interval WHERE media_folder_id = $1`, movies, facetSnapshotDelay)
+	restarted.LibraryChanged(movies2)
+	if err := restarted.recordChanges(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if pass := buildFacetSnapshots(t, restarted); !slices.Contains(pass.built, movies2) || facetSnapshotChangedAt(t, pool, movies2) == nil {
+		t.Fatalf("dependent build lost the newer scan: built %v", pass.built)
+	}
+
+	// Simulate a restart after queueing work, then an edit after the
+	// queue was claimed. The build must leave the new event intact.
+	restarted.ItemChanged(facetSnapshotSeedID(t, pool, tv))
+	if err := restarted.recordChanges(ctx); err != nil || facetSnapshotChangedAt(t, pool, tv) == nil {
+		t.Fatalf("edit was not recorded: %v", err)
+	}
+	batchEquivExec(t, pool, `UPDATE catalog_facet_snapshots SET changed_at = changed_at - $2::interval WHERE media_folder_id = $1`, tv, facetSnapshotDelay)
+	if err := pool.AcquireFunc(ctx, func(conn *pgxpool.Conn) error {
+		return queueFacetSnapshotChanges(ctx, conn)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	restarted = NewFacetSnapshots(pool)
 	restarted.ItemChanged(facetSnapshotSeedID(t, pool, tv))
 	if err := restarted.recordChanges(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if facetSnapshotChangedAt(t, pool, tv) == nil {
-		t.Fatal("an edit did not mark the title's library")
-	}
-	batchEquivExec(t, pool, `UPDATE catalog_facet_snapshots
-		SET changed_at = changed_at - $2::interval, marked_at = now() + interval '1 minute' WHERE media_folder_id = $1`, tv, facetSnapshotDelay)
-	if pass := buildFacetSnapshots(t, restarted); !slices.Contains(pass.built, tv) {
-		t.Fatalf("edited library not rebuilt: %v", pass.built)
-	}
-	if facetSnapshotChangedAt(t, pool, tv) == nil {
-		t.Fatal("a change made during the build was dropped")
+	if pass := buildFacetSnapshots(t, restarted); !slices.Contains(pass.built, tv) || facetSnapshotChangedAt(t, pool, tv) == nil {
+		t.Fatalf("queued build or later edit was lost: built %v", pass.built)
 	}
 
 	// A library without a snapshot, or with one past facetSnapshotMaxAge, is
@@ -192,6 +207,11 @@ func TestFacetSnapshotFailedLibraryDB(t *testing.T) {
 	if err != nil || !served || !slices.Equal(genres, []string{"Drama", "Sci-Fi"}) {
 		t.Fatalf("TV after a failed build: %q, served %t, err %v", genres, served, err)
 	}
+	// A scan in a library sharing a title with TV cannot shorten its retry.
+	batchEquivExec(t, pool, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`,
+		facetSnapshotSeedID(t, pool, movies), tv)
+	batchEquivExec(t, pool, `UPDATE catalog_facet_snapshots
+		SET changed_at = now() - $2::interval WHERE media_folder_id = $1`, movies, facetSnapshotDelay)
 	// It waits facetSnapshotRetry, then is tried again.
 	if pass := buildFacetSnapshots(t, snapshots); slices.Contains(pass.built, tv) || pass.failed[tv] != nil {
 		t.Fatalf("retried before facetSnapshotRetry: built %v, failed %v", pass.built, pass.failed)
@@ -274,10 +294,7 @@ func TestFacetSnapshotRunDB(t *testing.T) {
 		cancel()
 		<-done
 	}()
-	for i := range 50 {
-		go snapshots.LibraryChanged([]int{movies, movies2}[i%2])
-		go snapshots.ItemChanged(contentID)
-	}
+	sent := false
 	deadline := time.Now().Add(30 * time.Second)
 	for {
 		var built, marked int
@@ -286,7 +303,13 @@ func TestFacetSnapshotRunDB(t *testing.T) {
 			FROM catalog_facet_snapshots WHERE media_folder_id = ANY($1)`, []int{movies, movies2, tv}).Scan(&built, &marked); err != nil {
 			t.Fatal(err)
 		}
-		if built == 3 && marked == 3 {
+		if built == 3 && !sent {
+			sent = true
+			for i := range 50 {
+				go snapshots.LibraryChanged([]int{movies, movies2}[i%2])
+				go snapshots.ItemChanged(contentID)
+			}
+		} else if sent && marked == 3 {
 			return
 		}
 		if time.Now().After(deadline) {
