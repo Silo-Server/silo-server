@@ -424,6 +424,7 @@
 ./internal/auth TestExternalSignInDemoModeDB
 ./internal/auth TestExternalAccountCannotPreemptInitialSetupDB
 ./internal/auth TestPluginAuthBindingCallbackModeDB
+./internal/auth TestLocalPasswordPolicyClearBreakGlassDB
 ./internal/auth TestLocalPasswordOffAccountsDB
 ./internal/auth TestLocalPasswordOffCountsOpenIDConnectLinkOnlyWithPublicURLDB
 ./internal/auth TestEnableAccountLocalLoginDB
