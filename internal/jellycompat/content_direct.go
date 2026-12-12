@@ -64,6 +64,7 @@ type browseSource interface {
 	BrowsePage(ctx context.Context, filters catalog.BrowseFilters, includeTotal bool) (*catalog.BrowseResult, error)
 	BrowseRecentlyAddedAcrossLibraries(ctx context.Context, base catalog.BrowseFilters, libraryIDs []int) (*catalog.BrowseResult, error)
 	ListGenres(ctx context.Context, filters catalog.BrowseFilters) ([]string, error)
+	ListLiveGenres(ctx context.Context, filters catalog.BrowseFilters) ([]string, error)
 }
 
 const (
@@ -1237,6 +1238,11 @@ func (s *directContentService) ListEpisodesBySeasonID(ctx context.Context, sessi
 	return s.ListEpisodes(ctx, session, season.SeriesID, season.SeasonNumber, libraryID)
 }
 
+// itemFiltersGenresOnlyParam asks ListItemFilters for genres and the language
+// facets only, for a caller that shows no studios, ratings or years.
+const itemFiltersGenresOnlyParam = "genres_only"
+const liveGenreLookup = "live"
+
 func (s *directContentService) ListItemFilters(ctx context.Context, session *Session, params url.Values) (*upstreamItemFiltersResponse, error) {
 	filter := s.resolveFilter(ctx, session)
 
@@ -1248,7 +1254,11 @@ func (s *directContentService) ListItemFilters(ctx context.Context, session *Ses
 		MaturityLimits:     clampMaturityLimits(filter.MaturityLimits, params.Get("max_content_rating")),
 	}
 
-	genres, err := s.browseRepo.ListGenres(ctx, filters)
+	listGenres := s.browseRepo.ListGenres
+	if params.Get(itemFiltersGenresOnlyParam) == liveGenreLookup {
+		listGenres = s.browseRepo.ListLiveGenres
+	}
+	genres, err := listGenres(ctx, filters)
 	if err != nil {
 		return nil, fmt.Errorf("list genres: %w", err)
 	}
@@ -1257,7 +1267,7 @@ func (s *directContentService) ListItemFilters(ctx context.Context, session *Ses
 		ListStudios(context.Context, catalog.BrowseFilters) ([]string, error)
 		ListContentRatings(context.Context, catalog.BrowseFilters) ([]string, error)
 		ListYears(context.Context, catalog.BrowseFilters) ([]int, error)
-	}); ok {
+	}); ok && params.Get(itemFiltersGenresOnlyParam) == "" {
 		if result.Studios, err = facets.ListStudios(ctx, filters); err != nil {
 			return nil, err
 		}

@@ -226,15 +226,34 @@ parameters, so an older server answers a prefetch read with `422`.
 scope. The `technical` lists (resolutions, audio languages, and subtitle
 languages) come from the scope's files, and building them reads every present
 file in the scope. Resolutions are listed highest first (4320p, 2160p, 1080p,
-720p, 480p). Labels that share a rank, such as 2160p and 4k, are in text
-order, and labels with no rank come last. Each node keeps them for five
-minutes, keyed by the scope's full SQL and arguments like the typeahead lists
-below, so viewers with different access never share them. A value that only a
-newly added or removed file brings or takes away can take up to five minutes to
-appear in or leave `technical`. The other lists are read on every request. Pass
+720p, 480p). Labels that share a rank, such as 2160p and 4k, are in byte
+order, and labels with no rank come last. The genre, studio, network, country,
+original language and content rating lists hold trimmed values in byte order.
+These lists keep the first 1,000 distinct values in the database's collation
+after trimming. The resolution list has no cap.
+
+A scope of whole libraries and item types, for a viewer without maturity limits
+or disabled libraries, is read from a snapshot of each library's values that
+the API servers keep in PostgreSQL (`internal/catalog/facet_snapshot.go`). The
+read applies the same order and limits as the live query. One server at a
+time rebuilds a library's snapshot
+about five minutes after a scan or a metadata edit changes it, together with
+the libraries that share a title with it or hold a file stored in it. The
+server also builds missing snapshots and rebuilds each after an hour to
+pick up changes without an event. A value can take that long to appear or
+leave. Failed builds retry after ten minutes. A missing snapshot or one at
+least three hours old sends the scope to the live query. The server also
+uses the live query if the snapshot read fails or the application pool has
+only one connection. Deleting a library removes its snapshot and the
+values other libraries took from its files at once.
+
+Any other scope is read live, and its `technical` lists are kept on each node
+for five minutes, keyed by the scope's full SQL and arguments like the typeahead
+lists below, so viewers with different access never share them. Pass
 `skip_technical=true` when a screen does not show the technical lists. The
-audio and subtitle language lists of the Jellyfin-compatible `/Items/Filters2`
-share these cached lists.
+Jellyfin-compatible `/Items/Filters`, `/Items/Filters2`, `/Genres` and
+`/Studios` lists and the metadata language suggestions use the same snapshots.
+`/Genres/{name}` checks current genres because it decides whether to return 404.
 
 ## Facet typeahead
 

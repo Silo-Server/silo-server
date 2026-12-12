@@ -113,25 +113,45 @@ type pgxFacetFetcher struct {
 	pool      *pgxpool.Pool
 	values    *facetValueCache
 	technical *technicalFacetCache
+	// snapshots answers the column, resolution and track language lists of
+	// whole libraries; nil runs every list live.
+	snapshots *FacetSnapshots
 }
 
 func (f *pgxFacetFetcher) DistinctArrayColumn(ctx context.Context, column string, filters BrowseFilters, baseRelation string, mediaScope string) ([]string, error) {
+	if values, ok, err := f.snapshots.columnValues(ctx, column, filters, baseRelation, mediaScope); ok || err != nil {
+		return values, err
+	}
 	return listDistinctArrayColumnWithSource(ctx, f.pool, column, filters, baseRelation, mediaScope)
 }
 
 func (f *pgxFacetFetcher) DistinctScalarColumn(ctx context.Context, column string, filters BrowseFilters, baseRelation string, mediaScope string) ([]string, error) {
+	if values, ok, err := f.snapshots.columnValues(ctx, column, filters, baseRelation, mediaScope); ok || err != nil {
+		return values, err
+	}
 	return listDistinctScalarColumnWithSource(ctx, f.pool, column, filters, baseRelation, mediaScope)
 }
 
 func (f *pgxFacetFetcher) Resolutions(ctx context.Context, filters BrowseFilters, baseRelation string, mediaScope string) ([]string, error) {
+	if values, ok, err := f.snapshots.fileValues(ctx, facetSnapshotResolution, filters, baseRelation, mediaScope); ok || err != nil {
+		return values, err
+	}
 	return listResolutionsWithSource(ctx, f.pool, f.technical, filters, baseRelation, mediaScope)
 }
 
 func (f *pgxFacetFetcher) JSONBLanguages(ctx context.Context, column string, filters BrowseFilters, baseRelation string, mediaScope string) ([]string, error) {
+	if column == "audio_tracks" {
+		if values, ok, err := f.snapshots.fileValues(ctx, facetSnapshotAudio, filters, baseRelation, mediaScope); ok || err != nil {
+			return values, err
+		}
+	}
 	return listDistinctJSONBLanguageWithSource(ctx, f.pool, f.technical, column, filters, baseRelation, mediaScope)
 }
 
 func (f *pgxFacetFetcher) SubtitleLanguages(ctx context.Context, filters BrowseFilters, baseRelation string, mediaScope string) ([]string, error) {
+	if values, ok, err := f.snapshots.fileValues(ctx, facetSnapshotSubtitle, filters, baseRelation, mediaScope); ok || err != nil {
+		return values, err
+	}
 	return listSubtitleLanguagesWithSource(ctx, f.pool, f.technical, filters, baseRelation, mediaScope)
 }
 

@@ -285,6 +285,7 @@ type Dependencies struct {
 	FFmpegLogSink             playback.FFmpegLogSink
 	RedisClient               *redis.Client              // for session listing (may be nil)
 	DownloadBandwidthRedis    *redis.Client              // deadline-enabled client for shared download budgets (may be nil)
+	CatalogFacetSnapshots     *catalog.FacetSnapshots    // catalog filter lists over whole libraries, maintained by the API server (nil runs every list live)
 	TaskManager               *taskmanager.TaskManager   // task manager (may be nil)
 	Issues                    *issues.Service            // reported issues (nil without a database)
 	IssueTrackers             *issues.Trackers           // issue tracker connections (nil without a database)
@@ -993,7 +994,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		ebookProgressStore = handlers.NewPGEbookReaderProgressStore(deps.DB)
 		ebookConfigStore = handlers.NewPGEbookReaderConfigStore(deps.DB)
 		ebookAnnotationStore = handlers.NewPGEbookReaderAnnotationStore(deps.DB)
-		browseRepo := catalog.NewBrowseRepository(deps.DB)
+		browseRepo := catalog.NewBrowseRepository(deps.DB).WithFacetSnapshots(deps.CatalogFacetSnapshots)
 		itemRepo = catalog.NewItemRepository(deps.DB)
 		searchIndexEvents := catalog.NewSearchIndexEventRepository(deps.DB)
 		if deps.CatalogSearchSettings != nil {
@@ -1473,7 +1474,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 				settingValuesHandler.SetLibraryLookup(catalog.NewFolderRepository(deps.DB))
 			}
 			if deps.DB != nil {
-				settingValuesHandler.SetLanguageSuggestionSource(catalog.NewBrowseRepository(deps.DB))
+				settingValuesHandler.SetLanguageSuggestionSource(catalog.NewBrowseRepository(deps.DB).WithFacetSnapshots(deps.CatalogFacetSnapshots))
 			}
 		}
 		deviceHandler = handlers.NewDeviceHandler(deps.UserStoreProvider)

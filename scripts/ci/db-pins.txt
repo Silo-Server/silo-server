@@ -421,3 +421,18 @@
 # The scan-cost write counter sees writes inside CTEs and triggers, and
 # setup writes do not leak into a measured interval.
 ./internal/metadata TestScanCostCounterSeesNestedWritesDB
+
+# Catalog facet snapshots answer every filter list they serve exactly as the live
+# query does, across library scopes, item types, file access and quality ceilings,
+# including the first 1,000 values of a longer list.
+./internal/catalog TestFacetSnapshotMatchesLiveFacetsDB
+
+# Catalog facet snapshots rebuild each library on its own schedule from marks that
+# outlive a restart, keep a failed library's snapshot without holding back the
+# others, keep the build lock's session through a statement timeout, and lose a
+# deleted library's values through their foreign keys.
+./internal/catalog TestFacetSnapshotSchedulingDB
+./internal/catalog TestFacetSnapshotFailedLibraryDB
+./internal/catalog TestFacetSnapshotLibraryDeletionDB
+./internal/catalog TestFacetSnapshotFlushDB
+./internal/catalog TestFacetSnapshotRunDB

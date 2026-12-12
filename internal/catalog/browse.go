@@ -101,6 +101,9 @@ type BrowseRepository struct {
 	// technicalFacets caches the resolution and track language lists of
 	// scopes; see technicalFacetCache.
 	technicalFacets *technicalFacetCache
+	// facetSnapshots answers filter lists over whole libraries; nil runs
+	// every list live.
+	facetSnapshots *FacetSnapshots
 }
 
 // NewBrowseRepository creates a new BrowseRepository.
@@ -112,9 +115,21 @@ func NewBrowseRepository(pool *pgxpool.Pool) *BrowseRepository {
 	}
 }
 
+// WithFacetSnapshots answers this repository's filter lists from snapshots
+// where they can; see facetSnapshotServe.
+func (r *BrowseRepository) WithFacetSnapshots(snapshots *FacetSnapshots) *BrowseRepository {
+	if snapshots != nil && snapshots.recordOnly {
+		snapshots = nil
+	}
+	if r != nil {
+		r.facetSnapshots = snapshots
+	}
+	return r
+}
+
 // facetFetcher returns the production facetFetcher over this repository.
 func (r *BrowseRepository) facetFetcher() *pgxFacetFetcher {
-	return &pgxFacetFetcher{pool: r.pool, values: r.facetValues, technical: r.technicalFacets}
+	return &pgxFacetFetcher{pool: r.pool, values: r.facetValues, technical: r.technicalFacets, snapshots: r.facetSnapshots}
 }
 
 // Pool returns the underlying pgx pool for ad-hoc queries.
@@ -843,7 +858,7 @@ func filterWhereClauseForSource(filters BrowseFilters, baseRelation string, medi
 // listDistinctArrayColumn returns sorted distinct non-empty values from an
 // array column (genres, studios, networks, countries).
 func (r *BrowseRepository) listDistinctArrayColumn(ctx context.Context, column string, filters BrowseFilters) ([]string, error) {
-	return listDistinctArrayColumnWithSource(ctx, r.pool, column, filters, "media_items mi", "")
+	return r.facetFetcher().DistinctArrayColumn(ctx, column, filters, mediaItemsBaseRelation, "")
 }
 
 func listDistinctArrayColumnWithSource(
@@ -859,17 +874,27 @@ func listDistinctArrayColumnWithSource(
 		return []string{}, nil
 	}
 
+	// Values are trimmed, and the first catalogFacetMaxValues in the
+	// database's collation are kept; a facet snapshot reads the same ones
+	// (facetSnapshotColumnsSQL). The raw values are made distinct first so BTRIM runs once
+	// per distinct value instead of once per row; MATERIALIZED stops the
+	// planner from pushing the trim filter back below that step.
 	query := fmt.Sprintf(`
-		SELECT DISTINCT val
-		FROM (
-			SELECT UNNEST(mi.%s) AS val
-			FROM %s
-			%s
-		) vals
-		WHERE val <> ''
-		ORDER BY val ASC
+		WITH raw AS MATERIALIZED (
+			SELECT DISTINCT val
+			FROM (
+				SELECT UNNEST(mi.%s) AS val
+				FROM %s
+				%s
+			) vals
+			WHERE val <> ''
+		)
+		SELECT DISTINCT BTRIM(val, %s) AS value
+		FROM raw
+		WHERE BTRIM(val, %s) <> ''
+		ORDER BY value
 		LIMIT %d
-	`, column, fromClause, whereClause, catalogFacetMaxValues)
+	`, column, fromClause, whereClause, SQLTrimSpaceChars, SQLTrimSpaceChars, catalogFacetMaxValues)
 
 	rows, err := pool.Query(ctx, query, database.PlanPerRunArgs(pool, args)...)
 	if err != nil {
@@ -900,7 +925,7 @@ func listDistinctArrayColumnWithSource(
 // listDistinctScalarColumn returns sorted distinct non-empty values from a
 // scalar text column (e.g. content_rating).
 func (r *BrowseRepository) listDistinctScalarColumn(ctx context.Context, column string, filters BrowseFilters) ([]string, error) {
-	return listDistinctScalarColumnWithSource(ctx, r.pool, column, filters, "media_items mi", "")
+	return r.facetFetcher().DistinctScalarColumn(ctx, column, filters, mediaItemsBaseRelation, "")
 }
 
 func listDistinctScalarColumnWithSource(
@@ -916,25 +941,20 @@ func listDistinctScalarColumnWithSource(
 		return []string{}, nil
 	}
 
+	// Trimmed and capped like listDistinctArrayColumnWithSource.
 	query := fmt.Sprintf(`
-		SELECT DISTINCT mi.%s
-		FROM %s
-		%s
-		  AND mi.%s <> ''
-		ORDER BY mi.%s ASC
-		LIMIT %d
-	`, column, fromClause, whereClause, column, column, catalogFacetMaxValues)
-
-	// When there are no WHERE conditions, the extra AND is invalid — prepend WHERE instead.
-	if whereClause == "" {
-		query = fmt.Sprintf(`
-			SELECT DISTINCT mi.%s
+		WITH raw AS MATERIALIZED (
+			SELECT DISTINCT mi.%s AS val
 			FROM %s
-			WHERE mi.%s <> ''
-			ORDER BY mi.%s ASC
-			LIMIT %d
-		`, column, fromClause, column, column, catalogFacetMaxValues)
-	}
+			%s
+			  AND mi.%s <> ''
+		)
+		SELECT DISTINCT BTRIM(val, %s) AS value
+		FROM raw
+		WHERE BTRIM(val, %s) <> ''
+		ORDER BY value
+		LIMIT %d
+	`, column, fromClause, browseFilterPrefix(whereClause), column, SQLTrimSpaceChars, SQLTrimSpaceChars, catalogFacetMaxValues)
 
 	rows, err := pool.Query(ctx, query, database.PlanPerRunArgs(pool, args)...)
 	if err != nil {
@@ -967,6 +987,12 @@ func (r *BrowseRepository) ListGenres(ctx context.Context, filters BrowseFilters
 	return r.listDistinctArrayColumn(ctx, "genres", filters)
 }
 
+// ListLiveGenres checks current library contents for callers that use
+// genre membership to decide whether a resource exists.
+func (r *BrowseRepository) ListLiveGenres(ctx context.Context, filters BrowseFilters) ([]string, error) {
+	return listDistinctArrayColumnWithSource(ctx, r.pool, columnGenres, filters, mediaItemsBaseRelation, "")
+}
+
 // ListStudios returns the distinct studios matching the supplied browse filters.
 func (r *BrowseRepository) ListStudios(ctx context.Context, filters BrowseFilters) ([]string, error) {
 	return r.listDistinctArrayColumn(ctx, "studios", filters)
@@ -992,7 +1018,7 @@ func (r *BrowseRepository) ListOriginalLanguages(ctx context.Context, filters Br
 }
 
 func (r *BrowseRepository) ListResolutions(ctx context.Context, filters BrowseFilters) ([]string, error) {
-	return listResolutionsWithSource(ctx, r.pool, r.technicalFacets, filters, "media_items mi", "")
+	return r.facetFetcher().Resolutions(ctx, filters, mediaItemsBaseRelation, "")
 }
 
 const (
@@ -1049,7 +1075,7 @@ func listResolutionsWithSource(
 	mediaFileJoin := catalogMediaFileJoinConditionForScope(mediaScope, "mf", "mi")
 
 	// Highest resolution first, ranked as overlays rank a file (4320p, 2160p,
-	// 1080p, 720p, 480p); labels that tie or have no rank follow text order.
+	// 1080p, 720p, 480p); labels that tie or have no rank follow byte order.
 	// GROUP BY replaces DISTINCT because PostgreSQL only orders a DISTINCT
 	// result by expressions in its select list.
 	query := fmt.Sprintf(`
@@ -1061,7 +1087,7 @@ func listResolutionsWithSource(
 		  AND mf.resolution IS NOT NULL
 		  AND BTRIM(mf.resolution) <> ''
 		GROUP BY mf.resolution
-		ORDER BY %s DESC, mf.resolution ASC
+		ORDER BY %s DESC, mf.resolution COLLATE "C" ASC
 	`, fromClause, mediaFileJoin, browseFilterPrefix(whereClause), overlaySummaryResolutionRankSQL)
 	return cachedTechnicalFacet(ctx, cache, query, args, func(ctx context.Context) ([]string, error) {
 		return queryDistinctStrings(ctx, pool, query, args)
@@ -1073,7 +1099,7 @@ func (r *BrowseRepository) ListAudioLanguages(ctx context.Context, filters Brows
 }
 
 func (r *BrowseRepository) ListSubtitleLanguages(ctx context.Context, filters BrowseFilters) ([]string, error) {
-	return listSubtitleLanguagesWithSource(ctx, r.pool, r.technicalFacets, filters, "media_items mi", "")
+	return r.facetFetcher().SubtitleLanguages(ctx, filters, mediaItemsBaseRelation, "")
 }
 
 func listSubtitleLanguagesWithSource(
@@ -1159,7 +1185,7 @@ func canonicalSubtitleFacetValues(values []string) []string {
 }
 
 func (r *BrowseRepository) listDistinctJSONBLanguageWithFilters(ctx context.Context, column string, filters BrowseFilters) ([]string, error) {
-	return listDistinctJSONBLanguageWithSource(ctx, r.pool, r.technicalFacets, column, filters, "media_items mi", "")
+	return r.facetFetcher().JSONBLanguages(ctx, column, filters, mediaItemsBaseRelation, "")
 }
 
 // listDistinctPeopleByKindWithSource returns distinct people.name values for a
@@ -1923,6 +1949,9 @@ func languageFilterCodes(values []string) []string {
 
 // ListYears returns release years from the same viewer-scoped facet relation.
 func (r *BrowseRepository) ListYears(ctx context.Context, filters BrowseFilters) ([]int, error) {
+	if years, ok, err := r.facetSnapshots.years(ctx, filters); ok || err != nil {
+		return years, err
+	}
 	from, where, args, empty := filterWhereClauseForSource(filters, "media_items mi", "")
 	if empty {
 		return []int{}, nil

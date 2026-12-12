@@ -4,9 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"testing"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
 )
 
 // genresContentService serves fixed genre filters; other methods panic.
@@ -51,6 +56,37 @@ func TestHandleGenresListsAllWithoutLimit(t *testing.T) {
 		}
 		if len(result.Items) != tc.wantItems || result.TotalRecordCount != tc.wantTotal || first != tc.wantFirst {
 			t.Errorf("%q: items=%d total=%d first=%q, want %d, %d and %q", tc.query, len(result.Items), result.TotalRecordCount, first, tc.wantItems, tc.wantTotal, tc.wantFirst)
+		}
+	}
+}
+
+// The list can lag an edit. The resource named by an item must resolve
+// immediately, and the removed genre must stop resolving.
+type editedGenreSource struct{ stubBrowseSource }
+
+func (*editedGenreSource) ListGenres(context.Context, catalog.BrowseFilters) ([]string, error) {
+	return []string{"Old"}, nil
+}
+
+func (*editedGenreSource) ListLiveGenres(context.Context, catalog.BrowseFilters) ([]string, error) {
+	return []string{"New"}, nil
+}
+
+func TestHandleGenreByNameAfterEdit(t *testing.T) {
+	codec := NewResourceIDCodec()
+	h := &ItemsHandler{
+		content: &directContentService{browseRepo: &editedGenreSource{}},
+		codec:   codec, mapper: newMapper(codec, nil),
+	}
+	mux := chi.NewRouter()
+	mux.Get("/Genres/{name}", h.HandleGenreByName)
+	for name, want := range map[string]int{"new": http.StatusOK, "Old": http.StatusNotFound} {
+		req := httptest.NewRequest(http.MethodGet, "/Genres/"+name, nil)
+		req = req.WithContext(context.WithValue(req.Context(), compatSessionKey, collectionsTestSession()))
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != want {
+			t.Errorf("GET /Genres/%s got %d, want %d", name, rec.Code, want)
 		}
 	}
 }
