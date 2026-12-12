@@ -1847,7 +1847,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		if len(req.durableProviderIDs) > 0 {
 			// A stored item keeps its durable identity; local metadata for
 			// another title is left out (identify_sticky.go).
-			skipLocalProvider, err = s.localIdentityConflict(ctx, req.Mode, req.ContentID, localHints, canonicalIdentityProviderIDs(req.durableProviderIDs), req.recordedStaleProviderIDs)
+			skipLocalProvider, err = s.localIdentityConflict(ctx, req.Mode, req.ContentID, localHints, req.durableProviderIDs, req.durableProviderIDs, req.recordedStaleProviderIDs)
 			if err != nil {
 				return nil, err
 			}
@@ -2198,7 +2198,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			stored = accumulatedIDs
 		}
 		localHints := collectLocalIdentityHints(ctx, itemChain, searchQuery, req.recordedStaleProviderIDs)
-		skipLocalProvider, err = s.localIdentityConflict(ctx, req.Mode, req.ContentID, localHints, stored, req.recordedStaleProviderIDs)
+		skipLocalProvider, err = s.localIdentityConflict(ctx, req.Mode, req.ContentID, localHints, stored, req.durableProviderIDs, req.recordedStaleProviderIDs)
 		if err != nil {
 			return nil, err
 		}

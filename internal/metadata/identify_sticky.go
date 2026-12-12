@@ -99,7 +99,7 @@ func declaredLocalIDs(local []localIdentityHint) map[string]string {
 // local provider out because the IDs its files declare name a different
 // title than the identity the run keeps, and logs the conflict. IDs in stale
 // (recorded 404s) are left out on both sides.
-func (s *MetadataService) localIdentityConflict(ctx context.Context, mode RefreshMode, contentID string, local []localIdentityHint, stored map[string]string, stale providerIDValueSet) (bool, error) {
+func (s *MetadataService) localIdentityConflict(ctx context.Context, mode RefreshMode, contentID string, local []localIdentityHint, stored, durable map[string]string, stale providerIDValueSet) (bool, error) {
 	declared := declaredLocalIDs(local)
 	suppressProviderIDValues(declared, stale)
 	if len(declared) == 0 {
@@ -116,13 +116,8 @@ func (s *MetadataService) localIdentityConflict(ctx context.Context, mode Refres
 		if err != nil || !chosen {
 			return false, err
 		}
-		durable, err := s.loadDurableProviderIDs(ctx, contentID)
-		if err != nil {
-			return false, err
-		}
-		suppressProviderIDValues(durable, stale)
 		for _, key := range providerIDLookupKeys(durable) {
-			if !slices.Contains(trustedSearchIDKeys, key) {
+			if !slices.Contains(trustedSearchIDKeys, key) && !stale.has(key, durable[key]) {
 				return true, nil
 			}
 		}
@@ -212,5 +207,5 @@ func (s *MetadataService) seriesIdentityConflict(ctx context.Context, series *mo
 	if err != nil {
 		return false, err
 	}
-	return s.localIdentityConflict(ctx, ModeScheduledRefresh, series.ContentID, hints, storedItemIdentity(series, durable, stale), stale)
+	return s.localIdentityConflict(ctx, ModeScheduledRefresh, series.ContentID, hints, storedItemIdentity(series, durable, stale), durable, stale)
 }

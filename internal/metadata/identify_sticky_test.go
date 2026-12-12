@@ -46,7 +46,7 @@ func TestLocalIdentityConflict(t *testing.T) {
 			h, repo := newLocalPipelineHarness()
 			repo.chosen["item"] = tc.chosen
 			hints := []localIdentityHint{{provider: "nfo", ids: tc.declared}}
-			got, err := h.service.localIdentityConflict(context.Background(), tc.mode, "item", hints, tc.stored, tc.stale)
+			got, err := h.service.localIdentityConflict(context.Background(), tc.mode, "item", hints, tc.stored, nil, tc.stale)
 			if err != nil {
 				t.Fatalf("localIdentityConflict: %v", err)
 			}
@@ -69,7 +69,7 @@ func TestChosenPluginSeriesRejectsOldNFO(t *testing.T) {
 	hints := []localIdentityHint{{provider: "nfo", ids: map[string]string{"tvdb": "11"}}}
 	for _, chosen := range []bool{false, true} {
 		repo.chosen[id] = chosen
-		skip, err := h.service.localIdentityConflict(t.Context(), ModeScheduledRefresh, id, hints, map[string]string{"league": "7"}, nil)
+		skip, err := h.service.seriesIdentityConflict(t.Context(), &models.MediaItem{ContentID: id, Type: "series"}, hints)
 		if err != nil || skip != chosen {
 			t.Fatalf("chosen=%v, skip NFO=%v, error=%v", chosen, skip, err)
 		}

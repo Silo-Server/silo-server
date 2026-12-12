@@ -135,7 +135,7 @@ func (s *MetadataService) localItemIdentityOutcome(ctx context.Context, folderID
 	// The re-anchoring refresh is a manual one, which an admin's Identify
 	// choice outranks: then the item keeps its identity and nothing local
 	// applies.
-	if kept, err := s.localIdentityConflict(ctx, ModeManualRefresh, item.ContentID, []localIdentityHint{{ids: declared}}, stored, stale); err != nil || kept {
+	if kept, err := s.localIdentityConflict(ctx, ModeManualRefresh, item.ContentID, []localIdentityHint{{ids: declared}}, stored, durable, stale); err != nil || kept {
 		return localReapplyNone, err
 	}
 	live := maps.Clone(declared)
