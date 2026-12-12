@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { setAccessToken, setProfileId } from "@/api/client";
@@ -19,12 +19,40 @@ afterEach(() => {
   request.mockReset();
 });
 
-function Picker() {
+function Picker({ enabled = false }: { enabled?: boolean }) {
   const { save } = useProfileDefaultWriter(undefined);
   return (
-    <NextUpPromptSetting enabled={false} seconds={30} offOffered disabled={false} save={save} />
+    <NextUpPromptSetting enabled={enabled} seconds={30} offOffered disabled={false} save={save} />
   );
 }
+
+it("keeps a reopened picker disabled until both writes finish", async () => {
+  setAccessToken("test");
+  setProfileId("first");
+  const client = new QueryClient();
+  let finishSeconds!: () => void;
+  request.mockImplementationOnce(
+    () =>
+      new Promise<void>((resolve) => {
+        finishSeconds = resolve;
+      }),
+  );
+  const user = userEvent.setup();
+  const page = (key: string) => (
+    <QueryClientProvider client={client}>
+      <Picker key={key} enabled />
+    </QueryClientProvider>
+  );
+  const { rerender } = render(page("initial"));
+  screen.getByRole("combobox").focus();
+  await user.keyboard("1");
+  expect(request).toHaveBeenCalledOnce();
+  rerender(page("reopened"));
+  expect(screen.getByRole("combobox")).toBeDisabled();
+  finishSeconds();
+  await waitFor(() => expect(screen.getByRole("combobox")).toBeEnabled());
+  expect(request).toHaveBeenCalledTimes(2);
+});
 
 it("stops a Next Up choice when the viewer switches profiles during the seconds write", async () => {
   setAccessToken("test");

@@ -1,3 +1,4 @@
+import { useIsMutating, useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
   captureProfileRequestContext,
@@ -21,6 +22,8 @@ import {
   nextUpPickerValue,
   nextUpPickerWrites,
 } from "./nextUpPicker";
+
+const choiceKey = ["settings", "next-up-choice"] as const;
 
 function nextUpPromptLabel(t: Translate, choice: string) {
   if (choice === NEXT_UP_OFF) return t("settings.off");
@@ -59,22 +62,31 @@ export function NextUpPromptSetting({
 }) {
   const t = useT();
   const value = nextUpPickerValue({ enabled, seconds });
+  // Keep both writes together in the mutation cache. Reopening Playback must
+  // not let a new Off choice race the previous choice's final enable write.
+  const saving = useIsMutating({ mutationKey: choiceKey }) > 0;
+  const { mutate } = useMutation({
+    mutationKey: choiceKey,
+    networkMode: "always",
+    mutationFn: async ({ choice, assertActive }: { choice: string; assertActive: () => void }) => {
+      for (const [key, next] of nextUpPickerWrites(choice, offOffered)) {
+        await save(key, next, assertActive);
+      }
+    },
+    onError: (error) => {
+      if (error instanceof StaleApiRequestContextError) return;
+      toast.error(t("web.settings.playback.saveFailed"));
+    },
+  });
   // A profile switch can happen between the two writes or before an override clear.
-  const choose = async (choice: string) => {
+  const choose = (choice: string) => {
     const profile = captureProfileRequestContext();
     const assertActive = () => {
       if (!profile || !isCapturedProfileAuthorityActive(profile)) {
         throw new StaleApiRequestContextError();
       }
     };
-    try {
-      for (const [key, next] of nextUpPickerWrites(choice, offOffered)) {
-        await save(key, next, assertActive);
-      }
-    } catch (error) {
-      if (error instanceof StaleApiRequestContextError) return;
-      toast.error(t("web.settings.playback.saveFailed"));
-    }
+    mutate({ choice, assertActive });
   };
   return (
     <SettingRow
@@ -83,7 +95,7 @@ export function NextUpPromptSetting({
         SETTING_DEFINITIONS[SETTING_KEYS.PLAYBACK_NEXT_UP_PROMPT_SECONDS],
       )}
       control={(id) => (
-        <Select value={value} disabled={disabled} onValueChange={choose}>
+        <Select value={value} disabled={disabled || saving} onValueChange={choose}>
           <SelectTrigger id={id} className="w-full sm:w-[220px]">
             {/* Named here, so a value another client stored off the list
                 (the device slider allows any second) still reads as itself. */}

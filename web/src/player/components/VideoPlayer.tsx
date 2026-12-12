@@ -1798,18 +1798,27 @@ export function VideoPlayer({
     if (!roomNudgeActiveRef.current) video.playbackRate = baseRate;
   }, [baseRate]);
 
+  const resumeAfterEnd = useCallback(() => {
+    if (!endedFiredRef.current) return;
+    endedFiredRef.current = false;
+    setHasEnded(false);
+  }, []);
+
   // Records a seek the viewer made: where playback is heading and, while a
   // replan is in flight, where the stream that replan brings starts. The
   // newest seek replaces an older one either way.
   const noteViewerSeek = useCallback(
     (seconds: number) => {
+      // A seek outside the current stream waits for a new plan before the
+      // element can fire seeking. Cancel the old end while that plan loads.
+      if (seconds < durationRef.current) resumeAfterEnd();
       rememberPendingSeek(seconds);
       replanSeekRef.current = replanningRef.current
         ? { sessionId: sessionIdRef.current, revision: planRevisionRef.current, seconds }
         : null;
       setCurrentTime(seconds);
     },
-    [rememberPendingSeek],
+    [rememberPendingSeek, resumeAfterEnd],
   );
 
   // Asks the server for a stream anchored at `seconds`. The replan decides
@@ -3600,10 +3609,9 @@ export function VideoPlayer({
 
     // Native and HLS end events can describe the same finish. Accept another
     // one only after playback restarts or the viewer seeks back into the file.
-    const resumeAfterEnd = () => {
-      if (!endedFiredRef.current || video.ended || video.currentTime >= video.duration) return;
-      endedFiredRef.current = false;
-      setHasEnded(false);
+    const onResume = () => {
+      if (video.ended || video.currentTime >= video.duration) return;
+      resumeAfterEnd();
     };
     const onPlay = () => {
       // Nothing can play until the reconnect hands over a new transport.
@@ -3611,7 +3619,7 @@ export function VideoPlayer({
         video.pause();
         return;
       }
-      resumeAfterEnd();
+      onResume();
       viewerPlayingRef.current = true;
       setPlaying(true);
       const idleSince = transportIdleSinceRef.current;
@@ -3818,7 +3826,7 @@ export function VideoPlayer({
     video.addEventListener("pause", onPause);
     video.addEventListener("timeupdate", onTimeUpdate);
     // A seek outside the buffer can take longer than a pending settings read.
-    video.addEventListener("seeking", resumeAfterEnd);
+    video.addEventListener("seeking", onResume);
     video.addEventListener("seeked", onSeeked);
     video.addEventListener("durationchange", onDurationChange);
     video.addEventListener("progress", onProgress);
@@ -3843,7 +3851,7 @@ export function VideoPlayer({
       video.removeEventListener("play", onPlay);
       video.removeEventListener("pause", onPause);
       video.removeEventListener("timeupdate", onTimeUpdate);
-      video.removeEventListener("seeking", resumeAfterEnd);
+      video.removeEventListener("seeking", onResume);
       video.removeEventListener("seeked", onSeeked);
       video.removeEventListener("durationchange", onDurationChange);
       video.removeEventListener("progress", onProgress);
@@ -3868,6 +3876,7 @@ export function VideoPlayer({
     reportConnectionLost,
     reportCurrentPlanFailure,
     resetRoomCatchupRate,
+    resumeAfterEnd,
     roomReadinessPending,
     scheduleDrainCheck,
     sessionId,
@@ -5541,7 +5550,8 @@ export function VideoPlayer({
       currentTime,
       duration,
       playing,
-      ended: hasEnded,
+      // An end event may have arrived since the render that queued this effect.
+      ended: endedFiredRef.current,
       fileId: activeFileId ?? selectedVersion?.file_id,
     });
   }, [

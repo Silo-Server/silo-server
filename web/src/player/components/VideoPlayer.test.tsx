@@ -1682,6 +1682,44 @@ describe("VideoPlayer session end", () => {
     vi.restoreAllMocks();
   });
 
+  it("cancels a pending episode end while a seek waits for a new stream", async () => {
+    const onEnded = vi.fn();
+    const onPlaybackStateChange = vi.fn();
+    let finishSeek!: (ok: boolean) => void;
+    const onReanchorSeek = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          finishSeek = resolve;
+        }),
+    );
+    const { container } = renderPlayer({
+      plan: fixturePlanV3({
+        ...directPlan,
+        delivery: "server_remux_progressive",
+        timeline: { ...directPlan.timeline, can_seek_anywhere: false },
+      }),
+      onReanchorSeek,
+      onPlaybackStateChange,
+      onEnded,
+    });
+    const video = container.querySelector("video")!;
+    fireEvent.ended(video);
+    expect(onPlaybackStateChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ ended: true }),
+    );
+
+    act(() => {
+      controls.current?.onSeek(30);
+    });
+    expect(onReanchorSeek).toHaveBeenCalledWith(30);
+    expect(onPlaybackStateChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ ended: false }),
+    );
+    await act(async () => finishSeek(true));
+    fireEvent.ended(video);
+    expect(onEnded).toHaveBeenCalledTimes(2);
+  });
+
   // The server ends the session while a minimize is still finishing: the
   // minimized player must still leave once the minimize is done.
   it("leaves when the session ends while the player is minimizing", async () => {
