@@ -53,6 +53,8 @@ type Library struct {
 
 // LibraryCreate is the createLibrary body.
 type LibraryCreate struct {
+	Providers *LibraryProvidersSet `json:"providers,omitempty" nullable:"false" doc:"Initial metadata provider chains, saved before scanning. Omit to use the defaults for this library type."`
+
 	Paths                    []string `json:"paths" minItems:"1" doc:"Root directories the library scans" example:"[\"/media/movies\"]"`
 	Type                     string   `json:"type" minLength:"1" doc:"Library kind (movies, series, mixed, audiobooks, ebooks, podcasts, manga)" example:"movies"`
 	Name                     string   `json:"name" minLength:"1" example:"Movies"`
@@ -935,22 +937,9 @@ func (reg *Registry) setLibraryProviders(ctx context.Context, in *LibraryProvide
 	if p != nil {
 		return nil, p
 	}
-	levels := make(map[string][]handlers.ProviderChainEntryInput, len(in.Body.Levels))
-	for i, level := range in.Body.Levels {
-		if _, dup := levels[level.ContentLevel]; dup {
-			return nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
-				WithErrors(ProblemError{Location: "body.levels[" + strconv.Itoa(i) + "].content_level", Code: codeInvalid, Detail: "content level listed more than once"})
-		}
-		entries := make([]handlers.ProviderChainEntryInput, 0, len(level.Entries))
-		for j, e := range level.Entries {
-			installation, err := intOfID(e.PluginInstallationID)
-			if err != nil || installation <= 0 {
-				return nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
-					WithErrors(ProblemError{Location: "body.levels[" + strconv.Itoa(i) + "].entries[" + strconv.Itoa(j) + "].plugin_installation_id", Code: codeInvalid, Detail: "expected a plugin installation identifier"})
-			}
-			entries = append(entries, handlers.ProviderChainEntryInput{PluginInstallationID: installation, CapabilityID: e.CapabilityID, Priority: e.Priority, Enabled: e.Enabled})
-		}
-		levels[level.ContentLevel] = entries
+	levels, p := in.Body.inputs("body.levels")
+	if p != nil {
+		return nil, p
 	}
 	// The seam replaces every row of the library, and getLibraryProviders
 	// hides the legacy level, so carry the legacy rows across unchanged:
@@ -1092,7 +1081,15 @@ func (reg *Registry) createLibrary(ctx context.Context, in *LibraryCreateInput) 
 	if p != nil {
 		return nil, p
 	}
+	var providers map[string][]handlers.ProviderChainEntryInput
+	if in.Body.Providers != nil {
+		providers, p = in.Body.Providers.inputs("body.providers.levels")
+		if p != nil {
+			return nil, p
+		}
+	}
 	view, err := svc.CreateLibrary(ctx, handlers.LibraryCreateRequest{
+		Providers:                providers,
 		Paths:                    in.Body.Paths,
 		Type:                     in.Body.Type,
 		Name:                     in.Body.Name,
