@@ -232,13 +232,13 @@ func problemsClassifierCases(f *problemsFixture) []problemsCase {
 		{"history row with no end reason is not counted", problemsSession{client: "still-open", endReason: "", events: func(a, s string) []playback.RouteEventRecordV3 {
 			return []playback.RouteEventRecordV3{f.event(a, s, "plan", playback.RouteEventPlanFailedV3, android, nil)}
 		}}, nil},
-		{"direct plan stalls and a transcode replan follows", problemsSession{client: "replan", endReason: PlaybackEndStopped, events: func(a, s string) []playback.RouteEventRecordV3 {
+		{"direct plan stalls and a transcode replan fails", problemsSession{client: "replan", endReason: PlaybackEndStopped, events: func(a, s string) []playback.RouteEventRecordV3 {
 			return []playback.RouteEventRecordV3{
 				f.snapshot(a, s, "plan-direct", "direct"),
 				f.event(a, s, "plan-direct", playback.RouteEventFirstFrameV3, android, nil),
 				f.event(a, s, "plan-direct", playback.RouteEventPlanSummaryV3, android, summaryOf(60_000, 2, 12_000, false)),
-				f.snapshot(a, s, "plan-transcode", "transcode", playback.AdaptationBuffering),
-				f.event(a, s, "plan-transcode", playback.RouteEventPlanSummaryV3, android, summaryOf(90_000, 0, 0, false)),
+				f.snapshot(a, s, "plan-transcode", "transcode", playback.AdaptationBuffering, playback.AdaptationBandwidthLimit),
+				f.event(a, s, "plan-transcode", playback.RouteEventPlanFailedV3, android, nil),
 			}
 		}}, &problemsCounts{sessions: 1, pictured: 1, heavy: 1}},
 	}
@@ -304,13 +304,30 @@ func problemsGroupCap(t *testing.T) {
 		}})
 	}
 	last := fmt.Sprintf("client-%03d", insightsProblemsMaxGroups-1)
+	// A page of refusal-only keys sorts before every session key. The
+	// last visible session group must still get its own refusal count.
+	if _, err := f.pool.Exec(t.Context(), `
+		INSERT INTO playback_start_refusals (user_id, profile_id, media_file_id, reason, client_name)
+		SELECT $1, 'p-viewer', 1, 'source_unreadable', 'aaa-' || i
+		FROM generate_series(1, $2::int) i`, f.user, insightsProblemsMaxGroups+1); err != nil {
+		t.Fatal(err)
+	}
+	f.refuse(t, last, "source_unreadable")
 	for name, q := range map[string]AdminInsightsProblemsQuery{
 		"with refused starts":    {},
 		"play method filter set": {PlayMethod: "direct"},
 	} {
 		out := f.read(t, q)
 		if n := len(out.Groups); n != insightsProblemsMaxGroups || !out.GroupsTruncated || out.Groups[n-1].Key != last {
-			t.Errorf("%s: %d groups, truncated %v, want %d, true and %s last", name, len(out.Groups), out.GroupsTruncated, insightsProblemsMaxGroups, last)
+			t.Fatalf("%s: %d groups, truncated %v, want %d, true and %s last", name, n, out.GroupsTruncated, insightsProblemsMaxGroups, last)
+		}
+		if q.PlayMethod == "" {
+			if got := out.Groups[len(out.Groups)-1].RefusedStarts; got != 1 {
+				t.Errorf("last visible group has %d refused starts, want 1", got)
+			}
+			if !out.RefusalsTruncated || len(out.Refusals) != insightsProblemsMaxRefusals || out.Totals.RefusedStarts.Fault != insightsProblemsMaxGroups+2 {
+				t.Errorf("refusal cap: listed=%d truncated=%v totals=%+v", len(out.Refusals), out.RefusalsTruncated, out.Totals.RefusedStarts)
+			}
 		}
 	}
 }
@@ -397,8 +414,10 @@ func problemsPlanMatching(t *testing.T, f *problemsFixture) {
 		t.Errorf("replan heavy rows under direct = %+v, want the direct plan's evidence", rows)
 	}
 	transcode := f.read(t, AdminInsightsProblemsQuery{PlayMethod: "transcode"})
-	if g, ok := problemsGroup(transcode, "replan"); !ok || g.HeavyBuffering != 0 || g.Sessions != 1 {
-		t.Errorf("replan under transcode = %+v (found %v), want 1 session, not heavy", g, ok)
+	// The first plan's picture rules out a failed start even when the
+	// filter matches only the failed plan.
+	if g, ok := problemsGroup(transcode, "replan"); !ok || g.HeavyBuffering != 0 || g.FailedStarts != 0 || g.PicturedSessions != 1 {
+		t.Errorf("replan under transcode = %+v (found %v), want a pictured session without a problem", g, ok)
 	}
 	byReason := f.read(t, AdminInsightsProblemsQuery{ClientName: "replan", AdaptationReason: playback.AdaptationBuffering})
 	if g, ok := problemsGroup(byReason, "replan"); !ok || g.HeavyBuffering != 0 || g.Sessions != 1 {
@@ -418,6 +437,10 @@ func problemsGroupByMethod(t *testing.T, f *problemsFixture) {
 	}
 	if byMethod.Totals.HeavyBuffering != 1 || byMethod.Coverage.Sessions != 1 {
 		t.Errorf("totals = %+v over %d sessions, want the one heavy session counted once", byMethod.Totals, byMethod.Coverage.Sessions)
+	}
+	byReason := f.read(t, AdminInsightsProblemsQuery{ClientName: "replan", GroupBy: InsightsProblemsGroupAdaptationReason})
+	if len(byReason.Groups) != 3 || byReason.Coverage.Sessions != 1 || len(byReason.Problems) != 1 || byReason.Problems[0].PlayMethod != "direct" {
+		t.Errorf("two reasons and a direct plan: groups=%+v coverage=%+v rows=%+v", byReason.Groups, byReason.Coverage, byReason.Problems)
 	}
 }
 
