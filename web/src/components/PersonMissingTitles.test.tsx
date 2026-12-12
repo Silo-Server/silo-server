@@ -257,6 +257,25 @@ it.each([
   expect(load.mock.calls.map((call) => call[2])).toEqual([undefined]);
 });
 
+it("loads a new list when the person's TMDB link changes", async () => {
+  // A list cached for the person's old TMDB match is not theirs any more.
+  load.mockResolvedValue({ tmdb_linked: true, items: [title()], page: { has_more: false } });
+  const client = newClient();
+  const view = (tmdbId: string) => (
+    <MemoryRouter>
+      <QueryClientProvider client={client}>
+        <PersonMissingTitles personId="7" tmdbId={tmdbId} mediaType={undefined} />
+      </QueryClientProvider>
+    </MemoryRouter>
+  );
+  const { rerender } = render(view("100"));
+  await screen.findByText("Heat");
+
+  rerender(view("200"));
+
+  await waitFor(() => expect(load).toHaveBeenCalledTimes(2));
+});
+
 it("retries only the page that failed", async () => {
   // A failed read marks the list stale; Retry still reads just that page.
   stubIntersecting();

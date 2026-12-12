@@ -325,6 +325,7 @@ export default function PersonDetail() {
         {activeView === "missing" && id ? (
           <PersonMissingTitles
             personId={id}
+            tmdbId={person?.tmdb_id ?? undefined}
             mediaType={typeFilter === "all" ? undefined : typeFilter}
           />
         ) : (

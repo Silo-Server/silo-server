@@ -23,9 +23,11 @@ import { cardGridClasses } from "@/lib/uiCustomization";
  */
 export default function PersonMissingTitles({
   personId,
+  tmdbId,
   mediaType,
 }: {
   personId: string;
+  tmdbId?: string;
   mediaType: "movie" | "series" | undefined;
 }) {
   const t = useT();
@@ -35,7 +37,7 @@ export default function PersonMissingTitles({
   const watchlist = useWatchlistTitleToggle();
   const featureStatus = useRequestFeatureStatus();
   const query = useInfiniteQuery({
-    queryKey: requestKeys.personMissing(personId, mediaType),
+    queryKey: requestKeys.personMissing(personId, mediaType, tmdbId),
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) =>
       getPersonMissingTitles(personId, mediaType, pageParam, { signal }),
@@ -57,7 +59,8 @@ export default function PersonMissingTitles({
   const listSaysOff = items.some((item) => item.request.reason === "requests_disabled");
   const reloadedFor = useRef<string | null>(null);
   const { refetch, isFetchNextPageError, error } = query;
-  const reloadKey = `${personId}:${mediaType ?? "all"}:${featureStatus.dataUpdatedAt}`;
+  const listKey = `${personId}:${mediaType ?? "all"}:${tmdbId ?? ""}`;
+  const reloadKey = `${listKey}:${featureStatus.dataUpdatedAt}`;
   useEffect(() => {
     if (!requestsOn || !listSaysOff || reloadedFor.current === reloadKey) {
       return;
@@ -71,7 +74,6 @@ export default function PersonMissingTitles({
   // That happens once per list on its own; a server that keeps refusing
   // leaves the retry, which starts over again, to the viewer.
   const queryClient = useQueryClient();
-  const listKey = `${personId}:${mediaType ?? "all"}`;
   const restartedFor = useRef<string | null>(null);
   const cursorRefused =
     isFetchNextPageError &&
@@ -79,10 +81,10 @@ export default function PersonMissingTitles({
     error.problemType === "invalid_cursor";
   const startOver = useCallback(() => {
     void queryClient.resetQueries({
-      queryKey: requestKeys.personMissing(personId, mediaType),
+      queryKey: requestKeys.personMissing(personId, mediaType, tmdbId),
       exact: true,
     });
-  }, [queryClient, personId, mediaType]);
+  }, [queryClient, personId, mediaType, tmdbId]);
   useEffect(() => {
     if (!cursorRefused || restartedFor.current === listKey) return;
     restartedFor.current = listKey;
