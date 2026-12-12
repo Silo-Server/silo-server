@@ -316,31 +316,43 @@ func (tb snapshotTable[T]) deleteArgs(folderID int, scope string, rows []T) []an
 
 // seedFileSnapshots records newly discovered roots and groups for matching.
 // One file cannot describe its siblings, so only a directory scan may replace
-// existing file counts and samples. A conflict can invalidate a primary group.
+// existing file counts and valid samples. A conflict can invalidate a primary group.
 func seedFileSnapshots(ctx context.Context, pool *pgxpool.Pool, folderID int, roots []models.ScannedMediaRoot, groups groupInferenceResult, previous *scanStateFile) error {
 	batch := &pgx.Batch{}
 	scannedRootSnapshot.queueFileSnapshot(batch, folderID, roots)
 	scannedGroupSnapshot.queueFileSnapshot(batch, folderID, groups.ScannedGroups)
-	// The root override dialog targets the group's sample. When that file
-	// moves, point the old group at a remaining member under the same lock.
-	if previous != nil && previous.ContentGroupKey != "" && len(groups.ScannedGroups) == 1 {
+	// The root override dialog targets the sample. Check both the group
+	// receiving this file (it may have been empty) and the one it left.
+	if len(groups.ScannedGroups) == 1 {
 		current := groups.ScannedGroups[0]
-		if previous.ContentGroupKey != current.ContentGroupKey || previous.GroupKeyVersion != current.GroupKeyVersion {
-			batch.Queue(`UPDATE scanned_media_groups g
-				SET sample_file_path = remaining.file_path, sample_observed_root_path = remaining.observed_root_path
-				FROM (
-					SELECT file_path, observed_root_path FROM media_files
-					WHERE media_folder_id = $1 AND group_key_version = $2 AND content_group_key = $3
-						AND missing_since IS NULL AND file_path <> $4
-					ORDER BY file_path LIMIT 1
-				) remaining
-				WHERE g.media_folder_id = $1 AND g.group_key_version = $2 AND g.content_group_key = $3
-					AND g.sample_file_path = $4`, folderID, previous.GroupKeyVersion, previous.ContentGroupKey, previous.FilePath)
+		queueSampleRepair(batch, folderID, current.GroupKeyVersion, current.ContentGroupKey)
+		if previous != nil && previous.ContentGroupKey != "" &&
+			(previous.ContentGroupKey != current.ContentGroupKey || previous.GroupKeyVersion != current.GroupKeyVersion) {
+			queueSampleRepair(batch, folderID, previous.GroupKeyVersion, previous.ContentGroupKey)
 		}
 	}
 	observedLocationSnapshot.queueFileSnapshot(batch, folderID, groups.Locations)
 	groupLocationSnapshot.queueFileSnapshot(batch, folderID, groups.GroupLocations)
 	return sendSnapshotBatch(ctx, pool, batch)
+}
+
+// queueSampleRepair replaces a stale sample with any present member of its group.
+func queueSampleRepair(batch *pgx.Batch, folderID, version int, key string) {
+	batch.Queue(`UPDATE scanned_media_groups g
+		SET sample_file_path = remaining.file_path, sample_observed_root_path = remaining.observed_root_path
+		FROM (
+			SELECT file_path, observed_root_path FROM media_files
+			WHERE media_folder_id = $1 AND group_key_version = $2 AND content_group_key = $3
+				AND missing_since IS NULL
+			LIMIT 1
+		) remaining
+		WHERE g.media_folder_id = $1 AND g.group_key_version = $2 AND g.content_group_key = $3
+			AND NOT EXISTS (
+				SELECT 1 FROM media_files f
+				WHERE f.media_folder_id = $1 AND f.group_key_version = $2 AND f.content_group_key = $3
+					AND f.file_path = g.sample_file_path AND f.observed_root_path = g.sample_observed_root_path
+					AND f.missing_since IS NULL
+			)`, folderID, version, key)
 }
 
 func (tb snapshotTable[T]) queueFileSnapshot(batch *pgx.Batch, folderID int, rows []T) {
