@@ -10162,7 +10162,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "קובצי ההתעלמות של הספרייה מחריגים את הקובץ הזה, ולכן הוא לא נסרק."
+      "value": "הסריקות מדלגות על הנתיב הזה כי הקובץ או אחת מהתיקיות בנתיב מוסתרים, או שכלל התעלמות של הספרייה מחריג אותו."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [

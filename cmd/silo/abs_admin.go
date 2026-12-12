@@ -21,6 +21,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/opslog"
+	"github.com/Silo-Server/silo-server/internal/scantrigger"
 	"github.com/Silo-Server/silo-server/internal/serversettings"
 )
 
@@ -68,11 +69,14 @@ func absAdminServices(services abs.AdminServices, router api.AdminHandlers, sett
 	return services
 }
 
-// absAdminError carries a handler refusal's status and message.
+// absAdminError carries a handler refusal's status and message, and marks a
+// scan refused for a path that scans skip.
 func absAdminError(err error) error {
 	var apiErr *handlers.APIError
 	if errors.As(err, &apiErr) {
-		return &abs.AdminError{Status: apiErr.Status, Message: apiErr.Message}
+		reqErr, ok := errors.AsType[*scantrigger.RequestError](err)
+		ignored := ok && reqErr.Reason == scantrigger.ReasonPathIgnored
+		return &abs.AdminError{Status: apiErr.Status, Message: apiErr.Message, Ignored: ignored}
 	}
 	return err
 }

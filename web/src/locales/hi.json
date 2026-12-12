@@ -9862,7 +9862,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "लाइब्रेरी की ignore फ़ाइलें इस फ़ाइल को बाहर रखती हैं, इसलिए इसे स्कैन नहीं किया गया।"
+      "value": "स्कैन इस पाथ को छोड़ देते हैं, क्योंकि फ़ाइल या कोई फ़ोल्डर छिपा हुआ है, या लाइब्रेरी का कोई अनदेखा करने वाला नियम इसे बाहर रखता है।"
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [

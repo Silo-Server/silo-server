@@ -38,6 +38,8 @@ var ignoredDirNames = map[string]bool{
 	"@eadir":       true,
 	"#recycle":     true,
 	"$recycle.bin": true,
+	// Left by unzipping an archive made on macOS.
+	"__macosx": true,
 }
 
 // ignoredMovieSupplementalDirNames holds movie-library directory names whose
@@ -527,6 +529,14 @@ func canonicalWalkPath(path string) (string, error) {
 // library root is walked whatever its name.
 func SkippedDirName(name string) bool {
 	return strings.HasPrefix(name, ".") || ignoredDirNames[strings.ToLower(name)]
+}
+
+// SkippedFileName reports whether scans skip a file with this name (a base
+// name or a full path): a hidden (dot-prefixed) file, as in Jellyfin. That
+// covers the AppleDouble "._" file macOS writes beside every file it copies
+// to a network share, which keeps the original's extension.
+func SkippedFileName(name string) bool {
+	return strings.HasPrefix(filepath.Base(name), ".")
 }
 
 // recordWalkFailure counts an entry the walk could not read or resolve.

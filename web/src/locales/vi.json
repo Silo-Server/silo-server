@@ -9870,7 +9870,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "Các tệp bỏ qua của thư viện loại trừ tệp này, nên tệp không được quét."
+      "value": "Lượt quét bỏ qua đường dẫn này vì tệp hoặc một thư mục đang bị ẩn, hoặc một quy tắc bỏ qua của thư viện loại trừ đường dẫn này."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [

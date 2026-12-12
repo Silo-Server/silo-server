@@ -1020,6 +1020,12 @@ func (s *Service) resolveAndClaim(ctx context.Context, changes []Change, records
 			target, rerr = s.resolver.ResolveVanishedPath(ctx, dir, scanTrigger)
 			fallbackErr = rerr
 		}
+		if reqErr, ok := errors.AsType[*scantrigger.RequestError](rerr); ok && reqErr.Reason == scantrigger.ReasonPathIgnored {
+			// A deleted hidden folder: scans skip it, so it needs none.
+			resolvedAny = true
+			apply(func(rec *ChangeRecord) { rec.setOutcome(ChangeOutcomeIgnored, string(reqErr.Reason), reqErr.Message) })
+			continue
+		}
 		if rerr != nil {
 			var reqErr *scantrigger.RequestError
 			if errors.As(rerr, &reqErr) {
@@ -1135,6 +1141,11 @@ func (s *Service) resolveChange(ctx context.Context, change Change, stats *resol
 			primaryErr = err
 			target, err = s.resolver.ResolveVanishedFile(ctx, change.SourcePath, scanTrigger)
 			fallbackErr = err
+			if reqErr, ok := errors.AsType[*scantrigger.RequestError](err); ok && reqErr.Reason == scantrigger.ReasonPathIgnored {
+				// A deleted hidden file, ignored as it was while it existed.
+				rec.setOutcome(ChangeOutcomeIgnored, string(reqErr.Reason), reqErr.Message)
+				return nil, false
+			}
 		}
 	default:
 		target, err = s.resolver.Resolve(ctx, scantrigger.Request{Path: change.SourcePath, Trigger: scanTrigger, SidecarFolder: true})

@@ -10664,7 +10664,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "Файли ігнорування бібліотеки виключають цей файл, тому його не проскановано."
+      "value": "Сканування пропускають цей шлях, оскільки файл або папка приховані чи його виключає правило ігнорування бібліотеки."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [

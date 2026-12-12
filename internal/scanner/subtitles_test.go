@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sync"
 	"testing"
 )
@@ -100,5 +101,31 @@ func TestExternalSubtitleDirCacheKeepsSidecarsWhenASubtitleFolderFails(t *testin
 	got, err := newExternalSubtitleDirCache("movies").Detect(filepath.Join(dir, "Movie.mkv"))
 	if err == nil || len(got) != 1 || got[0].Title != "Movie.en.srt" {
 		t.Fatalf("Detect = %#v, %v; want the sidecar beside the video and an error", got, err)
+	}
+}
+
+// A hidden subtitle file is never a sidecar, even in a folder whose files all
+// belong to the video: a macOS "._" file keeps the original's name and
+// extension but holds no subtitles.
+func TestExternalSubtitleDirCacheSkipsHiddenFiles(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{
+		"Movie.mkv", "Movie.en.srt",
+		".Subs/Movie.fr.srt",
+		"Subs/Movie/2_English.srt", "Subs/Movie/._2_English.srt",
+	} {
+		writeTestFile(t, filepath.Join(dir, name), "")
+	}
+	got, err := newExternalSubtitleDirCache("movies").Detect(filepath.Join(dir, "Movie.mkv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var titles []string
+	for _, sub := range got {
+		titles = append(titles, sub.Title)
+	}
+	slices.Sort(titles)
+	if want := []string{"2_English.srt", "Movie.en.srt"}; !slices.Equal(titles, want) {
+		t.Fatalf("sidecars = %v, want %v", titles, want)
 	}
 }

@@ -3863,8 +3863,11 @@ change logging have an empty list. Each change has `source_path` (as reported),
 `outcome`: `queued` (created a scan run), `joined` (coalesced into a run for the
 same scope that was already queued or running), `suppressed` (debounced),
 `unresolved` (did not map to a scannable library location), `ignored` (empty path,
-a file change that resolved to a whole library, or a file the library's ignore files
-exclude) or `error` (resolve or enqueue failure). `reason` is a machine code for
+a file change that resolved to a whole library, or a path the resolver rejected
+with `path_ignored`) or `error` (resolve or enqueue failure). The resolver can
+reject a hidden file, a vanished hidden parent folder, or a path excluded by an
+ignore rule. A change that resolves to a folder scan can still queue that scan
+even if the scanner skips the file. `reason` is a machine code for
 unresolved, ignored and error outcomes: resolver reasons such as `no_library_match`,
 `library_root_offline`, `unsupported_extension` or `path_ignored`, plus
 `resolves_to_library`, `resolve_failed` and `enqueue_failed`; clients treat unknown codes and unknown outcomes as opaque and

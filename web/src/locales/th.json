@@ -9565,7 +9565,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "ไฟล์ ignore ของคลังยกเว้นไฟล์นี้ จึงไม่ได้สแกน"
+      "value": "การสแกนจะข้ามพาธนี้ เนื่องจากไฟล์หรือโฟลเดอร์ในพาธเป็นแบบซ่อน หรือกฎการละเว้นของคลังยกเว้นพาธนี้ไว้"
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [

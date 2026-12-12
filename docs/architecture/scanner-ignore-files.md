@@ -79,14 +79,37 @@ principles as Plex's `.plexignore`:
   does not cross `/`. A pattern therefore only matches files directly inside
   the directory unless it contains an explicit `/` path, e.g. `Season 2/*.mkv`.
 
-## Hidden and housekeeping directories
+## Hidden files and housekeeping directories
 
 Without any ignore file, every walker skips a directory below a configured
 library root whose name starts with `.`, as Jellyfin does, and the NAS and OS
-housekeeping folders `@eaDir`, `@Recycle`, `#recycle`, and `$RECYCLE.BIN`
-(case-insensitive). The rule is `scanner.SkippedDirName`, which the real-time
-monitor shares. A skipped directory is never read, so one the scan cannot open
-is not a walk failure. Hidden files are not skipped by this rule.
+housekeeping folders `@eaDir`, `@Recycle`, `#recycle`, `$RECYCLE.BIN`, and
+`__MACOSX` (case-insensitive). The rule is `scanner.SkippedDirName`, which the
+real-time monitor shares. A skipped directory is never read, so one the scan
+cannot open is not a walk failure.
+
+Hidden (dot-prefixed) files are skipped too (`scanner.SkippedFileName`): they
+are never media, subtitle sidecars, or theme songs. This covers the AppleDouble
+`._` file macOS writes beside every file it copies to a network share, which
+keeps the original's extension. The check lives in `SupportsVideoFile`,
+`SupportsAudioFile`, `SupportsEbookFile`, the sidecar checks
+(`IsLocalMetadataSidecar`, `IsSubtitleSidecar`, and the subtitle listing), and
+`themesongs.OwnerDirectory`, so every walker, single-file scan, and monitor
+event applies it. Subtitle discovery skips hidden directories before matching
+folder names such as `Subs`. A local artwork reference in an NFO also skips
+hidden files, so it cannot select a hidden poster that scans stop tracking.
+
+The scan resolver rejects a hidden file, and a vanished
+hidden file or folder, with `path_ignored`, the reason it gives a path the
+library's ignore files exclude (`scanner.HiddenFile`), so a monitor file
+event, a structured autoscan file change, or an Audiobookshelf watcher update
+for one queues no scan. The Audiobookshelf watcher answers any `path_ignored`
+refusal with 200 OK.
+
+The ignore files `.ignore`, `.siloignore`, and `.nomedia` are hidden too but
+are read as described above, not skipped (`scanner.IsIgnoreFile`): the
+resolver does not reject a change to one as hidden, and the real-time monitor
+still rescans its directory.
 
 A configured library root is walked whatever its name, unless it lies inside
 another configured root of the same library (see Scan behavior). A subtree scan whose

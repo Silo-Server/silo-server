@@ -10588,7 +10588,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "Pliki ignorowania biblioteki wykluczają ten plik, więc go nie przeskanowano."
+      "value": "Skanowanie pomija tę ścieżkę, ponieważ plik lub folder jest ukryty albo wyklucza ją reguła ignorowania biblioteki."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [
