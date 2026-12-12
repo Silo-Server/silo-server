@@ -310,9 +310,8 @@ if attempt ~= "" and count > 0 and redis.call('SISMEMBER', seen, attempt) == 1 t
     if used < maxRepeats then
         redis.call('INCR', repeats)
         local ttl = redis.call('PTTL', key)
-        if ttl > 0 then
-            redis.call('PEXPIRE', repeats, ttl)
-        end
+        -- At zero milliseconds remaining the repeat counter expires now.
+        redis.call('PEXPIRE', repeats, ttl)
         return {1, 0}
     end
 end

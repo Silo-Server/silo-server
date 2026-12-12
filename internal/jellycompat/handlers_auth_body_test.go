@@ -66,6 +66,7 @@ func TestSignInAdmissionRequestIsOnlyJellyfinSignIn(t *testing.T) {
 	}{
 		{http.MethodPost, "/Users/AuthenticateByName", header, true},
 		{http.MethodPost, "/users/authenticatebyname", header, true},
+		{http.MethodPost, "/Users/AuthenticateByName/", header, true},
 		{http.MethodPost, "/api/v2/auth/login", header, false},
 		{http.MethodGet, "/Users/AuthenticateByName", header, false},
 		{http.MethodPost, "/Users/AuthenticateByName", `MediaBrowser Client="Infuse-Direct"`, false},

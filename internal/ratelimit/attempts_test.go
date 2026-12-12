@@ -137,6 +137,19 @@ func TestAttemptLimiterCountsEachAttemptOnce(t *testing.T) {
 
 			tc.advance(policy.Window)
 			lockWith("a", "a", "f", "g")
+
+			// Redis reports zero milliseconds in the last fraction of a
+			// millisecond. The first repeat must still expire with the key.
+			if len(tc.stored) > 0 {
+				tc.l.Reset(ctx, "k")
+				reserve("a", true)
+				tc.advance(policy.Window - time.Microsecond)
+				reserve("a", true)
+				tc.advance(time.Microsecond)
+				if mr.Exists(redisAttemptRepeatsKey("k")) {
+					t.Fatal("repeat count outlived its window")
+				}
+			}
 		})
 	}
 }

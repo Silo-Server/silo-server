@@ -274,7 +274,7 @@ func (h *AuthHandler) HandleAuthenticateByName(w http.ResponseWriter, r *http.Re
 // a sign-in that may resolve to another (auth.Service.KnowsSignInDevice).
 // Infuse sends each sign-in several times at once and signs in again every
 // few minutes, so a household's devices would otherwise be refused there.
-// The name's attempt budget still counts the attempt.
+// The name's attempt budget still applies, including its repeat rules.
 //
 // Only this route is admitted. The login budget is shared with native
 // sign-in, which runs the same check and is never admitted. The name is the
@@ -304,7 +304,8 @@ const authenticateByNamePath = "/Users/AuthenticateByName"
 // asks SignInAdmission about, and false for any other request, such as a
 // native sign-in on the same budget, or one that names no device or name.
 func signInAdmissionRequest(r *http.Request) (device, name string, ok bool) {
-	if r.Method != http.MethodPost || !strings.EqualFold(r.URL.Path, authenticateByNamePath) ||
+	// Chi strips one trailing slash for routing but leaves it in URL.Path.
+	if r.Method != http.MethodPost || !strings.EqualFold(strings.TrimSuffix(r.URL.Path, "/"), authenticateByNamePath) ||
 		r.Body == nil || r.Body == http.NoBody {
 		return "", "", false
 	}
