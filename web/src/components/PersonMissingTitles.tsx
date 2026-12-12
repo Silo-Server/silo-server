@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
-import { matchQuery, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleCheck, RefreshCw } from "lucide-react";
 
 import { getPersonMissingTitles } from "@/api/v2/people";
@@ -54,7 +54,8 @@ export default function PersonMissingTitles({
       if (failure instanceof V2ProblemError && failure.problemType === "invalid_cursor") {
         return false;
       }
-      const retry = queryClient.getDefaultOptions().queries?.retry;
+      // Otherwise the client's own policy, read the way TanStack reads it.
+    const retry = queryClient.getDefaultOptions().queries?.retry;
       if (typeof retry === "function") return retry(failureCount, failure);
       if (typeof retry === "number") return failureCount < retry;
       return retry ?? failureCount < 3;
@@ -100,14 +101,8 @@ export default function PersonMissingTitles({
   const restartedFor = useRef<string | null>(null);
   const cursorRefused =
     query.isError && error instanceof V2ProblemError && error.problemType === "invalid_cursor";
-  // Dropped lists are not read again; the shown one is named so it loads
-  // again from its first page even when the refusal left it without pages.
   const startOver = useCallback(() => {
-    void queryClient.resetQueries({
-      queryKey: requestKeys.personMissingAll(),
-      predicate: (cached) =>
-        cached.state.data !== undefined || matchQuery({ queryKey: ownKey, exact: true }, cached),
-    });
+    void dropPersonMissingLists(queryClient, { reload: ownKey });
   }, [queryClient, ownKey]);
   // Past the one automatic restart, a refusal still drops the pages it
   // refused (and every other cached list), and the list is held empty behind
@@ -121,11 +116,7 @@ export default function PersonMissingTitles({
       startOver();
       return;
     }
-    void queryClient.resetQueries({
-      queryKey: requestKeys.personMissingAll(),
-      predicate: (cached) =>
-        cached.state.data !== undefined && !matchQuery({ queryKey: ownKey, exact: true }, cached),
-    });
+    void dropPersonMissingLists(queryClient, { keep: ownKey });
     queryClient.setQueryData(ownKey, HELD_LIST);
   }, [cursorRefused, errorUpdatedAt, listKey, startOver, queryClient, ownKey]);
   // A refusal of the list itself (a request block, or a person the profile

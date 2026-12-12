@@ -7,8 +7,8 @@ import itemFixture from "../../../../contracts/api/v2/fixtures/get_catalog_item_
 import { catalogItemDetailFromV2 } from "@/api/v2/catalog";
 import { installPolicyStorageMocks, jsonResponse } from "@/pages/admin-policy/policyTestUtils";
 import { useCatalogItemDetail } from "./catalogRead";
-import { catalogKeys, itemKeys, personKeys } from "./keys";
-import { useRefreshPerson, useUpdatePersonMetadata } from "./people";
+import { catalogKeys, itemKeys, personKeys, requestKeys } from "./keys";
+import { observePersonRefresh, useRefreshPerson, useUpdatePersonMetadata } from "./people";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -249,4 +249,32 @@ describe("person refresh and cached item credits", () => {
       expect(client.getQueryCache().getAll()).toHaveLength(0);
     },
   );
+
+  it("drops cached missing lists once when a background read finds the person hidden", async () => {
+    // The page has moved on, but a cached related item keeps the person read
+    // polling; a 404 there can mean a lowered rating limit that also changes
+    // what other people's missing lists may show.
+    const { client, fetchMock } = setup();
+    fetchMock.mockImplementation(async () =>
+      jsonResponse(
+        {
+          type: "https://siloserver.org/docs/api/v2/problems/not_found",
+          title: "Not found",
+          status: 404,
+        },
+        404,
+      ),
+    );
+    const other = requestKeys.personMissing("8", undefined);
+    const list = { pages: [{ tmdb_linked: true, items: [] }], pageParams: [undefined] };
+    client.setQueryData(other, list);
+
+    observePersonRefresh(client, personId);
+
+    await waitFor(() => expect(client.getQueryData(other)).toBeUndefined());
+    // Later polls that still find the person hidden leave a reloaded list alone.
+    client.setQueryData(other, list);
+    await act(() => client.refetchQueries({ queryKey: personKeys.detail(personId) }));
+    expect(client.getQueryData(other)).toEqual(list);
+  });
 });
