@@ -282,6 +282,7 @@ func TestFacetSnapshotFlushDB(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	_, _, tv := seedFacetSnapshotLibraries(t, pool)
+	contentID := facetSnapshotSeedID(t, pool, tv)
 	batchEquivExec(t, pool, `INSERT INTO catalog_facet_snapshots (media_folder_id) VALUES ($1)`, tv)
 	builder, err := pool.Begin(ctx)
 	if err != nil {
@@ -306,7 +307,7 @@ func TestFacetSnapshotFlushDB(t *testing.T) {
 	}
 	defer recorder.Close()
 	snapshots := NewFacetSnapshots(recorder)
-	snapshots.ItemChanged(facetSnapshotSeedID(t, pool, tv))
+	snapshots.ItemChanged(contentID)
 	if err := snapshots.Flush(ctx); err != nil {
 		t.Fatal(err)
 	}
