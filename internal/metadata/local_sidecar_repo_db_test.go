@@ -205,7 +205,7 @@ func TestLocalSidecarRepositoryDB(t *testing.T) {
 			t.Fatalf("Acquire: %v", err)
 		}
 		defer conn.Release()
-		key := localSidecarLockKey(folderID, contentID)
+		key := localSidecarLockKey(contentID)
 		var locked bool
 		if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock($1)`, key).Scan(&locked); err != nil {
 			t.Fatalf("try lock: %v", err)
@@ -218,10 +218,18 @@ func TestLocalSidecarRepositoryDB(t *testing.T) {
 		return locked
 	}
 	repo.lockWait = 200 * time.Millisecond
-	unlock, locked, err := repo.LockItem(ctx, folderID, movie)
+	unlock, locked, err := repo.LockItem(ctx, movie)
 	if err != nil || !locked {
 		t.Fatalf("LockItem = %v, %v; want the lock", locked, err)
 	}
+	// A failed assertion below must not leave the lock held: the pool's Close
+	// waits for its connection.
+	itemLockHeld := true
+	t.Cleanup(func() {
+		if itemLockHeld {
+			unlock()
+		}
+	})
 	if tryLock(movie) {
 		t.Fatal("another session took a held item lock")
 	}
@@ -230,13 +238,13 @@ func TestLocalSidecarRepositoryDB(t *testing.T) {
 	// small test pool this one's only slot is taken.)
 	other := NewLocalSidecarRepository(pool)
 	other.lockWait = 200 * time.Millisecond
-	if _, again, err := other.LockItem(ctx, folderID, movie); err != nil || again {
+	if _, again, err := other.LockItem(ctx, movie); err != nil || again {
 		t.Fatalf("second LockItem = %v, %v; want it reported as held after the wait", again, err)
 	}
 	var queued int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM pg_locks
 			WHERE locktype = 'advisory' AND NOT granted
-			  AND ((classid::bigint << 32) | objid::bigint) = $1`, localSidecarLockKey(folderID, movie)).Scan(&queued); err != nil || queued != 0 {
+			  AND ((classid::bigint << 32) | objid::bigint) = $1`, localSidecarLockKey(movie)).Scan(&queued); err != nil || queued != 0 {
 		t.Fatalf("sessions left queued after the wait ran out = %d, %v; want none", queued, err)
 	}
 	if !tryLock(renamed) {
@@ -246,14 +254,14 @@ func TestLocalSidecarRepositoryDB(t *testing.T) {
 	acquired := make(chan bool, 1)
 	other.lockWait = time.Minute
 	go func() {
-		release, ok, err := other.LockItem(ctx, folderID, movie)
+		release, ok, err := other.LockItem(ctx, movie)
 		if err == nil && ok {
 			release()
 		}
 		acquired <- ok && err == nil
 	}()
 	// Release only once the waiter is queued on the lock.
-	waitingKey := localSidecarLockKey(folderID, movie)
+	waitingKey := localSidecarLockKey(movie)
 	deadline := time.Now().Add(10 * time.Second)
 	for {
 		var waiting bool
@@ -271,6 +279,7 @@ func TestLocalSidecarRepositoryDB(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
+	itemLockHeld = false
 	unlock()
 	if !<-acquired {
 		t.Fatal("a check waiting for the item lock did not get it after unlock")
@@ -290,7 +299,7 @@ func TestLocalSidecarRepositoryDB(t *testing.T) {
 	t.Cleanup(single.Close)
 	singleRepo := NewLocalSidecarRepository(single)
 	singleRepo.lockWait = 200 * time.Millisecond
-	release, locked, err := singleRepo.LockItem(ctx, folderID, movie)
+	release, locked, err := singleRepo.LockItem(ctx, movie)
 	if err != nil || !locked {
 		t.Fatalf("LockItem on a one-connection pool = %v, %v; want the lock", locked, err)
 	}
@@ -304,4 +313,12 @@ func TestLocalSidecarRepositoryDB(t *testing.T) {
 	if !tryLock(movie) {
 		t.Fatal("the one-connection pool's item lock was still held after unlock")
 	}
+
+	// A try on such a pool opens its connection within its own budget and
+	// then asks for the lock once, so a free title's lock is taken.
+	release, locked, err = singleRepo.TryLockItem(ctx, movie)
+	if err != nil || !locked {
+		t.Fatalf("TryLockItem on a one-connection pool = %v, %v; want the free lock", locked, err)
+	}
+	release()
 }

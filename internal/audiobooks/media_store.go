@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -1350,23 +1351,43 @@ func (s *ABSMediaStore) libraryOverlapsDisabled(ctx context.Context, libraryID i
 	return overlap, nil
 }
 
+// authorCountsViewAllows reports whether abs_audiobook_author_counts can serve
+// libraryID for access (subject to libraryOverlapsDisabled for disabled
+// libraries). The view is keyed by library_id only and carries no per-item
+// predicate, so any library mismatch or any condition ApplySectionAccessFilter
+// emits — content-rating ceilings, advisory-age limits (with or without
+// RequireAdvisoryAge), excluded media types, or any future item-level rule —
+// sends the read to listLibraryAuthorsLive instead of drifting behind a
+// hand-maintained field list.
+func authorCountsViewAllows(libraryID int64, access catalog.AccessFilter) bool {
+	if libraryID <= 0 {
+		return false
+	}
+	if access.AllowedLibraryIDs != nil && !slices.Contains(access.AllowedLibraryIDs, int(libraryID)) {
+		return false
+	}
+	if slices.Contains(access.DisabledLibraryIDs, int(libraryID)) {
+		return false
+	}
+	var conditions []string
+	var args []any
+	argIdx := 1
+	catalog.ApplySectionAccessFilter("mi", access, &conditions, &args, &argIdx)
+	return len(conditions) == 0
+}
+
 // ListLibraryAuthors returns one page of distinct audiobook authors plus the
 // total author count for the library. It reads the precomputed
-// abs_audiobook_author_counts materialized view keyed by media_folder_id.
-//
-// The MV is keyed by library_id only and carries no per-item access predicate,
-// so it is safe only when the caller has no item-level restriction. When the
-// access filter carries an item-level predicate (a content-rating cap or
-// excluded media types), reading the MV would leak authors of books the caller
-// can't see, so we take the access-aware live path instead. The same holds
-// when a book in this library is also in a library the profile disabled.
-// Library-level access is otherwise enforced by scoping to a single resolved
+// abs_audiobook_author_counts materialized view keyed by media_folder_id when
+// authorCountsViewAllows holds and no book in the library overlaps a disabled
 // library.
 //
-// The advisory-age limit is deliberately not such a predicate here. Advisory
-// ages exist for movies and series only (the host drops one reported for any
-// other type), so no audiobook carries one and the limit cannot hide a book;
-// taking the live path for it would only change a beta surface for nothing.
+// The MV is keyed by library_id only and carries no per-item access predicate,
+// so any restriction audiobookScope enforces beyond libraryID — maturity
+// ceilings, advisory-age limits (including RequireAdvisoryAge, which hides
+// unadvised books), excluded media types, disallowed or disabled library scope,
+// or a book shared with a disabled library — takes the access-aware live path
+// instead so authors and book counts of hidden titles are never leaked.
 //
 // When the MV read returns zero rows (stale, empty, or not-yet-refreshed view)
 // we also fall back to the live GROUP BY so /authors never blanks out.
@@ -1377,7 +1398,7 @@ func (s *ABSMediaStore) ListLibraryAuthors(ctx context.Context, libraryID int64,
 	if offset < 0 {
 		offset = 0
 	}
-	if access.MaxContentRating != "" || len(access.ExcludedMediaTypes) > 0 {
+	if !authorCountsViewAllows(libraryID, access) {
 		return s.listLibraryAuthorsLive(ctx, libraryID, limit, offset, sortBy, sortDesc, access)
 	}
 	if overlap, err := s.libraryOverlapsDisabled(ctx, libraryID, access.DisabledLibraryIDs); err != nil {

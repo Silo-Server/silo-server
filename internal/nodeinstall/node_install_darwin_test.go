@@ -661,3 +661,87 @@ func TestPairingFileKeepsEarlierPairings(t *testing.T) {
 		t.Fatalf("records = %+v; want both pairings' install IDs", got)
 	}
 }
+
+// The pairing command and the Silo Node app both remove their temporary
+// downloaded binary as soon as the run exits, so refusing to overwrite an
+// existing node must guide uninstall using a real executable (single-quoted on
+// its own line for Terminal, the menu item for the app when primary exists,
+// the .old backup when an interrupted swap moved primary aside, or manual
+// cleanup when neither executable exists).
+func TestExistingInstallErrorGuidesUninstall(t *testing.T) {
+	writeExec := func(t *testing.T, path string, mode os.FileMode) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("bin"), mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	t.Run("primary executable", func(t *testing.T) {
+		home := filepath.Join(t.TempDir(), "ex'ample", "$USER")
+		paths := nodeInstallPathsIn(home)
+		writeExec(t, paths.binary, 0o755)
+
+		cli := existingInstallError("http://192.0.2.10:8090", "it is working", paths, false).Error()
+		wantCmd := "\n  " + shellQuoteSingle(paths.binary) + " node uninstall"
+		if !strings.Contains(cli, wantCmd) || !strings.Contains(cli, `/ex'\''ample/$USER/`) {
+			t.Fatalf("cli error = %q; want %q", cli, wantCmd)
+		}
+
+		app := existingInstallError("http://192.0.2.10:8090", "it is working", paths, true).Error()
+		if strings.Contains(app, paths.binary) || !strings.Contains(app, `"Remove Node from This Mac…" in the Silo Node menu`) {
+			t.Fatalf("app error = %q; want Remove Node menu guidance without binary path", app)
+		}
+	})
+
+	t.Run("interrupted swap leaves only .old executable", func(t *testing.T) {
+		paths := nodeInstallPathsIn(t.TempDir())
+		backup := paths.binary + ".old"
+		writeExec(t, backup, 0o755)
+
+		wantCmd := "\n  " + shellQuoteSingle(backup) + " node uninstall"
+		cli := existingInstallError("http://192.0.2.10:8090", "it is working", paths, false).Error()
+		if !strings.Contains(cli, wantCmd) {
+			t.Fatalf("cli error = %q; want %q", cli, wantCmd)
+		}
+		// Without the primary binary, the app hides the Remove menu item, so
+		// JSON mode must point at the .old binary in Terminal instead.
+		app := existingInstallError("http://192.0.2.10:8090", "it is working", paths, true).Error()
+		if !strings.Contains(app, wantCmd) || strings.Contains(app, "Remove Node from This Mac") {
+			t.Fatalf("app error = %q; want Terminal fallback %q", app, wantCmd)
+		}
+	})
+
+	t.Run("non-executable or directory primary falls back to .old", func(t *testing.T) {
+		for _, kind := range []string{"non-exec", "dir"} {
+			t.Run(kind, func(t *testing.T) {
+				paths := nodeInstallPathsIn(t.TempDir())
+				backup := paths.binary + ".old"
+				writeExec(t, backup, 0o755)
+				if kind == "dir" {
+					if err := os.MkdirAll(paths.binary, 0o755); err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					writeExec(t, paths.binary, 0o644)
+				}
+				wantCmd := "\n  " + shellQuoteSingle(backup) + " node uninstall"
+				if got := existingInstallError("http://192.0.2.10:8090", "it is working", paths, true).Error(); !strings.Contains(got, wantCmd) {
+					t.Fatalf("error = %q; want fallback %q", got, wantCmd)
+				}
+			})
+		}
+	})
+
+	t.Run("neither binary exists", func(t *testing.T) {
+		paths := nodeInstallPathsIn(t.TempDir())
+		for _, jsonMode := range []bool{false, true} {
+			got := existingInstallError("http://192.0.2.10:8090", "it is working", paths, jsonMode).Error()
+			if strings.Contains(got, "node uninstall") || !strings.Contains(got, shellQuoteSingle(paths.dir)) || !strings.Contains(got, shellQuoteSingle(paths.plist)) {
+				t.Fatalf("json=%v error = %q; want leftover file cleanup naming dir and plist", jsonMode, got)
+			}
+		}
+	})
+}

@@ -181,7 +181,59 @@ func (f *fakeLocalSidecarStore) ContentIDOfFile(_ context.Context, folderID int,
 	return "", nil
 }
 
-func (f *fakeLocalSidecarStore) LockItem(context.Context, int, string) (func(), bool, error) {
+// The fake holds no artwork observations: every title reads as held by one
+// library with none stored, so writes take today's path.
+func (f *fakeLocalSidecarStore) ItemArtworkState(context.Context, string) ([]int, bool, error) {
+	return nil, false, nil
+}
+
+func (f *fakeLocalSidecarStore) ArtworkObservations(context.Context, string, string) ([]localArtworkObservation, error) {
+	return nil, nil
+}
+
+func (f *fakeLocalSidecarStore) CommitArtworkObservations(context.Context, artworkCommit) error {
+	return nil
+}
+
+func (f *fakeLocalSidecarStore) ChildArtworkState(context.Context, string) (map[childArtworkKey][]int, error) {
+	return nil, nil
+}
+
+func (f *fakeLocalSidecarStore) ChildArtworkObservations(context.Context, string) (map[childArtworkKey]map[int]LocalArtworkView, error) {
+	return nil, nil
+}
+
+func (f *fakeLocalSidecarStore) CommitArtworkObservationBatch(context.Context, []artworkCommit) error {
+	return nil
+}
+
+// The fake finds nothing to reconcile, so a scan check changes nothing beyond
+// its fingerprints.
+func (f *fakeLocalSidecarStore) ReconcileMayFindTargets(context.Context, int) (bool, error) {
+	return false, nil
+}
+
+func (f *fakeLocalSidecarStore) MarkArtworkObserved(context.Context, int, string, string, []string) error {
+	return nil
+}
+
+func (f *fakeLocalSidecarStore) ReconcileTargets(context.Context, reconcileQuery) ([]reconcileTarget, error) {
+	return nil, nil
+}
+
+func (f *fakeLocalSidecarStore) WriteSeasonArtwork(context.Context, []childArtworkRow) error {
+	return nil
+}
+
+func (f *fakeLocalSidecarStore) WriteEpisodeArtwork(context.Context, []childArtworkRow) error {
+	return nil
+}
+
+func (f *fakeLocalSidecarStore) TryLockItem(ctx context.Context, contentID string) (func(), bool, error) {
+	return f.LockItem(ctx, contentID)
+}
+
+func (f *fakeLocalSidecarStore) LockItem(context.Context, string) (func(), bool, error) {
 	f.mu.Lock()
 	onLock, busy := f.onLock, f.busy
 	f.onLock = nil
@@ -460,4 +512,30 @@ func (x *NFOSeriesHarness) MarkIdentityChosen(contentID string) {
 		x.h.service.itemRepo = repo
 	}
 	repo.chosen[contentID] = true
+}
+
+// ErrLocalSidecarBusyForTest is the error a write returns when another check
+// holds the title's lock.
+var ErrLocalSidecarBusyForTest = errLocalSidecarBusy
+
+// SetChainForTest makes chain the provider chain of every content level of a
+// library on a service built from real repositories.
+func SetChainForTest(s *MetadataService, folderID int, chain ...Provider) {
+	s.chainCacheMu.Lock()
+	defer s.chainCacheMu.Unlock()
+	if s.chainCache == nil {
+		s.chainCache = make(map[string]chainCacheEntry)
+	}
+	for _, level := range []string{"movie", "series", "season", "episode"} {
+		s.chainCache[chainCacheKeyForTest(folderID, level)] = chainCacheEntry{
+			providers: chain,
+			expiresAt: time.Now().Add(time.Hour),
+		}
+	}
+}
+
+// SetLockWaitForTest bounds how long the repository's LockItem waits for a
+// title another holder has.
+func SetLockWaitForTest(r *LocalSidecarRepository, wait time.Duration) {
+	r.lockWait = wait
 }

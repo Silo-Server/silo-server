@@ -24,6 +24,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Silo-Server/silo-server/internal/fspath"
+	"github.com/Silo-Server/silo-server/internal/mediacontainer"
 	"github.com/Silo-Server/silo-server/internal/mediaprobe"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback/dovirpu"
@@ -1293,6 +1294,9 @@ func buildFFmpegArgs(opts TranscodeOpts) []string {
 	}
 
 	// Input file.
+	if !fspath.IsRelayed(opts.InputPath) {
+		args = append(args, localMediaInputRestrictions()...)
+	}
 	args = append(args, "-i", opts.InputPath)
 	args = append(args, "-map_metadata", "-1")
 	args = append(args, "-map_chapters", "-1")
@@ -1751,8 +1755,16 @@ func appendToneMapSegmentBoundaryArgs(args []string, opts TranscodeOpts, expr st
 		gopSize := strconv.Itoa(opts.SegmentDuration * 30)
 		args = append(args, "-g", gopSize, "-keyint_min", gopSize)
 	}
-	if opts.HWAccel == transcodeHWQSV {
+	// As in appendSegmentBoundaryArgs, promote forced keyframes to IDRs on QSV
+	// and NVENC. Both otherwise encode them as non-IDR intra frames, which
+	// FFmpeg does not flag as key packets, so the HLS muxer cuts on the GOP
+	// instead of the fixed-duration grid the VOD playlist lists (#5971).
+	switch opts.HWAccel {
+	case transcodeHWQSV:
 		args = append(args, "-forced_idr", "1")
+	case transcodeHWNVENC:
+		// NVENC spells the same option with a hyphen.
+		args = append(args, "-forced-idr", "1")
 	}
 	return args
 }
@@ -4058,6 +4070,7 @@ func prepareSubtitleFilterInput(ctx context.Context, opts *TranscodeOpts) error 
 	opts.subtitleFilterFontsDir = ""
 
 	aliasPath := filepath.Join(opts.OutputDir, subtitleFilterAliasName)
+	createdAlias := false
 	// InputPath is fspath-encoded; the link must point at the real file name.
 	target, err := fspath.Readlink(aliasPath)
 	switch {
@@ -4069,11 +4082,68 @@ func prepareSubtitleFilterInput(ctx context.Context, opts *TranscodeOpts) error 
 		if err := os.Symlink(fspath.Decode(opts.InputPath), aliasPath); err != nil {
 			return fmt.Errorf("prepare subtitle filter input: %w", err)
 		}
+		createdAlias = true
 	default:
 		return fmt.Errorf("prepare subtitle filter input: inspect alias: %w", err)
 	}
 
+	// libass opens subtitleFilterInputPath through avformat_open_input without
+	// inheriting FFmpeg's -format_whitelist or -protocol_whitelist. Verify the
+	// alias itself probes as an admitted container before handing it to libass.
+	if _, statErr := fspath.Stat(opts.InputPath); statErr == nil {
+		if err := validateSubtitleFilterFallbackInput(ctx, opts.FFmpegPath, aliasPath); err != nil {
+			if createdAlias {
+				_ = os.Remove(aliasPath)
+			}
+			return fmt.Errorf("prepare subtitle filter input: %w", err)
+		}
+	}
+
 	opts.subtitleFilterInputPath = aliasPath
+	return nil
+}
+
+const (
+	subtitleFilterFallbackProbeTimeout = 10 * time.Second
+	ffmpegProtocolWhitelistArg         = "-protocol_whitelist"
+	ffmpegFormatWhitelistArg           = "-format_whitelist"
+	ffmpegProtocolFile                 = "file"
+	ffmpegProtocolPipe                 = "pipe"
+	ffmpegConcatDemuxer                = "concat"
+)
+
+// localMediaInputRestrictions holds a local FFmpeg input to the file protocol
+// and the cataloged container demuxers (mediacontainer.FormatWhitelist).
+func localMediaInputRestrictions() []string {
+	return []string{ffmpegProtocolWhitelistArg, ffmpegProtocolFile, ffmpegFormatWhitelistArg, mediacontainer.FormatWhitelist()}
+}
+
+// validateSubtitleFilterFallbackInput checks that aliasPath probes under the
+// file protocol and cataloged container demuxers before libass opens it.
+func validateSubtitleFilterFallbackInput(ctx context.Context, ffmpegPath, aliasPath string) error {
+	probeCtx, cancel := context.WithTimeout(ctx, subtitleFilterFallbackProbeTimeout)
+	defer cancel()
+	ffprobeBin := ffprobePathFromFFmpeg(ResolveFFmpegPath(ffmpegPath))
+	args := append([]string{
+		"-v", "error",
+		"-show_entries", "format=format_name",
+		"-of", "default=noprint_wrappers=1:nokey=1",
+	}, localMediaInputRestrictions()...)
+	args = append(args, aliasPath)
+	cmd := fspath.CommandContext(probeCtx, ffprobeBin, args...)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return fmt.Errorf("source container format rejected: %w (stderr: %s)", err, truncateStderr(stderr.String()))
+	}
+	formatName := strings.TrimSpace(string(out))
+	if !mediacontainer.AdmitsFormat(formatName) {
+		return fmt.Errorf("source container format %q is not admitted", formatName)
+	}
 	return nil
 }
 

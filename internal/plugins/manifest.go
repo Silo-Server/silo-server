@@ -123,6 +123,9 @@ func validateManifestShared(manifest *pluginv1.PluginManifest) error {
 		if !strings.HasPrefix(route.GetPath(), "/") {
 			return fmt.Errorf("plugin route %q must start with /", route.GetPath())
 		}
+		if !isCleanPluginRoutePattern(route.GetPath()) {
+			return fmt.Errorf("plugin route %q must be a clean canonical path", route.GetPath())
+		}
 		if route.GetStaticAsset() && route.GetMethod() != "GET" {
 			return fmt.Errorf("plugin static asset route %q must use GET", route.GetPath())
 		}

@@ -200,7 +200,7 @@ func sameItemBackdrops(stored, planned []models.ItemBackdrop) bool {
 // queues a cache job for each, as enqueueItemImages does for the slots on the
 // item row. It runs after the item is persisted, because the rows reference it.
 // A failure is logged and returned.
-func (s *MetadataService) syncItemExtraBackdrops(ctx context.Context, retention *localArtworkRetention, item *models.MediaItem, providerIDs map[string]string, images []RemoteImage) error {
+func (s *MetadataService) syncItemExtraBackdrops(ctx context.Context, retention *localArtworkRetention, plan *artworkPlan, item *models.MediaItem, providerIDs map[string]string, images []RemoteImage) error {
 	if s == nil || s.itemBackdropRepo == nil || item == nil || item.ContentID == "" {
 		return nil
 	}
@@ -215,7 +215,19 @@ func (s *MetadataService) syncItemExtraBackdrops(ctx context.Context, retention 
 	// none, unless its artwork is locked.
 	var planned []models.ItemBackdrop
 	if s.autoCacheImages.Load() || artworkLocked(item) {
-		planned = planExtraBackdrops(retention, item, rows, images)
+		// Where the selector planned the write, its choice for the backdrop
+		// slot decides the extras too and no folder is probed: a kept primary
+		// keeps its extras, any other action takes the libraries' views as
+		// complete (a winning library's list replaces them, none leaves no
+		// local extra).
+		switch {
+		case plan.kind(ArtworkSlotBackdrop) == actionKeep:
+			planned = rows
+		case plan != nil:
+			planned = planExtraBackdrops(plan.backdropRetention(retention), item, rows, images)
+		default:
+			planned = planExtraBackdrops(retention, item, rows, images)
+		}
 	}
 	if !sameItemBackdrops(rows, planned) {
 		rows, err = s.itemBackdropRepo.Replace(ctx, item.ContentID, planned)

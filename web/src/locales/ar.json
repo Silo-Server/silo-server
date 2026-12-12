@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "انتهت صلاحية هذا الإقران أو أُلغي أو سبق استخدامه. ابدأ «إضافة جهاز Mac» مرة أخرى في لوحة الإدارة."
+      "value": "انتهت صلاحية هذا الإقران أو أُلغي أو سبق استخدامه. أقرن جهاز Mac مرة أخرى من لوحة الإدارة."
     }
   ],
   "error.not_acceptable": [
@@ -1191,6 +1191,30 @@
     {
       "type": 0,
       "value": "إصدارات جديدة"
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "عناوين طلبها أي شخص وأصبحت الآن في المكتبة."
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "المطلوبة مؤخرًا"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "عناوين طلبتها وأصبحت الآن في المكتبة."
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "طلباتك"
     }
   ],
   "home.recipe.returningShowsDefault.description": [
@@ -2153,6 +2177,276 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "profiles.farm.alpaca": [
+    {
+      "type": 0,
+      "value": "ألبكة"
+    }
+  ],
+  "profiles.farm.amina": [
+    {
+      "type": 0,
+      "value": "أمينة بحجاب برتقالي"
+    }
+  ],
+  "profiles.farm.animals": [
+    {
+      "type": 0,
+      "value": "الحيوانات"
+    }
+  ],
+  "profiles.farm.apple": [
+    {
+      "type": 0,
+      "value": "تفاحة"
+    }
+  ],
+  "profiles.farm.arun": [
+    {
+      "type": 0,
+      "value": "أرون بقبعة زرقاء"
+    }
+  ],
+  "profiles.farm.barn": [
+    {
+      "type": 0,
+      "value": "حظيرة"
+    }
+  ],
+  "profiles.farm.bea": [
+    {
+      "type": 0,
+      "value": "بيا بعصابة رأس حمراء"
+    }
+  ],
+  "profiles.farm.buildings": [
+    {
+      "type": 0,
+      "value": "المباني"
+    }
+  ],
+  "profiles.farm.carrot": [
+    {
+      "type": 0,
+      "value": "جزرة"
+    }
+  ],
+  "profiles.farm.cat": [
+    {
+      "type": 0,
+      "value": "قطة الحظيرة"
+    }
+  ],
+  "profiles.farm.corn": [
+    {
+      "type": 0,
+      "value": "ذرة"
+    }
+  ],
+  "profiles.farm.cow": [
+    {
+      "type": 0,
+      "value": "بقرة"
+    }
+  ],
+  "profiles.farm.dev": [
+    {
+      "type": 0,
+      "value": "ديف بعمامة بنفسجية"
+    }
+  ],
+  "profiles.farm.donkey": [
+    {
+      "type": 0,
+      "value": "حمار"
+    }
+  ],
+  "profiles.farm.duck": [
+    {
+      "type": 0,
+      "value": "بطة"
+    }
+  ],
+  "profiles.farm.farmers": [
+    {
+      "type": 0,
+      "value": "المزارعون"
+    }
+  ],
+  "profiles.farm.farmhouse": [
+    {
+      "type": 0,
+      "value": "بيت المزرعة"
+    }
+  ],
+  "profiles.farm.goat": [
+    {
+      "type": 0,
+      "value": "عنزة"
+    }
+  ],
+  "profiles.farm.hana": [
+    {
+      "type": 0,
+      "value": "هانا بقبعة شمسية صفراء"
+    }
+  ],
+  "profiles.farm.harvest": [
+    {
+      "type": 0,
+      "value": "المحصول"
+    }
+  ],
+  "profiles.farm.harvester": [
+    {
+      "type": 0,
+      "value": "حصادة دراسة"
+    }
+  ],
+  "profiles.farm.hen": [
+    {
+      "type": 0,
+      "value": "دجاجة"
+    }
+  ],
+  "profiles.farm.horse": [
+    {
+      "type": 0,
+      "value": "حصان"
+    }
+  ],
+  "profiles.farm.june": [
+    {
+      "type": 0,
+      "value": "جون بقبعة من القش"
+    }
+  ],
+  "profiles.farm.kit": [
+    {
+      "type": 0,
+      "value": "كيت بقبعة صوفية خضراء مزرقة"
+    }
+  ],
+  "profiles.farm.loader": [
+    {
+      "type": 0,
+      "value": "جرافة انزلاقية التوجيه"
+    }
+  ],
+  "profiles.farm.lou": [
+    {
+      "type": 0,
+      "value": "لو بنظارة خضراء"
+    }
+  ],
+  "profiles.farm.luis": [
+    {
+      "type": 0,
+      "value": "لويس بقبعة رعاة البقر"
+    }
+  ],
+  "profiles.farm.machines": [
+    {
+      "type": 0,
+      "value": "الآلات"
+    }
+  ],
+  "profiles.farm.malik": [
+    {
+      "type": 0,
+      "value": "مالك بخصلات مجدولة"
+    }
+  ],
+  "profiles.farm.max": [
+    {
+      "type": 0,
+      "value": "ماكس بشعر أحمر مجعّد"
+    }
+  ],
+  "profiles.farm.mei": [
+    {
+      "type": 0,
+      "value": "مي بشعر فضي"
+    }
+  ],
+  "profiles.farm.otis": [
+    {
+      "type": 0,
+      "value": "أوتيس بشارب أبيض"
+    }
+  ],
+  "profiles.farm.pickup": [
+    {
+      "type": 0,
+      "value": "شاحنة بيك أب"
+    }
+  ],
+  "profiles.farm.pig": [
+    {
+      "type": 0,
+      "value": "خنزير"
+    }
+  ],
+  "profiles.farm.pumpkin": [
+    {
+      "type": 0,
+      "value": "يقطينة"
+    }
+  ],
+  "profiles.farm.rabbit": [
+    {
+      "type": 0,
+      "value": "أرنب"
+    }
+  ],
+  "profiles.farm.rosa": [
+    {
+      "type": 0,
+      "value": "روزا بنظارة حمراء"
+    }
+  ],
+  "profiles.farm.samir": [
+    {
+      "type": 0,
+      "value": "سمير بلحية رمادية"
+    }
+  ],
+  "profiles.farm.sheep": [
+    {
+      "type": 0,
+      "value": "خروف"
+    }
+  ],
+  "profiles.farm.sheepdog": [
+    {
+      "type": 0,
+      "value": "كلب رعي"
+    }
+  ],
+  "profiles.farm.silo": [
+    {
+      "type": 0,
+      "value": "صومعة حبوب"
+    }
+  ],
+  "profiles.farm.tala": [
+    {
+      "type": 0,
+      "value": "تالا بضفيرة"
+    }
+  ],
+  "profiles.farm.tractor": [
+    {
+      "type": 0,
+      "value": "جرار"
+    }
+  ],
+  "profiles.farm.windmill": [
+    {
+      "type": 0,
+      "value": "طاحونة هواء"
     }
   ],
   "requests.error.create": [
@@ -10880,7 +11174,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "تتخطى عمليات الفحص هذا الملف: فهو مخفي، أو تستبعده ملفات التجاهل في المكتبة."
+      "value": "تستبعد ملفات التجاهل في المكتبة هذا الملف، لذا لم يُفحص."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [
@@ -36230,6 +36524,12 @@
     {
       "type": 0,
       "value": "إعادة المحاولة الآن"
+    }
+  ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "تختلف مدة الفيلم كثيرًا عن طول ملف الفيديو."
     }
   ],
   "web.admin.common.libraryEditor.matcher.score": [
@@ -79079,12 +79379,6 @@
       "value": "تطبيق Silo Node"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "إضافة جهاز Mac"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -79157,10 +79451,10 @@
       "value": "إنشاء الإقران"
     }
   ],
-  "web.admin.nodes.addMac.description": [
+  "web.admin.nodes.addMac.downloadApp": [
     {
       "type": 0,
-      "value": "استخدم جهاز Mac بمعالج Apple silicon كعقدة لتحويل الترميز. يحوّل الفيديو باستخدام عتاده الخاص."
+      "value": "تنزيل Silo Node"
     }
   ],
   "web.admin.nodes.addMac.failure.addressNotAllowed": [
@@ -79281,16 +79575,40 @@
       "value": "Terminal"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "إضافة جهاز Mac"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "هذا الاتصال غير مشفّر. استخدمه على شبكة تثق بها فقط."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "حاوية Silo"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "يشغّل جهاز آخر صورة Silo على Docker بوصفه عقدة تحويل ترميز. تُدخل أنت عنوانه."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "طريقة تشغيل العقدة"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "جهاز Mac بمعالج Apple silicon"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "يُقرن تطبيق Silo Node جهاز Mac بهذا الخادم، ويحوّل جهاز Mac الفيديو باستخدام عتاده الخاص."
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [
@@ -135626,6 +135944,12 @@
       "value": "في قائمة المشاهدة"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "الكلمة المفتاحية"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -164820,6 +165144,12 @@
       "value": "مختارة من سجل مشاهدتك"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "ما طلبته وأصبح الآن في المكتبة"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -165012,6 +165342,12 @@
       "value": "الأحدث حسب تاريخ الإصدار"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "طلبات الجميع، وقد أصبحت الآن في المكتبة"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -165026,6 +165362,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "طلبات كل مشاهد الخاصة به، وقد أصبحت الآن في المكتبة"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -166566,10 +166908,22 @@
       "value": "العناوين حسب تاريخ الإصدار، الأحدث أولًا."
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "طلبات الجميع، وقد أصبحت الآن في المكتبة."
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "مختارة من سجل المشاهدة الخاص بكل مشاهد."
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "طلبات كل مشاهد الخاصة به، وقد أصبحت الآن في المكتبة."
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -166776,10 +167130,22 @@
       "value": "إصدارات جديدة"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "المطلوبة مؤخرًا"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "موصى به لك"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "طلباتك"
     }
   ],
   "web.home.rows.kinds.retiredAward": [
@@ -182907,7 +183273,7 @@
   "web.profiles.editor.presetsHint": [
     {
       "type": 0,
-      "value": "اختر نمطًا من DiceBear، أو اعرض خيارات طريفة بشكل عشوائي، أو اتركه فارغًا للإبقاء على الأحرف الأولى. الصورة المرفوعة تتقدّم على الصور الجاهزة."
+      "value": "اختر صورة رمزية أو اتركها فارغة لعرض الأحرف الأولى."
     }
   ],
   "web.profiles.editor.presetsShowing": [

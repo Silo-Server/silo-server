@@ -45,7 +45,13 @@ func observeS3(role string) func(*middleware.Stack) error {
 		return stack.Initialize.Add(middleware.InitializeMiddlewareFunc("SiloObserve", func(ctx context.Context, in middleware.InitializeInput, next middleware.InitializeHandler) (middleware.InitializeOutput, middleware.Metadata, error) {
 			ctx, finish := telemetry.StartDependency(ctx, "s3", role, op)
 			out, metadata, err := next.HandleInitialize(ctx, in)
-			finish(err)
+			// A conditional GetObject's 304 is a cache hit, and a ranged one's
+			// 416 is the client's bad Range. Neither is a storage failure.
+			failure := err
+			if status := httpStatusCode(err); status == http.StatusNotModified || status == http.StatusRequestedRangeNotSatisfiable {
+				failure = nil
+			}
+			finish(failure)
 			if attempts, ok := retry.GetAttemptResults(metadata); ok && len(attempts.Results) > 1 {
 				s3Retries.WithLabelValues(role, op).Add(float64(len(attempts.Results) - 1))
 			}

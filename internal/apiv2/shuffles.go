@@ -288,7 +288,16 @@ func (reg *Registry) shuffleCard(ctx context.Context, viewer handlers.ItemViewer
 	if err != nil {
 		return CatalogItem{}, serviceProblem(err)
 	}
-	return withShownRatings(catalogItemCardOf(detail), reg.ratingSelection(ctx)), nil
+	card := catalogItemCardOf(detail)
+	// Up Next uses progress for spoiler protection. Shuffle playback still
+	// starts at the beginning, even for a partially watched episode.
+	if progress := detail.SeasonUserData; card.Type == themeOwnerEpisode && progress != nil &&
+		progress.PositionSeconds > 0 && progress.DurationSeconds > 0 &&
+		!progress.Played && (card.UserState == nil || !card.UserState.Played) {
+		card.PositionSeconds = &progress.PositionSeconds
+		card.DurationSeconds = &progress.DurationSeconds
+	}
+	return withShownRatings(card, reg.ratingSelection(ctx)), nil
 }
 
 func shuffleProblem(err error) *Problem {

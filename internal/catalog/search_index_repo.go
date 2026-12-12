@@ -69,8 +69,22 @@ func (r *SearchIndexEventRepository) WithActiveProvider(provider string) *Search
 	return r
 }
 
-func (r *SearchIndexEventRepository) disabledByActiveProvider() bool {
-	return r != nil && r.activeProviderKnown && r.activeProvider != SearchProviderMeilisearch
+// enqueueKnownDisabled reports, without a query, that enqueues on ctx are
+// no-ops: the repository, the process latch, or ctx's provider memo already
+// resolved a provider other than Meilisearch. A write that queues no event can
+// then skip the transaction it would otherwise share with the event.
+func (r *SearchIndexEventRepository) enqueueKnownDisabled(ctx context.Context) bool {
+	if r == nil {
+		return false
+	}
+	if r.activeProviderKnown {
+		return r.activeProvider != SearchProviderMeilisearch
+	}
+	if provider, ok := globalActiveSearchProvider.Load().(string); ok {
+		return provider != SearchProviderMeilisearch
+	}
+	enabled, known := searchIndexProviderMemoFrom(ctx).load()
+	return known && !enabled
 }
 
 // globalActiveSearchProvider latches the resolved catalog search provider for
@@ -90,6 +104,83 @@ func SetActiveSearchIndexProvider(provider string) {
 		provider = SearchProviderPostgres
 	}
 	globalActiveSearchProvider.Store(provider)
+}
+
+// searchIndexProviderMemo remembers the settings lookup that shouldEnqueue
+// falls back to while the process provider is unlatched, for one bounded unit
+// of work. Without it a match batch re-reads server_settings, inside a
+// savepoint, in every write transaction that queues a search event.
+type searchIndexProviderMemo struct {
+	state atomic.Int32
+}
+
+const (
+	searchIndexMemoUnknown int32 = iota
+	searchIndexMemoDisabled
+	searchIndexMemoEnabled
+)
+
+type searchIndexProviderMemoKey struct{}
+
+// searchIndexProviderMemoFrom returns ctx's memo, or nil.
+func searchIndexProviderMemoFrom(ctx context.Context) *searchIndexProviderMemo {
+	memo, _ := ctx.Value(searchIndexProviderMemoKey{}).(*searchIndexProviderMemo)
+	return memo
+}
+
+// load reports the remembered provider check; known is false until a lookup
+// is stored. A nil memo knows nothing.
+func (m *searchIndexProviderMemo) load() (enabled, known bool) {
+	if m == nil {
+		return false, false
+	}
+	state := m.state.Load()
+	return state == searchIndexMemoEnabled, state != searchIndexMemoUnknown
+}
+
+func (m *searchIndexProviderMemo) store(enabled bool) {
+	state := searchIndexMemoDisabled
+	if enabled {
+		state = searchIndexMemoEnabled
+	}
+	m.state.Store(state)
+}
+
+// WithSearchIndexProviderMemo returns a context whose search-event enqueues
+// share one catalog.search.provider lookup. Scope it to a unit of work, such
+// as one match batch: the memo never expires, and a setting written after the
+// first lookup is not seen until the next unit. The setting is restart-keyed,
+// so that only matters before SetActiveSearchIndexProvider latches it. A
+// context that already carries a memo is returned as is.
+func WithSearchIndexProviderMemo(ctx context.Context) context.Context {
+	if searchIndexProviderMemoFrom(ctx) != nil {
+		return ctx
+	}
+	return context.WithValue(ctx, searchIndexProviderMemoKey{}, &searchIndexProviderMemo{})
+}
+
+// WithResolvedSearchIndexProvider is WithSearchIndexProviderMemo with the
+// lookup done now, on querier, so the unit's first writes can already skip
+// the transaction an event would need. It queries nothing when the provider
+// is latched or the memo is already resolved; a failed lookup leaves the memo
+// to the first enqueue.
+func WithResolvedSearchIndexProvider(ctx context.Context, querier searchIndexProviderQuerier) context.Context {
+	ctx = WithSearchIndexProviderMemo(ctx)
+	if _, latched := globalActiveSearchProvider.Load().(string); latched || querier == nil {
+		return ctx
+	}
+	memo := searchIndexProviderMemoFrom(ctx)
+	if _, known := memo.load(); known {
+		return ctx
+	}
+	enabled, err := querySearchIndexProviderEnabled(ctx, querier)
+	if isSearchIndexSchemaUnavailable(err) {
+		enabled, err = false, nil
+	}
+	if err == nil {
+		memo.store(enabled)
+	}
+	return ctx
 }
 
 func (r *SearchIndexEventRepository) EnqueueUpsert(ctx context.Context, execer itemExecer, contentID string) error {
@@ -171,7 +262,17 @@ func (r *SearchIndexEventRepository) shouldEnqueue(ctx context.Context, execer i
 	if provider, ok := globalActiveSearchProvider.Load().(string); ok {
 		return provider == SearchProviderMeilisearch, nil
 	}
-	return searchIndexProviderEnabled(ctx, execer)
+	memo := searchIndexProviderMemoFrom(ctx)
+	if enabled, known := memo.load(); known {
+		return enabled, nil
+	}
+	enabled, err := searchIndexProviderEnabled(ctx, execer)
+	if err == nil && memo != nil {
+		if _, queried := execer.(searchIndexProviderQuerier); queried {
+			memo.store(enabled)
+		}
+	}
+	return enabled, err
 }
 
 type searchIndexProviderQuerier interface {
