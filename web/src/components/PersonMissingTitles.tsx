@@ -74,7 +74,17 @@ export default function PersonMissingTitles({
     // window picks that up.
     refetchOnWindowFocus: true,
   });
-  const items = useMemo(() => query.data?.pages.flatMap((page) => page.items) ?? [], [query.data]);
+  // The list pages live, so a title whose release date changed between pages
+  // can come back on a later one; it shows once, where it was first read.
+  const items = useMemo(() => {
+    const seen = new Set<string>();
+    return (query.data?.pages.flatMap((page) => page.items) ?? []).filter((item) => {
+      const key = `${item.media_type}-${item.tmdb_id}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }, [query.data]);
   // A list loaded while requests were off reads requests_disabled; once the
   // status says they are on, reload it (once per list and status answer, so
   // a server that still refuses cannot loop).

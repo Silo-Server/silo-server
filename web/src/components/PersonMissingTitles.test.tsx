@@ -360,6 +360,27 @@ it("loads a new list when the person's TMDB link changes", async () => {
   await waitFor(() => expect(load).toHaveBeenCalledTimes(2));
 });
 
+it("shows a title once when it moves into a later page", async () => {
+  // The list pages live: a title whose release date changed between pages
+  // can come back on the next one.
+  stubIntersecting();
+  load
+    .mockResolvedValueOnce({
+      tmdb_linked: true,
+      items: [title()],
+      page: { has_more: true, next_cursor: "c1" },
+    })
+    .mockResolvedValue({
+      tmdb_linked: true,
+      items: [title(), title(undefined, undefined, 2, "Ronin")],
+      page: { has_more: false },
+    });
+  mount();
+
+  expect(await screen.findByText("Ronin")).toBeTruthy();
+  expect(screen.getAllByText("Heat")).toHaveLength(1);
+});
+
 it("retries only the page that failed", async () => {
   // A failed read marks the list stale; Retry still reads just that page.
   stubIntersecting();
