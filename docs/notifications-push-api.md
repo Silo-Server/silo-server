@@ -97,33 +97,24 @@ message in `failure_message`. The relay's
 responses report a known failure for that key. Neither kind of failure
 changes the registration.
 
-### Upgrade and rollback
+### Queue compatibility
 
-Deploy the compatible relay first. Stop the old senders on every replica,
-including administrator test sends, before switching the queue to the new
-workers. Keep the relay ownership columns during a rollback.
+The dispatcher, retry sweep and administrator test sends share the same
+relay ownership contract. Earlier workers ignore `relay_owner`. They can
+replay an alert accepted by deployment A through deployment B, whose
+ledger has no record of it.
 
-Older workers ignore the saved relay owner. A worker using deployment B can
-repeat an alert already accepted by deployment A. Before starting an older
-version, stop all mobile dispatch and test sends, let in-flight work finish,
-then run this check with the ownership columns still present.
+A nonempty `relay_owner` binds the attempt to its original ledger. Only a
+compatible worker can settle a bound attempt or a legacy retry with a
+`NULL` owner. That rule includes active claims and retries in backoff, even
+when `attempt_number` is zero. An empty string permits a first submission.
+Clearing a binding or resetting the outcome to `pending` loses the distinction.
 
-```sql
-SELECT count(*) AS unsafe_for_old_senders
-FROM push_delivery_attempts
-WHERE (outcome = 'retrying' AND relay_owner IS DISTINCT FROM '')
-   OR (outcome = 'pending' AND relay_owner <> '');
-```
-
-Start the older version only if the count is zero. The check includes attempts
-in backoff, active claims and legacy retries whose owner is unknown, even at
-attempt zero. An empty owner means the worker has permission to make the first
-submission.
-
-If any rows remain, keep the older workers stopped. Run only compatible
-workers to settle those attempts, then stop them and repeat the check. If
-that is impossible, keep dispatch paused until a compatible worker is available.
-Clearing an owner or resetting an attempt to pending can duplicate an alert.
+Queue state alone cannot establish database compatibility across releases.
+Under the [release policy](release-versioning.md#backups-and-rollback),
+release notes specify which versions can share a database. The
+[user manual](https://siloserver.org/docs/updates#if-the-update-fails)
+covers recovery from a failed update.
 
 ## Discovery
 
