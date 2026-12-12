@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"mime"
 	"net/http"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/artworkkey"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
+	"github.com/Silo-Server/silo-server/internal/profileavatar"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -59,23 +61,28 @@ const maxUserAvatarBytes = 2 << 20
 // an avatar stored at a name that a later upload can overwrite.
 const userAvatarRevalidate = "private, no-cache"
 
-// compatUserAvatars serves a Jellyfin user's avatar. A Jellyfin user is a
-// Silo household profile (the pseudo-user id hashes the account and profile),
-// so its avatar is that profile's uploaded avatar. Preset avatars are SVGs
-// most Jellyfin clients cannot draw, so they are not offered; such a user has
-// no PrimaryImageTag and its image route answers 404, as Jellyfin answers for
-// a user without an image.
+// A pseudo-user maps to a household profile. Its avatar is either a
+// bundled PNG from the frontend or an upload from the private store.
 type compatUserAvatars struct {
-	owners *SessionStore
-	stores userstore.UserStoreProvider
-	blobs  blobstore.Store
+	owners  *SessionStore
+	stores  userstore.UserStoreProvider
+	blobs   blobstore.Store
+	presets fs.FS
 }
 
-func newCompatUserAvatars(owners *SessionStore, stores userstore.UserStoreProvider, blobs blobstore.Store) *compatUserAvatars {
-	if stores == nil || blobs == nil {
+func newCompatUserAvatars(owners *SessionStore, stores userstore.UserStoreProvider, blobs blobstore.Store, presets fs.FS) *compatUserAvatars {
+	if stores == nil || (blobs == nil && presets == nil) {
 		return nil
 	}
-	return &compatUserAvatars{owners: owners, stores: stores, blobs: blobs}
+	return &compatUserAvatars{owners: owners, stores: stores, blobs: blobs, presets: presets}
+}
+
+func (a *compatUserAvatars) presetPath(profile *userstore.Profile) string {
+	if a.presets == nil {
+		return ""
+	}
+	ref := profileavatar.Reference(profile.ID, profile.Avatar)
+	return strings.TrimPrefix(profileavatar.PresetURL(ref), "/")
 }
 
 // primaryImageTag returns the PrimaryImageTag for a profile, or "" when it has
@@ -87,8 +94,11 @@ func (a *compatUserAvatars) primaryImageTag(profile *userstore.Profile) string {
 	if a == nil || profile == nil {
 		return ""
 	}
+	if preset := a.presetPath(profile); preset != "" {
+		return tagValue("user-avatar:" + preset)
+	}
 	key, ok := userstore.UploadedAvatarDisplayKey(profile.Avatar)
-	if !ok {
+	if !ok || a.blobs == nil {
 		return ""
 	}
 	if parts, ok := artworkkey.ParseAvatarKey(key); ok && parts.Revision != "" {
@@ -98,14 +108,14 @@ func (a *compatUserAvatars) primaryImageTag(profile *userstore.Profile) string {
 }
 
 // errNoUserAvatar reports a pseudo-user with no servable avatar: unknown id,
-// deleted profile, or no uploaded image.
+// deleted profile, or no image.
 var errNoUserAvatar = errors.New("user avatar not found")
 
-// userAvatarRef is the uploaded avatar a profile names: its display key and
-// the profile's PrimaryImageTag.
+// userAvatarRef names either an uploaded display key or a bundled preset.
 type userAvatarRef struct {
-	key string
-	tag string
+	preset string
+	key    string
+	tag    string
 }
 
 type userAvatarImage struct {
@@ -138,16 +148,27 @@ func (a *compatUserAvatars) resolve(ctx context.Context, id uuid.UUID) (userAvat
 	if profile == nil {
 		return none, errNoUserAvatar
 	}
+	if preset := a.presetPath(profile); preset != "" {
+		return userAvatarRef{preset: preset, tag: a.primaryImageTag(profile)}, nil
+	}
 	key, ok := userstore.UploadedAvatarDisplayKey(profile.Avatar)
-	if !ok {
+	if !ok || a.blobs == nil {
 		return none, errNoUserAvatar
 	}
 	return userAvatarRef{key: key, tag: a.primaryImageTag(profile)}, nil
 }
 
-// read loads the bytes of key, the display key resolve returned.
-func (a *compatUserAvatars) read(ctx context.Context, key string) (userAvatarImage, error) {
+// read loads the image selected by resolve.
+func (a *compatUserAvatars) read(ctx context.Context, ref userAvatarRef) (userAvatarImage, error) {
 	var none userAvatarImage
+	if ref.preset != "" {
+		data, err := fs.ReadFile(a.presets, ref.preset)
+		if errors.Is(err, fs.ErrNotExist) {
+			return none, errNoUserAvatar
+		}
+		return userAvatarImage{data: data, contentType: "image/png"}, err
+	}
+	key := ref.key
 	body, info, err := a.blobs.Get(ctx, key)
 	if errors.Is(err, blobstore.ErrNotFound) {
 		return none, errNoUserAvatar
@@ -187,7 +208,7 @@ func ifNoneMatchLists(header, etag string) bool {
 // Jellyfin user-image GETs are anonymous: clients fetch avatars through plain
 // image loaders that carry no auth, and Seerr's avatar proxy fetches
 // /UserImage?UserId= server-side. The pseudo-user id is resolved through the
-// compat session rows, so any replica can answer. A user without an uploaded
+// compat session rows, so any replica can answer. A user without an
 // avatar answers 404, which clients and Seerr treat as "draw the default".
 //
 // The response carries a strong ETag: a versioned avatar's revision, which
@@ -231,7 +252,7 @@ func writeUserAvatarError(w http.ResponseWriter, r *http.Request, err error) {
 // serveUserAvatar answers HandleUserImage for the avatar ref names.
 func (h *ImagesHandler) serveUserAvatar(w http.ResponseWriter, r *http.Request, ref userAvatarRef) {
 	cacheControl := userAvatarRevalidate
-	if ref.tag != "" && ref.tag == compatImageRequestTag(r) {
+	if ref.preset == "" && ref.tag != "" && ref.tag == compatImageRequestTag(r) {
 		cacheControl = artworkkey.ResponseCacheControl(ref.key, time.Time{}, h.clock())
 	}
 	// A versioned key never changes its bytes, so its revision is a strong
@@ -249,7 +270,7 @@ func (h *ImagesHandler) serveUserAvatar(w http.ResponseWriter, r *http.Request, 
 			return
 		}
 	}
-	image, err := h.userAvatars.read(r.Context(), ref.key)
+	image, err := h.userAvatars.read(r.Context(), ref)
 	if err != nil {
 		writeUserAvatarError(w, r, err)
 		return

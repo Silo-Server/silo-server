@@ -1333,8 +1333,9 @@ func TestAvatarRemovalAtOnceDB(t *testing.T) {
 		if err := w.setPreset(ctx, "P1", uid, "kid"); err != nil {
 			t.Fatal(err)
 		}
-		if profile := w.profile(uid, "kid"); profile == nil || profile.Avatar != "preset:avatar-1" {
-			t.Errorf("profile after the switch = %+v, want the preset", profile)
+		// The old client sends avatar-1. The profile ID "kid" maps to the horse.
+		if profile := w.profile(uid, "kid"); profile == nil || profile.Avatar != "preset:farm-horse" {
+			t.Errorf("profile after the switch = %+v, want preset:farm-horse", profile)
 		}
 		if keys := w.store.under(avdbPrefix(uid, "kid")); len(keys) != 0 {
 			t.Errorf("files left after the switch: %v", keys)
