@@ -2522,14 +2522,14 @@ is also null for a server teardown the client never recovered from (an encoder e
 `GET /api/v2/admin/playback-history/capabilities` reports `available`, `ended_before`,
 `watch_measurement`, `client_ip`, `device_identity`, `client_identity`,
 `stream_decisions`, `end_reason`, `end_reason_values`, `lifecycle_seq`, `route_facts`,
-`rich_filters`, `session_detail` and `series_filter`, for feature detection.
+`rich_filters`, `session_detail`, `series_filter` and `season_filter`, for feature detection.
 
 Additional optional query parameters filter `GET /api/v2/admin/playback-history` (and are
 bound into the cursor alongside the original filters): `search`, `play_method`
 (`all`, `direct`, `remux`, `transcode`), `device_platform`, `client_name`,
 `source_video_codec`, `subtitle_burn_in` (`all`, `true`, `false`), `stream_location`
 (`all`, `local`, `remote`), `adaptation_reason`, `library_id`, `series_id` (attempts of any
-episode of the series), `started_after` and `started_before`. Each entry also carries delivered route facts captured on finalization
+episode of the series), `season_id` (attempts of any episode of the season), `started_after` and `started_before`. Each entry also carries delivered route facts captured on finalization
 (`route_facts_recorded`, `target_video_codec`, `target_resolution`, `target_audio_codec`,
 `target_audio_channels`, `output_container`, `output_protocol`, `target_bitrate_kbps`,
 `transcode_hw_accel`, `tone_map_mode`, `adaptation_reasons`, `reporting_node`,

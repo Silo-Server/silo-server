@@ -21107,6 +21107,10 @@
             "description": "Entries carry delivered route facts, adaptation reasons, and joined source file specs",
             "type": "boolean"
           },
+          "season_filter": {
+            "description": "The list accepts season_id",
+            "type": "boolean"
+          },
           "series_filter": {
             "description": "The list accepts series_id",
             "type": "boolean"
@@ -21149,6 +21153,7 @@
           "rich_filters",
           "session_detail",
           "series_filter",
+          "season_filter",
           "revision",
           "state",
           "allowed"
@@ -126678,6 +126683,17 @@
             "name": "series_id",
             "schema": {
               "description": "Only attempts of episodes of this series",
+              "maxLength": 1024,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only attempts of episodes of this season",
+            "explode": false,
+            "in": "query",
+            "name": "season_id",
+            "schema": {
+              "description": "Only attempts of episodes of this season",
               "maxLength": 1024,
               "type": "string"
             }

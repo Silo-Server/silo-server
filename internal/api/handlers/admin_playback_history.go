@@ -48,6 +48,9 @@ type AdminPlaybackHistoryFilter struct {
 	// SeriesID keeps attempts of any episode of one series: episode rows
 	// store the episode id in media_item_id.
 	SeriesID string `json:",omitempty"`
+	// SeasonID keeps attempts of any episode of one season: episode rows
+	// store the episode id in media_item_id.
+	SeasonID string `json:",omitempty"`
 	// SessionID limits the page to one session's row. Internal: a lifecycle
 	// event reads the row its end recorded.
 	SessionID string `json:",omitempty"`
@@ -212,6 +215,10 @@ func buildAdminPlaybackHistoryWhere(filter AdminPlaybackHistoryFilter, after *Ad
 	if filter.SeriesID != "" {
 		args = append(args, filter.SeriesID)
 		conditions = append(conditions, fmt.Sprintf("h.media_item_id IN (SELECT content_id FROM episodes WHERE series_id = $%d)", len(args)))
+	}
+	if filter.SeasonID != "" {
+		args = append(args, filter.SeasonID)
+		conditions = append(conditions, fmt.Sprintf("h.media_item_id IN (SELECT content_id FROM episodes WHERE season_id = $%d)", len(args)))
 	}
 	if filter.Completed != nil {
 		add("h.completed = ", *filter.Completed)

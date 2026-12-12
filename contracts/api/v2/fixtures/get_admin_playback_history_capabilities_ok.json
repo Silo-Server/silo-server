@@ -1,5 +1,5 @@
 {
-  "revision": "f32b424ee706328ae468a37ad9e6cf57e58d4792859391eb1722ac0514eefeaa",
+  "revision": "dc05950687b015356a842f227c2557df2dfa05d727e6995e712a16881059fb85",
   "state": "available",
   "allowed": true,
   "available": true,
@@ -21,5 +21,6 @@
   "route_facts": true,
   "rich_filters": true,
   "session_detail": true,
-  "series_filter": true
+  "series_filter": true,
+  "season_filter": true
 }

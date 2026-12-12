@@ -103,6 +103,11 @@ describe("buildHistoryDrilldownHref & buildAdminPlaybackHistoryQuery", () => {
       started_before: "2026-11-22T00:00:00Z",
       search: "dune",
     });
+
+    expect(buildAdminPlaybackHistoryQuery({ seasonId: "season-1", limit: 25 })).toEqual({
+      limit: 25,
+      season_id: "season-1",
+    });
   });
 
   it("formats fractional rates below 10% with one decimal and clamps bounds", () => {

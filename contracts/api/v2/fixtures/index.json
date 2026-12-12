@@ -7072,7 +7072,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"d670d642614086a99de73e1d46549cd0d04475605d4cb63a12f081e6523efc35\""
+        "ETag": "W/\"a8c9309da0ba6693628e0133c7433df77de2a9db54ba2720f2595ee59d6adb90\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminPlaybackHistoryCapabilities",

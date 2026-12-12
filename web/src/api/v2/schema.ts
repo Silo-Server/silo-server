@@ -24231,6 +24231,8 @@ export interface components {
       rich_filters: boolean;
       /** @description Entries carry delivered route facts, adaptation reasons, and joined source file specs */
       route_facts: boolean;
+      /** @description The list accepts season_id */
+      season_filter: boolean;
       /** @description The list accepts series_id */
       series_filter: boolean;
       /** @description GET /api/v2/admin/playback-history/{session_id} reads one finalized session entry */
@@ -82883,6 +82885,8 @@ export interface operations {
         profile_id?: string;
         /** @description Case-insensitive search across media title, series title, account, profile, client, platform, client IP, or session ID */
         search?: string;
+        /** @description Only attempts of episodes of this season */
+        season_id?: string;
         /** @description Only attempts of episodes of this series */
         series_id?: string;
         /** @description Filter by source media file video codec (case-insensitive; 'unknown' matches rows without a probed video codec) */
