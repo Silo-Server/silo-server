@@ -1137,7 +1137,9 @@ does an attempt whose `client_playback_context.output.sink_type` is `cast`: a
 Cast sender signs the receiver's sidecar subtitle URLs with the token it reads
 from the plan URL's query; its playlists keep the query form described below. An HLS
 URL that carries `?st=`, issued before the path form, is still served and its
-playlist still repeats the query on every URI, as below.
+playlist still repeats the query on every URI, as below. These exceptions apply
+to URLs served through the API. A proxy serving a signed HLS URL uses
+`/stream/transcode/{token}/master.m3u8` even for Cast.
 
 A media playlist whose segment URIs would repeat a credential-sized query (a
 `?st=` token, or a media-element account token) can carry that value once through

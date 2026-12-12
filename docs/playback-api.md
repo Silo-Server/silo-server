@@ -428,18 +428,19 @@ player; the conditions and the duration correction that follows are in the
 Jellyfin-compatible transcode answer it the same way.
 
 These reuse the shared byte-delivery handlers behind the native API listener, as the raw
-playback registry allows. The plan's URLs
-carry the signed stream reference `st`: as a query parameter on progressive
-URLs, and as the `st/{st}` path segment on HLS URLs, so the playlist's relative
-segment URIs inherit it and no segment line repeats it (a two-hour title's
-playlist would otherwise exceed the 4 MiB a Roku accepts). An attempt that lists
-`hls_variable_substitution_v1` keeps `?st=` on its HLS URL, since its playlist
-names the token once. So does an attempt whose `client_playback_context.output.sink_type`
-is `cast`: a Cast sender signs the receiver's sidecar subtitle URLs with the
-token it reads from the plan URL's query; its playlists keep the query form they
-had before the path form. An HLS URL that carries `?st=` still works, and its
-playlist echoes the query onto every URI as before. A media element that cannot
-set headers
+playback registry allows. When a plan carries a signed stream reference `st` through the
+API, progressive URLs use the query parameter and HLS URLs normally use the
+`st/{st}` path segment. Relative segment URIs inherit the path, so the playlist
+can omit a copy of the reference on each line.
+
+The API keeps `?st=` for an attempt that lists `hls_variable_substitution_v1`
+or sets `client_playback_context.output.sink_type` to `cast`. Variable substitution
+names the reference once in the playlist. The Android Cast sender reads it from the
+query to sign sidecar subtitle URLs. Older HLS URLs with `?st=` still work.
+When a media proxy serves a signed HLS URL directly, it uses
+`/stream/transcode/{token}/master.m3u8` even for Cast.
+
+A media element that cannot set headers
 may send the account bearer as the `token` query parameter, and the viewer
 headers select the profile. Without an account credential, `st` on its own
 authorizes the media, sidecar and HLS requests of the one session it names, as
