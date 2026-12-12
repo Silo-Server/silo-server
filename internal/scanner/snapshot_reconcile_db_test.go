@@ -1398,26 +1398,40 @@ func TestScanFileSurfacesConflictingTitleDB(t *testing.T) {
 	}
 }
 
-func TestScanFileInvalidatesSoleGroupDB(t *testing.T) {
-	ctx := t.Context()
-	root := t.TempDir()
-	dir := filepath.Join(root, "Show")
-	first := filepath.Join(dir, "Season 1", "Show S01E01.mkv")
-	writeRelinkTestMedia(t, first, 1)
-	pool, folder, scan := snapshotReconcileLibraryOfType(t, "series", root)
-	snapshotReconcileScan(t, scan, folder)
-	second := filepath.Join(dir, "Season 1", "Show S01E02.mkv")
-	writeRelinkTestMedia(t, second, 2)
-	if err := NewMediaIdentityOverrideRepository(pool).Upsert(ctx, models.MediaIdentityOverride{
-		MediaFolderID: folder.ID, Scope: "file", FilePath: second, ForcedTitle: "Other", ForcedTvdbID: "123",
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if err := scan.ScanFile(ctx, second, folder); err != nil {
-		t.Fatal(err)
-	}
-	location, err := NewObservedLocationRepository(pool).Get(ctx, folder.ID, dir)
-	if err != nil || location == nil || location.PrimaryContentGroupKey != "" || location.ContentGroupCount != 2 {
-		t.Errorf("want two groups and no override target, got %+v, %v", location, err)
+func TestScanFileChangesGroupDB(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		wantGroups int
+	}{
+		{"reclassify only file", 1},
+		{"add file in another group", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			root := t.TempDir()
+			dir := filepath.Join(root, "Show")
+			first := filepath.Join(dir, "Season 1", "Show S01E01.mkv")
+			writeRelinkTestMedia(t, first, 1)
+			pool, folder, scan := snapshotReconcileLibraryOfType(t, "series", root)
+			snapshotReconcileScan(t, scan, folder)
+			target := first
+			if tc.wantGroups == 2 {
+				target = filepath.Join(dir, "Season 1", "Show S01E02.mkv")
+				writeRelinkTestMedia(t, target, 2)
+			}
+			if err := NewMediaIdentityOverrideRepository(pool).Upsert(ctx, models.MediaIdentityOverride{
+				MediaFolderID: folder.ID, Scope: "file", FilePath: target, ForcedTitle: "Other", ForcedTvdbID: "123",
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if err := scan.ScanFile(ctx, target, folder); err != nil {
+				t.Fatal(err)
+			}
+			location, err := NewObservedLocationRepository(pool).Get(ctx, folder.ID, dir)
+			if err != nil || location == nil || location.ContentGroupCount != tc.wantGroups ||
+				(location.PrimaryContentGroupKey != "") != (tc.wantGroups == 1) || location.State != groupStateResolved {
+				t.Errorf("want %d resolved groups and a primary only for a single group, got %+v, %v", tc.wantGroups, location, err)
+			}
+		})
 	}
 }
