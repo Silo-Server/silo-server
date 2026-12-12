@@ -175,9 +175,12 @@ function setCachedInWatchlist(
   tmdbID: number,
   inWatchlist: boolean,
 ) {
-  queryClient.setQueriesData({ queryKey: requestKeys.all }, (data: unknown) =>
-    patchCachedInWatchlist(data, mediaType, tmdbID, inWatchlist),
-  );
+  // A query with nothing to change is left alone: rewriting its data would
+  // also clear a failed read's error.
+  queryClient.setQueriesData({ queryKey: requestKeys.all }, (data: unknown) => {
+    const next = patchCachedInWatchlist(data, mediaType, tmdbID, inWatchlist);
+    return next === data ? undefined : next;
+  });
 }
 
 function isWatchlistCatalogQuery(queryKey: readonly unknown[]): boolean {
