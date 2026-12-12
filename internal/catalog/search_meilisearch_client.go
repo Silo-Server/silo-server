@@ -97,6 +97,7 @@ type meilisearchSearchRequest struct {
 	// ShowRankingScoreDetails is set on keyword and people queries only,
 	// whose hits meilisearchKeywordMatchCount compares.
 	ShowRankingScoreDetails bool `json:"showRankingScoreDetails,omitempty"`
+	ShowMatchesPosition     bool `json:"showMatchesPosition,omitempty"`
 }
 
 type meilisearchHybridRequest struct {
@@ -105,12 +106,21 @@ type meilisearchHybridRequest struct {
 }
 
 type meilisearchSearchHit struct {
-	ContentID string `json:"content_id"`
+	ContentID       string `json:"content_id"`
+	Title           string `json:"title"`
+	MatchesPosition struct {
+		Title []meilisearchMatchPosition `json:"title"`
+	} `json:"_matchesPosition"`
 	// RankingScore is set only when the request asked for showRankingScore.
 	RankingScore float64 `json:"_rankingScore"`
 	// RankingScoreDetails is set only when the request asked for
 	// showRankingScoreDetails.
 	RankingScoreDetails *meilisearchRankingScoreDetails `json:"_rankingScoreDetails,omitempty"`
+}
+
+type meilisearchMatchPosition struct {
+	Start  int `json:"start"`
+	Length int `json:"length"`
 }
 
 // meilisearchRankingScoreDetails is the part of a hit's _rankingScoreDetails

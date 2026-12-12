@@ -224,6 +224,7 @@
 ./internal/catalog TestSearchRelevancePostgres
 ./internal/catalog TestSearchTextFoldMatchesGoPostgres
 ./internal/catalog TestFoldSearchDiacriticsMigrationPostgres
+./internal/catalog TestMeilisearchSplitWordPathsDB
 
 # Narrowed reads match the full reads they replace: the id-only ranking window
 # matches PreviewCursorPage, and the media_files columns behind batched item
