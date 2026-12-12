@@ -6,6 +6,7 @@ import { type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { v2 } from "@/api/v2/request";
 import {
+  useAdminBulkRun,
   useCancelAdminRun,
   useAdminHistoryImportRuns,
   useCreateAdminRunForMapping,
@@ -114,6 +115,21 @@ describe("durable admin import runs", () => {
       ]);
     },
   );
+
+  it("keeps a completion that arrives before a bulk start response", async () => {
+    const client = new QueryClient();
+    const key = [...adminKeys.historyImportAdminRun("run"), ":1:owner"];
+    vi.mocked(v2).mockImplementationOnce(async () => {
+      client.setQueryData(key, { id: "run", status: "completed", terminal: true });
+      const run = { id: "run", user_id: "1", status: "running", terminal: false };
+      return { outcomes: [{ mapping_id: "2", run }] } as never;
+    });
+    const { result } = renderHook(() => useAdminBulkRun(), { wrapper: wrapper(client) });
+    await act(async () => {
+      await result.current.mutateAsync({ id: 2 });
+    });
+    expect(client.getQueryData(key)).toMatchObject({ status: "completed" });
+  });
 
   it("keeps a completion that arrives before the cancel response", async () => {
     const client = new QueryClient();

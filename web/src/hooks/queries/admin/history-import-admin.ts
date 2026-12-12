@@ -1,5 +1,6 @@
 import { latestImportRun } from "@/api/v2/historyImportTypes";
 import {
+  type QueryClient,
   skipToken,
   useQueries,
   useMutation,
@@ -111,6 +112,13 @@ export function useDeleteAdminMapping() {
 /** A mapping or source to import, with an optional lookback window in hours. */
 export type AdminRunStart = { id: number; lookbackHours?: number };
 
+function recordRunResponse(client: QueryClient, scope: string, run: AdminImportRun) {
+  client.setQueryData<AdminImportRun>(
+    [...adminKeys.historyImportAdminRun(run.id), scope],
+    (current) => latestImportRun(current, { ...current, ...run }),
+  );
+}
+
 export function useCreateAdminRunForMapping() {
   const queryClient = useQueryClient();
   const scope = adminImportScope();
@@ -118,7 +126,7 @@ export function useCreateAdminRunForMapping() {
     retry: false,
     mutationFn: ({ id, lookbackHours }: AdminRunStart) => createAdminImportRun(id, lookbackHours),
     onSuccess: (run) => {
-      queryClient.setQueryData([...adminKeys.historyImportAdminRun(run.id), scope], run);
+      recordRunResponse(queryClient, scope, run);
       toast.success(t("web.admin.historyImport.toast.importQueued"));
       queryClient.invalidateQueries({ queryKey: ["admin", "historyImportAdminRuns"] });
       queryClient.invalidateQueries({ queryKey: ["admin", "historyImportMappings"] });
@@ -139,11 +147,7 @@ export function useAdminBulkRun() {
     mutationFn: ({ id, lookbackHours }: AdminRunStart) => bulkAdminImportRuns(id, lookbackHours),
     onSuccess: (data) => {
       for (const outcome of data.outcomes)
-        if (outcome.run)
-          queryClient.setQueryData(
-            [...adminKeys.historyImportAdminRun(outcome.run.id), scope],
-            outcome.run,
-          );
+        if (outcome.run) recordRunResponse(queryClient, scope, outcome.run);
       toast.success(
         t("web.admin.historyImport.toast.bulkQueued", {
           accepted: data.accepted,
@@ -249,10 +253,7 @@ export function useCancelAdminRun() {
     retry: false,
     mutationFn: cancelAdminImportRun,
     onSuccess: (run) => {
-      queryClient.setQueryData<AdminImportRun>(
-        [...adminKeys.historyImportAdminRun(run.id), scope],
-        (current) => latestImportRun(current, run),
-      );
+      recordRunResponse(queryClient, scope, run);
       toast.success(
         importRunActive(run)
           ? t("web.admin.historyImport.toast.cancelRequested")
