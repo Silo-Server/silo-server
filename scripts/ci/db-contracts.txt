@@ -176,6 +176,7 @@
 
 # A watched special does not anchor Next Up for a series with regular seasons.
 ./internal/catalog TestNextUpSkipsSpecialAnchorsPostgres
+./internal/catalog TestResumableNextUpWaitsForAccessibleFilePostgres
 
 # A finished regular episode does not push a half-watched special off Continue Watching.
 ./internal/catalog TestSupersededSpecialsNeedALaterSpecialPostgres
@@ -1499,6 +1500,7 @@
 # A BoxSet listed or played without SortBy follows the order the native API
 # resolves for the viewer, and never a rating the administrator hides.
 ./internal/jellycompat TestBoxSetChildrenResolvedOrderDB
+./internal/jellycompat TestParentResumeRequiresPresentEpisodeFileDB
 
 # A server set up before the setup wizard saved its marker sharing choice keeps
 # sharing by default; a database with no account waits for the wizard.

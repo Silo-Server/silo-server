@@ -92,9 +92,9 @@ var knownGenres = map[string]struct{}{
 
 // WatchTonightCards is the swipe-card seam. mode is "continue" or
 // "discover", genres are already validated against KnownWatchTonightGenres,
-// excludeIDs is already bounded, and limit is within 1..swipeMaxLimit. A
-// candidate source that fails degrades to a shorter page; a failed item
-// lookup is an error, since the page would look empty.
+// excludeIDs is already bounded, and limit is within 1..swipeMaxLimit.
+// A failed progress or item lookup returns an error so the client can
+// retry the page instead of treating a partial result as the last page.
 //
 // Cast members carry their headshot, which the frozen v1 route never has.
 func (h *RecommendationsHandler) WatchTonightCards(ctx context.Context, userID int, profileID string, filter catalog.AccessFilter, mode string, genres []string, excludeIDs map[string]struct{}, limit int) (WatchTonightCardsView, error) {
@@ -155,18 +155,18 @@ func (h *RecommendationsHandler) resolveCastPhotos(ctx context.Context, cards []
 func (h *RecommendationsHandler) watchTonightCards(ctx context.Context, userID int, profileID string, filter catalog.AccessFilter, mode string, genres []string, excludeIDs map[string]struct{}, limit int, emptyOnFetchError bool) (WatchTonightCardsView, error) {
 	var merged []mergedItem
 	var isCold bool
+	var err error
 
 	if mode == "continue" {
-		merged, isCold = h.buildContinueCards(ctx, userID, profileID, filter, excludeIDs, limit)
+		merged, isCold, err = h.buildContinueCards(ctx, userID, profileID, filter, excludeIDs, limit)
 	} else {
-		var err error
 		merged, isCold, err = h.buildDiscoverCards(ctx, userID, profileID, filter, genres, excludeIDs, limit)
-		if err != nil {
-			if emptyOnFetchError {
-				return swipeCardsPageResponse{Cards: []swipeCardResponse{}, IsCold: isCold}, nil
-			}
-			return WatchTonightCardsView{}, err
+	}
+	if err != nil {
+		if emptyOnFetchError {
+			return swipeCardsPageResponse{Cards: []swipeCardResponse{}, IsCold: isCold}, nil
 		}
+		return WatchTonightCardsView{}, err
 	}
 
 	resp := swipeCardsPageResponse{
@@ -324,11 +324,12 @@ func (h *RecommendationsHandler) swipeCards(ctx context.Context, candidates []me
 }
 
 // buildContinueCards returns CW + Next Up items as swipe cards.
-func (h *RecommendationsHandler) buildContinueCards(ctx context.Context, userID int, profileID string, filter catalog.AccessFilter, excludeIDs map[string]struct{}, limit int) ([]mergedItem, bool) {
-	cwItems, nextUpItems, err := h.fetchLiveCWAndNextUp(ctx, userID, profileID, filter, limit+len(excludeIDs))
+func (h *RecommendationsHandler) buildContinueCards(ctx context.Context, userID int, profileID string, filter catalog.AccessFilter, excludeIDs map[string]struct{}, limit int) ([]mergedItem, bool, error) {
+	// Keep one extra playable candidate so exclusions cannot hide the next page.
+	cwItems, nextUpItems, err := h.fetchLiveCWAndNextUp(ctx, userID, profileID, filter, limit+len(excludeIDs)+1, true)
 	if err != nil {
 		slog.WarnContext(ctx, "WatchTonightCards: CW/NextUp fetch failed", "component", "api", "user_id", userID, "error", err)
-		return nil, false
+		return nil, false, recommendationsUnavailable("Failed to fetch recommendations")
 	}
 
 	merged := make([]mergedItem, 0, len(cwItems)+len(nextUpItems))
@@ -368,7 +369,7 @@ func (h *RecommendationsHandler) buildContinueCards(ctx context.Context, userID 
 	})
 
 	isCold := len(merged) == 0
-	return merged, isCold
+	return merged, isCold, nil
 }
 
 // buildDiscoverCards returns recommendation candidates for discover mode.

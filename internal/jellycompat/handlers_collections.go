@@ -1154,8 +1154,8 @@ func (h *ItemsHandler) expandCollectionLeaves(ctx context.Context, session *Sess
 }
 
 // visibleEpisodeIDs reports which episodes the viewer can see: those with a
-// live file in a library the viewer may access (episode_libraries tracks live
-// files per library). This is the rule the catalog's episode queries apply, so
+// live file in a library the viewer may access. Playback can mark a file
+// missing before a scan removes its membership. This also ensures
 // expanded series episodes match the episodes of an episode-scoped smart
 // collection. Playback-quality limits apply at PlaybackInfo, as for every
 // listing. Without a database pool it falls back to live-file presence.
@@ -1172,7 +1172,7 @@ func (h *ItemsHandler) visibleEpisodeIDs(ctx context.Context, session *Session, 
 	}
 
 	access := h.resolveAccessFilter(ctx, session)
-	conditions := []string{"el.episode_id = ANY($1)"}
+	conditions := []string{"el.episode_id = ANY($1)", "NOT (" + catalog.NoServingEpisodeFileSQL + ")"}
 	args := []any{episodeIDs}
 	if access.AllowedLibraryIDs != nil {
 		args = append(args, access.AllowedLibraryIDs)

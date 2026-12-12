@@ -153,6 +153,19 @@ func TestContinueWatchingSkipsEpisodesWithNoPresentFilePostgres(t *testing.T) {
 			userID, ep.id, now.Add(time.Duration(i)*time.Minute))
 	}
 
+	fetcher := NewFetcher(pool)
+	checkPicks := func(filter catalog.AccessFilter, want ...string) {
+		t.Helper()
+		items, _, err := fetcher.FetchPresentEpisodesByContentIDs(ctx, []string{present, deleted}, filter)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ids := contentIDs(items); !slices.Equal(ids, want) {
+			t.Fatalf("Watch Tonight episodes = %v, want %v", ids, want)
+		}
+	}
+	checkPicks(catalog.AccessFilter{}, present)
+
 	// Later, the deleted episode's show is also in a second library that still
 	// has the file: the home row keeps the card, but the first library's own
 	// row counts only its own files.
@@ -171,7 +184,6 @@ func TestContinueWatchingSkipsEpisodesWithNoPresentFilePostgres(t *testing.T) {
 		exec(`WITH f AS (INSERT INTO media_files (content_id, episode_id, media_folder_id, file_path) VALUES ($1, $2, $3, $4) RETURNING episode_id, media_folder_id) INSERT INTO episode_libraries (episode_id, media_folder_id) SELECT episode_id, media_folder_id FROM f`, deleted+"-series", deleted, other, "/other/"+deleted+".mkv")
 	}
 
-	fetcher := NewFetcher(pool)
 	fetcher.StoreProvider = pgstore.NewPostgresProvider(pool)
 	for _, tc := range []struct {
 		name         string
@@ -205,6 +217,8 @@ func TestContinueWatchingSkipsEpisodesWithNoPresentFilePostgres(t *testing.T) {
 			t.Fatalf("%s row = %v, want %v", tc.name, ids, tc.want)
 		}
 	}
+	checkPicks(catalog.AccessFilter{}, deleted)
+	checkPicks(catalog.AccessFilter{AllowedLibraryIDs: []int{library}})
 }
 
 // continueWatchingRowConfig is a Continue Watching row's saved config, with a

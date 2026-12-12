@@ -339,3 +339,58 @@ func seedQualityCeilingSeries(t *testing.T, f nextUpSpecialsFixture, series, sta
 		f.userID, f.profileID, started+"-s01e02", base.Add(3*time.Hour))
 	return other
 }
+
+func TestResumableNextUpWaitsForAccessibleFilePostgres(t *testing.T) {
+	f := newNextUpSpecialsFixture(t)
+	series := f.prefix + "-series"
+	episodes := []nextUpTestEpisode{{1, 1, false}, {1, 2, true}, {1, 3, false}}
+	f.seedSeries(t, series, episodes, episodes[:2], time.Now())
+	repo := NewNextUpRepository(f.pool, pgstore.NewPostgresProvider(f.pool))
+	started := series + "-s01e02"
+	check := func(access AccessFilter, want string) {
+		t.Helper()
+		rows, err := repo.ListNextUp(t.Context(), NextUpQuery{
+			UserID: f.userID, ProfileID: f.profileID, SeriesID: series,
+			EnableResumable: true, AccessFilter: access, Limit: 5,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want == "" && len(rows) == 0 {
+			return
+		}
+		if len(rows) != 1 || rows[0].ContentID != want || !rows[0].IsResumable {
+			t.Errorf("resumable Next Up = %v, want %q", rows, want)
+		}
+	}
+	check(AccessFilter{DisabledLibraryIDs: []int{f.folder}}, "")
+	f.exec(t, "UPDATE media_files SET missing_since = now() WHERE episode_id = $1", started)
+	check(AccessFilter{}, "")
+	// Importing the source's hide must still suppress this resume point
+	// when the file comes back without another play.
+	if eligible, err := repo.HasNextUpForImport(t.Context(), f.userID, f.profileID, series); err != nil || !eligible {
+		t.Fatalf("missing episode lost import hide eligibility: eligible=%v err=%v", eligible, err)
+	}
+	// A replacement file covering both episodes restores the resume point.
+	f.exec(t, "UPDATE media_files SET multi_episode_start = 1, multi_episode_end = 2 WHERE episode_id = $1", series+"-s01e01")
+	check(AccessFilter{AllowedLibraryIDs: []int{f.folder}}, started)
+
+	// Both series are visible, but the newer one's successor is only in a
+	// hidden library. It must not consume the last slot on a page.
+	hidden := newNextUpSpecialsFixture(t)
+	for i, id := range []string{f.prefix + "-visible", f.prefix + "-split"} {
+		f.seedSeries(t, id, episodes, episodes[:1], time.Now().Add(time.Duration(i)*time.Hour))
+		f.exec(t, "INSERT INTO media_item_libraries (content_id,media_folder_id) VALUES ($1,$2)", id, f.folder)
+	}
+	f.exec(t, "UPDATE media_files SET media_folder_id = $1 WHERE episode_id = $2", hidden.folder, f.prefix+"-split-s01e02")
+	rows, err := repo.ListNextUp(t.Context(), NextUpQuery{
+		UserID: f.userID, ProfileID: f.profileID, Limit: 1,
+		AccessFilter: AccessFilter{AllowedLibraryIDs: []int{f.folder}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 || rows[0].ContentID != f.prefix+"-visible-s01e02" {
+		t.Errorf("Next Up = %v, want the visible series' second episode", rows)
+	}
+}
