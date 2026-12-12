@@ -167,6 +167,10 @@
 ./internal/catalog TestRatingsPageIndexDB
 ./internal/catalog TestLibraryCollectionContinuationDB
 
+# Watched episodes by date viewed stream the plays in time order: no Sort over
+# the plays, per-play probes, and a per-play catalog lookup.
+./internal/catalog TestCatalogDateViewedStreamPlanDB
+
 # Collection artwork: tag reads refresh usage at most daily and keep active
 # variants out of retirement.
 ./internal/catalog TestCollectionCollageReadsKeepActiveVariantsDB
