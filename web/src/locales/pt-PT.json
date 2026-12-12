@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Este emparelhamento expirou, foi cancelado ou já foi usado. Volte a usar Adicionar um Mac na administração."
+      "value": "Este emparelhamento expirou, foi cancelado ou já foi usado. Emparelhe novamente o Mac a partir de Administração."
     }
   ],
   "error.not_acceptable": [
@@ -2150,6 +2150,276 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "profiles.farm.alpaca": [
+    {
+      "type": 0,
+      "value": "Alpaca"
+    }
+  ],
+  "profiles.farm.amina": [
+    {
+      "type": 0,
+      "value": "Amina com um hijab laranja"
+    }
+  ],
+  "profiles.farm.animals": [
+    {
+      "type": 0,
+      "value": "Animais"
+    }
+  ],
+  "profiles.farm.apple": [
+    {
+      "type": 0,
+      "value": "Maçã"
+    }
+  ],
+  "profiles.farm.arun": [
+    {
+      "type": 0,
+      "value": "Arun com um boné azul"
+    }
+  ],
+  "profiles.farm.barn": [
+    {
+      "type": 0,
+      "value": "Celeiro"
+    }
+  ],
+  "profiles.farm.bea": [
+    {
+      "type": 0,
+      "value": "Bea com uma fita vermelha no cabelo"
+    }
+  ],
+  "profiles.farm.buildings": [
+    {
+      "type": 0,
+      "value": "Edifícios"
+    }
+  ],
+  "profiles.farm.carrot": [
+    {
+      "type": 0,
+      "value": "Cenoura"
+    }
+  ],
+  "profiles.farm.cat": [
+    {
+      "type": 0,
+      "value": "Gato de celeiro"
+    }
+  ],
+  "profiles.farm.corn": [
+    {
+      "type": 0,
+      "value": "Milho"
+    }
+  ],
+  "profiles.farm.cow": [
+    {
+      "type": 0,
+      "value": "Vaca"
+    }
+  ],
+  "profiles.farm.dev": [
+    {
+      "type": 0,
+      "value": "Dev com um turbante roxo"
+    }
+  ],
+  "profiles.farm.donkey": [
+    {
+      "type": 0,
+      "value": "Burro"
+    }
+  ],
+  "profiles.farm.duck": [
+    {
+      "type": 0,
+      "value": "Pato"
+    }
+  ],
+  "profiles.farm.farmers": [
+    {
+      "type": 0,
+      "value": "Agricultores"
+    }
+  ],
+  "profiles.farm.farmhouse": [
+    {
+      "type": 0,
+      "value": "Casa de quinta"
+    }
+  ],
+  "profiles.farm.goat": [
+    {
+      "type": 0,
+      "value": "Cabra"
+    }
+  ],
+  "profiles.farm.hana": [
+    {
+      "type": 0,
+      "value": "Hana com uma viseira amarela"
+    }
+  ],
+  "profiles.farm.harvest": [
+    {
+      "type": 0,
+      "value": "Colheita"
+    }
+  ],
+  "profiles.farm.harvester": [
+    {
+      "type": 0,
+      "value": "Ceifeira-debulhadora"
+    }
+  ],
+  "profiles.farm.hen": [
+    {
+      "type": 0,
+      "value": "Galinha"
+    }
+  ],
+  "profiles.farm.horse": [
+    {
+      "type": 0,
+      "value": "Cavalo"
+    }
+  ],
+  "profiles.farm.june": [
+    {
+      "type": 0,
+      "value": "June com um chapéu de palha"
+    }
+  ],
+  "profiles.farm.kit": [
+    {
+      "type": 0,
+      "value": "Kit com um gorro azul-petróleo"
+    }
+  ],
+  "profiles.farm.loader": [
+    {
+      "type": 0,
+      "value": "Minicarregadora"
+    }
+  ],
+  "profiles.farm.lou": [
+    {
+      "type": 0,
+      "value": "Lou com óculos verdes"
+    }
+  ],
+  "profiles.farm.luis": [
+    {
+      "type": 0,
+      "value": "Luis com um chapéu de cowboy"
+    }
+  ],
+  "profiles.farm.machines": [
+    {
+      "type": 0,
+      "value": "Máquinas"
+    }
+  ],
+  "profiles.farm.malik": [
+    {
+      "type": 0,
+      "value": "Malik com rastas"
+    }
+  ],
+  "profiles.farm.max": [
+    {
+      "type": 0,
+      "value": "Max com caracóis ruivos"
+    }
+  ],
+  "profiles.farm.mei": [
+    {
+      "type": 0,
+      "value": "Mei com cabelo prateado"
+    }
+  ],
+  "profiles.farm.otis": [
+    {
+      "type": 0,
+      "value": "Otis com um bigode branco"
+    }
+  ],
+  "profiles.farm.pickup": [
+    {
+      "type": 0,
+      "value": "Carrinha de caixa aberta"
+    }
+  ],
+  "profiles.farm.pig": [
+    {
+      "type": 0,
+      "value": "Porco"
+    }
+  ],
+  "profiles.farm.pumpkin": [
+    {
+      "type": 0,
+      "value": "Abóbora"
+    }
+  ],
+  "profiles.farm.rabbit": [
+    {
+      "type": 0,
+      "value": "Coelho"
+    }
+  ],
+  "profiles.farm.rosa": [
+    {
+      "type": 0,
+      "value": "Rosa com óculos vermelhos"
+    }
+  ],
+  "profiles.farm.samir": [
+    {
+      "type": 0,
+      "value": "Samir com uma barba grisalha"
+    }
+  ],
+  "profiles.farm.sheep": [
+    {
+      "type": 0,
+      "value": "Ovelha"
+    }
+  ],
+  "profiles.farm.sheepdog": [
+    {
+      "type": 0,
+      "value": "Cão pastor"
+    }
+  ],
+  "profiles.farm.silo": [
+    {
+      "type": 0,
+      "value": "Silo de cereais"
+    }
+  ],
+  "profiles.farm.tala": [
+    {
+      "type": 0,
+      "value": "Tala com uma trança"
+    }
+  ],
+  "profiles.farm.tractor": [
+    {
+      "type": 0,
+      "value": "Trator"
+    }
+  ],
+  "profiles.farm.windmill": [
+    {
+      "type": 0,
+      "value": "Moinho de vento"
     }
   ],
   "requests.error.create": [
@@ -29217,6 +29487,12 @@
     {
       "type": 0,
       "value": "Tentar agora"
+    }
+  ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "A duração do filme difere demasiado da duração do ficheiro de vídeo."
     }
   ],
   "web.admin.common.libraryEditor.matcher.score": [
@@ -62076,12 +62352,6 @@
       "value": "App Silo Node"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Adicionar um Mac"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -62152,12 +62422,6 @@
     {
       "type": 0,
       "value": "Criar emparelhamento"
-    }
-  ],
-  "web.admin.nodes.addMac.description": [
-    {
-      "type": 0,
-      "value": "Use um Mac com Apple silicon como nó de transcodificação. Converte vídeo com o seu próprio hardware."
     }
   ],
   "web.admin.nodes.addMac.downloadApp": [
@@ -62288,16 +62552,40 @@
       "value": "Terminal"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Adicionar um Mac"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "Esta ligação não está encriptada. Use-a apenas numa rede em que confie."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Contentor Silo"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "Outra máquina executa a imagem Docker do Silo como nó de transcodificação. Introduza o endereço dessa máquina."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "Como o nó é executado"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Mac com Apple silicon"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "A app Silo Node emparelha o Mac com este servidor, e o Mac converte vídeo com o seu próprio hardware."
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [
@@ -150808,7 +151096,7 @@
   "web.profiles.editor.presetsHint": [
     {
       "type": 0,
-      "value": "Escolha um estilo DiceBear, gere opções divertidas aleatórias ou deixe em branco para manter as iniciais. Uma imagem carregada substitui os avatares predefinidos."
+      "value": "Selecione um avatar ou deixe em branco para mostrar as iniciais."
     }
   ],
   "web.profiles.editor.presetsShowing": [

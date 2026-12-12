@@ -73,6 +73,7 @@ func buildLiveSessionSync(s *playback.Session, reportingNode string) worker.Sess
 		UpdatedAt:               s.UpdatedAt,
 		PositionSeconds:         s.Position,
 		TimelineDurationSeconds: s.TimelineDuration,
+		PositionUpdatedAt:       s.PositionAt,
 		IsPaused:                s.IsPaused,
 		HasWebSocket:            s.HasWebSocket,
 		IsJellyfinCompat:        s.IsJellyfinCompat,

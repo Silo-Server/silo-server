@@ -77,9 +77,12 @@ type SessionSync struct {
 	// is measured on when that is more than the session's file, such as a
 	// whole multi-file audiobook; zero means the file's own duration.
 	TimelineDurationSeconds float64
-	IsPaused                bool
-	HasWebSocket            bool
-	IsJellyfinCompat        bool
+	// PositionUpdatedAt is when PositionSeconds was observed or the pause
+	// state last changed; zero when unknown.
+	PositionUpdatedAt time.Time
+	IsPaused          bool
+	HasWebSocket      bool
+	IsJellyfinCompat  bool
 	// Watch is the session's watch-time measurement (playback.WatchTime as
 	// JSON), saved on its lifecycle row rather than the sync row: the sync
 	// row goes when this node shuts down, and the measurement must outlive
@@ -127,7 +130,7 @@ type Reconciler struct {
 }
 
 // NewReconciler creates a new Reconciler with sensible defaults. The default
-// reconciliation interval is 30 seconds. The sessionProvider may be nil if
+// reconciliation interval is 15 seconds. The sessionProvider may be nil if
 // session sync is not needed (e.g. in tests).
 func NewReconciler(pool *pgxpool.Pool, nodeName string, sp SessionSyncProvider) *Reconciler {
 	return &Reconciler{
@@ -227,8 +230,8 @@ func (r *Reconciler) ReconcileNodeSessions(ctx context.Context, reportingNode st
 				 routing_egress, routing_egress_node_id, routing_egress_node_url,
 				 position_seconds, is_paused, has_websocket, compat_origin, routing_network_provider,
 				 output_container, output_protocol, stream_location, device_id, device_platform, timeline_duration_seconds,
-				 adaptation_reasons, subtitle, plan_id)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), $10::inet, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45, $46, $47)
+				 adaptation_reasons, subtitle, plan_id, position_updated_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), $10::inet, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45, $46, $47, $48)
 			ON CONFLICT (session_id) DO UPDATE SET
 				user_id             = EXCLUDED.user_id,
 				profile_id          = EXCLUDED.profile_id,
@@ -276,6 +279,7 @@ func (r *Reconciler) ReconcileNodeSessions(ctx context.Context, reportingNode st
 				adaptation_reasons  = EXCLUDED.adaptation_reasons,
 				subtitle            = EXCLUDED.subtitle,
 				plan_id             = EXCLUDED.plan_id,
+				position_updated_at = EXCLUDED.position_updated_at,
 				last_sync_at        = NOW()
 		`, sessionSyncValues(s, sessionNode)...)
 		if err != nil {
@@ -432,7 +436,8 @@ func loadNodeSessionsSnapshot(ctx context.Context, tx pgx.Tx, reportingNode stri
 			COALESCE(timeline_duration_seconds, 0),
 			COALESCE(adaptation_reasons, '{}'),
 			subtitle,
-			COALESCE(plan_id, '')
+			COALESCE(plan_id, ''),
+			position_updated_at
 		FROM playback_sessions_sync
 		WHERE COALESCE(reporting_node, '') = $1
 		ORDER BY session_id
@@ -445,6 +450,7 @@ func loadNodeSessionsSnapshot(ctx context.Context, tx pgx.Tx, reportingNode stri
 	var sessions []SessionSync
 	for rows.Next() {
 		var s SessionSync
+		var positionUpdatedAt *time.Time
 		if err := rows.Scan(
 			&s.SessionID,
 			&s.UserID,
@@ -493,8 +499,12 @@ func loadNodeSessionsSnapshot(ctx context.Context, tx pgx.Tx, reportingNode stri
 			&s.AdaptationReasons,
 			&s.Subtitle,
 			&s.PlanID,
+			&positionUpdatedAt,
 		); err != nil {
 			return nil, err
+		}
+		if positionUpdatedAt != nil {
+			s.PositionUpdatedAt = *positionUpdatedAt
 		}
 		sessions = append(sessions, s)
 	}
@@ -574,6 +584,7 @@ func sessionSnapshotsEqual(left, right []SessionSync) bool {
 	return slices.EqualFunc(left, right, func(l, r SessionSync) bool {
 		return l.PlanID == r.PlanID &&
 			l.TimelineDurationSeconds == r.TimelineDurationSeconds &&
+			l.PositionUpdatedAt.Equal(r.PositionUpdatedAt) &&
 			slices.Equal(nullableStrings(l.AdaptationReasons), nullableStrings(r.AdaptationReasons)) &&
 			equalSubtitle(l.Subtitle, r.Subtitle)
 	})
@@ -610,7 +621,7 @@ var sessionSyncColumns = []string{
 	"routing_egress", "routing_egress_node_id", "routing_egress_node_url",
 	"position_seconds", "is_paused", "has_websocket", "compat_origin", "routing_network_provider",
 	"output_container", "output_protocol", "stream_location", "device_id", "device_platform",
-	"timeline_duration_seconds", "adaptation_reasons", "subtitle", "plan_id",
+	"timeline_duration_seconds", "adaptation_reasons", "subtitle", "plan_id", "position_updated_at",
 }
 
 // sessionSyncValues is one session as a sync stores it, in
@@ -630,7 +641,8 @@ func sessionSyncValues(s SessionSync, sessionNode string) []any {
 		s.IsPaused, s.HasWebSocket, s.IsJellyfinCompat, s.RoutingNetworkProvider,
 		nullableString(s.OutputContainer), nullableString(s.OutputProtocol), s.StreamLocation,
 		nullableString(s.DeviceID), nullableString(s.DevicePlatform),
-		nullableTimelineDuration(s.TimelineDurationSeconds), nullableStrings(s.AdaptationReasons), s.Subtitle, nullableString(s.PlanID)}
+		nullableTimelineDuration(s.TimelineDurationSeconds), nullableStrings(s.AdaptationReasons), s.Subtitle, nullableString(s.PlanID),
+		nullableTime(s.PositionUpdatedAt)}
 }
 
 // nullableStrings stores an empty list as NULL, as the other optional
@@ -671,6 +683,13 @@ func nullableIP(ip string) any {
 		return nil
 	}
 	return ip
+}
+
+func nullableTime(value time.Time) any {
+	if value.IsZero() {
+		return nil
+	}
+	return value
 }
 
 func nullableInt(value int) any {

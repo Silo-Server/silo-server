@@ -40,7 +40,7 @@ type DiagnosticsUploadForm struct {
 }
 
 type DiagnosticsUploadInput struct {
-	ProfileID string `header:"X-Profile-Id" doc:"Optional captured report attribution. Must belong to this account and cannot be a child profile; independent of the current viewer."`
+	ProfileID string `header:"X-Profile-Id" doc:"Optional ID of the profile that captured the report. It can be a child profile and may differ from the current viewer. If the manifest also names a profile, the two IDs must match or the upload is rejected. A matching ID that is not a profile on this account is ignored."`
 	requestCapture
 }
 

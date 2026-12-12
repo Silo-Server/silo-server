@@ -55,6 +55,8 @@ function describeRejection(decision: MatchDecision, t: Translate): string | unde
       return t("web.admin.common.libraryEditor.matcher.belowFloor");
     case "lone_candidate":
       return t("web.admin.common.libraryEditor.matcher.loneCandidate");
+    case "runtime_mismatch":
+      return t("web.admin.common.libraryEditor.matcher.runtimeMismatch");
     case "year_mismatch":
       return t("web.admin.common.libraryEditor.matcher.yearMismatch");
     case "ambiguous":
