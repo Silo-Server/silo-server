@@ -317,11 +317,11 @@ export function MissingSeasonFoldSlide({
         ref={ref}
         type="button"
         onClick={onFold}
-        className="flex aspect-[2/3] w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-amber-500/50 px-3 text-center text-sm font-semibold text-amber-500 transition-colors hover:border-amber-500 hover:bg-amber-500/10"
+        className="text-warning-label flex aspect-[2/3] w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-amber-500/50 px-3 text-center text-sm font-semibold transition-colors hover:border-amber-500 hover:bg-amber-500/10"
       >
         <ChevronsRightLeft className="h-6 w-6" aria-hidden />
         <span>{t("web.detail.seasons.missingRunFold")}</span>
-        <span className="text-xs font-medium text-amber-500/80">
+        <span className="text-warning-label text-xs font-medium">
           {t("web.detail.seasons.missingRun", { first, last })}
         </span>
       </button>
