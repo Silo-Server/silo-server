@@ -2208,8 +2208,15 @@ func (h *PlaybackHandler) preferCopyVersionV3(ctx context.Context, f alternateFa
 			result.Plan.Delivery == playback.DeliveryTranscodeHLSV3 {
 			return false
 		}
-		candidate.result = result
 		plan := result.Plan
+		// A copy route can be playable only because the planner dropped an
+		// Auto reduction. Keep that fallback available on the original plan.
+		if slices.ContainsFunc(plan.DegradationWarnings, func(warning playback.DegradationWarningV3) bool {
+			return warning.Code == playback.DegradationWarningQualityReductionUnavailableV3
+		}) {
+			return false
+		}
+		candidate.result = result
 		return plan.Source.Height >= deliveredHeight &&
 			(!isHDRRangeV3(source.EffectiveRecipe.DynamicRange) || isHDRRangeV3(plan.EffectiveRecipe.DynamicRange)) &&
 			copyVersionKeepsTracksV3(planned, *candidate)

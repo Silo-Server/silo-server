@@ -254,8 +254,9 @@ authorized version of the same edition that plays directly or with a copy
 remux. The version must match the presentation part, have a known duration
 within five seconds, deliver at least the planned picture height, and keep the
 selected audio language and subtitle without burn-in. It must also fit the
-Auto bandwidth budget when an estimate or client cap is available. The response identifies
-the chosen version in `effective_media_file_id`.
+Auto bandwidth budget when an estimate or client cap is available and satisfy
+any automatic quality reduction. The response identifies the chosen version in
+`effective_media_file_id`.
 
 When an administrator sets a positive bitrate limit for the stream's location
 (local or remote), a new start allows the original file only when its probed

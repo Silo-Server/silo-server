@@ -327,7 +327,8 @@ func HLSSubtitleRenditionTransportFeaturesV3(result PlannerResultV3) []string {
 
 // Degradation warning codes reported by playback plans.
 const (
-	DegradationWarningHDRToneMappedV3 = "hdr_tone_mapped"
+	DegradationWarningHDRToneMappedV3               = "hdr_tone_mapped"
+	DegradationWarningQualityReductionUnavailableV3 = "quality_reduction_unavailable"
 	// A carried-over audio selection is not on the effective file, so the plan
 	// plays the file's default audio track instead of refusing to start.
 	DegradationWarningAudioTrackUnavailableV3 = "audio_track_unavailable"

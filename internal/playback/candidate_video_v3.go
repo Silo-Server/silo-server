@@ -237,7 +237,7 @@ func (p *candidatePlannerV3) routeFacts(evidenceInsufficient bool) {
 	lowerVersionServes := is4KSourceV3(in.EffectiveFile, source) && lowerVersionServesQualitiesV3(in)
 	if in.ServerBitrateCapKbps == 0 && f.quality.RequiresTranscode && !f.quality.ExplicitRung && !f.quality.SourceExceedsCap && anySubtitle && f.videoOK &&
 		f.anyCopyRange() && !encodeCanRunV3(in, source) && !lowerVersionServes {
-		warnings := append(f.quality.Warnings, DegradationWarningV3{Code: "quality_reduction_unavailable", Message: "Reduced-quality transcoding is unavailable for this source; it is delivered at original quality."})
+		warnings := append(f.quality.Warnings, DegradationWarningV3{Code: DegradationWarningQualityReductionUnavailableV3, Message: "Reduced-quality transcoding is unavailable for this source; it is delivered at original quality."})
 		f.quality = originalQualityResultV3(source)
 		f.quality.Warnings = warnings
 	}

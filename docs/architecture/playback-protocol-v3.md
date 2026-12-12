@@ -2425,7 +2425,9 @@ original plan would deliver HDR, the selected audio language and commentary
 role, and the selected subtitle without burn-in. The candidate must fit the
 same access, bitrate and client constraints as the original plan. An estimate
 or client bandwidth cap also bounds the sibling using the buffering search's
-stream budget.
+stream budget. A copy plan that falls back to unreduced quality is ineligible
+for this preference. The original plan can still use that fallback and report
+its warning.
 
 Playback uses the same edition alias groups as the native catalog. It checks
 the viewer's live, authorized file inventory and stored durations before
