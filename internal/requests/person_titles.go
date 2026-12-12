@@ -217,11 +217,12 @@ func (s *Service) PersonMissingTitles(ctx context.Context, viewer Viewer, query 
 // takePage returns up to limit+1 of results (all of them when limit is 0),
 // the extra one telling the caller a next page exists. Under a rating
 // ceiling it rates results in order, one round of concurrent lookups at a
-// time, stopping once the page is full. A failed lookup while the page holds
-// nothing is reported as a TMDB outage rather than an empty page; once it
-// holds titles, a round whose lookups all fail ends the page at what it kept
-// (cut), and the next page, starting at the first unrated title, meets the
-// outage itself.
+// time, stopping once the page is full. A round where only some lookups fail
+// goes on to the next. A page that ends empty after a failed lookup, or whose
+// first round fails entirely, is reported as a TMDB outage rather than an
+// empty page; once it holds titles, a round whose lookups all fail ends the
+// page at what it kept (cut), and the next page, starting at the first
+// unrated title, meets the outage itself.
 func (s *Service) takePage(ctx context.Context, results []MediaResult, ceiling string, limit int) (kept []MediaResult, cut bool, err error) {
 	if ceiling == "" {
 		if limit > 0 && len(results) > limit+1 {
@@ -233,6 +234,7 @@ func (s *Service) takePage(ctx context.Context, results []MediaResult, ceiling s
 		limit = len(results)
 	}
 	kept = make([]MediaResult, 0, min(limit+1, len(results)))
+	anyFailed := false
 	for len(results) > 0 && len(kept) <= limit {
 		batch := results[:min(certificationHydrationConcurrency, len(results))]
 		results = results[len(batch):]
@@ -240,17 +242,23 @@ func (s *Service) takePage(ctx context.Context, results []MediaResult, ceiling s
 		if err != nil {
 			return nil, false, err
 		}
-		// A page with nothing to show and a failed lookup cannot tell an
-		// outage from titles above the ceiling (ratings an earlier page
-		// cached still answer), so it reports the outage.
-		if failed > 0 && len(kept) == 0 && len(allowed) == 0 {
-			return nil, false, fmt.Errorf("%w: rating lookups failed", ErrTMDBUnavailable)
-		}
+		anyFailed = anyFailed || failed > 0
 		// Stop there rather than rate the rest against a TMDB that is down.
 		if failed == len(batch) {
+			if len(kept) == 0 {
+				return nil, false, fmt.Errorf("%w: rating lookups failed", ErrTMDBUnavailable)
+			}
 			return kept, true, nil
 		}
+		// A round with some lookups answered goes on to the next: one title
+		// whose lookup keeps failing costs that title, not the page.
 		kept = append(kept, allowed...)
+	}
+	// A page left with nothing to show after a failed lookup cannot tell an
+	// outage from titles above the ceiling (ratings an earlier page cached
+	// still answer), so it reports the outage.
+	if anyFailed && len(kept) == 0 {
+		return nil, false, fmt.Errorf("%w: rating lookups failed", ErrTMDBUnavailable)
 	}
 	return kept, false, nil
 }

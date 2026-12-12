@@ -300,6 +300,22 @@ func TestPersonMissingTitlesReportsTMDBUnavailable(t *testing.T) {
 	if _, err := service.PersonMissingTitles(t.Context(), parentViewer, PersonTitlesQuery{TMDBPersonID: 1, Limit: 50, After: &after}); !errors.Is(err, ErrTMDBUnavailable) {
 		t.Fatalf("page among cached ratings: err = %v, want ErrTMDBUnavailable", err)
 	}
+
+	// One title whose rating keeps failing, in a round whose other titles
+	// are above the ceiling, costs that title only: a later round still
+	// finds the titles the viewer may see.
+	client.credits, client.certFails = nil, map[int]bool{}
+	for id := 400; id <= 400+certificationHydrationConcurrency; id++ {
+		client.credits = append(client.credits, datedCredit(id, "movie", "2000-01-01"))
+		client.certs[id] = "R"
+	}
+	client.certFails[400] = true
+	last := 400 + certificationHydrationConcurrency
+	client.certs[last] = "PG"
+	page, err = service.PersonMissingTitles(t.Context(), parentViewer, PersonTitlesQuery{TMDBPersonID: 1, Limit: 50})
+	if err != nil || len(page.Titles) != 1 || page.Titles[0].TMDBID != last {
+		t.Fatalf("one failing rating among titles above the ceiling: page = %+v, %v; want only %d", personTitleRows(page.Titles), err, last)
+	}
 }
 
 // tvdbOnlyCatalog is a library holding one series, s-held, under TVDB ID 555
