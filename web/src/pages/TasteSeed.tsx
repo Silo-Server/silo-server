@@ -4,20 +4,17 @@ import { Check, Loader2, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import DefaultArtwork from "@/components/DefaultArtwork";
 import { Button } from "@/components/ui/button";
-import { useAuth } from "@/hooks/useAuth";
 import { useT } from "@/i18n";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { decodeThumbhash } from "@/lib/thumbhash";
 import type { SectionItem } from "@/api/types";
 import { useTasteSeedItems, useSubmitTasteSeed } from "@/hooks/queries/tasteSeed";
-import { setTasteSeedDismissed } from "@/lib/tasteSeed";
 
 const MIN_PICKS = 3;
 
 export default function TasteSeed() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { profile } = useAuth();
   const t = useT();
   useDocumentTitle(t("web.home.tasteSeed.title"));
 
@@ -101,12 +98,8 @@ export default function TasteSeed() {
     [selected],
   );
 
-  const handleSkip = useCallback(() => {
-    if (profile) {
-      setTasteSeedDismissed(profile.id);
-    }
-    navigate(exitPath, { replace: true });
-  }, [navigate, profile, exitPath]);
+  // The tour saves completion for this profile before opening the picker.
+  const handleSkip = () => navigate(exitPath, { replace: true });
 
   const handleSubmit = useCallback(async () => {
     if (selected.size < MIN_PICKS) {
@@ -124,20 +117,12 @@ export default function TasteSeed() {
     const remove = alreadyFavorited.filter((id) => !selected.has(id));
 
     if (add.length === 0 && remove.length === 0) {
-      // Nothing changed, but still record the dismissed flag so future
-      // logins skip the redirect.
-      if (profile) {
-        setTasteSeedDismissed(profile.id);
-      }
       navigate(donePath, { replace: true });
       return;
     }
 
     try {
       const result = await submit.mutateAsync({ add, remove });
-      if (profile) {
-        setTasteSeedDismissed(profile.id);
-      }
       if (result.added > 0 || result.removed === 0) {
         toast.success(t("web.home.tasteSeed.added", { count: result.added }));
       }
@@ -148,7 +133,7 @@ export default function TasteSeed() {
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("web.home.tasteSeed.saveFailed"));
     }
-  }, [selected, items, submit, navigate, profile, donePath, t]);
+  }, [selected, items, submit, navigate, donePath, t]);
 
   const submitDisabled = selected.size < MIN_PICKS || submit.isPending;
 

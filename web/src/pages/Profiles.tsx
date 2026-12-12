@@ -12,6 +12,7 @@ import type { Profile, UserLibrary } from "@/api/types";
 import { ProfileEditorDialog } from "@/components/profiles/ProfileEditorDialog";
 import { ProfilePinDialog } from "@/components/profiles/ProfilePinDialog";
 import { pinLockoutMessage } from "@/components/profiles/pinLockout";
+import { loadErrorDescription } from "@/components/loadErrorDescription";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -44,9 +45,15 @@ export default function Profiles() {
   const {
     data: profiles = [],
     isLoading: profilesLoading,
+    dataUpdatedAt: profilesLoadedAt,
+    isFetchedAfterMount: profilesSettledHere,
+    error: profilesError,
+    isFetching: profilesFetching,
+    refetch: refetchProfiles,
     avatarUploadEnabled,
     maxAdvisoryAgeSupported,
     requireAdvisoryAgeSupported,
+    farmAvatarsSupported,
     requestsAllowedSupported,
     maxProfiles,
   } = useProfiles();
@@ -64,7 +71,15 @@ export default function Profiles() {
 
   useDocumentTitle(t("web.profiles.picker.documentTitle"));
 
-  const isLoading = profilesLoading || librariesLoading;
+  // Until one read succeeds (it failed, it is retrying after a failure, or an
+  // offline browser is holding it) an empty list is not an account with no
+  // profiles: offer a retry, not the first profile. A failed refresh after a
+  // successful read keeps the list it has. The skeleton covers the picker's
+  // own first read, even when the list failed on another screen before it
+  // opened; once a read fails here, Try again keeps the retry screen up.
+  const profilesUnread = profilesLoadedAt === 0;
+  const isLoading =
+    (profilesLoading && !profilesSettledHere) || (librariesLoading && !profilesUnread);
   const pinPurposeDescription = pinRequest
     ? PIN_PURPOSE_DESCRIPTIONS[pinRequest.purpose]
     : undefined;
@@ -191,6 +206,29 @@ export default function Profiles() {
     );
   }
 
+  if (profilesUnread) {
+    return (
+      <div className="auth-shell flex-col gap-6">
+        <div className="relative z-10 flex flex-col items-center gap-6">
+          <div className="w-full max-w-md space-y-3 text-center">
+            <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
+              {t("web.auth.quickConnect.loadFailed")}
+            </h1>
+            <p className="text-muted-foreground text-sm">{loadErrorDescription(profilesError)}</p>
+          </div>
+
+          <Button onClick={() => void refetchProfiles()} disabled={profilesFetching}>
+            {t("common.tryAgain")}
+          </Button>
+
+          <Button variant="outline" size="sm" onClick={logout}>
+            {t("common.signOut")}
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
   if (profiles.length === 0) {
     return (
       <div className="auth-shell flex-col gap-6">
@@ -219,6 +257,7 @@ export default function Profiles() {
           avatarUploadEnabled={avatarUploadEnabled}
           advisoryAgeSupported={maxAdvisoryAgeSupported}
           requireAdvisoryAgeSupported={requireAdvisoryAgeSupported}
+          farmAvatarsSupported={farmAvatarsSupported}
           requestsAllowedSupported={requestsAllowedSupported}
           onOpenChange={setEditorOpen}
           onSaveSuccess={(profile, context) => void handleCreateSuccess(profile, context)}
@@ -309,6 +348,7 @@ export default function Profiles() {
         avatarUploadEnabled={avatarUploadEnabled}
         advisoryAgeSupported={maxAdvisoryAgeSupported}
         requireAdvisoryAgeSupported={requireAdvisoryAgeSupported}
+        farmAvatarsSupported={farmAvatarsSupported}
         requestsAllowedSupported={requestsAllowedSupported}
         profileContext={addSession?.profileContext}
         onOpenChange={(open) => {

@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Această asociere a expirat, a fost anulată sau a fost deja folosită. Porniți din nou „Adăugați un Mac” din secțiunea de administrare."
+      "value": "Această asociere a expirat, a fost anulată sau a fost deja folosită. Asociați din nou computerul Mac din secțiunea de administrare."
     }
   ],
   "error.not_acceptable": [
@@ -2150,6 +2150,276 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "profiles.farm.alpaca": [
+    {
+      "type": 0,
+      "value": "Alpaca"
+    }
+  ],
+  "profiles.farm.amina": [
+    {
+      "type": 0,
+      "value": "Amina cu hijab portocaliu"
+    }
+  ],
+  "profiles.farm.animals": [
+    {
+      "type": 0,
+      "value": "Animale"
+    }
+  ],
+  "profiles.farm.apple": [
+    {
+      "type": 0,
+      "value": "Măr"
+    }
+  ],
+  "profiles.farm.arun": [
+    {
+      "type": 0,
+      "value": "Arun cu șapcă albastră"
+    }
+  ],
+  "profiles.farm.barn": [
+    {
+      "type": 0,
+      "value": "Hambar"
+    }
+  ],
+  "profiles.farm.bea": [
+    {
+      "type": 0,
+      "value": "Bea cu bentiță roșie"
+    }
+  ],
+  "profiles.farm.buildings": [
+    {
+      "type": 0,
+      "value": "Clădiri"
+    }
+  ],
+  "profiles.farm.carrot": [
+    {
+      "type": 0,
+      "value": "Morcov"
+    }
+  ],
+  "profiles.farm.cat": [
+    {
+      "type": 0,
+      "value": "Pisică de fermă"
+    }
+  ],
+  "profiles.farm.corn": [
+    {
+      "type": 0,
+      "value": "Porumb"
+    }
+  ],
+  "profiles.farm.cow": [
+    {
+      "type": 0,
+      "value": "Vacă"
+    }
+  ],
+  "profiles.farm.dev": [
+    {
+      "type": 0,
+      "value": "Dev cu turban mov"
+    }
+  ],
+  "profiles.farm.donkey": [
+    {
+      "type": 0,
+      "value": "Măgar"
+    }
+  ],
+  "profiles.farm.duck": [
+    {
+      "type": 0,
+      "value": "Rață"
+    }
+  ],
+  "profiles.farm.farmers": [
+    {
+      "type": 0,
+      "value": "Fermieri"
+    }
+  ],
+  "profiles.farm.farmhouse": [
+    {
+      "type": 0,
+      "value": "Casă de fermă"
+    }
+  ],
+  "profiles.farm.goat": [
+    {
+      "type": 0,
+      "value": "Capră"
+    }
+  ],
+  "profiles.farm.hana": [
+    {
+      "type": 0,
+      "value": "Hana cu cozoroc galben"
+    }
+  ],
+  "profiles.farm.harvest": [
+    {
+      "type": 0,
+      "value": "Recoltă"
+    }
+  ],
+  "profiles.farm.harvester": [
+    {
+      "type": 0,
+      "value": "Combină agricolă"
+    }
+  ],
+  "profiles.farm.hen": [
+    {
+      "type": 0,
+      "value": "Găină"
+    }
+  ],
+  "profiles.farm.horse": [
+    {
+      "type": 0,
+      "value": "Cal"
+    }
+  ],
+  "profiles.farm.june": [
+    {
+      "type": 0,
+      "value": "June cu pălărie de paie"
+    }
+  ],
+  "profiles.farm.kit": [
+    {
+      "type": 0,
+      "value": "Kit cu căciulă turcoaz"
+    }
+  ],
+  "profiles.farm.loader": [
+    {
+      "type": 0,
+      "value": "Miniîncărcător"
+    }
+  ],
+  "profiles.farm.lou": [
+    {
+      "type": 0,
+      "value": "Lou cu ochelari verzi"
+    }
+  ],
+  "profiles.farm.luis": [
+    {
+      "type": 0,
+      "value": "Luis cu pălărie de cowboy"
+    }
+  ],
+  "profiles.farm.machines": [
+    {
+      "type": 0,
+      "value": "Utilaje"
+    }
+  ],
+  "profiles.farm.malik": [
+    {
+      "type": 0,
+      "value": "Malik cu dreadlocks"
+    }
+  ],
+  "profiles.farm.max": [
+    {
+      "type": 0,
+      "value": "Max cu bucle roșcate"
+    }
+  ],
+  "profiles.farm.mei": [
+    {
+      "type": 0,
+      "value": "Mei cu părul argintiu"
+    }
+  ],
+  "profiles.farm.otis": [
+    {
+      "type": 0,
+      "value": "Otis cu mustață albă"
+    }
+  ],
+  "profiles.farm.pickup": [
+    {
+      "type": 0,
+      "value": "Camionetă"
+    }
+  ],
+  "profiles.farm.pig": [
+    {
+      "type": 0,
+      "value": "Porc"
+    }
+  ],
+  "profiles.farm.pumpkin": [
+    {
+      "type": 0,
+      "value": "Dovleac"
+    }
+  ],
+  "profiles.farm.rabbit": [
+    {
+      "type": 0,
+      "value": "Iepure"
+    }
+  ],
+  "profiles.farm.rosa": [
+    {
+      "type": 0,
+      "value": "Rosa cu ochelari roșii"
+    }
+  ],
+  "profiles.farm.samir": [
+    {
+      "type": 0,
+      "value": "Samir cu barbă grizonată"
+    }
+  ],
+  "profiles.farm.sheep": [
+    {
+      "type": 0,
+      "value": "Oaie"
+    }
+  ],
+  "profiles.farm.sheepdog": [
+    {
+      "type": 0,
+      "value": "Câine ciobănesc"
+    }
+  ],
+  "profiles.farm.silo": [
+    {
+      "type": 0,
+      "value": "Siloz de cereale"
+    }
+  ],
+  "profiles.farm.tala": [
+    {
+      "type": 0,
+      "value": "Tala cu o coadă împletită"
+    }
+  ],
+  "profiles.farm.tractor": [
+    {
+      "type": 0,
+      "value": "Tractor"
+    }
+  ],
+  "profiles.farm.windmill": [
+    {
+      "type": 0,
+      "value": "Moară de vânt"
     }
   ],
   "requests.error.create": [
@@ -25367,7 +25637,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Acest cont nu se poate conecta cu o parolă, deci nu poate funcționa ca acces de urgență. Setați o parolă pentru el."
+      "value": "Acest cont nu se poate conecta cu o parolă, deci nu poate funcționa ca cont de urgență."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -25830,6 +26100,12 @@
     {
       "type": 0,
       "value": " se poate conecta cu o parolă Silo."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Solicitați proprietarului serverului să seteze o parolă Silo pentru contul dvs."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -28857,6 +29133,12 @@
     {
       "type": 0,
       "value": "Reîncercați acum"
+    }
+  ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "Durata filmului diferă prea mult de lungimea fișierului video."
     }
   ],
   "web.admin.common.libraryEditor.matcher.score": [
@@ -61888,12 +62170,6 @@
       "value": "Aplicația Silo Node"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Adăugați un Mac"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -61964,12 +62240,6 @@
     {
       "type": 0,
       "value": "Creați asocierea"
-    }
-  ],
-  "web.admin.nodes.addMac.description": [
-    {
-      "type": 0,
-      "value": "Folosiți un Mac cu Apple silicon ca nod de transcodare. Acesta convertește video cu propriul hardware."
     }
   ],
   "web.admin.nodes.addMac.downloadApp": [
@@ -62100,16 +62370,40 @@
       "value": "Terminal"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Adăugați un Mac"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "Această conexiune nu este criptată. Folosiți-o doar într-o rețea în care aveți încredere."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Container Silo"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "Altă mașină rulează imaginea Docker Silo ca nod de transcodare. Introduceți adresa acesteia."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "Cum rulează nodul"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Mac cu Apple silicon"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Aplicația Silo Node asociază Mac-ul cu acest server, iar Mac-ul convertește video cu propriul hardware."
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [
@@ -86793,6 +87087,18 @@
     {
       "type": 0,
       "value": "Ștergerea nu a reușit."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "Pe acest server există încă cereri în curs. Așteptați să se finalizeze sau dezactivați mai întâi serverul: ștergerea unui server dezactivat le marchează ca eșuate, ca să poată fi reîncercate."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "Regulile de rutare încă trimit cereri către acest server. Direcționați-le în altă parte înainte de a-l șterge. În modul Rutare standard, aceste reguli sunt întrerupte: treceți la Rutare avansată pentru a le modifica."
     }
   ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [
@@ -150960,7 +151266,7 @@
   "web.profiles.editor.presetsHint": [
     {
       "type": 0,
-      "value": "Alegeți un stil DiceBear, amestecați opțiuni amuzante sau lăsați necompletat pentru a păstra inițialele. O imagine încărcată înlocuiește avatarele predefinite."
+      "value": "Selectați un avatar sau lăsați necompletat pentru a afișa inițialele."
     }
   ],
   "web.profiles.editor.presetsShowing": [

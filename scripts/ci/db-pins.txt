@@ -249,6 +249,13 @@
 # generic plan instead of reading every file of the folder.
 ./internal/scanner TestListRootsWithCatalogedFilesUsesPathRangeUnderGenericPlanDB
 
+# Each scoped delete of the scan snapshot tables bounds its path column on the
+# scope path index, and each delete plans for its own values on a connection
+# whose cached statements went generic, then leaves that connection's setting
+# alone.
+./internal/scanner TestSnapshotScopeDeletesUsePathRangeDB
+./internal/scanner TestSnapshotDeletesPlanPerRunDB
+
 # Subtree theme passes read the scanned subtree and probe canonical roots above
 # it on their indexes instead of reading every file in the library.
 ./internal/themesongs TestDirectoriesReadsOnlyTheScannedSubtreeDB

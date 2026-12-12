@@ -48,6 +48,7 @@ export function libraryFromV2(library: LibraryV2): Library {
     chapter_thumbnails_supported: library.chapter_thumbnails_supported,
     intro_detection_enabled: library.intro_detection_enabled,
     trickplay_enabled: library.trickplay_enabled,
+    trickplay_generate: library.trickplay_generate,
     trickplay_supported: library.trickplay_supported,
     box_sets_enabled: library.box_sets_enabled,
     box_set_min_movies: library.box_set_min_movies,
@@ -82,6 +83,9 @@ export function libraryCreateToV2(body: CreateLibraryRequest): V2Body<"POST /api
       ? {}
       : { intro_detection_enabled: body.intro_detection_enabled }),
     ...(body.trickplay_enabled === undefined ? {} : { trickplay_enabled: body.trickplay_enabled }),
+    ...(body.trickplay_generate === undefined
+      ? {}
+      : { trickplay_generate: body.trickplay_generate }),
     ...(body.box_sets_enabled === undefined ? {} : { box_sets_enabled: body.box_sets_enabled }),
     ...(body.box_set_min_movies === undefined
       ? {}

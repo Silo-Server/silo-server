@@ -8,8 +8,12 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/database/readtx"
@@ -17,8 +21,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/pathscope"
 	"github.com/Silo-Server/silo-server/internal/scanbatch"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Sentinel errors for file repository operations.
@@ -455,15 +457,11 @@ func (r *FileRepository) UpsertBatchTx(ctx context.Context, tx pgx.Tx, files []m
 	}
 	batch := &pgx.Batch{}
 	for i := range files {
-		capture := &fileUpsertCapture{}
-		if _, err := r.upsertWithQueryer(ctx, capture, files[i]); err != nil {
+		args, err := fileUpsertArgs(ctx, files[i])
+		if err != nil {
 			return err
 		}
-		query := capture.query
-		if idx := strings.Index(query, "RETURNING "); idx >= 0 {
-			query = query[:idx]
-		}
-		batch.Queue(query, capture.args...)
+		batch.Queue(fileUpsertSQL, args...)
 	}
 	results := tx.SendBatch(ctx, batch)
 	defer results.Close()
@@ -492,25 +490,15 @@ func (r *FileRepository) LockByPathsTx(ctx context.Context, tx pgx.Tx, paths []s
 	return nil
 }
 
-// fileUpsertCapture lets UpsertBatchTx reuse the canonical upsert SQL and
-// argument normalization without duplicating its large column list.
-type fileUpsertCapture struct {
-	query string
-	args  []any
-}
-
-func (c *fileUpsertCapture) QueryRow(_ context.Context, query string, args ...any) pgx.Row {
-	c.query = query
-	c.args = append([]any(nil), args...)
-	return c
-}
-
-func (c *fileUpsertCapture) Scan(...any) error { return nil }
-
 func (r *FileRepository) upsertWithQueryer(ctx context.Context, queryer fileQueryer, mf models.MediaFile) (*models.MediaFile, error) {
-	if queryer == nil {
-		return nil, fmt.Errorf("media file upsert: nil queryer")
+	args, err := fileUpsertArgs(ctx, mf)
+	if err != nil {
+		return nil, err
 	}
+	return scanMediaFile(queryer.QueryRow(ctx, fileUpsertSQL+" RETURNING "+fileColumns, args...))
+}
+
+func fileUpsertArgs(ctx context.Context, mf models.MediaFile) ([]any, error) {
 	subtitleTracksJSON, err := serializeJSONB(mf.SubtitleTracks)
 	if err != nil {
 		return nil, fmt.Errorf("marshaling subtitle_tracks: %w", err)
@@ -537,30 +525,68 @@ func (r *FileRepository) upsertWithQueryer(ctx context.Context, queryer fileQuer
 		return nil, fmt.Errorf("marshaling audio_details: %w", err)
 	}
 
-	// Convert empty strings to nil for nullable text columns.
-	var contentID *string
-	if mf.ContentID != "" {
-		contentID = &mf.ContentID
-	}
-	var episodeID *string
-	if mf.EpisodeID != "" {
-		episodeID = &mf.EpisodeID
-	}
-	var extraID *string
-	if mf.ExtraID != "" {
-		extraID = &mf.ExtraID
-	}
-	var fileHash *string
-	if mf.FileHash != "" {
-		fileHash = &mf.FileHash
-	}
-	var probeSource *string
-	if mf.ProbeSource != "" {
-		probeSource = &mf.ProbeSource
-	}
 	groupKeyVersion, identityConfidence, identityJSON := identityColumnDefaults(mf)
 
-	query := `INSERT INTO media_files (
+	return []any{
+		nilIfEmpty(mf.ContentID),
+		nilIfEmpty(mf.EpisodeID),
+		nilIfEmpty(mf.ExtraID),
+		nilIfZero(mf.SeasonNumber),
+		nilIfZero(mf.EpisodeNumber),
+		mf.MediaFolderID,
+		mf.CanonicalRootPath,
+		mf.ObservedRootPath,
+		mf.ContentGroupKey,
+		groupKeyVersion,
+		mf.BaseTitle,
+		mf.BaseYear,
+		mf.BaseType,
+		identityConfidence,
+		identityJSON,
+		mf.FilePath,
+		mf.FileSize,
+		mf.FileModifiedAt,
+		nilIfEmpty(mf.FileHash),
+		nilIfEmpty(mf.CodecVideo),
+		nilIfEmpty(mf.CodecAudio),
+		nilIfEmpty(mf.Resolution),
+		nilIfZero(mf.AudioChannels),
+		mf.HDR,
+		nilIfEmpty(mf.Container),
+		nilIfZero(mf.Duration),
+		nilIfZero(mf.Bitrate),
+		videoTracksJSON,
+		audioTracksJSON,
+		subtitleTracksJSON,
+		externalSubtitlesJSON,
+		chaptersJSON,
+		mf.IntroStart,
+		mf.IntroEnd,
+		mf.CreditsStart,
+		mf.CreditsEnd,
+		mf.MarkersSource,
+		mf.MarkersConfidence,
+		mf.EditionRaw,
+		mf.EditionKey,
+		mf.EditionConfidence,
+		mf.EditionSource,
+		mf.PresentationKind,
+		mf.PresentationGroupKey,
+		nilIfZero(mf.PresentationPartIndex),
+		nilIfZero(mf.PresentationPartTotal),
+		nilIfZero(mf.MultiEpisodeStart),
+		nilIfZero(mf.MultiEpisodeEnd),
+		nilIfEmpty(mf.ProbeSource),
+		mf.ProbeUpdatedAt,
+		mf.MissingSince,
+		nilIfEmpty(scanbatch.RunID(ctx)),
+		mf.ProbeFailedAt,
+		nilIfZeroFloat(mf.PreciseDuration),
+		audioDetailsJSON,
+	}, nil
+}
+
+const fileUpsertInsert = `INSERT INTO media_files (
 		content_id, episode_id, extra_id, season_number, episode_number,
 		media_folder_id, canonical_root_path, observed_root_path, content_group_key, group_key_version,
 		base_title, base_year, base_type, identity_confidence, identity_json,
@@ -573,7 +599,9 @@ func (r *FileRepository) upsertWithQueryer(ctx context.Context, queryer fileQuer
 		multi_episode_start, multi_episode_end,
 		probe_source, probe_updated_at, missing_since, first_seen_scan_run_id, probe_failed_at,
 		precise_duration, audio_details
-	) VALUES (
+	)`
+
+const fileUpsertValues = ` VALUES (
 		$1, $2, $3, $4, $5,
 		$6, $7, $8, $9, $10,
 		$11, $12, $13, $14, $15,
@@ -586,7 +614,9 @@ func (r *FileRepository) upsertWithQueryer(ctx context.Context, queryer fileQuer
 		$47, $48,
 		$49, $50, $51, $52, $53,
 		$54, $55
-	)
+	)`
+
+const fileUpsertConflict = `
 	ON CONFLICT (file_path) DO UPDATE SET
 		content_id = CASE
 			WHEN EXCLUDED.extra_id IS NOT NULL THEN NULL
@@ -686,71 +716,50 @@ func (r *FileRepository) upsertWithQueryer(ctx context.Context, queryer fileQuer
 		missing_since = NULL,
 		-- A file written onto a retitle's stand-in is a real file now.
 		stand_in_for_file_id = NULL,
-		updated_at = NOW()
-	RETURNING ` + fileColumns
+		updated_at = NOW()`
 
-	row := queryer.QueryRow(ctx, query,
-		contentID,
-		episodeID,
-		extraID,
-		nilIfZero(mf.SeasonNumber),
-		nilIfZero(mf.EpisodeNumber),
-		mf.MediaFolderID,
-		mf.CanonicalRootPath,
-		mf.ObservedRootPath,
-		mf.ContentGroupKey,
-		groupKeyVersion,
-		mf.BaseTitle,
-		mf.BaseYear,
-		mf.BaseType,
-		identityConfidence,
-		identityJSON,
-		mf.FilePath,
-		mf.FileSize,
-		mf.FileModifiedAt,
-		fileHash,
-		nilIfEmpty(mf.CodecVideo),
-		nilIfEmpty(mf.CodecAudio),
-		nilIfEmpty(mf.Resolution),
-		nilIfZero(mf.AudioChannels),
-		mf.HDR,
-		nilIfEmpty(mf.Container),
-		nilIfZero(mf.Duration),
-		nilIfZero(mf.Bitrate),
-		videoTracksJSON,
-		audioTracksJSON,
-		subtitleTracksJSON,
-		externalSubtitlesJSON,
-		chaptersJSON,
-		mf.IntroStart,
-		mf.IntroEnd,
-		mf.CreditsStart,
-		mf.CreditsEnd,
-		mf.MarkersSource,
-		mf.MarkersConfidence,
-		mf.EditionRaw,
-		mf.EditionKey,
-		mf.EditionConfidence,
-		mf.EditionSource,
-		mf.PresentationKind,
-		mf.PresentationGroupKey,
-		nilIfZero(mf.PresentationPartIndex),
-		nilIfZero(mf.PresentationPartTotal),
-		nilIfZero(mf.MultiEpisodeStart),
-		nilIfZero(mf.MultiEpisodeEnd),
-		probeSource,
-		mf.ProbeUpdatedAt,
-		mf.MissingSince,
-		nilIfEmpty(scanbatch.RunID(ctx)),
-		mf.ProbeFailedAt,
-		nilIfZeroFloat(mf.PreciseDuration),
-		audioDetailsJSON,
-	)
-	if _, ok := queryer.(*fileUpsertCapture); ok {
-		return nil, nil
+const fileUpsertSQL = fileUpsertInsert + fileUpsertValues + fileUpsertConflict
+
+// scanFileUpsertSQL shares the normal conflict handling and returns only the
+// file fields the scanner uses for queue entries and markers.
+func scanFileUpsertSQL(count, fields int) string {
+	const returned = " RETURNING id, file_path, observed_root_path"
+	if count == 1 {
+		return fileUpsertSQL + returned
 	}
+	query := []byte(fileUpsertInsert + " VALUES ")
+	for row := range count {
+		if row > 0 {
+			query = append(query, ',')
+		}
+		query = append(query, '(')
+		for field := range fields {
+			if field > 0 {
+				query = append(query, ',')
+			}
+			query = append(query, '$')
+			query = strconv.AppendInt(query, int64(row*fields+field+1), 10)
+		}
+		query = append(query, ')')
+	}
+	return string(query) + fileUpsertConflict + returned
+}
 
-	return scanMediaFile(row)
+func (r *FileRepository) upsertScannedFiles(ctx context.Context, query string, args []any) (map[string]*models.MediaFile, error) {
+	rows, err := r.pool.Query(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	files := make(map[string]*models.MediaFile)
+	for rows.Next() {
+		var file models.MediaFile
+		if err := rows.Scan(&file.ID, &file.FilePath, &file.ObservedRootPath); err != nil {
+			return nil, err
+		}
+		files[file.FilePath] = &file
+	}
+	return files, rows.Err()
 }
 
 // identityColumnDefaults normalizes the identity/grouping zero values the way

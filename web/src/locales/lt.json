@@ -542,7 +542,7 @@
   "error.node_pairing_closed": [
     {
       "type": 0,
-      "value": "Šio susiejimo galiojimas baigėsi, jis buvo atšauktas arba jau panaudotas. Administravimo skydelyje iš naujo pradėkite „Pridėti ‚Mac‘ kompiuterį“."
+      "value": "Šio susiejimo galiojimas baigėsi, jis buvo atšauktas arba jau panaudotas. Susiekite „Mac“ kompiuterį iš naujo skiltyje „Administravimas“."
     }
   ],
   "error.not_acceptable": [
@@ -2177,6 +2177,276 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "profiles.farm.alpaca": [
+    {
+      "type": 0,
+      "value": "Alpaka"
+    }
+  ],
+  "profiles.farm.amina": [
+    {
+      "type": 0,
+      "value": "Amina su oranžiniu hidžabu"
+    }
+  ],
+  "profiles.farm.animals": [
+    {
+      "type": 0,
+      "value": "Gyvūnai"
+    }
+  ],
+  "profiles.farm.apple": [
+    {
+      "type": 0,
+      "value": "Obuolys"
+    }
+  ],
+  "profiles.farm.arun": [
+    {
+      "type": 0,
+      "value": "Arun su mėlyna kepuraite"
+    }
+  ],
+  "profiles.farm.barn": [
+    {
+      "type": 0,
+      "value": "Tvartas"
+    }
+  ],
+  "profiles.farm.bea": [
+    {
+      "type": 0,
+      "value": "Bea su raudonu galvos raiščiu"
+    }
+  ],
+  "profiles.farm.buildings": [
+    {
+      "type": 0,
+      "value": "Pastatai"
+    }
+  ],
+  "profiles.farm.carrot": [
+    {
+      "type": 0,
+      "value": "Morka"
+    }
+  ],
+  "profiles.farm.cat": [
+    {
+      "type": 0,
+      "value": "Tvarto katė"
+    }
+  ],
+  "profiles.farm.corn": [
+    {
+      "type": 0,
+      "value": "Kukurūzas"
+    }
+  ],
+  "profiles.farm.cow": [
+    {
+      "type": 0,
+      "value": "Karvė"
+    }
+  ],
+  "profiles.farm.dev": [
+    {
+      "type": 0,
+      "value": "Dev su violetiniu turbanu"
+    }
+  ],
+  "profiles.farm.donkey": [
+    {
+      "type": 0,
+      "value": "Asilas"
+    }
+  ],
+  "profiles.farm.duck": [
+    {
+      "type": 0,
+      "value": "Antis"
+    }
+  ],
+  "profiles.farm.farmers": [
+    {
+      "type": 0,
+      "value": "Ūkininkai"
+    }
+  ],
+  "profiles.farm.farmhouse": [
+    {
+      "type": 0,
+      "value": "Ūkininko namas"
+    }
+  ],
+  "profiles.farm.goat": [
+    {
+      "type": 0,
+      "value": "Ožka"
+    }
+  ],
+  "profiles.farm.hana": [
+    {
+      "type": 0,
+      "value": "Hana su geltonu snapeliu nuo saulės"
+    }
+  ],
+  "profiles.farm.harvest": [
+    {
+      "type": 0,
+      "value": "Derlius"
+    }
+  ],
+  "profiles.farm.harvester": [
+    {
+      "type": 0,
+      "value": "Javų kombainas"
+    }
+  ],
+  "profiles.farm.hen": [
+    {
+      "type": 0,
+      "value": "Višta"
+    }
+  ],
+  "profiles.farm.horse": [
+    {
+      "type": 0,
+      "value": "Arklys"
+    }
+  ],
+  "profiles.farm.june": [
+    {
+      "type": 0,
+      "value": "June su šiaudine skrybėle"
+    }
+  ],
+  "profiles.farm.kit": [
+    {
+      "type": 0,
+      "value": "Kit su žalsvai mėlyna megzta kepure"
+    }
+  ],
+  "profiles.farm.loader": [
+    {
+      "type": 0,
+      "value": "Mini krautuvas"
+    }
+  ],
+  "profiles.farm.lou": [
+    {
+      "type": 0,
+      "value": "Lou su žaliais akiniais"
+    }
+  ],
+  "profiles.farm.luis": [
+    {
+      "type": 0,
+      "value": "Luis su kaubojaus skrybėle"
+    }
+  ],
+  "profiles.farm.machines": [
+    {
+      "type": 0,
+      "value": "Technika"
+    }
+  ],
+  "profiles.farm.malik": [
+    {
+      "type": 0,
+      "value": "Malik su dredais"
+    }
+  ],
+  "profiles.farm.max": [
+    {
+      "type": 0,
+      "value": "Max su rudai raudonomis garbanomis"
+    }
+  ],
+  "profiles.farm.mei": [
+    {
+      "type": 0,
+      "value": "Mei su sidabriniais plaukais"
+    }
+  ],
+  "profiles.farm.otis": [
+    {
+      "type": 0,
+      "value": "Otis su baltais ūsais"
+    }
+  ],
+  "profiles.farm.pickup": [
+    {
+      "type": 0,
+      "value": "Pikapas"
+    }
+  ],
+  "profiles.farm.pig": [
+    {
+      "type": 0,
+      "value": "Kiaulė"
+    }
+  ],
+  "profiles.farm.pumpkin": [
+    {
+      "type": 0,
+      "value": "Moliūgas"
+    }
+  ],
+  "profiles.farm.rabbit": [
+    {
+      "type": 0,
+      "value": "Triušis"
+    }
+  ],
+  "profiles.farm.rosa": [
+    {
+      "type": 0,
+      "value": "Rosa su raudonais akiniais"
+    }
+  ],
+  "profiles.farm.samir": [
+    {
+      "type": 0,
+      "value": "Samir su žila barzda"
+    }
+  ],
+  "profiles.farm.sheep": [
+    {
+      "type": 0,
+      "value": "Avis"
+    }
+  ],
+  "profiles.farm.sheepdog": [
+    {
+      "type": 0,
+      "value": "Aviganis"
+    }
+  ],
+  "profiles.farm.silo": [
+    {
+      "type": 0,
+      "value": "Grūdų bokštas"
+    }
+  ],
+  "profiles.farm.tala": [
+    {
+      "type": 0,
+      "value": "Tala su kasa"
+    }
+  ],
+  "profiles.farm.tractor": [
+    {
+      "type": 0,
+      "value": "Traktorius"
+    }
+  ],
+  "profiles.farm.windmill": [
+    {
+      "type": 0,
+      "value": "Vėjo malūnas"
     }
   ],
   "requests.error.create": [
@@ -28100,7 +28370,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Ši paskyra negali prisijungti slaptažodžiu, todėl negali būti avarinė. Nustatykite jai slaptažodį."
+      "value": "Ši paskyra negali prisijungti slaptažodžiu, todėl negali būti avarinė."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -28567,6 +28837,12 @@
     {
       "type": 0,
       "value": " gali prisijungti su „Silo“ slaptažodžiu."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Paprašykite serverio savininko nustatyti jūsų paskyrai „Silo“ slaptažodį."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -31812,6 +32088,12 @@
     {
       "type": 0,
       "value": "Bandyti dabar"
+    }
+  ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "Filmo trukmė per daug skiriasi nuo vaizdo failo trukmės."
     }
   ],
   "web.admin.common.libraryEditor.matcher.score": [
@@ -68822,12 +69104,6 @@
       "value": "Programa „Silo Node“"
     }
   ],
-  "web.admin.nodes.addMac.button": [
-    {
-      "type": 0,
-      "value": "Pridėti „Mac“ kompiuterį"
-    }
-  ],
   "web.admin.nodes.addMac.cancelPairing": [
     {
       "type": 0,
@@ -68898,12 +69174,6 @@
     {
       "type": 0,
       "value": "Sukurti susiejimą"
-    }
-  ],
-  "web.admin.nodes.addMac.description": [
-    {
-      "type": 0,
-      "value": "Naudokite „Mac“ kompiuterį su „Apple silicon“ procesoriumi kaip perkodavimo mazgą. Jis konvertuoja vaizdo įrašus savo aparatine įranga."
     }
   ],
   "web.admin.nodes.addMac.downloadApp": [
@@ -69034,16 +69304,40 @@
       "value": "Terminalas"
     }
   ],
-  "web.admin.nodes.addMac.title": [
-    {
-      "type": 0,
-      "value": "Pridėti „Mac“ kompiuterį"
-    }
-  ],
   "web.admin.nodes.addMac.unencryptedWarning": [
     {
       "type": 0,
       "value": "Šis ryšys nešifruojamas. Naudokite jį tik patikimame tinkle."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "„Silo“ konteineris"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "Kitame kompiuteryje „Silo“ Docker atvaizdas veikia kaip perkodavimo mazgas. Jūs įvedate jo adresą."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "Kaip veikia mazgas"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "„Mac“ kompiuteris su „Apple silicon“"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Programa „Silo Node“ susieja „Mac“ kompiuterį su šiuo serveriu, o „Mac“ kompiuteris konvertuoja vaizdo įrašus naudodamas savo aparatinę įrangą."
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [
@@ -95189,6 +95483,18 @@
     {
       "type": 0,
       "value": "Nepavyko ištrinti."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "Šiame serveryje dar vykdomos užklausos. Palaukite, kol jos bus baigtos, arba pirmiausia išjunkite serverį: ištrynus išjungtą serverį, jos pažymimos kaip nepavykusios, kad jas būtų galima bandyti vykdyti dar kartą."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "Nukreipimo taisyklės vis dar siunčia užklausas į šį serverį. Prieš ištrindami serverį, nukreipkite jas kitur. Kai naudojamas standartinis nukreipimas, šios taisyklės pristabdytos: perjunkite į išplėstinį nukreipimą, kad galėtumėte jas keisti."
     }
   ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [
@@ -164553,7 +164859,7 @@
   "web.profiles.editor.presetsHint": [
     {
       "type": 0,
-      "value": "Pasirinkite „DiceBear“ stilių, maišykite smagias parinktis arba palikite tuščią, kad būtų rodomi inicialai. Įkeltas paveikslėlis turi pirmenybę prieš parengtus avatarus."
+      "value": "Pasirinkite avatarą arba palikite tuščią, kad būtų rodomi inicialai."
     }
   ],
   "web.profiles.editor.presetsShowing": [
