@@ -197,6 +197,12 @@
       "value": "Reintentar"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "No se pudieron cargar los episodios."
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,
@@ -2968,6 +2974,18 @@
     {
       "type": 0,
       "value": "Tasa de bits máxima"
+    }
+  ],
+  "settingsManifest.playback.next_up_enabled.description": [
+    {
+      "type": 0,
+      "value": "Muestra la tarjeta Próximos cerca del final de un episodio."
+    }
+  ],
+  "settingsManifest.playback.next_up_enabled.label": [
+    {
+      "type": 0,
+      "value": "Mostrar Próximos"
     }
   ],
   "settingsManifest.playback.next_up_prompt_seconds.description": [
@@ -78800,6 +78818,18 @@
       "value": "General"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
+    {
+      "type": 0,
+      "value": "Las páginas de títulos muestran los episodios y temporadas ya emitidos que no están en la biblioteca, y los que aún no se han emitido."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.label": [
+    {
+      "type": 0,
+      "value": "Mostrar episodios faltantes y próximos"
+    }
+  ],
   "web.admin.settings.libraryMetadata.maturity.description": [
     {
       "type": 0,
@@ -130055,6 +130085,305 @@
       "value": "Sí"
     }
   ],
+  "web.detail.missing.aired": [
+    {
+      "type": 0,
+      "value": "Emisión: "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", faltante, emitido el "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.fold": [
+    {
+      "type": 0,
+      "value": "Contraer"
+    }
+  ],
+  "web.detail.missing.notifyHint": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " ya está solicitada. Recibe un aviso cuando se complete la solicitud"
+    }
+  ],
+  "web.detail.missing.notifyMe": [
+    {
+      "type": 0,
+      "value": "Avisarme"
+    }
+  ],
+  "web.detail.missing.notifying": [
+    {
+      "type": 0,
+      "value": "Aviso activado"
+    }
+  ],
+  "web.detail.missing.request": [
+    {
+      "type": 0,
+      "value": "Solicitar"
+    }
+  ],
+  "web.detail.missing.requestHint": [
+    {
+      "type": 0,
+      "value": "Solicita "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " por sus episodios faltantes"
+    }
+  ],
+  "web.detail.missing.requested": [
+    {
+      "type": 0,
+      "value": "Solicitada"
+    }
+  ],
+  "web.detail.missing.requesting": [
+    {
+      "type": 0,
+      "value": "Solicitando…"
+    }
+  ],
+  "web.detail.missing.showAll": [
+    {
+      "type": 0,
+      "value": "Mostrar todos"
+    }
+  ],
+  "web.detail.missing.stackAired": [
+    {
+      "type": 0,
+      "value": "Emisión: "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodio faltante"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de episodios faltantes"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodios faltantes"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.missing.stackDateRange": [
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackLabel": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodio faltante"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de episodios faltantes"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodios faltantes"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", de "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " a "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": ". Mostrar todos."
+    }
+  ],
+  "web.detail.missing.stackLabelOneDay": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodio faltante"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de episodios faltantes"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodios faltantes"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ". Mostrar todos."
+    }
+  ],
+  "web.detail.missing.stopNotifyHint": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " ya está solicitada. Desactiva los avisos de toda la solicitud"
+    }
+  ],
+  "web.detail.missing.tag": [
+    {
+      "type": 0,
+      "value": "Faltante"
+    }
+  ],
   "web.detail.overview.byAuthors": [
     {
       "type": 0,
@@ -130617,6 +130946,262 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.detail.seasons.missingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", faltante. "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodio emitido"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de episodios emitidos"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodios emitidos"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.detail.seasons.missingMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodio emitido"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de episodios emitidos"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodios emitidos"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRun": [
+    {
+      "type": 0,
+      "value": "Faltan las temporadas "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.seasons.missingRunCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " temporada"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de temporadas"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " temporadas"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRunFold": [
+    {
+      "type": 0,
+      "value": "Contraer"
+    }
+  ],
+  "web.detail.seasons.missingRunLabel": [
+    {
+      "type": 0,
+      "value": "Faltan las temporadas "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " a "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " temporada"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de temporadas"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " temporadas"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ". Mostrar todas."
+    }
+  ],
+  "web.detail.seasons.missingRunTitle": [
+    {
+      "type": 0,
+      "value": "Temporadas "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.seasons.missingTag": [
+    {
+      "type": 0,
+      "value": "Faltante"
+    }
+  ],
   "web.detail.seasons.navigationRegion": [
     {
       "type": 0,
@@ -130671,6 +131256,30 @@
     {
       "type": 0,
       "value": " en total"
+    }
+  ],
+  "web.detail.seasons.upcomingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", próximamente. Se estrena el "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.detail.seasons.upcomingTag": [
+    {
+      "type": 0,
+      "value": "Próximamente"
     }
   ],
   "web.detail.seasons.watchedCount": [
@@ -131157,6 +131766,103 @@
     {
       "type": 0,
       "value": "Traduciendo…"
+    }
+  ],
+  "web.detail.upcoming.airs": [
+    {
+      "type": 0,
+      "value": "Se emite – "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.airsToday": [
+    {
+      "type": 0,
+      "value": "Se emite hoy"
+    }
+  ],
+  "web.detail.upcoming.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", se emite el "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.inDays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "en "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " día"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "en "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de días"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "en "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " días"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.upcoming.tag": [
+    {
+      "type": 0,
+      "value": "Próximamente"
+    }
+  ],
+  "web.detail.upcoming.tomorrow": [
+    {
+      "type": 0,
+      "value": "mañana"
     }
   ],
   "web.detail.versions.editionButton": [
@@ -147770,6 +148476,36 @@
       "value": "No se pudo cargar esta persona"
     }
   ],
+  "web.person.missingEmpty": [
+    {
+      "type": 0,
+      "value": "No hay títulos para mostrar fuera de la biblioteca."
+    }
+  ],
+  "web.person.missingLoadFailed": [
+    {
+      "type": 0,
+      "value": "No se pueden cargar los títulos fuera de la biblioteca."
+    }
+  ],
+  "web.person.missingRequestStatusFailed": [
+    {
+      "type": 0,
+      "value": "No se puede comprobar si las solicitudes están activadas, así que ahora no se pueden solicitar estos títulos."
+    }
+  ],
+  "web.person.missingRequestsOff": [
+    {
+      "type": 0,
+      "value": "Las solicitudes están desactivadas en este servidor, así que no se pueden solicitar estos títulos."
+    }
+  ],
+  "web.person.missingUnlinked": [
+    {
+      "type": 0,
+      "value": "Esta persona no está vinculada a TMDB, así que no se pueden listar los títulos fuera de la biblioteca."
+    }
+  ],
   "web.person.notFoundTitle": [
     {
       "type": 0,
@@ -147828,6 +148564,18 @@
     {
       "type": 0,
       "value": "Esta persona no está disponible"
+    }
+  ],
+  "web.person.viewInLibrary": [
+    {
+      "type": 0,
+      "value": "En la biblioteca"
+    }
+  ],
+  "web.person.viewMissing": [
+    {
+      "type": 0,
+      "value": "Fuera de la biblioteca"
     }
   ],
   "web.player.audioMenu.defaultBadge": [
@@ -150228,6 +150976,12 @@
     {
       "type": 0,
       "value": "Un administrador finalizó esta sesión de reproducción."
+    }
+  ],
+  "web.player.session.endedNoProgress": [
+    {
+      "type": 0,
+      "value": "La reproducción se detuvo porque estuvo detenida demasiado tiempo."
     }
   ],
   "web.player.session.endedPausedTimeout": [

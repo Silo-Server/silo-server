@@ -197,6 +197,12 @@
       "value": "重试"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "无法加载剧集。"
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,
@@ -2910,6 +2916,18 @@
     {
       "type": 0,
       "value": "最大码率"
+    }
+  ],
+  "settingsManifest.playback.next_up_enabled.description": [
+    {
+      "type": 0,
+      "value": "在一集即将结束时显示接下来卡片。"
+    }
+  ],
+  "settingsManifest.playback.next_up_enabled.label": [
+    {
+      "type": 0,
+      "value": "显示接下来"
     }
   ],
   "settingsManifest.playback.next_up_prompt_seconds.description": [
@@ -64921,6 +64939,18 @@
       "value": "常规"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
+    {
+      "type": 0,
+      "value": "详情页会显示已播出但不在媒体库中的集和季，以及尚未播出的集和季。"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.label": [
+    {
+      "type": 0,
+      "value": "显示缺失和即将播出的集"
+    }
+  ],
   "web.admin.settings.libraryMetadata.maturity.description": [
     {
       "type": 0,
@@ -109935,6 +109965,251 @@
       "value": "是"
     }
   ],
+  "web.detail.missing.aired": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "播出"
+    }
+  ],
+  "web.detail.missing.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "，缺失，"
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "播出"
+    }
+  ],
+  "web.detail.missing.fold": [
+    {
+      "type": 0,
+      "value": "收起"
+    }
+  ],
+  "web.detail.missing.notifyHint": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "已有人请求。请求完成时接收通知"
+    }
+  ],
+  "web.detail.missing.notifyMe": [
+    {
+      "type": 0,
+      "value": "通知我"
+    }
+  ],
+  "web.detail.missing.notifying": [
+    {
+      "type": 0,
+      "value": "已开启通知"
+    }
+  ],
+  "web.detail.missing.request": [
+    {
+      "type": 0,
+      "value": "请求"
+    }
+  ],
+  "web.detail.missing.requestHint": [
+    {
+      "type": 0,
+      "value": "为缺失的集请求"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    }
+  ],
+  "web.detail.missing.requested": [
+    {
+      "type": 0,
+      "value": "已请求"
+    }
+  ],
+  "web.detail.missing.requesting": [
+    {
+      "type": 0,
+      "value": "正在请求……"
+    }
+  ],
+  "web.detail.missing.showAll": [
+    {
+      "type": 0,
+      "value": "显示全部"
+    }
+  ],
+  "web.detail.missing.stackAired": [
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": "播出"
+    }
+  ],
+  "web.detail.missing.stackCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "缺失"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "集"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.missing.stackDateRange": [
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackLabel": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "缺失"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "集"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "，"
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "至"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": "。显示全部。"
+    }
+  ],
+  "web.detail.missing.stackLabelOneDay": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "缺失"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "集"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "，"
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "。显示全部。"
+    }
+  ],
+  "web.detail.missing.stopNotifyHint": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "已有人请求。关闭整个请求的通知"
+    }
+  ],
+  "web.detail.missing.tag": [
+    {
+      "type": 0,
+      "value": "缺失"
+    }
+  ],
   "web.detail.overview.byAuthors": [
     {
       "type": 0,
@@ -110381,6 +110656,194 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.detail.seasons.missingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "，缺失。"
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "已播出"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "集"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "web.detail.seasons.missingMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "已播出"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "集"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRun": [
+    {
+      "type": 0,
+      "value": "第"
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": "季缺失"
+    }
+  ],
+  "web.detail.seasons.missingRunCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "季"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRunFold": [
+    {
+      "type": 0,
+      "value": "收起"
+    }
+  ],
+  "web.detail.seasons.missingRunLabel": [
+    {
+      "type": 0,
+      "value": "第"
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "至"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": "季缺失，"
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "共"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "季"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "。显示全部。"
+    }
+  ],
+  "web.detail.seasons.missingRunTitle": [
+    {
+      "type": 0,
+      "value": "第"
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": "季"
+    }
+  ],
+  "web.detail.seasons.missingTag": [
+    {
+      "type": 0,
+      "value": "缺失"
+    }
+  ],
   "web.detail.seasons.navigationRegion": [
     {
       "type": 0,
@@ -110443,6 +110906,30 @@
     {
       "type": 0,
       "value": "项"
+    }
+  ],
+  "web.detail.seasons.upcomingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "，即将播出。"
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "首播。"
+    }
+  ],
+  "web.detail.seasons.upcomingTag": [
+    {
+      "type": 0,
+      "value": "即将播出"
     }
   ],
   "web.detail.seasons.watchedCount": [
@@ -110809,6 +111296,73 @@
     {
       "type": 0,
       "value": "正在翻译……"
+    }
+  ],
+  "web.detail.upcoming.airs": [
+    {
+      "type": 0,
+      "value": "播出 – "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.airsToday": [
+    {
+      "type": 0,
+      "value": "今天播出"
+    }
+  ],
+  "web.detail.upcoming.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "，"
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "播出"
+    }
+  ],
+  "web.detail.upcoming.inDays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "天后"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.upcoming.tag": [
+    {
+      "type": 0,
+      "value": "即将播出"
+    }
+  ],
+  "web.detail.upcoming.tomorrow": [
+    {
+      "type": 0,
+      "value": "明天"
     }
   ],
   "web.detail.versions.editionButton": [
@@ -125531,6 +126085,36 @@
       "value": "无法加载此人物"
     }
   ],
+  "web.person.missingEmpty": [
+    {
+      "type": 0,
+      "value": "媒体库外暂无可显示的作品。"
+    }
+  ],
+  "web.person.missingLoadFailed": [
+    {
+      "type": 0,
+      "value": "无法加载媒体库外的作品。"
+    }
+  ],
+  "web.person.missingRequestStatusFailed": [
+    {
+      "type": 0,
+      "value": "无法确认请求功能是否开启，因此暂时无法请求这些作品。"
+    }
+  ],
+  "web.person.missingRequestsOff": [
+    {
+      "type": 0,
+      "value": "此服务器已关闭请求功能，因此无法请求这些作品。"
+    }
+  ],
+  "web.person.missingUnlinked": [
+    {
+      "type": 0,
+      "value": "此人物未关联TMDB，因此无法列出媒体库外的作品。"
+    }
+  ],
   "web.person.notFoundTitle": [
     {
       "type": 0,
@@ -125589,6 +126173,18 @@
     {
       "type": 0,
       "value": "此人不可用"
+    }
+  ],
+  "web.person.viewInLibrary": [
+    {
+      "type": 0,
+      "value": "在媒体库中"
+    }
+  ],
+  "web.person.viewMissing": [
+    {
+      "type": 0,
+      "value": "不在媒体库中"
     }
   ],
   "web.player.audioMenu.defaultBadge": [
@@ -127701,6 +128297,12 @@
     {
       "type": 0,
       "value": "管理员已结束此播放会话。"
+    }
+  ],
+  "web.player.session.endedNoProgress": [
+    {
+      "type": 0,
+      "value": "卡顿时间过长，播放已停止。"
     }
   ],
   "web.player.session.endedPausedTimeout": [
