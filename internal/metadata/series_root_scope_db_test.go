@@ -193,7 +193,7 @@ func TestSeriesRootRescanRetriesInterruptedEpisodeLinkDB(t *testing.T) {
 	root := "/tv/" + series
 	season := root + "/Season 01"
 	episode := "episode-tvdb-" + tvdb + "-1-2"
-	// The series and placeholder committed before the file link was cancelled.
+	// The series and placeholder committed before the file link was canceled.
 	// A second file names an episode the current order no longer lists.
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO episodes (content_id, series_id, season_number, episode_number, title, metadata_source, unlisted)
