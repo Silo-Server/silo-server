@@ -197,6 +197,12 @@
       "value": "다시 시도"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "에피소드를 불러오지 못했어요."
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,
@@ -2912,6 +2918,18 @@
       "value": "최대 비트레이트"
     }
   ],
+  "settingsManifest.playback.next_up_enabled.description": [
+    {
+      "type": 0,
+      "value": "에피소드가 끝날 무렵 다음 에피소드 카드를 표시해요."
+    }
+  ],
+  "settingsManifest.playback.next_up_enabled.label": [
+    {
+      "type": 0,
+      "value": "다음 에피소드 표시"
+    }
+  ],
   "settingsManifest.playback.next_up_prompt_seconds.description": [
     {
       "type": 0,
@@ -3642,18 +3660,6 @@
     {
       "type": 0,
       "value": "카드 빠른 작업 사용"
-    }
-  ],
-  "settingsManifest.ui.card_unstarted_episode_counts.description": [
-    {
-      "type": 0,
-      "value": "보기 시작하기 전의 시리즈나 시즌 포스터에 에피소드 수를 표시해요."
-    }
-  ],
-  "settingsManifest.ui.card_unstarted_episode_counts.label": [
-    {
-      "type": 0,
-      "value": "보지 않은 시리즈의 에피소드 수"
     }
   ],
   "settingsManifest.ui.custom_css.description": [
@@ -9601,7 +9607,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "라이브러리의 무시 파일이 이 파일을 제외하므로 스캔하지 않았어요."
+      "value": "파일이나 폴더가 숨김 상태이거나 라이브러리 무시 규칙에서 제외되어 스캔에서 이 경로를 건너뛰어요."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [
@@ -21407,7 +21413,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "이 계정은 비밀번호로 로그인할 수 없어서 비상 접근 계정으로 사용할 수 없어요. 계정의 비밀번호를 설정하세요."
+      "value": "이 계정은 비밀번호로 로그인할 수 없어서 비상 접근 계정으로 사용할 수 없어요."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -21846,6 +21852,12 @@
     {
       "type": 0,
       "value": " 계정은 Silo 비밀번호로 로그인할 수 있어요."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "서버 소유자에게 계정의 Silo 비밀번호를 설정해 달라고 요청하세요."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -45163,6 +45175,996 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.insights.problems.card.failedStarts": [
+    {
+      "type": 0,
+      "value": "시작 실패"
+    }
+  ],
+  "web.admin.insights.problems.card.inSessions": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "세션 "
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": "개 중 "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "개"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "세션 "
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": "개 중 "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "개"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "세션 "
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": "개 중 "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "개"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.insights.problems.card.inSessionsOnly": [
+    {
+      "type": 0,
+      "value": "세션에서 "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
+  "web.admin.insights.problems.card.notCounted": [
+    {
+      "type": 0,
+      "value": "문제로 집계하지 않음"
+    }
+  ],
+  "web.admin.insights.problems.card.problems": [
+    {
+      "type": 0,
+      "value": "문제"
+    }
+  ],
+  "web.admin.insights.problems.card.refusedByServer": [
+    {
+      "type": 0,
+      "value": "서버에서 거부 "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "회"
+    }
+  ],
+  "web.admin.insights.problems.card.refusedStarts": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "거부된 시작 "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "회"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "거부된 시작 "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "회"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "거부된 시작 "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "회"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.insights.problems.card.webUnverified": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "확인되지 않은 웹 세션 "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "개"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "확인되지 않은 웹 세션 "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "개"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "확인되지 않은 웹 세션 "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "개"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.insights.problems.chip.device": [
+    {
+      "type": 0,
+      "value": "기기: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.insights.problems.column.clientDevice": [
+    {
+      "type": 0,
+      "value": "클라이언트/기기"
+    }
+  ],
+  "web.admin.insights.problems.column.evidence": [
+    {
+      "type": 0,
+      "value": "근거"
+    }
+  ],
+  "web.admin.insights.problems.column.kind": [
+    {
+      "type": 0,
+      "value": "유형"
+    }
+  ],
+  "web.admin.insights.problems.column.last": [
+    {
+      "type": 0,
+      "value": "마지막"
+    }
+  ],
+  "web.admin.insights.problems.column.problem": [
+    {
+      "type": 0,
+      "value": "문제"
+    }
+  ],
+  "web.admin.insights.problems.column.reason": [
+    {
+      "type": 0,
+      "value": "사유"
+    }
+  ],
+  "web.admin.insights.problems.column.times": [
+    {
+      "type": 0,
+      "value": "횟수"
+    }
+  ],
+  "web.admin.insights.problems.column.title": [
+    {
+      "type": 0,
+      "value": "제목"
+    }
+  ],
+  "web.admin.insights.problems.column.when": [
+    {
+      "type": 0,
+      "value": "시간"
+    }
+  ],
+  "web.admin.insights.problems.column.who": [
+    {
+      "type": 0,
+      "value": "사용자"
+    }
+  ],
+  "web.admin.insights.problems.column.withPicture": [
+    {
+      "type": 0,
+      "value": "화면 표시됨"
+    }
+  ],
+  "web.admin.insights.problems.coverage": [
+    {
+      "type": 5,
+      "value": "sessions_amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "세션 "
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": "개 중 "
+            },
+            {
+              "type": 1,
+              "value": "pictured"
+            },
+            {
+              "type": 0,
+              "value": "개에서 화면 표시가 보고됐어요."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "세션 "
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": "개 중 "
+            },
+            {
+              "type": 1,
+              "value": "pictured"
+            },
+            {
+              "type": 0,
+              "value": "개에서 화면 표시가 보고됐어요."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "세션 "
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": "개 중 "
+            },
+            {
+              "type": 1,
+              "value": "pictured"
+            },
+            {
+              "type": 0,
+              "value": "개에서 화면 표시가 보고됐어요."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 5,
+      "value": "unreported_amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "세션 "
+            },
+            {
+              "type": 1,
+              "value": "unreported"
+            },
+            {
+              "type": 0,
+              "value": "개는 보고를 보내지 않았어요."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "세션 "
+            },
+            {
+              "type": 1,
+              "value": "unreported"
+            },
+            {
+              "type": 0,
+              "value": "개는 보고를 보내지 않았어요."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "세션 "
+            },
+            {
+              "type": 1,
+              "value": "unreported"
+            },
+            {
+              "type": 0,
+              "value": "개는 보고를 보내지 않았어요."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 보고는 "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "부터 기록됐어요."
+    }
+  ],
+  "web.admin.insights.problems.empty.noProblems": [
+    {
+      "type": 0,
+      "value": "이 범위에 문제가 없어요."
+    }
+  ],
+  "web.admin.insights.problems.empty.noReports": [
+    {
+      "type": 0,
+      "value": "이 세션에는 사용할 수 있는 재생 보고가 없어요. 보고는 이번 업데이트부터 기록되고, Jellyfin 플레이어 등 일부 앱은 보고를 보내지 않아요."
+    }
+  ],
+  "web.admin.insights.problems.empty.noSessions": [
+    {
+      "type": 0,
+      "value": "이 범위에 세션이 없어요."
+    }
+  ],
+  "web.admin.insights.problems.evidence.noPicture": [
+    {
+      "type": 0,
+      "value": "시작 후 "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " 만에 화면 없이 중지됨"
+    }
+  ],
+  "web.admin.insights.problems.evidence.playerError": [
+    {
+      "type": 0,
+      "value": "플레이어 오류: "
+    },
+    {
+      "type": 1,
+      "value": "classification"
+    }
+  ],
+  "web.admin.insights.problems.evidence.serverEnded": [
+    {
+      "type": 0,
+      "value": "서버가 세션을 종료함"
+    }
+  ],
+  "web.admin.insights.problems.evidence.stalled": [
+    {
+      "type": 0,
+      "value": "재생 "
+    },
+    {
+      "type": 1,
+      "value": "played"
+    },
+    {
+      "type": 0,
+      "value": " 중 "
+    },
+    {
+      "type": 1,
+      "value": "stall"
+    },
+    {
+      "type": 0,
+      "value": " 멈춤("
+    },
+    {
+      "type": 1,
+      "value": "share"
+    },
+    {
+      "type": 0,
+      "value": "%)"
+    }
+  ],
+  "web.admin.insights.problems.filter.allReasons": [
+    {
+      "type": 0,
+      "value": "모든 사유"
+    }
+  ],
+  "web.admin.insights.problems.group.noConversion": [
+    {
+      "type": 0,
+      "value": "변환 없음"
+    }
+  ],
+  "web.admin.insights.problems.group.unknown": [
+    {
+      "type": 0,
+      "value": "알 수 없음"
+    }
+  ],
+  "web.admin.insights.problems.group.unverified": [
+    {
+      "type": 0,
+      "value": "("
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "개 확인 안 됨)"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.adaptationReason": [
+    {
+      "type": 0,
+      "value": "변환 사유"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.client": [
+    {
+      "type": 0,
+      "value": "클라이언트"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.device": [
+    {
+      "type": 0,
+      "value": "기기"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.hint": [
+    {
+      "type": 0,
+      "value": "행을 클릭하면 해당 항목으로 필터링해요"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.label": [
+    {
+      "type": 0,
+      "value": "그룹 기준"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.playMethod": [
+    {
+      "type": 0,
+      "value": "재생 방식"
+    }
+  ],
+  "web.admin.insights.problems.kind.endedBeforePicture": [
+    {
+      "type": 0,
+      "value": "화면 표시 전 종료"
+    }
+  ],
+  "web.admin.insights.problems.kind.failedStart": [
+    {
+      "type": 0,
+      "value": "시작 실패"
+    }
+  ],
+  "web.admin.insights.problems.kind.fault": [
+    {
+      "type": 0,
+      "value": "오류"
+    }
+  ],
+  "web.admin.insights.problems.kind.heavyBuffering": [
+    {
+      "type": 0,
+      "value": "심한 버퍼링"
+    }
+  ],
+  "web.admin.insights.problems.kind.notSupported": [
+    {
+      "type": 0,
+      "value": "지원되지 않음"
+    }
+  ],
+  "web.admin.insights.problems.kind.policy": [
+    {
+      "type": 0,
+      "value": "정책"
+    }
+  ],
+  "web.admin.insights.problems.policyRefusals": [
+    {
+      "type": 0,
+      "value": "정책에 따라 거부됨: "
+    },
+    {
+      "type": 1,
+      "value": "policy"
+    },
+    {
+      "type": 0,
+      "value": ". 문제로 집계하지 않아요."
+    }
+  ],
+  "web.admin.insights.problems.reason.adaptation_exhausted": [
+    {
+      "type": 0,
+      "value": "모든 경로를 이미 시도함"
+    }
+  ],
+  "web.admin.insights.problems.reason.adaptation_unavailable": [
+    {
+      "type": 0,
+      "value": "클라이언트가 재생할 수 있는 경로 없음"
+    }
+  ],
+  "web.admin.insights.problems.reason.audio_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "오디오를 변환할 수 없음"
+    }
+  ],
+  "web.admin.insights.problems.reason.audio_transcoding_disabled": [
+    {
+      "type": 0,
+      "value": "오디오 트랜스코딩 꺼짐"
+    }
+  ],
+  "web.admin.insights.problems.reason.bitrate_policy_unavailable": [
+    {
+      "type": 0,
+      "value": "비트레이트 제한 내 경로 없음"
+    }
+  ],
+  "web.admin.insights.problems.reason.capacity_unavailable": [
+    {
+      "type": 0,
+      "value": "사용 가능한 용량 없음"
+    }
+  ],
+  "web.admin.insights.problems.reason.client_hls_unsupported": [
+    {
+      "type": 0,
+      "value": "클라이언트에서 HLS 지원 안 됨"
+    }
+  ],
+  "web.admin.insights.problems.reason.conversion_tool_unavailable": [
+    {
+      "type": 0,
+      "value": "변환 도구 없음"
+    }
+  ],
+  "web.admin.insights.problems.reason.dv_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "Dolby Vision을 변환할 수 없음"
+    }
+  ],
+  "web.admin.insights.problems.reason.hdr_transcode_unsupported": [
+    {
+      "type": 0,
+      "value": "HDR을 트랜스코딩할 수 없음"
+    }
+  ],
+  "web.admin.insights.problems.reason.internal_error": [
+    {
+      "type": 0,
+      "value": "서버 오류"
+    }
+  ],
+  "web.admin.insights.problems.reason.local_transcode_disabled": [
+    {
+      "type": 0,
+      "value": "이 서버의 트랜스코딩 꺼짐"
+    }
+  ],
+  "web.admin.insights.problems.reason.no_alternate_version": [
+    {
+      "type": 0,
+      "value": "재생할 다른 버전 없음"
+    }
+  ],
+  "web.admin.insights.problems.reason.policy_denied": [
+    {
+      "type": 0,
+      "value": "서버 정책에 따라 거부됨"
+    }
+  ],
+  "web.admin.insights.problems.reason.route_capacity_unavailable": [
+    {
+      "type": 0,
+      "value": "경로에 용량 없음"
+    }
+  ],
+  "web.admin.insights.problems.reason.routing_policy_unsatisfied": [
+    {
+      "type": 0,
+      "value": "라우팅 정책에서 허용하는 경로 없음"
+    }
+  ],
+  "web.admin.insights.problems.reason.source_metadata_incomplete": [
+    {
+      "type": 0,
+      "value": "파일을 아직 분석하지 않음"
+    }
+  ],
+  "web.admin.insights.problems.reason.source_unavailable": [
+    {
+      "type": 0,
+      "value": "파일을 사용할 수 없음"
+    }
+  ],
+  "web.admin.insights.problems.reason.source_unreadable": [
+    {
+      "type": 0,
+      "value": "파일을 읽을 수 없음"
+    }
+  ],
+  "web.admin.insights.problems.reason.stream_limit_reached": [
+    {
+      "type": 0,
+      "value": "스트림 한도 도달"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_burn_in_source_unsupported": [
+    {
+      "type": 0,
+      "value": "자막 소스에서 번인할 수 없음"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_codec_unsupported": [
+    {
+      "type": 0,
+      "value": "지원되지 않는 자막 형식"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "자막을 번인할 수 없음"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_track_invalid": [
+    {
+      "type": 0,
+      "value": "유효하지 않은 자막 트랙"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_track_unavailable": [
+    {
+      "type": 0,
+      "value": "자막 트랙을 사용할 수 없음"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_unavailable_in_version": [
+    {
+      "type": 0,
+      "value": "이 버전에 자막 없음"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcode_limit_reached": [
+    {
+      "type": 0,
+      "value": "트랜스코딩 한도 도달"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcode_node_unavailable": [
+    {
+      "type": 0,
+      "value": "사용 가능한 트랜스코딩 노드 없음"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcode_start_failed": [
+    {
+      "type": 0,
+      "value": "트랜스코딩 시작 실패"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcoding_disabled": [
+    {
+      "type": 0,
+      "value": "트랜스코딩 꺼짐"
+    }
+  ],
+  "web.admin.insights.problems.reason.video_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "비디오를 변환할 수 없음"
+    }
+  ],
+  "web.admin.insights.problems.recentProblems": [
+    {
+      "type": 0,
+      "value": "최근 문제"
+    }
+  ],
+  "web.admin.insights.problems.refusalRetention": [
+    {
+      "type": 0,
+      "value": "거부된 시작은 90일 동안 보관해요."
+    }
+  ],
+  "web.admin.insights.problems.refusedStarts": [
+    {
+      "type": 0,
+      "value": "거부된 시작"
+    }
+  ],
+  "web.admin.insights.problems.truncated.groups": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "세션이 가장 많은 그룹 "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": "개를 표시해요."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "세션이 가장 많은 그룹 "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": "개를 표시해요."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "세션이 가장 많은 그룹 "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": "개를 표시해요."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 더 보려면 범위나 필터를 좁히세요."
+    }
+  ],
+  "web.admin.insights.problems.truncated.newest": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "최신 행 "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": "개를 표시해요."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "최신 행 "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": "개를 표시해요."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "최신 행 "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": "개를 표시해요."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 더 보려면 범위나 필터를 좁히세요."
+    }
+  ],
+  "web.admin.insights.problems.unverifiedTooltip": [
+    {
+      "type": 0,
+      "value": "이번 업데이트 전에 로드된 Silo Web 플레이어는 차단된 자동 재생을 버퍼링으로 집계할 수 있어요. 페이지를 새로고침할 때까지 해당 버퍼링 수치는 제외돼요."
+    }
+  ],
   "web.admin.insights.range.1y": [
     {
       "type": 0,
@@ -45271,6 +46273,12 @@
     {
       "type": 0,
       "value": "사용자"
+    }
+  ],
+  "web.admin.insights.tabs.problems": [
+    {
+      "type": 0,
+      "value": "문제"
     }
   ],
   "web.admin.insights.tabs.titles": [
@@ -63975,6 +64983,18 @@
       "value": "일반"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
+    {
+      "type": 0,
+      "value": "콘텐츠 페이지에 방영됐지만 라이브러리에 없는 에피소드와 시즌, 아직 방영되지 않은 에피소드와 시즌을 표시해요."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.label": [
+    {
+      "type": 0,
+      "value": "누락 및 방영 예정 에피소드 표시"
+    }
+  ],
   "web.admin.settings.libraryMetadata.maturity.description": [
     {
       "type": 0,
@@ -64491,6 +65511,12 @@
     {
       "type": 0,
       "value": "설정"
+    }
+  ],
+  "web.admin.settings.markers.provider.sharingOnly": [
+    {
+      "type": 0,
+      "value": "공유만 함"
     }
   ],
   "web.admin.settings.markers.provider.statsAcceptanceRate": [
@@ -72804,6 +73830,18 @@
     {
       "type": 0,
       "value": "삭제하지 못했어요."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "이 서버에 아직 진행 중인 요청이 있어요. 요청이 끝날 때까지 기다리거나 먼저 서버를 비활성화하세요. 비활성화된 서버를 삭제하면 요청이 실패로 표시되어 다시 시도할 수 있어요."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "라우팅 규칙이 아직 이 서버로 요청을 보내고 있어요. 서버를 삭제하기 전에 규칙이 다른 곳으로 요청을 보내도록 변경하세요. 표준 라우팅에서는 이 규칙이 일시중지돼요. 규칙을 변경하려면 고급 라우팅으로 전환하세요."
     }
   ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [
@@ -108615,6 +109653,255 @@
       "value": "예"
     }
   ],
+  "web.detail.missing.aired": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " 방영"
+    }
+  ],
+  "web.detail.missing.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", 누락됨, "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " 방영"
+    }
+  ],
+  "web.detail.missing.fold": [
+    {
+      "type": 0,
+      "value": "접기"
+    }
+  ],
+  "web.detail.missing.notifyHint": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "에 대한 요청이 이미 있어요. 요청이 완료되면 알림을 받으세요."
+    }
+  ],
+  "web.detail.missing.notifyMe": [
+    {
+      "type": 0,
+      "value": "알림 받기"
+    }
+  ],
+  "web.detail.missing.notifying": [
+    {
+      "type": 0,
+      "value": "알림 받는 중"
+    }
+  ],
+  "web.detail.missing.request": [
+    {
+      "type": 0,
+      "value": "요청"
+    }
+  ],
+  "web.detail.missing.requestHint": [
+    {
+      "type": 0,
+      "value": "누락된 에피소드가 있는 "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " 전체를 요청해요."
+    }
+  ],
+  "web.detail.missing.requested": [
+    {
+      "type": 0,
+      "value": "요청됨"
+    }
+  ],
+  "web.detail.missing.requesting": [
+    {
+      "type": 0,
+      "value": "요청 중…"
+    }
+  ],
+  "web.detail.missing.showAll": [
+    {
+      "type": 0,
+      "value": "모두 보기"
+    }
+  ],
+  "web.detail.missing.stackAired": [
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": " 방영"
+    }
+  ],
+  "web.detail.missing.stackCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "누락된 에피소드 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.missing.stackDateRange": [
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackLabel": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "누락된 에피소드 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "부터 "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": "까지. 모두 보기."
+    }
+  ],
+  "web.detail.missing.stackLabelOneDay": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "누락된 에피소드 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ". 모두 보기."
+    }
+  ],
+  "web.detail.missing.stopNotifyHint": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "에 대한 요청이 이미 있어요. 요청 전체의 알림을 끄세요."
+    }
+  ],
+  "web.detail.missing.tag": [
+    {
+      "type": 0,
+      "value": "누락"
+    }
+  ],
   "web.detail.overview.byAuthors": [
     {
       "type": 0,
@@ -109073,6 +110360,194 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.detail.seasons.missingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", 누락됨. "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "에피소드 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개 방영됨"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.detail.seasons.missingMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "에피소드 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개 방영됨"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRun": [
+    {
+      "type": 0,
+      "value": "시즌 "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": " 누락"
+    }
+  ],
+  "web.detail.seasons.missingRunCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "시즌 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRunFold": [
+    {
+      "type": 0,
+      "value": "접기"
+    }
+  ],
+  "web.detail.seasons.missingRunLabel": [
+    {
+      "type": 0,
+      "value": "시즌 "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "부터 "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": "까지 누락됨, "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "시즌 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ". 모두 보기."
+    }
+  ],
+  "web.detail.seasons.missingRunTitle": [
+    {
+      "type": 0,
+      "value": "시즌 "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.seasons.missingTag": [
+    {
+      "type": 0,
+      "value": "누락"
+    }
+  ],
   "web.detail.seasons.navigationRegion": [
     {
       "type": 0,
@@ -109131,6 +110606,30 @@
     {
       "type": 0,
       "value": "개"
+    }
+  ],
+  "web.detail.seasons.upcomingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", 방영 예정. "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " 첫 방영."
+    }
+  ],
+  "web.detail.seasons.upcomingTag": [
+    {
+      "type": 0,
+      "value": "방영 예정"
     }
   ],
   "web.detail.seasons.watchedCount": [
@@ -109501,6 +111000,73 @@
     {
       "type": 0,
       "value": "번역 중…"
+    }
+  ],
+  "web.detail.upcoming.airs": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " 방영 예정"
+    }
+  ],
+  "web.detail.upcoming.airsToday": [
+    {
+      "type": 0,
+      "value": "오늘 방영"
+    }
+  ],
+  "web.detail.upcoming.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " 방영 예정"
+    }
+  ],
+  "web.detail.upcoming.inDays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "일 후"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.upcoming.tag": [
+    {
+      "type": 0,
+      "value": "방영 예정"
+    }
+  ],
+  "web.detail.upcoming.tomorrow": [
+    {
+      "type": 0,
+      "value": "내일"
     }
   ],
   "web.detail.versions.editionButton": [
@@ -124369,6 +125935,36 @@
       "value": "이 인물을 불러올 수 없어요"
     }
   ],
+  "web.person.missingEmpty": [
+    {
+      "type": 0,
+      "value": "라이브러리 밖에 표시할 작품이 없어요."
+    }
+  ],
+  "web.person.missingLoadFailed": [
+    {
+      "type": 0,
+      "value": "라이브러리에 없는 작품을 불러올 수 없어요."
+    }
+  ],
+  "web.person.missingRequestStatusFailed": [
+    {
+      "type": 0,
+      "value": "요청이 켜져 있는지 확인할 수 없어 지금은 이 작품을 요청할 수 없어요."
+    }
+  ],
+  "web.person.missingRequestsOff": [
+    {
+      "type": 0,
+      "value": "이 서버에서 요청이 꺼져 있어 이 작품을 요청할 수 없어요."
+    }
+  ],
+  "web.person.missingUnlinked": [
+    {
+      "type": 0,
+      "value": "이 인물이 TMDB에 연결되어 있지 않아 라이브러리에 없는 작품을 표시할 수 없어요."
+    }
+  ],
   "web.person.notFoundTitle": [
     {
       "type": 0,
@@ -124427,6 +126023,18 @@
     {
       "type": 0,
       "value": "이 인물을 볼 수 없어요"
+    }
+  ],
+  "web.person.viewInLibrary": [
+    {
+      "type": 0,
+      "value": "라이브러리에 있음"
+    }
+  ],
+  "web.person.viewMissing": [
+    {
+      "type": 0,
+      "value": "라이브러리에 없음"
     }
   ],
   "web.player.audioMenu.defaultBadge": [
@@ -126511,6 +128119,12 @@
     {
       "type": 0,
       "value": "관리자가 이 재생 세션을 종료했어요."
+    }
+  ],
+  "web.player.session.endedNoProgress": [
+    {
+      "type": 0,
+      "value": "너무 오래 멈춰 있어서 재생이 중지됐어요."
     }
   ],
   "web.player.session.endedPausedTimeout": [
@@ -132862,12 +134476,6 @@
       "value": "바로가기를 초기화할 수 없어요"
     }
   ],
-  "web.settings.cardOverlay.saveFailed": [
-    {
-      "type": 0,
-      "value": "이 설정을 저장할 수 없어요"
-    }
-  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -132958,12 +134566,6 @@
     {
       "type": 0,
       "value": " 배지가 켜져 있는 동안 숨겨져요."
-    }
-  ],
-  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
-    {
-      "type": 0,
-      "value": "이 설정을 불러올 수 없어요. 페이지를 새로고침해 다시 시도해 주세요."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [

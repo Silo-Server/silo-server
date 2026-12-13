@@ -12,14 +12,18 @@ import {
   supportsContainerQueryUnits,
 } from "./overlayScale";
 
+// The fields this corner reads, so a season's watch rollup fits as well as a
+// card's user state.
+type WatchStatusState = Pick<MediaItemUserState, "played" | "watched_count" | "unplayed_count">;
+
 interface CardWatchStatusProps {
-  userState: MediaItemUserState | undefined;
+  userState: WatchStatusState | undefined;
 }
 
 // The episodes a started, unfinished series or season has left, or null.
 // An untouched one shows nothing unless the profile opts in (see
 // UnstartedEpisodeCount): by default its count would be on every new show.
-function remainingEpisodes(userState: MediaItemUserState | undefined): number | null {
+function remainingEpisodes(userState: WatchStatusState | undefined): number | null {
   if (!userState || userState.played) return null;
   const watched = userState.watched_count ?? 0;
   const left = userState.unplayed_count ?? 0;
@@ -27,7 +31,7 @@ function remainingEpisodes(userState: MediaItemUserState | undefined): number | 
 }
 
 // The episodes of a series or season the profile hasn't started, or null.
-function unstartedEpisodes(userState: MediaItemUserState | undefined): number | null {
+function unstartedEpisodes(userState: WatchStatusState | undefined): number | null {
   if (!userState || userState.played) return null;
   const left = userState.unplayed_count ?? 0;
   return userState.watched_count === 0 && left > 0 ? left : null;

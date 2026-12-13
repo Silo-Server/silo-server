@@ -216,7 +216,7 @@ export function ProviderTile({
         >
           {mark}
         </span>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-[1_1_6rem]">
           <div className="flex flex-wrap items-center gap-2">
             <h3 id={headingId} className="truncate text-sm font-medium">
               {name}

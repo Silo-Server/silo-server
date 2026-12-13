@@ -194,6 +194,31 @@ before the header was added keep none, and a header-less object limits only how
 long a URL is reused. Offline-download artwork answers the private 7-day value,
 and branding and overlay images the public 30-day value.
 
+## Profile avatars
+
+`GET /api/v2/profiles` returns `farm_avatars_supported: true` when the client
+can offer these presets. Hide the picker when the flag is absent. The upload
+capability, `avatar_upload_enabled`, is independent.
+
+Send `avatar` as `preset:farm-<id>` on profile creation or update. The
+profile and admin responses return the same reference, `avatar_source` set to
+`preset`, and a server-relative `avatar_url` such as
+`/profile-avatars/farm-cow.png`. Each PNG is 256 by 256 pixels. The IDs are
+
+| Category | IDs |
+|---|---|
+| Animals | cow, hen, pig, sheep, horse, sheepdog, cat, duck, goat, donkey, rabbit, alpaca |
+| Farmers | bea, otis, june, kit, dev, rosa, max, malik, hana, samir, lou, amina, tala, luis, mei, arun |
+| Harvest | corn, pumpkin, apple, carrot |
+| Buildings | barn, silo, windmill, farmhouse |
+| Machines | tractor, harvester, pickup, loader |
+
+The server maps old numbered and DiceBear presets to an animal by profile ID
+on reads and writes. Renaming a profile keeps its animal. A user can replace
+it with any preset or upload. Omit `avatar` on unrelated edits, send
+`null` to clear it, and use the avatar upload operation for custom images.
+An empty profile picture leaves clients free to show initials.
+
 ## Capability endpoint
 
 ```http

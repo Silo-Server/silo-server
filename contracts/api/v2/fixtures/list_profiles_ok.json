@@ -3,8 +3,8 @@
     {
       "id": "p-owner",
       "name": "Laura",
-      "avatar": "preset:fox",
-      "avatar_url": "/avatars/presets/fox.png",
+      "avatar": "preset:farm-cow",
+      "avatar_url": "/profile-avatars/farm-cow.png",
       "avatar_source": "preset",
       "has_pin": false,
       "is_child": false,
@@ -35,5 +35,6 @@
   "avatar_upload_enabled": false,
   "max_advisory_age_supported": true,
   "require_advisory_age_supported": true,
-  "requests_allowed_supported": true
+  "requests_allowed_supported": true,
+  "farm_avatars_supported": true
 }

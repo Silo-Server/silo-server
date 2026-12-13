@@ -3,6 +3,7 @@ import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 import { Select as SelectPrimitive } from "radix-ui";
 
 import { cn } from "@/lib/utils";
+import { DialogPortalsSuspended } from "./portal-container-context";
 
 function Select({ onValueChange, ...props }: React.ComponentProps<typeof SelectPrimitive.Root>) {
   return (
@@ -67,6 +68,7 @@ function SelectContent({
   align = "center",
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.Content>) {
+  if (React.useContext(DialogPortalsSuspended)) return null;
   return (
     <SelectPrimitive.Portal>
       <SelectPrimitive.Content

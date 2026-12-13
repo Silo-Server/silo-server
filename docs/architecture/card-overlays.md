@@ -72,7 +72,7 @@ and wide cards never do. "Started" means the profile has watched at least one ep
 finished; the counts come from `user_state.watched_count` and `user_state.unplayed_count`, which the
 v2 catalog sends only for a series or season the profile has not finished. By default an untouched
 show shows nothing, so a library of new shows is not covered in numbers. A profile that turns on
-`ui.card_unstarted_episode_counts` (settings revision 33; only the web reads it so far) also sees
+`ui.card_unstarted_episode_counts` (settings revision 34; only the web reads it so far) also sees
 the episode count on a series or season it has not started (`watched_count` 0). Only those posters
 read the setting, so it costs the other cards nothing.
 
