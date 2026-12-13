@@ -106,7 +106,10 @@ func (s *TranscodeSession) prefetchWaits(segNum int, progress SegmentProgress, n
 	if waitingBelow {
 		return true
 	}
-	if !nearFrontier {
+	// With no measured rate, the real-time estimate cannot justify a
+	// forward seek waiting on an already late first interval.
+	if !nearFrontier || (progress.ProducedHead == progress.StartSegmentNumber &&
+		now.Sub(progress.LastProducedAt) > staleProducedWindow(progress.SegmentDuration)) {
 		return false
 	}
 	return time.Duration(segNum-progress.ProducedHead)*s.productionInterval(progress) <= activeSegmentWait
@@ -184,6 +187,7 @@ func (s *TranscodeSession) videoPrefetchWaits(segNum int) bool {
 	return s.prefetchWaits(segNum, s.SegmentProgress(now), now)
 }
 
+// producedOutputStale reports when to restart a running encoder.
 // A slow encode can take longer than the usual stale window to write one
 // segment. Allow two measured intervals plus grace, but never extend the
 // window beyond the time a request waits for the segment.

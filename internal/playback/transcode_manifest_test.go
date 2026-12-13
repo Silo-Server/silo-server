@@ -814,6 +814,12 @@ var segmentRecoveryDecisionCases = []struct {
 		check: waitsWithoutRestart,
 	},
 	{
+		name:    "restarts for a forward seek when the first segment is stale and rate is unknown",
+		setup:   producedRun(41, 41, 7*time.Second, 6*time.Second),
+		running: true, startSegment: 41, requestFrontier: 41, request: 44,
+		wantReason: "request_beyond_produced_window",
+	},
+	{
 		name:    "waits for the second segment before a production rate is known",
 		setup:   producedRun(41, 41, 7*time.Second, 6*time.Second),
 		running: true, startSegment: 41, waiting: []int{42}, request: 42,
