@@ -3869,8 +3869,8 @@ func (h *ItemsHandler) loadResumeViaSections(ctx context.Context, session *Sessi
 	if err != nil {
 		return nil, 0, err
 	}
-	dtos := h.finishProgressPage(ctx, session, hydrated, query, libraryID)
-	return dtos, len(dtos), nil
+	dtos, err := h.finishProgressPage(ctx, session, hydrated, query, libraryID, false)
+	return dtos, len(dtos), err
 }
 
 type progressHydratedItem struct {
@@ -3930,7 +3930,8 @@ func (h *ItemsHandler) loadParentResume(ctx context.Context, session *Session, q
 	if query.limit > 0 && len(page) > query.limit {
 		page = page[:query.limit]
 	}
-	return h.finishProgressPage(ctx, session, page, query, nil), total, nil
+	dtos, err := h.finishProgressPage(ctx, session, page, query, nil, false)
+	return dtos, total, err
 }
 
 // sortedTypeSet returns the (already lowercased) keys of a type set in a stable
@@ -4030,7 +4031,8 @@ func (h *ItemsHandler) loadProgressFromOffset(ctx context.Context, session *Sess
 		}
 		offset += rawCount
 	}
-	return h.finishProgressPage(ctx, session, result, query, nil), 0, nil
+	dtos, err := h.finishProgressPage(ctx, session, result, query, nil, false)
+	return dtos, 0, err
 }
 
 func (h *ItemsHandler) loadProgressPage(ctx context.Context, session *Session, status string, query itemsQuery, typeSet map[string]bool, libraryID *int) ([]baseItemDTO, int, error) {
@@ -4048,11 +4050,6 @@ func (h *ItemsHandler) loadProgressPage(ctx context.Context, session *Session, s
 	// Use the visible-row scan even without totals so StartIndex skips only
 	// items the profile can see.
 	allPlayed := status == progressStatusCompleted && query.limitDefaulted
-	// Movie and episode progress rows already carry their own provider IDs.
-	// Avoid loading details for the entire history on a provider-only import.
-	if allPlayed && len(query.requestedFields) == 1 && query.requestedFields["providerids"] {
-		query.needsDetailFields = false
-	}
 	if !allPlayed && len(typeSet) == 0 && libraryID == nil && !query.enableTotalRecordCount && (!resumeFiltered || query.startIndex == 0) {
 		return h.loadProgressFromOffset(ctx, session, status, query, resumeFiltered)
 	}
@@ -4141,37 +4138,53 @@ func (h *ItemsHandler) loadProgressPage(ctx context.Context, session *Session, s
 	if query.enableTotalRecordCount {
 		total = matchedCount
 	}
-	return h.finishProgressPage(ctx, session, items, query, libraryID), total, nil
+	dtos, err := h.finishProgressPage(ctx, session, items, query, libraryID, allPlayed)
+	return dtos, total, err
 }
 
 // finishProgressPage upgrades the returned page to detail-mapped DTOs when
 // the client asked for detail-level Fields, then unwraps to the DTO slice.
-func (h *ItemsHandler) finishProgressPage(ctx context.Context, session *Session, page []progressHydratedItem, query itemsQuery, libraryID *int) []baseItemDTO {
+func (h *ItemsHandler) finishProgressPage(ctx context.Context, session *Session, page []progressHydratedItem, query itemsQuery, libraryID *int, allPlayed bool) ([]baseItemDTO, error) {
 	if query.needsDetailFields {
 		for batch := range slices.Chunk(page, progressBatchMax) {
-			if ctx.Err() != nil {
+			if err := ctx.Err(); err != nil {
+				if allPlayed {
+					return nil, err
+				}
 				break
 			}
-			h.upgradeProgressPageToDetail(ctx, session, batch, query, libraryID)
+			if err := h.upgradeProgressPageToDetail(ctx, session, batch, query, libraryID, allPlayed); err != nil {
+				return nil, err
+			}
 		}
 	}
 	dtos := make([]baseItemDTO, 0, len(page))
 	for _, item := range page {
 		dtos = append(dtos, item.dto)
 	}
-	return dtos
+	return dtos, nil
 }
 
 // upgradeProgressPageToDetail enriches one batch of visible results. Infuse
 // and SenPlayer need MediaSources in the listing. A watched list can span
 // the entire history, so keep detail lookups and their fallback bounded.
-func (h *ItemsHandler) upgradeProgressPageToDetail(ctx context.Context, session *Session, page []progressHydratedItem, query itemsQuery, libraryID *int) {
+func (h *ItemsHandler) upgradeProgressPageToDetail(ctx context.Context, session *Session, page []progressHydratedItem, query itemsQuery, libraryID *int, allPlayed bool) error {
 	limit := len(page)
 	upgradeIDs := make([]string, 0, limit)
 	for i := 0; i < limit; i++ {
 		upgradeIDs = append(upgradeIDs, page[i].contentID)
 	}
-	detailsByID := h.batchListItemDetails(ctx, session, upgradeIDs, libraryID, query.requestedFields)
+	var detailsByID map[string]*upstreamItemDetail
+	if allPlayed {
+		// A failed import must not retry the entire history one item at a time.
+		var err error
+		detailsByID, err = h.content.GetItemDetailsByIDs(ctx, session, upgradeIDs, libraryID, detailBatchOptions{Fields: query.requestedFields})
+		if err != nil {
+			return err
+		}
+	} else {
+		detailsByID = h.batchListItemDetails(ctx, session, upgradeIDs, libraryID, query.requestedFields)
+	}
 	for i := 0; i < limit; i++ {
 		detail, ok := detailsByID[page[i].contentID]
 		if !ok || detail == nil {
@@ -4183,6 +4196,7 @@ func (h *ItemsHandler) upgradeProgressPageToDetail(ctx context.Context, session 
 		}
 		page[i].dto = dto
 	}
+	return nil
 }
 
 func (h *ItemsHandler) hydrateProgressItems(ctx context.Context, session *Session, entries []upstreamProgress, fields map[string]bool, libraryID *int) ([]progressHydratedItem, error) {

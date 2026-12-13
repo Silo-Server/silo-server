@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"testing"
 
@@ -173,25 +175,31 @@ func TestPlayedItemsPagination(t *testing.T) {
 	userData := &resumeFilteringUserData{}
 	items := map[string]*models.MediaItem{"series-1": {ContentID: "series-1", Type: "series", TvdbID: "999"}}
 	episodes := &mixedBrowseEpisodes{}
+	content := &equivalencePageContent{details: make(map[string]*upstreamItemDetail)}
 	var names []string
 	for i := range 210 {
 		id := fmt.Sprintf("movie-%d", i)
 		if i == 199 || i == 200 {
 			id = fmt.Sprintf("episode-%d", i)
 			episodes.all = append(episodes.all, &models.Episode{ContentID: id, SeriesID: "series-1", Title: id, TvdbID: fmt.Sprint(i)})
+			detail := richTestDetail(id, "episode", id)
+			detail.TvdbID = fmt.Sprint(i)
+			content.details[id] = &detail
 		} else {
 			items[id] = &models.MediaItem{ContentID: id, Type: "movie", Title: id, ImdbID: fmt.Sprintf("tt%d", i)}
+			detail := richTestDetail(id, "movie", id)
+			detail.ImdbID = items[id].ImdbID
+			content.details[id] = &detail
 		}
 		userData.entries = append(userData.entries, upstreamProgress{MediaItemID: id, Completed: true})
 		names = append(names, id)
 	}
 	h := resumeTestHandler(userData, items)
 	h.episodeRepo = episodes
-	detailCalls := 0
-	h.content = &detailsContent{detail: func(id string) upstreamItemDetail {
-		detailCalls++
-		return richTestDetail(id, "movie", id)
-	}}
+	h.content = content
+	// The catalog detail carries the profile's localized title.
+	content.details["movie-0"].Title = "Le film"
+	names[0] = "Le film"
 	for _, tc := range []struct {
 		params            string
 		start, end, total int
@@ -203,14 +211,18 @@ func TestPlayedItemsPagination(t *testing.T) {
 		{"&StartIndex=3&EnableTotalRecordCount=false", 3, 210, 0},
 		{"&StartIndex=3&Limit=2&EnableTotalRecordCount=false", 3, 5, 0},
 	} {
-		detailCalls = 0
 		got := performItemsRequest(t, h, "/Items?recursive=true&IsPlayed=true&fields=ProviderIds"+tc.params)
 		if got.StartIndex != tc.start || got.TotalRecordCount != tc.total || !slices.Equal(dtoNames(got.Items), names[tc.start:tc.end]) {
 			t.Fatalf("%q: got %d items at %d, total %d; want items [%d:%d], total %d", tc.params, len(got.Items), got.StartIndex, got.TotalRecordCount, tc.start, tc.end, tc.total)
 		}
 		if tc.params == "" {
-			if detailCalls != 0 {
-				t.Errorf("ProviderIds alone loaded %d details", detailCalls)
+			if content.batchCalls != 2 || content.perItemCalls != 0 {
+				t.Errorf("210 watched items: %d batches, %d single lookups", content.batchCalls, content.perItemCalls)
+			}
+			limited := performItemsRequest(t, h, "/Items?recursive=true&IsPlayed=true&fields=ProviderIds&Limit=24")
+			movie := got.Items[0]
+			if !movie.CanDownload || !movie.HasSubtitles || movie.Container != "mkv" || marshalItemJSON(t, movie) != marshalItemJSON(t, limited.Items[0]) {
+				t.Errorf("watched movie differs from playable paged item: %s", marshalItemJSON(t, movie))
 			}
 			for _, check := range []struct {
 				index     int
@@ -227,5 +239,30 @@ func TestPlayedItemsPagination(t *testing.T) {
 		if len(got.Items) <= i || len(got.Items[i].People) == 0 {
 			t.Errorf("item %d missing requested People", i)
 		}
+	}
+}
+
+func TestPlayedItemsDetailFailure(t *testing.T) {
+	userData := &resumeFilteringUserData{}
+	items := make(map[string]*models.MediaItem)
+	for i := range 210 {
+		id := fmt.Sprintf("movie-%d", i)
+		items[id] = &models.MediaItem{ContentID: id, Type: "movie", Title: id}
+		userData.entries = append(userData.entries, upstreamProgress{MediaItemID: id, Completed: true})
+	}
+	h := resumeTestHandler(userData, items)
+	content := newEquivalenceContent(true)
+	h.content = content
+	const path = "/Items?IsPlayed=true&Fields=MediaSources"
+	req := httptest.NewRequest(http.MethodGet, path, nil)
+	req = req.WithContext(context.WithValue(req.Context(), compatSessionKey, collectionsTestSession()))
+	rec := httptest.NewRecorder()
+	h.HandleItems(rec, req)
+	if rec.Code != http.StatusBadGateway || content.batchCalls != 1 || content.perItemCalls != 0 {
+		t.Errorf("failed import: HTTP %d, %d batches, %d single lookups", rec.Code, content.batchCalls, content.perItemCalls)
+	}
+	page := performItemsRequest(t, h, path+"&Limit=2")
+	if len(page.Items) != 2 || !page.Items[1].CanDownload {
+		t.Error("explicit page lost playable fallback")
 	}
 }
