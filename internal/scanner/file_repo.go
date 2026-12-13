@@ -3946,6 +3946,24 @@ func clearContentLinksByPathPrefix(ctx context.Context, tx pgx.Tx, folderID int,
 	return cleared, nil
 }
 
+// EpisodeLinkRoot limits a queue worker to the files whose grouping it
+// validated. A full metadata refresh uses the zero value for the series.
+type EpisodeLinkRoot struct {
+	FolderID int
+	Path     string
+}
+
+type episodeLinkRootKey struct{}
+
+func WithEpisodeLinkRoot(ctx context.Context, root EpisodeLinkRoot) context.Context {
+	return context.WithValue(ctx, episodeLinkRootKey{}, root)
+}
+
+func EpisodeLinkRootFromContext(ctx context.Context) EpisodeLinkRoot {
+	root, _ := ctx.Value(episodeLinkRootKey{}).(EpisodeLinkRoot)
+	return root
+}
+
 // UpdateEpisodeLink fills a missing link only while the file still belongs
 // to the episode's series. Only a path change needs a moved-file retry.
 func (r *FileRepository) UpdateEpisodeLink(ctx context.Context, fileID int, filePath, episodeID string, seasonNum, episodeNum int) error {
@@ -3955,15 +3973,16 @@ func (r *FileRepository) UpdateEpisodeLink(ctx context.Context, fileID int, file
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 
+	root := EpisodeLinkRootFromContext(ctx)
 	var currentPath, currentSeries, episodeSeries string
 	var linked bool
 	if err := tx.QueryRow(ctx, `
 		SELECT mf.file_path, COALESCE(mf.content_id, ''), mf.episode_id IS NOT NULL, e.series_id
 		FROM media_files mf
 		JOIN episodes e ON e.content_id = $2
-		WHERE mf.id = $1
+		WHERE mf.id = $1 AND ($3::int = 0 OR (mf.media_folder_id = $3 AND mf.observed_root_path = $4))
 		FOR UPDATE OF mf
-	`, fileID, episodeID).Scan(&currentPath, &currentSeries, &linked, &episodeSeries); err != nil {
+	`, fileID, episodeID, root.FolderID, root.Path).Scan(&currentPath, &currentSeries, &linked, &episodeSeries); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -4020,6 +4039,7 @@ func (r *FileRepository) UpdateEpisodeLink(ctx context.Context, fileID int, file
 // matching episode rows in one statement. Files that still lack persisted
 // season/episode hints remain unlinked for the slower fallback path.
 func (r *FileRepository) BulkLinkEpisodesBySeries(ctx context.Context, seriesContentID string) (int, error) {
+	root := EpisodeLinkRootFromContext(ctx)
 	var linked int
 	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		// Lock the candidates in id order first, the order curated rebind,
@@ -4030,6 +4050,7 @@ func (r *FileRepository) BulkLinkEpisodesBySeries(ctx context.Context, seriesCon
 		WITH locked AS (
 			SELECT id FROM media_files
 			WHERE content_id = $1
+			  AND ($2::int = 0 OR (media_folder_id = $2 AND observed_root_path = $3))
 			  AND episode_id IS NULL
 			  AND missing_since IS NULL
 			  AND season_number IS NOT NULL
@@ -4066,10 +4087,12 @@ func (r *FileRepository) BulkLinkEpisodesBySeries(ctx context.Context, seriesCon
 			RETURNING episode_id
 		)
 		SELECT (SELECT COUNT(*) FROM updated), EXISTS (SELECT 1 FROM inserted)
-	`, seriesContentID).Scan(&linked, &addedLinks); err != nil {
+	`, seriesContentID, root.FolderID, root.Path).Scan(&linked, &addedLinks); err != nil {
 			return err
 		}
-		spannedSeriesIDs, err := catalog.InsertSpannedEpisodeMemberships(ctx, tx, "mf.content_id = $1", seriesContentID)
+		spannedSeriesIDs, err := catalog.InsertSpannedEpisodeMemberships(ctx, tx,
+			"mf.content_id = $1 AND ($2::int = 0 OR (mf.media_folder_id = $2 AND mf.observed_root_path = $3))",
+			seriesContentID, root.FolderID, root.Path)
 		if err != nil {
 			return err
 		}
@@ -4220,10 +4243,12 @@ func (r *FileRepository) FindContentIDByGroupKey(
 // episode_id. These files belong to a series but haven't been linked to a
 // specific episode yet.
 func (r *FileRepository) ListBySeriesUnlinked(ctx context.Context, seriesContentID string) ([]*models.MediaFile, error) {
+	root := EpisodeLinkRootFromContext(ctx)
 	query := `SELECT ` + fileColumns + ` FROM media_files
 		WHERE content_id = $1 AND episode_id IS NULL AND missing_since IS NULL
+		  AND ($2::int = 0 OR (media_folder_id = $2 AND observed_root_path = $3))
 		ORDER BY file_path ASC`
-	rows, err := r.pool.Query(ctx, query, seriesContentID)
+	rows, err := r.pool.Query(ctx, query, seriesContentID, root.FolderID, root.Path)
 	if err != nil {
 		return nil, fmt.Errorf("querying unlinked series files: %w", err)
 	}

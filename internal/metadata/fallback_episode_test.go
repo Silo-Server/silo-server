@@ -8,10 +8,12 @@ import (
 	"sort"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/scanner"
 )
 
 // ---------------------------------------------------------------------------
@@ -859,6 +861,36 @@ func TestFallbackEpisode_PartialProviderCoverageKeepsScannerEpisodes(t *testing.
 	if len(allEpisodes) != 3 {
 		t.Errorf("expected 3 total episodes, got %d", len(allEpisodes))
 	}
+}
+
+func TestConcurrentEpisodeRepairsRunForEachRoot(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		service := &MetadataService{}
+		started := make(chan string, 2)
+		release := make(chan struct{})
+		service.hooks.ensureSeriesEpisodeLinks = func(ctx context.Context, _ string) error {
+			started <- scanner.EpisodeLinkRootFromContext(ctx).Path
+			<-release
+			return nil
+		}
+		for _, path := range []string{"/tv/A", "/tv/B"} {
+			ctx := scanner.WithEpisodeLinkRoot(t.Context(), scanner.EpisodeLinkRoot{FolderID: 1, Path: path})
+			go func() {
+				if err := service.ensureSeriesEpisodeLinks(ctx, "series"); err != nil {
+					t.Error(err)
+				}
+			}()
+			synctest.Wait()
+		}
+		if len(started) != 1 {
+			t.Error("the two roots wrote to the same series concurrently")
+		}
+		close(release)
+		synctest.Wait()
+		if len(started) != 2 || <-started != "/tv/A" || <-started != "/tv/B" {
+			t.Error("the second root did not get its own link pass")
+		}
+	})
 }
 
 func TestEnsureSeriesEpisodeLinks_CoalescesConcurrentFallbackWork(t *testing.T) {

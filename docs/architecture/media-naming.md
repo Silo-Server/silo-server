@@ -153,7 +153,10 @@ episode already available in a library. Ambiguous names create no jobs. The work
 resolves the name again when it claims the root. If discovery cannot read the
 candidates, it queues the affected files for a worker retry so unrelated matches
 can proceed. A link write checks the file's current path, series and missing
-episode link under a row lock.
+episode link under a row lock. Queue jobs only link files in the library and root
+whose grouping they checked. Jobs for different roots of the same series serialize
+their writes, but each root gets its own pass. Full refreshes and completeness
+checks still cover the whole series.
 
 An unchanged scan skips the quiet-window flush. A root needing only link repairs is due
 immediately, subject to existing leases and backoff. A new arrival restarts the
@@ -175,7 +178,8 @@ Before matching a queued series root, `MatchWorker.processSeriesRoot`
 and its files now parse to different series titles, or an anonymous sibling such as `E02.mkv`
 sits beside a file-rooted show, the worker records a `candidate_rejected` failure ("filenames
 identify different series within the queued root; rescan the library to update file grouping")
-and does not relink anything. The one exception is `seriesRootHasManualGroupIdentity`: every
+and does not relink anything. A repair of an already parked root preserves the
+original failure instead of recording a new rejection. The one exception is `seriesRootHasManualGroupIdentity`: every
 queued file shares one content group key and version, and that group carries an operator
 override typed as a series (or untyped). Tests: `TestStaleFlatSeriesQueueDoesNotRelinkDifferentShows`,
 `TestStaleFlatSeriesQueueWithAnonymousSiblingRequiresRescan`, and

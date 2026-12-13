@@ -2084,6 +2084,7 @@
 # placeholder creation. New files in a sibling season still get the quiet window.
 ./internal/metadata TestSeriesRootRescanRetriesInterruptedEpisodeLinkDB
 ./internal/metadata TestSeriesRootArrivalDuringRepairDB
+./internal/metadata TestSeriesRootRepairStaysInClaimedRootDB
 ./internal/metadata TestSeriesRootRescanRetriesFilenameLinksDB
 ./internal/metadata TestSeriesRootRescanRetriesSeasonDirectorySpecialDB
 ./internal/metadata TestProcessSeriesRootRepairsSplitAfterRejectionDB

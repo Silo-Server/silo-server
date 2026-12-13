@@ -19,6 +19,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/naming"
 	"github.com/Silo-Server/silo-server/internal/notifications"
+	"github.com/Silo-Server/silo-server/internal/scanner"
 )
 
 // MatchWorker processes unmatched files in the background.
@@ -1342,6 +1343,7 @@ func (w *MatchWorker) processSeriesRoot(ctx context.Context, job models.SeriesRo
 			})
 		}
 	}
+	ctx = scanner.WithEpisodeLinkRoot(ctx, scanner.EpisodeLinkRoot{FolderID: job.MediaFolderID, Path: job.ObservedRootPath})
 	if job.RepairOnly {
 		if err := w.ensureRootEpisodeLinks(ctx, job, groupFiles, "", false); err != nil {
 			return 0, err

@@ -669,6 +669,7 @@ type chainCacheEntry struct {
 }
 
 type seriesEpisodeWork struct {
+	root scanner.EpisodeLinkRoot
 	done chan struct{}
 	err  error
 }
@@ -8350,29 +8351,35 @@ func (s *MetadataService) withSeriesEpisodeWork(ctx context.Context, seriesID st
 		return fn()
 	}
 
+	// Roots share episode rows, so serialize their writes. Only callers
+	// asking for the same files can share the result.
+	root := scanner.EpisodeLinkRootFromContext(ctx)
 	s.seriesWorkMu.Lock()
 	if s.seriesWork == nil {
 		s.seriesWork = make(map[string]*seriesEpisodeWork)
 	}
-	if work, ok := s.seriesWork[seriesID]; ok {
+	for s.seriesWork[seriesID] != nil {
+		work := s.seriesWork[seriesID]
 		s.seriesWorkMu.Unlock()
 		select {
 		case <-work.done:
-			return work.err
+			if work.root == root {
+				return work.err
+			}
 		case <-ctx.Done():
 			return ctx.Err()
 		}
+		s.seriesWorkMu.Lock()
 	}
 
-	work := &seriesEpisodeWork{done: make(chan struct{})}
+	work := &seriesEpisodeWork{root: root, done: make(chan struct{})}
 	s.seriesWork[seriesID] = work
 	s.seriesWorkMu.Unlock()
 
 	work.err = fn()
-	close(work.done)
-
 	s.seriesWorkMu.Lock()
 	delete(s.seriesWork, seriesID)
+	close(work.done)
 	s.seriesWorkMu.Unlock()
 
 	return work.err
@@ -8907,6 +8914,8 @@ func (s *MetadataService) newestUnstoredFileAirDate(ctx context.Context, seriesI
 	if !ok || s.itemRepo == nil {
 		return "", nil
 	}
+	// Metadata completeness covers every root even after a scoped repair.
+	ctx = scanner.WithEpisodeLinkRoot(ctx, scanner.EpisodeLinkRoot{})
 	files, err := linker.ListBySeriesUnlinked(ctx, seriesID)
 	if err != nil {
 		return "", fmt.Errorf("listing unlinked files: %w", err)

@@ -310,6 +310,33 @@ func checkSiblingQuietWindow(t *testing.T, pool *pgxpool.Pool, queue *SeriesRoot
 	}
 }
 
+func TestSeriesRootRepairStaysInClaimedRootDB(t *testing.T) {
+	ctx := t.Context()
+	pool := chainBuiltinTestPool(t)
+	series, tvdb, _ := insertRenumberTestSeries(t, pool, 500_000_000, "Orchard")
+	folder := insertTestFolder(t, pool, "series")
+	const root = "/tv/Orchard"
+	// A stale flat root shares the series ID but has not passed the worker's
+	// identity check. Cover both the bulk write and the filename fallback.
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO media_files (media_folder_id, file_path, observed_root_path, file_size, content_id, season_number, episode_number)
+		VALUES ($1, '/tv/Orchard/S01E02.mkv', $2, 1024, $3, 1, 2),
+		       ($1, '/tv/Incoming/Other.S01E02.mkv', '/tv/Incoming', 1024, $3, 1, 2),
+		       ($1, '/tv/Incoming/Orchard.S01E02.mkv', '/tv/Incoming', 1024, $3, NULL, NULL)`, folder, root, series); err != nil {
+		t.Fatal(err)
+	}
+	queue := NewSeriesRootMatchQueueRepository(pool)
+	if err := queue.SyncInScope(ctx, folder, root); err != nil {
+		t.Fatal(err)
+	}
+	episodeRepairProcessor(t, pool, queue, folder, root, root)("episode-tvdb-"+tvdb+"-1-2", 2)
+	var linked int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM media_files
+		WHERE media_folder_id = $1 AND observed_root_path <> $2 AND episode_id IS NOT NULL`, folder, root).Scan(&linked); err != nil || linked != 0 {
+		t.Fatalf("repair linked %d files outside the claimed root: %v", linked, err)
+	}
+}
+
 func TestSeriesRootArrivalDuringRepairDB(t *testing.T) {
 	for _, completion := range []string{"unclaimed", "success", "failure", "release", "expired"} {
 		t.Run(completion, func(t *testing.T) { checkArrivalDuringRepair(t, completion) })
