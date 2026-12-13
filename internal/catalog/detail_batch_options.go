@@ -32,6 +32,8 @@ type fileVersionDetailBatchFetcher interface {
 // show. The zero value builds the full detail, and every part that is not
 // skipped is identical to what GetItemDetailsByIDs returns.
 type ItemDetailBatchOptions struct {
+	// Strict returns audio batch failures instead of retrying per item.
+	Strict bool
 	// SkipCredits leaves Cast and Crew empty, and with them the audiobook and
 	// ebook people built from the crew.
 	SkipCredits bool

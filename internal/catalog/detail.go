@@ -2295,7 +2295,10 @@ func (s *DetailService) GetItemDetailsByIDsWithOptions(ctx context.Context, cont
 	}
 	var audioResolvers map[string]*audioPrefResolver
 	if !opts.SkipAudioPreferences && haveFileBatch {
-		audioResolvers = s.prefetchAudioResolvers(ctx, visible, filesByID, filter)
+		audioResolvers, err = s.prefetchAudioResolvers(ctx, visible, filesByID, filter, opts.Strict)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	// Work summaries for the whole page in one query, when the provider supports

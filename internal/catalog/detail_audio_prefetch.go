@@ -24,16 +24,16 @@ import (
 // one settings read for the whole page.
 //
 // Every value is the one the lazy resolver would compute for the same item,
-// so versions built with these resolvers match the per-item path. A lookup
-// that cannot be batched (a store that cannot answer the batched preference
-// read, or a failed batch) is left unresolved and the resolver falls back to
-// its own lazy query, as it does for a library no file named here.
+// so versions built with these resolvers match the per-item path. Unsupported
+// lookups stay lazy. Failed batches also fall back to lazy queries unless
+// strict is set, in which case the caller gets the error instead.
 func (s *DetailService) prefetchAudioResolvers(
 	ctx context.Context,
 	items []*models.MediaItem,
 	filesByID map[string][]*models.MediaFile,
 	filter AccessFilter,
-) map[string]*audioPrefResolver {
+	strict bool,
+) (map[string]*audioPrefResolver, error) {
 	type pageItem struct {
 		item       *models.MediaItem
 		libraryIDs []int
@@ -56,7 +56,7 @@ func (s *DetailService) prefetchAudioResolvers(
 		}
 	}
 	if len(page) == 0 {
-		return nil
+		return nil, nil
 	}
 
 	resolvers := make(map[string]*audioPrefResolver, len(page))
@@ -65,7 +65,7 @@ func (s *DetailService) prefetchAudioResolvers(
 		r := s.newAudioPrefResolver(ctx, filter, entry.item.ContentID)
 		if !r.valid {
 			// No viewer store: the resolver answers without any lookup.
-			return nil
+			return nil, nil
 		}
 		if s.originalLangFn == nil {
 			r.originalDone = true
@@ -75,7 +75,12 @@ func (s *DetailService) prefetchAudioResolvers(
 		contentIDs = append(contentIDs, entry.item.ContentID)
 	}
 	store := resolvers[contentIDs[0]].store
-	prefillAudioPreferences(ctx, store, filter.ProfileID, contentIDs, resolvers)
+	if err := prefillAudioPreferences(ctx, store, filter.ProfileID, contentIDs, resolvers); err != nil {
+		if strict {
+			return nil, err
+		}
+		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "batched audio preference read failed; resolving per item", "component", "catalog", "error", err)
+	}
 
 	// One settings read for every (item, library) context, ranked per context
 	// exactly as resolver.audioLanguage would rank it alone.
@@ -98,13 +103,16 @@ func (s *DetailService) prefetchAudioResolvers(
 	}
 	resolved, err := s.settingsResolver().ResolveContexts(ctx, store, contexts, []string{settingskeys.PlaybackAudioLanguage}, nil)
 	if err != nil {
+		if strict {
+			return nil, err
+		}
 		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "batched audio language resolution failed; resolving per item", "component", "catalog", "error", err)
-		return resolvers
+		return resolvers, nil
 	}
 	for i, key := range keys {
 		resolvers[key.contentID].resolvedLang[key.libraryID] = audioLanguageFromResolved(resolved[i])
 	}
-	return resolvers
+	return resolvers, nil
 }
 
 // prefetchMoviePlaybackDefaults resolves, for one movie's detail, the
@@ -205,18 +213,17 @@ func effectiveForKey(resolved []settingsresolve.Effective, key string) []setting
 // prefillAudioPreferences hands each resolver its stored audio preference
 // from one batched read. When the store cannot answer it, or the read fails,
 // the resolvers keep looking theirs up lazily.
-func prefillAudioPreferences(ctx context.Context, store userstore.UserStore, profileID string, contentIDs []string, resolvers map[string]*audioPrefResolver) {
+func prefillAudioPreferences(ctx context.Context, store userstore.UserStore, profileID string, contentIDs []string, resolvers map[string]*audioPrefResolver) error {
 	reader, ok := store.(userstore.AudioPreferenceBatchReader)
 	if !ok {
-		return
+		return nil
 	}
 	prefs, ok, err := reader.ListAudioPreferences(ctx, profileID, contentIDs)
 	if err != nil {
-		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "batched audio preference read failed; resolving per item", "component", "catalog", "error", err)
-		return
+		return err
 	}
 	if !ok {
-		return
+		return nil
 	}
 	for id, r := range resolvers {
 		r.audioDone = true
@@ -228,4 +235,5 @@ func prefillAudioPreferences(ctx context.Context, store userstore.UserStore, pro
 			}
 		}
 	}
+	return nil
 }

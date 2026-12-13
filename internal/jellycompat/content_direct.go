@@ -995,6 +995,7 @@ func (s *directContentService) addUpstreamDetailsWithUserData(ctx context.Contex
 func compatDetailBatchOptions(opts detailBatchOptions) catalog.ItemDetailBatchOptions {
 	fields := opts.Fields
 	return catalog.ItemDetailBatchOptions{
+		Strict:      opts.Strict,
 		SkipCredits: fields != nil && !fields["people"], SkipFolderPaths: true, SkipSubtitleDefaults: !opts.SubtitleDefaults,
 		SkipPlaybackPreviews: fields != nil && !fields["trickplay"], SkipChapters: fields != nil && !fields["chapters"],
 		SkipMarkers: true, SkipRatingSources: true,

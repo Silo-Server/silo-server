@@ -268,7 +268,10 @@ func seedDetailBatchLibrary(tb testing.TB, pool *pgxpool.Pool, prefix string) (i
 		exec(`INSERT INTO media_items (content_id, type, title) VALUES ($1, 'movie', $2)`, movie, fmt.Sprintf("Movie %d", i))
 		exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, movie, movieLibrary)
 		artworkAndCredits(movie)
-		addFile(models.MediaFile{ContentID: movie, MediaFolderID: movieLibrary, FilePath: "/" + movie + ".mkv", Duration: 6000})
+		addFile(models.MediaFile{ContentID: movie, MediaFolderID: movieLibrary, FilePath: "/" + movie + ".mkv", Duration: 6000, AudioTracks: []models.AudioTrack{{Language: "en", Codec: "aac"}}})
+		if err := store.SetProgressAt(ctx, "profile-1", movie, 6000, 6000, true, watchedAt.Add(-time.Hour)); err != nil {
+			tb.Fatal(err)
+		}
 	}
 	exec(`INSERT INTO media_item_backdrops (content_id, ordinal, path, source_path) VALUES ($1, 1, 'local/' || $1 || '/cc/backdrop/original.r1.webp', 'file:///media/fanart-1.jpg')`, prefix+"movie-0")
 	return userID, movieLibrary
@@ -377,11 +380,38 @@ func (s *failedDetailProgress) GetProgress(ctx context.Context, profile, id stri
 	return s.UserStore.GetProgress(ctx, profile, id)
 }
 
+type failedMovieAudio struct {
+	userstore.UserStore
+	individual atomic.Int32
+}
+
+func (*failedMovieAudio) ListAudioPreferences(context.Context, string, []string) (map[string]*userstore.AudioPreference, bool, error) {
+	return nil, true, errors.New("audio preferences unavailable")
+}
+
+func (s *failedMovieAudio) GetAudioPreference(ctx context.Context, profile, id string) (*userstore.AudioPreference, error) {
+	s.individual.Add(1)
+	return s.UserStore.GetAudioPreference(ctx, profile, id)
+}
+
+type failedMovieSettings struct {
+	userstore.UserStore
+	individual atomic.Int32
+}
+
+func (s *failedMovieSettings) ListSettingValuesForResolution(ctx context.Context, query userstore.SettingResolutionQuery) ([]userstore.SettingValue, error) {
+	if len(query.SeriesIDs) > 1 {
+		return nil, errors.New("audio settings unavailable")
+	}
+	s.individual.Add(1)
+	return s.UserStore.ListSettingValuesForResolution(ctx, query)
+}
+
 func TestWatchedImportBatchFailureDB(t *testing.T) {
 	t.Run("episode files", func(t *testing.T) {
 		files := &failedEpisodeFiles{}
 		f := newDetailBatchFixture(t, files)
-		checkWatchedBatchFailure(t, f, &files.individual)
+		checkWatchedBatchFailure(t, f, &files.individual, "Episode", 4)
 	})
 	t.Run("progress", func(t *testing.T) {
 		f := newDetailBatchFixture(t, nil)
@@ -392,13 +422,31 @@ func TestWatchedImportBatchFailureDB(t *testing.T) {
 		}
 		progress := &failedDetailProgress{UserStore: store}
 		content.storeProvider = &completedProgressStoreProvider{store: progress}
-		checkWatchedBatchFailure(t, f, &progress.individual)
+		checkWatchedBatchFailure(t, f, &progress.individual, "Episode", 4)
+	})
+	t.Run("movie audio", func(t *testing.T) {
+		f := newDetailBatchFixture(t, nil)
+		content := f.batched.ContentService.(*directContentService)
+		store, err := content.storeProvider.ForUser(t.Context(), f.userID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Run("preferences", func(t *testing.T) {
+			audio := &failedMovieAudio{UserStore: store}
+			content.detailSvc.SetUserStoreProvider(&completedProgressStoreProvider{store: audio})
+			checkWatchedBatchFailure(t, f, &audio.individual, "Movie", 3)
+		})
+		t.Run("settings", func(t *testing.T) {
+			settings := &failedMovieSettings{UserStore: store}
+			content.detailSvc.SetUserStoreProvider(&completedProgressStoreProvider{store: settings})
+			checkWatchedBatchFailure(t, f, &settings.individual, "Movie", 3)
+		})
 	})
 }
 
-func checkWatchedBatchFailure(t *testing.T, f *detailBatchFixture, individual *atomic.Int32) {
+func checkWatchedBatchFailure(t *testing.T, f *detailBatchFixture, individual *atomic.Int32, kind string, want int32) {
 	t.Helper()
-	const path = "/Items?IsPlayed=true&Fields=MediaSources"
+	path := "/Items?IsPlayed=true&Fields=MediaSources&IncludeItemTypes=" + kind
 	req := httptest.NewRequest(http.MethodGet, path, nil)
 	req.Header.Set("X-Emby-Token", f.token)
 	rec := httptest.NewRecorder()
@@ -407,7 +455,7 @@ func checkWatchedBatchFailure(t *testing.T, f *detailBatchFixture, individual *a
 		t.Fatalf("import status %d, individual reads %d", rec.Code, individual.Load())
 	}
 	body := f.serve(t, f.batchedH, path+"&Limit=4")
-	if individual.Load() != 4 || !bytes.Contains(body, []byte(`"MediaSources":[{`)) {
+	if individual.Load() != want || !bytes.Contains(body, []byte(`"MediaSources":[{`)) {
 		t.Fatalf("paged fallback: %d individual reads, body %s", individual.Load(), body)
 	}
 }
