@@ -3687,6 +3687,18 @@
       "value": "Bật thao tác nhanh trên thẻ"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "Hiển thị số tập của phim bộ hoặc mùa trên áp phích trước khi bạn bắt đầu xem."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "Số tập trên phim bộ chưa xem"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -146403,6 +146415,12 @@
       "value": "Không thể đặt lại lối tắt"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "Không thể lưu cài đặt này"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -146493,6 +146511,12 @@
     {
       "type": 0,
       "value": " đang bật."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "Không thể tải cài đặt này. Làm mới trang để thử lại."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [
