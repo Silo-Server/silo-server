@@ -224,8 +224,8 @@ func (s *Scanner) confirmUnchangedFilesAt(ctx context.Context, folderID int, pat
 // ConfirmPresent records that a scan saw the files at paths on disk by
 // updating their rows' updated_at, and reports whether every path still had
 // a present row in the folder. A row marked missing is left as it is.
-// A queued observation uses the time of its recheck, without rolling back
-// any newer write. Immediate confirmations use database time at the write.
+// Video scans supply a timestamp taken before checking the file. Book scans
+// use database time at the write. Neither can roll back a newer write.
 func (r *FileRepository) ConfirmPresent(ctx context.Context, folderID int, paths []string, observedAt *time.Time) (bool, error) {
 	if len(paths) == 0 {
 		return true, nil

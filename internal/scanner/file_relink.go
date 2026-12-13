@@ -17,6 +17,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/naming"
 	"github.com/Silo-Server/silo-server/internal/rootcheck"
+	"github.com/jackc/pgx/v5"
 )
 
 // A partial scan of the old path cannot decide whether a failed move
@@ -31,20 +32,22 @@ func movePending(identity []byte) bool {
 // A successful relink replaces identity_json along with the path.
 func (r *FileRepository) holdMoveSource(ctx context.Context, moved *scanStateFile) error {
 	// UPDATE can evaluate SET before waiting for a row lock. Lock the
-	// matching source first so the timestamp includes that wait.
-	tag, err := r.pool.Exec(ctx, `UPDATE media_files
+	// matching source first so the timestamp includes that wait. Keep the
+	// resulting identity for the final write, including the hold itself.
+	err := r.pool.QueryRow(ctx, `UPDATE media_files
 		SET identity_json = identity_json || '{"pending_move":true}'::jsonb, updated_at = clock_timestamp()
 		WHERE id = (
 			SELECT id FROM media_files
 			WHERE id = $1 AND file_path = $2 AND identity_json = $3::jsonb
+			  AND group_key_version = $4 AND content_group_key = $5
 			FOR UPDATE
-		)`,
-		moved.ID, moved.FilePath, moved.IdentityJSON)
+		) RETURNING identity_json`,
+		moved.ID, moved.FilePath, moved.IdentityJSON, moved.GroupKeyVersion, moved.ContentGroupKey).Scan(&moved.IdentityJSON)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return errors.New("move source changed before relinking")
+	}
 	if err != nil {
 		return fmt.Errorf("holding move source: %w", err)
-	}
-	if tag.RowsAffected() == 0 {
-		return errors.New("move source changed before relinking")
 	}
 	return nil
 }
@@ -343,9 +346,12 @@ func (s *Scanner) tryRelinkMovedFile(
 		// edition with a fresh probe.
 		_, err := s.fileRepo.GetByPath(ctx, filePath)
 		if errors.Is(err, ErrFileNotFound) {
-			return false, nil
+			err = errors.New("move source changed during relink")
 		}
-		return err == nil, err
+		if err != nil {
+			return false, &moveRecoveryError{source: moved.FilePath, err: err}
+		}
+		return true, nil
 	}
 	mf.ID = moved.ID
 	slog.InfoContext(ctx, "scanner: moved file kept its row", "component", "scanner",

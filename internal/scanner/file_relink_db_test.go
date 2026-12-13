@@ -334,8 +334,62 @@ func TestScanKeepsFileRowAcrossRenameDB(t *testing.T) {
 	}
 	t.Run("offline move destination/populated", func(t *testing.T) { checkOfflineMoveDestination(t, false) })
 	t.Run("offline move destination/confirmed empty", func(t *testing.T) { checkOfflineMoveDestination(t, true) })
+	t.Run("regrouped after hold", func(t *testing.T) { checkChangedMoveSource(t, true) })
+	t.Run("hold released during move", func(t *testing.T) { checkChangedMoveSource(t, false) })
 	t.Run("rename to another group", func(t *testing.T) { checkRelinkGroupChange(t, false) })
 	t.Run("retry rename to another group", func(t *testing.T) { checkRelinkGroupChange(t, true) })
+}
+
+func checkChangedMoveSource(t *testing.T, regroup bool) {
+	t.Helper()
+	ctx := t.Context()
+	root := t.TempDir()
+	from := filepath.Join(root, "Harbor (2025).mkv")
+	to := filepath.Join(root, "Harbor (2025).mp4")
+	writeRelinkTestMedia(t, from, 1)
+	pool, folder, scan := snapshotReconcileLibraryOfType(t, "movies", root)
+	snapshotReconcileScan(t, scan, folder)
+	original, err := scan.fileRepo.GetByPath(ctx, from)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(from, to); err != nil {
+		t.Fatal(err)
+	}
+
+	// Another scanner changes the held row without changing its bytes or links.
+	wantGroup := original.ContentGroupKey
+	if regroup {
+		wantGroup = "another-group"
+	}
+	delayed := newHookedScanner(t, "", "marker_thumbnails = CASE WHEN marker_thumbnails", func() {
+		tag, err := pool.Exec(ctx, `
+			UPDATE media_files SET content_group_key = $2,
+				identity_json = CASE WHEN $3 THEN identity_json ELSE identity_json - 'pending_move' END
+			WHERE id = $1 AND identity_json ? 'pending_move'`, original.ID, wantGroup, regroup)
+		if err != nil || tag.RowsAffected() != 1 {
+			t.Fatalf("changing held source: %v, %v", tag, err)
+		}
+	})
+	err = delayed.ScanFile(ctx, to, folder)
+	var recovery *moveRecoveryError
+	if !errors.As(err, &recovery) || recovery.source != from {
+		t.Fatalf("stale move should be retried, got %v", err)
+	}
+	if _, err := scan.fileRepo.GetByPath(ctx, to); !errors.Is(err, ErrFileNotFound) {
+		t.Fatalf("destination was written: %v", err)
+	}
+	held, err := scan.fileRepo.GetByPath(ctx, from)
+	if err != nil || held.ID != original.ID || held.ContentGroupKey != wantGroup || movePending(held.IdentityJSON) != regroup {
+		t.Fatalf("changed source lost: %v, %v", held, err)
+	}
+	if err := scan.ScanFile(ctx, to, folder); err != nil {
+		t.Fatal(err)
+	}
+	moved, err := scan.fileRepo.GetByPath(ctx, to)
+	if err != nil || moved.ID != original.ID {
+		t.Fatalf("retry lost file %d: %v", original.ID, err)
+	}
 }
 
 func checkOfflineMoveDestination(t *testing.T, confirmed bool) {

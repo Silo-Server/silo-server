@@ -1106,12 +1106,16 @@ func checkInterruptedGroupChange(t *testing.T, retryMove, withSibling bool) {
 	}
 }
 
-// A full scan can start after a subtree worker saw a file but before its
-// queued sighting is written. Its missing pass must still retire the file.
+// A full scan can start after a scoped scan saw a file but before its
+// sighting is written. Its missing pass must still retire the file.
 func TestDelayedSubtreeConfirmationDoesNotHideDeletionDB(t *testing.T) {
-	for _, tc := range []struct{ name, query string }{
-		{"while processing another file", "file_hash = $1 AND file_size = $2 AND extra_id IS NULL"},
-		{"before writing the batch", "UPDATE media_files SET updated_at"},
+	for _, tc := range []struct {
+		name, query string
+		single      bool
+	}{
+		{"while processing another file", "file_hash = $1 AND file_size = $2 AND extra_id IS NULL", false},
+		{"before writing the batch", "UPDATE media_files SET updated_at", false},
+		{"before confirming a single file", "UPDATE media_files SET updated_at", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := t.Context()
@@ -1126,7 +1130,7 @@ func TestDelayedSubtreeConfirmationDoesNotHideDeletionDB(t *testing.T) {
 			}
 			writeRelinkTestMedia(t, filepath.Join(root, "B (2024).mkv"), 2)
 			var inventoryAt time.Time
-			subtree := newHookedScanner(t, "", tc.query, func() {
+			scoped := newHookedScanner(t, "", tc.query, func() {
 				if err := os.Remove(path); err != nil {
 					t.Error(err)
 					return
@@ -1137,15 +1141,20 @@ func TestDelayedSubtreeConfirmationDoesNotHideDeletionDB(t *testing.T) {
 				}
 				inventoryAt = at
 			})
-			subtree.SetWorkers(1)
-			if _, err := subtree.ScanSubtree(ctx, folder, root); err != nil {
+			scoped.SetWorkers(1)
+			if tc.single {
+				err = scoped.ScanFile(ctx, path, folder)
+			} else {
+				_, err = scoped.ScanSubtree(ctx, folder, root)
+			}
+			if err != nil {
 				t.Fatal(err)
 			}
 			if inventoryAt.IsZero() {
 				t.Fatal("did not start a later inventory")
 			}
 			if err := scan.fileRepo.MarkMissingWrittenBefore(ctx, row.ID, path, time.Now(), inventoryAt); err != nil {
-				t.Fatalf("older subtree sighting hid a deletion from a newer inventory: %v", err)
+				t.Fatalf("older scoped sighting hid a deletion from a newer inventory: %v", err)
 			}
 		})
 	}

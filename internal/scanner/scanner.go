@@ -3506,7 +3506,19 @@ func (s *Scanner) processFile(
 			observeFile(resultAction, resultErr)
 		}
 	}()
-	// Stat the file.
+	// A full scan can start after this stat but before confirmation. Bound
+	// immediate sightings by database time before the stat, including retries
+	// of a failed batch. Workers in a batch get their timestamp at recheck.
+	batch, _ := ctx.Value(batchConfirmationKey{}).(bool)
+	scoped, _ := ctx.Value(scopedScanKey{}).(bool)
+	var observedAt time.Time
+	if scoped && !batch && existingByPath[filePath] != nil {
+		at, err := s.scanInventoryTime(ctx)
+		if err != nil {
+			return 0, nil, err
+		}
+		observedAt = at
+	}
 	info, err := fspath.Stat(filePath)
 	if err != nil {
 		return 0, nil, fmt.Errorf("stat %s: %w", filePath, err)
@@ -3598,10 +3610,10 @@ func (s *Scanner) processFile(
 		if shouldSkipStableConfirmedScanState(existing, existingContentStatuses[existing.ContentID], fileSize, fileModifiedAt, updateReasons, s.ffprobePath != "") || len(updateReasons) == 0 {
 			// A full scan may have missed this path before it was restored.
 			// Record scoped observations even for unchanged bytes.
-			if batch, _ := ctx.Value(batchConfirmationKey{}).(bool); batch {
+			if batch {
 				return actionConfirm, nil, nil
 			}
-			if s.confirmUnchangedFiles(ctx, folder.ID, []string{filePath}) {
+			if s.confirmUnchangedFilesAt(ctx, folder.ID, []string{filePath}, &observedAt) {
 				return actionUnchanged, nil, nil
 			}
 			updateReasons = append(updateReasons, "was_missing")
