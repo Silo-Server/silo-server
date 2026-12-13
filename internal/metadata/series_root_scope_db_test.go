@@ -184,3 +184,45 @@ func TestSeriesRootSyncInScopeQueuesRootsUnderScopeDB(t *testing.T) {
 		})
 	}
 }
+
+func TestSeriesRootRescanRetriesInterruptedEpisodeLinkDB(t *testing.T) {
+	ctx := t.Context()
+	pool := chainBuiltinTestPool(t)
+	series, tvdb, _ := insertRenumberTestSeries(t, pool, 500_000_000, "Interrupted")
+	folder := insertTestFolder(t, pool, "series")
+	root := "/tv/" + series
+	season := root + "/Season 01"
+	episode := "episode-tvdb-" + tvdb + "-1-2"
+	// The series and placeholder committed before the file link was cancelled.
+	// A second file names an episode the current order no longer lists.
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO episodes (content_id, series_id, season_number, episode_number, title, metadata_source, unlisted)
+		VALUES ($1, $2, 1, 2, 'Episode 2', 'scanner_fallback', false),
+		       ($1 || '-old', $2, 1, 3, 'Old', 'provider', true)`, episode, series); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO media_files (media_folder_id, file_path, observed_root_path, file_size, content_id, season_number, episode_number)
+		SELECT $1, $2 || '/S01E0' || n || '.mkv', $3, 1024, $4, 1, n
+		FROM generate_series(2, 3) n`, folder, season, root, series); err != nil {
+		t.Fatal(err)
+	}
+	queue := NewSeriesRootMatchQueueRepository(pool)
+	if err := queue.SyncInScope(ctx, folder, season); err != nil {
+		t.Fatal(err)
+	}
+	// An unchanged scan skips the quiet-window flush before claiming.
+	jobs, err := queue.ClaimByFolderAndPathPrefix(ctx, folder, season, 1, time.Time{})
+	if err != nil || len(jobs) != 1 || jobs[0].ObservedRootPath != root || jobs[0].RerunRequested {
+		t.Fatalf("want a link repair without a forced rematch, got %+v, %v", jobs, err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE media_files SET episode_id = $1 WHERE media_folder_id = $2 AND episode_number = 2`, episode, folder); err != nil {
+		t.Fatal(err)
+	}
+	if err := queue.SyncForFolder(ctx, folder); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := queue.CountByFolder(ctx, folder); err != nil || n != 0 {
+		t.Fatalf("linked and unlisted episodes left %d queued roots: %v", n, err)
+	}
+}

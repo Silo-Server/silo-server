@@ -10,12 +10,32 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/pathscope"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+// Enqueue, pruning and both claim paths must agree on unfinished work. A
+// shutdown can leave the series and episode committed but the file unlinked.
+// Retry only numbers the normal linker can resolve in the current order.
+// An unchanged scan skips the quiet-window flush, so a root with only these
+// repairs is due immediately. Existing leases and backoff still apply.
+var seriesFileNeedsMatchSQL = `(
+	mf.content_id IS NULL OR mf.content_id = '' OR
+	lower(trim(COALESCE(mi.status, ''))) IN ('pending', 'unmatched', 'ambiguous') OR (
+		mi.status = 'matched' AND mi.type = 'series'
+		AND mf.episode_id IS NULL AND mf.match_suppressed_at IS NULL
+		AND mf.season_number IS NOT NULL AND mf.episode_number IS NOT NULL
+		AND EXISTS (
+			SELECT 1 FROM episodes e
+			WHERE e.series_id = mf.content_id
+			  AND ` + catalog.EpisodeNamedByFileSQL("e", "mf", "mf.content_id") + `
+		)
+	)
+)`
 
 type SeriesRootMatchQueueRepository struct {
 	pool *pgxpool.Pool
@@ -80,10 +100,11 @@ func (r *SeriesRootMatchQueueRepository) EnqueueSeriesRoot(ctx context.Context, 
 
 	if _, err := tx.Exec(ctx, `
 		WITH eligible_roots AS (
-			SELECT DISTINCT
+			SELECT
 				mf.media_folder_id,
 				mf.observed_root_path,
-				COALESCE(folders.metadata_language, '') AS metadata_language
+				COALESCE(folders.metadata_language, '') AS metadata_language,
+				bool_and(mi.status IS NOT DISTINCT FROM 'matched') AS repair_only
 			FROM media_files mf
 			JOIN media_folders folders ON folders.id = mf.media_folder_id
 			LEFT JOIN media_items mi ON mi.content_id = mf.content_id
@@ -97,10 +118,8 @@ func (r *SeriesRootMatchQueueRepository) EnqueueSeriesRoot(ctx context.Context, 
 			  AND mf.missing_since IS NULL AND mf.extra_id IS NULL
 			  AND mf.observed_root_path <> ''
 			  AND mi.match_ignored_at IS NULL
-			  AND (
-				mf.content_id IS NULL OR mf.content_id = '' OR
-				lower(trim(COALESCE(mi.status, ''))) IN ('pending', 'unmatched', 'ambiguous')
-			  )
+			  AND `+seriesFileNeedsMatchSQL+`
+			GROUP BY mf.media_folder_id, mf.observed_root_path, folders.metadata_language
 		)
 		INSERT INTO series_root_match_queue (
 			media_folder_id,
@@ -115,7 +134,7 @@ func (r *SeriesRootMatchQueueRepository) EnqueueSeriesRoot(ctx context.Context, 
 			roots.observed_root_path,
 			`+seriesMatchQueueInputFingerprintSQL("roots.observed_root_path", "roots.media_folder_id", "roots.metadata_language")+`,
 			`+fmt.Sprintf("%d", seriesMatcherRevision)+`,
-			NOW() + $3::interval,
+			CASE WHEN roots.repair_only THEN NOW() ELSE NOW() + $3::interval END,
 			NOW()
 		FROM eligible_roots roots
 		ON CONFLICT (media_folder_id, observed_root_path)
@@ -158,10 +177,7 @@ func (r *SeriesRootMatchQueueRepository) EnqueueSeriesRoot(ctx context.Context, 
 			  AND mf.missing_since IS NULL AND mf.extra_id IS NULL
 			  AND mf.observed_root_path <> ''
 			  AND mi.match_ignored_at IS NULL
-			  AND (q.rerun_requested OR q.lease_forced_rerun OR (
-				mf.content_id IS NULL OR mf.content_id = '' OR
-				lower(trim(COALESCE(mi.status, ''))) IN ('pending', 'unmatched', 'ambiguous')
-			  ))
+			  AND (q.rerun_requested OR q.lease_forced_rerun OR `+seriesFileNeedsMatchSQL+`)
 		  )
 	`, folderID, observedRootPath); err != nil {
 		return fmt.Errorf("deleting stale series root queue row: %w", err)
@@ -189,10 +205,11 @@ func (r *SeriesRootMatchQueueRepository) SyncForFolder(ctx context.Context, fold
 
 	if _, err := tx.Exec(ctx, `
 		WITH eligible_roots AS (
-			SELECT DISTINCT
+			SELECT
 				mf.media_folder_id,
 				mf.observed_root_path,
-				COALESCE(folders.metadata_language, '') AS metadata_language
+				COALESCE(folders.metadata_language, '') AS metadata_language,
+				bool_and(mi.status IS NOT DISTINCT FROM 'matched') AS repair_only
 			FROM media_files mf
 			JOIN media_folders folders ON folders.id = mf.media_folder_id
 			LEFT JOIN media_items mi ON mi.content_id = mf.content_id
@@ -206,10 +223,8 @@ func (r *SeriesRootMatchQueueRepository) SyncForFolder(ctx context.Context, fold
 			  AND mf.observed_root_path IS NOT NULL
 			  AND mf.observed_root_path <> ''
 			  AND mi.match_ignored_at IS NULL
-			  AND (
-				mf.content_id IS NULL OR mf.content_id = '' OR
-				lower(trim(COALESCE(mi.status, ''))) IN ('pending', 'unmatched', 'ambiguous')
-			  )
+			  AND `+seriesFileNeedsMatchSQL+`
+			GROUP BY mf.media_folder_id, mf.observed_root_path, folders.metadata_language
 		)
 		INSERT INTO series_root_match_queue (
 			media_folder_id,
@@ -224,7 +239,7 @@ func (r *SeriesRootMatchQueueRepository) SyncForFolder(ctx context.Context, fold
 			roots.observed_root_path,
 			`+seriesMatchQueueInputFingerprintSQL("roots.observed_root_path", "roots.media_folder_id", "roots.metadata_language")+`,
 			`+fmt.Sprintf("%d", seriesMatcherRevision)+`,
-			NOW() + $2::interval,
+			CASE WHEN roots.repair_only THEN NOW() ELSE NOW() + $2::interval END,
 			NOW()
 		FROM eligible_roots roots
 		ON CONFLICT (media_folder_id, observed_root_path)
@@ -266,10 +281,7 @@ func (r *SeriesRootMatchQueueRepository) SyncForFolder(ctx context.Context, fold
 			  AND mf.missing_since IS NULL AND mf.extra_id IS NULL
 			  AND mf.observed_root_path <> ''
 			  AND mi.match_ignored_at IS NULL
-			  AND (q.rerun_requested OR q.lease_forced_rerun OR (
-				mf.content_id IS NULL OR mf.content_id = '' OR
-				lower(trim(COALESCE(mi.status, ''))) IN ('pending', 'unmatched', 'ambiguous')
-			  ))
+			  AND (q.rerun_requested OR q.lease_forced_rerun OR `+seriesFileNeedsMatchSQL+`)
 		  )
 	`, folderID); err != nil {
 		return fmt.Errorf("deleting stale series root queue rows for folder: %w", err)
@@ -313,10 +325,11 @@ func (r *SeriesRootMatchQueueRepository) SyncInScope(ctx context.Context, folder
 
 	if _, err := tx.Exec(ctx, `
 		WITH in_scope_roots AS (
-			SELECT DISTINCT
+			SELECT
 				mf.media_folder_id,
 				mf.observed_root_path,
-				COALESCE(folders.metadata_language, '') AS metadata_language
+				COALESCE(folders.metadata_language, '') AS metadata_language,
+				bool_and(mi.status IS NOT DISTINCT FROM 'matched') AS repair_only
 			FROM media_files mf
 			JOIN media_folders folders ON folders.id = mf.media_folder_id
 			LEFT JOIN media_items mi ON mi.content_id = mf.content_id
@@ -331,10 +344,8 @@ func (r *SeriesRootMatchQueueRepository) SyncInScope(ctx context.Context, folder
 			  AND mf.observed_root_path <> ''
 			  AND `+fileClauses[0]+`
 			  AND mi.match_ignored_at IS NULL
-			  AND (
-				mf.content_id IS NULL OR mf.content_id = '' OR
-				lower(trim(COALESCE(mi.status, ''))) IN ('pending', 'unmatched', 'ambiguous')
-			  )
+			  AND `+seriesFileNeedsMatchSQL+`
+			GROUP BY mf.media_folder_id, mf.observed_root_path, folders.metadata_language
 		)
 		INSERT INTO series_root_match_queue (
 			media_folder_id,
@@ -346,7 +357,7 @@ func (r *SeriesRootMatchQueueRepository) SyncInScope(ctx context.Context, folder
 		)
 		SELECT roots.media_folder_id, roots.observed_root_path,
 			`+seriesMatchQueueInputFingerprintSQL("roots.observed_root_path", "roots.media_folder_id", "roots.metadata_language")+`,
-			`+strconv.Itoa(seriesMatcherRevision)+`, NOW() + `+intervalParam+`::interval, NOW()
+			`+strconv.Itoa(seriesMatcherRevision)+`, CASE WHEN roots.repair_only THEN NOW() ELSE NOW() + `+intervalParam+`::interval END, NOW()
 		FROM in_scope_roots roots
 		ON CONFLICT (media_folder_id, observed_root_path)
 		DO UPDATE SET
@@ -405,10 +416,7 @@ func (r *SeriesRootMatchQueueRepository) SyncInScope(ctx context.Context, folder
 			  AND mf.missing_since IS NULL AND mf.extra_id IS NULL
 			  AND mf.observed_root_path <> ''
 			  AND mi.match_ignored_at IS NULL
-			  AND (q.rerun_requested OR q.lease_forced_rerun OR (
-				mf.content_id IS NULL OR mf.content_id = '' OR
-				lower(trim(COALESCE(mi.status, ''))) IN ('pending', 'unmatched', 'ambiguous')
-			  ))
+			  AND (q.rerun_requested OR q.lease_forced_rerun OR `+seriesFileNeedsMatchSQL+`)
 		  )
 	`, folderID, scopePath, scopeLike); err != nil {
 		return fmt.Errorf("deleting stale series root queue rows in scope: %w", err)
@@ -452,10 +460,7 @@ func (r *SeriesRootMatchQueueRepository) Claim(ctx context.Context, limit int) (
 				  AND mf.missing_since IS NULL AND mf.extra_id IS NULL
 				  AND mf.observed_root_path <> ''
 				  AND mi.match_ignored_at IS NULL
-				  AND (q.rerun_requested OR q.lease_forced_rerun OR (
-					mf.content_id IS NULL OR mf.content_id = '' OR
-					lower(trim(COALESCE(mi.status, ''))) IN ('pending', 'unmatched', 'ambiguous')
-				  ))
+				  AND (q.rerun_requested OR q.lease_forced_rerun OR `+seriesFileNeedsMatchSQL+`)
 			  )
 			ORDER BY q.available_at ASC, q.last_attempted_at ASC NULLS FIRST, q.media_folder_id ASC, q.observed_root_path ASC
 			LIMIT $1
@@ -574,10 +579,7 @@ func (r *SeriesRootMatchQueueRepository) ClaimByFolderAndPathPrefix(
 				  AND mf.missing_since IS NULL AND mf.extra_id IS NULL
 				  AND mf.observed_root_path <> ''
 				  AND mi.match_ignored_at IS NULL
-				  AND (q.rerun_requested OR q.lease_forced_rerun OR (
-					mf.content_id IS NULL OR mf.content_id = '' OR
-					lower(trim(COALESCE(mi.status, ''))) IN ('pending', 'unmatched', 'ambiguous')
-				  ))
+				  AND (q.rerun_requested OR q.lease_forced_rerun OR `+seriesFileNeedsMatchSQL+`)
 			  )
 			  AND ($4::timestamptz IS NULL OR q.last_attempted_at IS NULL OR q.last_attempted_at < $4)
 			ORDER BY q.available_at ASC, q.last_attempted_at ASC NULLS FIRST, q.observed_root_path ASC
