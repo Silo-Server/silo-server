@@ -110,10 +110,10 @@ func newPlexMetadataServer(t *testing.T) *httptest.Server {
 
 func parsePlex(t *testing.T, server *httptest.Server, payload string) (*CanonicalEvent, error) {
 	t.Helper()
-	return parsePlexAt(t, t.Context(), server, payload)
+	return parsePlexForServer(t, server, "home", payload)
 }
 
-func parsePlexAt(t *testing.T, ctx context.Context, server *httptest.Server, payload string) (*CanonicalEvent, error) {
+func parsePlexForServer(t *testing.T, server *httptest.Server, serverID, payload string) (*CanonicalEvent, error) {
 	t.Helper()
 	var body strings.Builder
 	writer := multipart.NewWriter(&body)
@@ -125,9 +125,9 @@ func parsePlexAt(t *testing.T, ctx context.Context, server *httptest.Server, pay
 	}
 	req := httptest.NewRequest("POST", "/webhook", strings.NewReader(body.String()))
 	req.Header.Set("Content-Type", writer.FormDataContentType())
-	conn := &Connection{UserID: 7, ServerID: "home", BaseURL: server.URL, AccessToken: "owner-token"}
+	conn := &Connection{UserID: 7, ServerID: serverID, BaseURL: server.URL, AccessToken: "owner-token"}
 	trusted := historyimport.NewLocalNetworkAccess(staticSettings{historyimport.SettingAllowPrivateDestinations: "true"}, nil)
-	return NewPlexProvider(historyimport.NewPlexClient()).ParseWebhook(trusted.Context(ctx, conn.UserID), conn, req)
+	return NewPlexProvider(historyimport.NewPlexClient()).ParseWebhook(trusted.Context(t.Context(), conn.UserID), conn, req)
 }
 
 func TestPlexProviderIgnoresOtherServers(t *testing.T) {
@@ -147,6 +147,14 @@ func TestPlexProviderIgnoresOtherServers(t *testing.T) {
 	}
 	if requests.Load() != 0 {
 		t.Error("looked up metadata on the wrong Plex server")
+	}
+}
+
+func TestPlexProviderWithoutStoredServerID(t *testing.T) {
+	t.Parallel()
+	event, err := parsePlexForServer(t, newPlexMetadataServer(t), "", `{"event":"media.scrobble","Server":{"uuid":"home"},"Account":{"id":5},"Metadata":{"ratingKey":"42","type":"movie"}}`)
+	if err != nil || event == nil || !event.Apply {
+		t.Fatalf("got %#v, %v; want scrobble applied", event, err)
 	}
 }
 

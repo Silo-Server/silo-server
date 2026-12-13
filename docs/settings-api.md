@@ -603,7 +603,10 @@ Watch-state rules:
 
 - An event changes only the Silo profile explicitly mapped to its external user.
   An unmapped user's event is skipped and is not replayed after mapping.
-- Plex: `media.scrobble` marks the item watched; `media.pause` and `media.stop`
+- Plex ignores a delivery with HTTP 204 before looking up metadata or changing
+  watch state when both `Server.uuid` and the connection’s `server_id` are
+  present and differ. Otherwise, `media.scrobble` marks the item watched.
+  `media.pause` and `media.stop`
   record the event's `viewOffset`. The server's item metadata supplies identity
   and runtime only, because its view state belongs to the connection token's
   owner. Plex events carry no timestamp, so Silo uses the receipt time, and a
