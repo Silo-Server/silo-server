@@ -109,6 +109,18 @@ func TestOriginalAudioFallbackPrefersCompatibleMainMix(t *testing.T) {
 			t.Errorf("%s up to %d channels got stream %d, direct play %t, want stream %d with direct play", tc.codecs, tc.maxChannels, *got, source.SupportsDirectPlay, tc.wantStream)
 		}
 	}
+
+	// AC3 only works in a different container. With copying disabled
+	// the AAC main mix is the only direct route for this file.
+	profile := DeviceProfile{DirectPlayProfiles: []DirectPlayProfile{
+		{Type: "Video", Container: "mp4", AudioCodec: "ac3"},
+		{Type: "Video", Container: "mkv", AudioCodec: "aac"},
+	}}
+	req := playbackInfoRequest{EnableDirectStream: new(false), EnableTranscoding: new(false)}
+	source := h.buildPlaybackSource("item", "play", version, profile, req, true)
+	if !source.SupportsDirectPlay || source.SelectedAudioStreamIndex == nil || *source.SelectedAudioStreamIndex != 5 {
+		t.Fatal("expected direct play of the Korean AAC main mix in MKV")
+	}
 }
 
 func TestLosslessFallbackKeepsSavedAudioDescription(t *testing.T) {
@@ -121,7 +133,7 @@ func TestLosslessFallbackKeepsSavedAudioDescription(t *testing.T) {
 		},
 		EffectiveAudioTrackIndex: new(1),
 	}
-	if got := preferredAudioStreamIndex(version, DeviceProfile{}, 0); got == nil || *got != 3 {
+	if got := preferredAudioStreamIndex(version, DeviceProfile{}, &playbackInfoRequest{}); got == nil || *got != 3 {
 		t.Fatal("expected the Korean audio description in AAC")
 	}
 }
