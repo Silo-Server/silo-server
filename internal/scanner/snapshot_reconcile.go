@@ -2,7 +2,6 @@ package scanner
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -522,14 +521,15 @@ const disputedGroupIDsSQL = `SELECT COALESCE(g.tmdb_id, ''), COALESCE(g.imdb_id,
 		COALESCE(f.identity_json #>> '{identity_override,forced_tmdb_id}', ''),
 		COALESCE(f.identity_json #>> '{identity_override,forced_imdb_id}', ''),
 		COALESCE(f.identity_json #>> '{identity_override,forced_tvdb_id}', ''),
-		o.content_group_key IS NOT NULL, COALESCE(o.forced_tmdb_id, ''), COALESCE(o.forced_imdb_id, ''), COALESCE(o.forced_tvdb_id, '')
+		COALESCE(o.content_group_key, ''), COALESCE(o.forced_type, ''), COALESCE(o.forced_title, ''), COALESCE(o.forced_year, 0),
+		COALESCE(o.forced_tmdb_id, ''), COALESCE(o.forced_imdb_id, ''), COALESCE(o.forced_tvdb_id, '')
 	FROM (VALUES ($1::int, $2::int, $3::text)) AS target(media_folder_id, group_key_version, content_group_key)
 	LEFT JOIN scanned_media_groups g USING (media_folder_id, group_key_version, content_group_key)
 	LEFT JOIN media_group_overrides o USING (media_folder_id, group_key_version, content_group_key)
 	LEFT JOIN LATERAL (
 		SELECT file_path, observed_root_path, identity_json, base_title, base_year, base_type, identity_confidence FROM media_files
 		WHERE media_folder_id=$1 AND group_key_version=$2 AND content_group_key=$3 AND missing_since IS NULL
-			AND (g.media_folder_id IS NULL OR $7 OR g.override_source='manual' OR ($4 <> '' AND g.tmdb_id <> $4)
+			AND (g.media_folder_id IS NULL OR $7 OR g.override_source='manual' OR o.content_group_key IS NOT NULL OR ($4 <> '' AND g.tmdb_id <> $4)
 				OR ($5 <> '' AND g.imdb_id <> $5) OR ($6 <> '' AND g.tvdb_id <> $6)
 				-- A sample rescan must verify inherited tags, even if a moved
 				-- sibling has not yet retried its interrupted departure.
@@ -541,28 +541,30 @@ const disputedGroupIDsSQL = `SELECT COALESCE(g.tmdb_id, ''), COALESCE(g.imdb_id,
 	) f ON true
 	WHERE (g.media_folder_id IS NULL AND $8 <> '')
 		OR (g.state='resolved'
-			AND ($7 OR g.override_source='manual' OR (g.tmdb_id,g.imdb_id,g.tvdb_id) <> ($4,$5,$6)))`
+			AND ($7 OR g.override_source='manual' OR o.content_group_key IS NOT NULL OR (g.tmdb_id,g.imdb_id,g.tvdb_id) <> ($4,$5,$6)))`
 
 func reconcileGroupIDs(rows pgx.Rows, group *models.ScannedMediaGroup, libraryPaths []string) error {
 	var tmdb, imdb, tvdb providerSupport
+	var override models.MediaGroupOverride
 	var representative string
 	var bestRank int
 	departure := group.SampleFilePath == ""
 	for rows.Next() {
-		var stored, forced, override naming.FolderIDHints
+		var stored, forced naming.FolderIDHints
 		var file, root, title, kind, confidence string
 		var year int
-		var manual, sample, groupOverride bool
+		var manual, sample bool
 		if err := rows.Scan(&stored.TmdbID, &stored.ImdbID, &stored.TvdbID, &file, &root, &manual, &sample,
-			&title, &year, &kind, &confidence, &forced.TmdbID, &forced.ImdbID, &forced.TvdbID, &groupOverride,
-			&override.TmdbID, &override.ImdbID, &override.TvdbID); err != nil {
+			&title, &year, &kind, &confidence, &forced.TmdbID, &forced.ImdbID, &forced.TvdbID,
+			&override.ContentGroupKey, &override.ForcedType, &override.ForcedTitle, &override.ForcedYear,
+			&override.ForcedTmdbID, &override.ForcedImdbID, &override.ForcedTvdbID); err != nil {
 			return err
 		}
 		if file == "" {
 			group.TmdbID, group.ImdbID, group.TvdbID = stored.TmdbID, stored.ImdbID, stored.TvdbID
 			continue
 		}
-		if manual || groupOverride {
+		if manual {
 			group.OverrideSource = overrideSourceManual
 		}
 		// Keep the sample's title and year when a sibling contributes only
@@ -576,7 +578,7 @@ func reconcileGroupIDs(rows pgx.Rows, group *models.ScannedMediaGroup, libraryPa
 		if sample {
 			rank++
 		}
-		if !groupOverride && (rank > 0 || departure) && (representative == "" ||
+		if (rank > 0 || departure) && (representative == "" ||
 			rank > bestRank || (rank == bestRank && file < representative)) {
 			representative, bestRank = file, rank
 			group.BaseTitle, group.BaseYear = title, year
@@ -590,9 +592,13 @@ func reconcileGroupIDs(rows pgx.Rows, group *models.ScannedMediaGroup, libraryPa
 			}
 		}
 		ids := naming.GroupProviderIDs(file, root, "")
-		group.TmdbID = cmp.Or(override.TmdbID, tmdb.observe(stored.TmdbID, ids.TmdbID, forced.TmdbID))
-		group.ImdbID = cmp.Or(override.ImdbID, imdb.observe(stored.ImdbID, ids.ImdbID, forced.ImdbID))
-		group.TvdbID = cmp.Or(override.TvdbID, tvdb.observe(stored.TvdbID, ids.TvdbID, forced.TvdbID))
+		group.TmdbID = tmdb.observe(stored.TmdbID, ids.TmdbID, forced.TmdbID)
+		group.ImdbID = imdb.observe(stored.ImdbID, ids.ImdbID, forced.ImdbID)
+		group.TvdbID = tvdb.observe(stored.TvdbID, ids.TvdbID, forced.TvdbID)
+	}
+	// As in a directory scan, a group correction replaces only the fields it sets.
+	if override.ContentGroupKey != "" {
+		*group = applyGroupOverrideToSnapshot(*group, override)
 	}
 	return rows.Err()
 }
@@ -665,7 +671,7 @@ const fileSnapshotRepairSQL = `WITH candidates AS (
 	UNION
 	SELECT sample_observed_root_path FROM affected
 ), membership AS MATERIALIZED (
-	SELECT r.observed_root_path, m.groups, m.files,
+	SELECT r.observed_root_path, m.groups, m.files, m.sample, m.location_type,
 		CASE WHEN r.observed_root_path = $2 AND ($5 = 'ambiguous'
 			OR (m.files = 1 AND m.sample = $6)) THEN NULLIF($5, '') END AS new_state,
 		CASE WHEN m.groups = 1 THEN m.version ELSE 0 END AS version,
@@ -673,7 +679,7 @@ const fileSnapshotRepairSQL = `WITH candidates AS (
 	FROM roots r CROSS JOIN LATERAL (
 		SELECT count(DISTINCT (group_key_version, content_group_key)) AS groups,
 			min(group_key_version) AS version, min(content_group_key) AS key,
-			count(*) AS files, min(file_path) AS sample
+			count(*) AS files, min(file_path) AS sample, min(base_type) AS location_type
 		FROM media_files WHERE media_folder_id = $1 AND observed_root_path = r.observed_root_path
 			AND missing_since IS NULL
 	) m
@@ -728,6 +734,22 @@ const fileSnapshotRepairSQL = `WITH candidates AS (
 	WHERE NOT m.present OR c.groups = 1 OR (m.has_sample AND l.observed_root_path IS NULL)
 	ORDER BY m.group_key_version, m.content_group_key, c.groups <> 1, l.observed_root_path IS NULL,
 		m.file_path <> $6, m.file_path
+), unrecorded_roots AS (
+	SELECT observed_root_path, location_type, file_path, files, groups, group_key_version, content_group_key, state
+	FROM chosen WHERE unrecorded
+	UNION ALL
+	-- A group outside this repair can still advertise the split root
+	-- after the repaired group switches to a unique alternative.
+	SELECT m.observed_root_path, m.location_type, m.sample, m.files, m.groups, 0, '', g.state
+	FROM membership m
+	JOIN scanned_media_groups g ON g.media_folder_id = $1 AND g.sample_observed_root_path = m.observed_root_path
+	WHERE m.groups > 1 AND NOT EXISTS (
+		SELECT 1 FROM observed_media_locations l
+		WHERE l.media_folder_id = $1 AND l.observed_root_path = m.observed_root_path
+	) AND NOT EXISTS (
+		SELECT 1 FROM affected a
+		WHERE a.group_key_version = g.group_key_version AND a.content_group_key = g.content_group_key
+	)
 ), seeded AS (
 	-- An interrupted walk can leave a retained or replacement root without a location.
 	-- Several groups can choose the same root. Record it once, with a
@@ -739,7 +761,7 @@ const fileSnapshotRepairSQL = `WITH candidates AS (
 		CASE WHEN groups = 1 THEN group_key_version ELSE 0 END,
 		CASE WHEN groups = 1 THEN content_group_key ELSE '' END,
 		state, jsonb_build_object('group_count', groups, 'observed_root_path', observed_root_path)
-	FROM chosen WHERE unrecorded
+	FROM unrecorded_roots
 	ORDER BY observed_root_path, file_path
 	ON CONFLICT DO NOTHING
 ), targets AS (

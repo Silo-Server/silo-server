@@ -39,8 +39,8 @@ import (
 // path keeps the old title's links, so that title is held and cleaned up
 // exactly as when its file goes missing (see FileRepository.RetitleMovedFile).
 //
-// It reports whether the file now has a row. A failure here only costs the
-// relink, so it is logged and the caller ingests the file as new.
+// Only (false, nil) permits a new insert. A failed relink check must leave
+// the destination free so a retry can still preserve the source row.
 func (s *Scanner) relinkMovedFile(
 	ctx context.Context,
 	folder *models.MediaFolder,
@@ -51,19 +51,12 @@ func (s *Scanner) relinkMovedFile(
 	assignment fileRootAssignment,
 	groupAssignment fileGroupAssignment,
 	loadExternalSubs func() []ExternalSubtitleInfo,
-) bool {
+	singleFile bool,
+) (bool, error) {
 	if fileHash == "" {
-		return false
+		return false, nil
 	}
-	relinked, err := s.tryRelinkMovedFile(ctx, folder, filePath, fileSize, fileModifiedAt, fileHash, assignment, groupAssignment, loadExternalSubs, nil)
-	if err != nil {
-		slog.WarnContext(ctx, "scanner: could not check whether a new file was moved", "component", "scanner",
-			"folder_id", folder.ID,
-			"path", filePath,
-			"error", err,
-		)
-	}
-	return relinked
+	return s.tryRelinkMovedFile(ctx, folder, filePath, fileSize, fileModifiedAt, fileHash, assignment, groupAssignment, loadExternalSubs, nil, singleFile)
 }
 
 // reclaimStandIn handles a file that appeared at a path held by a retitle's
@@ -91,6 +84,7 @@ func (s *Scanner) reclaimStandIn(
 	assignment fileRootAssignment,
 	groupAssignment fileGroupAssignment,
 	loadExternalSubs func() []ExternalSubtitleInfo,
+	singleFile bool,
 ) (bool, error) {
 	standInFor, exists, err := s.fileRepo.StandInFor(ctx, standIn.ID)
 	switch {
@@ -100,7 +94,7 @@ func (s *Scanner) reclaimStandIn(
 		// The missing row this scan read is gone, perhaps a stand-in the
 		// trash sweep took as its file came back; the path is free, so the
 		// file looks for its row as any new file does.
-		return s.relinkMovedFile(ctx, folder, filePath, fileSize, fileModifiedAt, s.gatherHints(filePath).FileHash, assignment, groupAssignment, loadExternalSubs), nil
+		return s.relinkMovedFile(ctx, folder, filePath, fileSize, fileModifiedAt, s.gatherHints(filePath).FileHash, assignment, groupAssignment, loadExternalSubs, singleFile)
 	case standInFor <= 0 || fileSize != standIn.FileSize:
 		// No stand-in, or not the bytes the stand-in's row recorded.
 		return false, nil
@@ -114,7 +108,7 @@ func (s *Scanner) reclaimStandIn(
 	// fence; the second attempt reads the row as it is now.
 	for range 2 {
 		var reclaimed bool
-		reclaimed, err = s.tryRelinkMovedFile(ctx, folder, filePath, fileSize, fileModifiedAt, fileHash, assignment, groupAssignment, loadExternalSubs, claim)
+		reclaimed, err = s.tryRelinkMovedFile(ctx, folder, filePath, fileSize, fileModifiedAt, fileHash, assignment, groupAssignment, loadExternalSubs, claim, singleFile)
 		if err == nil {
 			return reclaimed, nil
 		}
@@ -164,6 +158,7 @@ func (s *Scanner) tryRelinkMovedFile(
 	groupAssignment fileGroupAssignment,
 	loadExternalSubs func() []ExternalSubtitleInfo,
 	standIn *standInClaim,
+	singleFile bool,
 ) (bool, error) {
 	candidates, err := s.fileRepo.MovedFileCandidates(ctx, folder.ID, filePath, fileSize, fileHash)
 	if err != nil {
@@ -241,11 +236,15 @@ func (s *Scanner) tryRelinkMovedFile(
 	moved := picked.file
 	// A folder scan may move the row again before an earlier rename's
 	// provider check commits. The destination has no record of that check.
-	if providerCheckPending(moved) {
+	pending := providerCheckPending(moved)
+	if pending {
 		if err := retryDeparture(ctx, s.fileRepo.Pool(), folder, moved); err != nil {
 			return false, err
 		}
-		groupAssignment, err = withProviderCheck(groupAssignment, nil)
+	}
+	departure := departedGroup(moved, groupAssignment, singleFile)
+	if singleFile || pending {
+		groupAssignment, err = withProviderCheck(groupAssignment, departure)
 		if err != nil {
 			return false, err
 		}
@@ -306,7 +305,24 @@ func (s *Scanner) tryRelinkMovedFile(
 			"error", err,
 		)
 	}
+	if departure != nil {
+		// The destination may be the only event. Repair the old group
+		// now, with the old key still on the moved row if this fails.
+		if err := reconcileDepartedSnapshot(ctx, s.fileRepo.Pool(), folder, departure); err != nil {
+			return false, err
+		}
+	}
 	return true, nil
+}
+
+// A directory scan reconciles all its groups together. A single-file
+// change needs to remember the group it left when it writes the new key.
+func departedGroup(previous *scanStateFile, next fileGroupAssignment, singleFile bool) *scanStateFile {
+	if singleFile && previous != nil && previous.ContentGroupKey != "" &&
+		(previous.ContentGroupKey != next.ContentGroupKey || previous.GroupKeyVersion != next.GroupKeyVersion) {
+		return previous
+	}
+	return nil
 }
 
 // relinkOrRetitle moves picked's row to mf.FilePath, keeping its links when

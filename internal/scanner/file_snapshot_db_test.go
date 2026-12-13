@@ -396,7 +396,7 @@ func TestScanFileRepairsSplitSampleDB(t *testing.T) {
 
 	// A directory scan splits both roots but stops before updating locations.
 	// Scanning B must clear A's primary even with no usable replacement.
-	if _, err := pool.Exec(ctx, `UPDATE media_files SET content_group_key = 'other'
+	if _, err := pool.Exec(ctx, `UPDATE media_files SET content_group_key = CASE WHEN file_path = $2 THEN 'other' ELSE 'third' END
 		WHERE media_folder_id = $1 AND file_path IN ($2, $3)`, folder.ID,
 		filepath.Join(a, "Soul on Fire (2025).mkv"), filepath.Join(b, "Soul on Fire (2025).mkv")); err != nil {
 		t.Fatal(err)
@@ -430,11 +430,21 @@ func TestScanFileRepairsSplitSampleDB(t *testing.T) {
 	}
 	checkSplit()
 
+	// The walk saved both groups' samples at A before it stopped.
+	// When B becomes usable, the other group still advertises A.
+	other := groups[0]
+	other.ContentGroupKey = "other"
+	other.SampleFilePath = filepath.Join(a, "Soul on Fire (2025).mkv")
+	if err := NewScannedGroupRepository(pool).Reconcile(ctx, folder.ID, []models.ScannedMediaGroup{other}, ""); err != nil {
+		t.Fatal(err)
+	}
+	forgetLocation()
 	// Rescanning the conflicting file rejoins B's group, making B usable.
 	if err := scan.ScanFile(ctx, filepath.Join(b, "Soul on Fire (2025).mkv"), folder); err != nil {
 		t.Fatal(err)
 	}
 	requireAmbiguousTarget(t, pool, groups[0], b)
+	checkSplit()
 
 	// If B disappears after a walk saved A's files but not its location,
 	// the roots API will advertise A. It must still reject a folder override
@@ -769,8 +779,29 @@ func TestScanFileKeepsSupportedProviderIDsDB(t *testing.T) {
 	}
 	scanAndCheck(sibling, "tt3333333", "777")
 	scanAndCheck(other, "tt3333333", "777")
-	if got := fileScanGroups(t, pool, folder.ID)[0]; got.OverrideSource != overrideSourceManual || got.BaseTitle != "Corrected" {
-		t.Errorf("automatic sibling cleared manual match: %q %q", got.OverrideSource, got.BaseTitle)
+	g := fileScanGroups(t, pool, folder.ID)[0]
+	if g.OverrideSource != overrideSourceManual || g.BaseTitle != "Corrected" {
+		t.Errorf("automatic sibling cleared manual match: %q %q", g.OverrideSource, g.BaseTitle)
+	}
+
+	// A group override only takes precedence for the fields it supplies.
+	overrides := NewMediaGroupOverrideRepository(pool)
+	match := models.MediaGroupOverride{
+		MediaFolderID: folder.ID, GroupKeyVersion: g.GroupKeyVersion, ContentGroupKey: g.ContentGroupKey,
+		ForcedImdbID: "tt4444444",
+	}
+	for _, tc := range []struct{ forced, want string }{{"", "Corrected"}, {"Group title", "Group title"}} {
+		match.ForcedTitle = tc.forced
+		if err := overrides.Upsert(ctx, match); err != nil {
+			t.Fatal(err)
+		}
+		scanAndCheck(other, match.ForcedImdbID, "777")
+		if got := fileScanGroups(t, pool, folder.ID)[0]; got.BaseTitle != tc.want {
+			t.Errorf("group override %q: title = %q, want %q", tc.forced, got.BaseTitle, tc.want)
+		}
+	}
+	if err := overrides.Delete(ctx, folder.ID, g.GroupKeyVersion, g.ContentGroupKey); err != nil {
+		t.Fatal(err)
 	}
 
 	// The addition arrived first. Retiring the old version must now

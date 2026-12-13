@@ -3468,7 +3468,6 @@ func (s *Scanner) processFile(
 	// A relink commits before a single-file scan can check the group's tags.
 	// Carry the check through repeat attempts, even when the file needs a
 	// fresh probe or an identity rewrite before the snapshot can be retried.
-	relinkGroup := groupAssignment
 	previous := existingByPath[filePath]
 	pending := providerCheckPending(previous)
 	if pending {
@@ -3476,18 +3475,11 @@ func (s *Scanner) processFile(
 			return 0, nil, err
 		}
 	}
-	var departure *scanStateFile
-	if singleFile && previous != nil && previous.ContentGroupKey != "" &&
-		(previous.ContentGroupKey != groupAssignment.ContentGroupKey || previous.GroupKeyVersion != groupAssignment.GroupKeyVersion) {
-		departure = previous
-	}
-	if pending || departure != nil || (singleFile && (previous == nil || previous.MissingSince != nil)) {
-		relinkGroup, err = withProviderCheck(groupAssignment, departure)
+	departure := departedGroup(previous, groupAssignment, singleFile)
+	if pending || departure != nil {
+		groupAssignment, err = withProviderCheck(groupAssignment, departure)
 		if err != nil {
 			return 0, nil, fmt.Errorf("recording pending provider check for %s: %w", filePath, err)
-		}
-		if pending || departure != nil {
-			groupAssignment = relinkGroup
 		}
 	}
 
@@ -3500,7 +3492,7 @@ func (s *Scanner) processFile(
 		// left it; that row takes its path back before anything probes the
 		// file onto the stand-in.
 		if existing.MissingSince != nil {
-			reclaimed, err := s.reclaimStandIn(ctx, folder, filePath, existing, fileSize, fileModifiedAt, assignment, relinkGroup, loadExternalSubs)
+			reclaimed, err := s.reclaimStandIn(ctx, folder, filePath, existing, fileSize, fileModifiedAt, assignment, groupAssignment, loadExternalSubs, singleFile)
 			if err != nil {
 				// Left for a later scan; see reclaimStandIn.
 				return 0, nil, err
@@ -3670,7 +3662,11 @@ func (s *Scanner) processFile(
 	hints := s.gatherHints(filePath)
 	fileHash := hints.FileHash
 
-	if s.relinkMovedFile(ctx, folder, filePath, fileSize, fileModifiedAt, fileHash, assignment, relinkGroup, loadExternalSubs) {
+	relinked, err := s.relinkMovedFile(ctx, folder, filePath, fileSize, fileModifiedAt, fileHash, assignment, groupAssignment, loadExternalSubs, singleFile)
+	if err != nil {
+		return 0, nil, fmt.Errorf("relinking moved file %s: %w", filePath, err)
+	}
+	if relinked {
 		return actionUpdated, []string{"moved"}, nil
 	}
 

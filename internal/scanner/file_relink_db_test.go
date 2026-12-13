@@ -323,6 +323,104 @@ func TestScanKeepsFileRowAcrossRenameDB(t *testing.T) {
 		tc.providerID = strconv.FormatInt(base+int64(i)*3+1, 10)
 		t.Run(tc.name, func(t *testing.T) { checkRelinkCase(t, pool, tc) })
 	}
+	t.Run("failed departure before rename", checkFailedRelinkDeparture)
+	t.Run("rename to another group", func(t *testing.T) { checkRelinkGroupChange(t, false) })
+	t.Run("retry rename to another group", func(t *testing.T) { checkRelinkGroupChange(t, true) })
+}
+
+func checkRelinkGroupChange(t *testing.T, interrupted bool) {
+	ctx := t.Context()
+	root := t.TempDir()
+	dir := filepath.Join(root, "Harbor (2025) {tmdb-123}")
+	from := filepath.Join(dir, "Harbor (2025) {imdb-tt1111111}.mkv")
+	to := filepath.Join(root, "Bay (2025) {tmdb-456}", "Bay (2025).mkv")
+	writeRelinkTestMedia(t, filepath.Join(dir, "Harbor (2025) - 1080p.mp4"), 1)
+	pool, folder, scan := snapshotReconcileLibraryOfType(t, "movies", root)
+	snapshotReconcileScan(t, scan, folder)
+	writeRelinkTestMedia(t, from, 2)
+	if err := scan.ScanFile(ctx, from, folder); err != nil {
+		t.Fatal(err)
+	}
+	groups := fileScanGroups(t, pool, folder.ID)
+	if len(groups) != 1 || groups[0].ImdbID != "tt1111111" || groups[0].SampleFilePath == from {
+		t.Fatalf("expected a tag from a non-sample file, got %+v", groups)
+	}
+	if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(from, to); err != nil {
+		t.Fatal(err)
+	}
+	if interrupted {
+		interruptBeforeSnapshots(t, pool, folder.ID, "scanned_media_groups", func(ctx context.Context) error { return scan.ScanFile(ctx, to, folder) })
+		if _, err := scan.fileRepo.GetByPath(ctx, to); err != nil {
+			t.Fatalf("move did not commit: %v", err)
+		}
+	}
+	if err := scan.ScanFile(ctx, to, folder); err != nil {
+		t.Fatal(err)
+	}
+	got, err := NewScannedGroupRepository(pool).Get(ctx, folder.ID, groups[0].GroupKeyVersion, groups[0].ContentGroupKey)
+	if err != nil || got == nil || got.ImdbID != "" || got.TmdbID != "123" {
+		t.Errorf("expected only the surviving TMDB ID, got %+v, %v", got, err)
+	}
+}
+
+func checkFailedRelinkDeparture(t *testing.T) {
+	ctx := t.Context()
+	root := t.TempDir()
+	dir := filepath.Join(root, "Harbor (2025) {tmdb-123}")
+	from := filepath.Join(dir, "Harbor (2025) {imdb-tt1111111}.mkv")
+	to := filepath.Join(dir, "Harbor (2025) - 2160p.mp4")
+	writeRelinkTestMedia(t, from, 1)
+	pool, folder, scan := snapshotReconcileLibraryOfType(t, "movies", root)
+	snapshotReconcileScan(t, scan, folder)
+	original, err := scan.fileRepo.GetByPath(ctx, from)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := NewMediaIdentityOverrideRepository(pool).Upsert(ctx, models.MediaIdentityOverride{
+		MediaFolderID: folder.ID, Scope: "file", FilePath: from, ForcedTitle: "Other", ForcedTmdbID: "456",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	interruptBeforeSnapshots(t, pool, folder.ID, "scanned_media_groups", func(ctx context.Context) error { return scan.ScanFile(ctx, from, folder) })
+	if err := os.Rename(from, to); err != nil {
+		t.Fatal(err)
+	}
+
+	// A lock timeout on the retry leaves the scan context usable. The
+	// scanner must not fall through to inserting the destination as new.
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	if _, err := tx.Exec(ctx, snapshotFolderLockSQL("scanned_media_groups"), snapshotFolderLockArg(folder.ID)); err != nil {
+		t.Fatal(err)
+	}
+	cfg := pool.Config()
+	cfg.ConnConfig.RuntimeParams["lock_timeout"] = "100ms"
+	limited, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer limited.Close()
+	if err := NewScanner(NewFileRepository(limited), "", nil, 2, false, time.Hour).ScanFile(ctx, to, folder); err == nil {
+		t.Fatal("scan succeeded despite a blocked departure")
+	}
+	if err := tx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := scan.fileRepo.GetByPath(ctx, to); !errors.Is(err, ErrFileNotFound) {
+		t.Errorf("failed departure should leave the destination free, got %v", err)
+	}
+	if err := scan.ScanFile(ctx, to, folder); err != nil {
+		t.Fatal(err)
+	}
+	if moved, err := scan.fileRepo.GetByPath(ctx, to); err != nil || moved.ID != original.ID {
+		t.Errorf("retry did not keep file %d: %v", original.ID, err)
+	}
 }
 
 type relinkCase struct {
