@@ -1341,6 +1341,19 @@ func (w *MatchWorker) processSeriesRoot(ctx context.Context, job models.SeriesRo
 	if !hasUnlinkedGroupFile(groupFiles) {
 		if strings.TrimSpace(representative.ContentID) != "" {
 			skeleton, ok := w.reusableQueuedMovieSkeleton(ctx, representative, job.RerunRequested, folder.paths...)
+			// A split sibling can queue the root even when the oldest file
+			// belongs to an ignored series. Processing it would synthesize
+			// fallback episodes for that series before repairing the sibling.
+			if ok && splitSeriesRoot(groupFiles, representative.ContentID) {
+				ignored, err := w.service.matchIgnored(ctx, representative.ContentID)
+				if err != nil {
+					if updateErr := w.seriesClaimer.UpdateError(ctx, job.MediaFolderID, job.ObservedRootPath, job.LeaseToken, truncateSeriesQueueError(err.Error())); updateErr != nil {
+						return 0, updateErr
+					}
+					return 0, err
+				}
+				ok = !ignored
+			}
 			overridden := false
 			if ok {
 				override, err := w.queuedGroupOverride(ctx, representative, skeleton)
@@ -1559,6 +1572,12 @@ func (w *MatchWorker) processSeriesRoot(ctx context.Context, job models.SeriesRo
 	return len(groupFiles), nil
 }
 
+func splitSeriesRoot(files []*models.MediaFile, primary string) bool {
+	return slices.ContainsFunc(files, func(f *models.MediaFile) bool {
+		return f != nil && f.ContentID != "" && f.ContentID != primary
+	})
+}
+
 // A manual split can leave several series under one root. After matching,
 // read the current file identities: relinking can replace all but the files
 // protected by overrides. A repair alone must not wake an ignored sibling.
@@ -1570,9 +1589,7 @@ func (w *MatchWorker) ensureRootEpisodeLinks(ctx context.Context, job models.Ser
 		return err
 	}
 	ids := []string{primary}
-	if w.service.dbPool != nil && slices.ContainsFunc(files, func(f *models.MediaFile) bool {
-		return f != nil && f.ContentID != "" && f.ContentID != primary
-	}) {
+	if w.service.dbPool != nil && splitSeriesRoot(files, primary) {
 		if !includePrimary {
 			ids = nil
 		}

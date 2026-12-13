@@ -213,37 +213,16 @@ func TestSeriesRootRescanRetriesInterruptedEpisodeLinkDB(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	ignored, ignoredTVDB, _ := insertRenumberTestSeries(t, pool, 700_000_000, "Ignored")
+	if _, err := pool.Exec(ctx, `UPDATE media_items SET status = 'unmatched', match_ignored_at = NOW() WHERE content_id = $1`, ignored); err != nil {
+		t.Fatal(err)
+	}
+	addFile(ignored, 8)
 	addFile(series, 2)
 	addFile(series, 3)
 
 	queue := NewSeriesRootMatchQueueRepository(pool)
-	files := scanner.NewFileRepository(pool)
-	service := NewMetadataService(NewChainRepository(pool), nil, nil,
-		catalog.NewItemRepository(pool), catalog.NewProviderIDRepository(pool),
-		catalog.NewEpisodeRepository(pool), catalog.NewSeasonRepository(pool),
-		catalog.NewLibraryItemRepository(pool), catalog.NewFolderRepository(pool),
-		nil, files, NewSkippedRootRepository(pool), nil, catalog.NewRootClaimRepository(pool))
-	worker := NewMatchWorker(service, files, 1, 1, 0)
-	worker.SetSeriesRootClaimer(queue, true)
-	process := func(episode string, number int) {
-		t.Helper()
-		// An unchanged scan skips the quiet-window flush before claiming.
-		jobs, err := queue.ClaimByFolderAndPathPrefix(ctx, folder, season, 1, time.Time{})
-		if err != nil || len(jobs) != 1 || jobs[0].ObservedRootPath != root || jobs[0].RerunRequested {
-			t.Fatalf("want a link repair without a forced rematch, got %+v, %v", jobs, err)
-		}
-		if _, err := worker.processSeriesRoot(ctx, jobs[0], &sync.Map{}); err != nil {
-			t.Fatal(err)
-		}
-		var linked bool
-		if err := pool.QueryRow(ctx, `SELECT EXISTS (
-			SELECT 1 FROM media_files mf
-			JOIN episode_libraries el ON el.episode_id = mf.episode_id AND el.media_folder_id = mf.media_folder_id
-			WHERE mf.media_folder_id = $1 AND mf.episode_number = $2 AND mf.episode_id = $3
-		)`, folder, number, episode).Scan(&linked); err != nil || !linked {
-			t.Fatalf("missing episode link or membership for %s: %v", episode, err)
-		}
-	}
+	process := episodeRepairProcessor(t, pool, queue, folder, root, season)
 	repair := func(episode string, number int) {
 		t.Helper()
 		if err := queue.SyncInScope(ctx, folder, season); err != nil {
@@ -252,6 +231,10 @@ func TestSeriesRootRescanRetriesInterruptedEpisodeLinkDB(t *testing.T) {
 		process(episode, number)
 	}
 	repair(episode, 2)
+	var ignoredEpisodes int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM episodes WHERE series_id = $1", ignored).Scan(&ignoredEpisodes); err != nil || ignoredEpisodes != 0 {
+		t.Fatalf("ignored representative gained %d episodes: %v", ignoredEpisodes, err)
+	}
 
 	// A secondary provider supplied this slot before its file arrived.
 	relisted := "episode-tvdb-" + tvdb + "-1-6"
@@ -263,16 +246,10 @@ func TestSeriesRootRescanRetriesInterruptedEpisodeLinkDB(t *testing.T) {
 	addFile(series, 6)
 	repair(relisted, 6)
 
-	// Before linking, the scanner stores both season zero and unknown as NULL.
-	if _, err := pool.Exec(ctx, `
-		INSERT INTO media_files (media_folder_id, file_path, observed_root_path, file_size, content_id, episode_number)
-		VALUES ($1, $2, $3, 1024, $4, 7)`, folder, season+"/S00E07.mkv", root, series); err != nil {
-		t.Fatal(err)
-	}
-	repair("episode-tvdb-"+tvdb+"-0-7", 7)
+	checkInterruptedSpecials(t, pool, folder, root, season, series, tvdb, repair)
 
-	// A split leaves the oldest file on the original series. The other
-	// series already has its placeholder, but its file link was interrupted.
+	// A second matched series already has its placeholder, but its file
+	// link was interrupted.
 	other, otherTVDB, _ := insertRenumberTestSeries(t, pool, 600_000_000, "Split")
 	splitEpisode := "episode-tvdb-" + otherTVDB + "-1-4"
 	if _, err := pool.Exec(ctx, `
@@ -280,11 +257,6 @@ func TestSeriesRootRescanRetriesInterruptedEpisodeLinkDB(t *testing.T) {
 		VALUES ($1, $2, 1, 4, 'Episode 4', 'scanner_fallback')`, splitEpisode, other); err != nil {
 		t.Fatal(err)
 	}
-	ignored, ignoredTVDB, _ := insertRenumberTestSeries(t, pool, 700_000_000, "Ignored")
-	if _, err := pool.Exec(ctx, `UPDATE media_items SET match_ignored_at = NOW() WHERE content_id = $1`, ignored); err != nil {
-		t.Fatal(err)
-	}
-	addFile(ignored, 8)
 	addFile(other, 4)
 	repair(splitEpisode, 4)
 	if err := queue.SyncForFolder(ctx, folder); err != nil {
@@ -323,6 +295,60 @@ func TestSeriesRootRescanRetriesInterruptedEpisodeLinkDB(t *testing.T) {
 		t.Fatalf("mixed split root queued again: %d, %v", n, err)
 	}
 
+	checkUnlistedLibraryOrder(t, pool, queue, folder, series)
+}
+
+func checkInterruptedSpecials(t *testing.T, pool *pgxpool.Pool, folder int, root, season, series, tvdb string, repair func(string, int)) {
+	t.Helper()
+	ctx := t.Context()
+	// Before linking, the scanner stores both season zero and unknown as NULL.
+	for i, prefix := range []string{"S00E", "Show.S0E", "Show.S00.E", "Show.0x"} {
+		number := 9 + i
+		filename := fmt.Sprintf("%s%02d", prefix, number)
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO media_files (media_folder_id, file_path, observed_root_path, file_size, content_id, episode_number)
+			VALUES ($1, $2, $3, 1024, $4, $5)`, folder, season+"/"+filename+".mkv", root, series, number); err != nil {
+			t.Fatal(err)
+		}
+		repair(fmt.Sprintf("episode-tvdb-%s-0-%d", tvdb, number), number)
+	}
+}
+
+func episodeRepairProcessor(t *testing.T, pool *pgxpool.Pool, queue *SeriesRootMatchQueueRepository, folder int, root, season string) func(string, int) {
+	t.Helper()
+	ctx := t.Context()
+	files := scanner.NewFileRepository(pool)
+	service := NewMetadataService(NewChainRepository(pool), nil, nil,
+		catalog.NewItemRepository(pool), catalog.NewProviderIDRepository(pool),
+		catalog.NewEpisodeRepository(pool), catalog.NewSeasonRepository(pool),
+		catalog.NewLibraryItemRepository(pool), catalog.NewFolderRepository(pool),
+		nil, files, NewSkippedRootRepository(pool), nil, catalog.NewRootClaimRepository(pool))
+	worker := NewMatchWorker(service, files, 1, 1, 0)
+	worker.SetSeriesRootClaimer(queue, true)
+	return func(episode string, number int) {
+		t.Helper()
+		// An unchanged scan skips the quiet-window flush before claiming.
+		jobs, err := queue.ClaimByFolderAndPathPrefix(ctx, folder, season, 1, time.Time{})
+		if err != nil || len(jobs) != 1 || jobs[0].ObservedRootPath != root || jobs[0].RerunRequested {
+			t.Fatalf("want a link repair without a forced rematch, got %+v, %v", jobs, err)
+		}
+		if _, err := worker.processSeriesRoot(ctx, jobs[0], &sync.Map{}); err != nil {
+			t.Fatal(err)
+		}
+		var linked bool
+		if err := pool.QueryRow(ctx, `SELECT EXISTS (
+			SELECT 1 FROM media_files mf
+			JOIN episode_libraries el ON el.episode_id = mf.episode_id AND el.media_folder_id = mf.media_folder_id
+			WHERE mf.media_folder_id = $1 AND mf.episode_number = $2 AND mf.episode_id = $3
+		)`, folder, number, episode).Scan(&linked); err != nil || !linked {
+			t.Fatalf("missing episode link or membership for %s: %v", episode, err)
+		}
+	}
+}
+
+func checkUnlistedLibraryOrder(t *testing.T, pool *pgxpool.Pool, queue *SeriesRootMatchQueueRepository, folder int, series string) {
+	t.Helper()
+	ctx := t.Context()
 	// The library follows TMDB instead of its first provider. An unlisted
 	// row without file numbers stays parked in this order.
 	installation := insertTestInstallation(t, pool, "plugin", true)
@@ -339,10 +365,17 @@ func TestSeriesRootRescanRetriesInterruptedEpisodeLinkDB(t *testing.T) {
 		WHERE series_id = $3 AND episode_number = 3`, folder, installation, series); err != nil {
 		t.Fatal(err)
 	}
-	if err := queue.SyncForFolder(ctx, folder); err != nil {
-		t.Fatal(err)
-	}
-	if n, err := queue.CountByFolder(ctx, folder); err != nil || n != 0 {
-		t.Fatalf("library order left %d queued roots: %v", n, err)
+	for _, level := range []string{"episode", ""} {
+		if _, err := pool.Exec(ctx, `UPDATE library_provider_chains SET content_level = $2 WHERE media_folder_id = $1`, folder, level); err != nil {
+			t.Fatal(err)
+		}
+		for range 2 {
+			if err := queue.SyncForFolder(ctx, folder); err != nil {
+				t.Fatal(err)
+			}
+			if n, err := queue.CountByFolder(ctx, folder); err != nil || n != 0 {
+				t.Fatalf("library order with chain level %q left %d queued roots: %v", level, n, err)
+			}
+		}
 	}
 }

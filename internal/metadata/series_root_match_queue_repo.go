@@ -16,6 +16,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/naming"
 	"github.com/Silo-Server/silo-server/internal/pathscope"
 )
 
@@ -33,12 +34,12 @@ const seriesFileNeedsIdentitySQL = `(
 var seriesFileNeedsMatchSQL = `(` + seriesFileNeedsIdentitySQL + ` OR ` + seriesFileNeedsLinkSQL + `)`
 
 // The scanner writes NULL for season zero until the linker resolves the
-// filename. Only treat an explicit S00E token in the basename as zero.
+// filename. Only treat an explicit special coordinate in the basename as zero.
 var seriesFileNeedsLinkSQL = `(
 		mi.status = 'matched' AND mi.type = 'series'
 		AND mf.episode_id IS NULL AND mf.match_suppressed_at IS NULL
 		AND mf.episode_number IS NOT NULL
-		AND (mf.season_number IS NOT NULL OR mf.file_path ~* '(^|[^[:alnum:]])s00e[0-9]+[^/]*$')
+		AND (mf.season_number IS NOT NULL OR mf.file_path ~* '` + naming.ExplicitSpecialPattern + `')
 		AND (EXISTS (
 			SELECT 1 FROM episodes e
 			CROSS JOIN LATERAL (SELECT COALESCE(mf.season_number, 0) AS season_number, mf.episode_number) numbers
@@ -53,9 +54,9 @@ var seriesFileNeedsLinkSQL = `(
 		)))
 )`
 
-// Keep the stored-order checks in step with relistDefaultOrderEpisodeSlot
-// and seriesShowsOtherNumberingFor. The linker rechecks the live providers
-// and order revision before changing the episode.
+// Relist only when the default order is independent of the live provider
+// chain. A library preference or previously recorded numbering may refer
+// to another order, including through a legacy or fallback provider.
 const relistableEpisodeSlotSQL = `
 	slot.unlisted AND slot.file_season_number IS NULL AND slot.provider_numbering IS NULL
 	AND NOT EXISTS (
@@ -64,25 +65,13 @@ const relistableEpisodeSlotSQL = `
 	)
 	AND NOT EXISTS (
 		SELECT 1 FROM episodes listed WHERE listed.series_id = slot.series_id AND NOT listed.unlisted
-		  AND (listed.provider_season_number IS NOT NULL OR listed.file_season_number IS NOT NULL)
+		  AND (listed.provider_season_number IS NOT NULL OR listed.file_season_number IS NOT NULL
+		       OR listed.provider_numbering IS NOT NULL)
 	)
 	AND NOT EXISTS (
-		SELECT 1 FROM (
-			SELECT c.capability_id FROM library_provider_chains c
-			JOIN plugin_installations p ON p.id = c.plugin_installation_id
-			WHERE c.media_folder_id = mf.media_folder_id AND c.content_level = 'episode'
-			  AND c.enabled AND p.enabled AND c.capability_id IN ('tvdb', 'tmdb')
-			ORDER BY c.priority LIMIT 1
-		) first_provider
-		WHERE first_provider.capability_id <> (
-			SELECT f.episode_order_provider FROM media_item_libraries l
-			JOIN media_folders f ON f.id = l.media_folder_id
-			WHERE l.content_id = slot.series_id AND f.enabled AND f.episode_order_provider <> ''
-			ORDER BY f.sort_order, f.id LIMIT 1
-		) OR EXISTS (
-			SELECT 1 FROM episodes listed WHERE listed.series_id = slot.series_id AND NOT listed.unlisted
-			  AND listed.provider_numbering <> first_provider.capability_id
-		)
+		SELECT 1 FROM media_item_libraries l
+		JOIN media_folders f ON f.id = l.media_folder_id
+		WHERE l.content_id = slot.series_id AND f.enabled AND f.episode_order_provider <> ''
 	)`
 
 type SeriesRootMatchQueueRepository struct {
