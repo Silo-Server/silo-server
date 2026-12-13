@@ -19,22 +19,31 @@ import (
 	"github.com/Silo-Server/silo-server/internal/pathscope"
 )
 
+const seriesFileNeedsIdentitySQL = `(
+	mf.content_id IS NULL OR mf.content_id = '' OR
+	lower(trim(COALESCE(mi.status, ''))) IN ('pending', 'unmatched', 'ambiguous')
+)`
+
 // Enqueue, pruning and both claim paths must agree on unfinished work. A
-// shutdown can leave the series and episode committed but the file unlinked.
-// Retry only numbers the normal linker can resolve in the current order.
+// shutdown can interrupt linking before or after placeholder creation.
+// Synthesis can fill an empty slot but cannot replace an episode that
+// occupies the slot in a different order.
 // An unchanged scan skips the quiet-window flush, so a root with only these
 // repairs is due immediately. Existing leases and backoff still apply.
-var seriesFileNeedsMatchSQL = `(
-	mf.content_id IS NULL OR mf.content_id = '' OR
-	lower(trim(COALESCE(mi.status, ''))) IN ('pending', 'unmatched', 'ambiguous') OR (
+var seriesFileNeedsMatchSQL = `(` + seriesFileNeedsIdentitySQL + ` OR (
 		mi.status = 'matched' AND mi.type = 'series'
 		AND mf.episode_id IS NULL AND mf.match_suppressed_at IS NULL
 		AND mf.season_number IS NOT NULL AND mf.episode_number IS NOT NULL
-		AND EXISTS (
+		AND (EXISTS (
 			SELECT 1 FROM episodes e
 			WHERE e.series_id = mf.content_id
 			  AND ` + catalog.EpisodeNamedByFileSQL("e", "mf", "mf.content_id") + `
-		)
+		) OR (mf.episode_number > 0 AND NOT EXISTS (
+			SELECT 1 FROM episodes slot
+			WHERE slot.series_id = mf.content_id
+			  AND slot.season_number = mf.season_number
+			  AND slot.episode_number = mf.episode_number
+		)))
 	)
 )`
 
@@ -358,7 +367,16 @@ func (r *SeriesRootMatchQueueRepository) SyncInScope(ctx context.Context, folder
 		)
 		SELECT roots.media_folder_id, roots.observed_root_path,
 			`+seriesMatchQueueInputFingerprintSQL("roots.observed_root_path", "roots.media_folder_id", "roots.metadata_language")+`,
-			`+strconv.Itoa(seriesMatcherRevision)+`, CASE WHEN roots.repair_only THEN NOW() ELSE NOW() + `+intervalParam+`::interval END, NOW()
+			`+strconv.Itoa(seriesMatcherRevision)+`, CASE WHEN roots.repair_only AND NOT EXISTS (
+				-- The worker loads the whole root, including sibling seasons outside the scope.
+				SELECT 1 FROM media_files mf
+				LEFT JOIN media_items mi ON mi.content_id = mf.content_id
+				WHERE mf.media_folder_id = roots.media_folder_id
+				  AND mf.observed_root_path = roots.observed_root_path
+				  AND mf.missing_since IS NULL AND mf.extra_id IS NULL
+				  AND mi.match_ignored_at IS NULL
+				  AND `+seriesFileNeedsIdentitySQL+`
+			) THEN NOW() ELSE NOW() + `+intervalParam+`::interval END, NOW()
 		FROM in_scope_roots roots
 		ON CONFLICT (media_folder_id, observed_root_path)
 		DO UPDATE SET

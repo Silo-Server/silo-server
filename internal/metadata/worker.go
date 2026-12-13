@@ -1415,21 +1415,31 @@ func (w *MatchWorker) processSeriesRoot(ctx context.Context, job models.SeriesRo
 					w.publishCatalogItemChanged(ctx, job.MediaFolderID, resultContentID(result, skeleton.ContentID), "metadata_updated")
 				}
 			}
-			if err := w.service.ensureSeriesEpisodeLinks(ctx, representative.ContentID); err != nil {
-				if errors.Is(err, catalog.ErrItemNotFound) {
-					// The series item was concurrently merged into another (provider-ID
-					// dedup moves its seasons+episodes to the survivor, then deletes the
-					// source row). The episodes are already reattached, so there is nothing
-					// to link here — benign; finish normally instead of failing the batch.
-					slog.InfoContext(ctx, "metadata: series item gone during episode-link ensure (likely concurrent merge); skipping", "component", "metadata",
-						"content_id", representative.ContentID,
-						"folder_id", job.MediaFolderID,
-						"observed_root_path", job.ObservedRootPath)
-				} else {
-					if updateErr := w.seriesClaimer.UpdateError(ctx, job.MediaFolderID, job.ObservedRootPath, job.LeaseToken, truncateSeriesQueueError(err.Error())); updateErr != nil {
-						return 0, updateErr
+			// A manual split can leave several series under the same root.
+			// Keep the representative's normal pass and repair each other
+			// series with unlinked files once.
+			seen := make(map[string]bool)
+			for _, file := range groupFiles {
+				if file == nil || (file != representative && file.EpisodeID != "") || seen[file.ContentID] {
+					continue
+				}
+				seen[file.ContentID] = true
+				if err := w.service.ensureSeriesEpisodeLinks(ctx, file.ContentID); err != nil {
+					if errors.Is(err, catalog.ErrItemNotFound) {
+						// The series item was concurrently merged into another (provider-ID
+						// dedup moves its seasons+episodes to the survivor, then deletes the
+						// source row). The episodes are already reattached, so there is nothing
+						// to link here — benign; finish normally instead of failing the batch.
+						slog.InfoContext(ctx, "metadata: series item gone during episode-link ensure (likely concurrent merge); skipping", "component", "metadata",
+							"content_id", file.ContentID,
+							"folder_id", job.MediaFolderID,
+							"observed_root_path", job.ObservedRootPath)
+					} else {
+						if updateErr := w.seriesClaimer.UpdateError(ctx, job.MediaFolderID, job.ObservedRootPath, job.LeaseToken, truncateSeriesQueueError(err.Error())); updateErr != nil {
+							return 0, updateErr
+						}
+						return 0, fmt.Errorf("ensuring series episode links for %s: %w", file.ContentID, err)
 					}
-					return 0, fmt.Errorf("ensuring series episode links for %s: %w", representative.ContentID, err)
 				}
 			}
 		}

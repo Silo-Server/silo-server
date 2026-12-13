@@ -2079,6 +2079,9 @@
 # A scoped series root queue sync queues the roots with an eligible file at or
 # under the scope: a file, a season directory, and a parent of two roots.
 ./internal/metadata TestSeriesRootSyncInScopeQueuesRootsUnderScopeDB
+
+# Unchanged scans repair interrupted links on split roots, before or after
+# placeholder creation. New files in a sibling season still get the quiet window.
 ./internal/metadata TestSeriesRootRescanRetriesInterruptedEpisodeLinkDB
 
 # A new NFO can resolve a rejected movie. Promoting a local ID keeps

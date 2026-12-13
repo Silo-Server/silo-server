@@ -5,10 +5,14 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/scanner"
 )
 
 // recordedSQLContaining returns the first statement the recorder saw that
@@ -193,36 +197,84 @@ func TestSeriesRootRescanRetriesInterruptedEpisodeLinkDB(t *testing.T) {
 	root := "/tv/" + series
 	season := root + "/Season 01"
 	episode := "episode-tvdb-" + tvdb + "-1-2"
-	// The series and placeholder committed before the file link was canceled.
+	// The series ID committed before episode 2 could be synthesized.
 	// A second file names an episode the current order no longer lists.
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO episodes (content_id, series_id, season_number, episode_number, title, metadata_source, unlisted)
-		VALUES ($1, $2, 1, 2, 'Episode 2', 'scanner_fallback', false),
-		       ($1 || '-old', $2, 1, 3, 'Old', 'provider', true)`, episode, series); err != nil {
+		INSERT INTO episodes (content_id, series_id, season_number, episode_number, title, metadata_source, unlisted, file_season_number, file_episode_number)
+		VALUES ($1 || '-old', $2, 1, 3, 'Old', 'provider', true, 2, 3)`, episode, series); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `
-		INSERT INTO media_files (media_folder_id, file_path, observed_root_path, file_size, content_id, season_number, episode_number)
-		SELECT $1, $2 || '/S01E0' || n || '.mkv', $3, 1024, $4, 1, n
-		FROM generate_series(2, 3) n`, folder, season, root, series); err != nil {
-		t.Fatal(err)
+	addFile := func(seriesID string, number int) {
+		t.Helper()
+		path := fmt.Sprintf("%s/S01E%02d.mkv", season, number)
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO media_files (media_folder_id, file_path, observed_root_path, file_size, content_id, season_number, episode_number)
+			VALUES ($1, $2, $3, 1024, $4, 1, $5)`, folder, path, root, seriesID, number); err != nil {
+			t.Fatal(err)
+		}
 	}
+	addFile(series, 2)
+	addFile(series, 3)
+
 	queue := NewSeriesRootMatchQueueRepository(pool)
-	if err := queue.SyncInScope(ctx, folder, season); err != nil {
+	files := scanner.NewFileRepository(pool)
+	service := NewMetadataService(NewChainRepository(pool), nil, nil,
+		catalog.NewItemRepository(pool), catalog.NewProviderIDRepository(pool),
+		catalog.NewEpisodeRepository(pool), catalog.NewSeasonRepository(pool),
+		catalog.NewLibraryItemRepository(pool), catalog.NewFolderRepository(pool),
+		nil, files, NewSkippedRootRepository(pool), nil, catalog.NewRootClaimRepository(pool))
+	worker := NewMatchWorker(service, files, 1, 1, 0)
+	worker.SetSeriesRootClaimer(queue, true)
+	repair := func(episode string, number int) {
+		t.Helper()
+		if err := queue.SyncInScope(ctx, folder, season); err != nil {
+			t.Fatal(err)
+		}
+		// An unchanged scan skips the quiet-window flush before claiming.
+		jobs, err := queue.ClaimByFolderAndPathPrefix(ctx, folder, season, 1, time.Time{})
+		if err != nil || len(jobs) != 1 || jobs[0].ObservedRootPath != root || jobs[0].RerunRequested {
+			t.Fatalf("want a link repair without a forced rematch, got %+v, %v", jobs, err)
+		}
+		if _, err := worker.processSeriesRoot(ctx, jobs[0], &sync.Map{}); err != nil {
+			t.Fatal(err)
+		}
+		var linked bool
+		if err := pool.QueryRow(ctx, `SELECT EXISTS (
+			SELECT 1 FROM media_files mf
+			JOIN episode_libraries el ON el.episode_id = mf.episode_id AND el.media_folder_id = mf.media_folder_id
+			WHERE mf.media_folder_id = $1 AND mf.episode_number = $2 AND mf.episode_id = $3
+		)`, folder, number, episode).Scan(&linked); err != nil || !linked {
+			t.Fatalf("missing episode link or membership for %s: %v", episode, err)
+		}
+	}
+	repair(episode, 2)
+
+	// A split leaves the oldest file on the original series. The other
+	// series already has its placeholder, but its file link was interrupted.
+	other, otherTVDB, _ := insertRenumberTestSeries(t, pool, 600_000_000, "Split")
+	splitEpisode := "episode-tvdb-" + otherTVDB + "-1-4"
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO episodes (content_id, series_id, season_number, episode_number, title, metadata_source)
+		VALUES ($1, $2, 1, 4, 'Episode 4', 'scanner_fallback')`, splitEpisode, other); err != nil {
 		t.Fatal(err)
 	}
-	// An unchanged scan skips the quiet-window flush before claiming.
-	jobs, err := queue.ClaimByFolderAndPathPrefix(ctx, folder, season, 1, time.Time{})
-	if err != nil || len(jobs) != 1 || jobs[0].ObservedRootPath != root || jobs[0].RerunRequested {
-		t.Fatalf("want a link repair without a forced rematch, got %+v, %v", jobs, err)
-	}
-	if _, err := pool.Exec(ctx, `UPDATE media_files SET episode_id = $1 WHERE media_folder_id = $2 AND episode_number = 2`, episode, folder); err != nil {
-		t.Fatal(err)
-	}
+	addFile(other, 4)
+	repair(splitEpisode, 4)
 	if err := queue.SyncForFolder(ctx, folder); err != nil {
 		t.Fatal(err)
 	}
 	if n, err := queue.CountByFolder(ctx, folder); err != nil || n != 0 {
 		t.Fatalf("linked and unlisted episodes left %d queued roots: %v", n, err)
+	}
+
+	// Scanning only the repair season must not start matching the whole
+	// root while new files are still arriving in another season.
+	seedSeriesRootScopeFiles(t, pool, folder, []seriesRootScopeFile{{root, "Season 02/S02E01.mkv"}})
+	addFile(series, 5)
+	if err := queue.SyncInScope(ctx, folder, season); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := queue.FlushQuietWindow(ctx, folder, season); err != nil || n != 1 {
+		t.Fatalf("want one root waiting for sibling season, flushed %d: %v", n, err)
 	}
 }

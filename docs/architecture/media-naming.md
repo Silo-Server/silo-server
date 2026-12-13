@@ -137,6 +137,20 @@ schedule, attempts or lease, so settling a core-metadata refresh keeps the episo
 `TestEnsureSeriesEpisodeLinks_QueuesRefreshForFilesPastStoredEpisodes`,
 `TestRestartTerminalEpisodeDebtDB` and `TestByDateEpisodeDebtSurvivesCoreRefreshDB` cover these rules.
 
+## Interrupted episode links
+
+A worker can stop after saving the series ID on a file, before it creates a placeholder
+or links the episode. Queue sync, pruning and both claim paths use the same rule for a
+matched series. A numbered file still needs work if the current order names a linkable
+episode or the scanner can fill an empty episode slot. An occupied slot that the file
+cannot use in this order does not trigger a retry.
+
+An unchanged scan skips the quiet-window flush. A root needing only link repairs is due
+immediately, subject to existing leases and backoff. A scoped scan checks for ordinary
+matching work in sibling seasons before skipping the wait. After a manual split the worker
+checks each series with unlinked files under the root. See
+`TestSeriesRootRescanRetriesInterruptedEpisodeLinkDB`.
+
 ## A changed root waits for a rescan
 
 Before matching a queued series root, `MatchWorker.processSeriesRoot`
