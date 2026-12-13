@@ -675,6 +675,11 @@ func currentNumberingSlots(t *testing.T, svc *MetadataService, series string, al
 // Hold the series long enough to queue the refresh, then the scanner.
 // Neither may deadlock when both try to repair the same file.
 func TestRenumberAlongsideBulkLinkDB(t *testing.T) {
+	t.Run("renumber", func(t *testing.T) { checkRefreshAlongsideBulkLink(t, false) })
+	t.Run("new episode file numbers", func(t *testing.T) { checkRefreshAlongsideBulkLink(t, true) })
+}
+
+func checkRefreshAlongsideBulkLink(t *testing.T, created bool) {
 	pool := chainBuiltinTestPool(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
@@ -720,9 +725,14 @@ func TestRenumberAlongsideBulkLinkDB(t *testing.T) {
 	}
 	done := make(chan error, 2)
 	go func() {
-		done <- f.service.renumberSeriesEpisodes(ctx, series, nil, []EpisodeResult{
-			renumberTarget(1, 1, map[string]string{"tvdb": tvdb}),
-		}, "tvdb")
+		targets := []EpisodeResult{renumberTarget(1, 1, map[string]string{"tvdb": tvdb})}
+		if created {
+			targets[0].FileNumbered, targets[0].FileSeasonNumber, targets[0].FileEpisodeNumber = true, 1, 1
+			ctx := withEpisodeStructure(ctx, episodeStructure{provider: "tvdb", fileNumbers: true})
+			done <- f.service.storeEpisodeFileNumbers(ctx, series, targets, true)
+			return
+		}
+		done <- f.service.renumberSeriesEpisodes(ctx, series, nil, targets, "tvdb")
 	}()
 	refresh := waiter(int(holder.Conn().PgConn().PID()))
 	go func() {

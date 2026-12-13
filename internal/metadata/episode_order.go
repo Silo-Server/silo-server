@@ -484,8 +484,8 @@ func (s *MetadataService) storeEpisodeFileNumbers(ctx context.Context, seriesID 
 	}
 	return pgx.BeginTxFunc(ctx, s.dbPool, catalog.MetadataCurationTxOptions(ctx), func(tx pgx.Tx) error {
 		if relink {
-			if _, err := tx.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`, seriesID); err != nil {
-				return fmt.Errorf("lock series %s: %w", seriesID, err)
+			if err := lockEpisodeRelinkRows(ctx, tx, seriesID); err != nil {
+				return err
 			}
 		}
 		if err := writeEpisodeFileNumbers(ctx, tx, seriesID, episodeStructureOf(ctx).provider, targets); err != nil {
