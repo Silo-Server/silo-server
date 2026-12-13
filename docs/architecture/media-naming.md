@@ -143,7 +143,9 @@ A worker can stop after saving the series ID on a file, before it creates a plac
 or links the episode. For a matched series, a numbered file still needs work
 if the current order names a linkable episode, the scanner can fill an empty slot,
 or a secondary provider’s episode can be listed again in the default order.
-An explicit `S00E` filename can recover a special before the linker writes season zero. A missing season alone is insufficient.
+Before the linker writes season zero, the naming parser can identify a special
+from the filename or its directory (for example, `Season 00/E02.mkv`). A missing
+season alone is insufficient.
 
 For dates and bare numbers, queue sync checks the linker's candidates before scheduling
 work. A date can identify a provider episode without a file. A bare number requires an

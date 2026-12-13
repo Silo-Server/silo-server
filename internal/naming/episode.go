@@ -12,20 +12,9 @@ import (
 	"github.com/Silo-Server/silo-server/internal/fspath"
 )
 
-const (
-	seasonLabel  = `s(?:eason)?[ ._-]*`
-	episodeLabel = `[ ._-]*(?:e(?:p(?:isode)?)?[ ._-]*|x[ ._-]*e?[ ._-]*)`
-	xLabel       = `xe?`
-
-	// ExplicitSpecialPattern matches the season-zero forms of the coordinate
-	// patterns below. The queue uses it with PostgreSQL's case-insensitive
-	// operator when the scanner stored a NULL season.
-	ExplicitSpecialPattern = `(^|[^[:alnum:]])(?:` + seasonLabel + `0{1,4}` + episodeLabel + `|0{1,4}` + xLabel + `)[0-9]+[^/]*$`
-)
-
 var (
-	labeledEpisodeRe         = regexp.MustCompile(`(?i)(?:^|[^\p{L}\p{N}])` + seasonLabel + `(\d{1,4})` + episodeLabel + `(\d+)`)
-	xEpisodeRe               = regexp.MustCompile(`(?i)(?:^|[^\p{L}\p{N}])(\d{1,4})` + xLabel + `(\d+)`)
+	labeledEpisodeRe         = regexp.MustCompile(`(?i)(?:^|[^\p{L}\p{N}])s(?:eason)?[ ._-]*(\d{1,4})[ ._-]*(?:e(?:p(?:isode)?)?[ ._-]*|x[ ._-]*e?[ ._-]*)(\d+)`)
+	xEpisodeRe               = regexp.MustCompile(`(?i)(?:^|[^\p{L}\p{N}])(\d{1,4})x(?:e)?(\d+)`)
 	episodeOnlyRe            = regexp.MustCompile(`(?i)(?:^|[^\p{L}\p{N}])e(?:p(?:isode)?)?[ ._-]*(\d+)`)
 	leadingEpisodeRe         = regexp.MustCompile(`^\s*(\d+)(?:[ ._-]+|$)`)
 	bracketEpisodeRe         = regexp.MustCompile(`\[(\d{1,5})\]`)

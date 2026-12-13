@@ -16,7 +16,6 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
-	"github.com/Silo-Server/silo-server/internal/naming"
 	"github.com/Silo-Server/silo-server/internal/pathscope"
 )
 
@@ -46,35 +45,54 @@ func seriesRepairSQL(param string) string {
 		(` + filenameLinkCandidateSQL + ` AND mf.id = ANY(` + param + `::bigint[])))`
 }
 
-func (r *SeriesRootMatchQueueRepository) filenameRepairs(ctx context.Context, scope string, args ...any) ([]int, error) {
-	// Keep path discovery separate from the item join. Otherwise a generic
-	// plan can scan every unlinked file across libraries for a single path.
+// Discover work before opening the queue transaction. Unchanged scans only
+// need the stale-row delete. Return at most one ordinary match alongside the
+// files that need individual filename checks.
+func (r *SeriesRootMatchQueueRepository) discoverRepairs(ctx context.Context, scope string, args ...any) ([]int, bool, error) {
 	rows, err := r.pool.Query(ctx, `
 		WITH scoped_files AS MATERIALIZED (
-			SELECT mf.id, mf.file_path, mf.media_folder_id, mf.content_id, mf.base_type
-			FROM media_files mf
+			SELECT mf.id, mf.file_path, mf.media_folder_id, COALESCE(mf.content_id, '') AS content_id,
+			       `+filenameLinkCandidateSQL+` IS TRUE AS by_name,
+			       CASE WHEN mf.season_number IS NULL AND `+eligibleEpisodeSlotSQL+`
+			            THEN mf.episode_number ELSE 0 END AS special_number
+			FROM media_folders folders
+			JOIN media_files mf ON folders.id = mf.media_folder_id
+			LEFT JOIN media_items mi ON mi.content_id = mf.content_id
 			WHERE mf.media_folder_id = $1 AND `+scope+`
+			  AND folders.enabled AND (lower(trim(folders.type)) IN ('series','tv','show','tvshows')
+			    OR (lower(trim(folders.type)) = 'mixed' AND lower(trim(mf.base_type)) = 'series'))
 			  AND mf.missing_since IS NULL AND mf.extra_id IS NULL AND mf.observed_root_path <> ''
-			  AND mf.episode_id IS NULL AND mf.match_suppressed_at IS NULL
-			  AND (mf.episode_number IS NULL OR mf.season_number IS NULL)
+			  AND mi.match_ignored_at IS NULL AND `+seriesFileNeedsMatchSQL+`
 		)
-		SELECT mf.id, mf.file_path, mf.media_folder_id, mf.content_id
-		FROM scoped_files mf
-		JOIN media_items mi ON mi.content_id = mf.content_id
-		JOIN media_folders folders ON folders.id = mf.media_folder_id
-		WHERE folders.enabled AND (lower(trim(folders.type)) IN ('series','tv','show','tvshows')
-		    OR (lower(trim(folders.type)) = 'mixed' AND lower(trim(mf.base_type)) = 'series'))
-		  AND mi.match_ignored_at IS NULL AND mi.status = 'matched' AND mi.type = 'series'`, args...)
+		SELECT * FROM scoped_files WHERE by_name
+		UNION ALL
+		(SELECT * FROM scoped_files WHERE NOT by_name LIMIT 1)`, args...)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	files, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (*models.MediaFile, error) {
-		f := new(models.MediaFile)
-		return f, row.Scan(&f.ID, &f.FilePath, &f.MediaFolderID, &f.ContentID)
-	})
-	if err != nil || len(files) == 0 {
-		return nil, err
+	defer rows.Close()
+	var files []*models.MediaFile
+	var ordinary bool
+	for rows.Next() {
+		var f models.MediaFile
+		var byName bool
+		if err := rows.Scan(&f.ID, &f.FilePath, &f.MediaFolderID, &f.ContentID, &byName, &f.EpisodeNumber); err != nil {
+			return nil, false, err
+		}
+		if byName {
+			files = append(files, &f)
+		} else {
+			ordinary = true
+		}
 	}
+	if rows.Err() != nil || len(files) == 0 {
+		return nil, ordinary, rows.Err()
+	}
+	ids, err := r.filenameRepairs(ctx, files)
+	return ids, ordinary || len(ids) > 0, err
+}
+
+func (r *SeriesRootMatchQueueRepository) filenameRepairs(ctx context.Context, files []*models.MediaFile) ([]int, error) {
 	reader := MetadataService{
 		dbPool:      r.pool,
 		folderRepo:  catalog.NewFolderRepository(r.pool),
@@ -96,7 +114,11 @@ func (r *SeriesRootMatchQueueRepository) filenameRepairs(ctx context.Context, sc
 			return nil, err
 		}
 		for _, f := range group {
-			if _, ok := lookup.resolve(f, roots[f.MediaFolderID]); ok {
+			// Season zero and unknown seasons both arrive as NULL. Only a
+			// parsed special may use the eligible season-zero slot.
+			hint := lookup.hints[f.ID]
+			special := hint.seasonKnown && hint.seasonNum == 0 && hint.episodeNum > 0 && hint.episodeNum == f.EpisodeNumber
+			if _, ok := lookup.resolve(f, roots[f.MediaFolderID]); ok || special {
 				ids = append(ids, f.ID)
 			}
 		}
@@ -105,7 +127,7 @@ func (r *SeriesRootMatchQueueRepository) filenameRepairs(ctx context.Context, sc
 }
 
 func (r *SeriesRootMatchQueueRepository) splitSeriesRepairs(ctx context.Context, job models.SeriesRootMatchJob) ([]string, error) {
-	filesByName, err := r.filenameRepairs(ctx, "mf.observed_root_path = $2", job.MediaFolderID, job.ObservedRootPath)
+	filesByName, _, err := r.discoverRepairs(ctx, "mf.observed_root_path = $2", job.MediaFolderID, job.ObservedRootPath)
 	if err != nil {
 		return nil, err
 	}
@@ -122,11 +144,10 @@ func (r *SeriesRootMatchQueueRepository) splitSeriesRepairs(ctx context.Context,
 	return repairs, err
 }
 
-// The scanner writes NULL for season zero until the linker resolves the
-// filename. Only treat an explicit special coordinate in the basename as zero.
-var seriesFileNeedsLinkSQL = `(` + unlinkedSeriesFileSQL + `
+var seriesFileNeedsLinkSQL = `(mf.season_number IS NOT NULL AND ` + eligibleEpisodeSlotSQL + `)`
+
+var eligibleEpisodeSlotSQL = `(` + unlinkedSeriesFileSQL + `
 		AND mf.episode_number IS NOT NULL
-		AND (mf.season_number IS NOT NULL OR mf.file_path ~* '` + naming.ExplicitSpecialPattern + `')
 		AND (EXISTS (
 			SELECT 1 FROM episodes e
 			CROSS JOIN LATERAL (SELECT COALESCE(mf.season_number, 0) AS season_number, mf.episode_number) numbers
@@ -216,7 +237,7 @@ func (r *SeriesRootMatchQueueRepository) EnqueueSeriesRoot(ctx context.Context, 
 	}
 	observedRootPath = filepath.Clean(observedRootPath)
 
-	repairs, err := r.filenameRepairs(ctx, "mf.observed_root_path = $2", folderID, observedRootPath)
+	repairs, hasWork, err := r.discoverRepairs(ctx, "mf.observed_root_path = $2", folderID, observedRootPath)
 	if err != nil {
 		return fmt.Errorf("checking filename episode links: %w", err)
 	}
@@ -227,7 +248,8 @@ func (r *SeriesRootMatchQueueRepository) EnqueueSeriesRoot(ctx context.Context, 
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 
-	if _, err := tx.Exec(ctx, `
+	if hasWork {
+		if _, err := tx.Exec(ctx, `
 		WITH eligible_roots AS (
 			SELECT
 				mf.media_folder_id,
@@ -284,7 +306,8 @@ func (r *SeriesRootMatchQueueRepository) EnqueueSeriesRoot(ctx context.Context, 
 			matcher_revision = EXCLUDED.matcher_revision,
 			updated_at = NOW()
 	`, folderID, observedRootPath, intervalLiteral(seriesRootQueueQuietWindow), repairs); err != nil {
-		return fmt.Errorf("upserting series root queue row: %w", err)
+			return fmt.Errorf("upserting series root queue row: %w", err)
+		}
 	}
 
 	if _, err := tx.Exec(ctx, `
@@ -326,7 +349,7 @@ func (r *SeriesRootMatchQueueRepository) SyncForFolder(ctx context.Context, fold
 		return err
 	}
 
-	repairs, err := r.filenameRepairs(ctx, "true", folderID)
+	repairs, hasWork, err := r.discoverRepairs(ctx, "true", folderID)
 	if err != nil {
 		return fmt.Errorf("checking filename episode links: %w", err)
 	}
@@ -337,7 +360,8 @@ func (r *SeriesRootMatchQueueRepository) SyncForFolder(ctx context.Context, fold
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 
-	if _, err := tx.Exec(ctx, `
+	if hasWork {
+		if _, err := tx.Exec(ctx, `
 		WITH eligible_roots AS (
 			SELECT
 				mf.media_folder_id,
@@ -394,7 +418,8 @@ func (r *SeriesRootMatchQueueRepository) SyncForFolder(ctx context.Context, fold
 			matcher_revision = EXCLUDED.matcher_revision,
 			updated_at = NOW()
 	`, folderID, intervalLiteral(seriesRootQueueQuietWindow), repairs); err != nil {
-		return fmt.Errorf("upserting series root queue rows for folder: %w", err)
+			return fmt.Errorf("upserting series root queue rows for folder: %w", err)
+		}
 	}
 
 	if _, err := tx.Exec(ctx, `
@@ -448,7 +473,7 @@ func (r *SeriesRootMatchQueueRepository) SyncInScope(ctx context.Context, folder
 	// generic plan; no clause on observed_root_path is needed.
 	fileClauses, fileArgs := pathscope.RangeCoverageClauses("mf.file_path", []string{scopePath}, 2)
 	upsertArgs := append([]any{folderID}, fileArgs...)
-	repairs, err := r.filenameRepairs(ctx, fileClauses[0], upsertArgs...)
+	repairs, hasWork, err := r.discoverRepairs(ctx, fileClauses[0], upsertArgs...)
 	if err != nil {
 		return fmt.Errorf("checking filename episode links: %w", err)
 	}
@@ -463,7 +488,8 @@ func (r *SeriesRootMatchQueueRepository) SyncInScope(ctx context.Context, folder
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 
-	if _, err := tx.Exec(ctx, `
+	if hasWork {
+		if _, err := tx.Exec(ctx, `
 		WITH in_scope_roots AS (
 			SELECT
 				mf.media_folder_id,
@@ -526,7 +552,8 @@ func (r *SeriesRootMatchQueueRepository) SyncInScope(ctx context.Context, folder
 			matcher_revision = EXCLUDED.matcher_revision,
 			updated_at = NOW()
 	`, upsertArgs...); err != nil {
-		return fmt.Errorf("upserting series root queue rows in scope: %w", err)
+			return fmt.Errorf("upserting series root queue rows in scope: %w", err)
+		}
 	}
 
 	if _, err := tx.Exec(ctx, `

@@ -262,9 +262,10 @@ What the new path says about the title decides the row's links:
   another writer put there. When the episode linker's write is refused it
   reloads the row: a retitled row has no series link and is left for its
   rematch, but a row moved within its title (`RelinkMovedFile`) keeps the
-  series link, so the series queue queues nothing for it, and the linker
-  retries once at the row's current path when that path names the same
-  episode. The fence is part of the `UPDATE`, which waits on the retitle's
+  series link. The linker retries once at the row's current path when that
+  path names the same episode. A later scan can also [repair an interrupted
+  episode link](media-naming.md#interrupted-episode-links). The fence is
+  part of the `UPDATE`, which waits on the retitle's
   row lock, so it holds between API servers too. Writes keyed by the row's
   current columns (`UpdateContentIDByObservedRootPath`,
   `BulkLinkEpisodesBySeries`, group relinks) need no fence: a retitled row
