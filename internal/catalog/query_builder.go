@@ -1688,9 +1688,10 @@ func (qb *QueryBuilder) orderByExpr(expr, dir string, nullsLast bool, titleExpr 
 // keeps today's seek; the multi-library branches read a LEFT JOINed MIN, which
 // can be NULL. The cursor seek bounds a leading notNull term.
 func (qb *QueryBuilder) addedAtSortPlan() (string, []string, []any, bool, bool) {
+	const addedAt = "sort_added.added_at"
 	if qb.collectionMembers && len(qb.memberFileLibraryIDs) > 0 && !isEpisodeCatalogScope(qb.mediaScope) {
 		join, args := qb.collectionAddedAtJoin()
-		return "sort_added.added_at", []string{join}, args, true, false
+		return addedAt, []string{join}, args, true, false
 	}
 	if len(qb.libraryIDs) == 0 {
 		return qb.alias + ".created_at", nil, nil, false, false
@@ -1717,7 +1718,7 @@ func (qb *QueryBuilder) addedAtSortPlan() (string, []string, []any, bool, bool) 
 			strings.Join(placeholders, ", "),
 			qb.alias,
 		)
-		return "sort_added.added_at", []string{joinSQL}, args, true, false
+		return addedAt, []string{joinSQL}, args, true, false
 	}
 
 	if len(qb.libraryIDs) == 1 {
@@ -1745,7 +1746,7 @@ func (qb *QueryBuilder) addedAtSortPlan() (string, []string, []any, bool, bool) 
 		strings.Join(placeholders, ", "),
 		qb.libraryContentExpr(),
 	)
-	return "sort_added.added_at", []string{joinSQL}, args, true, false
+	return addedAt, []string{joinSQL}, args, true, false
 }
 
 // A mixed collection applies library access inside its member relation.
