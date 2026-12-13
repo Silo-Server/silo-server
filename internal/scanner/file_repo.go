@@ -25,7 +25,8 @@ import (
 
 // Sentinel errors for file repository operations.
 var (
-	ErrFileNotFound = errors.New("media file not found")
+	ErrFileNotFound        = errors.New("media file not found")
+	errScanIdentityChanged = errors.New("file identity changed during scan")
 	// ErrFileChanged means a media file's bytes changed since a reader saw
 	// them (FileRevision), so a result made from them is not written.
 	ErrFileChanged       = errors.New("media file changed since it was read")
@@ -727,16 +728,29 @@ const fileUpsertSQL = fileUpsertInsert + fileUpsertValues + fileUpsertConflict
 // file fields the scanner uses for queue entries and markers.
 func scanFileUpsertSQL(count, fields int) string {
 	const returned = " RETURNING id, file_path, observed_root_path"
-	if count == 1 {
-		return fileUpsertSQL + returned
-	}
+	// Each row ends with the identity seen before checking for outstanding
+	// repairs. Match it by path as well as ID, even in a batch of renames.
+	const previousFields = 4
+	const pathArg = 16
 	query := []byte(fileUpsertInsert + " VALUES ")
+	guard := []byte(` WHERE (media_files.media_folder_id = EXCLUDED.media_folder_id
+		AND (media_files.file_path, media_files.id, media_files.group_key_version, media_files.content_group_key, media_files.identity_json) IN (`)
+	// Nested libraries can share a path. Preserve the existing handoff only
+	// for a newly discovered path with no outstanding work in the other library.
+	handoff := []byte(` OR (media_files.media_folder_id <> EXCLUDED.media_folder_id
+		AND NOT (media_files.identity_json ?| ARRAY['pending_move', 'pending_provider_check', 'pending_departure'])
+		AND (media_files.file_path, 0) IN (`)
 	for row := range count {
 		if row > 0 {
 			query = append(query, ',')
+			guard = append(guard, ',')
+			handoff = append(handoff, ',')
 		}
 		query = append(query, '(')
-		for field := range fields {
+		end := (row + 1) * fields
+		guard = fmt.Appendf(guard, "($%d,$%d,$%d,$%d,$%d::jsonb)", row*fields+pathArg, end-3, end-2, end-1, end)
+		handoff = fmt.Appendf(handoff, "($%d,$%d)", row*fields+pathArg, end-3)
+		for field := range fields - previousFields {
 			if field > 0 {
 				query = append(query, ',')
 			}
@@ -745,7 +759,7 @@ func scanFileUpsertSQL(count, fields int) string {
 		}
 		query = append(query, ')')
 	}
-	return string(query) + fileUpsertConflict + returned
+	return string(query) + fileUpsertConflict + string(guard) + "))" + string(handoff) + "))" + returned
 }
 
 func (r *FileRepository) upsertScannedFiles(ctx context.Context, query string, args []any) (map[string]*models.MediaFile, error) {
@@ -798,29 +812,40 @@ func identityColumnDefaults(mf models.MediaFile) (groupKeyVersion int, identityC
 // library-wide grouping migrations, and returning the full row would drag the
 // track/chapter JSONB payloads along for millions of rows. Returns
 // ErrFileNotFound when the row no longer exists.
-func (r *FileRepository) UpdateIdentity(ctx context.Context, mf models.MediaFile) (int, error) {
-	return r.updateIdentity(ctx, mf, nil)
+func (r *FileRepository) UpdateIdentity(ctx context.Context, previous *scanStateFile, mf models.MediaFile) (int, error) {
+	return r.updateIdentity(ctx, previous, mf, nil)
 }
 
 // UpdateIdentityAndExternalSubtitles applies sidecar and identity changes
 // without replacing probe-derived columns after a failed repair attempt.
-func (r *FileRepository) UpdateIdentityAndExternalSubtitles(ctx context.Context, mf models.MediaFile) (int, error) {
+func (r *FileRepository) UpdateIdentityAndExternalSubtitles(ctx context.Context, previous *scanStateFile, mf models.MediaFile) (int, error) {
 	externalSubtitlesJSON, err := serializeJSONB(mf.ExternalSubtitles)
 	if err != nil {
 		return 0, fmt.Errorf("marshaling external_subtitles: %w", err)
 	}
-	return r.updateIdentity(ctx, mf, externalSubtitlesJSON)
+	return r.updateIdentity(ctx, previous, mf, externalSubtitlesJSON)
 }
 
-func (r *FileRepository) updateIdentity(ctx context.Context, mf models.MediaFile, externalSubtitlesJSON []byte) (int, error) {
+func (r *FileRepository) updateIdentity(ctx context.Context, previous *scanStateFile, mf models.MediaFile, externalSubtitlesJSON []byte) (int, error) {
 	query := `UPDATE media_files SET ` + identityAssignments + `,
 		match_suppressed_at = NULL,
 		updated_at = NOW()
-	WHERE file_path = $1
+	WHERE file_path = $1 AND id = $25 AND group_key_version = $26
+		AND content_group_key = $27 AND identity_json = $28::jsonb
 	RETURNING id`
 
+	// Another scan may have changed groups and left a repair we never saw.
+	// Only a deleted row can fall through to a fresh import.
+	args := append(identityArgs(mf.FilePath, mf, externalSubtitlesJSON),
+		previous.ID, previous.GroupKeyVersion, previous.ContentGroupKey, previous.IdentityJSON)
 	var id int
-	err := r.pool.QueryRow(ctx, query, identityArgs(mf.FilePath, mf, externalSubtitlesJSON)...).Scan(&id)
+	err := r.pool.QueryRow(ctx, query, args...).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = r.pool.QueryRow(ctx, "SELECT id FROM media_files WHERE file_path = $1", mf.FilePath).Scan(&id)
+		if err == nil {
+			return 0, errScanIdentityChanged
+		}
+	}
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return 0, ErrFileNotFound
@@ -3004,15 +3029,20 @@ func claimRepresentativeWindow(limit int) int {
 	return window
 }
 
-// MarkMissing sets the missing_since timestamp for the given media file while
-// it is still recorded at filePath. A row that moved to another path since the
-// caller read it (a rename relinked it) is left alone and reported as
-// ErrFileNotFound, like a row deleted meanwhile. NOW() predates any row
-// lock wait, so preserve a newer move hold written while this mark waited.
+// MarkMissing hides a file confirmed absent at this path, even if a pending
+// move still protects its row from cleanup. A relink or deletion that won
+// the race returns ErrFileNotFound.
 func (r *FileRepository) MarkMissing(ctx context.Context, id int, filePath string, since time.Time) error {
+	return r.markMissing(ctx, id, filePath, since, false)
+}
+
+// A subtree walk can miss a move to another directory. Check for its hold
+// in the update itself, since the move can start while this write waits.
+func (r *FileRepository) markMissing(ctx context.Context, id int, filePath string, since time.Time, protectMoves bool) error {
 	tag, err := r.pool.Exec(ctx,
-		"UPDATE media_files SET missing_since = $1, updated_at = GREATEST(updated_at, NOW()) WHERE id = $2 AND file_path = $3",
-		since, id, filePath,
+		`UPDATE media_files SET missing_since = $1, updated_at = GREATEST(updated_at, NOW())
+		 WHERE id = $2 AND file_path = $3 AND NOT ($4 AND identity_json ? 'pending_move')`,
+		since, id, filePath, protectMoves,
 	)
 	if err != nil {
 		return fmt.Errorf("marking file missing: %w", err)

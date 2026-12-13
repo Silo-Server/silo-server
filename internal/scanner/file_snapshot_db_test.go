@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -279,6 +280,125 @@ func TestScanFileRetiresEmptyConflictDB(t *testing.T) {
 	}
 	if groups := fileScanGroups(t, pool, folder.ID); len(groups) != 1 || groups[0].TmdbID != "123" {
 		t.Fatalf("expected only the new override target, got %+v", groups)
+	}
+}
+
+// A correction can disappear while a directory scan is probing a file.
+// Its old group and the group the file rejoined both have stale tallies.
+func checkConcurrentGroupMerge(t *testing.T) {
+	ctx := t.Context()
+	root := t.TempDir()
+	show := filepath.Join(root, "Show")
+	first := filepath.Join(show, "Season 1", "Show S01E01.mkv")
+	second := filepath.Join(show, "Season 1", "Show S01E02.mkv")
+	writeRelinkTestMedia(t, first, 1)
+	writeRelinkTestMedia(t, second, 2)
+	pool, folder, scan := snapshotReconcileLibraryOfType(t, "series", root)
+	overrides := NewMediaIdentityOverrideRepository(pool)
+	if err := overrides.Upsert(ctx, models.MediaIdentityOverride{
+		MediaFolderID: folder.ID, Scope: "file", FilePath: second, ForcedTitle: "Other", ForcedTvdbID: "123",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	snapshotReconcileScan(t, scan, folder)
+	rows, err := overrides.ListByFolder(ctx, folder.ID)
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("want one file correction: %+v, %v", rows, err)
+	}
+	stamp := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(second, stamp, stamp); err != nil {
+		t.Fatal(err)
+	}
+	other := NewScanner(NewFileRepository(pool), "", nil, 1, false, time.Hour)
+	scan.markerFetcher = func(ctx context.Context, _ string) *IntroCreditsMarkers {
+		if err := overrides.Delete(ctx, folder.ID, rows[0].ID); err != nil {
+			t.Errorf("removing correction: %v", err)
+		} else if result, err := other.ScanFolder(ctx, folder); err != nil || result.Errors != 0 {
+			t.Errorf("concurrent merge: %+v, %v", result, err)
+		}
+		return nil
+	}
+	if result, err := scan.ScanSubtree(ctx, folder, show); err != nil || result.Errors != 1 {
+		t.Fatalf("want one stale write: %+v, %v", result, err)
+	}
+	if groups := fileScanGroups(t, pool, folder.ID); len(groups) != 1 || groups[0].ObservedFileCount != 2 {
+		t.Errorf("expected a single group with both episodes, got %+v", groups)
+	}
+}
+
+// A file correction can commit between a directory scan's inference and
+// its upsert. The rejected upsert must invalidate the old snapshots too.
+func TestScanPreservesConcurrentSplitDB(t *testing.T) {
+	t.Run("removed split", checkConcurrentGroupMerge)
+	for _, mode := range []string{"subtree", "folder"} {
+		t.Run(mode, func(t *testing.T) {
+			ctx := t.Context()
+			root := t.TempDir()
+			show := filepath.Join(root, "Show")
+			changed := filepath.Join(show, "Season 1", "Show S01E02.mkv")
+			writeRelinkTestMedia(t, filepath.Join(show, "Season 1", "Show S01E01.mkv"), 1)
+			writeRelinkTestMedia(t, changed, 2)
+			third := filepath.Join(show, "Season 1", "Show S01E03.mkv")
+			writeRelinkTestMedia(t, third, 5)
+			sibling := filepath.Join(root, "Sibling")
+			corrected := filepath.Join(sibling, "Season 1", "Sibling S01E02.mkv")
+			writeRelinkTestMedia(t, filepath.Join(sibling, "Season 1", "Sibling S01E01.mkv"), 3)
+			writeRelinkTestMedia(t, corrected, 4)
+			pool, folder, scan := snapshotReconcileLibraryOfType(t, "series", root)
+			snapshotReconcileScan(t, scan, folder)
+			// The directory scan itself makes two corrections, one in
+			// the same show as the concurrent change and one elsewhere.
+			correct := func(path, title, id string) error {
+				return NewMediaIdentityOverrideRepository(pool).Upsert(ctx, models.MediaIdentityOverride{
+					MediaFolderID: folder.ID, Scope: "file", FilePath: path, ForcedTitle: title, ForcedTvdbID: id,
+				})
+			}
+			if err := correct(corrected, "Second", "456"); err != nil {
+				t.Fatal(err)
+			}
+			if err := correct(third, "Third", "789"); err != nil {
+				t.Fatal(err)
+			}
+			// Force both writes through the marker fetch. The file scan
+			// finishes before either upsert, so it only sees its own split.
+			stamp := time.Now().Add(-time.Hour)
+			for _, path := range []string{changed, third} {
+				if err := os.Chtimes(path, stamp, stamp); err != nil {
+					t.Fatal(err)
+				}
+			}
+			other := NewScanner(NewFileRepository(pool), "", nil, 1, false, time.Hour)
+			var once sync.Once
+			scan.markerFetcher = func(ctx context.Context, _ string) *IntroCreditsMarkers {
+				once.Do(func() {
+					if err := correct(changed, "Other", "123"); err != nil {
+						t.Errorf("concurrent correction: %v", err)
+					} else if err := other.ScanFile(ctx, changed, folder); err != nil {
+						t.Errorf("concurrent file scan: %v", err)
+					}
+				})
+				return nil
+			}
+			var result *ScanResult
+			var err error
+			if mode == "folder" {
+				result, err = scan.ScanFolder(ctx, folder)
+			} else {
+				result, err = scan.ScanSubtree(ctx, folder, root)
+			}
+			if err != nil || result.Errors != 1 || result.Unchanged != 2 || result.Updated != 2 {
+				t.Fatalf("want one stale write, two corrections and two unchanged episodes: %+v, %v", result, err)
+			}
+			for dir, want := range map[string]int{show: 3, sibling: 2} {
+				location, err := NewObservedLocationRepository(pool).Get(ctx, folder.ID, dir)
+				if err != nil || location == nil || location.ContentGroupCount != want || location.PrimaryContentGroupKey != "" {
+					t.Errorf("wrong override target for %s: %+v, %v", filepath.Base(dir), location, err)
+				}
+			}
+			if groups := fileScanGroups(t, pool, folder.ID); len(groups) != 5 {
+				t.Errorf("expected all five groups, got %d", len(groups))
+			}
+		})
 	}
 }
 
@@ -1023,9 +1143,89 @@ func TestScanFileSeedsMissingCountsDB(t *testing.T) {
 }
 
 func TestScanFileRetriesInterruptedGroupChangeDB(t *testing.T) {
+	t.Run("blocked departure after removing correction", checkBlockedGroupChange)
 	t.Run("retry moved version", func(t *testing.T) { checkInterruptedGroupChange(t, true, true) })
 	t.Run("scan only survivor", func(t *testing.T) { checkInterruptedGroupChange(t, false, false) })
 	t.Run("scan sample among survivors", func(t *testing.T) { checkInterruptedGroupChange(t, false, true) })
+}
+
+func checkBlockedGroupChange(t *testing.T) {
+	ctx := t.Context()
+	root := t.TempDir()
+	show := filepath.Join(root, "Show")
+	first := filepath.Join(show, "Season 1", "Show S01E01.mkv")
+	second := filepath.Join(show, "Season 1", "Show S01E02.mkv")
+	writeRelinkTestMedia(t, first, 1)
+	writeRelinkTestMedia(t, second, 2)
+	pool, folder, scan := snapshotReconcileLibraryOfType(t, "series", root)
+	snapshotReconcileScan(t, scan, folder)
+	overrides := NewMediaIdentityOverrideRepository(pool)
+	if err := overrides.Upsert(ctx, models.MediaIdentityOverride{
+		MediaFolderID: folder.ID, Scope: "file", FilePath: second, ForcedTitle: "Other", ForcedTvdbID: "123",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	interruptBeforeSnapshots(t, pool, folder.ID, "scanned_media_groups", func(ctx context.Context) error {
+		return scan.ScanFile(ctx, second, folder)
+	})
+	rows, err := overrides.ListByFolder(ctx, folder.ID)
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("want one file correction: %+v, %v", rows, err)
+	}
+	if err := overrides.Delete(ctx, folder.ID, rows[0].ID); err != nil {
+		t.Fatal(err)
+	}
+
+	// Block only the departure retry. The directory then has a stale
+	// single-group tally, even though the second episode never moved back.
+	runBlockedRelink(t, "folder", pool, folder, second)
+	location, err := NewObservedLocationRepository(pool).Get(ctx, folder.ID, show)
+	if err != nil || location == nil || location.ContentGroupCount != 2 || location.PrimaryContentGroupKey != "" {
+		t.Fatalf("blocked repair allowed an override against one group: %+v, %v", location, err)
+	}
+	snapshotReconcileScan(t, scan, folder)
+	location, err = NewObservedLocationRepository(pool).Get(ctx, folder.ID, show)
+	if err != nil || location == nil || location.ContentGroupCount != 1 || location.PrimaryContentGroupKey == "" {
+		t.Errorf("retry did not restore the primary: %+v, %v", location, err)
+	}
+}
+
+func checkStaleGroupWrites(t *testing.T, scan *Scanner, folder *models.MediaFolder, before *models.MediaFile, held *scanStateFile) {
+	t.Helper()
+	ctx, other := t.Context(), before.FilePath
+	// An older scan of this same path and destination finishes after
+	// the interruption. It never saw the departure from Harbor.
+	overrides, err := scan.loadIdentityOverrides(ctx, folder.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := []string{other}
+	roots := inferRootAssignments(files, folder.Type, folder.ID, nil, folder.Paths...)
+	stale := inferGroupAssignments(files, folder.Type, folder.ID, roots.Assignments, overrides)
+	// A subtree scan loaded the file before the move and now tries
+	// to apply the override without recording a departure.
+	for _, mode := range []string{"identity", "full upsert"} {
+		previous := scanStateFromMediaFile(before)
+		if mode == "full upsert" {
+			previous.FileSize-- // Changed bytes force a fresh probe.
+		}
+		_, _, err := scan.processFile(ctx, other, folder, map[string]*scanStateFile{other: previous}, nil,
+			roots.Assignments[other], stale.Assignments[other], newExternalSubtitleDirCache(folder.Type), "")
+		if err == nil {
+			t.Errorf("stale %s write replaced a pending departure", mode)
+		}
+	}
+	// A move selected before the override can also finish late.
+	target := models.MediaFile{MediaFolderID: folder.ID, FilePath: filepath.Join(folder.Paths[0], "Moved.mkv")}
+	if ok, err := scan.fileRepo.RelinkMovedFile(ctx, held, target); err != nil || ok {
+		t.Fatalf("stale relink changed the source: %v, %v", ok, err)
+	}
+	if ok, err := scan.fileRepo.RetitleMovedFile(ctx, held, target); err != nil || ok {
+		t.Fatalf("stale retitle changed the source: %v, %v", ok, err)
+	}
+	if err := seedFileSnapshots(ctx, scan.fileRepo.Pool(), folder, roots.Snapshots, stale, nil, "earlier-scan", true); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func checkInterruptedGroupChange(t *testing.T, retryMove, withSibling bool) {
@@ -1058,6 +1258,16 @@ func checkInterruptedGroupChange(t *testing.T, retryMove, withSibling bool) {
 	if groups[0].BaseTitle != "Harbor" || groups[0].BaseYear != 2025 {
 		t.Errorf("sample described as %q (%d)", groups[0].BaseTitle, groups[0].BaseYear)
 	}
+	before, err := scan.fileRepo.GetByPath(ctx, other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	held := scanStateFromMediaFile(before)
+	if retryMove {
+		if err := scan.fileRepo.holdMoveSource(ctx, held); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := NewMediaIdentityOverrideRepository(pool).Upsert(ctx, models.MediaIdentityOverride{
 		MediaFolderID: folder.ID, Scope: "file", FilePath: other, ForcedTitle: "Other", ForcedTmdbID: "456",
 	}); err != nil {
@@ -1069,18 +1279,7 @@ func checkInterruptedGroupChange(t *testing.T, retryMove, withSibling bool) {
 		t.Fatalf("file change did not commit: %v", err)
 	}
 	if retryMove {
-		// An older scan of this same path and destination finishes after
-		// the interruption. It never saw the departure from Harbor.
-		overrides, err := scan.loadIdentityOverrides(ctx, folder.ID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		files := []string{other}
-		roots := inferRootAssignments(files, folder.Type, folder.ID, nil, folder.Paths...)
-		stale := inferGroupAssignments(files, folder.Type, folder.ID, roots.Assignments, overrides)
-		if err := seedFileSnapshots(ctx, pool, folder, roots.Snapshots, stale, nil, "earlier-scan", true); err != nil {
-			t.Fatal(err)
-		}
+		checkStaleGroupWrites(t, scan, folder, before, held)
 	}
 	paths := []string{sample}
 	if retryMove {

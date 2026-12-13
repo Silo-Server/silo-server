@@ -3,6 +3,7 @@ package scanner
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -979,6 +980,150 @@ func TestCompleteRescanPrunesUnseenSnapshotsDB(t *testing.T) {
 				t.Errorf("root snapshots at %s after the complete rescan = %d, want 1", x, got)
 			}
 		})
+	}
+}
+
+// A file scan can import the next episode after the directory scan loads
+// its batch but before that episode is checked for a rename.
+func TestScanPreservesConcurrentImportDB(t *testing.T) {
+	ctx := t.Context()
+	root := t.TempDir()
+	show := filepath.Join(root, "Show")
+	first := filepath.Join(show, "Season 1", "Show S01E01.mkv")
+	next := filepath.Join(show, "Season 1", "Show S01E02.mkv")
+	writeRelinkTestMedia(t, first, 1)
+	pool, folder, scan := snapshotReconcileLibraryOfType(t, "series", root)
+	snapshotReconcileScan(t, scan, folder)
+	writeRelinkTestMedia(t, next, 2)
+	// One worker visits the first file before trying to import the second.
+	scan.SetWorkers(1)
+	stamp := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(first, stamp, stamp); err != nil {
+		t.Fatal(err)
+	}
+	other := NewScanner(NewFileRepository(pool), "", nil, 1, false, time.Hour)
+	scan.markerFetcher = func(ctx context.Context, _ string) *IntroCreditsMarkers {
+		err := NewMediaIdentityOverrideRepository(pool).Upsert(ctx, models.MediaIdentityOverride{
+			MediaFolderID: folder.ID, Scope: "file", FilePath: next, ForcedTitle: "Other", ForcedTvdbID: "123",
+		})
+		if err != nil {
+			t.Errorf("override: %v", err)
+		} else if err := other.ScanFile(ctx, next, folder); err != nil {
+			t.Errorf("concurrent import: %v", err)
+		}
+		return nil
+	}
+	result, err := scan.ScanSubtree(ctx, folder, show)
+	if err != nil || result.Errors != 1 {
+		t.Errorf("want one concurrent write conflict: %+v, %v", result, err)
+	}
+	location, err := NewObservedLocationRepository(pool).Get(ctx, folder.ID, show)
+	if err != nil || location == nil || location.ContentGroupCount != 2 || location.PrimaryContentGroupKey != "" {
+		t.Errorf("concurrent import lost its split location: %+v, %v", location, err)
+	}
+}
+
+func scanTemporarilyAbsentFile(t *testing.T, scan *Scanner, outer *models.MediaFolder, dest string) {
+	t.Helper()
+	ctx := t.Context()
+	away := filepath.Join(t.TempDir(), "away.mkv")
+	if err := os.Rename(dest, away); err != nil {
+		t.Fatal(err)
+	}
+	if err := scan.ScanFile(ctx, dest, outer); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(away, dest); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func checkNestedRenameRecovery(t *testing.T, vanished bool) {
+	t.Helper()
+	ctx := t.Context()
+	root := t.TempDir()
+	nested := filepath.Join(root, "Movies")
+	dir := snapshotReconcileMovie(t, nested, "Harbor (2025)", 1)
+	pool, outer, scan := snapshotReconcileLibraryOfType(t, "movies", root)
+	_, inner, innerScan := snapshotReconcileLibraryOfType(t, "movies", nested)
+	snapshotReconcileScan(t, scan, outer)
+	dest := filepath.Join(dir, "Harbor (2025) - 1080p.mkv")
+	if err := os.Rename(filepath.Join(dir, "Harbor (2025).mkv"), dest); err != nil {
+		t.Fatal(err)
+	}
+	interruptBeforeSnapshots(t, pool, outer.ID, "scanned_media_roots", func(ctx context.Context) error {
+		return scan.ScanFile(ctx, dest, outer)
+	})
+	moved, err := scan.fileRepo.GetByPath(ctx, dest)
+	if err != nil || !providerCheckPending(scanStateFromMediaFile(moved)) {
+		t.Fatalf("want pending rename repair: %+v, %v", moved, err)
+	}
+	if vanished {
+		scanTemporarilyAbsentFile(t, scan, outer, dest)
+	} else {
+		snapshotReconcileScan(t, scan, outer)
+	}
+	snapshotReconcileScan(t, innerScan, inner)
+	after, err := innerScan.fileRepo.GetByPath(ctx, dest)
+	if err != nil || after.ID != moved.ID || after.MediaFolderID != inner.ID {
+		t.Fatalf("nested scan did not inherit repaired file: %+v, %v", after, err)
+	}
+}
+
+func TestScanNestedLibrariesDB(t *testing.T) {
+	t.Run("interrupted rename", func(t *testing.T) { checkNestedRenameRecovery(t, false) })
+	t.Run("interrupted rename then vanished", func(t *testing.T) { checkNestedRenameRecovery(t, true) })
+
+	ctx := t.Context()
+	outerRoot := t.TempDir()
+	innerRoot := filepath.Join(outerRoot, "Movies")
+	dir := snapshotReconcileMovie(t, innerRoot, "Harbor (2025)", 1)
+	path := filepath.Join(dir, "Harbor (2025).mkv")
+	pool, outer, outerScan := snapshotReconcileLibraryOfType(t, "movies", outerRoot)
+	_, inner, innerScan := snapshotReconcileLibraryOfType(t, "movies", innerRoot)
+	snapshotReconcileScan(t, outerScan, outer)
+	before, err := outerScan.fileRepo.GetByPath(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshotReconcileScan(t, innerScan, inner)
+	after, err := innerScan.fileRepo.GetByPath(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if before.ID != after.ID || after.MediaFolderID != inner.ID {
+		t.Fatalf("want file %d in nested library %d, got file %d in %d", before.ID, inner.ID, after.ID, after.MediaFolderID)
+	}
+	snapshotReconcileRead(t, pool, inner.ID, dir, 3)
+
+	// The outer library sees a rename first. The inner library still
+	// has a matching move source, but the new path already has a row.
+	dest := filepath.Join(dir, "Harbor (2025) - 1080p.mkv")
+	if err := os.Rename(path, dest); err != nil {
+		t.Fatal(err)
+	}
+	snapshotReconcileScan(t, outerScan, outer)
+	snapshotReconcileScan(t, innerScan, inner)
+	renamed, err := innerScan.fileRepo.GetByPath(ctx, dest)
+	if err != nil || renamed.MediaFolderID != inner.ID {
+		t.Fatalf("nested library did not take over renamed path: %+v, %v", renamed, err)
+	}
+	old, err := innerScan.fileRepo.GetByPath(ctx, path)
+	if err != nil || old.MissingSince == nil || movePending(old.IdentityJSON) {
+		t.Fatalf("old path should age out normally: %+v, %v", old, err)
+	}
+
+	// A single-file scan sees all paths, even rows from other libraries.
+	// It must leave an unfinished move with the library that owns it.
+	if err := innerScan.fileRepo.holdMoveSource(ctx, scanStateFromMediaFile(renamed)); err != nil {
+		t.Fatal(err)
+	}
+	if err := outerScan.ScanFile(ctx, dest, outer); !errors.Is(err, errScanIdentityChanged) {
+		t.Fatalf("want conflict on held destination, got %v", err)
+	}
+	held, err := innerScan.fileRepo.GetByPath(ctx, dest)
+	if err != nil || held.MediaFolderID != inner.ID || !movePending(held.IdentityJSON) {
+		t.Fatalf("foreign scan cleared the move hold: %+v, %v", held, err)
 	}
 }
 

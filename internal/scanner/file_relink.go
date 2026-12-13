@@ -3,6 +3,7 @@ package scanner
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -65,17 +66,69 @@ func (e *moveRecoveryError) Error() string {
 }
 func (e *moveRecoveryError) Unwrap() error { return e.err }
 
-type failedMoveSources struct {
-	mu    sync.Mutex
-	paths []string // read after the file workers finish
+var errScanRecoveryFailed = errors.New("pending file repair failed")
+
+// A failed repair, rejected identity write or failed move invalidates the
+// tallies that counted that file. Keep unrelated roots and groups eligible.
+type scanWriteConflicts struct {
+	mu                       sync.Mutex
+	moveSources              []string
+	rejectedPaths            []string
+	roots, locations, groups map[string]bool
 }
 
-func (m *failedMoveSources) record(err error) {
-	if move, ok := errors.AsType[*moveRecoveryError](err); ok {
-		m.mu.Lock()
-		m.paths = append(m.paths, move.source)
-		m.mu.Unlock()
+func (c *scanWriteConflicts) record(err error, root string, group fileGroupAssignment) {
+	move, failedMove := errors.AsType[*moveRecoveryError](err)
+	if !failedMove && !errors.Is(err, errScanIdentityChanged) && !errors.Is(err, errScanRecoveryFailed) {
+		return
 	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if failedMove {
+		c.moveSources = append(c.moveSources, move.source)
+	}
+	if c.locations == nil {
+		c.roots = make(map[string]bool)
+		c.locations = make(map[string]bool)
+		c.groups = make(map[string]bool)
+	}
+	c.rejectedPaths = append(c.rejectedPaths, group.RepresentativePath)
+	c.roots[root] = true
+	c.locations[group.ObservedRootPath] = true
+	c.groups[group.ContentGroupKey] = true
+}
+
+// A rejected file may have joined another group in this walk. Its new
+// group also has a stale tally, but other corrections at the same location
+// must still be published. Check only rejected paths after the workers finish.
+func (c *scanWriteConflicts) exclude(ctx context.Context, repo *FileRepository, folderID int, roots *rootInferenceResult, groups *groupInferenceResult) error {
+	if len(c.rejectedPaths) == 0 {
+		return nil
+	}
+	current, err := repo.GetScanStateByFolderAndPaths(ctx, folderID, c.rejectedPaths)
+	if err != nil {
+		return fmt.Errorf("checking membership after scan conflicts: %w", err)
+	}
+	for _, file := range current {
+		c.roots[file.CanonicalRootPath] = true
+		if file.ObservedRootPath != "" {
+			c.locations[file.ObservedRootPath] = true
+		}
+		c.groups[file.ContentGroupKey] = true
+	}
+	roots.Snapshots = slices.DeleteFunc(roots.Snapshots, func(r models.ScannedMediaRoot) bool {
+		return c.roots[r.RootPath]
+	})
+	groups.Locations = slices.DeleteFunc(groups.Locations, func(l models.ObservedMediaLocation) bool {
+		return c.locations[l.ObservedRootPath]
+	})
+	groups.ScannedGroups = slices.DeleteFunc(groups.ScannedGroups, func(g models.ScannedMediaGroup) bool {
+		return c.groups[g.ContentGroupKey]
+	})
+	groups.GroupLocations = slices.DeleteFunc(groups.GroupLocations, func(l models.MediaGroupLocation) bool {
+		return c.groups[l.ContentGroupKey]
+	})
+	return nil
 }
 
 // relinkMovedFile gives a file that appeared at filePath the row of the file it
@@ -229,10 +282,9 @@ func (s *Scanner) tryRelinkMovedFile(
 	if slices.ContainsFunc(candidates, func(candidate *scanStateFile) bool {
 		return candidate.FilePath == filePath && !isStandIn(candidate)
 	}) {
-		// Another scan wrote this path after this scan read its snapshot,
-		// possibly by relinking a moved file here. Inserting it as new would
-		// overwrite that row's chapters and edition with a fresh probe.
-		return true, nil
+		// The winning scan may have split the folder. Preserve both its
+		// file row and its snapshots, just as for a rejected upsert.
+		return false, errScanIdentityChanged
 	}
 	candidates = slices.DeleteFunc(candidates, func(candidate *scanStateFile) bool {
 		return isStandIn(candidate) || !sameFileModifiedAt(candidate.FileModifiedAt, fileModifiedAt)
@@ -295,6 +347,16 @@ func (s *Scanner) tryRelinkMovedFile(
 		}
 	}
 	moved := picked.file
+	// Another library may have indexed the destination first. The ordinary
+	// upsert can transfer that row without claiming the old path for a move
+	// that would fail the unique file_path constraint.
+	occupied, err := s.fileRepo.destinationInOtherLibrary(ctx, folder.ID, filePath)
+	if err != nil {
+		return false, &moveRecoveryError{source: moved.FilePath, err: err}
+	}
+	if occupied {
+		return false, nil
+	}
 	if err := s.fileRepo.holdMoveSource(ctx, moved); err != nil {
 		return false, &moveRecoveryError{source: moved.FilePath, err: err}
 	}
@@ -306,8 +368,14 @@ func (s *Scanner) tryRelinkMovedFile(
 			return false, &moveRecoveryError{source: moved.FilePath, err: err}
 		}
 	}
+	// A subtree retry may not cover the source group. Keep its departure
+	// on the destination until both checks have succeeded.
+	directoryRetry := pending && scanID == ""
+	if directoryRetry {
+		scanID = rand.Text()
+	}
 	departure := departedGroup(moved, groupAssignment, scanID != "")
-	if scanID != "" || pending {
+	if scanID != "" {
 		groupAssignment, err = withProviderCheck(groupAssignment, departure, scanID)
 		if err != nil {
 			return false, &moveRecoveryError{source: moved.FilePath, err: err}
@@ -342,17 +410,10 @@ func (s *Scanner) tryRelinkMovedFile(
 		}
 	}
 	if !relinked {
-		// Another scan of this path may have taken the row first. Writing
-		// the file as new would then overwrite that row's chapters and
-		// edition with a fresh probe.
-		_, err := s.fileRepo.GetByPath(ctx, filePath)
-		if errors.Is(err, ErrFileNotFound) {
-			err = errors.New("move source changed during relink")
-		}
-		if err != nil {
-			return false, &moveRecoveryError{source: moved.FilePath, err: err}
-		}
-		return true, nil
+		// The source changed or another scan took the destination.
+		// Neither importing a new row nor publishing our old inference
+		// is safe. Leave the source for a retry if it is still there.
+		return false, &moveRecoveryError{source: moved.FilePath, err: errScanIdentityChanged}
 	}
 	mf.ID = moved.ID
 	slog.InfoContext(ctx, "scanner: moved file kept its row", "component", "scanner",
@@ -376,7 +437,13 @@ func (s *Scanner) tryRelinkMovedFile(
 		// The destination may be the only event. Repair the old group
 		// now, with the old key still on the moved row if this fails.
 		if err := reconcileDepartedSnapshot(ctx, s.fileRepo.Pool(), folder, departure); err != nil {
-			return false, err
+			return false, fmt.Errorf("%w: %w", errScanRecoveryFailed, err)
+		}
+	}
+	if directoryRetry {
+		current := scanStateFromMediaFile(&mf)
+		if err := recheckGroupSnapshot(ctx, s.fileRepo.Pool(), folder, current, &current.IdentityJSON); err != nil {
+			return false, fmt.Errorf("%w: %w", errScanRecoveryFailed, err)
 		}
 	}
 	return true, nil

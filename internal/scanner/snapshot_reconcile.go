@@ -467,6 +467,13 @@ func seedFileSnapshots(ctx context.Context, pool *pgxpool.Pool, folder *models.M
 // Removing a version can be the last event of a replacement. Recheck
 // the surviving tags before the missing row is swept, including on retry.
 func reconcileDepartedSnapshot(ctx context.Context, pool *pgxpool.Pool, folder *models.MediaFolder, file *scanStateFile) error {
+	return recheckGroupSnapshot(ctx, pool, folder, file, nil)
+}
+
+// A directory retry also finishes the changed file's own provider check.
+// Clear only the evidence we read, in the same transaction as the repair.
+// The caller uses the returned identity for any subsequent guarded write.
+func recheckGroupSnapshot(ctx context.Context, pool *pgxpool.Pool, folder *models.MediaFolder, file *scanStateFile, repairedIdentity *[]byte) error {
 	if file.ContentGroupKey == "" || file.ObservedRootPath == "" || !SupportsVideoFile(file.FilePath) {
 		return nil
 	}
@@ -476,6 +483,19 @@ func reconcileDepartedSnapshot(ctx context.Context, pool *pgxpool.Pool, folder *
 	}
 	batch := &pgx.Batch{}
 	batch.Queue(snapshotFolderLockSQL(scannedGroupSnapshot.name), snapshotFolderLockArg(folder.ID))
+	if repairedIdentity != nil {
+		batch.Queue(`UPDATE media_files SET identity_json = identity_json - 'pending_provider_check' - 'pending_departure'
+			WHERE media_folder_id = $1 AND id = $2 AND file_path = $3
+				AND group_key_version = $4 AND content_group_key = $5 AND identity_json = $6::jsonb
+			RETURNING identity_json`, folder.ID, file.ID, file.FilePath, file.GroupKeyVersion, file.ContentGroupKey, file.IdentityJSON).
+			QueryRow(func(row pgx.Row) error {
+				err := row.Scan(repairedIdentity)
+				if errors.Is(err, pgx.ErrNoRows) {
+					return errScanIdentityChanged
+				}
+				return err
+			})
+	}
 	queueProviderCheck(batch, folder, &g, true)
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		if err := tx.SendBatch(ctx, batch).Close(); err != nil {
@@ -658,6 +678,19 @@ func (s *providerSupport) observe(stored, id, forced string) string {
 		return ""
 	}
 	return s.id
+}
+
+// A sibling correction can commit after another scan split this location.
+// Use the files now on record, never the incomplete directory tally.
+func repairConflictedLocations(ctx context.Context, pool *pgxpool.Pool, folderID int, locations map[string]bool) error {
+	batch := &pgx.Batch{}
+	for _, table := range []string{scannedGroupSnapshot.name, observedLocationSnapshot.name, groupLocationSnapshot.name} {
+		batch.Queue(snapshotFolderLockSQL(table), snapshotFolderLockArg(folderID))
+	}
+	for root := range locations {
+		queueSnapshotRepair(batch, folderID, models.ScannedMediaGroup{SampleObservedRootPath: root}, nil)
+	}
+	return sendSnapshotBatch(ctx, pool, batch)
 }
 
 func queueSnapshotRepair(batch *pgx.Batch, folderID int, current models.ScannedMediaGroup, previous *scanStateFile) {

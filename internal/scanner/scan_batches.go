@@ -47,7 +47,7 @@ type scanJob struct {
 // scopeRun is the state one scope's file processing shares across batches: the
 // root and group tallies that span the whole scope, and the counters.
 type scopeRun struct {
-	failedMoves    failedMoveSources
+	conflicts      scanWriteConflicts
 	folder         *models.MediaFolder
 	scope          string
 	totalFiles     int
@@ -266,16 +266,21 @@ func (s *Scanner) writeScanBatch(ctx context.Context, batch []scanFileWrite, que
 func scannedWriteResult(files map[string]*models.MediaFile, path string, err error) scanWriteResult {
 	file := files[path]
 	if err == nil && file == nil {
-		err = ErrFileNotFound
+		err = errScanIdentityChanged
 	}
 	return scanWriteResult{file: file, err: err}
 }
 
-func (s *Scanner) upsertScannedFile(ctx context.Context, file models.MediaFile) (*models.MediaFile, error) {
+func (s *Scanner) upsertScannedFile(ctx context.Context, file models.MediaFile, previous *scanStateFile) (*models.MediaFile, error) {
 	args, err := fileUpsertArgs(ctx, file)
 	if err != nil {
 		return nil, err
 	}
+	// An insert with no previous row must not replace a concurrent import.
+	if previous == nil {
+		previous = &scanStateFile{}
+	}
+	args = append(args, previous.ID, previous.GroupKeyVersion, previous.ContentGroupKey, previous.IdentityJSON)
 	requests, ok := ctx.Value(scanWritesKey{}).(chan scanFileWrite)
 	if !ok {
 		files, err := s.fileRepo.upsertScannedFiles(ctx, scanFileUpsertSQL(1, len(args)), args)
@@ -324,7 +329,7 @@ func (s *Scanner) processScanJob(ctx context.Context, run *scopeRun, job scanJob
 	action, updateReasons, processErr := s.processFile(ctx, path, run.folder, batch.existingByPath, batch.contentStatuses, batch.rootAssignments[path], batch.groupAssignments[path], run.subtitleCache, "")
 	if processErr != nil {
 		slog.ErrorContext(ctx, "scanner: file processing failed", "component", "scanner", "path", path, "error", processErr)
-		run.failedMoves.record(processErr)
+		run.conflicts.record(processErr, batch.rootAssignments[path].RootPath, batch.groupAssignments[path])
 		run.errorCount.Add(1)
 		return
 	}

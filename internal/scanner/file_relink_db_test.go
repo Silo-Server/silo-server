@@ -201,13 +201,14 @@ func TestScanKeepsFileRowAcrossRenameDB(t *testing.T) {
 			wantSameRow: true, wantLinks: true,
 		},
 		{
-			name:        "provider tags reported by file rematch the series episode",
-			folderType:  "series",
-			from:        "Show/Season 1/Show S01E01.mkv",
-			to:          "Show {tvdb-{id}}/Season 1/Show S01E01.mkv",
-			linkOther:   true,
-			byFile:      true,
-			wantSameRow: true,
+			name:         "provider tags reported by file rematch the series episode",
+			pendingCheck: true,
+			folderType:   "series",
+			from:         "Show/Season 1/Show S01E01.mkv",
+			to:           "Show {tvdb-{id}}/Season 1/Show S01E01.mkv",
+			linkOther:    true,
+			byFile:       true,
+			wantSameRow:  true,
 		},
 		{
 			name:        "series folder tagged and scanned by subtree keeps its episode",
@@ -218,11 +219,12 @@ func TestScanKeepsFileRowAcrossRenameDB(t *testing.T) {
 			wantSameRow: true, wantLinks: true,
 		},
 		{
-			name:        "movie retitled and scanned by subtree rematches",
-			from:        "Movie (2020)/Movie (2020).mkv",
-			to:          "Other Film (2019)/Other Film (2019).mkv",
-			subtree:     "Other Film (2019)",
-			wantSameRow: true,
+			name:         "movie retitled and scanned by subtree rematches",
+			pendingCheck: true,
+			from:         "Movie (2020)/Movie (2020).mkv",
+			to:           "Other Film (2019)/Other Film (2019).mkv",
+			subtree:      "Other Film (2019)",
+			wantSameRow:  true,
 		},
 		{
 			name:        "daily episode date correction rematches",
@@ -332,6 +334,7 @@ func TestScanKeepsFileRowAcrossRenameDB(t *testing.T) {
 	for _, mode := range []string{"unchanged", "subtree"} {
 		t.Run("restored before single-root cleanup/"+mode, func(t *testing.T) { checkRestoredInEarlierRoot(t, mode, false) })
 	}
+	t.Run("subtree waits for move hold", checkSubtreeWaitingForHold)
 	t.Run("offline move destination/populated", func(t *testing.T) { checkOfflineMoveDestination(t, false) })
 	t.Run("offline move destination/confirmed empty", func(t *testing.T) { checkOfflineMoveDestination(t, true) })
 	t.Run("regrouped after hold", func(t *testing.T) { checkChangedMoveSource(t, true) })
@@ -577,9 +580,82 @@ func checkRetryDuringSweep(t *testing.T, ctx context.Context, cleanup *Scanner, 
 	}
 }
 
-// Both writes start before inventory. Whether the hold waits for a lock
-// or a subtree waits behind the hold, the later sweep must spare the row.
-func checkHoldWaitingForLock(t *testing.T, scan *Scanner, folderID int, from string, subtreeWaits bool) {
+// A subtree reads the original row before a destination scan commits its
+// hold. Missing-file cleanup must recheck the hold after waiting for the row.
+func checkSubtreeWaitingForHold(t *testing.T) {
+	ctx := t.Context()
+	root := t.TempDir()
+	from := filepath.Join(root, "Harbor (2025).mkv")
+	gone := filepath.Join(root, "Gone (2020).mkv")
+	writeRelinkTestMedia(t, from, 1)
+	writeRelinkTestMedia(t, gone, 2)
+	snapshotReconcileMovie(t, root, "Remaining (2021)", 3)
+	pool, folder, scan := snapshotReconcileLibrary(t, root)
+	snapshotReconcileScan(t, scan, folder)
+	source, err := scan.fileRepo.GetByPath(ctx, from)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ := seedRelinkItem(t, pool, "movies", strconv.FormatInt(time.Now().UnixNano(), 10))
+	if err := scan.fileRepo.UpdateContentID(ctx, source.ID, from, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := scan.libraryRepo.Upsert(ctx, id, folder.ID, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{from, gone} {
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	if _, err := tx.Exec(ctx, `UPDATE media_files SET identity_json = identity_json || '{"pending_move":true}'::jsonb,
+        updated_at = clock_timestamp() WHERE id = $1`, source.ID); err != nil {
+		t.Fatal(err)
+	}
+	cleanup := NewScanner(scan.fileRepo, "", nil, 2, true, 0)
+	done := make(chan error, 1)
+	go func() {
+		_, err := cleanup.ScanSubtree(ctx, folder, root)
+		done <- err
+	}()
+	waitForBlockedBy(t, pool, backendPID(t, tx))
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if row, err := scan.fileRepo.GetByPath(ctx, from); err != nil || row.MissingSince != nil || row.ContentID != id {
+		t.Errorf("subtree hid the source of a pending move: %v", err)
+	}
+	if memberships, err := scan.libraryRepo.GetByItem(ctx, id); err != nil || len(memberships) != 1 {
+		t.Errorf("subtree lost the movie's membership: %v, %v", memberships, err)
+	}
+	if _, err := scan.fileRepo.GetByPath(ctx, gone); !errors.Is(err, ErrFileNotFound) {
+		t.Errorf("unrelated missing file was not cleaned up: %v", err)
+	}
+
+	// Playback can confirm the old path is gone. Hide it immediately,
+	// but leave the original row for the next relink attempt.
+	if err := scan.fileRepo.MarkMissing(ctx, source.ID, from, time.Now().Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := scan.fileRepo.DeleteMissingByFolder(ctx, folder.ID, 0, nil); err != nil {
+		t.Fatal(err)
+	}
+	if row, err := scan.fileRepo.GetByPath(ctx, from); err != nil || row.ID != source.ID || row.MissingSince == nil {
+		t.Errorf("playback should hide the source without retiring its row: %v", err)
+	}
+}
+
+// A hold renewal starts before inventory but acquires the lock after it.
+func checkHoldWaitingForLock(t *testing.T, scan *Scanner, folderID int, from string) {
 	t.Helper()
 	ctx := t.Context()
 	repo := scan.fileRepo
@@ -596,21 +672,11 @@ func checkHoldWaitingForLock(t *testing.T, scan *Scanner, folderID int, from str
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
-	if subtreeWaits {
-		go func() { done <- repo.MarkMissing(ctx, source.ID, from, time.Now().Add(-time.Hour)) }()
-	} else {
-		go func() { done <- repo.holdMoveSource(ctx, scanStateFromMediaFile(source)) }()
-	}
+	go func() { done <- repo.holdMoveSource(ctx, scanStateFromMediaFile(source)) }()
 	waitForBlockedBy(t, repo.Pool(), backendPID(t, tx))
 	inventoryAt, err := scan.scanInventoryTime(ctx)
 	if err != nil {
 		t.Fatal(err)
-	}
-	if subtreeWaits {
-		// Renew the existing hold while the subtree's missing mark waits.
-		if _, err := tx.Exec(ctx, "UPDATE media_files SET updated_at = clock_timestamp() WHERE id = $1", source.ID); err != nil {
-			t.Fatal(err)
-		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
@@ -677,8 +743,7 @@ func checkFailedRelinkDeparture(t *testing.T, mode string) {
 			t.Fatal(err)
 		}
 		checkRetryDuringSweep(t, ctx, cleanup, pool, folder, to)
-		checkHoldWaitingForLock(t, cleanup, folder.ID, from, false)
-		checkHoldWaitingForLock(t, cleanup, folder.ID, from, true)
+		checkHoldWaitingForLock(t, cleanup, folder.ID, from)
 	} else {
 		runBlockedRelink(t, mode, pool, folder, to)
 	}
@@ -705,6 +770,11 @@ func checkFailedRelinkDeparture(t *testing.T, mode string) {
 	}
 	if _, err := scan.fileRepo.GetByPath(ctx, to); !errors.Is(err, ErrFileNotFound) {
 		t.Errorf("failed departure should leave the destination free, got %v", err)
+	}
+	for _, group := range fileScanGroups(t, pool, folder.ID) {
+		if group.SampleFilePath == to {
+			t.Error("failed move published the destination as a group sample")
+		}
 	}
 	if err := scan.ScanFile(ctx, to, folder); err != nil {
 		t.Fatal(err)
@@ -806,7 +876,8 @@ type relinkCase struct {
 	missingFirst bool
 	// byFile delivers each rename as an arr webhook does: a scan of the new
 	// path, then of the old one.
-	byFile bool
+	byFile       bool
+	pendingCheck bool
 	// subtree scans only this folder, as a monitor event for the new
 	// folder does.
 	subtree string
@@ -1045,6 +1116,11 @@ func checkRelinkCase(t *testing.T, pool *pgxpool.Pool, tc relinkCase) {
 		t.Fatalf("GetByPath(original): %v", err)
 	}
 	contentID, episodeID := seedRelinkTitle(t, pool, repo, tc, original)
+	if tc.pendingCheck {
+		if _, err := pool.Exec(ctx, `UPDATE media_files SET identity_json = identity_json || '{"pending_provider_check":true}'::jsonb WHERE id = $1`, original.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
 	download := seedRelinkDownload(t, pool, original.ID, contentID, episodeID)
 	if tc.unlinked {
 		// A successful retry must leave the stand-in eligible for the
@@ -1201,6 +1277,12 @@ func checkRelinkRematch(t *testing.T, pool *pgxpool.Pool, repo *FileRepository, 
 	left, err := repo.GetByPath(ctx, from)
 	if err != nil {
 		t.Fatalf("GetByPath(old path) after retitle: %v", err)
+	}
+	if providerCheckPending(scanStateFromMediaFile(left)) {
+		t.Error("stand-in inherited a pending provider check")
+	}
+	if providerCheckPending(scanStateFromMediaFile(moved)) {
+		t.Error("destination retained a completed provider check")
 	}
 	if left.MissingSince == nil || left.FileHash != "" || left.ContentID != contentID || left.EpisodeID != episodeID ||
 		relinkStandInFor(t, pool, left.ID) != original.ID || !left.CreatedAt.Equal(original.CreatedAt) {

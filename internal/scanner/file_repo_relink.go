@@ -31,11 +31,20 @@ func (r *FileRepository) MovedFileCandidates(ctx context.Context, folderID int, 
 	return scanScanStateRows(rows)
 }
 
+// A nested library can already own the destination. Only check selected
+// moves so that ordinary new files require no extra query.
+func (r *FileRepository) destinationInOtherLibrary(ctx context.Context, folderID int, path string) (bool, error) {
+	var occupied bool
+	err := r.pool.QueryRow(ctx, `SELECT EXISTS (
+		SELECT 1 FROM media_files WHERE file_path = $1 AND media_folder_id <> $2
+	)`, path, folderID).Scan(&occupied)
+	return occupied, err
+}
+
 // movedFileFence is the WHERE clause, after "id = $1", that applies a relink
 // only while the row is still the one the caller verified: same path, bytes,
 // modification time, links, group and recovery state, and not an extra.
-// Its arguments follow
-// identityArgs' $1 to $24 and the new path as $25.
+// Its arguments follow identityArgs ($1 to $24) and the new path ($25).
 const movedFileFence = `
 		  AND file_path = $26
 		  AND file_hash = $27
@@ -321,7 +330,8 @@ func moveRowToTitle(ctx context.Context, tx pgx.Tx, moved *scanStateFile, mf mod
 			p.media_folder_id, p.file_path, p.file_size, p.file_modified_at,
 			p.content_id, p.episode_id, p.season_number, p.episode_number,
 			p.canonical_root_path, p.observed_root_path, p.content_group_key, p.group_key_version,
-			p.base_title, p.base_year, p.base_type, p.identity_confidence, p.identity_json - 'pending_move',
+			p.base_title, p.base_year, p.base_type, p.identity_confidence,
+			p.identity_json - 'pending_move' - 'pending_departure' - 'pending_provider_check',
 			p.edition_raw, p.edition_key, p.edition_confidence, p.edition_source,
 			p.presentation_kind, p.presentation_group_key, p.presentation_part_index, p.presentation_part_total,
 			p.multi_episode_start, p.multi_episode_end,
