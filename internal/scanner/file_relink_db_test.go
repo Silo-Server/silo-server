@@ -475,6 +475,7 @@ func checkFailedRelinkDeparture(t *testing.T, mode string) {
 		}
 	}
 
+	cleanup := NewScanner(NewFileRepository(pool), "", nil, 2, true, 0)
 	if mode == "missing" {
 		if err := scan.fileRepo.MarkMissing(ctx, original.ID, from, time.Now().Add(-time.Hour)); err != nil {
 			t.Fatal(err)
@@ -483,7 +484,6 @@ func checkFailedRelinkDeparture(t *testing.T, mode string) {
 		// Even a different subtree sweeps trash across the library.
 		other := filepath.Join(root, "Sibling")
 		writeRelinkTestMedia(t, filepath.Join(other, "Sibling (2020).mkv"), 5)
-		cleanup := NewScanner(NewFileRepository(pool), "", nil, 2, true, 0)
 		if _, err := cleanup.ScanSubtree(ctx, folder, other); err != nil {
 			t.Fatal(err)
 		}
@@ -491,17 +491,16 @@ func checkFailedRelinkDeparture(t *testing.T, mode string) {
 		runBlockedRelink(t, mode, pool, folder, to)
 	}
 
+	// A later scan can clean up the old path without ever seeing the
+	// destination. It must leave the original ID for the retry.
 	if mode == "cross-root" || mode == "ordinary" {
-		// A later scan can clean up the old directory without ever seeing
-		// the destination. It must leave the original ID for the retry.
-		cleanup := NewScanner(NewFileRepository(pool), "", nil, 2, true, 0)
 		if err := cleanup.ScanFile(ctx, from, folder); err != nil {
 			t.Fatal(err)
 		}
-		if mode == "cross-root" {
-			if _, err := cleanup.ScanSubtree(ctx, folder, root); err != nil {
-				t.Fatal(err)
-			}
+	}
+	if mode == "cross-root" {
+		if _, err := cleanup.ScanSubtree(ctx, folder, root); err != nil {
+			t.Fatal(err)
 		}
 	}
 	if gone != "" {
