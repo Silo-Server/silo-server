@@ -1564,6 +1564,26 @@ describe("VideoPlayer lost connection", () => {
     },
   );
 
+  it("keeps the end suspended when a refused seek falls back to reconnect", async () => {
+    const onConnectionLost = vi.fn();
+    const onEnded = vi.fn();
+    const { video } = await drainingHlsStream(
+      { onConnectionLost, onEnded, onReanchorSeek: async () => false },
+      false,
+    );
+    setElementBuffer(video, {
+      currentTime: 3600,
+      bufferedEnd: 3600,
+      readyState: HTMLMediaElement.HAVE_CURRENT_DATA,
+    });
+    fireEvent.ended(video);
+    await act(async () => {
+      await controls.current?.onSeek(1_200);
+    });
+    expect(onConnectionLost).toHaveBeenCalledExactlyOnceWith(1_200, true);
+    expect(onEnded).toHaveBeenCalledOnce();
+  });
+
   it("keeps a seek back into the buffer when a draining stream's earlier reanchor fails", async () => {
     const onConnectionLost = vi.fn();
     let settleReanchor: (ok: boolean) => void = () => {};

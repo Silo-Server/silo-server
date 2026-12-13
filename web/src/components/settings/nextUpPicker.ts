@@ -33,8 +33,8 @@ export function nextUpPickerValue({
 }
 
 /**
- * The writes a choice makes. Off leaves the stored seconds alone, so turning
- * Next Up back on later restores them; any other choice turns Next Up on.
+ * The writes a choice makes. Off preserves the stored seconds. A time
+ * choice replaces them and turns Next Up on where supported.
  */
 export function nextUpPickerWrites(
   choice: string,

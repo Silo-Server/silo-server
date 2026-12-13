@@ -693,7 +693,7 @@ function WatchPlaybackHostContent() {
       settingsCapabilities.data,
       SETTING_KEYS.PLAYBACK_BUFFERING_QUALITY_MODE,
     );
-  const { data: effectivePlaybackSettings, isError: settingsReadFailed } = useEffectiveSettings({
+  const playbackSettings = useEffectiveSettings({
     keys: [
       ...(supportsBufferingQualityMode ? [SETTING_KEYS.PLAYBACK_BUFFERING_QUALITY_MODE] : []),
       supportsIntroSkipMode
@@ -725,6 +725,7 @@ function WatchPlaybackHostContent() {
     ],
     enabled: signedIn,
   });
+  const effectivePlaybackSettings = playbackSettings.data;
   const loadedBufferingMode = supportsBufferingQualityMode
     ? (effectivePlaybackSettings?.[SETTING_KEYS.PLAYBACK_BUFFERING_QUALITY_MODE]?.value as
         | BufferingMode
@@ -881,7 +882,7 @@ function WatchPlaybackHostContent() {
     async (exitState?: PlaybackExitState) => {
       applyExitStateToCache(exitState);
 
-      if (state.mode !== "foreground") {
+      if (state.mode !== "foreground" && state.mode !== "post-roll") {
         exitPlayback(
           exitState?.destinationHref ? { destinationHref: exitState.destinationHref } : undefined,
         );
@@ -1006,10 +1007,16 @@ function WatchPlaybackHostContent() {
   // A promptSeconds of 0 never opens post-roll early: "At end" leaves it to
   // the `ended` handler below, and Off closes the player there instead. Wait
   // for capabilities because the first read can omit next_up_enabled.
-  const capabilitiesPending = settingsCapabilities.isPending;
+  // A paused or disabled query may never settle. Only wait while a read
+  // is running. A known older server can safely omit the enabled key.
+  const choiceKnown =
+    capabilitiesKnown &&
+    (!supportsNextUpEnabled ||
+      effectivePlaybackSettings?.[SETTING_KEYS.PLAYBACK_NEXT_UP_ENABLED] !== undefined);
   const nextUp = resolveNextUp({
-    settings: capabilitiesPending ? undefined : effectivePlaybackSettings,
-    readFailed: !capabilitiesPending && settingsReadFailed,
+    settings: choiceKnown ? effectivePlaybackSettings : undefined,
+    readPending:
+      (capabilitiesKnown ? playbackSettings : settingsCapabilities).fetchStatus === "fetching",
     shuffled: Boolean(shuffleId),
   });
   const nextUpPromptSecondsRef = useRef(nextUp.promptSeconds);
@@ -1063,20 +1070,6 @@ function WatchPlaybackHostContent() {
     }
   }, [activeRequest, stopPlayback, navigate]);
 
-  // Off can arrive after the end has opened the card: the settings were still
-  // loading, or another device turned Next Up off during the countdown. The
-  // card then closes as the end of the episode would have closed the player.
-  useEffect(() => {
-    if (
-      nextUp.atEnd === "close" &&
-      episodeSeriesId &&
-      state.mode === "post-roll" &&
-      postRollVideoEnded
-    ) {
-      handlePostRollClose();
-    }
-  }, [nextUp.atEnd, episodeSeriesId, state.mode, postRollVideoEnded, handlePostRollClose]);
-
   // -- Handle video ended → enter post-roll or exit --
   const handleEnded = useCallback(
     (exitState?: PlaybackExitState) => {
@@ -1123,13 +1116,12 @@ function WatchPlaybackHostContent() {
       }
 
       // With Next Up off a series episode ends as the player's Close does:
-      // no card, no countdown, no automatic next episode. A card that opened
-      // before the viewer turned it off closes as its own Close does. A
-      // minimized or picture-in-picture player leaves the page the viewer is
-      // browsing alone, as post-roll does there.
+      // no card, countdown or automatic next episode. Detached players
+      // stay open, leaving the page the viewer is browsing alone.
       if (episodeSeriesId && nextUpAtEndRef.current === "close") {
-        if (modeRef.current === "foreground") void handleExit(exitState);
-        else if (modeRef.current === "post-roll") handlePostRollClose();
+        if (modeRef.current === "foreground" || modeRef.current === "post-roll") {
+          void handleExit(exitState);
+        }
         return;
       }
 
@@ -1180,7 +1172,6 @@ function WatchPlaybackHostContent() {
       navigate,
       controller,
       handleExit,
-      handlePostRollClose,
     ],
   );
 
@@ -1259,6 +1250,22 @@ function WatchPlaybackHostContent() {
     setPostRollVideoEnded(false);
     controller.syncRouteRequest(activeRequest);
   }, [activeRequest, controller]);
+
+  // A viewer can turn off Next Up on another device during the credits or
+  // countdown. Restore the playing video, or take the ordinary exit.
+  useEffect(() => {
+    if (!isPostRoll || !episodeSeriesId || nextUp.atEnd !== "close") return;
+    if (postRollVideoEnded) void handleExit();
+    else if (activeRequest) controller.syncRouteRequest(activeRequest);
+  }, [
+    isPostRoll,
+    episodeSeriesId,
+    nextUp.atEnd,
+    postRollVideoEnded,
+    handleExit,
+    activeRequest,
+    controller,
+  ]);
 
   // Without the post-roll screen, whose chunk failed to load, act as if the
   // viewer dismissed it: back to the full player while the episode still plays,
@@ -1400,7 +1407,7 @@ function WatchPlaybackHostContent() {
           />
         </WatchIssueReport>
       </Suspense>
-      {isPostRoll && (
+      {isPostRoll && nextUp.atEnd === "post-roll" && (
         <LocalErrorBoundary onError={handlePostRollUnavailable}>
           <Suspense fallback={null}>
             {activeRequest.shuffleId ? (

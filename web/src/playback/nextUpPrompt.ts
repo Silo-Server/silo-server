@@ -38,21 +38,22 @@ export interface NextUpBehavior {
  * either way. A server that predates the key leaves it out of the read, which
  * reads as its default (on).
  *
- * An episode that ends during the read waits for its answer. A failed read
- * falls back to the contract defaults. Shuffles never depend on Off.
+ * Wait for an active read. If no answer is available, end the episode
+ * without starting another one. Shuffles have their own queue.
  */
 export function resolveNextUp({
   settings,
-  readFailed,
+  readPending,
   shuffled,
 }: {
   settings: EffectiveSettingsMap | undefined;
-  readFailed: boolean;
+  readPending: boolean;
   shuffled: boolean;
 }): NextUpBehavior {
-  if (settings === undefined && !readFailed) {
-    return { promptSeconds: 0, atEnd: shuffled ? "post-roll" : "pending" };
+  if (settings === undefined && !shuffled) {
+    return { promptSeconds: 0, atEnd: readPending ? "pending" : "close" };
   }
+  if (settings === undefined && readPending) return { promptSeconds: 0, atEnd: "post-roll" };
   const enabled =
     settings?.[SETTING_KEYS.PLAYBACK_NEXT_UP_ENABLED]?.value ??
     SETTING_DEFINITIONS[SETTING_KEYS.PLAYBACK_NEXT_UP_ENABLED].defaultValue;

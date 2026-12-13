@@ -38,24 +38,24 @@ describe("resolveNextUp", () => {
   it.each([
     {
       why: "an episode waits for settings before it can start a countdown",
-      input: { settings: undefined, readFailed: false, shuffled: false },
+      input: { settings: undefined, readPending: true, shuffled: false },
       expected: { promptSeconds: 0, atEnd: "pending" },
     },
     {
       why: "a shuffle can continue while settings load",
-      input: { settings: undefined, readFailed: false, shuffled: true },
+      input: { settings: undefined, readPending: true, shuffled: true },
       expected: { promptSeconds: 0, atEnd: "post-roll" },
     },
     {
-      why: "a failed read falls back to the contract defaults",
-      input: { settings: undefined, readFailed: true, shuffled: false },
-      expected: { promptSeconds: 30, atEnd: "post-roll" },
+      why: "an unavailable preference cannot start another episode",
+      input: { settings: undefined, readPending: false, shuffled: false },
+      expected: { promptSeconds: 0, atEnd: "close" },
     },
     {
       why: "the viewer's lead time applies while Next Up is on",
       input: {
         settings: settings({ enabled: true, seconds: 60 }),
-        readFailed: false,
+        readPending: false,
         shuffled: false,
       },
       expected: { promptSeconds: 60, atEnd: "post-roll" },
@@ -64,7 +64,7 @@ describe("resolveNextUp", () => {
       why: "Off never opens early and closes at the end",
       input: {
         settings: settings({ enabled: false, seconds: 60 }),
-        readFailed: false,
+        readPending: false,
         shuffled: false,
       },
       expected: { promptSeconds: 0, atEnd: "close" },
@@ -73,14 +73,14 @@ describe("resolveNextUp", () => {
       why: "a shuffle keeps continuing with Next Up off",
       input: {
         settings: settings({ enabled: false, seconds: 60 }),
-        readFailed: false,
+        readPending: false,
         shuffled: true,
       },
       expected: { promptSeconds: 60, atEnd: "post-roll" },
     },
     {
       why: "a server without the key keeps Next Up on",
-      input: { settings: settings({ seconds: 10 }), readFailed: false, shuffled: false },
+      input: { settings: settings({ seconds: 10 }), readPending: false, shuffled: false },
       expected: { promptSeconds: 10, atEnd: "post-roll" },
     },
   ])("$why", ({ input, expected }) => {
