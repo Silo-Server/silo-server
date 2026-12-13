@@ -69,8 +69,13 @@ function SyncStatus({ collection, syncing }: { collection: LibraryCollection; sy
   const when = formatRelativeTime(collection.last_sync_at);
   return (
     <>
-      <MetaDot />
-      <span title={message || undefined} className="text-destructive font-medium">
+      <span className="max-sm:hidden">
+        <MetaDot />
+      </span>
+      <span
+        title={message || undefined}
+        className="text-destructive font-medium max-sm:block max-sm:whitespace-normal"
+      >
         {when
           ? t("web.collections.list.syncFailedWhen", { when })
           : t("web.collections.list.syncFailed")}
