@@ -132,9 +132,10 @@ transaction, under the series row lock:
    admin customized them (locked fields, an uploaded poster, their own
    description).
 
-A refresh inserts each new episode with its file numbers. If the refresh
-stops before relinking, a scan can still match the episode by its filename
-even when the display order differs. Updates to existing episodes preserve
+A refresh inserts each new episode with its file and provider numbers.
+If the refresh stops before relinking, a scan can still match the filename
+and watch history can identify the episode by its provider numbers, even
+when the display order differs. Updates to existing episodes preserve
 the file numbers assigned by the renumber transaction.
 
 An episode's content ID is composed from the numbers it had when its row was

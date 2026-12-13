@@ -399,7 +399,7 @@ func TestRefreshReportsUnfinishedFileNumberingDB(t *testing.T) {
 	pause := &pauseAfterEpisodeInsert{f.service.episodeRepo, make(chan struct{}), make(chan struct{})}
 	f.service.episodeRepo = pause
 	ctx = withEpisodeStructure(ctx, episodeStructure{provider: "tvdb", fileNumbers: true})
-	targets := []EpisodeResult{{SeasonNumber: 1, EpisodeNumber: 2, Title: "Second", ProviderIDs: map[string]string{"tvdb": tvdb}, FileNumbered: true, FileSeasonNumber: 1, FileEpisodeNumber: 5},
+	targets := []EpisodeResult{{SeasonNumber: 1, EpisodeNumber: 2, Title: "Second", ProviderIDs: map[string]string{"tvdb": tvdb}, ProviderSeasonNumber: 2, ProviderEpisodeNumber: 1, FileNumbered: true, FileSeasonNumber: 1, FileEpisodeNumber: 5},
 		{SeasonNumber: 1, EpisodeNumber: 3, Title: "Third", FileNumbered: true, FileSeasonNumber: 1, FileEpisodeNumber: 3}}
 	refresh := func() error {
 		_, err := f.service.mergeAndPersist(ctx, ProcessRequest{ContentID: series, Mode: ModeManualRefresh, Language: "en"}, &MetadataResult{HasMetadata: true, Title: item.Title, ProviderIDs: map[string]string{"tvdb": tvdb}}, nil, []SeasonResult{{SeasonNumber: 1}}, targets, "series")
@@ -458,6 +458,20 @@ func TestRefreshReportsUnfinishedFileNumberingDB(t *testing.T) {
 	if err := pool.QueryRow(ctx, "SELECT count(*) FROM media_files WHERE content_id=$1 AND episode_id IS NOT NULL", series).Scan(&premature); err != nil || premature != 0 {
 		t.Fatalf("premature links after numbering failure: %d, err %v", premature, err)
 	}
+	f.service.episodeRepo = pause.metadataEpisodeRepo
+	checkScanBeforeRefreshRetry(t, ctx, f, series, folder)
+	if err := refresh(); err != nil {
+		t.Fatal(err)
+	}
+	var linked int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM media_files mf JOIN episodes e ON e.content_id=mf.episode_id WHERE mf.content_id=$1 AND e.episode_number=2`, series).Scan(&linked); err != nil || linked != 4 {
+		t.Fatalf("after retry: linked %d, want 4, err %v", linked, err)
+	}
+}
+
+func checkScanBeforeRefreshRetry(t *testing.T, ctx context.Context, f *identifyLockFixture, series string, folder int) {
+	t.Helper()
+	pool := f.pool
 	// A scan between attempts must not attach the file named by the
 	// display number to the episode whose file number is five.
 	root := t.TempDir()
@@ -474,20 +488,15 @@ func TestRefreshReportsUnfinishedFileNumberingDB(t *testing.T) {
 	if n, err := scanner.NewFileRepository(pool).BulkLinkEpisodesBySeries(ctx, series); err != nil || n != 4 {
 		t.Fatalf("scan linked %d files, want four correctly numbered files, err %v", n, err)
 	}
-	f.service.episodeRepo = pause.metadataEpisodeRepo
+	if ep, err := f.episodes.GetBySeriesAndProviderNumber(ctx, series, 2, 1); err != nil || ep.SeasonNumber != 1 || ep.EpisodeNumber != 2 {
+		t.Fatalf("provider identity lost after interrupted refresh: %v, %v", ep, err)
+	}
 	if err := f.service.SynthesizeFallbackEpisodes(ctx, series); err != nil {
 		t.Fatal(err)
 	}
 	var attached bool
 	if err := pool.QueryRow(ctx, `SELECT episode_id IS NOT NULL FROM media_files WHERE file_path=$1`, root+"/S01E02.mkv").Scan(&attached); err != nil || attached {
 		t.Fatalf("fallback linked the reordered episode by display number: %t, err %v", attached, err)
-	}
-	if err := refresh(); err != nil {
-		t.Fatal(err)
-	}
-	var linked int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM media_files mf JOIN episodes e ON e.content_id=mf.episode_id WHERE mf.content_id=$1 AND e.episode_number=2`, series).Scan(&linked); err != nil || linked != 4 {
-		t.Fatalf("after retry: linked %d, want 4, err %v", linked, err)
 	}
 }
 

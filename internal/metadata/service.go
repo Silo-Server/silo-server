@@ -7733,7 +7733,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 				dbEp.Title = fallbackEpisodeTitle(dbEp.EpisodeNumber)
 			}
 			if renumbered && episodeStructureOf(ctx).fileNumbers {
-				dbEp.InsertFileSeason, dbEp.InsertFileEpisode = episodeFileNumbers(ep)
+				dbEp.InsertNumbers = episodeInsertNumbers(ep, structureKey)
 			}
 			return preparedEpisodeWrite{model: dbEp, provider: providerEpisode, created: existingEpisode == nil, artworkOnly: ep.artworkOnly}, true
 		}
@@ -7895,7 +7895,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			}
 		}
 		writeArtworkOnlyEpisodes(artworkEpisodes)
-		// Complete provider numbering and relink files whose episodes
+		// Reconcile numbering after upserts and relink files whose episodes
 		// did not exist during the first pass.
 		if renumbered && episodeStructureOf(ctx).fileNumbers {
 			if err := s.storeEpisodeFileNumbers(ctx, seriesID, episodes, created); err != nil {

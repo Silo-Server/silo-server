@@ -2,6 +2,14 @@ package models
 
 import "time"
 
+// EpisodeInsertNumbers supplies file and provider coordinates for new rows.
+// A nil pair means the display numbers already match that order.
+type EpisodeInsertNumbers struct {
+	FileSeason, FileEpisode         *int32
+	ProviderSeason, ProviderEpisode *int32
+	Provider                        *string
+}
+
 // Episode represents a row in the episodes table.
 type Episode struct {
 	ContentID               string // episode Sonyflake ID (PK)
@@ -27,9 +35,8 @@ type Episode struct {
 	MetadataSource          string
 	CreatedAt               time.Time
 	UpdatedAt               time.Time
-	// Insert-only file coordinates. Conflict updates preserve the stored order.
-	InsertFileSeason  *int32 `json:"-"`
-	InsertFileEpisode *int32 `json:"-"`
+	// Conflict updates preserve the stored order.
+	InsertNumbers EpisodeInsertNumbers `json:"-"`
 	// MachineTranslatedFields is transient; see MediaItem.
 	MachineTranslatedFields []string `json:"-"`
 	// PendingTranslationLanguage is transient presentation metadata set by

@@ -545,14 +545,14 @@ func upsertEpisode(ctx context.Context, db episodeUpsertDB, ep *models.Episode, 
 			imdb_id, tmdb_id, tvdb_id,
 			still_path, still_source_path, still_thumbhash,
 			metadata_s3_path, metadata_etag, metadata_source,
-			file_season_number, file_episode_number
+			file_season_number, file_episode_number, provider_season_number, provider_episode_number, provider_numbering
 		) VALUES (
 			$1, $2, $3, $4, $5,
 			$6, $7, $8, $9, $10,
 			$11, $12,
 			$13, $14, $15,
 			$16, $17, $18,
-			$19, $20, $21, $22, $23
+			$19, $20, $21, $22, $23, $24, $25, $26
 		)
 		ON CONFLICT (series_id, season_number, episode_number) ` + episodeConflictUpdate + `
 		RETURNING content_id, xmax = 0`
@@ -589,7 +589,8 @@ func upsertEpisode(ctx context.Context, db episodeUpsertDB, ep *models.Episode, 
 				ep.StillThumbhash,
 				ep.MetadataS3Path,
 				ep.MetadataEtag,
-				ep.MetadataSource, ep.InsertFileSeason, ep.InsertFileEpisode,
+				ep.MetadataSource, ep.InsertNumbers.FileSeason, ep.InsertNumbers.FileEpisode,
+				ep.InsertNumbers.ProviderSeason, ep.InsertNumbers.ProviderEpisode, ep.InsertNumbers.Provider,
 			).Scan(&storedContentID, &inserted)
 			if errors.Is(err, pgx.ErrNoRows) {
 				// The conflict update skipped a row that already holds these
@@ -794,10 +795,15 @@ func (r *EpisodeRepository) bulkUpsertOnce(ctx context.Context, seriesID string,
 	metaSources := make([]string, len(episodes))
 	fileSeasons := make([]*int32, len(episodes))
 	fileEpisodes := make([]*int32, len(episodes))
+	providerSeasons := make([]*int32, len(episodes))
+	providerEpisodes := make([]*int32, len(episodes))
+	providers := make([]*string, len(episodes))
 
 	for i, ep := range episodes {
 		contentIDs[i] = ep.ContentID
-		fileSeasons[i], fileEpisodes[i] = ep.InsertFileSeason, ep.InsertFileEpisode
+		fileSeasons[i], fileEpisodes[i] = ep.InsertNumbers.FileSeason, ep.InsertNumbers.FileEpisode
+		providerSeasons[i], providerEpisodes[i] = ep.InsertNumbers.ProviderSeason, ep.InsertNumbers.ProviderEpisode
+		providers[i] = ep.InsertNumbers.Provider
 		epSeriesIDs[i] = ep.SeriesID
 		if ep.SeasonID != "" {
 			seasonIDs[i] = &ep.SeasonID
@@ -830,7 +836,7 @@ func (r *EpisodeRepository) bulkUpsertOnce(ctx context.Context, seriesID string,
 		imdb_id, tmdb_id, tvdb_id,
 		still_path, still_source_path, still_thumbhash,
 		metadata_s3_path, metadata_etag, metadata_source,
-		file_season_number, file_episode_number
+		file_season_number, file_episode_number, provider_season_number, provider_episode_number, provider_numbering
 	)
 	SELECT * FROM UNNEST(
 		$1::text[], $2::text[], $3::text[], $4::int[], $5::int[],
@@ -838,7 +844,7 @@ func (r *EpisodeRepository) bulkUpsertOnce(ctx context.Context, seriesID string,
 		$11::float8[], $12::float8[],
 		$13::text[], $14::text[], $15::text[],
 		$16::text[], $17::text[], $18::text[],
-		$19::text[], $20::text[], $21::text[], $22::int[], $23::int[]
+		$19::text[], $20::text[], $21::text[], $22::int[], $23::int[], $24::int[], $25::int[], $26::text[]
 	)
 	ON CONFLICT (series_id, season_number, episode_number) ` + episodeConflictUpdate + `
 	RETURNING content_id, season_number, episode_number, xmax = 0`
@@ -858,7 +864,7 @@ func (r *EpisodeRepository) bulkUpsertOnce(ctx context.Context, seriesID string,
 		ratingsIMDB, ratingsTMDB,
 		epImdbIDs, epTmdbIDs, epTvdbIDs,
 		stillPaths, stillSourcePaths, stillThumbs,
-		metaS3Paths, metaEtags, metaSources, fileSeasons, fileEpisodes,
+		metaS3Paths, metaEtags, metaSources, fileSeasons, fileEpisodes, providerSeasons, providerEpisodes, providers,
 	)
 	if err != nil {
 		return fmt.Errorf("bulk upserting episodes: %w", err)

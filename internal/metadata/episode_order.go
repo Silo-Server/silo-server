@@ -357,12 +357,19 @@ func episodeNumberPair(ok bool, s, e int, own EpisodeResult) (*int32, *int32) {
 	return &a, &b
 }
 
-func episodeFileNumbers(ep EpisodeResult) (*int32, *int32) {
+func episodeInsertNumbers(ep EpisodeResult, provider string) models.EpisodeInsertNumbers {
+	var n models.EpisodeInsertNumbers
+	if provider != "" {
+		n.Provider = &provider
+	}
+	n.ProviderSeason, n.ProviderEpisode = episodeNumberPair(ep.ProviderEpisodeNumber > 0 || ep.ProviderSeasonNumber > 0, ep.ProviderSeasonNumber, ep.ProviderEpisodeNumber, ep)
 	if !ep.FileNumbered {
 		// No filename matches this episode. NULL would match its display number.
-		return &noFileNumber, &noFileNumber
+		n.FileSeason, n.FileEpisode = &noFileNumber, &noFileNumber
+	} else {
+		n.FileSeason, n.FileEpisode = episodeNumberPair(true, ep.FileSeasonNumber, ep.FileEpisodeNumber, ep)
 	}
-	return episodeNumberPair(true, ep.FileSeasonNumber, ep.FileEpisodeNumber, ep)
+	return n
 }
 
 // writeEpisodeFileNumbers stores each target's file numbers and provider
@@ -380,10 +387,9 @@ func writeEpisodeFileNumbers(ctx context.Context, tx pgx.Tx, seriesID, structure
 		}
 		seasons = append(seasons, int32(ep.SeasonNumber))  //nolint:gosec // FitsPostgresInteger checked the range
 		numbers = append(numbers, int32(ep.EpisodeNumber)) //nolint:gosec // FitsPostgresInteger checked the range
-		fs, fe := episodeFileNumbers(ep)
-		fileSeasons, fileNumbers = append(fileSeasons, fs), append(fileNumbers, fe)
-		ps, pe := episodeNumberPair(ep.ProviderEpisodeNumber > 0 || ep.ProviderSeasonNumber > 0, ep.ProviderSeasonNumber, ep.ProviderEpisodeNumber, ep)
-		providerSeasons, providerNumbers = append(providerSeasons, ps), append(providerNumbers, pe)
+		coords := episodeInsertNumbers(ep, structureSlug)
+		fileSeasons, fileNumbers = append(fileSeasons, coords.FileSeason), append(fileNumbers, coords.FileEpisode)
+		providerSeasons, providerNumbers = append(providerSeasons, coords.ProviderSeason), append(providerNumbers, coords.ProviderEpisode)
 	}
 	if _, err := tx.Exec(ctx, `
 		UPDATE episodes e
