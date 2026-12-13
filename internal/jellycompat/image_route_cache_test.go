@@ -594,6 +594,26 @@ func TestLibraryImageUnavailablePathsDB(t *testing.T) {
 	if rec.Code != http.StatusOK || rec.Body.String() != "poster.jpg" {
 		t.Errorf("verified tag: status %d, body %q", rec.Code, rec.Body.String())
 	}
+	for _, tc := range []struct {
+		allowed []int
+		want    int
+	}{
+		{[]int{8}, http.StatusNotFound},
+		{[]int{}, http.StatusNotFound},
+		{[]int{7}, http.StatusOK},
+		{nil, http.StatusOK},
+	} {
+		f.h.content = &directContentService{
+			folderRepo: catalog.NewFolderRepository(pool),
+			accessFilter: func(context.Context, int, string) catalog.AccessFilter {
+				return catalog.AccessFilter{AllowedLibraryIDs: tc.allowed}
+			},
+		}
+		rec := f.do(routeRequest{routeID: routeID, imageType: "Primary", session: collectionsTestSession()})
+		if rec.Code != tc.want {
+			t.Errorf("allowlist %#v: status %d, want %d", tc.allowed, rec.Code, tc.want)
+		}
+	}
 }
 
 func TestLibraryImageFolderLookup(t *testing.T) {

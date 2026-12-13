@@ -208,8 +208,7 @@ type itemAccessSource interface {
 // directContentService relies on. Defined as an interface so tests can
 // substitute a stub without standing up a Postgres pool.
 type folderListSource interface {
-	GetEnabled(ctx context.Context) ([]*models.MediaFolder, error)
-	ListByIDs(ctx context.Context, ids []int) ([]*models.MediaFolder, error)
+	ListEnabledWithoutPaths(ctx context.Context, ids []int) ([]*models.MediaFolder, error)
 }
 
 // seasonListSource is the subset of *catalog.SeasonRepository that
@@ -364,10 +363,7 @@ func (s *directContentService) accessibleFolders(ctx context.Context, filter cat
 	if none {
 		return nil, nil
 	}
-	if libraryIDs != nil {
-		return s.folderRepo.ListByIDs(ctx, libraryIDs)
-	}
-	return s.folderRepo.GetEnabled(ctx)
+	return s.folderRepo.ListEnabledWithoutPaths(ctx, libraryIDs)
 }
 
 // accessibleLibraryIDs resolves the library IDs the viewer may browse, applying

@@ -620,16 +620,27 @@ func (r *FolderRepository) List(ctx context.Context) ([]*models.MediaFolder, err
 	return folders, nil
 }
 
-// GetEnabled returns all enabled media folders ordered by ID ascending.
-func (r *FolderRepository) GetEnabled(ctx context.Context) ([]*models.MediaFolder, error) {
-	query := `SELECT ` + folderColumns + ` FROM media_folders WHERE enabled = true ORDER BY sort_order ASC, id ASC`
-	rows, err := r.pool.Query(ctx, query)
+// ListEnabledWithoutPaths returns enabled folders in display order. A nil
+// allowlist includes every enabled folder. An empty allowlist includes none.
+// Poster authorization needs the library list even when storage paths are unavailable.
+func (r *FolderRepository) ListEnabledWithoutPaths(ctx context.Context, ids []int) ([]*models.MediaFolder, error) {
+	query := `SELECT ` + folderColumns + ` FROM media_folders WHERE enabled = true`
+	var args []any
+	if ids != nil {
+		query += ` AND id = ANY($1)`
+		args = append(args, ids)
+	}
+	rows, err := r.pool.Query(ctx, query+` ORDER BY sort_order ASC, id ASC`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("listing enabled folders: %w", err)
 	}
 	defer rows.Close()
+	return scanFolders(rows)
+}
 
-	folders, err := scanFolders(rows)
+// GetEnabled returns all enabled media folders in display order.
+func (r *FolderRepository) GetEnabled(ctx context.Context) ([]*models.MediaFolder, error) {
+	folders, err := r.ListEnabledWithoutPaths(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
