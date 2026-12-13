@@ -1260,8 +1260,13 @@ function WatchPlaybackHostContent() {
   // countdown. Restore the playing video, or take the ordinary exit.
   useEffect(() => {
     if (!isPostRoll || !episodeSeriesId || nextUp.atEnd !== "close") return;
-    if (postRollVideoEnded) void handleExit();
-    else if (activeRequest) controller.syncRouteRequest(activeRequest);
+    if (postRollVideoEnded) {
+      void handleExit();
+    } else if (activeRequest) {
+      // Only a manual dismissal suppresses the card if Next Up is re-enabled.
+      postRollEnteredRef.current = false;
+      controller.syncRouteRequest(activeRequest);
+    }
   }, [
     isPostRoll,
     episodeSeriesId,
