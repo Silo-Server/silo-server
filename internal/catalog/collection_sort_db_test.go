@@ -110,11 +110,20 @@ func TestCollectionMemberLibraryAddedAtDB(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		grouped := req
+		grouped.GroupByWork = true
+		grouped.Limit = 1
+		walkCollectionPages(t, resolver, grouped, AccessFilter{}, contentIDsFromMediaItems(page.Items))
+		grouped.Limit = req.Limit
+		groupedPage, err := resolver.Resolve(t.Context(), grouped, AccessFilter{})
+		if err != nil {
+			t.Fatal(err)
+		}
 		preview, _, err := PreviewLibraryCollectionMembers(t.Context(), f.pool, c.ID, req.Query, AccessFilter{}, req.Limit, false)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for source, items := range map[string][]*models.MediaItem{"catalog": page.Items, "preview": preview} {
+		for source, items := range map[string][]*models.MediaItem{"catalog": page.Items, "grouped": groupedPage.Items, "preview": preview} {
 			if len(items) != 4 {
 				t.Fatalf("%s returned %d items, want 4", source, len(items))
 			}
