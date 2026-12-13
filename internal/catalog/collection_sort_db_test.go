@@ -102,22 +102,27 @@ func TestCollectionMemberLibraryAddedAtDB(t *testing.T) {
 	walkCollectionPages(t, resolver, req, AccessFilter{}, []string{first, episode, second, season})
 
 	req.Limit = 4
-	page, err := resolver.Resolve(t.Context(), req, AccessFilter{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	preview, _, err := PreviewLibraryCollectionMembers(t.Context(), f.pool, c.ID, req.Query, AccessFilter{}, req.Limit, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for source, items := range map[string][]*models.MediaItem{"catalog": page.Items, "preview": preview} {
-		if len(items) != 4 {
-			t.Fatalf("%s returned %d items, want 4", source, len(items))
+	days := map[string]int{first: 4, episode: 3, second: 2, season: 1}
+	for _, field := range []string{"added_at", "title", ""} {
+		req.Query.Sort = QuerySort{Field: field}
+		req.UseSourceOrder = field == ""
+		page, err := resolver.Resolve(t.Context(), req, AccessFilter{})
+		if err != nil {
+			t.Fatal(err)
 		}
-		for i, item := range items {
-			want := time.Date(2025, time.January, 4-i, 0, 0, 0, 0, time.UTC)
-			if item.AddedAt == nil || !item.AddedAt.Equal(want) {
-				t.Errorf("%s %s added at %v, want %v", source, item.ContentID, item.AddedAt, want)
+		preview, _, err := PreviewLibraryCollectionMembers(t.Context(), f.pool, c.ID, req.Query, AccessFilter{}, req.Limit, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for source, items := range map[string][]*models.MediaItem{"catalog": page.Items, "preview": preview} {
+			if len(items) != 4 {
+				t.Fatalf("%s returned %d items, want 4", source, len(items))
+			}
+			for _, item := range items {
+				want := time.Date(2025, time.January, days[item.ContentID], 0, 0, 0, 0, time.UTC)
+				if item.AddedAt == nil || !item.AddedAt.Equal(want) {
+					t.Errorf("sort %q: %s %s added at %v, want %v", field, source, item.ContentID, item.AddedAt, want)
+				}
 			}
 		}
 	}

@@ -55,8 +55,9 @@ type QueryBuilder struct {
 }
 
 type QuerySortPlan struct {
-	terms []queryCursorTerm
-	Joins []string
+	libraryAddedAt string
+	terms          []queryCursorTerm
+	Joins          []string
 	// Source, when set, is the relation the page reads its rows from, aliased
 	// sort_viewed; the catalog relation joins it (see dateViewedStreamFrom).
 	Source  string
@@ -351,7 +352,9 @@ func (qb *QueryBuilder) BuildSortPlan(sortConfig QuerySort) (result QuerySortPla
 		// Without a join the key is media_items.created_at, which is never
 		// NULL either.
 		qb.cursorTerms[0].notNull = notNull || (qb.titleNotNull && len(joins) == 0)
-		qb.cursorTerms[0].libraryAddedAt = qb.collectionMembers && len(joins) > 0
+		if qb.collectionMembers && len(joins) > 0 {
+			plan.libraryAddedAt = expr
+		}
 		return plan, nil
 	case "content_rating":
 		rankExpr := qb.contentRatingRankExpr()

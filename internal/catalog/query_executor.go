@@ -269,7 +269,8 @@ func (e *QueryExecutor) executePreviewPagePlan(ctx context.Context, build previe
 // PreviewPage (to execute) and by tests (to inspect the emitted SQL without a
 // database).
 type previewPagePlan struct {
-	cursorTerms []queryCursorTerm
+	cursorTerms    []queryCursorTerm
+	libraryAddedAt string
 	// ctes holds optional CTE definitions (without the leading "WITH "
 	// keyword) prepended to the paged SELECT. cteArgs are bound at the
 	// front of the final arg list — the CTE definitions reference $1..$N
@@ -368,14 +369,14 @@ func (p previewPagePlan) titleIDsSQL(filterTitleTypes bool) (string, []any) {
 }
 
 func (p previewPagePlan) projectsAddedAt() bool {
-	return len(p.cursorTerms) > 0 && p.cursorTerms[0].libraryAddedAt
+	return p.libraryAddedAt != ""
 }
 
 func (p previewPagePlan) itemColumns() string {
 	// mangaCountColumns feeds the Vols/Ch poster chip on manga cards.
 	columns := qualifiedListItemColumns("mi") + ", " + mangaCountColumns("mi")
 	if p.projectsAddedAt() {
-		columns += ", " + p.cursorTerms[0].expression
+		columns += ", " + p.libraryAddedAt
 	}
 	return columns
 }
@@ -642,6 +643,14 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		}
 		sortPlan = QuerySortPlan{OrderBy: "ORDER BY " + strings.Join(clauses, ", "), terms: terms}
 	}
+	// The collection card's date belongs to the selected libraries even
+	// in curated order. Reuse the date sort's join when it already exists.
+	if e.CollectionMembers && len(e.MemberFileLibraryIDs) > 0 && sortPlan.libraryAddedAt == "" {
+		expr, joins, extra, _, _ := builder.WithArgIdx(argIdx + len(sortPlan.Args)).addedAtSortPlan()
+		sortPlan.libraryAddedAt = expr
+		sortPlan.Joins = append(sortPlan.Joins, joins...)
+		sortPlan.Args = append(sortPlan.Args, extra...)
+	}
 	fromClausePaged := fromClauseBase
 	if sortPlan.Source != "" {
 		fromClausePaged = dateViewedStreamFrom(sortPlan.Source, baseRelation)
@@ -686,6 +695,7 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 
 	plan := previewPagePlan{
 		cursorTerms:       sortPlan.terms,
+		libraryAddedAt:    sortPlan.libraryAddedAt,
 		streamsDateViewed: sortPlan.Source != "",
 		ctes:              ctes,
 		cteArgs:           cteArgs,

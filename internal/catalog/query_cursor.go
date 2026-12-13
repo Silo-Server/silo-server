@@ -70,8 +70,6 @@ type queryCursorTerm struct {
 	kind       string
 	descending bool
 	nullsLast  bool
-	// A collection's library date also supplies the card's AddedAt.
-	libraryAddedAt bool
 	// notNull marks an expression that is never NULL. Its seek needs no NULL
 	// arms, and a leading notNull term also bounds the seek so PostgreSQL can
 	// start an index range scan at the cursor instead of the first row.
