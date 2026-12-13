@@ -1346,7 +1346,7 @@ func (w *MatchWorker) processSeriesRoot(ctx context.Context, job models.SeriesRo
 	ctx = scanner.WithEpisodeLinkRoot(ctx, scanner.EpisodeLinkRoot{FolderID: job.MediaFolderID, Path: job.ObservedRootPath})
 	if job.RepairOnly {
 		if err := w.ensureRootEpisodeLinks(ctx, job, groupFiles, "", false); err != nil {
-			return 0, err
+			return 0, w.recordRootLinkFailure(ctx, job, err)
 		}
 		return 0, w.seriesClaimer.Delete(ctx, job.MediaFolderID, job.ObservedRootPath, job.LeaseToken)
 	}
@@ -1445,7 +1445,7 @@ func (w *MatchWorker) processSeriesRoot(ctx context.Context, job models.SeriesRo
 				}
 			}
 			if err := w.ensureRootEpisodeLinks(ctx, job, groupFiles, representative.ContentID, ok); err != nil {
-				return 0, err
+				return 0, w.recordRootLinkFailure(ctx, job, err)
 			}
 		}
 		if err := w.seriesClaimer.Delete(ctx, job.MediaFolderID, job.ObservedRootPath, job.LeaseToken); err != nil {
@@ -1571,7 +1571,7 @@ func (w *MatchWorker) processSeriesRoot(ctx context.Context, job models.SeriesRo
 	}
 	if strings.TrimSpace(finalContentID) != "" {
 		if err := w.ensureRootEpisodeLinks(ctx, job, groupFiles, finalContentID, true); err != nil {
-			return 0, err
+			return 0, w.recordRootLinkFailure(ctx, job, err)
 		}
 		if _, ok := w.service.confirmedOwnershipItem(ctx, finalContentID); ok {
 			w.service.claimConfirmedSeriesRootOwnership(ctx, job.MediaFolderID, job.ObservedRootPath, finalContentID, groupFiles)
@@ -1596,7 +1596,9 @@ func (w *MatchWorker) processSeriesRoot(ctx context.Context, job models.SeriesRo
 func (w *MatchWorker) repairSiblingsOnFailure(ctx context.Context, job models.SeriesRootMatchJob, files []*models.MediaFile, primary string, result *ProcessResult, processErr error) error {
 	rejected := result != nil && !result.Pinned && !result.Updated
 	if (processErr != nil || rejected) && splitSeriesRoot(files, primary) {
-		return w.ensureRootEpisodeLinks(ctx, job, files, primary, false)
+		if err := w.ensureRootEpisodeLinks(ctx, job, files, primary, false); err != nil {
+			return w.recordRootLinkFailure(ctx, job, err)
+		}
 	}
 	return nil
 }
@@ -1607,16 +1609,24 @@ func splitSeriesRoot(files []*models.MediaFile, primary string) bool {
 	})
 }
 
+func (w *MatchWorker) recordRootLinkFailure(ctx context.Context, job models.SeriesRootMatchJob, err error) error {
+	if updateErr := w.seriesClaimer.UpdateError(ctx, job.MediaFolderID, job.ObservedRootPath, job.LeaseToken, truncateSeriesQueueError(err.Error())); updateErr != nil {
+		return updateErr
+	}
+	if !job.RepairOnly {
+		return err
+	}
+	// The queue keeps the parked identity's original failure. Log the
+	// repair error here and let the other roots finish.
+	slog.WarnContext(ctx, "metadata: parked series link repair failed", "component", "metadata",
+		"folder_id", job.MediaFolderID, "observed_root_path", job.ObservedRootPath, "error", err)
+	return ctx.Err()
+}
+
 // A manual split can leave several series under one root. After matching,
 // read the current file identities: relinking can replace all but the files
 // protected by overrides. A repair alone must not wake an ignored sibling.
 func (w *MatchWorker) ensureRootEpisodeLinks(ctx context.Context, job models.SeriesRootMatchJob, files []*models.MediaFile, primary string, includePrimary bool) error {
-	fail := func(err error) error {
-		if updateErr := w.seriesClaimer.UpdateError(ctx, job.MediaFolderID, job.ObservedRootPath, job.LeaseToken, truncateSeriesQueueError(err.Error())); updateErr != nil {
-			return updateErr
-		}
-		return err
-	}
 	ids := []string{primary}
 	if w.service.dbPool != nil && (job.RepairOnly || splitSeriesRoot(files, primary)) {
 		if !includePrimary {
@@ -1625,7 +1635,7 @@ func (w *MatchWorker) ensureRootEpisodeLinks(ctx context.Context, job models.Ser
 		queue := NewSeriesRootMatchQueueRepository(w.service.dbPool)
 		repairs, err := queue.splitSeriesRepairs(ctx, job)
 		if err != nil {
-			return fail(fmt.Errorf("listing split series for episode repair: %w", err))
+			return fmt.Errorf("listing split series for episode repair: %w", err)
 		}
 		for _, id := range repairs {
 			if !includePrimary || id != primary {
@@ -1636,7 +1646,7 @@ func (w *MatchWorker) ensureRootEpisodeLinks(ctx context.Context, job models.Ser
 	for _, id := range ids {
 		// A concurrent provider-ID merge moves the episodes to its survivor.
 		if err := w.service.ensureSeriesEpisodeLinks(ctx, id); err != nil && !errors.Is(err, catalog.ErrItemNotFound) {
-			return fail(fmt.Errorf("ensuring series episode links for %s: %w", id, err))
+			return fmt.Errorf("ensuring series episode links for %s: %w", id, err)
 		}
 	}
 	return nil

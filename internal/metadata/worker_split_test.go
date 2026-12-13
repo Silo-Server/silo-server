@@ -213,6 +213,7 @@ func checkParkedSplit(t *testing.T, worker *MatchWorker, queue *SeriesRootMatchQ
 		t.Error("parked identity was retried")
 		return nil, nil
 	}
+	checkParkedRepairFailure(t, worker, queue, folder, root, other)
 	if _, err := worker.ProcessAllByFolderAndPathPrefix(ctx, folder, root, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
@@ -230,4 +231,49 @@ func checkParkedSplit(t *testing.T, worker *MatchWorker, queue *SeriesRootMatchQ
 		t.Fatal(err)
 	}
 	checkRootDelay(t, queue.pool, folder, seriesRootQueueQuietWindow)
+}
+
+// A parked identity's link repair must not cancel the next root in the scan.
+func checkParkedRepairFailure(t *testing.T, worker *MatchWorker, queue *SeriesRootMatchQueueRepository, folder int, root, other string) {
+	t.Helper()
+	ctx := t.Context()
+	pool := queue.pool
+	healthy, id, _ := insertRenumberTestSeries(t, pool, 760_000_000, "Healthy")
+	episode := seedEpisodeRows(t, newIdentifyLockFixture(pool), healthy, id)[0]
+	if _, err := pool.Exec(ctx, `INSERT INTO media_files (media_folder_id,file_path,observed_root_path,file_size,content_id,season_number,episode_number)
+		VALUES ($1,$2||'/S01E01.mkv',$2,1024,$3,1,1)`, folder, root+"-healthy", healthy); err != nil {
+		t.Fatal(err)
+	}
+	if err := queue.SyncForFolder(ctx, folder); err != nil {
+		t.Fatal(err)
+	}
+	jobs, err := queue.ClaimByFolderAndPathPrefix(ctx, folder, "/tv", 2, time.Time{})
+	if err != nil || len(jobs) != 2 {
+		t.Fatalf("claim two roots: %v, %v", jobs, err)
+	}
+	if !jobs[0].RepairOnly {
+		slices.Reverse(jobs)
+	}
+	worker.service.hooks.ensureSeriesEpisodeLinks = func(ctx context.Context, series string) error {
+		if series == other {
+			return errors.New("temporary link failure")
+		}
+		_, err := scanner.NewFileRepository(pool).BulkLinkEpisodesBySeries(ctx, series)
+		return err
+	}
+	_, err = worker.processSeriesRoots(ctx, jobs)
+	worker.service.hooks.ensureSeriesEpisodeLinks = nil
+	if err != nil {
+		t.Errorf("parked repair failed the batch: %v", err)
+	}
+	var linked bool
+	if err := pool.QueryRow(ctx, `SELECT episode_id IS NOT DISTINCT FROM $2 FROM media_files WHERE content_id=$1`, healthy, episode).Scan(&linked); err != nil || !linked {
+		t.Errorf("healthy root left unlinked: %v", err)
+	}
+	tag, err := pool.Exec(ctx, `UPDATE series_root_match_queue SET available_at=now()
+		WHERE media_folder_id=$1 AND observed_root_path=$2 AND state='pending' AND parked_at IS NOT NULL
+		AND failure_kind='candidate_rejected' AND deterministic_attempt_count=3 AND lease_token='' AND available_at>now()`, folder, root)
+	if err != nil || tag.RowsAffected() != 1 {
+		t.Fatalf("parked repair did not retain identity and back off: %v", err)
+	}
 }
