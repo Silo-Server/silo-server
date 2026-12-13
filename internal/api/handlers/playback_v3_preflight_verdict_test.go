@@ -174,11 +174,41 @@ func TestValidateLocalTransportCapabilitiesV3MarksOnlyDefiniteMismatchIneligible
 	}
 }
 
-// TestPrepareTransportV3IneligibleLocalExecutorKeepsPreflightRejection runs
-// the route loop as reported in #2266: the API server's own executor can't
-// tone-map the source and a transcode node rejects the file. The node's
-// rejection must stay final.
+// The API cannot tone-map PQ here, so only the remote node can run
+// either recipe. A mount conflict rules it out for both.
+func TestPrepareTransportV3RemoteToneMapRefusal(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		status     int
+		code       string
+		wantStarts int32
+	}{
+		{"mount mismatch", http.StatusConflict, "", 1},
+		{"hardware unavailable", http.StatusServiceUnavailable, transcodenode.ToneMapExecutorUnavailableCode, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			starts, err := refusedToneMapStartV3(t, tonemap.ModeHardware, tc.status, tc.code)
+			if starts != tc.wantStarts {
+				t.Fatalf("node starts = %d, want %d", starts, tc.wantStarts)
+			}
+			if err == nil || !err.retryable {
+				t.Fatalf("want retryable start failure, got %v", err)
+			}
+		})
+	}
+}
+
+// An ineligible local executor must preserve the node's final verdict (#2266).
 func TestPrepareTransportV3IneligibleLocalExecutorKeepsPreflightRejection(t *testing.T) {
+	_, transportErr := refusedToneMapStartV3(t, tonemap.ModeSoftware, http.StatusUnprocessableEntity, transcodenode.ToneMapSourcePreflightRejectedCode)
+	if transportErr == nil || transportErr.retryable || transportErr.reason != transcodeStartFailedReasonV3 ||
+		transportErr.message != sourcePreflightRejectedMessageV3 || !errors.Is(transportErr.cause, tonemap.ErrSourcePreflightRejected) {
+		t.Fatalf("transport error = %#v, want the node's final preflight rejection", transportErr)
+	}
+}
+
+func refusedToneMapStartV3(t *testing.T, mode tonemap.Mode, status int, code string) (int32, *transportErrorV3) {
+	t.Helper()
 	required := []playback.TransformationV3{
 		{Name: playback.TransformationVideoToH264V3, Executor: playback.ExecutorServerV3, RecipeVersion: playback.TransformationVideoToH264RecipeVersionV3},
 		{Name: playback.TransformationAudioToAACV3, Executor: playback.ExecutorServerV3, RecipeVersion: playback.TransformationAudioToAACRecipeVersionV3},
@@ -189,13 +219,16 @@ func TestPrepareTransportV3IneligibleLocalExecutorKeepsPreflightRejection(t *tes
 		switch {
 		case r.Method == http.MethodGet && r.URL.Path == "/hw-capabilities":
 			writeJSON(w, http.StatusOK, playback.HWAccelInfo{Transformations: required, ToneMapCapabilities: tonemap.Capabilities{{
+				Mode: tonemap.ModeHardware, Backend: tonemap.BackendNVENC, Filter: tonemap.HardwareFilterCUDA,
+				SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ},
+			}, {
 				Mode: tonemap.ModeSoftware, Backend: tonemap.BackendSoftware, Filter: tonemap.SoftwareFilterBT2390,
 				SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ},
 			}}})
 		case r.Method == http.MethodPost && r.URL.Path == "/transcode/start":
 			nodeStarts.Add(1)
-			w.Header().Set(transcodenode.ToneMapExecutionErrorHeader, transcodenode.ToneMapSourcePreflightRejectedCode)
-			w.WriteHeader(http.StatusUnprocessableEntity)
+			w.Header().Set(transcodenode.ToneMapExecutionErrorHeader, code)
+			w.WriteHeader(status)
 		case r.Method == http.MethodDelete:
 			w.WriteHeader(http.StatusNoContent)
 		default:
@@ -234,7 +267,7 @@ func TestPrepareTransportV3IneligibleLocalExecutorKeepsPreflightRejection(t *tes
 		Plan:       &playback.PlanV3{PlanID: "plan:ineligible-local", Delivery: playback.DeliveryTranscodeHLSV3, Transformations: required},
 		PlayMethod: playback.PlayTranscode, TargetVideoCodec: "h264", TargetAudioCodec: "aac", TargetBitrateKbps: file.Bitrate,
 		SubtitleTrackIndex: -1, SubtitleTransportTrackIndex: -1,
-		ToneMapPolicy: tonemap.PolicySoftwareOnly, ToneMapMode: tonemap.ModeSoftware, ToneMapSourceKind: tonemap.SourcePQ,
+		ToneMapPolicy: tonemap.PolicyHardwareThenSoftware, ToneMapMode: mode, ToneMapSourceKind: tonemap.SourcePQ,
 		ToneMapRecipeVersion: playback.TransformationHDRToSDRToneMapRecipeVersionV3, ToneMapSourceRevision: tonemap.RevisionForFile(file),
 	}
 
@@ -248,8 +281,5 @@ func TestPrepareTransportV3IneligibleLocalExecutorKeepsPreflightRejection(t *tes
 	if localProbes.Load() == 0 || nodeStarts.Load() == 0 {
 		t.Fatalf("route loop did not reach both executors: local probes %d, node starts %d", localProbes.Load(), nodeStarts.Load())
 	}
-	if transportErr == nil || transportErr.retryable || transportErr.reason != transcodeStartFailedReasonV3 ||
-		transportErr.message != sourcePreflightRejectedMessageV3 || !errors.Is(transportErr.cause, tonemap.ErrSourcePreflightRejected) {
-		t.Fatalf("transport error = %#v, want the node's final preflight rejection", transportErr)
-	}
+	return nodeStarts.Load(), transportErr
 }
