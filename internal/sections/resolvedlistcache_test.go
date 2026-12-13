@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -567,7 +568,11 @@ func TestResolvedListCacheScanRefreshServesBoundedMembership(t *testing.T) {
 	sec := ResolvedSection{SectionType: SectionRecentlyAdded, ItemLimit: 20}
 	oldKey := resolvedListCacheKey(sec, nil, []int{7}, catalog.AccessFilter{})
 	resolvedListSet(oldKey, mediaItems("old"), 1, now, resolvedListTTL, resolvedListMaxStale, resolvedListEvictionEpoch.Load(), resolvedListCatalogRevision.Load())
-	InvalidateResolvedListCache()
+	bus := cache.NewObservedEventBus(&cache.NoopEventBus{})
+	ObserveCatalogPublishes(bus)
+	if err := bus.Publish(t.Context(), cache.ChannelCatalog, cache.Event{Type: cache.EventScanComplete}); err != nil {
+		t.Fatal(err)
+	}
 	// No readers during this interval: a scan must not make an idle scope cold.
 	now = now.Add(2 * time.Minute)
 	key := resolvedListCacheKey(sec, nil, []int{7}, catalog.AccessFilter{})

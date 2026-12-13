@@ -19,6 +19,7 @@ import (
 	"golang.org/x/sync/singleflight"
 
 	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/contentid"
 	evt "github.com/Silo-Server/silo-server/internal/events"
@@ -301,6 +302,25 @@ func InvalidateResolvedListCache() {
 // safe to call for every catalog event, and more than once for one event.
 func NoteResolvedListCatalogChange() {
 	resolvedListCatalogRevision.Add(1)
+}
+
+// ObserveCatalogPublishes tracks local catalog changes even when Redis delivers nothing.
+func ObserveCatalogPublishes(bus *cache.ObservedEventBus) {
+	// Redis sends the publisher its own scan completion. Invalidating here
+	// too would schedule a second refresh at the end of the coalescing window.
+	_, localOnly := bus.EventBus.(*cache.NoopEventBus)
+	bus.ObservePublishes(func(channel string, event cache.Event) {
+		if channel != cache.ChannelCatalog {
+			return
+		}
+		if localOnly && event.Type == cache.EventScanComplete {
+			InvalidateResolvedListCache()
+			return
+		}
+		if event.Type == cache.EventScanComplete || event.Type == cache.EventMetadataUpdated {
+			NoteResolvedListCatalogChange()
+		}
+	})
 }
 
 // WatchCatalogEvents calls NoteResolvedListCatalogChange for every catalog

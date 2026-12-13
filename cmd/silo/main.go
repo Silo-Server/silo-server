@@ -1317,13 +1317,7 @@ func main() {
 	}); err != nil {
 		slog.Warn("subscribe section cache invalidation failed", "error", err)
 	}
-	// The node that changed the catalog stops serving stale home rows even when
-	// the bus delivers nothing: without Redis, or when the publish fails.
-	eventBus.ObservePublishes(func(channel string, event cache.Event) {
-		if channel == cache.ChannelCatalog && (event.Type == cache.EventScanComplete || event.Type == cache.EventMetadataUpdated) {
-			sections.NoteResolvedListCatalogChange()
-		}
-	})
+	sections.ObserveCatalogPublishes(eventBus)
 	logStreamHub := logstream.NewHub(nodeID, eventBus)
 	if err := logStreamHub.Start(appCtx); err != nil {
 		log.Fatalf("log stream hub start: %v", err)
