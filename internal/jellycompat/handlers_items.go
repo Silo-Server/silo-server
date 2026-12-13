@@ -3997,7 +3997,11 @@ func (h *ItemsHandler) loadProgressPage(ctx context.Context, session *Session, s
 		// once for the request.
 		ctx = catalog.WithDroppedSeriesMemo(ctx)
 	}
-	if len(typeSet) == 0 && libraryID == nil && !query.enableTotalRecordCount && (!resumeFiltered || query.startIndex == 0) {
+	// Importers such as Ryot omit Limit to read the entire watched history.
+	// Use the visible-row scan even without totals so StartIndex skips only
+	// items the profile can see. Keep the default size for batch and capacity hints.
+	allPlayed := status == progressStatusCompleted && query.limitDefaulted
+	if !allPlayed && len(typeSet) == 0 && libraryID == nil && !query.enableTotalRecordCount && (!resumeFiltered || query.startIndex == 0) {
 		batchSize := min(max(query.limit*2, 48), 200)
 		if batchSize <= 0 {
 			batchSize = 48
@@ -4097,7 +4101,7 @@ func (h *ItemsHandler) loadProgressPage(ctx context.Context, session *Session, s
 			if len(typeSet) > 0 && !typeSet[item.itemType] {
 				continue
 			}
-			if matchedCount >= query.startIndex && len(items) < query.limit {
+			if matchedCount >= query.startIndex && (allPlayed || len(items) < query.limit) {
 				items = append(items, item)
 			}
 			matchedCount++
@@ -4107,7 +4111,7 @@ func (h *ItemsHandler) loadProgressPage(ctx context.Context, session *Session, s
 		if rawCount < batchSize {
 			break
 		}
-		if !query.enableTotalRecordCount && len(items) >= query.limit {
+		if !allPlayed && !query.enableTotalRecordCount && len(items) >= query.limit {
 			break
 		}
 		// Bound the resume scan: never page through more than resumeScanMaxRows of

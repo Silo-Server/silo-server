@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/config"
@@ -165,5 +166,35 @@ func TestLoadProgressPage_HugeLimitDoesNotPreallocate(t *testing.T) {
 				t.Fatalf("names = %v, want [Movie One Movie Two]", got)
 			}
 		})
+	}
+}
+
+func TestPlayedItemsPagination(t *testing.T) {
+	userData := &resumeFilteringUserData{}
+	items := make(map[string]*models.MediaItem)
+	var names []string
+	for i := range 210 {
+		id := fmt.Sprintf("movie-%d", i)
+		userData.entries = append(userData.entries, upstreamProgress{MediaItemID: id, Completed: true})
+		items[id] = &models.MediaItem{ContentID: id, Type: "movie", Title: id}
+		names = append(names, id)
+	}
+	h := resumeTestHandler(userData, items)
+	h.content = &detailsContent{detail: func(id string) upstreamItemDetail { return upstreamItemDetail{ContentID: id, Type: "movie", Title: id} }}
+	for _, tc := range []struct {
+		params            string
+		start, end, total int
+	}{
+		{"", 0, 210, 210},
+		{"&Limit=0", 0, 0, 210},
+		{"&StartIndex=3", 3, 210, 210},
+		{"&StartIndex=3&Limit=2", 3, 5, 210},
+		{"&StartIndex=3&EnableTotalRecordCount=false", 3, 210, 0},
+		{"&StartIndex=3&Limit=2&EnableTotalRecordCount=false", 3, 5, 0},
+	} {
+		got := performItemsRequest(t, h, "/Items?recursive=true&IsPlayed=true&fields=ProviderIds"+tc.params)
+		if got.StartIndex != tc.start || got.TotalRecordCount != tc.total || !slices.Equal(dtoNames(got.Items), names[tc.start:tc.end]) {
+			t.Errorf("%q: got %d items at %d, total %d; want movies [%d:%d], total %d", tc.params, len(got.Items), got.StartIndex, got.TotalRecordCount, tc.start, tc.end, tc.total)
+		}
 	}
 }
