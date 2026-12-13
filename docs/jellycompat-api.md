@@ -537,8 +537,9 @@ answer as follows.
   rendition and the original it falls back on share those 30 seconds. They
   cover the store's answer only: once it answers, the body streams for as long
   as it takes.
-- **Library posters.** A library's poster is selected by its verified tag. A
-  stale or missing tag gets the current poster from a session that sees the
+- **Library posters.** A missing library or poster returns `404`. A database
+  failure while reading the library returns `500` before tag verification.
+  A valid tag selects the current poster. A stale or missing tag gets the current poster from a session that sees the
   library (as `private, no-cache` where the server streams, and as a `302`
   with the `no-store` set where it redirects), and `404` from any other request. A
   versioned poster stays in storage for 76 hours after it is replaced or

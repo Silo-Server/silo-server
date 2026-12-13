@@ -682,7 +682,8 @@ func (h *ImagesHandler) resolveLibraryArtwork(ctx context.Context, key string) c
 // serveLibraryImage serves a library's poster. A tag that names the library's
 // current poster authorizes the request on its own. A stale or missing tag
 // gets the current poster only from a session that sees the library, as list
-// responses show it; anything else is a 404.
+// responses show it. Failed library reads return an upstream error before
+// the handler checks the tag or session.
 func (h *ImagesHandler) serveLibraryImage(w http.ResponseWriter, r *http.Request, routeID string, libraryID int, imageType, tag string) {
 	if imageType != compatImagePrimary || h.folderRepo == nil || h.libraryArtwork == nil {
 		writeError(w, http.StatusNotFound, "NotFound", "Item not found")
