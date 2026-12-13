@@ -1476,7 +1476,11 @@ for such an item whether or not it was rated, and the stored rating is kept, so 
 once the restriction is lifted. `RatingsRepo.ListPage` applies the viewer's access filter in the page
 query, so the probe row and the cursor row of `listRatings` are always items the viewer may see. Removing a favorite, watchlist entry or rating runs no access
 check, so a profile can drop an entry for an item that has since left its scope; the answer is
-the same `204` whether or not the entry existed. The operations call the seams the v1 handlers shared
+the same `204` whether or not the entry existed. If a concurrent change leaves
+`deleteWatchlistEntry` unable to distinguish a reorder from a new entry with the same
+added time, it keeps the entry and returns `409 conflict`. The watchlist request may
+already have been withdrawn. Refresh the watchlist and retry only if the viewer still
+wants to remove the item. The operations call the seams the v1 handlers shared
 (`PersonalDataHandler.ListFavorites`/`GetFavorite`/`AddFavorite`/`RemoveFavorite` and their
 watchlist twins, `RatingsHandler.ListRatings`/`GetRating`/`SetRating`/`DeleteRating`).
 Operation ids: `listFavorites`, `getFavorite`, `addFavorite`,

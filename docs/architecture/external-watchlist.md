@@ -286,6 +286,13 @@ identity rules. It withdraws before removal and checks again afterwards for
 requests created during removal. It reads candidate request IDs before
 rechecking membership so a later add keeps its new request. An item that is
 absent at the initial check touches no request.
+
+A PostgreSQL reorder changes the row version just as a new entry does. If the
+version changes during removal and the added time stays the same, the entry
+could also be a fresh import. The server keeps it and reports a conflict to
+sync or `409 conflict` to the client. Withdrawal may already have happened.
+Refresh the watchlist before retrying to avoid removing a new entry.
+
 Remove watched from watchlist takes a watched movie off without withdrawing:
 marking it watched says nothing about wanting the copy the request asks for.
 
