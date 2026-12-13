@@ -17,6 +17,8 @@ import (
 // scanStateFile is the lightweight media_files row shape used by library scans.
 // It intentionally excludes large JSON payloads like tracks and chapters.
 type scanStateFile struct {
+	// Only single-file lookups can return a row owned by another library.
+	transferFrom           int
 	ID                     int
 	ContentID              string
 	EpisodeID              string
@@ -58,6 +60,13 @@ type scanStateFile struct {
 	HasChapters            bool
 	DVProvenanceCurrent    *bool
 	ExternalSubtitlePaths  []string
+}
+
+func (f *scanStateFile) ownerFolderID(folderID int) int {
+	if f.transferFrom != 0 {
+		return f.transferFrom
+	}
+	return folderID
 }
 
 const scanStateColumns = `id, content_id, episode_id, extra_id,

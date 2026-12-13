@@ -452,7 +452,7 @@ func (s *Scanner) tryRelinkMovedFile(
 // A directory scan reconciles all its groups together. A single-file
 // change needs to remember the group it left when it writes the new key.
 func departedGroup(previous *scanStateFile, next fileGroupAssignment, singleFile bool) *scanStateFile {
-	if singleFile && previous != nil && previous.ContentGroupKey != "" &&
+	if singleFile && previous != nil && previous.transferFrom == 0 && previous.ContentGroupKey != "" &&
 		(previous.ContentGroupKey != next.ContentGroupKey || previous.GroupKeyVersion != next.GroupKeyVersion) {
 		return previous
 	}

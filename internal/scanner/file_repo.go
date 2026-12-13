@@ -730,11 +730,10 @@ func scanFileUpsertSQL(count, fields int) string {
 	const returned = " RETURNING id, file_path, observed_root_path"
 	// Each row ends with the identity seen before checking for outstanding
 	// repairs. Match it by path as well as ID, even in a batch of renames.
-	const previousFields = 4
+	const previousFields = 5
 	const pathArg = 16
 	query := []byte(fileUpsertInsert + " VALUES ")
-	guard := []byte(` WHERE (media_files.media_folder_id = EXCLUDED.media_folder_id
-		AND (media_files.file_path, media_files.id, media_files.group_key_version, media_files.content_group_key, media_files.identity_json) IN (`)
+	guard := []byte(` WHERE ((media_files.file_path, media_files.media_folder_id, media_files.id, media_files.group_key_version, media_files.content_group_key, media_files.identity_json) IN (`)
 	// Nested libraries can share a path. Preserve the existing handoff only
 	// for a newly discovered path with no outstanding work in the other library.
 	handoff := []byte(` OR (media_files.media_folder_id <> EXCLUDED.media_folder_id
@@ -748,7 +747,7 @@ func scanFileUpsertSQL(count, fields int) string {
 		}
 		query = append(query, '(')
 		end := (row + 1) * fields
-		guard = fmt.Appendf(guard, "($%d,$%d,$%d,$%d,$%d::jsonb)", row*fields+pathArg, end-3, end-2, end-1, end)
+		guard = fmt.Appendf(guard, "($%d,$%d,$%d,$%d,$%d,$%d::jsonb)", row*fields+pathArg, end-4, end-3, end-2, end-1, end)
 		handoff = fmt.Appendf(handoff, "($%d,$%d)", row*fields+pathArg, end-3)
 		for field := range fields - previousFields {
 			if field > 0 {
@@ -832,12 +831,13 @@ func (r *FileRepository) updateIdentity(ctx context.Context, previous *scanState
 		updated_at = NOW()
 	WHERE file_path = $1 AND id = $25 AND group_key_version = $26
 		AND content_group_key = $27 AND identity_json = $28::jsonb
+		AND media_folder_id = $29
 	RETURNING id`
 
 	// Another scan may have changed groups and left a repair we never saw.
 	// Only a deleted row can fall through to a fresh import.
 	args := append(identityArgs(mf.FilePath, mf, externalSubtitlesJSON),
-		previous.ID, previous.GroupKeyVersion, previous.ContentGroupKey, previous.IdentityJSON)
+		previous.ID, previous.GroupKeyVersion, previous.ContentGroupKey, previous.IdentityJSON, previous.ownerFolderID(mf.MediaFolderID))
 	var id int
 	err := r.pool.QueryRow(ctx, query, args...).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {

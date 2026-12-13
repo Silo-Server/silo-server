@@ -1096,6 +1096,25 @@ func TestScanNestedLibrariesDB(t *testing.T) {
 	}
 	snapshotReconcileRead(t, pool, inner.ID, dir, 3)
 
+	// Single-file handoff must not treat a settled row as a new import.
+	if _, err := pool.Exec(ctx, `UPDATE media_files SET codec_video='h264', duration=500,
+       edition_raw='Festival Cut', edition_key='festival-cut', edition_source='import'
+       WHERE id=$1`, before.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, owner := range []*models.MediaFolder{outer, inner} {
+		if err := outerScan.ScanFile(ctx, path, owner); err != nil {
+			t.Fatal(err)
+		}
+		row, err := outerScan.fileRepo.GetByPath(ctx, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if row.ID != before.ID || row.MediaFolderID != owner.ID || row.CodecVideo != "h264" || row.Duration != 500 || row.EditionKey != "festival-cut" || row.EditionSource != "import" {
+			t.Fatalf("handoff to %d got file %d folder %d codec %q duration %d edition %q source %q", owner.ID, row.ID, row.MediaFolderID, row.CodecVideo, row.Duration, row.EditionKey, row.EditionSource)
+		}
+	}
+
 	// The outer library sees a rename first. The inner library still
 	// has a matching move source, but the new path already has a row.
 	dest := filepath.Join(dir, "Harbor (2025) - 1080p.mkv")

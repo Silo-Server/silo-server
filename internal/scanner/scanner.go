@@ -3191,10 +3191,14 @@ func (s *Scanner) ScanFile(ctx context.Context, filePath string, folder *models.
 		}
 		return nil
 	}
-	// Like a directory scan, discover a different library's path through
-	// the guarded upsert. Its pending repairs belong to that library.
+	// Keep the probe and imported edition when a nested library takes
+	// over an unchanged file. Only the original owner can finish repairs.
 	if existing != nil && existing.MediaFolderID != folder.ID {
-		delete(existingByPath, filePath)
+		row := existingByPath[filePath]
+		if movePending(row.IdentityJSON) || providerCheckPending(row) {
+			return errScanIdentityChanged
+		}
+		row.transferFrom = existing.MediaFolderID
 	}
 	// A file already known to hold no video is left out before anything is
 	// inferred from its path.
@@ -3226,6 +3230,10 @@ func (s *Scanner) ScanFile(ctx context.Context, filePath string, folder *models.
 	}
 	applyGroupOverrides(&groupInference, groupOverrides)
 	previous := existingByPath[filePath]
+	if previous != nil && previous.transferFrom != 0 {
+		// The previous group belongs to the other library.
+		previous = nil
+	}
 	ctx = withScopedScan(ctx, false)
 	scanID := rand.Text()
 	action, reasons, err := s.processFile(ctx, filePath, folder, existingByPath, existingContentStatuses,
@@ -4053,7 +4061,7 @@ func scanStateUpdateReasons(
 	} else if hasMissingExternalSubtitlePath(existing.ExternalSubtitlePaths) {
 		reasons = append(reasons, "external_subtitle_missing")
 	}
-	if scanStateRootAssignmentChanged(existing, identity) {
+	if existing.transferFrom != 0 || scanStateRootAssignmentChanged(existing, identity) {
 		reasons = append(reasons, "root_assignment_changed")
 	}
 	if scanStateGroupAssignmentChanged(existing, groupAssignment) {

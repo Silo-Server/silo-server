@@ -280,7 +280,7 @@ func (s *Scanner) upsertScannedFile(ctx context.Context, file models.MediaFile, 
 	if previous == nil {
 		previous = &scanStateFile{}
 	}
-	args = append(args, previous.ID, previous.GroupKeyVersion, previous.ContentGroupKey, previous.IdentityJSON)
+	args = append(args, previous.ownerFolderID(file.MediaFolderID), previous.ID, previous.GroupKeyVersion, previous.ContentGroupKey, previous.IdentityJSON)
 	requests, ok := ctx.Value(scanWritesKey{}).(chan scanFileWrite)
 	if !ok {
 		files, err := s.fileRepo.upsertScannedFiles(ctx, scanFileUpsertSQL(1, len(args)), args)
