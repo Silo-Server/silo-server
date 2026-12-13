@@ -1,6 +1,13 @@
 package userstore
 
-import "context"
+import (
+	"context"
+	"errors"
+)
+
+// ErrWatchlistChanged means a reorder and an identically dated replacement
+// cannot be distinguished. Leave the current row alone until the caller retries.
+var ErrWatchlistChanged = errors.New("watchlist changed during removal")
 
 // WatchlistWithdrawal snapshots request IDs, then checks whether the entry
 // changed before canceling them.

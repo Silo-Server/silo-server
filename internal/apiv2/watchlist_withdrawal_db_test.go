@@ -2,6 +2,7 @@ package apiv2
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"testing"
@@ -82,7 +83,7 @@ func TestLibraryWatchlistWithdrawalDB(t *testing.T) {
 			reg := Registry{deps: Dependencies{PersonalLists: h.PersonalDataHandler, WatchlistTitles: h, WatchlistRequests: requests.NewService(withHook, nil, nil)}}
 			folder := seedLibrary(t, pool, "withdraw-"+suffix)
 			viewer := requests.Viewer{UserID: user, ProfileID: "viewer"}
-			for i, scenario := range []string{"imdb", "follow", "readd", "card-readd", "replace-before-delete", "conflict"} {
+			for i, scenario := range []string{"imdb", "follow", "readd", "card-readd", "replace-before-delete", "reorder", "same-import-time", "conflict"} {
 				t.Run(scenario, func(t *testing.T) {
 					item := "movie:" + suffix + scenario
 					id := 760000000 + user*10 + i
@@ -97,8 +98,9 @@ func TestLibraryWatchlistWithdrawalDB(t *testing.T) {
 					mustExec(t, pool, `INSERT INTO media_items(content_id,type,title,tmdb_id,imdb_id) VALUES($1,'movie','Movie',$2,$3)`, item, tmdb, imdb)
 					t.Cleanup(func() { mustExec(t, pool, `DELETE FROM media_items WHERE content_id=$1`, item) })
 					mustExec(t, pool, `INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES($1,$2)`, item, folder)
+					addedAt := time.Now().UTC().Add(-time.Hour)
 					add := func() {
-						if _, err := store.AddToWatchlist(ctx, "viewer", item); err != nil {
+						if _, err := store.AddToWatchlistAt(ctx, "viewer", item, addedAt); err != nil {
 							t.Fatal(err)
 						}
 					}
@@ -125,25 +127,27 @@ func TestLibraryWatchlistWithdrawalDB(t *testing.T) {
 						// Finish a new add before returning that absence to the caller.
 						h.onAbsent = func() { add(); create(item + "-new") }
 					}
-					if scenario == "replace-before-delete" {
+					if scenario == "reorder" {
+						withHook.afterWithdrawal = func() {
+							if err := store.ReplaceWatchlistOrder(ctx, "viewer", []string{item}); err != nil {
+								t.Fatal(err)
+							}
+						}
+					}
+					if scenario == "replace-before-delete" || scenario == "same-import-time" {
 						readded = true
 						withHook.afterWithdrawal = func() {
 							if _, err := store.RemoveFromWatchlist(ctx, "viewer", item); err != nil {
 								t.Fatal(err)
 							}
+							if scenario == "replace-before-delete" {
+								addedAt = addedAt.Add(time.Millisecond)
+							}
 							add()
 							create(item + "-new")
 						}
 					}
-					var err error
-					if scenario == "card-readd" {
-						_, err = reg.deleteWatchlistTitle(ctx, &WatchlistTitleInput{MediaType: "movie", TMDBID: id})
-					} else {
-						_, err = reg.deleteWatchlistEntry(ctx, &WatchlistItemInput{ItemID: ID(item)})
-					}
-					if err != nil {
-						t.Fatal(err)
-					}
+					deleteDuringWithdrawal(t, ctx, &reg, backend, scenario, item, id)
 					if on, err := store.InWatchlist(ctx, "viewer", item); err != nil || on != readded {
 						t.Fatalf("item listed = %v, err = %v", on, err)
 					}
@@ -151,6 +155,29 @@ func TestLibraryWatchlistWithdrawalDB(t *testing.T) {
 				})
 			}
 		})
+	}
+}
+
+func deleteDuringWithdrawal(t *testing.T, ctx context.Context, reg *Registry, backend, scenario, item string, id int) {
+	t.Helper()
+	var err error
+	input := &WatchlistItemInput{ItemID: ID(item)}
+	if scenario == "card-readd" {
+		_, err = reg.deleteWatchlistTitle(ctx, &WatchlistTitleInput{MediaType: "movie", TMDBID: id})
+	} else {
+		_, err = reg.deleteWatchlistEntry(ctx, input)
+	}
+	if backend == "postgres" && (scenario == "reorder" || scenario == "same-import-time") {
+		if problem, ok := errors.AsType[*Problem](err); !ok || problem.Status != TypeConflict.Status {
+			t.Fatalf("ambiguous change returned %v, want conflict", err)
+		}
+		if scenario == "same-import-time" {
+			return
+		}
+		_, err = reg.deleteWatchlistEntry(ctx, input)
+	}
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 

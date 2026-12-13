@@ -321,6 +321,9 @@ type WatchlistEntry struct {
 	// Generation is an opaque token for conditional removal, populated only
 	// by GetWatchlistEntry. Imported timestamps can repeat across additions.
 	Generation int64 `json:"-"`
+	// Keep PostgreSQL's full timestamp for removal checks. AddedAt is
+	// rounded to seconds for existing consumers.
+	AddedAtMicros int64 `json:"-"`
 }
 
 // NotInterestedEntry is a movie or series a profile marked Not interested.

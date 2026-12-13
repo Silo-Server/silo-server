@@ -162,6 +162,7 @@ func (s *PostgresUserStore) GetWatchlistEntry(ctx context.Context, profileID, me
 		return nil, fmt.Errorf("getting watchlist entry: %w", err)
 	}
 	e.AddedAt = timeToString(addedAt)
+	e.AddedAtMicros = addedAt.UnixMicro()
 	return &e, nil
 }
 
@@ -226,7 +227,17 @@ func (s *PostgresUserStore) RemoveWatchlistEntry(ctx context.Context, entry user
 	tag, err := s.pool.Exec(ctx,
 		`DELETE FROM user_watchlist WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3 AND xmin::text::bigint = $4`,
 		s.userID, entry.ProfileID, entry.MediaItemID, entry.Generation)
-	return tag.RowsAffected() > 0, err
+	if err != nil || tag.RowsAffected() > 0 {
+		return tag.RowsAffected() > 0, err
+	}
+	// A sort_index update changes xmin too. A new added_at proves a
+	// replacement, but an identical timestamp can mean either a reorder
+	// or a fresh import. Never retry a delete against the newer row here.
+	current, err := s.GetWatchlistEntry(ctx, entry.ProfileID, entry.MediaItemID)
+	if err != nil || current == nil || current.AddedAtMicros != entry.AddedAtMicros {
+		return false, err
+	}
+	return false, userstore.ErrWatchlistChanged
 }
 
 func (s *PostgresUserStore) ListWatchlist(ctx context.Context, profileID string, limit, offset int) ([]userstore.WatchlistEntry, error) {
