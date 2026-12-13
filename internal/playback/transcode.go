@@ -5068,7 +5068,7 @@ func (s *TranscodeSession) SegmentRecoveryDecision(segNum int, now time.Time) Se
 		decision.Reason = "startup_request_beyond_window"
 	case segNum > progress.ProducedHead+maxSequentialMissingSegments:
 		decision.Reason = "request_beyond_produced_window"
-	case s.producedOutputStale(progress, now):
+	case s.producedOutputStale(segNum, progress, now):
 		decision.Reason = "produced_output_stale"
 	default:
 		decision.Wait = true

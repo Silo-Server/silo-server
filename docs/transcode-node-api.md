@@ -73,6 +73,9 @@ restarts FFmpeg there at once. A restart starts at the lowest segment of the run
 of requests waiting just below the one it is for, so the new run writes theirs
 too, and a request that decided to restart joins a newer run that covers its
 segment instead of replacing it.
+For the next segment, the stall check allows two measured production intervals
+plus grace, up to 12 seconds. It allows the full 12 seconds after the first
+segment or when another request is waiting for the same segment.
 
 The throttle fields belong to the internal API-to-node contract. Apple and
 Android clients require no request or response changes.

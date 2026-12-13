@@ -820,6 +820,18 @@ var segmentRecoveryDecisionCases = []struct {
 		wantReason: "request_beyond_produced_window",
 	},
 	{
+		name:    "restarts for a two-segment seek beyond a slow encoder's reach",
+		setup:   producedRun(48, 52, 10*time.Second, 6*time.Second),
+		running: true, startSegment: 48, requestFrontier: 52, request: 54,
+		wantReason: "produced_output_stale",
+	},
+	{
+		name:    "waits for a duplicate during a sudden slow segment",
+		setup:   producedRun(0, 4, 2*time.Second, 6*time.Second),
+		running: true, waiting: []int{5, 5}, request: 5,
+		wantWait: true, wantReason: "near_produced_head", check: waitsWithoutRestart,
+	},
+	{
 		name:    "waits for the second segment before a production rate is known",
 		setup:   producedRun(41, 41, 7*time.Second, 6*time.Second),
 		running: true, startSegment: 41, waiting: []int{42}, request: 42,
