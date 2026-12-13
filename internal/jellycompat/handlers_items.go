@@ -3993,7 +3993,7 @@ const progressBatchMax = 200
 // loadProgressFromOffset handles requests that can skip raw rows directly
 // and stop when the page fills, without counting the rest of the history.
 func (h *ItemsHandler) loadProgressFromOffset(ctx context.Context, session *Session, status string, query itemsQuery, resumeFiltered bool) ([]baseItemDTO, int, error) {
-	batchSize := min(max(query.limit*2, 48), progressBatchMax)
+	batchSize := min(max(progressPageCapacity(query.limit)*2, 48), progressBatchMax)
 	result := make([]progressHydratedItem, 0, progressPageCapacity(query.limit))
 	offset := query.startIndex
 	for {
@@ -4057,7 +4057,7 @@ func (h *ItemsHandler) loadProgressPage(ctx context.Context, session *Session, s
 
 	batchSize := progressBatchMax
 	if !allPlayed {
-		batchSize = min(max(query.limit*3, 48), progressBatchMax)
+		batchSize = min(max(progressPageCapacity(query.limit)*3, 48), progressBatchMax)
 	}
 
 	// Push the type/library predicate into SQL for the completed (watched-items)
