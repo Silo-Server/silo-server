@@ -814,6 +814,18 @@ var segmentRecoveryDecisionCases = []struct {
 		check: waitsWithoutRestart,
 	},
 	{
+		name:    "waits for a repeated request while a slow encode keeps pace",
+		setup:   producedRun(0, 3, 7*time.Second, 6*time.Second),
+		running: true, waiting: []int{4}, request: 4,
+		wantWait: true, wantReason: "near_produced_head", check: waitsWithoutRestart,
+	},
+	{
+		name:    "restarts a slow encode after a full wait without output",
+		setup:   producedRun(0, 3, 7*time.Second, 13*time.Second),
+		running: true, waiting: []int{4}, request: 4,
+		wantReason: "produced_output_stale",
+	},
+	{
 		name: "restarts when produced output is stale",
 		setup: func(t *testing.T, dir string, now time.Time) {
 			writeManifestRange(t, dir, 224, 226, ".ts")

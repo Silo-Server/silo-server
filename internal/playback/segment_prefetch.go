@@ -99,7 +99,7 @@ func (s *TranscodeSession) waitingRunEndLocked(segNum, dir int) int {
 // passed it and won't write it again.
 func (s *TranscodeSession) prefetchWaits(segNum int, progress SegmentProgress, now time.Time) bool {
 	if !progress.Running || segNum <= progress.ProducedHead || segNum < progress.StartSegmentNumber ||
-		s.IsCopyVideo() || producedOutputStale(progress, now) {
+		s.IsCopyVideo() || s.producedOutputStale(progress, now) {
 		return false
 	}
 	waitingBelow, nearFrontier := s.fetchNear(segNum)
@@ -184,9 +184,13 @@ func (s *TranscodeSession) videoPrefetchWaits(segNum int) bool {
 	return s.prefetchWaits(segNum, s.SegmentProgress(now), now)
 }
 
-// producedOutputStale reports whether the running FFmpeg has written
-// segments but none recently: it is stuck, and waiting for it is in vain.
-func producedOutputStale(progress SegmentProgress, now time.Time) bool {
-	return progress.ProducedHead >= progress.StartSegmentNumber &&
-		now.Sub(progress.LastProducedAt) > staleProducedWindow(progress.SegmentDuration)
+// A slow encode can take longer than the usual stale window to write one
+// segment. Allow two measured intervals plus grace, but never extend the
+// window beyond the time a request waits for the segment.
+func (s *TranscodeSession) producedOutputStale(progress SegmentProgress, now time.Time) bool {
+	age := now.Sub(progress.LastProducedAt)
+	if progress.ProducedHead < progress.StartSegmentNumber || age <= staleProducedWindow(progress.SegmentDuration) {
+		return false
+	}
+	return age > activeSegmentWait || s.IsCopyVideo() || age > 2*s.productionInterval(progress)+segmentWaitGrace
 }
