@@ -421,8 +421,8 @@ type transportErrorV3 struct {
 	// definitely cannot run the recipe, so nothing was attempted there.
 	// combineTransportErrorsV3 lets an attempted route's verdict win over it.
 	executorIneligible bool
-	// nodeStartConflict marks a 409 from /transcode/start. Neither a
-	// missing mount nor a refused subtitle burn-in changes with tone mapping.
+	// nodeStartConflict marks a mount or subtitle staging refusal from
+	// /transcode/start that changing the tone-map mode cannot resolve.
 	nodeStartConflict bool
 	// attemptPersisted marks a failure raised after the attempt record was
 	// saved, when the playback attempt ID can no longer start another route.
@@ -3224,6 +3224,12 @@ func (h *PlaybackHandler) prepareTransportWithPolicyAndExclusionsV3(
 				if fallbackErr == nil {
 					return fallback, nil
 				}
+				// Excluding a refusing worker can leave no software route.
+				// Keep the start failure: a route refusal would rerun a
+				// proxy-pinned request without the exclusions.
+				if len(conflictingNodes) > 0 && fallbackErr.routeRefusal {
+					return preparedTransportV3{}, lastErr
+				}
 				return fallback, combineTransportErrorsV3(lastErr, fallbackErr)
 			}
 			if lastErr != nil {
@@ -5106,7 +5112,7 @@ func (h *PlaybackHandler) prepareRemoteTransportV3(r *http.Request, session *pla
 		"status", status,
 		"outcome", remoteOutcome,
 	)
-	if err != nil {
+	if err != nil && !errors.Is(err, nodesource.ErrMountUnresponsive) {
 		if req.ToneMapMode != "" && (errors.Is(err, tonemap.ErrSourceRevisionChanged) ||
 			errors.Is(err, tonemap.ErrSourcePreflightRejected) ||
 			errors.Is(err, playback.ErrToneMapSourceValidationUnavailable) ||
@@ -5122,7 +5128,7 @@ func (h *PlaybackHandler) prepareRemoteTransportV3(r *http.Request, session *pla
 	}
 	if status != http.StatusAccepted {
 		h.tm.StopRemoteTranscode(transportID, node.URL)
-		return preparedTransportV3{}, &transportErrorV3{reason: transcodeStartFailedReasonV3, message: "The selected transcode node rejected the playback transport.", retryable: true, nodeStartConflict: status == http.StatusConflict}
+		return preparedTransportV3{}, &transportErrorV3{reason: transcodeStartFailedReasonV3, message: "The selected transcode node rejected the playback transport.", retryable: true, nodeStartConflict: status == http.StatusConflict || errors.Is(err, nodesource.ErrMountUnresponsive)}
 	}
 	if err := transcodenode.ValidateAudioRecipeAttestation(req, nodeResp); err != nil {
 		h.tm.StopRemoteTranscode(transportID, node.URL)

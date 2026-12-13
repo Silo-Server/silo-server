@@ -284685,6 +284685,15 @@
                   "type": "string"
                 }
               },
+              "X-Silo-Source-Error": {
+                "description": "The node could not check its local mount. Changing the tone-map mode cannot help this start.",
+                "schema": {
+                  "enum": [
+                    "mount_unresponsive"
+                  ],
+                  "type": "string"
+                }
+              },
               "X-Silo-Tone-Map-Execution-Error": {
                 "description": "Existing tone-map refusal code when available.",
                 "schema": {

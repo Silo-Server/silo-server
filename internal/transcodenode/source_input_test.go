@@ -91,3 +91,16 @@ func TestToneMapRevisionOnNodePassesTheNodeFile(t *testing.T) {
 		t.Fatalf("a revision the core did not grant = %v, want it refused", err)
 	}
 }
+
+func TestStartIdentifiesUnresponsiveMount(t *testing.T) {
+	server := newTestServer(t)
+	const grant = "/media/movie.mkv"
+	sourcesOf(server).refuse(grant, fmt.Errorf("open: %w", nodesource.ErrMountUnresponsive))
+	rr := postStartRequest(t, server, TranscodeStartRequest{
+		SessionID: "unresponsive-mount", InputPath: grant,
+		TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2,
+	})
+	if rr.Code != http.StatusServiceUnavailable || rr.Header().Get("X-Silo-Source-Error") != "mount_unresponsive" {
+		t.Fatalf("unresponsive mount returned %d, headers %v", rr.Code, rr.Header())
+	}
+}

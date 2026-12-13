@@ -374,6 +374,12 @@ recipe checks, GPU admission and the configuration reload guard run before
 execution. Same-ID replacement may remove the predecessor before a later start
 fails.
 
+When the local mount does not answer, the node includes
+`X-Silo-Source-Error: mount_unresponsive` on the 503. On a 409 or this
+specific 503, the core skips that node when retrying the same start with
+software tone mapping. Other 503s, including those from older nodes that
+omit the header, keep their existing retry behavior.
+
 Success is 202 with JSON-encoded `TranscodeStartResponse`, including available
 recipe attestations. The current handler does not set Content-Type: the HTTP
 server emits text/plain. The description uses JSON Schema content annotations

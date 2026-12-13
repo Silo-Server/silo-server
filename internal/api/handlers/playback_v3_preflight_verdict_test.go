@@ -181,15 +181,22 @@ func TestPrepareTransportV3RemoteToneMapRefusal(t *testing.T) {
 		name       string
 		status     int
 		code       string
+		proxyOnly  bool
 		wantStarts int32
 	}{
-		{"mount mismatch", http.StatusConflict, "", 1},
-		{"hardware unavailable", http.StatusServiceUnavailable, transcodenode.ToneMapExecutorUnavailableCode, 2},
+		{"mount mismatch", http.StatusConflict, "", false, 1},
+		{"pinned proxy mount mismatch", http.StatusConflict, "", true, 1},
+		{"mount not answering", http.StatusServiceUnavailable, transcodenode.MountUnresponsiveCode, false, 1},
+		{"unclassified refusal", http.StatusServiceUnavailable, "", false, 2},
+		{"hardware unavailable", http.StatusServiceUnavailable, transcodenode.ToneMapExecutorUnavailableCode, false, 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			starts, err := refusedToneMapStartV3(t, tonemap.ModeHardware, tc.status, tc.code)
+			starts, err := refusedToneMapStartV3(t, tonemap.ModeHardware, tc.status, tc.code, tc.proxyOnly)
 			if starts != tc.wantStarts {
 				t.Fatalf("node starts = %d, want %d", starts, tc.wantStarts)
+			}
+			if tc.proxyOnly && (&keyRetryV3{pinned: true}).lost(err) {
+				t.Fatalf("worker refusal triggered an unkeyed retry: %v", err)
 			}
 			if err == nil || !err.retryable {
 				t.Fatalf("want retryable start failure, got %v", err)
@@ -200,14 +207,14 @@ func TestPrepareTransportV3RemoteToneMapRefusal(t *testing.T) {
 
 // An ineligible local executor must preserve the node's final verdict (#2266).
 func TestPrepareTransportV3IneligibleLocalExecutorKeepsPreflightRejection(t *testing.T) {
-	_, transportErr := refusedToneMapStartV3(t, tonemap.ModeSoftware, http.StatusUnprocessableEntity, transcodenode.ToneMapSourcePreflightRejectedCode)
+	_, transportErr := refusedToneMapStartV3(t, tonemap.ModeSoftware, http.StatusUnprocessableEntity, transcodenode.ToneMapSourcePreflightRejectedCode, false)
 	if transportErr == nil || transportErr.retryable || transportErr.reason != transcodeStartFailedReasonV3 ||
 		transportErr.message != sourcePreflightRejectedMessageV3 || !errors.Is(transportErr.cause, tonemap.ErrSourcePreflightRejected) {
 		t.Fatalf("transport error = %#v, want the node's final preflight rejection", transportErr)
 	}
 }
 
-func refusedToneMapStartV3(t *testing.T, mode tonemap.Mode, status int, code string) (int32, *transportErrorV3) {
+func refusedToneMapStartV3(t *testing.T, mode tonemap.Mode, status int, code string, proxyOnly bool) (int32, *transportErrorV3) {
 	t.Helper()
 	required := []playback.TransformationV3{
 		{Name: playback.TransformationVideoToH264V3, Executor: playback.ExecutorServerV3, RecipeVersion: playback.TransformationVideoToH264RecipeVersionV3},
@@ -227,7 +234,11 @@ func refusedToneMapStartV3(t *testing.T, mode tonemap.Mode, status int, code str
 			}}})
 		case r.Method == http.MethodPost && r.URL.Path == "/transcode/start":
 			nodeStarts.Add(1)
-			w.Header().Set(transcodenode.ToneMapExecutionErrorHeader, code)
+			if code == transcodenode.MountUnresponsiveCode {
+				w.Header().Set(transcodenode.SourceErrorHeader, code)
+			} else if code != "" {
+				w.Header().Set(transcodenode.ToneMapExecutionErrorHeader, code)
+			}
 			w.WriteHeader(status)
 		case r.Method == http.MethodDelete:
 			w.WriteHeader(http.StatusNoContent)
@@ -242,9 +253,15 @@ func refusedToneMapStartV3(t *testing.T, mode tonemap.Mode, status int, code str
 	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
 	handler.NodeKeys = nodeauthtest.SameKey("test-secret")
-	handler.NodePlanner = nodepool.NewPlanner(nodepool.NewProxyPool(), transcodes)
+	proxies := nodepool.NewProxyPool()
+	policy := config.DefaultPlaybackRoutingPolicy()
+	if proxyOnly {
+		proxies.SetNodes([]*nodepool.Node{{ID: 41, URL: testLANProxyURL, Enabled: true, Healthy: true}})
+		policy.VideoTranscodeEgress = config.PlaybackEgressProxyOnly
+	}
+	handler.NodePlanner = nodepool.NewPlanner(proxies, transcodes)
 	handler.PlaybackConfig = func() config.PlaybackConfig {
-		return config.PlaybackConfig{HWAccel: playback.HWAccelNone, TranscodeEnabled: true, Routing: config.DefaultPlaybackRoutingPolicy()}
+		return config.PlaybackConfig{HWAccel: playback.HWAccelNone, TranscodeEnabled: true, Routing: policy}
 	}
 	specs := make([]playback.TransformationSpecV3, 0, len(required))
 	for _, transformation := range required {
@@ -278,7 +295,7 @@ func refusedToneMapStartV3(t *testing.T, mode tonemap.Mode, status int, code str
 		result,
 		mediaAuthModeV3{},
 	)
-	if localProbes.Load() == 0 || nodeStarts.Load() == 0 {
+	if (!proxyOnly && localProbes.Load() == 0) || nodeStarts.Load() == 0 {
 		t.Fatalf("route loop did not reach both executors: local probes %d, node starts %d", localProbes.Load(), nodeStarts.Load())
 	}
 	return nodeStarts.Load(), transportErr

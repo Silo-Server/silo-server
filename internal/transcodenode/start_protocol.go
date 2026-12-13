@@ -9,6 +9,11 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 )
 
+const (
+	SourceErrorHeader     = "X-Silo-Source-Error"
+	MountUnresponsiveCode = "mount_unresponsive"
+)
+
 // ProtocolTranscodeStart describes the existing private start/replace command.
 func ProtocolTranscodeStart(schemas huma.Registry) workerprotocol.Operation {
 	const (
@@ -38,6 +43,10 @@ func ProtocolTranscodeStart(schemas huma.Registry) workerprotocol.Operation {
 	}
 	for _, status := range []string{"422", "503"} {
 		op.Responses[status].Headers = map[string]*huma.Param{ToneMapExecutionErrorHeader: {Description: "Existing tone-map refusal code when available.", Schema: &huma.Schema{Type: huma.TypeString}}}
+	}
+	op.Responses["503"].Headers[SourceErrorHeader] = &huma.Param{
+		Description: "The node could not check its local mount. Changing the tone-map mode cannot help this start.",
+		Schema:      &huma.Schema{Type: huma.TypeString, Enum: []any{MountUnresponsiveCode}},
 	}
 	return withJobCapRefusal(op, "a same-id replacement, or a start for a playback_session_id the node already runs a session or progressive remux for")
 }

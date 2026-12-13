@@ -2099,6 +2099,9 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 	// and seeks; until then every return closes it.
 	source, err := s.openStartSource(r.Context(), req)
 	if err != nil {
+		if errors.Is(err, nodesource.ErrMountUnresponsive) {
+			w.Header().Set(SourceErrorHeader, MountUnresponsiveCode)
+		}
 		status, message := sourceFailure(r.Context(), err)
 		http.Error(w, message, status)
 		return
