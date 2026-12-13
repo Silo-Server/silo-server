@@ -514,6 +514,42 @@ func checkRetryDuringSweep(t *testing.T, ctx context.Context, cleanup *Scanner, 
 	}
 }
 
+// A retry starts before another scan's inventory, but cannot renew the
+// hold until after the inventory starts. The sweep must spare the row.
+func checkHoldWaitingForLock(t *testing.T, scan *Scanner, folderID int, from string) {
+	t.Helper()
+	ctx := t.Context()
+	repo := scan.fileRepo
+	source, err := repo.GetByPath(ctx, from)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := repo.Pool().Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	if _, err := tx.Exec(ctx, "SELECT id FROM media_files WHERE id = $1 FOR UPDATE", source.ID); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- repo.holdMoveSource(ctx, scanStateFromMediaFile(source)) }()
+	waitForBlockedBy(t, repo.Pool(), backendPID(t, tx))
+	inventoryAt, err := scan.scanInventoryTime(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if deleted, err := repo.deleteMissingByFolder(ctx, folderID, 0, nil, inventoryAt); err != nil || deleted != 0 {
+		t.Fatalf("sweep after a blocked renewal deleted %d files, want none: %v", deleted, err)
+	}
+}
+
 func checkFailedRelinkDeparture(t *testing.T, mode string) {
 	ctx := t.Context()
 	root := t.TempDir()
@@ -568,6 +604,7 @@ func checkFailedRelinkDeparture(t *testing.T, mode string) {
 			t.Fatal(err)
 		}
 		checkRetryDuringSweep(t, ctx, cleanup, pool, folder, to)
+		checkHoldWaitingForLock(t, cleanup, folder.ID, from)
 	} else {
 		runBlockedRelink(t, mode, pool, folder, to)
 	}
