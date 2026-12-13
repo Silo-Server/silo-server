@@ -434,6 +434,28 @@ func checkRestoredInEarlierRoot(t *testing.T, mode string) {
 	}
 }
 
+func checkRetryDuringSweep(t *testing.T, ctx context.Context, cleanup *Scanner, pool *pgxpool.Pool, folder *models.MediaFolder, to string) {
+	t.Helper()
+	// The destination returns after a full inventory missed it. A
+	// second failed move must renew the hold before that walk sweeps
+	// the already-missing source, whose grace period has expired.
+	offline := to + ".offline"
+	if err := os.Rename(to, offline); err != nil {
+		t.Fatal(err)
+	}
+	walk := WithProgressReporter(ctx, func(p ProgressUpdate) {
+		if p.Phase == "reconciling" && p.CurrentScope == "folder" {
+			if err := os.Rename(offline, to); err != nil {
+				t.Fatal(err)
+			}
+			runBlockedRelink(t, "file", pool, folder, to)
+		}
+	})
+	if _, err := cleanup.ScanFolder(walk, folder); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func checkFailedRelinkDeparture(t *testing.T, mode string) {
 	ctx := t.Context()
 	root := t.TempDir()
@@ -487,24 +509,7 @@ func checkFailedRelinkDeparture(t *testing.T, mode string) {
 		if _, err := cleanup.ScanSubtree(ctx, folder, other); err != nil {
 			t.Fatal(err)
 		}
-		// The destination returns after a full inventory missed it. A
-		// second failed move must renew the hold before that walk sweeps
-		// the already-missing source, whose grace period has expired.
-		offline := to + ".offline"
-		if err := os.Rename(to, offline); err != nil {
-			t.Fatal(err)
-		}
-		walk := WithProgressReporter(ctx, func(p ProgressUpdate) {
-			if p.Phase == "reconciling" && p.CurrentScope == "folder" {
-				if err := os.Rename(offline, to); err != nil {
-					t.Fatal(err)
-				}
-				runBlockedRelink(t, "file", pool, folder, to)
-			}
-		})
-		if _, err := cleanup.ScanFolder(walk, folder); err != nil {
-			t.Fatal(err)
-		}
+		checkRetryDuringSweep(t, ctx, cleanup, pool, folder, to)
 	} else {
 		runBlockedRelink(t, mode, pool, folder, to)
 	}
