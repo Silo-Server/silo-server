@@ -140,18 +140,22 @@ schedule, attempts or lease, so settling a core-metadata refresh keeps the episo
 ## Interrupted episode links
 
 A worker can stop after saving the series ID on a file, before it creates a placeholder
-or links the episode. Queue sync, pruning and both claim paths use the same rule for a
-matched series. A numbered file still needs work if the current order names a linkable
-episode, the scanner can fill an empty slot, or a secondary provider’s episode can
-be listed again in the default order. An explicit `S00E` filename can recover a
-special before the linker writes season zero. A missing season alone is insufficient.
+or links the episode. For a matched series, a numbered file still needs work
+if the current order names a linkable episode, the scanner can fill an empty slot,
+or a secondary provider’s episode can be listed again in the default order.
+An explicit `S00E` filename can recover a special before the linker writes season zero. A missing season alone is insufficient.
+
+For dates and bare numbers, queue sync checks the linker's candidates before scheduling
+work. A date can identify a provider episode without a file. A bare number requires an
+episode already available in a library. Ambiguous names create no jobs. The worker
+resolves the name again when it claims the root.
 
 An unchanged scan skips the quiet-window flush. A root needing only link repairs is due
 immediately, subject to existing leases and backoff. A scoped scan checks for ordinary
 matching work in sibling seasons before skipping the wait. After a manual split the worker
 checks the current identities of eligible files under the root, including when a new
 file arrived before the repair. See
-`TestSeriesRootRescanRetriesInterruptedEpisodeLinkDB`.
+`TestSeriesRootRescanRetriesInterruptedEpisodeLinkDB` and `TestSeriesRootRescanRetriesFilenameLinksDB`.
 
 ## A changed root waits for a rescan
 

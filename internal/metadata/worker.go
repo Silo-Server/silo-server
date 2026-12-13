@@ -1593,15 +1593,8 @@ func (w *MatchWorker) ensureRootEpisodeLinks(ctx context.Context, job models.Ser
 		if !includePrimary {
 			ids = nil
 		}
-		var repairs []string
-		err := w.service.dbPool.QueryRow(ctx, `
-			SELECT array_agg(DISTINCT mf.content_id)
-			FROM media_files mf JOIN media_items mi ON mi.content_id = mf.content_id
-			JOIN media_folders folders ON folders.id = mf.media_folder_id
-			WHERE mf.media_folder_id = $1 AND mf.observed_root_path = $2
-			  AND mf.missing_since IS NULL AND mf.extra_id IS NULL AND mi.match_ignored_at IS NULL
-			  AND (lower(trim(folders.type)) <> 'mixed' OR lower(trim(mf.base_type)) = 'series')
-			  AND `+seriesFileNeedsLinkSQL, job.MediaFolderID, job.ObservedRootPath).Scan(&repairs)
+		queue := NewSeriesRootMatchQueueRepository(w.service.dbPool)
+		repairs, err := queue.splitSeriesRepairs(ctx, job)
 		if err != nil {
 			return fail(fmt.Errorf("listing split series for episode repair: %w", err))
 		}

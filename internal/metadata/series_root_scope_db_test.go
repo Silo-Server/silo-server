@@ -89,6 +89,7 @@ func TestSeriesRootSyncInScopeUsesPathRangeUnderGenericPlanDB(t *testing.T) {
 	}
 
 	requireSkippedRootPathRangeIndexed(t, pool, upsertSQL)
+	requireSkippedRootPathRangeIndexed(t, pool, recordedSQLContaining(recorder, "scoped_files AS"))
 }
 
 // seriesRootScopeFile is one eligible file: a path relative to its root.
@@ -296,6 +297,79 @@ func TestSeriesRootRescanRetriesInterruptedEpisodeLinkDB(t *testing.T) {
 	}
 
 	checkUnlistedLibraryOrder(t, pool, queue, folder, series)
+}
+
+func TestSeriesRootRescanRetriesFilenameLinksDB(t *testing.T) {
+	for _, tc := range []struct {
+		name, file string
+		number     any
+	}{
+		{"air date", "Orchard.2024.02.15.mkv", nil},
+		{"episode only", "Orchard - 02.mkv", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			pool := chainBuiltinTestPool(t)
+			series, tvdb, _ := insertRenumberTestSeries(t, pool, 500_000_000, "Orchard")
+			folder := insertTestFolder(t, pool, "series")
+			root := "/tv/" + series + "/Orchard"
+			// A split root's first file belongs to a different series.
+			if tc.number == nil {
+				other, _, _ := insertRenumberTestSeries(t, pool, 600_000_000, "Other")
+				if _, err := pool.Exec(ctx, `
+					INSERT INTO media_files (media_folder_id, file_path, observed_root_path, file_size, content_id)
+					VALUES ($1, $2, $3, 1024, $4)`, folder, root+"/Other.mkv", root, other); err != nil {
+					t.Fatal(err)
+				}
+			}
+			episode := "episode-tvdb-" + tvdb + "-1-2"
+			if _, err := pool.Exec(ctx, `
+				INSERT INTO episodes (content_id, series_id, season_number, episode_number, title, metadata_source, air_date)
+				VALUES ($1, $2, 1, 2, 'The First Bloom', 'provider', '2024-02-15')`, episode, series); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := pool.Exec(ctx, `
+				INSERT INTO media_files (media_folder_id, file_path, observed_root_path, file_size, content_id, episode_number)
+				VALUES ($1, $2, $3, 1024, $4, $5)`, folder, root+"/"+tc.file, root, series, tc.number); err != nil {
+				t.Fatal(err)
+			}
+			// A bare number can only identify an episode already available
+			// in a library, for example through another version.
+			if tc.number != nil {
+				if _, err := pool.Exec(ctx, `INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2)`, episode, folder); err != nil {
+					t.Fatal(err)
+				}
+			}
+			queue := NewSeriesRootMatchQueueRepository(pool)
+			if err := queue.SyncInScope(ctx, folder, root); err != nil {
+				t.Fatal(err)
+			}
+			episodeRepairProcessor(t, pool, queue, folder, root, root)(episode, 2)
+			// Neither a shared date nor a number repeated across seasons
+			// identifies a single episode.
+			if _, err := pool.Exec(ctx, `
+				WITH added AS (
+					INSERT INTO episodes (content_id, series_id, season_number, episode_number, title, metadata_source, air_date)
+					SELECT $1 || '-' || n, $2, n, 3, 'Another Bloom', 'provider', '2024-02-16'
+					FROM generate_series(1,2) n RETURNING content_id
+				)
+				INSERT INTO episode_libraries (episode_id, media_folder_id) SELECT content_id, $3 FROM added`, episode, series, folder); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := pool.Exec(ctx, `
+				INSERT INTO media_files (media_folder_id, file_path, observed_root_path, file_size, content_id, episode_number)
+				VALUES ($1, $2 || '/Orchard.2024.02.16.mkv', $2, 1024, $3, NULL),
+				       ($1, $2 || '/Orchard - 03.mkv', $2, 1024, $3, 3)`, folder, root, series); err != nil {
+				t.Fatal(err)
+			}
+			if err := queue.SyncForFolder(ctx, folder); err != nil {
+				t.Fatal(err)
+			}
+			if n, err := queue.CountByFolder(ctx, folder); err != nil || n != 0 {
+				t.Fatalf("unresolvable filenames queued %d roots: %v", n, err)
+			}
+		})
+	}
 }
 
 func checkInterruptedSpecials(t *testing.T, pool *pgxpool.Pool, folder int, root, season, series, tvdb string, repair func(string, int)) {

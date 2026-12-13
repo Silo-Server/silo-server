@@ -8389,6 +8389,93 @@ func (s *MetadataService) linkSeriesFilesAndQueueStills(ctx context.Context, ser
 	return err
 }
 
+type filenameEpisodeLookup struct {
+	hints      map[int]episodeLinkHint
+	unseasoned unseasonedEpisodeIndex
+	byDate     map[string][]*models.Episode
+	series     *models.MediaItem
+}
+
+func (s *MetadataService) filenameEpisodeCandidates(ctx context.Context, seriesID string, files []*models.MediaFile, rootsByFolder map[int][]string) (filenameEpisodeLookup, error) {
+	hints := make(map[int]episodeLinkHint, len(files))
+	airDateSet := make(map[string]struct{})
+	needsUnseasonedLookup := false
+	for _, file := range files {
+		if file == nil {
+			continue
+		}
+		hint := parseEpisodeLinkHint(file, rootsByFolder[file.MediaFolderID]...)
+		if !hint.ok {
+			continue
+		}
+		hints[file.ID] = hint
+		if hint.airDate != "" {
+			airDateSet[hint.airDate] = struct{}{}
+		} else if !hint.seasonKnown {
+			needsUnseasonedLookup = true
+		}
+	}
+
+	var unseasonedEpisodes unseasonedEpisodeIndex
+	if needsUnseasonedLookup {
+		seriesEpisodes, err := s.episodeRepo.ListBySeries(ctx, seriesID)
+		if err != nil {
+			return filenameEpisodeLookup{}, fmt.Errorf("loading episodes for unseasoned file matching: %w", err)
+		}
+		// A series whose order an admin chose reads bare numbers through
+		// the whole order; others only where both readings agree.
+		order, err := s.seriesEpisodeOrder(ctx, seriesID)
+		if err != nil {
+			return filenameEpisodeLookup{}, err
+		}
+		if order.Override {
+			if seriesEpisodes, err = s.episodesOfCurrentNumbering(ctx, seriesID, seriesEpisodes); err != nil {
+				return filenameEpisodeLookup{}, err
+			}
+		}
+		unseasonedEpisodes = newUnseasonedEpisodeIndex(seriesEpisodes, order.Override)
+	}
+
+	episodesByAirDate := map[string][]*models.Episode{}
+	var seriesItem *models.MediaItem
+	if len(airDateSet) > 0 {
+		airDates := make([]string, 0, len(airDateSet))
+		for airDate := range airDateSet {
+			airDates = append(airDates, airDate)
+		}
+		sort.Strings(airDates)
+		var lookupErr error
+		episodesByAirDate, lookupErr = s.episodeRepo.ListBySeriesAndAirDates(ctx, seriesID, airDates)
+		if lookupErr != nil {
+			return filenameEpisodeLookup{}, fmt.Errorf("loading episodes by air date: %w", lookupErr)
+		}
+		if s.itemRepo != nil {
+			if item, itemErr := s.itemRepo.GetByID(ctx, seriesID); itemErr == nil {
+				seriesItem = item
+			} else if !errors.Is(itemErr, catalog.ErrItemNotFound) {
+				slog.WarnContext(ctx, "metadata: failed to load series item for air-date episode preference", "component", "metadata",
+					"series_id", seriesID,
+					"error", itemErr)
+			}
+		}
+	}
+
+	return filenameEpisodeLookup{hints, unseasonedEpisodes, episodesByAirDate, seriesItem}, nil
+}
+
+// resolve applies the same ambiguity rules during queue discovery and linking.
+func (l filenameEpisodeLookup) resolve(file *models.MediaFile, roots []string) (*models.Episode, bool) {
+	h := l.hints[file.ID]
+	switch {
+	case h.airDate != "":
+		return selectAirDateEpisodeCandidate(l.byDate[h.airDate], l.series, h)
+	case h.ok && !h.seasonKnown:
+		return l.unseasoned.resolve(h.episodeNum, extractEpisodeMatchTitle(file.FilePath, roots...))
+	default:
+		return nil, false
+	}
+}
+
 func (s *MetadataService) linkSeriesFilesToEpisodesWithOptions(ctx context.Context, seriesID string, suppressMissing bool) error {
 	if s != nil && s.hooks.linkSeriesFilesToEpisodes != nil {
 		s.hooks.linkSeriesFilesToEpisodes(ctx, seriesID)
@@ -8415,133 +8502,49 @@ func (s *MetadataService) linkSeriesFilesToEpisodesWithOptions(ctx context.Conte
 		return err
 	}
 
-	hints := make(map[int]episodeLinkHint, len(files))
-	airDateSet := make(map[string]struct{})
-	needsUnseasonedLookup := false
+	lookup, err := s.filenameEpisodeCandidates(ctx, seriesID, files, rootsByFolder)
+	if err != nil {
+		return err
+	}
+
+	var unresolved []*models.MediaFile
 	for _, file := range files {
-		if file == nil {
-			continue
-		}
-		hint := parseEpisodeLinkHint(file, rootsByFolder[file.MediaFolderID]...)
-		if !hint.ok {
-			continue
-		}
-		hints[file.ID] = hint
-		if hint.airDate != "" {
-			airDateSet[hint.airDate] = struct{}{}
-		} else if !hint.seasonKnown {
-			needsUnseasonedLookup = true
-		}
-	}
-
-	var unseasonedEpisodes unseasonedEpisodeIndex
-	if needsUnseasonedLookup {
-		seriesEpisodes, err := s.episodeRepo.ListBySeries(ctx, seriesID)
-		if err != nil {
-			return fmt.Errorf("loading episodes for unseasoned file matching: %w", err)
-		}
-		// A series whose order an admin chose reads bare numbers through
-		// the whole order; others only where both readings agree.
-		order, err := s.seriesEpisodeOrder(ctx, seriesID)
-		if err != nil {
-			return err
-		}
-		if order.Override {
-			if seriesEpisodes, err = s.episodesOfCurrentNumbering(ctx, seriesID, seriesEpisodes); err != nil {
-				return err
-			}
-		}
-		unseasonedEpisodes = newUnseasonedEpisodeIndex(seriesEpisodes, order.Override)
-	}
-
-	episodesByAirDate := map[string][]*models.Episode{}
-	var seriesItem *models.MediaItem
-	if len(airDateSet) > 0 {
-		airDates := make([]string, 0, len(airDateSet))
-		for airDate := range airDateSet {
-			airDates = append(airDates, airDate)
-		}
-		sort.Strings(airDates)
-		var lookupErr error
-		episodesByAirDate, lookupErr = s.episodeRepo.ListBySeriesAndAirDates(ctx, seriesID, airDates)
-		if lookupErr != nil {
-			return fmt.Errorf("loading episodes by air date: %w", lookupErr)
-		}
-		if s.itemRepo != nil {
-			if item, itemErr := s.itemRepo.GetByID(ctx, seriesID); itemErr == nil {
-				seriesItem = item
-			} else if !errors.Is(itemErr, catalog.ErrItemNotFound) {
-				slog.WarnContext(ctx, "metadata: failed to load series item for air-date episode preference", "component", "metadata",
-					"series_id", seriesID,
-					"error", itemErr)
-			}
-		}
-	}
-
-	// Ambiguous dates are reported once per series on each pass: the same
-	// unlinked files come back every pass until their metadata or names change.
-	ambiguousFiles := 0
-	ambiguousAirDates := make(map[string]struct{})
-	var exampleAmbiguous *models.MediaFile
-	exampleAmbiguousAirDate := ""
-	for _, file := range files {
-		hint, ok := hints[file.ID]
+		hint, ok := lookup.hints[file.ID]
 		if !ok {
 			continue
 		}
 
 		var episode *models.Episode
+		var err error
 		seasonNum := hint.seasonNum
 		episodeNum := hint.episodeNum
-		if hint.airDate != "" {
-			candidates := episodesByAirDate[hint.airDate]
-			selected, ok := selectAirDateEpisodeCandidate(candidates, seriesItem, hint)
+		if hint.airDate != "" || !hint.seasonKnown {
+			selected, ok := lookup.resolve(file, rootsByFolder[file.MediaFolderID])
 			if !ok {
-				if len(candidates) > 1 {
-					ambiguousFiles++
-					ambiguousAirDates[hint.airDate] = struct{}{}
-					if exampleAmbiguous == nil {
-						exampleAmbiguous, exampleAmbiguousAirDate = file, hint.airDate
-					}
-					slog.DebugContext(ctx, "metadata: skipped ambiguous air-date episode link", "component", "metadata",
-						"series_id", seriesID,
-						"file_id", file.ID,
-						"file_path", file.FilePath,
-						"air_date", hint.airDate,
-						"matches", len(candidates))
-				}
-				continue
-			}
-			episode = selected
-			seasonNum = episode.SeasonNumber
-			episodeNum = episode.EpisodeNumber
-		} else if !hint.seasonKnown {
-			selected, ok := unseasonedEpisodes.resolve(hint.episodeNum, extractEpisodeMatchTitle(file.FilePath, rootsByFolder[file.MediaFolderID]...))
-			if !ok {
+				unresolved = append(unresolved, file)
 				continue
 			}
 			episode = selected
 			seasonNum = episode.SeasonNumber
 			episodeNum = episode.EpisodeNumber
 		} else {
-			var err error
 			episode, err = s.episodeAtFileNumber(ctx, seriesID, seasonNum, episodeNum)
-			if err != nil {
-				if suppressMissing && errors.Is(err, catalog.ErrEpisodeNotFound) {
-					continue
-				}
-				slog.WarnContext(ctx, "metadata: failed to resolve episode for file", "component", "metadata",
-					"series_id", seriesID,
-					"file_id", file.ID,
-					"file_path", file.FilePath,
-					"season", seasonNum,
-					"episode", episodeNum,
-					"error", err)
+		}
+		if err != nil {
+			if suppressMissing && errors.Is(err, catalog.ErrEpisodeNotFound) {
 				continue
 			}
+			slog.WarnContext(ctx, "metadata: failed to resolve episode for file", "component", "metadata",
+				"series_id", seriesID,
+				"file_id", file.ID,
+				"file_path", file.FilePath,
+				"season", seasonNum,
+				"episode", episodeNum,
+				"error", err)
+			continue
 		}
 
-		err := linker.UpdateEpisodeLink(ctx, file.ID, file.FilePath, episode.ContentID, seasonNum, episodeNum)
+		err = linker.UpdateEpisodeLink(ctx, file.ID, file.FilePath, episode.ContentID, seasonNum, episodeNum)
 		if errors.Is(err, scanner.ErrFileMoved) {
 			err = s.linkMovedEpisodeFile(ctx, linker, seriesID, file, hint, episode.ContentID, seasonNum, episodeNum, rootsByFolder[file.MediaFolderID]...)
 		}
@@ -8554,6 +8557,33 @@ func (s *MetadataService) linkSeriesFilesToEpisodesWithOptions(ctx context.Conte
 				"error", err)
 		}
 	}
+	lookup.reportAmbiguousDates(ctx, seriesID, unresolved)
+	return nil
+}
+
+func (l filenameEpisodeLookup) reportAmbiguousDates(ctx context.Context, seriesID string, unresolved []*models.MediaFile) {
+	// Ambiguous dates are reported once per series on each pass: the same
+	// unlinked files come back every pass until their metadata or names change.
+	ambiguousFiles := 0
+	ambiguousAirDates := make(map[string]struct{})
+	var exampleAmbiguous *models.MediaFile
+	exampleAmbiguousAirDate := ""
+	for _, file := range unresolved {
+		hint := l.hints[file.ID]
+		if candidates := l.byDate[hint.airDate]; len(candidates) > 1 {
+			ambiguousFiles++
+			ambiguousAirDates[hint.airDate] = struct{}{}
+			if exampleAmbiguous == nil {
+				exampleAmbiguous, exampleAmbiguousAirDate = file, hint.airDate
+			}
+			slog.DebugContext(ctx, "metadata: skipped ambiguous air-date episode link", "component", "metadata",
+				"series_id", seriesID,
+				"file_id", file.ID,
+				"file_path", file.FilePath,
+				"air_date", hint.airDate,
+				"matches", len(candidates))
+		}
+	}
 	if ambiguousFiles > 0 {
 		slog.WarnContext(ctx, "metadata: skipped ambiguous air-date episode links", "component", "metadata",
 			"series_id", seriesID,
@@ -8562,7 +8592,6 @@ func (s *MetadataService) linkSeriesFilesToEpisodesWithOptions(ctx context.Conte
 			"example_file_id", exampleAmbiguous.ID,
 			"example_air_date", exampleAmbiguousAirDate)
 	}
-	return nil
 }
 
 // linkMovedEpisodeFile handles an episode link refused because a scan moved

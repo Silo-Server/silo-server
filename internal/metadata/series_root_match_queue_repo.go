@@ -25,19 +25,106 @@ const seriesFileNeedsIdentitySQL = `(
 	lower(trim(COALESCE(mi.status, ''))) IN ('pending', 'unmatched', 'ambiguous')
 )`
 
-// Enqueue, pruning and both claim paths must agree on unfinished work. A
-// shutdown can interrupt linking before or after placeholder creation.
+// A shutdown can interrupt linking before or after placeholder creation.
 // Synthesis can fill an empty slot or relist a secondary provider's
 // default-order episode. An explicit order or renumbering protects the slot.
 // An unchanged scan skips the quiet-window flush, so a root with only these
 // repairs is due immediately. Existing leases and backoff still apply.
-var seriesFileNeedsMatchSQL = `(` + seriesFileNeedsIdentitySQL + ` OR ` + seriesFileNeedsLinkSQL + `)`
+var seriesFileNeedsMatchSQL = `(` + seriesFileNeedsIdentitySQL + ` OR ` + seriesFileNeedsLinkSQL + ` OR ` + filenameLinkCandidateSQL + `)`
+
+const unlinkedSeriesFileSQL = `mi.status = 'matched' AND mi.type = 'series'
+		AND mf.episode_id IS NULL AND mf.match_suppressed_at IS NULL`
+
+const filenameLinkCandidateSQL = `(` + unlinkedSeriesFileSQL + `
+		AND (mf.episode_number IS NULL OR mf.season_number IS NULL))`
+
+// A date or a bare number needs the linker's title, provider and order
+// checks before it can create work. Once queued, a still-unlinked file
+// keeps the job claimable and the worker resolves it again at write time.
+func seriesRepairSQL(param string) string {
+	return `(` + seriesFileNeedsIdentitySQL + ` OR ` + seriesFileNeedsLinkSQL + ` OR
+		(` + filenameLinkCandidateSQL + ` AND mf.id = ANY(` + param + `::bigint[])))`
+}
+
+func (r *SeriesRootMatchQueueRepository) filenameRepairs(ctx context.Context, scope string, args ...any) ([]int, error) {
+	// Keep path discovery separate from the item join. Otherwise a generic
+	// plan can scan every unlinked file across libraries for a single path.
+	rows, err := r.pool.Query(ctx, `
+		WITH scoped_files AS MATERIALIZED (
+			SELECT mf.id, mf.file_path, mf.media_folder_id, mf.content_id, mf.base_type
+			FROM media_files mf
+			WHERE mf.media_folder_id = $1 AND `+scope+`
+			  AND mf.missing_since IS NULL AND mf.extra_id IS NULL AND mf.observed_root_path <> ''
+			  AND mf.episode_id IS NULL AND mf.match_suppressed_at IS NULL
+			  AND (mf.episode_number IS NULL OR mf.season_number IS NULL)
+		)
+		SELECT mf.id, mf.file_path, mf.media_folder_id, mf.content_id
+		FROM scoped_files mf
+		JOIN media_items mi ON mi.content_id = mf.content_id
+		JOIN media_folders folders ON folders.id = mf.media_folder_id
+		WHERE folders.enabled AND (lower(trim(folders.type)) IN ('series','tv','show','tvshows')
+		    OR (lower(trim(folders.type)) = 'mixed' AND lower(trim(mf.base_type)) = 'series'))
+		  AND mi.match_ignored_at IS NULL AND mi.status = 'matched' AND mi.type = 'series'`, args...)
+	if err != nil {
+		return nil, err
+	}
+	files, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (*models.MediaFile, error) {
+		f := new(models.MediaFile)
+		return f, row.Scan(&f.ID, &f.FilePath, &f.MediaFolderID, &f.ContentID)
+	})
+	if err != nil || len(files) == 0 {
+		return nil, err
+	}
+	reader := MetadataService{
+		dbPool:      r.pool,
+		folderRepo:  catalog.NewFolderRepository(r.pool),
+		itemRepo:    catalog.NewItemRepository(r.pool),
+		episodeRepo: catalog.NewEpisodeRepository(r.pool),
+	}
+	roots, err := reader.configuredNamingRootsForFiles(ctx, files)
+	if err != nil {
+		return nil, err
+	}
+	bySeries := make(map[string][]*models.MediaFile)
+	for _, f := range files {
+		bySeries[f.ContentID] = append(bySeries[f.ContentID], f)
+	}
+	var ids []int
+	for series, group := range bySeries {
+		lookup, err := reader.filenameEpisodeCandidates(ctx, series, group, roots)
+		if err != nil {
+			return nil, err
+		}
+		for _, f := range group {
+			if _, ok := lookup.resolve(f, roots[f.MediaFolderID]); ok {
+				ids = append(ids, f.ID)
+			}
+		}
+	}
+	return ids, nil
+}
+
+func (r *SeriesRootMatchQueueRepository) splitSeriesRepairs(ctx context.Context, job models.SeriesRootMatchJob) ([]string, error) {
+	filesByName, err := r.filenameRepairs(ctx, "mf.observed_root_path = $2", job.MediaFolderID, job.ObservedRootPath)
+	if err != nil {
+		return nil, err
+	}
+	var repairs []string
+	err = r.pool.QueryRow(ctx, `
+			SELECT array_agg(DISTINCT mf.content_id)
+			FROM media_files mf JOIN media_items mi ON mi.content_id = mf.content_id
+			JOIN media_folders folders ON folders.id = mf.media_folder_id
+			WHERE mf.media_folder_id = $1 AND mf.observed_root_path = $2
+			  AND mf.missing_since IS NULL AND mf.extra_id IS NULL AND mi.match_ignored_at IS NULL
+			  AND (lower(trim(folders.type)) <> 'mixed' OR lower(trim(mf.base_type)) = 'series')
+			  AND (`+seriesFileNeedsLinkSQL+` OR (`+filenameLinkCandidateSQL+` AND mf.id = ANY($3::bigint[])))`,
+		job.MediaFolderID, job.ObservedRootPath, filesByName).Scan(&repairs)
+	return repairs, err
+}
 
 // The scanner writes NULL for season zero until the linker resolves the
 // filename. Only treat an explicit special coordinate in the basename as zero.
-var seriesFileNeedsLinkSQL = `(
-		mi.status = 'matched' AND mi.type = 'series'
-		AND mf.episode_id IS NULL AND mf.match_suppressed_at IS NULL
+var seriesFileNeedsLinkSQL = `(` + unlinkedSeriesFileSQL + `
 		AND mf.episode_number IS NOT NULL
 		AND (mf.season_number IS NOT NULL OR mf.file_path ~* '` + naming.ExplicitSpecialPattern + `')
 		AND (EXISTS (
@@ -129,6 +216,11 @@ func (r *SeriesRootMatchQueueRepository) EnqueueSeriesRoot(ctx context.Context, 
 	}
 	observedRootPath = filepath.Clean(observedRootPath)
 
+	repairs, err := r.filenameRepairs(ctx, "mf.observed_root_path = $2", folderID, observedRootPath)
+	if err != nil {
+		return fmt.Errorf("checking filename episode links: %w", err)
+	}
+
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin series root queue enqueue transaction: %w", err)
@@ -155,7 +247,7 @@ func (r *SeriesRootMatchQueueRepository) EnqueueSeriesRoot(ctx context.Context, 
 			  AND mf.missing_since IS NULL AND mf.extra_id IS NULL
 			  AND mf.observed_root_path <> ''
 			  AND mi.match_ignored_at IS NULL
-			  AND `+seriesFileNeedsMatchSQL+`
+			  AND `+seriesRepairSQL("$4")+`
 			GROUP BY mf.media_folder_id, mf.observed_root_path, folders.metadata_language
 		)
 		INSERT INTO series_root_match_queue (
@@ -191,7 +283,7 @@ func (r *SeriesRootMatchQueueRepository) EnqueueSeriesRoot(ctx context.Context, 
 			input_fingerprint = EXCLUDED.input_fingerprint,
 			matcher_revision = EXCLUDED.matcher_revision,
 			updated_at = NOW()
-	`, folderID, observedRootPath, intervalLiteral(seriesRootQueueQuietWindow)); err != nil {
+	`, folderID, observedRootPath, intervalLiteral(seriesRootQueueQuietWindow), repairs); err != nil {
 		return fmt.Errorf("upserting series root queue row: %w", err)
 	}
 
@@ -234,6 +326,11 @@ func (r *SeriesRootMatchQueueRepository) SyncForFolder(ctx context.Context, fold
 		return err
 	}
 
+	repairs, err := r.filenameRepairs(ctx, "true", folderID)
+	if err != nil {
+		return fmt.Errorf("checking filename episode links: %w", err)
+	}
+
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin series root queue sync transaction: %w", err)
@@ -260,7 +357,7 @@ func (r *SeriesRootMatchQueueRepository) SyncForFolder(ctx context.Context, fold
 			  AND mf.observed_root_path IS NOT NULL
 			  AND mf.observed_root_path <> ''
 			  AND mi.match_ignored_at IS NULL
-			  AND `+seriesFileNeedsMatchSQL+`
+			  AND `+seriesRepairSQL("$3")+`
 			GROUP BY mf.media_folder_id, mf.observed_root_path, folders.metadata_language
 		)
 		INSERT INTO series_root_match_queue (
@@ -296,7 +393,7 @@ func (r *SeriesRootMatchQueueRepository) SyncForFolder(ctx context.Context, fold
 			input_fingerprint = EXCLUDED.input_fingerprint,
 			matcher_revision = EXCLUDED.matcher_revision,
 			updated_at = NOW()
-	`, folderID, intervalLiteral(seriesRootQueueQuietWindow)); err != nil {
+	`, folderID, intervalLiteral(seriesRootQueueQuietWindow), repairs); err != nil {
 		return fmt.Errorf("upserting series root queue rows for folder: %w", err)
 	}
 
@@ -351,8 +448,14 @@ func (r *SeriesRootMatchQueueRepository) SyncInScope(ctx context.Context, folder
 	// generic plan; no clause on observed_root_path is needed.
 	fileClauses, fileArgs := pathscope.RangeCoverageClauses("mf.file_path", []string{scopePath}, 2)
 	upsertArgs := append([]any{folderID}, fileArgs...)
+	repairs, err := r.filenameRepairs(ctx, fileClauses[0], upsertArgs...)
+	if err != nil {
+		return fmt.Errorf("checking filename episode links: %w", err)
+	}
+
 	intervalParam := fmt.Sprintf("$%d", len(upsertArgs)+1)
-	upsertArgs = append(upsertArgs, intervalLiteral(seriesRootQueueQuietWindow))
+	repairParam := fmt.Sprintf("$%d", len(upsertArgs)+2)
+	upsertArgs = append(upsertArgs, intervalLiteral(seriesRootQueueQuietWindow), repairs)
 
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -381,7 +484,7 @@ func (r *SeriesRootMatchQueueRepository) SyncInScope(ctx context.Context, folder
 			  AND mf.observed_root_path <> ''
 			  AND `+fileClauses[0]+`
 			  AND mi.match_ignored_at IS NULL
-			  AND `+seriesFileNeedsMatchSQL+`
+			  AND `+seriesRepairSQL(repairParam)+`
 			GROUP BY mf.media_folder_id, mf.observed_root_path, folders.metadata_language
 		)
 		INSERT INTO series_root_match_queue (
