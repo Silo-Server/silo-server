@@ -125,16 +125,36 @@ func parsePlexAt(t *testing.T, ctx context.Context, server *httptest.Server, pay
 	}
 	req := httptest.NewRequest("POST", "/webhook", strings.NewReader(body.String()))
 	req.Header.Set("Content-Type", writer.FormDataContentType())
-	conn := &Connection{UserID: 7, BaseURL: server.URL, AccessToken: "owner-token"}
+	conn := &Connection{UserID: 7, ServerID: "home", BaseURL: server.URL, AccessToken: "owner-token"}
 	trusted := historyimport.NewLocalNetworkAccess(staticSettings{historyimport.SettingAllowPrivateDestinations: "true"}, nil)
 	return NewPlexProvider(historyimport.NewPlexClient()).ParseWebhook(trusted.Context(ctx, conn.UserID), conn, req)
+}
+
+func TestPlexProviderIgnoresOtherServers(t *testing.T) {
+	t.Parallel()
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		http.NotFound(w, r)
+	}))
+	defer server.Close()
+
+	for _, kind := range []string{"media.scrobble", "media.play"} {
+		event, err := parsePlex(t, server, `{"event":"`+kind+`","Server":{"uuid":"other"},"Account":{"id":1},"Metadata":{"ratingKey":"42","type":"movie"}}`)
+		if err != nil || event == nil || event.Apply || event.EventKind != kind {
+			t.Errorf("%s from another server: got %#v, %v; want ignored event", kind, event, err)
+		}
+	}
+	if requests.Load() != 0 {
+		t.Error("looked up metadata on the wrong Plex server")
+	}
 }
 
 func TestPlexProviderUsesEventStateNotOwnerMetadata(t *testing.T) {
 	t.Parallel()
 	server := newPlexMetadataServer(t)
 
-	scrobble, err := parsePlex(t, server, `{"event":"media.scrobble","Account":{"id":5,"title":"Kid"},"Metadata":{"ratingKey":"42","type":"movie"}}`)
+	scrobble, err := parsePlex(t, server, `{"event":"media.scrobble","Server":{"uuid":"home"},"Account":{"id":5,"title":"Kid"},"Metadata":{"ratingKey":"42","type":"movie"}}`)
 	if err != nil {
 		t.Fatalf("scrobble: %v", err)
 	}

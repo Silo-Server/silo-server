@@ -103,7 +103,10 @@ func (p *PlexProvider) ParseWebhook(ctx context.Context, conn *Connection, r *ht
 		return nil, fmt.Errorf("missing payload")
 	}
 	var payload struct {
-		Event   string `json:"event"`
+		Event  string `json:"event"`
+		Server struct {
+			UUID string `json:"uuid"`
+		} `json:"Server"`
 		Account struct {
 			ID    int64  `json:"id"`
 			Title string `json:"title"`
@@ -119,6 +122,15 @@ func (p *PlexProvider) ParseWebhook(ctx context.Context, conn *Connection, r *ht
 	}
 	if payload.Event == "" {
 		return nil, fmt.Errorf("invalid Plex webhook payload")
+	}
+	// Plex sends account-wide webhooks, but rating keys belong to one server.
+	// Payloads without a server UUID still follow the normal path.
+	if uuid := strings.TrimSpace(payload.Server.UUID); uuid != "" && uuid != strings.TrimSpace(conn.ServerID) {
+		return &CanonicalEvent{
+			EventKind: payload.Event,
+			Summary:   "Ignored Plex event from another server",
+			Apply:     false,
+		}, nil
 	}
 	action, completed, ok := plexWebhookAction(payload.Event)
 	if !ok {
