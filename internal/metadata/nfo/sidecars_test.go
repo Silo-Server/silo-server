@@ -16,7 +16,9 @@ func TestItemSidecarPathsReturnsTheAppliedFiles(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "Film (2020)")
 	video := filepath.Join(dir, "Film (2020).mkv")
 	writeFile(t, video, "video")
-	writeFile(t, filepath.Join(dir, "movie.nfo"), `<movie><title>Film</title></movie>`)
+	// An explicit reference cannot make a hidden image a sidecar.
+	writeFile(t, filepath.Join(dir, "movie.nfo"), `<movie><title>Film</title><thumb aspect="clearlogo">.logo.png</thumb></movie>`)
+	writeFile(t, filepath.Join(dir, ".logo.png"), "hidden")
 	// A tvshow.nfo beside a movie is not applied, so it is not reported.
 	writeFile(t, filepath.Join(dir, "tvshow.nfo"), `<tvshow><title>Show</title></tvshow>`)
 	writeFile(t, filepath.Join(dir, "poster.jpg"), "poster")
