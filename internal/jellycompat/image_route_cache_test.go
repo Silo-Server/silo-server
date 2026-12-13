@@ -560,6 +560,28 @@ func TestImageRouteLocalizedCandidatesWithoutBase(t *testing.T) {
 	})
 }
 
+func TestLibraryImageFolderLookup(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		repo fakeImageFolderRepo
+		want int
+	}{
+		{"read timeout", fakeImageFolderRepo{err: context.DeadlineExceeded}, http.StatusInternalServerError},
+		{"missing library", fakeImageFolderRepo{}, http.StatusNotFound},
+		{"no poster", fakeImageFolderRepo{folder: &models.MediaFolder{ID: 7}}, http.StatusNotFound},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newRouteFixture(true)
+			f.h.folderRepo = tc.repo
+			routeID := f.h.codec.EncodeIntID(EncodedIDLibrary, 7)
+			rec := f.do(routeRequest{routeID: routeID, imageType: "Primary", session: collectionsTestSession()})
+			if rec.Code != tc.want {
+				t.Errorf("status = %d, want %d", rec.Code, tc.want)
+			}
+		})
+	}
+}
+
 func TestLibraryImageStaleTag(t *testing.T) {
 	poster := "library-posters/7/poster/original." + hex64("c") + ".webp"
 	newLibrary := func() (*routeFixture, string, string) {

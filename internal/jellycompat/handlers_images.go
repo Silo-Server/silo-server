@@ -689,6 +689,10 @@ func (h *ImagesHandler) serveLibraryImage(w http.ResponseWriter, r *http.Request
 		return
 	}
 	folder, err := h.folderRepo.GetByID(r.Context(), libraryID)
+	if err != nil && !errors.Is(err, catalog.ErrFolderNotFound) {
+		writeCompatUpstreamError(w, err)
+		return
+	}
 	if err != nil || folder.PosterPath == "" {
 		writeError(w, http.StatusNotFound, "NotFound", "Item not found")
 		return

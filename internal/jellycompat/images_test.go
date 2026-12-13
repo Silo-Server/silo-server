@@ -110,10 +110,14 @@ func (r fakeImageItemRepo) EnsureAccessible(context.Context, string, catalog.Acc
 }
 
 type fakeImageFolderRepo struct {
+	err    error
 	folder *models.MediaFolder
 }
 
 func (r fakeImageFolderRepo) GetByID(_ context.Context, id int) (*models.MediaFolder, error) {
+	if r.err != nil {
+		return nil, r.err
+	}
 	if r.folder != nil && r.folder.ID == id {
 		return r.folder, nil
 	}
