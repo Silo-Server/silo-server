@@ -2,6 +2,7 @@ package jellycompat
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/url"
@@ -829,11 +830,17 @@ func (s *directContentService) GetItemDetailsByIDs(ctx context.Context, session 
 		}
 	}
 	if len(remaining) > 0 && s.episodeRepo != nil {
-		if episodeIDsBySeries, err := s.groupEpisodesBySeries(ctx, remaining); err == nil {
-			for _, epDetails := range s.episodeDetailsBySeries(ctx, episodeIDsBySeries, filter) {
-				for id, detail := range epDetails {
-					details[id] = detail
-				}
+		episodeIDsBySeries, err := s.groupEpisodesBySeries(ctx, remaining)
+		if err != nil && opts.Strict {
+			return nil, err
+		}
+		batches, err := s.episodeDetailsBySeries(ctx, episodeIDsBySeries, filter, opts.Strict)
+		if err != nil {
+			return nil, err
+		}
+		for _, epDetails := range batches {
+			for id, detail := range epDetails {
+				details[id] = detail
 			}
 		}
 	}
@@ -841,7 +848,9 @@ func (s *directContentService) GetItemDetailsByIDs(ctx context.Context, session 
 	if len(details) == 0 {
 		return out, nil
 	}
-	s.addUpstreamDetailsWithUserData(ctx, session, details, out)
+	if err := s.addUpstreamDetailsWithUserData(ctx, session, details, out, opts.Strict); err != nil {
+		return nil, err
+	}
 	return out, nil
 }
 
@@ -850,16 +859,11 @@ func (s *directContentService) GetItemDetailsByIDs(ctx context.Context, session 
 // most pool connections one request holds for it.
 const episodeDetailsConcurrency = 4
 
-// episodeDetailsBySeries runs GetEpisodeDetailsForSeries for each series, at
-// most episodeDetailsConcurrency at a time, and returns the details of the
-// series that built. A series that fails (inaccessible, or a transient error)
-// is left out so the caller renders its episodes from list data, matching
-// per-item GetItemDetail erroring for each; so is every series not yet
-// started when the request is canceled. The caller merges the results into
-// a map, so their order does not matter.
-func (s *directContentService) episodeDetailsBySeries(ctx context.Context, episodeIDsBySeries map[string][]string, filter catalog.AccessFilter) []map[string]*catalog.ItemDetail {
+// Paged lists can render failed series from list data. Strict imports stop
+// on query failures, but inaccessible series remain omitted in both modes.
+func (s *directContentService) episodeDetailsBySeries(ctx context.Context, episodeIDsBySeries map[string][]string, filter catalog.AccessFilter, strict bool) ([]map[string]*catalog.ItemDetail, error) {
 	results := make([]map[string]*catalog.ItemDetail, len(episodeIDsBySeries))
-	var group errgroup.Group
+	group, ctx := errgroup.WithContext(ctx)
 	group.SetLimit(episodeDetailsConcurrency)
 	i := 0
 	for seriesID, epIDs := range episodeIDsBySeries {
@@ -870,13 +874,16 @@ func (s *directContentService) episodeDetailsBySeries(ctx context.Context, episo
 		}
 		slot := i
 		i++
-		group.Go(func() error {
+		group.Go(func() (err error) {
 			// A panic here would escape the request's recovery middleware and
 			// stop the process; treat it as this series failing instead. The
 			// panic value is masked as that middleware masks it, since an
 			// error's text can carry a credential.
 			defer func() {
 				if rv := recover(); rv != nil {
+					if strict {
+						err = errors.New("episode detail build panicked")
+					}
 					slog.ErrorContext(ctx, "jellycompat: episode detail build panicked", "component", "jellycompat",
 						"series_id", seriesID, "panic", logredact.SanitizeText(fmt.Sprint(rv)), "stack", string(debug.Stack()))
 				}
@@ -885,7 +892,10 @@ func (s *directContentService) episodeDetailsBySeries(ctx context.Context, episo
 			if ctx.Err() != nil {
 				return nil
 			}
-			epDetails, err := s.detailSvc.GetEpisodeDetailsForSeries(ctx, seriesID, epIDs, filter)
+			epDetails, err := s.detailSvc.GetEpisodeDetailsForSeriesWithOptions(ctx, seriesID, epIDs, filter, catalog.EpisodeDetailBatchOptions{Strict: strict})
+			if err != nil && strict && !errors.Is(err, catalog.ErrItemNotFound) {
+				return err
+			}
 			if err != nil {
 				return nil
 			}
@@ -893,19 +903,20 @@ func (s *directContentService) episodeDetailsBySeries(ctx context.Context, episo
 			return nil
 		})
 	}
-	_ = group.Wait()
-	return results
+	return results, group.Wait()
 }
 
 // addUpstreamDetailsWithUserData converts a page of catalog details to their
 // upstream form in out, with the viewer's UserData resolved for the whole page
 // at once. Compat-excluded media types are left out.
-func (s *directContentService) addUpstreamDetailsWithUserData(ctx context.Context, session *Session, details map[string]*catalog.ItemDetail, out map[string]*upstreamItemDetail) {
+func (s *directContentService) addUpstreamDetailsWithUserData(ctx context.Context, session *Session, details map[string]*catalog.ItemDetail, out map[string]*upstreamItemDetail, strict bool) error {
 	// Resolve the user store once for the whole page.
 	var store userstore.UserStore
 	if s.storeProvider != nil {
 		if resolved, storeErr := s.storeProvider.ForUser(ctx, session.StreamAppUserID); storeErr == nil {
 			store = resolved
+		} else if strict {
+			return storeErr
 		}
 	}
 
@@ -930,6 +941,8 @@ func (s *directContentService) addUpstreamDetailsWithUserData(ctx context.Contex
 		if len(ids) > 0 {
 			if pm, err := userstore.ListProgressWithCompletedHistory(ctx, store, session.ProfileID, ids); err == nil {
 				pageProgress = pm
+			} else if strict {
+				return err
 			} else {
 				// A transient store error must not blank played/position state
 				// for the whole page at once: fall back to the per-item lookups
@@ -975,6 +988,7 @@ func (s *directContentService) addUpstreamDetailsWithUserData(ctx context.Contex
 		}
 		out[id] = &upstream
 	}
+	return nil
 }
 
 // compatDetailBatchOptions trims the batched catalog detail to what the caller reads.

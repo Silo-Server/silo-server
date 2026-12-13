@@ -2123,6 +2123,15 @@ func (s *DetailService) GetEpisodeDetailsForSeries(
 	episodeContentIDs []string,
 	filter AccessFilter,
 ) (map[string]*ItemDetail, error) {
+	return s.GetEpisodeDetailsForSeriesWithOptions(ctx, seriesID, episodeContentIDs, filter, EpisodeDetailBatchOptions{})
+}
+
+type EpisodeDetailBatchOptions struct {
+	// Strict returns file lookup failures instead of retrying or skipping episodes.
+	Strict bool
+}
+
+func (s *DetailService) GetEpisodeDetailsForSeriesWithOptions(ctx context.Context, seriesID string, episodeContentIDs []string, filter AccessFilter, opts EpisodeDetailBatchOptions) (map[string]*ItemDetail, error) {
 	result := make(map[string]*ItemDetail, len(episodeContentIDs))
 	if len(episodeContentIDs) == 0 || s.episodeRepo == nil {
 		return result, nil
@@ -2139,6 +2148,9 @@ func (s *DetailService) GetEpisodeDetailsForSeries(
 		ListByEpisodeIDs(context.Context, []string) (map[string][]*models.MediaFile, error)
 	}); ok {
 		files, err := fetcher.ListByEpisodeIDs(ctx, episodeContentIDs)
+		if err != nil && opts.Strict {
+			return nil, err
+		}
 		if err == nil {
 			if files == nil {
 				files = map[string][]*models.MediaFile{}
@@ -2179,6 +2191,9 @@ func (s *DetailService) GetEpisodeDetailsForSeries(
 		}
 		detail, err := s.buildEpisodeDetail(ctx, episode, seriesCtx, filter)
 		if err != nil {
+			if opts.Strict {
+				return nil, err
+			}
 			// Skip this episode rather than failing the whole batch — the
 			// caller falls back to list-mapping for any contentID missing
 			// from the result map, matching the prior per-episode loop's

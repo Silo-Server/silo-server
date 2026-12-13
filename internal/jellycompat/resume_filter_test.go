@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/config"
@@ -181,9 +182,9 @@ func TestPlayedItemsPagination(t *testing.T) {
 		id := fmt.Sprintf("movie-%d", i)
 		if i == 199 || i == 200 {
 			id = fmt.Sprintf("episode-%d", i)
-			episodes.all = append(episodes.all, &models.Episode{ContentID: id, SeriesID: "series-1", Title: id, TvdbID: fmt.Sprint(i)})
+			episodes.all = append(episodes.all, &models.Episode{ContentID: id, SeriesID: "series-1", Title: id, TvdbID: strconv.Itoa(i)})
 			detail := richTestDetail(id, "episode", id)
-			detail.TvdbID = fmt.Sprint(i)
+			detail.TvdbID = strconv.Itoa(i)
 			content.details[id] = &detail
 		} else {
 			items[id] = &models.MediaItem{ContentID: id, Type: "movie", Title: id, ImdbID: fmt.Sprintf("tt%d", i)}

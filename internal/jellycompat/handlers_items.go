@@ -4147,12 +4147,6 @@ func (h *ItemsHandler) loadProgressPage(ctx context.Context, session *Session, s
 func (h *ItemsHandler) finishProgressPage(ctx context.Context, session *Session, page []progressHydratedItem, query itemsQuery, libraryID *int, allPlayed bool) ([]baseItemDTO, error) {
 	if query.needsDetailFields {
 		for batch := range slices.Chunk(page, progressBatchMax) {
-			if err := ctx.Err(); err != nil {
-				if allPlayed {
-					return nil, err
-				}
-				break
-			}
 			if err := h.upgradeProgressPageToDetail(ctx, session, batch, query, libraryID, allPlayed); err != nil {
 				return nil, err
 			}
@@ -4169,6 +4163,12 @@ func (h *ItemsHandler) finishProgressPage(ctx context.Context, session *Session,
 // and SenPlayer need MediaSources in the listing. A watched list can span
 // the entire history, so keep detail lookups and their fallback bounded.
 func (h *ItemsHandler) upgradeProgressPageToDetail(ctx context.Context, session *Session, page []progressHydratedItem, query itemsQuery, libraryID *int, allPlayed bool) error {
+	if err := ctx.Err(); err != nil {
+		if allPlayed {
+			return err
+		}
+		return nil
+	}
 	limit := len(page)
 	upgradeIDs := make([]string, 0, limit)
 	for i := 0; i < limit; i++ {
@@ -4178,7 +4178,7 @@ func (h *ItemsHandler) upgradeProgressPageToDetail(ctx context.Context, session 
 	if allPlayed {
 		// A failed import must not retry the entire history one item at a time.
 		var err error
-		detailsByID, err = h.content.GetItemDetailsByIDs(ctx, session, upgradeIDs, libraryID, detailBatchOptions{Fields: query.requestedFields})
+		detailsByID, err = h.content.GetItemDetailsByIDs(ctx, session, upgradeIDs, libraryID, detailBatchOptions{Fields: query.requestedFields, Strict: true})
 		if err != nil {
 			return err
 		}
