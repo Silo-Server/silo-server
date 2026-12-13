@@ -1960,8 +1960,10 @@ ordinary localized fields; these members describe it:
   `pending_translation_language` and `machine_translated_fields` members as
   the detail document. A library's rows resolve the language as a detail
   page opened in that library does, so a profile without a metadata language
-  sees the library's. Cards keep the source poster, backdrop, and logo, and an
-  episode card's `series_title` stays the source title. Shuffle and Watch
+  sees the library's. Posters, backdrops and logos follow the same language
+  and artwork selection rules as the detail page. Each image URL and its
+  thumbhash refer to the same artwork. An episode card's `series_title`
+  stays the source title. Shuffle and Watch
   Together picker cards come from the item detail and carry them too. Other
   card lists, such as recommendations and Watch Tonight, are not localized
   and never carry these members. The web Featured hero uses them to translate the
