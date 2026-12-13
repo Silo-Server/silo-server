@@ -952,7 +952,7 @@ func (s *PostgresUserStore) ListProgressPage(ctx context.Context, profileID, sta
 // media_items; episodes live in the separate episodes table joined via
 // series_id → media_items (a plain media_items join would miss them); the
 // optional library predicate hits media_item_libraries. With
-// `ORDER BY updated_at DESC`, the completed branch's `completed = TRUE` keeps
+// `ORDER BY updated_at DESC, media_item_id`, the completed branch's `completed = TRUE` keeps
 // idx_uwp_profile_completed_cursor in play and the in_progress branch's
 // `position_seconds > 0` keeps idx_uwp_profile_resumable in play, while the
 // EXISTS sub-selects ride media_item_libraries_pkey. The filter is coarse
@@ -991,7 +991,7 @@ func (s *PostgresUserStore) ListProgressFiltered(ctx context.Context, profileID,
 			  AND hhi.media_item_id = user_watch_progress.media_item_id
 			  AND user_watch_progress.updated_at <= hhi.hidden_before
 		  )
-		ORDER BY updated_at DESC
+		ORDER BY updated_at DESC, media_item_id
 		LIMIT ` + limitPlaceholder + ` OFFSET ` + offsetPlaceholder
 
 	rows, err := s.pool.Query(ctx, query, args...)

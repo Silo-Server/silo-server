@@ -936,6 +936,7 @@
 ./internal/userstore/pgstore TestPostgresCompletedHistoryPage
 ./internal/userstore/pgstore TestPostgresHistoryWitnessPrefersCompleted
 ./internal/userstore/pgstore TestPostgresProgressPage
+./internal/userstore/pgstore TestPostgresFilteredProgressTiesDB
 ./internal/userstore/pgstore TestPostgresAdminSettingValuePages
 ./internal/userstore/pgstore TestPostgresReplaceCollectionItemsWritesOnlyTheDifference
 ./internal/userstore/pgstore TestPostgresCollectionAppend

@@ -179,10 +179,8 @@ func explainGenericRollup(t *testing.T, pool *pgxpool.Pool, statement rollupStat
 	return raw, documents[0].Plan
 }
 
-// TestPostgresSeriesLatestViewedAtDB checks that a series is dated by the
-// latest visible finished play of any of its episodes, from history or a
-// completed progress row, in one grouped query (#4638).
-func TestPostgresSeriesLatestViewedAtDB(t *testing.T) {
+func progressTempPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("SILO_TEST_DATABASE_URL is not set")
@@ -198,6 +196,14 @@ func TestPostgresSeriesLatestViewedAtDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
+	return pool
+}
+
+// TestPostgresSeriesLatestViewedAtDB checks that a series is dated by the
+// latest visible finished play of any of its episodes, from history or a
+// completed progress row, in one grouped query (#4638).
+func TestPostgresSeriesLatestViewedAtDB(t *testing.T) {
+	pool := progressTempPool(t)
 	if _, err := pool.Exec(t.Context(), `
 		CREATE TEMP TABLE episodes (content_id text PRIMARY KEY, series_id text);
 		CREATE TEMP TABLE user_watch_progress (user_id integer, profile_id text, media_item_id text,
@@ -407,5 +413,36 @@ func TestSeriesWatchCountsReadsProgressByKeyRangeDB(t *testing.T) {
 	// unanchored episodes; its 10,000 others must stay unread.
 	if rows > 20 {
 		t.Fatalf("generic plan read %.0f progress rows; want only the requested series' rows\n%s", rows, raw)
+	}
+}
+
+// A batch mark gives all episodes the same timestamp. Offset pages must
+// break those ties in the same order as the unfiltered progress list.
+func TestPostgresFilteredProgressTiesDB(t *testing.T) {
+	ctx := t.Context()
+	pool := progressTempPool(t)
+	if _, err := pool.Exec(ctx, `
+		CREATE TEMP TABLE episodes (content_id text PRIMARY KEY);
+		CREATE TEMP TABLE user_watch_progress (LIKE user_watch_progress INCLUDING DEFAULTS);
+		CREATE TEMP TABLE user_history_hidden_items (LIKE user_history_hidden_items);
+		INSERT INTO episodes SELECT 'ep-' || n FROM generate_series(101,105) n;
+		INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, completed, updated_at)
+		SELECT 1, 'p', content_id, true, now() FROM episodes ORDER BY content_id DESC;
+	`); err != nil {
+		t.Fatal(err)
+	}
+	store := newStore(pool, 1)
+	var got []string
+	for offset := 0; offset < 5; offset += 2 {
+		page, err := store.ListProgressFiltered(ctx, "p", "completed", []string{"episode"}, nil, 2, offset)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, row := range page {
+			got = append(got, row.MediaItemID)
+		}
+	}
+	if want := []string{"ep-101", "ep-102", "ep-103", "ep-104", "ep-105"}; !slices.Equal(got, want) {
+		t.Fatalf("filtered pages = %v, want %v", got, want)
 	}
 }
