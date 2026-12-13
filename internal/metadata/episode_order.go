@@ -492,23 +492,25 @@ func (s *MetadataService) storeEpisodeFileNumbers(ctx context.Context, seriesID 
 	if s.dbPool == nil {
 		return nil
 	}
-	return pgx.BeginTxFunc(ctx, s.dbPool, catalog.MetadataCurationTxOptions(ctx), func(tx pgx.Tx) error {
-		var locked []int
-		var err error
-		if relink {
-			locked, err = lockEpisodeRelinkRows(ctx, tx, seriesID)
-			if err != nil {
+	return retryEpisodeRelink(ctx, func() error {
+		return pgx.BeginTxFunc(ctx, s.dbPool, catalog.MetadataCurationTxOptions(ctx), func(tx pgx.Tx) error {
+			var locked []int
+			var err error
+			if relink {
+				locked, err = lockEpisodeRelinkRows(ctx, tx, seriesID)
+				if err != nil {
+					return err
+				}
+			}
+			if err := writeEpisodeFileNumbers(ctx, tx, seriesID, episodeStructureOf(ctx).provider, targets); err != nil {
 				return err
 			}
-		}
-		if err := writeEpisodeFileNumbers(ctx, tx, seriesID, episodeStructureOf(ctx).provider, targets); err != nil {
+			if !relink {
+				return nil
+			}
+			_, _, err = s.relinkSeriesFiles(ctx, tx, seriesID, locked)
 			return err
-		}
-		if !relink {
-			return nil
-		}
-		_, _, err = s.relinkSeriesFiles(ctx, tx, seriesID, locked)
-		return err
+		})
 	})
 }
 

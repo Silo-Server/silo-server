@@ -884,13 +884,14 @@ func insertRenumberTestProgress(t *testing.T, pool *pgxpool.Pool, prefix string,
 }
 
 func TestRestoreDuringEpisodeRelinkDB(t *testing.T) {
-	ctx := t.Context()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
 	pool := chainBuiltinTestPool(t)
 	f := newIdentifyLockFixture(pool)
 	series, tvdb, _ := insertRenumberTestSeries(t, pool, 740_000_000, "Restored show")
-	ids := seedEpisodeRows(t, f, series, tvdb, "b"+tvdb, "c"+tvdb)
+	ids := seedEpisodeRows(t, f, series, tvdb, "b"+tvdb, "c"+tvdb, "d"+tvdb)
 	folder := insertTestFolder(t, pool, "series")
-	if _, err := pool.Exec(ctx, `UPDATE episodes SET metadata_source='scanner_fallback' WHERE content_id=$1`, ids[1]); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE episodes SET metadata_source='scanner_fallback' WHERE content_id IN ($1,$2)`, ids[1], ids[3]); err != nil {
 		t.Fatal(err)
 	}
 	add := func(name, episode string, missing bool) int {
@@ -905,32 +906,37 @@ func TestRestoreDuringEpisodeRelinkDB(t *testing.T) {
 	add("Present S01E01.mkv", ids[1], false)
 	numbered := add("Restored S01E01.mkv", ids[2], true)
 	unnumbered := add("Restored special.mkv", ids[1], true)
-	tx, err := pool.Begin(ctx)
+	add("Other S01E01.mkv", ids[3], false)
+	absent := add("Missing special.mkv", ids[3], true)
+	if _, err := pool.Exec(ctx, `UPDATE media_files SET held_item_first_seen_at='2020-01-01' WHERE id=$1`, absent); err != nil {
+		t.Fatal(err)
+	}
+	restored := false
+	err := retryEpisodeRelink(ctx, func() error {
+		return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+			locked, err := lockEpisodeRelinkRows(ctx, tx, series)
+			if err != nil {
+				return err
+			}
+			if !restored {
+				// A second connection restores the files after the series
+				// lock and count, before the refresh loads their links.
+				if _, err := pool.Exec(ctx, `UPDATE media_files SET missing_since=NULL WHERE id IN ($1,$2)`, numbered, unnumbered); err != nil {
+					return err
+				}
+				restored = true
+			}
+			_, _, err = f.service.relinkSeriesFiles(ctx, tx, series, locked)
+			return err
+		})
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = tx.Rollback(context.Background()) }()
-	locked, err := lockEpisodeRelinkRows(ctx, tx, series)
-	if err != nil {
-		t.Fatal(err)
+	var held bool
+	if err := pool.QueryRow(ctx, `SELECT held_item_first_seen_at IS NOT NULL AND episode_id=$2 FROM media_files WHERE id=$1`, absent, ids[3]).Scan(&held); err != nil || !held {
+		t.Errorf("missing file lost its placeholder or held arrival: %t, %v", held, err)
 	}
-	// Restore between lock discovery and relinking if the row is free.
-	// A restore blocked by the refresh finishes after its commit.
-	restore := func() {
-		t.Helper()
-		if _, err := pool.Exec(ctx, `UPDATE media_files SET missing_since=NULL WHERE id IN (
-			SELECT id FROM media_files WHERE content_id=$1 AND missing_since IS NOT NULL FOR UPDATE SKIP LOCKED)`, series); err != nil {
-			t.Fatal(err)
-		}
-	}
-	restore()
-	if _, _, err := f.service.relinkSeriesFiles(ctx, tx, series, locked); err != nil {
-		t.Fatal(err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		t.Fatal(err)
-	}
-	restore()
 	for file, want := range map[int]string{numbered: ids[0], unnumbered: ids[1]} {
 		var got string
 		if err := pool.QueryRow(ctx, `SELECT episode_id FROM media_files WHERE id=$1 AND missing_since IS NULL`, file).Scan(&got); err != nil || got != want {

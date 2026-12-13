@@ -2,6 +2,7 @@ package metadata
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"regexp"
@@ -455,50 +456,48 @@ func (s *MetadataService) freeTakenEpisodeIDs(ctx context.Context, episodes []*m
 	}
 }
 
-// A missing file can return with its old episode link during a refresh.
-// Include it in both the lock set and the relink plan so a number swap
-// cannot strand it or retire a placeholder it still uses.
-const relinkFileSQL = "(missing_since IS NULL OR episode_id IS NOT NULL)"
+var errEpisodeFilesChanged = errors.New("files joined the series during episode relinking")
 
-// lockEpisodeRelinkRows keeps both refresh passes in the scanner's lock
-// order. Even an unchanged order can repair the same file as a scan.
-func lockEpisodeRelinkRows(ctx context.Context, tx pgx.Tx, seriesID string) ([]int, error) {
-	// A scanner may finish a link under the old numbering while we wait
-	// for a file. Start over before changing numbers if the set grew.
-	// All rows we counted are locked, so none can leave the set.
+// Retry the whole transaction so a returning file can be locked before
+// the series, even if it appeared after the episode numbers changed.
+func retryEpisodeRelink(ctx context.Context, run func() error) error {
 	for range 3 {
-		var locked []int
-		var grew bool
-		err := pgx.BeginFunc(ctx, tx, func(attempt pgx.Tx) error {
-			if err := attempt.QueryRow(ctx, `SELECT ARRAY(
-				SELECT id FROM media_files WHERE content_id = $1 AND `+relinkFileSQL+`
-				ORDER BY id FOR UPDATE)`, seriesID).Scan(&locked); err != nil {
-				return fmt.Errorf("locking files for episode relink: %w", err)
-			}
-			if _, err := attempt.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`, seriesID); err != nil {
-				return fmt.Errorf("lock series %s: %w", seriesID, err)
-			}
-			var count int
-			if err := attempt.QueryRow(ctx, `SELECT count(*) FROM media_files WHERE content_id = $1 AND `+relinkFileSQL, seriesID).Scan(&count); err != nil {
-				return err
-			}
-			grew = count > len(locked)
-			if grew {
-				return fmt.Errorf("files joined series %s during refresh", seriesID)
-			}
-			return nil
-		})
-		if !grew || ctx.Err() != nil {
-			return locked, err
+		err := run()
+		if !errors.Is(err, errEpisodeFilesChanged) || ctx.Err() != nil {
+			return err
 		}
 	}
-	return nil, fmt.Errorf("files kept joining series %s during refresh", seriesID)
+	return errEpisodeFilesChanged
+}
+
+func lockEpisodeRelinkRows(ctx context.Context, tx pgx.Tx, seriesID string) ([]int, error) {
+	locked, err := lockActiveSourceFiles(ctx, tx, seriesID)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`, seriesID); err != nil {
+		return nil, fmt.Errorf("lock series %s: %w", seriesID, err)
+	}
+	var present int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM media_files WHERE content_id = $1 AND missing_since IS NULL`, seriesID).Scan(&present); err != nil {
+		return nil, err
+	}
+	if present > len(locked) {
+		return nil, errEpisodeFilesChanged
+	}
+	return locked, nil
 }
 
 // renumberSeriesEpisodes moves the series' stored episode rows to the
 // numbers targets give them (planEpisodeRenumber, applyEpisodeRenumber), in
 // one transaction.
 func (s *MetadataService) renumberSeriesEpisodes(ctx context.Context, seriesID string, seasons []SeasonResult, targets []EpisodeResult, structureKey string) error {
+	return retryEpisodeRelink(ctx, func() error {
+		return s.renumberSeriesEpisodesOnce(ctx, seriesID, seasons, targets, structureKey)
+	})
+}
+
+func (s *MetadataService) renumberSeriesEpisodesOnce(ctx context.Context, seriesID string, seasons []SeasonResult, targets []EpisodeResult, structureKey string) error {
 	if s.dbPool == nil {
 		return nil
 	}
@@ -781,19 +780,15 @@ func applyFileRelinks(ctx context.Context, tx pgx.Tx, seriesID string, relinks [
 	return catalog.RecomputeSeriesEpisodeMembershipDenorms(ctx, tx, []string{seriesID})
 }
 
-// loadSeriesFileLinks reads the filenames used by the order preview or refresh.
-// Only the refresh reconciles links on missing files.
+// loadSeriesFileLinks reads the series' present files inside tx with the
+// numbers their names give.
 func (s *MetadataService) loadSeriesFileLinks(ctx context.Context, tx interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
-}, seriesID string, includeMissingLinks bool) ([]seriesFileLink, error) {
-	filter := "missing_since IS NULL"
-	if includeMissingLinks {
-		filter = relinkFileSQL
-	}
+}, seriesID string) ([]seriesFileLink, error) {
 	rows, err := tx.Query(ctx, `
 		SELECT id, file_path, media_folder_id, COALESCE(episode_id, '')
 		FROM media_files
-		WHERE content_id = $1 AND `+filter+` AND extra_id IS NULL
+		WHERE content_id = $1 AND missing_since IS NULL AND extra_id IS NULL
 		ORDER BY id`, seriesID)
 	if err != nil {
 		return nil, fmt.Errorf("relink: list files of %s: %w", seriesID, err)
@@ -849,16 +844,21 @@ func seriesFileTitle(path string, libraryRoots ...string) string {
 // placeholder keeps its slot, since its file is what it stands in for, but a
 // real episode named by the same numbers takes the slot from it.
 func (s *MetadataService) relinkSeriesFiles(ctx context.Context, tx pgx.Tx, seriesID string, locked []int) (int, int, error) {
-	files, err := s.loadSeriesFileLinks(ctx, tx, seriesID, true)
+	files, err := s.loadSeriesFileLinks(ctx, tx, seriesID)
 	if err != nil || len(files) == 0 {
 		return 0, 0, err
 	}
-	// A file assigned to the series after lock discovery belongs to the
-	// scanner. Taking its lock now would invert the file-first order.
-	files = slices.DeleteFunc(files, func(file seriesFileLink) bool {
-		_, held := slices.BinarySearch(locked, file.ID)
-		return !held
-	})
+	// A newly assigned file without a link belongs to the scanner.
+	// A restored file can still point at an episode under its old number.
+	heldFiles := files[:0]
+	for _, file := range files {
+		if _, held := slices.BinarySearch(locked, file.ID); held {
+			heldFiles = append(heldFiles, file)
+		} else if file.EpisodeID != "" {
+			return 0, 0, errEpisodeFilesChanged
+		}
+	}
+	files = heldFiles
 	// Later rows win a slot: real episodes over placeholders, then rows with
 	// file numbers of their own over rows named by their shown numbers.
 	rows, err := tx.Query(ctx, `
@@ -900,6 +900,25 @@ func (s *MetadataService) relinkSeriesFiles(ctx context.Context, tx pgx.Tx, seri
 	relinks, merges := planFileRelinks(files, slots, fallback, unplaced)
 	if err := applyFileRelinks(ctx, tx, seriesID, relinks); err != nil {
 		return 0, 0, err
+	}
+	// Only retire placeholders emptied by this pass. A missing file can
+	// still reference one and carry a held arrival date for its return.
+	if len(merges) > 0 {
+		ids := make([]string, len(merges))
+		for i, merge := range merges {
+			ids[i] = merge.From
+		}
+		var retained []string
+		if err := tx.QueryRow(ctx, `SELECT ARRAY(
+			SELECT DISTINCT episode_id FROM media_files WHERE episode_id = ANY($1::text[])
+		)`, ids).Scan(&retained); err != nil {
+			return 0, 0, fmt.Errorf("checking remaining placeholder links: %w", err)
+		}
+		slices.Sort(retained)
+		merges = slices.DeleteFunc(merges, func(merge episodeMerge) bool {
+			_, keep := slices.BinarySearch(retained, merge.From)
+			return keep
+		})
 	}
 	if err := applyEpisodeMerges(ctx, tx, seriesID, merges); err != nil {
 		return 0, 0, err
