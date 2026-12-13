@@ -154,9 +154,10 @@ resolves the name again when it claims the root. If discovery cannot read the
 candidates, it queues the affected files for a worker retry so unrelated matches
 can proceed. A link write checks the file's current path, series and missing
 episode link under a row lock. Queue jobs only link files in the library and root
-whose grouping they checked. Jobs for different roots of the same series serialize
+whose grouping they checked. Within one server, jobs for different roots of the same series serialize
 their writes, but each root gets its own pass. Full refreshes and completeness
-checks still cover the whole series.
+checks still cover the whole series. If versions link out of order, the earliest
+file sets both the episode’s arrival time and the associated scan ID.
 
 An unchanged scan skips the quiet-window flush. A root needing only link repairs is due
 immediately, subject to existing leases and backoff. A new arrival restarts the

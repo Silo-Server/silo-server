@@ -120,11 +120,44 @@ func TestFileRepositoryPreservesFirstSeenScanProvenance(t *testing.T) {
 	if bulkFile.FirstSeenScanRunID != secondRunID {
 		t.Fatalf("bulk-link candidate provenance = %q, want %q", bulkFile.FirstSeenScanRunID, secondRunID)
 	}
-	linked, err := repo.BulkLinkEpisodesBySeries(ctx, seriesID)
-	if err != nil || linked < 1 {
-		t.Fatalf("bulk link = %d, err %v", linked, err)
+	checkRootArrivalOrder(t, pool, repo, folderID, seriesID, episodeTwoID, firstRunID, secondRunID, bulkFile.ID)
+}
+
+func checkRootArrivalOrder(t *testing.T, pool *pgxpool.Pool, repo *FileRepository, folderID int, seriesID, episodeID, firstRunID, secondRunID string, fileID int) {
+	t.Helper()
+	ctx := t.Context()
+	// The root with the newer version finishes first. The older file is
+	// outside the 14-day release window even though it linked today.
+	if _, err := pool.Exec(ctx, `
+		WITH newer AS (
+			UPDATE media_files SET observed_root_path = '/new', presentation_kind = 'multi_episode',
+				multi_episode_start = 2, multi_episode_end = 3 WHERE id = $1
+		), third AS (
+			INSERT INTO episodes (content_id, series_id, season_number, episode_number, title)
+			VALUES ($5, $3, 1, 3, 'Episode Three')
+		)
+		INSERT INTO media_files (media_folder_id, content_id, observed_root_path, file_path, file_size,
+			season_number, episode_number, created_at, first_seen_scan_run_id, presentation_kind, multi_episode_start, multi_episode_end)
+		VALUES ($2, $3, '/old', '/old/' || $3 || '.S01E02.mkv', 1024, 1, 2, NOW() - interval '20 days', $4, 'multi_episode', 2, 3)`,
+		fileID, folderID, seriesID, firstRunID, episodeID+"-third"); err != nil {
+		t.Fatal(err)
 	}
-	assertEpisodeProvenance(t, ctx, pool, episodeTwoID, folderID, secondRunID)
+	for _, root := range []string{"/new", "/old"} {
+		scoped := WithEpisodeLinkRoot(ctx, EpisodeLinkRoot{FolderID: folderID, Path: root})
+		if linked, err := repo.BulkLinkEpisodesBySeries(scoped, seriesID); err != nil || linked != 1 {
+			t.Fatalf("bulk link %s = %d, err %v", root, linked, err)
+		}
+		if root == "/new" {
+			assertEpisodeProvenance(t, ctx, pool, episodeID, folderID, secondRunID)
+		}
+	}
+	assertEpisodeProvenance(t, ctx, pool, episodeID, folderID, firstRunID)
+	assertEpisodeProvenance(t, ctx, pool, episodeID+"-third", folderID, firstRunID)
+	var old bool
+	if err := pool.QueryRow(ctx, `SELECT first_seen_at < NOW() - interval '14 days'
+		FROM episode_libraries WHERE media_folder_id = $1 AND episode_id = $2`, folderID, episodeID).Scan(&old); err != nil || !old {
+		t.Fatalf("older version classified as new: %v", err)
+	}
 }
 
 func assertEpisodeProvenance(t *testing.T, ctx context.Context, pool *pgxpool.Pool, episodeID string, folderID int, want string) {
