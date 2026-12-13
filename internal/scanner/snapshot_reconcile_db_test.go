@@ -1227,11 +1227,32 @@ func TestLibraryPathReplacementPrunesRemovedPathSnapshotsDB(t *testing.T) {
 		}
 		checkOldPath(1, 3)
 		snapshotReconcileSetPaths(t, pool, folder, []string{bRoot})
-		snapshotReconcileScan(t, scan, folder)
-		checkOldPath(1, 3)
-		warning, err := catalog.NewFolderRepository(pool).GetScanWarning(t.Context(), folder.ID)
-		if err != nil || warning.Code == nil || *warning.Code != "dead_root" {
-			t.Fatalf("scan warning = %+v, %v, want dead_root", warning, err)
+
+		// The new root passes the initial probe, disappears before the walk,
+		// and stays offline for the next scan. It has no catalog rows yet.
+		if err := os.Mkdir(bRoot, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		dropRoot := WithProgressReporter(t.Context(), func(update ProgressUpdate) {
+			if update.Phase == "walking" && update.CurrentScope == bRoot {
+				if err := os.Remove(bRoot); err != nil {
+					t.Fatal(err)
+				}
+			}
+		})
+		for _, ctx := range []context.Context{dropRoot, t.Context()} {
+			result, err := scan.ScanFolder(ctx, folder)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(result.UnreachableRoots, folder.Paths) || result.FilesDeleted != 0 {
+				t.Errorf("unreachable roots = %v, deleted = %d, want [%s] and 0", result.UnreachableRoots, result.FilesDeleted, bRoot)
+			}
+			checkOldPath(1, 3)
+			warning, err := catalog.NewFolderRepository(pool).GetScanWarning(ctx, folder.ID)
+			if err != nil || warning.Code == nil || *warning.Code != "dead_root" {
+				t.Fatalf("scan warning = %+v, %v, want dead_root", warning, err)
+			}
 		}
 
 		b := snapshotReconcileMovie(t, bRoot, "Beta (2021)", 2)

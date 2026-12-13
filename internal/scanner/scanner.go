@@ -1707,12 +1707,11 @@ func (s *Scanner) scanFolderByRoots(
 		pendingEmptyScopes = append(pendingEmptyScopes, scope)
 	}
 
-	// Re-probe empty scopes after walking. A root can disconnect after the
-	// initial check; promote that transition into the protected set before any
-	// empty-root guard or reconciliation decision is made.
+	// Recheck every empty walk. Even a replacement root with no catalog
+	// rows can drop after the first probe and leave the old paths at risk.
 	for _, pending := range pendingEmptyScopes {
 		root := firstScope(pending.reconcileRoots)
-		if root == "" || unreachableSet[root] || pending.existingCount == 0 {
+		if root == "" || unreachableSet[root] {
 			continue
 		}
 		// Re-probe this scope's nested configured children too. A parent whose
@@ -1738,7 +1737,7 @@ func (s *Scanner) scanFolderByRoots(
 			unreachableRoots = appendUniquePath(unreachableRoots, root)
 			result.UnreachableRoots = unreachableRoots
 			suspectRoots = removePath(suspectRoots, root)
-		} else if probe.Empty {
+		} else if probe.Empty && pending.existingCount > 0 {
 			suspectRoots = appendUniquePath(suspectRoots, root)
 		}
 	}
