@@ -157,9 +157,8 @@ type snapshotTable[T any] struct {
 func newSnapshotTable[T any](name, scopeColumn string, scopePath func(*T) string, keys, values []snapshotColumn[T]) snapshotTable[T] {
 	table := snapshotTable[T]{name: name, scopeColumn: scopeColumn, scopePath: scopePath, keys: keys, values: values}
 	keySpecs, valueSpecs := table.keySpecs(), table.valueSpecs()
-	insert := renderSnapshotInsert(name, keySpecs, valueSpecs)
-	table.upsertSQL = insert + renderSnapshotUpsert(name, keySpecs, valueSpecs)
-	table.fileSQL = insert + fileSnapshotConflict(name, keySpecs, valueSpecs)
+	table.upsertSQL = renderSnapshotInsert(name, keySpecs, valueSpecs, false) + renderSnapshotUpsert(name, keySpecs, valueSpecs)
+	table.fileSQL = renderSnapshotInsert(name, keySpecs, valueSpecs, true) + fileSnapshotConflict(name, keySpecs, valueSpecs)
 	if scopeColumn != "" {
 		table.deleteSQL = renderSnapshotDelete(name, scopeColumn, keySpecs)
 	}
@@ -172,7 +171,7 @@ func newSnapshotTable[T any](name, scopeColumn string, scopePath func(*T) string
 // reasons recorded by naming.InferGroupIdentity.
 // An identity override resolves a file even if its original name conflicted.
 func fileSnapshotConflict(table string, keys, values []snapshotColumnSpec) string {
-	if table == "scanned_media_groups" {
+	if table == scannedGroupTable {
 		// Refresh an operator's match (including its removal) without
 		// replacing the sample and evidence collected across all files.
 		var identity []snapshotColumnSpec
@@ -247,12 +246,47 @@ func snapshotArrayParams(specs []snapshotColumnSpec, first int) string {
 // renderSnapshotInsert is shared by file and directory scans.
 // $1 is the folder ID and $2... the column arrays, keys first. Both timestamps
 // use statement_timestamp() so every new row gets the same first and last sighting.
-func renderSnapshotInsert(table string, keys, values []snapshotColumnSpec) string {
+func renderSnapshotInsert(table string, keys, values []snapshotColumnSpec, singleFile bool) string {
 	all := append(append([]snapshotColumnSpec(nil), keys...), values...)
 	name := func(c snapshotColumnSpec) string { return c.name }
+	incoming := snapshotColumnSpec.incoming
+	var seed string
+	if singleFile && table != "media_group_locations" {
+		seed, incoming = fileSnapshotSeed(table, keys)
+	}
 	return "INSERT INTO " + table + " AS t (media_folder_id, " + snapshotJoin(all, ", ", name) + ", first_seen_at, last_seen_at)\n" +
-		"SELECT $1, " + snapshotJoin(all, ", ", snapshotColumnSpec.incoming) + ", statement_timestamp(), statement_timestamp()\n" +
-		"FROM unnest(" + snapshotArrayParams(all, 2) + ") AS i(" + snapshotJoin(all, ", ", name) + ")\n"
+		"SELECT $1, " + snapshotJoin(all, ", ", incoming) + ", statement_timestamp(), statement_timestamp()\n" +
+		"FROM unnest(" + snapshotArrayParams(all, 2) + ") AS i(" + snapshotJoin(all, ", ", name) + ")\n" + seed
+}
+
+func fileSnapshotSeed(table string, keys []snapshotColumnSpec) (string, func(snapshotColumnSpec) string) {
+	// An interrupted walk can leave the files committed without their
+	// snapshots. Count present siblings only for a missing snapshot. On
+	// conflict the directory scan's existing count and evidence win.
+	match := snapshotJoin(keys, " AND ", func(c snapshotColumnSpec) string { return "s." + c.name + " = i." + c.name })
+	members := snapshotJoin(keys, " AND ", func(c snapshotColumnSpec) string { return "f." + c.name + " = i." + c.name })
+	if table == "scanned_media_roots" {
+		members = "f.canonical_root_path = i.root_path"
+	}
+	roots := ""
+	if table == scannedGroupTable {
+		roots = ", jsonb_agg(f.observed_root_path ORDER BY f.file_path) AS roots"
+	}
+	seed := `CROSS JOIN LATERAL (
+	SELECT count(*) AS files` + roots + `
+	FROM media_files f WHERE f.media_folder_id = $1 AND f.missing_since IS NULL AND ` + members + `
+	AND NOT EXISTS (SELECT 1 FROM ` + table + ` s WHERE s.media_folder_id = $1 AND ` + match + `)
+) seed
+`
+	return seed, func(c snapshotColumnSpec) string {
+		if c.name == "observed_file_count" {
+			return "COALESCE(NULLIF(seed.files, 0), i.observed_file_count)"
+		}
+		if c.name == "evidence_json" && table == scannedGroupTable {
+			return "CASE WHEN seed.files > 0 THEN jsonb_build_object('file_count', seed.files, 'observed_roots', seed.roots) ELSE " + c.incoming() + " END"
+		}
+		return c.incoming()
+	}
 }
 
 // renderSnapshotUpsert adds the update policy to the insert. The NOT EXISTS
@@ -561,7 +595,7 @@ const fileSnapshotRepairSQL = `WITH candidates AS (
 	SELECT group_key_version, content_group_key FROM scanned_media_groups
 	WHERE media_folder_id = $1 AND sample_observed_root_path = $2
 ), affected AS (
-	SELECT g.group_key_version, g.content_group_key, g.sample_observed_root_path, g.state,
+	SELECT g.group_key_version, g.content_group_key, g.sample_observed_root_path, g.sample_file_path, g.state,
 		EXISTS (
 			SELECT 1 FROM media_files f
 			WHERE f.media_folder_id = $1 AND f.file_path = g.sample_file_path
@@ -613,7 +647,7 @@ const fileSnapshotRepairSQL = `WITH candidates AS (
 	-- library can have thousands of invalid samples at the same root.
 	SELECT a.group_key_version, a.content_group_key, a.present, f.observed_root_path,
 		COALESCE(min(f.file_path) FILTER (WHERE f.file_path = $6), min(f.file_path)) AS file_path,
-		min(f.base_type) AS location_type, a.state
+		bool_or(f.file_path = a.sample_file_path) AS has_sample, min(f.base_type) AS location_type, a.state
 	FROM invalid a JOIN media_files f USING (group_key_version, content_group_key)
 	WHERE f.media_folder_id = $1 AND f.missing_since IS NULL
 	GROUP BY a.group_key_version, a.content_group_key, a.present, f.observed_root_path, a.state
@@ -633,11 +667,13 @@ const fileSnapshotRepairSQL = `WITH candidates AS (
 	FROM members m JOIN counts c USING (observed_root_path)
 	LEFT JOIN observed_media_locations l ON l.media_folder_id = $1
 		AND l.observed_root_path = m.observed_root_path
-	WHERE NOT m.present OR c.groups = 1
+	-- Keep the sample on a split root when there is no unique alternative,
+	-- but record its location so the override reports the split.
+	WHERE NOT m.present OR c.groups = 1 OR (m.has_sample AND l.observed_root_path IS NULL)
 	ORDER BY m.group_key_version, m.content_group_key, c.groups <> 1, l.observed_root_path IS NULL,
 		m.file_path <> $6, m.file_path
 ), seeded AS (
-	-- An interrupted walk can leave the replacement root without a location.
+	-- An interrupted walk can leave a retained or replacement root without a location.
 	-- Several groups can choose the same root. Record it once, with a
 	-- primary only when every present file belongs to the same group.
 	INSERT INTO observed_media_locations (media_folder_id, observed_root_path, location_type,
@@ -677,6 +713,7 @@ SET sample_file_path = c.file_path, sample_observed_root_path = c.observed_root_
 FROM chosen c
 WHERE g.media_folder_id = $1 AND g.group_key_version = c.group_key_version
 	AND g.content_group_key = c.content_group_key
+	AND (NOT c.present OR c.groups = 1)
 	AND (g.sample_file_path, g.sample_observed_root_path) <> (c.file_path, c.observed_root_path)`
 
 func (tb snapshotTable[T]) queueFileSnapshot(batch *pgx.Batch, folderID int, rows []T) {
@@ -781,7 +818,9 @@ func rowsWithinScope[T any](rows []T, scope string, path func(*T) string) []T {
 	return kept
 }
 
-var scannedGroupSnapshot = newSnapshotTable("scanned_media_groups", "sample_observed_root_path",
+const scannedGroupTable = "scanned_media_groups"
+
+var scannedGroupSnapshot = newSnapshotTable(scannedGroupTable, "sample_observed_root_path",
 	func(g *models.ScannedMediaGroup) string { return g.SampleObservedRootPath },
 	[]snapshotColumn[models.ScannedMediaGroup]{
 		snapshotIntColumn("group_key_version", func(g *models.ScannedMediaGroup) int { return g.GroupKeyVersion }),

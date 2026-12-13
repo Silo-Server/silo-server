@@ -408,6 +408,28 @@ func TestScanFileRepairsSplitSampleDB(t *testing.T) {
 	if err != nil || location == nil || location.ContentGroupCount != 2 || location.PrimaryContentGroupKey != "" {
 		t.Errorf("split sample root still allows an override: %+v, %v", location, err)
 	}
+	// A retained sample needs a location just as a replacement does.
+	forgetLocation := func() {
+		t.Helper()
+		if _, err := pool.Exec(ctx, `DELETE FROM observed_media_locations
+		WHERE media_folder_id = $1 AND observed_root_path = $2`, folder.ID, a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	checkSplit := func() {
+		t.Helper()
+		location, err := NewObservedLocationRepository(pool).Get(ctx, folder.ID, a)
+		if err != nil || location == nil || location.ObservedFileCount != 2 || location.ContentGroupCount != 2 ||
+			location.PrimaryContentGroupKey != "" || location.PrimaryGroupKeyVersion != 0 {
+			t.Errorf("want two files in two groups without a primary at A, got %+v, %v", location, err)
+		}
+	}
+	forgetLocation()
+	if err := scan.ScanFile(ctx, filepath.Join(b, title+".mkv"), folder); err != nil {
+		t.Fatal(err)
+	}
+	checkSplit()
+
 	// Rescanning the conflicting file rejoins B's group, making B usable.
 	if err := scan.ScanFile(ctx, filepath.Join(b, "Soul on Fire (2025).mkv"), folder); err != nil {
 		t.Fatal(err)
@@ -417,10 +439,7 @@ func TestScanFileRepairsSplitSampleDB(t *testing.T) {
 	// If B disappears after a walk saved A's files but not its location,
 	// the roots API will advertise A. It must still reject a folder override
 	// as a split, even though only one of A's files belongs to this group.
-	if _, err := pool.Exec(ctx, `DELETE FROM observed_media_locations
-		WHERE media_folder_id = $1 AND observed_root_path = $2`, folder.ID, a); err != nil {
-		t.Fatal(err)
-	}
+	forgetLocation()
 	for _, name := range []string{"Soul on Fire (2025).mkv", title + ".mkv"} {
 		path := filepath.Join(b, name)
 		if err := os.Remove(path); err != nil {
@@ -434,11 +453,7 @@ func TestScanFileRepairsSplitSampleDB(t *testing.T) {
 	if err != nil || group == nil || group.SampleObservedRootPath != a {
 		t.Fatalf("want replacement sample at A, got %+v, %v", group, err)
 	}
-	location, err = NewObservedLocationRepository(pool).Get(ctx, folder.ID, a)
-	if err != nil || location == nil || location.ObservedFileCount != 2 || location.ContentGroupCount != 2 ||
-		location.PrimaryContentGroupKey != "" || location.PrimaryGroupKeyVersion != 0 {
-		t.Errorf("want two files in two groups without a primary at A, got %+v, %v", location, err)
-	}
+	checkSplit()
 }
 
 func TestScanFileAmbiguityTargetsCurrentGroupDB(t *testing.T) {
@@ -801,18 +816,46 @@ func TestScanFileRetriesInterruptedRenameDB(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	interruptBeforeSnapshots(t, pool, folder.ID, func(ctx context.Context) error { return scan.ScanFile(ctx, next, folder) })
+	after, err := scan.fileRepo.GetByPath(ctx, next)
+	if err != nil || after.ID != before.ID {
+		t.Fatalf("rename did not commit the original file row: %v", err)
+	}
+	// Another rename in a folder scan must carry the pending check if
+	// that scan also stops before it can commit the group snapshot.
+	final := filepath.Join(dir, "Harbor (2025) - 2160p.mp4")
+	if err := os.Rename(next, final); err != nil {
+		t.Fatal(err)
+	}
+	interruptBeforeSnapshots(t, pool, folder.ID, func(ctx context.Context) error {
+		_, err := scan.ScanFolder(ctx, folder)
+		return err
+	})
+	for _, path := range []string{old, next, final} {
+		if err := scan.ScanFile(ctx, path, folder); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if groups := fileScanGroups(t, pool, folder.ID); len(groups) != 1 || groups[0].ImdbID != "" || groups[0].TmdbID != "123" || groups[0].SampleFilePath != sample {
+		t.Errorf("retry should clear only the unsupported IMDb tag, got %+v", groups)
+	}
+}
+
+func interruptBeforeSnapshots(t *testing.T, pool *pgxpool.Pool, folderID int, run func(context.Context) error) {
+	t.Helper()
+	ctx := t.Context()
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
-	if _, err := tx.Exec(ctx, snapshotFolderLockSQL("scanned_media_roots"), snapshotFolderLockArg(folder.ID)); err != nil {
+	if _, err := tx.Exec(ctx, snapshotFolderLockSQL("scanned_media_roots"), snapshotFolderLockArg(folderID)); err != nil {
 		t.Fatal(err)
 	}
 	scanCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	done := make(chan error, 1)
-	go func() { done <- scan.ScanFile(scanCtx, next, folder) }()
+	go func() { done <- run(scanCtx) }()
 	awaitBlockedBy(t, pool, backendPID(t, tx), done)
 	cancel()
 	if err := <-done; err == nil {
@@ -821,16 +864,31 @@ func TestScanFileRetriesInterruptedRenameDB(t *testing.T) {
 	if err := tx.Rollback(ctx); err != nil {
 		t.Fatal(err)
 	}
-	after, err := scan.fileRepo.GetByPath(ctx, next)
-	if err != nil || after.ID != before.ID {
-		t.Fatalf("rename did not commit the original file row: %v", err)
+}
+
+func TestScanFileSeedsMissingCountsDB(t *testing.T) {
+	ctx := t.Context()
+	root := t.TempDir()
+	show := filepath.Join(root, "Show")
+	episode := filepath.Join(show, "Season 1", "Show S01E01.mkv")
+	writeRelinkTestMedia(t, episode, 1)
+	writeRelinkTestMedia(t, filepath.Join(show, "Season 1", "Show S01E02.mkv"), 2)
+	pool, folder, scan := snapshotReconcileLibraryOfType(t, "series", root)
+	interruptBeforeSnapshots(t, pool, folder.ID, func(ctx context.Context) error {
+		_, err := scan.ScanFolder(ctx, folder)
+		return err
+	})
+	if err := scan.ScanFile(ctx, episode, folder); err != nil {
+		t.Fatal(err)
 	}
-	for _, path := range []string{old, next} {
-		if err := scan.ScanFile(ctx, path, folder); err != nil {
-			t.Fatal(err)
-		}
+	if got := snapshotReconcileRootFileCount(t, pool, folder.ID, show); got != 2 {
+		t.Errorf("want both episodes at the show root, got %d", got)
 	}
-	if groups := fileScanGroups(t, pool, folder.ID); len(groups) != 1 || groups[0].ImdbID != "" || groups[0].TmdbID != "123" || groups[0].SampleFilePath != sample {
-		t.Errorf("retry should clear only the unsupported IMDb tag, got %+v", groups)
+	if groups := fileScanGroups(t, pool, folder.ID); len(groups) != 1 || groups[0].ObservedFileCount != 2 {
+		t.Errorf("want one group with both episodes, got %+v", groups)
+	}
+	location, err := NewObservedLocationRepository(pool).Get(ctx, folder.ID, show)
+	if err != nil || location == nil || location.ObservedFileCount != 2 {
+		t.Errorf("want both episodes at the show location, got %+v, %v", location, err)
 	}
 }

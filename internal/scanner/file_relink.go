@@ -239,6 +239,14 @@ func (s *Scanner) tryRelinkMovedFile(
 		}
 	}
 	moved := picked.file
+	// A folder scan may move the row again before an earlier rename's
+	// provider check commits. The destination has no record of that check.
+	if providerCheckPending(moved) {
+		groupAssignment, err = withProviderCheck(groupAssignment)
+		if err != nil {
+			return false, err
+		}
+	}
 
 	mf := models.MediaFile{MediaFolderID: folder.ID, FilePath: filePath}
 	mf.ExternalSubtitles = externalSubtitleModels(loadExternalSubs())
