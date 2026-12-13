@@ -33,6 +33,35 @@ func (h *readdAfterRemoval) WatchlistMembership(ctx context.Context, viewer hand
 	return titles, items, err
 }
 
+func (h *readdAfterRemoval) WatchlistTitleOff(ctx context.Context, viewer handlers.PersonalListViewer, snap watchlist.Snapshot) (bool, error) {
+	off, err := h.PersonalDataHandler.WatchlistTitleOff(ctx, viewer, snap)
+	if err == nil && off && h.onAbsent != nil {
+		add := h.onAbsent
+		h.onAbsent = nil
+		add()
+	}
+	return off, err
+}
+
+type enabledWithdrawalRepository struct {
+	*requests.Repository
+	afterWithdrawal func()
+}
+
+func (r *enabledWithdrawalRepository) SetOutcome(ctx context.Context, id string, from requests.StateGuard, outcome requests.Outcome, actor requests.Viewer, message string) (*requests.Request, error) {
+	req, err := r.Repository.SetOutcome(ctx, id, from, outcome, actor, message)
+	if err == nil && r.afterWithdrawal != nil {
+		add := r.afterWithdrawal
+		r.afterWithdrawal = nil
+		add()
+	}
+	return req, err
+}
+
+func (*enabledWithdrawalRepository) GetSettings(context.Context) (requests.Settings, error) {
+	return requests.Settings{RequestsEnabled: true}, nil
+}
+
 func TestLibraryWatchlistWithdrawalDB(t *testing.T) {
 	pool := viewerAccessTestPool(t)
 	repo := requests.NewRepository(pool, nil)
@@ -49,13 +78,14 @@ func TestLibraryWatchlistWithdrawalDB(t *testing.T) {
 			items := mediacatalog.NewItemRepository(pool)
 			h := &readdAfterRemoval{PersonalDataHandler: handlers.NewPersonalDataHandler(stores, items)}
 			h.SetWatchlistTitles(watchlist.NewTitles(pool, items, stores, nil, nil))
-			reg := Registry{deps: Dependencies{PersonalLists: h.PersonalDataHandler, WatchlistTitles: h, WatchlistRequests: requests.NewService(repo, nil, nil)}}
+			withHook := &enabledWithdrawalRepository{Repository: repo}
+			reg := Registry{deps: Dependencies{PersonalLists: h.PersonalDataHandler, WatchlistTitles: h, WatchlistRequests: requests.NewService(withHook, nil, nil)}}
 			folder := seedLibrary(t, pool, "withdraw-"+suffix)
 			viewer := requests.Viewer{UserID: user, ProfileID: "viewer"}
-			for i, scenario := range []string{"imdb", "follow", "readd", "conflict"} {
+			for i, scenario := range []string{"imdb", "follow", "readd", "card-readd", "replace-before-delete", "conflict"} {
 				t.Run(scenario, func(t *testing.T) {
 					item := "movie:" + suffix + scenario
-					id := 760000000 + user*5 + i
+					id := 760000000 + user*10 + i
 					imdb := fmt.Sprintf("tt%d", id)
 					tmdb := strconv.Itoa(id)
 					if scenario == "conflict" {
@@ -89,41 +119,64 @@ func TestLibraryWatchlistWithdrawalDB(t *testing.T) {
 							t.Fatal(err)
 						}
 					}
-					if scenario == "readd" {
+					readded := scenario == "readd" || scenario == "card-readd"
+					if readded {
 						// The second membership read observed the committed deletion.
 						// Finish a new add before returning that absence to the caller.
 						h.onAbsent = func() { add(); create(item + "-new") }
 					}
-					if _, err := reg.deleteWatchlistEntry(ctx, &WatchlistItemInput{ItemID: ID(item)}); err != nil {
+					if scenario == "replace-before-delete" {
+						readded = true
+						withHook.afterWithdrawal = func() {
+							if _, err := store.RemoveFromWatchlist(ctx, "viewer", item); err != nil {
+								t.Fatal(err)
+							}
+							add()
+							create(item + "-new")
+						}
+					}
+					var err error
+					if scenario == "card-readd" {
+						_, err = reg.deleteWatchlistTitle(ctx, &WatchlistTitleInput{MediaType: "movie", TMDBID: id})
+					} else {
+						_, err = reg.deleteWatchlistEntry(ctx, &WatchlistItemInput{ItemID: ID(item)})
+					}
+					if err != nil {
 						t.Fatal(err)
 					}
-					if on, err := store.InWatchlist(ctx, "viewer", item); err != nil || on != (scenario == "readd") {
+					if on, err := store.InWatchlist(ctx, "viewer", item); err != nil || on != readded {
 						t.Fatalf("item listed = %v, err = %v", on, err)
 					}
-					if scenario == "follow" {
-						following, err := repo.FollowedRequests(ctx, []string{item}, viewer)
-						if err != nil || !following[item] {
-							t.Fatalf("independent follow lost: %v, %v", following, err)
-						}
-						return
-					}
-					if scenario == "conflict" {
-						if req, err := repo.GetRequest(ctx, item); err != nil || req.Outcome != requests.OutcomeActive {
-							t.Fatalf("different TMDB title canceled: %v", err)
-						}
-						return
-					}
-					if req, err := repo.GetRequest(ctx, item); err != nil || req.Outcome != requests.OutcomeCancelled {
-						t.Fatalf("original request still open: %v", err)
-					}
-					if scenario == "readd" {
-						if req, err := repo.GetRequest(ctx, item+"-new"); err != nil || req.Outcome != requests.OutcomeActive {
-							t.Fatalf("replacement request lost: %v", err)
-						}
-					}
+					checkWithdrawal(t, repo, viewer, item, scenario, readded)
 				})
 			}
 		})
+	}
+}
+
+func checkWithdrawal(t *testing.T, repo *requests.Repository, viewer requests.Viewer, item, scenario string, readded bool) {
+	t.Helper()
+	ctx := t.Context()
+	if scenario == "follow" {
+		following, err := repo.FollowedRequests(ctx, []string{item}, viewer)
+		if err != nil || !following[item] {
+			t.Fatalf("independent follow lost: %v, %v", following, err)
+		}
+		return
+	}
+	if scenario == "conflict" {
+		if req, err := repo.GetRequest(ctx, item); err != nil || req.Outcome != requests.OutcomeActive {
+			t.Fatalf("different TMDB title canceled: %v", err)
+		}
+		return
+	}
+	if req, err := repo.GetRequest(ctx, item); err != nil || req.Outcome != requests.OutcomeCancelled {
+		t.Fatalf("original request still open: %v", err)
+	}
+	if readded {
+		if req, err := repo.GetRequest(ctx, item+"-new"); err != nil || req.Outcome != requests.OutcomeActive {
+			t.Fatalf("replacement request lost: %v", err)
+		}
 	}
 }
 

@@ -151,10 +151,10 @@ func (s *PostgresUserStore) GetWatchlistEntry(ctx context.Context, profileID, me
 	var e userstore.WatchlistEntry
 	var addedAt time.Time
 	err := s.pool.QueryRow(ctx,
-		`SELECT profile_id, media_item_id, added_at FROM user_watchlist
+		`SELECT profile_id, media_item_id, added_at, xmin::text::bigint FROM user_watchlist
 		 WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3`,
 		s.userID, profileID, mediaItemID,
-	).Scan(&e.ProfileID, &e.MediaItemID, &addedAt)
+	).Scan(&e.ProfileID, &e.MediaItemID, &addedAt, &e.Generation)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -220,6 +220,13 @@ func (s *PostgresUserStore) RemoveFromWatchlist(ctx context.Context, profileID, 
 		return false, err
 	}
 	return tag.RowsAffected() > 0, nil
+}
+
+func (s *PostgresUserStore) RemoveWatchlistEntry(ctx context.Context, entry userstore.WatchlistEntry) (bool, error) {
+	tag, err := s.pool.Exec(ctx,
+		`DELETE FROM user_watchlist WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3 AND xmin::text::bigint = $4`,
+		s.userID, entry.ProfileID, entry.MediaItemID, entry.Generation)
+	return tag.RowsAffected() > 0, err
 }
 
 func (s *PostgresUserStore) ListWatchlist(ctx context.Context, profileID string, limit, offset int) ([]userstore.WatchlistEntry, error) {

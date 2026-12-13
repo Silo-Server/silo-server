@@ -584,19 +584,19 @@ func (h *PersonalDataHandler) AddToWatchlist(ctx context.Context, viewer Persona
 // retried remove converges and repeats no side effect. No access check
 // runs: the item may have left the viewer's scope since it was added, and
 // the profile must still be able to drop it.
-func (h *PersonalDataHandler) RemoveFromWatchlist(ctx context.Context, viewer PersonalListViewer, itemID string) error {
+func (h *PersonalDataHandler) RemoveFromWatchlist(ctx context.Context, viewer PersonalListViewer, itemID string, withdraw userstore.WatchlistWithdrawal) (bool, error) {
 	store, err := h.storeProvider.ForUser(ctx, viewer.UserID)
 	if err != nil {
-		return apiError(http.StatusInternalServerError, "internal_error", "Failed to access user store")
+		return false, apiError(http.StatusInternalServerError, "internal_error", "Failed to access user store")
 	}
-	removed, err := store.RemoveFromWatchlist(ctx, viewer.ProfileID, itemID)
+	removed, err := userstore.RemoveWatchlistItem(ctx, store, viewer.ProfileID, itemID, withdraw)
 	if err != nil {
-		return apiError(http.StatusInternalServerError, "internal_error", "Failed to remove from watchlist")
+		return false, apiError(http.StatusInternalServerError, "internal_error", "Failed to remove from watchlist")
 	}
 	if removed {
 		h.notifyListChange(ctx, watchsync.ListKindWatchlist, watchsync.ListChangeRemoved, viewer, itemID)
 	}
-	return nil
+	return removed, nil
 }
 
 // --- History ---

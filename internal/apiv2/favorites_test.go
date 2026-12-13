@@ -15,12 +15,13 @@ import (
 // and resolves a card for every entry the catalog "has" (the entries whose
 // id is not in missing).
 type fakePersonalLists struct {
-	favorites []userstore.Favorite
-	watchlist []userstore.WatchlistEntry
-	missing   map[string]bool
-	err       error
-	viewers   []handlers.PersonalListViewer
-	limits    []int
+	afterAbsent func()
+	favorites   []userstore.Favorite
+	watchlist   []userstore.WatchlistEntry
+	missing     map[string]bool
+	err         error
+	viewers     []handlers.PersonalListViewer
+	limits      []int
 }
 
 // listKeyAfter reports whether the row's key sorts strictly after the
@@ -200,18 +201,26 @@ func (f *fakePersonalLists) AddToWatchlist(_ context.Context, viewer handlers.Pe
 	return nil
 }
 
-func (f *fakePersonalLists) RemoveFromWatchlist(_ context.Context, viewer handlers.PersonalListViewer, itemID string) error {
+func (f *fakePersonalLists) RemoveFromWatchlist(_ context.Context, viewer handlers.PersonalListViewer, itemID string, withdraw userstore.WatchlistWithdrawal) (bool, error) {
 	if f.err != nil {
-		return f.err
+		return false, f.err
 	}
-	kept := f.watchlist[:0]
-	for _, e := range f.watchlist {
+	for i, e := range f.watchlist {
 		if e.ProfileID != viewer.ProfileID || e.MediaItemID != itemID {
-			kept = append(kept, e)
+			continue
 		}
+		if withdraw != nil {
+			if err := withdraw(func() (bool, error) { return false, nil }); err != nil {
+				return false, err
+			}
+		}
+		f.watchlist = append(f.watchlist[:i], f.watchlist[i+1:]...)
+		return true, nil
 	}
-	f.watchlist = kept
-	return nil
+	if f.afterAbsent != nil {
+		f.afterAbsent()
+	}
+	return false, nil
 }
 
 func favoriteRows() []userstore.Favorite {

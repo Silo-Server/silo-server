@@ -431,6 +431,12 @@ func watchlistRefusalReason(err error) string {
 // watchlist created that request and nothing has been sent for it yet, then
 // drops the viewer's follows. Any other request is left alone.
 func (s *Service) WithdrawWatchlistRequest(ctx context.Context, viewer Viewer, mediaType MediaType, tmdbID int) error {
+	return s.WithdrawWatchlistRequests(ctx, viewer, mediaType, []int{tmdbID}, nil)
+}
+
+// WithdrawWatchlistRequests snapshots every candidate before checking whether
+// a concurrent add restored the title. A later request has a different ID.
+func (s *Service) WithdrawWatchlistRequests(ctx context.Context, viewer Viewer, mediaType MediaType, ids []int, stillListed func() (bool, error)) error {
 	if err := validateViewer(viewer); err != nil {
 		return err
 	}
@@ -438,19 +444,29 @@ func (s *Service) WithdrawWatchlistRequest(ctx context.Context, viewer Viewer, m
 	if err != nil {
 		return err
 	}
-	active, err := s.store.ListActiveByTMDB(ctx, mediaType, []int{tmdbID})
+	active, err := s.store.ListActiveByTMDB(ctx, mediaType, ids)
 	if err != nil {
 		return err
 	}
-	if req := active[tmdbID]; req != nil && req.Source == SourceWatchlist && req.requestedBy(viewer) {
-		// The guard decides under the row lock: a request sent meanwhile
-		// stays in the pipeline.
-		if _, err := s.store.SetOutcome(ctx, req.ID, guardWithdrawable, OutcomeCancelled, viewer, withdrawnFromWatchlist); err != nil &&
-			!errors.Is(err, ErrInvalidState) && !errors.Is(err, ErrNotFound) {
+	if stillListed != nil {
+		if listed, err := stillListed(); err != nil || listed {
 			return err
 		}
 	}
-	return s.store.UnfollowTitle(ctx, mediaType, tmdbID, viewer)
+	for _, tmdbID := range ids {
+		if req := active[tmdbID]; req != nil && req.Source == SourceWatchlist && req.requestedBy(viewer) {
+			// The guard decides under the row lock: a request sent meanwhile
+			// stays in the pipeline.
+			if _, err := s.store.SetOutcome(ctx, req.ID, guardWithdrawable, OutcomeCancelled, viewer, withdrawnFromWatchlist); err != nil &&
+				!errors.Is(err, ErrInvalidState) && !errors.Is(err, ErrNotFound) {
+				return err
+			}
+		}
+		if err := s.store.UnfollowTitle(ctx, mediaType, tmdbID, viewer); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // WithdrawProfileWatchlistRequests cancels the requests a profile's watchlist

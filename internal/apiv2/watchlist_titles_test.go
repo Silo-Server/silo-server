@@ -38,8 +38,7 @@ type fakeWatchlistTitles struct {
 	// itemTitles holds each library item's media type and TMDB IDs.
 	itemTitles map[string]watchlist.TitleKey
 	// library is the library watchlist membership reads, when set.
-	library         *fakePersonalLists
-	afterMembership func()
+	library *fakePersonalLists
 }
 
 func (f *fakeWatchlistTitles) LibraryWatchlistTitles(_ context.Context, viewer handlers.PersonalListViewer, keys []watchlist.TitleKey) (map[watchlist.TitleKey]bool, error) {
@@ -133,9 +132,6 @@ func (f *fakeWatchlistTitles) WatchlistMembership(_ context.Context, viewer hand
 			}
 		}
 	}
-	if f.afterMembership != nil {
-		f.afterMembership()
-	}
 	return on, onItems, nil
 }
 
@@ -181,6 +177,20 @@ func (f *fakeWatchlistRequests) WatchlistTitleDetail(_ context.Context, _ mediar
 func (f *fakeWatchlistRequests) RequestFromWatchlist(_ context.Context, _ mediarequests.Viewer, title mediarequests.WatchlistTitle) (mediarequests.RequestState, error) {
 	f.requested = append(f.requested, title)
 	return mediarequests.RequestState{Status: mediarequests.StatusPending, RequestedByViewer: true}, nil
+}
+
+func (f *fakeWatchlistRequests) WithdrawWatchlistRequests(ctx context.Context, viewer mediarequests.Viewer, mediaType mediarequests.MediaType, ids []int, stillListed func() (bool, error)) error {
+	if stillListed != nil {
+		if listed, err := stillListed(); err != nil || listed {
+			return err
+		}
+	}
+	for _, id := range ids {
+		if err := f.WithdrawWatchlistRequest(ctx, viewer, mediaType, id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (f *fakeWatchlistRequests) WithdrawWatchlistRequest(_ context.Context, _ mediarequests.Viewer, _ mediarequests.MediaType, tmdbID int) error {
@@ -378,8 +388,8 @@ func TestDeleteWatchlistItemWithdrawsItsWatchlistRequest(t *testing.T) {
 
 	// The delete has observed absence when another add finishes. It must
 	// leave the new entry and its pending request together.
-	titles.afterMembership = func() {
-		titles.afterMembership = nil
+	lists.afterAbsent = func() {
+		lists.afterAbsent = nil
 		lists.watchlist = watchlistRows()
 		reqs.open[949] = true
 	}

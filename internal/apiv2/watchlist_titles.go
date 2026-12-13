@@ -68,6 +68,7 @@ type WatchlistRequestService interface {
 	RequestFromWatchlist(ctx context.Context, viewer mediarequests.Viewer, title mediarequests.WatchlistTitle) (mediarequests.RequestState, error)
 	WithdrawLibraryWatchlistRequests(ctx context.Context, viewer mediarequests.Viewer, itemID string, stillListed func() (bool, error)) error
 	WithdrawWatchlistRequest(ctx context.Context, viewer mediarequests.Viewer, mediaType mediarequests.MediaType, tmdbID int) error
+	WithdrawWatchlistRequests(ctx context.Context, viewer mediarequests.Viewer, mediaType mediarequests.MediaType, ids []int, stillListed func() (bool, error)) error
 	WatchlistRequestStates(ctx context.Context, viewer mediarequests.Viewer, titles []mediarequests.WatchlistTitle) (map[mediarequests.WatchlistKey]mediarequests.RequestState, error)
 }
 
@@ -363,7 +364,7 @@ func (reg *Registry) requestWatchlistTitle(ctx context.Context, viewer handlers.
 			return reg.libraryWatchlistHas(ctx, viewer, itemID)
 		})
 	} else {
-		err = reg.withdrawWatchlistRequests(ctx, rv, snap.MediaType, append([]int{snap.TMDBID}, snap.FormerTMDBIDs...))
+		err = reg.withdrawWatchlistRequests(ctx, rv, snap.MediaType, append([]int{snap.TMDBID}, snap.FormerTMDBIDs...), nil)
 	}
 	if err != nil {
 		return state, requestProblem(err)
@@ -432,38 +433,33 @@ func (reg *Registry) deleteWatchlistTitle(ctx context.Context, in *WatchlistTitl
 		ids = append(ids, known.TMDBID)
 		ids = append(ids, known.FormerTMDBIDs...)
 	}
-	if err := reg.withdrawWatchlistRequests(ctx, rv, in.MediaType, ids); err != nil {
+	if err := reg.withdrawWatchlistRequests(ctx, rv, in.MediaType, ids, nil); err != nil {
 		return nil, requestProblem(err)
 	}
 	if _, err := reg.deps.WatchlistTitles.RemoveWatchlistTitle(ctx, viewer, in.MediaType, in.TMDBID); err != nil {
 		return nil, serviceProblem(err)
 	}
-	off, err := reg.deps.WatchlistTitles.WatchlistTitleOff(ctx, viewer, snap)
-	if err != nil {
-		return nil, serviceProblem(err)
+	stillListed := func() (bool, error) {
+		off, err := reg.deps.WatchlistTitles.WatchlistTitleOff(ctx, viewer, snap)
+		return !off, err
 	}
-	if off {
-		if err := reg.withdrawWatchlistRequests(ctx, rv, in.MediaType, ids); err != nil {
-			return nil, requestProblem(err)
-		}
+	if err := reg.withdrawWatchlistRequests(ctx, rv, in.MediaType, ids, stillListed); err != nil {
+		return nil, requestProblem(err)
 	}
 	return nil, nil
 }
 
 // withdrawWatchlistRequests withdraws the viewer's watchlist request under
 // each distinct TMDB ID.
-func (reg *Registry) withdrawWatchlistRequests(ctx context.Context, rv mediarequests.Viewer, mediaType string, ids []int) error {
+func (reg *Registry) withdrawWatchlistRequests(ctx context.Context, rv mediarequests.Viewer, mediaType string, ids []int, stillListed func() (bool, error)) error {
 	seen := make([]int, 0, len(ids))
 	for _, id := range ids {
 		if slices.Contains(seen, id) {
 			continue
 		}
 		seen = append(seen, id)
-		if err := reg.deps.WatchlistRequests.WithdrawWatchlistRequest(ctx, rv, mediarequests.MediaType(mediaType), id); err != nil {
-			return err
-		}
 	}
-	return nil
+	return reg.deps.WatchlistRequests.WithdrawWatchlistRequests(ctx, rv, mediarequests.MediaType(mediaType), seen, stillListed)
 }
 
 // requestTitleOf is the requests service's view of a stored title.

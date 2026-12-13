@@ -322,6 +322,16 @@ func (s *SQLiteUserStore) RemoveFromWatchlist(_ context.Context, profileID, medi
 	return RemoveFromWatchlist(s.db, profileID, mediaItemID)
 }
 
+func (s *SQLiteUserStore) RemoveWatchlistEntry(ctx context.Context, entry userstore.WatchlistEntry) (bool, error) {
+	result, err := s.db.ExecContext(ctx, `DELETE FROM watchlist WHERE profile_id = ? AND media_item_id = ? AND rowid = ?`,
+		entry.ProfileID, entry.MediaItemID, entry.Generation)
+	if err != nil {
+		return false, err
+	}
+	rows, err := result.RowsAffected()
+	return rows > 0, err
+}
+
 func (s *SQLiteUserStore) ReplaceWatchlistOrder(_ context.Context, profileID string, orderedMediaItemIDs []string) error {
 	return ReplaceWatchlistOrder(s.db, profileID, orderedMediaItemIDs)
 }

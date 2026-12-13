@@ -318,6 +318,9 @@ type WatchlistEntry struct {
 	ProfileID   string
 	MediaItemID string
 	AddedAt     string
+	// Generation is an opaque token for conditional removal, populated only
+	// by GetWatchlistEntry. Imported timestamps can repeat across additions.
+	Generation int64 `json:"-"`
 }
 
 // NotInterestedEntry is a movie or series a profile marked Not interested.

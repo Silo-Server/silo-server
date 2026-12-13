@@ -209,18 +209,8 @@ func (h *PersonalDataHandler) removeLibraryWatchlistItem(ctx context.Context, vi
 	if itemID == "" {
 		return nil
 	}
-	store, err := h.storeProvider.ForUser(ctx, viewer.UserID)
-	if err != nil {
-		return apiError(http.StatusInternalServerError, "internal_error", "Failed to access user store")
-	}
-	onList, err := store.GetWatchlistEntry(ctx, viewer.ProfileID, itemID)
-	if err != nil {
-		return apiError(http.StatusInternalServerError, "internal_error", "Failed to check watchlist")
-	}
-	if onList == nil {
-		return nil
-	}
-	return h.RemoveFromWatchlist(ctx, viewer, itemID)
+	_, err := h.RemoveFromWatchlist(ctx, viewer, itemID, nil)
+	return err
 }
 
 // accessibleLibraryItem returns the library item that has the title when

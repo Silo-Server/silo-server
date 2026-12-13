@@ -145,9 +145,9 @@ func GetFavorite(db *sql.DB, profileID, mediaItemID string) (*Favorite, error) {
 func GetWatchlistEntry(db *sql.DB, profileID, mediaItemID string) (*WatchlistEntry, error) {
 	var e WatchlistEntry
 	err := db.QueryRow(
-		`SELECT profile_id, media_item_id, added_at FROM watchlist WHERE profile_id = ? AND media_item_id = ?`,
+		`SELECT profile_id, media_item_id, added_at, rowid FROM watchlist WHERE profile_id = ? AND media_item_id = ?`,
 		profileID, mediaItemID,
-	).Scan(&e.ProfileID, &e.MediaItemID, &e.AddedAt)
+	).Scan(&e.ProfileID, &e.MediaItemID, &e.AddedAt, &e.Generation)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -211,8 +211,11 @@ func AddToWatchlist(db *sql.DB, profileID, mediaItemID string) (bool, error) {
 // AddToWatchlistAt adds a media item to a profile's watchlist with an explicit
 // added-at timestamp (used when importing from an external provider).
 func AddToWatchlistAt(db *sql.DB, profileID, mediaItemID string, addedAt time.Time) (bool, error) {
+	// SQLite reuses the largest rowid after deletion. Assign a fresh one so
+	// a remove and re-add in the same second have different generations.
 	result, err := db.Exec(
-		`INSERT OR IGNORE INTO watchlist (profile_id, media_item_id, added_at) VALUES (?, ?, ?)`,
+		`INSERT INTO watchlist (rowid, profile_id, media_item_id, added_at) VALUES (random(), ?, ?, ?)
+		 ON CONFLICT(profile_id, media_item_id) DO NOTHING`,
 		profileID, mediaItemID, addedAt.UTC().Format(time.RFC3339),
 	)
 	if err != nil {

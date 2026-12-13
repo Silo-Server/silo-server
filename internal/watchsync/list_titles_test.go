@@ -63,6 +63,7 @@ type titlesStub struct {
 	// first withdrawal, as an add running alongside the removal would.
 	openItems            map[string]bool
 	requestAfterWithdraw string
+	afterWithdrawal      func()
 	// addErr fails adding the titles with these TMDB IDs, after keeping
 	// the entry when addKeeps is set.
 	addErr   map[int]error
@@ -108,6 +109,11 @@ func (s *titlesStub) WithdrawLibraryItemRequest(_ context.Context, _ int, _ stri
 	}
 	s.withdrawnItems = append(s.withdrawnItems, itemID)
 	delete(s.openItems, itemID)
+	if s.afterWithdrawal != nil {
+		add := s.afterWithdrawal
+		s.afterWithdrawal = nil
+		add()
+	}
 	if s.requestAfterWithdraw == itemID {
 		s.requestAfterWithdraw = ""
 		s.openItems[itemID] = true
@@ -488,7 +494,7 @@ func TestServiceWatchlistPromotedTitleRemovalWithdrawsItsRequest(t *testing.T) {
 	if _, err := store.AddToWatchlistAt(ctx, conn.ProfileID, "item-550", time.Now().UTC()); err != nil {
 		t.Fatal(err)
 	}
-	titles := &titlesStub{entries: map[int]time.Time{}, promoted: map[int]bool{550: true}}
+	titles := &titlesStub{entries: map[int]time.Time{}, promoted: map[int]bool{550: true}, openItems: map[string]bool{"item-550": true}}
 	service := NewService(repo, NewRegistry()).WithUserStoreProvider(staticStoreProvider{store: store})
 	service.SetWatchlistTitles(titles)
 	state := ListItemState{
@@ -522,23 +528,37 @@ func (s *readdingWatchlist) InWatchlist(ctx context.Context, profile, item strin
 }
 
 func TestProviderRemovalKeepsLaterRequest(t *testing.T) {
-	store, repo, conn := favoriteImportFixture(t)
-	ctx := t.Context()
-	titles := &titlesStub{openItems: map[string]bool{}}
-	add := func() {
-		if _, err := store.AddToWatchlist(ctx, conn.ProfileID, testMovieMediaID); err != nil {
-			t.Fatal(err)
-		}
-		titles.openItems[testMovieMediaID] = true
-	}
-	add()
-	wrapped := &readdingWatchlist{UserStore: store, afterAbsent: add}
-	service := NewService(repo, NewRegistry())
-	service.SetWatchlistTitles(titles)
-	if err := service.removeLibraryWatchlistItem(ctx, wrapped, conn, service.watchlistBinding(), testMovieMediaID); err != nil {
-		t.Fatal(err)
-	}
-	if on, err := store.InWatchlist(ctx, conn.ProfileID, testMovieMediaID); err != nil || !on || !titles.openItems[testMovieMediaID] {
-		t.Fatalf("replacement listed=%v, request open=%v, err=%v", on, titles.openItems[testMovieMediaID], err)
+	for _, when := range []string{"before delete", "after absence"} {
+		t.Run(when, func(t *testing.T) {
+			store, repo, conn := favoriteImportFixture(t)
+			ctx := t.Context()
+			titles := &titlesStub{openItems: map[string]bool{}}
+			add := func() {
+				if _, err := store.AddToWatchlist(ctx, conn.ProfileID, testMovieMediaID); err != nil {
+					t.Fatal(err)
+				}
+				titles.openItems[testMovieMediaID] = true
+			}
+			add()
+			wrapped := &readdingWatchlist{UserStore: store}
+			if when == "before delete" {
+				titles.afterWithdrawal = func() {
+					if _, err := store.RemoveFromWatchlist(ctx, conn.ProfileID, testMovieMediaID); err != nil {
+						t.Fatal(err)
+					}
+					add()
+				}
+			} else {
+				wrapped.afterAbsent = add
+			}
+			service := NewService(repo, NewRegistry())
+			service.SetWatchlistTitles(titles)
+			if err := service.removeLibraryWatchlistItem(ctx, wrapped, conn, service.watchlistBinding(), testMovieMediaID); err != nil {
+				t.Fatal(err)
+			}
+			if on, err := store.InWatchlist(ctx, conn.ProfileID, testMovieMediaID); err != nil || !on || !titles.openItems[testMovieMediaID] {
+				t.Fatalf("replacement listed=%v, request open=%v, err=%v", on, titles.openItems[testMovieMediaID], err)
+			}
+		})
 	}
 }

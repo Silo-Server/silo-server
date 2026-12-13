@@ -203,6 +203,8 @@ type UserStore interface {
 	AddToWatchlist(ctx context.Context, profileID, mediaItemID string) (bool, error)
 	AddToWatchlistAt(ctx context.Context, profileID, mediaItemID string, addedAt time.Time) (bool, error)
 	RemoveFromWatchlist(ctx context.Context, profileID, mediaItemID string) (bool, error)
+	// RemoveWatchlistEntry deletes only the row returned by GetWatchlistEntry.
+	RemoveWatchlistEntry(ctx context.Context, entry WatchlistEntry) (bool, error)
 	// ReplaceWatchlistOrder mirrors a provider's watchlist order: the given ids
 	// get sort_index 0..N-1 in order; all other rows reset to added_at ordering.
 	ReplaceWatchlistOrder(ctx context.Context, profileID string, orderedMediaItemIDs []string) error

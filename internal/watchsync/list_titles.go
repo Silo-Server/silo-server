@@ -446,17 +446,10 @@ func (s *Service) removeLibraryWatchlistItem(ctx context.Context, store userstor
 	if titles == nil {
 		return fmt.Errorf("watchlist titles are not available yet to remove %s", itemID)
 	}
-	listed, err := store.InWatchlist(ctx, conn.ProfileID, itemID)
-	if err != nil {
-		return err
-	}
-	if !listed {
-		return nil
-	}
-	if err := titles.WithdrawLibraryItemRequest(ctx, conn.UserID, conn.ProfileID, itemID, nil); err != nil {
-		return err
-	}
-	if err := b.localRemove(ctx, store, conn.ProfileID, itemID); err != nil {
+	removed, err := userstore.RemoveWatchlistItem(ctx, store, conn.ProfileID, itemID, func(changed func() (bool, error)) error {
+		return titles.WithdrawLibraryItemRequest(ctx, conn.UserID, conn.ProfileID, itemID, changed)
+	})
+	if err != nil || !removed {
 		return err
 	}
 	return titles.WithdrawLibraryItemRequest(ctx, conn.UserID, conn.ProfileID, itemID, func() (bool, error) {

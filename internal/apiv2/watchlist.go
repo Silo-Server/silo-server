@@ -166,23 +166,17 @@ func (reg *Registry) deleteWatchlistEntry(ctx context.Context, in *WatchlistItem
 	linked := reg.deps.WatchlistTitles != nil && requests != nil
 	listed := func() (bool, error) { return reg.libraryWatchlistHas(ctx, viewer, itemID) }
 	rv := mediarequests.Viewer{UserID: viewer.UserID, ProfileID: viewer.ProfileID}
+	var withdraw userstore.WatchlistWithdrawal
 	if linked {
-		// Never remove a later add after observing an absent entry.
-		on, err := listed()
-		if err != nil {
-			return nil, serviceProblem(err)
-		}
-		if !on {
-			return nil, nil
-		}
-		if err := requests.WithdrawLibraryWatchlistRequests(ctx, rv, itemID, nil); err != nil {
-			return nil, requestProblem(err)
+		withdraw = func(changed func() (bool, error)) error {
+			return requests.WithdrawLibraryWatchlistRequests(ctx, rv, itemID, changed)
 		}
 	}
-	if err := reg.deps.PersonalLists.RemoveFromWatchlist(ctx, viewer, itemID); err != nil {
+	removed, err := reg.deps.PersonalLists.RemoveFromWatchlist(ctx, viewer, itemID, withdraw)
+	if err != nil {
 		return nil, serviceProblem(err)
 	}
-	if linked {
+	if linked && removed {
 		// Catch requests created during removal. Snapshot the candidates
 		// before rechecking membership so a later add keeps its request.
 		if err := requests.WithdrawLibraryWatchlistRequests(ctx, rv, itemID, listed); err != nil {
