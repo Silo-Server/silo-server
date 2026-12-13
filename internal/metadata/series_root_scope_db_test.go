@@ -473,6 +473,7 @@ func TestSeriesRootRescanRetriesFilenameLinksDB(t *testing.T) {
 		number     any
 	}{
 		{"air date", "Orchard.2024.02.15.mkv", nil},
+		{"cleared numbers", "Orchard.S01E02.mkv", nil},
 		{"episode only", "Orchard - 02.mkv", 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

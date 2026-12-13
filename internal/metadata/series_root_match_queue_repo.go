@@ -53,9 +53,7 @@ func (r *SeriesRootMatchQueueRepository) discoverRepairs(ctx context.Context, sc
 	rows, err := r.pool.Query(ctx, `
 		WITH scoped_files AS MATERIALIZED (
 			SELECT mf.id, mf.file_path, mf.media_folder_id, COALESCE(mf.content_id, '') AS content_id,
-			       `+filenameLinkCandidateSQL+` IS TRUE AS by_name,
-			       CASE WHEN mf.season_number IS NULL AND `+eligibleEpisodeSlotSQL+`
-			            THEN mf.episode_number ELSE 0 END AS special_number
+			       `+filenameLinkCandidateSQL+` IS TRUE AS by_name
 			FROM media_folders folders
 			JOIN media_files mf ON folders.id = mf.media_folder_id
 			LEFT JOIN media_items mi ON mi.content_id = mf.content_id
@@ -77,7 +75,7 @@ func (r *SeriesRootMatchQueueRepository) discoverRepairs(ctx context.Context, sc
 	for rows.Next() {
 		var f models.MediaFile
 		var byName bool
-		if err := rows.Scan(&f.ID, &f.FilePath, &f.MediaFolderID, &f.ContentID, &byName, &f.EpisodeNumber); err != nil {
+		if err := rows.Scan(&f.ID, &f.FilePath, &f.MediaFolderID, &f.ContentID, &byName); err != nil {
 			return nil, false, err
 		}
 		if byName {
@@ -118,6 +116,7 @@ func (r *SeriesRootMatchQueueRepository) filenameRepairs(ctx context.Context, fi
 	for _, f := range files {
 		bySeries[f.ContentID] = append(bySeries[f.ContentID], f)
 	}
+	var numbered, seasons, episodes []int
 	for series, group := range bySeries {
 		lookup, err := reader.filenameEpisodeCandidates(ctx, series, group, roots)
 		if err != nil {
@@ -128,14 +127,37 @@ func (r *SeriesRootMatchQueueRepository) filenameRepairs(ctx context.Context, fi
 			continue
 		}
 		for _, f := range group {
-			// Season zero and unknown seasons both arrive as NULL. Only a
-			// parsed special may use the eligible season-zero slot.
 			hint := lookup.hints[f.ID]
-			special := hint.seasonKnown && hint.seasonNum == 0 && hint.episodeNum > 0 && hint.episodeNum == f.EpisodeNumber
-			if _, ok := lookup.resolve(f, roots[f.MediaFolderID]); ok || special {
+			if hint.seasonKnown && hint.episodeNum > 0 {
+				numbered = append(numbered, f.ID)
+				seasons = append(seasons, hint.seasonNum)
+				episodes = append(episodes, hint.episodeNum)
+			} else if _, ok := lookup.resolve(f, roots[f.MediaFolderID]); ok {
 				ids = append(ids, f.ID)
 			}
 		}
+	}
+	if len(numbered) > 0 {
+		// A complete refresh clears both numbers. Check parsed coordinates
+		// (including season zero) against the same slots as stored numbers.
+		var eligible []int
+		err := r.pool.QueryRow(ctx, `
+			SELECT array_agg(mf.id) FROM (
+				SELECT f.id, f.content_id, f.media_folder_id, f.episode_id, f.match_suppressed_at,
+					n.season_number, n.episode_number
+				FROM unnest($1::bigint[], $2::int[], $3::int[]) n(id, season_number, episode_number)
+				JOIN media_files f ON f.id = n.id
+			) mf
+			JOIN media_items mi ON mi.content_id = mf.content_id
+			WHERE `+eligibleEpisodeSlotSQL, numbered, seasons, episodes).Scan(&eligible)
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			slog.WarnContext(ctx, "metadata: deferring episode slot lookup to the match worker", "error", err)
+			eligible = numbered
+		}
+		ids = append(ids, eligible...)
 	}
 	return ids, nil
 }
