@@ -514,3 +514,113 @@ func TestBatchGetUsesBatchedFileQuery(t *testing.T) {
 		t.Errorf("singleCalls=%d batchCalls=%d, want 0 and 1", cm.singleCalls.Load(), cm.batchCalls.Load())
 	}
 }
+
+func assertABSPrivateNoStore(t *testing.T, h http.Header, wantVary ...string) {
+	t.Helper()
+	if got := h.Values("Cache-Control"); len(got) != 1 || got[0] != "private, no-store" {
+		t.Errorf("Cache-Control = %q, want [\"private, no-store\"]", got)
+	}
+	if got := h.Get("CDN-Cache-Control"); got != "no-store" {
+		t.Errorf("CDN-Cache-Control = %q, want no-store", got)
+	}
+	if got := h.Get("Surrogate-Control"); got != "no-store" {
+		t.Errorf("Surrogate-Control = %q, want no-store", got)
+	}
+	if len(wantVary) > 0 {
+		seen := map[string]bool{}
+		for _, line := range h.Values("Vary") {
+			for field := range strings.SplitSeq(line, ",") {
+				if field = strings.ToLower(strings.TrimSpace(field)); field != "" {
+					seen[field] = true
+				}
+			}
+		}
+		for _, field := range wantVary {
+			if !seen[strings.ToLower(field)] {
+				t.Errorf("Vary = %q, want it to include %q", h.Values("Vary"), field)
+			}
+		}
+	}
+}
+
+// TestABSMediaByteRoutesSendPrivateCacheControl verifies that authorized
+// Audiobookshelf audio, folder-file, download, public-track, and share byte
+// responses forbid shared-cache storage and never send Cache-Control: public.
+func TestABSMediaByteRoutesSendPrivateCacheControl(t *testing.T) {
+	hb := newH2Harness(t)
+	bookDir := filepath.Dir(hb.media.files["b1"][0].FilePath)
+	for _, f := range hb.media.files["b1"] {
+		f.ObservedRootPath = bookDir
+	}
+	audioIno := inoForPath(hb.media.files["b1"][0].FilePath)
+	notePath := filepath.Join(bookDir, "notes.txt")
+	if err := os.WriteFile(notePath, []byte("private notes"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	noteIno := inoForPath(notePath)
+
+	t.Run("audio file stream", func(t *testing.T) {
+		rec := hb.do("2", http.MethodGet, "/api/items/b1/file/"+audioIno, "", "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d %s", rec.Code, rec.Body)
+		}
+		assertABSPrivateNoStore(t, rec.Header(), "Authorization")
+	})
+
+	t.Run("audio file download", func(t *testing.T) {
+		rec := hb.do("2", http.MethodGet, "/api/items/b1/file/"+audioIno+"/download", "", "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d %s", rec.Code, rec.Body)
+		}
+		assertABSPrivateNoStore(t, rec.Header(), "Authorization")
+	})
+
+	t.Run("non-audio folder file", func(t *testing.T) {
+		rec := hb.do("2", http.MethodGet, "/api/items/b1/file/"+noteIno, "", "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d %s", rec.Code, rec.Body)
+		}
+		assertABSPrivateNoStore(t, rec.Header(), "Authorization")
+	})
+
+	t.Run("book zip download", func(t *testing.T) {
+		rec := hb.do("2", http.MethodGet, "/api/items/b1/download", "", "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d %s", rec.Code, rec.Body)
+		}
+		assertABSPrivateNoStore(t, rec.Header(), "Authorization")
+	})
+
+	t.Run("public session track", func(t *testing.T) {
+		deps := absPublicTrackDeps(t, "sid-cache-1", "book-1", "42", []byte("audio-bytes"))
+		server := absTelemetryServer(t, nil, deps)
+		resp, err := server.Client().Get(server.URL + "/public/session/sid-cache-1/track/1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("status = %d", resp.StatusCode)
+		}
+		assertABSPrivateNoStore(t, resp.Header)
+	})
+
+	t.Run("share track and download vary on Cookie", func(t *testing.T) {
+		if rec := hb.do("1", http.MethodPost, "/api/share/mediaitem",
+			`{"slug":"s-cache","mediaItemType":"book","mediaItemId":"b1","expiresAt":0,"isDownloadable":true}`, ""); rec.Code != http.StatusCreated {
+			t.Fatalf("create share = %d %s", rec.Code, rec.Body)
+		}
+		page := hb.do("", http.MethodGet, "/public/share/s-cache", "", "")
+		if page.Code != http.StatusOK {
+			t.Fatalf("open share = %d %s", page.Code, page.Body)
+		}
+		cookie := page.Result().Cookies()[0].Value
+		for _, path := range []string{"/public/share/s-cache/track/1", "/public/share/s-cache/download"} {
+			rec := hb.do("", http.MethodGet, path, "", cookie)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("%s = %d %s", path, rec.Code, rec.Body)
+			}
+			assertABSPrivateNoStore(t, rec.Header(), "Cookie")
+		}
+	})
+}

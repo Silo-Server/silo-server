@@ -107,6 +107,29 @@ func TestResolveCopyPlanLeavesNoRecordWhenTheProbeFails(t *testing.T) {
 	}
 }
 
+// A caller that goes away during the keyframe read says nothing about the
+// file either: the read stops with the caller, and no record keeps the
+// session's rebuilds off the plan.
+func TestResolveCopyPlanLeavesNoRecordWhenTheCallerGoesDuringTheRead(t *testing.T) {
+	stubInputStart(t, 0, nil)
+	ctx, cancel := context.WithCancel(t.Context())
+	previous := loadKeyframeIndex
+	loadKeyframeIndex = func(context.Context, string) (keyframes.Index, error) {
+		cancel()
+		return keyframes.Index{}, context.Canceled
+	}
+	t.Cleanup(func() { loadKeyframeIndex = previous })
+
+	opts := plannedOpts()
+	opts.OutputDir = t.TempDir()
+	if plan := mustResolveCopyPlan(t, ctx, opts); plan != nil {
+		t.Fatal("a canceled read planned")
+	}
+	if _, err := os.Stat(filepath.Join(opts.OutputDir, copyPlanRecordFile)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a canceled read left a plan record: %v", err)
+	}
+}
+
 func mustResolveCopyPlan(t *testing.T, ctx context.Context, opts TranscodeOpts) *copySegmentPlan {
 	t.Helper()
 	plan, err := resolveCopyPlan(ctx, opts)

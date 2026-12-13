@@ -1,0 +1,243 @@
+package catalog
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+)
+
+const (
+	// dateViewedStreamAlias names the relation a streamed date-viewed page
+	// reads its titles from; see dateViewedStreamSource.
+	dateViewedStreamAlias = "sort_viewed"
+	queryOpIs             = "is"
+	mediaScopeManga       = "manga"
+)
+
+// leafCompletionScopes are the scopes whose watched rule userStateCompletionClause
+// answers with videoLeafCompletionSQL, and the only ones that take the array
+// form of userStateCompletedClause.
+var leafCompletionScopes = []string{playableTypeMovie, detailTypeEpisode, detailTypeAudiobook, mediaScopeManga}
+
+// WithDateViewedStream renders a date_viewed sort as the play stream of
+// dateViewedStreamSource instead of joins onto the catalog.
+func (qb *QueryBuilder) WithDateViewedStream() *QueryBuilder {
+	qb.dateViewedStream = true
+	return qb
+}
+
+// WithPerRowCompletion keeps the watched rule in its correlated per-row form
+// in every scope. buildPreviewPagePlan sets it for an executor whose source
+// already limits the rows to a candidate set, such as a search's candidates or
+// a collection's members. There the array of userStateCompletedClause would
+// still read the whole history, and PostgreSQL compares a row against a
+// computed array one element at a time, so a few candidates are cheaper to
+// probe one by one, as they were before the array form.
+func (qb *QueryBuilder) WithPerRowCompletion() *QueryBuilder {
+	qb.perRowCompletion = true
+	return qb
+}
+
+// userStateCompletedClause is the watched-is-true predicate. In a leaf scope
+// it lists the profile's finished plays once, as an array the row's content ID
+// must be in, so PostgreSQL probes the catalog by primary key for those IDs.
+// userStateCompletionClause's OR of two correlated EXISTS cannot become a
+// join, so PostgreSQL ran it for every catalog row: 24 s for a profile with
+// 3,600 finished episodes. The negated rule keeps userStateCompletionClause:
+// NOT ANY over the array would compare every row against the whole array.
+func (qb *QueryBuilder) userStateCompletedClause() string {
+	if qb.perRowCompletion || !slices.Contains(leafCompletionScopes, qb.mediaScope) {
+		return qb.userStateCompletionClause()
+	}
+	qb.args = append(qb.args, qb.userID, qb.profileID)
+	base := qb.argIdx
+	qb.argIdx += 2
+	return fmt.Sprintf(`%[3]s.content_id = ANY(ARRAY(
+		SELECT uwp.media_item_id
+		FROM user_watch_progress uwp
+		WHERE uwp.user_id = $%[1]d
+		  AND uwp.profile_id = $%[2]d
+		  AND uwp.completed = TRUE
+		  AND NOT EXISTS (
+			SELECT 1
+			FROM user_history_hidden_items hhi
+			WHERE hhi.user_id = $%[1]d
+			  AND hhi.profile_id = $%[2]d
+			  AND hhi.media_item_id = uwp.media_item_id
+			  AND uwp.updated_at <= hhi.hidden_before
+		  )
+		UNION ALL
+		SELECT uwh.media_item_id
+		FROM user_watch_history uwh
+		WHERE uwh.user_id = $%[1]d
+		  AND uwh.profile_id = $%[2]d
+		  AND uwh.completed = TRUE
+		  AND %[4]s
+	))`, base, base+1, qb.alias, HistoryCountsAsWatchedSQL("uwh"))
+}
+
+// dateViewedStreamSortPlan orders a streamed date-viewed page: the stream's
+// play time, then title and content ID as dateViewedSortPlan breaks ties, so
+// both list the same titles in the same order. The play time is never NULL,
+// and leaving out NULLS LAST keeps the order the stream's indexes produce;
+// NULLS LAST on a descending key would make PostgreSQL sort every play first.
+func (qb *QueryBuilder) dateViewedStreamSortPlan(dir, titleExpr string) QuerySortPlan {
+	expr := dateViewedStreamAlias + ".viewed_at"
+	order := qb.orderByExpr(expr, dir, false, titleExpr)
+	qb.cursorTerms[0].notNull = true
+	return QuerySortPlan{
+		Source:  qb.dateViewedStreamSource(dir),
+		Args:    []any{qb.userID, qb.profileID},
+		OrderBy: order,
+	}
+}
+
+// dateViewedStreamSource lists each title the profile finished once, at its
+// latest visible finished play, in play order: the date dateViewedSortPlan
+// gives it. It merges the profile's history and its finished progress rows,
+// each read in time order from its own index, and keeps a play only when it
+// is finished, not hidden, and the title's latest; a progress row wins a tie
+// with history at the same instant, and the higher history ID a tie between
+// history rows. A page then reads a page's worth of plays instead of dating
+// every finished title first.
+//
+// The SQL shape is load-bearing; the plan-shape test pins it:
+//   - The history arm reads every play, finished or not. Requiring completed
+//     there lets PostgreSQL pick the finished-plays index, which is not in
+//     time order, and sort the whole history.
+//   - The finish, hidden and latest-play checks sit in one NOT (... OR ...)
+//     above the merge. Inside OR they stay per-row probes; as plain NOT
+//     EXISTS PostgreSQL turns them into anti-joins over the whole history or
+//     pushes them into the arms, both slower.
+//   - The newer-progress check tests completed IS TRUE, not = TRUE, so it
+//     never matches idx_uwp_profile_completed_cursor's predicate. A generic
+//     plan, which a connection's cached statement can use after five
+//     calls, otherwise probes that index by profile alone and reads the
+//     profile's whole finished progress once per play: 4 s instead of 140 ms
+//     for a page that reaches the end of a 6,600-play history.
+//   - The caller joins each play to the catalog through a LATERAL subquery
+//     fenced with OFFSET 0 (see dateViewedStreamFrom).
+func (qb *QueryBuilder) dateViewedStreamSource(dir string) string {
+	return fmt.Sprintf(`(
+		SELECT plays.content_id, plays.viewed_at
+		FROM (
+			(SELECT uwh.media_item_id AS content_id, uwh.watched_at AS viewed_at, uwh.completed, uwh.id AS history_id
+			FROM user_watch_history uwh
+			WHERE uwh.user_id = $%[1]d
+			  AND uwh.profile_id = $%[2]d
+			ORDER BY uwh.watched_at %[3]s)
+			UNION ALL
+			(SELECT uwp.media_item_id, uwp.updated_at, uwp.completed, NULL::text
+			FROM user_watch_progress uwp
+			WHERE uwp.user_id = $%[1]d
+			  AND uwp.profile_id = $%[2]d
+			  AND uwp.completed = TRUE
+			ORDER BY uwp.updated_at %[3]s)
+			ORDER BY viewed_at %[3]s
+		) plays
+		WHERE NOT (
+			plays.completed IS NOT TRUE
+			OR EXISTS (
+				SELECT 1
+				FROM user_history_hidden_items hhi
+				WHERE hhi.user_id = $%[1]d
+				  AND hhi.profile_id = $%[2]d
+				  AND hhi.media_item_id = plays.content_id
+				  AND plays.viewed_at <= hhi.hidden_before
+			)
+			OR EXISTS (
+				SELECT 1
+				FROM user_watch_progress newer_uwp
+				WHERE newer_uwp.user_id = $%[1]d
+				  AND newer_uwp.profile_id = $%[2]d
+				  AND newer_uwp.media_item_id = plays.content_id
+				  AND newer_uwp.completed IS TRUE
+				  AND (newer_uwp.updated_at > plays.viewed_at
+					OR (newer_uwp.updated_at = plays.viewed_at AND plays.history_id IS NOT NULL))
+			)
+			OR EXISTS (
+				SELECT 1
+				FROM user_watch_history newer_uwh
+				WHERE newer_uwh.user_id = $%[1]d
+				  AND newer_uwh.profile_id = $%[2]d
+				  AND newer_uwh.media_item_id = plays.content_id
+				  AND newer_uwh.completed = TRUE
+				  AND (newer_uwh.watched_at > plays.viewed_at
+					OR (newer_uwh.watched_at = plays.viewed_at AND newer_uwh.id > plays.history_id))
+			)
+		)
+	) %[4]s`, qb.argIdx, qb.argIdx+1, dir, dateViewedStreamAlias)
+}
+
+// dateViewedStreamFrom joins each streamed play to its row of baseRelation,
+// which must be aliased mi. OFFSET 0 keeps the join a per-play primary-key
+// lookup: without the fence PostgreSQL plans the catalog relation's joins
+// together with the stream and reads the catalog first, tens of seconds.
+func dateViewedStreamFrom(source, baseRelation string) string {
+	return fmt.Sprintf(
+		"FROM %s CROSS JOIN LATERAL (SELECT * FROM %s WHERE mi.content_id = %s.content_id OFFSET 0) mi",
+		source, baseRelation, dateViewedStreamAlias,
+	)
+}
+
+// streamsDateViewed reports whether a page of def can read the play stream of
+// dateViewedStreamSource: an episode page sorted by date viewed whose only
+// rule is watched is true. Only watched rows have a viewed date, so the stream
+// holds every row the page can show. Other shapes keep the general plan.
+//
+// Movies stay on the general plan. The stream walks plays until a page of the
+// scope's titles turns up, and most plays are episodes: on production a
+// profile with 330,000 plays took 12.8 s to stream a page of movies, against
+// 2.5 s on the general plan. An episode page runs the same risk for a profile
+// that mostly watches movies.
+func (e *QueryExecutor) streamsDateViewed(def QueryDefinition, scope string, access AccessFilter) bool {
+	if e.GroupByWork || len(e.SourceOrder) > 0 || e.limitsCandidates(access) {
+		return false
+	}
+	if !isEpisodeCatalogScope(scope) || access.UserID == 0 || strings.TrimSpace(access.ProfileID) == "" {
+		return false
+	}
+	return NormalizeQuerySort(def.Sort).Field == querySortDateViewed && watchedIsOnlyRule(def)
+}
+
+// limitsCandidates reports whether the rows are already limited to a candidate
+// set: a title prefix, search candidates, collection members, a smart collection's own rules,
+// or an access list of content IDs (nil means unrestricted). Such a query
+// keeps the general plan, because the stream would read plays until it found
+// a page of candidates, the whole history for a sparse set, and keeps the
+// per-row watched rule. A source that only orders the scope, a section's See
+// All order (SourceOrderOnly), limits nothing: its watched rule keeps the
+// array, or every catalog row in scope would be probed one by one.
+func (e *QueryExecutor) limitsCandidates(access AccessFilter) bool {
+	if strings.TrimSpace(access.NamePrefix) != "" || access.AllowedContentIDs != nil || e.SourceJoin != "" || e.SourceCTE != "" {
+		return true
+	}
+	if e.SourceOrderOnly {
+		return false
+	}
+	return e.SourceWhere != "" || len(e.SourceOrder) > 0
+}
+
+// watchedIsOnlyRule reports whether watched is true is def's only rule. A
+// library and the media scope are not rules, so a library-scoped page still
+// streams. Any other rule keeps the general plan: a show, genre or year rule
+// that matches few of the profile's plays makes the stream read most of the
+// history before a page fills, while the general plan reads only the catalog
+// rows that rule leaves. On a synthetic 46,000-episode history one show's
+// page took 555 ms streamed against 66 ms on the general plan.
+func watchedIsOnlyRule(def QueryDefinition) bool {
+	var only *QueryRule
+	for _, group := range def.Groups {
+		for i := range group.Rules {
+			if only != nil {
+				return false
+			}
+			only = &group.Rules[i]
+		}
+	}
+	if only == nil {
+		return false
+	}
+	value, ok := only.Value.(bool)
+	return ok && value && only.Field == displayFilterFieldWatched && only.Op == queryOpIs
+}

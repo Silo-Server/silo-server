@@ -2,6 +2,9 @@ package nfo
 
 import (
 	"context"
+	"errors"
+	"io/fs"
+	"log/slog"
 	"net/netip"
 	"net/url"
 	"path/filepath"
@@ -195,12 +198,38 @@ func (r artResolver) contains(path string) bool {
 	}
 	resolved, err := fspath.EvalSymlinks(path)
 	if err != nil {
+		// A missing file is no art. So is a missing target behind a link, but
+		// that target may only be unavailable (an unmounted share), as in
+		// sidecarFinder.listing; and any other failure is no proof of absence.
+		if !errors.Is(err, fs.ErrNotExist) || r.throughLink(path) {
+			// The image may be there: a slot whose walk saw this cannot say it
+			// holds no art.
+			r.finder.faults++
+			slog.WarnContext(r.finder.ctx, "nfo: skipping artwork an NFO names that could not be examined",
+				"component", "metadata", "path", path, "error", err)
+		}
 		return false
 	}
 	return slices.ContainsFunc(r.folders, func(folder string) bool {
 		real, ok := r.finder.realDir(folder)
 		return ok && pathWithin(resolved, real)
 	})
+}
+
+// throughLink reports whether a link lies on path between the item's folder
+// and the image itself, the image included.
+func (r artResolver) throughLink(path string) bool {
+	i := slices.IndexFunc(r.folders, func(folder string) bool { return pathWithin(path, folder) })
+	if i < 0 {
+		return false
+	}
+	folder := r.folders[i]
+	for p := path; p != folder && len(p) > len(folder); p = filepath.Dir(p) {
+		if isSymlink(p) {
+			return true
+		}
+	}
+	return false
 }
 
 // realDir returns dir with symlinks resolved, resolving each folder once per
@@ -269,31 +298,52 @@ func itemFolders(sidecarDirs, mediaFiles []string) []string {
 // sidecar files leave empty, first reference first: sidecar files outrank it.
 // Its sources are local (file:// or a metadata.LocalMetadataURLSource), so
 // they rank above remote providers' artwork like sidecars do.
-func (p *Provider) nfoItemArt(ctx context.Context, req metadata.ImageRequest, finder *sidecarFinder, mediaFiles, sidecarDirs []string, sidecars []metadata.RemoteImage) []metadata.RemoteImage {
+func (p *Provider) nfoItemArt(ctx context.Context, req metadata.ImageRequest, finder *sidecarFinder, mediaFiles, sidecarDirs []string, sidecars []metadata.RemoteImage) nfoArtResult {
 	have := make(map[metadata.ImageType]bool, len(sidecars))
 	for _, img := range sidecars {
 		have[img.Type] = true
 	}
 	if req.SeasonNumber != nil || len(mediaFiles) == 0 || len(have) == len(nfoArtImageTypes) {
-		return nil
+		return nfoArtResult{}
 	}
 	nfoPath, parsed, err := p.newLookup(ctx).findItemNFO(mediaFiles, sidecarDirs, req.ContentType)
-	if err != nil || parsed == nil || len(parsed.Art) == 0 {
-		return nil
+	if err != nil {
+		// An NFO that exists but cannot be read may be the one that names art
+		// for the slots the sidecar files left empty.
+		return nfoArtResult{unreadable: true}
+	}
+	if parsed == nil || len(parsed.Art) == 0 {
+		return nfoArtResult{}
 	}
 	resolver := newArtResolver(finder, nfoPath, itemFolders(sidecarDirs, mediaFiles))
 	var images []metadata.RemoteImage
+	var faulted []metadata.ImageType
 	for _, ref := range parsed.Art {
 		imageType, ok := nfoArtImageTypes[ref.Kind]
 		if !ok || ref.SeasonSet || have[imageType] {
 			continue
 		}
+		mark := finder.faultMark()
 		if source := resolver.source(ref.Ref); source != "" {
 			images = append(images, metadata.RemoteImage{ProviderID: p.Slug(), URL: source, Type: imageType})
 			have[imageType] = true
+		} else if finder.faultedSince(mark) {
+			faulted = append(faulted, imageType)
 		}
 	}
-	return images
+	return nfoArtResult{images: images, path: nfoPath, faulted: faulted}
+}
+
+// nfoArtResult is what the item's NFO names for the slots sidecar files left
+// empty: the images, the NFO that named them, whether the NFO could not be
+// read, which leaves those slots unknown, and the types of the images it names
+// that could not be examined, which leaves their slots unknown when no other
+// reference filled them.
+type nfoArtResult struct {
+	images     []metadata.RemoteImage
+	path       string
+	unreadable bool
+	faulted    []metadata.ImageType
 }
 
 // resolvePeoplePhotos resolves each credit's NFO <thumb> into a photo source

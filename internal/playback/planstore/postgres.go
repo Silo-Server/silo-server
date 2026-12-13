@@ -176,11 +176,11 @@ func (s *Postgres) GetAttemptIdentityByPlaybackAttemptID(ctx context.Context, at
 }
 
 func (s *Postgres) GetAttemptPlanIdentity(ctx context.Context, sessionID, planID string) (*playback.AttemptPlanIdentityV3, error) {
-	return s.getAttemptPlanIdentity(ctx, "session_id = $1::uuid", sessionID, planID)
+	return s.getAttemptPlanIdentity(ctx, "a.session_id = $1::uuid", sessionID, planID)
 }
 
 func (s *Postgres) GetAttemptPlanIdentityByPlaybackAttemptID(ctx context.Context, attemptID, planID string) (*playback.AttemptPlanIdentityV3, error) {
-	return s.getAttemptPlanIdentity(ctx, "playback_attempt_id = $1", attemptID, planID)
+	return s.getAttemptPlanIdentity(ctx, "a.playback_attempt_id = $1", attemptID, planID)
 }
 
 // attemptIdentityColumns are the ownership columns the identity reads select;
@@ -208,19 +208,47 @@ func (s *Postgres) getAttemptIdentity(ctx context.Context, predicate string, val
 	return &identity, nil
 }
 
-// getAttemptPlanIdentity is getAttemptIdentity plus the plan attribution, in one
-// statement: the stored value and the row's current_replan_request_id decide
-// the reported plan's entries and whether they are trusted.
+// getAttemptPlanIdentity is getAttemptIdentity plus the plan attribution and
+// server-side playback-end bounds, in one statement: the stored value and the
+// row's current_replan_request_id decide the reported plan's entries and
+// whether they are trusted, while created_at, stopped_at, updated_at, any
+// paused lifecycle timestamp, and the first completed replan replacing planID
+// (even when planID was adopted again since) anchor post-stall recovery
+// cutoffs on the database clock.
 func (s *Postgres) getAttemptPlanIdentity(ctx context.Context, predicate string, value any, planID string) (*playback.AttemptPlanIdentityV3, error) {
 	var identity playback.AttemptPlanIdentityV3
 	var currentReplanRequestID string
 	var attributionJSON []byte
 	err := s.db.QueryRow(ctx, `
-		SELECT `+attemptIdentityColumns+`, current_replan_request_id, plan_attribution
-		FROM playback_v3_attempts
-		WHERE `+predicate+` AND expires_at > NOW()`, value).Scan(
+		SELECT `+attemptIdentityColumns+`,
+		       a.current_replan_request_id, a.plan_attribution,
+		       a.current_plan_id, a.created_at, a.stopped_at, a.updated_at, NOW(),
+		       (SELECT lc.updated_at
+		        FROM playback_session_lifecycle lc
+		        WHERE lc.session_id = a.session_id AND lc.state = 'paused'),
+		       (SELECT MIN(r.updated_at)
+		        FROM playback_v3_replans r
+		        WHERE r.session_id = a.session_id
+		          AND r.state = 'completed'
+		          AND COALESCE(r.response->'playback_plan'->>'plan_id', '') <> $2
+		          AND (
+		              (r.base_replan_request_id = '' AND a.plan_attribution->'plans'->0->>'plan_id' = $2)
+		              OR EXISTS (
+		                  SELECT 1
+		                  FROM playback_v3_replans prev
+		                  WHERE prev.session_id = a.session_id
+		                    AND prev.replan_request_id = r.base_replan_request_id
+		                    AND prev.state = 'completed'
+		                    AND prev.response->'playback_plan'->>'plan_id' = $2
+		              )
+		          ))
+		FROM playback_v3_attempts a
+		WHERE `+predicate+` AND a.expires_at > NOW()`, value, planID).Scan(
 		&identity.PlaybackAttemptID, &identity.SessionID, &identity.UserID, &identity.ProfileID, &identity.Stopped,
-		&identity.StopID, &identity.ClientFeatures, &identity.LoginSessionID, &currentReplanRequestID, &attributionJSON,
+		&identity.StopID, &identity.ClientFeatures, &identity.LoginSessionID,
+		&currentReplanRequestID, &attributionJSON,
+		&identity.CurrentPlanID, &identity.CreatedAt, &identity.StoppedAt, &identity.UpdatedAt, &identity.ReadAt,
+		&identity.PausedAt, &identity.SupersededAt,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, playback.ErrSessionNotFound
@@ -777,6 +805,12 @@ func (s *Postgres) CleanupExpired(ctx context.Context, now time.Time) (int64, er
 	}
 	result, err := s.db.Exec(ctx, `DELETE FROM playback_v3_attempts WHERE expires_at <= $1`, now)
 	if err != nil {
+		return 0, err
+	}
+	if err := s.cleanupStartRefusals(ctx); err != nil {
+		return 0, err
+	}
+	if err := s.cleanupPlanOutcomes(ctx); err != nil {
 		return 0, err
 	}
 	return result.RowsAffected(), nil

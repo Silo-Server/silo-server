@@ -113,6 +113,99 @@ func RegisteredTag(value string) string {
 	return tag
 }
 
+// TranslationTag validates and canonicalizes a BCP 47 tag for AI translation
+// targets. Unlike CanonicalTag (which preserves private-use subtags, extensions,
+// variants, and unregistered subtags for settings and media metadata), it
+// accepts only registered, non-private-use language[-script][-region] tags
+// (countries and UN M.49 numeric regions such as 001 and 419) and rejects
+// undetermined or non-linguistic codes ("und", "mul", "zxx", "mis"). Invalid
+// values return "". Every tag it accepts canonicalizes exactly as CanonicalTag
+// does, because settings store languages through CanonicalTag and metadata
+// localization reads look rows up by that key; a different form here would
+// write translations nobody reads.
+func TranslationTag(value string) string {
+	value = strings.ReplaceAll(strings.TrimSpace(value), "_", "-")
+	if !translationTagPattern.MatchString(value) {
+		return ""
+	}
+	if !validTranslationSubtags(strings.Split(value, "-")) {
+		return ""
+	}
+	tag, err := language.Parse(value)
+	if err != nil || len(tag.Variants()) > 0 || len(tag.Extensions()) > 0 {
+		return ""
+	}
+	base, script, region := tag.Raw()
+	if !isTranslatableBase(base) {
+		return ""
+	}
+	if script != (language.Script{}) && !isTranslatableScript(script) {
+		return ""
+	}
+	if region != (language.Region{}) && !isTranslatableRegion(region) {
+		return ""
+	}
+	return tag.String()
+}
+
+func validTranslationSubtags(parts []string) bool {
+	base, err := language.ParseBase(parts[0])
+	if err != nil || !isTranslatableBase(base) {
+		return false
+	}
+	for _, part := range parts[1:] {
+		if len(part) == 4 {
+			script, err := language.ParseScript(part)
+			if err != nil || !isTranslatableScript(script) {
+				return false
+			}
+			continue
+		}
+		region, err := language.ParseRegion(part)
+		if err != nil || !isTranslatableRegion(region) {
+			return false
+		}
+	}
+	return true
+}
+
+func isTranslatableBase(base language.Base) bool {
+	// "und" is the zero language.Base and is rejected here alongside private-use codes.
+	if base == (language.Base{}) || base.IsPrivateUse() {
+		return false
+	}
+	switch base.String() {
+	case "mul", "zxx", "mis":
+		return false
+	}
+	return true
+}
+
+func isTranslatableScript(script language.Script) bool {
+	if script == (language.Script{}) || script.IsPrivateUse() {
+		return false
+	}
+	switch script.String() {
+	case "Zinh", "Zmth", "Zsye", "Zsym", "Zxxx", "Zyyy", "Zzzz":
+		return false
+	}
+	return true
+}
+
+func isTranslatableRegion(region language.Region) bool {
+	if region == (language.Region{}) || region.IsPrivateUse() {
+		return false
+	}
+	// Numeric UN M.49 regions are the standard world and macro-region forms
+	// (es-419, and OS locales such as ar-001 and en-001). Alphabetic groups
+	// (EU, UN, EZ, QO) are not language regions.
+	code := region.String()
+	if code[0] >= '0' && code[0] <= '9' {
+		return region.IsGroup()
+	}
+	return region.IsCountry() && !region.IsGroup() && code != "UN" && code != "EZ"
+}
+
 // bibliographicCodes holds the ISO 639-2/B codes that differ from the 639-2/T
 // form. Media filenames and older tags use either spelling.
 var bibliographicCodes = map[string]string{

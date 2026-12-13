@@ -46,6 +46,9 @@ type ScanResult struct {
 	// Sidecars lists the local metadata sidecars (.nfo, artwork) in every
 	// directory a video scan read. It is nil for other library types.
 	Sidecars SidecarListing
+	// TrickplaySidecars lists the seek-preview sidecars in the same
+	// directories (TrickplaySidecarListing).
+	TrickplaySidecars TrickplaySidecarListing
 }
 
 // FileHints contains the OSHash gathered during scanning.
@@ -192,6 +195,14 @@ type MarkerUpdate struct {
 	MarkersProvider    *string
 	MarkersConfidence  *float64
 	MarkersAlgorithm   string
+
+	// ReplaceScannerIntro exchanges the scanner intro only if the stored
+	// marker and chapter evidence still match ExpectedFile under the row lock.
+	ReplaceScannerIntro bool
+
+	// IntroCopySource identifies the chapter marker the analyzer selected
+	// on another version. The copy must still match it at commit time.
+	IntroCopySource *models.MediaFile
 
 	// Optional per-segment provenance overrides. When set for a segment,
 	// UpsertMarkers writes these source/provider/confidence/algorithm values

@@ -49,6 +49,11 @@ func TestManagedSectionRestoresEpisodeAndSeasonMembersDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Version 9 readers treat every member as a title and would silently
+	// drop the episode and season instead of refusing the newer set.
+	if preview.FormatVersion < 10 {
+		t.Fatalf("restore set with episode and season members is readable by version 9: format %d", preview.FormatVersion)
+	}
 	id := homeSectionItemID(s.managed)
 	got := previewItem(t, preview, SectionHomeSections, id)
 	var wire struct {

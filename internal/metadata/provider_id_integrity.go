@@ -1010,15 +1010,17 @@ var mediaItemMergeSteps = []mediaItemMergeStep{
 			INSERT INTO metadata_refresh_debt (
 				target_type, content_id, priority, reason_mask, next_refresh_at,
 				claimed_at, lease_expires_at, last_attempt_at, last_success_at,
-				attempt_count, last_error, updated_at
+				attempt_count, last_error, updated_at, match_folder_id, match_request_id
 			)
 			SELECT target_type, $2, priority, reason_mask, next_refresh_at,
 			       claimed_at, lease_expires_at, last_attempt_at, last_success_at,
-			       attempt_count, last_error, updated_at
+			       attempt_count, last_error, updated_at, match_folder_id, match_request_id
 			FROM metadata_refresh_debt
 			WHERE target_type = 'item' AND content_id = $1
 			ON CONFLICT (target_type, content_id) DO UPDATE
-			SET priority = GREATEST(metadata_refresh_debt.priority, EXCLUDED.priority),
+			SET match_folder_id = COALESCE(EXCLUDED.match_folder_id, metadata_refresh_debt.match_folder_id),
+			    match_request_id = COALESCE(EXCLUDED.match_request_id, metadata_refresh_debt.match_request_id),
+			    priority = GREATEST(metadata_refresh_debt.priority, EXCLUDED.priority),
 			    reason_mask = metadata_refresh_debt.reason_mask | EXCLUDED.reason_mask,
 			    next_refresh_at = LEAST(metadata_refresh_debt.next_refresh_at, EXCLUDED.next_refresh_at),
 			    attempt_count = GREATEST(metadata_refresh_debt.attempt_count, EXCLUDED.attempt_count),

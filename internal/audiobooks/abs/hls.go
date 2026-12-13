@@ -59,8 +59,9 @@ const (
 	hlsPlaylistName       = "output.m3u8"
 	hlsPlaylistMimeType   = "application/vnd.apple.mpegurl"
 	hlsSegmentMimeType    = "video/mp2t"
-	// hlsCacheControl is what Audiobookshelf's sendFile sends.
-	hlsCacheControl = "public, max-age=0"
+	// hlsCacheControl forbids shared and private caches from storing an
+	// authorized session's HLS playlist or segments.
+	hlsCacheControl = "private, no-store"
 	// hlsIdleTimeout ends a local transcode no request has used for this
 	// long. The session stays open; its next request starts a transcode at
 	// the segment it asks for.
@@ -384,7 +385,7 @@ func hlsPlaylist(duration float64) []byte {
 func serveHLSPlaylist(w http.ResponseWriter, r *http.Request, playlist []byte, modTime time.Time) {
 	header := w.Header()
 	header.Set("Content-Type", hlsPlaylistMimeType)
-	header.Set("Cache-Control", hlsCacheControl+", no-transform")
+	setABSMediaNoStore(header, hlsCacheControl+", no-transform")
 	httpstream.AddVary(header, "Accept-Encoding")
 	if r.Header.Get("Range") != "" && !httpstream.CodingAcceptable(r.Header.Values("Accept-Encoding"), "identity") {
 		r = r.Clone(r.Context())
@@ -444,6 +445,7 @@ func hlsSegmentNumber(name string) (int, bool) {
 // session that is not transcoded, closed or expired, or whose book the
 // session's profile can no longer see, answers 404.
 func (h *Handler) handleHLSFile(w http.ResponseWriter, r *http.Request) {
+	setABSMediaNoStore(w.Header(), hlsCacheControl)
 	sid, name := chi.URLParam(r, "sid"), chi.URLParam(r, "file")
 	ext := filepath.Ext(name)
 	if ext != ".ts" && ext != ".m3u8" {
@@ -552,7 +554,7 @@ func (s *hlsStreams) serveSegment(w http.ResponseWriter, r *http.Request, sid st
 	}
 	defer func() { _ = lease.Close() }()
 	w.Header().Set("Content-Type", hlsSegmentMimeType)
-	w.Header().Set("Cache-Control", hlsCacheControl)
+	setABSMediaNoStore(w.Header(), hlsCacheControl)
 	sw := httpstream.NewRollingDeadlineWriter(w)
 	http.ServeContent(sw, r, "output-"+strconv.Itoa(segment)+".ts", lease.Info.ModTime(), lease.File)
 	if r.Method == http.MethodGet && sw.CompletedFullResponse(lease.Info.Size()) {

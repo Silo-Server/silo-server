@@ -50,6 +50,58 @@ func TestRegisteredTag(t *testing.T) {
 	}
 }
 
+func TestTranslationTag(t *testing.T) {
+	valid := map[string]string{
+		"en": "en", "EN": "en", "  en  ": "en", "eng": "en",
+		"de": "de", "ger": "de", "deu": "de", "fr": "fr",
+		"es": "es", "es-419": "es-419", "es-ES": "es-ES",
+		"pt-BR": "pt-BR", "pt_br": "pt-BR", "pt-PT": "pt-PT",
+		"zh-Hans": "zh-Hans", "zh-Hant": "zh-Hant",
+		"zh-CN": "zh-CN", "zh-TW": "zh-TW", "zh-Hans-CN": "zh-Hans-CN", "zh-Hant-TW": "zh-Hant-TW",
+		"sr-Latn": "sr-Latn", "sr-Cyrl": "sr-Cyrl", "sr-Latn-RS": "sr-Latn-RS",
+		"nb": "nb", "nn": "nn", "no": "no",
+		"en-US": "en-US", "en_US": "en-US", "en-GB": "en-GB", "fr-CA": "fr-CA",
+		"fil": "fil", "tl": "fil", "iw": "he", "yue": "yue",
+		// Suppress-scripts stay, as in CanonicalTag: settings store en-Latn-US
+		// that way and localization reads use that key.
+		"en-Latn": "en-Latn", "en-Latn-US": "en-Latn-US", "ru-Cyrl": "ru-Cyrl", "pt-Latn-BR": "pt-Latn-BR",
+		// UN M.49 numeric regions, including OS world locales.
+		"ar-001": "ar-001", "ar_001": "ar-001", "en-001": "en-001", "en-150": "en-150",
+	}
+	for in, want := range valid {
+		got := TranslationTag(in)
+		if got != want {
+			t.Errorf("TranslationTag(%q) = %q, want %q", in, got, want)
+		}
+		if canon := CanonicalTag(in); got != canon {
+			t.Errorf("TranslationTag(%q) = %q differs from CanonicalTag = %q", in, got, canon)
+		}
+	}
+
+	rejected := []string{
+		"", "   ", "english", "not a language",
+		// Private-use tags and subtags.
+		"x-foo", "x-custom-1", "x-silo-original",
+		"en-x-1", "en-x-2", "en-US-x-private",
+		// Extensions.
+		"en-u-foo", "en-u-co-phonebk", "ar-EG-u-nu-latn", "en-t-en", "en-a-123",
+		// Variants and grandfathered tags.
+		"en-1234", "en-aaaaa", "en-1996", "ca-ES-valencia", "en-GB-oxendict", "en-GB-oed", "i-klingon",
+		// Extlangs.
+		"en-aaa", "en-fra", "zh-cmn", "zh-yue",
+		// Unknown, private-use, or non-linguistic primary/script/region subtags, plus alphabetic region groups.
+		"zz", "qq", "qaa", "qtz", "und", "und-US", "mul", "zxx", "mis", "root",
+		"en-Qaaa", "en-Abcd", "en-Zinh", "en-Zmth", "en-Zsye", "en-Zsym", "en-Zxxx", "en-Zyyy", "en-Zzzz",
+		"en-AA", "en-QM", "en-XA", "en-XB", "en-ZZ", "en-QO", "en-000", "en-999",
+		"en-EU", "en-UN", "en-EZ",
+	}
+	for _, in := range rejected {
+		if got := TranslationTag(in); got != "" {
+			t.Errorf("TranslationTag(%q) = %q, want empty", in, got)
+		}
+	}
+}
+
 func TestISO6392(t *testing.T) {
 	for in, want := range map[string]string{"en": "eng", "eng": "eng", "pt-BR": "por", "zh-Hant": "zho", "fr": "fra", "fil": "fil", "": "", "und": "", "x-private": "", "unknown": ""} {
 		if got := ISO6392(in); got != want {

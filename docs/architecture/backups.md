@@ -546,9 +546,14 @@ unencrypted copy to this server instead of the S3 bucket, and one of
 
 ## Before upgrades
 
-Every API server runs migrations at startup, and so does `silo --migrate-only`.
-Both run `database.MigrateAtStartup`, which takes a database backup first
-whenever migrations are pending:
+A frontend node serves the native API but leaves migrations to the primary.
+Before opening its listener, it checks that PostgreSQL can call the subtitle
+language and Dolby Vision rule functions. The check runs once. A rollback
+must drain and stop upgraded nodes before dropping those functions.
+
+Integrated and API nodes run `database.MigrateAtStartup` at startup, as does
+`silo --migrate-only`. The sequence includes a backup when migrations are
+pending.
 
 1. Take the wrapper lock (`SILOMIGR`, a session advisory lock on a connection
    of its own, outside the pool), waiting while another server holds it.
@@ -575,9 +580,11 @@ point, the backup or migration in flight is canceled and startup fails.
 goose runs each migration in a transaction unless it is marked
 `-- +goose NO TRANSACTION`, so a canceled transactional migration rolls
 back. A `NO TRANSACTION` migration (a concurrent index build, a backfill
-that commits in batches) can stop with its earlier statements committed:
-the next start runs it again, and the `before-upgrade` backup is the way
-back to the database as it was before any of them ran.
+that commits in batches) can stop with its earlier statements committed.
+Goose has no record of that unfinished version, so `DownTo` skips it and
+can leave an index that PostgreSQL still updates on writes. The next start
+retries the migration. Restoring the `before-upgrade` backup returns the
+database to its state before any of those statements ran.
 
 A start after failed migrations does not back up the database those
 migrations left. It keeps the earlier attempt's backup, logging its id, when
@@ -710,7 +717,7 @@ users/<account id>.json           version 2 and later
 blobs/<object key>
 ```
 
-`restore-set.json` has `format: "silo-restore-set"`, `version` (9: version 2
+`restore-set.json` has `format: "silo-restore-set"`, `version` (10: version 2
 added the users section; version 3 the home sections section, template
 collections in `collections.json`, and an omitted item's `cause` and
 `error`; version 4 a home section's `web_only`; version 5 no new field, but a
@@ -720,10 +727,10 @@ libraries; version 6 a home section's `title_key` and `title_args`; version 7
 a rating's `score`, 1 to 10, in place of its whole stars; version 8 a
 library's `episode_order_provider`, and an episode reference's `season` and
 `episode` in its provider's default order, which restore matches by, rather
-than the numbers a series shown in another order shows; version 9 no new
-field, but a collection's items may name episodes and seasons as well as
-titles, so an older reader would drop them as unknown titles), the source
-server id and name, Silo version, creation time, `SECRET_KEY` check value, and
+than the numbers a series shown in another order shows. Version 9 added a
+library's `trickplay_generate`. In version 10 a collection can include
+episode and season IDs, which older readers would drop as unknown titles),
+the source server id and name, Silo version, creation time, `SECRET_KEY` check value, and
 a section index: for each section its item count, each of its files with
 size and SHA-256, and the blob keys its documents reference. Plugin archive
 digests are computed in the snapshot (`sha256(archive_bytes)`), so the index
@@ -745,15 +752,17 @@ instead of failing on what it does not know, and a set that claims an older
 version while holding something added later (`users` in version 1,
 `home_sections` or template collections in version 2, a `web_only` section
 in version 3, a `title_key` section in version 5, a library episode order in
-version 7) is refused. A set without
-`web_only` reads it as false, the column's default. A set without `title_key`
+version 7, or a library's `trickplay_generate` in version 8) is refused.
+A set without `trickplay_generate` defaults to generating previews. A set
+without `web_only` reads it as false, the column's default. A set without `title_key`
 reads every title as typed text, so a restored title never gains a key; a
 keyed title keeps its key and arguments when a restore creates or replaces the
 section. A restore never takes a key away: replacing a section with a title
 that has no key leaves the key the section already has when the title is the
 same text, because the two then show the same English, and a set written
 before version 6 cannot say whether its title was typed. The restore preview
-reports a section that differs only by its key as changed. Readers accept versions 1 to 9; version 9 is always written.
+reports a section that differs only by its key as changed. Silo reads
+versions 1 to 10 and always writes version 10.
 
 | Section | Holds | Blob prefixes |
 |---|---|---|

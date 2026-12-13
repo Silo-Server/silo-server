@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { captureProfileRequestContext } from "@/api/client";
 import { V2ProblemError } from "@/api/v2/request";
 import { useT, type Translate } from "@/i18n";
@@ -106,7 +106,8 @@ import {
   nodeUsesVideoToolbox,
 } from "./adminNodesPresentation";
 import { NodeRoutingSettings } from "@/pages/admin-settings/NodeRoutingSettings";
-import { AddMacDialog } from "@/components/admin/nodes/AddMacDialog";
+import { AddMacNode, type AddMacStage } from "@/components/admin/nodes/AddMacNode";
+import { ChoiceOption } from "@/components/ChoiceOption";
 import { NodePathMappings } from "@/components/admin/nodes/NodePathMappings";
 import {
   isIncompleteNodePathMapping,
@@ -903,8 +904,6 @@ interface NodeSectionProps {
   onSetDrain: (node: StreamNode, requested: boolean) => void;
   settingDrainId: StreamNode["id"] | null;
   onKey?: (node: StreamNode) => void;
-  /** Opens Add a Mac; only against a server that can pair a Mac. */
-  onAddMac?: () => void;
 }
 
 function NodeSection({
@@ -925,7 +924,6 @@ function NodeSection({
   onSetDrain,
   settingDrainId,
   onKey,
-  onAddMac,
 }: NodeSectionProps) {
   const t = useT();
   const addLabel =
@@ -944,16 +942,9 @@ function NodeSection({
           </h2>
           <Badge variant="secondary">{nodes.length}</Badge>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {onAddMac ? (
-            <Button size="sm" variant="outline" onClick={onAddMac}>
-              <Plus className="me-1 h-4 w-4" /> {t("web.admin.nodes.addMac.button")}
-            </Button>
-          ) : null}
-          <Button size="sm" onClick={onAdd}>
-            <Plus className="me-1 h-4 w-4" /> {addLabel}
-          </Button>
-        </div>
+        <Button size="sm" onClick={onAdd}>
+          <Plus className="me-1 h-4 w-4" /> {addLabel}
+        </Button>
       </div>
 
       {infoBanner}
@@ -1093,6 +1084,7 @@ function NodeForm({
   canSetPathMappings,
   onClose,
   onCreated,
+  onSavingChange,
 }: {
   node: StreamNode | null;
   nodeType: NodeType;
@@ -1110,6 +1102,8 @@ function NodeForm({
   onClose: () => void;
   /** Called with the stored node after a create succeeds, once the form has closed. */
   onCreated?: (created: { id: string; name: string }) => void;
+  /** Reports whether a save is in flight. */
+  onSavingChange?: (saving: boolean) => void;
 }) {
   const t = useT();
   // Fields the node declares from its own environment: shown read-only, and
@@ -1196,6 +1190,7 @@ function NodeForm({
   const createMutation = useCreateNode();
   const updateMutation = useUpdateNode();
   const isPending = createMutation.isPending || updateMutation.isPending;
+  useEffect(() => onSavingChange?.(isPending), [isPending, onSavingChange]);
 
   const urlPlaceholder =
     nodeType === "proxy" ? "https://proxy1.example.com" : "http://10.0.0.5:8082";
@@ -1733,6 +1728,50 @@ function NodeKeyDialog({ target, onClose }: { target: NodeKeyTarget; onClose: ()
   );
 }
 
+/** How a new transcode node runs: the Silo image in a container, or a Mac paired through the Silo Node app. */
+type TranscodeNodeKind = "container" | "mac";
+
+function TranscodeNodeKindPicker({
+  kind,
+  disabled,
+  onSelect,
+}: {
+  kind: TranscodeNodeKind;
+  disabled: boolean;
+  onSelect: (kind: TranscodeNodeKind) => void;
+}) {
+  const t = useT();
+  const name = useId();
+  return (
+    <div
+      role="radiogroup"
+      aria-label={t("web.admin.nodes.addTranscode.kindLabel")}
+      className="grid gap-2 sm:grid-cols-2"
+    >
+      <ChoiceOption
+        name={name}
+        value="container"
+        selected={kind === "container"}
+        disabled={disabled}
+        title={t("web.admin.nodes.addTranscode.container")}
+        onSelect={onSelect}
+      >
+        {t("web.admin.nodes.addTranscode.containerHint")}
+      </ChoiceOption>
+      <ChoiceOption
+        name={name}
+        value="mac"
+        selected={kind === "mac"}
+        disabled={disabled}
+        title={t("web.admin.nodes.addTranscode.mac")}
+        onSelect={onSelect}
+      >
+        {t("web.admin.nodes.addTranscode.macHint")}
+      </ChoiceOption>
+    </div>
+  );
+}
+
 export default function AdminNodes() {
   const t = useT();
   const { data: nodes = [], isLoading } = useAdminNodes();
@@ -1751,7 +1790,9 @@ export default function AdminNodes() {
   const toggleMutation = useToggleNode();
   const { data: nodeCapabilities } = useAdminNodeCapabilities();
   const [keyTarget, setKeyTarget] = useState<NodeKeyTarget | null>(null);
-  const [addMacOpen, setAddMacOpen] = useState(false);
+  const [transcodeKind, setTranscodeKind] = useState<TranscodeNodeKind>("container");
+  const [macStage, setMacStage] = useState<AddMacStage>("form");
+  const [formSaving, setFormSaving] = useState(false);
   const canPairMac = nodeCapabilities?.mac_pairing === true;
   // Key controls appear only against a server that can issue keys.
   const canIssueKeys = nodeCapabilities?.node_keys === true;
@@ -1790,11 +1831,21 @@ export default function AdminNodes() {
   const resolvedNodeType: NodeType = editingNode
     ? (editingNode.type as NodeType)
     : (addingNodeType ?? "proxy");
+  // Adding a transcode node offers a Mac as well, against a server that can pair one.
+  const offerMac = canPairMac && editingNode === null && resolvedNodeType === "transcode";
+  const showMac = offerMac && transcodeKind === "mac";
+  // The choice stays put while either form is saving, so switching never drops
+  // a request in flight, and goes once a pairing exists.
+  const showKindPicker = offerMac && !(showMac && macStage === "paired");
+  const kindPickerDisabled = showMac ? macStage === "creating" : formSaving;
 
   function handleAdd(type: NodeType) {
     setFormVersion((version) => version + 1);
     setAddingNodeType(type);
     setEditingNode(null);
+    setTranscodeKind("container");
+    setMacStage("form");
+    setFormSaving(false);
     setDialogOpen(true);
   }
 
@@ -1882,7 +1933,6 @@ export default function AdminNodes() {
         activeGroup={activeGroup}
         onClearGroup={() => setGroupFilter(null)}
         onAdd={() => handleAdd("transcode")}
-        onAddMac={canPairMac ? () => setAddMacOpen(true) : undefined}
         onEdit={handleEdit}
         onDelete={handleDelete}
         onToggle={(node) => toggleMutation.mutate(node)}
@@ -1913,7 +1963,7 @@ export default function AdminNodes() {
       </section>
 
       <Dialog open={dialogOpen} onOpenChange={handleDialogChange}>
-        <DialogContent>
+        <DialogContent className={offerMac ? "sm:max-w-xl" : undefined}>
           <DialogHeader>
             <DialogTitle>
               {editingNode
@@ -1923,33 +1973,44 @@ export default function AdminNodes() {
                   : t("web.admin.nodes.formDialog.addTranscodeTitle")}
             </DialogTitle>
           </DialogHeader>
-          <NodeForm
-            key={formVersion}
-            node={editingNode}
-            nodeType={resolvedNodeType}
-            defaultGroup={activeGroup ?? ""}
-            canSetSourceAccess={nodeCapabilities?.source_access === true}
-            canSetPathMappings={nodeCapabilities?.path_mappings === true}
-            onClose={() => handleDialogChange(false)}
-            // A new transcode node takes no work until it has a key, so offer
-            // one straight away.
-            onCreated={
-              resolvedNodeType === "transcode" && canIssueKeys
-                ? (created) => setKeyTarget({ node: created, rotate: false })
-                : undefined
-            }
-          />
+          {/* One picker in one place, so a radio keeps focus when the form below it changes. */}
+          {showKindPicker ? (
+            <TranscodeNodeKindPicker
+              kind={transcodeKind}
+              disabled={kindPickerDisabled}
+              onSelect={setTranscodeKind}
+            />
+          ) : null}
+          {showMac ? (
+            <AddMacNode
+              key={formVersion}
+              defaultGroup={activeGroup ?? ""}
+              onStageChange={setMacStage}
+              onClose={() => handleDialogChange(false)}
+            />
+          ) : (
+            <NodeForm
+              key={formVersion}
+              node={editingNode}
+              nodeType={resolvedNodeType}
+              defaultGroup={activeGroup ?? ""}
+              canSetSourceAccess={nodeCapabilities?.source_access === true}
+              canSetPathMappings={nodeCapabilities?.path_mappings === true}
+              onClose={() => handleDialogChange(false)}
+              // A new transcode node takes no work until it has a key, so offer
+              // one straight away.
+              onCreated={
+                resolvedNodeType === "transcode" && canIssueKeys
+                  ? (created) => setKeyTarget({ node: created, rotate: false })
+                  : undefined
+              }
+              onSavingChange={setFormSaving}
+            />
+          )}
         </DialogContent>
       </Dialog>
 
       {keyTarget && <NodeKeyDialog target={keyTarget} onClose={() => setKeyTarget(null)} />}
-      {canPairMac && (
-        <AddMacDialog
-          open={addMacOpen}
-          onOpenChange={setAddMacOpen}
-          defaultGroup={activeGroup ?? ""}
-        />
-      )}
     </div>
   );
 }

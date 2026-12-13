@@ -3,6 +3,12 @@
 The native library administration operations are acting-admin operations. Their
 complete request and response schemas are generated in `contracts/api/v2/openapi.json`.
 
+`POST /api/v2/libraries` accepts an optional `providers` object with the
+same `levels` array as `PUT /api/v2/libraries/{id}/providers`. The server
+saves the folder and its providers together before it starts monitoring or
+queues the first scan. If a provider entry fails to save, creation fails and
+the path stays available. Omitting `providers` uses the library type's defaults.
+
 `GET /api/v2/libraries/roots`, `GET /api/v2/libraries/skipped-roots`,
 `GET /api/v2/libraries/stale-ids`, and `GET /api/v2/libraries/unmatched-items` return
 `{items, page, total}` collections, where `total`
@@ -21,6 +27,13 @@ pages. Percent signs and underscores are literal characters.
 | Skipped roots | Root path, library name, reason | None |
 | Stale IDs | Title, provider, provider ID, library name | Actionable provider IDs only |
 | Unmatched items | Title, type, status, library name | Optional `ignored` |
+
+The roots list holds one item per scanned group and is ordered by the group's
+`last_seen_at`, newest first: the last time a scan changed what it records for that
+group. A scan that finds a group unchanged leaves the time alone, except that a full
+scan can rewrite a group with files under two separate library paths, because each
+path infers the group from its own files. A group that no scan has changed since the
+upgrade keeps the time it was last seen before the upgrade.
 
 The web administration page loads diagnostics when their section opens. It requests
 more results through **Load more** and starts a new first page when the search changes.
@@ -133,9 +146,16 @@ is ignored. `state` is the first that applies:
 
 `GET /api/v2/libraries/capabilities` (`getLibraryCapabilities`, administrators
 only) is the feature-detection document for these library features; it answers
-`realtime_monitoring: true`, `trickplay: true`, and `ignore_unmatched: true` (the
-unmatched-item ignore operations above) alongside the common capability members. `trickplay_supported` reports whether public asset storage is configured,
-so administrators can enable seek previews when creating the first library.
+`realtime_monitoring: true`, `trickplay: true`, `trickplay_sidecars: true`, and
+`ignore_unmatched: true` (the unmatched-item ignore operations above) alongside
+the common capability members. `trickplay_sidecars` covers the library's
+`trickplay_generate` setting: on (the default when omitted on create), Silo
+imports a Jellyfin `.trickplay` folder or Emby/Roku `.bif` file beside a video
+and makes previews with FFmpeg for files without one; off, it only imports
+sidecars and keeps the FFmpeg previews it already made (see
+[trickplay](architecture/trickplay.md#sidecars)). `trickplay_supported` reports
+whether public asset storage is configured, so administrators can enable seek
+previews when creating the first library.
 
 Scans the monitor queues carry the trigger `realtime_monitor`.
 

@@ -631,6 +631,25 @@ func (p *AdminInsightsProvider) Titles(ctx context.Context, q AdminInsightsTitle
 	})
 }
 
+// Problems caches a preset range with no client, platform, device, method or
+// reason filter, per group_by; every other read goes to the database.
+func (p *AdminInsightsProvider) Problems(ctx context.Context, q AdminInsightsProblemsQuery) (*AdminInsightsProblems, error) {
+	if p == nil || p.pool == nil {
+		return nil, ErrAdminDashboardUnavailable
+	}
+	if !insightsWindowCacheable(q.Range) || insightsProblemsFiltered(q) {
+		return queryAdminInsightsProblems(ctx, p.pool, q)
+	}
+	groupBy, err := normalizeInsightsProblemsGroupBy(q.GroupBy)
+	if err != nil {
+		return nil, err
+	}
+	key := fmt.Sprintf("%sproblems:%s:g=%s", adminInsightsCacheKeyPrefix, insightsScopeKey(q.AdminInsightsWindowQuery), groupBy)
+	return cachedInsightsRead(ctx, p, key, func(ctx context.Context) (*AdminInsightsProblems, error) {
+		return queryAdminInsightsProblems(ctx, p.pool, q)
+	})
+}
+
 func (p *AdminInsightsProvider) Library(ctx context.Context, q AdminInsightsWindowQuery) (*AdminInsightsLibrary, error) {
 	if p == nil || p.pool == nil {
 		return nil, ErrAdminDashboardUnavailable

@@ -712,6 +712,16 @@ func TestReadRestoreSetReadsEveryFormatVersion(t *testing.T) {
 			}
 		}
 	}
+	trickplay := func(index *RestoreSetIndex, entries *[]testEntry) {
+		for _, e := range *entries {
+			if e.name == librariesDocumentName {
+				var doc LibrariesDocument
+				_ = json.Unmarshal(e.data, &doc)
+				doc.Libraries[0].TrickplayGenerate = new(bool)
+				setDocument(index, *entries, librariesDocumentName, mustJSON(doc), len(doc.Libraries))
+			}
+		}
+	}
 	read := func(index RestoreSetIndex, entries []testEntry) error {
 		_, err := ReadRestoreSet(context.Background(), bytes.NewReader(buildTar(t, index, entries)), ReadOptions{})
 		return err
@@ -736,6 +746,9 @@ func TestReadRestoreSetReadsEveryFormatVersion(t *testing.T) {
 		{"version 5 without title keys", 5, titleKey(""), true},
 		{"version 5 with a title key", 5, titleKey("home.section.recentlyAddedIn"), false},
 		{"version 6 with a title key", 6, titleKey("home.section.recentlyAddedIn"), true},
+		{"version 8 with trickplay generation", 8, trickplay, false},
+		{"version 9 with trickplay generation", 9, trickplay, true},
+		{"version 10 with trickplay generation", 10, trickplay, true},
 		{"version 2 with home sections", 2, func(i *RestoreSetIndex, e *[]testEntry) { dropTemplates(i, e) }, false},
 		{"version 2 with template collections", 2, func(i *RestoreSetIndex, e *[]testEntry) { dropSection(i, e, SectionHomeSections) }, false},
 	} {

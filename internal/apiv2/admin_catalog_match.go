@@ -2,6 +2,7 @@ package apiv2
 
 import (
 	"context"
+	"net/http"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	"github.com/Silo-Server/silo-server/internal/metadata"
@@ -113,7 +114,9 @@ func registerAdminCatalogMatch(reg *Registry) {
 		}
 		return &AdminMatchSearchOutput{Body: AdminMatchCandidates{Candidates: rows, Truncated: truncated}}, nil
 	})
-	Register(reg, op("apply", "applyAdminItemMatch"), func(ctx context.Context, in *AdminMatchApplyInput) (*AdminMatchApplyOutput, error) {
+	apply := op("apply", "applyAdminItemMatch")
+	apply.Errors = append(apply.Errors, http.StatusConflict)
+	Register(reg, apply, func(ctx context.Context, in *AdminMatchApplyInput) (*AdminMatchApplyOutput, error) {
 		if reg.deps.AdminCatalogMatch == nil {
 			return nil, unavailable("item matching")
 		}
