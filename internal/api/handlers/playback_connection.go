@@ -404,6 +404,8 @@ func (h *PlaybackHandler) rankPlaybackVersionsV3(ctx context.Context, f alternat
 }
 
 // firstCopyVideoVersionV3 plans already probed versions in preference order.
+// accepts observes refusals too, so the buffering search can carry an audio
+// refusal into the next candidate.
 func (h *PlaybackHandler) firstCopyVideoVersionV3(ctx context.Context, f *alternateFallbackV3, req playback.StartRequestV3, versions []*models.MediaFile, accepts func(*alternateCandidateV3) bool) (alternateCandidateV3, bool) {
 	for _, file := range versions {
 		candidate, subtitleDropped, ok := h.planProbedAlternateCandidateV3(ctx, *f, req, file, true)

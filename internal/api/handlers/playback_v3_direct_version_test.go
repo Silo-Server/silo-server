@@ -22,6 +22,7 @@ type directPlayVersionCaseV3 struct {
 	hdr              bool
 	wantOriginal     bool
 	wantWarnings     []string
+	preferAudio      bool
 }
 
 func TestPlanStartV3PrefersDirectPlayVersion(t *testing.T) {
@@ -54,6 +55,16 @@ func TestPlanStartV3PrefersDirectPlayVersion(t *testing.T) {
 		{name: "HDR copy remux exceeds device resolution", oversizedSibling: true, audioConversion: true, hdr: true, wantMethod: playback.PlayRemux, change: func(req *playback.StartRequestV3, _ *models.MediaFile) {
 			delete(req.ClientPlaybackContext.Deliveries, playback.DeliveryClassOriginalHTTPV3)
 		}},
+		{name: "copy remux refines preferred audio", wantMethod: playback.PlayRemux, audioConversion: true, preferAudio: true,
+			change: func(req *playback.StartRequestV3, sibling *models.MediaFile) {
+				delete(req.ClientPlaybackContext.Deliveries, playback.DeliveryClassOriginalHTTPV3)
+				req.AudioTrackIndex = nil
+				sibling.CodecAudio = "ac3"
+				sibling.AudioTracks = []models.AudioTrack{
+					{Language: "eng", Codec: "ac3", Channels: 2, Layout: "stereo", Default: true},
+					{Language: "en", Codec: "aac", Channels: 2, Layout: "stereo"},
+				}
+			}},
 		{name: "copy remux", wantMethod: playback.PlayRemux, change: func(req *playback.StartRequestV3, sibling *models.MediaFile) {
 			delete(req.ClientPlaybackContext.Deliveries, playback.DeliveryClassOriginalHTTPV3)
 			sibling.Container = "mkv"
@@ -151,7 +162,13 @@ func testDirectPlayVersionV3(t *testing.T, tt directPlayVersionCaseV3) {
 	r := httptest.NewRequest(http.MethodPost, "/", nil)
 	r = r.WithContext(access.SetScope(r.Context(), access.Scope{AllowedLibraryIDs: []int{1}}))
 	settings := playback.PlannerSettingsV3{TranscodeEnabled: true, Allow4KTranscode: !tt.oversizedSibling}
-	planned, warnings := handler.planStartV3(r, planningV3{plannerRequestedFile: source, settings: settings}, req, source, source, 0)
+	planning := planningV3{plannerRequestedFile: source, settings: settings}
+	wantAudio := 0
+	if tt.preferAudio {
+		planning.preferredAudio = new(0)
+		wantAudio = 1
+	}
+	planned, warnings := handler.planStartV3(r, planning, req, source, source, 0)
 	wantID, wantMethod := sibling.ID, tt.wantMethod
 	if wantMethod == "" {
 		wantID, wantMethod = source.ID, playback.PlayTranscode
@@ -159,7 +176,7 @@ func testDirectPlayVersionV3(t *testing.T, tt directPlayVersionCaseV3) {
 	if tt.wantOriginal {
 		wantID = source.ID
 	}
-	checkDirectPlayVersionPlan(t, planned, warnings, source.ID, wantID, wantMethod, tt.wantWarnings)
+	checkDirectPlayVersionPlan(t, planned, warnings, source.ID, wantID, wantMethod, tt.wantWarnings, wantAudio)
 	if tt.hdr && planned.result.Plan.EffectiveRecipe.DynamicRange != playback.DynamicRangeHDR10V3 {
 		t.Fatal("expected the copy remux to preserve HDR10")
 	}
@@ -187,7 +204,7 @@ func configureHDRCopyVersionsV3(req *playback.StartRequestV3, versions []*models
 	req.ClientPlaybackContext.Deliveries[playback.DeliveryClassHLSV3] = hls
 }
 
-func checkDirectPlayVersionPlan(t *testing.T, planned alternateCandidateV3, warnings []playback.DegradationWarningV3, sourceID, wantID int, wantMethod playback.PlayMethod, wantWarnings []string) {
+func checkDirectPlayVersionPlan(t *testing.T, planned alternateCandidateV3, warnings []playback.DegradationWarningV3, sourceID, wantID int, wantMethod playback.PlayMethod, wantWarnings []string, wantAudio int) {
 	t.Helper()
 	plan := planned.result.Plan
 	if plan == nil {
@@ -216,7 +233,7 @@ func checkDirectPlayVersionPlan(t *testing.T, planned alternateCandidateV3, warn
 	if !slices.Equal(gotWarnings, wantWarnings) {
 		t.Fatalf("plan warnings = %v, want %v", gotWarnings, wantWarnings)
 	}
-	if plan.SelectedTracks.Audio == nil || plan.SelectedTracks.Audio.ID != playback.TrackIDV3(wantID, "audio", 0) ||
+	if plan.SelectedTracks.Audio == nil || plan.SelectedTracks.Audio.ID != playback.TrackIDV3(wantID, "audio", wantAudio) ||
 		plan.SelectedTracks.Subtitle == nil || plan.SelectedTracks.Subtitle.ID != playback.TrackIDV3(wantID, "subtitle", 0) {
 		t.Fatal("expected selected audio and subtitle to be preserved")
 	}
