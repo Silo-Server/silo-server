@@ -225,11 +225,8 @@ func TestSeriesRootRescanRetriesInterruptedEpisodeLinkDB(t *testing.T) {
 		nil, files, NewSkippedRootRepository(pool), nil, catalog.NewRootClaimRepository(pool))
 	worker := NewMatchWorker(service, files, 1, 1, 0)
 	worker.SetSeriesRootClaimer(queue, true)
-	repair := func(episode string, number int) {
+	process := func(episode string, number int) {
 		t.Helper()
-		if err := queue.SyncInScope(ctx, folder, season); err != nil {
-			t.Fatal(err)
-		}
 		// An unchanged scan skips the quiet-window flush before claiming.
 		jobs, err := queue.ClaimByFolderAndPathPrefix(ctx, folder, season, 1, time.Time{})
 		if err != nil || len(jobs) != 1 || jobs[0].ObservedRootPath != root || jobs[0].RerunRequested {
@@ -247,7 +244,32 @@ func TestSeriesRootRescanRetriesInterruptedEpisodeLinkDB(t *testing.T) {
 			t.Fatalf("missing episode link or membership for %s: %v", episode, err)
 		}
 	}
+	repair := func(episode string, number int) {
+		t.Helper()
+		if err := queue.SyncInScope(ctx, folder, season); err != nil {
+			t.Fatal(err)
+		}
+		process(episode, number)
+	}
 	repair(episode, 2)
+
+	// A secondary provider supplied this slot before its file arrived.
+	relisted := "episode-tvdb-" + tvdb + "-1-6"
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO episodes (content_id, series_id, season_number, episode_number, title, metadata_source, unlisted)
+		VALUES ($1, $2, 1, 6, 'Secondary', 'provider', true)`, relisted, series); err != nil {
+		t.Fatal(err)
+	}
+	addFile(series, 6)
+	repair(relisted, 6)
+
+	// Before linking, the scanner stores both season zero and unknown as NULL.
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO media_files (media_folder_id, file_path, observed_root_path, file_size, content_id, episode_number)
+		VALUES ($1, $2, $3, 1024, $4, 7)`, folder, season+"/S00E07.mkv", root, series); err != nil {
+		t.Fatal(err)
+	}
+	repair("episode-tvdb-"+tvdb+"-0-7", 7)
 
 	// A split leaves the oldest file on the original series. The other
 	// series already has its placeholder, but its file link was interrupted.
@@ -258,6 +280,11 @@ func TestSeriesRootRescanRetriesInterruptedEpisodeLinkDB(t *testing.T) {
 		VALUES ($1, $2, 1, 4, 'Episode 4', 'scanner_fallback')`, splitEpisode, other); err != nil {
 		t.Fatal(err)
 	}
+	ignored, ignoredTVDB, _ := insertRenumberTestSeries(t, pool, 700_000_000, "Ignored")
+	if _, err := pool.Exec(ctx, `UPDATE media_items SET match_ignored_at = NOW() WHERE content_id = $1`, ignored); err != nil {
+		t.Fatal(err)
+	}
+	addFile(ignored, 8)
 	addFile(other, 4)
 	repair(splitEpisode, 4)
 	if err := queue.SyncForFolder(ctx, folder); err != nil {
@@ -270,11 +297,52 @@ func TestSeriesRootRescanRetriesInterruptedEpisodeLinkDB(t *testing.T) {
 	// Scanning only the repair season must not start matching the whole
 	// root while new files are still arriving in another season.
 	seedSeriesRootScopeFiles(t, pool, folder, []seriesRootScopeFile{{root, "Season 02/S02E01.mkv"}})
-	addFile(series, 5)
+	addFile(other, 5)
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO media_identity_overrides (media_folder_id, scope, file_path, forced_tvdb_id)
+		SELECT media_folder_id, 'file', file_path, CASE WHEN content_id = $2 THEN $3 ELSE $5 END
+		FROM media_files WHERE media_folder_id = $1 AND content_id IN ($2, $4)`, folder, other, otherTVDB, ignored, ignoredTVDB); err != nil {
+		t.Fatal(err)
+	}
 	if err := queue.SyncInScope(ctx, folder, season); err != nil {
 		t.Fatal(err)
 	}
 	if n, err := queue.FlushQuietWindow(ctx, folder, season); err != nil || n != 1 {
 		t.Fatalf("want one root waiting for sibling season, flushed %d: %v", n, err)
+	}
+	process("episode-tvdb-"+otherTVDB+"-1-5", 5)
+	var untouched bool
+	if err := pool.QueryRow(ctx, `SELECT episode_id IS NULL AND content_id = $2
+		FROM media_files WHERE media_folder_id = $1 AND episode_number = 8`, folder, ignored).Scan(&untouched); err != nil || !untouched {
+		t.Fatalf("ignored split file changed: %v", err)
+	}
+	if err := queue.SyncForFolder(ctx, folder); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := queue.CountByFolder(ctx, folder); err != nil || n != 0 {
+		t.Fatalf("mixed split root queued again: %d, %v", n, err)
+	}
+
+	// The library follows TMDB instead of its first provider. An unlisted
+	// row without file numbers stays parked in this order.
+	installation := insertTestInstallation(t, pool, "plugin", true)
+	if _, err := pool.Exec(ctx, `
+		WITH library AS (
+			UPDATE media_folders SET episode_order_provider = 'tmdb' WHERE id = $1
+		), chain AS (
+			INSERT INTO library_provider_chains (media_folder_id, priority, content_level, plugin_installation_id, capability_id)
+			VALUES ($1, 0, 'episode', $2, 'tvdb')
+		), membership AS (
+			INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($3, $1) ON CONFLICT DO NOTHING
+		)
+		UPDATE episodes SET file_season_number = NULL, file_episode_number = NULL
+		WHERE series_id = $3 AND episode_number = 3`, folder, installation, series); err != nil {
+		t.Fatal(err)
+	}
+	if err := queue.SyncForFolder(ctx, folder); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := queue.CountByFolder(ctx, folder); err != nil || n != 0 {
+		t.Fatalf("library order left %d queued roots: %v", n, err)
 	}
 }

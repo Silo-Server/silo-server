@@ -26,26 +26,64 @@ const seriesFileNeedsIdentitySQL = `(
 
 // Enqueue, pruning and both claim paths must agree on unfinished work. A
 // shutdown can interrupt linking before or after placeholder creation.
-// Synthesis can fill an empty slot but cannot replace an episode that
-// occupies the slot in a different order.
+// Synthesis can fill an empty slot or relist a secondary provider's
+// default-order episode. An explicit order or renumbering protects the slot.
 // An unchanged scan skips the quiet-window flush, so a root with only these
 // repairs is due immediately. Existing leases and backoff still apply.
-var seriesFileNeedsMatchSQL = `(` + seriesFileNeedsIdentitySQL + ` OR (
+var seriesFileNeedsMatchSQL = `(` + seriesFileNeedsIdentitySQL + ` OR ` + seriesFileNeedsLinkSQL + `)`
+
+// The scanner writes NULL for season zero until the linker resolves the
+// filename. Only treat an explicit S00E token in the basename as zero.
+var seriesFileNeedsLinkSQL = `(
 		mi.status = 'matched' AND mi.type = 'series'
 		AND mf.episode_id IS NULL AND mf.match_suppressed_at IS NULL
-		AND mf.season_number IS NOT NULL AND mf.episode_number IS NOT NULL
+		AND mf.episode_number IS NOT NULL
+		AND (mf.season_number IS NOT NULL OR mf.file_path ~* '(^|[^[:alnum:]])s00e[0-9]+[^/]*$')
 		AND (EXISTS (
 			SELECT 1 FROM episodes e
+			CROSS JOIN LATERAL (SELECT COALESCE(mf.season_number, 0) AS season_number, mf.episode_number) numbers
 			WHERE e.series_id = mf.content_id
-			  AND ` + catalog.EpisodeNamedByFileSQL("e", "mf", "mf.content_id") + `
+			  AND ` + catalog.EpisodeNamedByFileSQL("e", "numbers", "mf.content_id") + `
 		) OR (mf.episode_number > 0 AND NOT EXISTS (
 			SELECT 1 FROM episodes slot
 			WHERE slot.series_id = mf.content_id
-			  AND slot.season_number = mf.season_number
+			  AND slot.season_number = COALESCE(mf.season_number, 0)
 			  AND slot.episode_number = mf.episode_number
+			  AND NOT (` + relistableEpisodeSlotSQL + `)
 		)))
-	)
 )`
+
+// Keep the stored-order checks in step with relistDefaultOrderEpisodeSlot
+// and seriesShowsOtherNumberingFor. The linker rechecks the live providers
+// and order revision before changing the episode.
+const relistableEpisodeSlotSQL = `
+	slot.unlisted AND slot.file_season_number IS NULL AND slot.provider_numbering IS NULL
+	AND NOT EXISTS (
+		SELECT 1 FROM series_episode_orders o WHERE o.series_id = slot.series_id
+		  AND (o.provider <> '' OR o.order_id <> '' OR o.file_order <> '' OR o.layout <> 'seasons')
+	)
+	AND NOT EXISTS (
+		SELECT 1 FROM episodes listed WHERE listed.series_id = slot.series_id AND NOT listed.unlisted
+		  AND (listed.provider_season_number IS NOT NULL OR listed.file_season_number IS NOT NULL)
+	)
+	AND NOT EXISTS (
+		SELECT 1 FROM (
+			SELECT c.capability_id FROM library_provider_chains c
+			JOIN plugin_installations p ON p.id = c.plugin_installation_id
+			WHERE c.media_folder_id = mf.media_folder_id AND c.content_level = 'episode'
+			  AND c.enabled AND p.enabled AND c.capability_id IN ('tvdb', 'tmdb')
+			ORDER BY c.priority LIMIT 1
+		) first_provider
+		WHERE first_provider.capability_id <> (
+			SELECT f.episode_order_provider FROM media_item_libraries l
+			JOIN media_folders f ON f.id = l.media_folder_id
+			WHERE l.content_id = slot.series_id AND f.enabled AND f.episode_order_provider <> ''
+			ORDER BY f.sort_order, f.id LIMIT 1
+		) OR EXISTS (
+			SELECT 1 FROM episodes listed WHERE listed.series_id = slot.series_id AND NOT listed.unlisted
+			  AND listed.provider_numbering <> first_provider.capability_id
+		)
+	)`
 
 type SeriesRootMatchQueueRepository struct {
 	pool *pgxpool.Pool
