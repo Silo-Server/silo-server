@@ -1885,7 +1885,7 @@ func (s *DetailService) GetItemVersionsWithOptions(ctx context.Context, contentI
 	if target.item != nil && target.item.Type == detailTypeAudiobook {
 		files = s.applyAudiobookChapterOverride(ctx, contentID, files)
 	}
-	versions, _, _, _, _, _, _ := s.buildPlaybackInfo(ctx, files, filter, audioPreferenceContentID, aliases)
+	versions, _, _, _, _, _, _ := s.buildPlaybackInfo(ctx, files, filter, audioPreferenceContentID, target.item, aliases)
 	itemType := detailTypeExtra
 	switch {
 	case target.item != nil:
@@ -3891,6 +3891,7 @@ func (s *DetailService) GetWatchDetail(ctx context.Context, contentID string, fi
 			files,
 			filter,
 			item.ContentID,
+			item,
 			aliases,
 		)
 		detail.Year = item.Year
@@ -3956,6 +3957,7 @@ func (s *DetailService) GetWatchDetail(ctx context.Context, contentID string, fi
 		files,
 		filter,
 		episode.SeriesID,
+		series,
 		aliases,
 	)
 	detail.SeasonNumber = episode.SeasonNumber
@@ -4038,6 +4040,7 @@ func (s *DetailService) buildExtraWatchDetail(ctx context.Context, contentID str
 		filter,
 		extra.ParentID,
 		nil,
+		nil,
 	)
 	if parent, parentErr := s.itemRepo.GetByID(ctx, extra.ParentID); parentErr == nil {
 		if localized, locErr := s.LocalizeItemModel(ctx, parent, filter); locErr == nil {
@@ -4078,6 +4081,7 @@ func (s *DetailService) newWatchDetail(
 	files []*models.MediaFile,
 	filter AccessFilter,
 	audioPreferenceContentID string,
+	item *models.MediaItem,
 	aliases EditionAliases,
 ) *WatchDetail {
 	versions, playbackVariants, subtitles, intro, credits, recap, preview := s.buildPlaybackInfo(
@@ -4085,6 +4089,7 @@ func (s *DetailService) newWatchDetail(
 		files,
 		filter,
 		audioPreferenceContentID,
+		item,
 		aliases,
 	)
 	sortVideoVersions(contentType, versions)
@@ -4459,18 +4464,17 @@ func (s *DetailService) effectiveAudioSelectionWith(
 		seriesPref = r.audioPreference(ctx)
 		preferredLang = r.audioLanguage(ctx, file.MediaFolderID)
 	}
+	if seriesPref != nil {
+		// Only a stored language can validate a saved index. The item's
+		// original language says nothing about a previous track's identity.
+		seriesPref.AudioLanguage = preferredLang
+	}
 	preferredLang, usesOriginal := mediatrack.ResolveAudioLanguage(preferredLang, func() string {
 		if r == nil {
 			return ""
 		}
 		return r.originalLanguage(ctx)
 	})
-	if seriesPref != nil {
-		// The signature/index remain the concrete selection. Language comes
-		// from canonical resolution so a stale legacy language cannot outrank a
-		// profile_series write made through /settings/values.
-		seriesPref.AudioLanguage = preferredLang
-	}
 
 	index := mediatrack.SelectAudioTrack(file.AudioTracks, preferredLang, seriesPref)
 	return effectiveAudioSelection{
@@ -4629,11 +4633,16 @@ func (s *DetailService) buildPlaybackInfo(
 	files []*models.MediaFile,
 	filter AccessFilter,
 	audioPreferenceContentID string,
+	item *models.MediaItem,
 	aliases EditionAliases,
 ) ([]FileVersion, []PlaybackVariant, []SubtitleInfo, *Marker, *Marker, *Marker, *Marker) {
 	// Resolve the request-invariant audio preferences once; a multi-track item
 	// would otherwise re-query the profile/preference rows for every file.
-	return s.buildPlaybackInfoWith(ctx, files, filter, s.newAudioPrefResolver(ctx, filter, audioPreferenceContentID), s.trickplay, true, aliases)
+	audio := s.newAudioPrefResolver(ctx, filter, audioPreferenceContentID)
+	if item != nil {
+		audio.withOriginalLanguage(item.OriginalLanguage)
+	}
+	return s.buildPlaybackInfoWith(ctx, files, filter, audio, s.trickplay, true, aliases)
 }
 
 // buildPlaybackInfoWith is buildPlaybackInfo with a caller-owned audio

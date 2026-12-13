@@ -320,7 +320,7 @@ function LibraryCard({
     const scope = libraryScope(library.id);
 
     try {
-      for (const mutation of buildLibraryPlaybackMutations(nextState)) {
+      for (const mutation of buildLibraryPlaybackMutations(nextState, rollbackState)) {
         if (mutation.value === undefined) {
           try {
             await clearValue.mutateAsync({ key: mutation.key, identity: scope });

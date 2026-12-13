@@ -75,3 +75,23 @@ func TestDetailStreamsFlagTheEffectiveAudioTrack(t *testing.T) {
 		t.Fatalf("default audio streams = %v, DefaultAudioStreamIndex = %d; want only stream 2", defaults, *defaultAudioStreamIndex(version))
 	}
 }
+
+func TestOriginalAudioFallbackPrefersCompatibleMainMix(t *testing.T) {
+	version := catalog.FileVersion{
+		AudioTracks: []models.AudioTrack{
+			{Language: "de", Codec: "aac", Default: true},
+			{Language: "ko", Codec: "truehd"},
+			{Language: "kor", Codec: "ac3"},
+			{Language: "ko", Codec: "aac", Title: "Director commentary"},
+			{Language: "ko", Codec: "aac"},
+		},
+		EffectiveAudioTrackIndex: new(1),
+	}
+	got := preferredAudioStreamIndex(version, DeviceProfile{})
+	if got == nil {
+		t.Fatal("missing fallback stream")
+	}
+	if *got != 2 {
+		t.Fatalf("fallback stream = %d, want Korean AC3 main mix at 2", *got)
+	}
+}

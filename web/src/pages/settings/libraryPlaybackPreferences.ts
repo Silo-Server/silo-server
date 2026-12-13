@@ -170,28 +170,36 @@ export function hasLibraryPlaybackOverride(state: LibraryPlaybackEditorState) {
 }
 
 /**
- * The canonical writes one editor state implies, one per key.
- *
- * "Inherit" is the absence of a row, so it plans a clear rather than a stored
- * sentinel — which is what lets a later change to the profile default reach a
- * library the user never overrode.
+ * Write only changed fields. In particular, editing subtitles must leave an
+ * existing audio alias intact even though the editor displays it as null.
  */
 export function buildLibraryPlaybackMutations(
   state: LibraryPlaybackEditorState,
+  previous: LibraryPlaybackEditorState,
 ): LibraryPlaybackMutation[] {
-  return [
-    planLanguage(SETTING_KEYS.PLAYBACK_AUDIO_LANGUAGE, state.audioLanguage),
-    planLanguage(SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE, state.subtitleLanguage),
-    state.subtitleMode === INHERIT_VALUE
-      ? { key: SETTING_KEYS.PLAYBACK_SUBTITLE_MODE }
-      : { key: SETTING_KEYS.PLAYBACK_SUBTITLE_MODE, value: state.subtitleMode },
-    state.showForcedSubtitles === INHERIT_VALUE
-      ? { key: SETTING_KEYS.PLAYBACK_SHOW_FORCED_SUBTITLES }
-      : {
-          key: SETTING_KEYS.PLAYBACK_SHOW_FORCED_SUBTITLES,
-          value: state.showForcedSubtitles === "on",
-        },
-  ];
+  const mutations: LibraryPlaybackMutation[] = [];
+  if (state.audioLanguage !== previous.audioLanguage) {
+    mutations.push(planLanguage(SETTING_KEYS.PLAYBACK_AUDIO_LANGUAGE, state.audioLanguage));
+  }
+  if (state.subtitleLanguage !== previous.subtitleLanguage) {
+    mutations.push(planLanguage(SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE, state.subtitleLanguage));
+  }
+  if (state.subtitleMode !== previous.subtitleMode) {
+    mutations.push({
+      key: SETTING_KEYS.PLAYBACK_SUBTITLE_MODE,
+      value: state.subtitleMode === INHERIT_VALUE ? undefined : state.subtitleMode,
+    });
+  }
+  if (state.showForcedSubtitles !== previous.showForcedSubtitles) {
+    mutations.push({
+      key: SETTING_KEYS.PLAYBACK_SHOW_FORCED_SUBTITLES,
+      value:
+        state.showForcedSubtitles === INHERIT_VALUE
+          ? undefined
+          : state.showForcedSubtitles === "on",
+    });
+  }
+  return mutations;
 }
 
 // A language field has three states, and the contract spells each differently:

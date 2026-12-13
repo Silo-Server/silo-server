@@ -42,6 +42,20 @@ func TestEffectiveAudioSelectionUnsetPlaysOriginalLanguage(t *testing.T) {
 		{name: "unset without an original-language track keeps the default track", tracks: dubbed, original: "ja", wantIdx: 0, wantLang: "ger"},
 		{name: "the original-language main mix wins over a commentary listed first", tracks: commentaryFirst, original: "ko", wantIdx: 2, wantLang: "kor"},
 		{name: "a regional main mix wins over an exactly tagged commentary", tracks: []models.AudioTrack{{Language: "fr", Default: true}, {Language: "en", Title: "Commentary"}, {Language: "en-US"}}, original: "en", wantIdx: 2, wantLang: "en-US"},
+		{name: "main mix wins over audio description", tracks: []models.AudioTrack{{Language: "en", Title: "Audio Description"}, {Language: "en", Default: true}}, original: "en", wantIdx: 1, wantLang: "en"},
+		{
+			name:     "original language cannot validate a stale track index",
+			tracks:   []models.AudioTrack{{Language: "en", Default: true}, {Language: "en", Title: "Commentary"}},
+			original: "en", wantIdx: 0, wantLang: "en",
+			seed: func(t *testing.T, store userstore.UserStore) {
+				if err := store.SetAudioPreference(t.Context(), userstore.AudioPreference{
+					ProfileID: "profile-1", SeriesID: "movie-1", AudioTrackIndex: 1,
+					TrackSignature: &userstore.AudioTrackSignature{Codec: "aac"},
+				}); err != nil {
+					t.Fatal(err)
+				}
+			},
+		},
 		{name: "an undetermined original language keeps the default track", tracks: []models.AudioTrack{{Language: "ger", Default: true}, {Language: "und"}}, original: "und", wantIdx: 0, wantLang: "ger"},
 		{name: "TMDB's cn matches a Cantonese track", tracks: cantonese, original: "cn", wantIdx: 1, wantLang: "yue"},
 		{

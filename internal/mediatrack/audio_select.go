@@ -101,8 +101,8 @@ func langMatchRank(candidate, preferred string) int {
 // 5. File's default track (first track with Default: true)
 // 6. First track (index 0)
 //
-// Language matches rank exact tag > bare language > another variant of the same
-// language. Track order breaks ties within a language rank. Saved signatures
+// Language matches prefer a main mix, then an exact tag, a bare language tag,
+// then another variant. Track order breaks ties. Saved signatures
 // and compatible saved indices take precedence over language-only preferences.
 //
 // Every step considers only tracks FFmpeg can decode (AudioTrackDecodable)
@@ -241,19 +241,27 @@ func selectSeriesPreferredAudioTrack(tracks []models.AudioTrack, seriesPref *Aud
 	return -1
 }
 
-// bestLanguageTrack returns the best track in a compatible language: a main
-// mix before a commentary, then the closest language rank, then track order.
-// A commentary tagged exactly "en" never beats an "en-US" main mix.
+// IsMainAudioTrack excludes commentary and audio description from automatic
+// substitutions when the file also offers the main mix.
+func IsMainAudioTrack(track models.AudioTrack) bool {
+	title := strings.ToLower(track.Title + " " + track.EmbeddedTitle)
+	return !IsCommentaryTrack(track) && !strings.Contains(title, "descripti")
+}
+
+// Prefer the main mix among compatible tracks, then the closest language tag.
 func bestLanguageTrack(tracks []models.AudioTrack, preferred string) int {
-	best, bestRank, bestCommentary := -1, 3, true
+	best, bestRank, bestMain := -1, 3, false
 	for i, track := range tracks {
 		rank := langMatchRank(track.Language, preferred)
 		if rank < 0 {
 			continue
 		}
-		commentary := IsCommentaryTrack(track)
-		if best < 0 || (bestCommentary && !commentary) || (commentary == bestCommentary && rank < bestRank) {
-			best, bestRank, bestCommentary = i, rank, commentary
+		main := IsMainAudioTrack(track)
+		if main && rank == 0 {
+			return i
+		}
+		if (main && !bestMain) || (main == bestMain && rank < bestRank) {
+			best, bestRank, bestMain = i, rank, main
 		}
 	}
 	return best

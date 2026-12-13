@@ -40,6 +40,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/lang"
 	"github.com/Silo-Server/silo-server/internal/logredact"
 	"github.com/Silo-Server/silo-server/internal/markers"
+	"github.com/Silo-Server/silo-server/internal/mediatrack"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/netaccess"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
@@ -3417,11 +3418,7 @@ func compatTranscodeReasons(source PlaybackMediaSource) []string {
 // buildMediaStreams flags the viewer's effective audio track as default when
 // the version carries one, so IsDefault agrees with DefaultAudioStreamIndex.
 func buildMediaStreams(routeItemID, mediaSourceID string, version catalog.FileVersion) []mediaStreamDTO {
-	var effectiveAudio *int
-	if effective := version.EffectiveAudioTrackIndex; effective != nil && *effective >= 0 && *effective < len(version.AudioTracks) {
-		effectiveAudio = new(len(version.VideoTracks) + *effective)
-	}
-	return buildMediaStreamsWithSelection(routeItemID, mediaSourceID, version, effectiveAudio, nil, "")
+	return buildMediaStreamsWithSelection(routeItemID, mediaSourceID, version, effectiveAudioStreamIndex(version), nil, "")
 }
 
 func buildMediaStreamsWithSelection(routeItemID, mediaSourceID string, version catalog.FileVersion, selectedAudioStreamIndex, selectedSubtitleStreamIndex *int, playSessionID string) []mediaStreamDTO {
@@ -3590,6 +3587,14 @@ func mediaSourceETag(version catalog.FileVersion) string {
 	return hex.EncodeToString(sum[:8])
 }
 
+func effectiveAudioStreamIndex(version catalog.FileVersion) *int {
+	index := version.EffectiveAudioTrackIndex
+	if index == nil || *index < 0 || *index >= len(version.AudioTracks) {
+		return nil
+	}
+	return new(len(version.VideoTracks) + *index)
+}
+
 // defaultAudioStreamIndex is the stream the client should start with: the
 // catalog's per-viewer choice (audio language preference, including the
 // original-language preference, and the series' remembered track) when the
@@ -3599,9 +3604,8 @@ func defaultAudioStreamIndex(version catalog.FileVersion) *int {
 	if len(version.AudioTracks) == 0 {
 		return nil
 	}
-	if effective := version.EffectiveAudioTrackIndex; effective != nil && *effective >= 0 && *effective < len(version.AudioTracks) {
-		value := len(version.VideoTracks) + *effective
-		return &value
+	if index := effectiveAudioStreamIndex(version); index != nil {
+		return index
 	}
 	value := len(version.VideoTracks) + playback.SelectAudioTrack(version.AudioTracks, "", nil)
 	return &value
@@ -3673,44 +3677,17 @@ func preferredAudioStreamIndex(version catalog.FileVersion, profile DeviceProfil
 
 	// Profile does not explicitly support this lossless codec. Find the best
 	// compatible fallback with the same language as the default track.
-	defaultLang := strings.ToLower(strings.TrimSpace(defaultTrack.Language))
-
-	bestIdx := -1
-	bestRank := 0
-
+	bestIdx, bestRank := -1, 0
+	bestSameLanguage := false
 	for i, track := range version.AudioTracks {
 		rank, ok := compatFallbackCodecRank[normalizeCompatToken(track.Codec)]
-		if !ok {
+		if !ok || !mediatrack.IsMainAudioTrack(track) {
 			continue
 		}
-		lang := strings.ToLower(strings.TrimSpace(track.Language))
-		sameLang := lang == defaultLang
-		// Prefer same-language tracks; within each group prefer lower rank number.
-		if bestIdx == -1 {
-			bestIdx = i
-			bestRank = rank
-			if sameLang {
-				bestRank = -rank // negative signals same-language preference
-			}
-		} else {
-			currentSameLang := bestRank < 0
-			if sameLang && !currentSameLang {
-				// Upgrade from cross-language to same-language.
-				bestIdx = i
-				bestRank = -rank
-			} else if sameLang == currentSameLang {
-				// Same language group — pick lower rank (higher quality).
-				effectiveRank := rank
-				effectiveBest := bestRank
-				if sameLang {
-					effectiveRank = -rank
-					effectiveBest = bestRank // already negative
-				}
-				if effectiveRank < effectiveBest {
-					bestIdx = i
-					bestRank = effectiveRank
-				}
-			}
+		sameLanguage := strings.EqualFold(strings.TrimSpace(track.Language), strings.TrimSpace(defaultTrack.Language)) ||
+			mediatrack.LangMatch(track.Language, defaultTrack.Language)
+		if bestIdx < 0 || (sameLanguage && !bestSameLanguage) || (sameLanguage == bestSameLanguage && rank < bestRank) {
+			bestIdx, bestRank, bestSameLanguage = i, rank, sameLanguage
 		}
 	}
 

@@ -84,7 +84,7 @@ export function namedLanguageOptionsFor(
   const indexByLanguage = new Map<string, number>();
   const add = (value: string, replace: boolean) => {
     const trimmed = value.trim();
-    if (!trimmed) return;
+    if (!languagePickerValue(key, trimmed)) return;
     const identity = languageIdentity(trimmed);
     const existing = indexByLanguage.get(identity);
     if (existing !== undefined) {

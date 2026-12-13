@@ -783,9 +783,12 @@ field. With no stored value, the resolver returns all three fields at 100.
 Manifest revision 35 changes what an unset `playback.audio_language` means. Null now plays each
 item's original language, so its `unset_label` reads "Original language". With no saved track for
 the title, playback picks the track in the item's original language, then the track the file flags
-as default, then the first track. `x-silo-original`, the legacy `original` and Jellyfin's
-`OriginalLanguage` remain accepted and mean the same as null. A null stored at `profile_library`,
-`profile_device` or `profile_series` overrides a wider scope's language; deleting the row inherits.
+as default, then the first track. Native settings accept null or `x-silo-original`. The server
+also recognizes legacy stored `original` values and maps Jellyfin's `OriginalLanguage` to that tag.
+When the original language is unknown, all these choices fall back to the file default.
+A null stored at `profile_library`, `profile_device` or `profile_series` overrides a wider scope's
+language. Deleting the row restores inheritance. The library and series preference endpoints
+return `x-silo-original` for an explicit null because writing an empty string clears the override.
 
 ### Explicit values
 

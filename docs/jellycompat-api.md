@@ -162,9 +162,10 @@ BCP 47 tags. Returning an unchanged language choice preserves a native region or
 script preference, such as `pt-BR`; selecting a different language replaces it,
 and an empty or null preference clears it.
 
-`AudioLanguagePreference` `OriginalLanguage` stores the settings-contract tag
-`x-silo-original` and reads back as `OriginalLanguage`; playback then prefers
-each item's original-language audio, as native clients do.
+Setting `AudioLanguagePreference` to `OriginalLanguage` selects each title's
+original language. Silo uses the native tag `x-silo-original` for this choice.
+An unset or cleared audio preference also reads back as `OriginalLanguage`.
+Sending that value back unchanged leaves the stored preference alone.
 
 Movie and episode detail responses select `DefaultSubtitleStreamIndex` from the
 viewer's effective subtitle mode and language, including downloaded subtitles.

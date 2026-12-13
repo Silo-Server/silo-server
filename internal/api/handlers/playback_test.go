@@ -1250,6 +1250,24 @@ func TestStartPlaybackV2AudioLanguageResolvesCanonically(t *testing.T) { //nolin
 		}
 	})
 
+	t.Run("a saved untagged track does not pin commentary on the next episode", func(t *testing.T) {
+		itemOriginalLanguage = "en"
+		t.Cleanup(func() { itemOriginalLanguage = "" })
+		store := newPlaybackTestStore(t)
+		if err := store.SetAudioPreference(t.Context(), userstore.AudioPreference{
+			ProfileID: "profile-1", SeriesID: "series-1", AudioTrackIndex: 1,
+			TrackSignature: &userstore.AudioTrackSignature{Codec: "aac"},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		file := newFile(t)
+		file.ContentID, file.EpisodeID = "", "episode-2"
+		file.AudioTracks[1].Language, file.AudioTracks[1].Title = "eng", "Commentary"
+		if index := startPlayback(t, store, file, "", nil); index != 0 {
+			t.Fatalf("started track %d, want main mix at 0", index)
+		}
+	})
+
 	t.Run("unset with an unknown original language plays the default-flagged track", func(t *testing.T) {
 		store := newPlaybackTestStore(t)
 		file := newFile(t)
