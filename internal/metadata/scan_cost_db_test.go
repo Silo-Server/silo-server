@@ -1298,7 +1298,7 @@ func scanCostScopeBudget(kind string) scanCostBudget {
 		// The scope is one title's folder: its group and locations lie inside it.
 		return scanCostBudget{
 			writes: map[string]scanCostTuples{
-				// legitimate: one batch confirms both versions to a concurrent multi-root scan.
+				// legitimate: one batch confirms both versions to a concurrent full scan.
 				"media_files": {upd: 2},
 			},
 			statements:  map[string]int64{"finalize": 2, "match": 5, "other": 57},
@@ -1310,7 +1310,7 @@ func scanCostScopeBudget(kind string) scanCostBudget {
 	// written either: a complete scan writes only the roots at or under its scope.
 	return scanCostBudget{
 		writes: map[string]scanCostTuples{
-			// legitimate: one batch confirms four episodes to a concurrent multi-root scan.
+			// legitimate: one batch confirms four episodes to a concurrent full scan.
 			"media_files": {upd: 4},
 			// legitimate: checked_at of the item record whose folder digest the narrower scan keeps
 			// (LocalSidecarRepository.AdvanceFolderDigest in internal/metadata/local_sidecar_repo.go); not this arc's to remove.

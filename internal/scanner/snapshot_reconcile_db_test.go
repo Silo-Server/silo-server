@@ -1429,6 +1429,12 @@ func TestFullScanCountsUnseenFilesOnceWhenOneRootDropsDB(t *testing.T) {
 }
 
 func TestFullScanPreservesCatalogItemForRenewedMoveDB(t *testing.T) {
+	t.Run("populated", func(t *testing.T) { checkRenewedMove(t, false) })
+	t.Run("confirmed empty", func(t *testing.T) { checkRenewedMove(t, true) })
+}
+
+func checkRenewedMove(t *testing.T, empty bool) {
+	t.Helper()
 	ctx := t.Context()
 	root := t.TempDir()
 	path := filepath.Join(snapshotReconcileMovie(t, root, "Alpha (2020)", 1), "Alpha (2020).mkv")
@@ -1473,8 +1479,21 @@ func TestFullScanPreservesCatalogItemForRenewedMoveDB(t *testing.T) {
 	if !linked || result.ItemsDeleted != 0 || result.FilesDeleted != 0 {
 		t.Fatalf("renewed move lost its title or file: linked=%v, deleted items=%d files=%d", linked, result.ItemsDeleted, result.FilesDeleted)
 	}
-	// A later complete inventory can abandon the move.
-	if next := snapshotReconcileScan(t, full, folder); next.ItemsDeleted != 1 || next.FilesDeleted != 1 {
-		t.Fatalf("abandoned move: deleted items=%d files=%d, want one each", next.ItemsDeleted, next.FilesDeleted)
+	// A confirmed empty root deletes the files before membership cleanup.
+	wantFiles := 1
+	if empty {
+		if err := os.Rename(root, filepath.Join(t.TempDir(), "aside")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Mkdir(root, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := scan.folderRepo.AllowEmptyCleanupOnce(ctx, folder.ID); err != nil {
+			t.Fatal(err)
+		}
+		wantFiles = 2
+	}
+	if next := snapshotReconcileScan(t, full, folder); next.ItemsDeleted != 1 || next.FilesDeleted != wantFiles {
+		t.Fatalf("abandoned move: deleted items=%d files=%d, want one item and %d files", next.ItemsDeleted, next.FilesDeleted, wantFiles)
 	}
 }

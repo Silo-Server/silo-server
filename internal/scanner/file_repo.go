@@ -3242,19 +3242,21 @@ func (r *FileRepository) DeleteByIDs(ctx context.Context, ids []int) (int, error
 // Confirming an empty root allows cleanup there. It cannot confirm that a
 // move was abandoned when the walk could not see every destination.
 // Count newly missing files from the same rows the database actually deleted.
-func (r *FileRepository) deleteEmptyRootFiles(ctx context.Context, ids []int, inventoryAt time.Time, protectMoves bool) (deleted, missing int, err error) {
+func (r *FileRepository) deleteEmptyRootFiles(ctx context.Context, ids []int, inventoryAt time.Time, protectMoves bool) (deleted, missing int, contentIDs []string, err error) {
 	if len(ids) == 0 {
-		return 0, 0, nil
+		return 0, 0, nil, nil
 	}
 	err = r.pool.QueryRow(ctx, `WITH deleted AS (
 		DELETE FROM media_files WHERE id = ANY($1) AND updated_at < $2
 		  AND NOT ($3 AND identity_json ? 'pending_move')
-		RETURNING id, extra_id, missing_since
+		RETURNING id, extra_id, missing_since, content_id
 	)`+catalog.ClearEmptiedExtraStillsCTE+`
-	SELECT count(*), count(*) FILTER (WHERE missing_since IS NULL) FROM deleted`,
+	SELECT count(*), count(*) FILTER (WHERE missing_since IS NULL),
+	       array_agg(DISTINCT content_id) FILTER (WHERE content_id IS NOT NULL AND missing_since IS NOT NULL)
+	FROM deleted`,
 		ids, inventoryAt, protectMoves,
-	).Scan(&deleted, &missing)
-	return deleted, missing, err
+	).Scan(&deleted, &missing, &contentIDs)
+	return deleted, missing, contentIDs, err
 }
 
 // ListIDsOutsideRoots returns file row ids for a folder whose paths are no

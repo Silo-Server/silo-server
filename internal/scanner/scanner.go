@@ -1603,6 +1603,7 @@ type scopedScan struct {
 	// pruning, which would otherwise prune against a partial inventory.
 	walkFailures      []string
 	failedMoveSources []string
+	deletedContentIDs []string
 }
 
 func (s *Scanner) scanFolderByRoots(
@@ -1887,6 +1888,7 @@ func (s *Scanner) scanFolderByRoots(
 	for _, unreadable := range unreadablePaths {
 		protectedScanRoots = appendUniquePath(protectedScanRoots, unreadable)
 	}
+	var deletedContentIDs []string
 	for _, pending := range pendingScopes {
 		beforeErrors := pending.result.Errors
 		// forceDeleteAll only ever fires for confirmed cleanup, and even then
@@ -1895,6 +1897,7 @@ func (s *Scanner) scanFolderByRoots(
 		if err := s.applyScopedScan(ctx, folder, pending, allowEmptyCleanup, protectedScanRoots, inventoryAt); err != nil {
 			return nil, err
 		}
+		deletedContentIDs = append(deletedContentIDs, pending.deletedContentIDs...)
 		mergeCleanupResult(result, pending.result, beforeErrors)
 	}
 
@@ -1919,7 +1922,7 @@ func (s *Scanner) scanFolderByRoots(
 	// deleted once they pass the removal grace — by the very scan that
 	// noticed the outage.
 	protectedRoots := protectedScanRoots
-	removedMemberships, deletedItems, orphanedImageDirs, err := s.reconcileLibraryMemberships(ctx, folder.ID, false, protectedRoots, inventoryAt)
+	removedMemberships, deletedItems, orphanedImageDirs, err := s.reconcileLibraryMemberships(ctx, folder.ID, false, protectedRoots, s.libraryRepo.WithScanInventory(inventoryAt, deletedContentIDs))
 	if err != nil {
 		return nil, fmt.Errorf("reconciling library membership for folder %d: %w", folder.ID, err)
 	}
@@ -2353,10 +2356,11 @@ func (s *Scanner) applyScopedScan(
 		ids = append(ids, existing.ID)
 	}
 	logProtectedMissingSkips(ctx, folder.ID, scope.result.MissingSkippedProtected, protectedRoots)
-	deleted, missing, err := s.fileRepo.deleteEmptyRootFiles(ctx, ids, inventoryAt, len(protectedRoots) != 0)
+	deleted, missing, contentIDs, err := s.fileRepo.deleteEmptyRootFiles(ctx, ids, inventoryAt, len(protectedRoots) != 0)
 	if err != nil {
 		return fmt.Errorf("deleting stale files for scope %q: %w", scope.reconcileRoots[0], err)
 	}
+	scope.deletedContentIDs = contentIDs
 	scope.result.FilesDeleted += deleted
 	scope.result.Missing += missing
 
@@ -2893,7 +2897,7 @@ func (s *Scanner) reconcileScopedLibraryMemberships(ctx context.Context, folderI
 // unreachableRoots exempts items whose files sit under a currently
 // unreachable library root from the orphan purge (membership removal still
 // happens so the items stay hidden); pass nil when every root is reachable.
-func (s *Scanner) reconcileLibraryMemberships(ctx context.Context, folderID int, restoreEpisodes bool, unreachableRoots []string, inventoryAt time.Time) (int, int, []string, error) {
+func (s *Scanner) reconcileLibraryMemberships(ctx context.Context, folderID int, restoreEpisodes bool, unreachableRoots []string, repo *catalog.LibraryItemRepository) (int, int, []string, error) {
 	if s.episodeLibraryRepo != nil {
 		reconcileEpisodes := s.episodeLibraryRepo.RemoveStaleFolderMemberships
 		if restoreEpisodes {
@@ -2903,7 +2907,7 @@ func (s *Scanner) reconcileLibraryMemberships(ctx context.Context, folderID int,
 			return 0, 0, nil, err
 		}
 	}
-	return s.libraryRepo.WithMoveInventory(inventoryAt).ReconcileFolderMembership(ctx, folderID, unreachableRoots)
+	return repo.ReconcileFolderMembership(ctx, folderID, unreachableRoots)
 }
 
 // sweepMissingAndReconcile finishes an audio/ebook/podcast missing-file pass:
@@ -2954,7 +2958,7 @@ func (s *Scanner) sweepProtectedRoots(ctx context.Context, folder *models.MediaF
 // protected roots already computed by sweepProtectedRoots.
 func (s *Scanner) sweepMissingWithProtectedRoots(ctx context.Context, folder *models.MediaFolder, protectedRoots []string) (trashed, removedMemberships, deletedItems int, err error) {
 	var orphanedImageDirs []string
-	removedMemberships, deletedItems, orphanedImageDirs, err = s.reconcileLibraryMemberships(ctx, folder.ID, true, protectedRoots, time.Time{})
+	removedMemberships, deletedItems, orphanedImageDirs, err = s.reconcileLibraryMemberships(ctx, folder.ID, true, protectedRoots, s.libraryRepo)
 	if err != nil {
 		return 0, 0, 0, fmt.Errorf("reconciling library membership for folder %d: %w", folder.ID, err)
 	}

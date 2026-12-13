@@ -241,7 +241,7 @@ func TestFolderMembershipPreservesPendingMovesDB(t *testing.T) {
 
 	check := func(at time.Time, protected []string, want int) {
 		t.Helper()
-		_, deleted, _, err := repo.WithMoveInventory(at).ReconcileFolderMembership(ctx, folder, protected)
+		_, deleted, _, err := repo.WithScanInventory(at, nil).ReconcileFolderMembership(ctx, folder, protected)
 		if err != nil || deleted != want {
 			t.Fatalf("inventory %v protected %v deleted %d items, want %d: %v", at, protected, deleted, want, err)
 		}
@@ -264,7 +264,7 @@ func TestFolderMembershipPreservesPendingMovesDB(t *testing.T) {
 	}
 	done := make(chan error, 1)
 	go func() {
-		_, n, _, err := repo.WithMoveInventory(heldAt.Add(time.Second)).ReconcileFolderMembership(ctx, folder, nil)
+		_, n, _, err := repo.WithScanInventory(heldAt.Add(time.Second), nil).ReconcileFolderMembership(ctx, folder, nil)
 		if err == nil && n != 0 {
 			err = fmt.Errorf("deleted %d items during renewal", n)
 		}

@@ -21,8 +21,9 @@ type LibraryItemRepository struct {
 	pool *pgxpool.Pool
 	// removalGrace holds an orphaned item back from deletion while one of its
 	// files went missing within this window. See WithRemovalGrace.
-	removalGrace  time.Duration
-	moveInventory time.Time
+	removalGrace      time.Duration
+	moveInventory     time.Time
+	deletedContentIDs []string
 }
 
 // NewLibraryItemRepository creates a new LibraryItemRepository backed by the
@@ -48,11 +49,13 @@ func (r *LibraryItemRepository) WithRemovalGrace(grace time.Duration) *LibraryIt
 	return &cp
 }
 
-// WithMoveInventory lets a full folder scan retire pending moves that
+// WithScanInventory lets a full folder scan retire pending moves that
 // predate its inventory. Partial scans cannot determine abandonment.
-func (r *LibraryItemRepository) WithMoveInventory(at time.Time) *LibraryItemRepository {
+// Include titles of missing files already deleted from confirmed empty roots.
+func (r *LibraryItemRepository) WithScanInventory(at time.Time, deletedContentIDs []string) *LibraryItemRepository {
 	cp := *r
 	cp.moveInventory = at
+	cp.deletedContentIDs = deletedContentIDs
 	return &cp
 }
 
@@ -591,6 +594,11 @@ func (r *LibraryItemRepository) reconcileMembershipsOnce(ctx context.Context, fo
 	// because it still had files has no membership left to remove here, yet
 	// may just have lost its last file.
 	orphanCandidates := removedContentIDs
+	// Confirmed empty roots directly delete files. A previously held title
+	// can then have neither a membership nor a file to find it by.
+	if contentIDs == nil && len(r.deletedContentIDs) > 0 {
+		orphanCandidates = appendUniqueStrings(orphanCandidates, r.deletedContentIDs...)
+	}
 	if onlyFileless {
 		orphanCandidates = contentIDs
 	}
