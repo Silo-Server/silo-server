@@ -1228,20 +1228,17 @@ func TestLibraryPathReplacementPrunesRemovedPathSnapshotsDB(t *testing.T) {
 		checkOldPath(1, 3)
 		snapshotReconcileSetPaths(t, pool, folder, []string{bRoot})
 
-		// Lose the replacement before the walk, retry while it is still
-		// offline, then lose it after listing but before reading its file.
-		for _, phase := range []string{"walking", "", "processing"} {
-			ctx := t.Context()
-			if phase != "" {
-				snapshotReconcileMovie(t, bRoot, "Beta (2021)", 2)
-				ctx = WithProgressReporter(ctx, func(update ProgressUpdate) {
-					if update.Phase == phase && update.CurrentScope == bRoot {
-						if err := os.RemoveAll(bRoot); err != nil {
-							t.Fatal(err)
-						}
+		dropAt := func(phase string) context.Context {
+			return WithProgressReporter(t.Context(), func(update ProgressUpdate) {
+				if update.Phase == phase && update.CurrentScope == bRoot {
+					if err := os.RemoveAll(bRoot); err != nil {
+						t.Fatal(err)
 					}
-				})
-			}
+				}
+			})
+		}
+		checkOutage := func(ctx context.Context) {
+			t.Helper()
 			result, err := scan.ScanFolder(ctx, folder)
 			if err != nil {
 				t.Fatal(err)
@@ -1255,6 +1252,17 @@ func TestLibraryPathReplacementPrunesRemovedPathSnapshotsDB(t *testing.T) {
 				t.Fatalf("scan warning = %+v, %v, want dead_root", warning, err)
 			}
 		}
+
+		// Lose the replacement before the walk, retry while it is still
+		// offline, then disconnect before the movie or its extra is read.
+		snapshotReconcileMovie(t, bRoot, "Beta (2021)", 2)
+		checkOutage(dropAt("walking"))
+		checkOutage(t.Context())
+		snapshotReconcileMovie(t, bRoot, "Beta (2021)", 2)
+		checkOutage(dropAt("processing"))
+		dir := snapshotReconcileMovie(t, bRoot, "Beta (2021)", 2)
+		writeRelinkTestMedia(t, filepath.Join(dir, "Extras", "making-of.mkv"), 3)
+		checkOutage(dropAt("reconciling"))
 
 		b := snapshotReconcileMovie(t, bRoot, "Beta (2021)", 2)
 		snapshotReconcileScan(t, scan, folder)

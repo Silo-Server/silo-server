@@ -1627,10 +1627,11 @@ func (s *Scanner) scanFolderByRoots(
 		for _, unreadable := range scope.walkFailures {
 			unreadablePaths = appendUniquePath(unreadablePaths, unreadable)
 		}
-		// A listing alone does not establish that a root stayed online.
-		// Recheck it with the empty walks if every file failed to process.
+		// A root can disappear after listing, even after reading some
+		// files. Recheck incomplete scans with the empty walks before
+		// letting either trigger cleanup.
 		seenAnyFiles = seenAnyFiles || scope.walkedFiles > 0
-		if scope.walkedFiles > 0 && scope.result.Errors < scope.walkedFiles {
+		if scope.walkedFiles > 0 && scope.result.Errors == 0 && len(scope.walkFailures) == 0 {
 			beforeErrors := scope.result.Errors
 			// Pass both protected sets even though this scope walked files: a
 			// nested child mount compacted into this root can be dead, or can
