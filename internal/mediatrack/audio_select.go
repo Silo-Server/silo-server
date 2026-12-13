@@ -241,8 +241,9 @@ func selectSeriesPreferredAudioTrack(tracks []models.AudioTrack, seriesPref *Aud
 	return -1
 }
 
-// bestLanguageTrack returns the closest language match, preferring the main
-// mix to a commentary in the same language rank, then track order.
+// bestLanguageTrack returns the best track in a compatible language: a main
+// mix before a commentary, then the closest language rank, then track order.
+// A commentary tagged exactly "en" never beats an "en-US" main mix.
 func bestLanguageTrack(tracks []models.AudioTrack, preferred string) int {
 	best, bestRank, bestCommentary := -1, 3, true
 	for i, track := range tracks {
@@ -251,7 +252,7 @@ func bestLanguageTrack(tracks []models.AudioTrack, preferred string) int {
 			continue
 		}
 		commentary := IsCommentaryTrack(track)
-		if rank < bestRank || (rank == bestRank && bestCommentary && !commentary) {
+		if best < 0 || (bestCommentary && !commentary) || (commentary == bestCommentary && rank < bestRank) {
 			best, bestRank, bestCommentary = i, rank, commentary
 		}
 	}

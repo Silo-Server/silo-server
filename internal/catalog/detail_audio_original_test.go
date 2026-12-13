@@ -41,6 +41,7 @@ func TestEffectiveAudioSelectionUnsetPlaysOriginalLanguage(t *testing.T) {
 		{name: "unset with an unknown original language keeps the default track", tracks: dubbed, original: "", wantIdx: 0, wantLang: "ger"},
 		{name: "unset without an original-language track keeps the default track", tracks: dubbed, original: "ja", wantIdx: 0, wantLang: "ger"},
 		{name: "the original-language main mix wins over a commentary listed first", tracks: commentaryFirst, original: "ko", wantIdx: 2, wantLang: "kor"},
+		{name: "a regional main mix wins over an exactly tagged commentary", tracks: []models.AudioTrack{{Language: "fr", Default: true}, {Language: "en", Title: "Commentary"}, {Language: "en-US"}}, original: "en", wantIdx: 2, wantLang: "en-US"},
 		{name: "an undetermined original language keeps the default track", tracks: []models.AudioTrack{{Language: "ger", Default: true}, {Language: "und"}}, original: "und", wantIdx: 0, wantLang: "ger"},
 		{name: "TMDB's cn matches a Cantonese track", tracks: cantonese, original: "cn", wantIdx: 1, wantLang: "yue"},
 		{
