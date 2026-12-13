@@ -267,3 +267,39 @@ func TestPlayedItemsDetailFailure(t *testing.T) {
 		t.Error("explicit page lost playable fallback")
 	}
 }
+
+// A rewatch moves the last row ahead of the first batch after the read returns.
+type rewatchingUserData struct {
+	resumeFilteringUserData
+}
+
+func (s *rewatchingUserData) ListProgress(ctx context.Context, session *Session, status string, limit, offset int) ([]upstreamProgress, error) {
+	rows, err := s.resumeFilteringUserData.ListProgress(ctx, session, status, limit, offset)
+	if offset == 0 {
+		last := len(s.entries) - 1
+		s.entries = append([]upstreamProgress{s.entries[last]}, s.entries[:last]...)
+	}
+	return rows, err
+}
+
+func TestWatchedImportDuringRewatch(t *testing.T) {
+	data := &rewatchingUserData{}
+	items := make(map[string]*models.MediaItem)
+	var want []string
+	for i := range 210 {
+		id := fmt.Sprintf("movie-%d", i)
+		items[id] = &models.MediaItem{ContentID: id, Type: "movie", Title: id}
+		data.entries = append(data.entries, upstreamProgress{MediaItemID: id, Completed: true})
+		want = append(want, id)
+	}
+	h := resumeTestHandler(data, items)
+	got := performItemsRequest(t, h, "/Items?IsPlayed=true")
+	if len(got.Items) != len(want) || got.TotalRecordCount != len(want) {
+		t.Fatalf("got %d items, total %d, want %d", len(got.Items), got.TotalRecordCount, len(want))
+	}
+	for i, name := range dtoNames(got.Items) {
+		if name != want[i] {
+			t.Fatalf("item %d = %q, want %q", i, name, want[i])
+		}
+	}
+}

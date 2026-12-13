@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/http"
 	"net/url"
 	"runtime/debug"
@@ -4071,8 +4072,19 @@ func (h *ItemsHandler) loadProgressPage(ctx context.Context, session *Session, s
 	if useFilteredFetch {
 		filteredTypes = sortedTypeSet(typeSet)
 	}
-	fetchProgress := func(off int) ([]upstreamProgress, error) {
-		return h.fetchProgressRows(ctx, session, status, query, filteredTypes, libraryID, useFilteredFetch, batchSize, off)
+	fetchProgress := func(limit, off int) ([]upstreamProgress, error) {
+		return h.fetchProgressRows(ctx, session, status, query, filteredTypes, libraryID, useFilteredFetch, limit, off)
+	}
+	if allPlayed {
+		// A rewatch can move an item across an OFFSET boundary. Read membership
+		// and order in one statement, then hydrate bounded slices of that result.
+		snapshot, err := fetchProgress(math.MaxInt, 0)
+		if err != nil {
+			return nil, 0, err
+		}
+		fetchProgress = func(limit, off int) ([]upstreamProgress, error) {
+			return snapshot[off:min(off+limit, len(snapshot))], nil
+		}
 	}
 
 	items := make([]progressHydratedItem, 0, progressPageCapacity(query.limit))
@@ -4080,7 +4092,7 @@ func (h *ItemsHandler) loadProgressPage(ctx context.Context, session *Session, s
 	offset := 0
 
 	for {
-		progressEntries, err := fetchProgress(offset)
+		progressEntries, err := fetchProgress(batchSize, offset)
 		if err != nil {
 			return nil, 0, err
 		}
