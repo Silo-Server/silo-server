@@ -341,6 +341,7 @@ func episodeCandidates(p pool, access catalog.AccessFilter, sampled bool, args *
 	if sampled {
 		conditions = append(conditions, "e.content_id IN (SELECT content_id FROM shuffle_sample)")
 	}
+	var listed []string
 	switch {
 	case p.hasSeason:
 		conditions = append(conditions,
@@ -349,20 +350,33 @@ func episodeCandidates(p pool, access catalog.AccessFilter, sampled bool, args *
 	case p.seriesID != "":
 		conditions = append(conditions, fmt.Sprintf("e.series_id = %s", bind(args, p.seriesID)))
 	case len(p.seriesIDs) > 0 || len(p.seasonIDs) > 0 || len(p.episodeIDs) > 0:
-		var members []string
-		if len(p.seriesIDs) > 0 {
-			members = append(members, fmt.Sprintf("e.series_id = ANY(%s)", bind(args, p.seriesIDs)))
-		}
 		if len(p.seasonIDs) > 0 {
-			members = append(members, fmt.Sprintf("e.season_id = ANY(%s)", bind(args, p.seasonIDs)))
+			listed = append(listed, fmt.Sprintf("e.season_id = ANY(%s)", bind(args, p.seasonIDs)))
 		}
 		if len(p.episodeIDs) > 0 {
-			members = append(members, fmt.Sprintf("e.content_id = ANY(%s)", bind(args, p.episodeIDs)))
+			listed = append(listed, fmt.Sprintf("e.content_id = ANY(%s)", bind(args, p.episodeIDs)))
+		}
+		members := listed
+		if len(p.seriesIDs) > 0 {
+			members = append(members, fmt.Sprintf("e.series_id = ANY(%s)", bind(args, p.seriesIDs)))
 		}
 		conditions = append(conditions, "("+strings.Join(members, " OR ")+")")
 	}
 	conditions = appendItemAccess("si", "e.series_id", access, conditions, args)
-	conditions = append(conditions, playableFile("e.content_id", "mf.episode_id", p.libraryID, sampled, access, args))
+	playable := playableFile("e.content_id", "mf.episode_id", p.libraryID, sampled, access, args)
+	// A collection can name a later episode without including the one
+	// the file links to. Keep series-only picks at one per linked file.
+	if len(listed) > 0 {
+		fileAccess, bound := catalog.MediaFileAccessSQL("mf", access, *args)
+		*args = bound
+		fileAccess = append(fileAccess, "EXISTS (SELECT 1 FROM media_folders pf WHERE pf.id = mf.media_folder_id AND pf.enabled)")
+		span := catalog.SpanningEpisodeFileExistsSQL("e.content_id", strings.Join(fileAccess, " AND "))
+		if len(p.seriesIDs) > 0 {
+			span = "(" + strings.Join(listed, " OR ") + ") AND " + span
+		}
+		playable = "(" + playable + " OR " + span + ")"
+	}
+	conditions = append(conditions, playable)
 	return `SELECT e.content_id FROM episodes e JOIN media_items si ON si.content_id = e.series_id AND si.type = 'series' WHERE ` +
 		strings.Join(conditions, " AND ")
 }
