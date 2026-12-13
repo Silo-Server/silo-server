@@ -779,8 +779,8 @@ var segmentRecoveryDecisionCases = []struct {
 	running, restarting  bool
 	lastRequestedSegment int
 	startSegment         int
-	// requestFrontier and waiting are the requests before this one: the
-	// highest segment asked for, and those still waiting.
+	// requestFrontier is the highest segment previously requested. waiting
+	// lists registered requests, including the current one for duplicate checks.
 	requestFrontier int
 	waiting         []int
 	// restartStart is where the restart under way starts FFmpeg.
@@ -818,6 +818,18 @@ var segmentRecoveryDecisionCases = []struct {
 		setup:   producedRun(41, 41, 7*time.Second, 6*time.Second),
 		running: true, startSegment: 41, requestFrontier: 41, request: 44,
 		wantReason: "request_beyond_produced_window",
+	},
+	{
+		name:    "protects a waiting request when a slow encoder is 3 segments behind",
+		setup:   producedRun(48, 52, 10*time.Second, 6*time.Second),
+		running: true, startSegment: 48, requestFrontier: 52, waiting: []int{53}, request: 55,
+		wantWait: true, wantReason: "parallel_prefetch", check: waitsWithoutRestart,
+	},
+	{
+		name:    "protects a waiting request when a slow encoder is 2 segments behind",
+		setup:   producedRun(48, 52, 10*time.Second, 6*time.Second),
+		running: true, startSegment: 48, requestFrontier: 52, waiting: []int{53}, request: 54,
+		wantWait: true, wantReason: "near_produced_head", check: waitsWithoutRestart,
 	},
 	{
 		name:    "restarts for a two-segment seek beyond a slow encoder's reach",
