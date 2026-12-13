@@ -8159,6 +8159,8 @@ func (s *MetadataService) synthesizeFallbackSeriesStructure(ctx context.Context,
 					}
 				}
 				continue
+			} else if !errors.Is(slotErr, catalog.ErrEpisodeNotFound) {
+				return fmt.Errorf("checking fallback episode slot: %w", slotErr)
 			}
 			seasonID, err := seasonFor(seasonNum)
 			if err != nil {

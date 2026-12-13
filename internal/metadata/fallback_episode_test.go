@@ -26,6 +26,7 @@ type fakeEpisodeRepo struct {
 	mu                 sync.Mutex
 	episodes           map[string]*models.Episode // key: "seriesID:season:episode"
 	fileNumberErr      error
+	slotErr            error
 	listByNumbersErr   error
 	bulkUpsertErr      error
 	upsertErrors       map[string]error
@@ -64,6 +65,9 @@ func (r *fakeEpisodeRepo) GetBySeriesAndNumber(_ context.Context, seriesID strin
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.getByNumberCalls++
+	if r.slotErr != nil {
+		return nil, r.slotErr
+	}
 	key := episodeKey(seriesID, season, episode)
 	if ep, ok := r.episodes[key]; ok {
 		cp := *ep
@@ -692,7 +696,7 @@ func TestPartialEpisodeRepairSchedulesLinkedPlaceholder(t *testing.T) {
 }
 
 func TestEnsureSeriesEpisodeLinks_ReportsFailures(t *testing.T) {
-	for _, operation := range []string{"write", "lookup"} {
+	for _, operation := range []string{"write", "lookup", "slot"} {
 		t.Run(operation, func(t *testing.T) {
 			h := newFallbackTestHarness()
 			ctx := t.Context()
@@ -700,12 +704,21 @@ func TestEnsureSeriesEpisodeLinks_ReportsFailures(t *testing.T) {
 			seedAirDateSeries(ctx, t, h, seriesID, &models.Episode{ContentID: "ep-one", SeasonNumber: 1, EpisodeNumber: 1})
 			addAirDateFile(h, seriesID, 1, "/media/Daily Show/Daily Show S01E01.mkv")
 			failure := errors.New("episode " + operation + " failed")
-			if operation == "write" {
+			before := h.episodeRepo.upserts
+			switch operation {
+			case "write":
 				h.fileRepo.linkErrors = map[int]error{1: failure}
-			} else {
+			case "slot":
+				h.episodeRepo.fileNumberErr = catalog.ErrEpisodeNotFound
+				h.episodeRepo.slotErr = failure
+			case "lookup":
 				h.episodeRepo.fileNumberErr = failure
 			}
-			if err := h.service.ensureSeriesEpisodeLinks(ctx, seriesID); !errors.Is(err, failure) {
+			err := h.service.ensureSeriesEpisodeLinks(ctx, seriesID)
+			if operation == "slot" && h.episodeRepo.upserts != before {
+				t.Error("failed slot lookup overwrote the provider episode")
+			}
+			if !errors.Is(err, failure) {
 				t.Fatalf("episode repair returned %v, want %v", err, failure)
 			}
 		})
