@@ -47,7 +47,8 @@ A run of the sync task reads the outbox this way:
   rename merges only when it is among the oldest ready events.
 - It loads each title the events name, and a rename's previous title, from
   PostgreSQL. It upserts the titles it finds and deletes the rest. The action
-  of an event does not decide which; PostgreSQL does.
+  of an event does not decide which; PostgreSQL does. It sends only what the
+  index does not already hold (see "Document fingerprints" below).
 - It marks exactly the events its two reads returned (the oldest ready events
   and the other events of their titles) as processed, in one statement, so a
   run marks at most the oldest ready events plus 25 times `sync_batch_size`.
@@ -59,6 +60,14 @@ A run of the sync task reads the outbox this way:
   attempts. The events merged into the run keep their attempts and stay
   pending.
 - A node lost before the mark commits leaves every event it read pending.
+- A rebuild marks exactly the events that were pending when it started, read
+  by ID before it scans the catalog, and no others. Event IDs come from a
+  sequence, so a transaction can hold an ID below one that already committed
+  and commit after the scan read its title; marking every event up to the
+  highest ID would mark that event processed without indexing it. An event
+  that commits during the rebuild, whatever its ID, stays pending and the next
+  sync reconciles its title. A rebuild that follows a backlog (Meilisearch was
+  down, or settings waited for a restart) clears that backlog.
 
 A title with many pending events is therefore sent once per run, not once per
 batch. All titles in a run share the fan-out read's cap, so a title with more
@@ -70,6 +79,136 @@ The merge happens when a run reads, not when producers write: producers write
 inside catalog transactions and would contend on one row per title, and the
 outbox already holds events that a write-time merge would need a migration to
 fix.
+
+## Document fingerprints
+
+An incremental sync sends only the documents and vectors the index lacks. A
+metadata refresh that changes nothing the search document reads, and an event
+for a title another event already covered, used to resend the whole document
+with its vector (about 81 KB written for each vector, against about 0.5 KB for
+the document alone).
+
+Each indexed document carries two hidden fields, each a 128-bit truncated
+SHA-256 in hex. Neither is a searchable, filterable, or displayed attribute:
+
+- `doc_digest` covers the document's JSON encoding without `_vectors` and
+  without the two digest fields, so it covers every field the document sends
+  and no list of fields can fall out of step. A field tagged `json:"-"` is the
+  one exception (`Aliases` today, which `title_variants` carries).
+- `vector_digest` covers the embedder name and the float32 bytes of the
+  vector sent. An explicit `null` vector and an absent `_vectors` (semantic
+  search off) each hash to a value of their own.
+
+A sync run loads its titles from PostgreSQL, then makes one
+`POST /indexes/{index}/documents/fetch` for the titles that have no row in
+`catalog_search_unconfirmed_writes` (below), asking for those two digests, and
+sorts each title:
+
+| PostgreSQL | Index | Write |
+| --- | --- | --- |
+| document | title has an unconfirmed write, or the fetch failed | post the whole document |
+| document | absent, or a digest missing | post the whole document |
+| document | both digests equal | none |
+| document | `vector_digest` equal, `doc_digest` differs, vector non-empty | post without `_vectors` |
+| document | `vector_digest` equal, `doc_digest` differs, vector `null` or semantic search off | post the whole document |
+| document | `vector_digest` differs | post the whole document |
+| none | title has an unconfirmed write, or the fetch failed | delete |
+| none | absent | none |
+| none | present | delete |
+
+A post replaces the whole regular document, so a field the title no longer has
+(`year`, `genres`, `library_ids`) disappears, and a post without `_vectors`
+keeps the stored vector, on a binary-quantized index too. Only a non-empty
+vector is ever left out; the explicit `null` every episode and unembedded item
+carries is always sent. The run still marks exactly the events it read,
+whatever it sent. The admin task result counts the titles that needed no write
+(`unchanged`) and the vectors left out (`vectors_omitted`).
+
+The fetch needs a Meilisearch key with the `documents.get` action. When the
+fetch fails for any reason but a missing index (a key without the action, a
+proxy that blocks the route, a server error), or answers with fewer documents
+than its total, the run writes every title as before and the next run tries
+the fetch again; the first failure and the first success after it are logged
+once. A missing index fails the run, because a post would create the index
+with no settings. A canceled context fails the run too. The indexer keeps one
+client per Meilisearch URL and key, so the flag that remembers a gzip-refusing
+proxy lasts across runs.
+
+### Unconfirmed writes
+
+A skip is safe only if no Silo write of the title can still apply after the
+fetch. A write whose answer never arrived (a timeout, a reset, a proxy's 504)
+may have registered a task that applies later and overwrites a newer state the
+skip left in place.
+
+`catalog_search_unconfirmed_writes` keeps a row, keyed by provider, index UID,
+and content ID, for each title with such a write. Its `task_uid` is the
+Meilisearch task known to carry the title's only write that may still apply, or
+NULL when it is not known which writes may still apply. The invariant: Silo
+skips a title, or leaves its vector out, only when every Silo write of that
+title to the active index has been seen to finish, was refused by Meilisearch,
+or never left the process. A title with a row is written in full and fetches
+nothing.
+
+- **Before sending,** one statement reads the row of every title the run is
+  about to write or delete and replaces it with a row that has no task UID. The
+  run commits it before the first HTTP call and keeps what each row held. A
+  crash, or a settle that fails, therefore leaves the title pinned with no
+  task, never with an older task that could finish and release it while this
+  run's write is still queued.
+- **After sending,** one statement settles the rows, on success and on failure
+  alike:
+
+  | Row before the run | Write seen to finish, refused, or never sent | Registered a task `v`, polling failed | Unknown fate |
+  | --- | --- | --- | --- |
+  | none | row deleted | task `v` | no task |
+  | task `u` | task `u` | no task | no task |
+  | no task | no task | no task | no task |
+
+  A write is seen to finish when its task is `succeeded`, `failed`, or
+  `canceled`. A write is refused when Meilisearch answers with an error
+  `code`, or never sent when the dial failed or an earlier request of the run
+  failed first. A write is of unknown fate after a timeout or reset once the
+  connection opened, a non-2xx answer without a Meilisearch error `code`, a 2xx
+  answer whose task UID does not decode, or a canceled context. A title with
+  two writes in flight at once keeps no task, so it is written in full until a
+  rebuild; Silo makes no assumption about the order in which Meilisearch
+  applies tasks.
+- **Known tasks resolve** at the start of each run with events: for each
+  distinct `task_uid` of the active index, one `GET /tasks/{uid}`. A finished
+  status, or `task_not_found` (Meilisearch deletes only finished tasks),
+  deletes those rows. A failed lookup leaves them for the next run.
+- **Rows with no task stay** until a rebuild publishes a new index UID, which
+  deletes every row of another index in the statement that records the new
+  state. Those titles cost a full write on every event until then.
+- **Servers of an older version** never write rows. The schema version bump
+  that adds the digests makes every older server skip sync and rebuild once
+  the new index is active, so a rolling upgrade has no writer without rows.
+
+`catalog_search_unconfirmed_writes` is left out of backups: a restore forces a
+rebuild, which deletes the rows.
+
+## Events the producers skip
+
+A write that changes nothing the search document reads queues no event:
+
+- `SetStatusUnlessMatched` queues none; the document never reads an item's
+  status.
+- `UpdateMetadataTx` queues none for an update that sets only artwork fields
+  and the locked fields. An update that clears a rating column, or sets any
+  other field, queues one. `MetadataUpdate.touchesSearchDocument` zeroes the
+  fields it lists and tests the rest with `reflect`, so a field added to the
+  update queues an event until it is listed.
+- The `episodes` update trigger ignores every column the episode document does
+  not read (it reads `content_id`, `series_id`, `title`, `episode_number`, and
+  `air_date`, and checks for an `episode_libraries` row). The compare drops
+  named columns from the whole row, so a column added later stays covered.
+- The `media_item_libraries` and `episode_libraries` update triggers queue an
+  upsert only for a title whose `(title, library)` pairs differ between the old
+  and new rows, so a `first_seen_at` update queues none.
+
+Popularity has no event of its own; it refreshes when another event reindexes
+the title or a rebuild runs, so fewer events refresh it less often.
 
 ## People match whole words
 

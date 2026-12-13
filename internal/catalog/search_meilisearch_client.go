@@ -25,6 +25,10 @@ type meilisearchClient struct {
 	// plainDocuments sends document batches uncompressed, after a gzipped one
 	// was refused and its plain retry accepted. See AddDocuments.
 	plainDocuments atomic.Bool
+	// fetchFailing records that the last document fetch failed, so the indexer
+	// logs the first failure and the first success after it, not every run. See
+	// CatalogSearchIndexer.fetchIndexedDigests.
+	fetchFailing atomic.Bool
 }
 
 type meilisearchHTTPError struct {
@@ -477,6 +481,88 @@ func (c *meilisearchClient) Stats(ctx context.Context, uid string) (int, error) 
 	return out.NumberOfDocuments, err
 }
 
+// meilisearchDocumentDigests are the two fingerprints an indexed document
+// carries (catalogSearchDocument.DocDigest and VectorDigest). An empty one is
+// missing from the stored document.
+type meilisearchDocumentDigests struct {
+	DocDigest    string
+	VectorDigest string
+}
+
+// errMeilisearchFetchIncomplete reports a documents/fetch answer that holds
+// fewer documents than its total, so a title it leaves out is not known to be
+// absent.
+var errMeilisearchFetchIncomplete = errors.New("meilisearch document fetch returned fewer documents than its total")
+
+// FetchDocumentDigests reads the digests of the documents of ids in one
+// documents/fetch request and returns them by content ID. A title the index does
+// not hold is not in the result. A failure, and an answer with fewer documents
+// than its total, return an error: the caller treats every title as unknown.
+func (c *meilisearchClient) FetchDocumentDigests(ctx context.Context, uid string, ids []string) (map[string]meilisearchDocumentDigests, error) {
+	if len(ids) == 0 {
+		return map[string]meilisearchDocumentDigests{}, nil
+	}
+	request := struct {
+		IDs    []string `json:"ids"`
+		Fields []string `json:"fields"`
+		Limit  int      `json:"limit"`
+	}{IDs: ids, Fields: []string{"content_id", "doc_digest", "vector_digest"}, Limit: len(ids)}
+	var out struct {
+		Results []struct {
+			ContentID    string `json:"content_id"`
+			DocDigest    string `json:"doc_digest"`
+			VectorDigest string `json:"vector_digest"`
+		} `json:"results"`
+		Total int `json:"total"`
+	}
+	if err := c.do(ctx, http.MethodPost, "/indexes/"+url.PathEscape(uid)+"/documents/fetch", request, &out); err != nil {
+		return nil, err
+	}
+	if len(out.Results) < out.Total {
+		return nil, fmt.Errorf("%w: %d of %d", errMeilisearchFetchIncomplete, len(out.Results), out.Total)
+	}
+	digests := make(map[string]meilisearchDocumentDigests, len(out.Results))
+	for _, result := range out.Results {
+		digests[result.ContentID] = meilisearchDocumentDigests{DocDigest: result.DocDigest, VectorDigest: result.VectorDigest}
+	}
+	return digests, nil
+}
+
+// meilisearchTaskFinishedError reports a task Meilisearch finished without
+// success: its status is failed or canceled.
+type meilisearchTaskFinishedError struct {
+	UID     int64
+	Status  string
+	Message string
+}
+
+func (e *meilisearchTaskFinishedError) Error() string {
+	if e.Message != "" {
+		return fmt.Sprintf("meilisearch task %d %s: %s", e.UID, e.Status, e.Message)
+	}
+	return fmt.Sprintf("meilisearch task %d %s", e.UID, e.Status)
+}
+
+// Meilisearch task statuses.
+const (
+	meilisearchTaskSucceeded = "succeeded"
+	meilisearchTaskFailed    = "failed"
+	meilisearchTaskCanceled  = "canceled"
+)
+
+// meilisearchTaskIsFinished reports whether status is one a task never leaves.
+func meilisearchTaskIsFinished(status string) bool {
+	return status == meilisearchTaskSucceeded || status == meilisearchTaskFailed || status == meilisearchTaskCanceled
+}
+
+// GetTask reads one task. Meilisearch deletes finished tasks it no longer
+// keeps, and answers a lookup of one with a task_not_found error.
+func (c *meilisearchClient) GetTask(ctx context.Context, uid int64) (meilisearchTask, error) {
+	var task meilisearchTask
+	err := c.do(ctx, http.MethodGet, fmt.Sprintf("/tasks/%d", uid), nil, &task)
+	return task, err
+}
+
 func (c *meilisearchClient) WaitTask(ctx context.Context, ref meilisearchTaskRef) error {
 	if !ref.hasTask {
 		return nil
@@ -489,18 +575,19 @@ func (c *meilisearchClient) WaitTask(ctx context.Context, ref meilisearchTaskRef
 	ticker := time.NewTicker(meilisearchTaskPollInterval)
 	defer ticker.Stop()
 	for {
-		var task meilisearchTask
-		if err := c.do(ctx, http.MethodGet, fmt.Sprintf("/tasks/%d", ref.uid), nil, &task); err != nil {
+		task, err := c.GetTask(ctx, ref.uid)
+		if err != nil {
 			return err
 		}
 		switch task.Status {
-		case "succeeded":
+		case meilisearchTaskSucceeded:
 			return nil
-		case "failed", "canceled":
-			if task.Error != nil && task.Error.Message != "" {
-				return fmt.Errorf("meilisearch task %d %s: %s", ref.uid, task.Status, task.Error.Message)
+		case meilisearchTaskFailed, meilisearchTaskCanceled:
+			finished := &meilisearchTaskFinishedError{UID: ref.uid, Status: task.Status}
+			if task.Error != nil {
+				finished.Message = task.Error.Message
 			}
-			return fmt.Errorf("meilisearch task %d %s", ref.uid, task.Status)
+			return finished
 		}
 
 		select {

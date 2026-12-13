@@ -614,32 +614,13 @@ func (r *ItemRepository) SetEpisodeMetadataState(ctx context.Context, contentID 
 // untouched. It reports whether a row changed, and returns ErrItemNotFound when
 // no item has contentID. The condition is part of the UPDATE, so a match
 // another writer stores at the same time is kept; reading the item and then
-// calling Upsert would write the stale copy over it.
+// calling Upsert would write the stale copy over it. No search event is queued:
+// the search document never reads the status. The outer SELECT reads the
+// snapshot taken before the UPDATE, so it finds an item the UPDATE changed as
+// well as one it skipped.
 func (r *ItemRepository) SetStatusUnlessMatched(ctx context.Context, contentID, status string) (bool, error) {
-	if r.searchIndexEvents.enqueueKnownDisabled(ctx) {
-		return r.setStatusUnlessMatched(ctx, r.pool, contentID, status)
-	}
-	tx, err := r.pool.Begin(ctx)
-	if err != nil {
-		return false, fmt.Errorf("begin media item status tx: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-
-	changed, err := r.setStatusUnlessMatched(ctx, tx, contentID, status)
-	if err != nil {
-		return false, err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return false, fmt.Errorf("commit media item status tx: %w", err)
-	}
-	return changed, nil
-}
-
-// setStatusUnlessMatched's outer SELECT reads the snapshot taken before the
-// UPDATE, so it finds an item the UPDATE changed as well as one it skipped.
-func (r *ItemRepository) setStatusUnlessMatched(ctx context.Context, querier itemStatusQuerier, contentID, status string) (bool, error) {
 	var exists, changed bool
-	err := querier.QueryRow(ctx, `
+	err := r.pool.QueryRow(ctx, `
 		WITH updated AS (
 			UPDATE media_items
 			SET status = $2, updated_at = NOW()
@@ -653,18 +634,7 @@ func (r *ItemRepository) setStatusUnlessMatched(ctx context.Context, querier ite
 	if !exists {
 		return false, ErrItemNotFound
 	}
-	if !changed {
-		return false, nil
-	}
-	if err := r.searchIndexEvents.EnqueueUpsert(ctx, querier, contentID); err != nil {
-		return false, fmt.Errorf("enqueueing catalog search upsert: %w", err)
-	}
-	return true, nil
-}
-
-type itemStatusQuerier interface {
-	itemExecer
-	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	return changed, nil
 }
 
 func (r *ItemRepository) upsert(ctx context.Context, execer itemExecer, item *models.MediaItem) error {
@@ -3139,6 +3109,9 @@ func (r *ItemRepository) UpdateMetadataTx(ctx context.Context, tx pgx.Tx, conten
 		if err := syncEditedProviderIDTx(ctx, tx, contentID, edited.provider, *edited.value); err != nil {
 			return err
 		}
+	}
+	if !upd.touchesSearchDocument() {
+		return nil
 	}
 	if err := r.searchIndexEvents.EnqueueUpsert(ctx, tx, contentID); err != nil {
 		return fmt.Errorf("enqueueing catalog search metadata update: %w", err)

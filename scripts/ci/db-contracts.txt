@@ -247,6 +247,20 @@
 ./internal/catalog TestSearchIndexSyncFailureBacksOffAnchorsOnlyDB
 ./internal/catalog TestSearchIndexSyncCapsFanOutPerRunDB
 
+# The sync skips what the index already holds and sends the rest without a
+# vector it already has. A title whose earlier write may still apply is written
+# in full until the write is seen to finish, and a failed document fetch
+# degrades to writing every title. A rebuild marks exactly the events pending
+# when it started. Producers queue events only for changes the search document
+# reads.
+./internal/catalog TestSearchSyncSendsOnlyWhatTheIndexLacksDB
+./internal/catalog TestSearchSyncWritesATitleWhoseEarlierWriteIsUnconfirmedDB
+./internal/catalog TestSearchSyncFetchFailureWritesEveryTitleAsBeforeDB
+./internal/catalog TestSettleUnconfirmedWritesDB
+./internal/catalog TestSearchSyncKeepsATitlePinnedWhenTheNewerWritesSettleFailsDB
+./internal/catalog TestSearchRebuildLeavesAnEventCommittedAfterTheScanPendingDB
+./internal/catalog TestSearchProducersQueueEventsOnlyForWhatTheDocumentReadsDB
+
 # Sorting by latest episode added works when episodes can appear: mixed search
 # and the episode scope, in search and browse, with episodes and movies last.
 ./internal/catalog TestSortLatestEpisodeAddedWithEpisodesDB
