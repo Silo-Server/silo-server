@@ -162,7 +162,49 @@ type viewerReads struct {
 // group read that does not apply to the account, after which the facts are
 // read again one at a time.
 func (r *ViewerResolver) resolveBatched(ctx context.Context, input access.ResolveInput) (access.Scope, error) {
-	reads := r.sendViewerReads(ctx, input)
+	batch := &pgx.Batch{}
+	read := r.queueViewerReads(batch, input)
+	results := r.shared.SendBatch(ctx, batch)
+	reads := read(results)
+	_ = results.Close()
+	return r.resolveReads(ctx, input, reads)
+}
+
+// ViewerResult is the scope or error for one input to ResolveBatch.
+type ViewerResult struct {
+	Scope access.Scope
+	Err   error
+}
+
+// ResolveBatch evaluates a page of viewers with the same facts and policy as
+// Resolve. It returns nil when shared reads are unavailable or the batch
+// fails, so a failed statement cannot affect a different viewer's decision.
+func (r *ViewerResolver) ResolveBatch(ctx context.Context, inputs []access.ResolveInput) []ViewerResult {
+	if r.shared == nil || len(inputs) == 0 {
+		return nil
+	}
+	batch := &pgx.Batch{}
+	readers := make([]func(pgx.BatchResults) viewerReads, len(inputs))
+	for i, input := range inputs {
+		readers[i] = r.queueViewerReads(batch, input)
+	}
+	results := r.shared.SendBatch(ctx, batch)
+	reads := make([]viewerReads, len(inputs))
+	for i, read := range readers {
+		reads[i] = read(results)
+	}
+	if results.Close() != nil {
+		return nil
+	}
+	// Release the connection before policy evaluation can need another.
+	out := make([]ViewerResult, len(inputs))
+	for i, input := range inputs {
+		out[i].Scope, out[i].Err = r.resolveReads(ctx, input, reads[i])
+	}
+	return out
+}
+
+func (r *ViewerResolver) resolveReads(ctx context.Context, input access.ResolveInput, reads viewerReads) (access.Scope, error) {
 	if reads.userErr != nil {
 		return access.Scope{}, fmt.Errorf("loading user %d: %w", input.UserID, reads.userErr)
 	}
@@ -197,12 +239,9 @@ func (r *ViewerResolver) resolveBatched(ctx context.Context, input access.Resolv
 	return r.ResolveFacts(ctx, input, user, reads.profile, effective, preferences)
 }
 
-// sendViewerReads sends resolveEach's reads as one batch and collects every
-// result before returning the connection. A request without a profile reads
-// no profile and no preferences, and a resolver without an access-group
-// provider reads no group.
-func (r *ViewerResolver) sendViewerReads(ctx context.Context, input access.ResolveInput) viewerReads {
-	batch := &pgx.Batch{}
+// queueViewerReads queues one viewer's facts. Consume the returned readers
+// in the same order they were queued.
+func (r *ViewerResolver) queueViewerReads(batch *pgx.Batch, input access.ResolveInput) func(pgx.BatchResults) viewerReads {
 	readUser := auth.QueueUser(batch, input.UserID)
 	var readGroup func(pgx.BatchResults) (*access.GroupPolicy, error)
 	if r.groups != nil {
@@ -217,24 +256,21 @@ func (r *ViewerResolver) sendViewerReads(ctx context.Context, input access.Resol
 		readPreferences = pgstore.QueueSettingValuesForResolution(batch, input.UserID, access.ViewerPreferenceQuery(input.ProfileID))
 	}
 
-	results := r.shared.SendBatch(ctx, batch)
-	// Close reports the first failed read again, and every read below is
-	// checked on its own.
-	defer func() { _ = results.Close() }()
-
-	var reads viewerReads
-	reads.user, reads.userErr = readUser(results)
-	if readGroup != nil {
-		reads.readGroup = true
-		reads.group, reads.groupErr = readGroup(results)
+	return func(results pgx.BatchResults) viewerReads {
+		var reads viewerReads
+		reads.user, reads.userErr = readUser(results)
+		if readGroup != nil {
+			reads.readGroup = true
+			reads.group, reads.groupErr = readGroup(results)
+		}
+		if readProfile != nil {
+			reads.profile, reads.profileErr = readProfile(results)
+		}
+		if readPreferences != nil {
+			reads.preferences.Rows, reads.preferences.Err = readPreferences(results)
+		}
+		return reads
 	}
-	if readProfile != nil {
-		reads.profile, reads.profileErr = readProfile(results)
-	}
-	if readPreferences != nil {
-		reads.preferences.Rows, reads.preferences.Err = readPreferences(results)
-	}
-	return reads
 }
 
 // ResolveFacts evaluates the same PDP and PIN policy for facts loaded from one

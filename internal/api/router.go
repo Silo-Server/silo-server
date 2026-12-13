@@ -4203,6 +4203,37 @@ func (r scopeEntitlementResolver) MaxPlaybackQuality(ctx context.Context, userID
 	return scope.MaxPlaybackQuality, nil
 }
 
+// MaxPlaybackQualities batches Home requesters on shared Postgres. Missing
+// profiles inherit the account ceiling, just as on a single request. Omitted
+// answers use the service's ordinary lookup and error handling.
+func (r scopeEntitlementResolver) MaxPlaybackQualities(ctx context.Context, viewers []mediarequests.Viewer) map[mediarequests.Viewer]string {
+	resolver, ok := r.resolver.(*policy.ViewerResolver)
+	if !ok {
+		return nil
+	}
+	inputs := make([]access.ResolveInput, len(viewers))
+	for i, v := range viewers {
+		inputs[i] = access.ResolveInput{UserID: v.UserID, ProfileID: v.ProfileID, SkipPINVerification: true}
+	}
+	qualities := make(map[mediarequests.Viewer]string, len(viewers))
+	var deleted []mediarequests.Viewer
+	var accounts []access.ResolveInput
+	for i, result := range resolver.ResolveBatch(ctx, inputs) {
+		if result.Err == nil {
+			qualities[viewers[i]] = result.Scope.MaxPlaybackQuality
+		} else if errors.Is(result.Err, access.ErrProfileNotFound) && viewers[i].ProfileID != "" {
+			deleted = append(deleted, viewers[i])
+			accounts = append(accounts, access.ResolveInput{UserID: viewers[i].UserID, SkipPINVerification: true})
+		}
+	}
+	for i, result := range resolver.ResolveBatch(ctx, accounts) {
+		if result.Err == nil {
+			qualities[deleted[i]] = result.Scope.MaxPlaybackQuality
+		}
+	}
+	return qualities
+}
+
 // MaxContentRating implements mediarequests.ContentRatingResolver so request
 // discovery honors the profile's parental rating ceiling.
 func (r scopeEntitlementResolver) MaxContentRating(ctx context.Context, userID int, profileID string) (string, error) {

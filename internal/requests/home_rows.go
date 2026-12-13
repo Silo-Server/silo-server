@@ -3,6 +3,8 @@ package requests
 import (
 	"context"
 	"errors"
+
+	"github.com/Silo-Server/silo-server/internal/access"
 )
 
 // requestedRowWindow is how many requests a Home request row reads: the
@@ -64,6 +66,10 @@ func (s *Service) AvailableRequestedContentIDs(ctx context.Context, userID int, 
 		last := page[len(page)-1]
 		filter.Before = &RequestPageKey{CreatedAt: last.CreatedAt, ID: last.ID}
 	}
+	if userID == 0 {
+		ctx = withPolicyCache(ctx)
+		s.preloadRequesterQualities(ctx, reqs)
+	}
 	if err := s.attachLibraryContent(withoutPresenceBackfill(ctx), reqs...); err != nil {
 		return nil, err
 	}
@@ -80,6 +86,41 @@ func (s *Service) AvailableRequestedContentIDs(ctx context.Context, userID int, 
 		ids = append(ids, req.LibraryContentID)
 	}
 	return ids, nil
+}
+
+// Recently Requested can cover a different profile for every title. Resolve
+// their ceilings together when the viewer store supports batching.
+func (s *Service) preloadRequesterQualities(ctx context.Context, reqs []*Request) {
+	resolver, ok := s.entitlements.(interface {
+		MaxPlaybackQualities(context.Context, []Viewer) map[Viewer]string
+	})
+	if !ok || s.presence == nil || len(reqs) < 2 {
+		return
+	}
+	cache, ok := ctx.Value(policyCacheKey{}).(*policyCache)
+	if !ok {
+		return
+	}
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	seen := map[Viewer]bool{}
+	var viewers []Viewer
+	for _, req := range reqs {
+		if req == nil || req.TMDBID <= 0 {
+			continue
+		}
+		v := Viewer{UserID: req.RequestedByUserID, ProfileID: req.RequestedByProfileID}
+		if _, known := cache.qualities[requesterKey{v.UserID, v.ProfileID}]; !known && !seen[v] {
+			viewers = append(viewers, v)
+			seen[v] = true
+		}
+	}
+	if len(viewers) < 2 {
+		return
+	}
+	for v, ceiling := range resolver.MaxPlaybackQualities(ctx, viewers) {
+		cache.qualities[requesterKey{v.UserID, v.ProfileID}] = knownQuality{quality: access.NormalizePlaybackQuality(ceiling), ok: true}
+	}
 }
 
 type skipPresenceBackfillKey struct{}
