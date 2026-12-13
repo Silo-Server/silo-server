@@ -2959,10 +2959,14 @@ func (r *FileRepository) MarkMissingWrittenBefore(ctx context.Context, id int, f
 // Rows whose file_path lies at or under one of protectedRoots are never
 // deleted, no matter how long they have been missing: an unreachable library
 // root (dead drive, lost mount) is temporarily offline, not removed, so its
-// catalog state must survive until the root is reachable again. Passing no
-// protected roots preserves the historical folder-wide sweep exactly.
+// catalog state must survive until the root is reachable again. A scoped sweep also leaves
+// pending moves for a full inventory or a retry at the destination.
 // Returns the number of rows deleted.
 func (r *FileRepository) DeleteMissingByFolder(ctx context.Context, folderID int, gracePeriod time.Duration, protectedRoots []string) (int, error) {
+	return r.deleteMissingByFolder(ctx, folderID, gracePeriod, protectedRoots, time.Time{})
+}
+
+func (r *FileRepository) deleteMissingByFolder(ctx context.Context, folderID int, gracePeriod time.Duration, protectedRoots []string, inventoryAt time.Time) (int, error) {
 	cutoff := time.Now().UTC().Add(-gracePeriod)
 	query := `WITH deleted AS (
 		DELETE FROM media_files mf
@@ -2975,6 +2979,14 @@ func (r *FileRepository) DeleteMissingByFolder(ctx context.Context, folderID int
 			  AND NOT EXISTS (SELECT 1 FROM media_item_libraries mil WHERE mil.content_id = mi.content_id)
 		  )`
 	args := []any{folderID, cutoff}
+	// Only a complete walk can abandon a pending move. A partial scan
+	// can sweep the whole library without ever seeing the destination.
+	if inventoryAt.IsZero() || len(protectedRoots) != 0 {
+		query += " AND NOT (mf.identity_json ? 'pending_move')"
+	} else {
+		query += " AND (NOT (mf.identity_json ? 'pending_move') OR mf.updated_at < $3)"
+		args = append(args, inventoryAt)
+	}
 	if clauses, clauseArgs := rootCoverageClauses(protectedRoots, len(args)+1); len(clauses) > 0 {
 		query += " AND NOT (" + strings.Join(clauses, " OR ") + ")"
 		args = append(args, clauseArgs...)
@@ -3122,6 +3134,22 @@ func (r *FileRepository) DeleteByIDs(ctx context.Context, ids []int) (int, error
 		return 0, fmt.Errorf("deleting media files by id: %w", err)
 	}
 	return deleted, nil
+}
+
+// deleteEmptyRootFiles removes only rows untouched since the walk began.
+// Count newly missing files from the same rows the database actually deleted.
+func (r *FileRepository) deleteEmptyRootFiles(ctx context.Context, ids []int, inventoryAt time.Time) (deleted, missing int, err error) {
+	if len(ids) == 0 {
+		return 0, 0, nil
+	}
+	err = r.pool.QueryRow(ctx, `WITH deleted AS (
+		DELETE FROM media_files WHERE id = ANY($1) AND updated_at < $2
+		RETURNING id, extra_id, missing_since
+	)`+catalog.ClearEmptiedExtraStillsCTE+`
+	SELECT count(*), count(*) FILTER (WHERE missing_since IS NULL) FROM deleted`,
+		ids, inventoryAt,
+	).Scan(&deleted, &missing)
+	return deleted, missing, err
 }
 
 // ListIDsOutsideRoots returns file row ids for a folder whose paths are no

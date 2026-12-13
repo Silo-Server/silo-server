@@ -1242,6 +1242,11 @@ func (s *Scanner) scanPaths(
 	if err != nil {
 		return nil, err
 	}
+	for _, file := range existingFiles {
+		if !seenPaths[file.FilePath] && movePending(file.IdentityJSON) {
+			protectedRoots = append(protectedRoots, file.FilePath)
+		}
+	}
 	// Wherever the walk could not read, its file list is a lower bound rather
 	// than an inventory, so anything cataloged under those paths must not be
 	// reconciled. Only those paths are protected — a dangling symlink must not
@@ -1289,35 +1294,50 @@ func (s *Scanner) scanPaths(
 	subtitleCache := newExternalSubtitleDirCache(folder.Type)
 	subtitleCache.walk = scanWalkListings(ctx)
 
+	// Only multi-root subtrees must record unchanged sightings. Keep them
+	// until the workers finish so even one worker can confirm a full batch.
+	var pendingMu sync.Mutex
+	var pending []string
+	workerCtx := ctx
+	if len(folder.Paths) > 1 {
+		workerCtx = context.WithValue(ctx, batchConfirmationKey{}, true)
+	}
+	process := func(ctx context.Context, path string) {
+		action, updateReasons, processErr := s.processFile(ctx, path, folder, existingByPath, existingContentStatuses, rootInference.Assignments[path], groupInference.Assignments[path], subtitleCache, false)
+		if processErr != nil {
+			failedMoves.record(processErr)
+			slog.ErrorContext(ctx, "scanner: file processing failed", "component", "scanner", "path", path, "error", processErr)
+			errorCount.Add(1)
+			return
+		}
+		switch action {
+		case actionNew:
+			newCount.Add(1)
+			slog.DebugContext(ctx, "scanner: new file added", "component", "scanner", "path", path)
+		case actionUpdated:
+			updatedCount.Add(1)
+			slog.DebugContext(ctx, "scanner: file updated", "component", "scanner", "path", path, "reasons", updateReasons)
+		case actionConfirm:
+			pendingMu.Lock()
+			pending = append(pending, path)
+			pendingMu.Unlock()
+			return
+		case actionUnchanged:
+			unchangedCount.Add(1)
+		case actionNoVideoRetired:
+			retiredCount.Add(1)
+			noVideoCount.Add(1)
+		case actionNoVideo:
+			noVideoCount.Add(1)
+		}
+		processedCount.Add(1)
+	}
 	for range s.workerCount() {
 		wg.Go(func() {
 			for path := range pathCh {
-				if ctx.Err() != nil {
-					continue // drain channel
+				if workerCtx.Err() == nil {
+					process(workerCtx, path)
 				}
-				action, updateReasons, processErr := s.processFile(ctx, path, folder, existingByPath, existingContentStatuses, rootInference.Assignments[path], groupInference.Assignments[path], subtitleCache, false)
-				if processErr != nil {
-					failedMoves.record(processErr)
-					slog.ErrorContext(ctx, "scanner: file processing failed", "component", "scanner", "path", path, "error", processErr)
-					errorCount.Add(1)
-					continue
-				}
-				switch action {
-				case actionNew:
-					newCount.Add(1)
-					slog.DebugContext(ctx, "scanner: new file added", "component", "scanner", "path", path)
-				case actionUpdated:
-					updatedCount.Add(1)
-					slog.DebugContext(ctx, "scanner: file updated", "component", "scanner", "path", path, "reasons", updateReasons)
-				case actionUnchanged:
-					unchangedCount.Add(1)
-				case actionNoVideoRetired:
-					retiredCount.Add(1)
-					noVideoCount.Add(1)
-				case actionNoVideo:
-					noVideoCount.Add(1)
-				}
-				processedCount.Add(1)
 			}
 		})
 	}
@@ -1355,6 +1375,27 @@ func (s *Scanner) scanPaths(
 	}
 	close(pathCh)
 	wg.Wait()
+	for paths := range slices.Chunk(pending, s.fullScanBatchSize()) {
+		if ctx.Err() != nil {
+			break
+		}
+		if s.confirmUnchangedFiles(ctx, folder.ID, paths) {
+			unchangedCount.Add(int64(len(paths)))
+			processedCount.Add(int64(len(paths)))
+			for range paths {
+				observeFile(actionUnchanged, nil)
+			}
+			continue
+		}
+		// A row moved or went missing during the walk, or the batch
+		// failed. Retry individually so only an unconfirmed file reindexes.
+		for _, path := range paths {
+			if ctx.Err() != nil {
+				break
+			}
+			process(ctx, path)
+		}
+	}
 	stopProgress()
 	if err := flushSeries(); err != nil {
 		return nil, err
@@ -1701,7 +1742,7 @@ func (s *Scanner) scanFolderByRoots(
 			for _, unreadable := range scope.walkFailures {
 				unreadablePaths = appendUniquePath(unreadablePaths, unreadable)
 			}
-			if err := s.applyScopedScan(ctx, folder, scope, false, scopeProtected); err != nil {
+			if err := s.applyScopedScan(ctx, folder, scope, false, scopeProtected, inventoryAt); err != nil {
 				return nil, err
 			}
 			// A later root can contain the destination of a move from
@@ -1838,7 +1879,7 @@ func (s *Scanner) scanFolderByRoots(
 		// forceDeleteAll only ever fires for confirmed cleanup, and even then
 		// rows under a probe-dead root must survive: an outage is not a
 		// confirmation to erase that root's catalog.
-		if err := s.applyScopedScan(ctx, folder, pending, allowEmptyCleanup, protectedScanRoots); err != nil {
+		if err := s.applyScopedScan(ctx, folder, pending, allowEmptyCleanup, protectedScanRoots, inventoryAt); err != nil {
 			return nil, err
 		}
 		mergeCleanupResult(result, pending.result, beforeErrors)
@@ -1872,7 +1913,7 @@ func (s *Scanner) scanFolderByRoots(
 	result.MembershipsRemoved = removedMemberships
 	result.ItemsDeleted = deletedItems
 	if s.emptyTrashAfterScan {
-		trashed, err := s.fileRepo.DeleteMissingByFolder(ctx, folder.ID, s.fileRemovalGrace, protectedRoots)
+		trashed, err := s.fileRepo.deleteMissingByFolder(ctx, folder.ID, s.fileRemovalGrace, protectedRoots, inventoryAt)
 		if err != nil {
 			return nil, fmt.Errorf("emptying trash for folder %d: %w", folder.ID, err)
 		}
@@ -2212,6 +2253,7 @@ func (s *Scanner) applyScopedScan(
 	scope *scopedScan,
 	forceDeleteAll bool,
 	protectedRoots []string,
+	inventoryAt time.Time,
 ) error {
 	if scope == nil || scope.result == nil {
 		return nil
@@ -2263,25 +2305,28 @@ func (s *Scanner) applyScopedScan(
 	if len(scope.walkFailures) > 0 {
 		protectedRoots = append(append([]string(nil), protectedRoots...), scope.walkFailures...)
 	}
-	// unseenExisting is already the cataloged files the walk did not see, so
-	// there is no seen set left to check them against.
-	s.markMissingExcludingProtected(ctx, folder.ID, scope.unseenExisting, nil, protectedRoots, time.Time{}, scope.result)
-
-	staleFileIDs := collectStaleRemovedPathFileIDs(scope.unseenExisting, nil, scope.reconcileRoots)
-	if forceDeleteAll {
-		staleFileIDs = make([]int, 0, len(scope.unseenExisting))
-		for _, existing := range scope.unseenExisting {
-			if pathWithinAnyRoot(existing.FilePath, protectedRoots) {
-				continue
-			}
-			staleFileIDs = append(staleFileIDs, existing.ID)
-		}
+	if !forceDeleteAll {
+		s.markMissingExcludingProtected(ctx, folder.ID, scope.unseenExisting, nil, protectedRoots, inventoryAt, scope.result)
+		return nil
 	}
-	deletedFiles, err := s.fileRepo.DeleteByIDs(ctx, staleFileIDs)
+
+	// Delete directly: marking missing first would advance updated_at past
+	// the inventory cutoff, just like a concurrent scan restoring the file.
+	ids := make([]int, 0, len(scope.unseenExisting))
+	for _, existing := range scope.unseenExisting {
+		if pathWithinAnyRoot(existing.FilePath, protectedRoots) {
+			scope.result.MissingSkippedProtected++
+			continue
+		}
+		ids = append(ids, existing.ID)
+	}
+	logProtectedMissingSkips(ctx, folder.ID, scope.result.MissingSkippedProtected, protectedRoots)
+	deleted, missing, err := s.fileRepo.deleteEmptyRootFiles(ctx, ids, inventoryAt)
 	if err != nil {
 		return fmt.Errorf("deleting stale files for scope %q: %w", scope.reconcileRoots[0], err)
 	}
-	scope.result.FilesDeleted += deletedFiles
+	scope.result.FilesDeleted += deleted
+	scope.result.Missing += missing
 
 	return nil
 }
@@ -3249,7 +3294,7 @@ func (s *Scanner) reconcileVanishedFileIfNeeded(ctx context.Context, folder *mod
 		return true, err
 	case outcome == vanishedFileRestored:
 		return false, nil
-	case outcome == vanishedFileUncataloged:
+	case outcome == vanishedFileUncataloged || outcome == vanishedFileMovePending:
 		return true, nil
 	}
 	if _, _, _, err := s.sweepMissingAndReconcile(ctx, folder, false); err != nil {
@@ -3285,6 +3330,7 @@ const (
 	vanishedFileNeedsSweep  vanishedFileOutcome = iota // marked missing or already missing
 	vanishedFileRestored                               // the file is back on disk
 	vanishedFileUncataloged                            // no row records the path
+	vanishedFileMovePending                            // a destination scan must retry the move
 )
 
 // markVanishedFile marks missing the row of a file found gone from disk.
@@ -3317,6 +3363,9 @@ func (s *Scanner) markVanishedFile(ctx context.Context, folder *models.MediaFold
 		}
 		if file.MediaFolderID != folder.ID {
 			return vanishedFileNeedsSweep, fmt.Errorf("vanished media file %s belongs to library %d, not %d", filePath, file.MediaFolderID, folder.ID)
+		}
+		if movePending(file.IdentityJSON) {
+			return vanishedFileMovePending, nil
 		}
 		if file.MissingSince == nil {
 			err = s.fileRepo.MarkMissingWrittenBefore(ctx, file.ID, file.FilePath, time.Now().UTC(), checkedAt)
@@ -3429,6 +3478,9 @@ func (s *Scanner) folderEnabledState(ctx context.Context, folderID int) (bool, e
 	return s.folderRepo.IsEnabled(ctx, folderID)
 }
 
+// batchConfirmationKey defers subtree sightings on the first pass only.
+type batchConfirmationKey struct{}
+
 // fileAction represents what happened when processing a file.
 type fileAction int
 
@@ -3436,6 +3488,7 @@ const (
 	actionNew fileAction = iota
 	actionUpdated
 	actionUnchanged
+	actionConfirm
 	// actionNoVideo is a file in a video library that holds no video stream
 	// and was left out of the catalog (see no_video.go).
 	// actionNoVideoRetired is one whose present row was marked missing.
@@ -3456,7 +3509,11 @@ func (s *Scanner) processFile(
 	subtitleCache *externalSubtitleDirCache,
 	singleFile bool,
 ) (resultAction fileAction, resultWarnings []string, resultErr error) {
-	defer func() { observeFile(resultAction, resultErr) }()
+	defer func() {
+		if resultAction != actionConfirm {
+			observeFile(resultAction, resultErr)
+		}
+	}()
 	// Stat the file.
 	info, err := fspath.Stat(filePath)
 	if err != nil {
@@ -3549,6 +3606,9 @@ func (s *Scanner) processFile(
 		if shouldSkipStableConfirmedScanState(existing, existingContentStatuses[existing.ContentID], fileSize, fileModifiedAt, updateReasons, s.ffprobePath != "") || len(updateReasons) == 0 {
 			// A full scan may still be walking another root after missing
 			// this path. Record scoped observations even for unchanged bytes.
+			if batch, _ := ctx.Value(batchConfirmationKey{}).(bool); batch {
+				return actionConfirm, nil, nil
+			}
 			if s.confirmUnchangedFiles(ctx, folder.ID, []string{filePath}) {
 				return actionUnchanged, nil, nil
 			}

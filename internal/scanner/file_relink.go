@@ -1,6 +1,7 @@
 package scanner
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -18,7 +19,33 @@ import (
 	"github.com/Silo-Server/silo-server/internal/rootcheck"
 )
 
-// A failed departure leaves the selected row at its old path. The walk
+// A partial scan of the old path cannot decide whether a failed move
+// was abandoned. A successful relink replaces the evidence. A full walk
+// can retire the source normally if the destination has disappeared.
+func movePending(identity []byte) bool {
+	return bytes.Contains(identity, []byte(`"pending_move":`))
+}
+
+// Record the hold before the repair can block or be canceled. A successful
+// relink replaces identity_json in the same write as the path change.
+func (r *FileRepository) holdMoveSource(ctx context.Context, moved *scanStateFile) error {
+	if movePending(moved.IdentityJSON) || !bytes.Contains(moved.IdentityJSON, []byte(`"pending_departure":`)) {
+		return nil
+	}
+	tag, err := r.pool.Exec(ctx, `UPDATE media_files
+		SET identity_json = identity_json || '{"pending_move":true}'::jsonb, updated_at = NOW()
+		WHERE id = $1 AND file_path = $2 AND identity_json = $3::jsonb`,
+		moved.ID, moved.FilePath, moved.IdentityJSON)
+	if err != nil {
+		return fmt.Errorf("holding move source: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return errors.New("move source changed before departure repair")
+	}
+	return nil
+}
+
+// A failed repair or relink leaves the selected row at its old path. The walk
 // only saw the destination, so cleanup must spare the source for retry.
 type moveRecoveryError struct {
 	source string
@@ -264,6 +291,9 @@ func (s *Scanner) tryRelinkMovedFile(
 	// provider check commits. The destination has no record of that check.
 	pending := providerCheckPending(moved)
 	if pending {
+		if err := s.fileRepo.holdMoveSource(ctx, moved); err != nil {
+			return false, &moveRecoveryError{source: moved.FilePath, err: err}
+		}
 		if err := retryDeparture(ctx, s.fileRepo.Pool(), folder, moved); err != nil {
 			return false, &moveRecoveryError{source: moved.FilePath, err: err}
 		}
@@ -272,7 +302,7 @@ func (s *Scanner) tryRelinkMovedFile(
 	if singleFile || pending {
 		groupAssignment, err = withProviderCheck(groupAssignment, departure)
 		if err != nil {
-			return false, err
+			return false, &moveRecoveryError{source: moved.FilePath, err: err}
 		}
 	}
 
@@ -285,7 +315,7 @@ func (s *Scanner) tryRelinkMovedFile(
 		reclaimed, standInGone, err = s.fileRepo.ReclaimStandIn(ctx, standIn.row.ID, moved, mf)
 		switch {
 		case err != nil:
-			return false, err
+			return false, &moveRecoveryError{source: moved.FilePath, err: err}
 		case reclaimed:
 			relinked = true
 		case standInGone:
@@ -294,13 +324,13 @@ func (s *Scanner) tryRelinkMovedFile(
 			standIn = nil
 			mf = models.MediaFile{MediaFolderID: folder.ID, FilePath: filePath, ExternalSubtitles: mf.ExternalSubtitles}
 		default:
-			return false, errStandInFenceLost
+			return false, &moveRecoveryError{source: moved.FilePath, err: errStandInFenceLost}
 		}
 	}
 	if !reclaimed {
 		relinked, keepLinks, err = s.relinkOrRetitle(ctx, folder, &mf, picked, newIdentity, assignment, groupAssignment)
 		if err != nil {
-			return false, err
+			return false, &moveRecoveryError{source: moved.FilePath, err: err}
 		}
 	}
 	if !relinked {
