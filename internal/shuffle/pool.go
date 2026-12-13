@@ -361,6 +361,14 @@ func episodeCandidates(p pool, access catalog.AccessFilter, sampled bool, args *
 			members = append(members, fmt.Sprintf("e.series_id = ANY(%s)", bind(args, p.seriesIDs)))
 		}
 		conditions = append(conditions, "("+strings.Join(members, " OR ")+")")
+		// CollectionMembers checks the season as a whole. Its episodes
+		// can each belong to other libraries, including hidden ones.
+		if len(p.seasonIDs) > 0 {
+			argIdx := len(*args) + 1
+			if visible := catalog.EpisodeFileLibraryAccessSQL("el", access, args, &argIdx); visible != "" {
+				conditions = append(conditions, "EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id = e.content_id AND "+visible+")")
+			}
+		}
 	}
 	conditions = appendItemAccess("si", "e.series_id", access, conditions, args)
 	playable := playableFile("e.content_id", "mf.episode_id", p.libraryID, sampled, access, args)

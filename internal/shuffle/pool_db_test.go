@@ -27,7 +27,7 @@ func TestShuffleSpannedCollectionMembersDB(t *testing.T) {
 	}
 	defer db.Close()
 	series := fmt.Sprintf("shuffle-span-%d", time.Now().UnixNano())
-	var library, user int
+	var library, hidden, user int
 	if err := db.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('series', $1, true) RETURNING id`, series).Scan(&library); err != nil {
 		t.Fatal(err)
 	}
@@ -37,8 +37,11 @@ func TestShuffleSpannedCollectionMembersDB(t *testing.T) {
 		_, _ = db.Exec(bg, `DELETE FROM library_collections WHERE slug = $1`, series)
 		_, _ = db.Exec(bg, `DELETE FROM media_files WHERE media_folder_id = $1`, library)
 		_, _ = db.Exec(bg, `DELETE FROM media_items WHERE content_id = $1`, series)
-		_, _ = db.Exec(bg, `DELETE FROM media_folders WHERE id = $1`, library)
+		_, _ = db.Exec(bg, `DELETE FROM media_folders WHERE id = ANY($1)`, []int{library, hidden})
 	}()
+	if err := db.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('series', $1, true) RETURNING id`, series+"-hidden").Scan(&hidden); err != nil {
+		t.Fatal(err)
+	}
 	if err := db.QueryRow(ctx, `INSERT INTO users (username, role) VALUES ($1,'user') RETURNING id`, series).Scan(&user); err != nil {
 		t.Fatal(err)
 	}
@@ -82,5 +85,19 @@ func TestShuffleSpannedCollectionMembersDB(t *testing.T) {
 		if _, err := svc.Create(ctx, owner, access, scope); !errors.Is(err, ErrEmpty) {
 			t.Errorf("%s above ceiling: %v, want empty", tc.kind, err)
 		}
+	}
+
+	// Season two stays visible through E3. E1 (spanned) and E2 (direct)
+	// also belong to a library the viewer hid, so neither may be picked.
+	exec(`INSERT INTO episodes (content_id,series_id,season_id,season_number,episode_number,title)
+		VALUES ($1||'-d',$1,$1||'-s2',2,2,'Fourth'), ($1||'-e',$1,$1||'-s2',2,3,'Fifth')`, series)
+	exec(`INSERT INTO episode_libraries (episode_id,media_folder_id)
+		VALUES ($1||'-d',$2), ($1||'-e',$2), ($1||'-c',$3), ($1||'-d',$3)`, series, library, hidden)
+	exec(`INSERT INTO media_files (media_folder_id,file_path,file_size,content_id,episode_id,season_number,episode_number)
+		VALUES ($1,$2||'-d.mkv',1,$2,$2||'-d',2,2), ($1,$2||'-e.mkv',1,$2,$2||'-e',2,3)`, library, series)
+	access := catalog.AccessFilter{AllowedLibraryIDs: []int{library, hidden}, DisabledLibraryIDs: []int{hidden}}
+	got, err := svc.Create(ctx, owner, access, scope)
+	if err != nil || got.CurrentContentID != series+"-e" || got.NextContentID != series+"-e" {
+		t.Fatalf("season shuffle = %+v, %v, want only the visible episode", got, err)
 	}
 }
