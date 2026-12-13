@@ -41,8 +41,9 @@ works; the client contract is in
   season member (`ReplaceItems`, `RemoveManualItem`, and the episode and season merge
   dedupe in `reattribute`) calls `AllowCollectionMemberDeletes` first; a new
   one that doesn't fails on those members. `TestPreviousReleaseReplaceKeepsEpisodeAndSeasonMembersDB` runs the
-  old replace against them. A later release can drop the trigger once
-  upgrades from the release before episode members are no longer supported.
+  old replace against them. Once upgrades from title-only servers are no longer supported, a later
+  release can remove the guard and the old title order and continuation
+  indexes. The trigger that fills `member_id` must stay.
   With two unique indexes on a title, an `ON CONFLICT` that names one still
   fails on the other when a concurrent transaction inserts the same title, so
   the current release's skip-if-present inserts use `ON CONFLICT DO NOTHING`
