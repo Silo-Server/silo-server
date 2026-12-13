@@ -1072,10 +1072,14 @@ func TestDisplacementRequiresCompleteGroup(t *testing.T) {
 		{f.Chapters[0], chapter("Scene", 152, 180), chapter("Opening Credits", 180, 240)},
 	} {
 		f.Chapters = chapters
-		hidden := run(season[:2], 0)
-		checkHiddenChapterCorrection(t, hidden, f.FileID)
+		checkHiddenChapterCorrection(t, run(season[:2], 0), f.FileID)
 	}
 	season[1].Chapters = nil
+	// The reverse change hides a rejected Opening Credits behind an
+	// Intro that agrees with the correction. Keep the rejection, too.
+	reverse := *f
+	reverse.Chapters = []models.MediaChapter{chapter("Intro", 12, 60.7), chapter("Scene", 60.7, 102), chapter("Opening Credits", 102, 152)}
+	checkHiddenChapterCorrection(t, run([]Candidate{reverse, season[1]}, 0), f.FileID)
 
 	// With a theme partner held out, only a cue inside the rejected
 	// chapter matches. The old chapter must not teach episode 2 its bounds.

@@ -83,17 +83,19 @@ func (c Candidate) correctsCopy() bool {
 		*c.IntroMarkersAlgorithm == markers.ChromaprintDisplacedCopyAlgorithm)
 }
 
-// A peer's Opening can hide an unchanged Intro or expose a different
-// chapter. Keep checking the chapter this file's audio disproved.
+// A peer's Opening can come and go. Check both readings of the same
+// chapter list so a change in peers cannot hide a rejected chapter.
 func (c Candidate) correctionChapter(openingNamed bool) (Segment, bool) {
-	selected, ok := DetectChapterIntro(c.Chapters, openingNamed)
-	if openingNamed {
-		own, present := DetectChapterIntro(c.Chapters, false)
-		if present && (!ok || displacedChapter(own, Segment{Start: *c.IntroStart, End: *c.IntroEnd})) {
-			return own, true
-		}
+	audio := Segment{Start: *c.IntroStart, End: *c.IntroEnd}
+	own, ok := DetectChapterIntro(c.Chapters, false)
+	if !ok || displacedChapter(own, audio) {
+		return own, ok
 	}
-	return selected, ok
+	opening, found := DetectChapterIntro(c.Chapters, true)
+	if found && (openingNamed || displacedChapter(opening, audio)) {
+		return opening, true
+	}
+	return own, true
 }
 
 // A forced refresh can run without Chromaprint. Keep a strong season match

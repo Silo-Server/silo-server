@@ -240,10 +240,11 @@ One exception applies when an earlier direct match disproved that chapter.
 Losing a comparison partner does not validate the rejected timing. While
 the chapter still meets the displacement and window checks, the scanner
 keeps the verified audio marker and excludes the chapter from anchor
-transfers and version copies. This also applies when another episode's
-`Opening` temporarily makes the rejected `Intro` chapter a cold open,
-even if that exposes a separate `Opening Credits` chapter. The scanner
-checks the duration of a later match against the original chapter.
+transfers and version copies. Another episode's `Opening` can change
+the selection between `Intro` and `Opening Credits`. For a verified
+correction the scanner checks both readings of the file's chapters.
+Adding or removing that episode cannot make a rejected chapter usable
+again. The scanner checks later matches against the chapter's duration.
 
 A file that rejected a copy may have no intro chapter of its own. It
 keeps its verified timing when the match disappears, even if the source
