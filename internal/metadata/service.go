@@ -6806,7 +6806,8 @@ func (s *MetadataService) persistSeasonsAndEpisodes(
 
 // persistSeasonAndEpisodeRows writes provider seasons and episodes and queues
 // their images without the series-wide link and debt passes. It reports false
-// when there is no series to write to, and an error when the renumber a full
+// when there is no series to write to or file numbering failed and callers
+// must skip relinking. It returns an error when the renumber a full
 // refresh needed failed, in which case it wrote the seasons but no episodes,
 // or when it could not read whether the refresh's episode order is still the
 // series', in which case it wrote neither. The rows the write created from a
@@ -7899,8 +7900,9 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		// stayed where the renumber's relink found it, so it relinks again.
 		if renumbered && episodeStructureOf(ctx).fileNumbers {
 			if err := s.storeEpisodeFileNumbers(ctx, seriesID, episodes, created); err != nil {
-				slog.WarnContext(ctx, "metadata: storing episode file numbers failed", "component", "metadata",
-					"series_id", seriesID, "error", err)
+				// The rows exist but are unsafe to link by their displayed
+				// numbers. Leave the series passes for the next refresh.
+				return seriesChildWrites{}, false, fmt.Errorf("storing episode file numbers: %w", err)
 			}
 		}
 	}

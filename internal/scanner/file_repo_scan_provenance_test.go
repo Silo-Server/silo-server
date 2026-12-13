@@ -296,7 +296,7 @@ func waitForBlockedBy(t *testing.T, pool *pgxpool.Pool, holderPID int) {
 func TestEpisodeLinkLocksSeriesBeforeMembershipDB(t *testing.T) {
 	pool := newScannerTestPool(t)
 	repo := NewFileRepository(pool)
-	for _, mode := range []string{"single", "bulk"} {
+	for _, mode := range []string{"single", "bulk", "bulk after renumber"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx := t.Context()
 			suffix := strconv.FormatInt(time.Now().UnixNano(), 10)
@@ -322,7 +322,7 @@ func TestEpisodeLinkLocksSeriesBeforeMembershipDB(t *testing.T) {
 				t.Fatal(err)
 			}
 			link := func(ctx context.Context) error {
-				if mode == "bulk" {
+				if mode != "single" {
 					_, err := repo.BulkLinkEpisodesBySeries(ctx, series)
 					return err
 				}
@@ -344,6 +344,17 @@ func TestEpisodeLinkLocksSeriesBeforeMembershipDB(t *testing.T) {
 			}
 			if _, err := split.Exec(ctx, `DELETE FROM episode_libraries WHERE episode_id = $1`, episode); err != nil {
 				t.Fatalf("split blocked on membership: %v", err)
+			}
+			if mode == "bulk after renumber" {
+				// The series lock holder moves the old episode away and
+				// gives its slot to another episode before the scan resumes.
+				if _, err := split.Exec(ctx, `UPDATE episodes SET episode_number=2 WHERE content_id=$1`, episode); err != nil {
+					t.Fatal(err)
+				}
+				episode += "-replacement"
+				if _, err := split.Exec(ctx, `INSERT INTO episodes(content_id,series_id,season_number,episode_number) VALUES ($1,$2,1,1)`, episode, series); err != nil {
+					t.Fatal(err)
+				}
 			}
 			if err := split.Commit(ctx); err != nil {
 				t.Fatal(err)

@@ -4038,7 +4038,7 @@ func (r *FileRepository) UpdateEpisodeLink(ctx context.Context, fileID int, file
 }
 
 // BulkLinkEpisodesBySeries links all already-numbered files for a series to
-// matching episode rows in one statement. Files that still lack persisted
+// matching episode rows in one transaction. Files that still lack persisted
 // season/episode hints remain unlinked for the slower fallback path.
 func (r *FileRepository) BulkLinkEpisodesBySeries(ctx context.Context, seriesContentID string) (int, error) {
 	root := EpisodeLinkRootFromContext(ctx)
@@ -4047,8 +4047,8 @@ func (r *FileRepository) BulkLinkEpisodesBySeries(ctx context.Context, seriesCon
 		// Lock the candidates in id order first, the order curated rebind,
 		// rename and split lock a series' files; the UPDATE alone locks them
 		// in plan order and can deadlock with those.
-		var addedLinks bool
-		if err := tx.QueryRow(ctx, `
+		var ids []int
+		err := tx.QueryRow(ctx, `
 		WITH locked AS (
 			SELECT id FROM media_files
 			WHERE content_id = $1
@@ -4059,13 +4059,27 @@ func (r *FileRepository) BulkLinkEpisodesBySeries(ctx context.Context, seriesCon
 			  AND episode_number IS NOT NULL
 			ORDER BY id
 			FOR UPDATE
-		),
-		updated AS (
+		)
+		SELECT ARRAY(SELECT id FROM locked)
+		FROM media_items
+		WHERE content_id = $1 AND (SELECT COUNT(*) FROM locked) > 0
+		FOR NO KEY UPDATE
+		`, seriesContentID, root.FolderID, root.Path).Scan(&ids)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+
+		// Resolve episode numbers in a fresh snapshot after any refresh
+		// holding the series lock commits. Only update files locked above.
+		var addedLinks bool
+		if len(ids) > 0 {
+			if err := tx.QueryRow(ctx, `
+		WITH updated AS (
 			UPDATE media_files mf
 			SET episode_id = e.content_id,
 				updated_at = NOW()
 			FROM episodes e
-			WHERE mf.id IN (SELECT id FROM locked)
+			WHERE mf.id = ANY($2::bigint[])
 			  AND mf.content_id = $1
 			  AND mf.episode_id IS NULL
 			  AND mf.missing_since IS NULL
@@ -4074,15 +4088,6 @@ func (r *FileRepository) BulkLinkEpisodesBySeries(ctx context.Context, seriesCon
 			  AND e.series_id = $1
 			  AND `+catalog.EpisodeNamedByFileSQL("e", "mf", "$1")+`
 			RETURNING mf.id, mf.episode_id, mf.media_folder_id, mf.created_at, mf.first_seen_scan_run_id
-		),
-		-- Counting drains the file updates before locking the series.
-		-- Idle passes skip the lock. A split can now finish deleting
-		-- memberships before the upsert takes any membership locks.
-		link_count AS (SELECT COUNT(*) AS n FROM updated),
-		locked_series AS (
-			SELECT 1 FROM media_items
-			WHERE content_id = $1 AND (SELECT n FROM link_count) > 0
-			FOR NO KEY UPDATE
 		),
 		inserted AS (
 			INSERT INTO episode_libraries (
@@ -4093,14 +4098,14 @@ func (r *FileRepository) BulkLinkEpisodesBySeries(ctx context.Context, seriesCon
 			       MIN(created_at),
 			       (array_agg(first_seen_scan_run_id ORDER BY created_at ASC, id ASC))[1]
 			FROM updated
-			WHERE EXISTS (SELECT 1 FROM locked_series)
 			GROUP BY episode_id, media_folder_id
 			`+catalog.KeepEarliestEpisodeArrivalSQL+`
 			RETURNING episode_id
 		)
-		SELECT (SELECT n FROM link_count), EXISTS (SELECT 1 FROM inserted)
-	`, seriesContentID, root.FolderID, root.Path).Scan(&linked, &addedLinks); err != nil {
-			return err
+		SELECT (SELECT COUNT(*) FROM updated), EXISTS (SELECT 1 FROM inserted)
+	`, seriesContentID, ids).Scan(&linked, &addedLinks); err != nil {
+				return err
+			}
 		}
 		// An already-linked file in another library can span an episode
 		// just created here. This only records membership, never a file link.
