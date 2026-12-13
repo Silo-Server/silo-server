@@ -952,6 +952,9 @@
 
 # A season scan repairs displaced intro chapters and duplicate online timings.
 ./internal/intromarkers TestReconcileRecapOffsetIntrosPostgres
+./internal/intromarkers TestCorrectDisplacedIntroOnEachComparedVersion
+./internal/intromarkers TestChapterFallbackAfterProbePostgres
+./internal/intromarkers TestChapterCopyAfterSourceCorrectionPostgres
 
 # Credits tail failures replace legacy metadata verdicts and back off.
 ./internal/intromarkers TestMovieTailFailureReplacesMetadataUnusableRowPostgres
@@ -1432,6 +1435,7 @@
 ./internal/api/handlers TestLearnedLimitMarksOnlyAStartItLoweredDB
 ./internal/api/handlers TestLearnedLimitMarksOnlyAReplanItLoweredDB
 ./internal/api/handlers TestConnectionReadingsDB
+./internal/api/handlers TestAutoKeepsPlayableAudioAfterConnectionReadingDB
 ./internal/api/handlers TestAdminPeerNamesQueryCountDB
 ./internal/api/handlers TestDirectStartPassesUseMediaHostKeyDB
 ./internal/api/handlers TestDirectStartClearRemovesTheServingConnectionsLimitDB
