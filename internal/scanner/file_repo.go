@@ -2913,10 +2913,11 @@ func claimRepresentativeWindow(limit int) int {
 // MarkMissing sets the missing_since timestamp for the given media file while
 // it is still recorded at filePath. A row that moved to another path since the
 // caller read it (a rename relinked it) is left alone and reported as
-// ErrFileNotFound, like a row deleted meanwhile.
+// ErrFileNotFound, like a row deleted meanwhile. NOW() predates any row
+// lock wait, so preserve a newer move hold written while this mark waited.
 func (r *FileRepository) MarkMissing(ctx context.Context, id int, filePath string, since time.Time) error {
 	tag, err := r.pool.Exec(ctx,
-		"UPDATE media_files SET missing_since = $1, updated_at = NOW() WHERE id = $2 AND file_path = $3",
+		"UPDATE media_files SET missing_since = $1, updated_at = GREATEST(updated_at, NOW()) WHERE id = $2 AND file_path = $3",
 		since, id, filePath,
 	)
 	if err != nil {

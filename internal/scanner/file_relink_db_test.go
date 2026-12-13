@@ -514,9 +514,9 @@ func checkRetryDuringSweep(t *testing.T, ctx context.Context, cleanup *Scanner, 
 	}
 }
 
-// A retry starts before another scan's inventory, but cannot renew the
-// hold until after the inventory starts. The sweep must spare the row.
-func checkHoldWaitingForLock(t *testing.T, scan *Scanner, folderID int, from string) {
+// Both writes start before inventory. Whether the hold waits for a lock
+// or a subtree waits behind the hold, the later sweep must spare the row.
+func checkHoldWaitingForLock(t *testing.T, scan *Scanner, folderID int, from string, subtreeWaits bool) {
 	t.Helper()
 	ctx := t.Context()
 	repo := scan.fileRepo
@@ -533,11 +533,21 @@ func checkHoldWaitingForLock(t *testing.T, scan *Scanner, folderID int, from str
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
-	go func() { done <- repo.holdMoveSource(ctx, scanStateFromMediaFile(source)) }()
+	if subtreeWaits {
+		go func() { done <- repo.MarkMissing(ctx, source.ID, from, time.Now().Add(-time.Hour)) }()
+	} else {
+		go func() { done <- repo.holdMoveSource(ctx, scanStateFromMediaFile(source)) }()
+	}
 	waitForBlockedBy(t, repo.Pool(), backendPID(t, tx))
 	inventoryAt, err := scan.scanInventoryTime(ctx)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if subtreeWaits {
+		// Renew the existing hold while the subtree's missing mark waits.
+		if _, err := tx.Exec(ctx, "UPDATE media_files SET updated_at = clock_timestamp() WHERE id = $1", source.ID); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
@@ -604,7 +614,8 @@ func checkFailedRelinkDeparture(t *testing.T, mode string) {
 			t.Fatal(err)
 		}
 		checkRetryDuringSweep(t, ctx, cleanup, pool, folder, to)
-		checkHoldWaitingForLock(t, cleanup, folder.ID, from)
+		checkHoldWaitingForLock(t, cleanup, folder.ID, from, false)
+		checkHoldWaitingForLock(t, cleanup, folder.ID, from, true)
 	} else {
 		runBlockedRelink(t, mode, pool, folder, to)
 	}
