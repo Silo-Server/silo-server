@@ -478,6 +478,24 @@ func (r *EpisodeRepository) InsertFallback(ctx context.Context, ep *models.Episo
 	return nil
 }
 
+type pendingFileNumbersKey struct{}
+
+// WithPendingEpisodeFileNumbers keeps newly inserted rows out of filename
+// matching until the refresh stores the series' file order. Updates retain
+// the file numbers already assigned by the renumber transaction.
+func WithPendingEpisodeFileNumbers(ctx context.Context) context.Context {
+	return context.WithValue(ctx, pendingFileNumbersKey{}, true)
+}
+
+func initialFileNumber(ctx context.Context) *int32 {
+	if pending, _ := ctx.Value(pendingFileNumbersKey{}).(bool); pending {
+		// NULL would allow a scanner to match by display number.
+		n := int32(-1)
+		return &n
+	}
+	return nil
+}
+
 // Upsert inserts a new episode or updates all mutable fields if the
 // (series_id, season_number, episode_number) natural key already exists. The
 // stored content ID is preserved on update and written back to ep.ContentID.
@@ -544,14 +562,15 @@ func upsertEpisode(ctx context.Context, db episodeUpsertDB, ep *models.Episode, 
 			rating_imdb, rating_tmdb,
 			imdb_id, tmdb_id, tvdb_id,
 			still_path, still_source_path, still_thumbhash,
-			metadata_s3_path, metadata_etag, metadata_source
+			metadata_s3_path, metadata_etag, metadata_source,
+			file_season_number, file_episode_number
 		) VALUES (
 			$1, $2, $3, $4, $5,
 			$6, $7, $8, $9, $10,
 			$11, $12,
 			$13, $14, $15,
 			$16, $17, $18,
-			$19, $20, $21
+			$19, $20, $21, $22, $22
 		)
 		ON CONFLICT (series_id, season_number, episode_number) ` + episodeConflictUpdate + `
 		RETURNING content_id, xmax = 0`
@@ -588,7 +607,7 @@ func upsertEpisode(ctx context.Context, db episodeUpsertDB, ep *models.Episode, 
 				ep.StillThumbhash,
 				ep.MetadataS3Path,
 				ep.MetadataEtag,
-				ep.MetadataSource,
+				ep.MetadataSource, initialFileNumber(ctx),
 			).Scan(&storedContentID, &inserted)
 			if errors.Is(err, pgx.ErrNoRows) {
 				// The conflict update skipped a row that already holds these
@@ -825,9 +844,10 @@ func (r *EpisodeRepository) bulkUpsertOnce(ctx context.Context, seriesID string,
 		rating_imdb, rating_tmdb,
 		imdb_id, tmdb_id, tvdb_id,
 		still_path, still_source_path, still_thumbhash,
-		metadata_s3_path, metadata_etag, metadata_source
+		metadata_s3_path, metadata_etag, metadata_source,
+		file_season_number, file_episode_number
 	)
-	SELECT * FROM UNNEST(
+	SELECT *, $22::int, $22::int FROM UNNEST(
 		$1::text[], $2::text[], $3::text[], $4::int[], $5::int[],
 		$6::text[], $7::text[], $8::text[], $9::date[], $10::int[],
 		$11::float8[], $12::float8[],
@@ -853,7 +873,7 @@ func (r *EpisodeRepository) bulkUpsertOnce(ctx context.Context, seriesID string,
 		ratingsIMDB, ratingsTMDB,
 		epImdbIDs, epTmdbIDs, epTvdbIDs,
 		stillPaths, stillSourcePaths, stillThumbs,
-		metaS3Paths, metaEtags, metaSources,
+		metaS3Paths, metaEtags, metaSources, initialFileNumber(ctx),
 	)
 	if err != nil {
 		return fmt.Errorf("bulk upserting episodes: %w", err)

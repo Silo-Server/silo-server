@@ -132,6 +132,11 @@ transaction, under the series row lock:
    admin customized them (locked fields, an uploaded poster, their own
    description).
 
+When a refresh assigns a separate file order, new episodes start with both
+file numbers set to `-1`. Until the refresh saves the file order, a scan
+cannot match these episodes by their display numbers. If numbering fails,
+a later refresh supplies the missing file order.
+
 An episode's content ID is composed from the numbers it had when its row was
 created (`episode-<anchor>-<s>-<e>`) and stays when the episode is renumbered,
 so a composed ID still names its series

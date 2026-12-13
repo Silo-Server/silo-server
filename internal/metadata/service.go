@@ -7758,8 +7758,12 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 				}
 			}
 		}
+		episodeWriteCtx := ctx
+		if renumbered && episodeStructureOf(ctx).fileNumbers {
+			episodeWriteCtx = catalog.WithPendingEpisodeFileNumbers(ctx)
+		}
 		upsertEpisodeModel := func(write preparedEpisodeWrite) bool {
-			if err := s.episodeRepo.Upsert(ctx, write.model); err != nil {
+			if err := s.episodeRepo.Upsert(episodeWriteCtx, write.model); err != nil {
 				slog.WarnContext(ctx, "metadata: failed to upsert episode", "component", "metadata",
 					"series_id", seriesID, "season", write.model.SeasonNumber,
 					"episode", write.model.EpisodeNumber, "error", err)
@@ -7868,7 +7872,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			if len(modelsToPersist) > 0 {
 				successfulWrites := bulkUpsertWithFallback(writes,
 					func([]preparedEpisodeWrite) error {
-						return s.episodeRepo.BulkUpsert(ctx, seriesID, modelsToPersist)
+						return s.episodeRepo.BulkUpsert(episodeWriteCtx, seriesID, modelsToPersist)
 					},
 					func(err error) {
 						slog.WarnContext(ctx, "metadata: failed to bulk upsert episodes; falling back to single-row writes",
