@@ -559,6 +559,29 @@ func TestBlockingRebuildPanicBecomesError(t *testing.T) {
 	}
 }
 
+// A subscriber-backed bus delivers the scan separately. Publishing must
+// not consume the refresh window before that delivery.
+func TestCatalogPublishLeavesRecentlyAddedForSubscriber(t *testing.T) {
+	resetResolvedListCacheForTest()
+	defer resetResolvedListCacheForTest()
+	type deferredBus struct{ cache.EventBus }
+	bus := cache.NewObservedEventBus(deferredBus{&cache.NoopEventBus{}})
+	ObserveCatalogPublishes(bus)
+	sec := ResolvedSection{SectionType: SectionRecentlyAdded, ItemLimit: 20}
+	key := func() string { return resolvedListCacheKey(sec, nil, []int{7}, catalog.AccessFilter{}) }
+	before := key()
+	if err := bus.Publish(t.Context(), cache.ChannelCatalog, cache.Event{Type: cache.EventScanComplete}); err != nil {
+		t.Fatal(err)
+	}
+	if key() != before {
+		t.Fatal("publish refreshed Recently Added before subscriber delivery")
+	}
+	InvalidateResolvedListCache()
+	if key() == before {
+		t.Fatal("subscriber delivery did not refresh Recently Added")
+	}
+}
+
 // A scan must not make every waiting client pay for the same expensive rebuild.
 func TestResolvedListCacheScanRefreshServesBoundedMembership(t *testing.T) {
 	resetResolvedListCacheForTest()

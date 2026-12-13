@@ -304,7 +304,8 @@ func NoteResolvedListCatalogChange() {
 	resolvedListCatalogRevision.Add(1)
 }
 
-// ObserveCatalogPublishes tracks local catalog changes even when Redis delivers nothing.
+// ObserveCatalogPublishes tracks local catalog changes. Without Redis it also
+// schedules the Recently Added refresh normally triggered by the subscriber.
 func ObserveCatalogPublishes(bus *cache.ObservedEventBus) {
 	// Redis sends the publisher its own scan completion. Invalidating here
 	// too would schedule a second refresh at the end of the coalescing window.
