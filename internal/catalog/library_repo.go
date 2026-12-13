@@ -21,7 +21,8 @@ type LibraryItemRepository struct {
 	pool *pgxpool.Pool
 	// removalGrace holds an orphaned item back from deletion while one of its
 	// files went missing within this window. See WithRemovalGrace.
-	removalGrace time.Duration
+	removalGrace  time.Duration
+	moveInventory time.Time
 }
 
 // NewLibraryItemRepository creates a new LibraryItemRepository backed by the
@@ -44,6 +45,14 @@ func NewLibraryItemRepository(pool *pgxpool.Pool) *LibraryItemRepository {
 func (r *LibraryItemRepository) WithRemovalGrace(grace time.Duration) *LibraryItemRepository {
 	cp := *r
 	cp.removalGrace = max(grace, 0)
+	return &cp
+}
+
+// WithMoveInventory lets a full folder scan retire pending moves that
+// predate its inventory. Partial scans cannot determine abandonment.
+func (r *LibraryItemRepository) WithMoveInventory(at time.Time) *LibraryItemRepository {
+	cp := *r
+	cp.moveInventory = at
 	return &cp
 }
 
@@ -621,7 +630,11 @@ func (r *LibraryItemRepository) reconcileMembershipsOnce(ctx context.Context, fo
 
 		if len(orphanIDs) > 0 {
 			var deletedContentIDs []string
-			deletedContentIDs, orphanedImageDirs, err = deleteOrphanedItemsAndImageDirs(ctx, tx, orphanIDs)
+			var inventoryAt *time.Time
+			if contentIDs == nil && len(protectedPathPrefixes) == 0 && !r.moveInventory.IsZero() {
+				inventoryAt = &r.moveInventory
+			}
+			deletedContentIDs, orphanedImageDirs, err = deleteOrphanedItemsAndImageDirs(ctx, tx, orphanIDs, folderID, inventoryAt)
 			if err != nil {
 				return 0, 0, nil, err
 			}
@@ -658,12 +671,27 @@ func (r *LibraryItemRepository) reconcileMembershipsOnce(ctx context.Context, fo
 // item as gone and reported its directories as unreferenced, so the caller
 // would delete artwork a surviving item still uses. The raw paths are read
 // first because the deleted rows are gone afterwards.
-func deleteOrphanedItemsAndImageDirs(ctx context.Context, tx pgx.Tx, orphanIDs []string) ([]string, []string, error) {
+func deleteOrphanedItemsAndImageDirs(ctx context.Context, tx pgx.Tx, orphanIDs []string, folderID int, inventoryAt *time.Time) ([]string, []string, error) {
 	rawImageDirs, err := collectRawImageDirs(ctx, tx, orphanIDs)
 	if err != nil {
 		return nil, nil, err
 	}
+	// Lock the linked rows before testing for a hold. A renewal can be
+	// uncommitted when this statement starts. Filtering the old row before
+	// the lock would let the purge skip the wait and erase the held item.
+	// Only the same complete inventory that can sweep a move source may
+	// also discard its item.
 	rows, err := tx.Query(ctx, `
+		WITH linked_files AS MATERIALIZED (
+			SELECT content_id, missing_since IS NULL OR (
+				identity_json ? 'pending_move'
+				AND (media_folder_id <> $2 OR $3::timestamptz IS NULL OR updated_at >= $3)
+			) AS keep_item
+			FROM media_files
+			WHERE content_id = ANY($1)
+			ORDER BY id
+			FOR SHARE
+		)
 		DELETE FROM media_items mi
 		WHERE mi.content_id = ANY($1)
 		  AND NOT EXISTS (
@@ -673,12 +701,11 @@ func deleteOrphanedItemsAndImageDirs(ctx context.Context, tx pgx.Tx, orphanIDs [
 		  )
 		  AND NOT EXISTS (
 			SELECT 1
-			FROM media_files mf
-			WHERE mf.content_id = mi.content_id
-			  AND mf.missing_since IS NULL
+			FROM linked_files mf
+			WHERE mf.content_id = mi.content_id AND mf.keep_item
 		  )
 		RETURNING mi.content_id
-	`, orphanIDs)
+	`, orphanIDs, folderID, inventoryAt)
 	if err != nil {
 		return nil, nil, fmt.Errorf("deleting orphaned media items after folder reconciliation: %w", err)
 	}

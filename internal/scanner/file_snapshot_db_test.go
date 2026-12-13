@@ -1105,3 +1105,48 @@ func checkInterruptedGroupChange(t *testing.T, retryMove, withSibling bool) {
 		}
 	}
 }
+
+// A full scan can start after a subtree worker saw a file but before its
+// queued sighting is written. Its missing pass must still retire the file.
+func TestDelayedSubtreeConfirmationDoesNotHideDeletionDB(t *testing.T) {
+	for _, tc := range []struct{ name, query string }{
+		{"while processing another file", "file_hash = $1 AND file_size = $2 AND extra_id IS NULL"},
+		{"before writing the batch", "UPDATE media_files SET updated_at"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			root := t.TempDir()
+			path := filepath.Join(root, "A (2025).mkv")
+			writeRelinkTestMedia(t, path, 1)
+			_, folder, scan := snapshotReconcileLibraryOfType(t, "movies", root)
+			snapshotReconcileScan(t, scan, folder)
+			row, err := scan.fileRepo.GetByPath(ctx, path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeRelinkTestMedia(t, filepath.Join(root, "B (2024).mkv"), 2)
+			var inventoryAt time.Time
+			subtree := newHookedScanner(t, "", tc.query, func() {
+				if err := os.Remove(path); err != nil {
+					t.Error(err)
+					return
+				}
+				at, err := scan.scanInventoryTime(ctx)
+				if err != nil {
+					t.Error(err)
+				}
+				inventoryAt = at
+			})
+			subtree.SetWorkers(1)
+			if _, err := subtree.ScanSubtree(ctx, folder, root); err != nil {
+				t.Fatal(err)
+			}
+			if inventoryAt.IsZero() {
+				t.Fatal("did not start a later inventory")
+			}
+			if err := scan.fileRepo.MarkMissingWrittenBefore(ctx, row.ID, path, time.Now(), inventoryAt); err != nil {
+				t.Fatalf("older subtree sighting hid a deletion from a newer inventory: %v", err)
+			}
+		})
+	}
+}

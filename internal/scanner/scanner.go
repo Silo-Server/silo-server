@@ -1158,9 +1158,7 @@ func (s *Scanner) scanPaths(
 		return s.scanFolderByRoots(ctx, folder, walkRoots, reconcileRoots)
 	}
 
-	if len(folder.Paths) > 1 {
-		ctx = withScopedScan(ctx, false)
-	}
+	ctx = withScopedScan(ctx, false)
 
 	result := &ScanResult{}
 
@@ -1305,14 +1303,11 @@ func (s *Scanner) scanPaths(
 	subtitleCache := newExternalSubtitleDirCache(folder.Type)
 	subtitleCache.walk = scanWalkListings(ctx)
 
-	// Only multi-root subtrees must record unchanged sightings. Keep them
-	// until the workers finish so even one worker can confirm a full batch.
+	// A full scan can be reconciling even a single root. Record unchanged
+	// sightings in batches once the subtree workers finish.
 	var pendingMu sync.Mutex
 	var pending []string
-	workerCtx := ctx
-	if len(folder.Paths) > 1 {
-		workerCtx = context.WithValue(ctx, batchConfirmationKey{}, true)
-	}
+	workerCtx := context.WithValue(ctx, batchConfirmationKey{}, true)
 	process := func(ctx context.Context, path string) {
 		action, updateReasons, processErr := s.processFile(ctx, path, folder, existingByPath, existingContentStatuses, rootInference.Assignments[path], groupInference.Assignments[path], subtitleCache, "")
 		if processErr != nil {
@@ -1386,11 +1381,44 @@ func (s *Scanner) scanPaths(
 	}
 	close(pathCh)
 	wg.Wait()
-	for paths := range slices.Chunk(pending, s.fullScanBatchSize()) {
+	// A worker may have seen a file long before the batch is written.
+	// Recheck after taking database time so a deletion during either the
+	// walk or the write can still be reconciled by a later full scan.
+	var observedAt time.Time
+	if len(pending) > 0 {
+		observedAt, err = s.scanInventoryTime(ctx)
+		if err != nil {
+			stopProgress()
+			return nil, err
+		}
+	}
+	for batch := range slices.Chunk(pending, s.fullScanBatchSize()) {
+		paths := batch[:0]
+		for _, path := range batch {
+			if ctx.Err() != nil {
+				break
+			}
+			info, err := fspath.Stat(path)
+			if err == nil && info.IsDir() {
+				err = errors.New("file became a directory")
+			}
+			if err != nil {
+				slog.ErrorContext(ctx, "scanner: file confirmation failed", "component", "scanner", "path", path, "error", err)
+				observeFile(actionConfirm, err)
+				errorCount.Add(1)
+				continue
+			}
+			existing := existingByPath[path]
+			if info.Size() != existing.FileSize || !sameFileModifiedAt(existing.FileModifiedAt, info.ModTime()) {
+				process(ctx, path)
+				continue
+			}
+			paths = append(paths, path)
+		}
 		if ctx.Err() != nil {
 			break
 		}
-		if s.confirmUnchangedFiles(ctx, folder.ID, paths) {
+		if s.confirmUnchangedFilesAt(ctx, folder.ID, paths, &observedAt) {
 			unchangedCount.Add(int64(len(paths)))
 			processedCount.Add(int64(len(paths)))
 			for range paths {
@@ -1891,7 +1919,7 @@ func (s *Scanner) scanFolderByRoots(
 	// deleted once they pass the removal grace — by the very scan that
 	// noticed the outage.
 	protectedRoots := protectedScanRoots
-	removedMemberships, deletedItems, orphanedImageDirs, err := s.reconcileLibraryMemberships(ctx, folder.ID, false, protectedRoots)
+	removedMemberships, deletedItems, orphanedImageDirs, err := s.reconcileLibraryMemberships(ctx, folder.ID, false, protectedRoots, inventoryAt)
 	if err != nil {
 		return nil, fmt.Errorf("reconciling library membership for folder %d: %w", folder.ID, err)
 	}
@@ -2865,7 +2893,7 @@ func (s *Scanner) reconcileScopedLibraryMemberships(ctx context.Context, folderI
 // unreachableRoots exempts items whose files sit under a currently
 // unreachable library root from the orphan purge (membership removal still
 // happens so the items stay hidden); pass nil when every root is reachable.
-func (s *Scanner) reconcileLibraryMemberships(ctx context.Context, folderID int, restoreEpisodes bool, unreachableRoots []string) (int, int, []string, error) {
+func (s *Scanner) reconcileLibraryMemberships(ctx context.Context, folderID int, restoreEpisodes bool, unreachableRoots []string, inventoryAt time.Time) (int, int, []string, error) {
 	if s.episodeLibraryRepo != nil {
 		reconcileEpisodes := s.episodeLibraryRepo.RemoveStaleFolderMemberships
 		if restoreEpisodes {
@@ -2875,7 +2903,7 @@ func (s *Scanner) reconcileLibraryMemberships(ctx context.Context, folderID int,
 			return 0, 0, nil, err
 		}
 	}
-	return s.libraryRepo.ReconcileFolderMembership(ctx, folderID, unreachableRoots)
+	return s.libraryRepo.WithMoveInventory(inventoryAt).ReconcileFolderMembership(ctx, folderID, unreachableRoots)
 }
 
 // sweepMissingAndReconcile finishes an audio/ebook/podcast missing-file pass:
@@ -2926,7 +2954,7 @@ func (s *Scanner) sweepProtectedRoots(ctx context.Context, folder *models.MediaF
 // protected roots already computed by sweepProtectedRoots.
 func (s *Scanner) sweepMissingWithProtectedRoots(ctx context.Context, folder *models.MediaFolder, protectedRoots []string) (trashed, removedMemberships, deletedItems int, err error) {
 	var orphanedImageDirs []string
-	removedMemberships, deletedItems, orphanedImageDirs, err = s.reconcileLibraryMemberships(ctx, folder.ID, true, protectedRoots)
+	removedMemberships, deletedItems, orphanedImageDirs, err = s.reconcileLibraryMemberships(ctx, folder.ID, true, protectedRoots, time.Time{})
 	if err != nil {
 		return 0, 0, 0, fmt.Errorf("reconciling library membership for folder %d: %w", folder.ID, err)
 	}
@@ -3182,9 +3210,7 @@ func (s *Scanner) ScanFile(ctx context.Context, filePath string, folder *models.
 	}
 	applyGroupOverrides(&groupInference, groupOverrides)
 	previous := existingByPath[filePath]
-	if len(folder.Paths) > 1 {
-		ctx = withScopedScan(ctx, false)
-	}
+	ctx = withScopedScan(ctx, false)
 	scanID := rand.Text()
 	action, reasons, err := s.processFile(ctx, filePath, folder, existingByPath, existingContentStatuses,
 		rootInference.Assignments[cleanFile], groupInference.Assignments[cleanFile], newExternalSubtitleDirCache(folder.Type), scanID)
@@ -3566,8 +3592,8 @@ func (s *Scanner) processFile(
 		currentExternalSubtitlePaths := externalSubtitleInfoPaths(loadExternalSubs())
 		updateReasons := scanStateUpdateReasons(existing, fileSize, fileModifiedAt, currentExternalSubtitlePaths, externalSubsChecked, identity, groupAssignment, s.ffprobePath != "")
 		if shouldSkipStableConfirmedScanState(existing, existingContentStatuses[existing.ContentID], fileSize, fileModifiedAt, updateReasons, s.ffprobePath != "") || len(updateReasons) == 0 {
-			// A full scan may still be walking another root after missing
-			// this path. Record scoped observations even for unchanged bytes.
+			// A full scan may have missed this path before it was restored.
+			// Record scoped observations even for unchanged bytes.
 			if batch, _ := ctx.Value(batchConfirmationKey{}).(bool); batch {
 				return actionConfirm, nil, nil
 			}

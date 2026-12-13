@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -1407,11 +1408,14 @@ func TestFullScanCountsUnseenFilesOnceWhenOneRootDropsDB(t *testing.T) {
 	if err := os.Rename(unseen, filepath.Join(dir, "aside")); err != nil {
 		t.Fatal(err)
 	}
+	dropRoot := sync.OnceFunc(func() {
+		if err := os.Rename(first, filepath.Join(dir, "offline")); err != nil {
+			t.Error(err)
+		}
+	})
 	ctx := WithProgressReporter(t.Context(), func(update ProgressUpdate) {
 		if update.Phase == "processing" && update.CurrentScope == first {
-			if err := os.Rename(first, filepath.Join(dir, "offline")); err != nil {
-				t.Fatal(err)
-			}
+			dropRoot()
 		}
 	})
 	result, err := scan.ScanFolder(ctx, folder)
@@ -1421,5 +1425,56 @@ func TestFullScanCountsUnseenFilesOnceWhenOneRootDropsDB(t *testing.T) {
 	if !slices.Equal(result.UnreachableRoots, []string{first}) || result.MissingSkippedProtected != 1 || result.Missing != 0 {
 		t.Fatalf("unreachable roots = %v, protected = %d, missing = %d; want [%s], 1, 0",
 			result.UnreachableRoots, result.MissingSkippedProtected, result.Missing, first)
+	}
+}
+
+func TestFullScanPreservesCatalogItemForRenewedMoveDB(t *testing.T) {
+	ctx := t.Context()
+	root := t.TempDir()
+	path := filepath.Join(snapshotReconcileMovie(t, root, "Alpha (2020)", 1), "Alpha (2020).mkv")
+	snapshotReconcileMovie(t, root, "Keeper (2021)", 2)
+	pool, folder, scan := snapshotReconcileLibrary(t, root)
+	snapshotReconcileScan(t, scan, folder)
+	file, err := scan.fileRepo.GetByPath(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ := seedRelinkItem(t, pool, folder.Type, strconv.Itoa(file.ID))
+	if _, err := pool.Exec(ctx, "UPDATE media_files SET content_id = $1 WHERE id = $2", id, file.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(path, filepath.Join(t.TempDir(), "moved.mkv")); err != nil {
+		t.Fatal(err)
+	}
+	if err := scan.fileRepo.MarkMissing(ctx, file.ID, path, time.Now().Add(-2*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+
+	// The file is already beyond the removal grace. A different scan selects
+	// it for a move after this scan took its inventory.
+	renew := sync.OnceFunc(func() {
+		if err := scan.fileRepo.holdMoveSource(ctx, scanStateFromMediaFile(file)); err != nil {
+			t.Error(err)
+		}
+	})
+	full := NewScanner(scan.fileRepo, "", nil, 2, true, time.Hour)
+	result, err := full.ScanFolder(WithProgressReporter(ctx, func(update ProgressUpdate) {
+		if update.Phase == "reconciling" && update.CurrentScope == "folder" {
+			renew()
+		}
+	}), folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var linked bool
+	if err := pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM media_items JOIN media_files USING (content_id) WHERE content_id = $1 AND media_files.id = $2)", id, file.ID).Scan(&linked); err != nil {
+		t.Fatal(err)
+	}
+	if !linked || result.ItemsDeleted != 0 || result.FilesDeleted != 0 {
+		t.Fatalf("renewed move lost its title or file: linked=%v, deleted items=%d files=%d", linked, result.ItemsDeleted, result.FilesDeleted)
+	}
+	// A later complete inventory can abandon the move.
+	if next := snapshotReconcileScan(t, full, folder); next.ItemsDeleted != 1 || next.FilesDeleted != 1 {
+		t.Fatalf("abandoned move: deleted items=%d files=%d, want one each", next.ItemsDeleted, next.FilesDeleted)
 	}
 }

@@ -327,7 +327,10 @@ func TestScanKeepsFileRowAcrossRenameDB(t *testing.T) {
 		t.Run("failed departure before rename/"+mode, func(t *testing.T) { checkFailedRelinkDeparture(t, mode) })
 	}
 	for _, mode := range []string{"changed", "unchanged", "subtree", "empty", "confirmed"} {
-		t.Run("restored while walking another root/"+mode, func(t *testing.T) { checkRestoredInEarlierRoot(t, mode) })
+		t.Run("restored while walking another root/"+mode, func(t *testing.T) { checkRestoredInEarlierRoot(t, mode, true) })
+	}
+	for _, mode := range []string{"unchanged", "subtree"} {
+		t.Run("restored before single-root cleanup/"+mode, func(t *testing.T) { checkRestoredInEarlierRoot(t, mode, false) })
 	}
 	t.Run("offline move destination/populated", func(t *testing.T) { checkOfflineMoveDestination(t, false) })
 	t.Run("offline move destination/confirmed empty", func(t *testing.T) { checkOfflineMoveDestination(t, true) })
@@ -429,15 +432,21 @@ func checkRelinkGroupChange(t *testing.T, interrupted bool) {
 	}
 }
 
-func checkRestoredInEarlierRoot(t *testing.T, mode string) {
+func checkRestoredInEarlierRoot(t *testing.T, mode string, multiRoot bool) {
 	ctx := t.Context()
 	first, second := t.TempDir(), t.TempDir()
 	path := filepath.Join(first, "Harbor (2025).mkv")
 	writeRelinkTestMedia(t, path, 1)
 	sibling := filepath.Join(first, "Sibling (2021).mkv")
 	writeRelinkTestMedia(t, sibling, 2)
-	snapshotReconcileMovie(t, second, "Other (2023)", 3)
-	_, folder, scan := snapshotReconcileLibraryOfType(t, "movies", first, second)
+	roots := []string{first}
+	phase, scope := "reconciling", "folder"
+	if multiRoot {
+		snapshotReconcileMovie(t, second, "Other (2023)", 3)
+		roots = append(roots, second)
+		phase, scope = "walking", second
+	}
+	_, folder, scan := snapshotReconcileLibraryOfType(t, "movies", roots...)
 	snapshotReconcileScan(t, scan, folder)
 	offline := path + ".offline"
 	if mode == "empty" || mode == "confirmed" {
@@ -456,7 +465,7 @@ func checkRestoredInEarlierRoot(t *testing.T, mode string) {
 		t.Fatal(err)
 	}
 	walk := WithProgressReporter(ctx, func(p ProgressUpdate) {
-		if p.Phase != "walking" || p.CurrentScope != second {
+		if p.Phase != phase || p.CurrentScope != scope {
 			return
 		}
 		if err := os.Rename(offline, path); err != nil {

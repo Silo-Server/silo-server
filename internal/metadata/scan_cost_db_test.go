@@ -1293,6 +1293,7 @@ func scanCostLibraryBudget(kind string) scanCostBudget {
 
 // scanCostScopeBudget is the budget of a no-op IngestSubtree on the recipe's scope.
 func scanCostScopeBudget(kind string) scanCostBudget {
+	// One database timestamp bounds all unchanged file sightings before the final filesystem checks.
 	if kind == "movies" {
 		// The scope is one title's folder: its group and locations lie inside it.
 		return scanCostBudget{
@@ -1300,7 +1301,7 @@ func scanCostScopeBudget(kind string) scanCostBudget {
 				// legitimate: one batch confirms both versions to a concurrent multi-root scan.
 				"media_files": {upd: 2},
 			},
-			statements:  map[string]int64{"finalize": 2, "match": 5, "other": 56},
+			statements:  map[string]int64{"finalize": 2, "match": 5, "other": 57},
 			folderReads: 4,
 		}
 	}
@@ -1315,7 +1316,7 @@ func scanCostScopeBudget(kind string) scanCostBudget {
 			// (LocalSidecarRepository.AdvanceFolderDigest in internal/metadata/local_sidecar_repo.go); not this arc's to remove.
 			"local_sidecar_fingerprints": {upd: 1},
 		},
-		statements:  map[string]int64{"finalize": 2, "match": 5, "other": 85},
+		statements:  map[string]int64{"finalize": 2, "match": 5, "other": 86},
 		folderReads: 4,
 	}
 }
