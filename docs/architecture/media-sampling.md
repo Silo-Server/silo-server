@@ -537,8 +537,8 @@ must use the returned height and reject chunks whose geometry differs.
   the first frame show the first, so the grid never shifts. A run that had
   to fill more than 10 % of its cells (and more than one) fails as `empty`,
   which sends a hardware attempt on to software.
-- A list run that fails as `empty` after the decoder logged a dropped
-  keyframe is read again, in the same attempt, as a window. Two messages
+- A list run that fails as `empty` is read again as a window in the same
+  attempt if the video is H.264 or the decoder logged a dropped keyframe. Two messages
   mark a dropped keyframe. One decoder serves every list entry and nothing
   resets it between them, so an HEVC CRA keyframe (open GOP) after a jump
   takes a picture order count derived from the previous sample's. When that
@@ -549,13 +549,13 @@ must use the returned height and reject chunks whose geometry differs.
   term buffer state"). Either way such a file can lose nearly every sample
   on every run. An HEVC list goes to the keyframes-only window that other
   containers use, which decodes keyframes in order and keeps the counts
-  consistent, at the cost of reading the whole span. An H.264 list that
-  logged its message goes straight to the reference-picture window below,
-  since a keyframes-only window discards the same keyframes. A list that is
-  empty without either message, such as a truncated or damaged file's,
-  still fails without the extra read: damaged pictures log only "Skipping
-  invalid undecodable NALU", and a window would give their samples the last
-  good keyframe instead of failing.
+  consistent, at the cost of reading the whole span. An H.264 list goes
+  straight to the reference-picture window below, since a keyframes-only
+  window discards the same keyframes. This can happen without a decoder
+  warning on interlaced H.264. In that case the replacement window checks
+  decoded frames against keyframe packet times as for a logged drop, so a
+  damaged file cannot pass by repeating an earlier frame across the sheet.
+  Other codecs still require a dropped-keyframe message for the extra read.
 - Skipped pictures do not advance the decoder's count, so keyframes a whole
   count cycle apart (256 pictures with the common 8-bit count) collide in a
   keyframes-only window too, and H.264 windows discard keyframes as lists

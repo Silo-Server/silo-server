@@ -292,6 +292,42 @@ func TestRunSheetsFillsMissingSamples(t *testing.T) {
 	}
 }
 
+func TestRunSheetsRecoversSilentH264KeyframeLoss(t *testing.T) {
+	req := sheetsRequest([]float64{5, 15, 25, 35}, 2, 2)
+	list := &fakeSheets{format: "matroska,webm", frames: []fakeSheetFrame{tagged(10, 5)}}
+	window := &fakeSheets{
+		frames:    []fakeSheetFrame{timed(10, "0"), timed(40, "10"), timed(70, "20"), timed(100, "30")},
+		packetEnd: 36, keyPackets: []float64{0, 10, 20, 30},
+	}
+	runner := Runner{Exec: func(ctx context.Context, path string, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
+		if slices.Contains(args, "noref") && slices.Contains(args, "framecrc") {
+			return window.exec(ctx, path, args, stdin, stdout, stderr)
+		}
+		if err := list.exec(ctx, path, args, stdin, stdout, stderr); err != nil {
+			return err
+		}
+		if slices.Contains(args, "copy") {
+			_, _ = io.WriteString(stderr, "  Stream #0:0: Video: h264 (High), yuv420p, 1920x1080\n")
+		}
+		return nil
+	}}
+	result, err := runner.Run(t.Context(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := sheetLumas(t, result, 2, 2); len(got) != 1 || !near(got[0], []int{10, 40, 70, 100}) {
+		t.Fatalf("recovered cells %v", got)
+	}
+
+	// A damaged file can still lack most keyframes on the second read.
+	// Repeating the first frame across the sheet is not a recovery.
+	window.frames = window.frames[:1]
+	_, err = runner.Run(t.Context(), req)
+	if failure, ok := errors.AsType[*Error](err); !ok || failure.Reason != ReasonEmpty {
+		t.Fatalf("error %v, want sparse recovery rejected", err)
+	}
+}
+
 func TestRunSheetsRejectsPrematureWindowEOF(t *testing.T) {
 	for _, readThrough := range []bool{false, true} {
 		req := sheetsRequest([]float64{1, 3, 5, 7}, 2, 2)
