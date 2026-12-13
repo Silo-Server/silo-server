@@ -185,7 +185,7 @@ func TestPrepareTransportV3RemoteToneMapRefusal(t *testing.T) {
 		wantStarts int32
 	}{
 		{"mount mismatch", http.StatusConflict, "", false, 1},
-		{"pinned proxy mount mismatch", http.StatusConflict, "", true, 1},
+		{"proxy-only routing without a pinned retry", http.StatusConflict, "", true, 1},
 		{"mount not answering", http.StatusServiceUnavailable, transcodenode.MountUnresponsiveCode, false, 1},
 		{"unclassified refusal", http.StatusServiceUnavailable, "", false, 2},
 		{"hardware unavailable", http.StatusServiceUnavailable, transcodenode.ToneMapExecutorUnavailableCode, false, 2},
@@ -195,8 +195,8 @@ func TestPrepareTransportV3RemoteToneMapRefusal(t *testing.T) {
 			if starts != tc.wantStarts {
 				t.Fatalf("node starts = %d, want %d", starts, tc.wantStarts)
 			}
-			if tc.proxyOnly && (&keyRetryV3{pinned: true}).lost(err) {
-				t.Fatalf("worker refusal triggered an unkeyed retry: %v", err)
+			if tc.proxyOnly && err != nil && err.routeRefusal {
+				t.Fatalf("worker refusal was reported as a routing failure: %v", err)
 			}
 			if err == nil || !err.retryable {
 				t.Fatalf("want retryable start failure, got %v", err)

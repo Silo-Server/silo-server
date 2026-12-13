@@ -477,7 +477,13 @@ func TestSourceRefusedRecoveryPlansUnderTheServingHostsKeyDB(t *testing.T) {
 
 // The only hardware worker refuses the file while the proxy drops out.
 // The software worker can still serve it through the API.
-func TestDirectStartRecoversWhenProxyDisappearsDuringMountRefusal(t *testing.T) {
+func TestDirectStartAfterMountRefusal(t *testing.T) {
+	t.Run("lost proxy", func(t *testing.T) { checkDirectMountRefusal(t, true, "/") })
+	t.Run("healthy proxy", func(t *testing.T) { checkDirectMountRefusal(t, false, testLANProxyURL) })
+}
+
+func checkDirectMountRefusal(t *testing.T, loseProxy bool, wantPrefix string) {
+	t.Helper()
 	f := newDirectStartV3(t, &directStateV3{enrolled: true, device: directconn.DeviceDirect{Policy: "automatic", APIReady: true, ConnectionKey: "direct:path-1", PathGeneration: 3}}, 1)
 	file := stableToneMapTransportFileV3(t)
 	video := &file.VideoTracks[0]
@@ -523,7 +529,9 @@ func TestDirectStartRecoversWhenProxyDisappearsDuringMountRefusal(t *testing.T) 
 			case "/transcode/start":
 				if hardware {
 					refusals.Add(1)
-					proxies.SetNodes(nil)
+					if loseProxy {
+						proxies.SetNodes(nil)
+					}
 					w.WriteHeader(http.StatusConflict)
 					return
 				}
@@ -539,8 +547,8 @@ func TestDirectStartRecoversWhenProxyDisappearsDuringMountRefusal(t *testing.T) 
 	transcodes.SetNodes([]*nodepool.Node{{ID: 1, URL: worker(true).URL, Enabled: true, Healthy: true}, {ID: 2, URL: worker(false).URL, Enabled: true, Healthy: true}})
 	f.handler.NodePlanner = nodepool.NewPlanner(proxies, transcodes)
 	response, err := f.handler.StartPlaybackV2(newAuthorizedPlaybackContext(), f.caller, f.request)
-	if err != nil || response.PlaybackPlan == nil || !strings.HasPrefix(response.PlaybackPlan.Stream.URL, "/") {
-		t.Fatalf("want API relay, got err=%v terminal=%+v refusals=%d", err, response.Terminal, refusals.Load())
+	if err != nil || response.PlaybackPlan == nil || !strings.HasPrefix(response.PlaybackPlan.Stream.URL, wantPrefix) {
+		t.Fatalf("want prefix %q, got err=%v plan=%+v refusals=%d", wantPrefix, err, response.PlaybackPlan, refusals.Load())
 	}
 	if refusals.Load() != 1 {
 		t.Fatalf("mount refusals = %d, want one", refusals.Load())
