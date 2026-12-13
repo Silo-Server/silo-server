@@ -110,3 +110,18 @@ func TestOriginalAudioFallbackPrefersCompatibleMainMix(t *testing.T) {
 		}
 	}
 }
+
+func TestLosslessFallbackKeepsSavedAudioDescription(t *testing.T) {
+	version := catalog.FileVersion{
+		AudioTracks: []models.AudioTrack{
+			{Language: "de", Codec: "aac", Default: true},
+			{Language: "ko", Codec: "truehd", Title: "Audio Description"},
+			{Language: "ko", Codec: "ac3", Title: "Commentary"},
+			{Language: "ko", Codec: "aac", Title: "Audio Description"},
+		},
+		EffectiveAudioTrackIndex: new(1),
+	}
+	if got := preferredAudioStreamIndex(version, DeviceProfile{}, 0); got == nil || *got != 3 {
+		t.Fatal("expected the Korean audio description in AAC")
+	}
+}

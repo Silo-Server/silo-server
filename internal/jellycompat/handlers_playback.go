@@ -3693,15 +3693,20 @@ func preferredAudioStreamIndex(version catalog.FileVersion, profile DeviceProfil
 
 	// Profile does not explicitly support this lossless codec. Find the best
 	// compatible fallback with the same language as the default track.
+	mainMix := mediatrack.IsMainAudioTrack(defaultTrack)
 	bestIdx := -1
 	var best audioFallbackScore
 	for i, track := range version.AudioTracks {
 		rank, ok := compatFallbackCodecRank[normalizeCompatToken(track.Codec)]
-		if !ok || !mediatrack.IsMainAudioTrack(track) {
+		if !ok || mediatrack.IsMainAudioTrack(track) != mainMix {
 			continue
 		}
 		sameLanguage := strings.EqualFold(strings.TrimSpace(track.Language), strings.TrimSpace(defaultTrack.Language)) ||
 			mediatrack.LangMatch(track.Language, defaultTrack.Language)
+		// Keep a saved commentary or description in its own language and role.
+		if !mainMix && (!sameLanguage || mediatrack.IsCommentaryTrack(track) != mediatrack.IsCommentaryTrack(defaultTrack)) {
+			continue
+		}
 		// Within the selected language, prefer a track the device can
 		// play without conversion before comparing codec quality.
 		index := len(version.VideoTracks) + i
