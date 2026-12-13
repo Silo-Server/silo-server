@@ -3687,6 +3687,18 @@
       "value": "Kaartide kiirtoimingud lubatud"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "Näitab sarja või hooaja plakatil, mitu osa sellel on, enne kui hakkate seda vaatama."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "Osade arv alustamata sarjadel"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -146945,6 +146957,12 @@
       "value": "Otseteede lähtestamine ebaõnnestus"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "Seda seadistust ei õnnestunud salvestada"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -147035,6 +147053,12 @@
     {
       "type": 0,
       "value": " on sees."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "Seda seadistust ei õnnestunud laadida. Värskendage lehte, et uuesti proovida."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [
