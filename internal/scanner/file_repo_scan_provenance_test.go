@@ -3,6 +3,7 @@ package scanner
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"testing"
 	"time"
 
@@ -287,5 +288,73 @@ func waitForBlockedBy(t *testing.T, pool *pgxpool.Pool, holderPID int) {
 		if blocked {
 			return
 		}
+	}
+}
+
+// A split can move a different file for the same episode. While the linker
+// waits on the series, the split must be able to remove the old membership.
+func TestEpisodeLinkLocksSeriesBeforeMembershipDB(t *testing.T) {
+	pool := newScannerTestPool(t)
+	repo := NewFileRepository(pool)
+	for _, mode := range []string{"single", "bulk"} {
+		t.Run(mode, func(t *testing.T) {
+			ctx := t.Context()
+			suffix := strconv.FormatInt(time.Now().UnixNano(), 10)
+			folder := seedDeadRootTestFolder(t, pool, "series", "link-lock-"+suffix)
+			series, episode := seedRelinkItem(t, pool, "series", suffix)
+			file, err := repo.Upsert(ctx, models.MediaFile{
+				ContentID: series, MediaFolderID: folder,
+				FilePath: t.TempDir() + "/S01E01.mkv", FileSize: 1024,
+				SeasonNumber: 1, EpisodeNumber: 1,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := pool.Exec(ctx, `INSERT INTO episode_libraries (episode_id, media_folder_id, first_seen_at) VALUES ($1, $2, NOW())`, episode, folder); err != nil {
+				t.Fatal(err)
+			}
+			split, err := pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = split.Rollback(ctx) }()
+			if _, err := catalog.LockMetadataCurationItems(ctx, split, series); err != nil {
+				t.Fatal(err)
+			}
+			link := func(ctx context.Context) error {
+				if mode == "bulk" {
+					_, err := repo.BulkLinkEpisodesBySeries(ctx, series)
+					return err
+				}
+				return repo.UpdateEpisodeLink(ctx, file.ID, file.FilePath, episode, 1, 1)
+			}
+			// A scan of another root has no links to write and must not
+			// wait for the split.
+			idle, cancel := context.WithTimeout(ctx, 2*time.Second)
+			defer cancel()
+			if err := link(WithEpisodeLinkRoot(idle, EpisodeLinkRoot{FolderID: folder, Path: "/other"})); err != nil {
+				t.Fatalf("idle link while series locked: %v", err)
+			}
+
+			done := make(chan error, 1)
+			go func() { done <- link(ctx) }()
+			waitForBlockedBy(t, pool, int(split.Conn().PgConn().PID()))
+			if _, err := split.Exec(ctx, `SET LOCAL lock_timeout = '500ms'`); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := split.Exec(ctx, `DELETE FROM episode_libraries WHERE episode_id = $1`, episode); err != nil {
+				t.Fatalf("split blocked on membership: %v", err)
+			}
+			if err := split.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+			var restored bool
+			if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM episode_libraries WHERE episode_id = $1 AND media_folder_id = $2)`, episode, folder).Scan(&restored); err != nil || !restored {
+				t.Fatalf("membership restored = %v, err %v", restored, err)
+			}
+		})
 	}
 }

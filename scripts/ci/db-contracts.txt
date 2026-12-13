@@ -363,6 +363,7 @@
 # Stale membership removal locks the series before it deletes, in the order
 # curated rebind and split take them.
 ./internal/catalog TestStaleMembershipRemovalLocksSeriesFirstDB
+./internal/scanner TestEpisodeLinkLocksSeriesBeforeMembershipDB
 
 # A subtree scan in a podcast library indexes the show folder with the podcast
 # scanner, keeps the show's content ID, and reconciles only that show, not a

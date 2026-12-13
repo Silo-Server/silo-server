@@ -3995,10 +3995,12 @@ func (r *FileRepository) UpdateEpisodeLink(ctx context.Context, fileID int, file
 		return nil
 	}
 
-	// The INSERT is the top-level statement: a data-modifying CTE can only be
-	// referenced by later query parts if it has a RETURNING clause, so a
-	// trailing "SELECT COUNT(*) FROM inserted" is invalid PostgreSQL and made
-	// this statement error on every call.
+	// A split locks its files, then the series, then memberships. Even a
+	// conflict that leaves the arrival unchanged locks the membership.
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR NO KEY UPDATE`, episodeSeries); err != nil {
+		return fmt.Errorf("locking series for episode link: %w", err)
+	}
+
 	if _, err := tx.Exec(ctx, `
 		WITH updated AS (
 			UPDATE media_files
@@ -4073,6 +4075,15 @@ func (r *FileRepository) BulkLinkEpisodesBySeries(ctx context.Context, seriesCon
 			  AND `+catalog.EpisodeNamedByFileSQL("e", "mf", "$1")+`
 			RETURNING mf.id, mf.episode_id, mf.media_folder_id, mf.created_at, mf.first_seen_scan_run_id
 		),
+		-- Counting drains the file updates before locking the series.
+		-- Idle passes skip the lock. A split can now finish deleting
+		-- memberships before the upsert takes any membership locks.
+		link_count AS (SELECT COUNT(*) AS n FROM updated),
+		locked_series AS (
+			SELECT 1 FROM media_items
+			WHERE content_id = $1 AND (SELECT n FROM link_count) > 0
+			FOR NO KEY UPDATE
+		),
 		inserted AS (
 			INSERT INTO episode_libraries (
 				episode_id, media_folder_id, first_seen_at, first_seen_scan_run_id
@@ -4082,11 +4093,12 @@ func (r *FileRepository) BulkLinkEpisodesBySeries(ctx context.Context, seriesCon
 			       MIN(created_at),
 			       (array_agg(first_seen_scan_run_id ORDER BY created_at ASC, id ASC))[1]
 			FROM updated
+			WHERE EXISTS (SELECT 1 FROM locked_series)
 			GROUP BY episode_id, media_folder_id
 			`+catalog.KeepEarliestEpisodeArrivalSQL+`
 			RETURNING episode_id
 		)
-		SELECT (SELECT COUNT(*) FROM updated), EXISTS (SELECT 1 FROM inserted)
+		SELECT (SELECT n FROM link_count), EXISTS (SELECT 1 FROM inserted)
 	`, seriesContentID, root.FolderID, root.Path).Scan(&linked, &addedLinks); err != nil {
 			return err
 		}
