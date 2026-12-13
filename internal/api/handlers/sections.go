@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"reflect"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -1237,8 +1238,8 @@ func (h *SectionHandler) buildSectionsWithUserStates(ctx context.Context, withIt
 		allItems = append(allItems, s.Items...)
 	}
 
-	// These lookups read shared inputs and own separate results. Wait before
-	// assembling cards so v1 and v2 both pay the slowest lookup, not their sum.
+	// Run independent lookups in parallel. Only image signing needs to wait
+	// for localization, which selects the artwork and its thumbhashes.
 	overlaySummaries := make(map[string]*models.OverlaySummary)
 	var playTargets map[string]string
 	var userStates map[string]*itemUserStateResponse
@@ -1267,37 +1268,42 @@ func (h *SectionHandler) buildSectionsWithUserStates(ctx context.Context, withIt
 	} else {
 		goSectionLookup(ctx, &wg, sectionLookupUserStates, timings, func() { userStates = h.listSectionItemUserStates(ctx, allItems) })
 	}
-	// localizedItems lines up with allItems: a content ID can sit in several
-	// rows with different artwork, so each row keeps its own clone.
+	var localization sync.WaitGroup
 	var localizedItems []*models.MediaItem
 	var pendingTranslations map[string]string
 	localizationAccess := sectionLocalizationAccess(viewerAccess, libraryID)
-	goSectionLookup(ctx, &wg, sectionLookupLocalization, timings, func() {
+	goSectionLookup(ctx, &localization, sectionLookupLocalization, timings, func() {
 		localizedItems, pendingTranslations = h.localizeSectionItems(ctx, allItems, localizationAccess)
 	})
-	goSectionLookup(ctx, &wg, sectionLookupImageURLs, timings, func() { imageURLs = h.resolveSectionItemImageURLs(ctx, withItems, art) })
 	goSectionLookup(ctx, &wg, sectionLookupEpisodeMeta, timings, func() { episodeMeta = h.listSectionEpisodeItemMeta(ctx, withItems, viewerAccess) })
 	goSectionLookup(ctx, &wg, sectionLookupMangaChapterMeta, timings, func() { mangaChapterMeta = h.listSectionMangaChapterItemMeta(ctx, allItems) })
 	availability := h.startSectionAvailability(ctx, &wg, timings, includeAvailability, viewerAccess, allItems)
 
+	localization.Wait()
+	// Keep the cached rows untouched. A title can appear with different
+	// artwork in several rows, so preserve each card's position.
+	cards := withItems
+	if localizedItems != nil {
+		cards = slices.Clone(withItems)
+		for i, row := range cards {
+			n := len(row.Items)
+			cards[i].Items = localizedItems[:n:n]
+			localizedItems = localizedItems[n:]
+		}
+	}
+	goSectionLookup(ctx, &wg, sectionLookupImageURLs, timings, func() { imageURLs = h.resolveSectionItemImageURLs(ctx, cards, art) })
 	wg.Wait()
-	h.resolveFallbackParentArtwork(ctx, withItems, episodeMeta, art, imageURLs)
+	h.resolveFallbackParentArtwork(ctx, cards, episodeMeta, art, imageURLs)
 
 	resp := homeSectionsResponse{
 		Sections: make([]resolvedSectionResponse, 0, len(withItems)),
 	}
-	position := 0
-	for _, s := range withItems {
+	for _, s := range cards {
 		items := make([]sectionItemResponse, 0, len(s.Items))
 		for _, item := range s.Items {
-			card := item
-			if position < len(localizedItems) && localizedItems[position] != nil {
-				card = localizedItems[position]
-			}
-			position++
 			meta := sectionCardMeta(s, item.ContentID, episodeMeta, mangaChapterMeta)
 			imageKey := sectionItemImageKey{sectionID: s.ID, contentID: item.ContentID}
-			response := h.toSectionItemResponse(s.SectionType, card, meta, overlaySummaries[item.ContentID], userStates[item.ContentID], imageURLs[imageKey], playTargets[playableTargetKeyForItem(item)])
+			response := h.toSectionItemResponse(s.SectionType, item, meta, overlaySummaries[item.ContentID], userStates[item.ContentID], imageURLs[imageKey], playTargets[playableTargetKeyForItem(item)])
 			response.PendingTranslationLanguage = pendingTranslations[item.ContentID]
 			items = append(items, response)
 		}

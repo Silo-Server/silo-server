@@ -10,6 +10,7 @@ import (
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/sections"
 )
 
@@ -73,5 +74,72 @@ func TestAggregateSectionsOmitRowsWithNoAccessibleItemsDB(t *testing.T) {
 	}
 	if direct.ID != homeEmpty || len(direct.Items) != 0 {
 		t.Fatalf("direct read = %+v, want the row with no items", direct)
+	}
+}
+
+// Both libraries share a movie. Reading its English localization must leave
+// the original German artwork available to the next viewer of the same row.
+func TestLibrarySectionArtworkFollowsViewerDB(t *testing.T) {
+	f := newPagingIntegrationFixture(t)
+	id := f.ids[0]
+	f.exec(t, "UPDATE media_folders SET metadata_language='en' WHERE id=$1", f.library)
+	f.exec(t, "UPDATE media_folders SET metadata_language='de' WHERE id=$1", f.hidden)
+	f.exec(t, "INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES($1,$2)", id, f.library)
+	f.exec(t, `UPDATE media_items SET title='Der Mond', default_metadata_language='de',
+		poster_path='https://art.test/de/poster', poster_thumbhash='de-poster',
+		backdrop_path='https://art.test/de/backdrop', backdrop_thumbhash='de-backdrop',
+		logo_path='https://art.test/de/logo' WHERE content_id=$1`, id)
+	ctx := apimw.SetClaims(t.Context(), &auth.Claims{UserID: f.account})
+	if err := catalog.NewMediaItemLocalizationRepository(f.pool).Upsert(ctx, &models.MediaItemLocalization{
+		ContentID: id, Language: "en", Title: "The Moon",
+		PosterPath: "https://art.test/en/poster", PosterThumbhash: "en-poster",
+		BackdropPath: "https://art.test/en/backdrop", BackdropThumbhash: "en-backdrop",
+		LogoPath: "https://art.test/en/logo",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	locked := f.ids[1]
+	f.exec(t, `UPDATE media_items SET default_metadata_language='de', locked_fields='{14}',
+		poster_path='https://art.test/manual', poster_thumbhash='manual' WHERE content_id=$1`, locked)
+	if err := catalog.NewMediaItemLocalizationRepository(f.pool).Upsert(ctx, &models.MediaItemLocalization{
+		ContentID: locked, Language: "en", PosterPath: "https://art.test/en/poster", LogoPath: "https://art.test/en/logo",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	h := NewSectionHandler(sections.NewRepository(f.pool), sections.NewFetcher(f.pool))
+	h.FolderRepo = catalog.NewFolderRepository(f.pool)
+	h.DetailSvc = catalog.NewDetailService(catalog.NewItemRepository(f.pool), nil, nil, nil, nil)
+	h.DetailSvc.SetFolderRepository(h.FolderRepo)
+	for _, tc := range []struct {
+		library                 int
+		preference, lang, title string
+	}{
+		{f.library, "", "en", "The Moon"},
+		{f.library, "de", "de", "Der Mond"},
+		{f.hidden, "", "de", "Der Mond"},
+	} {
+		viewer := SectionViewer{Access: catalog.AccessFilter{UserID: f.account, ProfilePreferredLanguage: tc.preference}}
+		row, err := h.LibrarySectionItems(ctx, tc.library, "default-recently-added-movies", viewer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		i := slices.IndexFunc(row.Items, func(item SectionItemView) bool { return item.ContentID == id })
+		if i < 0 {
+			t.Fatal("shared movie missing from Recently Added")
+		}
+		if tc.lang == "en" {
+			j := slices.IndexFunc(row.Items, func(item SectionItemView) bool { return item.ContentID == locked })
+			if j < 0 || row.Items[j].PosterURL != "https://art.test/manual" || row.Items[j].PosterThumbhash != "manual" || row.Items[j].LogoURL != "https://art.test/en/logo" {
+				t.Error("expected the manually selected poster alongside the localized logo")
+			}
+		}
+		card := row.Items[i]
+		base := "https://art.test/" + tc.lang + "/"
+		if card.Title != tc.title || card.PosterURL != base+"poster" || card.BackdropURL != base+"backdrop" || card.LogoURL != base+"logo" ||
+			card.PosterThumbhash != tc.lang+"-poster" || card.BackdropThumbhash != tc.lang+"-backdrop" {
+			t.Errorf("library %d, preference %q: want %s artwork for %q, got %q %s %s %s %s %s", tc.library, tc.preference, tc.lang, tc.title, card.Title, card.PosterURL, card.PosterThumbhash, card.BackdropURL, card.BackdropThumbhash, card.LogoURL)
+		}
 	}
 }
