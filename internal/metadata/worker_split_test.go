@@ -224,4 +224,10 @@ func checkParkedSplit(t *testing.T, worker *MatchWorker, queue *SeriesRootMatchQ
 		folder, other, "episode-tvdb-"+tvdb+"-1-2").Scan(&repaired); err != nil || !repaired {
 		t.Fatalf("want repaired sibling and unchanged parked identity: %v", err)
 	}
+
+	seedSeriesRootScopeFiles(t, queue.pool, folder, []seriesRootScopeFile{{root, "S01E03.mkv"}})
+	if err := queue.SyncInScope(ctx, folder, root); err != nil {
+		t.Fatal(err)
+	}
+	checkRootDelay(t, queue.pool, folder, seriesRootQueueQuietWindow)
 }

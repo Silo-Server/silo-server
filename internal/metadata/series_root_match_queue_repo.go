@@ -228,10 +228,8 @@ const seriesRootScheduleSQL = `state = CASE
 				WHEN series_root_match_queue.parked_at IS NOT NULL
 				  AND series_root_match_queue.input_fingerprint = EXCLUDED.input_fingerprint
 				  AND series_root_match_queue.matcher_revision = EXCLUDED.matcher_revision THEN series_root_match_queue.available_at
-				WHEN series_root_match_queue.state = 'pending' AND series_root_match_queue.lease_token = ''
-				  AND series_root_match_queue.available_at <= series_root_match_queue.updated_at
-				  AND EXCLUDED.available_at > EXCLUDED.updated_at THEN EXCLUDED.available_at
-				WHEN (series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision) AND series_root_match_queue.lease_token = '' THEN LEAST(series_root_match_queue.available_at, EXCLUDED.available_at)
+				WHEN (series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision)
+				  AND series_root_match_queue.lease_token = '' THEN EXCLUDED.available_at
 				WHEN series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision THEN series_root_match_queue.available_at
 				ELSE GREATEST(series_root_match_queue.available_at, EXCLUDED.available_at)
 			END`
