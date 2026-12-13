@@ -16,6 +16,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/contentid"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/scanner"
 )
 
 // seedEpisodeRows stores season 1 of series with one episode per TVDB ID, at
@@ -394,12 +395,13 @@ func TestRefreshReportsUnfinishedFileNumberingDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	f.service.fileRepo = scanner.NewFileRepository(pool)
 	pause := &pauseAfterEpisodeInsert{f.service.episodeRepo, make(chan struct{}), make(chan struct{})}
 	f.service.episodeRepo = pause
 	ctx = withEpisodeStructure(ctx, episodeStructure{provider: "tvdb", fileNumbers: true})
 	targets := []EpisodeResult{{SeasonNumber: 1, EpisodeNumber: 2, Title: "Second", ProviderIDs: map[string]string{"tvdb": tvdb}, FileNumbered: true, FileSeasonNumber: 1, FileEpisodeNumber: 5}}
 	refresh := func() error {
-		_, err := f.service.persistSeasonsAndEpisodes(ctx, item, map[string]string{"tvdb": tvdb}, "en", "en", []SeasonResult{{SeasonNumber: 1}}, targets, MergeReplaceUnlocked)
+		_, err := f.service.mergeAndPersist(ctx, ProcessRequest{ContentID: series, Mode: ModeManualRefresh, Language: "en"}, &MetadataResult{HasMetadata: true, Title: item.Title, ProviderIDs: map[string]string{"tvdb": tvdb}}, nil, []SeasonResult{{SeasonNumber: 1}}, targets, "series")
 		return err
 	}
 	done := make(chan error, 1)
@@ -447,6 +449,10 @@ func TestRefreshReportsUnfinishedFileNumberingDB(t *testing.T) {
 	}
 	if err := <-done; err == nil {
 		t.Fatal("refresh reported success without storing the new file numbers")
+	}
+	var premature int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM media_files WHERE content_id=$1 AND episode_id IS NOT NULL", series).Scan(&premature); err != nil || premature != 0 {
+		t.Fatalf("premature links after numbering failure: %d, err %v", premature, err)
 	}
 	f.service.episodeRepo = pause.metadataEpisodeRepo
 	if err := refresh(); err != nil {

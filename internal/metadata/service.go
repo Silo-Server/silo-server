@@ -3970,6 +3970,11 @@ func (s *MetadataService) mergeAndPersist(
 		var created seriesChildWrites
 		if len(seasons) > 0 || len(episodes) > 0 {
 			created, childErr = s.persistSeasonsAndEpisodes(ctx, item, accumulator.ProviderIDs, canonicalLanguage, req.Language, seasons, episodes, mergeMode)
+			if childErr != nil {
+				// Fallback also links files, which is unsafe if the refresh
+				// left new episodes without their file numbers.
+				return nil, fmt.Errorf("metadata: persist seasons and episodes: %w", childErr)
+			}
 		} else if isCanonicalWrite && seasonBackdropAuthorityOf(ctx) == seasonBackdropsReidentified && !artworkLocked(item) {
 			// The corrected match has no seasons or episodes at all.
 			s.clearOmittedSeasonBackdrops(ctx, contentID, nil, nil)
@@ -3977,12 +3982,6 @@ func (s *MetadataService) mergeAndPersist(
 		if err := s.SynthesizeFallbackEpisodes(ctx, contentID); err != nil {
 			slog.WarnContext(ctx, "metadata: failed to synthesize fallback series structure", "component", "metadata",
 				"content_id", contentID, "error", err)
-		}
-		// The episodes kept their old order, or a shared child's art was not
-		// stored, so the refresh did not do what it was for: the caller
-		// records the failure (and a job fails).
-		if childErr != nil {
-			return nil, fmt.Errorf("metadata: persist seasons and episodes: %w", childErr)
 		}
 		// Only a successful write can record applied files.
 		req.sidecarMatch.storeChildRecords(ctx, item, created)
@@ -5659,8 +5658,7 @@ func (s *MetadataService) refreshSeriesChildTarget(
 		_, written, persistErr := s.persistSeasonAndEpisodeRows(persistCtx, series, providerIDs, canonicalLanguage, language, seasons, episodes, mergeMode)
 		if !written {
 			if persistErr != nil {
-				// The refresh did not write: the series' artwork lock was taken,
-				// or the lock on its episode order writes could not be.
+				// The refresh could not acquire its locks or finish numbering files.
 				return persistErr
 			}
 			continue
