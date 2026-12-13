@@ -171,16 +171,27 @@ func TestLoadProgressPage_HugeLimitDoesNotPreallocate(t *testing.T) {
 
 func TestPlayedItemsPagination(t *testing.T) {
 	userData := &resumeFilteringUserData{}
-	items := make(map[string]*models.MediaItem)
+	items := map[string]*models.MediaItem{"series-1": {ContentID: "series-1", Type: "series", TvdbID: "999"}}
+	episodes := &mixedBrowseEpisodes{}
 	var names []string
 	for i := range 210 {
 		id := fmt.Sprintf("movie-%d", i)
+		if i == 199 || i == 200 {
+			id = fmt.Sprintf("episode-%d", i)
+			episodes.all = append(episodes.all, &models.Episode{ContentID: id, SeriesID: "series-1", Title: id, TvdbID: fmt.Sprint(i)})
+		} else {
+			items[id] = &models.MediaItem{ContentID: id, Type: "movie", Title: id, ImdbID: fmt.Sprintf("tt%d", i)}
+		}
 		userData.entries = append(userData.entries, upstreamProgress{MediaItemID: id, Completed: true})
-		items[id] = &models.MediaItem{ContentID: id, Type: "movie", Title: id}
 		names = append(names, id)
 	}
 	h := resumeTestHandler(userData, items)
-	h.content = &detailsContent{detail: func(id string) upstreamItemDetail { return upstreamItemDetail{ContentID: id, Type: "movie", Title: id} }}
+	h.episodeRepo = episodes
+	detailCalls := 0
+	h.content = &detailsContent{detail: func(id string) upstreamItemDetail {
+		detailCalls++
+		return richTestDetail(id, "movie", id)
+	}}
 	for _, tc := range []struct {
 		params            string
 		start, end, total int
@@ -192,9 +203,29 @@ func TestPlayedItemsPagination(t *testing.T) {
 		{"&StartIndex=3&EnableTotalRecordCount=false", 3, 210, 0},
 		{"&StartIndex=3&Limit=2&EnableTotalRecordCount=false", 3, 5, 0},
 	} {
+		detailCalls = 0
 		got := performItemsRequest(t, h, "/Items?recursive=true&IsPlayed=true&fields=ProviderIds"+tc.params)
 		if got.StartIndex != tc.start || got.TotalRecordCount != tc.total || !slices.Equal(dtoNames(got.Items), names[tc.start:tc.end]) {
-			t.Errorf("%q: got %d items at %d, total %d; want movies [%d:%d], total %d", tc.params, len(got.Items), got.StartIndex, got.TotalRecordCount, tc.start, tc.end, tc.total)
+			t.Fatalf("%q: got %d items at %d, total %d; want items [%d:%d], total %d", tc.params, len(got.Items), got.StartIndex, got.TotalRecordCount, tc.start, tc.end, tc.total)
+		}
+		if tc.params == "" {
+			if detailCalls != 0 {
+				t.Errorf("ProviderIds alone loaded %d details", detailCalls)
+			}
+			for _, check := range []struct {
+				index     int
+				key, want string
+			}{{198, "Imdb", "tt198"}, {199, "Tvdb", "199"}, {200, "Tvdb", "200"}, {201, "Imdb", "tt201"}} {
+				if ids := got.Items[check.index].ProviderIDs; ids[check.key] != check.want {
+					t.Errorf("item %d: ProviderIds = %v, want %s=%s", check.index, ids, check.key, check.want)
+				}
+			}
+		}
+	}
+	got := performItemsRequest(t, h, "/Items?IsPlayed=true&Fields=ProviderIds,People")
+	for _, i := range []int{198, 201} {
+		if len(got.Items) <= i || len(got.Items[i].People) == 0 {
+			t.Errorf("item %d missing requested People", i)
 		}
 	}
 }

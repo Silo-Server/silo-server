@@ -951,11 +951,10 @@ func (s *PostgresUserStore) ListProgressPage(ctx context.Context, profileID, sta
 // in SQL instead of after a full-set scan. Movies/series resolve through
 // media_items; episodes live in the separate episodes table joined via
 // series_id → media_items (a plain media_items join would miss them); the
-// optional library predicate hits media_item_libraries. With
-// `ORDER BY updated_at DESC, media_item_id`, the completed branch's `completed = TRUE` keeps
-// idx_uwp_profile_completed_cursor in play and the in_progress branch's
-// `position_seconds > 0` keeps idx_uwp_profile_resumable in play, while the
-// EXISTS sub-selects ride media_item_libraries_pkey. The filter is coarse
+// optional library predicate hits media_item_libraries. The status predicates
+// allow idx_uwp_profile_completed_cursor and idx_uwp_profile_resumable to
+// supply updated_at DESC. Ties may need sorting: the completed index orders
+// media_item_id descending and the resumable index omits it. The filter is coarse
 // (callers re-check access/parental exclusions over the hydrated rows), and an
 // empty types slice with a nil libraryID degrades to the plain status listing.
 func (s *PostgresUserStore) ListProgressFiltered(ctx context.Context, profileID, status string, types []string, libraryID *int, limit, offset int) ([]userstore.WatchProgress, error) {

@@ -4048,6 +4048,11 @@ func (h *ItemsHandler) loadProgressPage(ctx context.Context, session *Session, s
 	// Use the visible-row scan even without totals so StartIndex skips only
 	// items the profile can see.
 	allPlayed := status == progressStatusCompleted && query.limitDefaulted
+	// Movie and episode progress rows already carry their own provider IDs.
+	// Avoid loading details for the entire history on a provider-only import.
+	if allPlayed && len(query.requestedFields) == 1 && query.requestedFields["providerids"] {
+		query.needsDetailFields = false
+	}
 	if !allPlayed && len(typeSet) == 0 && libraryID == nil && !query.enableTotalRecordCount && (!resumeFiltered || query.startIndex == 0) {
 		return h.loadProgressFromOffset(ctx, session, status, query, resumeFiltered)
 	}
