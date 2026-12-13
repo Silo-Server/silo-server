@@ -364,7 +364,7 @@ func TestParkedPlaceholderKeepsItsFileNumbersDB(t *testing.T) {
 }
 
 // Pause after the provider inserts the new episode, before the refresh
-// gives it file numbers. The scanner can add files in that interval.
+// relinks files. The scanner can add files in that interval.
 type pauseAfterEpisodeInsert struct {
 	metadataEpisodeRepo
 	inserted chan struct{}
@@ -399,7 +399,8 @@ func TestRefreshReportsUnfinishedFileNumberingDB(t *testing.T) {
 	pause := &pauseAfterEpisodeInsert{f.service.episodeRepo, make(chan struct{}), make(chan struct{})}
 	f.service.episodeRepo = pause
 	ctx = withEpisodeStructure(ctx, episodeStructure{provider: "tvdb", fileNumbers: true})
-	targets := []EpisodeResult{{SeasonNumber: 1, EpisodeNumber: 2, Title: "Second", ProviderIDs: map[string]string{"tvdb": tvdb}, FileNumbered: true, FileSeasonNumber: 1, FileEpisodeNumber: 5}}
+	targets := []EpisodeResult{{SeasonNumber: 1, EpisodeNumber: 2, Title: "Second", ProviderIDs: map[string]string{"tvdb": tvdb}, FileNumbered: true, FileSeasonNumber: 1, FileEpisodeNumber: 5},
+		{SeasonNumber: 1, EpisodeNumber: 3, Title: "Third", FileNumbered: true, FileSeasonNumber: 1, FileEpisodeNumber: 3}}
 	refresh := func() error {
 		_, err := f.service.mergeAndPersist(ctx, ProcessRequest{ContentID: series, Mode: ModeManualRefresh, Language: "en"}, &MetadataResult{HasMetadata: true, Title: item.Title, ProviderIDs: map[string]string{"tvdb": tvdb}}, nil, []SeasonResult{{SeasonNumber: 1}}, targets, "series")
 		return err
@@ -448,14 +449,17 @@ func TestRefreshReportsUnfinishedFileNumberingDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := <-done; err == nil {
-		t.Fatal("refresh reported success without storing the new file numbers")
+		t.Fatal("refresh reported success without finishing the relink")
+	}
+	if ep, err := f.episodes.GetBySeriesAndFileNumber(ctx, series, 1, 3); err != nil || ep.EpisodeNumber != 3 {
+		t.Errorf("default-order episode unavailable after interrupted refresh: %v, %v", ep, err)
 	}
 	var premature int
 	if err := pool.QueryRow(ctx, "SELECT count(*) FROM media_files WHERE content_id=$1 AND episode_id IS NOT NULL", series).Scan(&premature); err != nil || premature != 0 {
 		t.Fatalf("premature links after numbering failure: %d, err %v", premature, err)
 	}
 	// A scan between attempts must not attach the file named by the
-	// display number to the episode whose file number is still pending.
+	// display number to the episode whose file number is five.
 	root := t.TempDir()
 	if _, err := pool.Exec(ctx, `INSERT INTO media_files(media_folder_id,file_path,file_size,content_id,season_number,episode_number,observed_root_path) VALUES($1,$2,1,$3,1,2,$4)`, folder, root+"/S01E02.mkv", series, root); err != nil {
 		t.Fatal(err)
@@ -465,10 +469,10 @@ func TestRefreshReportsUnfinishedFileNumberingDB(t *testing.T) {
 	}
 	var queued bool
 	if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM series_root_match_queue WHERE media_folder_id=$1 AND observed_root_path=$2)`, folder, root).Scan(&queued); err != nil || queued {
-		t.Errorf("queued display number before file numbering finished: %t, err %v", queued, err)
+		t.Errorf("queued display number after interrupted refresh: %t, err %v", queued, err)
 	}
-	if n, err := scanner.NewFileRepository(pool).BulkLinkEpisodesBySeries(ctx, series); err != nil || n != 0 {
-		t.Fatalf("scan linked %d files before numbering finished, err %v", n, err)
+	if n, err := scanner.NewFileRepository(pool).BulkLinkEpisodesBySeries(ctx, series); err != nil || n != 4 {
+		t.Fatalf("scan linked %d files, want four correctly numbered files, err %v", n, err)
 	}
 	f.service.episodeRepo = pause.metadataEpisodeRepo
 	if err := f.service.SynthesizeFallbackEpisodes(ctx, series); err != nil {
@@ -476,7 +480,7 @@ func TestRefreshReportsUnfinishedFileNumberingDB(t *testing.T) {
 	}
 	var attached bool
 	if err := pool.QueryRow(ctx, `SELECT episode_id IS NOT NULL FROM media_files WHERE file_path=$1`, root+"/S01E02.mkv").Scan(&attached); err != nil || attached {
-		t.Fatalf("fallback linked the pending episode by display number: %t, err %v", attached, err)
+		t.Fatalf("fallback linked the reordered episode by display number: %t, err %v", attached, err)
 	}
 	if err := refresh(); err != nil {
 		t.Fatal(err)

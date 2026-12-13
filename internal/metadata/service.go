@@ -3971,8 +3971,7 @@ func (s *MetadataService) mergeAndPersist(
 		if len(seasons) > 0 || len(episodes) > 0 {
 			created, childErr = s.persistSeasonsAndEpisodes(ctx, item, accumulator.ProviderIDs, canonicalLanguage, req.Language, seasons, episodes, mergeMode)
 			if childErr != nil {
-				// Fallback also links files, which is unsafe if the refresh
-				// left new episodes without their file numbers.
+				// Leave fallback linking until the refresh completes successfully.
 				return nil, fmt.Errorf("metadata: persist seasons and episodes: %w", childErr)
 			}
 		} else if isCanonicalWrite && seasonBackdropAuthorityOf(ctx) == seasonBackdropsReidentified && !artworkLocked(item) {
@@ -7733,6 +7732,9 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			if dbEp.Title == "" {
 				dbEp.Title = fallbackEpisodeTitle(dbEp.EpisodeNumber)
 			}
+			if renumbered && episodeStructureOf(ctx).fileNumbers {
+				dbEp.InsertFileSeason, dbEp.InsertFileEpisode = episodeFileNumbers(ep)
+			}
 			return preparedEpisodeWrite{model: dbEp, provider: providerEpisode, created: existingEpisode == nil, artworkOnly: ep.artworkOnly}, true
 		}
 
@@ -7758,12 +7760,8 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 				}
 			}
 		}
-		episodeWriteCtx := ctx
-		if renumbered && episodeStructureOf(ctx).fileNumbers {
-			episodeWriteCtx = catalog.WithPendingEpisodeFileNumbers(ctx)
-		}
 		upsertEpisodeModel := func(write preparedEpisodeWrite) bool {
-			if err := s.episodeRepo.Upsert(episodeWriteCtx, write.model); err != nil {
+			if err := s.episodeRepo.Upsert(ctx, write.model); err != nil {
 				slog.WarnContext(ctx, "metadata: failed to upsert episode", "component", "metadata",
 					"series_id", seriesID, "season", write.model.SeasonNumber,
 					"episode", write.model.EpisodeNumber, "error", err)
@@ -7872,7 +7870,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			if len(modelsToPersist) > 0 {
 				successfulWrites := bulkUpsertWithFallback(writes,
 					func([]preparedEpisodeWrite) error {
-						return s.episodeRepo.BulkUpsert(episodeWriteCtx, seriesID, modelsToPersist)
+						return s.episodeRepo.BulkUpsert(ctx, seriesID, modelsToPersist)
 					},
 					func(err error) {
 						slog.WarnContext(ctx, "metadata: failed to bulk upsert episodes; falling back to single-row writes",
@@ -7897,13 +7895,11 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			}
 		}
 		writeArtworkOnlyEpisodes(artworkEpisodes)
-		// Rows created above take their file numbers too; the renumber gave
-		// the existing rows theirs. A file whose episode is a created row
-		// stayed where the renumber's relink found it, so it relinks again.
+		// Complete provider numbering and relink files whose episodes
+		// did not exist during the first pass.
 		if renumbered && episodeStructureOf(ctx).fileNumbers {
 			if err := s.storeEpisodeFileNumbers(ctx, seriesID, episodes, created); err != nil {
-				// The rows exist but are unsafe to link by their displayed
-				// numbers. Leave the series passes for the next refresh.
+				// The relink did not finish. Leave the series passes for a retry.
 				return seriesChildWrites{}, false, fmt.Errorf("storing episode file numbers: %w", err)
 			}
 		}

@@ -347,6 +347,24 @@ func rowIsStructureEpisode(row *models.Episode, ep EpisodeResult, structureKey s
 // noFileNumber is the file number of an episode the file order lacks.
 var noFileNumber int32 = -1
 
+// episodeNumberPair returns nil when (s, e) equals the row's own numbers or does not fit.
+func episodeNumberPair(ok bool, s, e int, own EpisodeResult) (*int32, *int32) {
+	if !ok || (s == own.SeasonNumber && e == own.EpisodeNumber) ||
+		!catalog.FitsPostgresInteger(s) || !catalog.FitsPostgresInteger(e) {
+		return nil, nil
+	}
+	a, b := int32(s), int32(e) //nolint:gosec // FitsPostgresInteger checked the range
+	return &a, &b
+}
+
+func episodeFileNumbers(ep EpisodeResult) (*int32, *int32) {
+	if !ep.FileNumbered {
+		// No filename matches this episode. NULL would match its display number.
+		return &noFileNumber, &noFileNumber
+	}
+	return episodeNumberPair(true, ep.FileSeasonNumber, ep.FileEpisodeNumber, ep)
+}
+
 // writeEpisodeFileNumbers stores each target's file numbers and provider
 // numbers on the row at its numbers inside tx: NULL when they equal the row's
 // own numbers, and -1 file numbers when the file order lacks the episode.
@@ -356,29 +374,15 @@ func writeEpisodeFileNumbers(ctx context.Context, tx pgx.Tx, seriesID, structure
 	seasons, numbers := make([]int32, 0, n), make([]int32, 0, n)
 	fileSeasons, fileNumbers := make([]*int32, 0, n), make([]*int32, 0, n)
 	providerSeasons, providerNumbers := make([]*int32, 0, n), make([]*int32, 0, n)
-	// pair is nil when (s, e) equals the row's own numbers or does not fit.
-	pair := func(ok bool, s, e int, own EpisodeResult) (*int32, *int32) {
-		if !ok || (s == own.SeasonNumber && e == own.EpisodeNumber) ||
-			!catalog.FitsPostgresInteger(s) || !catalog.FitsPostgresInteger(e) {
-			return nil, nil
-		}
-		a, b := int32(s), int32(e) //nolint:gosec // FitsPostgresInteger checked the range
-		return &a, &b
-	}
 	for _, ep := range targets {
 		if !catalog.FitsPostgresInteger(ep.SeasonNumber) || !catalog.FitsPostgresInteger(ep.EpisodeNumber) {
 			continue
 		}
 		seasons = append(seasons, int32(ep.SeasonNumber))  //nolint:gosec // FitsPostgresInteger checked the range
 		numbers = append(numbers, int32(ep.EpisodeNumber)) //nolint:gosec // FitsPostgresInteger checked the range
-		fs, fe := pair(ep.FileNumbered, ep.FileSeasonNumber, ep.FileEpisodeNumber, ep)
-		if !ep.FileNumbered {
-			// The file order lacks the episode: no file name names it, and
-			// -1 matches no parsed number where NULL would mean its own.
-			fs, fe = &noFileNumber, &noFileNumber
-		}
+		fs, fe := episodeFileNumbers(ep)
 		fileSeasons, fileNumbers = append(fileSeasons, fs), append(fileNumbers, fe)
-		ps, pe := pair(ep.ProviderEpisodeNumber > 0 || ep.ProviderSeasonNumber > 0, ep.ProviderSeasonNumber, ep.ProviderEpisodeNumber, ep)
+		ps, pe := episodeNumberPair(ep.ProviderEpisodeNumber > 0 || ep.ProviderSeasonNumber > 0, ep.ProviderSeasonNumber, ep.ProviderEpisodeNumber, ep)
 		providerSeasons, providerNumbers = append(providerSeasons, ps), append(providerNumbers, pe)
 	}
 	if _, err := tx.Exec(ctx, `

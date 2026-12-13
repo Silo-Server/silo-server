@@ -27,6 +27,9 @@ type Episode struct {
 	MetadataSource          string
 	CreatedAt               time.Time
 	UpdatedAt               time.Time
+	// Insert-only file coordinates. Conflict updates preserve the stored order.
+	InsertFileSeason  *int32 `json:"-"`
+	InsertFileEpisode *int32 `json:"-"`
 	// MachineTranslatedFields is transient; see MediaItem.
 	MachineTranslatedFields []string `json:"-"`
 	// PendingTranslationLanguage is transient presentation metadata set by
