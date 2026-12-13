@@ -182,6 +182,30 @@ const KeepEarliestEpisodeArrivalSQL = `ON CONFLICT (episode_id, media_folder_id)
 		SET first_seen_at = EXCLUDED.first_seen_at, first_seen_scan_run_id = EXCLUDED.first_seen_scan_run_id
 		WHERE episode_libraries.first_seen_at > EXCLUDED.first_seen_at`
 
+// LockMissingEpisodeMembershipSeries locks the parents of both direct and
+// spanned memberships in one order. A presence scan must restrict both
+// subsequent writes to the returned series, even if more files appear.
+func LockMissingEpisodeMembershipSeries(ctx context.Context, tx pgx.Tx, filePredicate string, args ...any) ([]string, error) {
+	var ids []string
+	err := tx.QueryRow(ctx, `
+		SELECT ARRAY(
+			SELECT content_id FROM media_items
+			WHERE content_id IN (
+				SELECT e.series_id FROM media_files mf
+				JOIN episodes e ON e.content_id = mf.episode_id
+				WHERE `+filePredicate+` AND mf.missing_since IS NULL
+				  AND NOT EXISTS (
+					SELECT 1 FROM episode_libraries el
+					WHERE el.episode_id = mf.episode_id AND el.media_folder_id = mf.media_folder_id
+				  )
+				UNION ALL
+				SELECT covered.series_id `+missingSpannedMembershipSQL(filePredicate)+`
+			)
+			ORDER BY content_id FOR NO KEY UPDATE
+		)`, args...).Scan(&ids)
+	return ids, err
+}
+
 // InsertSpannedEpisodeMemberships adds or backdates memberships of episodes
 // spanned by present multi-episode files, after each file's first episode, and
 // returns the series of the affected rows. filePredicate is an SQL condition on

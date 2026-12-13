@@ -43,7 +43,7 @@ func retryPresentState(ctx context.Context, repair func() error) error {
 func restoreEpisodeMembershipsSQL(filePredicate string) string {
 	return `
 		WITH target_episode AS (
-			SELECT DISTINCT mf.episode_id, mf.media_folder_id, e.series_id
+			SELECT DISTINCT mf.episode_id, mf.media_folder_id
 			FROM media_files mf
 			JOIN episodes e ON e.content_id = mf.episode_id
 			WHERE mf.media_folder_id = $1` + filePredicate + `
@@ -54,13 +54,6 @@ func restoreEpisodeMembershipsSQL(filePredicate string) string {
 				WHERE el.episode_id = mf.episode_id
 				  AND el.media_folder_id = mf.media_folder_id
 			  )
-		),
-		-- Match the linker's series-before-membership order when another
-		-- copy of a returning episode is being linked concurrently.
-		locked_series AS (
-			SELECT content_id FROM media_items
-			WHERE content_id IN (SELECT series_id FROM target_episode)
-			ORDER BY content_id FOR NO KEY UPDATE
 		),
 		candidate AS (
 			SELECT target.episode_id,
@@ -80,7 +73,6 @@ func restoreEpisodeMembershipsSQL(filePredicate string) string {
 			)
 			SELECT episode_id, media_folder_id, first_seen_at, first_seen_scan_run_id
 			FROM candidate
-			WHERE (SELECT COUNT(*) FROM locked_series) > 0
 			ON CONFLICT (episode_id, media_folder_id) DO NOTHING
 			RETURNING episode_id
 		)

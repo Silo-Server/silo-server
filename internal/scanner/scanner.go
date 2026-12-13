@@ -2732,11 +2732,23 @@ func (s *Scanner) syncPresentStateOnce(ctx context.Context, folderID int, scope 
 			return fmt.Errorf("%s: %w", stmt.desc, err)
 		}
 	}
+	// Direct and spanned repairs can involve different shows. Lock the
+	// combined set before either write, then read the files again.
+	scopeSQL := "mf.media_folder_id = $1" + filePredicate
+	locked, err := catalog.LockMissingEpisodeMembershipSeries(ctx, tx, scopeSQL, args...)
+	if err != nil {
+		return fmt.Errorf("locking series for presence repair: %w", err)
+	}
+	if len(locked) == 0 {
+		return tx.Commit(ctx)
+	}
+	args = append(args, locked)
+	filter := fmt.Sprintf(" = ANY($%d::text[])", len(args))
 	var linkedSeriesIDs []string
-	if err := tx.QueryRow(ctx, restoreEpisodeMembershipsSQL(filePredicate), args...).Scan(&linkedSeriesIDs); err != nil {
+	if err := tx.QueryRow(ctx, restoreEpisodeMembershipsSQL(filePredicate+" AND e.series_id"+filter), args...).Scan(&linkedSeriesIDs); err != nil {
 		return fmt.Errorf("restoring episode folder memberships: %w", err)
 	}
-	spannedSeriesIDs, err := catalog.InsertSpannedEpisodeMemberships(ctx, tx, "mf.media_folder_id = $1"+filePredicate, args...)
+	spannedSeriesIDs, err := catalog.InsertSpannedEpisodeMemberships(ctx, tx, scopeSQL+" AND covered.series_id"+filter, args...)
 	if err != nil {
 		return err
 	}

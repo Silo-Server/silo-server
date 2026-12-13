@@ -374,13 +374,31 @@ func TestPresentStateLocksSeriesBeforeMembershipDB(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// A matcher linking another copy of this episode holds the series lock.
+	// The multi-episode file already has its first membership. Its
+	// second episode belongs to a series sorting before the direct one.
+	earlier, first := seedRelinkItem(t, pool, "series", "0"+suffix)
+	second := first + "-second"
+	if _, err := pool.Exec(ctx, `INSERT INTO episodes(content_id,series_id,season_number,episode_number) VALUES ($1,$2,1,2)`, second, earlier); err != nil {
+		t.Fatal(err)
+	}
+	span, err := repo.Upsert(ctx, models.MediaFile{ContentID: earlier, MediaFolderID: folder, FilePath: t.TempDir() + "/S01E01-E02.mkv", FileSize: 1024})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE media_files SET episode_id=$2,multi_episode_start=1,multi_episode_end=2 WHERE id=$1`, span.ID, first); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO episode_libraries(episode_id,media_folder_id,first_seen_at) VALUES($1,$2,NOW())`, first, folder); err != nil {
+		t.Fatal(err)
+	}
+
+	// A concurrent writer locks both series in content ID order.
 	matcher, err := pool.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = matcher.Rollback(ctx) }()
-	if _, err := matcher.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id=$1 FOR NO KEY UPDATE`, series); err != nil {
+	if _, err := matcher.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id=$1 FOR NO KEY UPDATE`, earlier); err != nil {
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
@@ -388,6 +406,9 @@ func TestPresentStateLocksSeriesBeforeMembershipDB(t *testing.T) {
 	waitForBlockedBy(t, pool, int(matcher.Conn().PgConn().PID()))
 	if _, err := matcher.Exec(ctx, `SET LOCAL lock_timeout='500ms'`); err != nil {
 		t.Fatal(err)
+	}
+	if _, err := matcher.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id=$1 FOR NO KEY UPDATE`, series); err != nil {
+		t.Fatalf("writer blocked on later series: %v", err)
 	}
 	if _, err := matcher.Exec(ctx, `INSERT INTO episode_libraries(episode_id,media_folder_id,first_seen_at) VALUES($1,$2,NOW()) `+catalog.KeepEarliestEpisodeArrivalSQL, episode, folder); err != nil {
 		t.Fatalf("matcher blocked on membership: %v", err)
@@ -399,7 +420,7 @@ func TestPresentStateLocksSeriesBeforeMembershipDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	var restored bool
-	if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM episode_libraries WHERE episode_id=$1 AND media_folder_id=$2)`, episode, folder).Scan(&restored); err != nil || !restored {
+	if err := pool.QueryRow(ctx, `SELECT count(*)=2 FROM episode_libraries WHERE episode_id IN ($1,$3) AND media_folder_id=$2`, episode, folder, second).Scan(&restored); err != nil || !restored {
 		t.Fatalf("membership restored = %v, err %v", restored, err)
 	}
 }
