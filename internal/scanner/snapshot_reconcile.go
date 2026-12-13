@@ -496,12 +496,14 @@ func queueProviderCheck(batch *pgx.Batch, folder *models.MediaFolder, g *models.
 	})
 }
 
+// Start from the requested key. A walk can commit all the files before
+// writing the first group snapshot, so a new group needs their tags too.
 // A non-sample episode omitting another version's tag is not a dispute. Return
 // the stored tags alone in that case. Expand the group on a sample mismatch, conflicting
 // evidence, loss of a source or a manual correction. OFFSET 0 keeps the
 // gate ahead of the member lookup. Lock the files used as evidence
 // until the snapshot commits so they cannot disappear mid-decision.
-const disputedGroupIDsSQL = `SELECT g.tmdb_id, g.imdb_id, g.tvdb_id,
+const disputedGroupIDsSQL = `SELECT COALESCE(g.tmdb_id, ''), COALESCE(g.imdb_id, ''), COALESCE(g.tvdb_id, ''),
 		COALESCE(f.file_path, ''), COALESCE(f.observed_root_path, ''),
 		COALESCE(f.identity_json ? 'identity_override', false), COALESCE(f.file_path = g.sample_file_path, false),
 		COALESCE(f.base_title, ''), COALESCE(f.base_year, 0), COALESCE(f.base_type, ''), COALESCE(f.identity_confidence, ''),
@@ -509,12 +511,13 @@ const disputedGroupIDsSQL = `SELECT g.tmdb_id, g.imdb_id, g.tvdb_id,
 		COALESCE(f.identity_json #>> '{identity_override,forced_imdb_id}', ''),
 		COALESCE(f.identity_json #>> '{identity_override,forced_tvdb_id}', ''),
 		o.content_group_key IS NOT NULL, COALESCE(o.forced_tmdb_id, ''), COALESCE(o.forced_imdb_id, ''), COALESCE(o.forced_tvdb_id, '')
-	FROM scanned_media_groups g
+	FROM (VALUES ($1::int, $2::int, $3::text)) AS target(media_folder_id, group_key_version, content_group_key)
+	LEFT JOIN scanned_media_groups g USING (media_folder_id, group_key_version, content_group_key)
 	LEFT JOIN media_group_overrides o USING (media_folder_id, group_key_version, content_group_key)
 	LEFT JOIN LATERAL (
 		SELECT file_path, observed_root_path, identity_json, base_title, base_year, base_type, identity_confidence FROM media_files
 		WHERE media_folder_id=$1 AND group_key_version=$2 AND content_group_key=$3 AND missing_since IS NULL
-			AND ($7 OR g.override_source='manual' OR ($4 <> '' AND g.tmdb_id <> $4)
+			AND (g.media_folder_id IS NULL OR $7 OR g.override_source='manual' OR ($4 <> '' AND g.tmdb_id <> $4)
 				OR ($5 <> '' AND g.imdb_id <> $5) OR ($6 <> '' AND g.tvdb_id <> $6)
 				-- A sample rescan must verify inherited tags, even if a moved
 				-- sibling has not yet retried its interrupted departure.
@@ -524,9 +527,9 @@ const disputedGroupIDsSQL = `SELECT g.tmdb_id, g.imdb_id, g.tvdb_id,
 					AND s.group_key_version=$2 AND s.content_group_key=$3))
 		OFFSET 0 FOR SHARE
 	) f ON true
-	WHERE g.media_folder_id=$1 AND g.group_key_version=$2 AND g.content_group_key=$3
-		AND g.state='resolved'
-		AND ($7 OR g.override_source='manual' OR (g.tmdb_id,g.imdb_id,g.tvdb_id) <> ($4,$5,$6))`
+	WHERE (g.media_folder_id IS NULL AND $8 <> '')
+		OR (g.state='resolved'
+			AND ($7 OR g.override_source='manual' OR (g.tmdb_id,g.imdb_id,g.tvdb_id) <> ($4,$5,$6)))`
 
 func reconcileGroupIDs(rows pgx.Rows, group *models.ScannedMediaGroup, libraryPaths []string) error {
 	var tmdb, imdb, tvdb providerSupport

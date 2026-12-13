@@ -891,6 +891,26 @@ func TestScanFileSeedsMissingCountsDB(t *testing.T) {
 	if err != nil || location == nil || location.ObservedFileCount != 2 {
 		t.Errorf("want both episodes at the show location, got %+v, %v", location, err)
 	}
+
+	t.Run("a sibling supplies the only IMDb tag", func(t *testing.T) {
+		root := t.TempDir()
+		dir := filepath.Join(root, "Harbor (2025) {tmdb-123}")
+		untagged := filepath.Join(dir, "Harbor (2025) - 1080p.mp4")
+		writeRelinkTestMedia(t, untagged, 1)
+		writeRelinkTestMedia(t, filepath.Join(dir, "Harbor (2025) {imdb-tt1111111}.mkv"), 2)
+		pool, folder, scan := snapshotReconcileLibraryOfType(t, "movies", root)
+		interruptBeforeSnapshots(t, pool, folder.ID, "scanned_media_roots", func(ctx context.Context) error {
+			_, err := scan.ScanFolder(ctx, folder)
+			return err
+		})
+		if err := scan.ScanFile(t.Context(), untagged, folder); err != nil {
+			t.Fatal(err)
+		}
+		groups := fileScanGroups(t, pool, folder.ID)
+		if len(groups) != 1 || groups[0].ObservedFileCount != 2 || groups[0].TmdbID != "123" || groups[0].ImdbID != "tt1111111" {
+			t.Errorf("want both versions and both provider IDs, got %+v", groups)
+		}
+	})
 }
 
 func TestScanFileRetriesInterruptedGroupChangeDB(t *testing.T) {
