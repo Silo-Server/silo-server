@@ -2770,7 +2770,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "⟦Çĥööšé ŵĥîçĥ šþöķéñ ļåñĝûåĝé Šîļö šĥöûļđ þŕéƒéŕ ƒîŕšţ.~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Çĥööšé ŵĥîçĥ šþöķéñ ļåñĝûåĝé Šîļö þļåýš ƒîŕšţ. Öŕîĝîñåļ ļåñĝûåĝé þîçķš ţĥé ļåñĝûåĝé éåçĥ ţîţļé ŵåš ɱåđé îñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2782,7 +2782,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "⟦Ñö þŕéƒéŕéñçé~~~~~~⟧"
+      "value": "⟦Öŕîĝîñåļ ļåñĝûåĝé~~~~~~~⟧"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [

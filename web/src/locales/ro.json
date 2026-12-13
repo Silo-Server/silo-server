@@ -2751,7 +2751,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "Alegeți limba vorbită pe care Silo o preferă în primul rând."
+      "value": "Alegeți limba vorbită pe care Silo o redă în primul rând. Opțiunea Limba originală alege limba în care a fost realizat fiecare titlu."
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2763,7 +2763,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "Nicio preferință"
+      "value": "Limba originală"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [

@@ -2693,7 +2693,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "Silo에서 가장 먼저 선택할 음성 언어를 고르세요."
+      "value": "Silo에서 가장 먼저 재생할 음성 언어를 고르세요. 원어를 선택하면 각 작품이 제작된 언어로 재생해요."
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2705,7 +2705,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "선호 언어 없음"
+      "value": "원어"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [

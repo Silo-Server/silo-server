@@ -2800,7 +2800,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "Pasirinkite, kuriai sakytinei kalbai „Silo“ turėtų teikti pirmenybę."
+      "value": "Pasirinkite, kurią sakytinę kalbą „Silo“ turėtų leisti pirmiausia. Pasirinkus „Originalo kalba“, naudojama kalba, kuria buvo sukurtas kiekvienas pavadinimas."
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2812,7 +2812,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "Nėra pirmenybės"
+      "value": "Originalo kalba"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [

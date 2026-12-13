@@ -2784,7 +2784,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "Vyberte, ktorý hovorený jazyk má Silo uprednostniť ako prvý."
+      "value": "Vyberte, ktorý hovorený jazyk má Silo prehrať ako prvý. Možnosť Pôvodný jazyk vyberie jazyk, v ktorom bol daný titul natočený."
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2796,7 +2796,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "Bez preferencie"
+      "value": "Pôvodný jazyk"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [

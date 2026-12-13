@@ -2738,7 +2738,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "चुनें कि Silo सबसे पहले किस बोली जाने वाली भाषा को प्राथमिकता दे।"
+      "value": "चुनें कि Silo सबसे पहले कौन-सी बोली जाने वाली भाषा चलाए। “मूल भाषा” चुनने पर हर टाइटल के लिए वह भाषा चुनी जाती है, जिसमें उसे बनाया गया था।"
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2750,7 +2750,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "कोई प्राथमिकता नहीं"
+      "value": "मूल भाषा"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [

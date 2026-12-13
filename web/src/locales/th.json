@@ -2685,7 +2685,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "เลือกภาษาพูดที่ Silo ควรเลือกใช้ก่อน"
+      "value": "เลือกภาษาพูดที่ Silo จะเล่นก่อน ตัวเลือก “ภาษาต้นฉบับ” จะใช้ภาษาที่แต่ละเรื่องสร้างขึ้น"
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2697,7 +2697,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "ไม่ระบุ"
+      "value": "ภาษาต้นฉบับ"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [
