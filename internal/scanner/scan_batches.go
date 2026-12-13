@@ -47,6 +47,7 @@ type scanJob struct {
 // scopeRun is the state one scope's file processing shares across batches: the
 // root and group tallies that span the whole scope, and the counters.
 type scopeRun struct {
+	failedMoves    failedMoveSources
 	folder         *models.MediaFolder
 	scope          string
 	totalFiles     int
@@ -323,6 +324,7 @@ func (s *Scanner) processScanJob(ctx context.Context, run *scopeRun, job scanJob
 	action, updateReasons, processErr := s.processFile(ctx, path, run.folder, batch.existingByPath, batch.contentStatuses, batch.rootAssignments[path], batch.groupAssignments[path], run.subtitleCache, false)
 	if processErr != nil {
 		slog.ErrorContext(ctx, "scanner: file processing failed", "component", "scanner", "path", path, "error", processErr)
+		run.failedMoves.record(processErr)
 		run.errorCount.Add(1)
 		return
 	}

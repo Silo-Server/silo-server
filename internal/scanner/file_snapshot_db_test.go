@@ -746,7 +746,7 @@ func TestScanFileCombinesFileCorrectionsDB(t *testing.T) {
 	files := NewMediaIdentityOverrideRepository(pool)
 	for _, correction := range []models.MediaIdentityOverride{
 		{MediaFolderID: folder.ID, Scope: "file", FilePath: sample, ForcedTmdbID: "123", ForcedYear: 2021},
-		{MediaFolderID: folder.ID, Scope: "file", FilePath: sibling, ForcedTmdbID: "123", ForcedTitle: "Corrected"},
+		{MediaFolderID: folder.ID, Scope: "file", FilePath: sibling, ForcedTmdbID: "123", ForcedTitle: "Corrected", ForcedTvdbID: "777"},
 	} {
 		if err := files.Upsert(ctx, correction); err != nil {
 			t.Fatal(err)
@@ -760,8 +760,8 @@ func TestScanFileCombinesFileCorrectionsDB(t *testing.T) {
 			continue
 		}
 		g := fileScanGroups(t, pool, folder.ID)[0]
-		if g.BaseTitle != "Corrected" || g.BaseYear != 2021 {
-			t.Errorf("after scanning %s got %q (%d)", filepath.Base(path), g.BaseTitle, g.BaseYear)
+		if g.BaseTitle != "Corrected" || g.BaseYear != 2021 || g.TvdbID != "777" {
+			t.Errorf("after scanning %s got %q (%d), TVDB %q", filepath.Base(path), g.BaseTitle, g.BaseYear, g.TvdbID)
 		}
 		if i == 1 {
 			if err := NewMediaGroupOverrideRepository(pool).Upsert(ctx, models.MediaGroupOverride{
@@ -770,6 +770,11 @@ func TestScanFileCombinesFileCorrectionsDB(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+	}
+	snapshotReconcileScan(t, scan, folder)
+	g := fileScanGroups(t, pool, folder.ID)[0]
+	if g.BaseTitle != "Corrected" || g.BaseYear != 2021 || g.TvdbID != "777" || g.ImdbID != "tt4444444" {
+		t.Errorf("directory scan lost combined corrections: %q (%d), TVDB %q, IMDb %q", g.BaseTitle, g.BaseYear, g.TvdbID, g.ImdbID)
 	}
 }
 

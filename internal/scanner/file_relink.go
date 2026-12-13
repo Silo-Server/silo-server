@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
@@ -16,6 +17,31 @@ import (
 	"github.com/Silo-Server/silo-server/internal/naming"
 	"github.com/Silo-Server/silo-server/internal/rootcheck"
 )
+
+// A failed departure leaves the selected row at its old path. The walk
+// only saw the destination, so cleanup must spare the source for retry.
+type moveRecoveryError struct {
+	source string
+	err    error
+}
+
+func (e *moveRecoveryError) Error() string {
+	return "recovering move from " + e.source + ": " + e.err.Error()
+}
+func (e *moveRecoveryError) Unwrap() error { return e.err }
+
+type failedMoveSources struct {
+	mu    sync.Mutex
+	paths []string // read after the file workers finish
+}
+
+func (m *failedMoveSources) record(err error) {
+	if move, ok := errors.AsType[*moveRecoveryError](err); ok {
+		m.mu.Lock()
+		m.paths = append(m.paths, move.source)
+		m.mu.Unlock()
+	}
+}
 
 // relinkMovedFile gives a file that appeared at filePath the row of the file it
 // was before a rename or move, so the state keyed to the row's id (markers,
@@ -239,7 +265,7 @@ func (s *Scanner) tryRelinkMovedFile(
 	pending := providerCheckPending(moved)
 	if pending {
 		if err := retryDeparture(ctx, s.fileRepo.Pool(), folder, moved); err != nil {
-			return false, err
+			return false, &moveRecoveryError{source: moved.FilePath, err: err}
 		}
 	}
 	departure := departedGroup(moved, groupAssignment, singleFile)

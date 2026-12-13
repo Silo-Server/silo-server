@@ -1276,6 +1276,7 @@ func (s *Scanner) scanPaths(
 	defer stopWrites()
 	ctx, flushSeries := s.batchSeriesQueue(ctx, folder, firstScope(reconcileRoots))
 	var wg sync.WaitGroup
+	var failedMoves failedMoveSources
 	pathCh := make(chan string, s.workerCount())
 	var newCount, updatedCount, unchangedCount, noVideoCount, retiredCount, errorCount, processedCount atomic.Int64
 	noVideoCount.Add(int64(knownNoVideo))
@@ -1292,6 +1293,7 @@ func (s *Scanner) scanPaths(
 				}
 				action, updateReasons, processErr := s.processFile(ctx, path, folder, existingByPath, existingContentStatuses, rootInference.Assignments[path], groupInference.Assignments[path], subtitleCache, false)
 				if processErr != nil {
+					failedMoves.record(processErr)
 					slog.ErrorContext(ctx, "scanner: file processing failed", "component", "scanner", "path", path, "error", processErr)
 					errorCount.Add(1)
 					continue
@@ -1390,9 +1392,10 @@ func (s *Scanner) scanPaths(
 		return nil, fmt.Errorf("syncing present library state for folder %d: %w", folder.ID, err)
 	}
 
+	protectedRoots = append(protectedRoots, failedMoves.paths...)
 	// Group pruning follows the same rule as snapshot pruning above.
 	pruneScope := ""
-	if pruneUnseen {
+	if pruneUnseen && len(failedMoves.paths) == 0 {
 		pruneScope = reconcileRoots[0]
 	}
 	if err := s.reconcileScannedGroups(ctx, folder.ID, reconcileRoots[0], pruneScope, groupInference); err != nil {
@@ -1514,7 +1517,8 @@ type scopedScan struct {
 	// having been seen, so those paths are excluded from missing
 	// reconciliation — and their presence also suppresses snapshot/group
 	// pruning, which would otherwise prune against a partial inventory.
-	walkFailures []string
+	walkFailures      []string
+	failedMoveSources []string
 }
 
 func (s *Scanner) scanFolderByRoots(
@@ -1605,6 +1609,7 @@ func (s *Scanner) scanFolderByRoots(
 	// them were never verified this scan, so they must survive the sweep just
 	// as an offline root's do.
 	unreadablePaths := make([]string, 0)
+	var moveSources []string
 
 	pendingEmptyScopes := make([]*scopedScan, 0)
 	totalExisting := 0
@@ -1652,6 +1657,10 @@ func (s *Scanner) scanFolderByRoots(
 			// Unreachable roots are protected either way: an outage is never
 			// a confirmation to erase a root's catalog.
 			scopeProtected := append([]string(nil), unreachableRoots...)
+			// A move can cross roots. Protect its old path in later scopes
+			// and in the final trash sweep without reporting a walk failure.
+			moveSources = append(moveSources, scope.failedMoveSources...)
+			scopeProtected = append(scopeProtected, moveSources...)
 			if !cleanupArmed {
 				scopeProtected = append(scopeProtected, suspectRoots...)
 			}
@@ -1807,6 +1816,7 @@ func (s *Scanner) scanFolderByRoots(
 	// discovers protection must land here, or the trash sweep will delete rows
 	// this scan never verified.
 	protectedScanRoots := append(append([]string(nil), unreachableRoots...), suspectRoots...)
+	protectedScanRoots = append(protectedScanRoots, moveSources...)
 	for _, unreadable := range unreadablePaths {
 		protectedScanRoots = appendUniquePath(protectedScanRoots, unreadable)
 	}
@@ -2164,15 +2174,16 @@ func (s *Scanner) scanScope(
 	}
 
 	return &scopedScan{
-		walkRoots:      append([]string(nil), walkRoots...),
-		reconcileRoots: append([]string(nil), reconcileRoots...),
-		existingCount:  existingCount,
-		unseenExisting: unseenExisting,
-		walkedFiles:    run.totalFiles,
-		rootInference:  rootInference,
-		groupInference: groupInference,
-		result:         result,
-		walkFailures:   walkFailures,
+		walkRoots:         append([]string(nil), walkRoots...),
+		reconcileRoots:    append([]string(nil), reconcileRoots...),
+		existingCount:     existingCount,
+		unseenExisting:    unseenExisting,
+		walkedFiles:       run.totalFiles,
+		rootInference:     rootInference,
+		groupInference:    groupInference,
+		result:            result,
+		walkFailures:      walkFailures,
+		failedMoveSources: run.failedMoves.paths,
 	}, nil
 }
 

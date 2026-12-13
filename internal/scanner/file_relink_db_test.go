@@ -323,7 +323,9 @@ func TestScanKeepsFileRowAcrossRenameDB(t *testing.T) {
 		tc.providerID = strconv.FormatInt(base+int64(i)*3+1, 10)
 		t.Run(tc.name, func(t *testing.T) { checkRelinkCase(t, pool, tc) })
 	}
-	t.Run("failed departure before rename", checkFailedRelinkDeparture)
+	for _, mode := range []string{"file", "folder", "subtree"} {
+		t.Run("failed departure before rename/"+mode, func(t *testing.T) { checkFailedRelinkDeparture(t, mode) })
+	}
 	t.Run("rename to another group", func(t *testing.T) { checkRelinkGroupChange(t, false) })
 	t.Run("retry rename to another group", func(t *testing.T) { checkRelinkGroupChange(t, true) })
 }
@@ -366,7 +368,7 @@ func checkRelinkGroupChange(t *testing.T, interrupted bool) {
 	}
 }
 
-func checkFailedRelinkDeparture(t *testing.T) {
+func checkFailedRelinkDeparture(t *testing.T, mode string) {
 	ctx := t.Context()
 	root := t.TempDir()
 	dir := filepath.Join(root, "Harbor (2025) {tmdb-123}")
@@ -406,11 +408,36 @@ func checkFailedRelinkDeparture(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer limited.Close()
-	if err := NewScanner(NewFileRepository(limited), "", nil, 2, false, time.Hour).ScanFile(ctx, to, folder); err == nil {
-		t.Fatal("scan succeeded despite a blocked departure")
-	}
-	if err := tx.Rollback(ctx); err != nil {
-		t.Fatal(err)
+	blocked := NewScanner(NewFileRepository(limited), "", nil, 2, true, 0)
+	switch mode {
+	case "file":
+		if err := blocked.ScanFile(ctx, to, folder); err == nil {
+			t.Fatal("scan succeeded despite a blocked departure")
+		}
+		if err := tx.Rollback(ctx); err != nil {
+			t.Fatal(err)
+		}
+	case "folder", "subtree":
+		// Release the lock after the file error so normal inventory cleanup
+		// can run. Even with zero grace it must leave the move source alone.
+		var release sync.Once
+		walk := WithProgressReporter(ctx, func(p ProgressUpdate) {
+			if p.Phase == "reconciling" {
+				release.Do(func() { _ = tx.Rollback(ctx) })
+			}
+		})
+		var result *ScanResult
+		if mode == "folder" {
+			result, err = blocked.ScanFolder(walk, folder)
+		} else {
+			result, err = blocked.ScanSubtree(walk, folder, dir)
+		}
+		if err != nil || result.Errors != 1 {
+			t.Fatalf("want one failed move, got %+v, %v", result, err)
+		}
+		if src, err := scan.fileRepo.GetByPath(ctx, from); err != nil || src.ID != original.ID || src.MissingSince != nil {
+			t.Fatalf("cleanup retired the move source: %+v, %v", src, err)
+		}
 	}
 	if _, err := scan.fileRepo.GetByPath(ctx, to); !errors.Is(err, ErrFileNotFound) {
 		t.Errorf("failed departure should leave the destination free, got %v", err)
