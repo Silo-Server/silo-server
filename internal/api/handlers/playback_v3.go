@@ -3216,6 +3216,10 @@ func (h *PlaybackHandler) prepareTransportWithPolicyAndExclusionsV3(
 	// Only start conflicts survive the switch to software. A node that
 	// lacks hardware or failed to use it can still run the new recipe.
 	conflictingNodes := make(map[string]struct{})
+	retry := keyRetryFromContext(r.Context())
+	if retry != nil && retry.unkeyed && retry.refusedFileID == file.ID {
+		maps.Copy(excludedNodes, retry.refusedNodes)
+	}
 	var lastErr *transportErrorV3
 	for attempts := 0; attempts < 32; attempts++ {
 		decision := h.resolveHLSRouteWithPolicyV3(r.Context(), session, result, policy, proxyAllowed, excludedNodes, excludedShapes)
@@ -3224,11 +3228,11 @@ func (h *PlaybackHandler) prepareTransportWithPolicyAndExclusionsV3(
 				if fallbackErr == nil {
 					return fallback, nil
 				}
-				// Excluding a refusing worker can leave no software route.
-				// Keep the start failure: a route refusal would rerun a
-				// proxy-pinned request without the exclusions.
 				if len(conflictingNodes) > 0 && fallbackErr.routeRefusal {
-					return preparedTransportV3{}, lastErr
+					if !retry.lost(fallbackErr) {
+						return preparedTransportV3{}, lastErr
+					}
+					retry.refusedFileID, retry.refusedNodes = file.ID, conflictingNodes
 				}
 				return fallback, combineTransportErrorsV3(lastErr, fallbackErr)
 			}

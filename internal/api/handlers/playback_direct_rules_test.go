@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
@@ -13,11 +14,16 @@ import (
 	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/directconn"
+	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/netaccess"
+	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
+	"github.com/Silo-Server/silo-server/internal/nodepool/nodepooltest"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/playback/connectionstore"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
+	"github.com/Silo-Server/silo-server/internal/tonemap"
+	"github.com/Silo-Server/silo-server/internal/transcodenode"
 )
 
 // directOnlyContextV3 is ctx carrying the direct state of an enrolled
@@ -466,5 +472,77 @@ func TestSourceRefusedRecoveryPlansUnderTheServingHostsKeyDB(t *testing.T) {
 	}
 	if got.BandwidthLimit == nil || got.BandwidthLimit.Kbps != directLimit {
 		t.Fatalf("a recovery served over the direct path carries limit %+v, want the direct key's %d kbps", got.BandwidthLimit, directLimit)
+	}
+}
+
+// The only hardware worker refuses the file while the proxy drops out.
+// The software worker can still serve it through the API.
+func TestDirectStartRecoversWhenProxyDisappearsDuringMountRefusal(t *testing.T) {
+	f := newDirectStartV3(t, &directStateV3{enrolled: true, device: directconn.DeviceDirect{Policy: "automatic", APIReady: true, ConnectionKey: "direct:path-1", PathGeneration: 3}}, 1)
+	file := stableToneMapTransportFileV3(t)
+	video := &file.VideoTracks[0]
+	video.Width = 1920
+	video.Height = 1080
+	file.Resolution = "1080p"
+	video.VideoRange = "HDR10"
+	video.VideoRangeType = "HDR10"
+	video.DVProfile = 0
+	video.DVBLCompatID = 0
+	video.DVConfigPresent = false
+	video.DVBLCompatIDPresent = false
+	video.DVBLPresent = false
+	video.DVRPUPresent = false
+	f.handler.fileResolver = mapPlaybackFileResolver{files: map[int]*models.MediaFile{file.ID: file}}
+	f.handler.FileVersionFetcher = nil
+	f.request.ClientPlaybackContext.Deliveries[playback.DeliveryClassHLSV3] = playback.DeliveryCapabilityV3{Enabled: true, SupportedOnDevice: true, VideoCodecs: []string{"h264"}, AudioDecodeCodecs: []string{"aac"}}
+	f.handler.NodeKeys = nodeauthtest.SameKey("test-secret")
+	f.handler.PlaybackConfig = func() config.PlaybackConfig {
+		return config.PlaybackConfig{TranscodeEnabled: true, HWAccel: playback.HWAccelNone, Routing: config.DefaultPlaybackRoutingPolicy()}
+	}
+	f.handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{config.PlaybackTranscodeSoftwareToneMapSettingKey: "true", config.PlaybackTranscodeHardwareToneMapSettingKey: "true"}}
+	f.handler.v3RouteNodeProbe = func(context.Context, string) bool { return true }
+	registry := playback.NewTransformationRegistryV3([]playback.TransformationSpecV3{
+		{Name: playback.TransformationVideoToH264V3, RecipeVersion: playback.TransformationVideoToH264RecipeVersionV3, Available: true},
+		{Name: playback.TransformationAudioToAACV3, RecipeVersion: playback.TransformationAudioToAACRecipeVersionV3, Available: true},
+		{Name: playback.TransformationHDRToSDRToneMapV3, RecipeVersion: playback.TransformationHDRToSDRToneMapRecipeVersionV3, Available: true},
+	})
+	presetLocalRegistryV3(f.handler, registry.OnlyAdvertised(nil))
+	f.handler.v3ToneMapProbe = func(context.Context, string, string, string) (tonemap.Capabilities, error) { return nil, nil }
+	proxies := nodepool.NewProxyPool()
+	proxies.SetNodes([]*nodepool.Node{{ID: 41, URL: testLANProxyURL, Enabled: true, Healthy: true}})
+	var refusals atomic.Int32
+	worker := func(hardware bool) *httptest.Server {
+		caps := tonemap.Capabilities{{Mode: tonemap.ModeSoftware, Backend: tonemap.BackendSoftware, Filter: tonemap.SoftwareFilterBT2390, SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ}}}
+		if hardware {
+			caps = append(caps, tonemap.Capability{Mode: tonemap.ModeHardware, Backend: tonemap.BackendNVENC, Filter: tonemap.HardwareFilterCUDA, SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ}})
+		}
+		node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/hw-capabilities":
+				writeJSON(w, http.StatusOK, playback.HWAccelInfo{Transformations: registry.Advertised(), ToneMapCapabilities: caps})
+			case "/transcode/start":
+				if hardware {
+					refusals.Add(1)
+					proxies.SetNodes(nil)
+					w.WriteHeader(http.StatusConflict)
+					return
+				}
+				writeJSON(w, http.StatusAccepted, transcodenode.TranscodeStartResponse{ThrottleSeconds: playback.DefaultTranscodeThrottleSeconds, ToneMapMode: tonemap.ModeSoftware})
+			default:
+				w.WriteHeader(http.StatusNoContent)
+			}
+		}))
+		t.Cleanup(node.Close)
+		return node
+	}
+	transcodes := nodepooltest.NewTranscodePool()
+	transcodes.SetNodes([]*nodepool.Node{{ID: 1, URL: worker(true).URL, Enabled: true, Healthy: true}, {ID: 2, URL: worker(false).URL, Enabled: true, Healthy: true}})
+	f.handler.NodePlanner = nodepool.NewPlanner(proxies, transcodes)
+	response, err := f.handler.StartPlaybackV2(newAuthorizedPlaybackContext(), f.caller, f.request)
+	if err != nil || response.PlaybackPlan == nil || !strings.HasPrefix(response.PlaybackPlan.Stream.URL, "/") {
+		t.Fatalf("want API relay, got err=%v terminal=%+v refusals=%d", err, response.Terminal, refusals.Load())
+	}
+	if refusals.Load() != 1 {
+		t.Fatalf("mount refusals = %d, want one", refusals.Load())
 	}
 }
