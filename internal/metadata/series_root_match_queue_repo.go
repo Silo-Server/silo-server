@@ -208,8 +208,9 @@ const relistableEpisodeSlotSQL = `
 		       ) first_provider) IS NOT TRUE
 	)`
 
-// A newly queued repair is due at its update time. Give it the quiet
-// window if a new arrival now needs matching, even if the input changed.
+// A changed input gets its own deadline. During an active lease, available_at
+// holds the lease expiry instead. Delete, UpdateFailure and ReleaseLease use
+// the last sync time (updated_at) to restore the quiet window for the rerun.
 // A parked identity can share its root with a repair. Keep parked_at and
 // the failure history while the worker repairs only the missing links. A changed
 // fingerprint clears parked_at as usual and requests a fresh identity match.
@@ -872,7 +873,7 @@ func (r *SeriesRootMatchQueueRepository) Delete(ctx context.Context, folderID in
 		WITH rerun AS (
 			UPDATE series_root_match_queue
 			SET state = CASE WHEN parked_at IS NULL THEN 'pending' ELSE 'parked' END,
-				available_at = NOW(),
+				available_at = CASE WHEN rerun_requested THEN updated_at + $4::interval ELSE NOW() END,
 				lease_token = '',
 				lease_forced_rerun = false,
 				updated_at = NOW()
@@ -887,7 +888,7 @@ func (r *SeriesRootMatchQueueRepository) Delete(ctx context.Context, folderID in
 		  AND observed_root_path = $2
 		  AND lease_token = $3
 		  AND NOT rerun_requested AND parked_at IS NULL
-	`, folderID, filepath.Clean(observedRootPath), leaseToken)
+	`, folderID, filepath.Clean(observedRootPath), leaseToken, intervalLiteral(seriesRootQueueQuietWindow))
 	if err != nil {
 		return fmt.Errorf("deleting series root queue row: %w", err)
 	}
@@ -955,7 +956,7 @@ func (r *SeriesRootMatchQueueRepository) UpdateFailure(ctx context.Context, fold
 				ELSE NULL
 			END,
 			available_at = CASE
-				WHEN rerun_requested THEN NOW()
+				WHEN rerun_requested THEN updated_at + $9::interval
 				WHEN $4 = 'provider_transient' THEN `+matchQueueBackoffExpr("$6", "$7")+`
 				WHEN deterministic_attempt_count + 1 = 1 THEN NOW() + interval '1 hour'
 				ELSE NOW() + interval '24 hours'
@@ -965,7 +966,7 @@ func (r *SeriesRootMatchQueueRepository) UpdateFailure(ctx context.Context, fold
 			lease_forced_rerun = false,
 			updated_at = NOW()
 		WHERE media_folder_id = $1 AND observed_root_path = $2 AND lease_token = $8
-	`, folderID, filepath.Clean(observedRootPath), message, kind, detail, intervalLiteral(seriesRootQueueRetryDelay), intervalLiteral(matchQueueRetryMaxDelay), leaseToken)
+	`, folderID, filepath.Clean(observedRootPath), message, kind, detail, intervalLiteral(seriesRootQueueRetryDelay), intervalLiteral(matchQueueRetryMaxDelay), leaseToken, intervalLiteral(seriesRootQueueQuietWindow))
 	if err != nil {
 		return fmt.Errorf("updating series root queue error: %w", err)
 	}
@@ -1096,8 +1097,8 @@ func (r *SeriesRootMatchQueueRepository) WakeForChangedInputs(ctx context.Contex
 	return int(tag.RowsAffected()), nil
 }
 
-// ReleaseLease makes unfinished rows from a stopped batch immediately
-// claimable without affecting rows whose ownership was revoked or replaced.
+// ReleaseLease makes unfinished rows claimable again. A requested rerun
+// keeps the quiet window that began during the lease.
 func (r *SeriesRootMatchQueueRepository) ReleaseLease(ctx context.Context, leaseToken string) (int, error) {
 	if err := r.requireConfigured(); err != nil {
 		return 0, err
@@ -1107,12 +1108,13 @@ func (r *SeriesRootMatchQueueRepository) ReleaseLease(ctx context.Context, lease
 	}
 	tag, err := r.pool.Exec(ctx, `
 		UPDATE series_root_match_queue
-		SET available_at = NOW(), lease_token = '',
+		SET available_at = CASE WHEN rerun_requested THEN updated_at + $2::interval ELSE NOW() END,
+			lease_token = '',
 			rerun_requested = rerun_requested OR lease_forced_rerun,
 			lease_forced_rerun = false,
 			attempt_count = GREATEST(attempt_count - 1, 0), updated_at = NOW()
 		WHERE lease_token = $1 AND state = 'pending'
-	`, leaseToken)
+	`, leaseToken, intervalLiteral(seriesRootQueueQuietWindow))
 	if err != nil {
 		return 0, fmt.Errorf("releasing series root match lease: %w", err)
 	}

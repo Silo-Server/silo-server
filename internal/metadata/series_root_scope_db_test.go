@@ -191,7 +191,6 @@ func TestSeriesRootSyncInScopeQueuesRootsUnderScopeDB(t *testing.T) {
 }
 
 func TestSeriesRootRescanRetriesInterruptedEpisodeLinkDB(t *testing.T) {
-	t.Run("arrival during repair", checkArrivalDuringRepair)
 	ctx := t.Context()
 	pool := chainBuiltinTestPool(t)
 	series, tvdb, _ := insertRenumberTestSeries(t, pool, 500_000_000, "Interrupted")
@@ -311,7 +310,13 @@ func checkSiblingQuietWindow(t *testing.T, pool *pgxpool.Pool, queue *SeriesRoot
 	}
 }
 
-func checkArrivalDuringRepair(t *testing.T) {
+func TestSeriesRootArrivalDuringRepairDB(t *testing.T) {
+	for _, completion := range []string{"unclaimed", "success", "failure", "release"} {
+		t.Run(completion, func(t *testing.T) { checkArrivalDuringRepair(t, completion) })
+	}
+}
+
+func checkArrivalDuringRepair(t *testing.T, completion string) {
 	ctx := t.Context()
 	pool := chainBuiltinTestPool(t)
 	series, _, _ := insertRenumberTestSeries(t, pool, 500_000_000, "Arrival")
@@ -327,11 +332,39 @@ func checkArrivalDuringRepair(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkRootDelay(t, pool, folder, 0)
+	var token string
+	if completion != "unclaimed" {
+		jobs, err := queue.ClaimByFolderAndPathPrefix(ctx, folder, root, 1, time.Time{})
+		if err != nil || len(jobs) != 1 {
+			t.Fatalf("claim repair: %v, %v", jobs, err)
+		}
+		token = jobs[0].LeaseToken
+	}
 	seedSeriesRootScopeFiles(t, pool, folder, []seriesRootScopeFile{{root, "Season 02/S02E01.mkv"}})
 	if err := queue.EnqueueSeriesRoot(ctx, folder, root); err != nil {
 		t.Fatal(err)
 	}
-	checkRootDelay(t, pool, folder, seriesRootQueueQuietWindow)
+	var deadline time.Time
+	if err := pool.QueryRow(ctx, `SELECT updated_at FROM series_root_match_queue WHERE media_folder_id = $1`, folder).Scan(&deadline); err != nil {
+		t.Fatal(err)
+	}
+	deadline = deadline.Add(seriesRootQueueQuietWindow)
+	var err error
+	switch completion {
+	case "success":
+		err = queue.Delete(ctx, folder, root, token)
+	case "failure":
+		err = queue.UpdateError(ctx, folder, root, token, "interrupted")
+	case "release":
+		_, err = queue.ReleaseLease(ctx, token)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	var due time.Time
+	if err := pool.QueryRow(ctx, `SELECT available_at FROM series_root_match_queue WHERE media_folder_id = $1 AND lease_token = ''`, folder).Scan(&due); err != nil || !due.Equal(deadline) {
+		t.Fatalf("arrival due %v, want %v: %v", due, deadline, err)
+	}
 }
 
 func checkRootDelay(t *testing.T, pool *pgxpool.Pool, folder int, want time.Duration) {

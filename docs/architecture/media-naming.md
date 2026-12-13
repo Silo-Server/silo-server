@@ -156,7 +156,9 @@ can proceed. A link write checks the file's current path, series and missing
 episode link under a row lock.
 
 An unchanged scan skips the quiet-window flush. A root needing only link repairs is due
-immediately, subject to existing leases and backoff. A scoped scan checks for ordinary
+immediately, subject to existing leases and backoff. A new arrival restarts the
+quiet window. If the root is leased, the rerun waits until the window measured
+from the last sync has elapsed. A scoped scan checks for ordinary
 matching work in sibling seasons before skipping the wait. After a manual split the worker
 checks the current identities of eligible files under the root, including when a new
 file arrived before the repair. If a sibling's identity match is parked, queue sync
