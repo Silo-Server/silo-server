@@ -1208,6 +1208,75 @@ func TestLibraryPathReplacementPrunesRemovedPathSnapshotsDB(t *testing.T) {
 		return filepath.Join(root, "a-root"), filepath.Join(root, "B-root"), filepath.Join(root, "Z-root")
 	}
 
+	t.Run("unreachable_replacement_defers_cleanup_until_recovery", func(t *testing.T) {
+		aRoot, bRoot, _ := roots()
+		a := snapshotReconcileMovie(t, aRoot, "Alpha (2020)", 1)
+		pool, folder, scan := snapshotReconcileLibrary(t, aRoot)
+		snapshotReconcileScan(t, scan, folder)
+
+		checkOldPath := func(wantFiles, wantSnapshots int) {
+			t.Helper()
+			files, err := NewFileRepository(pool).GetByFolderAndPathPrefix(t.Context(), folder.ID, aRoot)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(files) != wantFiles {
+				t.Errorf("old path has %d files, want %d", len(files), wantFiles)
+			}
+			snapshotReconcileRead(t, pool, folder.ID, a, wantSnapshots)
+		}
+		checkOldPath(1, 3)
+		snapshotReconcileSetPaths(t, pool, folder, []string{bRoot})
+
+		dropAt := func(phase string) context.Context {
+			return WithProgressReporter(t.Context(), func(update ProgressUpdate) {
+				if update.Phase == phase && update.CurrentScope == bRoot {
+					if err := os.RemoveAll(bRoot); err != nil {
+						t.Fatal(err)
+					}
+				}
+			})
+		}
+		checkOutage := func(ctx context.Context) *ScanResult {
+			t.Helper()
+			result, err := scan.ScanFolder(ctx, folder)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(result.UnreachableRoots, folder.Paths) || result.FilesDeleted != 0 {
+				t.Errorf("unreachable roots = %v, deleted = %d, want [%s] and 0", result.UnreachableRoots, result.FilesDeleted, bRoot)
+			}
+			checkOldPath(1, 3)
+			warning, err := catalog.NewFolderRepository(pool).GetScanWarning(ctx, folder.ID)
+			if err != nil || warning.Code == nil || *warning.Code != "dead_root" {
+				t.Fatalf("scan warning = %+v, %v, want dead_root", warning, err)
+			}
+			return result
+		}
+
+		// Lose the replacement before the walk, retry while it is still
+		// offline, then disconnect before the movie or its extra is read.
+		snapshotReconcileMovie(t, bRoot, "Beta (2021)", 2)
+		checkOutage(dropAt("walking"))
+		checkOutage(t.Context())
+		snapshotReconcileMovie(t, bRoot, "Beta (2021)", 2)
+		checkOutage(dropAt("processing"))
+		dir := snapshotReconcileMovie(t, bRoot, "Beta (2021)", 2)
+		writeRelinkTestMedia(t, filepath.Join(dir, "Extras", "making-of.mkv"), 3)
+		// The scanner commits this retirement before the extra fails.
+		score := writeNoVideoTestFile(t, bRoot, "Score (2021)", "Score (2021).mkv")
+		seedAudioOnlyMovieRow(t, scan.fileRepo, folder.ID, score)
+		scan.ffprobePath = writeNoVideoTestProbe(t).path
+		if result := checkOutage(dropAt("reconciling")); result.Missing != 1 {
+			t.Errorf("missing = %d, want 1 retired file", result.Missing)
+		}
+
+		b := snapshotReconcileMovie(t, bRoot, "Beta (2021)", 2)
+		snapshotReconcileScan(t, scan, folder)
+		checkOldPath(0, 0)
+		snapshotReconcileRead(t, pool, folder.ID, b, 3)
+	})
+
 	t.Run("removed_path_pruned_offline_root_kept", func(t *testing.T) {
 		aRoot, bRoot, cRoot := roots()
 		a := snapshotReconcileMovie(t, aRoot, "Alpha (2020)", 1)
@@ -1284,4 +1353,73 @@ func TestLibraryPathReplacementPrunesRemovedPathSnapshotsDB(t *testing.T) {
 			snapshotReconcileCheckUnchanged(t, table, before, after)
 		}
 	})
+}
+
+func TestFullScanReportsOfflineNestedRootsDB(t *testing.T) {
+	parent := filepath.Join(t.TempDir(), "library")
+	child := filepath.Join(parent, "child")
+	item := snapshotReconcileMovie(t, child, "Alpha (2020)", 1)
+	pool, folder, scan := snapshotReconcileLibrary(t, parent, child)
+	snapshotReconcileScan(t, scan, folder)
+
+	// The child looks empty at the first probe. Both mounts disappear
+	// before the walk, so the second probe supersedes that diagnosis.
+	if err := os.RemoveAll(item); err != nil {
+		t.Fatal(err)
+	}
+	ctx := WithProgressReporter(t.Context(), func(update ProgressUpdate) {
+		if update.Phase == "walking" && update.CurrentScope == parent {
+			if err := os.RemoveAll(parent); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+	result, err := scan.ScanFolder(ctx, folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.MissingSkippedProtected != 1 {
+		t.Errorf("protected files = %d, want 1", result.MissingSkippedProtected)
+	}
+	warning, err := catalog.NewFolderRepository(pool).GetScanWarning(ctx, folder.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if warning.Code == nil || *warning.Code != "dead_root" || warning.Message == nil {
+		t.Fatal("expected a dead_root warning with a message")
+	}
+	if strings.Count(*warning.Message, child) != 1 {
+		t.Errorf("expected the offline child exactly once in %q", *warning.Message)
+	}
+}
+
+func TestFullScanCountsUnseenFilesOnceWhenOneRootDropsDB(t *testing.T) {
+	dir := t.TempDir()
+	first, second := filepath.Join(dir, "first"), filepath.Join(dir, "second")
+	unseen := snapshotReconcileMovie(t, first, "Alpha (2020)", 1)
+	snapshotReconcileMovie(t, first, "Beta (2021)", 2)
+	snapshotReconcileMovie(t, second, "Gamma (2022)", 3)
+	_, folder, scan := snapshotReconcileLibrary(t, first, second)
+	snapshotReconcileScan(t, scan, folder)
+
+	// One file disappears before the walk. Its root drops after the walk,
+	// while the other root stays reachable for folder-wide reconciliation.
+	if err := os.Rename(unseen, filepath.Join(dir, "aside")); err != nil {
+		t.Fatal(err)
+	}
+	ctx := WithProgressReporter(t.Context(), func(update ProgressUpdate) {
+		if update.Phase == "processing" && update.CurrentScope == first {
+			if err := os.Rename(first, filepath.Join(dir, "offline")); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+	result, err := scan.ScanFolder(ctx, folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(result.UnreachableRoots, []string{first}) || result.MissingSkippedProtected != 1 || result.Missing != 0 {
+		t.Fatalf("unreachable roots = %v, protected = %d, missing = %d; want [%s], 1, 0",
+			result.UnreachableRoots, result.MissingSkippedProtected, result.Missing, first)
+	}
 }

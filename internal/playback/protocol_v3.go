@@ -400,6 +400,15 @@ func HLSVariableSubstitutionV3(request StartRequestV3) bool {
 	return deliverySupportsFeatureV3(request, DeliveryClassHLSV3, FeatureHLSVariableSubstitutionV3)
 }
 
+// SinkTypeCastV3 is the client_playback_context.output.sink_type a sender
+// reports while its output is a Google Cast receiver.
+const SinkTypeCastV3 = "cast"
+
+// CastSinkV3 reports whether the request's output is a Google Cast receiver.
+func CastSinkV3(request StartRequestV3) bool {
+	return strings.EqualFold(strings.TrimSpace(request.ClientPlaybackContext.Output.SinkType), SinkTypeCastV3)
+}
+
 // WithoutFeatureV3 returns features with every spelling of feature removed.
 func WithoutFeatureV3(features []string, feature string) []string {
 	return slices.DeleteFunc(slices.Clone(features), func(candidate string) bool {
@@ -581,6 +590,16 @@ const TerminalNoAlternateVersionV3 = "no_alternate_version"
 // transcode and transcoding is off, on the server or for the viewer's account.
 // Another version may play without one.
 const TerminalTranscodingDisabledV3 = "transcoding_disabled"
+
+// TerminalAudioTranscodingDisabledV3 reports that every route of the version
+// converts its audio and the viewer's account may not convert audio. It is the
+// reason session admission gives for the same refusal. Another version may
+// play its audio as it is.
+const TerminalAudioTranscodingDisabledV3 = AdmissionReasonAudioTranscodingDisabled
+
+// TerminalAudioTranscodingDisabledMessageV3 is the planner message for
+// TerminalAudioTranscodingDisabledV3, the one admission sends too.
+const TerminalAudioTranscodingDisabledMessageV3 = "The selected audio adaptation is disabled."
 
 // TerminalSubtitleConversionUnsupportedV3 reports that the selected subtitle
 // cannot be delivered: its format cannot meet the fidelity policy, or it needs
