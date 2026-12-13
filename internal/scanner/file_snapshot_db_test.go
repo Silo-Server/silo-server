@@ -897,6 +897,15 @@ func TestScanFileRetriesInterruptedRenameDB(t *testing.T) {
 	if err != nil || after.ID != before.ID {
 		t.Fatalf("rename did not commit the original file row: %v", err)
 	}
+	// Retrying the pending check alone must not rewrite the file identity.
+	paths := []string{next}
+	roots := inferRootAssignments(paths, folder.Type, folder.ID, nil, folder.Paths...)
+	inferred := inferGroupAssignments(paths, folder.Type, folder.ID, roots.Assignments, nil)
+	action, reasons, err := scan.processFile(ctx, next, folder, map[string]*scanStateFile{next: scanStateFromMediaFile(after)}, nil,
+		roots.Assignments[next], inferred.Assignments[next], newExternalSubtitleDirCache(folder.Type), "retry")
+	if err != nil || action != actionUnchanged {
+		t.Fatalf("provider-only retry changed the file: %v %v %v", action, reasons, err)
+	}
 	// Another rename in a folder scan must carry the pending check if
 	// that scan also stops before it can commit the group snapshot.
 	final := filepath.Join(dir, "Harbor (2025) - 2160p.mp4")

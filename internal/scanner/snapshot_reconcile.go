@@ -363,6 +363,7 @@ func providerCheckPending(file *scanStateFile) bool {
 }
 
 type pendingDeparture struct {
+	ScanID  string `json:"scan_id"`
 	Version int    `json:"version"`
 	Key     string `json:"key"`
 	Root    string `json:"root"`
@@ -385,8 +386,8 @@ func retryDeparture(ctx context.Context, pool *pgxpool.Pool, folder *models.Medi
 	return nil
 }
 
-// A single-file scan may acknowledge only the repair it wrote. A directory
-// scan carries pending work forward without assigning it to a file scan.
+// Only a departure needs an owner. The provider check reads the current
+// group under lock, but a different scan may have left another group.
 func withProviderCheck(group fileGroupAssignment, departure *scanStateFile, scanID string) (fileGroupAssignment, error) {
 	var evidence map[string]json.RawMessage
 	if err := json.Unmarshal(group.EvidenceJSON, &evidence); err != nil {
@@ -395,10 +396,10 @@ func withProviderCheck(group fileGroupAssignment, departure *scanStateFile, scan
 	if evidence == nil {
 		return group, errors.New("missing file identity evidence")
 	}
-	evidence["pending_provider_check"], _ = json.Marshal(scanID)
+	evidence["pending_provider_check"] = json.RawMessage("true")
 	if departure != nil {
 		evidence["pending_departure"], _ = json.Marshal(pendingDeparture{
-			Version: departure.GroupKeyVersion, Key: departure.ContentGroupKey, Root: departure.ObservedRootPath,
+			ScanID: scanID, Version: departure.GroupKeyVersion, Key: departure.ContentGroupKey, Root: departure.ObservedRootPath,
 		})
 	}
 	data, err := json.Marshal(evidence)
@@ -436,7 +437,8 @@ func seedFileSnapshots(ctx context.Context, pool *pgxpool.Pool, folder *models.M
 		// leaves its pending check in place for the next attempt.
 		batch.Queue(`UPDATE media_files SET identity_json = identity_json - 'pending_provider_check' - 'pending_departure'
 			WHERE media_folder_id = $1 AND file_path = $2 AND group_key_version = $3 AND content_group_key = $4
-				AND identity_json ->> 'pending_provider_check' = $5`, folderID, g.SampleFilePath, g.GroupKeyVersion, g.ContentGroupKey, scanID)
+				AND identity_json ? 'pending_provider_check'
+				AND (NOT (identity_json ? 'pending_departure') OR identity_json->'pending_departure'->>'scan_id' = $5)`, folderID, g.SampleFilePath, g.GroupKeyVersion, g.ContentGroupKey, scanID)
 	}
 	write := func(batch *pgx.Batch) {
 		batch.Queue(scannedGroupSnapshot.fileSQL, scannedGroupSnapshot.upsertArgs(folderID, groups.ScannedGroups)...)
