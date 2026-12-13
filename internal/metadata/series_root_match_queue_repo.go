@@ -231,7 +231,6 @@ const seriesRootScheduleSQL = `state = CASE
 				  AND series_root_match_queue.matcher_revision = EXCLUDED.matcher_revision THEN series_root_match_queue.available_at
 				WHEN (series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision)
 				  AND series_root_match_queue.lease_token = '' THEN EXCLUDED.available_at
-				WHEN series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision THEN series_root_match_queue.available_at
 				ELSE GREATEST(series_root_match_queue.available_at, EXCLUDED.available_at)
 			END`
 

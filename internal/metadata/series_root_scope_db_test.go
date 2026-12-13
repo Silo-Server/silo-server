@@ -311,7 +311,7 @@ func checkSiblingQuietWindow(t *testing.T, pool *pgxpool.Pool, queue *SeriesRoot
 }
 
 func TestSeriesRootArrivalDuringRepairDB(t *testing.T) {
-	for _, completion := range []string{"unclaimed", "success", "failure", "release"} {
+	for _, completion := range []string{"unclaimed", "success", "failure", "release", "expired"} {
 		t.Run(completion, func(t *testing.T) { checkArrivalDuringRepair(t, completion) })
 	}
 }
@@ -340,6 +340,13 @@ func checkArrivalDuringRepair(t *testing.T, completion string) {
 		}
 		token = jobs[0].LeaseToken
 	}
+	if completion == "expired" {
+		// A crashed worker leaves its token behind when its lease expires.
+		if _, err := pool.Exec(ctx, `UPDATE series_root_match_queue SET available_at = NOW() - INTERVAL '1 second'
+			WHERE lease_token = $1`, token); err != nil {
+			t.Fatal(err)
+		}
+	}
 	seedSeriesRootScopeFiles(t, pool, folder, []seriesRootScopeFile{{root, "Season 02/S02E01.mkv"}})
 	if err := queue.EnqueueSeriesRoot(ctx, folder, root); err != nil {
 		t.Fatal(err)
@@ -361,8 +368,11 @@ func checkArrivalDuringRepair(t *testing.T, completion string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if completion != "expired" {
+		token = ""
+	}
 	var due time.Time
-	if err := pool.QueryRow(ctx, `SELECT available_at FROM series_root_match_queue WHERE media_folder_id = $1 AND lease_token = ''`, folder).Scan(&due); err != nil || !due.Equal(deadline) {
+	if err := pool.QueryRow(ctx, `SELECT available_at FROM series_root_match_queue WHERE media_folder_id = $1 AND lease_token = $2`, folder, token).Scan(&due); err != nil || !due.Equal(deadline) {
 		t.Fatalf("arrival due %v, want %v: %v", due, deadline, err)
 	}
 }
