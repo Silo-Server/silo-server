@@ -170,10 +170,10 @@ nothing.
   `code`, or never sent when the dial failed or an earlier request of the run
   failed first. A write is of unknown fate after a timeout or reset once the
   connection opened, a non-2xx answer without a Meilisearch error `code`, a 2xx
-  answer whose task UID does not decode, or a canceled context. A title with
-  two writes in flight at once keeps no task, so it is written in full until a
-  rebuild; Silo makes no assumption about the order in which Meilisearch
-  applies tasks.
+  answer with no task UID (absent or null) or one that does not decode, or a
+  canceled context. A title with two writes in flight at once keeps no task,
+  so it is written in full until a rebuild; Silo makes no assumption about the
+  order in which Meilisearch applies tasks.
 - **Known tasks resolve** at the start of each run with events: for each
   distinct `task_uid` of the active index, one `GET /tasks/{uid}`. A finished
   status, or `task_not_found` (Meilisearch deletes only finished tasks),

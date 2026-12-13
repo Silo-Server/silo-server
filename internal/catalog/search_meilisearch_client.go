@@ -87,6 +87,22 @@ func newMeilisearchTaskRef(uid int64) meilisearchTaskRef {
 	return meilisearchTaskRef{uid: uid, hasTask: true}
 }
 
+// meilisearchWriteAck is the answer to a document write or delete. The task UID
+// is a pointer so an answer without one is told from task 0.
+type meilisearchWriteAck struct {
+	TaskUID *int64 `json:"taskUid"`
+}
+
+// taskRef returns the task the answer names. An answer with no task UID, absent
+// or null, is a decode error: the write may have registered a task that applies
+// later, and polling task 0 in its place would report an unrelated task.
+func (a meilisearchWriteAck) taskRef() (meilisearchTaskRef, error) {
+	if a.TaskUID == nil {
+		return meilisearchTaskRef{}, &meilisearchDecodeError{Err: errors.New("write acknowledgment has no taskUid")}
+	}
+	return newMeilisearchTaskRef(*a.TaskUID), nil
+}
+
 type meilisearchSearchRequest struct {
 	Query                string                    `json:"q"`
 	Offset               int                       `json:"offset"`
@@ -410,11 +426,11 @@ func gzipRefused(err error) bool {
 }
 
 func (c *meilisearchClient) addDocuments(ctx context.Context, endpoint string, body json.RawMessage, contentEncoding string) (meilisearchTaskRef, error) {
-	var task meilisearchTask
-	if err := c.doWithEncoding(ctx, http.MethodPost, endpoint, body, contentEncoding, &task); err != nil {
+	var ack meilisearchWriteAck
+	if err := c.doWithEncoding(ctx, http.MethodPost, endpoint, body, contentEncoding, &ack); err != nil {
 		return meilisearchTaskRef{}, err
 	}
-	return newMeilisearchTaskRef(task.TaskUID), nil
+	return ack.taskRef()
 }
 
 func (c *meilisearchClient) DeleteDocuments(ctx context.Context, uid string, ids []string) (meilisearchTaskRef, error) {
@@ -422,11 +438,11 @@ func (c *meilisearchClient) DeleteDocuments(ctx context.Context, uid string, ids
 	if len(ids) == 0 {
 		return meilisearchTaskRef{}, nil
 	}
-	var task meilisearchTask
-	if err := c.do(ctx, http.MethodPost, "/indexes/"+url.PathEscape(uid)+"/documents/delete-batch", ids, &task); err != nil {
+	var ack meilisearchWriteAck
+	if err := c.do(ctx, http.MethodPost, "/indexes/"+url.PathEscape(uid)+"/documents/delete-batch", ids, &ack); err != nil {
 		return meilisearchTaskRef{}, err
 	}
-	return newMeilisearchTaskRef(task.TaskUID), nil
+	return ack.taskRef()
 }
 
 // DeleteIndex removes an index. A missing index is not an error — cleanup of

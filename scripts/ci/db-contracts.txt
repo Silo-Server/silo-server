@@ -258,6 +258,7 @@
 ./internal/catalog TestSearchSyncFetchFailureWritesEveryTitleAsBeforeDB
 ./internal/catalog TestSettleUnconfirmedWritesDB
 ./internal/catalog TestSearchSyncKeepsATitlePinnedWhenTheNewerWritesSettleFailsDB
+./internal/catalog TestSearchSyncKeepsATitlePinnedWhenTheAcknowledgmentHasNoTaskDB
 ./internal/catalog TestSearchRebuildLeavesAnEventCommittedAfterTheScanPendingDB
 ./internal/catalog TestSearchProducersQueueEventsOnlyForWhatTheDocumentReadsDB
 

@@ -52,6 +52,10 @@ type searchSyncFake struct {
 	dropNext bool
 	// failPolls is how many GET /tasks/{uid} calls answer 500 before they answer.
 	failPolls int
+	// ack, when set, replaces the body that acknowledges a write or a delete. The
+	// fake still accepts the task, as a Meilisearch whose answer lost its task UID
+	// would.
+	ack string
 }
 
 type searchSyncFetch int
@@ -184,6 +188,14 @@ func (f *searchSyncFake) handle(t *testing.T) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		taskAnswer := func(task *searchSyncTask) {
+			f.mu.Lock()
+			ack := f.ack
+			f.mu.Unlock()
+			if ack != "" {
+				w.WriteHeader(http.StatusAccepted)
+				_, _ = w.Write([]byte(ack))
+				return
+			}
 			_, _ = fmt.Fprintf(w, `{"taskUid":%d}`, task.uid)
 		}
 		switch {
