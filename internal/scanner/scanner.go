@@ -1404,7 +1404,7 @@ func (s *Scanner) scanPaths(
 
 	// protectedRoots was resolved above, before any reconciliation ran.
 	existingPresence := scanPresenceOf(existingFiles)
-	s.markMissingExcludingProtected(ctx, folder.ID, existingPresence, seenPaths, protectedRoots, result)
+	s.markMissingExcludingProtected(ctx, folder.ID, existingPresence, seenPaths, protectedRoots, time.Time{}, result)
 
 	// Reconcile only the content this subtree's files link to, now or before
 	// processing. Present-state repair above was scoped the same way.
@@ -1610,6 +1610,11 @@ func (s *Scanner) scanFolderByRoots(
 	// as an offline root's do.
 	unreadablePaths := make([]string, 0)
 	var moveSources []string
+	var pendingMissing []scanPresence
+	inventoryAt, err := s.scanInventoryTime(ctx)
+	if err != nil {
+		return nil, err
+	}
 
 	pendingEmptyScopes := make([]*scopedScan, 0)
 	totalExisting := 0
@@ -1695,6 +1700,10 @@ func (s *Scanner) scanFolderByRoots(
 			if err := s.applyScopedScan(ctx, folder, scope, false, scopeProtected); err != nil {
 				return nil, err
 			}
+			// A later root can contain the destination of a move from
+			// this one. Retain only the unseen rows until every worker
+			// has identified the sources that need another attempt.
+			pendingMissing = append(pendingMissing, scope.unseenExisting...)
 			mergeCleanupResult(result, scope.result, beforeErrors)
 			continue
 		}
@@ -1840,6 +1849,7 @@ func (s *Scanner) scanFolderByRoots(
 		Message:      "Reconciling library state",
 		CurrentScope: "folder",
 	})
+	s.markMissingExcludingProtected(ctx, folder.ID, pendingMissing, nil, protectedScanRoots, inventoryAt, result)
 	if err := s.syncPresentLibraryState(ctx, folder.ID); err != nil {
 		return nil, fmt.Errorf("syncing present library state for folder %d: %w", folder.ID, err)
 	}
@@ -2236,6 +2246,12 @@ func (s *Scanner) applyScopedScan(
 		return fmt.Errorf("reconciling scanned groups for scope %q: %w", scope.reconcileRoots[0], err)
 	}
 
+	// Populated roots reconcile missing paths together after the walk.
+	// Empty roots already run then, with the confirmed cleanup policy.
+	if scope.walkedFiles > 0 {
+		return nil
+	}
+
 	// Wherever this scope's walk could not read, its picture of the disk is a
 	// lower bound. Protect exactly those paths from missing-marking rather
 	// than the whole scope, so one unreadable entry cannot permanently exempt
@@ -2245,10 +2261,10 @@ func (s *Scanner) applyScopedScan(
 	}
 	// unseenExisting is already the cataloged files the walk did not see, so
 	// there is no seen set left to check them against.
-	s.markMissingExcludingProtected(ctx, folder.ID, scope.unseenExisting, nil, protectedRoots, scope.result)
+	s.markMissingExcludingProtected(ctx, folder.ID, scope.unseenExisting, nil, protectedRoots, time.Time{}, scope.result)
 
 	staleFileIDs := collectStaleRemovedPathFileIDs(scope.unseenExisting, nil, scope.reconcileRoots)
-	if forceDeleteAll && scope.walkedFiles == 0 {
+	if forceDeleteAll {
 		staleFileIDs = make([]int, 0, len(scope.unseenExisting))
 		for _, existing := range scope.unseenExisting {
 			if pathWithinAnyRoot(existing.FilePath, protectedRoots) {
@@ -2308,6 +2324,7 @@ func (s *Scanner) markMissingExcludingProtected(
 	existingFiles []scanPresence,
 	seenPaths map[string]bool,
 	protectedRoots []string,
+	inventoryAt time.Time,
 	result *ScanResult,
 ) {
 	now := time.Now().UTC()
@@ -2324,7 +2341,14 @@ func (s *Scanner) markMissingExcludingProtected(
 		if existing.MissingSince != nil {
 			continue
 		}
-		if err := s.fileRepo.MarkMissing(ctx, existing.ID, existing.FilePath, now); err != nil {
+		var err error
+		if inventoryAt.IsZero() {
+			err = s.fileRepo.MarkMissing(ctx, existing.ID, existing.FilePath, now)
+		} else {
+			// A scoped scan can restore the same path while other roots walk.
+			err = s.fileRepo.MarkMissingWrittenBefore(ctx, existing.ID, existing.FilePath, now, inventoryAt)
+		}
+		if err != nil {
 			if errors.Is(err, ErrFileNotFound) {
 				// This scan relinked the row to the file's new path, or it
 				// was deleted meanwhile. Either way nothing is missing here.
