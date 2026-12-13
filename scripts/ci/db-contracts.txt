@@ -46,6 +46,7 @@
 ./internal/catalog TestLibraryCollectionNamesDB
 ./internal/catalog TestLibraryCollectionNameRacesDB
 ./internal/catalog TestCatalogManualCollectionCursorDB
+./internal/catalog TestCollectionMemberLibraryAddedAtDB
 ./internal/catalog TestListAdminMetadataItemsDB
 ./internal/catalog TestMixedCatalogMangaCounts
 ./internal/catalog TestContentRatingCeilingAcrossSystemsDB

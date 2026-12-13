@@ -343,6 +343,10 @@ func (s *seriesRollupCountingStore) SeriesLatestViewedAt(context.Context, string
 	return map[string]string{}, nil
 }
 
+func (s *seriesRollupCountingStore) SeasonLatestViewedAt(context.Context, string, []string) (map[string]string, error) {
+	return map[string]string{}, nil
+}
+
 // TestCompatDetailBatchOptionsKeepRequestedFields pins which detail parts a
 // Jellyfin Fields list keeps: a part the client asked for must not be skipped.
 func TestCompatDetailBatchOptionsKeepRequestedFields(t *testing.T) {

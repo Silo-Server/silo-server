@@ -1688,6 +1688,10 @@ func (qb *QueryBuilder) orderByExpr(expr, dir string, nullsLast bool, titleExpr 
 // keeps today's seek; the multi-library branches read a LEFT JOINed MIN, which
 // can be NULL. The cursor seek bounds a leading notNull term.
 func (qb *QueryBuilder) addedAtSortPlan() (string, []string, []any, bool, bool) {
+	if qb.collectionMembers && len(qb.memberFileLibraryIDs) > 0 && !isEpisodeCatalogScope(qb.mediaScope) {
+		join, args := qb.collectionAddedAtJoin()
+		return "sort_added.added_at", []string{join}, args, true, false
+	}
 	if len(qb.libraryIDs) == 0 {
 		return qb.alias + ".created_at", nil, nil, false, false
 	}
@@ -1742,6 +1746,30 @@ func (qb *QueryBuilder) addedAtSortPlan() (string, []string, []any, bool, bool) 
 		qb.libraryContentExpr(),
 	)
 	return "sort_added.added_at", []string{joinSQL}, args, true, false
+}
+
+// A mixed collection applies library access inside its member relation.
+// Use that same scope for the first sighting of each member. A season
+// enters the library with its first visible episode.
+func (qb *QueryBuilder) collectionAddedAtJoin() (string, []any) {
+	libraries := qb.argIdx
+	qb.argIdx++
+	args := []any{qb.memberFileLibraryIDs}
+	visible := EpisodeFileLibraryAccessSQL("el", AccessFilter{DisabledLibraryIDs: qb.memberDisabledLibraryIDs}, &args, &qb.argIdx)
+	if visible != "" {
+		visible = " AND " + visible
+	}
+	return fmt.Sprintf(`LEFT JOIN LATERAL (
+		SELECT CASE %[1]s.type
+			WHEN 'episode' THEN (SELECT MIN(el.first_seen_at) FROM episode_libraries el
+				WHERE el.episode_id = %[1]s.content_id AND el.media_folder_id = ANY($%[2]d))
+			WHEN 'season' THEN (SELECT MIN(el.first_seen_at) FROM episodes ep
+				JOIN episode_libraries el ON el.episode_id = ep.content_id
+				WHERE ep.season_id = %[1]s.content_id AND el.media_folder_id = ANY($%[2]d)%[3]s)
+			ELSE (SELECT MIN(mil.first_seen_at) FROM media_item_libraries mil
+				WHERE mil.content_id = %[1]s.content_id AND mil.media_folder_id = ANY($%[2]d))
+		END AS added_at
+	) sort_added ON TRUE`, qb.alias, libraries, visible), args
 }
 
 // contentRatingRankExpr sorts by the stored minimum age, so ratings from
@@ -1889,6 +1917,12 @@ func (qb *QueryBuilder) ebookProgressSortPlan() (string, []string, []any) {
 // its series, as user_last_watched does for the last_watched rule (#4638). The
 // hidden-item check runs on the episode, the item a history removal names.
 func (qb *QueryBuilder) dateViewedSortPlan() (string, []string, []any) {
+	if qb.collectionMembers && !isEpisodeCatalogScope(qb.mediaScope) {
+		// The collection mixes direct plays with their season and series.
+		// Share the last_watched rollup, keeping unseen dates NULL for paging.
+		qb.requireUserHistoryCTE = true
+		return "uhist.last_watched", nil, nil
+	}
 	if qb.mediaScope == "ebook" {
 		return qb.ebookDateViewedSortPlan()
 	}

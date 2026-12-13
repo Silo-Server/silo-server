@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -579,6 +580,24 @@ func checkSpannedEpisodeMemberFiles(t *testing.T, pool *pgxpool.Pool, repo *Libr
 	}
 	if got := memberIDsMatching(t, resolver, collectionID, viewer, QueryRule{Field: "resolution", Op: "is", Value: "2160p"}); !slices.Equal(got, []string{spanned, prefix + "-s3"}) {
 		t.Errorf("resolution is 2160p on spanned members = %v, want %v", got, []string{spanned, prefix + "-s3"})
+	}
+	req, err := ParseCatalogRequest(url.Values{"source": {"library_collection"}, "collection_id": {collectionID}, "type": {"episode"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.CursorPaging = true
+	req.Query.Groups = []QueryGroup{
+		{Match: "all", Rules: []QueryRule{{Field: "resolution", Op: "is", Value: "2160p"}}},
+	}
+	if err := req.ValidateQueryDefinition(); err != nil {
+		t.Fatal(err)
+	}
+	page, err := resolver.Resolve(ctx, req, viewer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := contentIDsFromMediaItems(page.Items); !slices.Equal(got, []string{spanned}) {
+		t.Errorf("2160p episode members = %v, want only %s", got, spanned)
 	}
 
 	// Once the spanned episode is also in a library the viewer turned off,

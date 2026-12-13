@@ -1200,12 +1200,21 @@ func (s *PostgresUserStore) SeriesEpisodeWatchCounts(ctx context.Context, profil
 // plain join leaves the planner free to hash the profile's plays or look up
 // each episode's, as with the watch-count rollups above.
 func (s *PostgresUserStore) SeriesLatestViewedAt(ctx context.Context, profileID string, seriesIDs []string) (map[string]string, error) {
-	result := make(map[string]string, len(seriesIDs))
-	if len(seriesIDs) == 0 {
+	return s.latestEpisodePlay(ctx, profileID, seriesIDs, "e.series_id")
+}
+
+// SeasonLatestViewedAt dates a season independently of its siblings.
+func (s *PostgresUserStore) SeasonLatestViewedAt(ctx context.Context, profileID string, seasonIDs []string) (map[string]string, error) {
+	return s.latestEpisodePlay(ctx, profileID, seasonIDs, "e.season_id")
+}
+
+func (s *PostgresUserStore) latestEpisodePlay(ctx context.Context, profileID string, ids []string, parentColumn string) (map[string]string, error) {
+	result := make(map[string]string, len(ids))
+	if len(ids) == 0 {
 		return result, nil
 	}
 	rows, err := s.pool.Query(ctx, `
-		SELECT e.series_id, MAX(v.viewed_at)
+		SELECT `+parentColumn+`, MAX(v.viewed_at)
 		FROM episodes e
 		JOIN (
 			SELECT h.media_item_id, h.watched_at AS viewed_at
@@ -1221,22 +1230,22 @@ func (s *PostgresUserStore) SeriesLatestViewedAt(ctx context.Context, profileID 
 			  AND p.completed = TRUE
 			  AND `+visibleProgressSQL("p")+`
 		) v ON v.media_item_id = e.content_id
-		WHERE e.series_id = ANY($3::text[])
-		GROUP BY e.series_id`, s.userID, profileID, seriesIDs)
+		WHERE `+parentColumn+` = ANY($3::text[])
+		GROUP BY `+parentColumn, s.userID, profileID, ids)
 	if err != nil {
-		return nil, fmt.Errorf("listing series viewed times: %w", err)
+		return nil, fmt.Errorf("listing episode play times: %w", err)
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var seriesID string
+		var id string
 		var viewedAt time.Time
-		if err := rows.Scan(&seriesID, &viewedAt); err != nil {
-			return nil, fmt.Errorf("scanning series viewed time: %w", err)
+		if err := rows.Scan(&id, &viewedAt); err != nil {
+			return nil, fmt.Errorf("scanning episode play time: %w", err)
 		}
-		result[seriesID] = timeToString(viewedAt)
+		result[id] = timeToString(viewedAt)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterating series viewed times: %w", err)
+		return nil, fmt.Errorf("iterating episode play times: %w", err)
 	}
 	return result, nil
 }

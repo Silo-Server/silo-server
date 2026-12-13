@@ -230,6 +230,8 @@ type SeriesEpisodeRollupStore interface {
 	// row or completed progress row, the plays the catalog's date viewed sort
 	// counts. Series without one are absent.
 	SeriesLatestViewedAt(ctx context.Context, profileID string, seriesIDs []string) (map[string]string, error)
+	// SeasonLatestViewedAt credits each play to its season row instead.
+	SeasonLatestViewedAt(ctx context.Context, profileID string, seasonIDs []string) (map[string]string, error)
 }
 
 // HomeDismissalItemReader reads a profile's dismissals of specific items on

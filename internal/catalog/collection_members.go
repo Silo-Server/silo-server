@@ -170,10 +170,15 @@ func LibraryCollectionHoldsEpisodesOrSeasons(ctx context.Context, pool *pgxpool.
 // readLibraryCollectionMembers points executor at a stored collection's
 // members through useLibraryCollectionMembersRelation when the collection has
 // an episode or season member and def lists titles, and returns the
-// definition and access to apply. A titles-only collection, or an episode
-// scope, keeps the executor's plain title query.
+// definition and access to apply. A titles-only collection keeps the plain
+// title query.
 func readLibraryCollectionMembers(ctx context.Context, pool *pgxpool.Pool, executor *QueryExecutor, collectionID string, def QueryDefinition, access AccessFilter) (QueryDefinition, AccessFilter, error) {
 	if isEpisodeCatalogScope(def.MediaScope) {
+		// Keep the episode relation and its visibility checks, but judge file
+		// rules and sorts by every file serving each member, including spans.
+		executor.CollectionMembers = true
+		executor.MemberFileLibraryIDs, _ = access.LibraryScope(def.LibraryIDs)
+		executor.MemberDisabledLibraryIDs = access.DisabledLibraryIDs
 		return def, access, nil
 	}
 	holds, err := LibraryCollectionHoldsEpisodesOrSeasons(ctx, pool, collectionID)

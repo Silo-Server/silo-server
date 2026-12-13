@@ -199,7 +199,7 @@ func TestPostgresSeriesLatestViewedAtDB(t *testing.T) {
 	}
 	t.Cleanup(pool.Close)
 	if _, err := pool.Exec(t.Context(), `
-		CREATE TEMP TABLE episodes (content_id text PRIMARY KEY, series_id text);
+		CREATE TEMP TABLE episodes (content_id text PRIMARY KEY, series_id text, season_id text);
 		CREATE TEMP TABLE user_watch_progress (user_id integer, profile_id text, media_item_id text,
 			position_seconds double precision, completed boolean, updated_at timestamptz,
 			PRIMARY KEY (user_id, profile_id, media_item_id));
@@ -207,10 +207,10 @@ func TestPostgresSeriesLatestViewedAtDB(t *testing.T) {
 			hidden_before timestamptz, PRIMARY KEY (user_id, profile_id, media_item_id));
 		CREATE TEMP TABLE user_watch_history (user_id integer, profile_id text, media_item_id text, completed boolean, watched_at timestamptz);
 		INSERT INTO episodes VALUES
-			('history-e1', 'series-history'), ('history-e2', 'series-history'),
-			('progress-e1', 'series-progress'),
-			('hidden-e1', 'series-hidden'),
-			('unfinished-e1', 'series-unfinished');
+			('history-e1', 'series-history', 's1'), ('history-e2', 'series-history', 's2'),
+			('progress-e1', 'series-progress', 's3'),
+			('hidden-e1', 'series-hidden', 's4'),
+			('unfinished-e1', 'series-unfinished', 's5');
 		INSERT INTO user_watch_history VALUES
 			(1, 'p', 'history-e1', TRUE, '2026-05-27T10:00:00Z'),
 			(1, 'p', 'history-e2', TRUE, '2026-05-28T10:00:00Z'),
@@ -236,6 +236,18 @@ func TestPostgresSeriesLatestViewedAtDB(t *testing.T) {
 	}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("SeriesLatestViewedAt = %v, want %v", got, want)
+	}
+	got, err = newStore(pool, 1).SeasonLatestViewedAt(t.Context(), "p", []string{"s1", "s2", "s3", "s4", "s5"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want = map[string]string{
+		"s1": "2026-05-27T10:00:00Z",
+		"s2": "2026-05-28T10:00:00Z",
+		"s3": "2026-05-29T18:30:00Z",
+	}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("SeasonLatestViewedAt = %v, want %v", got, want)
 	}
 }
 

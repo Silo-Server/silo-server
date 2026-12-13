@@ -116,10 +116,12 @@ func TestListSortMetricsDatesSeriesByEpisodeViews(t *testing.T) {
 	ctx := context.Background()
 	store := seriesViewedAtStore{UserStore: newProfileTestStore(t), viewedAt: map[string]string{
 		"series-watched": "2026-05-28T10:00:00Z",
+		"season-watched": "2026-05-27T10:00:00Z",
 	}}
 	items := []*models.MediaItem{
 		{ContentID: "series-watched", Type: "series", Title: "Watched"},
 		{ContentID: "series-unseen", Type: "series", Title: "Unseen"},
+		{ContentID: "season-watched", Type: "season", Title: "Season 1"},
 	}
 
 	metrics := (&ItemsHandler{}).listSortMetrics(ctx, items, "date_viewed", catalog.AccessFilter{}, nil, store, 0, "profile-1")
@@ -129,10 +131,12 @@ func TestListSortMetricsDatesSeriesByEpisodeViews(t *testing.T) {
 	if got := metrics["series-unseen"]; got != nil {
 		t.Fatalf("unwatched series was dated: %#v", got)
 	}
+	if got := metrics["season-watched"]; got == nil || got.ViewedAt != "2026-05-27T10:00:00Z" {
+		t.Fatalf("season-watched viewed metrics = %#v", got)
+	}
 }
 
-// seriesViewedAtStore adds a fixed series rollup to a user store; only
-// SeriesLatestViewedAt answers.
+// seriesViewedAtStore adds fixed episode play dates to a user store.
 type seriesViewedAtStore struct {
 	userstore.UserStore
 	userstore.SeriesEpisodeRollupStore
@@ -147,6 +151,10 @@ func (s seriesViewedAtStore) SeriesLatestViewedAt(_ context.Context, _ string, s
 		}
 	}
 	return result, nil
+}
+
+func (s seriesViewedAtStore) SeasonLatestViewedAt(ctx context.Context, profileID string, seasonIDs []string) (map[string]string, error) {
+	return s.SeriesLatestViewedAt(ctx, profileID, seasonIDs)
 }
 
 type fakeEbookReaderProgressLister struct {
