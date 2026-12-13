@@ -3687,6 +3687,18 @@
       "value": "Korttien pikatoiminnot käytössä"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "Näytä sarjan tai kauden julisteessa, kuinka monta jaksoa siinä on, ennen kuin aloitat sen katselun."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "Jaksomäärät aloittamattomissa sarjoissa"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -146287,6 +146299,12 @@
       "value": "Pikapainikkeiden palauttaminen epäonnistui"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "Asetuksen tallentaminen epäonnistui"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -146377,6 +146395,12 @@
     {
       "type": 0,
       "value": " on päällä."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "Asetuksen lataaminen epäonnistui. Yritä uudelleen päivittämällä sivu."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [
