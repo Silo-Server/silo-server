@@ -230,9 +230,6 @@ const relistableEpisodeSlotSQL = `
 		       ) first_provider) IS NOT TRUE
 	)`
 
-// A changed input gets its own deadline. During an active lease, available_at
-// holds the lease expiry instead. Delete, UpdateFailure and ReleaseLease use
-// the last sync time (updated_at) to restore the quiet window for the rerun.
 // A parked identity can share its root with a repair. Keep parked_at and
 // the failure history while the worker repairs only the missing links. A changed
 // fingerprint clears parked_at as usual and requests a fresh identity match.
@@ -240,7 +237,11 @@ const parkedRepairSQL = `series_root_match_queue.state = 'parked' AND EXCLUDED.o
 	SELECT observed_root_path FROM in_scope_roots WHERE has_repair
 )`
 
-const seriesRootScheduleSQL = `state = CASE
+// A changed fingerprint requests a fresh match even when the producer
+// only found link repairs. Keep both the lease and the new quiet window
+// in available_at in case the worker never acknowledges the job.
+func seriesRootScheduleSQL(quietWindow string) string {
+	return `state = CASE
 				WHEN series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision THEN 'pending'
 				WHEN ` + parkedRepairSQL + ` THEN 'pending'
 				ELSE series_root_match_queue.state END,
@@ -251,10 +252,12 @@ const seriesRootScheduleSQL = `state = CASE
 				WHEN series_root_match_queue.parked_at IS NOT NULL
 				  AND series_root_match_queue.input_fingerprint = EXCLUDED.input_fingerprint
 				  AND series_root_match_queue.matcher_revision = EXCLUDED.matcher_revision THEN series_root_match_queue.available_at
-				WHEN (series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision)
-				  AND series_root_match_queue.lease_token = '' THEN EXCLUDED.available_at
+				WHEN series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision
+				  THEN CASE WHEN series_root_match_queue.lease_token = '' THEN EXCLUDED.available_at
+				            ELSE GREATEST(series_root_match_queue.available_at, NOW() + ` + quietWindow + `::interval) END
 				ELSE GREATEST(series_root_match_queue.available_at, EXCLUDED.available_at)
 			END`
+}
 
 type SeriesRootMatchQueueRepository struct {
 	pool *pgxpool.Pool
@@ -365,7 +368,7 @@ func (r *SeriesRootMatchQueueRepository) EnqueueSeriesRoot(ctx context.Context, 
 		FROM in_scope_roots roots
 		ON CONFLICT (media_folder_id, observed_root_path)
 		DO UPDATE SET
-			`+seriesRootScheduleSQL+`,
+			`+seriesRootScheduleSQL("$3")+`,
 			deterministic_attempt_count = CASE WHEN series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision THEN 0 ELSE series_root_match_queue.deterministic_attempt_count END,
 			failure_kind = CASE WHEN series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision THEN '' ELSE series_root_match_queue.failure_kind END,
 			failure_detail = CASE WHEN series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision THEN '{}'::jsonb ELSE series_root_match_queue.failure_detail END,
@@ -473,7 +476,7 @@ func (r *SeriesRootMatchQueueRepository) SyncForFolder(ctx context.Context, fold
 		FROM in_scope_roots roots
 		ON CONFLICT (media_folder_id, observed_root_path)
 		DO UPDATE SET
-			`+seriesRootScheduleSQL+`,
+			`+seriesRootScheduleSQL("$2")+`,
 			deterministic_attempt_count = CASE WHEN series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision THEN 0 ELSE series_root_match_queue.deterministic_attempt_count END,
 			failure_kind = CASE WHEN series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision THEN '' ELSE series_root_match_queue.failure_kind END,
 			failure_detail = CASE WHEN series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision THEN '{}'::jsonb ELSE series_root_match_queue.failure_detail END,
@@ -603,7 +606,7 @@ func (r *SeriesRootMatchQueueRepository) SyncInScope(ctx context.Context, folder
 		FROM in_scope_roots roots
 		ON CONFLICT (media_folder_id, observed_root_path)
 		DO UPDATE SET
-			`+seriesRootScheduleSQL+`,
+			`+seriesRootScheduleSQL(intervalParam)+`,
 			deterministic_attempt_count = CASE WHEN series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision THEN 0 ELSE series_root_match_queue.deterministic_attempt_count END,
 			failure_kind = CASE WHEN series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision THEN '' ELSE series_root_match_queue.failure_kind END,
 			failure_detail = CASE WHEN series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision THEN '{}'::jsonb ELSE series_root_match_queue.failure_detail END,

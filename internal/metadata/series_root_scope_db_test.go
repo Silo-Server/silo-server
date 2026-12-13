@@ -357,7 +357,7 @@ func TestSeriesRootRepairStaysInClaimedRootDB(t *testing.T) {
 }
 
 func TestSeriesRootArrivalDuringRepairDB(t *testing.T) {
-	for _, completion := range []string{"unclaimed", "success", "failure", "release", "expired"} {
+	for _, completion := range []string{"unclaimed", "success", "failure", "release", "expired", "restore before expiry"} {
 		t.Run(completion, func(t *testing.T) { checkArrivalDuringRepair(t, completion) })
 	}
 }
@@ -393,7 +393,20 @@ func checkArrivalDuringRepair(t *testing.T, completion string) {
 			t.Fatal(err)
 		}
 	}
-	seedSeriesRootScopeFiles(t, pool, folder, []seriesRootScopeFile{{root, "Season 02/S02E01.mkv"}})
+	if completion == "restore before expiry" {
+		// The predecessor exits without acknowledging the job. A matched
+		// file returns with only its episode link missing.
+		if _, err := pool.Exec(ctx, `UPDATE series_root_match_queue SET available_at = NOW() + INTERVAL '1 second'
+			WHERE lease_token = $1`, token); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `INSERT INTO media_files (media_folder_id, file_path, observed_root_path, file_size, content_id, season_number, episode_number)
+			VALUES ($1, $2 || '/S01E03.mkv', $2, 1024, $3, 1, 3)`, folder, root, series); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		seedSeriesRootScopeFiles(t, pool, folder, []seriesRootScopeFile{{root, "Season 02/S02E01.mkv"}})
+	}
 	if err := queue.EnqueueSeriesRoot(ctx, folder, root); err != nil {
 		t.Fatal(err)
 	}
@@ -414,7 +427,7 @@ func checkArrivalDuringRepair(t *testing.T, completion string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if completion != "expired" {
+	if completion != "expired" && completion != "restore before expiry" {
 		token = ""
 	}
 	var due time.Time
