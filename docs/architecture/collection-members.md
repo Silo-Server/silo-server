@@ -10,7 +10,8 @@ works; the client contract is in
 
 - `library_collection_items` has one column per member kind: `media_item_id`
   for a title, `episode_id` for an episode, `season_id` for a season. Exactly
-  one is set, and the generated `member_id` is that one. The primary key and
+  one is set. A trigger copies it into `member_id` on insert and update,
+  including writes by older replicas during the backfill. The primary key and
   the order and continuation indexes use `member_id`. A partial index on
   `collection_id` where `media_item_id IS NULL` finds a collection's episode
   and season members, so readers of a titles-only collection skip them cheaply.
@@ -19,7 +20,9 @@ works; the client contract is in
   season moves or removes the member. `media_item_id` cascades deletes only;
   a title changes ID through the provider-ID merge, which conflicts on
   `(collection_id, member_id)`, or `reattribute`, which moves title and
-  episode members per column (`media_item_id`, `episode_id`).
+  episode members by ID. A whole-series rebind also moves selected seasons
+  to existing seasons with the same number on the destination series.
+  If both are already selected, the destination keeps its position.
 - A unique index on `(collection_id, media_item_id)` stays beside the primary
   key for servers of the previous release during a rolling upgrade: their
   title writes use `ON CONFLICT (collection_id, media_item_id)`, which needs
@@ -35,7 +38,7 @@ works; the client contract is in
   members stay until an upgraded server syncs it. Deletes cascading from an
   episode, season or collection run nested in another trigger and go through.
   Every statement in this release that can directly delete an episode or
-  season member (`ReplaceItems`, `RemoveManualItem`, and the episode-merge
+  season member (`ReplaceItems`, `RemoveManualItem`, and the episode and season merge
   dedupe in `reattribute`) calls `AllowCollectionMemberDeletes` first; a new
   one that doesn't fails on those members. `TestPreviousReleaseReplaceKeepsEpisodeAndSeasonMembersDB` runs the
   old replace against them. A later release can drop the trigger once
@@ -51,8 +54,11 @@ works; the client contract is in
   and runs again only when one of those finds the duplicate again.
 - In Go a member's kind is `""` (title), `CollectionMemberEpisode`, or
   `CollectionMemberSeason`.
-- The migration's Down removes every episode and season member, since the
-  table it restores holds titles only.
+- The migration fills existing title rows in batches of 1,000, validates the
+  constraints after the first migration commits, then builds the indexes
+  concurrently. It switches primary keys only after the new index is ready.
+  Downgrade refuses to restore the title-only key while any episode or
+  season members remain.
 
 ## Sync
 

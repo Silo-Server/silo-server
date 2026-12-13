@@ -236,7 +236,7 @@ func (e *QueryExecutor) executePreviewPagePlan(ctx context.Context, build previe
 		items []*models.MediaItem
 		total int
 	)
-	items, err = scanItemsWithMangaCounts(rows)
+	items, err = scanItemsWithMangaCounts(rows, build.projectsAddedAt())
 	if err != nil {
 		return nil, 0, false, err
 	}
@@ -245,16 +245,6 @@ func (e *QueryExecutor) executePreviewPagePlan(ctx context.Context, build previe
 		hasMore = true
 		items = items[:build.limit]
 	}
-	// The preview path uses itemColumns which scans CreatedAt but not
-	// AddedAt (set only by browse queries via MIN(mil.first_seen_at)).
-	// Fall back to CreatedAt so the API response includes added_at.
-	for _, item := range items {
-		if item.AddedAt == nil && !item.CreatedAt.IsZero() {
-			t := item.CreatedAt
-			item.AddedAt = &t
-		}
-	}
-
 	if includeTotal {
 		// No extra row means this page exhausted the matches (or reached the
 		// configured cap). An empty offset may have overshot the actual end,
@@ -377,6 +367,19 @@ func (p previewPagePlan) titleIDsSQL(filterTitleTypes bool) (string, []any) {
 	return sql, args
 }
 
+func (p previewPagePlan) projectsAddedAt() bool {
+	return len(p.cursorTerms) > 0 && p.cursorTerms[0].libraryAddedAt
+}
+
+func (p previewPagePlan) itemColumns() string {
+	// mangaCountColumns feeds the Vols/Ch poster chip on manga cards.
+	columns := qualifiedListItemColumns("mi") + ", " + mangaCountColumns("mi")
+	if p.projectsAddedAt() {
+		columns += ", " + p.cursorTerms[0].expression
+	}
+	return columns
+}
+
 // pagedSQL renders the final paged SELECT and returns it together with the
 // fully-bound arg list. When includeTotal is false we ask the database for one
 // extra row to detect more pages without an exact count. Exact totals are
@@ -387,6 +390,11 @@ func (p previewPagePlan) pagedSQL(includeTotal bool) (string, []any) {
 	if !includeTotal && (p.maxResults <= 0 || p.offset+p.limit < p.maxResults) {
 		queryLimit++
 	}
+	return p.itemSQL(queryLimit)
+}
+
+// A nil limit asks PostgreSQL for every matching row (LIMIT NULL).
+func (p previewPagePlan) itemSQL(queryLimit any) (string, []any) {
 	args := append([]any{}, p.cteArgs...)
 	args = append(args, p.args...)
 	args = append(args, p.sortArgs...)
@@ -397,9 +405,7 @@ func (p previewPagePlan) pagedSQL(includeTotal bool) (string, []any) {
 		offsetClause = fmt.Sprintf(" OFFSET $%d", offsetArgIdx)
 		args = append(args, p.offset)
 	}
-	// mangaCountColumns feeds the Vols/Ch poster chip on manga cards; the
-	// library page browses through this preview path, not BrowseRepository.
-	selectList := qualifiedListItemColumns("mi") + ", " + mangaCountColumns("mi")
+	selectList := p.itemColumns()
 	withClause := ""
 	if len(p.ctes) > 0 {
 		withClause = "WITH " + strings.Join(p.ctes, ",\n") + "\n"

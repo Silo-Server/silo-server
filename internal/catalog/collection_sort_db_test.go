@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -78,12 +79,12 @@ func TestCollectionMemberLibraryAddedAtDB(t *testing.T) {
 	batchEquivExec(t, f.pool, `UPDATE media_items SET type='series' WHERE content_id=$1`, series)
 	batchEquivExec(t, f.pool, `UPDATE media_items SET created_at='2022-01-01' WHERE content_id=$1`, first)
 	batchEquivExec(t, f.pool, `INSERT INTO media_item_libraries (content_id,media_folder_id,first_seen_at)
-		VALUES ($1,$4,'2025-01-04'), ($2,$4,'2025-01-02'), ($3,$4,'2025-01-01')`, first, second, series, c.LibraryID)
+		VALUES ($1,$4,'2025-01-04 00:00:00+00'), ($2,$4,'2025-01-02 00:00:00+00'), ($3,$4,'2025-01-01 00:00:00+00')`, first, second, series, c.LibraryID)
 	batchEquivExec(t, f.pool, `INSERT INTO seasons (content_id,series_id,season_number) VALUES ($1,$2,1)`, season, series)
 	batchEquivExec(t, f.pool, `INSERT INTO episodes (content_id,series_id,season_id,season_number,episode_number,title)
 		VALUES ($1,$3,$4,1,1,'One'), ($2,$3,$4,1,2,'Two')`, earlier, episode, series, season)
 	batchEquivExec(t, f.pool, `INSERT INTO episode_libraries (episode_id,media_folder_id,first_seen_at)
-		VALUES ($1,$3,'2025-01-01'), ($2,$3,'2025-01-03')`, earlier, episode, c.LibraryID)
+		VALUES ($1,$3,'2025-01-01 00:00:00+00'), ($2,$3,'2025-01-03 00:00:00+00')`, earlier, episode, c.LibraryID)
 	if err := f.repo.ReplaceItems(t.Context(), c.ID, []LibraryCollectionItemInput{
 		{MediaItemID: second}, {MediaItemID: first},
 		{MediaItemID: season, Kind: CollectionMemberSeason},
@@ -99,4 +100,25 @@ func TestCollectionMemberLibraryAddedAtDB(t *testing.T) {
 	walkCollectionPages(t, resolver, req, AccessFilter{}, []string{first, second})
 	req.Query.MediaScope = ""
 	walkCollectionPages(t, resolver, req, AccessFilter{}, []string{first, episode, second, season})
+
+	req.Limit = 4
+	page, err := resolver.Resolve(t.Context(), req, AccessFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	preview, _, err := PreviewLibraryCollectionMembers(t.Context(), f.pool, c.ID, req.Query, AccessFilter{}, req.Limit, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for source, items := range map[string][]*models.MediaItem{"catalog": page.Items, "preview": preview} {
+		if len(items) != 4 {
+			t.Fatalf("%s returned %d items, want 4", source, len(items))
+		}
+		for i, item := range items {
+			want := time.Date(2025, time.January, 4-i, 0, 0, 0, 0, time.UTC)
+			if item.AddedAt == nil || !item.AddedAt.Equal(want) {
+				t.Errorf("%s %s added at %v, want %v", source, item.ContentID, item.AddedAt, want)
+			}
+		}
+	}
 }

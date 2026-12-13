@@ -55,6 +55,7 @@ var seasonCatalogColumnOverrides = map[string]string{
 	"metadata_etag":        "s.metadata_etag",
 	"season_count":         "NULL::integer",
 	"release_date":         "s.air_date",
+	"first_air_date":       "NULL::text",
 	"created_at":           "s.created_at",
 	"updated_at":           "s.updated_at",
 }
@@ -314,6 +315,23 @@ func (r *ItemRepository) GetListedMembersByIDsWithAccess(ctx context.Context, co
 		items = append(items, more...)
 	}
 	return items, nil
+}
+
+func allLibraryCollectionMembers(ctx context.Context, pool *pgxpool.Pool, collectionID string, access AccessFilter) ([]*models.MediaItem, error) {
+	executor := &QueryExecutor{Pool: pool, SourceArgs: []any{collectionID}}
+	applyCollectionPositionOrder(executor, libraryMembershipOrderJoin, "member_id")
+	def, access := useLibraryCollectionMembersRelation(executor, collectionID, QueryDefinition{}, access)
+	plan, err := executor.buildPreviewPagePlan(def, access, 0, 0)
+	if err != nil {
+		return nil, err
+	}
+	sql, args := plan.itemSQL(nil)
+	rows, err := executor.query(ctx, pool, sql, args)
+	if err != nil {
+		return nil, fmt.Errorf("listing all collection members: %w", err)
+	}
+	defer rows.Close()
+	return scanItemsWithMangaCounts(rows, plan.projectsAddedAt())
 }
 
 // PreviewLibraryCollectionMembers lists up to limit of a stored collection's

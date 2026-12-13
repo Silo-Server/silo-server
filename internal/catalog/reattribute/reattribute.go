@@ -131,6 +131,11 @@ func Run(ctx context.Context, tx pgx.Tx, opts Options) (*Report, error) {
 		if err := movePairs(ctx, tx, []IDPair{{From: opts.FromContentID, To: opts.ToContentID}}, report); err != nil {
 			return nil, err
 		}
+		moved, err := moveCollectionSeasons(ctx, tx, opts.FromContentID, opts.ToContentID)
+		if err != nil {
+			return nil, err
+		}
+		report.IntentMoved += moved
 	} else {
 		if err := moveFileSubset(ctx, tx, opts, report); err != nil {
 			return nil, err
@@ -154,6 +159,27 @@ func Run(ctx context.Context, tx pgx.Tx, opts Options) (*Report, error) {
 	return report, nil
 }
 
+// A whole-series rebind can delete the source series and its seasons.
+// Move selected seasons to existing counterparts before the cascade. A
+// file split or an individual episode move leaves the season in place.
+func moveCollectionSeasons(ctx context.Context, tx pgx.Tx, from, to string) (int, error) {
+	var fromIDs, toIDs []string
+	err := tx.QueryRow(ctx, `SELECT array_agg(src.content_id ORDER BY src.season_number),
+			array_agg(dest.content_id ORDER BY src.season_number)
+		FROM seasons src
+		JOIN seasons dest ON dest.series_id = $2 AND dest.season_number = src.season_number
+		WHERE src.series_id = $1 AND EXISTS (
+			SELECT 1 FROM library_collection_items i WHERE i.season_id = src.content_id
+		)`, from, to).Scan(&fromIDs, &toIDs)
+	if err != nil {
+		return 0, fmt.Errorf("reattribute: matching collection seasons: %w", err)
+	}
+	if len(fromIDs) == 0 {
+		return 0, nil
+	}
+	return moveIntentPairs(ctx, tx, "library_collection_items", "season_id", []string{colCollectionID}, fromIDs, toIDs)
+}
+
 // pairsCTE is the shared FROM clause exposing (from_id, to_id) rows.
 const pairsCTE = `(SELECT unnest($1::text[]) AS from_id, unnest($2::text[]) AS to_id) p`
 
@@ -164,11 +190,12 @@ const pairsCTE = `(SELECT unnest($1::text[]) AS from_id, unnest($2::text[]) AS t
 // series merge/split carries audio/subtitle/quality preferences with it
 // (mirrors the provider-merge remap in internal/metadata/provider_id_integrity.go).
 const (
-	colMediaItemID = "media_item_id"
-	colSeriesID    = "series_id"
-	colEpisodeID   = "episode_id"
-	colUserID      = "user_id"
-	colProfileID   = "profile_id"
+	colCollectionID = "collection_id"
+	colMediaItemID  = "media_item_id"
+	colSeriesID     = "series_id"
+	colEpisodeID    = "episode_id"
+	colUserID       = "user_id"
+	colProfileID    = "profile_id"
 )
 
 var intentTables = []struct {
@@ -181,11 +208,11 @@ var intentTables = []struct {
 	{"user_ratings", colMediaItemID, []string{colUserID, colProfileID}},
 	{"user_not_interested", colMediaItemID, []string{colUserID, colProfileID}},
 	{"profile_title_allowances", "content_id", []string{colUserID, colProfileID}},
-	{"user_personal_collection_items", colMediaItemID, []string{colUserID, "collection_id", "sub_item_id"}},
-	{"library_collection_items", colMediaItemID, []string{"collection_id"}},
+	{"user_personal_collection_items", colMediaItemID, []string{colUserID, colCollectionID, "sub_item_id"}},
+	{"library_collection_items", colMediaItemID, []string{colCollectionID}},
 	// An MDBList collection can hold episodes, so an episode merge moves
 	// them too.
-	{"library_collection_items", colEpisodeID, []string{"collection_id"}},
+	{"library_collection_items", colEpisodeID, []string{colCollectionID}},
 	{"user_home_item_dismissals", colMediaItemID, []string{colUserID, colProfileID, "surface"}},
 	{historyCutoffTable, colMediaItemID, []string{colUserID, colProfileID}},
 	{"user_audio_preferences", colSeriesID, []string{colUserID, colProfileID}},

@@ -739,6 +739,13 @@ are copied after the snapshot closes. The manifest's checksum of the whole
 `restore-set.tar` is the restore set's digest, which a preview returns and a
 restore request must carry.
 
+During a rolling upgrade, upgrade every process that can write a restore
+set before allowing syncs to store episode or season members. The previous
+writer reads each collection member as a required title ID. A non-template
+collection with even one episode or season gives it a null title ID and
+fails the whole backup before it publishes the manifest. The format version
+can protect readers only after a writer finishes the backup.
+
 Sections are registered in one table in `internal/backup/restoreset.go`, in
 the order a restore applies them: libraries, plugins, settings, collections,
 home sections, users. Collections come before the home sections that name

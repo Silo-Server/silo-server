@@ -572,21 +572,28 @@ func (h *ItemsHandler) fetchCompatSeasonListItems(ctx context.Context, session *
 		return nil, fmt.Errorf("loading collection seasons: %w", err)
 	}
 	defer rows.Close()
-	result := make(map[string]upstreamListItem, len(normalized))
+	var scanned []upstreamListItem
 	for rows.Next() {
 		item := upstreamListItem{Type: compatCatalogTypeSeason}
 		var seasonNumber, episodeCount int
-		if err := rows.Scan(&item.ContentID, &item.Title, &seasonNumber, &item.PosterPath,
+		if err := rows.Scan(&item.ContentID, &item.Title, &seasonNumber, &item.PosterURL,
 			&episodeCount, &item.SeriesID, &item.SeriesTitle); err != nil {
 			return nil, fmt.Errorf("scanning collection season: %w", err)
 		}
 		item.SeasonNumber, item.EpisodeCount = &seasonNumber, &episodeCount
-		if item.PosterPath != "" {
-			item.PosterURL = compatPresignImage(h.detailSvc, ctx, item.PosterPath, "poster", compatCardImageSize)
-		}
+		scanned = append(scanned, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating collection seasons: %w", err)
+	}
+	rows.Close()
+
+	presignCompatListItems(ctx, h.detailSvc, scanned)
+	result := make(map[string]upstreamListItem, len(scanned))
+	for _, item := range scanned {
 		result[item.ContentID] = item
 	}
-	return result, rows.Err()
+	return result, nil
 }
 
 func (h *ItemsHandler) compatPool() *pgxpool.Pool {

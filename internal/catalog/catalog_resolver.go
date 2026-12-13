@@ -2452,10 +2452,9 @@ func (r *CatalogResolver) loadCollectionSource(ctx context.Context, req CatalogR
 		}
 		base := catalogBaseCollectionRequest(req)
 		if holdsEpisodes {
-			// Episodes and seasons are no media items, which
-			// fetchAccessibleItemsByID reads.
-			items, _, err := PreviewLibraryCollectionMembers(ctx, r.itemRepo.pool, collection.ID,
-				QueryDefinition{LibraryIDs: base.Query.LibraryIDs}, access, len(contentIDs), false)
+			// A sync may have replaced the collection since ListItems.
+			// Read all visible members together, without the earlier count.
+			items, err := allLibraryCollectionMembers(ctx, r.itemRepo.pool, collection.ID, access)
 			return collection.Title, items, err
 		}
 		items, err := r.fetchAccessibleItemsByID(ctx, contentIDs, base, access)

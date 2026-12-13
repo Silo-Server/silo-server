@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/access"
@@ -299,7 +300,55 @@ func TestLibraryCollectionCatalogPagesEpisodeAndSeasonMembersDB(t *testing.T) {
 	if got := members[3].Title; got != "Specials" {
 		t.Errorf("specials member title = %q, want Specials", got)
 	}
+
+	checkShuffleDuringSync(t, pool, c.ID, viewer, episode, season, movie)
 }
+
+func checkShuffleDuringSync(t *testing.T, pool *pgxpool.Pool, id string, viewer AccessFilter, episode, season, movie string) {
+	t.Helper()
+	ctx := t.Context()
+	repo := NewLibraryCollectionRepository(pool)
+	// Replace one episode with two other members just as Shuffle reads
+	// the visible items. A prefix of the new collection is never valid.
+	if err := repo.ReplaceItems(ctx, id, []LibraryCollectionItemInput{{MediaItemID: episode, Kind: CollectionMemberEpisode}}); err != nil {
+		t.Fatal(err)
+	}
+	cfg := pool.Config()
+	sync := &collectionSyncTracer{replace: func() error {
+		return repo.ReplaceItems(ctx, id, []LibraryCollectionItemInput{
+			{MediaItemID: season, Kind: CollectionMemberSeason}, {MediaItemID: movie},
+		})
+	}}
+	cfg.ConnConfig.Tracer = sync
+	reader, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	resolver := NewCatalogResolver(NewBrowseRepository(reader), NewItemRepository(reader))
+	_, members, err := resolver.CollectionMembers(ctx, CatalogSourceLibraryCollection, id, viewer)
+	if err != nil || sync.err != nil || sync.replace != nil {
+		t.Fatalf("shuffle read %v, sync %v, pending %t", err, sync.err, sync.replace != nil)
+	}
+	if got := contentIDsFromMediaItems(members); !slices.Equal(got, []string{episode}) && !slices.Equal(got, []string{season, movie}) {
+		t.Errorf("shuffle read a partial collection: %v", got)
+	}
+}
+
+type collectionSyncTracer struct {
+	replace func() error
+	err     error
+}
+
+func (tr *collectionSyncTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, q pgx.TraceQueryStartData) context.Context {
+	if tr.replace != nil && strings.Contains(q.SQL, "cursor_membership") {
+		tr.err = tr.replace()
+		tr.replace = nil
+	}
+	return ctx
+}
+
+func (*collectionSyncTracer) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
 
 // A watched filter judges an episode member by the episode and a season
 // member by its episodes, with or without a library's Series category.
@@ -534,7 +583,9 @@ func TestLibraryCollectionFileRulesJudgeEpisodeAndSeasonMembersDB(t *testing.T) 
 	walkCollectionPages(t, resolver, sorted, viewer, []string{episode, season, movie})
 
 	// Date rules compare each member's own date: the movie's release date and
-	// the episode's air date.
+	// the episode's air date. An undated season has no release date,
+	// even when its series has a premiere.
+	batchEquivExec(t, pool, `UPDATE media_items SET first_air_date = '2015-01-01' WHERE content_id = $1`, series)
 	if _, err := pool.Exec(ctx, `UPDATE media_items SET release_date = '1999-05-01' WHERE content_id = $1`, movie); err != nil {
 		t.Fatal(err)
 	}
@@ -543,6 +594,9 @@ func TestLibraryCollectionFileRulesJudgeEpisodeAndSeasonMembersDB(t *testing.T) 
 	}
 	if got := memberIDsMatching(t, resolver, c.ID, viewer, QueryRule{Field: "release_date", Op: "gt", Value: "2020-01-01"}); !slices.Equal(got, []string{episode}) {
 		t.Errorf("release_date gt 2020-01-01 = %v, want %v", got, []string{episode})
+	}
+	if got := memberIDsMatching(t, resolver, c.ID, viewer, QueryRule{Field: "release_date", Op: "lt", Value: "2020-01-01"}); !slices.Equal(got, []string{movie}) {
+		t.Errorf("release_date lt 2020-01-01 = %v, want %v", got, []string{movie})
 	}
 	checkSpannedEpisodeMemberFiles(t, pool, repo, resolver, c.ID, viewer, prefix, series, tv, episode)
 }

@@ -79,3 +79,53 @@ func TestMovePairsCollectionEpisodeMembersDB(t *testing.T) {
 		t.Fatalf("collection members = %v, want [%s %s]", members, kept, unpaired)
 	}
 }
+
+// A whole-series rebind deletes its source after moving intent. Keep the
+// selected seasons at their original ranks, preferring an existing selection
+// of the destination season when both series appear in the same list.
+func TestWholeItemMovesCollectionSeasonsDB(t *testing.T) {
+	env := newTestEnv(t)
+	ctx := t.Context()
+	tx, err := env.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	list := fmt.Sprintf("reattr-seasons-%d", env.suffix)
+	from, to := list+"-from", list+"-to"
+	var folder int
+	if err := tx.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('series', $1, true) RETURNING id`, list).Scan(&folder); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO library_collections (id, library_id, slug, title, collection_type)
+		VALUES ($1, $2, $1, 'Seasons', 'mdblist')`, list, folder); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO media_items (content_id, type, title)
+		VALUES ($1, 'series', 'From'), ($2, 'series', 'To')`, from, to); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO seasons (content_id, series_id, season_number, title)
+		VALUES ($1 || '-a', $1, 1, 'First'), ($1 || '-b', $1, 2, 'Second'),
+		       ($2 || '-x', $2, 1, 'One'), ($2 || '-y', $2, 2, 'Two')`, from, to); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO library_collection_items (collection_id, season_id, position, source_rank)
+		VALUES ($1, $2, 0, 10), ($1, $3, 1, 20), ($1, $4, 2, 30)`, list, from+"-a", from+"-b", to+"-y"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Run(ctx, tx, Options{FromContentID: from, ToContentID: to, WholeItem: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM media_items WHERE content_id = $1`, from); err != nil {
+		t.Fatal(err)
+	}
+	var count int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM library_collection_items WHERE collection_id = $1
+		AND (season_id, position, source_rank) IN (($2, 0, 10), ($3, 2, 30))`, list, to+"-x", to+"-y").Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 2 {
+		t.Fatalf("found %d of 2 expected season selections after source deletion", count)
+	}
+}

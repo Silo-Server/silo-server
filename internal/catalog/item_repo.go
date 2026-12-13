@@ -493,16 +493,23 @@ func scanItems(rows pgx.Rows) ([]*models.MediaItem, error) {
 }
 
 // scanItemsWithMangaCounts scans rows selected with qualifiedListItemColumns
-// followed by mangaCountColumns. The count subqueries return 0 for non-manga
+// followed by mangaCountColumns and optionally the library date added.
+// The count subqueries return 0 for non-manga
 // rows; they are nilled out so only manga cards carry the counts (mirrors
 // scanBrowseItems).
-func scanItemsWithMangaCounts(rows pgx.Rows) ([]*models.MediaItem, error) {
+func scanItemsWithMangaCounts(rows pgx.Rows, withAddedAt bool) ([]*models.MediaItem, error) {
 	var items []*models.MediaItem
 	for rows.Next() {
 		var item models.MediaItem
 		dests := append(listItemScanDests(&item), &item.MangaChapterCount, &item.MangaVolumeCount)
+		if withAddedAt {
+			dests = append(dests, &item.AddedAt)
+		}
 		if err := rows.Scan(dests...); err != nil {
 			return nil, fmt.Errorf("scanning media item row with manga counts: %w", err)
+		}
+		if item.AddedAt == nil && !item.CreatedAt.IsZero() {
+			item.AddedAt = new(item.CreatedAt)
 		}
 		if item.Type != "manga" {
 			item.MangaChapterCount = nil

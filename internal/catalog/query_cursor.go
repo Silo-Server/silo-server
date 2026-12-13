@@ -70,6 +70,8 @@ type queryCursorTerm struct {
 	kind       string
 	descending bool
 	nullsLast  bool
+	// A collection's library date also supplies the card's AddedAt.
+	libraryAddedAt bool
 	// notNull marks an expression that is never NULL. Its seek needs no NULL
 	// arms, and a leading notNull term also bounds the seek so PostgreSQL can
 	// start an index range scan at the cursor instead of the first row.
@@ -277,11 +279,6 @@ func (e *QueryExecutor) PreviewCursorPage(ctx context.Context, def QueryDefiniti
 		result.Next = &keys[len(result.Items)-1]
 		result.Next.Consumed = consumed + len(result.Items)
 	}
-	for _, item := range result.Items {
-		if item.AddedAt == nil && !item.CreatedAt.IsZero() {
-			item.AddedAt = new(item.CreatedAt)
-		}
-	}
 	if estimateTotal {
 		result.Total = consumed + len(result.Items)
 		if result.HasMore {
@@ -318,7 +315,7 @@ func (e *QueryExecutor) queryCursorPageRows(ctx context.Context, q rowQuerier, p
 	scanPage := func(rows pgx.Rows) error {
 		wrapped = &cursorRows{Rows: rows, terms: plan.cursorTerms}
 		var err error
-		items, err = scanItemsWithMangaCounts(wrapped)
+		items, err = scanItemsWithMangaCounts(wrapped, plan.projectsAddedAt())
 		return err
 	}
 	if plan.streamsDateViewed {
@@ -384,7 +381,7 @@ func (e *QueryExecutor) PreviewCursorIDs(ctx context.Context, def QueryDefinitio
 }
 
 func (p previewPagePlan) cursorSQL(after *QueryCursor) (string, []any, error) {
-	return p.cursorSQLWithColumns(after, qualifiedListItemColumns("mi")+", "+mangaCountColumns("mi"))
+	return p.cursorSQLWithColumns(after, p.itemColumns())
 }
 
 func (p previewPagePlan) cursorIDsSQL(after *QueryCursor) (string, []any, error) {
