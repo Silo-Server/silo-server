@@ -79,10 +79,10 @@ export function StandardRoutingSummary({
   routes: readonly RequestRoute[];
 }) {
   const t = useT();
-  const name = (id: string | undefined) => servers.find((server) => server.id === id)?.name;
+  const serverById = (id: string | undefined) => servers.find((server) => server.id === id);
   const pausedRules = routes.filter((route) => !route.is_fallback && route.enabled).length;
   const isArr = (id: string | undefined) => {
-    const server = servers.find((candidate) => candidate.id === id);
+    const server = serverById(id);
     return server !== undefined && serverKind(server) !== "";
   };
   // The 4K hint matters only while a Radarr or Sonarr media type has no 4K
@@ -109,8 +109,17 @@ export function StandardRoutingSummary({
       >
         {MEDIA_TYPES.map((type) => {
           const destination = routing.standard.find((d) => d.media_type === type.value);
-          const hd = name(destination?.hd_integration_id);
-          const uhd = name(destination?.uhd_integration_id);
+          const server = serverById(destination?.hd_integration_id);
+          const hd = server?.name;
+          // A self-routing plugin may handle both qualities on one connection.
+          // Without a declared 4K preference, only the plugin knows what it sends.
+          const supports4K =
+            server && !serverKind(server) ? server.plugin_config?.supports_4k : false;
+          const uhd = destination?.uhd_integration_id
+            ? serverById(destination.uhd_integration_id)?.name
+            : supports4K === true
+              ? hd
+              : undefined;
           const problem = t(
             uhd
               ? "web.admin.settings.requests.routingMode.onlyUhdServer"
@@ -128,7 +137,7 @@ export function StandardRoutingSummary({
               ) : (
                 <span className="text-muted-foreground"> {problem}</span>
               )}
-              {hd || uhd ? (
+              {uhd || (hd && supports4K === false) ? (
                 <span className="text-muted-foreground block text-xs">
                   {uhd
                     ? t("web.admin.settings.requests.routingMode.uhdServer", { server: uhd })
