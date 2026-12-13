@@ -66,6 +66,7 @@ func TestAudioResolvesTwoIntroTimingsInEitherOrder(t *testing.T) {
 		{models.MarkerSourceOnline, "chromaprint:anchor:v5", 122 * time.Second, 202 * time.Second},
 		{models.MarkerSourcePlugin, "chromaprint:recap:v5", 11 * time.Second, 91 * time.Second},
 		{models.MarkerSourcePlugin, "chromaprint:displaced:v5", 13 * time.Second, 93 * time.Second},
+		{models.MarkerSourcePlugin, "chromaprint:displaced-copy:v5", 13 * time.Second, 93 * time.Second},
 	} {
 		provider := Result{SourceClass: tt.source, Markers: []Marker{
 			{Kind: MarkerKindIntro, Start: 122 * time.Second, End: 202500 * time.Millisecond, Confidence: 1},

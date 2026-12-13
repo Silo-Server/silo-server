@@ -991,7 +991,8 @@ func (a *Analyzer) chapterMayPlaceIntro(ctx context.Context, candidate Candidate
 	}
 	if hasIntro && candidate.holdsDisplacedCorrection() {
 		// A refresh without audio must not reinstate a rejected copy.
-		return ok && !candidate.audioContradicts(segment, a.config)
+		own, _ := candidate.correctionChapter(opts.openingNamed[seasonGroupKey(candidate)])
+		return ok && !candidate.audioContradicts(own, a.config)
 	}
 	return !hasIntro || opts.forceExistingScanner
 }
@@ -1622,13 +1623,13 @@ func (a *Analyzer) analyzeGroup(ctx context.Context, group candidateGroup, opts 
 		if !complete && candidate.holdsRecapCorrection() && segment.Algorithm != ChromaprintRecapAlgorithm {
 			continue
 		}
-		if candidate.holdsDisplacedCorrection() && segment.Algorithm != markers.ChromaprintDisplacedAlgorithm &&
+		if candidate.holdsDisplacedCorrection() && !markers.IsDisplacedIntro(segment.Algorithm) &&
 			segment.Algorithm != ChromaprintRecapAlgorithm {
 			continue
 		}
 		patch := introPatch(candidate, segment)
 		// A revision depends on the same chapter evidence as the first correction.
-		patch.ReplaceScannerIntro = segment.Algorithm == markers.ChromaprintDisplacedAlgorithm
+		patch.ReplaceScannerIntro = markers.IsDisplacedIntro(segment.Algorithm)
 		applied, patchErr := a.repo.PatchMarker(ctx, patch)
 		if patchErr != nil {
 			writeFailures++

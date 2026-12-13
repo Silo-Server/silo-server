@@ -1038,19 +1038,21 @@ func TestDisplacementRequiresCompleteGroup(t *testing.T) {
 		}
 	}
 
-	// A new season comparison finds only half of the original block.
-	// The shorter result no longer fits the chapter's duration.
+	// A peer's Opening hides the 50-second Intro. A 45-second match
+	// fits the previous 48-second correction but not the original chapter.
+	season[1].Chapters = []models.MediaChapter{chapter("Opening", 55, 105)}
 	for i, pos := range []int{236, 820} {
-		fp[i+2].Points = pointsSharing(1400, uint64(i+2), theme[:220], pos)
+		fp[i+2].Points = pointsSharing(1400, uint64(i+2), theme[:370], pos)
 	}
 	for _, p := range run(season[:3], 0).patches {
-		if p.FileID == f.FileID && p.End < 55 {
+		if p.FileID == f.FileID && p.End-p.Start < 46 {
 			t.Errorf("unrelated block replaced the correction: %+v", p)
 		}
 	}
 
 	// After a complete scan loses the match, carry its writes forward
 	// to the next scan as a database reload would.
+	season[1].Chapters = nil
 	fp[2].Points = randomPoints(1400, 722, 0)
 	lost := run(season[:2], 0)
 	for _, p := range lost.patches {
@@ -1065,10 +1067,13 @@ func TestDisplacementRequiresCompleteGroup(t *testing.T) {
 	// Another episode can temporarily make "Intro" mean a cold open.
 	// The rejected chapter is still on disk when that episode leaves.
 	season[1].Chapters = []models.MediaChapter{chapter("Opening", 55, 105)}
-	for _, w := range run(season[:2], 0).withdrawals {
-		if w.FileID == f.FileID {
-			t.Error("another episode's Opening chapter erased the correction")
-		}
+	for _, chapters := range [][]models.MediaChapter{
+		f.Chapters,
+		{f.Chapters[0], chapter("Scene", 152, 180), chapter("Opening Credits", 180, 240)},
+	} {
+		f.Chapters = chapters
+		hidden := run(season[:2], 0)
+		checkHiddenChapterCorrection(t, hidden, f.FileID)
 	}
 	season[1].Chapters = nil
 
@@ -1078,6 +1083,20 @@ func TestDisplacementRequiresCompleteGroup(t *testing.T) {
 	for _, p := range run([]Candidate{*f, season[1], held}, 0).patches {
 		if p.FileID == 2 && p.Algorithm == ChromaprintAnchorAlgorithm {
 			t.Errorf("rejected chapter became an anchor: %+v", p)
+		}
+	}
+}
+
+func checkHiddenChapterCorrection(t *testing.T, hidden *fakeIntroRepository, fileID int) {
+	t.Helper()
+	for _, w := range hidden.withdrawals {
+		if w.FileID == fileID {
+			t.Error("another episode's Opening chapter erased the correction")
+		}
+	}
+	for _, p := range hidden.patches {
+		if p.FileID == fileID {
+			t.Errorf("another episode's Opening changed the correction to %.3f–%.3f", p.Start, p.End)
 		}
 	}
 }

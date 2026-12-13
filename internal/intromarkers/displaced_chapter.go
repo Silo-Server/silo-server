@@ -42,14 +42,12 @@ func (a *Analyzer) reconcileUnmatchedIntro(ctx context.Context, c Candidate, ope
 	var err error
 	chapter, ok := DetectChapterIntro(c.Chapters, openingNamed)
 	if c.holdsDisplacedCorrection() && c.recap.prefix == 0 {
-		// A peer's Opening can temporarily hide this file's Intro. Keep
-		// the correction while the rejected chapter is still present, or
-		// it could anchor other episodes again when that peer leaves.
-		own, present := chapter, ok
-		if !present && openingNamed {
-			own, present = DetectChapterIntro(c.Chapters, false)
+		// Losing a match cannot validate a copy. Clearing the correction
+		// would let the next chapter pass copy the same bounds back.
+		if !ok && c.correctsCopy() {
+			return nil
 		}
-		if present && c.audioContradicts(own, a.config) {
+		if own, present := c.correctionChapter(openingNamed); present && c.audioContradicts(own, a.config) {
 			return nil
 		}
 	}
@@ -77,7 +75,25 @@ func (a *Analyzer) reconcileUnmatchedIntro(ctx context.Context, c Candidate, ope
 }
 
 func (c Candidate) holdsDisplacedCorrection() bool {
-	return c.IntroMarkersAlgorithm != nil && *c.IntroMarkersAlgorithm == markers.ChromaprintDisplacedAlgorithm && c.effectiveSource(kindIntro) == models.MarkerSourceScanner
+	return c.IntroMarkersAlgorithm != nil && markers.IsDisplacedIntro(*c.IntroMarkersAlgorithm) && c.effectiveSource(kindIntro) == models.MarkerSourceScanner
+}
+
+func (c Candidate) correctsCopy() bool {
+	return c.IntroMarkersAlgorithm != nil && (*c.IntroMarkersAlgorithm == EpisodeVersionCopyAlgorithm ||
+		*c.IntroMarkersAlgorithm == markers.ChromaprintDisplacedCopyAlgorithm)
+}
+
+// A peer's Opening can hide an unchanged Intro or expose a different
+// chapter. Keep checking the chapter this file's audio disproved.
+func (c Candidate) correctionChapter(openingNamed bool) (Segment, bool) {
+	selected, ok := DetectChapterIntro(c.Chapters, openingNamed)
+	if openingNamed {
+		own, present := DetectChapterIntro(c.Chapters, false)
+		if present && (!ok || displacedChapter(own, Segment{Start: *c.IntroStart, End: *c.IntroEnd})) {
+			return own, true
+		}
+	}
+	return selected, ok
 }
 
 // A forced refresh can run without Chromaprint. Keep a strong season match
@@ -101,7 +117,7 @@ func (input fingerprintInput) canCorrectChapter(shared Segment, openingNamed boo
 		// A later comparison can match only part of the theme. Check the
 		// duration against the authored chapter, or the last verified match
 		// when the original marker was a copy.
-		if own, ok := DetectChapterIntro(c.Chapters, openingNamed); ok {
+		if own, ok := c.correctionChapter(openingNamed); ok {
 			chapter = own
 		}
 		return comparisonMayContradictChapter(input, chapter, shared) &&

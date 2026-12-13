@@ -409,7 +409,8 @@ func TestCorrectDisplacedIntroOnEachComparedVersion(t *testing.T) {
 	}
 	a := &Analyzer{repo: repo, extractor: &fakeFingerprintExtractor{}, config: cfg, logger: slog.New(slog.DiscardHandler)}
 	// The first file is the earlier copy of the source episode.
-	first := scanIntroFiles(t, pool, a, ids)[0]
+	initial := scanIntroFiles(t, pool, a, ids)
+	first, partner := initial[0], initial[1]
 	check := func() {
 		t.Helper()
 		for _, id := range []int{ids[0], ids[1], source, fresh, other} {
@@ -453,6 +454,30 @@ func TestCorrectDisplacedIntroOnEachComparedVersion(t *testing.T) {
 	scanIntroFiles(t, pool, a, ids)
 	if err := pool.QueryRow(ctx, "SELECT intro_start FROM media_files WHERE id=$1", source).Scan(&start); err != nil || start != 730 {
 		t.Fatalf("new chapter outside the sample: start=%v, err=%v", start, err)
+	}
+
+	checkCopyAfterPartnerLoss(t, pool, a, first, partner, other)
+}
+
+func checkCopyAfterPartnerLoss(t *testing.T, pool *pgxpool.Pool, a *Analyzer, first, partner Candidate, other int) {
+	t.Helper()
+	ctx := t.Context()
+	// Only a different edition still supplies the original chapter.
+	// The corrected copy loses its theme partner, then runs a chapter
+	// pass that could copy those same bounds back.
+	if _, err := pool.Exec(ctx, `UPDATE media_files SET chapters='[{"title":"Intro","start_seconds":102,"end_seconds":152}]',
+		intro_markers_algorithm=$2 WHERE id=$1`, other, ChapterAlgorithm); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.repo.UpsertFingerprint(ctx, *cachedFingerprint(partner, a.config, randomPoints(1400, 722, 0))); err != nil {
+		t.Fatal(err)
+	}
+	remaining := []int{first.FileID, partner.FileID, other}
+	scanIntroFiles(t, pool, a, remaining)
+	files := scanIntroFiles(t, pool, a, remaining)
+	var start float64
+	if err := pool.QueryRow(ctx, "SELECT coalesce(intro_start,-1) FROM media_files WHERE id=$1", first.FileID).Scan(&start); err != nil || math.Abs(start-12) > 2 {
+		t.Fatalf("corrected version after partner loss: before second pass=%v, start=%v, err=%v", files[0].marker(kindIntro).present(), start, err)
 	}
 }
 

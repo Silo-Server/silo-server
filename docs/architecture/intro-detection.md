@@ -179,10 +179,11 @@ for a single item does not take the lock.
      edges keeps them.
    - A transfer normally replaces the step 2 result for its file. A direct
      match that corrects a displaced chapter (`chromaprint:displaced:v5`)
-     takes precedence. A later transfer or a refresh without audio cannot
-     restore the rejected timing. That chapter also stays out of the anchor
-     list on later comparisons. A new probe can still supply a chapter
-     outside the sample or one that agrees with the music.
+     or a copy (`chromaprint:displaced-copy:v5`) takes precedence. A later
+     transfer or a refresh without audio cannot restore the rejected timing.
+     That chapter also stays out of the anchor list on later comparisons. A new
+     probe can still supply a chapter outside the sample or one that agrees with
+     the music.
    - A manually marked file is held out of the comparison and is never
      written, but its fingerprint is read so it can anchor the others, and a
      season with a single unmarked episode is analyzed when another episode
@@ -240,8 +241,16 @@ Losing a comparison partner does not validate the rejected timing. While
 the chapter still meets the displacement and window checks, the scanner
 keeps the verified audio marker and excludes the chapter from anchor
 transfers and version copies. This also applies when another episode's
-`Opening` temporarily makes the rejected `Intro` chapter a cold open.
-A new probe or a qualifying direct match can still change the timing.
+`Opening` temporarily makes the rejected `Intro` chapter a cold open,
+even if that exposes a separate `Opening Credits` chapter. The scanner
+checks the duration of a later match against the original chapter.
+
+A file that rejected a copy may have no intro chapter of its own. It
+keeps its verified timing when the match disappears, even if the source
+version leaves the library. Clearing the marker would allow a later scan
+to copy the rejected timing again. A fresh probe can still supply a
+usable chapter, and a qualifying direct match can revise the timing.
+Changing the file identity clears either kind of correction.
 
 Both fallback and correction replace the observed scanner marker in one
 transaction. Under a row lock the writer checks the
@@ -468,13 +477,13 @@ tombstone is no marker to clients, as a manual clear is.
   An older server can restore a rejected chapter or copy during a rolling
   upgrade or rollback. The next complete comparison on an upgraded server
   detects that change and can repair it from the cached fingerprints.
-- Older servers also treat `chromaprint:displaced:v5` as an unknown
-  detector. An old playback server can show both provider timings while
-  the database holds one correction. An old provider refresh can store
-  both timings in place of that correction. After upgrading the playback
-  and marker servers, check the stored intro and the playback response
-  with provider results. A stored pair needs a qualifying local match to
-  resolve it again.
+- Older servers treat both `chromaprint:displaced:v5` and
+  `chromaprint:displaced-copy:v5` as unknown detectors. An old playback server
+  can show both provider timings while the database holds one correction. An old
+  provider refresh can store both timings in place of that correction. After
+  upgrading the playback and marker servers, check the stored intro and the
+  playback response with provider results. A stored pair needs a qualifying
+  local match to resolve it again.
 - A season group whose stored state settled it is skipped while its input
   signature is unchanged. The database clears a file's derived markers when
   its identity changes (hash, size, modification time, duration, item,

@@ -116,6 +116,9 @@ func (g candidateGroup) seasonIntros(inputs, manualInputs []fingerprintInput, cf
 			direct := segments[id]
 			if complete && input.canCorrectChapter(direct, g.OpeningNamed) {
 				direct.Algorithm = markers.ChromaprintDisplacedAlgorithm
+				if input.Candidate.correctsCopy() {
+					direct.Algorithm = markers.ChromaprintDisplacedCopyAlgorithm
+				}
 				segments[id] = direct
 			} else if anchor, ok := placed[id]; ok {
 				segments[id] = anchor

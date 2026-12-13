@@ -1382,7 +1382,7 @@ func (s segmentState) newerIntroCorrection(expected *models.MediaFile) bool {
 	if expected == nil || s.algorithm == nil {
 		return false
 	}
-	return (*s.algorithm == markers.ChromaprintRecapAlgorithm || *s.algorithm == markers.ChromaprintDisplacedAlgorithm) &&
+	return (*s.algorithm == markers.ChromaprintRecapAlgorithm || markers.IsDisplacedIntro(*s.algorithm)) &&
 		!s.matchesIntro(expected)
 }
 
