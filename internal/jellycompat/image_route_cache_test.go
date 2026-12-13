@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/artworkkey"
 	"github.com/Silo-Server/silo-server/internal/catalog"
@@ -558,6 +560,40 @@ func TestImageRouteLocalizedCandidatesWithoutBase(t *testing.T) {
 			t.Errorf("source asked %d times, want 0", f.slots.asked)
 		}
 	})
+}
+
+func TestLibraryImageUnavailablePathsDB(t *testing.T) {
+	// Shadow both tables on this pool only. Folder rows are readable, but
+	// any query for their storage paths fails, even for an empty library.
+	cfg := newCompatTestPool(t).Config()
+	cfg.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
+		_, err := conn.Exec(ctx, `
+			CREATE TEMP TABLE media_folders (LIKE public.media_folders INCLUDING DEFAULTS);
+			CREATE TEMP TABLE media_folder_paths ();
+			INSERT INTO media_folders (id, type, name, poster_path)
+			VALUES (7, 'movies', 'Movies', 'poster.jpg'), (8, 'movies', 'Empty', '')`)
+		return err
+	}
+	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	f := newRouteFixture(true)
+	f.h.folderRepo = catalog.NewFolderRepository(pool)
+	for _, id := range []int64{7, 8, 9} {
+		routeID := f.h.codec.EncodeIntID(EncodedIDLibrary, id)
+		rec := f.do(routeRequest{routeID: routeID, imageType: "Primary"})
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("anonymous request for library %d: status %d, want 404", id, rec.Code)
+		}
+	}
+	routeID := f.h.codec.EncodeIntID(EncodedIDLibrary, 7)
+	tag := f.h.imageTags.Tag(imageTagSeed(routeID, "Primary", "poster.jpg"))
+	rec := f.do(routeRequest{routeID: routeID, imageType: "Primary", query: tagQuery(tag)})
+	if rec.Code != http.StatusOK || rec.Body.String() != "poster.jpg" {
+		t.Errorf("verified tag: status %d, body %q", rec.Code, rec.Body.String())
+	}
 }
 
 func TestLibraryImageFolderLookup(t *testing.T) {

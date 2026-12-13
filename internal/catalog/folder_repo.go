@@ -1791,6 +1791,21 @@ func (r *FolderRepository) ConsumeEmptyCleanupAllowance(ctx context.Context, id 
 	return allowed, nil
 }
 
+// GetPosterPath reads just the key used to verify a library image tag.
+// Public poster requests must not depend on a second lookup of storage paths
+// that only runs for existing libraries.
+func (r *FolderRepository) GetPosterPath(ctx context.Context, id int) (string, error) {
+	var key string
+	err := r.pool.QueryRow(ctx, `SELECT poster_path FROM media_folders WHERE id = $1`, id).Scan(&key)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrFolderNotFound
+	}
+	if err != nil {
+		return "", fmt.Errorf("reading library poster: %w", err)
+	}
+	return key, nil
+}
+
 // SetPosterPath stores the S3 key of the library poster image.
 func (r *FolderRepository) SetPosterPath(ctx context.Context, id int, posterPath string) error {
 	defer folderReadRevision.Add(1)
