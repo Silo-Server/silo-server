@@ -9515,7 +9515,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "File pengabaian perpustakaan mengecualikan file ini, jadi file ini tidak dipindai."
+      "value": "Pemindaian melewati path ini karena file atau salah satu folder tersembunyi, atau aturan pengabaian perpustakaan mengecualikannya."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [
@@ -64927,6 +64927,12 @@
     {
       "type": 0,
       "value": "Siapkan"
+    }
+  ],
+  "web.admin.settings.markers.provider.sharingOnly": [
+    {
+      "type": 0,
+      "value": "Hanya berbagi"
     }
   ],
   "web.admin.settings.markers.provider.statsAcceptanceRate": [

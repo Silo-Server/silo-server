@@ -10245,7 +10245,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "Els fitxers d’exclusió de la biblioteca exclouen aquest fitxer, així que no s’ha escanejat."
+      "value": "Els escanejos ometen aquest camí perquè el fitxer o una carpeta estan ocults, o bé una regla d’exclusió de la biblioteca l’exclou."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [
@@ -79446,6 +79446,12 @@
     {
       "type": 0,
       "value": "Configura"
+    }
+  ],
+  "web.admin.settings.markers.provider.sharingOnly": [
+    {
+      "type": 0,
+      "value": "Només per compartir"
     }
   ],
   "web.admin.settings.markers.provider.statsAcceptanceRate": [

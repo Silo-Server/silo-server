@@ -10341,7 +10341,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "Bibliotēkas ignorēšanas faili izslēdz šo failu, tāpēc tas netika skenēts."
+      "value": "Skenēšanas izlaiž šo ceļu, jo fails vai mape ir slēpta vai to izslēdz bibliotēkas ignorēšanas kārtula."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [
@@ -80563,6 +80563,12 @@
     {
       "type": 0,
       "value": "Iestatīt"
+    }
+  ],
+  "web.admin.settings.markers.provider.sharingOnly": [
+    {
+      "type": 0,
+      "value": "Tikai koplietošana"
     }
   ],
   "web.admin.settings.markers.provider.statsAcceptanceRate": [

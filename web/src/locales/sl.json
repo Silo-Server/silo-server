@@ -10642,7 +10642,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "Datoteke za prezrtje v knjižnici izključujejo to datoteko, zato ni bila pregledana."
+      "value": "Pregledi preskočijo to pot, ker je datoteka ali mapa skrita ali pa jo izključuje pravilo za prezrtje v knjižnici."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [
@@ -86759,6 +86759,12 @@
     {
       "type": 0,
       "value": "Nastavi"
+    }
+  ],
+  "web.admin.settings.markers.provider.sharingOnly": [
+    {
+      "type": 0,
+      "value": "Samo deljenje"
     }
   ],
   "web.admin.settings.markers.provider.statsAcceptanceRate": [

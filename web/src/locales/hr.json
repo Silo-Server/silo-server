@@ -10249,7 +10249,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "Datoteke za zanemarivanje u medijateci isključuju ovu datoteku, pa nije skenirana."
+      "value": "Skeniranja preskaču ovu putanju jer je datoteka ili mapa skrivena ili je isključuje pravilo zanemarivanja medijateke."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [
@@ -79460,6 +79460,12 @@
     {
       "type": 0,
       "value": "Postavi"
+    }
+  ],
+  "web.admin.settings.markers.provider.sharingOnly": [
+    {
+      "type": 0,
+      "value": "Samo dijeljenje"
     }
   ],
   "web.admin.settings.markers.provider.statsAcceptanceRate": [

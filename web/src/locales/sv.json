@@ -9872,7 +9872,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "Bibliotekets ignoreringsfiler utesluter den här filen, så den skannades inte."
+      "value": "Skanningar hoppar över den här sökvägen eftersom filen eller en mapp är dold, eller eftersom en ignoreringsregel i biblioteket utesluter den."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [
@@ -71982,6 +71982,12 @@
     {
       "type": 0,
       "value": "Konfigurera"
+    }
+  ],
+  "web.admin.settings.markers.provider.sharingOnly": [
+    {
+      "type": 0,
+      "value": "Endast delning"
     }
   ],
   "web.admin.settings.markers.provider.statsAcceptanceRate": [

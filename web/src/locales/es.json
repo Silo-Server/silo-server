@@ -10245,7 +10245,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "Los archivos de exclusión de la biblioteca excluyen este archivo, así que no se escaneó."
+      "value": "Los escaneos omiten esta ruta porque el archivo o una carpeta están ocultos, o porque una regla de exclusión de la biblioteca la excluye."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [
@@ -79346,6 +79346,12 @@
     {
       "type": 0,
       "value": "Configurar"
+    }
+  ],
+  "web.admin.settings.markers.provider.sharingOnly": [
+    {
+      "type": 0,
+      "value": "Solo compartir"
     }
   ],
   "web.admin.settings.markers.provider.statsAcceptanceRate": [

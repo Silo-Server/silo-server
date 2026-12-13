@@ -10484,7 +10484,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "⟦Ţĥé ļîƀŕåŕý'š îĝñöŕé ƒîļéš éẋçļûđé ţĥîš ƒîļé, šö îţ ŵåš ñöţ šçåññéđ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Šçåñš šķîþ ţĥîš þåţĥ ƀéçåûšé ţĥé ƒîļé öŕ å ƒöļđéŕ îš ĥîđđéñ, öŕ å ļîƀŕåŕý îĝñöŕé ŕûļé éẋçļûđéš îţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [
@@ -78446,6 +78446,12 @@
     {
       "type": 0,
       "value": "⟦Šéţ ûþ~~~⟧"
+    }
+  ],
+  "web.admin.settings.markers.provider.sharingOnly": [
+    {
+      "type": 0,
+      "value": "⟦Šĥåŕîñĝ öñļý~~~~~⟧"
     }
   ],
   "web.admin.settings.markers.provider.statsAcceptanceRate": [

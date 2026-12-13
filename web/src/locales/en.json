@@ -9888,7 +9888,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "The library's ignore files exclude this file, so it was not scanned."
+      "value": "Scans skip this path because the file or a folder is hidden, or a library ignore rule excludes it."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [
@@ -72130,6 +72130,12 @@
     {
       "type": 0,
       "value": "Set up"
+    }
+  ],
+  "web.admin.settings.markers.provider.sharingOnly": [
+    {
+      "type": 0,
+      "value": "Sharing only"
     }
   ],
   "web.admin.settings.markers.provider.statsAcceptanceRate": [

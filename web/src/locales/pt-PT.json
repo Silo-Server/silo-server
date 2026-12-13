@@ -10221,7 +10221,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "Os ficheiros de exclusão da biblioteca excluem este ficheiro, pelo que não foi analisado."
+      "value": "As análises ignoram este caminho porque o ficheiro ou uma pasta está oculto, ou uma regra de exclusão da biblioteca exclui-o."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [
@@ -79638,6 +79638,12 @@
     {
       "type": 0,
       "value": "Configurar"
+    }
+  ],
+  "web.admin.settings.markers.provider.sharingOnly": [
+    {
+      "type": 0,
+      "value": "Apenas partilha"
     }
   ],
   "web.admin.settings.markers.provider.statsAcceptanceRate": [

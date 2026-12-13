@@ -10682,7 +10682,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "Файли ігнорування бібліотеки виключають цей файл, тому його не проскановано."
+      "value": "Сканування пропускають цей шлях, оскільки файл або папка приховані чи його виключає правило ігнорування бібліотеки."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [
@@ -86767,6 +86767,12 @@
     {
       "type": 0,
       "value": "Налаштувати"
+    }
+  ],
+  "web.admin.settings.markers.provider.sharingOnly": [
+    {
+      "type": 0,
+      "value": "Лише надсилання"
     }
   ],
   "web.admin.settings.markers.provider.statsAcceptanceRate": [

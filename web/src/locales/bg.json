@@ -9876,7 +9876,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "Файловете за игнориране на библиотеката изключват този файл, затова той не е сканиран."
+      "value": "Сканиранията пропускат този път, защото файлът или някоя папка е скрита или правило за игнориране на библиотеката го изключва."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [
@@ -72302,6 +72302,12 @@
     {
       "type": 0,
       "value": "Настройване"
+    }
+  ],
+  "web.admin.settings.markers.provider.sharingOnly": [
+    {
+      "type": 0,
+      "value": "Само споделяне"
     }
   ],
   "web.admin.settings.markers.provider.statsAcceptanceRate": [

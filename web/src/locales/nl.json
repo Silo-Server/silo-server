@@ -9860,7 +9860,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "De ignore-bestanden van de bibliotheek sluiten dit bestand uit, dus het is niet gescand."
+      "value": "Scans slaan dit pad over omdat het bestand of een map verborgen is, of omdat een negeerregel van de bibliotheek het uitsluit."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [
@@ -71790,6 +71790,12 @@
     {
       "type": 0,
       "value": "Instellen"
+    }
+  ],
+  "web.admin.settings.markers.provider.sharingOnly": [
+    {
+      "type": 0,
+      "value": "Alleen delen"
     }
   ],
   "web.admin.settings.markers.provider.statsAcceptanceRate": [
