@@ -1,0 +1,46 @@
+{
+  "tmdb_linked": true,
+  "items": [
+    {
+      "media_type": "movie",
+      "tmdb_id": 949,
+      "title": "Heat",
+      "year": 1995,
+      "release_date": "1995-12-15",
+      "vote_average": 8.2,
+      "availability": "missing",
+      "request": {
+        "requestable": true,
+        "following": false,
+        "requested_by_viewer": false
+      },
+      "in_watchlist": false,
+      "roles": [
+        "Lead Detective",
+        "Producer"
+      ]
+    },
+    {
+      "media_type": "movie",
+      "tmdb_id": 950,
+      "title": "Heat",
+      "year": 1995,
+      "release_date": "1995-12-15",
+      "vote_average": 8.2,
+      "availability": "missing",
+      "request": {
+        "requestable": true,
+        "following": false,
+        "requested_by_viewer": false
+      },
+      "in_watchlist": false,
+      "roles": [
+        "Lead Detective",
+        "Producer"
+      ]
+    }
+  ],
+  "page": {
+    "has_more": false
+  }
+}

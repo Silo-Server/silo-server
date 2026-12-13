@@ -815,6 +815,8 @@ func requestProblem(err error) *Problem {
 			return NewProblem(TypeDependencyUnavailable, unreachable.Detail)
 		}
 		return NewProblem(TypeDependencyUnavailable, "The request integration could not be reached.")
+	case errors.Is(err, mediarequests.ErrTMDBUnavailable):
+		return NewProblem(TypeDependencyUnavailable, "TMDB could not be reached; try again shortly.").WithRetryAfter(30)
 	}
 	return NewProblem(TypeInternalError, "An unexpected error occurred.")
 }

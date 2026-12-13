@@ -2,8 +2,9 @@
  * Viewer-facing people reads and the coalescing refresh action on the v2
  * contract. Person IDs stay strings so links preserve their full precision.
  */
-import type { Person, UpdatePersonRequest } from "@/api/types";
+import type { Person, RequestMediaResult, UpdatePersonRequest } from "@/api/types";
 import { personFromV2 } from "@/api/v2/catalog";
+import type { components } from "@/api/v2/schema";
 import { v2, type V2Result, type V2Query } from "@/api/v2/request";
 
 export type PersonRefreshResult = V2Result<"POST /api/v2/catalog/people/{id}/refresh">;
@@ -70,4 +71,41 @@ export async function adminUpdatePerson(id: string, data: UpdatePersonRequest): 
       retryAuthentication: false,
     }),
   );
+}
+
+type WirePersonMissingTitles = components["schemas"]["PersonMissingTitles"];
+/**
+ * A title outside the library, as a Discover result with the person's roles
+ * on it. The wire types media_type as a string; it is the same
+ * "movie" | "series" union RequestMediaResult carries.
+ */
+export type PersonMissingTitle = RequestMediaResult &
+  Pick<WirePersonMissingTitles["items"][number], "roles">;
+export type PersonMissingTitles = Omit<WirePersonMissingTitles, "items"> & {
+  items: PersonMissingTitle[];
+};
+
+/** Whether the server lists a person's titles that are not in the library. */
+export function getPersonMissingTitlesCapability(options?: Pick<RequestInit, "signal">) {
+  return v2("GET /api/v2/capabilities/person-missing-titles", {
+    signal: options?.signal ?? undefined,
+  });
+}
+
+/**
+ * A page of the person's TMDB movies and series the library does not have, as request
+ * cards with the person's roles. Requests being off keeps the list; each card
+ * without an active request then reads requests_disabled.
+ */
+export function getPersonMissingTitles(
+  id: string,
+  mediaType: "movie" | "series" | undefined,
+  cursor: string | undefined,
+  options?: Pick<RequestInit, "signal">,
+): Promise<PersonMissingTitles> {
+  return v2("GET /api/v2/catalog/people/{id}/missing-titles", {
+    path: { id },
+    query: { media_type: mediaType, cursor },
+    signal: options?.signal ?? undefined,
+  }) as Promise<PersonMissingTitles>;
 }

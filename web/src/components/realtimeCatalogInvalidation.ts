@@ -1,4 +1,4 @@
-import type { QueryClient } from "@tanstack/react-query";
+import { matchQuery, type Query, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import {
   adminKeys,
   calendarKeys,
@@ -42,6 +42,16 @@ export function invalidateCatalogState(
   if (libraryId !== undefined) {
     void queryClient.invalidateQueries({ queryKey: sectionKeys.home(), refetchType: "none" });
   }
+  // A new title can leave a person's missing list. Every open person page
+  // would reload it at once, so it waits for the next visit or window focus
+  // (PersonMissingTitles turns focus refetching on for it). Reading another
+  // page marks the list fresh again, so a title the library gained may stay
+  // offered for up to the list's stale time after its last page loaded; the
+  // server refuses its request as already available.
+  void queryClient.invalidateQueries({
+    queryKey: requestKeys.personMissingAll(),
+    refetchType: "none",
+  });
   void invalidateMediaSurfaceQueries(queryClient, {
     itemId,
     libraryId,
@@ -91,8 +101,65 @@ export function invalidateAccessDependentState(
     downloadKeys.all,
     profileKeys.list(),
   ]) {
-    void queryClient.invalidateQueries({ queryKey });
+    void queryClient.invalidateQueries({
+      queryKey,
+      predicate: (query) => !isPersonMissingState(query),
+    });
   }
+  void refreshPersonMissingCapability(queryClient);
+  void restartPersonMissingLists(queryClient);
+}
+
+/** The missing lists and the check deciding whether the profile may use them. */
+export const isPersonMissingState = (query: Query) =>
+  matchQuery({ queryKey: requestKeys.personMissingAll() }, query) ||
+  matchQuery({ queryKey: requestKeys.personMissingCapability() }, query);
+
+/**
+ * After a socket gap, or a person read that finds the person hidden, an
+ * access change may have gone unannounced. The lists
+ * restart at once, so titles above a lowered rating limit leave the screen
+ * without waiting on other reads; whether the profile may use them at all
+ * (its request block, cached for the session) and whether requests are on,
+ * which decides what the cards offer, are read again alongside.
+ */
+export async function recoverPersonMissingState(queryClient: QueryClient) {
+  await Promise.all([
+    restartPersonMissingLists(queryClient),
+    refreshPersonMissingCapability(queryClient),
+    readQueryAgain(queryClient, requestKeys.status()),
+  ]);
+}
+
+/**
+ * Reads a query again for the access after a change. A read still in flight
+ * answers for the access before it, and a refetch of a query without data yet
+ * would join it, so it is cancelled first.
+ */
+export async function readQueryAgain(queryClient: QueryClient, queryKey: QueryKey) {
+  const filters = { queryKey, exact: true };
+  if (queryClient.getQueryCache().findAll(filters).length === 0) return;
+  await queryClient.cancelQueries(filters);
+  await queryClient.invalidateQueries(filters);
+}
+
+/** Reads the request-block check for the missing lists again. */
+function refreshPersonMissingCapability(queryClient: QueryClient) {
+  return readQueryAgain(queryClient, requestKeys.personMissingCapability());
+}
+
+/**
+ * A person's missing list answers for the profile's rating limit, so after
+ * an access change its pages (and any read still in flight, which a refetch
+ * would join rather than replace) are dropped, and shown lists load again
+ * from the first page. A list whose reload fails shows the load error rather
+ * than titles the profile may no longer see.
+ */
+async function restartPersonMissingLists(queryClient: QueryClient) {
+  const filters = { queryKey: requestKeys.personMissingAll() };
+  if (queryClient.getQueryCache().findAll(filters).length === 0) return;
+  await queryClient.cancelQueries(filters);
+  await queryClient.resetQueries(filters);
 }
 
 /**

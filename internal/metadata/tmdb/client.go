@@ -65,6 +65,7 @@ type Client struct {
 	findCache            *cache.TTLCache[*[]MediaResult]
 	certificationCache   *cache.TTLCache[string]
 	mediaDetailCache     *cache.TTLCache[*MediaDetail]
+	personCreditsCache   *cache.TTLCache[*[]PersonCredit]
 	cacheGroup           singleflight.Group
 	flightsMu            sync.Mutex
 	flights              map[string]*sharedFlight
@@ -105,6 +106,7 @@ func NewClientWithLimiter(apiKey string, limiter Limiter) *Client {
 		findCache:            cache.NewTTLCache[*[]MediaResult](),
 		certificationCache:   cache.NewTTLCache[string](),
 		mediaDetailCache:     cache.NewTTLCache[*MediaDetail](),
+		personCreditsCache:   cache.NewBoundedTTLCache[*[]PersonCredit](maxCachedPersonCredits),
 		responseCacheTTL:     defaultResponseCacheTTL,
 	}
 }
@@ -128,6 +130,9 @@ func (c *Client) Close() {
 	if c.externalIDCache != nil {
 		c.externalIDCache.Close()
 	}
+	if c.personCreditsCache != nil {
+		c.personCreditsCache.Close()
+	}
 	if c.findCache != nil {
 		c.findCache.Close()
 	}
@@ -143,6 +148,12 @@ func (c *Client) Close() {
 // exponential backoff on 5xx/429, and JSON decoding into dest. Every attempt
 // waits on the limiter.
 func (c *Client) doGet(ctx context.Context, path string, dest any) error {
+	return c.doGetLimited(ctx, path, dest, maxResponseBody)
+}
+
+// doGetLimited is doGet for an answer that may be larger than most: it
+// decodes at most limit bytes.
+func (c *Client) doGetLimited(ctx context.Context, path string, dest any, limit int64) error {
 	sep := "?"
 	if strings.Contains(path, "?") {
 		sep = "&"
@@ -211,7 +222,7 @@ func (c *Client) doGet(ctx context.Context, path string, dest any) error {
 			return errors.Join(notFound, fmt.Errorf("tmdb: HTTP %d", resp.StatusCode))
 		}
 
-		decodeErr := json.NewDecoder(io.LimitReader(resp.Body, maxResponseBody)).Decode(dest)
+		decodeErr := json.NewDecoder(io.LimitReader(resp.Body, limit)).Decode(dest)
 		resp.Body.Close()
 		if decodeErr != nil {
 			return fmt.Errorf("tmdb: decode response: %w", decodeErr)
@@ -1836,6 +1847,33 @@ func (c *Client) FindByExternalID(ctx context.Context, source, externalID string
 		return nil, err
 	}
 	return c.fetchFind(ctx, path)
+}
+
+// FindTMDBID returns the TMDB ID of the movie or series (mediaType "movie" or
+// "series") known by imdbID or tvdbID, trying the ID that identifies
+// mediaType best first: TVDB for a series, IMDb for a movie. It answers 0 when
+// TMDB knows neither or the lookups fail; only cancellation is an error.
+// Lookups are cached as FindByExternalIDCached's are.
+func (c *Client) FindTMDBID(ctx context.Context, mediaType, imdbID, tvdbID string) (int, error) {
+	lookups := [][2]string{{ExternalSourceIMDb, imdbID}, {ExternalSourceTVDB, tvdbID}}
+	if mediaType == "series" {
+		lookups[0], lookups[1] = lookups[1], lookups[0]
+	}
+	for _, lookup := range lookups {
+		if lookup[1] == "" {
+			continue
+		}
+		results, err := c.FindByExternalIDCached(ctx, lookup[0], lookup[1])
+		if err != nil {
+			continue
+		}
+		for _, result := range results {
+			if result.MediaType == mediaType {
+				return result.ID, nil
+			}
+		}
+	}
+	return 0, ctx.Err()
 }
 
 // FindByExternalIDCached is FindByExternalID for lookups that recur, such as

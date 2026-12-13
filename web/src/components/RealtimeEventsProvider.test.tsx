@@ -16,7 +16,7 @@ import {
   useRealtimeEventsActions,
   type RealtimeEventsActionsContextValue,
 } from "./realtimeEventsContext";
-import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, QueryObserver, useQuery } from "@tanstack/react-query";
 import { act, cleanup, render, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
@@ -1842,6 +1842,119 @@ describe("RealtimeEventsProvider", () => {
       expect(mockState.refreshAccount).toHaveBeenCalledTimes(1);
     });
 
+    it.each([
+      ["the hide closed the socket", "grace"],
+      ["a suspended page replaces the socket", "suspended"],
+      ["the socket dropped and waits to reconnect", "dropped"],
+    ])(
+      "drops a person's missing lists on return and again at the reconnect when %s",
+      async (_, gap) => {
+        // An access change missed meanwhile can change a person's missing list.
+        // The return drops it even if the socket never comes back; until one is
+        // up, a change can still go unannounced, so the reconnect's hello drops
+        // it again.
+        const queryClient = new QueryClient();
+        const missingKey = requestKeys.personMissing("7", "movie");
+        queryClient.setQueryData(missingKey, { pages: [], pageParams: [] });
+        const { show } = await mount(queryClient);
+        await act(async () => {
+          FakeWebSocket.instances[0]!.emitMessage({ type: "hello" });
+        });
+
+        await show(false);
+        if (gap === "suspended") {
+          vi.setSystemTime(Date.now() + HIDDEN_EVENTS_SOCKET_GRACE_MS);
+        } else if (gap === "grace") {
+          await act(async () => {
+            vi.advanceTimersByTime(HIDDEN_EVENTS_SOCKET_GRACE_MS);
+          });
+        } else {
+          await act(async () => {
+            FakeWebSocket.instances[0]!.emitClose();
+          });
+        }
+        await show(true);
+        await vi.waitFor(() => expect(queryClient.getQueryData(missingKey)).toBeUndefined());
+
+        queryClient.setQueryData(missingKey, { pages: [], pageParams: [] });
+        await act(async () => {
+          vi.advanceTimersByTime(10_000);
+        });
+        await act(async () => {
+          FakeWebSocket.instances.at(-1)!.emitMessage({ type: "hello" });
+        });
+        await vi.waitFor(() => expect(queryClient.getQueryData(missingKey)).toBeUndefined());
+      },
+    );
+
+    it("drops a person's missing lists only once when the socket came back during a short hide", async () => {
+      const queryClient = new QueryClient();
+      const missingKey = requestKeys.personMissing("7", "movie");
+      queryClient.setQueryData(missingKey, { pages: [], pageParams: [] });
+      const { show } = await mount(queryClient);
+      await act(async () => {
+        FakeWebSocket.instances[0]!.emitMessage({ type: "hello" });
+      });
+      await show(false);
+      await act(async () => {
+        FakeWebSocket.instances[0]!.emitClose();
+        vi.advanceTimersByTime(1_000);
+      });
+      await act(async () => {
+        FakeWebSocket.instances[1]!.emitMessage({ type: "hello" });
+      });
+      await vi.waitFor(() => expect(queryClient.getQueryData(missingKey)).toBeUndefined());
+
+      queryClient.setQueryData(missingKey, { pages: [], pageParams: [] });
+      await show(true);
+      await act(async () => {
+        for (let i = 0; i < 10; i++) await Promise.resolve();
+      });
+      expect(queryClient.getQueryData(missingKey)).toBeDefined();
+    });
+
+    it("drops a person's missing lists on a short return while the ticket mint fails", async () => {
+      // No socket came up, so an access change made meanwhile sent no event.
+      const ticket = vi.mocked(fetch).getMockImplementation()!;
+      vi.mocked(fetch).mockImplementation(async (input, init) =>
+        String(input).endsWith("/api/v2/events/ws-ticket")
+          ? new Response("bad gateway", { status: 502 })
+          : ticket(input, init),
+      );
+      const queryClient = new QueryClient();
+      const missingKey = requestKeys.personMissing("7", "movie");
+      queryClient.setQueryData(missingKey, { pages: [], pageParams: [] });
+      const { show } = await mount(queryClient);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(queryClient.getQueryData(missingKey)).toBeDefined();
+
+      await show(false);
+      await show(true);
+      await vi.waitFor(() => expect(queryClient.getQueryData(missingKey)).toBeUndefined());
+    });
+
+    it("drops a person's missing lists when a socket that lived through a hide drops later", async () => {
+      // A resumed phone browser can report the dead socket only after the
+      // page is visible again; no socket comes back to announce a change.
+      const queryClient = new QueryClient();
+      const missingKey = requestKeys.personMissing("7", "movie");
+      queryClient.setQueryData(missingKey, { pages: [], pageParams: [] });
+      const { show } = await mount(queryClient);
+      await act(async () => {
+        FakeWebSocket.instances[0]!.emitMessage({ type: "hello" });
+      });
+      await show(false);
+      await show(true);
+      expect(queryClient.getQueryData(missingKey)).toBeDefined();
+
+      await act(async () => {
+        FakeWebSocket.instances[0]!.emitClose();
+      });
+      await vi.waitFor(() => expect(queryClient.getQueryData(missingKey)).toBeUndefined());
+    });
+
     it("catches up after a long suspension even when the grace timer never ran", async () => {
       const { refetchQueries, show } = await mount();
 
@@ -1931,6 +2044,97 @@ describe("RealtimeEventsProvider", () => {
       await show(true);
       expect(refetchQueries).toHaveBeenCalledTimes(1);
     });
+
+    it("drops a person's missing lists once a dropped socket reconnects while visible", async () => {
+      // An access change made during the drop sends no event; the missing
+      // lists answer for the profile's rating limit, so they load afresh.
+      const client = new QueryClient();
+      const missingKey = requestKeys.personMissing("7", undefined);
+      client.setQueryData(missingKey, { pages: [], pageParams: [] });
+      // Whether the profile may use the list (its request block) is shown
+      // too, and is read again.
+      const capability = vi.fn(async () => ({ allowed: false }));
+      const capabilityObserver = new QueryObserver(client, {
+        queryKey: requestKeys.personMissingCapability(),
+        queryFn: capability,
+        staleTime: Infinity,
+      });
+      const unsubscribe = capabilityObserver.subscribe(() => undefined);
+      onTestFinished(unsubscribe);
+      // So is whether requests are on, which decides what its cards offer.
+      const status = vi.fn(async () => ({ requests_enabled: true }));
+      const statusObserver = new QueryObserver(client, {
+        queryKey: requestKeys.status(),
+        queryFn: status,
+        staleTime: Infinity,
+      });
+      onTestFinished(statusObserver.subscribe(() => undefined));
+      const { refetchQueries } = await mount(client);
+      refetchQueries.mockRestore();
+      await vi.waitFor(() => expect(capability).toHaveBeenCalledTimes(1));
+      await act(async () => {
+        FakeWebSocket.instances[0]!.emitMessage({ type: "hello" });
+      });
+      expect(client.getQueryData(missingKey)).toBeDefined();
+      await act(async () => {
+        FakeWebSocket.instances[0]!.emitClose();
+        vi.advanceTimersByTime(1_000);
+      });
+      expect(client.getQueryData(missingKey)).toBeDefined();
+
+      await act(async () => {
+        FakeWebSocket.instances[1]!.emitMessage({ type: "hello" });
+      });
+      await vi.waitFor(() => expect(client.getQueryData(missingKey)).toBeUndefined());
+      expect(capability).toHaveBeenCalledTimes(2);
+      expect(status).toHaveBeenCalledTimes(2);
+    });
+
+    const hello = (index: number) => () =>
+      FakeWebSocket.instances[index]!.emitMessage({ type: "hello" });
+    const drop = (index: number) => () => {
+      FakeWebSocket.instances[index]!.emitClose();
+      vi.advanceTimersByTime(10_000);
+    };
+    const accessChange = (index: number) => () => {
+      FakeWebSocket.instances[index]!.emitClose(EVENTS_ACCESS_CHANGED_CLOSE_CODE);
+      vi.advanceTimersByTime(0);
+    };
+    it.each([
+      ["the first connection failed", [drop(0)], 1, true],
+      ["an access change's reconnect failed", [hello(0), accessChange(0), drop(1)], 2, true],
+      // A second change before the reconnect sends no event either.
+      ["an access change's reconnect succeeds", [hello(0), accessChange(0)], 1, true],
+    ])(
+      "reads a person page's request-block check again at the hello after %s",
+      async (_, steps, last, rereads) => {
+        // An access change made while no socket was up sends no event.
+        const client = new QueryClient();
+        const capability = vi.fn(async () => ({ allowed: true }));
+        const observer = new QueryObserver(client, {
+          queryKey: requestKeys.personMissingCapability(),
+          queryFn: capability,
+          staleTime: Infinity,
+        });
+        onTestFinished(observer.subscribe(() => undefined));
+        const { refetchQueries } = await mount(client);
+        refetchQueries.mockRestore();
+        await vi.waitFor(() => expect(capability).toHaveBeenCalledTimes(1));
+        const settle = () =>
+          act(async () => {
+            for (let i = 0; i < 10; i++) await Promise.resolve();
+          });
+        for (const step of steps) {
+          await act(async () => step());
+          await settle();
+        }
+        const before = capability.mock.calls.length;
+
+        await act(async () => hello(last)());
+        await settle();
+        expect(capability.mock.calls.length - before).toBe(rereads ? 1 : 0);
+      },
+    );
 
     it("refreshes cached Home rows once after resubscribing while visible", async () => {
       setProfileId("profile-1");

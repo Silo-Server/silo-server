@@ -25,6 +25,9 @@ type fakeCatalogActions struct {
 	lastMediaScope string
 	refreshed      []int64
 	personReads    []bool
+	// noTMDB serves people without a TMDB ID; tmdbID, when set, replaces it.
+	noTMDB bool
+	tmdbID string
 }
 
 func (f *fakeCatalogActions) TrailerRefreshCapability() handlers.TrailerRefreshCapabilityView {
@@ -110,7 +113,14 @@ func (f *fakeCatalogActions) Person(_ context.Context, id int64, queueRefresh bo
 	if !fakePersonVisible(id, filter) {
 		return handlers.PersonView{}, &handlers.APIError{Status: http.StatusNotFound, Code: "not_found", Message: "person not found"}
 	}
-	return fakePerson(id), nil
+	person := fakePerson(id)
+	if f.noTMDB {
+		person.TmdbID = ""
+	}
+	if f.tmdbID != "" {
+		person.TmdbID = f.tmdbID
+	}
+	return person, nil
 }
 
 func (f *fakeCatalogActions) RefreshPerson(_ context.Context, userID int, id int64, filter catalogpkg.AccessFilter) error {

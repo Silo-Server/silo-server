@@ -8838,6 +8838,28 @@
       "body_file": "get_person_invalid_id.json"
     },
     {
+      "name": "get_person_missing_titles_capability_ok",
+      "operation_id": "getPersonMissingTitlesCapability",
+      "scenario": "The person missing-titles capability document.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/capabilities/person-missing-titles",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "private, no-cache",
+        "Content-Type": "application/json",
+        "ETag": "W/\"f34389bf8b5d1fd8ca5a437243f53e1f262d768af1139895df346d2e12d413fc\""
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/PersonMissingTitlesCapability",
+      "body_file": "get_person_missing_titles_capability_ok.json"
+    },
+    {
       "name": "get_person_ok",
       "operation_id": "getPerson",
       "scenario": "One person with a presigned photo.",
@@ -11691,6 +11713,48 @@
       "response_media_type": "application/problem+json",
       "schema": "#/components/schemas/Problem",
       "body_file": "list_people_profile_header_required.json"
+    },
+    {
+      "name": "list_person_missing_titles_not_found",
+      "operation_id": "listPersonMissingTitles",
+      "scenario": "A person the viewer cannot see.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog/people/8/missing-titles",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 404,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "list_person_missing_titles_not_found.json"
+    },
+    {
+      "name": "list_person_missing_titles_ok",
+      "operation_id": "listPersonMissingTitles",
+      "scenario": "A person's TMDB credits the library does not have, as request cards with the person's roles.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog/people/7/missing-titles",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/PersonMissingTitles",
+      "body_file": "list_person_missing_titles_ok.json"
     },
     {
       "name": "list_plugin_settings_authentication_required",

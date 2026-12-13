@@ -42,6 +42,14 @@ type DiscoverProps = {
   onToggleWatchlist?: () => void;
   /** Disables the hover watchlist action while a change is in flight. */
   isWatchlistPending?: boolean;
+  /** Requests the title from a hover action; shown only while the title is requestable. */
+  onRequest?: () => void;
+  /** Shows the hover request action as sending. */
+  isRequesting?: boolean;
+  /** A line below the caption, such as the person's roles on a person page. */
+  detail?: string;
+  /** Links the card to the title's request page. Default true; pass false when that page would refuse the viewer. */
+  linked?: boolean;
   /** When true, fills the parent (use inside grids). Default: the viewer's carousel card width. */
   fluid?: boolean;
 };
@@ -79,6 +87,10 @@ export default function RequestPosterCard(props: RequestPosterCardProps) {
       item={props.item}
       onToggleWatchlist={props.onToggleWatchlist}
       isWatchlistPending={props.isWatchlistPending}
+      onRequest={props.onRequest}
+      isRequesting={props.isRequesting}
+      detail={props.detail}
+      linked={props.linked}
       fluid={props.fluid}
     />
   );
@@ -88,9 +100,16 @@ function DiscoverCard({
   item,
   onToggleWatchlist,
   isWatchlistPending,
+  onRequest,
+  isRequesting,
+  detail,
+  linked = true,
   fluid,
 }: Omit<DiscoverProps, "variant">) {
   const requestable = item.request.requestable;
+  // With requests off server-wide every card would carry the same badge;
+  // the surface says so once instead, and the posters stay undimmed.
+  const requestsOff = !requestable && item.request.reason === "requests_disabled";
   const availableInLibrary = item.availability === "available" && !item.request.status;
   const state: RequestDisplayState | undefined = item.request.status
     ? requestDisplayState(item.request.status, undefined, item.request.state)
@@ -104,13 +123,14 @@ function DiscoverCard({
       mediaType={item.media_type}
       year={item.year}
       posterPath={item.poster_path}
-      href={requestDetailHref(item.media_type, item.tmdb_id)}
+      // The title page refuses discovery with requests off.
+      href={linked && !requestsOff ? requestDetailHref(item.media_type, item.tmdb_id) : undefined}
       fluid={fluid}
-      dim={!requestable}
+      dim={!requestable && !requestsOff}
       badge={
         state ? (
           <RequestStatusBadge state={state} overlay className={BADGE_CLASS} />
-        ) : !requestable ? (
+        ) : !requestable && !requestsOff ? (
           <RequestReasonBadge reason={item.request.reason} overlay className={BADGE_CLASS} />
         ) : null
       }
@@ -124,7 +144,18 @@ function DiscoverCard({
           />
         ) : null
       }
-    />
+      centerAction={
+        requestable && onRequest ? (
+          <RequestAction title={item.title} pending={Boolean(isRequesting)} onRequest={onRequest} />
+        ) : null
+      }
+    >
+      {detail ? (
+        <p dir="auto" className={DETAIL_CLASS} title={detail}>
+          {detail}
+        </p>
+      ) : null}
+    </ExternalTitleCard>
   );
 }
 
@@ -208,18 +239,22 @@ function ExternalTitleCard({
   dim,
   badge,
   cornerAction,
+  centerAction,
   children,
 }: {
   title: string;
   mediaType: RequestMediaType;
   year?: number;
   posterPath?: string;
-  href: string;
+  /** The title's page; without one the card is not a link. */
+  href?: string;
   fluid?: boolean;
   dim?: boolean;
   badge?: ReactNode;
   /** A hover action in the poster's bottom-right corner, where library cards keep their menu. */
   cornerAction?: ReactNode;
+  /** A hover action centred on the poster, such as Request. */
+  centerAction?: ReactNode;
   /** Request details below the caption; pass null for none. */
   children?: ReactNode;
 }) {
@@ -236,11 +271,7 @@ function ExternalTitleCard({
       )}
     >
       <div className="group/media relative">
-        <ViewTransitionLink
-          to={href}
-          aria-label={label}
-          className="block overflow-hidden rounded-xl"
-        >
+        <OptionalLink href={href} aria-label={label} className="block overflow-hidden rounded-xl">
           <MediaCardArtwork
             src={tmdbImageURL(posterPath)}
             alt={title}
@@ -248,12 +279,13 @@ function ExternalTitleCard({
             lazy
             dim={dim}
           />
-        </ViewTransitionLink>
+        </OptionalLink>
         {badge ? (
           <div className="pointer-events-none absolute inset-x-2 top-2 z-10 flex items-center">
             {badge}
           </div>
         ) : null}
+        {centerAction}
         {cornerAction ? (
           // eslint-disable-next-line silo/no-physical-direction -- on the poster artwork, which doesn't mirror; matches CardOverlays and CardWatchStatus
           <div className="absolute right-1.5 bottom-1.5 z-20 sm:right-2.5 sm:bottom-2.5">
@@ -262,16 +294,40 @@ function ExternalTitleCard({
         ) : null}
       </div>
       <div className={MEDIA_CARD_CAPTION_CLASS}>
-        <ViewTransitionLink to={href} dir="auto" className={MEDIA_CARD_TITLE_CLASS}>
+        <OptionalLink href={href} dir="auto" className={MEDIA_CARD_TITLE_CLASS}>
           {title}
-        </ViewTransitionLink>
-        <ViewTransitionLink to={href} className={MEDIA_CARD_META_CLASS}>
+        </OptionalLink>
+        <OptionalLink href={href} className={MEDIA_CARD_META_CLASS}>
           {meta}
-        </ViewTransitionLink>
+        </OptionalLink>
         {children}
       </div>
     </div>
   );
+}
+
+/** A link to href, or a plain block with the same look when there is none. */
+function OptionalLink({
+  href,
+  children,
+  ...props
+}: {
+  href?: string;
+  children: ReactNode;
+  className?: string;
+  dir?: string;
+  "aria-label"?: string;
+}) {
+  if (href) {
+    return (
+      <ViewTransitionLink to={href} {...props}>
+        {children}
+      </ViewTransitionLink>
+    );
+  }
+  // A plain block has no role to name; the poster's alt text names it.
+  const { "aria-label": _label, ...rest } = props;
+  return <div {...rest}>{children}</div>;
 }
 
 /** The centred hover Request action on a watchlist title's poster card. */

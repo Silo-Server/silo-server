@@ -2003,7 +2003,7 @@ func (s *Service) hydratePresenceCandidate(ctx context.Context, mediaType MediaT
 }
 
 func (s *Service) hydratePresenceCandidates(ctx context.Context, mediaType MediaType, candidates []PresenceCandidate) []PresenceCandidate {
-	if len(candidates) == 0 {
+	if len(candidates) == 0 || tmdbOnlyPresence(ctx) {
 		return candidates
 	}
 	if _, ok := s.tmdb.(TMDBExternalIDClient); !ok {

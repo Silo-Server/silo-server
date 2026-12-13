@@ -22,6 +22,7 @@ func TestAPIKeyScopesAllow(t *testing.T) {
 	both := []string{auth.ScopeAdminUsers, auth.ScopeAdminAccessGroupsRead}
 	monitor := []string{auth.ScopeAdminMonitorRead}
 	control := []string{auth.ScopeAdminSessionsControl}
+	catalog := []string{auth.ScopeCatalogRead}
 
 	tests := []struct {
 		name   string
@@ -32,6 +33,11 @@ func TestAPIKeyScopesAllow(t *testing.T) {
 	}{
 		{"unscoped allows anything", nil, http.MethodPost, "/api/v2/admin/settings", true},
 		{"empty scopes allow anything", []string{}, http.MethodGet, "/api/v2/watch/home", true},
+
+		// A person's missing titles are part of the person page.
+		{"catalog person missing titles", catalog, http.MethodGet, "/api/v2/catalog/people/7/missing-titles", true},
+		{"catalog person missing titles capability", catalog, http.MethodGet, "/api/v2/capabilities/person-missing-titles", true},
+		{"catalog denies person subpaths", catalog, http.MethodGet, "/api/v2/catalog/people/7/missing-titles/x", false},
 
 		{"users list", users, http.MethodGet, "/api/v2/admin/users", true},
 		{"users create", users, http.MethodPost, "/api/v2/admin/users", true},

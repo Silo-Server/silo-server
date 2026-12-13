@@ -50,6 +50,8 @@ import {
 import {
   createCatalogInvalidationScheduler,
   invalidateAccessDependentState,
+  recoverPersonMissingState,
+  isPersonMissingState,
   invalidateCatalogState,
   userStateChangeAffectsSectionMembership,
 } from "@/components/realtimeCatalogInvalidation";
@@ -120,7 +122,7 @@ const CATALOG_ITEM_CHANGED_EVENTS = new Set([
 ]);
 
 // Everything that shows a title's request state: the request list, title
-// pages, Discover, and request search results. The feature status and brand
+// pages, Discover, request search results, and a person's missing titles. The feature status and brand
 // lists don't depend on it.
 const REQUEST_STATE_QUERIES: QueryFilters[] = [
   { queryKey: requestKeys.mineAll() },
@@ -128,6 +130,7 @@ const REQUEST_STATE_QUERIES: QueryFilters[] = [
   { queryKey: requestKeys.discovery() },
   { queryKey: requestKeys.discoverBrowseAll() },
   { queryKey: requestKeys.searchAll() },
+  { queryKey: requestKeys.personMissingAll() },
 ];
 
 function isRequestNotification(notification: Pick<AppNotification, "type">) {
@@ -654,6 +657,12 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
   // An unexpected drop on a visible page is not caught up at once, but the
   // next return from a hide catches up the frames it lost.
   const droppedSinceCatchUpRef = useRef(false);
+  // Set whenever no socket is up to announce an access change: a connection
+  // that failed or dropped unannounced, a socket closed for a long hide or
+  // replaced after one, or one closed for an announced access change. A
+  // return from a hide recovers what depends on access while it is set; the
+  // next hello recovers again and clears it, as does sign-out.
+  const accessMayHaveChangedRef = useRef(false);
   const watchStateCatchUpRef = useRef<ProfileRequestContextSnapshot | null>(null);
   const homeProgressRefreshRef = useRef<{
     timer: number;
@@ -1043,6 +1052,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
     hiddenAtRef.current = null;
     if (!authenticatedUserID) {
       shouldCatchUpOnFocusRef.current = false;
+      accessMayHaveChangedRef.current = false;
       watchStateCatchUpRef.current = null;
       watchStateScopeRef.current = null;
       watchStateMissedFramesRef.current = false;
@@ -1053,10 +1063,20 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
     // missed, and the socket may have died without a close event: replace it.
     if (hiddenAt !== null && Date.now() - hiddenAt >= HIDDEN_EVENTS_SOCKET_GRACE_MS) {
       shouldCatchUpOnFocusRef.current = true;
+      accessMayHaveChangedRef.current = true;
       if (socketRef.current) {
         watchStateMissedFramesRef.current = true;
         setSocketGeneration((generation) => generation + 1);
       }
+    }
+    // Any return from a hide recovers an open gap now, rather than at a
+    // hello that may never come, and so does a catch-up for a socket that
+    // turned out dead after the return. Until a socket is up again, an
+    // access change can still go unannounced, so the gap stays open for the
+    // reconnect's hello as well, which closes it (a socket that is up has
+    // already had its hello, so the gap is never open then).
+    if ((hiddenAt !== null || shouldCatchUpOnFocusRef.current) && accessMayHaveChangedRef.current) {
+      void recoverPersonMissingState(queryClient);
     }
     if (hiddenAt !== null && droppedSinceCatchUpRef.current) {
       shouldCatchUpOnFocusRef.current = true;
@@ -1111,7 +1131,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
     droppedSinceCatchUpRef.current = false;
     void queryClient.refetchQueries({
       type: "active",
-      predicate: (query) => !isDashboardQueryKey(query.queryKey),
+      predicate: (query) => !isDashboardQueryKey(query.queryKey) && !isPersonMissingState(query),
     });
     // The account record is not a query. An access change made while the
     // socket was down never sends access_changed: the reconnect's ticket
@@ -1147,6 +1167,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
     if (!keepSocketOpen) {
       // Frames sent from now on are missed; catch up when the page returns.
       shouldCatchUpOnFocusRef.current = true;
+      accessMayHaveChangedRef.current = true;
       watchStateMissedFramesRef.current = true;
       updateConnectionState("disconnected");
       return;
@@ -1245,6 +1266,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
         })
         .catch((error: unknown) => {
           if (closedByEffect || !authorityActive()) return;
+          accessMayHaveChangedRef.current = true;
           updateConnectionState("disconnected");
           scheduleReconnect(v2RetryDelayMs(error, 0));
         });
@@ -1259,6 +1281,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
           `silo.ticket.${ticket}`,
         ]);
       } catch {
+        accessMayHaveChangedRef.current = true;
         updateConnectionState("disconnected");
         scheduleReconnect();
         return;
@@ -1274,6 +1297,9 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
       const handleAccessChanged = () => {
         if (accessChangeHandled) return;
         accessChangeHandled = true;
+        // A further change before the reconnect sends no event either, so its
+        // hello recovers again.
+        accessMayHaveChangedRef.current = true;
         invalidateAccessDependentState(queryClient, {
           allowDashboardRefetch: allowDashboardRealtimeUpdatesRef.current,
         });
@@ -1302,6 +1328,10 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
           case "hello":
             helloReceivedRef.current = true;
             reconnectFailures = 0;
+            if (accessMayHaveChangedRef.current) {
+              accessMayHaveChangedRef.current = false;
+              void recoverPersonMissingState(queryClient);
+            }
             sendSubscribe();
             return;
           case "subscribed": {
@@ -1397,6 +1427,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
         } else if (!closedByEffect) {
           droppedSinceCatchUpRef.current = true;
           watchStateMissedFramesRef.current = true;
+          accessMayHaveChangedRef.current = true;
         }
         if (!closedByEffect && event.code === EVENTS_CREDENTIAL_INVALID_CLOSE_CODE) {
           // A revoked session fails the refresh and signs out, which ends
