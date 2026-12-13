@@ -3,6 +3,7 @@ package scanner
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -1303,7 +1304,7 @@ func (s *Scanner) scanPaths(
 		workerCtx = context.WithValue(ctx, batchConfirmationKey{}, true)
 	}
 	process := func(ctx context.Context, path string) {
-		action, updateReasons, processErr := s.processFile(ctx, path, folder, existingByPath, existingContentStatuses, rootInference.Assignments[path], groupInference.Assignments[path], subtitleCache, false)
+		action, updateReasons, processErr := s.processFile(ctx, path, folder, existingByPath, existingContentStatuses, rootInference.Assignments[path], groupInference.Assignments[path], subtitleCache, "")
 		if processErr != nil {
 			failedMoves.record(processErr)
 			slog.ErrorContext(ctx, "scanner: file processing failed", "component", "scanner", "path", path, "error", processErr)
@@ -3224,8 +3225,9 @@ func (s *Scanner) ScanFile(ctx context.Context, filePath string, folder *models.
 	if len(folder.Paths) > 1 {
 		ctx = withScopedScan(ctx, false)
 	}
+	scanID := rand.Text()
 	action, reasons, err := s.processFile(ctx, filePath, folder, existingByPath, existingContentStatuses,
-		rootInference.Assignments[cleanFile], groupInference.Assignments[cleanFile], newExternalSubtitleDirCache(folder.Type), true)
+		rootInference.Assignments[cleanFile], groupInference.Assignments[cleanFile], newExternalSubtitleDirCache(folder.Type), scanID)
 	if err != nil {
 		return err
 	}
@@ -3233,7 +3235,7 @@ func (s *Scanner) ScanFile(ctx context.Context, filePath string, folder *models.
 		// Nothing was cataloged, so no root or group is recorded for the path.
 		return s.reconcileRetiredNoVideoFile(ctx, folder, cleanFile, existingByPath[filePath])
 	}
-	if err := seedFileSnapshots(ctx, s.fileRepo.Pool(), folder, rootInference.Snapshots, groupInference, previous, providerCheckPending(previous) || slices.Contains(reasons, "moved")); err != nil {
+	if err := seedFileSnapshots(ctx, s.fileRepo.Pool(), folder, rootInference.Snapshots, groupInference, previous, scanID, providerCheckPending(previous) || slices.Contains(reasons, "moved")); err != nil {
 		return fmt.Errorf("recording snapshots for file: %w", err)
 	}
 	scopePath := filepath.Dir(filePath)
@@ -3507,7 +3509,7 @@ func (s *Scanner) processFile(
 	assignment fileRootAssignment,
 	groupAssignment fileGroupAssignment,
 	subtitleCache *externalSubtitleDirCache,
-	singleFile bool,
+	scanID string,
 ) (resultAction fileAction, resultWarnings []string, resultErr error) {
 	defer func() {
 		if resultAction != actionConfirm {
@@ -3574,9 +3576,9 @@ func (s *Scanner) processFile(
 			return 0, nil, err
 		}
 	}
-	departure := departedGroup(previous, groupAssignment, singleFile)
+	departure := departedGroup(previous, groupAssignment, scanID != "")
 	if pending || departure != nil {
-		groupAssignment, err = withProviderCheck(groupAssignment, departure)
+		groupAssignment, err = withProviderCheck(groupAssignment, departure, scanID)
 		if err != nil {
 			return 0, nil, fmt.Errorf("recording pending provider check for %s: %w", filePath, err)
 		}
@@ -3591,7 +3593,7 @@ func (s *Scanner) processFile(
 		// left it; that row takes its path back before anything probes the
 		// file onto the stand-in.
 		if existing.MissingSince != nil {
-			reclaimed, err := s.reclaimStandIn(ctx, folder, filePath, existing, fileSize, fileModifiedAt, assignment, groupAssignment, loadExternalSubs, singleFile)
+			reclaimed, err := s.reclaimStandIn(ctx, folder, filePath, existing, fileSize, fileModifiedAt, assignment, groupAssignment, loadExternalSubs, scanID)
 			if err != nil {
 				// Left for a later scan; see reclaimStandIn.
 				return 0, nil, err
@@ -3766,7 +3768,7 @@ func (s *Scanner) processFile(
 	hints := s.gatherHints(filePath)
 	fileHash := hints.FileHash
 
-	relinked, err := s.relinkMovedFile(ctx, folder, filePath, fileSize, fileModifiedAt, fileHash, assignment, groupAssignment, loadExternalSubs, singleFile)
+	relinked, err := s.relinkMovedFile(ctx, folder, filePath, fileSize, fileModifiedAt, fileHash, assignment, groupAssignment, loadExternalSubs, scanID)
 	if err != nil {
 		return 0, nil, fmt.Errorf("relinking moved file %s: %w", filePath, err)
 	}

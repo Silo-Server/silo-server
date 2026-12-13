@@ -108,12 +108,12 @@ func (s *Scanner) relinkMovedFile(
 	assignment fileRootAssignment,
 	groupAssignment fileGroupAssignment,
 	loadExternalSubs func() []ExternalSubtitleInfo,
-	singleFile bool,
+	scanID string,
 ) (bool, error) {
 	if fileHash == "" {
 		return false, nil
 	}
-	return s.tryRelinkMovedFile(ctx, folder, filePath, fileSize, fileModifiedAt, fileHash, assignment, groupAssignment, loadExternalSubs, nil, singleFile)
+	return s.tryRelinkMovedFile(ctx, folder, filePath, fileSize, fileModifiedAt, fileHash, assignment, groupAssignment, loadExternalSubs, nil, scanID)
 }
 
 // reclaimStandIn handles a file that appeared at a path held by a retitle's
@@ -141,7 +141,7 @@ func (s *Scanner) reclaimStandIn(
 	assignment fileRootAssignment,
 	groupAssignment fileGroupAssignment,
 	loadExternalSubs func() []ExternalSubtitleInfo,
-	singleFile bool,
+	scanID string,
 ) (bool, error) {
 	standInFor, exists, err := s.fileRepo.StandInFor(ctx, standIn.ID)
 	switch {
@@ -151,7 +151,7 @@ func (s *Scanner) reclaimStandIn(
 		// The missing row this scan read is gone, perhaps a stand-in the
 		// trash sweep took as its file came back; the path is free, so the
 		// file looks for its row as any new file does.
-		return s.relinkMovedFile(ctx, folder, filePath, fileSize, fileModifiedAt, s.gatherHints(filePath).FileHash, assignment, groupAssignment, loadExternalSubs, singleFile)
+		return s.relinkMovedFile(ctx, folder, filePath, fileSize, fileModifiedAt, s.gatherHints(filePath).FileHash, assignment, groupAssignment, loadExternalSubs, scanID)
 	case standInFor <= 0 || fileSize != standIn.FileSize:
 		// No stand-in, or not the bytes the stand-in's row recorded.
 		return false, nil
@@ -165,7 +165,7 @@ func (s *Scanner) reclaimStandIn(
 	// fence; the second attempt reads the row as it is now.
 	for range 2 {
 		var reclaimed bool
-		reclaimed, err = s.tryRelinkMovedFile(ctx, folder, filePath, fileSize, fileModifiedAt, fileHash, assignment, groupAssignment, loadExternalSubs, claim, singleFile)
+		reclaimed, err = s.tryRelinkMovedFile(ctx, folder, filePath, fileSize, fileModifiedAt, fileHash, assignment, groupAssignment, loadExternalSubs, claim, scanID)
 		if err == nil {
 			return reclaimed, nil
 		}
@@ -215,7 +215,7 @@ func (s *Scanner) tryRelinkMovedFile(
 	groupAssignment fileGroupAssignment,
 	loadExternalSubs func() []ExternalSubtitleInfo,
 	standIn *standInClaim,
-	singleFile bool,
+	scanID string,
 ) (bool, error) {
 	candidates, err := s.fileRepo.MovedFileCandidates(ctx, folder.ID, filePath, fileSize, fileHash)
 	if err != nil {
@@ -302,9 +302,9 @@ func (s *Scanner) tryRelinkMovedFile(
 			return false, &moveRecoveryError{source: moved.FilePath, err: err}
 		}
 	}
-	departure := departedGroup(moved, groupAssignment, singleFile)
-	if singleFile || pending {
-		groupAssignment, err = withProviderCheck(groupAssignment, departure)
+	departure := departedGroup(moved, groupAssignment, scanID != "")
+	if scanID != "" || pending {
+		groupAssignment, err = withProviderCheck(groupAssignment, departure, scanID)
 		if err != nil {
 			return false, &moveRecoveryError{source: moved.FilePath, err: err}
 		}

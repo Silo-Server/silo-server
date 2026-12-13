@@ -1059,6 +1059,20 @@ func checkInterruptedGroupChange(t *testing.T, retryMove, withSibling bool) {
 	if err != nil || moved.ContentGroupKey == groups[0].ContentGroupKey {
 		t.Fatalf("file change did not commit: %v", err)
 	}
+	if retryMove {
+		// An older scan of this same path and destination finishes after
+		// the interruption. It never saw the departure from Harbor.
+		overrides, err := scan.loadIdentityOverrides(ctx, folder.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files := []string{other}
+		roots := inferRootAssignments(files, folder.Type, folder.ID, nil, folder.Paths...)
+		stale := inferGroupAssignments(files, folder.Type, folder.ID, roots.Assignments, overrides)
+		if err := seedFileSnapshots(ctx, pool, folder, roots.Snapshots, stale, nil, "earlier-scan", true); err != nil {
+			t.Fatal(err)
+		}
+	}
 	paths := []string{sample}
 	if retryMove {
 		paths = []string{other, sample}
@@ -1066,6 +1080,15 @@ func checkInterruptedGroupChange(t *testing.T, retryMove, withSibling bool) {
 	for _, path := range paths {
 		if err := scan.ScanFile(ctx, path, folder); err != nil {
 			t.Fatal(err)
+		}
+		if path == other {
+			repaired, err := scan.fileRepo.GetByPath(ctx, path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if providerCheckPending(scanStateFromMediaFile(repaired)) {
+				t.Fatal("successful retry left the provider check pending")
+			}
 		}
 		got, err := NewScannedGroupRepository(pool).Get(ctx, folder.ID, groups[0].GroupKeyVersion, groups[0].ContentGroupKey)
 		if err != nil || got == nil || got.ImdbID != "" || got.TmdbID != "123" || got.BaseTitle != "Harbor" || got.BaseYear != 2025 {
