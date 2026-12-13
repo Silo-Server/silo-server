@@ -165,11 +165,16 @@ func newSnapshotTable[T any](name, scopeColumn string, scopePath func(*T) string
 	return table
 }
 
+// These are the reasons naming.InferGroupIdentity marks a file ambiguous.
+// An identity override settles that file even if its original name conflicted.
+const ambiguousFileSQL = `NOT (f.identity_json ? 'identity_override') AND
+	(f.identity_json->'reasons') ?| ARRAY[
+		'unrelated_title', 'episode_pattern', 'series_title_conflict',
+		'series_assignment_conflict', 'series_identity_missing'
+	]`
+
 // A file can reveal a conflict or carry a manual correction. Automatic
 // provider IDs have already been checked against the group's present files.
-// Clearing ambiguity also requires checking siblings for the conflict
-// reasons recorded by naming.InferGroupIdentity.
-// An identity override resolves a file even if its original name conflicted.
 func fileSnapshotConflict(table string, keys, values []snapshotColumnSpec) string {
 	if table == scannedGroupTable {
 		// Refresh an operator's match (including its removal) without
@@ -197,11 +202,7 @@ func fileSnapshotConflict(table string, keys, values []snapshotColumnSpec) strin
 						AND f.content_group_key = t.content_group_key AND f.missing_since IS NULL
 						AND f.file_path <> EXCLUDED.sample_file_path
 						AND CASE WHEN t.state = 'ambiguous' THEN
-							NOT (f.identity_json ? 'identity_override') AND
-							COALESCE((f.identity_json->'reasons') ?| ARRAY[
-								'unrelated_title', 'episode_pattern', 'series_title_conflict',
-								'series_assignment_conflict', 'series_identity_missing'
-							], true)
+							COALESCE(` + ambiguousFileSQL + `, true)
 						ELSE t.sample_file_path = EXCLUDED.sample_file_path OR f.file_path = t.sample_file_path END
 				))`
 	}
@@ -268,17 +269,28 @@ func fileSnapshotSeed(table string, keys []snapshotColumnSpec) (string, func(sna
 	if table == "scanned_media_roots" {
 		members = "f.canonical_root_path = i.root_path"
 	}
-	roots := ""
+	var aggregates string
+	if table == scannedGroupTable || table == "observed_media_locations" {
+		// A folder scan marks both the group and the location ambiguous
+		// when a member conflicts, unless the operator settled its group.
+		aggregates = `, bool_or(` + ambiguousFileSQL + ` AND NOT EXISTS (
+			SELECT 1 FROM media_group_overrides o WHERE o.media_folder_id = f.media_folder_id
+				AND o.group_key_version = f.group_key_version AND o.content_group_key = f.content_group_key
+		)) AS ambiguous`
+	}
 	if table == scannedGroupTable {
-		roots = ", jsonb_agg(f.observed_root_path ORDER BY f.file_path) AS roots"
+		aggregates += ", jsonb_agg(f.observed_root_path ORDER BY f.file_path) AS roots"
 	}
 	seed := `CROSS JOIN LATERAL (
-	SELECT count(*) AS files` + roots + `
+	SELECT count(*) AS files` + aggregates + `
 	FROM media_files f WHERE f.media_folder_id = $1 AND f.missing_since IS NULL AND ` + members + `
 	AND NOT EXISTS (SELECT 1 FROM ` + table + ` s WHERE s.media_folder_id = $1 AND ` + match + `)
 ) seed
 `
 	return seed, func(c snapshotColumnSpec) string {
+		if c.name == "state" && aggregates != "" {
+			return "CASE WHEN seed.ambiguous THEN 'ambiguous' ELSE i.state END"
+		}
 		if c.name == "observed_file_count" {
 			return "COALESCE(NULLIF(seed.files, 0), i.observed_file_count)"
 		}

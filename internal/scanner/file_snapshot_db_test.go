@@ -911,6 +911,30 @@ func TestScanFileSeedsMissingCountsDB(t *testing.T) {
 			t.Errorf("want both versions and both provider IDs, got %+v", groups)
 		}
 	})
+
+	t.Run("a sibling conflicts with the folder title", func(t *testing.T) {
+		root := t.TempDir()
+		dir := filepath.Join(root, "On Fire (2024)")
+		clean := filepath.Join(dir, "On Fire (2024).mkv")
+		writeRelinkTestMedia(t, clean, 1)
+		writeRelinkTestMedia(t, filepath.Join(dir, "Soul on Fire (2025).mkv"), 2)
+		pool, folder, scan := snapshotReconcileLibraryOfType(t, "movies", root)
+		interruptBeforeSnapshots(t, pool, folder.ID, "scanned_media_roots", func(ctx context.Context) error {
+			_, err := scan.ScanFolder(ctx, folder)
+			return err
+		})
+		if err := scan.ScanFile(t.Context(), clean, folder); err != nil {
+			t.Fatal(err)
+		}
+		groups := fileScanGroups(t, pool, folder.ID)
+		if len(groups) != 1 || groups[0].ObservedFileCount != 2 || groups[0].State != groupStateAmbiguous {
+			t.Errorf("want one ambiguous group with both files, got %+v", groups)
+		}
+		location, err := NewObservedLocationRepository(pool).Get(t.Context(), folder.ID, dir)
+		if err != nil || location == nil || location.State != groupStateAmbiguous {
+			t.Errorf("want ambiguous location, got %+v, %v", location, err)
+		}
+	})
 }
 
 func TestScanFileRetriesInterruptedGroupChangeDB(t *testing.T) {
