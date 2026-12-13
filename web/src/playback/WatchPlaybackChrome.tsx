@@ -1015,6 +1015,11 @@ function WatchPlaybackHostContent() {
       effectivePlaybackSettings?.[SETTING_KEYS.PLAYBACK_NEXT_UP_ENABLED] !== undefined);
   const nextUp = resolveNextUp({
     settings: choiceKnown ? effectivePlaybackSettings : undefined,
+    readFailed:
+      playbackSettings.isError ||
+      playbackSettings.isPaused ||
+      settingsCapabilities.isError ||
+      settingsCapabilities.isPaused,
     readPending:
       (capabilitiesKnown ? playbackSettings : settingsCapabilities).fetchStatus === "fetching",
     shuffled: Boolean(shuffleId),

@@ -52,6 +52,16 @@ describe("resolveNextUp", () => {
       expected: { promptSeconds: 0, atEnd: "close" },
     },
     {
+      why: "a failed refresh cannot advance using a cached On value",
+      input: {
+        settings: settings({ enabled: true, seconds: 60 }),
+        readPending: false,
+        readFailed: true,
+        shuffled: false,
+      },
+      expected: { promptSeconds: 0, atEnd: "close" },
+    },
+    {
       why: "the viewer's lead time applies while Next Up is on",
       input: {
         settings: settings({ enabled: true, seconds: 60 }),

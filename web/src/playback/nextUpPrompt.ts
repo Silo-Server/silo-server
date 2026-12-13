@@ -44,12 +44,17 @@ export interface NextUpBehavior {
 export function resolveNextUp({
   settings,
   readPending,
+  readFailed,
   shuffled,
 }: {
   settings: EffectiveSettingsMap | undefined;
   readPending: boolean;
+  readFailed?: boolean;
   shuffled: boolean;
 }): NextUpBehavior {
+  // React Query retains the prior value after a failed refresh. It may
+  // predate an Off choice on another device.
+  if (readFailed && !shuffled) return { promptSeconds: 0, atEnd: "close" };
   if (settings === undefined && !shuffled) {
     return { promptSeconds: 0, atEnd: readPending ? "pending" : "close" };
   }
