@@ -40,6 +40,11 @@ in the Seasons chain, since episodes are fetched only for the seasons the
 Seasons chain and the files name. A full refresh then still lists the rows at
 its numbers. When a scan finds a file named for an unlisted row's numbers, it
 lists the row again so the file links to it (`relistDefaultOrderEpisodeSlot`).
+For interrupted links, the scan queue treats a library preference as default
+when it matches the first enabled TVDB or TMDB provider in the file's episode
+chain. It checks the legacy flat chain only if there are no episode entries.
+If the preference depends on a fallback chain or the first providers tie
+with different orders, the queue leaves relisting to a refresh.
 
 One provider numbers a series with an explicit order: its **structure
 provider**. A metadata refresh fetches every remote provider's seasons and

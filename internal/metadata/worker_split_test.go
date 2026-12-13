@@ -2,11 +2,14 @@ package metadata
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/scanner"
 )
 
 type relinkRecordingLibraryRepo struct {
@@ -101,5 +104,72 @@ func TestProcessSeriesRootReconcilesItemsReplacedByRelink(t *testing.T) {
 	}
 	if recorder.folderID != 10 || !slices.Equal(recorder.contentIDs, []string{"old-series"}) {
 		t.Fatalf("reconciled folder %d items %q, want folder 10 items [old-series]", recorder.folderID, recorder.contentIDs)
+	}
+}
+
+func TestProcessSeriesRootRepairsSplitAfterRejectionDB(t *testing.T) {
+	ctx := t.Context()
+	pool := chainBuiltinTestPool(t)
+	folder := insertTestFolder(t, pool, "series")
+	first, _, _ := insertRenumberTestSeries(t, pool, 500_000_000, "Orchard")
+	other, tvdb, _ := insertRenumberTestSeries(t, pool, 600_000_000, "Split")
+	root := "/tv/" + first + "/Orchard"
+	if _, err := pool.Exec(ctx, "UPDATE media_items SET status = 'unmatched' WHERE content_id = $1", first); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO media_files (media_folder_id, file_path, observed_root_path, file_size, content_id, season_number, episode_number)
+		VALUES ($1, $2 || '/S01E01.mkv', $2, 1024, $3, 1, 1),
+		       ($1, $2 || '/S01E02.mkv', $2, 1024, $4, 1, 2)`, folder, root, first, other); err != nil {
+		t.Fatal(err)
+	}
+	queue := NewSeriesRootMatchQueueRepository(pool)
+	if err := queue.SyncInScope(ctx, folder, root); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := queue.FlushQuietWindow(ctx, folder, root); err != nil {
+		t.Fatal(err)
+	}
+	files := scanner.NewFileRepository(pool)
+	service := NewMetadataService(NewChainRepository(pool), nil, nil,
+		catalog.NewItemRepository(pool), catalog.NewProviderIDRepository(pool),
+		catalog.NewEpisodeRepository(pool), catalog.NewSeasonRepository(pool),
+		catalog.NewLibraryItemRepository(pool), catalog.NewFolderRepository(pool),
+		nil, files, NewSkippedRootRepository(pool), nil, catalog.NewRootClaimRepository(pool))
+	service.hooks.process = func(_ context.Context, req ProcessRequest) (*ProcessResult, error) {
+		return &ProcessResult{ContentID: req.ContentID, Decision: &MatchDecision{Outcome: MatchOutcomeCandidateRejected}}, nil
+	}
+	worker := NewMatchWorker(service, files, 1, 1, 0)
+	worker.SetSeriesRootClaimer(queue, true)
+
+	// A temporary link failure must leave the root retryable even when
+	// the provider rejected the oldest file.
+	linkErr := errors.New("episode link failed")
+	service.hooks.ensureSeriesEpisodeLinks = func(context.Context, string) error { return linkErr }
+	if _, err := worker.ProcessAllByFolderAndPathPrefix(ctx, folder, root, time.Time{}); !errors.Is(err, linkErr) {
+		t.Fatalf("want link failure, got %v", err)
+	}
+	entries, _, err := queue.ListByFolder(ctx, folder, 10, 0)
+	if err != nil || len(entries) != 1 || entries[0].FailureKind != string(MatchOutcomeProviderTransient) ||
+		entries[0].DeterministicAttemptCount != 0 || !entries[0].AvailableAt.After(time.Now()) {
+		t.Fatalf("want transient retry, got %+v, %v", entries, err)
+	}
+	service.hooks.ensureSeriesEpisodeLinks = nil
+	if _, err := pool.Exec(ctx, "UPDATE series_root_match_queue SET available_at = now() WHERE media_folder_id = $1", folder); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := worker.ProcessAllByFolderAndPathPrefix(ctx, folder, root, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	entries, _, err = queue.ListByFolder(ctx, folder, 10, 0)
+	if err != nil || len(entries) != 1 || entries[0].FailureKind != string(MatchOutcomeCandidateRejected) ||
+		entries[0].DeterministicAttemptCount != 1 || !entries[0].AvailableAt.After(time.Now()) {
+		t.Fatalf("want rejection with backoff, got %+v, %v", entries, err)
+	}
+	var linked bool
+	if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM media_files
+		WHERE media_folder_id = $1 AND content_id = $2 AND episode_id = $3)`,
+		folder, other, "episode-tvdb-"+tvdb+"-1-2").Scan(&linked); err != nil || !linked {
+		t.Fatalf("matched sibling was not repaired: %v", err)
 	}
 }

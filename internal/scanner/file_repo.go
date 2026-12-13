@@ -36,9 +36,7 @@ var (
 	// bytes nobody is serving any more, so it must not overwrite the row and
 	// must not be pushed at live sessions.
 	ErrStaleCopySafetyScan = errors.New("copy-safety verdict superseded by a newer generation of the file")
-	// ErrFileMoved reports a link write refused because the row no longer has
-	// the path the caller read: a scan moved it, typically retitling it for
-	// rematch (see RetitleMovedFile), after the caller's snapshot was taken.
+	// ErrFileMoved reports a stale link write after the file changed paths.
 	ErrFileMoved = errors.New("media file moved since it was read")
 )
 
@@ -3948,10 +3946,8 @@ func clearContentLinksByPathPrefix(ctx context.Context, tx pgx.Tx, folderID int,
 	return cleared, nil
 }
 
-// UpdateEpisodeLink sets the episode linkage fields on a media file. Like
-// UpdateContentID it applies only while the row still has filePath, the path
-// the caller read it at, and returns ErrFileMoved otherwise: the episode was
-// chosen from that path's numbers within the series the file was linked to.
+// UpdateEpisodeLink fills a missing link only while the file still belongs
+// to the episode's series. Only a path change needs a moved-file retry.
 func (r *FileRepository) UpdateEpisodeLink(ctx context.Context, fileID int, filePath, episodeID string, seasonNum, episodeNum int) error {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -3959,15 +3955,15 @@ func (r *FileRepository) UpdateEpisodeLink(ctx context.Context, fileID int, file
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 
-	var folderID int
-	var oldEpisodeID *string
-	var currentPath string
+	var currentPath, currentSeries, episodeSeries string
+	var linked bool
 	if err := tx.QueryRow(ctx, `
-		SELECT media_folder_id, episode_id, file_path
-		FROM media_files
-		WHERE id = $1
-		FOR UPDATE
-	`, fileID).Scan(&folderID, &oldEpisodeID, &currentPath); err != nil {
+		SELECT mf.file_path, COALESCE(mf.content_id, ''), mf.episode_id IS NOT NULL, e.series_id
+		FROM media_files mf
+		JOIN episodes e ON e.content_id = $2
+		WHERE mf.id = $1
+		FOR UPDATE OF mf
+	`, fileID, episodeID).Scan(&currentPath, &currentSeries, &linked, &episodeSeries); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -3975,6 +3971,9 @@ func (r *FileRepository) UpdateEpisodeLink(ctx context.Context, fileID int, file
 	}
 	if currentPath != filePath {
 		return ErrFileMoved
+	}
+	if linked || currentSeries != episodeSeries {
+		return nil
 	}
 
 	// The INSERT is the top-level statement: a data-modifying CTE can only be
@@ -4003,32 +4002,11 @@ func (r *FileRepository) UpdateEpisodeLink(ctx context.Context, fileID int, file
 		return fmt.Errorf("updating episode link: %w", err)
 	}
 
-	affectedEpisodeIDs := []string{episodeID}
-	if oldEpisodeID != nil && *oldEpisodeID != episodeID {
-		affectedEpisodeIDs = append(affectedEpisodeIDs, *oldEpisodeID)
-		if _, err := tx.Exec(ctx, `
-			DELETE FROM episode_libraries el
-			WHERE el.media_folder_id = $1
-			  AND el.episode_id IN `+catalog.SpanReachSQL("ARRAY[$2]::text[]")+`
-			  AND `+catalog.NoServingEpisodeFileSQL+`
-		`, folderID, *oldEpisodeID); err != nil {
-			return fmt.Errorf("deleting old episode library link: %w", err)
-		}
-	}
-
-	var affectedSeriesIDs []string
-	if err := tx.QueryRow(ctx, `
-		SELECT COALESCE(array_agg(DISTINCT series_id), ARRAY[]::text[])
-		FROM episodes
-		WHERE content_id = ANY($1::text[])
-	`, affectedEpisodeIDs).Scan(&affectedSeriesIDs); err != nil {
-		return fmt.Errorf("collecting affected episode series: %w", err)
-	}
 	spannedSeriesIDs, err := catalog.InsertSpannedEpisodeMemberships(ctx, tx, "mf.id = $1", fileID)
 	if err != nil {
 		return err
 	}
-	affectedSeriesIDs = append(affectedSeriesIDs, spannedSeriesIDs...)
+	affectedSeriesIDs := append(spannedSeriesIDs, episodeSeries)
 	if err := catalog.RecomputeSeriesEpisodeMembershipDenorms(ctx, tx, affectedSeriesIDs); err != nil {
 		return err
 	}

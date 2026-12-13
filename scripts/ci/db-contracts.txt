@@ -2085,6 +2085,7 @@
 ./internal/metadata TestSeriesRootRescanRetriesInterruptedEpisodeLinkDB
 ./internal/metadata TestSeriesRootRescanRetriesFilenameLinksDB
 ./internal/metadata TestSeriesRootRescanRetriesSeasonDirectorySpecialDB
+./internal/metadata TestProcessSeriesRootRepairsSplitAfterRejectionDB
 
 # A new NFO can resolve a rejected movie. Promoting a local ID keeps
 # edits and deletions that committed after the matcher read the item.

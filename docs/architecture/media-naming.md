@@ -150,7 +150,10 @@ season alone is insufficient.
 For dates and bare numbers, queue sync checks the linker's candidates before scheduling
 work. A date can identify a provider episode without a file. A bare number requires an
 episode already available in a library. Ambiguous names create no jobs. The worker
-resolves the name again when it claims the root.
+resolves the name again when it claims the root. If discovery cannot read the
+candidates, it queues the affected files for a worker retry so unrelated matches
+can proceed. A link write checks the file's current path, series and missing
+episode link under a row lock.
 
 An unchanged scan skips the quiet-window flush. A root needing only link repairs is due
 immediately, subject to existing leases and backoff. A scoped scan checks for ordinary

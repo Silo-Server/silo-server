@@ -23,6 +23,7 @@ import (
 type fakeEpisodeRepo struct {
 	mu                 sync.Mutex
 	episodes           map[string]*models.Episode // key: "seriesID:season:episode"
+	fileNumberErr      error
 	listByNumbersErr   error
 	bulkUpsertErr      error
 	upsertErrors       map[string]error
@@ -72,6 +73,9 @@ func (r *fakeEpisodeRepo) GetBySeriesAndNumber(_ context.Context, seriesID strin
 // GetBySeriesAndFileNumber matches by shown numbers: the fake keeps no file
 // numbers.
 func (r *fakeEpisodeRepo) GetBySeriesAndFileNumber(ctx context.Context, seriesID string, season, episode int) (*models.Episode, error) {
+	if r.fileNumberErr != nil {
+		return nil, r.fileNumberErr
+	}
 	return r.GetBySeriesAndNumber(ctx, seriesID, season, episode)
 }
 
@@ -524,6 +528,7 @@ func (r *fakeEpisodeLocalizationRepo) GetByEpisodeIDs(_ context.Context, content
 // allowing the fallback synthesis to list unlinked files and link them.
 type fakeEpisodeLinkerFileRepo struct {
 	fakeFileRepo
+	linkErr      error
 	files        map[int]*models.MediaFile // fileID -> file
 	episodeLinks map[int]string            // fileID -> episodeID
 }
@@ -546,6 +551,9 @@ func (r *fakeEpisodeLinkerFileRepo) addFile(file *models.MediaFile) {
 func (r *fakeEpisodeLinkerFileRepo) UpdateEpisodeLink(_ context.Context, fileID int, _ string, episodeID string, seasonNum, episodeNum int) error {
 	r.fakeFileRepo.mu.Lock()
 	defer r.fakeFileRepo.mu.Unlock()
+	if r.linkErr != nil {
+		return r.linkErr
+	}
 	r.episodeLinks[fileID] = episodeID
 	if file, ok := r.files[fileID]; ok {
 		file.EpisodeID = episodeID
@@ -657,6 +665,27 @@ func mustDate(t *testing.T, value string) *time.Time {
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
+
+func TestEnsureSeriesEpisodeLinks_ReportsFailures(t *testing.T) {
+	for _, operation := range []string{"write", "lookup"} {
+		t.Run(operation, func(t *testing.T) {
+			h := newFallbackTestHarness()
+			ctx := t.Context()
+			const seriesID = "series-tvdb-77075"
+			seedAirDateSeries(ctx, t, h, seriesID, &models.Episode{ContentID: "ep-one", SeasonNumber: 1, EpisodeNumber: 1})
+			addAirDateFile(h, seriesID, 1, "/media/Daily Show/Daily Show S01E01.mkv")
+			failure := errors.New("episode " + operation + " failed")
+			if operation == "write" {
+				h.fileRepo.linkErr = failure
+			} else {
+				h.episodeRepo.fileNumberErr = failure
+			}
+			if err := h.service.ensureSeriesEpisodeLinks(ctx, seriesID); !errors.Is(err, failure) {
+				t.Fatalf("episode repair returned %v, want %v", err, failure)
+			}
+		})
+	}
+}
 
 func TestEnsureSeriesEpisodeLinks_SkipsAmbiguousAirDateMatch(t *testing.T) {
 	h := newFallbackTestHarness()

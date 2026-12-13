@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -99,19 +100,32 @@ func (r *SeriesRootMatchQueueRepository) filenameRepairs(ctx context.Context, fi
 		itemRepo:    catalog.NewItemRepository(r.pool),
 		episodeRepo: catalog.NewEpisodeRepository(r.pool),
 	}
+	// Discovery never writes a link. If a lookup fails, queue the affected
+	// files for the worker to resolve again without blocking unrelated roots.
+	var ids []int
+	deferLookup := func(group []*models.MediaFile, err error) {
+		slog.WarnContext(ctx, "metadata: deferring episode lookup to the match worker", "files", len(group), "error", err)
+		for _, f := range group {
+			ids = append(ids, f.ID)
+		}
+	}
 	roots, err := reader.configuredNamingRootsForFiles(ctx, files)
 	if err != nil {
-		return nil, err
+		deferLookup(files, err)
+		return ids, ctx.Err()
 	}
 	bySeries := make(map[string][]*models.MediaFile)
 	for _, f := range files {
 		bySeries[f.ContentID] = append(bySeries[f.ContentID], f)
 	}
-	var ids []int
 	for series, group := range bySeries {
 		lookup, err := reader.filenameEpisodeCandidates(ctx, series, group, roots)
 		if err != nil {
-			return nil, err
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			deferLookup(group, err)
+			continue
 		}
 		for _, f := range group {
 			// Season zero and unknown seasons both arrive as NULL. Only a
@@ -162,9 +176,9 @@ var eligibleEpisodeSlotSQL = `(` + unlinkedSeriesFileSQL + `
 		)))
 )`
 
-// Relist only when the default order is independent of the live provider
-// chain. A library preference or previously recorded numbering may refer
-// to another order, including through a legacy or fallback provider.
+// A library that picks the first episode order provider still uses default
+// numbering. As in GetChain, use the flat chain only without episode entries.
+// Leave fallback chains and conflicting first priorities to a refresh.
 const relistableEpisodeSlotSQL = `
 	slot.unlisted AND slot.file_season_number IS NULL AND slot.provider_numbering IS NULL
 	AND NOT EXISTS (
@@ -180,7 +194,30 @@ const relistableEpisodeSlotSQL = `
 		SELECT 1 FROM media_item_libraries l
 		JOIN media_folders f ON f.id = l.media_folder_id
 		WHERE l.content_id = slot.series_id AND f.enabled AND f.episode_order_provider <> ''
+		  AND (SELECT bool_and(first_provider.capability_id = f.episode_order_provider)
+		       FROM (
+		           SELECT c.capability_id FROM library_provider_chains c
+		           JOIN plugin_installations pi ON pi.id = c.plugin_installation_id
+		           WHERE c.media_folder_id = mf.media_folder_id AND c.enabled AND pi.enabled
+		             AND pi.kind = 'plugin' AND c.capability_id IN ('tvdb', 'tmdb')
+		             AND (c.content_level = 'episode' OR (c.content_level = '' AND NOT EXISTS (
+		                 SELECT 1 FROM library_provider_chains ep
+		                 WHERE ep.media_folder_id = mf.media_folder_id AND ep.content_level = 'episode'
+		             )))
+		           ORDER BY c.priority FETCH FIRST 1 ROW WITH TIES
+		       ) first_provider) IS NOT TRUE
 	)`
+
+// A newly queued repair is due at its update time. Give it the quiet
+// window if a new arrival now needs matching, even if the input changed.
+const seriesRootScheduleSQL = `available_at = CASE
+				WHEN series_root_match_queue.state = 'pending' AND series_root_match_queue.lease_token = ''
+				  AND series_root_match_queue.available_at <= series_root_match_queue.updated_at
+				  AND EXCLUDED.available_at > EXCLUDED.updated_at THEN EXCLUDED.available_at
+				WHEN (series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision) AND series_root_match_queue.lease_token = '' THEN LEAST(series_root_match_queue.available_at, EXCLUDED.available_at)
+				WHEN series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision THEN series_root_match_queue.available_at
+				ELSE GREATEST(series_root_match_queue.available_at, EXCLUDED.available_at)
+			END`
 
 type SeriesRootMatchQueueRepository struct {
 	pool *pgxpool.Pool
@@ -290,11 +327,7 @@ func (r *SeriesRootMatchQueueRepository) EnqueueSeriesRoot(ctx context.Context, 
 		FROM eligible_roots roots
 		ON CONFLICT (media_folder_id, observed_root_path)
 		DO UPDATE SET
-			available_at = CASE
-				WHEN (series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision) AND series_root_match_queue.lease_token = '' THEN LEAST(series_root_match_queue.available_at, EXCLUDED.available_at)
-				WHEN series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision THEN series_root_match_queue.available_at
-				ELSE GREATEST(series_root_match_queue.available_at, EXCLUDED.available_at)
-			END,
+			`+seriesRootScheduleSQL+`,
 			state = CASE WHEN series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision THEN 'pending' ELSE series_root_match_queue.state END,
 			deterministic_attempt_count = CASE WHEN series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision THEN 0 ELSE series_root_match_queue.deterministic_attempt_count END,
 			failure_kind = CASE WHEN series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision THEN '' ELSE series_root_match_queue.failure_kind END,
@@ -402,11 +435,7 @@ func (r *SeriesRootMatchQueueRepository) SyncForFolder(ctx context.Context, fold
 		FROM eligible_roots roots
 		ON CONFLICT (media_folder_id, observed_root_path)
 		DO UPDATE SET
-			available_at = CASE
-				WHEN (series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision) AND series_root_match_queue.lease_token = '' THEN LEAST(series_root_match_queue.available_at, EXCLUDED.available_at)
-				WHEN series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision THEN series_root_match_queue.available_at
-				ELSE GREATEST(series_root_match_queue.available_at, EXCLUDED.available_at)
-			END,
+			`+seriesRootScheduleSQL+`,
 			state = CASE WHEN series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision THEN 'pending' ELSE series_root_match_queue.state END,
 			deterministic_attempt_count = CASE WHEN series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision THEN 0 ELSE series_root_match_queue.deterministic_attempt_count END,
 			failure_kind = CASE WHEN series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision THEN '' ELSE series_root_match_queue.failure_kind END,
@@ -536,11 +565,7 @@ func (r *SeriesRootMatchQueueRepository) SyncInScope(ctx context.Context, folder
 		FROM in_scope_roots roots
 		ON CONFLICT (media_folder_id, observed_root_path)
 		DO UPDATE SET
-			available_at = CASE
-				WHEN (series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision) AND series_root_match_queue.lease_token = '' THEN LEAST(series_root_match_queue.available_at, EXCLUDED.available_at)
-				WHEN series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision THEN series_root_match_queue.available_at
-				ELSE GREATEST(series_root_match_queue.available_at, EXCLUDED.available_at)
-			END,
+			`+seriesRootScheduleSQL+`,
 			state = CASE WHEN series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision THEN 'pending' ELSE series_root_match_queue.state END,
 			deterministic_attempt_count = CASE WHEN series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision THEN 0 ELSE series_root_match_queue.deterministic_attempt_count END,
 			failure_kind = CASE WHEN series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision THEN '' ELSE series_root_match_queue.failure_kind END,

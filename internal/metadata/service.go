@@ -8507,6 +8507,8 @@ func (s *MetadataService) linkSeriesFilesToEpisodesWithOptions(ctx context.Conte
 		return err
 	}
 
+	// Keep linking independent files, but leave the job retryable on failure.
+	var firstErr error
 	var unresolved []*models.MediaFile
 	for _, file := range files {
 		hint, ok := lookup.hints[file.ID]
@@ -8531,8 +8533,12 @@ func (s *MetadataService) linkSeriesFilesToEpisodesWithOptions(ctx context.Conte
 			episode, err = s.episodeAtFileNumber(ctx, seriesID, seasonNum, episodeNum)
 		}
 		if err != nil {
-			if suppressMissing && errors.Is(err, catalog.ErrEpisodeNotFound) {
+			missing := errors.Is(err, catalog.ErrEpisodeNotFound)
+			if missing && suppressMissing {
 				continue
+			}
+			if !missing && firstErr == nil {
+				firstErr = fmt.Errorf("resolving episode for file %d: %w", file.ID, err)
 			}
 			slog.WarnContext(ctx, "metadata: failed to resolve episode for file", "component", "metadata",
 				"series_id", seriesID,
@@ -8549,6 +8555,9 @@ func (s *MetadataService) linkSeriesFilesToEpisodesWithOptions(ctx context.Conte
 			err = s.linkMovedEpisodeFile(ctx, linker, seriesID, file, hint, episode.ContentID, seasonNum, episodeNum, rootsByFolder[file.MediaFolderID]...)
 		}
 		if err != nil {
+			if firstErr == nil {
+				firstErr = fmt.Errorf("linking file %d to episode %s: %w", file.ID, episode.ContentID, err)
+			}
 			slog.WarnContext(ctx, "metadata: failed to link file to episode", "component", "metadata",
 				"series_id", seriesID,
 				"file_id", file.ID,
@@ -8558,7 +8567,7 @@ func (s *MetadataService) linkSeriesFilesToEpisodesWithOptions(ctx context.Conte
 		}
 	}
 	lookup.reportAmbiguousDates(ctx, seriesID, unresolved)
-	return nil
+	return firstErr
 }
 
 func (l filenameEpisodeLookup) reportAmbiguousDates(ctx context.Context, seriesID string, unresolved []*models.MediaFile) {

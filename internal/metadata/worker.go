@@ -1390,6 +1390,14 @@ func (w *MatchWorker) processSeriesRoot(ctx context.Context, job models.SeriesRo
 				}
 				req := w.buildProcessRequestForGroup(ctx, representative, skeleton, groupFiles, folder.paths...)
 				result, processErr := w.service.Process(ctx, req)
+				// Recording a failed match releases the root lease. Repair eligible
+				// split siblings first so they don't inherit the provider backoff.
+				rejected := result != nil && !result.Pinned && !result.Updated
+				if (processErr != nil || rejected) && splitSeriesRoot(groupFiles, representative.ContentID) {
+					if err := w.ensureRootEpisodeLinks(ctx, job, groupFiles, representative.ContentID, false); err != nil {
+						return 0, err
+					}
+				}
 				if processErr != nil {
 					queueErr := truncateSeriesQueueError(processErr.Error())
 					if updateErr := w.seriesClaimer.UpdateError(ctx, job.MediaFolderID, job.ObservedRootPath, job.LeaseToken, queueErr); updateErr != nil {
@@ -1411,7 +1419,7 @@ func (w *MatchWorker) processSeriesRoot(ctx context.Context, job models.SeriesRo
 				}
 				if result != nil && result.Pinned {
 					w.synthesizePinnedSeriesEpisodes(ctx, skeleton.ContentID)
-				} else if result != nil && !result.Updated {
+				} else if rejected {
 					if updateErr := w.updateSeriesFailure(ctx, job.MediaFolderID, job.ObservedRootPath, job.LeaseToken, result.Decision); updateErr != nil {
 						return 0, updateErr
 					}

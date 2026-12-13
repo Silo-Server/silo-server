@@ -19,6 +19,48 @@ import (
 func TestMatchLinkRefusedAfterRetitleDB(t *testing.T) {
 	pool := newScannerTestPool(t)
 	base := 10_000_000 + time.Now().UnixNano()%800_000*100
+	t.Run("series changed at same path", func(t *testing.T) {
+		ctx := t.Context()
+		folderID := seedDeadRootTestFolder(t, pool, "series", fmt.Sprintf("split-%d", base))
+		seriesID, episodeID := seedRelinkItem(t, pool, "series", strconv.FormatInt(base+7, 10))
+		otherID, otherEpisodeID := seedRelinkItem(t, pool, "series", strconv.FormatInt(base+8, 10))
+		repo := NewFileRepository(pool)
+		file, err := repo.Upsert(ctx, models.MediaFile{
+			MediaFolderID: folderID, FilePath: filepath.Join(t.TempDir(), "Show S01E01.mkv"),
+			ContentID: seriesID, FileSize: 1024,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.UpdateContentID(ctx, file.ID, file.FilePath, otherID); err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.UpdateEpisodeLink(ctx, file.ID, file.FilePath, episodeID, 1, 1); err != nil {
+			t.Fatal(err)
+		}
+		after, err := repo.GetByID(ctx, file.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if after.ContentID != otherID || after.EpisodeID != "" {
+			t.Fatalf("after split: series %q, episode %q", after.ContentID, after.EpisodeID)
+		}
+		if err := repo.UpdateEpisodeLink(ctx, file.ID, file.FilePath, otherEpisodeID, 1, 1); err != nil {
+			t.Fatalf("current series link: %v", err)
+		}
+		// Another linker can finish the file while a stale lookup is in flight.
+		if _, err := pool.Exec(ctx, `INSERT INTO episodes (content_id, series_id, season_number, episode_number)
+			VALUES ($1, $2, 1, 2)`, otherEpisodeID+"-second", otherID); err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.UpdateEpisodeLink(ctx, file.ID, file.FilePath, otherEpisodeID+"-second", 1, 2); err != nil {
+			t.Fatal(err)
+		}
+		after, err = repo.GetByID(ctx, file.ID)
+		if err != nil || after.EpisodeID != otherEpisodeID {
+			t.Fatalf("concurrent episode assignment overwritten: %+v, %v", after, err)
+		}
+	})
 	cases := []struct {
 		name, folderType, from, to string
 	}{
