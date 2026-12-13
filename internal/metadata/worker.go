@@ -1316,6 +1316,13 @@ func (w *MatchWorker) processSeriesRoot(ctx context.Context, job models.SeriesRo
 		return 0, nil
 	}
 
+	if job.RepairOnly {
+		if err := w.ensureRootEpisodeLinks(ctx, job, groupFiles, "", false); err != nil {
+			return 0, err
+		}
+		return 0, w.seriesClaimer.Delete(ctx, job.MediaFolderID, job.ObservedRootPath, job.LeaseToken)
+	}
+
 	representative := selectRepresentativeGroupFile(groupFiles)
 	if representative == nil {
 		if err := w.seriesClaimer.Delete(ctx, job.MediaFolderID, job.ObservedRootPath, job.LeaseToken); err != nil {
@@ -1390,13 +1397,8 @@ func (w *MatchWorker) processSeriesRoot(ctx context.Context, job models.SeriesRo
 				}
 				req := w.buildProcessRequestForGroup(ctx, representative, skeleton, groupFiles, folder.paths...)
 				result, processErr := w.service.Process(ctx, req)
-				// Recording a failed match releases the root lease. Repair eligible
-				// split siblings first so they don't inherit the provider backoff.
-				rejected := result != nil && !result.Pinned && !result.Updated
-				if (processErr != nil || rejected) && splitSeriesRoot(groupFiles, representative.ContentID) {
-					if err := w.ensureRootEpisodeLinks(ctx, job, groupFiles, representative.ContentID, false); err != nil {
-						return 0, err
-					}
+				if err := w.repairSiblingsOnFailure(ctx, job, groupFiles, representative.ContentID, result, processErr); err != nil {
+					return 0, err
 				}
 				if processErr != nil {
 					queueErr := truncateSeriesQueueError(processErr.Error())
@@ -1419,7 +1421,7 @@ func (w *MatchWorker) processSeriesRoot(ctx context.Context, job models.SeriesRo
 				}
 				if result != nil && result.Pinned {
 					w.synthesizePinnedSeriesEpisodes(ctx, skeleton.ContentID)
-				} else if rejected {
+				} else if result != nil && !result.Updated {
 					if updateErr := w.updateSeriesFailure(ctx, job.MediaFolderID, job.ObservedRootPath, job.LeaseToken, result.Decision); updateErr != nil {
 						return 0, updateErr
 					}
@@ -1500,6 +1502,9 @@ func (w *MatchWorker) processSeriesRoot(ctx context.Context, job models.SeriesRo
 	if needsInitialMatch && skeleton.ItemStatus != "ambiguous" {
 		req := w.buildProcessRequestForGroup(ctx, representative, skeleton, groupFiles, folder.paths...)
 		result, processErr := w.service.Process(ctx, req)
+		if err := w.repairSiblingsOnFailure(ctx, job, groupFiles, skeleton.ContentID, result, processErr); err != nil {
+			return 0, err
+		}
 		if processErr != nil {
 			queueErr := truncateSeriesQueueError(processErr.Error())
 			if updateErr := w.seriesClaimer.UpdateError(ctx, job.MediaFolderID, job.ObservedRootPath, job.LeaseToken, queueErr); updateErr != nil {
@@ -1580,6 +1585,16 @@ func (w *MatchWorker) processSeriesRoot(ctx context.Context, job models.SeriesRo
 	return len(groupFiles), nil
 }
 
+// Recording a failed match releases the root lease. Repair eligible
+// split siblings first so they don't inherit the provider backoff.
+func (w *MatchWorker) repairSiblingsOnFailure(ctx context.Context, job models.SeriesRootMatchJob, files []*models.MediaFile, primary string, result *ProcessResult, processErr error) error {
+	rejected := result != nil && !result.Pinned && !result.Updated
+	if (processErr != nil || rejected) && splitSeriesRoot(files, primary) {
+		return w.ensureRootEpisodeLinks(ctx, job, files, primary, false)
+	}
+	return nil
+}
+
 func splitSeriesRoot(files []*models.MediaFile, primary string) bool {
 	return slices.ContainsFunc(files, func(f *models.MediaFile) bool {
 		return f != nil && f.ContentID != "" && f.ContentID != primary
@@ -1597,7 +1612,7 @@ func (w *MatchWorker) ensureRootEpisodeLinks(ctx context.Context, job models.Ser
 		return err
 	}
 	ids := []string{primary}
-	if w.service.dbPool != nil && splitSeriesRoot(files, primary) {
+	if w.service.dbPool != nil && (job.RepairOnly || splitSeriesRoot(files, primary)) {
 		if !includePrimary {
 			ids = nil
 		}

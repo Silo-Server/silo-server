@@ -1037,3 +1037,29 @@ func (r *fakeEpisodeRepo) ResetEdits(_ context.Context, contentID string, keepTe
 	}
 	return fmt.Errorf("episode %s not found", contentID)
 }
+
+type failedSeriesPreference struct{ metadataItemRepo }
+
+func (failedSeriesPreference) GetByID(context.Context, string) (*models.MediaItem, error) {
+	return nil, errors.New("series preference unavailable")
+}
+
+func TestAirDateLinkRequiresSeriesPreference(t *testing.T) {
+	h := newFallbackTestHarness()
+	ctx := t.Context()
+	const series = "series-daily-failure"
+	date := mustDate(t, "2024-05-03")
+	seedAirDateSeries(ctx, t, h, series,
+		&models.Episode{ContentID: "special", SeasonNumber: 0, EpisodeNumber: 1, TvdbID: "1001", AirDate: date},
+		&models.Episode{ContentID: "regular", SeasonNumber: 1, EpisodeNumber: 1, TmdbID: "1002", AirDate: date},
+	)
+	addAirDateFile(h, series, 1, "/tv/Daily Show/Daily Show 2024-05-03.mkv")
+	h.service.itemRepo = failedSeriesPreference{h.itemRepo}
+	if err := h.service.linkSeriesFilesToEpisodesWithOptions(ctx, series, false); err == nil || h.fileRepo.episodeLinks[1] != "" {
+		t.Fatalf("want a retry without a link, got %q, %v", h.fileRepo.episodeLinks[1], err)
+	}
+	h.service.itemRepo = h.itemRepo
+	if err := h.service.linkSeriesFilesToEpisodesWithOptions(ctx, series, false); err != nil || h.fileRepo.episodeLinks[1] != "special" {
+		t.Fatalf("want the preferred special, got %q, %v", h.fileRepo.episodeLinks[1], err)
+	}
+}

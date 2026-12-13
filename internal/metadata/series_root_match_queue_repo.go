@@ -210,7 +210,24 @@ const relistableEpisodeSlotSQL = `
 
 // A newly queued repair is due at its update time. Give it the quiet
 // window if a new arrival now needs matching, even if the input changed.
-const seriesRootScheduleSQL = `available_at = CASE
+// A parked identity can share its root with a repair. Keep parked_at and
+// the failure history while the worker repairs only the missing links. A changed
+// fingerprint clears parked_at as usual and requests a fresh identity match.
+const parkedRepairSQL = `series_root_match_queue.state = 'parked' AND EXCLUDED.observed_root_path IN (
+	SELECT observed_root_path FROM in_scope_roots WHERE has_repair
+)`
+
+const seriesRootScheduleSQL = `state = CASE
+				WHEN series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision THEN 'pending'
+				WHEN ` + parkedRepairSQL + ` THEN 'pending'
+				ELSE series_root_match_queue.state END,
+			available_at = CASE
+				WHEN series_root_match_queue.input_fingerprint = EXCLUDED.input_fingerprint
+				  AND series_root_match_queue.matcher_revision = EXCLUDED.matcher_revision
+				  AND ` + parkedRepairSQL + ` THEN NOW()
+				WHEN series_root_match_queue.parked_at IS NOT NULL
+				  AND series_root_match_queue.input_fingerprint = EXCLUDED.input_fingerprint
+				  AND series_root_match_queue.matcher_revision = EXCLUDED.matcher_revision THEN series_root_match_queue.available_at
 				WHEN series_root_match_queue.state = 'pending' AND series_root_match_queue.lease_token = ''
 				  AND series_root_match_queue.available_at <= series_root_match_queue.updated_at
 				  AND EXCLUDED.available_at > EXCLUDED.updated_at THEN EXCLUDED.available_at
@@ -287,12 +304,13 @@ func (r *SeriesRootMatchQueueRepository) EnqueueSeriesRoot(ctx context.Context, 
 
 	if hasWork {
 		if _, err := tx.Exec(ctx, `
-		WITH eligible_roots AS (
+		WITH in_scope_roots AS (
 			SELECT
 				mf.media_folder_id,
 				mf.observed_root_path,
 				COALESCE(folders.metadata_language, '') AS metadata_language,
-				bool_and(mi.status IS NOT DISTINCT FROM 'matched') AS repair_only
+				bool_and(mi.status IS NOT DISTINCT FROM 'matched') AS repair_only,
+				bool_or(mi.status = 'matched') AS has_repair
 			FROM media_files mf
 			JOIN media_folders folders ON folders.id = mf.media_folder_id
 			LEFT JOIN media_items mi ON mi.content_id = mf.content_id
@@ -324,11 +342,10 @@ func (r *SeriesRootMatchQueueRepository) EnqueueSeriesRoot(ctx context.Context, 
 			`+fmt.Sprintf("%d", seriesMatcherRevision)+`,
 			CASE WHEN roots.repair_only THEN NOW() ELSE NOW() + $3::interval END,
 			NOW()
-		FROM eligible_roots roots
+		FROM in_scope_roots roots
 		ON CONFLICT (media_folder_id, observed_root_path)
 		DO UPDATE SET
 			`+seriesRootScheduleSQL+`,
-			state = CASE WHEN series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision THEN 'pending' ELSE series_root_match_queue.state END,
 			deterministic_attempt_count = CASE WHEN series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision THEN 0 ELSE series_root_match_queue.deterministic_attempt_count END,
 			failure_kind = CASE WHEN series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision THEN '' ELSE series_root_match_queue.failure_kind END,
 			failure_detail = CASE WHEN series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision THEN '{}'::jsonb ELSE series_root_match_queue.failure_detail END,
@@ -395,12 +412,13 @@ func (r *SeriesRootMatchQueueRepository) SyncForFolder(ctx context.Context, fold
 
 	if hasWork {
 		if _, err := tx.Exec(ctx, `
-		WITH eligible_roots AS (
+		WITH in_scope_roots AS (
 			SELECT
 				mf.media_folder_id,
 				mf.observed_root_path,
 				COALESCE(folders.metadata_language, '') AS metadata_language,
-				bool_and(mi.status IS NOT DISTINCT FROM 'matched') AS repair_only
+				bool_and(mi.status IS NOT DISTINCT FROM 'matched') AS repair_only,
+				bool_or(mi.status = 'matched') AS has_repair
 			FROM media_files mf
 			JOIN media_folders folders ON folders.id = mf.media_folder_id
 			LEFT JOIN media_items mi ON mi.content_id = mf.content_id
@@ -432,11 +450,10 @@ func (r *SeriesRootMatchQueueRepository) SyncForFolder(ctx context.Context, fold
 			`+fmt.Sprintf("%d", seriesMatcherRevision)+`,
 			CASE WHEN roots.repair_only THEN NOW() ELSE NOW() + $2::interval END,
 			NOW()
-		FROM eligible_roots roots
+		FROM in_scope_roots roots
 		ON CONFLICT (media_folder_id, observed_root_path)
 		DO UPDATE SET
 			`+seriesRootScheduleSQL+`,
-			state = CASE WHEN series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision THEN 'pending' ELSE series_root_match_queue.state END,
 			deterministic_attempt_count = CASE WHEN series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision THEN 0 ELSE series_root_match_queue.deterministic_attempt_count END,
 			failure_kind = CASE WHEN series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision THEN '' ELSE series_root_match_queue.failure_kind END,
 			failure_detail = CASE WHEN series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision THEN '{}'::jsonb ELSE series_root_match_queue.failure_detail END,
@@ -524,7 +541,8 @@ func (r *SeriesRootMatchQueueRepository) SyncInScope(ctx context.Context, folder
 				mf.media_folder_id,
 				mf.observed_root_path,
 				COALESCE(folders.metadata_language, '') AS metadata_language,
-				bool_and(mi.status IS NOT DISTINCT FROM 'matched') AS repair_only
+				bool_and(mi.status IS NOT DISTINCT FROM 'matched') AS repair_only,
+				bool_or(mi.status = 'matched') AS has_repair
 			FROM media_files mf
 			JOIN media_folders folders ON folders.id = mf.media_folder_id
 			LEFT JOIN media_items mi ON mi.content_id = mf.content_id
@@ -566,7 +584,6 @@ func (r *SeriesRootMatchQueueRepository) SyncInScope(ctx context.Context, folder
 		ON CONFLICT (media_folder_id, observed_root_path)
 		DO UPDATE SET
 			`+seriesRootScheduleSQL+`,
-			state = CASE WHEN series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision THEN 'pending' ELSE series_root_match_queue.state END,
 			deterministic_attempt_count = CASE WHEN series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision THEN 0 ELSE series_root_match_queue.deterministic_attempt_count END,
 			failure_kind = CASE WHEN series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision THEN '' ELSE series_root_match_queue.failure_kind END,
 			failure_detail = CASE WHEN series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision THEN '{}'::jsonb ELSE series_root_match_queue.failure_detail END,
@@ -641,7 +658,8 @@ func (r *SeriesRootMatchQueueRepository) Claim(ctx context.Context, limit int) (
 	rows, err := r.pool.Query(ctx, `
 		WITH candidates AS (
 			SELECT q.media_folder_id, q.observed_root_path,
-				(q.rerun_requested OR q.lease_forced_rerun) AS rerun_requested
+				(q.rerun_requested OR q.lease_forced_rerun) AS rerun_requested,
+				q.parked_at IS NOT NULL AS repair_only
 			FROM series_root_match_queue q
 			JOIN media_folders folders ON folders.id = q.media_folder_id
 			WHERE q.state = 'pending'
@@ -692,7 +710,7 @@ func (r *SeriesRootMatchQueueRepository) Claim(ctx context.Context, limit int) (
 				  AND mf.observed_root_path = u.observed_root_path
 				  AND mf.missing_since IS NULL AND mf.extra_id IS NULL
 			)) AS observed_file_count,
-			c.rerun_requested
+			c.rerun_requested, c.repair_only
 		FROM updated u
 		JOIN candidates c
 		  ON c.media_folder_id = u.media_folder_id
@@ -758,7 +776,8 @@ func (r *SeriesRootMatchQueueRepository) ClaimByFolderAndPathPrefix(
 	rows, err := r.pool.Query(ctx, `
 		WITH candidates AS (
 			SELECT q.media_folder_id, q.observed_root_path,
-				(q.rerun_requested OR q.lease_forced_rerun) AS rerun_requested
+				(q.rerun_requested OR q.lease_forced_rerun) AS rerun_requested,
+				q.parked_at IS NOT NULL AS repair_only
 			FROM series_root_match_queue q
 			JOIN media_folders folders ON folders.id = q.media_folder_id
 			WHERE q.media_folder_id = $1
@@ -812,7 +831,7 @@ func (r *SeriesRootMatchQueueRepository) ClaimByFolderAndPathPrefix(
 				  AND mf.observed_root_path = u.observed_root_path
 				  AND mf.missing_since IS NULL AND mf.extra_id IS NULL
 			)) AS observed_file_count,
-			c.rerun_requested
+			c.rerun_requested, c.repair_only
 		FROM updated u
 		JOIN candidates c
 		  ON c.media_folder_id = u.media_folder_id
@@ -854,21 +873,22 @@ func (r *SeriesRootMatchQueueRepository) Delete(ctx context.Context, folderID in
 	_, err := r.pool.Exec(ctx, `
 		WITH rerun AS (
 			UPDATE series_root_match_queue
-			SET available_at = NOW(),
+			SET state = CASE WHEN parked_at IS NULL THEN 'pending' ELSE 'parked' END,
+				available_at = NOW(),
 				lease_token = '',
 				lease_forced_rerun = false,
 				updated_at = NOW()
 			WHERE media_folder_id = $1
 			  AND observed_root_path = $2
 			  AND lease_token = $3
-			  AND rerun_requested
+			  AND (rerun_requested OR parked_at IS NOT NULL)
 			RETURNING media_folder_id
 		)
 		DELETE FROM series_root_match_queue
 		WHERE media_folder_id = $1
 		  AND observed_root_path = $2
 		  AND lease_token = $3
-		  AND NOT rerun_requested
+		  AND NOT rerun_requested AND parked_at IS NULL
 	`, folderID, filepath.Clean(observedRootPath), leaseToken)
 	if err != nil {
 		return fmt.Errorf("deleting series root queue row: %w", err)
@@ -918,9 +938,9 @@ func (r *SeriesRootMatchQueueRepository) UpdateFailure(ctx context.Context, fold
 	}
 	_, err = r.pool.Exec(ctx, `
 		UPDATE series_root_match_queue
-		SET last_error = CASE WHEN rerun_requested THEN last_error ELSE left($3, 2000) END,
-			failure_kind = CASE WHEN rerun_requested THEN failure_kind ELSE $4 END,
-			failure_detail = CASE WHEN rerun_requested THEN failure_detail ELSE $5::jsonb END,
+		SET last_error = CASE WHEN rerun_requested OR parked_at IS NOT NULL THEN last_error ELSE left($3, 2000) END,
+			failure_kind = CASE WHEN rerun_requested OR parked_at IS NOT NULL THEN failure_kind ELSE $4 END,
+			failure_detail = CASE WHEN rerun_requested OR parked_at IS NOT NULL THEN failure_detail ELSE $5::jsonb END,
 			deterministic_attempt_count = CASE
 				WHEN rerun_requested THEN deterministic_attempt_count
 				ELSE deterministic_attempt_count + CASE WHEN $4 = 'provider_transient' THEN 0 ELSE 1 END
@@ -931,6 +951,7 @@ func (r *SeriesRootMatchQueueRepository) UpdateFailure(ctx context.Context, fold
 				ELSE 'pending'
 			END,
 			parked_at = CASE
+				WHEN parked_at IS NOT NULL THEN parked_at
 				WHEN rerun_requested THEN NULL
 				WHEN $4 <> 'provider_transient' AND deterministic_attempt_count + 1 >= 3 THEN NOW()
 				ELSE NULL
@@ -1261,6 +1282,7 @@ func scanSeriesRootJobs(rows pgx.Rows) ([]models.SeriesRootMatchJob, error) {
 			&job.SampleFilePath,
 			&job.ObservedFileCount,
 			&job.RerunRequested,
+			&job.RepairOnly,
 		); err != nil {
 			return nil, fmt.Errorf("scanning series root job: %w", err)
 		}

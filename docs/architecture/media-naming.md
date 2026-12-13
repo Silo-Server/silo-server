@@ -159,7 +159,11 @@ An unchanged scan skips the quiet-window flush. A root needing only link repairs
 immediately, subject to existing leases and backoff. A scoped scan checks for ordinary
 matching work in sibling seasons before skipping the wait. After a manual split the worker
 checks the current identities of eligible files under the root, including when a new
-file arrived before the repair. See
+file arrived before the repair. If a sibling's identity match is parked, queue sync
+keeps its `parked_at` and failure history while the row is pending for link repair.
+The worker skips provider matching for that job and restores the parked state on
+success. A changed input fingerprint or manual retry clears the parked timestamp
+and allows matching again. See
 `TestSeriesRootRescanRetriesInterruptedEpisodeLinkDB` and `TestSeriesRootRescanRetriesFilenameLinksDB`.
 
 ## A changed root waits for a rescan

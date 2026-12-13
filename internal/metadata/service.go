@@ -8453,9 +8453,7 @@ func (s *MetadataService) filenameEpisodeCandidates(ctx context.Context, seriesI
 			if item, itemErr := s.itemRepo.GetByID(ctx, seriesID); itemErr == nil {
 				seriesItem = item
 			} else if !errors.Is(itemErr, catalog.ErrItemNotFound) {
-				slog.WarnContext(ctx, "metadata: failed to load series item for air-date episode preference", "component", "metadata",
-					"series_id", seriesID,
-					"error", itemErr)
+				return filenameEpisodeLookup{}, fmt.Errorf("loading series for air-date episode preference: %w", itemErr)
 			}
 		}
 	}

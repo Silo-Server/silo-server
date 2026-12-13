@@ -108,6 +108,12 @@ func TestProcessSeriesRootReconcilesItemsReplacedByRelink(t *testing.T) {
 }
 
 func TestProcessSeriesRootRepairsSplitAfterRejectionDB(t *testing.T) {
+	t.Run("parked", func(t *testing.T) { checkRejectedSplit(t, false, true) })
+	t.Run("matched files", func(t *testing.T) { checkRejectedSplit(t, false, false) })
+	t.Run("new arrival", func(t *testing.T) { checkRejectedSplit(t, true, false) })
+}
+
+func checkRejectedSplit(t *testing.T, arrival, parked bool) {
 	ctx := t.Context()
 	pool := chainBuiltinTestPool(t)
 	folder := insertTestFolder(t, pool, "series")
@@ -123,6 +129,14 @@ func TestProcessSeriesRootRepairsSplitAfterRejectionDB(t *testing.T) {
 		       ($1, $2 || '/S01E02.mkv', $2, 1024, $4, 1, 2)`, folder, root, first, other); err != nil {
 		t.Fatal(err)
 	}
+	if arrival {
+		seedSeriesRootScopeFiles(t, pool, folder, []seriesRootScopeFile{{root, "S01E03.mkv"}})
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO media_identity_overrides (media_folder_id, scope, file_path, forced_tvdb_id)
+			VALUES ($1, 'file', $2, $3)`, folder, root+"/S01E02.mkv", tvdb); err != nil {
+			t.Fatal(err)
+		}
+	}
 	queue := NewSeriesRootMatchQueueRepository(pool)
 	if err := queue.SyncInScope(ctx, folder, root); err != nil {
 		t.Fatal(err)
@@ -136,12 +150,19 @@ func TestProcessSeriesRootRepairsSplitAfterRejectionDB(t *testing.T) {
 		catalog.NewEpisodeRepository(pool), catalog.NewSeasonRepository(pool),
 		catalog.NewLibraryItemRepository(pool), catalog.NewFolderRepository(pool),
 		nil, files, NewSkippedRootRepository(pool), nil, catalog.NewRootClaimRepository(pool))
+	service.hooks.createOrFindSkeleton = func(context.Context, *models.MediaFile, int) (*skeletonResult, error) {
+		return &skeletonResult{ContentID: first, ItemStatus: "unmatched"}, nil
+	}
 	service.hooks.process = func(_ context.Context, req ProcessRequest) (*ProcessResult, error) {
 		return &ProcessResult{ContentID: req.ContentID, Decision: &MatchDecision{Outcome: MatchOutcomeCandidateRejected}}, nil
 	}
 	worker := NewMatchWorker(service, files, 1, 1, 0)
 	worker.SetSeriesRootClaimer(queue, true)
 
+	if parked {
+		checkParkedSplit(t, worker, queue, folder, root, other, tvdb)
+		return
+	}
 	// A temporary link failure must leave the root retryable even when
 	// the provider rejected the oldest file.
 	linkErr := errors.New("episode link failed")
@@ -171,5 +192,36 @@ func TestProcessSeriesRootRepairsSplitAfterRejectionDB(t *testing.T) {
 		WHERE media_folder_id = $1 AND content_id = $2 AND episode_id = $3)`,
 		folder, other, "episode-tvdb-"+tvdb+"-1-2").Scan(&linked); err != nil || !linked {
 		t.Fatalf("matched sibling was not repaired: %v", err)
+	}
+}
+
+func checkParkedSplit(t *testing.T, worker *MatchWorker, queue *SeriesRootMatchQueueRepository, folder int, root, other, tvdb string) {
+	t.Helper()
+	ctx := t.Context()
+	if _, err := queue.pool.Exec(ctx, `UPDATE series_root_match_queue SET state='parked', parked_at=NOW(),
+				deterministic_attempt_count=3, failure_kind='candidate_rejected', available_at=NOW()+interval '1 day'
+				WHERE media_folder_id=$1`, folder); err != nil {
+		t.Fatal(err)
+	}
+	// Startup and the next scan can both discover the same repair.
+	for range 2 {
+		if err := queue.SyncForFolder(ctx, folder); err != nil {
+			t.Fatal(err)
+		}
+	}
+	worker.service.hooks.process = func(context.Context, ProcessRequest) (*ProcessResult, error) {
+		t.Error("parked identity was retried")
+		return nil, nil
+	}
+	if _, err := worker.ProcessAllByFolderAndPathPrefix(ctx, folder, root, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	var repaired bool
+	if err := queue.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM media_files mf
+				JOIN series_root_match_queue q USING (media_folder_id, observed_root_path)
+				WHERE mf.media_folder_id = $1 AND mf.content_id = $2 AND mf.episode_id = $3
+				AND q.state='parked' AND q.deterministic_attempt_count=3 AND q.failure_kind='candidate_rejected')`,
+		folder, other, "episode-tvdb-"+tvdb+"-1-2").Scan(&repaired); err != nil || !repaired {
+		t.Fatalf("want repaired sibling and unchanged parked identity: %v", err)
 	}
 }
