@@ -733,6 +733,46 @@ func TestScanFileRepairsResolvedSampleDB(t *testing.T) {
 	}
 }
 
+func TestScanFileCombinesFileCorrectionsDB(t *testing.T) {
+	ctx := t.Context()
+	root := t.TempDir()
+	dir := filepath.Join(root, "Harbor (2025) {tmdb-123}")
+	sample := filepath.Join(dir, "Harbor (2025) - 1080p.mp4")
+	sibling := filepath.Join(dir, "Harbor (2025) - 720p.mkv")
+	writeRelinkTestMedia(t, sample, 1)
+	pool, folder, scan := snapshotReconcileLibraryOfType(t, "movies", root)
+	snapshotReconcileScan(t, scan, folder)
+	writeRelinkTestMedia(t, sibling, 2)
+	files := NewMediaIdentityOverrideRepository(pool)
+	for _, correction := range []models.MediaIdentityOverride{
+		{MediaFolderID: folder.ID, Scope: "file", FilePath: sample, ForcedTmdbID: "123", ForcedYear: 2021},
+		{MediaFolderID: folder.ID, Scope: "file", FilePath: sibling, ForcedTmdbID: "123", ForcedTitle: "Corrected"},
+	} {
+		if err := files.Upsert(ctx, correction); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, path := range []string{sample, sibling, sample, sibling} {
+		if err := scan.ScanFile(ctx, path, folder); err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			continue
+		}
+		g := fileScanGroups(t, pool, folder.ID)[0]
+		if g.BaseTitle != "Corrected" || g.BaseYear != 2021 {
+			t.Errorf("after scanning %s got %q (%d)", filepath.Base(path), g.BaseTitle, g.BaseYear)
+		}
+		if i == 1 {
+			if err := NewMediaGroupOverrideRepository(pool).Upsert(ctx, models.MediaGroupOverride{
+				MediaFolderID: folder.ID, GroupKeyVersion: g.GroupKeyVersion, ContentGroupKey: g.ContentGroupKey, ForcedImdbID: "tt4444444",
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
 func TestScanFileKeepsSupportedProviderIDsDB(t *testing.T) {
 	ctx := t.Context()
 	root := t.TempDir()

@@ -518,6 +518,9 @@ const disputedGroupIDsSQL = `SELECT COALESCE(g.tmdb_id, ''), COALESCE(g.imdb_id,
 		COALESCE(f.file_path, ''), COALESCE(f.observed_root_path, ''),
 		COALESCE(f.identity_json ? 'identity_override', false), COALESCE(f.file_path = g.sample_file_path, false),
 		COALESCE(f.base_title, ''), COALESCE(f.base_year, 0), COALESCE(f.base_type, ''), COALESCE(f.identity_confidence, ''),
+		COALESCE(f.identity_json #>> '{identity_override,forced_title}', '') <> '',
+		COALESCE(f.identity_json #>> '{identity_override,forced_year}', '0') <> '0',
+		COALESCE(f.identity_json #>> '{identity_override,forced_type}', '') <> '',
 		COALESCE(f.identity_json #>> '{identity_override,forced_tmdb_id}', ''),
 		COALESCE(f.identity_json #>> '{identity_override,forced_imdb_id}', ''),
 		COALESCE(f.identity_json #>> '{identity_override,forced_tvdb_id}', ''),
@@ -543,19 +546,45 @@ const disputedGroupIDsSQL = `SELECT COALESCE(g.tmdb_id, ''), COALESCE(g.imdb_id,
 		OR (g.state='resolved'
 			AND ($7 OR g.override_source='manual' OR o.content_group_key IS NOT NULL OR (g.tmdb_id,g.imdb_id,g.tvdb_id) <> ($4,$5,$6)))`
 
+// A file correction outranks the sample only for the field it sets.
+// Prefer the sample on ties, then path order for a stable fallback.
+type snapshotFieldSource struct {
+	file string
+	rank int
+}
+
+func (s *snapshotFieldSource) prefer(file string, forced, sample, departure bool) bool {
+	rank := 0
+	if forced {
+		rank += 2
+	}
+	if sample {
+		rank++
+	}
+	// Without a stored sample, keep the incoming file unless it left.
+	if rank == 0 && !departure {
+		return false
+	}
+	if s.file != "" && (rank < s.rank || (rank == s.rank && file >= s.file)) {
+		return false
+	}
+	s.file, s.rank = file, rank
+	return true
+}
+
 func reconcileGroupIDs(rows pgx.Rows, group *models.ScannedMediaGroup, libraryPaths []string) error {
 	var tmdb, imdb, tvdb providerSupport
 	var override models.MediaGroupOverride
-	var representative string
-	var bestRank int
+	var titleSource, yearSource, typeSource snapshotFieldSource
 	departure := group.SampleFilePath == ""
 	for rows.Next() {
 		var stored, forced naming.FolderIDHints
 		var file, root, title, kind, confidence string
 		var year int
-		var manual, sample bool
+		var manual, sample, forcedTitle, forcedYear, forcedType bool
 		if err := rows.Scan(&stored.TmdbID, &stored.ImdbID, &stored.TvdbID, &file, &root, &manual, &sample,
-			&title, &year, &kind, &confidence, &forced.TmdbID, &forced.ImdbID, &forced.TvdbID,
+			&title, &year, &kind, &confidence, &forcedTitle, &forcedYear, &forcedType,
+			&forced.TmdbID, &forced.ImdbID, &forced.TvdbID,
 			&override.ContentGroupKey, &override.ForcedType, &override.ForcedTitle, &override.ForcedYear,
 			&override.ForcedTmdbID, &override.ForcedImdbID, &override.ForcedTvdbID); err != nil {
 			return err
@@ -567,21 +596,13 @@ func reconcileGroupIDs(rows pgx.Rows, group *models.ScannedMediaGroup, libraryPa
 		if manual {
 			group.OverrideSource = overrideSourceManual
 		}
-		// Keep the sample's title and year when a sibling contributes only
-		// a provider ID. A manual correction still takes precedence.
-		// Prefer a surviving sample within the same level of authority.
-		// Only a departure needs a fallback when the sample is gone.
-		rank := 0
-		if manual {
-			rank += 2
+		if titleSource.prefer(file, forcedTitle, sample, departure) {
+			group.BaseTitle = title
 		}
-		if sample {
-			rank++
+		if yearSource.prefer(file, forcedYear, sample, departure) {
+			group.BaseYear = year
 		}
-		if (rank > 0 || departure) && (representative == "" ||
-			rank > bestRank || (rank == bestRank && file < representative)) {
-			representative, bestRank = file, rank
-			group.BaseTitle, group.BaseYear = title, year
+		if typeSource.prefer(file, forcedType, sample, departure) {
 			group.InferredType, group.TypeConfidence = kind, confidence
 		}
 		// A configured library directory is never an identity anchor.
