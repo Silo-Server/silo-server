@@ -2232,6 +2232,7 @@
 ./internal/scanner TestSubtreeScanKeepsRootAboveItsScopeDB
 ./internal/scanner TestSnapshotUpsertStampsOneTimePerStatementDB
 ./internal/scanner TestLibraryPathReplacementPrunesRemovedPathSnapshotsDB
+./internal/scanner TestFullScanReportsOfflineNestedRootsDB
 ./internal/scanner TestSnapshotSweepKeepsRowsBackedByFilesDB
 
 # A scan-warning clear writes only when it changes a column, and a library scan
