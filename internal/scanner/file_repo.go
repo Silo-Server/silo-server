@@ -4090,9 +4090,9 @@ func (r *FileRepository) BulkLinkEpisodesBySeries(ctx context.Context, seriesCon
 	`, seriesContentID, root.FolderID, root.Path).Scan(&linked, &addedLinks); err != nil {
 			return err
 		}
-		spannedSeriesIDs, err := catalog.InsertSpannedEpisodeMemberships(ctx, tx,
-			"mf.content_id = $1 AND ($2::int = 0 OR (mf.media_folder_id = $2 AND mf.observed_root_path = $3))",
-			seriesContentID, root.FolderID, root.Path)
+		// An already-linked file in another library can span an episode
+		// just created here. This only records membership, never a file link.
+		spannedSeriesIDs, err := catalog.InsertSpannedEpisodeMemberships(ctx, tx, "mf.content_id = $1", seriesContentID)
 		if err != nil {
 			return err
 		}

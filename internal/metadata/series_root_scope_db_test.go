@@ -325,11 +325,30 @@ func TestSeriesRootRepairStaysInClaimedRootDB(t *testing.T) {
 		       ($1, '/tv/Incoming/Orchard.S01E02.mkv', '/tv/Incoming', 1024, $3, NULL, NULL)`, folder, root, series); err != nil {
 		t.Fatal(err)
 	}
+	// Another library already has a linked double episode. Its second
+	// episode becomes available when the repair creates that episode row.
+	other := insertTestFolder(t, pool, "series")
+	if _, err := pool.Exec(ctx, `
+		WITH first_episode AS (
+			INSERT INTO episodes (content_id, series_id, season_number, episode_number, title)
+			VALUES ($1, $2, 1, 1, 'First') RETURNING content_id
+		)
+		INSERT INTO media_files (media_folder_id, file_path, observed_root_path, file_size, content_id, episode_id,
+			season_number, episode_number, presentation_kind, multi_episode_start, multi_episode_end)
+		SELECT $3, '/archive/' || $2 || '/S01E01-E02.mkv', '/archive/' || $2, 1024, $2, content_id,
+			1, 1, 'multi_episode', 1, 2 FROM first_episode`, "episode-tvdb-"+tvdb+"-1-1", series, other); err != nil {
+		t.Fatal(err)
+	}
 	queue := NewSeriesRootMatchQueueRepository(pool)
 	if err := queue.SyncInScope(ctx, folder, root); err != nil {
 		t.Fatal(err)
 	}
 	episodeRepairProcessor(t, pool, queue, folder, root, root)("episode-tvdb-"+tvdb+"-1-2", 2)
+	var covered bool
+	if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM episode_libraries
+		WHERE media_folder_id = $1 AND episode_id = $2)`, other, "episode-tvdb-"+tvdb+"-1-2").Scan(&covered); err != nil || !covered {
+		t.Fatalf("missing second episode in the library with the double episode: %v", err)
+	}
 	var linked int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM media_files
 		WHERE media_folder_id = $1 AND observed_root_path <> $2 AND episode_id IS NOT NULL`, folder, root).Scan(&linked); err != nil || linked != 0 {
