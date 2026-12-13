@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"regexp"
+	"slices"
 	"sort"
 
 	"github.com/jackc/pgx/v5"
@@ -456,14 +457,15 @@ func (s *MetadataService) freeTakenEpisodeIDs(ctx context.Context, episodes []*m
 
 // lockEpisodeRelinkRows keeps both refresh passes in the scanner's lock
 // order. Even an unchanged order can repair the same file as a scan.
-func lockEpisodeRelinkRows(ctx context.Context, tx pgx.Tx, seriesID string) error {
-	if _, err := lockActiveSourceFiles(ctx, tx, seriesID); err != nil {
-		return fmt.Errorf("lock files of %s: %w", seriesID, err)
+func lockEpisodeRelinkRows(ctx context.Context, tx pgx.Tx, seriesID string) ([]int, error) {
+	files, err := lockActiveSourceFiles(ctx, tx, seriesID)
+	if err != nil {
+		return nil, fmt.Errorf("lock files of %s: %w", seriesID, err)
 	}
 	if _, err := tx.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`, seriesID); err != nil {
-		return fmt.Errorf("lock series %s: %w", seriesID, err)
+		return nil, fmt.Errorf("lock series %s: %w", seriesID, err)
 	}
-	return nil
+	return files, nil
 }
 
 // renumberSeriesEpisodes moves the series' stored episode rows to the
@@ -478,7 +480,8 @@ func (s *MetadataService) renumberSeriesEpisodes(ctx context.Context, seriesID s
 		return fmt.Errorf("renumber: begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if err := lockEpisodeRelinkRows(ctx, tx, seriesID); err != nil {
+	locked, err := lockEpisodeRelinkRows(ctx, tx, seriesID)
+	if err != nil {
 		return fmt.Errorf("renumber: %w", err)
 	}
 	if err := s.checkEpisodeOrderCurrent(ctx, tx, seriesID); err != nil {
@@ -537,7 +540,7 @@ func (s *MetadataService) renumberSeriesEpisodes(ctx context.Context, seriesID s
 	// Moved rows took their files along; files named by number go back to
 	// the episode their names give. This also runs when nothing moved, so a
 	// refresh repairs links an earlier order left behind.
-	relinked, retired, err := s.relinkSeriesFiles(ctx, tx, seriesID)
+	relinked, retired, err := s.relinkSeriesFiles(ctx, tx, seriesID, locked)
 	if err != nil {
 		return err
 	}
@@ -814,11 +817,17 @@ func seriesFileTitle(path string, libraryRoots ...string) string {
 // numbers name them (as an episode the file order lacks does). A scanner
 // placeholder keeps its slot, since its file is what it stands in for, but a
 // real episode named by the same numbers takes the slot from it.
-func (s *MetadataService) relinkSeriesFiles(ctx context.Context, tx pgx.Tx, seriesID string) (int, int, error) {
+func (s *MetadataService) relinkSeriesFiles(ctx context.Context, tx pgx.Tx, seriesID string, locked []int) (int, int, error) {
 	files, err := s.loadSeriesFileLinks(ctx, tx, seriesID)
 	if err != nil || len(files) == 0 {
 		return 0, 0, err
 	}
+	// A file assigned to the series after lock discovery belongs to the
+	// scanner. Taking its lock now would invert the file-first order.
+	files = slices.DeleteFunc(files, func(file seriesFileLink) bool {
+		_, held := slices.BinarySearch(locked, file.ID)
+		return !held
+	})
 	// Later rows win a slot: real episodes over placeholders, then rows with
 	// file numbers of their own over rows named by their shown numbers.
 	rows, err := tx.Query(ctx, `

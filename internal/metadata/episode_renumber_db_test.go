@@ -355,7 +355,11 @@ func TestRelinkSeriesFilesDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	relinked, retired, err := svc.relinkSeriesFiles(ctx, tx, series)
+	locked, err := lockEpisodeRelinkRows(ctx, tx, series)
+	if err != nil {
+		t.Fatal(err)
+	}
+	relinked, retired, err := svc.relinkSeriesFiles(ctx, tx, series, locked)
 	if err != nil {
 		t.Fatalf("relinkSeriesFiles = %v", err)
 	}
@@ -675,11 +679,12 @@ func currentNumberingSlots(t *testing.T, svc *MetadataService, series string, al
 // Hold the series long enough to queue the refresh, then the scanner.
 // Neither may deadlock when both try to repair the same file.
 func TestRenumberAlongsideBulkLinkDB(t *testing.T) {
-	t.Run("renumber", func(t *testing.T) { checkRefreshAlongsideBulkLink(t, false) })
-	t.Run("new episode file numbers", func(t *testing.T) { checkRefreshAlongsideBulkLink(t, true) })
+	t.Run("renumber", func(t *testing.T) { checkRefreshAlongsideBulkLink(t, false, false) })
+	t.Run("new episode file numbers", func(t *testing.T) { checkRefreshAlongsideBulkLink(t, true, false) })
+	t.Run("newly assigned file", func(t *testing.T) { checkRefreshAlongsideBulkLink(t, false, true) })
 }
 
-func checkRefreshAlongsideBulkLink(t *testing.T, created bool) {
+func checkRefreshAlongsideBulkLink(t *testing.T, created, late bool) {
 	pool := chainBuiltinTestPool(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
@@ -700,28 +705,31 @@ func checkRefreshAlongsideBulkLink(t *testing.T, created bool) {
 		t.Fatal(err)
 	}
 
+	// Pause file discovery before it finishes, then assign another file
+	// to the same series. A second root lets the scanner lock it independently.
+	var pause pgx.Tx
+	if late {
+		pause, err = pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = pause.Rollback(context.Background()) }()
+		if _, err := pause.Exec(ctx, `SELECT 1 FROM media_files WHERE id=$1 FOR UPDATE`, file.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
 	holder, err := pool.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = holder.Rollback(context.Background()) }()
-	if _, err := holder.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`, series); err != nil {
-		t.Fatal(err)
-	}
-	waiter := func(pid int) int {
-		t.Helper()
-		for {
-			var blocked int
-			err := pool.QueryRow(ctx, `SELECT pid FROM pg_stat_activity
-				WHERE datname = current_database() AND $1::int = ANY(pg_blocking_pids(pid)) LIMIT 1`, pid).Scan(&blocked)
-			if errors.Is(err, pgx.ErrNoRows) {
-				continue
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			return blocked
+	lockSeries := func() {
+		if _, err := holder.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`, series); err != nil {
+			t.Fatal(err)
 		}
+	}
+	if !late {
+		lockSeries()
 	}
 	done := make(chan error, 2)
 	go func() {
@@ -734,12 +742,29 @@ func checkRefreshAlongsideBulkLink(t *testing.T, created bool) {
 		}
 		done <- f.service.renumberSeriesEpisodes(ctx, series, nil, targets, "tvdb")
 	}()
-	refresh := waiter(int(holder.Conn().PgConn().PID()))
+	scanCtx := ctx
+	if late {
+		waitForRelinkWaiter(t, ctx, pool, int(pause.Conn().PgConn().PID()))
+		root := t.TempDir()
+		file, err = files.Upsert(ctx, models.MediaFile{MediaFolderID: folder, FilePath: root + "/S01E01.mkv", ObservedRootPath: root, FileSize: 1024, SeasonNumber: 1, EpisodeNumber: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := files.UpdateContentID(ctx, file.ID, file.FilePath, series); err != nil {
+			t.Fatal(err)
+		}
+		scanCtx = scanner.WithEpisodeLinkRoot(ctx, scanner.EpisodeLinkRoot{FolderID: folder, Path: root})
+		lockSeries()
+		if err := pause.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	refresh := waitForRelinkWaiter(t, ctx, pool, int(holder.Conn().PgConn().PID()))
 	go func() {
-		_, err := files.BulkLinkEpisodesBySeries(ctx, series)
+		_, err := files.BulkLinkEpisodesBySeries(scanCtx, series)
 		done <- err
 	}()
-	waiter(refresh)
+	waitForRelinkWaiter(t, ctx, pool, refresh)
 	if err := holder.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -748,6 +773,22 @@ func checkRefreshAlongsideBulkLink(t *testing.T, created bool) {
 	}
 	if linked, err := files.PlayableContentID(ctx, file.ID); err != nil || linked != episode {
 		t.Fatalf("file linked to %q, want %q, err %v", linked, episode, err)
+	}
+}
+
+func waitForRelinkWaiter(t *testing.T, ctx context.Context, pool *pgxpool.Pool, pid int) int {
+	t.Helper()
+	for {
+		var blocked int
+		err := pool.QueryRow(ctx, `SELECT pid FROM pg_stat_activity
+				WHERE datname = current_database() AND $1::int = ANY(pg_blocking_pids(pid)) LIMIT 1`, pid).Scan(&blocked)
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return blocked
 	}
 }
 

@@ -483,8 +483,11 @@ func (s *MetadataService) storeEpisodeFileNumbers(ctx context.Context, seriesID 
 		return nil
 	}
 	return pgx.BeginTxFunc(ctx, s.dbPool, catalog.MetadataCurationTxOptions(ctx), func(tx pgx.Tx) error {
+		var locked []int
+		var err error
 		if relink {
-			if err := lockEpisodeRelinkRows(ctx, tx, seriesID); err != nil {
+			locked, err = lockEpisodeRelinkRows(ctx, tx, seriesID)
+			if err != nil {
 				return err
 			}
 		}
@@ -494,7 +497,7 @@ func (s *MetadataService) storeEpisodeFileNumbers(ctx context.Context, seriesID 
 		if !relink {
 			return nil
 		}
-		_, _, err := s.relinkSeriesFiles(ctx, tx, seriesID)
+		_, _, err = s.relinkSeriesFiles(ctx, tx, seriesID, locked)
 		return err
 	})
 }

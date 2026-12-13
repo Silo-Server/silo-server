@@ -478,7 +478,7 @@ func (s *MetadataService) repairAnchoredIdentityMismatchGroup(
 		files = append(files, rootFiles...)
 	}
 
-	if activeSourceFiles <= len(files) {
+	if len(activeSourceFiles) <= len(files) {
 		return false, nil
 	}
 
@@ -612,7 +612,7 @@ func lockActiveSourceFiles(
 	ctx context.Context,
 	tx pgx.Tx,
 	sourceContentID string,
-) (int, error) {
+) ([]int, error) {
 	rows, err := tx.Query(ctx, `
 		SELECT id
 		FROM media_files
@@ -622,22 +622,9 @@ func lockActiveSourceFiles(
 		FOR UPDATE
 	`, sourceContentID)
 	if err != nil {
-		return 0, fmt.Errorf("locking anchored repair source files: %w", err)
+		return nil, fmt.Errorf("locking active source files: %w", err)
 	}
-	defer rows.Close()
-
-	count := 0
-	for rows.Next() {
-		var fileID int
-		if err := rows.Scan(&fileID); err != nil {
-			return 0, fmt.Errorf("scanning anchored repair source lock: %w", err)
-		}
-		count++
-	}
-	if err := rows.Err(); err != nil {
-		return 0, fmt.Errorf("iterating anchored repair source locks: %w", err)
-	}
-	return count, nil
+	return pgx.CollectRows(rows, pgx.RowTo[int])
 }
 
 func lockRepairItems(ctx context.Context, tx pgx.Tx, sourceContentID, targetContentID string) (map[string]string, error) {
