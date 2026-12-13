@@ -65513,6 +65513,12 @@
       "value": "설정"
     }
   ],
+  "web.admin.settings.markers.provider.sharingOnly": [
+    {
+      "type": 0,
+      "value": "공유만 함"
+    }
+  ],
   "web.admin.settings.markers.provider.statsAcceptanceRate": [
     {
       "type": 0,

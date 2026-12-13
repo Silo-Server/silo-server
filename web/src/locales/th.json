@@ -66005,6 +66005,12 @@
       "value": "ตั้งค่า"
     }
   ],
+  "web.admin.settings.markers.provider.sharingOnly": [
+    {
+      "type": 0,
+      "value": "แชร์เท่านั้น"
+    }
+  ],
   "web.admin.settings.markers.provider.statsAcceptanceRate": [
     {
       "type": 0,

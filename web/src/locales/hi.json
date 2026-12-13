@@ -71748,6 +71748,12 @@
       "value": "सेट अप करें"
     }
   ],
+  "web.admin.settings.markers.provider.sharingOnly": [
+    {
+      "type": 0,
+      "value": "सिर्फ़ शेयरिंग"
+    }
+  ],
   "web.admin.settings.markers.provider.statsAcceptanceRate": [
     {
       "type": 0,

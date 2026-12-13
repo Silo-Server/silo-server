@@ -72368,6 +72368,12 @@
       "value": "Ρύθμιση"
     }
   ],
+  "web.admin.settings.markers.provider.sharingOnly": [
+    {
+      "type": 0,
+      "value": "Μόνο κοινή χρήση"
+    }
+  ],
   "web.admin.settings.markers.provider.statsAcceptanceRate": [
     {
       "type": 0,

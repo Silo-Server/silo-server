@@ -78448,6 +78448,12 @@
       "value": "⟦Šéţ ûþ~~~⟧"
     }
   ],
+  "web.admin.settings.markers.provider.sharingOnly": [
+    {
+      "type": 0,
+      "value": "⟦Šĥåŕîñĝ öñļý~~~~~⟧"
+    }
+  ],
   "web.admin.settings.markers.provider.statsAcceptanceRate": [
     {
       "type": 0,

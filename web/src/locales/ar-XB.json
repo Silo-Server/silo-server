@@ -76000,6 +76000,12 @@
       "value": "\u200F\u202ESet up\u202C"
     }
   ],
+  "web.admin.settings.markers.provider.sharingOnly": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESharing only\u202C"
+    }
+  ],
   "web.admin.settings.markers.provider.statsAcceptanceRate": [
     {
       "type": 0,

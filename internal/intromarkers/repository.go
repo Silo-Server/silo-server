@@ -611,6 +611,8 @@ func (patch MarkerPatch) markerUpdate() (scanner.MarkerUpdate, error) {
 		update.CreditsStart, update.CreditsEnd = &patch.Start, &patch.End
 	} else {
 		update.IntroStart, update.IntroEnd = &patch.Start, &patch.End
+		update.ReplaceScannerIntro = patch.ReplaceScannerIntro
+		update.IntroCopySource = patch.IntroCopySource
 	}
 	return update, nil
 }

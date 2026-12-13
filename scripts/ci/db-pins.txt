@@ -143,6 +143,11 @@
 ./internal/catalog TestCatalogOverlaySummariesPreserveLegacyWinners
 ./internal/catalog TestPlayableTargetsPostgresMatchesGeneral
 
+# Season badges: the parked-row check on episodes a multi-episode file spans
+# probes the episode's file place once per spanned row, so a page of series
+# with many parked rows reads its episodes a fixed number of times.
+./internal/catalog TestSeriesSeasonAvailabilityParkedRowsPlanDB
+
 # One series' watch rollup runs on a generic plan that looks up each episode's
 # completed history instead of hashing a heavy profile's whole history.
 ./internal/userstore/pgstore TestOneSeriesWatchCountsLooksUpHistoryPerEpisode

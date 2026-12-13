@@ -162,7 +162,7 @@ func scannerBeatsProvider(local, provider SegmentPayload, chapters []models.Medi
 			shift := *provider.Start - *local.Start
 			return shift >= 30 && shift <= maxLeadingRecapEnd && math.Abs((*provider.End-*local.End)-shift) <= 5
 		}
-	case "chromaprint:v5", "chromaprint:anchor:v5", chapterAlgorithm, chapterSilenceAlgorithm:
+	case "chromaprint:v5", "chromaprint:anchor:v5", ChromaprintDisplacedAlgorithm, ChromaprintDisplacedCopyAlgorithm, chapterAlgorithm, chapterSilenceAlgorithm:
 	default:
 		return false
 	}
@@ -247,7 +247,7 @@ var seasonScoredFamilies = []struct {
 	family string
 	infix  []string
 }{
-	{"chromaprint:", []string{"dialogue:", "anchor:", "recap:"}}, //nolint:misspell // Persisted algorithm identifier.
+	{"chromaprint:", []string{"dialogue:", "anchor:", "recap:", "displaced:", "displaced-copy:"}}, //nolint:misspell // Persisted algorithm identifier.
 	{"credits-audio:", []string{"video:"}},
 }
 
@@ -290,6 +290,18 @@ func fromFileChapters(p SegmentPayload) bool {
 	}
 }
 
+// The scanner needs to distinguish a removed chapter from a corrected
+// copy on a file that never had an intro chapter of its own.
+const (
+	ChromaprintDisplacedAlgorithm     = "chromaprint:displaced:v5"
+	ChromaprintDisplacedCopyAlgorithm = "chromaprint:displaced-copy:v5"
+)
+
+// IsDisplacedIntro reports whether direct audio disproved a chapter or copy.
+func IsDisplacedIntro(algorithm string) bool {
+	return algorithm == ChromaprintDisplacedAlgorithm || algorithm == ChromaprintDisplacedCopyAlgorithm
+}
+
 // Intro chapter detector identifiers, as local analysis persists them.
 const (
 	minIntroEvidence              = 0.65
@@ -325,7 +337,7 @@ func scannerAlgorithmPriority(algorithm string) int {
 		return 25
 	case copiedIntroAlgorithm:
 		return 24
-	case "chromaprint:v5", "chromaprint:anchor:v5":
+	case "chromaprint:v5", "chromaprint:anchor:v5", ChromaprintDisplacedAlgorithm, ChromaprintDisplacedCopyAlgorithm:
 		return 23
 	case "chromaprint:dialogue:v4": //nolint:misspell // Persisted algorithm identifier.
 		return 22
