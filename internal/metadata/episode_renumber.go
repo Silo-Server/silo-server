@@ -466,6 +466,11 @@ func (s *MetadataService) renumberSeriesEpisodes(ctx context.Context, seriesID s
 		return fmt.Errorf("renumber: begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	// The scanner locks files in ID order before the series. Even an
+	// unchanged episode order can repair the same files during relinking.
+	if _, err := lockActiveSourceFiles(ctx, tx, seriesID); err != nil {
+		return fmt.Errorf("renumber: lock files of %s: %w", seriesID, err)
+	}
 	if _, err := tx.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`, seriesID); err != nil {
 		return fmt.Errorf("renumber: lock series %s: %w", seriesID, err)
 	}

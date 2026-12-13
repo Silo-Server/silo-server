@@ -456,6 +456,28 @@ func renderEpisodeConflictUpdate(list []episodeConflictAssignment) string {
 		"\n\t\tWHERE (" + strings.Join(stored, ", ") + ")\n\t\t\tIS DISTINCT FROM (" + strings.Join(written, ", ") + ")"
 }
 
+// InsertFallback creates a scanner placeholder only if the slot is still empty.
+// A provider may have filled it since the lookup. Read its ID in a new
+// statement so we also see a concurrent insert that committed while we waited.
+func (r *EpisodeRepository) InsertFallback(ctx context.Context, ep *models.Episode) error {
+	tag, err := r.pool.Exec(ctx, `
+		INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title, metadata_source,
+			default_metadata_language, overview, runtime, still_path, still_thumbhash, metadata_s3_path, metadata_etag)
+		VALUES ($1, $2, $3, $4, $5, $6, $7,
+			'', '', 0, '', '', '', '')
+		ON CONFLICT (series_id, season_number, episode_number) DO NOTHING`,
+		ep.ContentID, ep.SeriesID, ep.SeasonID, ep.SeasonNumber, ep.EpisodeNumber, ep.Title, ep.MetadataSource)
+	if err != nil || tag.RowsAffected() != 0 {
+		return err
+	}
+	stored, err := r.GetBySeriesAndNumber(ctx, ep.SeriesID, ep.SeasonNumber, ep.EpisodeNumber)
+	if err != nil {
+		return err
+	}
+	ep.ContentID = stored.ContentID
+	return nil
+}
+
 // Upsert inserts a new episode or updates all mutable fields if the
 // (series_id, season_number, episode_number) natural key already exists. The
 // stored content ID is preserved on update and written back to ep.ContentID.

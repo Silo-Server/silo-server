@@ -203,6 +203,7 @@ type metadataEpisodeRepo interface {
 	ListBySeriesAndNumbers(ctx context.Context, seriesID string, seasonNumbers, episodeNumbers []int32) ([]*models.Episode, error)
 	ListBySeries(ctx context.Context, seriesID string) ([]*models.Episode, error)
 	ListBySeasonID(ctx context.Context, seasonID string) ([]*models.Episode, error)
+	InsertFallback(ctx context.Context, ep *models.Episode) error
 	Upsert(ctx context.Context, ep *models.Episode) error
 	BulkUpsert(ctx context.Context, seriesID string, episodes []*models.Episode) error
 	ResetEdits(ctx context.Context, contentID string, keepText bool) error
@@ -214,6 +215,7 @@ type metadataSeasonRepo interface {
 	GetByID(ctx context.Context, contentID string) (*models.Season, error)
 	GetBySeriesAndNumber(ctx context.Context, seriesID string, seasonNum int) (*models.Season, error)
 	ListBySeriesAndNumbers(ctx context.Context, seriesID string, seasonNumbers []int32) ([]*models.Season, error)
+	InsertFallback(ctx context.Context, s *models.Season) error
 	Upsert(ctx context.Context, s *models.Season) error
 	BulkUpsert(ctx context.Context, seasons []*models.Season) error
 	ClearBackdropsExcept(ctx context.Context, seriesID string, keep []int32) error
@@ -8109,8 +8111,8 @@ func (s *MetadataService) synthesizeFallbackSeriesStructure(ctx context.Context,
 				Title:          fallbackSeasonTitle(seasonNum),
 				MetadataSource: "scanner_fallback",
 			}
-			if err := s.seasonRepo.Upsert(ctx, season); err != nil {
-				return "", fmt.Errorf("upserting fallback season: %w", err)
+			if err := s.seasonRepo.InsertFallback(ctx, season); err != nil {
+				return "", fmt.Errorf("inserting fallback season: %w", err)
 			}
 			seasonIDs[seasonNum] = season.ContentID
 			return season.ContentID, nil
@@ -8181,8 +8183,8 @@ func (s *MetadataService) synthesizeFallbackSeriesStructure(ctx context.Context,
 				MetadataSource: "scanner_fallback",
 			}
 			s.freeTakenEpisodeIDs(ctx, []*models.Episode{episode})
-			if err := s.episodeRepo.Upsert(ctx, episode); err != nil {
-				return fmt.Errorf("upserting fallback episode: %w", err)
+			if err := s.episodeRepo.InsertFallback(ctx, episode); err != nil {
+				return fmt.Errorf("inserting fallback episode: %w", err)
 			}
 		default:
 			return fmt.Errorf("loading fallback episode: %w", err)

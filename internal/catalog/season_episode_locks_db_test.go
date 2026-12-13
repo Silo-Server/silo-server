@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -365,5 +366,95 @@ func TestEpisodeUpsertsWriteOnlyChangedRowsDB(t *testing.T) {
 				t.Errorf("stored value = %q, want %q", got, want)
 			}
 		})
+	}
+}
+
+// A provider can fill the slot between the scanner's lookup and its write.
+func TestFallbackInsertPreservesProviderSeasonDB(t *testing.T) {
+	ctx := context.Background()
+	f := newArtworkLockFixture(t, "fallback-season")
+	if _, err := f.seasons.GetBySeriesAndNumber(ctx, f.seriesID, 2); !errors.Is(err, ErrSeasonNotFound) {
+		t.Fatalf("initial lookup: %v", err)
+	}
+	provider := f.providerSeason()
+	provider.SeasonNumber, provider.ContentID = 2, f.seriesID+"-provider"
+	provider.MetadataSource, provider.MetadataS3Path, provider.MetadataEtag = "tmdb", "season.json", "season-etag"
+	if err := f.seasons.Upsert(ctx, provider); err != nil {
+		t.Fatal(err)
+	}
+	before, err := f.seasons.GetByID(ctx, provider.ContentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fallback := &models.Season{ContentID: f.seriesID + "-fallback", SeriesID: f.seriesID, SeasonNumber: 2, Title: "Season 2", MetadataSource: "scanner_fallback"}
+	if err := f.seasons.InsertFallback(ctx, fallback); err != nil {
+		t.Fatal(err)
+	}
+	after, err := f.seasons.GetBySeriesAndNumber(ctx, f.seriesID, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fallback.ContentID != provider.ContentID || !reflect.DeepEqual(before, after) {
+		t.Fatalf("fallback returned %q; before %+v, after %+v", fallback.ContentID, before, after)
+	}
+
+	// A genuinely empty slot still gets a readable placeholder.
+	fallback.ContentID = f.seriesID + "-new"
+	fallback.SeasonNumber = 3
+	fallback.Title = "Season 3"
+	if err := f.seasons.InsertFallback(ctx, fallback); err != nil {
+		t.Fatal(err)
+	}
+	created, err := f.seasons.GetByID(ctx, fallback.ContentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if created.Title != fallback.Title || created.MetadataSource != "scanner_fallback" || created.DefaultMetadataLanguage != "" {
+		t.Fatalf("created placeholder: %+v", created)
+	}
+}
+
+func TestFallbackInsertPreservesProviderEpisodeDB(t *testing.T) {
+	ctx := context.Background()
+	f := newArtworkLockFixture(t, "fallback-episode")
+	if _, err := f.episodes.GetBySeriesAndNumber(ctx, f.seriesID, 1, 2); !errors.Is(err, ErrEpisodeNotFound) {
+		t.Fatalf("initial lookup: %v", err)
+	}
+	provider := f.providerEpisode()
+	provider.EpisodeNumber, provider.ContentID = 2, f.seriesID+"-provider"
+	provider.MetadataSource, provider.MetadataS3Path, provider.MetadataEtag = "tmdb", "episode.json", "episode-etag"
+	provider.TmdbID = "901"
+	if err := f.episodes.Upsert(ctx, provider); err != nil {
+		t.Fatal(err)
+	}
+	before, err := f.episodes.GetByID(ctx, provider.ContentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fallback := &models.Episode{ContentID: f.seriesID + "-fallback", SeriesID: f.seriesID, SeasonID: f.season.ContentID, SeasonNumber: 1, EpisodeNumber: 2, Title: "Episode 2", MetadataSource: "scanner_fallback"}
+	if err := f.episodes.InsertFallback(ctx, fallback); err != nil {
+		t.Fatal(err)
+	}
+	after, err := f.episodes.GetBySeriesAndNumber(ctx, f.seriesID, 1, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fallback.ContentID != provider.ContentID || !reflect.DeepEqual(before, after) {
+		t.Fatalf("fallback returned %q; before %+v, after %+v", fallback.ContentID, before, after)
+	}
+
+	// A genuinely empty slot still gets a readable placeholder.
+	fallback.ContentID = f.seriesID + "-new"
+	fallback.EpisodeNumber = 3
+	fallback.Title = "Episode 3"
+	if err := f.episodes.InsertFallback(ctx, fallback); err != nil {
+		t.Fatal(err)
+	}
+	created, err := f.episodes.GetByID(ctx, fallback.ContentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if created.Title != fallback.Title || created.MetadataSource != "scanner_fallback" || created.DefaultMetadataLanguage != "" {
+		t.Fatalf("created placeholder: %+v", created)
 	}
 }

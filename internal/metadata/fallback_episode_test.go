@@ -182,12 +182,24 @@ func (r *fakeEpisodeRepo) ListBySeasonID(_ context.Context, seasonID string) ([]
 }
 
 func (r *fakeEpisodeRepo) Upsert(_ context.Context, ep *models.Episode) error {
+	return r.write(ep, false)
+}
+
+func (r *fakeEpisodeRepo) InsertFallback(_ context.Context, ep *models.Episode) error {
+	return r.write(ep, true)
+}
+
+func (r *fakeEpisodeRepo) write(ep *models.Episode, insertOnly bool) error {
 	r.runWriteHook()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.upserts++
 	if err := r.upsertErrors[episodeKey(ep.SeriesID, ep.SeasonNumber, ep.EpisodeNumber)]; err != nil {
 		return err
+	}
+	if existing := r.episodes[episodeKey(ep.SeriesID, ep.SeasonNumber, ep.EpisodeNumber)]; insertOnly && existing != nil {
+		ep.ContentID = existing.ContentID
+		return nil
 	}
 	r.applyUpsertLocked(ep)
 	return nil
@@ -320,11 +332,23 @@ func (r *fakeSeasonRepo) GetByID(_ context.Context, contentID string) (*models.S
 }
 
 func (r *fakeSeasonRepo) Upsert(_ context.Context, s *models.Season) error {
+	return r.write(s, false)
+}
+
+func (r *fakeSeasonRepo) InsertFallback(_ context.Context, s *models.Season) error {
+	return r.write(s, true)
+}
+
+func (r *fakeSeasonRepo) write(s *models.Season, insertOnly bool) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.upserts++
 	if err := r.upsertErrors[seasonKey(s.SeriesID, s.SeasonNumber)]; err != nil {
 		return err
+	}
+	if existing := r.seasons[seasonKey(s.SeriesID, s.SeasonNumber)]; insertOnly && existing != nil {
+		s.ContentID = existing.ContentID
+		return nil
 	}
 	r.applyUpsertLocked(s)
 	return nil

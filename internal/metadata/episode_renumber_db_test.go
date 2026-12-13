@@ -17,6 +17,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/contentid"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/notifications"
+	"github.com/Silo-Server/silo-server/internal/scanner"
 )
 
 // When an order change makes two episodes trade numbers, each row takes the
@@ -669,6 +670,75 @@ func currentNumberingSlots(t *testing.T, svc *MetadataService, series string, al
 	}
 	sort.Strings(slots)
 	return strings.Join(slots, " ")
+}
+
+// Hold the series long enough to queue the refresh, then the scanner.
+// Neither may deadlock when both try to repair the same file.
+func TestRenumberAlongsideBulkLinkDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	f := newIdentifyLockFixture(pool)
+	series, tvdb, _ := insertRenumberTestSeries(t, pool, 680_000_000, "Concurrent show")
+	episode := seedEpisodeRows(t, f, series, tvdb)[0]
+	folder := insertTestFolder(t, pool, "series")
+	files := scanner.NewFileRepository(pool)
+	file, err := files.Upsert(ctx, models.MediaFile{
+		ContentID: series, MediaFolderID: folder, FilePath: t.TempDir() + "/S01E01.mkv",
+		FileSize: 1024, SeasonNumber: 1, EpisodeNumber: 1,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO episode_libraries (episode_id, media_folder_id, first_seen_at)
+		VALUES ($1, $2, now() - interval '1 day')`, episode, folder); err != nil {
+		t.Fatal(err)
+	}
+
+	holder, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = holder.Rollback(context.Background()) }()
+	if _, err := holder.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`, series); err != nil {
+		t.Fatal(err)
+	}
+	waiter := func(pid int) int {
+		t.Helper()
+		for {
+			var blocked int
+			err := pool.QueryRow(ctx, `SELECT pid FROM pg_stat_activity
+				WHERE datname = current_database() AND $1::int = ANY(pg_blocking_pids(pid)) LIMIT 1`, pid).Scan(&blocked)
+			if errors.Is(err, pgx.ErrNoRows) {
+				continue
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			return blocked
+		}
+	}
+	done := make(chan error, 2)
+	go func() {
+		done <- f.service.renumberSeriesEpisodes(ctx, series, nil, []EpisodeResult{
+			renumberTarget(1, 1, map[string]string{"tvdb": tvdb}),
+		}, "tvdb")
+	}()
+	refresh := waiter(int(holder.Conn().PgConn().PID()))
+	go func() {
+		_, err := files.BulkLinkEpisodesBySeries(ctx, series)
+		done <- err
+	}()
+	waiter(refresh)
+	if err := holder.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(<-done, <-done); err != nil {
+		t.Fatal(err)
+	}
+	if linked, err := files.PlayableContentID(ctx, file.ID); err != nil || linked != episode {
+		t.Fatalf("file linked to %q, want %q, err %v", linked, episode, err)
+	}
 }
 
 // insertRenumberTestSeries stores a matched series titled title under a TVDB

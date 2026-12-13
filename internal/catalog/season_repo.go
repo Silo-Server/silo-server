@@ -228,6 +228,28 @@ func (r *SeasonRepository) ClearBackdropsExcept(ctx context.Context, seriesID st
 	return nil
 }
 
+// InsertFallback creates a scanner placeholder only if the slot is still empty.
+// A provider may have filled it since the lookup. Read its ID in a new
+// statement so we also see a concurrent insert that committed while we waited.
+func (r *SeasonRepository) InsertFallback(ctx context.Context, s *models.Season) error {
+	tag, err := r.pool.Exec(ctx, `
+		INSERT INTO seasons (content_id, series_id, season_number, title, metadata_source,
+			default_metadata_language, overview, poster_path, poster_thumbhash, metadata_s3_path, metadata_etag)
+		VALUES ($1, $2, $3, $4, $5,
+			'', '', '', '', '', '')
+		ON CONFLICT (series_id, season_number) DO NOTHING`,
+		s.ContentID, s.SeriesID, s.SeasonNumber, s.Title, s.MetadataSource)
+	if err != nil || tag.RowsAffected() != 0 {
+		return err
+	}
+	stored, err := r.GetBySeriesAndNumber(ctx, s.SeriesID, s.SeasonNumber)
+	if err != nil {
+		return err
+	}
+	s.ContentID = stored.ContentID
+	return nil
+}
+
 // Upsert inserts a new season or updates all mutable fields if the
 // (series_id, season_number) natural key already exists. The stored content ID
 // is preserved on update and written back to s.ContentID.
