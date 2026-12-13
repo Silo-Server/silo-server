@@ -907,6 +907,14 @@ func checkInterruptedGroupChange(t *testing.T, retryMove bool) {
 	writeRelinkTestMedia(t, sample, 1)
 	pool, folder, scan := snapshotReconcileLibraryOfType(t, "movies", root)
 	snapshotReconcileScan(t, scan, folder)
+	if retryMove {
+		// A surviving version sorts before the sample but does not define its title.
+		earlier := filepath.Join(root, "Bay {tmdb-123}", "Bay.mkv")
+		writeRelinkTestMedia(t, earlier, 3)
+		if err := scan.ScanFile(ctx, earlier, folder); err != nil {
+			t.Fatal(err)
+		}
+	}
 	writeRelinkTestMedia(t, other, 2)
 	if err := scan.ScanFile(ctx, other, folder); err != nil {
 		t.Fatal(err)
@@ -939,8 +947,8 @@ func checkInterruptedGroupChange(t *testing.T, retryMove bool) {
 			t.Fatal(err)
 		}
 		got, err := NewScannedGroupRepository(pool).Get(ctx, folder.ID, groups[0].GroupKeyVersion, groups[0].ContentGroupKey)
-		if err != nil || got == nil || got.ImdbID != "" || got.TmdbID != "123" {
-			t.Errorf("after scanning %s expected only the surviving TMDB ID, got %+v, %v", filepath.Base(path), got, err)
+		if err != nil || got == nil || got.ImdbID != "" || got.TmdbID != "123" || got.BaseTitle != "Harbor" || got.BaseYear != 2025 {
+			t.Errorf("after scanning %s expected the surviving sample title, year and TMDB ID, got %+v, %v", filepath.Base(path), got, err)
 		}
 	}
 }

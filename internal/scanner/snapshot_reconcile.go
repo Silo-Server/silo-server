@@ -534,7 +534,7 @@ const disputedGroupIDsSQL = `SELECT g.tmdb_id, g.imdb_id, g.tvdb_id,
 func reconcileGroupIDs(rows pgx.Rows, group *models.ScannedMediaGroup, libraryPaths []string) error {
 	var tmdb, imdb, tvdb providerSupport
 	var representative string
-	var manualSample bool
+	var bestRank int
 	departure := group.SampleFilePath == ""
 	for rows.Next() {
 		var stored, forced, override naming.FolderIDHints
@@ -555,10 +555,18 @@ func reconcileGroupIDs(rows pgx.Rows, group *models.ScannedMediaGroup, libraryPa
 		}
 		// Keep the sample's title and year when a sibling contributes only
 		// a provider ID. A manual correction still takes precedence.
-		// On departure, fall back to the first remaining file.
-		if !groupOverride && (manual || sample || departure) && (representative == "" ||
-			(manual && !manualSample) || (manual == manualSample && file < representative)) {
-			representative, manualSample = file, manual
+		// Prefer a surviving sample within the same level of authority.
+		// Only a departure needs a fallback when the sample is gone.
+		rank := 0
+		if manual {
+			rank += 2
+		}
+		if sample {
+			rank++
+		}
+		if !groupOverride && (rank > 0 || departure) && (representative == "" ||
+			rank > bestRank || (rank == bestRank && file < representative)) {
+			representative, bestRank = file, rank
 			group.BaseTitle, group.BaseYear = title, year
 			group.InferredType, group.TypeConfidence = kind, confidence
 		}
