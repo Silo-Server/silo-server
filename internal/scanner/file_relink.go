@@ -26,12 +26,10 @@ func movePending(identity []byte) bool {
 	return bytes.Contains(identity, []byte(`"pending_move":`))
 }
 
-// Record the hold before either repair or relinking can fail. A successful
-// relink replaces identity_json in the same write as the path change.
+// Renew even an existing hold before repair or relinking can fail. A full
+// scan can sweep a missing source whose last write predates its inventory.
+// A successful relink replaces identity_json along with the path.
 func (r *FileRepository) holdMoveSource(ctx context.Context, moved *scanStateFile) error {
-	if movePending(moved.IdentityJSON) {
-		return nil
-	}
 	tag, err := r.pool.Exec(ctx, `UPDATE media_files
 		SET identity_json = identity_json || '{"pending_move":true}'::jsonb, updated_at = NOW()
 		WHERE id = $1 AND file_path = $2 AND identity_json = $3::jsonb`,
