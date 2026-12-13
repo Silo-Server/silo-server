@@ -317,7 +317,7 @@ func moveRowToTitle(ctx context.Context, tx pgx.Tx, moved *scanStateFile, mf mod
 			p.media_folder_id, p.file_path, p.file_size, p.file_modified_at,
 			p.content_id, p.episode_id, p.season_number, p.episode_number,
 			p.canonical_root_path, p.observed_root_path, p.content_group_key, p.group_key_version,
-			p.base_title, p.base_year, p.base_type, p.identity_confidence, p.identity_json,
+			p.base_title, p.base_year, p.base_type, p.identity_confidence, p.identity_json - 'pending_move',
 			p.edition_raw, p.edition_key, p.edition_confidence, p.edition_source,
 			p.presentation_kind, p.presentation_group_key, p.presentation_part_index, p.presentation_part_total,
 			p.multi_episode_start, p.multi_episode_end,

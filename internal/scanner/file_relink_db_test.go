@@ -845,7 +845,10 @@ func checkRelinkCase(t *testing.T, pool *pgxpool.Pool, tc relinkCase) {
 	contentID, episodeID := seedRelinkTitle(t, pool, repo, tc, original)
 	download := seedRelinkDownload(t, pool, original.ID, contentID, episodeID)
 	if tc.unlinked {
-		if _, err := pool.Exec(ctx, `UPDATE media_files SET content_id = NULL, episode_id = NULL WHERE id = $1`, original.ID); err != nil {
+		// A successful retry must leave the stand-in eligible for the
+		// ordinary trash sweep, even if the source had a move hold.
+		if _, err := pool.Exec(ctx, `UPDATE media_files SET content_id = NULL, episode_id = NULL,
+			identity_json = identity_json || '{"pending_move":true}'::jsonb WHERE id = $1`, original.ID); err != nil {
 			t.Fatal(err)
 		}
 	}
