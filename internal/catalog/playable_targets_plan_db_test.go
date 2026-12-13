@@ -116,11 +116,11 @@ func explainPlayableTargetPlan(t *testing.T, pool *pgxpool.Pool, query string, a
 		t.Fatal(err)
 	}
 	defer conn.Release()
-	if _, err := conn.Exec(ctx, "SET plan_cache_mode = force_generic_plan; PREPARE playable_target_plan AS "+query); err != nil {
+	if _, err := conn.Exec(ctx, "SET plan_cache_mode = force_generic_plan; SET jit = off; PREPARE playable_target_plan AS "+query); err != nil {
 		t.Fatal(err)
 	}
 	defer func() {
-		_, _ = conn.Exec(context.WithoutCancel(ctx), "DEALLOCATE playable_target_plan; RESET plan_cache_mode")
+		_, _ = conn.Exec(context.WithoutCancel(ctx), "DEALLOCATE playable_target_plan; RESET jit; RESET plan_cache_mode")
 	}()
 	params := make([]string, len(args))
 	for i := range args {
@@ -443,4 +443,112 @@ func checkSeasonCardsReadOwnSeason(t *testing.T, pool *pgxpool.Pool, capture *pl
 			seasonCount, episodeRows, limit, seasonCount*seasonCount*seasonLength, raw)
 	}
 	t.Logf("%d season cards read %.0f episode rows for %d episodes", seasonCount, episodeRows, seasonCount*seasonLength)
+}
+
+// Sparse series with thousands of metadata episodes and only a handful of
+// available files (such as long-running sports leagues with local-* IDs) must
+// resolve from media_files rather than walking every unavailable episode, both
+// when unseen and when every available episode is already completed. When the
+// single-row completion fallback runs against stale user_watch_progress stats,
+// it must keep using the primary key instead of the completed-cursor index.
+func TestPlayableTargetResolverSparseSeriesAndCompletedCursorPlan(t *testing.T) {
+	pool, capture := openPlayableTargetPlanDB(t)
+	if _, err := pool.Exec(t.Context(), `
+		ALTER TABLE episodes ALTER COLUMN content_id TYPE text COLLATE "C", ALTER COLUMN series_id TYPE text COLLATE "C";
+		ALTER TABLE media_files ALTER COLUMN content_id TYPE text COLLATE "C", ALTER COLUMN episode_id TYPE text COLLATE "C";
+		ALTER TABLE user_watch_progress ALTER COLUMN media_item_id TYPE text COLLATE "C";
+		ALTER TABLE user_history_hidden_items ALTER COLUMN media_item_id TYPE text COLLATE "C";
+		CREATE INDEX user_watch_progress_completed_cursor ON user_watch_progress (user_id, profile_id, updated_at DESC, media_item_id DESC) WHERE completed;
+		ANALYZE user_watch_progress;
+	`); err != nil {
+		t.Fatal(err)
+	}
+	// Populate thousands of completed rows AFTER analyzing user_watch_progress
+	// while empty, reproducing stale planner stats that tempt PostgreSQL into
+	// an index-only scan of user_watch_progress_completed_cursor.
+	const otherCompleted = 5000
+	const sparseSeasons, sparsePerSeason = 50, 100
+	const sparseTotal = sparseSeasons * sparsePerSeason
+	const denseCount = 350
+	for _, seed := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO user_watch_progress SELECT 1, 'profile', 'other-ep-' || n, 0, TRUE, now() - n * interval '1 second' FROM generate_series(1, $1) n`, []any{otherCompleted}},
+		{`INSERT INTO episodes SELECT 'sparse-' || s || '-' || e, 'local-sparse', s, e FROM generate_series(1, $1) s, generate_series(1, $2) e`, []any{sparseSeasons, sparsePerSeason}},
+		{`INSERT INTO media_files VALUES (1, 'local-sparse', 'sparse-50-100', 1, '1080p', NULL)`, nil},
+		// Dense non-anchored series above sparseSeriesMaxActiveEpisodeFiles to
+		// force the fallback single-row completion check on the full walk.
+		{`INSERT INTO episodes SELECT 'dense-' || n, 'local-dense', 1, n FROM generate_series(1, $1) n`, []any{denseCount}},
+		{`INSERT INTO media_files SELECT 1000 + n, 'local-dense', 'dense-' || n, 1, '1080p', NULL FROM generate_series(1, $1) n`, []any{denseCount}},
+		{`INSERT INTO user_watch_progress SELECT 1, 'profile', 'dense-' || n, 0, TRUE, now() FROM generate_series(1, $1) n`, []any{denseCount}},
+	} {
+		if _, err := pool.Exec(t.Context(), seed.sql, seed.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := pool.Exec(t.Context(), `ANALYZE media_folders; ANALYZE episodes; ANALYZE media_files`); err != nil {
+		t.Fatal(err)
+	}
+
+	store, err := pgstore.NewPostgresProvider(pool).ForUser(t.Context(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolver := NewPlayableTargetResolver(pool)
+	sparseInput := PlayableTargetInput{ContentID: "local-sparse", Type: "series"}
+	sparseQuery := PlayableTargetQuery{
+		UserID: 1, ProfileID: "profile", Items: []PlayableTargetInput{sparseInput},
+		ProgressStore: store, Access: AccessFilter{AllowedLibraryIDs: []int{1}},
+	}
+
+	checkSparse := func(label string, maxEpisodeRows float64) {
+		t.Helper()
+		targets, err := resolver.Resolve(t.Context(), sparseQuery)
+		if err != nil || targets[sparseInput.Key()] != "sparse-50-100" {
+			t.Fatalf("%s: target = %#v, err %v; want sparse-50-100", label, targets, err)
+		}
+		plan, raw := explainOnePlayableTargetPlan(t, pool, capture, label)
+		if plan.usesIndex("user_watch_progress_completed_cursor") {
+			t.Fatalf("%s: used user_watch_progress_completed_cursor\n%s", label, raw)
+		}
+		if rows := plan.episodeRowsRead(); rows > maxEpisodeRows {
+			t.Fatalf("%s: read %.0f episode rows for %d-episode sparse series; want <= %.0f\n%s",
+				label, rows, sparseTotal, maxEpisodeRows, raw)
+		}
+		t.Logf("%s: read %.0f episode rows and %.0f progress rows for %d-episode sparse series",
+			label, plan.episodeRowsRead(), plan.progressRowsRead(), sparseTotal)
+	}
+
+	checkSparse("sparse unseen", 100)
+
+	// Marking the lone available episode completed makes unwatchedSQL return
+	// NULL and fall back to availableSQL; neither pass may walk all 5,000 rows.
+	if _, err := pool.Exec(t.Context(), `INSERT INTO user_watch_progress VALUES (1, 'profile', 'sparse-50-100', 0, TRUE, now())`); err != nil {
+		t.Fatal(err)
+	}
+	checkSparse("sparse all-completed", 200)
+
+	// Dense local-* series with stale progress stats: every episode is watched,
+	// forcing the full episodes walk and single-row completion check. Pin that
+	// it never picks user_watch_progress_completed_cursor.
+	denseInput := PlayableTargetInput{ContentID: "local-dense", Type: "series"}
+	denseQuery := PlayableTargetQuery{
+		UserID: 1, ProfileID: "profile", Items: []PlayableTargetInput{denseInput},
+		ProgressStore: store, Access: AccessFilter{AllowedLibraryIDs: []int{1}},
+	}
+	targets, err := resolver.Resolve(t.Context(), denseQuery)
+	if err != nil || targets[denseInput.Key()] != "dense-1" {
+		t.Fatalf("dense all-completed target = %#v, err %v; want dense-1", targets, err)
+	}
+	plan, raw := explainOnePlayableTargetPlan(t, pool, capture, "dense local stale stats")
+	if plan.usesIndex("user_watch_progress_completed_cursor") {
+		t.Fatalf("dense local stale stats: used user_watch_progress_completed_cursor\n%s", raw)
+	}
+	if rows := plan.progressRowsRead(); rows > float64(denseCount*3) {
+		t.Fatalf("dense local stale stats: read %.0f progress rows; want linear <= %d (not rescanning %d completed rows)\n%s",
+			rows, denseCount*3, otherCompleted, raw)
+	}
+	t.Logf("dense local stale stats: read %.0f progress rows for %d episodes (%d other completed rows)",
+		plan.progressRowsRead(), denseCount, otherCompleted)
 }

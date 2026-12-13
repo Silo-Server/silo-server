@@ -29,18 +29,29 @@ func (r *PlayableTargetResolver) resolvePostgresTargets(ctx context.Context, arg
 	// while it fits the memory PostgreSQL grants a hash node; a larger set
 	// falls back to the single-row lookup. completedSetBytesPerID is a generous
 	// estimate of what one ID costs across the array and the hash table.
-	unwatchedSQL := fmt.Sprintf(`CASE WHEN
-			CASE WHEN scope.series_id LIKE 'series-%%' AND starts_with(episode.content_id, `+seriesEpisodePrefixSQL+` || '-')
-				AND (SELECT count(*) FROM completed_progress completed WHERE completed.completed) * %d
-					<= pg_size_bytes(current_setting('work_mem')) * current_setting('hash_mem_multiplier')::float8
-			THEN episode.content_id = ANY (SELECT unnest((SELECT array_agg(completed.media_item_id) FROM completed_progress completed WHERE completed.completed)))
-			ELSE EXISTS (
-				SELECT 1 FROM %s progress
-				WHERE progress.media_item_id = episode.content_id AND progress.completed
-				-- Keep the unique-key lookup when profile statistics lag a bulk import.
+	//
+	// The single-row fallback fences the key lookup with OFFSET 0 and tests
+	// progress.completed outside it. Without that fence, stale statistics on
+	// user_watch_progress let PostgreSQL pick idx_uwp_profile_completed_cursor
+	// (whose leading updated_at cannot bound media_item_id), rescanning every
+	// completed row in the profile for each walked episode.
+	completedSQL := fmt.Sprintf(`CASE WHEN scope.series_id LIKE 'series-%%' AND starts_with(episode.content_id, `+seriesEpisodePrefixSQL+` || '-')
+			AND (SELECT count(*) FROM completed_progress completed WHERE completed.completed) * %d
+				<= pg_size_bytes(current_setting('work_mem')) * current_setting('hash_mem_multiplier')::float8
+		THEN episode.content_id = ANY (SELECT unnest((SELECT array_agg(completed.media_item_id) FROM completed_progress completed WHERE completed.completed)))
+		ELSE EXISTS (
+			SELECT 1 FROM (
+				SELECT progress.completed FROM %s progress
+				WHERE progress.media_item_id = episode.content_id
+				-- Keep the unique-key lookup when profile statistics lag a bulk import,
+				-- and omit completed from this WHERE so idx_uwp_profile_completed_cursor
+				-- cannot be chosen.
 				OFFSET 0
-			) END
-			THEN false ELSE %s END`, completedSetBytesPerID, progress, availableSQL)
+			) progress
+			WHERE progress.completed
+		) END`, completedSetBytesPerID, progress)
+	unwatchedSQL := fmt.Sprintf(`CASE WHEN %s THEN false ELSE %s END`, completedSQL, availableSQL)
+	notCompletedSQL := fmt.Sprintf(`AND NOT (%s)`, completedSQL)
 	query := fmt.Sprintf(`
 		WITH requested AS (
 			SELECT content_id, media_type, series_id, season_number, preferred_content_id, ord
@@ -126,7 +137,7 @@ func (r *PlayableTargetResolver) resolvePostgresTargets(ctx context.Context, arg
 		-- One primary-key probe per winner, not per candidate.
 		LEFT JOIN episodes target_episode ON target_episode.content_id = target.play_content_id
 		WHERE target.play_content_id IS NOT NULL
-	`, fileSQL, progress, firstPlayableEpisodeSQL(unwatchedSQL), firstPlayableEpisodeSQL(availableSQL))
+	`, fileSQL, progress, firstPlayableEpisodeSQL(fileSQL, unwatchedSQL, notCompletedSQL), firstPlayableEpisodeSQL(fileSQL, availableSQL, ""))
 
 	result := make(map[string]PlayableTarget, len(keysByOrd))
 	// queryPlayableTargets keeps one generic plan per connection. Planning
@@ -158,6 +169,19 @@ func (r *PlayableTargetResolver) resolvePostgresTargets(ctx context.Context, arg
 // bucket, and allocation overhead, for an ID of a few dozen bytes.
 const completedSetBytesPerID = 100
 
+// firstPlayableEpisodeProbeLimit caps the initial indexed walk over episodes
+// before checking whether the series is sparse enough to drive from
+// media_files. Ordinary dense series find an unwatched or available winner in
+// the first few rows and skip the sparse-file probe completely.
+const firstPlayableEpisodeProbeLimit = 32
+
+// sparseSeriesMaxActiveEpisodeFiles caps the file-driven sparse-series path.
+// Long-running shows or sports leagues can hold tens of thousands of metadata
+// episodes with only a handful of files on disk; driving from media_files keeps
+// their lookup bounded to those files instead of scanning every unavailable
+// episode.
+const sparseSeriesMaxActiveEpisodeFiles = 256
+
 // seriesEpisodePrefixSQL is the episode content ID prefix of a provider-anchored
 // series (series-<provider>-<id> becomes episode-<provider>-<id>), for a scope
 // whose series_id starts with "series-".
@@ -171,23 +195,102 @@ const seriesEpisodePrefixSQL = `'episode-' || substr(scope.series_id, 8)`
 // The season is a range bound rather than "IS NULL OR equal" so that the
 // episode index applies it and a season card reads only its own season. With
 // the OR, each season card of a long-running series read the whole series.
-func firstPlayableEpisodeSQL(episodeSQL string) string {
+//
+// When the initial probe finds no match (for example a sparse series whose
+// available files live in later seasons, or a viewer deep into a show), a
+// series with at most sparseSeriesMaxActiveEpisodeFiles active episode files
+// indexed under media_files.content_id switches to a file-driven scan instead
+// of walking tens of thousands of unavailable metadata episodes. Series with
+// zero content_id-indexed episode files (such as legacy rows with NULL
+// content_id) or more than the cap fall through to the full episodes walk.
+func firstPlayableEpisodeSQL(fileSQL, episodeSQL, sparseExtraFilter string) string {
 	first := func(seasonSQL string) string {
 		return fmt.Sprintf(`(SELECT winner.content_id
 			FROM `+cardScopesSQL+` scope
 			CROSS JOIN LATERAL (
-				SELECT episode.content_id, episode.season_number, episode.episode_number
-				FROM episodes episode
-				WHERE episode.series_id = scope.series_id
-				  AND episode.season_number BETWEEN COALESCE(scope.season_number, -2147483648)
-				    AND COALESCE(scope.season_number, 2147483647)
-				  AND %s
-				  AND %s
-				ORDER BY episode.season_number, episode.episode_number, episode.content_id
-				LIMIT 1
+				SELECT COALESCE(
+					(SELECT episode.content_id
+					 FROM (
+						SELECT episode.content_id, episode.season_number, episode.episode_number
+						FROM episodes episode
+						WHERE episode.series_id = scope.series_id
+						  AND episode.season_number BETWEEN COALESCE(scope.season_number, -2147483648)
+						    AND COALESCE(scope.season_number, 2147483647)
+						  AND %[1]s
+						ORDER BY episode.season_number, episode.episode_number, episode.content_id
+						LIMIT %[4]d
+					 ) episode
+					 WHERE %[2]s
+					 ORDER BY episode.season_number, episode.episode_number, episode.content_id
+					 LIMIT 1),
+					CASE WHEN (
+						SELECT count(*) BETWEEN 1 AND %[5]d
+						FROM (
+							SELECT 1
+							FROM media_files mf
+							WHERE mf.content_id = scope.series_id
+							  AND mf.episode_id IS NOT NULL
+							  AND mf.missing_since IS NULL
+							LIMIT %[6]d
+						) sparse_files
+					) THEN (
+						SELECT episode.content_id
+						FROM (
+							SELECT DISTINCT mf.episode_id
+							FROM media_files mf
+							WHERE mf.content_id = scope.series_id
+							  AND mf.episode_id IS NOT NULL
+							  AND %[3]s
+							OFFSET 0
+						) avail
+						CROSS JOIN LATERAL (
+							SELECT episode.content_id, episode.series_id, episode.season_number, episode.episode_number
+							FROM episodes episode
+							WHERE episode.content_id = avail.episode_id
+							-- Fence the primary-key probe so PostgreSQL looks up each sparse
+							-- file directly in episodes_pkey instead of scanning
+							-- (series_id, season_number) per file.
+							OFFSET 0
+						) episode
+						WHERE episode.series_id = scope.series_id
+						  AND episode.season_number BETWEEN COALESCE(scope.season_number, -2147483648)
+						    AND COALESCE(scope.season_number, 2147483647)
+						  AND %[1]s
+						  %[7]s
+						ORDER BY episode.season_number, episode.episode_number, episode.content_id
+						LIMIT 1
+					) ELSE (
+						SELECT episode.content_id
+						FROM episodes episode
+						WHERE episode.series_id = scope.series_id
+						  AND episode.season_number BETWEEN COALESCE(scope.season_number, -2147483648)
+						    AND COALESCE(scope.season_number, 2147483647)
+						  AND %[1]s
+						  AND %[2]s
+						ORDER BY episode.season_number, episode.episode_number, episode.content_id
+						LIMIT 1
+					) END
+				) AS content_id
+				-- Fence the winning ID so the lateral lookup below probes
+				-- episodes_pkey once instead of scanning episodes.
+				OFFSET 0
+			) picked
+			CROSS JOIN LATERAL (
+				SELECT winner.content_id, winner.season_number, winner.episode_number
+				FROM episodes winner
+				WHERE winner.content_id = picked.content_id
+				OFFSET 0
 			) winner
 			ORDER BY winner.season_number, winner.episode_number, winner.content_id
-			LIMIT 1)`, seasonSQL, episodeSQL)
+			LIMIT 1)`,
+			seasonSQL,
+			episodeSQL,
+			fileSQL,
+			firstPlayableEpisodeProbeLimit,
+			sparseSeriesMaxActiveEpisodeFiles,
+			sparseSeriesMaxActiveEpisodeFiles+1,
+			sparseExtraFilter,
+		)
 	}
 	return "COALESCE(" + first("episode.season_number IS DISTINCT FROM 0") + ", " + first("episode.season_number = 0") + ")"
 }
