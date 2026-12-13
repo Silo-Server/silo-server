@@ -1627,11 +1627,8 @@ func (s *Scanner) scanFolderByRoots(
 		for _, unreadable := range scope.walkFailures {
 			unreadablePaths = appendUniquePath(unreadablePaths, unreadable)
 		}
-		// A root can disappear after listing, even after reading some
-		// files. Recheck incomplete scans with the empty walks before
-		// letting either trigger cleanup.
-		seenAnyFiles = seenAnyFiles || scope.walkedFiles > 0
-		if scope.walkedFiles > 0 && scope.result.Errors == 0 && len(scope.walkFailures) == 0 {
+		if scope.walkedFiles > 0 {
+			seenAnyFiles = true
 			beforeErrors := scope.result.Errors
 			// Pass both protected sets even though this scope walked files: a
 			// nested child mount compacted into this root can be dead, or can
@@ -1649,9 +1646,7 @@ func (s *Scanner) scanFolderByRoots(
 			if !cleanupArmed {
 				scopeProtected = append(scopeProtected, suspectRoots...)
 			}
-			// A populated parent can hide a disconnected child. Check
-			// its configured children before reconciling this scope.
-			freshUnreachable, freshSuspect, err := s.reprobeNestedRoots(ctx, folder.ID, configuredRoots, root, cleanupArmed)
+			freshUnreachable, freshSuspect, err := s.reprobeScopeRoots(ctx, folder.ID, configuredRoots, scope, cleanupArmed)
 			if err != nil {
 				return nil, err
 			}
@@ -1669,7 +1664,11 @@ func (s *Scanner) scanFolderByRoots(
 			for _, protectedRoot := range freshSuspect {
 				reprobedSuspect = appendUniquePath(reprobedSuspect, protectedRoot)
 			}
-			if err := s.applyScopedScan(ctx, folder, scope, false, scopeProtected); err != nil {
+			if slices.Contains(freshUnreachable, root) {
+				// Skip reconciliation, but keep retirements already committed
+				// during file processing in the scan totals.
+				scope.result.MissingSkippedProtected = len(scope.unseenExisting)
+			} else if err := s.applyScopedScan(ctx, folder, scope, false, scopeProtected); err != nil {
 				return nil, err
 			}
 			mergeCleanupResult(result, scope.result, beforeErrors)
@@ -2334,32 +2333,31 @@ func (s *Scanner) markMissingExcludingProtected(
 	logProtectedMissingSkips(ctx, folderID, result.MissingSkippedProtected, protectedRoots)
 }
 
-// reprobeNestedRoots checks configured children folded into a populated
-// parent. Cleanup confirmation waives only the empty directory check.
-func (s *Scanner) reprobeNestedRoots(
+// reprobeScopeRoots checks the configured children folded into a populated
+// root. A failed walk or file read can mean the root itself disappeared
+// after listing, even if the scanner already read some of its files.
+func (s *Scanner) reprobeScopeRoots(
 	ctx context.Context,
 	folderID int,
 	configuredRoots []string,
-	parent string,
+	scope *scopedScan,
 	cleanupArmed bool,
 ) (unreachable []string, suspect []string, err error) {
-	nested := make([]string, 0)
+	parent := firstScope(scope.reconcileRoots)
+	complete := scope.result.Errors == 0 && len(scope.walkFailures) == 0
+	var recheck []string
 	for _, root := range configuredRoots {
-		if root == parent {
+		if root == parent && complete {
 			continue
 		}
-		if pathWithinAnyRoot(root, []string{parent}) {
-			nested = append(nested, root)
+		if pathWithinAnyRoot(root, scope.reconcileRoots) {
+			recheck = append(recheck, root)
 		}
 	}
-	if len(nested) == 0 {
-		return nil, nil, nil
-	}
-
 	if cleanupArmed {
-		return probeUnreachableRoots(ctx, folderID, nested), nil, nil
+		return probeUnreachableRoots(ctx, folderID, recheck), nil, nil
 	}
-	return s.probeScanRoots(ctx, folderID, nested)
+	return s.probeScanRoots(ctx, folderID, recheck)
 }
 
 // emptyCleanupArmed reports whether the operator has armed the folder's
