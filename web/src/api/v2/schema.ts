@@ -29069,7 +29069,7 @@ export interface components {
     };
     AudioPreference: {
       /**
-       * @description Preferred audio language for the series: BCP 47 tag (en, pt-BR) or x-silo-original; empty means no language preference
+       * @description Preferred audio language for the series: BCP 47 tag (en, pt-BR) or x-silo-original; empty sets no language for the series, so the wider setting applies
        * @example en
        */
       audio_language: string;
@@ -29100,7 +29100,7 @@ export interface components {
     };
     AudioPreferenceUpdate: {
       /**
-       * @description Preferred audio language: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; x-silo-original picks the original language; empty or omitted means no language preference
+       * @description Preferred audio language: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; x-silo-original picks the original language; empty or omitted sets no language for the series, so the wider setting applies
        * @example en
        */
       audio_language?: string;
@@ -35169,7 +35169,7 @@ export interface components {
     };
     LibraryPlaybackPreference: {
       /**
-       * @description Audio language override: BCP 47 tag (en, pt-BR) or x-silo-original; empty means none
+       * @description Audio language override: BCP 47 tag (en, pt-BR) or x-silo-original; empty means none, so the profile setting applies
        * @example en
        */
       audio_language?: string;
@@ -35210,7 +35210,7 @@ export interface components {
     };
     LibraryPlaybackPreferenceUpdate: {
       /**
-       * @description Audio language override: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; x-silo-original picks the original language; null or empty clears it
+       * @description Audio language override: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; x-silo-original picks the original language; null or empty clears it, so the profile setting applies
        * @example en
        */
       audio_language?: string | null;
@@ -39191,7 +39191,7 @@ export interface components {
        */
       is_primary: boolean;
       /**
-       * @description Preferred audio language: BCP 47 tag, ISO 639-1 where one exists (en, pt-BR), or x-silo-original for each item's original language; empty inherits
+       * @description Preferred audio language: BCP 47 tag, ISO 639-1 where one exists (en, pt-BR), or x-silo-original for each item's original language; empty plays each item's original language too
        * @example en
        */
       language: string;
@@ -39326,7 +39326,7 @@ export interface components {
       /** @example false */
       is_child?: boolean;
       /**
-       * @description Preferred audio language: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; x-silo-original picks each item's original language; omitted or empty inherits
+       * @description Preferred audio language: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; x-silo-original picks each item's original language; omitted or empty plays each item's original language too
        * @example en
        */
       language?: string;
@@ -39632,7 +39632,7 @@ export interface components {
       /** @example false */
       is_child?: boolean;
       /**
-       * @description Preferred audio language: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; x-silo-original picks each item's original language; null inherits
+       * @description Preferred audio language: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; x-silo-original picks each item's original language; null clears it, which plays each item's original language too
        * @example en
        */
       language?: string | null;

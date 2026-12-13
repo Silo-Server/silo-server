@@ -20,6 +20,11 @@ func TestEffectiveAudioSelectionUnsetPlaysOriginalLanguage(t *testing.T) {
 		{Language: "ger", Default: true, Codec: "dts"},
 		{Language: "kor", Codec: "dts"},
 	}
+	commentaryFirst := []models.AudioTrack{
+		{Language: "ger", Default: true, Codec: "dts"},
+		{Language: "kor", Codec: "aac", Title: "Director's Commentary"},
+		{Language: "kor", Codec: "dts"},
+	}
 	cantonese := []models.AudioTrack{
 		{Language: "zh", Default: true, Codec: "aac"},
 		{Language: "yue", Codec: "aac"},
@@ -35,6 +40,8 @@ func TestEffectiveAudioSelectionUnsetPlaysOriginalLanguage(t *testing.T) {
 		{name: "unset picks the original language over a default-flagged dub", tracks: dubbed, original: "ko", wantIdx: 1, wantLang: "kor"},
 		{name: "unset with an unknown original language keeps the default track", tracks: dubbed, original: "", wantIdx: 0, wantLang: "ger"},
 		{name: "unset without an original-language track keeps the default track", tracks: dubbed, original: "ja", wantIdx: 0, wantLang: "ger"},
+		{name: "the original-language main mix wins over a commentary listed first", tracks: commentaryFirst, original: "ko", wantIdx: 2, wantLang: "kor"},
+		{name: "an undetermined original language keeps the default track", tracks: []models.AudioTrack{{Language: "ger", Default: true}, {Language: "und"}}, original: "und", wantIdx: 0, wantLang: "ger"},
 		{name: "TMDB's cn matches a Cantonese track", tracks: cantonese, original: "cn", wantIdx: 1, wantLang: "yue"},
 		{
 			name: "a specific language with no matching track keeps the default track", tracks: dubbed, original: "ko", wantIdx: 0, wantLang: "ger",

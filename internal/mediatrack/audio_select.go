@@ -46,13 +46,14 @@ func ResolveAudioLanguage(preference string, original func() string) (language s
 
 // itemOriginalLanguage turns an item's stored original_language into a tag
 // audio tracks can match. TMDB spells Cantonese "cn", which is no ISO 639
-// code; files tag it yue. Its "xx" (no spoken language) matches nothing.
+// code; files tag it yue. Its "xx" (no spoken language), like "und" and
+// "zxx", names no language a track could match.
 func itemOriginalLanguage(value string) string {
 	value = strings.TrimSpace(value)
 	switch strings.ToLower(value) {
 	case "cn":
 		return "yue"
-	case "xx":
+	case "xx", "und", "zxx":
 		return ""
 	}
 	return value
@@ -240,11 +241,18 @@ func selectSeriesPreferredAudioTrack(tracks []models.AudioTrack, seriesPref *Aud
 	return -1
 }
 
+// bestLanguageTrack returns the closest language match, preferring the main
+// mix to a commentary in the same language rank, then track order.
 func bestLanguageTrack(tracks []models.AudioTrack, preferred string) int {
-	best, bestRank := -1, 3
+	best, bestRank, bestCommentary := -1, 3, true
 	for i, track := range tracks {
-		if rank := langMatchRank(track.Language, preferred); rank >= 0 && rank < bestRank {
-			best, bestRank = i, rank
+		rank := langMatchRank(track.Language, preferred)
+		if rank < 0 {
+			continue
+		}
+		commentary := IsCommentaryTrack(track)
+		if rank < bestRank || (rank == bestRank && bestCommentary && !commentary) {
+			best, bestRank, bestCommentary = i, rank, commentary
 		}
 	}
 	return best

@@ -8,7 +8,9 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 // An unset audio language plays each item's original language, so Jellyfin
@@ -51,5 +53,25 @@ func TestConfigurationReportsUnsetAudioLanguageAsOriginal(t *testing.T) {
 	update(`{"AudioLanguagePreference":""}`)
 	if got := read(); got != compatAudioOriginalLanguage {
 		t.Fatalf("Any language reads %q, want %q", got, compatAudioOriginalLanguage)
+	}
+}
+
+// Item detail streams flag the viewer's effective audio track as default, the
+// same one DefaultAudioStreamIndex names, so a client that follows IsDefault
+// plays (and doesn't remember) the original-language track over a default dub.
+func TestDetailStreamsFlagTheEffectiveAudioTrack(t *testing.T) {
+	version := catalog.FileVersion{
+		VideoTracks:              []models.VideoTrack{{Codec: "h264"}},
+		AudioTracks:              []models.AudioTrack{{Language: "de", Codec: "dts", Default: true}, {Language: "ko", Codec: "dts"}},
+		EffectiveAudioTrackIndex: new(1),
+	}
+	var defaults []int
+	for _, stream := range buildMediaStreams("item", "source", version) {
+		if stream.Type == "Audio" && stream.IsDefault {
+			defaults = append(defaults, stream.Index)
+		}
+	}
+	if len(defaults) != 1 || defaults[0] != 2 || *defaultAudioStreamIndex(version) != 2 {
+		t.Fatalf("default audio streams = %v, DefaultAudioStreamIndex = %d; want only stream 2", defaults, *defaultAudioStreamIndex(version))
 	}
 }

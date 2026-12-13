@@ -3414,8 +3414,14 @@ func compatTranscodeReasons(source PlaybackMediaSource) []string {
 	}
 }
 
+// buildMediaStreams flags the viewer's effective audio track as default when
+// the version carries one, so IsDefault agrees with DefaultAudioStreamIndex.
 func buildMediaStreams(routeItemID, mediaSourceID string, version catalog.FileVersion) []mediaStreamDTO {
-	return buildMediaStreamsWithSelection(routeItemID, mediaSourceID, version, nil, nil, "")
+	var effectiveAudio *int
+	if effective := version.EffectiveAudioTrackIndex; effective != nil && *effective >= 0 && *effective < len(version.AudioTracks) {
+		effectiveAudio = new(len(version.VideoTracks) + *effective)
+	}
+	return buildMediaStreamsWithSelection(routeItemID, mediaSourceID, version, effectiveAudio, nil, "")
 }
 
 func buildMediaStreamsWithSelection(routeItemID, mediaSourceID string, version catalog.FileVersion, selectedAudioStreamIndex, selectedSubtitleStreamIndex *int, playSessionID string) []mediaStreamDTO {
