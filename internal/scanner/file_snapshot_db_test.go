@@ -894,11 +894,12 @@ func TestScanFileSeedsMissingCountsDB(t *testing.T) {
 }
 
 func TestScanFileRetriesInterruptedGroupChangeDB(t *testing.T) {
-	t.Run("retry moved version", func(t *testing.T) { checkInterruptedGroupChange(t, true) })
-	t.Run("scan only survivor", func(t *testing.T) { checkInterruptedGroupChange(t, false) })
+	t.Run("retry moved version", func(t *testing.T) { checkInterruptedGroupChange(t, true, true) })
+	t.Run("scan only survivor", func(t *testing.T) { checkInterruptedGroupChange(t, false, false) })
+	t.Run("scan sample among survivors", func(t *testing.T) { checkInterruptedGroupChange(t, false, true) })
 }
 
-func checkInterruptedGroupChange(t *testing.T, retryMove bool) {
+func checkInterruptedGroupChange(t *testing.T, retryMove, withSibling bool) {
 	ctx := t.Context()
 	root := t.TempDir()
 	dir := filepath.Join(root, "Harbor (2025) {tmdb-123}")
@@ -907,7 +908,7 @@ func checkInterruptedGroupChange(t *testing.T, retryMove bool) {
 	writeRelinkTestMedia(t, sample, 1)
 	pool, folder, scan := snapshotReconcileLibraryOfType(t, "movies", root)
 	snapshotReconcileScan(t, scan, folder)
-	if retryMove {
+	if withSibling {
 		// A surviving version sorts before the sample but does not define its title.
 		earlier := filepath.Join(root, "Bay {tmdb-123}", "Bay.mkv")
 		writeRelinkTestMedia(t, earlier, 3)

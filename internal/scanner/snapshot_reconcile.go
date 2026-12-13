@@ -496,8 +496,8 @@ func queueProviderCheck(batch *pgx.Batch, folder *models.MediaFolder, g *models.
 	})
 }
 
-// An episode omitting another version's tag is not a dispute. Return
-// the stored tags alone in that case. Only expand the group on conflicting
+// A non-sample episode omitting another version's tag is not a dispute. Return
+// the stored tags alone in that case. Expand the group on a sample mismatch, conflicting
 // evidence, loss of a source or a manual correction. OFFSET 0 keeps the
 // gate ahead of the member lookup. Lock the files used as evidence
 // until the snapshot commits so they cannot disappear mid-decision.
@@ -516,12 +516,9 @@ const disputedGroupIDsSQL = `SELECT g.tmdb_id, g.imdb_id, g.tvdb_id,
 		WHERE media_folder_id=$1 AND group_key_version=$2 AND content_group_key=$3 AND missing_since IS NULL
 			AND ($7 OR g.override_source='manual' OR ($4 <> '' AND g.tmdb_id <> $4)
 				OR ($5 <> '' AND g.imdb_id <> $5) OR ($6 <> '' AND g.tvdb_id <> $6)
-				-- The only surviving file can no longer inherit a sibling's tag,
-				-- even before the departed file retries its pending check.
-				OR (g.sample_file_path=$8 AND NOT EXISTS (
-					SELECT 1 FROM media_files sibling WHERE sibling.media_folder_id=$1
-						AND sibling.group_key_version=$2 AND sibling.content_group_key=$3
-						AND sibling.missing_since IS NULL AND sibling.file_path <> $8))
+				-- A sample rescan must verify inherited tags, even if a moved
+				-- sibling has not yet retried its interrupted departure.
+				OR g.sample_file_path=$8
 				OR NOT EXISTS (SELECT 1 FROM media_files s WHERE s.media_folder_id=$1
 					AND s.file_path=g.sample_file_path AND s.missing_since IS NULL
 					AND s.group_key_version=$2 AND s.content_group_key=$3))
