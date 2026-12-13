@@ -197,6 +197,12 @@
       "value": "Újra"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "Nem sikerült betölteni az epizódokat."
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,
@@ -2937,6 +2943,18 @@
       "value": "Maximális bitsebesség"
     }
   ],
+  "settingsManifest.playback.next_up_enabled.description": [
+    {
+      "type": 0,
+      "value": "A Következő epizódok kártya megjelenítése az epizód vége felé."
+    }
+  ],
+  "settingsManifest.playback.next_up_enabled.label": [
+    {
+      "type": 0,
+      "value": "Következő epizódok megjelenítése"
+    }
+  ],
   "settingsManifest.playback.next_up_prompt_seconds.description": [
     {
       "type": 0,
@@ -3667,6 +3685,18 @@
     {
       "type": 0,
       "value": "Kártyagyorsműveletek engedélyezve"
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "Egy sorozat vagy évad epizódjainak számát jeleníti meg a borítóján, amíg el nem kezdi nézni."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "Epizódszám a még el nem kezdett sorozatokon"
     }
   ],
   "settingsManifest.ui.custom_css.description": [
@@ -9846,7 +9876,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "A könyvtár kizárási fájljai kizárják ezt a fájlt, ezért a rendszer nem vizsgálta át."
+      "value": "A vizsgálatok kihagyják ezt az útvonalat, mert a fájl vagy egy mappa rejtett, vagy a könyvtár egyik kizárási szabálya kizárja."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [
@@ -71324,6 +71354,18 @@
       "value": "Általános"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
+    {
+      "type": 0,
+      "value": "A címoldalak azokat az epizódokat és évadokat is megjelenítik, amelyek már adásba kerültek, de nincsenek a könyvtárban, valamint azokat, amelyek még nem kerültek adásba."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.label": [
+    {
+      "type": 0,
+      "value": "Hiányzó és közelgő epizódok megjelenítése"
+    }
+  ],
   "web.admin.settings.libraryMetadata.maturity.description": [
     {
       "type": 0,
@@ -71840,6 +71882,12 @@
     {
       "type": 0,
       "value": "Beállítás"
+    }
+  ],
+  "web.admin.settings.markers.provider.sharingOnly": [
+    {
+      "type": 0,
+      "value": "Csak megosztás"
     }
   ],
   "web.admin.settings.markers.provider.statsAcceptanceRate": [
@@ -119175,6 +119223,276 @@
       "value": "Igen"
     }
   ],
+  "web.detail.missing.aired": [
+    {
+      "type": 0,
+      "value": "Adásba került: "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", hiányzik, adásba került: "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.fold": [
+    {
+      "type": 0,
+      "value": "Összecsukás"
+    }
+  ],
+  "web.detail.missing.notifyHint": [
+    {
+      "type": 0,
+      "value": "Már igényelték: "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ". Kérjen értesítést, ha a kérés teljesül"
+    }
+  ],
+  "web.detail.missing.notifyMe": [
+    {
+      "type": 0,
+      "value": "Értesítés kérése"
+    }
+  ],
+  "web.detail.missing.notifying": [
+    {
+      "type": 0,
+      "value": "Értesítés bekapcsolva"
+    }
+  ],
+  "web.detail.missing.request": [
+    {
+      "type": 0,
+      "value": "Igénylés"
+    }
+  ],
+  "web.detail.missing.requestHint": [
+    {
+      "type": 0,
+      "value": "Igénylés a hiányzó epizódok miatt: "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    }
+  ],
+  "web.detail.missing.requested": [
+    {
+      "type": 0,
+      "value": "Igényelve"
+    }
+  ],
+  "web.detail.missing.requesting": [
+    {
+      "type": 0,
+      "value": "Igénylés…"
+    }
+  ],
+  "web.detail.missing.showAll": [
+    {
+      "type": 0,
+      "value": "Összes megjelenítése"
+    }
+  ],
+  "web.detail.missing.stackAired": [
+    {
+      "type": 0,
+      "value": "Adásba került: "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " hiányzó epizód"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " hiányzó epizód"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.missing.stackDateRange": [
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackLabel": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " hiányzó epizód"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " hiányzó epizód"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": ". Összes megjelenítése."
+    }
+  ],
+  "web.detail.missing.stackLabelOneDay": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " hiányzó epizód"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " hiányzó epizód"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ". Összes megjelenítése."
+    }
+  ],
+  "web.detail.missing.stopNotifyHint": [
+    {
+      "type": 0,
+      "value": "Már igényelték: "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ". Kapcsolja ki a teljes kérés értesítéseit"
+    }
+  ],
+  "web.detail.missing.tag": [
+    {
+      "type": 0,
+      "value": "Hiányzik"
+    }
+  ],
   "web.detail.overview.byAuthors": [
     {
       "type": 0,
@@ -119669,6 +119987,214 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.detail.seasons.missingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", hiányzik. "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizód került adásba"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizód került adásba"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.detail.seasons.missingMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizód került adásba"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizód került adásba"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRun": [
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": ". évad hiányzik"
+    }
+  ],
+  "web.detail.seasons.missingRunCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " évad"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " évad"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRunFold": [
+    {
+      "type": 0,
+      "value": "Összecsukás"
+    }
+  ],
+  "web.detail.seasons.missingRunLabel": [
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": ". évad hiányzik, "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " évad"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " évad"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ". Összes megjelenítése."
+    }
+  ],
+  "web.detail.seasons.missingRunTitle": [
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": ". évad"
+    }
+  ],
+  "web.detail.seasons.missingTag": [
+    {
+      "type": 0,
+      "value": "Hiányzik"
+    }
+  ],
   "web.detail.seasons.navigationRegion": [
     {
       "type": 0,
@@ -119723,6 +120249,30 @@
     {
       "type": 1,
       "value": "count"
+    }
+  ],
+  "web.detail.seasons.upcomingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", hamarosan. Premier: "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.detail.seasons.upcomingTag": [
+    {
+      "type": 0,
+      "value": "Hamarosan"
     }
   ],
   "web.detail.seasons.watchedCount": [
@@ -120143,6 +120693,80 @@
     {
       "type": 0,
       "value": "Fordítás…"
+    }
+  ],
+  "web.detail.upcoming.airs": [
+    {
+      "type": 0,
+      "value": "Adásba kerül – "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.airsToday": [
+    {
+      "type": 0,
+      "value": "Ma kerül adásba"
+    }
+  ],
+  "web.detail.upcoming.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", adásba kerül: "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.inDays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " nap múlva"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " nap múlva"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.upcoming.tag": [
+    {
+      "type": 0,
+      "value": "Hamarosan"
+    }
+  ],
+  "web.detail.upcoming.tomorrow": [
+    {
+      "type": 0,
+      "value": "holnap"
     }
   ],
   "web.detail.versions.editionButton": [
@@ -135781,6 +136405,36 @@
       "value": "Nem sikerült betölteni a személy adatait"
     }
   ],
+  "web.person.missingEmpty": [
+    {
+      "type": 0,
+      "value": "Nincs megjeleníthető cím a könyvtáron kívül."
+    }
+  ],
+  "web.person.missingLoadFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült betölteni a könyvtáron kívüli címeket."
+    }
+  ],
+  "web.person.missingRequestStatusFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült ellenőrizni, hogy a kérések be vannak-e kapcsolva, ezért ezeket a címeket most nem lehet igényelni."
+    }
+  ],
+  "web.person.missingRequestsOff": [
+    {
+      "type": 0,
+      "value": "Ezen a szerveren a kérések ki vannak kapcsolva, ezért ezeket a címeket nem lehet igényelni."
+    }
+  ],
+  "web.person.missingUnlinked": [
+    {
+      "type": 0,
+      "value": "Ez a személy nincs a TMDB-hez kapcsolva, ezért a könyvtáron kívüli címek nem listázhatók."
+    }
+  ],
   "web.person.notFoundTitle": [
     {
       "type": 0,
@@ -135839,6 +136493,18 @@
     {
       "type": 0,
       "value": "Ez a személy nem érhető el"
+    }
+  ],
+  "web.person.viewInLibrary": [
+    {
+      "type": 0,
+      "value": "A könyvtárban"
+    }
+  ],
+  "web.person.viewMissing": [
+    {
+      "type": 0,
+      "value": "Nincs a könyvtárban"
     }
   ],
   "web.player.audioMenu.defaultBadge": [
@@ -138093,6 +138759,12 @@
     {
       "type": 0,
       "value": "Egy rendszergazda befejezte ezt a lejátszási munkamenetet."
+    }
+  ],
+  "web.player.session.endedNoProgress": [
+    {
+      "type": 0,
+      "value": "A lejátszás leállt, mert túl sokáig akadozott."
     }
   ],
   "web.player.session.endedPausedTimeout": [
@@ -144899,6 +145571,12 @@
       "value": "Nem sikerült visszaállítani a gyorsgombokat"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült menteni ezt a beállítást"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -144989,6 +145667,12 @@
     {
       "type": 0,
       "value": " összevont jelvény be van kapcsolva."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült betölteni ezt a beállítást. Az újrapróbálkozáshoz frissítse az oldalt."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [

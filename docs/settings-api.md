@@ -780,7 +780,7 @@ from 10 to 100. A value at `profile_device` scope takes precedence over the enti
 value. The resolver returns the selected object as stored, and clients use 100 for each omitted
 field. With no stored value, the resolver returns all three fields at 100.
 
-Manifest revision 34 changes what an unset `playback.audio_language` means. Null now plays each
+Manifest revision 35 changes what an unset `playback.audio_language` means. Null now plays each
 item's original language, so its `unset_label` reads "Original language". With no saved track for
 the title, playback picks the track in the item's original language, then the track the file flags
 as default, then the first track. `x-silo-original`, the legacy `original` and Jellyfin's
@@ -1181,3 +1181,28 @@ not extend the Jellyfin protocol.
 
 How each client matches, loads and applies the language is in
 [the client translation architecture](architecture/i18n.md).
+
+## Next Up
+
+Two settings decide when the Next Up card opens near the end of an episode. Both are stored at
+`profile` or `profile_device` and resolved `profile_device` → `profile` → `default`.
+
+- `playback.next_up_prompt_seconds` (integer, 0–120, default 30) is how many seconds before the
+  end of the file the card opens. It counts from the file's end, never from a credits marker; 0
+  ("At end") opens it only when playback ends. Credits markers drive Skip Credits; skipping
+  credits that run to the end of the file ends playback, which opens the card. Clients differ on
+  playback that lands inside the window: Apple and the web open the card there, while Android opens it only
+  when forward playback crosses the point, so a resume or seek past it waits for the end.
+- `playback.next_up_enabled` (boolean, default true, revision 33) turns Next Up off when false.
+  A regular episode plays to the end without a card, countdown or automatic advance, regardless of
+  `playback.auto_play_next`. The player then takes its usual Close action. On Web, a minimized
+  player or a player in picture-in-picture stays open. Shuffle keeps its queue and can still
+  advance with Auto-play next.
+
+  Web dismisses an open card when Off arrives. If Web cannot read the preference, it ends
+  a regular episode without starting another. A server that predates the key keeps the
+  original timing behavior. Clients can combine both keys in one picker with Off, At end
+  and the lead times. Off preserves the saved time. Resetting the device choice clears
+  both overrides so the profile values apply again.
+
+Jellyfin clients run their own Next Up; this does not extend the Jellyfin protocol.

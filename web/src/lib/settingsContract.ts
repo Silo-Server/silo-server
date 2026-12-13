@@ -9,7 +9,7 @@
  */
 
 export const SETTINGS_API_VERSION = 1;
-export const SETTINGS_REVISION = 34;
+export const SETTINGS_REVISION = 35;
 
 export interface SettingSuggestedOption {
   value: string;
@@ -241,6 +241,8 @@ export const SETTING_KEYS = {
   PLAYBACK_INTRO_SKIP_MODE: "playback.intro_skip_mode",
   /** Maximum bitrate */
   PLAYBACK_MAX_BITRATE_KBPS: "playback.max_bitrate_kbps",
+  /** Show Next Up */
+  PLAYBACK_NEXT_UP_ENABLED: "playback.next_up_enabled",
   /** Next up prompt */
   PLAYBACK_NEXT_UP_PROMPT_SECONDS: "playback.next_up_prompt_seconds",
   /** Preferred quality */
@@ -313,6 +315,8 @@ export const SETTING_KEYS = {
   UI_CARD_QUICK_ACTIONS: "ui.card_quick_actions",
   /** Card quick actions enabled */
   UI_CARD_QUICK_ACTIONS_ENABLED: "ui.card_quick_actions_enabled",
+  /** Episode counts on unstarted shows */
+  UI_CARD_UNSTARTED_EPISODE_COUNTS: "ui.card_unstarted_episode_counts",
   /** Custom CSS */
   UI_CUSTOM_CSS: "ui.custom_css",
   /** Custom theme variables */
@@ -828,6 +832,21 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     unit: "kbps",
     minimum: 100,
     maximum: 200000,
+  },
+  "playback.next_up_enabled": {
+    key: "playback.next_up_enabled",
+    type: "boolean",
+    nullable: false,
+    persistence: "remote",
+    introducedIn: 33,
+    scopes: ["profile", "profile_device"],
+    scopeIntroducedIn: [33, 33],
+    resolutionOrder: ["profile_device", "profile", "default"],
+    defaultValue: true,
+    label: "Show Next Up",
+    description: "Show the Next Up card near the end of an episode.",
+    category: "playback",
+    control: "switch",
   },
   "playback.next_up_prompt_seconds": {
     key: "playback.next_up_prompt_seconds",
@@ -1508,6 +1527,23 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     defaultValue: null,
     label: "Card quick actions enabled",
     description: "Show the selected favorite and watched shortcuts on media cards.",
+    category: "appearance",
+    control: "switch",
+    platforms: ["web"],
+  },
+  "ui.card_unstarted_episode_counts": {
+    key: "ui.card_unstarted_episode_counts",
+    type: "boolean",
+    nullable: false,
+    persistence: "remote",
+    introducedIn: 34,
+    scopes: ["profile"],
+    scopeIntroducedIn: [34],
+    resolutionOrder: ["profile", "default"],
+    defaultValue: false,
+    label: "Episode counts on unstarted shows",
+    description:
+      "Show how many episodes a series or season has on its poster before you start watching it.",
     category: "appearance",
     control: "switch",
     platforms: ["web"],

@@ -197,6 +197,12 @@
       "value": "ลองอีกครั้ง"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "โหลดตอนไม่ได้"
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,
@@ -2904,6 +2910,18 @@
       "value": "บิตเรตสูงสุด"
     }
   ],
+  "settingsManifest.playback.next_up_enabled.description": [
+    {
+      "type": 0,
+      "value": "แสดงการ์ดตอนถัดไปเมื่อใกล้จบตอน"
+    }
+  ],
+  "settingsManifest.playback.next_up_enabled.label": [
+    {
+      "type": 0,
+      "value": "แสดงตอนถัดไป"
+    }
+  ],
   "settingsManifest.playback.next_up_prompt_seconds.description": [
     {
       "type": 0,
@@ -3634,6 +3652,18 @@
     {
       "type": 0,
       "value": "การแสดงการทำงานด่วนบนการ์ด"
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "แสดงจำนวนตอนของซีรีส์หรือซีซั่นบนโปสเตอร์ก่อนที่คุณจะเริ่มดู"
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "จำนวนตอนของซีรีส์ที่ยังไม่ได้เริ่มดู"
     }
   ],
   "settingsManifest.ui.custom_css.description": [
@@ -9565,7 +9595,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "ไฟล์ ignore ของคลังยกเว้นไฟล์นี้ จึงไม่ได้สแกน"
+      "value": "การสแกนจะข้ามพาธนี้ เนื่องจากไฟล์หรือโฟลเดอร์ในพาธเป็นแบบซ่อน หรือกฎการละเว้นของคลังยกเว้นพาธนี้ไว้"
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [
@@ -65465,6 +65495,18 @@
       "value": "ทั่วไป"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
+    {
+      "type": 0,
+      "value": "หน้ารายการจะแสดงตอนและซีซั่นที่ออกอากาศแล้วแต่ไม่มีในคลัง รวมถึงตอนและซีซั่นที่ยังไม่ออกอากาศ"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.label": [
+    {
+      "type": 0,
+      "value": "แสดงตอนที่ขาดหายและตอนที่จะออกอากาศ"
+    }
+  ],
   "web.admin.settings.libraryMetadata.maturity.description": [
     {
       "type": 0,
@@ -65973,6 +66015,12 @@
     {
       "type": 0,
       "value": "ตั้งค่า"
+    }
+  ],
+  "web.admin.settings.markers.provider.sharingOnly": [
+    {
+      "type": 0,
+      "value": "แชร์เท่านั้น"
     }
   ],
   "web.admin.settings.markers.provider.statsAcceptanceRate": [
@@ -110407,6 +110455,251 @@
       "value": "ใช่"
     }
   ],
+  "web.detail.missing.aired": [
+    {
+      "type": 0,
+      "value": "ออกอากาศ "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " ขาดหาย ออกอากาศ "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.fold": [
+    {
+      "type": 0,
+      "value": "ยุบ"
+    }
+  ],
+  "web.detail.missing.notifyHint": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " มีคำขอแล้ว รับการแจ้งเตือนเมื่อคำขอเสร็จสมบูรณ์"
+    }
+  ],
+  "web.detail.missing.notifyMe": [
+    {
+      "type": 0,
+      "value": "รับการแจ้งเตือน"
+    }
+  ],
+  "web.detail.missing.notifying": [
+    {
+      "type": 0,
+      "value": "เปิดการแจ้งเตือนแล้ว"
+    }
+  ],
+  "web.detail.missing.request": [
+    {
+      "type": 0,
+      "value": "ขอ"
+    }
+  ],
+  "web.detail.missing.requestHint": [
+    {
+      "type": 0,
+      "value": "ขอ "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " สำหรับตอนต่าง ๆ ที่ขาดหาย"
+    }
+  ],
+  "web.detail.missing.requested": [
+    {
+      "type": 0,
+      "value": "ขอแล้ว"
+    }
+  ],
+  "web.detail.missing.requesting": [
+    {
+      "type": 0,
+      "value": "กำลังขอ…"
+    }
+  ],
+  "web.detail.missing.showAll": [
+    {
+      "type": 0,
+      "value": "แสดงทั้งหมด"
+    }
+  ],
+  "web.detail.missing.stackAired": [
+    {
+      "type": 0,
+      "value": "ออกอากาศ "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ขาดหาย "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ตอน"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.missing.stackDateRange": [
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackLabel": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ขาดหาย "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ตอน"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " ถึง "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": " แสดงทั้งหมด"
+    }
+  ],
+  "web.detail.missing.stackLabelOneDay": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ขาดหาย "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ตอน"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " แสดงทั้งหมด"
+    }
+  ],
+  "web.detail.missing.stopNotifyHint": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " มีคำขอแล้ว ปิดการแจ้งเตือนของทั้งคำขอ"
+    }
+  ],
+  "web.detail.missing.tag": [
+    {
+      "type": 0,
+      "value": "ขาดหาย"
+    }
+  ],
   "web.detail.overview.byAuthors": [
     {
       "type": 0,
@@ -110853,6 +111146,182 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.detail.seasons.missingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " ขาดหาย "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ออกอากาศแล้ว "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ตอน"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ออกอากาศแล้ว "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ตอน"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRun": [
+    {
+      "type": 0,
+      "value": "ซีซั่น "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": " ขาดหาย"
+    }
+  ],
+  "web.detail.seasons.missingRunCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ซีซั่น"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRunFold": [
+    {
+      "type": 0,
+      "value": "ยุบ"
+    }
+  ],
+  "web.detail.seasons.missingRunLabel": [
+    {
+      "type": 0,
+      "value": "ซีซั่น "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " ถึง "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": " ขาดหาย "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ซีซั่น"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " แสดงทั้งหมด"
+    }
+  ],
+  "web.detail.seasons.missingRunTitle": [
+    {
+      "type": 0,
+      "value": "ซีซั่น "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.seasons.missingTag": [
+    {
+      "type": 0,
+      "value": "ขาดหาย"
+    }
+  ],
   "web.detail.seasons.navigationRegion": [
     {
       "type": 0,
@@ -110907,6 +111376,26 @@
     {
       "type": 1,
       "value": "count"
+    }
+  ],
+  "web.detail.seasons.upcomingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " เร็ว ๆ นี้ เริ่มออกอากาศ "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.seasons.upcomingTag": [
+    {
+      "type": 0,
+      "value": "เร็ว ๆ นี้"
     }
   ],
   "web.detail.seasons.watchedCount": [
@@ -111277,6 +111766,73 @@
     {
       "type": 0,
       "value": "กำลังแปล…"
+    }
+  ],
+  "web.detail.upcoming.airs": [
+    {
+      "type": 0,
+      "value": "ออกอากาศ – "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.airsToday": [
+    {
+      "type": 0,
+      "value": "ออกอากาศวันนี้"
+    }
+  ],
+  "web.detail.upcoming.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " ออกอากาศ "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.inDays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "อีก "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " วัน"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.upcoming.tag": [
+    {
+      "type": 0,
+      "value": "เร็ว ๆ นี้"
+    }
+  ],
+  "web.detail.upcoming.tomorrow": [
+    {
+      "type": 0,
+      "value": "พรุ่งนี้"
     }
   ],
   "web.detail.versions.editionButton": [
@@ -126095,6 +126651,36 @@
       "value": "โหลดข้อมูลบุคคลนี้ไม่ได้"
     }
   ],
+  "web.person.missingEmpty": [
+    {
+      "type": 0,
+      "value": "ไม่มีรายการนอกคลังที่จะแสดง"
+    }
+  ],
+  "web.person.missingLoadFailed": [
+    {
+      "type": 0,
+      "value": "โหลดรายการนอกคลังไม่ได้"
+    }
+  ],
+  "web.person.missingRequestStatusFailed": [
+    {
+      "type": 0,
+      "value": "ตรวจสอบไม่ได้ว่าเปิดคำขออยู่หรือไม่ จึงขอรายการเหล่านี้ไม่ได้ในขณะนี้"
+    }
+  ],
+  "web.person.missingRequestsOff": [
+    {
+      "type": 0,
+      "value": "เซิร์ฟเวอร์นี้ปิดคำขออยู่ จึงขอรายการเหล่านี้ไม่ได้"
+    }
+  ],
+  "web.person.missingUnlinked": [
+    {
+      "type": 0,
+      "value": "บุคคลนี้ไม่ได้เชื่อมโยงกับ TMDB จึงแสดงรายการนอกคลังไม่ได้"
+    }
+  ],
   "web.person.notFoundTitle": [
     {
       "type": 0,
@@ -126153,6 +126739,18 @@
     {
       "type": 0,
       "value": "บุคคลนี้ไม่พร้อมใช้งาน"
+    }
+  ],
+  "web.person.viewInLibrary": [
+    {
+      "type": 0,
+      "value": "ในคลัง"
+    }
+  ],
+  "web.person.viewMissing": [
+    {
+      "type": 0,
+      "value": "ไม่อยู่ในคลัง"
     }
   ],
   "web.player.audioMenu.defaultBadge": [
@@ -128265,6 +128863,12 @@
     {
       "type": 0,
       "value": "ผู้ดูแลระบบสิ้นสุดเซสชันการเล่นนี้แล้ว"
+    }
+  ],
+  "web.player.session.endedNoProgress": [
+    {
+      "type": 0,
+      "value": "การเล่นหยุดลงเนื่องจากค้างนานเกินไป"
     }
   ],
   "web.player.session.endedPausedTimeout": [
@@ -134716,6 +135320,12 @@
       "value": "รีเซ็ตทางลัดไม่ได้"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "บันทึกการตั้งค่านี้ไม่ได้"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -134806,6 +135416,12 @@
     {
       "type": 0,
       "value": " เปิดอยู่"
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "โหลดการตั้งค่านี้ไม่ได้ รีเฟรชหน้าเพื่อลองอีกครั้ง"
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [

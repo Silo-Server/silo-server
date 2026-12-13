@@ -65,7 +65,12 @@ type parsedEbookCover struct {
 	Bytes       []byte
 }
 
+// SupportsEbookFile reports whether the given path uses a recognized ebook
+// or comic file extension and is not hidden (SkippedFileName).
 func SupportsEbookFile(filePath string) bool {
+	if SkippedFileName(filePath) {
+		return false
+	}
 	if strings.HasSuffix(strings.ToLower(filePath), ".fb2.zip") {
 		return true
 	}
