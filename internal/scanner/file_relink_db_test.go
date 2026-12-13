@@ -326,7 +326,9 @@ func TestScanKeepsFileRowAcrossRenameDB(t *testing.T) {
 	for _, mode := range []string{"file", "folder", "subtree", "cross-root"} {
 		t.Run("failed departure before rename/"+mode, func(t *testing.T) { checkFailedRelinkDeparture(t, mode) })
 	}
-	t.Run("restored while walking another root", checkRestoredInEarlierRoot)
+	for _, mode := range []string{"changed", "unchanged", "subtree"} {
+		t.Run("restored while walking another root/"+mode, func(t *testing.T) { checkRestoredInEarlierRoot(t, mode) })
+	}
 	t.Run("rename to another group", func(t *testing.T) { checkRelinkGroupChange(t, false) })
 	t.Run("retry rename to another group", func(t *testing.T) { checkRelinkGroupChange(t, true) })
 }
@@ -369,7 +371,7 @@ func checkRelinkGroupChange(t *testing.T, interrupted bool) {
 	}
 }
 
-func checkRestoredInEarlierRoot(t *testing.T) {
+func checkRestoredInEarlierRoot(t *testing.T, mode string) {
 	ctx := t.Context()
 	first, second := t.TempDir(), t.TempDir()
 	path := filepath.Join(first, "Harbor (2025).mkv")
@@ -382,20 +384,31 @@ func checkRestoredInEarlierRoot(t *testing.T) {
 		t.Fatal(err)
 	}
 	walk := WithProgressReporter(ctx, func(p ProgressUpdate) {
-		if p.Phase == "walking" && p.CurrentScope == second {
-			writeRelinkTestMedia(t, path, 4)
+		if p.Phase != "walking" || p.CurrentScope != second {
+			return
+		}
+		if err := os.Rename(path+".offline", path); err != nil {
+			t.Fatal(err)
+		}
+		if mode == "changed" {
 			if err := os.Truncate(path, 192<<10); err != nil {
 				t.Fatal(err)
 			}
-			if err := scan.ScanFile(ctx, path, folder); err != nil {
-				t.Fatal(err)
-			}
+		}
+		var err error
+		if mode == "subtree" {
+			_, err = scan.ScanSubtree(ctx, folder, first)
+		} else {
+			err = scan.ScanFile(ctx, path, folder)
+		}
+		if err != nil {
+			t.Fatal(err)
 		}
 	})
 	if _, err := scan.ScanFolder(walk, folder); err != nil {
 		t.Fatal(err)
 	}
-	if row, err := scan.fileRepo.GetByPath(ctx, path); err != nil || row.FileSize != 192<<10 || row.MissingSince != nil {
+	if row, err := scan.fileRepo.GetByPath(ctx, path); err != nil || row.MissingSince != nil {
 		t.Fatalf("newer file was not preserved: %v, %v", row, err)
 	}
 }

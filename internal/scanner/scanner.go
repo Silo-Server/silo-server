@@ -1147,6 +1147,10 @@ func (s *Scanner) scanPaths(
 		return s.scanFolderByRoots(ctx, folder, walkRoots, reconcileRoots)
 	}
 
+	if len(folder.Paths) > 1 {
+		ctx = withScopedScan(ctx, false)
+	}
+
 	result := &ScanResult{}
 
 	// Get existing files in this scan scope from the DB. Full library scans
@@ -3172,6 +3176,9 @@ func (s *Scanner) ScanFile(ctx context.Context, filePath string, folder *models.
 	}
 	applyGroupOverrides(&groupInference, groupOverrides)
 	previous := existingByPath[filePath]
+	if len(folder.Paths) > 1 {
+		ctx = withScopedScan(ctx, false)
+	}
 	action, reasons, err := s.processFile(ctx, filePath, folder, existingByPath, existingContentStatuses,
 		rootInference.Assignments[cleanFile], groupInference.Assignments[cleanFile], newExternalSubtitleDirCache(folder.Type), true)
 	if err != nil {
@@ -3539,11 +3546,13 @@ func (s *Scanner) processFile(
 		identity := newScanFileIdentity(filePath, folder.Type, assignment, existing)
 		currentExternalSubtitlePaths := externalSubtitleInfoPaths(loadExternalSubs())
 		updateReasons := scanStateUpdateReasons(existing, fileSize, fileModifiedAt, currentExternalSubtitlePaths, externalSubsChecked, identity, groupAssignment, s.ffprobePath != "")
-		if shouldSkipStableConfirmedScanState(existing, existingContentStatuses[existing.ContentID], fileSize, fileModifiedAt, updateReasons, s.ffprobePath != "") {
-			return actionUnchanged, nil, nil
-		}
-		if len(updateReasons) == 0 {
-			return actionUnchanged, nil, nil
+		if shouldSkipStableConfirmedScanState(existing, existingContentStatuses[existing.ContentID], fileSize, fileModifiedAt, updateReasons, s.ffprobePath != "") || len(updateReasons) == 0 {
+			// A full scan may still be walking another root after missing
+			// this path. Record scoped observations even for unchanged bytes.
+			if s.confirmUnchangedFiles(ctx, folder.ID, []string{filePath}) {
+				return actionUnchanged, nil, nil
+			}
+			updateReasons = append(updateReasons, "was_missing")
 		}
 
 		// Metadata-only fast path: when the only thing that changed is the
