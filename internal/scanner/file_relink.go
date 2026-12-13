@@ -26,10 +26,10 @@ func movePending(identity []byte) bool {
 	return bytes.Contains(identity, []byte(`"pending_move":`))
 }
 
-// Record the hold before the repair can block or be canceled. A successful
+// Record the hold before either repair or relinking can fail. A successful
 // relink replaces identity_json in the same write as the path change.
 func (r *FileRepository) holdMoveSource(ctx context.Context, moved *scanStateFile) error {
-	if movePending(moved.IdentityJSON) || !bytes.Contains(moved.IdentityJSON, []byte(`"pending_departure":`)) {
+	if movePending(moved.IdentityJSON) {
 		return nil
 	}
 	tag, err := r.pool.Exec(ctx, `UPDATE media_files
@@ -40,7 +40,7 @@ func (r *FileRepository) holdMoveSource(ctx context.Context, moved *scanStateFil
 		return fmt.Errorf("holding move source: %w", err)
 	}
 	if tag.RowsAffected() == 0 {
-		return errors.New("move source changed before departure repair")
+		return errors.New("move source changed before relinking")
 	}
 	return nil
 }
@@ -287,13 +287,13 @@ func (s *Scanner) tryRelinkMovedFile(
 		}
 	}
 	moved := picked.file
+	if err := s.fileRepo.holdMoveSource(ctx, moved); err != nil {
+		return false, &moveRecoveryError{source: moved.FilePath, err: err}
+	}
 	// A folder scan may move the row again before an earlier rename's
 	// provider check commits. The destination has no record of that check.
 	pending := providerCheckPending(moved)
 	if pending {
-		if err := s.fileRepo.holdMoveSource(ctx, moved); err != nil {
-			return false, &moveRecoveryError{source: moved.FilePath, err: err}
-		}
 		if err := retryDeparture(ctx, s.fileRepo.Pool(), folder, moved); err != nil {
 			return false, &moveRecoveryError{source: moved.FilePath, err: err}
 		}

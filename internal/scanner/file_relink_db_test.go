@@ -323,7 +323,7 @@ func TestScanKeepsFileRowAcrossRenameDB(t *testing.T) {
 		tc.providerID = strconv.FormatInt(base+int64(i)*3+1, 10)
 		t.Run(tc.name, func(t *testing.T) { checkRelinkCase(t, pool, tc) })
 	}
-	for _, mode := range []string{"file", "folder", "subtree", "cross-root", "locked-write", "missing"} {
+	for _, mode := range []string{"file", "folder", "subtree", "cross-root", "locked-write", "ordinary", "missing"} {
 		t.Run("failed departure before rename/"+mode, func(t *testing.T) { checkFailedRelinkDeparture(t, mode) })
 	}
 	for _, mode := range []string{"changed", "unchanged", "subtree", "empty", "confirmed"} {
@@ -457,7 +457,7 @@ func checkFailedRelinkDeparture(t *testing.T, mode string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if mode != "locked-write" {
+	if mode != "locked-write" && mode != "ordinary" {
 		if err := NewMediaIdentityOverrideRepository(pool).Upsert(ctx, models.MediaIdentityOverride{
 			MediaFolderID: folder.ID, Scope: "file", FilePath: from, ForcedTitle: "Other", ForcedTmdbID: "456",
 		}); err != nil {
@@ -491,15 +491,17 @@ func checkFailedRelinkDeparture(t *testing.T, mode string) {
 		runBlockedRelink(t, mode, pool, folder, to)
 	}
 
-	if mode == "cross-root" {
+	if mode == "cross-root" || mode == "ordinary" {
 		// A later scan can clean up the old directory without ever seeing
 		// the destination. It must leave the original ID for the retry.
 		cleanup := NewScanner(NewFileRepository(pool), "", nil, 2, true, 0)
 		if err := cleanup.ScanFile(ctx, from, folder); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := cleanup.ScanSubtree(ctx, folder, root); err != nil {
-			t.Fatal(err)
+		if mode == "cross-root" {
+			if _, err := cleanup.ScanSubtree(ctx, folder, root); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	if gone != "" {
@@ -536,14 +538,23 @@ func runBlockedRelink(t *testing.T, mode string, pool *pgxpool.Pool, folder *mod
 			t.Fatal(err)
 		}
 	}
-	if mode == "locked-write" {
-		if _, err := tx.Exec(ctx, "SELECT id FROM media_files WHERE media_folder_id = $1 FOR UPDATE", folder.ID); err != nil {
+	lockSource := func() {
+		if _, err := tx.Exec(ctx, "SELECT id FROM media_files WHERE media_folder_id = $1 FOR UPDATE NOWAIT", folder.ID); err != nil {
 			t.Fatal(err)
 		}
-	} else if mode != "cross-root" {
-		lock()
 	}
 	cfg := pool.Config()
+	switch mode {
+	case "locked-write":
+		lockSource()
+	case "ordinary":
+		// Let source selection finish, then block the retitle transaction.
+		cfg.ConnConfig.Tracer = &queryOnceHook{match: "SELECT 1 FROM media_files WHERE id = $1 FOR UPDATE", fn: lockSource}
+	case "cross-root":
+		// The progress callback locks the second root after the first walk.
+	default:
+		lock()
+	}
 	cfg.ConnConfig.RuntimeParams["lock_timeout"] = "100ms"
 	limited, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
@@ -552,9 +563,9 @@ func runBlockedRelink(t *testing.T, mode string, pool *pgxpool.Pool, folder *mod
 	defer limited.Close()
 	blocked := NewScanner(NewFileRepository(limited), "", nil, 2, true, 0)
 	switch mode {
-	case "file":
+	case "file", "ordinary":
 		if err := blocked.ScanFile(ctx, to, folder); err == nil {
-			t.Fatal("scan succeeded despite a blocked departure")
+			t.Fatal("scan succeeded despite a blocked move")
 		}
 		if err := tx.Rollback(ctx); err != nil {
 			t.Fatal(err)
