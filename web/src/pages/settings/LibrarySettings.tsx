@@ -434,6 +434,9 @@ function LibraryCard({
               <SelectItem value={INHERIT_VALUE}>
                 {buildInheritedLanguageLabel(profileDefaults.audioLanguage ?? "")}
               </SelectItem>
+              <SelectItem value={NONE_VALUE}>
+                {settingUnsetLabel(SETTING_DEFINITIONS[SETTING_KEYS.PLAYBACK_AUDIO_LANGUAGE])}
+              </SelectItem>
             </LanguageField>
 
             <LanguageField

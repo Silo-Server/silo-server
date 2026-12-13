@@ -2081,7 +2081,7 @@ func (s *DetailService) buildSeriesDetailContext(ctx context.Context, seriesID s
 		backdropURL:      s.PresignImageURL(ctx, series.BackdropPath, "backdrop", string(filter.ImageSizeFor(imagesize.SlotBackdrop))),
 		posterURL:        s.PresignImageURL(ctx, series.PosterPath, "poster", string(filter.ImageSizeFor(imagesize.SlotPoster))),
 		seasonPosters:    map[string]seasonPoster{},
-		audio:            s.newAudioPrefResolver(ctx, filter, seriesID),
+		audio:            s.newAudioPrefResolver(ctx, filter, seriesID).withOriginalLanguage(series.OriginalLanguage),
 		subtitleDefaults: map[int]subtitleDefaults{},
 		trickplay:        s.trickplay,
 	}, nil
@@ -4290,8 +4290,8 @@ func resolveSelectedAudioLanguage(
 
 // audioPrefResolver memoizes the user-store lookups behind
 // effectiveAudioSelection that are invariant across the files of a single
-// detail request — the user store, the profile, the item's audio preference,
-// and the resolved original language — plus per-library playback preferences.
+// detail request — the user store, the item's audio preference, and the
+// resolved original language — plus per-library playback preferences.
 // A multi-track item (e.g. a several-hundred-file audiobook) thus issues each
 // of those queries once per request instead of once per file.
 type audioPrefResolver struct {
@@ -4302,9 +4302,6 @@ type audioPrefResolver struct {
 	deviceID  string
 	contentID string
 
-	profileDone bool
-	profileLang string
-
 	audioDone bool
 	audioPref *mediatrack.AudioTrackPreference
 
@@ -4312,16 +4309,6 @@ type audioPrefResolver struct {
 	originalLang string
 
 	resolvedLang map[int]string
-}
-
-func (r *audioPrefResolver) profileLanguage(ctx context.Context) string {
-	if !r.profileDone {
-		r.profileDone = true
-		r.profileLang = r.svc.resolvedAudioLanguage(ctx, r.store, settingsresolve.Context{
-			ProfileID: r.profileID,
-		})
-	}
-	return r.profileLang
 }
 
 // newAudioPrefResolver resolves the per-user store once and prepares the
@@ -4417,8 +4404,9 @@ func audioLanguageFromResolved(resolved []settingsresolve.Effective) string {
 	if len(resolved) == 0 {
 		return ""
 	}
-	// The contract default is null, which means "no preference" — the caller
-	// treats "" the same way, so an unset language needs no special case.
+	// The contract default is null, which means each item's original language.
+	// The caller treats "" the same way, so an unset language needs no special
+	// case here.
 	var language string
 	if json.Unmarshal(resolved[0].Value, &language) != nil {
 		return ""
@@ -4432,6 +4420,17 @@ func (r *audioPrefResolver) originalLanguage(ctx context.Context) string {
 		r.originalLang = r.svc.resolveOriginalLanguage(ctx, r.contentID)
 	}
 	return r.originalLang
+}
+
+// withOriginalLanguage records the original language from the item row the
+// caller already loaded, so the resolver does not read it again. A test's
+// originalLangFn still decides.
+func (r *audioPrefResolver) withOriginalLanguage(language string) *audioPrefResolver {
+	if r != nil && r.svc.originalLangFn == nil {
+		r.originalDone = true
+		r.originalLang = strings.TrimSpace(language)
+	}
+	return r
 }
 
 func (s *DetailService) effectiveAudioSelection(
@@ -4453,39 +4452,19 @@ func (s *DetailService) effectiveAudioSelectionWith(
 	if file == nil || len(file.AudioTracks) == 0 {
 		return effectiveAudioSelection{}
 	}
-	if r == nil || !r.valid {
-		index := mediatrack.SelectAudioTrack(file.AudioTracks, "", nil)
-		return effectiveAudioSelection{
-			Index:    index,
-			Language: resolveSelectedAudioLanguage(file, index, "", false),
-		}
+	// A viewer without settings has the unset default.
+	var seriesPref *mediatrack.AudioTrackPreference
+	preferredLang := ""
+	if r != nil && r.valid {
+		seriesPref = r.audioPreference(ctx)
+		preferredLang = r.audioLanguage(ctx, file.MediaFolderID)
 	}
-
-	seriesPref := r.audioPreference(ctx)
-	preferredLang := r.audioLanguage(ctx, file.MediaFolderID)
-
-	originalLanguage := ""
-	resolveOriginalLanguage := func() string {
-		if originalLanguage == "" {
-			originalLanguage = r.originalLanguage(ctx)
+	preferredLang, usesOriginal := mediatrack.ResolveAudioLanguage(preferredLang, func() string {
+		if r == nil {
+			return ""
 		}
-		return originalLanguage
-	}
-
-	usesOriginal := mediatrack.IsOriginalLanguagePreference(preferredLang)
-	if usesOriginal {
-		preferredLang = resolveOriginalLanguage()
-		if preferredLang == "" {
-			// "original" used to fall through to the roaming profile choice
-			// when the item's original language could not be resolved. Keep that
-			// failure behavior while moving the content-scoped read to canonical
-			// storage.
-			preferredLang = r.profileLanguage(ctx)
-			if mediatrack.IsOriginalLanguagePreference(preferredLang) {
-				preferredLang = resolveOriginalLanguage()
-			}
-		}
-	}
+		return r.originalLanguage(ctx)
+	})
 	if seriesPref != nil {
 		// The signature/index remain the concrete selection. Language comes
 		// from canonical resolution so a stale legacy language cannot outrank a
@@ -4496,7 +4475,7 @@ func (s *DetailService) effectiveAudioSelectionWith(
 	index := mediatrack.SelectAudioTrack(file.AudioTracks, preferredLang, seriesPref)
 	return effectiveAudioSelection{
 		Index:    index,
-		Language: resolveSelectedAudioLanguage(file, index, originalLanguage, usesOriginal),
+		Language: resolveSelectedAudioLanguage(file, index, preferredLang, usesOriginal),
 	}
 }
 

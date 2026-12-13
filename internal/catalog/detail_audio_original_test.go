@@ -1,0 +1,86 @@
+package catalog
+
+import (
+	"context"
+	"encoding/json"
+	"testing"
+
+	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/settingscontract"
+	"github.com/Silo-Server/silo-server/internal/settingskeys"
+	"github.com/Silo-Server/silo-server/internal/userstore"
+)
+
+// An unset audio language plays each item's original language: the detail's
+// effective track is the original-language one even when the file flags a dub
+// as default, and only a specific language keeps the file's default.
+func TestEffectiveAudioSelectionUnsetPlaysOriginalLanguage(t *testing.T) {
+	const library = 7
+	dubbed := []models.AudioTrack{
+		{Language: "ger", Default: true, Codec: "dts"},
+		{Language: "kor", Codec: "dts"},
+	}
+	cantonese := []models.AudioTrack{
+		{Language: "zh", Default: true, Codec: "aac"},
+		{Language: "yue", Codec: "aac"},
+	}
+	cases := []struct {
+		name     string
+		tracks   []models.AudioTrack
+		original string
+		seed     func(t *testing.T, store userstore.UserStore)
+		wantIdx  int
+		wantLang string
+	}{
+		{name: "unset picks the original language over a default-flagged dub", tracks: dubbed, original: "ko", wantIdx: 1, wantLang: "kor"},
+		{name: "unset with an unknown original language keeps the default track", tracks: dubbed, original: "", wantIdx: 0, wantLang: "ger"},
+		{name: "unset without an original-language track keeps the default track", tracks: dubbed, original: "ja", wantIdx: 0, wantLang: "ger"},
+		{name: "TMDB's cn matches a Cantonese track", tracks: cantonese, original: "cn", wantIdx: 1, wantLang: "yue"},
+		{
+			name: "a specific language with no matching track keeps the default track", tracks: dubbed, original: "ko", wantIdx: 0, wantLang: "ger",
+			seed: func(t *testing.T, store userstore.UserStore) { setProfileAudioLanguage(t, store, "en") },
+		},
+		{
+			name: "x-silo-original with an unknown original language keeps the default track, not the profile language", tracks: dubbed, original: "", wantIdx: 0, wantLang: "ger",
+			seed: func(t *testing.T, store userstore.UserStore) {
+				setProfileAudioLanguage(t, store, "kor")
+				setScopedAudioLanguage(t, store, settingscontract.ScopeProfileLibrary, "", library, "x-silo-original")
+			},
+		},
+		{
+			name: "a null library row overrides the profile language with the original", tracks: dubbed, original: "ko", wantIdx: 1, wantLang: "kor",
+			seed: func(t *testing.T, store userstore.UserStore) {
+				setProfileAudioLanguage(t, store, "de")
+				if _, err := store.UpsertSettingValue(context.Background(), userstore.SettingIdentity{
+					Key: settingskeys.PlaybackAudioLanguage, Scope: settingscontract.ScopeProfileLibrary, ProfileID: "profile-1", LibraryID: library,
+				}, json.RawMessage("null")); err != nil {
+					t.Fatal(err)
+				}
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newDetailTestStore(t)
+			if tc.seed != nil {
+				tc.seed(t, store)
+			}
+			svc := &DetailService{originalLangFn: func(context.Context, string) string { return tc.original }}
+			svc.SetUserStoreProvider(testDetailUserStoreProvider{store: store})
+			file := &models.MediaFile{ID: 1, ContentID: "movie-1", MediaFolderID: library, AudioTracks: tc.tracks}
+			got := svc.effectiveAudioSelection(t.Context(), AccessFilter{UserID: 1, ProfileID: "profile-1"}, "movie-1", file)
+			if got.Index != tc.wantIdx || got.Language != tc.wantLang {
+				t.Fatalf("selection = %+v, want index %d language %q", got, tc.wantIdx, tc.wantLang)
+			}
+		})
+	}
+
+	t.Run("a viewer without settings also gets the original language", func(t *testing.T) {
+		svc := &DetailService{originalLangFn: func(context.Context, string) string { return "ko" }}
+		file := &models.MediaFile{ID: 1, ContentID: "movie-1", MediaFolderID: library, AudioTracks: dubbed}
+		got := svc.effectiveAudioSelection(t.Context(), AccessFilter{}, "movie-1", file)
+		if got.Index != 1 || got.Language != "kor" {
+			t.Fatalf("selection = %+v, want the Korean track", got)
+		}
+	})
+}

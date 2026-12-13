@@ -82,7 +82,11 @@ func (h *AuthHandler) resolvedUserDTO(ctx context.Context, session *Session) (us
 		case settingskeys.PlaybackAudioLanguage:
 			dto.Configuration.AudioLanguagePreference = ""
 			_ = json.Unmarshal(value.Value, &dto.Configuration.AudioLanguagePreference)
-			if playback.IsOriginalLanguagePreference(dto.Configuration.AudioLanguagePreference) {
+			// Unset (null) plays each item's original language too, so it reads
+			// as Jellyfin's OriginalLanguage, not "Any language". Choosing "Any
+			// language" stores null, and the echo check below skips the value
+			// read here when Jellyfin Web saves it back unchanged.
+			if strings.TrimSpace(dto.Configuration.AudioLanguagePreference) == "" || playback.IsOriginalLanguagePreference(dto.Configuration.AudioLanguagePreference) {
 				dto.Configuration.AudioLanguagePreference = compatAudioOriginalLanguage
 			} else {
 				dto.Configuration.AudioLanguagePreference = compatLanguagePreference(dto.Configuration.AudioLanguagePreference)

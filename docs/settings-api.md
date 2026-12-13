@@ -780,6 +780,13 @@ from 10 to 100. A value at `profile_device` scope takes precedence over the enti
 value. The resolver returns the selected object as stored, and clients use 100 for each omitted
 field. With no stored value, the resolver returns all three fields at 100.
 
+Manifest revision 34 changes what an unset `playback.audio_language` means. Null now plays each
+item's original language, so its `unset_label` reads "Original language". With no saved track for
+the title, playback picks the track in the item's original language, then the track the file flags
+as default, then the first track. `x-silo-original`, the legacy `original` and Jellyfin's
+`OriginalLanguage` remain accepted and mean the same as null. A null stored at `profile_library`,
+`profile_device` or `profile_series` overrides a wider scope's language; deleting the row inherits.
+
 ### Explicit values
 
 Use the explicit operations to edit or clear one scope, without resolving

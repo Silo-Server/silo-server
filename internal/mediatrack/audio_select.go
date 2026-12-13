@@ -31,6 +31,33 @@ func IsOriginalLanguagePreference(preference string) bool {
 	return strings.EqualFold(preference, OriginalLanguageSentinel) || strings.EqualFold(preference, OriginalLanguageTag)
 }
 
+// ResolveAudioLanguage returns the language SelectAudioTrack should prefer for
+// a resolved playback.audio_language. Unset (null at every scope) and the
+// original-language aliases mean the item's original language, which original
+// looks up only in that case; usesOriginal reports it. An unknown original
+// language resolves to "", so the file's default track decides.
+func ResolveAudioLanguage(preference string, original func() string) (language string, usesOriginal bool) {
+	preference = strings.TrimSpace(preference)
+	if preference != "" && !IsOriginalLanguagePreference(preference) {
+		return preference, false
+	}
+	return itemOriginalLanguage(original()), true
+}
+
+// itemOriginalLanguage turns an item's stored original_language into a tag
+// audio tracks can match. TMDB spells Cantonese "cn", which is no ISO 639
+// code; files tag it yue. Its "xx" (no spoken language) matches nothing.
+func itemOriginalLanguage(value string) string {
+	value = strings.TrimSpace(value)
+	switch strings.ToLower(value) {
+	case "cn":
+		return "yue"
+	case "xx":
+		return ""
+	}
+	return value
+}
+
 // AudioTrackPreference holds a per-series audio track preference.
 type AudioTrackPreference struct {
 	AudioTrackIndex int
