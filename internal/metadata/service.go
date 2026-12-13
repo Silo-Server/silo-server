@@ -8572,6 +8572,11 @@ func (s *MetadataService) linkSeriesFilesToEpisodesWithOptions(ctx context.Conte
 		}
 	}
 	lookup.reportAmbiguousDates(ctx, seriesID, unresolved)
+	// The caller only checks completeness on success. A partial pass
+	// can already have made placeholders visible that need metadata.
+	if firstErr != nil && ctx.Err() == nil {
+		s.refreshSeriesEpisodeMetadataState(ctx, seriesID, time.Now())
+	}
 	return firstErr
 }
 

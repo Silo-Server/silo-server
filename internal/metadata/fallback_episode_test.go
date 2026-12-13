@@ -530,7 +530,7 @@ func (r *fakeEpisodeLocalizationRepo) GetByEpisodeIDs(_ context.Context, content
 // allowing the fallback synthesis to list unlinked files and link them.
 type fakeEpisodeLinkerFileRepo struct {
 	fakeFileRepo
-	linkErr      error
+	linkErrors   map[int]error
 	files        map[int]*models.MediaFile // fileID -> file
 	episodeLinks map[int]string            // fileID -> episodeID
 }
@@ -553,8 +553,8 @@ func (r *fakeEpisodeLinkerFileRepo) addFile(file *models.MediaFile) {
 func (r *fakeEpisodeLinkerFileRepo) UpdateEpisodeLink(_ context.Context, fileID int, _ string, episodeID string, seasonNum, episodeNum int) error {
 	r.fakeFileRepo.mu.Lock()
 	defer r.fakeFileRepo.mu.Unlock()
-	if r.linkErr != nil {
-		return r.linkErr
+	if err := r.linkErrors[fileID]; err != nil {
+		return err
 	}
 	r.episodeLinks[fileID] = episodeID
 	if file, ok := r.files[fileID]; ok {
@@ -668,6 +668,29 @@ func mustDate(t *testing.T, value string) *time.Time {
 // Tests
 // ---------------------------------------------------------------------------
 
+func TestPartialEpisodeRepairSchedulesLinkedPlaceholder(t *testing.T) {
+	h := newFallbackTestHarness()
+	ctx := t.Context()
+	const series = "series-tvdb-77075"
+	seedAirDateSeries(ctx, t, h, series)
+	debts := newFakeRefreshDebtRepo()
+	h.service.refreshDebtRepo = debts
+	addAirDateFile(h, series, 1, "/media/Daily Show/Daily Show S01E01.mkv")
+	addAirDateFile(h, series, 2, "/media/Daily Show/Daily Show S01E02.mkv")
+	failure := errors.New("episode write failed")
+	h.fileRepo.linkErrors = map[int]error{2: failure}
+	if err := h.service.ensureSeriesEpisodeLinks(ctx, series); !errors.Is(err, failure) {
+		t.Fatalf("want retryable write failure, got %v", err)
+	}
+	first := h.fileRepo.episodeLinks[1]
+	if first == "" || h.fileRepo.episodeLinks[2] != "" {
+		t.Fatalf("expected only the first episode linked, got %v", h.fileRepo.episodeLinks)
+	}
+	if debts.debts[fakeRefreshDebtKey(RefreshTargetEpisode, first)] == nil {
+		t.Fatalf("linked placeholder %s has no metadata refresh scheduled", first)
+	}
+}
+
 func TestEnsureSeriesEpisodeLinks_ReportsFailures(t *testing.T) {
 	for _, operation := range []string{"write", "lookup"} {
 		t.Run(operation, func(t *testing.T) {
@@ -678,7 +701,7 @@ func TestEnsureSeriesEpisodeLinks_ReportsFailures(t *testing.T) {
 			addAirDateFile(h, seriesID, 1, "/media/Daily Show/Daily Show S01E01.mkv")
 			failure := errors.New("episode " + operation + " failed")
 			if operation == "write" {
-				h.fileRepo.linkErr = failure
+				h.fileRepo.linkErrors = map[int]error{1: failure}
 			} else {
 				h.episodeRepo.fileNumberErr = failure
 			}
