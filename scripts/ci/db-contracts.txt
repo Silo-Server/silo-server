@@ -2062,6 +2062,8 @@
 ./internal/metadata TestSeriesShowsOtherNumberingIgnoresUnlistedRowsDB
 ./internal/metadata TestRenumberSkipsASupersededOrderDB
 ./internal/metadata TestRenumberAlongsideBulkLinkDB
+./internal/metadata TestRestoreDuringEpisodeRelinkDB
+./internal/metadata TestAnchoredRepairAlongsideRenumberDB
 ./internal/metadata TestRefreshSkipsWritesAfterAnOrderSaveDB
 ./internal/metadata TestRefreshReportsAFailedRenumberDB
 ./internal/metadata TestLocalizationPassLeavesUnmovedRowsDB

@@ -882,3 +882,59 @@ func insertRenumberTestProgress(t *testing.T, pool *pgxpool.Pool, prefix string,
 	}
 	return userID
 }
+
+func TestRestoreDuringEpisodeRelinkDB(t *testing.T) {
+	ctx := t.Context()
+	pool := chainBuiltinTestPool(t)
+	f := newIdentifyLockFixture(pool)
+	series, tvdb, _ := insertRenumberTestSeries(t, pool, 740_000_000, "Restored show")
+	ids := seedEpisodeRows(t, f, series, tvdb, "b"+tvdb, "c"+tvdb)
+	folder := insertTestFolder(t, pool, "series")
+	if _, err := pool.Exec(ctx, `UPDATE episodes SET metadata_source='scanner_fallback' WHERE content_id=$1`, ids[1]); err != nil {
+		t.Fatal(err)
+	}
+	add := func(name, episode string, missing bool) int {
+		t.Helper()
+		var id int
+		if err := pool.QueryRow(ctx, `INSERT INTO media_files (media_folder_id,file_path,file_size,content_id,episode_id,missing_since)
+			VALUES ($1,$2,1,$3,$4,CASE WHEN $5 THEN now() END) RETURNING id`, folder, t.TempDir()+"/"+name, series, episode, missing).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	add("Present S01E01.mkv", ids[1], false)
+	numbered := add("Restored S01E01.mkv", ids[2], true)
+	unnumbered := add("Restored special.mkv", ids[1], true)
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	locked, err := lockEpisodeRelinkRows(ctx, tx, series)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Restore between lock discovery and relinking if the row is free.
+	// A restore blocked by the refresh finishes after its commit.
+	restore := func() {
+		t.Helper()
+		if _, err := pool.Exec(ctx, `UPDATE media_files SET missing_since=NULL WHERE id IN (
+			SELECT id FROM media_files WHERE content_id=$1 AND missing_since IS NOT NULL FOR UPDATE SKIP LOCKED)`, series); err != nil {
+			t.Fatal(err)
+		}
+	}
+	restore()
+	if _, _, err := f.service.relinkSeriesFiles(ctx, tx, series, locked); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	restore()
+	for file, want := range map[int]string{numbered: ids[0], unnumbered: ids[1]} {
+		var got string
+		if err := pool.QueryRow(ctx, `SELECT episode_id FROM media_files WHERE id=$1 AND missing_since IS NULL`, file).Scan(&got); err != nil || got != want {
+			t.Errorf("restored file %d linked to %q, want %q, err %v", file, got, want, err)
+		}
+	}
+}

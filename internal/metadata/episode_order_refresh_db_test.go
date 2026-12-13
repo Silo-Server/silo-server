@@ -461,12 +461,16 @@ func TestRefreshReportsUnfinishedFileNumberingDB(t *testing.T) {
 	}
 	f.service.episodeRepo = pause.metadataEpisodeRepo
 	checkScanBeforeRefreshRetry(t, ctx, f, series, folder)
+	retryFile := add()
 	if err := refresh(); err != nil {
 		t.Fatal(err)
 	}
 	var linked int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM media_files mf JOIN episodes e ON e.content_id=mf.episode_id WHERE mf.content_id=$1 AND e.episode_number=2`, series).Scan(&linked); err != nil || linked != 4 {
-		t.Fatalf("after retry: linked %d, want 4, err %v", linked, err)
+	var retried bool
+	if err := pool.QueryRow(ctx, `SELECT count(*), bool_or(mf.id=$2) FROM media_files mf
+		JOIN episodes e ON e.content_id=mf.episode_id WHERE mf.content_id=$1 AND e.episode_number=2`,
+		series, retryFile).Scan(&linked, &retried); err != nil || linked != 5 || !retried {
+		t.Fatalf("after retry: linked %d, want 5 including new file (linked %t), err %v", linked, retried, err)
 	}
 }
 

@@ -184,7 +184,7 @@ func (s *MetadataService) CustomSeasons(ctx context.Context, seriesID string, ba
 
 	var links []seriesFileLink
 	if s.dbPool != nil {
-		if links, err = s.loadSeriesFileLinks(ctx, s.dbPool, seriesID); err != nil {
+		if links, err = s.loadSeriesFileLinks(ctx, s.dbPool, seriesID, false); err != nil {
 			return result, err
 		}
 	}

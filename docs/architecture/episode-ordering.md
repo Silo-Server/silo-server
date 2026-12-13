@@ -174,6 +174,13 @@ also compares the title a file name carries after its numbers with the title
 of the episode it would land on (`titled_files`, `title_matches`), for every
 file order it lists in `file_order_fits`.
 
+Refresh locks files in ID order before locking the series. It includes
+missing files that still have episode links, so a restore cannot retain an
+old number or lose an unnumbered file's placeholder during a swap. Relinking
+a missing file does not make it available. Anchored identity repair also
+locks source files before the items and skips a root if it finds an unlocked
+file there.
+
 A renumber moves rows with their file links, which is right for files linked
 by air date or title and wrong for number-named files. After the moves,
 `relinkSeriesFiles` re-reads every number-named file's path and points it at
