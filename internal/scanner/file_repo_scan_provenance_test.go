@@ -358,3 +358,48 @@ func TestEpisodeLinkLocksSeriesBeforeMembershipDB(t *testing.T) {
 		})
 	}
 }
+
+func TestPresentStateLocksSeriesBeforeMembershipDB(t *testing.T) {
+	ctx := t.Context()
+	pool := newScannerTestPool(t)
+	suffix := strconv.FormatInt(time.Now().UnixNano(), 10)
+	folder := seedDeadRootTestFolder(t, pool, "series", "presence-lock-"+suffix)
+	series, episode := seedRelinkItem(t, pool, "series", suffix)
+	repo := NewFileRepository(pool)
+	file, err := repo.Upsert(ctx, models.MediaFile{ContentID: series, MediaFolderID: folder, FilePath: t.TempDir() + "/S01E01.mkv", FileSize: 1024})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE media_files SET episode_id=$2 WHERE id=$1`, file.ID, episode); err != nil {
+		t.Fatal(err)
+	}
+
+	// A matcher linking another copy of this episode holds the series lock.
+	matcher, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = matcher.Rollback(ctx) }()
+	if _, err := matcher.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id=$1 FOR NO KEY UPDATE`, series); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- (&Scanner{fileRepo: repo}).syncPresentLibraryState(ctx, folder) }()
+	waitForBlockedBy(t, pool, int(matcher.Conn().PgConn().PID()))
+	if _, err := matcher.Exec(ctx, `SET LOCAL lock_timeout='500ms'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := matcher.Exec(ctx, `INSERT INTO episode_libraries(episode_id,media_folder_id,first_seen_at) VALUES($1,$2,NOW()) `+catalog.KeepEarliestEpisodeArrivalSQL, episode, folder); err != nil {
+		t.Fatalf("matcher blocked on membership: %v", err)
+	}
+	if err := matcher.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	var restored bool
+	if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM episode_libraries WHERE episode_id=$1 AND media_folder_id=$2)`, episode, folder).Scan(&restored); err != nil || !restored {
+		t.Fatalf("membership restored = %v, err %v", restored, err)
+	}
+}
