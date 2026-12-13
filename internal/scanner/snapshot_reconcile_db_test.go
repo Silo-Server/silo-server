@@ -1228,19 +1228,20 @@ func TestLibraryPathReplacementPrunesRemovedPathSnapshotsDB(t *testing.T) {
 		checkOldPath(1, 3)
 		snapshotReconcileSetPaths(t, pool, folder, []string{bRoot})
 
-		// The new root passes the initial probe, disappears before the walk,
-		// and stays offline for the next scan. It has no catalog rows yet.
-		if err := os.Mkdir(bRoot, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		dropRoot := WithProgressReporter(t.Context(), func(update ProgressUpdate) {
-			if update.Phase == "walking" && update.CurrentScope == bRoot {
-				if err := os.Remove(bRoot); err != nil {
-					t.Fatal(err)
-				}
+		// Lose the replacement before the walk, retry while it is still
+		// offline, then lose it after listing but before reading its file.
+		for _, phase := range []string{"walking", "", "processing"} {
+			ctx := t.Context()
+			if phase != "" {
+				snapshotReconcileMovie(t, bRoot, "Beta (2021)", 2)
+				ctx = WithProgressReporter(ctx, func(update ProgressUpdate) {
+					if update.Phase == phase && update.CurrentScope == bRoot {
+						if err := os.RemoveAll(bRoot); err != nil {
+							t.Fatal(err)
+						}
+					}
+				})
 			}
-		})
-		for _, ctx := range []context.Context{dropRoot, t.Context()} {
 			result, err := scan.ScanFolder(ctx, folder)
 			if err != nil {
 				t.Fatal(err)
