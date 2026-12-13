@@ -816,7 +816,7 @@ func TestScanFileRetriesInterruptedRenameDB(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	interruptBeforeSnapshots(t, pool, folder.ID, func(ctx context.Context) error { return scan.ScanFile(ctx, next, folder) })
+	interruptBeforeSnapshots(t, pool, folder.ID, "scanned_media_roots", func(ctx context.Context) error { return scan.ScanFile(ctx, next, folder) })
 	after, err := scan.fileRepo.GetByPath(ctx, next)
 	if err != nil || after.ID != before.ID {
 		t.Fatalf("rename did not commit the original file row: %v", err)
@@ -827,7 +827,7 @@ func TestScanFileRetriesInterruptedRenameDB(t *testing.T) {
 	if err := os.Rename(next, final); err != nil {
 		t.Fatal(err)
 	}
-	interruptBeforeSnapshots(t, pool, folder.ID, func(ctx context.Context) error {
+	interruptBeforeSnapshots(t, pool, folder.ID, "scanned_media_roots", func(ctx context.Context) error {
 		_, err := scan.ScanFolder(ctx, folder)
 		return err
 	})
@@ -841,7 +841,7 @@ func TestScanFileRetriesInterruptedRenameDB(t *testing.T) {
 	}
 }
 
-func interruptBeforeSnapshots(t *testing.T, pool *pgxpool.Pool, folderID int, run func(context.Context) error) {
+func interruptBeforeSnapshots(t *testing.T, pool *pgxpool.Pool, folderID int, table string, run func(context.Context) error) {
 	t.Helper()
 	ctx := t.Context()
 	tx, err := pool.Begin(ctx)
@@ -849,7 +849,7 @@ func interruptBeforeSnapshots(t *testing.T, pool *pgxpool.Pool, folderID int, ru
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
-	if _, err := tx.Exec(ctx, snapshotFolderLockSQL("scanned_media_roots"), snapshotFolderLockArg(folderID)); err != nil {
+	if _, err := tx.Exec(ctx, snapshotFolderLockSQL(table), snapshotFolderLockArg(folderID)); err != nil {
 		t.Fatal(err)
 	}
 	scanCtx, cancel := context.WithCancel(ctx)
@@ -859,7 +859,7 @@ func interruptBeforeSnapshots(t *testing.T, pool *pgxpool.Pool, folderID int, ru
 	awaitBlockedBy(t, pool, backendPID(t, tx), done)
 	cancel()
 	if err := <-done; err == nil {
-		t.Fatal("scan succeeded while the root lock was held")
+		t.Fatal("scan succeeded while the snapshot lock was held")
 	}
 	if err := tx.Rollback(ctx); err != nil {
 		t.Fatal(err)
@@ -874,7 +874,7 @@ func TestScanFileSeedsMissingCountsDB(t *testing.T) {
 	writeRelinkTestMedia(t, episode, 1)
 	writeRelinkTestMedia(t, filepath.Join(show, "Season 1", "Show S01E02.mkv"), 2)
 	pool, folder, scan := snapshotReconcileLibraryOfType(t, "series", root)
-	interruptBeforeSnapshots(t, pool, folder.ID, func(ctx context.Context) error {
+	interruptBeforeSnapshots(t, pool, folder.ID, "scanned_media_roots", func(ctx context.Context) error {
 		_, err := scan.ScanFolder(ctx, folder)
 		return err
 	})
@@ -890,5 +890,57 @@ func TestScanFileSeedsMissingCountsDB(t *testing.T) {
 	location, err := NewObservedLocationRepository(pool).Get(ctx, folder.ID, show)
 	if err != nil || location == nil || location.ObservedFileCount != 2 {
 		t.Errorf("want both episodes at the show location, got %+v, %v", location, err)
+	}
+}
+
+func TestScanFileRetriesInterruptedGroupChangeDB(t *testing.T) {
+	t.Run("retry moved version", func(t *testing.T) { checkInterruptedGroupChange(t, true) })
+	t.Run("scan only survivor", func(t *testing.T) { checkInterruptedGroupChange(t, false) })
+}
+
+func checkInterruptedGroupChange(t *testing.T, retryMove bool) {
+	ctx := t.Context()
+	root := t.TempDir()
+	dir := filepath.Join(root, "Harbor (2025) {tmdb-123}")
+	sample := filepath.Join(dir, "Harbor (2025) - 1080p.mp4")
+	other := filepath.Join(root, "Haven {tmdb-123}", "Haven {imdb-tt1111111}.mkv")
+	writeRelinkTestMedia(t, sample, 1)
+	pool, folder, scan := snapshotReconcileLibraryOfType(t, "movies", root)
+	snapshotReconcileScan(t, scan, folder)
+	writeRelinkTestMedia(t, other, 2)
+	if err := scan.ScanFile(ctx, other, folder); err != nil {
+		t.Fatal(err)
+	}
+	groups := fileScanGroups(t, pool, folder.ID)
+	if len(groups) != 1 || groups[0].ImdbID != "tt1111111" || groups[0].SampleFilePath != sample {
+		t.Fatalf("want tag from the second version, got %+v", groups)
+	}
+	// A sibling can supply a missing tag without replacing the sample's
+	// title or erasing its year.
+	if groups[0].BaseTitle != "Harbor" || groups[0].BaseYear != 2025 {
+		t.Errorf("sample described as %q (%d)", groups[0].BaseTitle, groups[0].BaseYear)
+	}
+	if err := NewMediaIdentityOverrideRepository(pool).Upsert(ctx, models.MediaIdentityOverride{
+		MediaFolderID: folder.ID, Scope: "file", FilePath: other, ForcedTitle: "Other", ForcedTmdbID: "456",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	interruptBeforeSnapshots(t, pool, folder.ID, "scanned_media_groups", func(ctx context.Context) error { return scan.ScanFile(ctx, other, folder) })
+	moved, err := scan.fileRepo.GetByPath(ctx, other)
+	if err != nil || moved.ContentGroupKey == groups[0].ContentGroupKey {
+		t.Fatalf("file change did not commit: %v", err)
+	}
+	paths := []string{sample}
+	if retryMove {
+		paths = []string{other, sample}
+	}
+	for _, path := range paths {
+		if err := scan.ScanFile(ctx, path, folder); err != nil {
+			t.Fatal(err)
+		}
+		got, err := NewScannedGroupRepository(pool).Get(ctx, folder.ID, groups[0].GroupKeyVersion, groups[0].ContentGroupKey)
+		if err != nil || got == nil || got.ImdbID != "" || got.TmdbID != "123" {
+			t.Errorf("after scanning %s expected only the surviving TMDB ID, got %+v, %v", filepath.Base(path), got, err)
+		}
 	}
 }

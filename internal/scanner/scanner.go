@@ -3285,7 +3285,13 @@ func (s *Scanner) markVanishedFile(ctx context.Context, folder *models.MediaFold
 				return vanishedFileNeedsSweep, fmt.Errorf("marking vanished media file %s missing: %w", filePath, err)
 			}
 		}
-		return vanishedFileNeedsSweep, reconcileDepartedSnapshot(ctx, s.fileRepo.Pool(), folder, scanStateFromMediaFile(file))
+		previous := scanStateFromMediaFile(file)
+		if providerCheckPending(previous) {
+			if err := retryDeparture(ctx, s.fileRepo.Pool(), folder, previous); err != nil {
+				return vanishedFileNeedsSweep, err
+			}
+		}
+		return vanishedFileNeedsSweep, reconcileDepartedSnapshot(ctx, s.fileRepo.Pool(), folder, previous)
 	}
 	return vanishedFileNeedsSweep, fmt.Errorf("marking vanished media file %s missing: its row changed during each of %d attempts", filePath, attempts)
 }
@@ -3465,12 +3471,22 @@ func (s *Scanner) processFile(
 	relinkGroup := groupAssignment
 	previous := existingByPath[filePath]
 	pending := providerCheckPending(previous)
-	if pending || (singleFile && (previous == nil || previous.MissingSince != nil)) {
-		relinkGroup, err = withProviderCheck(groupAssignment)
+	if pending {
+		if err := retryDeparture(ctx, s.fileRepo.Pool(), folder, previous); err != nil {
+			return 0, nil, err
+		}
+	}
+	var departure *scanStateFile
+	if singleFile && previous != nil && previous.ContentGroupKey != "" &&
+		(previous.ContentGroupKey != groupAssignment.ContentGroupKey || previous.GroupKeyVersion != groupAssignment.GroupKeyVersion) {
+		departure = previous
+	}
+	if pending || departure != nil || (singleFile && (previous == nil || previous.MissingSince != nil)) {
+		relinkGroup, err = withProviderCheck(groupAssignment, departure)
 		if err != nil {
 			return 0, nil, fmt.Errorf("recording pending provider check for %s: %w", filePath, err)
 		}
-		if pending {
+		if pending || departure != nil {
 			groupAssignment = relinkGroup
 		}
 	}

@@ -242,7 +242,10 @@ func (s *Scanner) tryRelinkMovedFile(
 	// A folder scan may move the row again before an earlier rename's
 	// provider check commits. The destination has no record of that check.
 	if providerCheckPending(moved) {
-		groupAssignment, err = withProviderCheck(groupAssignment)
+		if err := retryDeparture(ctx, s.fileRepo.Pool(), folder, moved); err != nil {
+			return false, err
+		}
+		groupAssignment, err = withProviderCheck(groupAssignment, nil)
 		if err != nil {
 			return false, err
 		}

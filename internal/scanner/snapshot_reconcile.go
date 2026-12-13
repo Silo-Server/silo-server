@@ -351,7 +351,30 @@ func providerCheckPending(file *scanStateFile) bool {
 	return file != nil && bytes.Contains(file.IdentityJSON, []byte(`"pending_provider_check":`))
 }
 
-func withProviderCheck(group fileGroupAssignment) (fileGroupAssignment, error) {
+type pendingDeparture struct {
+	Version int    `json:"version"`
+	Key     string `json:"key"`
+	Root    string `json:"root"`
+}
+
+// Finish an interrupted group change before the file can be rewritten or
+// moved again. Retrying the same check is safe if the snapshot already committed.
+func retryDeparture(ctx context.Context, pool *pgxpool.Pool, folder *models.MediaFolder, file *scanStateFile) error {
+	var evidence struct {
+		Departure *pendingDeparture `json:"pending_departure"`
+	}
+	if err := json.Unmarshal(file.IdentityJSON, &evidence); err != nil {
+		return err
+	}
+	if d := evidence.Departure; d != nil {
+		return reconcileDepartedSnapshot(ctx, pool, folder, &scanStateFile{
+			GroupKeyVersion: d.Version, ContentGroupKey: d.Key, ObservedRootPath: d.Root, FilePath: file.FilePath,
+		})
+	}
+	return nil
+}
+
+func withProviderCheck(group fileGroupAssignment, departure *scanStateFile) (fileGroupAssignment, error) {
 	var evidence map[string]json.RawMessage
 	if err := json.Unmarshal(group.EvidenceJSON, &evidence); err != nil {
 		return group, err
@@ -360,6 +383,11 @@ func withProviderCheck(group fileGroupAssignment) (fileGroupAssignment, error) {
 		return group, errors.New("missing file identity evidence")
 	}
 	evidence["pending_provider_check"] = json.RawMessage("true")
+	if departure != nil {
+		evidence["pending_departure"], _ = json.Marshal(pendingDeparture{
+			Version: departure.GroupKeyVersion, Key: departure.ContentGroupKey, Root: departure.ObservedRootPath,
+		})
+	}
 	data, err := json.Marshal(evidence)
 	if err != nil {
 		return group, err
@@ -384,15 +412,16 @@ func seedFileSnapshots(ctx context.Context, pool *pgxpool.Pool, folder *models.M
 	// stored tags.
 	g := &groups.ScannedGroups[0]
 	if previous != nil && (previous.GroupKeyVersion != g.GroupKeyVersion || previous.ContentGroupKey != g.ContentGroupKey) {
+		recheck = true
 		if err := reconcileDepartedSnapshot(ctx, pool, folder, previous); err != nil {
 			return err
 		}
 	}
 	batch.Queue(snapshotFolderLockSQL(scannedGroupSnapshot.name), snapshotFolderLockArg(folderID))
 	if recheck {
-		// Lock the relinked row before reading provider evidence. A rollback
+		// Lock the changed row before reading provider evidence. A rollback
 		// leaves its pending check in place for the next attempt.
-		batch.Queue(`UPDATE media_files SET identity_json = identity_json - 'pending_provider_check'
+		batch.Queue(`UPDATE media_files SET identity_json = identity_json - 'pending_provider_check' - 'pending_departure'
 			WHERE media_folder_id = $1 AND file_path = $2 AND group_key_version = $3 AND content_group_key = $4
 				AND identity_json ? 'pending_provider_check'`, folderID, g.SampleFilePath, g.GroupKeyVersion, g.ContentGroupKey)
 	}
@@ -462,7 +491,7 @@ func reconcileDepartedSnapshot(ctx context.Context, pool *pgxpool.Pool, folder *
 
 func queueProviderCheck(batch *pgx.Batch, folder *models.MediaFolder, g *models.ScannedMediaGroup, recheck bool) {
 	batch.Queue(disputedGroupIDsSQL, folder.ID, g.GroupKeyVersion, g.ContentGroupKey,
-		g.TmdbID, g.ImdbID, g.TvdbID, recheck).Query(func(rows pgx.Rows) error {
+		g.TmdbID, g.ImdbID, g.TvdbID, recheck, g.SampleFilePath).Query(func(rows pgx.Rows) error {
 		return reconcileGroupIDs(rows, g, folder.Paths)
 	})
 }
@@ -474,7 +503,7 @@ func queueProviderCheck(batch *pgx.Batch, folder *models.MediaFolder, g *models.
 // until the snapshot commits so they cannot disappear mid-decision.
 const disputedGroupIDsSQL = `SELECT g.tmdb_id, g.imdb_id, g.tvdb_id,
 		COALESCE(f.file_path, ''), COALESCE(f.observed_root_path, ''),
-		COALESCE(f.identity_json ? 'identity_override', false),
+		COALESCE(f.identity_json ? 'identity_override', false), COALESCE(f.file_path = g.sample_file_path, false),
 		COALESCE(f.base_title, ''), COALESCE(f.base_year, 0), COALESCE(f.base_type, ''), COALESCE(f.identity_confidence, ''),
 		COALESCE(f.identity_json #>> '{identity_override,forced_tmdb_id}', ''),
 		COALESCE(f.identity_json #>> '{identity_override,forced_imdb_id}', ''),
@@ -487,6 +516,12 @@ const disputedGroupIDsSQL = `SELECT g.tmdb_id, g.imdb_id, g.tvdb_id,
 		WHERE media_folder_id=$1 AND group_key_version=$2 AND content_group_key=$3 AND missing_since IS NULL
 			AND ($7 OR g.override_source='manual' OR ($4 <> '' AND g.tmdb_id <> $4)
 				OR ($5 <> '' AND g.imdb_id <> $5) OR ($6 <> '' AND g.tvdb_id <> $6)
+				-- The only surviving file can no longer inherit a sibling's tag,
+				-- even before the departed file retries its pending check.
+				OR (g.sample_file_path=$8 AND NOT EXISTS (
+					SELECT 1 FROM media_files sibling WHERE sibling.media_folder_id=$1
+						AND sibling.group_key_version=$2 AND sibling.content_group_key=$3
+						AND sibling.missing_since IS NULL AND sibling.file_path <> $8))
 				OR NOT EXISTS (SELECT 1 FROM media_files s WHERE s.media_folder_id=$1
 					AND s.file_path=g.sample_file_path AND s.missing_since IS NULL
 					AND s.group_key_version=$2 AND s.content_group_key=$3))
@@ -505,8 +540,8 @@ func reconcileGroupIDs(rows pgx.Rows, group *models.ScannedMediaGroup, libraryPa
 		var stored, forced, override naming.FolderIDHints
 		var file, root, title, kind, confidence string
 		var year int
-		var manual, groupOverride bool
-		if err := rows.Scan(&stored.TmdbID, &stored.ImdbID, &stored.TvdbID, &file, &root, &manual,
+		var manual, sample, groupOverride bool
+		if err := rows.Scan(&stored.TmdbID, &stored.ImdbID, &stored.TvdbID, &file, &root, &manual, &sample,
 			&title, &year, &kind, &confidence, &forced.TmdbID, &forced.ImdbID, &forced.TvdbID, &groupOverride,
 			&override.TmdbID, &override.ImdbID, &override.TvdbID); err != nil {
 			return err
@@ -518,9 +553,10 @@ func reconcileGroupIDs(rows pgx.Rows, group *models.ScannedMediaGroup, libraryPa
 		if manual || groupOverride {
 			group.OverrideSource = overrideSourceManual
 		}
-		// Keep a corrected title when an automatic sibling is scanned.
+		// Keep the sample's title and year when a sibling contributes only
+		// a provider ID. A manual correction still takes precedence.
 		// On departure, fall back to the first remaining file.
-		if !groupOverride && (manual || departure) && (representative == "" ||
+		if !groupOverride && (manual || sample || departure) && (representative == "" ||
 			(manual && !manualSample) || (manual == manualSample && file < representative)) {
 			representative, manualSample = file, manual
 			group.BaseTitle, group.BaseYear = title, year
