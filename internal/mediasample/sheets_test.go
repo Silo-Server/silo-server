@@ -326,6 +326,19 @@ func TestRunSheetsRecoversSilentH264KeyframeLoss(t *testing.T) {
 	if failure, ok := errors.AsType[*Error](err); !ok || failure.Reason != ReasonEmpty {
 		t.Fatalf("error %v, want sparse recovery rejected", err)
 	}
+
+	// A silent retry must not relax the normal fill limit on truncated input.
+	req = sheetsRequest(secondsFrom(5, 10, 80), 10, 8)
+	window.packetEnd = 700
+	window.keyPackets = secondsFrom(0, 10, 70)
+	window.frames = nil
+	for i, pts := range window.keyPackets {
+		window.frames = append(window.frames, timed(byte(i+1), fmt.Sprint(pts)))
+	}
+	_, err = runner.Run(t.Context(), req)
+	if failure, ok := errors.AsType[*Error](err); !ok || failure.Reason != ReasonEmpty {
+		t.Fatalf("error %v, want truncated recovery rejected", err)
+	}
 }
 
 func TestRunSheetsRejectsPrematureWindowEOF(t *testing.T) {

@@ -553,8 +553,10 @@ must use the returned height and reject chunks whose geometry differs.
   straight to the reference-picture window below, since a keyframes-only
   window discards the same keyframes. This can happen without a decoder
   warning on interlaced H.264. In that case the replacement window checks
-  decoded frames against keyframe packet times as for a logged drop, so a
-  damaged file cannot pass by repeating an earlier frame across the sheet.
+  decoded frames against keyframe packet times. Stale samples identified
+  by those times count toward the normal 10 % fill limit unless the decoder
+  reports a drop. Even damaged inputs can incur this extra read. The silent
+  retry applies to list failures only, not to direct window reads.
   Other codecs still require a dropped-keyframe message for the extra read.
 - Skipped pictures do not advance the decoder's count, so keyframes a whole
   count cycle apart (256 pictures with the common 8-bit count) collide in a

@@ -296,18 +296,18 @@ func (a attemptRun) samples(req Request) (Result, *AttemptError) {
 			if req.Sheets == nil {
 				return a.decode(req, header.info.StartSeconds)
 			}
-			var duplicates, illegalShortTerm bool
-			result, failure := a.sheets(req, req.Samples.Seconds, header.info.StartSeconds, watchDuplicatePOC(&duplicates), watchIllegalShortTerm(&illegalShortTerm))
+			var loggedDrop, illegalShortTerm bool
+			result, failure := a.sheets(req, req.Samples.Seconds, header.info.StartSeconds, watchDuplicatePOC(&loggedDrop), watchIllegalShortTerm(&illegalShortTerm))
 			if failure == nil || failure.Reason != ReasonEmpty {
 				return result, failure
 			}
 			// H.264 can silently discard keyframes when reference pictures
 			// are skipped. A keyframes-only window loses the same frames.
-			if !duplicates && header.info.VideoCodec != "h264" {
+			if !loggedDrop && header.info.VideoCodec != "h264" {
 				return result, failure
 			}
-			window.referencePictures = illegalShortTerm || !duplicates
-			window.verifyKeyframes = !duplicates
+			window.verifyKeyframes = !loggedDrop
+			window.referencePictures = illegalShortTerm || window.verifyKeyframes
 			listFailure = failure
 		}
 	}
@@ -526,7 +526,7 @@ func (a attemptRun) readSheets(req Request, times []float64, plan listPlan, onDi
 	}
 	assembler := newSheetAssembler(*req.Sheets, times, req.Samples != nil, offset, sampledSheetsList.span)
 	if req.Window != nil && req.Window.verifyKeyframes {
-		assembler.droppedKeyframes = true
+		assembler.verifyKeyframes = true
 	}
 	if req.Samples != nil {
 		assembler.plan = plan

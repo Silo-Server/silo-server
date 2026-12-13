@@ -152,6 +152,7 @@ type sheetAssembler struct {
 	// the frames decoded and of the keyframe packets read find those
 	// samples, which then count as filled. A keyframe packet without a time
 	// leaves them unknown (untimedKey).
+	verifyKeyframes  bool
 	droppedKeyframes bool
 	untimedKey       bool
 	frameTimes       []float64
@@ -239,6 +240,7 @@ func (a *sheetAssembler) Write(p []byte) (int, error) {
 func (a *sheetAssembler) line(line string) {
 	if droppedKeyframe(line) {
 		a.mu.Lock()
+		a.verifyKeyframes = true
 		a.droppedKeyframes = true
 		a.mu.Unlock()
 		return
@@ -604,7 +606,7 @@ func (a *sheetAssembler) close() *AttemptError {
 			return fail(ReasonOutput, errors.New("ffmpeg reported no usable packet timing for the sampled window"))
 		}
 		a.assignWindow(max(a.packetEnd, a.audioEnd) + sampleMatchSeconds)
-		if a.droppedKeyframes {
+		if a.verifyKeyframes {
 			a.filled += a.staleSamples()
 		}
 	}
@@ -621,8 +623,8 @@ func (a *sheetAssembler) finish() ([]Sheet, SheetFrames, *AttemptError) {
 	if a.decoded == 0 {
 		return fail(ReasonEmpty, errors.New("ffmpeg decoded no frame for any sample"))
 	}
-	if a.droppedKeyframes && a.untimedKey && !a.sampled {
-		return fail(ReasonEmpty, errors.New("ffmpeg dropped keyframes in a window with an untimed keyframe packet"))
+	if a.verifyKeyframes && a.untimedKey && !a.sampled {
+		return fail(ReasonEmpty, errors.New("cannot verify a window with an untimed keyframe packet"))
 	}
 	sheets := (len(a.times) + a.perSheet - 1) / a.perSheet
 	a.finalizeThrough(sheets)
