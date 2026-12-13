@@ -1237,7 +1237,7 @@ func TestLibraryPathReplacementPrunesRemovedPathSnapshotsDB(t *testing.T) {
 				}
 			})
 		}
-		checkOutage := func(ctx context.Context) {
+		checkOutage := func(ctx context.Context) *ScanResult {
 			t.Helper()
 			result, err := scan.ScanFolder(ctx, folder)
 			if err != nil {
@@ -1251,6 +1251,7 @@ func TestLibraryPathReplacementPrunesRemovedPathSnapshotsDB(t *testing.T) {
 			if err != nil || warning.Code == nil || *warning.Code != "dead_root" {
 				t.Fatalf("scan warning = %+v, %v, want dead_root", warning, err)
 			}
+			return result
 		}
 
 		// Lose the replacement before the walk, retry while it is still
@@ -1262,7 +1263,13 @@ func TestLibraryPathReplacementPrunesRemovedPathSnapshotsDB(t *testing.T) {
 		checkOutage(dropAt("processing"))
 		dir := snapshotReconcileMovie(t, bRoot, "Beta (2021)", 2)
 		writeRelinkTestMedia(t, filepath.Join(dir, "Extras", "making-of.mkv"), 3)
-		checkOutage(dropAt("reconciling"))
+		// The scanner commits this retirement before the extra fails.
+		score := writeNoVideoTestFile(t, bRoot, "Score (2021)", "Score (2021).mkv")
+		seedAudioOnlyMovieRow(t, scan.fileRepo, folder.ID, score)
+		scan.ffprobePath = writeNoVideoTestProbe(t).path
+		if result := checkOutage(dropAt("reconciling")); result.Missing != 1 {
+			t.Errorf("missing = %d, want 1 retired file", result.Missing)
+		}
 
 		b := snapshotReconcileMovie(t, bRoot, "Beta (2021)", 2)
 		snapshotReconcileScan(t, scan, folder)
