@@ -7732,7 +7732,10 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			if dbEp.Title == "" {
 				dbEp.Title = fallbackEpisodeTitle(dbEp.EpisodeNumber)
 			}
-			if renumbered && episodeStructureOf(ctx).fileNumbers {
+			// A separate file-order provider can be unavailable even when
+			// the display provider supplied its own numbering. In that case
+			// a new row has no matching filename until a later refresh.
+			if structure := episodeStructureOf(ctx); renumbered && (structure.fileNumbers || structure.order.FileOrder != "") {
 				dbEp.InsertNumbers = episodeInsertNumbers(ep, structureKey)
 			}
 			return preparedEpisodeWrite{model: dbEp, provider: providerEpisode, created: existingEpisode == nil, artworkOnly: ep.artworkOnly}, true

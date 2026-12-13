@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/contentid"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/scanner"
@@ -819,5 +820,39 @@ func TestDefaultOrderListingNeedsTheProvidersSeasonsDB(t *testing.T) {
 		if unlisted {
 			t.Errorf("%s is unlisted, want it listed while TVDB's seasons are unknown", row.label)
 		}
+	}
+}
+
+func TestRefreshWithoutFileOrderProviderDB(t *testing.T) {
+	ctx := t.Context()
+	pool := chainBuiltinTestPool(t)
+	f := newIdentifyLockFixture(pool)
+	series, tvdb, _ := insertRenumberTestSeries(t, pool, 730_000_000, "Separate file order")
+	item, err := f.items.GetByID(ctx, series)
+	if err != nil {
+		t.Fatal(err)
+	}
+	order := episodeOrderSettings{EpisodeOrderSettings: EpisodeOrderSettings{Provider: "tvdb", OrderID: "dvd", FileOrder: "tmdb"}}
+	season, number := 1, 3
+	refresh := func(failed bool) {
+		t.Helper()
+		target := EpisodeResult{SeasonNumber: 1, EpisodeNumber: 2, Title: "Second", DefaultSeasonNumber: &season, DefaultEpisodeNumber: &number, ProviderIDs: map[string]string{"tvdb": tvdb}}
+		other := providerStructure{slug: "tmdb", failed: failed, episodes: []EpisodeResult{{SeasonNumber: 1, EpisodeNumber: 5, ProviderIDs: target.ProviderIDs}}}
+		seasons, episodes, known := applyEpisodeOrder(order, []SeasonResult{{SeasonNumber: 1}}, []EpisodeResult{target}, "tvdb", []providerStructure{other}, "en")
+		writeCtx := withEpisodeStructure(ctx, episodeStructure{provider: "tvdb", fileNumbers: known, order: order})
+		if _, err := f.service.persistSeasonsAndEpisodes(writeCtx, item, map[string]string{"tvdb": tvdb}, "en", "en", seasons, episodes, MergeReplaceUnlocked); err != nil {
+			t.Fatal(err)
+		}
+	}
+	refresh(true)
+	if ep, err := f.episodes.GetBySeriesAndFileNumber(ctx, series, 1, 2); !errors.Is(err, catalog.ErrEpisodeNotFound) {
+		t.Errorf("display number matched while file provider was down: %v, %v", ep, err)
+	}
+	if ep, err := f.episodes.GetBySeriesAndProviderNumber(ctx, series, 1, 3); err != nil || ep.EpisodeNumber != 2 {
+		t.Errorf("lost provider numbering: %v, %v", ep, err)
+	}
+	refresh(false)
+	if ep, err := f.episodes.GetBySeriesAndFileNumber(ctx, series, 1, 5); err != nil || ep.EpisodeNumber != 2 {
+		t.Fatalf("file order did not recover: %v, %v", ep, err)
 	}
 }

@@ -136,7 +136,9 @@ A refresh inserts each new episode with its file and provider numbers.
 If the refresh stops before relinking, a scan can still match the filename
 and watch history can identify the episode by its provider numbers, even
 when the display order differs. Updates to existing episodes preserve
-the file numbers assigned by the renumber transaction.
+the file numbers assigned by the renumber transaction. If a separate
+file-order provider is unavailable, new rows keep their known provider
+numbers. Their file numbers stay at `-1` until a refresh supplies the mapping.
 
 An episode's content ID is composed from the numbers it had when its row was
 created (`episode-<anchor>-<s>-<e>`) and stays when the episode is renumbered,

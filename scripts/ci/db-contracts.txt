@@ -2057,6 +2057,7 @@
 ./internal/metadata TestParkedPlaceholderKeepsItsFileNumbersDB
 ./internal/metadata TestCreatedEpisodeTakesItsFileInOneRefreshDB
 ./internal/metadata TestRefreshReportsUnfinishedFileNumberingDB
+./internal/metadata TestRefreshWithoutFileOrderProviderDB
 ./internal/metadata TestMergeEpisodeIDPairsFollowDefaultPlacesDB
 ./internal/metadata TestSeriesShowsOtherNumberingIgnoresUnlistedRowsDB
 ./internal/metadata TestRenumberSkipsASupersededOrderDB
