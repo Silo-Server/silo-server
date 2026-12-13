@@ -1316,13 +1316,6 @@ func (w *MatchWorker) processSeriesRoot(ctx context.Context, job models.SeriesRo
 		return 0, nil
 	}
 
-	if job.RepairOnly {
-		if err := w.ensureRootEpisodeLinks(ctx, job, groupFiles, "", false); err != nil {
-			return 0, err
-		}
-		return 0, w.seriesClaimer.Delete(ctx, job.MediaFolderID, job.ObservedRootPath, job.LeaseToken)
-	}
-
 	representative := selectRepresentativeGroupFile(groupFiles)
 	if representative == nil {
 		if err := w.seriesClaimer.Delete(ctx, job.MediaFolderID, job.ObservedRootPath, job.LeaseToken); err != nil {
@@ -1339,12 +1332,23 @@ func (w *MatchWorker) processSeriesRoot(ctx context.Context, job models.SeriesRo
 			return 0, overrideErr
 		}
 		if !overridden {
+			if job.RepairOnly {
+				// Finish the repair lease without changing the parked failure.
+				return 0, w.seriesClaimer.Delete(ctx, job.MediaFolderID, job.ObservedRootPath, job.LeaseToken)
+			}
 			return 0, w.seriesClaimer.UpdateFailure(ctx, job.MediaFolderID, job.ObservedRootPath, job.LeaseToken, MatchFailure{
 				Kind:    MatchOutcomeCandidateRejected,
 				Message: "filenames identify different series within the queued root; rescan the library to update file grouping",
 			})
 		}
 	}
+	if job.RepairOnly {
+		if err := w.ensureRootEpisodeLinks(ctx, job, groupFiles, "", false); err != nil {
+			return 0, err
+		}
+		return 0, w.seriesClaimer.Delete(ctx, job.MediaFolderID, job.ObservedRootPath, job.LeaseToken)
+	}
+
 	if !hasUnlinkedGroupFile(groupFiles) {
 		if strings.TrimSpace(representative.ContentID) != "" {
 			skeleton, ok := w.reusableQueuedMovieSkeleton(ctx, representative, job.RerunRequested, folder.paths...)
