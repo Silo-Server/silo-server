@@ -176,9 +176,9 @@ file order it lists in `file_order_fits`.
 
 Refresh locks present files in ID order before locking the series. If the
 relink pass finds a restored file with an old link outside that set, it
-rolls back and retries the transaction, up to three attempts. A missing
-file keeps its link and held arrival date. The relink pass only retires a
-placeholder when no file still references it. Anchored identity repair also
+rolls back and retries the transaction, up to three attempts. The relink plan uses present
+files. A missing copy does not prevent an episode merge from moving its
+link and watch history to the surviving episode. Anchored identity repair also
 locks source files before the items and skips a root if it finds an unlocked
 file there.
 

@@ -348,6 +348,10 @@ func TestRelinkSeriesFilesDB(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	missingCopy := fileOn("Season 03/Bleach - S03E22 - HD.mkv", placeholder, 3, 42)
+	if _, err := pool.Exec(ctx, `UPDATE media_files SET missing_since=now() WHERE id=$1`, missingCopy); err != nil {
+		t.Fatal(err)
+	}
 	userID := insertRenumberTestProgress(t, pool, "relink", nonce, placeholder, 300, 1440)
 
 	tx, err := pool.Begin(ctx)
@@ -367,7 +371,7 @@ func TestRelinkSeriesFilesDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	if relinked != 3 || retired != 1 {
-		t.Fatalf("relinked %d, retired %d; want 3, 1", relinked, retired)
+		t.Errorf("relinked %d, retired %d; want 3, 1", relinked, retired)
 	}
 	for _, want := range []struct {
 		file    int
@@ -889,9 +893,9 @@ func TestRestoreDuringEpisodeRelinkDB(t *testing.T) {
 	pool := chainBuiltinTestPool(t)
 	f := newIdentifyLockFixture(pool)
 	series, tvdb, _ := insertRenumberTestSeries(t, pool, 740_000_000, "Restored show")
-	ids := seedEpisodeRows(t, f, series, tvdb, "b"+tvdb, "c"+tvdb, "d"+tvdb)
+	ids := seedEpisodeRows(t, f, series, tvdb, "b"+tvdb, "c"+tvdb)
 	folder := insertTestFolder(t, pool, "series")
-	if _, err := pool.Exec(ctx, `UPDATE episodes SET metadata_source='scanner_fallback' WHERE content_id IN ($1,$2)`, ids[1], ids[3]); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE episodes SET metadata_source='scanner_fallback' WHERE content_id=$1`, ids[1]); err != nil {
 		t.Fatal(err)
 	}
 	add := func(name, episode string, missing bool) int {
@@ -906,8 +910,7 @@ func TestRestoreDuringEpisodeRelinkDB(t *testing.T) {
 	add("Present S01E01.mkv", ids[1], false)
 	numbered := add("Restored S01E01.mkv", ids[2], true)
 	unnumbered := add("Restored special.mkv", ids[1], true)
-	add("Other S01E01.mkv", ids[3], false)
-	absent := add("Missing special.mkv", ids[3], true)
+	absent := add("Missing S01E01.mkv", ids[2], true)
 	if _, err := pool.Exec(ctx, `UPDATE media_files SET held_item_first_seen_at='2020-01-01' WHERE id=$1`, absent); err != nil {
 		t.Fatal(err)
 	}
@@ -934,8 +937,8 @@ func TestRestoreDuringEpisodeRelinkDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	var held bool
-	if err := pool.QueryRow(ctx, `SELECT held_item_first_seen_at IS NOT NULL AND episode_id=$2 FROM media_files WHERE id=$1`, absent, ids[3]).Scan(&held); err != nil || !held {
-		t.Errorf("missing file lost its placeholder or held arrival: %t, %v", held, err)
+	if err := pool.QueryRow(ctx, `SELECT held_item_first_seen_at IS NOT NULL AND episode_id=$2 FROM media_files WHERE id=$1`, absent, ids[2]).Scan(&held); err != nil || !held {
+		t.Errorf("missing file lost its link or held arrival: %t, %v", held, err)
 	}
 	for file, want := range map[int]string{numbered: ids[0], unnumbered: ids[1]} {
 		var got string

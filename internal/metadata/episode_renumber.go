@@ -901,25 +901,6 @@ func (s *MetadataService) relinkSeriesFiles(ctx context.Context, tx pgx.Tx, seri
 	if err := applyFileRelinks(ctx, tx, seriesID, relinks); err != nil {
 		return 0, 0, err
 	}
-	// Only retire placeholders emptied by this pass. A missing file can
-	// still reference one and carry a held arrival date for its return.
-	if len(merges) > 0 {
-		ids := make([]string, len(merges))
-		for i, merge := range merges {
-			ids[i] = merge.From
-		}
-		var retained []string
-		if err := tx.QueryRow(ctx, `SELECT ARRAY(
-			SELECT DISTINCT episode_id FROM media_files WHERE episode_id = ANY($1::text[])
-		)`, ids).Scan(&retained); err != nil {
-			return 0, 0, fmt.Errorf("checking remaining placeholder links: %w", err)
-		}
-		slices.Sort(retained)
-		merges = slices.DeleteFunc(merges, func(merge episodeMerge) bool {
-			_, keep := slices.BinarySearch(retained, merge.From)
-			return keep
-		})
-	}
 	if err := applyEpisodeMerges(ctx, tx, seriesID, merges); err != nil {
 		return 0, 0, err
 	}
