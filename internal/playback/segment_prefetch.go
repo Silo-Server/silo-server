@@ -192,5 +192,11 @@ func (s *TranscodeSession) producedOutputStale(progress SegmentProgress, now tim
 	if progress.ProducedHead < progress.StartSegmentNumber || age <= staleProducedWindow(progress.SegmentDuration) {
 		return false
 	}
-	return age > activeSegmentWait || s.IsCopyVideo() || age > 2*s.productionInterval(progress)+segmentWaitGrace
+	if age > activeSegmentWait || s.IsCopyVideo() {
+		return true
+	}
+	// The first segment after startup or a seek gives no rate estimate.
+	// Allow one full wait for the next segment before declaring a stall.
+	return progress.ProducedHead > progress.StartSegmentNumber &&
+		age > 2*s.productionInterval(progress)+segmentWaitGrace
 }
