@@ -78,20 +78,35 @@ func TestDetailStreamsFlagTheEffectiveAudioTrack(t *testing.T) {
 
 func TestOriginalAudioFallbackPrefersCompatibleMainMix(t *testing.T) {
 	version := catalog.FileVersion{
+		FileID: 42, Container: "mkv", CodecVideo: "h264",
+		VideoTracks: []models.VideoTrack{{Codec: "h264"}},
 		AudioTracks: []models.AudioTrack{
-			{Language: "de", Codec: "aac", Default: true},
-			{Language: "ko", Codec: "truehd"},
-			{Language: "kor", Codec: "ac3"},
-			{Language: "ko", Codec: "aac", Title: "Director commentary"},
-			{Language: "ko", Codec: "aac"},
+			{Language: "de", Codec: "aac", Channels: 2, Default: true},
+			{Language: "ko", Codec: "truehd", Channels: 8},
+			{Language: "kor", Codec: "ac3", Channels: 6},
+			{Language: "ko", Codec: "aac", Channels: 2, Title: "Director commentary"},
+			{Language: "ko", Codec: "aac", Channels: 2},
 		},
 		EffectiveAudioTrackIndex: new(1),
 	}
-	got := preferredAudioStreamIndex(version, DeviceProfile{})
-	if got == nil {
-		t.Fatal("missing fallback stream")
-	}
-	if *got != 2 {
-		t.Fatalf("fallback stream = %d, want Korean AC3 main mix at 2", *got)
+	h := &PlaybackHandler{codec: NewResourceIDCodec()}
+	for _, tc := range []struct {
+		codecs                  string
+		maxChannels, wantStream int
+	}{
+		{"ac3,aac", 6, 3},
+		{"aac", 6, 5},
+		{"ac3,aac", 2, 5},
+	} {
+		profile := DeviceProfile{DirectPlayProfiles: []DirectPlayProfile{{Type: "Video", AudioCodec: tc.codecs}}}
+		req := playbackInfoRequest{MaxAudioChannels: tc.maxChannels, accountTranscodingDisabled: true}
+		source := h.buildPlaybackSource("item", "play", version, profile, req, true)
+		got := source.SelectedAudioStreamIndex
+		if got == nil {
+			t.Fatal("missing fallback stream")
+		}
+		if *got != tc.wantStream || !source.SupportsDirectPlay {
+			t.Errorf("%s up to %d channels got stream %d, direct play %t, want stream %d with direct play", tc.codecs, tc.maxChannels, *got, source.SupportsDirectPlay, tc.wantStream)
+		}
 	}
 }

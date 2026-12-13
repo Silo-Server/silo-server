@@ -3053,7 +3053,7 @@ func (h *PlaybackHandler) buildPlaybackSource(
 	allowVideoCopy := boolDefault(req.AllowVideoStreamCopy, true)
 	allowAudioCopy := boolDefault(req.AllowAudioStreamCopy, true)
 
-	audioIndex := preferredAudioStreamIndex(version, profile)
+	audioIndex := preferredAudioStreamIndex(version, profile, req.MaxAudioChannels)
 	subtitleIndex := defaultSubtitleStreamIndex(version)
 	selectedAudioIndex := audioIndex
 	if index, ok := req.AudioStreamIndex.get(); ok && isValidCompatAudioStreamIndex(version, index) {
@@ -3634,13 +3634,29 @@ var compatFallbackCodecRank = map[string]int{
 	"pcm_s24le": 10,
 }
 
+type audioFallbackScore struct {
+	sameLanguage bool
+	supported    bool
+	codecRank    int
+}
+
+func (s audioFallbackScore) better(other audioFallbackScore) bool {
+	if s.sameLanguage != other.sameLanguage {
+		return s.sameLanguage
+	}
+	if s.supported != other.supported {
+		return s.supported
+	}
+	return s.codecRank < other.codecRank
+}
+
 // preferredAudioStreamIndex returns the best audio stream index for the given
 // device profile. When the default audio track is a lossless passthrough codec
 // (TrueHD, MLP) and the profile does not explicitly list that codec as
 // supported, it selects the most compatible fallback track (same language
 // preferred). This prevents Android TV and similar clients from receiving a
 // TrueHD stream they cannot decode when an AC3/EAC3 fallback is present.
-func preferredAudioStreamIndex(version catalog.FileVersion, profile DeviceProfile) *int {
+func preferredAudioStreamIndex(version catalog.FileVersion, profile DeviceProfile, maxChannels int) *int {
 	defaultIdx := defaultAudioStreamIndex(version)
 	if defaultIdx == nil {
 		return nil
@@ -3677,8 +3693,8 @@ func preferredAudioStreamIndex(version catalog.FileVersion, profile DeviceProfil
 
 	// Profile does not explicitly support this lossless codec. Find the best
 	// compatible fallback with the same language as the default track.
-	bestIdx, bestRank := -1, 0
-	bestSameLanguage := false
+	bestIdx := -1
+	var best audioFallbackScore
 	for i, track := range version.AudioTracks {
 		rank, ok := compatFallbackCodecRank[normalizeCompatToken(track.Codec)]
 		if !ok || !mediatrack.IsMainAudioTrack(track) {
@@ -3686,8 +3702,15 @@ func preferredAudioStreamIndex(version catalog.FileVersion, profile DeviceProfil
 		}
 		sameLanguage := strings.EqualFold(strings.TrimSpace(track.Language), strings.TrimSpace(defaultTrack.Language)) ||
 			mediatrack.LangMatch(track.Language, defaultTrack.Language)
-		if bestIdx < 0 || (sameLanguage && !bestSameLanguage) || (sameLanguage == bestSameLanguage && rank < bestRank) {
-			bestIdx, bestRank, bestSameLanguage = i, rank, sameLanguage
+		// Within the selected language, prefer a track the device can
+		// play without conversion before comparing codec quality.
+		index := len(version.VideoTracks) + i
+		supported := !compatAudioExceedsChannels(version, &index, maxChannels) &&
+			(profile.SupportsDirectPlayForAudioStream(version, &index) ||
+				profile.SupportsAudioCodecForDirectStreamForAudioStream(version, &index))
+		score := audioFallbackScore{sameLanguage: sameLanguage, supported: supported, codecRank: rank}
+		if bestIdx < 0 || score.better(best) {
+			bestIdx, best = i, score
 		}
 	}
 
