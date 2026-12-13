@@ -2932,9 +2932,17 @@ func (r *FileRepository) MarkMissing(ctx context.Context, id int, filePath strin
 // before. A row another scan wrote since then is left alone and reported as
 // ErrFileNotFound, so a scan cannot hide a file a later scan just indexed.
 func (r *FileRepository) MarkMissingWrittenBefore(ctx context.Context, id int, filePath string, since, before time.Time) error {
+	return r.markMissingWrittenBefore(ctx, id, filePath, since, before, false)
+}
+
+// An incomplete inventory may have missed the destination of an earlier
+// move, even when the source's root was fully readable.
+func (r *FileRepository) markMissingWrittenBefore(ctx context.Context, id int, filePath string, since, before time.Time, protectMoves bool) error {
 	tag, err := r.pool.Exec(ctx,
-		"UPDATE media_files SET missing_since = $1, updated_at = NOW() WHERE id = $2 AND file_path = $3 AND updated_at < $4",
-		since, id, filePath, before,
+		`UPDATE media_files SET missing_since = $1, updated_at = NOW()
+		 WHERE id = $2 AND file_path = $3 AND updated_at < $4
+		   AND NOT ($5 AND identity_json ? 'pending_move')`,
+		since, id, filePath, before, protectMoves,
 	)
 	if err != nil {
 		return fmt.Errorf("marking file missing: %w", err)
@@ -3136,18 +3144,20 @@ func (r *FileRepository) DeleteByIDs(ctx context.Context, ids []int) (int, error
 	return deleted, nil
 }
 
-// deleteEmptyRootFiles removes only rows untouched since the walk began.
+// Confirming an empty root allows cleanup there. It cannot confirm that a
+// move was abandoned when the walk could not see every destination.
 // Count newly missing files from the same rows the database actually deleted.
-func (r *FileRepository) deleteEmptyRootFiles(ctx context.Context, ids []int, inventoryAt time.Time) (deleted, missing int, err error) {
+func (r *FileRepository) deleteEmptyRootFiles(ctx context.Context, ids []int, inventoryAt time.Time, protectMoves bool) (deleted, missing int, err error) {
 	if len(ids) == 0 {
 		return 0, 0, nil
 	}
 	err = r.pool.QueryRow(ctx, `WITH deleted AS (
 		DELETE FROM media_files WHERE id = ANY($1) AND updated_at < $2
+		  AND NOT ($3 AND identity_json ? 'pending_move')
 		RETURNING id, extra_id, missing_since
 	)`+catalog.ClearEmptiedExtraStillsCTE+`
 	SELECT count(*), count(*) FILTER (WHERE missing_since IS NULL) FROM deleted`,
-		ids, inventoryAt,
+		ids, inventoryAt, protectMoves,
 	).Scan(&deleted, &missing)
 	return deleted, missing, err
 }

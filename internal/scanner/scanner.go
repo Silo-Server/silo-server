@@ -2321,7 +2321,7 @@ func (s *Scanner) applyScopedScan(
 		ids = append(ids, existing.ID)
 	}
 	logProtectedMissingSkips(ctx, folder.ID, scope.result.MissingSkippedProtected, protectedRoots)
-	deleted, missing, err := s.fileRepo.deleteEmptyRootFiles(ctx, ids, inventoryAt)
+	deleted, missing, err := s.fileRepo.deleteEmptyRootFiles(ctx, ids, inventoryAt, len(protectedRoots) != 0)
 	if err != nil {
 		return fmt.Errorf("deleting stale files for scope %q: %w", scope.reconcileRoots[0], err)
 	}
@@ -2395,7 +2395,7 @@ func (s *Scanner) markMissingExcludingProtected(
 			err = s.fileRepo.MarkMissing(ctx, existing.ID, existing.FilePath, now)
 		} else {
 			// A scoped scan can restore the same path while other roots walk.
-			err = s.fileRepo.MarkMissingWrittenBefore(ctx, existing.ID, existing.FilePath, now, inventoryAt)
+			err = s.fileRepo.markMissingWrittenBefore(ctx, existing.ID, existing.FilePath, now, inventoryAt, len(protectedRoots) != 0)
 		}
 		if err != nil {
 			if errors.Is(err, ErrFileNotFound) {

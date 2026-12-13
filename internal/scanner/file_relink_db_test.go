@@ -329,8 +329,66 @@ func TestScanKeepsFileRowAcrossRenameDB(t *testing.T) {
 	for _, mode := range []string{"changed", "unchanged", "subtree", "empty", "confirmed"} {
 		t.Run("restored while walking another root/"+mode, func(t *testing.T) { checkRestoredInEarlierRoot(t, mode) })
 	}
+	t.Run("offline move destination/populated", func(t *testing.T) { checkOfflineMoveDestination(t, false) })
+	t.Run("offline move destination/confirmed empty", func(t *testing.T) { checkOfflineMoveDestination(t, true) })
 	t.Run("rename to another group", func(t *testing.T) { checkRelinkGroupChange(t, false) })
 	t.Run("retry rename to another group", func(t *testing.T) { checkRelinkGroupChange(t, true) })
+}
+
+func checkOfflineMoveDestination(t *testing.T, confirmed bool) {
+	ctx := t.Context()
+	source, destination := t.TempDir(), filepath.Join(t.TempDir(), "destination")
+	from := filepath.Join(source, "Harbor (2025).mkv")
+	to := filepath.Join(destination, "Bay (2025).mkv")
+	gone := filepath.Join(source, "Gone (2020).mkv")
+	writeRelinkTestMedia(t, from, 1)
+	writeRelinkTestMedia(t, gone, 2)
+	if !confirmed {
+		snapshotReconcileMovie(t, source, "Remaining (2021)", 3)
+	}
+	if err := os.Mkdir(destination, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	pool, folder, scan := snapshotReconcileLibrary(t, source, destination)
+	snapshotReconcileScan(t, scan, folder)
+	if err := os.Rename(from, to); err != nil {
+		t.Fatal(err)
+	}
+	runBlockedRelink(t, "ordinary", pool, folder, to)
+	if err := os.Rename(destination, destination+".offline"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(gone); err != nil {
+		t.Fatal(err)
+	}
+	walk := func() *ScanResult {
+		t.Helper()
+		if confirmed {
+			if err := scan.folderRepo.AllowEmptyCleanupOnce(ctx, folder.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return snapshotReconcileScan(t, scan, folder)
+	}
+	wantDeleted := 0
+	if confirmed {
+		wantDeleted = 1
+	}
+	result := walk()
+	if row, err := scan.fileRepo.GetByPath(ctx, from); err != nil {
+		t.Fatalf("incomplete walk lost the move source: %v", err)
+	} else if row.MissingSince != nil {
+		t.Fatal("incomplete walk marked the move source missing")
+	}
+	if !slices.Equal(result.UnreachableRoots, []string{destination}) || result.Missing != 1 || result.FilesDeleted != wantDeleted {
+		t.Fatalf("expected only the unrelated removal, got %+v", result)
+	}
+	// With the destination reachable again and no copy of the file there,
+	// a complete walk can finally retire the source.
+	snapshotReconcileMovie(t, destination, "Another (2024)", 4)
+	if result := walk(); result.Missing != 1 || result.FilesDeleted != wantDeleted {
+		t.Fatalf("complete walk did not retire the abandoned move: %+v", result)
+	}
 }
 
 func checkRelinkGroupChange(t *testing.T, interrupted bool) {
