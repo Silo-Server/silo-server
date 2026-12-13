@@ -679,18 +679,21 @@ func currentNumberingSlots(t *testing.T, svc *MetadataService, series string, al
 // Hold the series long enough to queue the refresh, then the scanner.
 // Neither may deadlock when both try to repair the same file.
 func TestRenumberAlongsideBulkLinkDB(t *testing.T) {
-	t.Run("renumber", func(t *testing.T) { checkRefreshAlongsideBulkLink(t, false, false) })
-	t.Run("new episode file numbers", func(t *testing.T) { checkRefreshAlongsideBulkLink(t, true, false) })
-	t.Run("newly assigned file", func(t *testing.T) { checkRefreshAlongsideBulkLink(t, false, true) })
+	t.Run("renumber", func(t *testing.T) { checkRefreshAlongsideBulkLink(t, "renumber") })
+	t.Run("new episode file numbers", func(t *testing.T) { checkRefreshAlongsideBulkLink(t, "created") })
+	t.Run("newly assigned file", func(t *testing.T) { checkRefreshAlongsideBulkLink(t, "late") })
+	t.Run("linked before swap", func(t *testing.T) { checkRefreshAlongsideBulkLink(t, "swap") })
 }
 
-func checkRefreshAlongsideBulkLink(t *testing.T, created, late bool) {
+func checkRefreshAlongsideBulkLink(t *testing.T, mode string) {
+	late := mode == "late" || mode == "swap"
 	pool := chainBuiltinTestPool(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	f := newIdentifyLockFixture(pool)
 	series, tvdb, _ := insertRenumberTestSeries(t, pool, 680_000_000, "Concurrent show")
-	episode := seedEpisodeRows(t, f, series, tvdb)[0]
+	episodes := seedEpisodeRows(t, f, series, tvdb, "b"+tvdb)
+	episode := episodes[0]
 	folder := insertTestFolder(t, pool, "series")
 	files := scanner.NewFileRepository(pool)
 	file, err := files.Upsert(ctx, models.MediaFile{
@@ -732,16 +735,7 @@ func checkRefreshAlongsideBulkLink(t *testing.T, created, late bool) {
 		lockSeries()
 	}
 	done := make(chan error, 2)
-	go func() {
-		targets := []EpisodeResult{renumberTarget(1, 1, map[string]string{"tvdb": tvdb})}
-		if created {
-			targets[0].FileNumbered, targets[0].FileSeasonNumber, targets[0].FileEpisodeNumber = true, 1, 1
-			ctx := withEpisodeStructure(ctx, episodeStructure{provider: "tvdb", fileNumbers: true})
-			done <- f.service.storeEpisodeFileNumbers(ctx, series, targets, true)
-			return
-		}
-		done <- f.service.renumberSeriesEpisodes(ctx, series, nil, targets, "tvdb")
-	}()
+	go func() { done <- runConcurrentRefresh(ctx, f.service, series, tvdb, mode) }()
 	scanCtx := ctx
 	if late {
 		waitForRelinkWaiter(t, ctx, pool, int(pause.Conn().PgConn().PID()))
@@ -754,6 +748,27 @@ func checkRefreshAlongsideBulkLink(t *testing.T, created, late bool) {
 			t.Fatal(err)
 		}
 		scanCtx = scanner.WithEpisodeLinkRoot(ctx, scanner.EpisodeLinkRoot{FolderID: folder, Path: root})
+	}
+	checkPlayable := func(want string) {
+		t.Helper()
+		if linked, err := files.PlayableContentID(ctx, file.ID); err != nil || linked != want {
+			t.Fatalf("file linked to %q, want %q, err %v", linked, want, err)
+		}
+	}
+	if mode == "swap" {
+		if n, err := files.BulkLinkEpisodesBySeries(scanCtx, series); err != nil || n != 1 {
+			t.Fatalf("before swap: %d, %v", n, err)
+		}
+		if err := pause.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+		checkPlayable(episodes[1])
+		return
+	}
+	if late {
 		lockSeries()
 		if err := pause.Commit(ctx); err != nil {
 			t.Fatal(err)
@@ -771,9 +786,20 @@ func checkRefreshAlongsideBulkLink(t *testing.T, created, late bool) {
 	if err := errors.Join(<-done, <-done); err != nil {
 		t.Fatal(err)
 	}
-	if linked, err := files.PlayableContentID(ctx, file.ID); err != nil || linked != episode {
-		t.Fatalf("file linked to %q, want %q, err %v", linked, episode, err)
+	checkPlayable(episode)
+}
+
+func runConcurrentRefresh(ctx context.Context, service *MetadataService, series, tvdb, mode string) error {
+	targets := []EpisodeResult{renumberTarget(1, 1, map[string]string{"tvdb": tvdb})}
+	if mode == "swap" {
+		targets = []EpisodeResult{renumberTarget(1, 1, map[string]string{"tvdb": "b" + tvdb}), renumberTarget(1, 2, map[string]string{"tvdb": tvdb})}
 	}
+	if mode == "created" {
+		targets[0].FileNumbered, targets[0].FileSeasonNumber, targets[0].FileEpisodeNumber = true, 1, 1
+		ctx := withEpisodeStructure(ctx, episodeStructure{provider: "tvdb", fileNumbers: true})
+		return service.storeEpisodeFileNumbers(ctx, series, targets, true)
+	}
+	return service.renumberSeriesEpisodes(ctx, series, nil, targets, "tvdb")
 }
 
 func waitForRelinkWaiter(t *testing.T, ctx context.Context, pool *pgxpool.Pool, pid int) int {

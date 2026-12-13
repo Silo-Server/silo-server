@@ -458,14 +458,36 @@ func (s *MetadataService) freeTakenEpisodeIDs(ctx context.Context, episodes []*m
 // lockEpisodeRelinkRows keeps both refresh passes in the scanner's lock
 // order. Even an unchanged order can repair the same file as a scan.
 func lockEpisodeRelinkRows(ctx context.Context, tx pgx.Tx, seriesID string) ([]int, error) {
-	files, err := lockActiveSourceFiles(ctx, tx, seriesID)
-	if err != nil {
-		return nil, fmt.Errorf("lock files of %s: %w", seriesID, err)
+	// A scanner may finish a link under the old numbering while we wait
+	// for a file. Start over before changing numbers if the set grew.
+	// All rows we counted are locked, so none can leave the set.
+	for range 3 {
+		var locked []int
+		var grew bool
+		err := pgx.BeginFunc(ctx, tx, func(attempt pgx.Tx) error {
+			var err error
+			locked, err = lockActiveSourceFiles(ctx, attempt, seriesID)
+			if err != nil {
+				return err
+			}
+			if _, err := attempt.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`, seriesID); err != nil {
+				return fmt.Errorf("lock series %s: %w", seriesID, err)
+			}
+			var present int
+			if err := attempt.QueryRow(ctx, `SELECT count(*) FROM media_files WHERE content_id = $1 AND missing_since IS NULL`, seriesID).Scan(&present); err != nil {
+				return err
+			}
+			grew = present > len(locked)
+			if grew {
+				return fmt.Errorf("files joined series %s during refresh", seriesID)
+			}
+			return nil
+		})
+		if !grew || ctx.Err() != nil {
+			return locked, err
+		}
 	}
-	if _, err := tx.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`, seriesID); err != nil {
-		return nil, fmt.Errorf("lock series %s: %w", seriesID, err)
-	}
-	return files, nil
+	return nil, fmt.Errorf("files kept joining series %s during refresh", seriesID)
 }
 
 // renumberSeriesEpisodes moves the series' stored episode rows to the
