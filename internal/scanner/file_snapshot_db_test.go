@@ -413,6 +413,32 @@ func TestScanFileRepairsSplitSampleDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	requireAmbiguousTarget(t, pool, groups[0], b)
+
+	// If B disappears after a walk saved A's files but not its location,
+	// the roots API will advertise A. It must still reject a folder override
+	// as a split, even though only one of A's files belongs to this group.
+	if _, err := pool.Exec(ctx, `DELETE FROM observed_media_locations
+		WHERE media_folder_id = $1 AND observed_root_path = $2`, folder.ID, a); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"Soul on Fire (2025).mkv", title + ".mkv"} {
+		path := filepath.Join(b, name)
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+		if err := scan.ScanFile(ctx, path, folder); err != nil {
+			t.Fatal(err)
+		}
+	}
+	group, err := NewScannedGroupRepository(pool).Get(ctx, folder.ID, groups[0].GroupKeyVersion, groups[0].ContentGroupKey)
+	if err != nil || group == nil || group.SampleObservedRootPath != a {
+		t.Fatalf("want replacement sample at A, got %+v, %v", group, err)
+	}
+	location, err = NewObservedLocationRepository(pool).Get(ctx, folder.ID, a)
+	if err != nil || location == nil || location.ObservedFileCount != 2 || location.ContentGroupCount != 2 ||
+		location.PrimaryContentGroupKey != "" || location.PrimaryGroupKeyVersion != 0 {
+		t.Errorf("want two files in two groups without a primary at A, got %+v, %v", location, err)
+	}
 }
 
 func TestScanFileAmbiguityTargetsCurrentGroupDB(t *testing.T) {

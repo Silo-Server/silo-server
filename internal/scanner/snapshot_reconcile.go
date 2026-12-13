@@ -575,7 +575,7 @@ const fileSnapshotRepairSQL = `WITH candidates AS (
 	UNION
 	SELECT sample_observed_root_path FROM affected
 ), membership AS MATERIALIZED (
-	SELECT r.observed_root_path, m.groups,
+	SELECT r.observed_root_path, m.groups, m.files,
 		CASE WHEN r.observed_root_path = $2 AND ($5 = 'ambiguous'
 			OR (m.files = 1 AND m.sample = $6)) THEN NULLIF($5, '') END AS new_state,
 		CASE WHEN m.groups = 1 THEN m.version ELSE 0 END AS version,
@@ -613,22 +613,22 @@ const fileSnapshotRepairSQL = `WITH candidates AS (
 	-- library can have thousands of invalid samples at the same root.
 	SELECT a.group_key_version, a.content_group_key, a.present, f.observed_root_path,
 		COALESCE(min(f.file_path) FILTER (WHERE f.file_path = $6), min(f.file_path)) AS file_path,
-		count(*) AS files, min(f.base_type) AS location_type, a.state
+		min(f.base_type) AS location_type, a.state
 	FROM invalid a JOIN media_files f USING (group_key_version, content_group_key)
 	WHERE f.media_folder_id = $1 AND f.missing_since IS NULL
 	GROUP BY a.group_key_version, a.content_group_key, a.present, f.observed_root_path, a.state
 ), counts AS MATERIALIZED (
-	SELECT observed_root_path, groups FROM membership
+	SELECT observed_root_path, groups, files FROM membership
 	UNION ALL
-	SELECT r.observed_root_path, m.groups FROM (
+	SELECT r.observed_root_path, m.groups, m.files FROM (
 		SELECT observed_root_path FROM members EXCEPT SELECT observed_root_path FROM membership
 	) r CROSS JOIN LATERAL (
-		SELECT count(DISTINCT (group_key_version, content_group_key)) AS groups
+		SELECT count(DISTINCT (group_key_version, content_group_key)) AS groups, count(*) AS files
 		FROM media_files WHERE media_folder_id = $1 AND observed_root_path = r.observed_root_path
 			AND missing_since IS NULL
 	) m
 ), chosen AS MATERIALIZED (
-	SELECT DISTINCT ON (m.group_key_version, m.content_group_key) m.*, c.groups,
+	SELECT DISTINCT ON (m.group_key_version, m.content_group_key) m.*, c.groups, c.files,
 		l.observed_root_path IS NULL AS unrecorded
 	FROM members m JOIN counts c USING (observed_root_path)
 	LEFT JOIN observed_media_locations l ON l.media_folder_id = $1
@@ -637,14 +637,18 @@ const fileSnapshotRepairSQL = `WITH candidates AS (
 	ORDER BY m.group_key_version, m.content_group_key, c.groups <> 1, l.observed_root_path IS NULL,
 		m.file_path <> $6, m.file_path
 ), seeded AS (
-	-- A directory scan can commit the files and stop before recording
-	-- the only usable location. Publish its primary with the new sample.
+	-- An interrupted walk can leave the replacement root without a location.
+	-- Several groups can choose the same root. Record it once, with a
+	-- primary only when every present file belongs to the same group.
 	INSERT INTO observed_media_locations (media_folder_id, observed_root_path, location_type,
 		sample_file_path, observed_file_count, content_group_count, primary_group_key_version,
 		primary_content_group_key, state, evidence_json)
-	SELECT $1, observed_root_path, location_type, file_path, files, groups, group_key_version,
-		content_group_key, state, jsonb_build_object('group_count', groups, 'observed_root_path', observed_root_path)
-	FROM chosen WHERE unrecorded AND groups = 1
+	SELECT DISTINCT ON (observed_root_path) $1, observed_root_path, location_type, file_path, files, groups,
+		CASE WHEN groups = 1 THEN group_key_version ELSE 0 END,
+		CASE WHEN groups = 1 THEN content_group_key ELSE '' END,
+		state, jsonb_build_object('group_count', groups, 'observed_root_path', observed_root_path)
+	FROM chosen WHERE unrecorded
+	ORDER BY observed_root_path, file_path
 	ON CONFLICT DO NOTHING
 ), targets AS (
 	SELECT observed_root_path, groups, version, key, new_state FROM membership
