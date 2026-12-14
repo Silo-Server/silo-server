@@ -1183,7 +1183,7 @@ household untouched. Ask the person to choose which profiles to include.
 | --- | --- | --- |
 | `sync_id` | string | The profile's ID on every server: a lower-case UUID, unique in the set. |
 | `name` | string | 1 to 64 characters after trimming. Two items with one name are refused with `name_conflict` (see below). |
-| `picture` | string | `preset:<id>` (`avatar-1` to `avatar-8`, or `dicebear:<style>:<seed>`), `sha256:<64 lower-case hex>` naming an upload, or `""`. |
+| `picture` | string | `preset:<id>` from the [profile avatar catalog](images-api.md#profile-avatars), `sha256:<64 lower-case hex>` naming an upload, or `""`. |
 | `pin` | object | Exactly one of `{"set": "1234"}` (four digits), `{"keep": true}`, `{"clear": true}`. |
 | `is_child`, `require_advisory_age`, `requests_blocked` | boolean | |
 | `max_content_rating` | string | Up to 32 characters; `""` for none. |
@@ -1338,7 +1338,7 @@ it, with or without a profile header; it needs no PIN.
   "max_profiles": 5,
   "items": [{
     "sync_id": "0f8fad5b-d9cb-469f-a165-70867728950e", "id": "12", "position": 0,
-    "name": "Sam", "picture": "preset:avatar-3", "has_pin": true, "is_child": false,
+    "name": "Sam", "picture": "preset:farm-pig", "has_pin": true, "is_child": false,
     "awaiting_libraries": false,
     "max_content_rating": "", "max_advisory_age": null, "require_advisory_age": false,
     "requests_blocked": false, "settings": { "playback.audio_language": "en" },

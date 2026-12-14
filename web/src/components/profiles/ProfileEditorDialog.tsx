@@ -25,12 +25,12 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import {
+  useAvatarCategories,
   useCreateProfile,
   useDeleteProfileAvatar,
   useUpdateProfile,
   useUploadProfileAvatar,
 } from "@/hooks/queries/profiles";
-import { avatarCategories } from "@/lib/profile-avatars";
 import { PLAYBACK_QUALITY_OPTIONS, type PlaybackQualityPreset } from "@/lib/playback-quality";
 import {
   ADVISORY_AGE_OPTIONS,
@@ -194,10 +194,15 @@ function ProfileEditorForm({
   });
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [avatarChanged, setAvatarChanged] = useState(false);
+  const avatarCategories = useAvatarCategories(farmAvatarsSupported);
   const selectedCategory = avatarCategories.find((category) =>
     category.presets.some((preset) => preset.id === draft.avatarPreset),
   );
-  const [category, setCategory] = useState(() => selectedCategory ?? avatarCategories[0]!);
+  const [categoryID, setCategoryID] = useState<string>();
+  const category =
+    avatarCategories.find((option) => option.id === categoryID) ??
+    selectedCategory ??
+    avatarCategories[0]!;
   const [errors, setErrors] = useState<ValidationErrors>({});
   const [contentRatingTouched, setContentRatingTouched] = useState(false);
   const [libraryAccessTouched, setLibraryAccessTouched] = useState(false);
@@ -236,7 +241,8 @@ function ProfileEditorForm({
   );
   const keepUpload = !avatarChanged && profile?.avatar_source === "upload";
   const existingUploadedAvatarURL = keepUpload ? (profile.avatar_url ?? "") : "";
-  const previewImage = filePreviewURL || selectedPreset?.previewUrl || existingUploadedAvatarURL;
+  const previewImage =
+    filePreviewURL || selectedPreset?.url || (!avatarChanged && profile?.avatar_url) || "";
 
   useEffect(() => {
     return () => {
@@ -418,7 +424,9 @@ function ProfileEditorForm({
                     ? selectedPreset.label
                     : existingUploadedAvatarURL
                       ? t("web.profiles.editor.customUpload")
-                      : t("web.profiles.editor.initialsFallback")}
+                      : previewImage
+                        ? t("web.profiles.editor.avatarAlt")
+                        : t("web.profiles.editor.initialsFallback")}
               </div>
             </div>
           </div>
@@ -513,7 +521,7 @@ function ProfileEditorForm({
                   variant={option === category ? "default" : "outline"}
                   size="sm"
                   aria-pressed={option === category}
-                  onClick={() => setCategory(option)}
+                  onClick={() => setCategoryID(option.id)}
                 >
                   {option.label}
                 </Button>
@@ -540,11 +548,7 @@ function ProfileEditorForm({
                     aria-pressed={selected}
                     title={preset.label}
                   >
-                    <img
-                      src={preset.previewUrl}
-                      alt={preset.label}
-                      className="size-full rounded-full"
-                    />
+                    <img src={preset.url} alt={preset.label} className="size-full rounded-full" />
                     {selected && (
                       <span className="bg-primary text-primary-foreground absolute end-0 bottom-0 grid size-5 place-items-center rounded-full">
                         <Check className="size-3.5" aria-hidden="true" />

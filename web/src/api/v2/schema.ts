@@ -13981,6 +13981,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/profiles/avatar-catalog": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the available profile avatar presets and their localized labels. */
+    get: operations["getAvatarCatalog"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/profiles/household/sessions": {
     parameters: {
       query?: never;
@@ -30603,6 +30620,36 @@ export interface components {
       label: string;
       preserves_source: boolean;
     };
+    AvatarCatalog: {
+      /** @description Profile avatar categories in display order. */
+      categories: components["schemas"]["AvatarCategory"][];
+    };
+    AvatarCategory: {
+      /** @example animals */
+      id: string;
+      /** @example Animals */
+      label: string;
+      /** @description Presets in display order. */
+      presets: components["schemas"]["AvatarPreset"][];
+    };
+    AvatarPreset: {
+      /**
+       * @description Stable preset ID. Prefix with preset: when saving a profile.
+       * @example farm-cow
+       */
+      id: string;
+      /**
+       * @description Localized accessible name.
+       * @example Cow
+       */
+      label: string;
+      /**
+       * Format: uri-reference
+       * @description Server-relative PNG path.
+       * @example /profile-avatars/farm-cow.png
+       */
+      url: string;
+    };
     BrandingCapabilitiesOutputBody: {
       /** @description Whether the current principal may use the capability */
       allowed?: boolean;
@@ -41212,7 +41259,7 @@ export interface components {
       name: string;
       /**
        * @description preset:<id>, sha256:<hex> naming an upload, or empty
-       * @example preset:avatar-3
+       * @example preset:farm-pig
        */
       picture: string;
       /**
@@ -41261,7 +41308,7 @@ export interface components {
       name: string;
       /**
        * @description preset:<id>, sha256:<hex> naming an upload, or empty
-       * @example preset:avatar-3
+       * @example preset:farm-pig
        */
       picture: string;
       /** @example false */
@@ -41367,8 +41414,8 @@ export interface components {
            */
           name: string;
           /**
-           * @description preset:<id> for a built-in picture (avatar-1 to avatar-8, or dicebear:<style>:<seed>), sha256:<64 lower-case hex> of an uploaded picture as it was first uploaded, or empty for none
-           * @example preset:avatar-3
+           * @description preset:<id> from the profile avatar catalog, sha256:<64 lower-case hex> of an uploaded picture as it was first uploaded, or empty for none
+           * @example preset:farm-pig
            */
           picture: string;
           /** @description Exactly one of set, keep and clear. Members this server does not know are ignored. */
@@ -167833,6 +167880,115 @@ export interface operations {
       };
       /** @description Unsupported Media Type */
       415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getAvatarCatalog: {
+    parameters: {
+      query?: {
+        /** @description Preferred BCP 47 language tag for labels. Defaults to English. */
+        locale?: string;
+      };
+      header?: {
+        /** @description Optional. When present, it must name a profile of the authenticated account. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AvatarCatalog"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
         headers: {
           [name: string]: unknown;
         };

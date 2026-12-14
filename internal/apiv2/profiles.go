@@ -10,6 +10,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
+	"github.com/Silo-Server/silo-server/internal/profileavatar"
 )
 
 // The profiles domain: household members of a login account.
@@ -193,6 +194,18 @@ type ProfileCreatedOutput struct {
 	Body     Profile
 }
 
+type AvatarCatalogInput struct {
+	Locale string `query:"locale" maxLength:"64" doc:"Preferred BCP 47 language tag for labels. Defaults to English." example:"fr-CA"`
+}
+
+type AvatarCatalogOutput struct {
+	Body profileavatar.AvatarCatalog
+}
+
+func getAvatarCatalog(_ context.Context, in *AvatarCatalogInput) (*AvatarCatalogOutput, error) {
+	return &AvatarCatalogOutput{Body: profileavatar.Catalog(in.Locale)}, nil
+}
+
 func registerProfiles(reg *Registry) {
 	Register(reg, Operation{
 		Operation: humaOp(http.MethodGet, Prefix+"/profiles", "listProfiles", "profiles",
@@ -204,6 +217,14 @@ func registerProfiles(reg *Registry) {
 		ServiceBacked:   true,
 		Origins:         grantedWhoItIs,
 	}, reg.listProfiles)
+
+	Register(reg, Operation{
+		Operation: humaOp(http.MethodGet, Prefix+"/profiles/avatar-catalog", "getAvatarCatalog", "profiles",
+			"List the available profile avatar presets and their localized labels."),
+		Class:           ClassProfileScoped,
+		ProfileOptional: true,
+		Origins:         grantedWhoItIs,
+	}, getAvatarCatalog)
 
 	create := humaOp(http.MethodPost, Prefix+"/profiles", "createProfile", "profiles",
 		"Create a household profile.")

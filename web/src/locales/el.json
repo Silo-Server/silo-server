@@ -2225,6 +2225,12 @@
       "value": "Αγελάδα"
     }
   ],
+  "profiles.farm.crop_duster": [
+    {
+      "type": 0,
+      "value": "Αεροπλάνο ψεκασμού"
+    }
+  ],
   "profiles.farm.dev": [
     {
       "type": 0,
@@ -2237,10 +2243,28 @@
       "value": "Γάιδαρος"
     }
   ],
+  "profiles.farm.doubtful_farmer": [
+    {
+      "type": 0,
+      "value": "Διστακτικός αγρότης"
+    }
+  ],
   "profiles.farm.duck": [
     {
       "type": 0,
       "value": "Πάπια"
+    }
+  ],
+  "profiles.farm.excited_puppy": [
+    {
+      "type": 0,
+      "value": "Ενθουσιασμένο κουτάβι"
+    }
+  ],
+  "profiles.farm.farm_quad": [
+    {
+      "type": 0,
+      "value": "Αγροτική γουρούνα"
     }
   ],
   "profiles.farm.farmers": [
@@ -2261,10 +2285,34 @@
       "value": "Κατσίκα"
     }
   ],
+  "profiles.farm.greenhouse": [
+    {
+      "type": 0,
+      "value": "Θερμοκήπιο"
+    }
+  ],
+  "profiles.farm.grinning_farmer": [
+    {
+      "type": 0,
+      "value": "Αγρότης με πλατύ χαμόγελο"
+    }
+  ],
+  "profiles.farm.grumpy_llama": [
+    {
+      "type": 0,
+      "value": "Κατσούφικο λάμα"
+    }
+  ],
   "profiles.farm.hana": [
     {
       "type": 0,
       "value": "Χάνα με κίτρινο γείσο"
+    }
+  ],
+  "profiles.farm.happy_frog": [
+    {
+      "type": 0,
+      "value": "Χαρούμενος βάτραχος"
     }
   ],
   "profiles.farm.harvest": [
@@ -2285,6 +2333,18 @@
       "value": "Κότα"
     }
   ],
+  "profiles.farm.highland_calf": [
+    {
+      "type": 0,
+      "value": "Μοσχαράκι Χάιλαντ"
+    }
+  ],
+  "profiles.farm.honking_goose": [
+    {
+      "type": 0,
+      "value": "Χήνα που κράζει"
+    }
+  ],
   "profiles.farm.horse": [
     {
       "type": 0,
@@ -2301,6 +2361,24 @@
     {
       "type": 0,
       "value": "Κιτ με γαλαζοπράσινο σκουφάκι"
+    }
+  ],
+  "profiles.farm.laughing_cow": [
+    {
+      "type": 0,
+      "value": "Αγελάδα που γελάει"
+    }
+  ],
+  "profiles.farm.laughing_farmer": [
+    {
+      "type": 0,
+      "value": "Αγρότης που γελάει"
+    }
+  ],
+  "profiles.farm.laughing_horse": [
+    {
+      "type": 0,
+      "value": "Άλογο που γελάει"
     }
   ],
   "profiles.farm.loader": [
@@ -2345,6 +2423,18 @@
       "value": "Μέι με ασημένια μαλλιά"
     }
   ],
+  "profiles.farm.milk_tanker": [
+    {
+      "type": 0,
+      "value": "Βυτιοφόρο γάλακτος"
+    }
+  ],
+  "profiles.farm.nervous_raccoon": [
+    {
+      "type": 0,
+      "value": "Ανήσυχο ρακούν"
+    }
+  ],
   "profiles.farm.otis": [
     {
       "type": 0,
@@ -2363,6 +2453,18 @@
       "value": "Γουρούνι"
     }
   ],
+  "profiles.farm.produce_stand": [
+    {
+      "type": 0,
+      "value": "Πάγκος με φρούτα και λαχανικά"
+    }
+  ],
+  "profiles.farm.proud_turkey": [
+    {
+      "type": 0,
+      "value": "Περήφανη γαλοπούλα"
+    }
+  ],
   "profiles.farm.pumpkin": [
     {
       "type": 0,
@@ -2373,6 +2475,12 @@
     {
       "type": 0,
       "value": "Κουνέλι"
+    }
+  ],
+  "profiles.farm.red_tractor": [
+    {
+      "type": 0,
+      "value": "Κόκκινο τρακτέρ"
     }
   ],
   "profiles.farm.rosa": [
@@ -2405,6 +2513,60 @@
       "value": "Σιλό σιτηρών"
     }
   ],
+  "profiles.farm.skeptical_farmer": [
+    {
+      "type": 0,
+      "value": "Δύσπιστος αγρότης"
+    }
+  ],
+  "profiles.farm.skeptical_owl": [
+    {
+      "type": 0,
+      "value": "Δύσπιστη κουκουβάγια"
+    }
+  ],
+  "profiles.farm.sleeping_sheep": [
+    {
+      "type": 0,
+      "value": "Πρόβατο που κοιμάται"
+    }
+  ],
+  "profiles.farm.sleepy_duckling": [
+    {
+      "type": 0,
+      "value": "Νυσταγμένο παπάκι"
+    }
+  ],
+  "profiles.farm.smiling_farmer": [
+    {
+      "type": 0,
+      "value": "Χαμογελαστός αγρότης"
+    }
+  ],
+  "profiles.farm.smirking_fox": [
+    {
+      "type": 0,
+      "value": "Αλεπού με πονηρό χαμόγελο"
+    }
+  ],
+  "profiles.farm.startled_hen": [
+    {
+      "type": 0,
+      "value": "Τρομαγμένη κότα"
+    }
+  ],
+  "profiles.farm.startled_rabbit": [
+    {
+      "type": 0,
+      "value": "Τρομαγμένο κουνέλι"
+    }
+  ],
+  "profiles.farm.surprised_farmer": [
+    {
+      "type": 0,
+      "value": "Έκπληκτος αγρότης"
+    }
+  ],
   "profiles.farm.tala": [
     {
       "type": 0,
@@ -2417,10 +2579,40 @@
       "value": "Τρακτέρ"
     }
   ],
+  "profiles.farm.water_tower": [
+    {
+      "type": 0,
+      "value": "Υδατόπυργος"
+    }
+  ],
+  "profiles.farm.watermill": [
+    {
+      "type": 0,
+      "value": "Νερόμυλος"
+    }
+  ],
+  "profiles.farm.whistling_farmer": [
+    {
+      "type": 0,
+      "value": "Αγρότης που σφυρίζει"
+    }
+  ],
   "profiles.farm.windmill": [
     {
       "type": 0,
       "value": "Ανεμόμυλος"
+    }
+  ],
+  "profiles.farm.winking_farmer": [
+    {
+      "type": 0,
+      "value": "Αγρότης που κλείνει το μάτι"
+    }
+  ],
+  "profiles.farm.winking_pig": [
+    {
+      "type": 0,
+      "value": "Γουρούνι που κλείνει το μάτι"
     }
   ],
   "requests.error.create": [

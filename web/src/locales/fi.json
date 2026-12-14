@@ -2225,6 +2225,12 @@
       "value": "Lehmä"
     }
   ],
+  "profiles.farm.crop_duster": [
+    {
+      "type": 0,
+      "value": "Ruiskutuslentokone"
+    }
+  ],
   "profiles.farm.dev": [
     {
       "type": 0,
@@ -2237,10 +2243,28 @@
       "value": "Aasi"
     }
   ],
+  "profiles.farm.doubtful_farmer": [
+    {
+      "type": 0,
+      "value": "Epäröivä viljelijä"
+    }
+  ],
   "profiles.farm.duck": [
     {
       "type": 0,
       "value": "Ankka"
+    }
+  ],
+  "profiles.farm.excited_puppy": [
+    {
+      "type": 0,
+      "value": "Innostunut koiranpentu"
+    }
+  ],
+  "profiles.farm.farm_quad": [
+    {
+      "type": 0,
+      "value": "Maatilamönkijä"
     }
   ],
   "profiles.farm.farmers": [
@@ -2261,10 +2285,34 @@
       "value": "Vuohi"
     }
   ],
+  "profiles.farm.greenhouse": [
+    {
+      "type": 0,
+      "value": "Kasvihuone"
+    }
+  ],
+  "profiles.farm.grinning_farmer": [
+    {
+      "type": 0,
+      "value": "Virnistävä viljelijä"
+    }
+  ],
+  "profiles.farm.grumpy_llama": [
+    {
+      "type": 0,
+      "value": "Äreä laama"
+    }
+  ],
   "profiles.farm.hana": [
     {
       "type": 0,
       "value": "Hana, jolla on keltainen lippa"
+    }
+  ],
+  "profiles.farm.happy_frog": [
+    {
+      "type": 0,
+      "value": "Iloinen sammakko"
     }
   ],
   "profiles.farm.harvest": [
@@ -2285,6 +2333,18 @@
       "value": "Kana"
     }
   ],
+  "profiles.farm.highland_calf": [
+    {
+      "type": 0,
+      "value": "Ylämaankarjan vasikka"
+    }
+  ],
+  "profiles.farm.honking_goose": [
+    {
+      "type": 0,
+      "value": "Kaakattava hanhi"
+    }
+  ],
   "profiles.farm.horse": [
     {
       "type": 0,
@@ -2301,6 +2361,24 @@
     {
       "type": 0,
       "value": "Kit, jolla on sinivihreä pipo"
+    }
+  ],
+  "profiles.farm.laughing_cow": [
+    {
+      "type": 0,
+      "value": "Naurava lehmä"
+    }
+  ],
+  "profiles.farm.laughing_farmer": [
+    {
+      "type": 0,
+      "value": "Naurava viljelijä"
+    }
+  ],
+  "profiles.farm.laughing_horse": [
+    {
+      "type": 0,
+      "value": "Naurava hevonen"
     }
   ],
   "profiles.farm.loader": [
@@ -2345,6 +2423,18 @@
       "value": "Mei, jolla on hopeiset hiukset"
     }
   ],
+  "profiles.farm.milk_tanker": [
+    {
+      "type": 0,
+      "value": "Maitoauto"
+    }
+  ],
+  "profiles.farm.nervous_raccoon": [
+    {
+      "type": 0,
+      "value": "Hermostunut pesukarhu"
+    }
+  ],
   "profiles.farm.otis": [
     {
       "type": 0,
@@ -2363,6 +2453,18 @@
       "value": "Sika"
     }
   ],
+  "profiles.farm.produce_stand": [
+    {
+      "type": 0,
+      "value": "Vihanneskoju"
+    }
+  ],
+  "profiles.farm.proud_turkey": [
+    {
+      "type": 0,
+      "value": "Ylpeä kalkkuna"
+    }
+  ],
   "profiles.farm.pumpkin": [
     {
       "type": 0,
@@ -2373,6 +2475,12 @@
     {
       "type": 0,
       "value": "Kani"
+    }
+  ],
+  "profiles.farm.red_tractor": [
+    {
+      "type": 0,
+      "value": "Punainen traktori"
     }
   ],
   "profiles.farm.rosa": [
@@ -2405,6 +2513,60 @@
       "value": "Viljasiilo"
     }
   ],
+  "profiles.farm.skeptical_farmer": [
+    {
+      "type": 0,
+      "value": "Epäilevä viljelijä"
+    }
+  ],
+  "profiles.farm.skeptical_owl": [
+    {
+      "type": 0,
+      "value": "Epäilevä pöllö"
+    }
+  ],
+  "profiles.farm.sleeping_sheep": [
+    {
+      "type": 0,
+      "value": "Nukkuva lammas"
+    }
+  ],
+  "profiles.farm.sleepy_duckling": [
+    {
+      "type": 0,
+      "value": "Uninen ankanpoikanen"
+    }
+  ],
+  "profiles.farm.smiling_farmer": [
+    {
+      "type": 0,
+      "value": "Hymyilevä viljelijä"
+    }
+  ],
+  "profiles.farm.smirking_fox": [
+    {
+      "type": 0,
+      "value": "Viekkäästi virnistävä kettu"
+    }
+  ],
+  "profiles.farm.startled_hen": [
+    {
+      "type": 0,
+      "value": "Säikähtänyt kana"
+    }
+  ],
+  "profiles.farm.startled_rabbit": [
+    {
+      "type": 0,
+      "value": "Säikähtänyt kani"
+    }
+  ],
+  "profiles.farm.surprised_farmer": [
+    {
+      "type": 0,
+      "value": "Yllättynyt viljelijä"
+    }
+  ],
   "profiles.farm.tala": [
     {
       "type": 0,
@@ -2417,10 +2579,40 @@
       "value": "Traktori"
     }
   ],
+  "profiles.farm.water_tower": [
+    {
+      "type": 0,
+      "value": "Vesitorni"
+    }
+  ],
+  "profiles.farm.watermill": [
+    {
+      "type": 0,
+      "value": "Vesimylly"
+    }
+  ],
+  "profiles.farm.whistling_farmer": [
+    {
+      "type": 0,
+      "value": "Viheltävä viljelijä"
+    }
+  ],
   "profiles.farm.windmill": [
     {
       "type": 0,
       "value": "Tuulimylly"
+    }
+  ],
+  "profiles.farm.winking_farmer": [
+    {
+      "type": 0,
+      "value": "Silmää iskevä viljelijä"
+    }
+  ],
+  "profiles.farm.winking_pig": [
+    {
+      "type": 0,
+      "value": "Silmää iskevä sika"
     }
   ],
   "requests.error.create": [

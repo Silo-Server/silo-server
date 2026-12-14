@@ -619,6 +619,7 @@ export const v2Operations = {
   "GET /api/v2/profile/sections/flags": "getProfileSectionFlags",
   "GET /api/v2/profile/sections/settings": "getProfileSectionSettings",
   "GET /api/v2/profiles": "listProfiles",
+  "GET /api/v2/profiles/avatar-catalog": "getAvatarCatalog",
   "GET /api/v2/profiles/household/sessions": "listHouseholdSessions",
   "GET /api/v2/profiles/set": "getProfileSet",
   "GET /api/v2/profiles/{id}/allowed-collections": "listAllowedCollections",
