@@ -146,8 +146,7 @@ function LockedProfile({ profile }: { profile: RequestCopyProfile }) {
         </span>
         <span className="flex min-w-0 items-center gap-1.5 text-sm wrap-anywhere">
           <LockKeyhole className="text-muted-foreground size-3.5 shrink-0" aria-hidden />
-          {profile.label ||
-            text("web.requests.options.serverDefault", undefined, "Server default")}
+          {profile.label || text("web.requests.options.serverDefault", undefined, "Server default")}
         </span>
       </div>
       <p className="text-muted-foreground text-end text-xs">
