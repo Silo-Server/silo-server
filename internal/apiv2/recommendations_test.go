@@ -188,6 +188,7 @@ func TestDiscoverRefreshScope(t *testing.T) {
 	policy := &access.Scope{}
 	deps := scopedViewerDeps(t, policy, nil, nil)
 	deps.CursorSecret = []byte("test-discover-scope")
+	deps.CatalogSettings = &flakySettings{value: "allow"}
 	sessions := fakeSessions{roles: map[string]string{"s1": "user"}}
 	tokens := fakeTokens{claims: map[string]*auth.Claims{memberToken: {UserID: 1, Role: "user", SessionID: "s1", TokenType: auth.TokenTypeAccess}}}
 	deps.Auth = apimw.NewAuthMiddleware(tokens, sessions, fakeAPIKeys{}, fakeUsers{users: map[int]*models.User{1: {ID: 1, Enabled: true}}})
@@ -216,6 +217,12 @@ func TestDiscoverRefreshScope(t *testing.T) {
 		t.Fatal("a changed rating limit must invalidate the earlier scope")
 	}
 	policy.AllowUnratedContent = true
+	svc.err = nil
+	allowed := read(200)
+	svc.err = NewProblem(TypeDependencyUnavailable, "Unavailable")
+	if allowed == "" || read(503) != allowed {
+		t.Error("a fresh allowance must confirm an unchanged rating policy")
+	}
 	if read(503) != "" {
 		t.Error("a cached allowance cannot confirm a limited profile")
 	}

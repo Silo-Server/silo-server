@@ -17,6 +17,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	catalogsvc "github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/ratingsources"
 	"github.com/Silo-Server/silo-server/internal/recommendations"
 )
@@ -428,13 +429,21 @@ func (reg *Registry) confirmDiscoverScope(ctx context.Context, in *DiscoverInput
 		UserID: claims.UserID, ProfileID: profileID, SessionID: claims.SessionID,
 		ProfileToken: in.ProfileToken, SkipPINVerification: claims.SkipsProfilePIN(),
 	})
-	// The server can serve its last known allowance for unrated titles.
-	// For a viewer with a rating ceiling, require a successful read instead.
-	if err != nil || (current.AllowUnratedContent && access.HasCeiling(current.MaxContentRating)) {
+	if err != nil || reg.discoverScope(access.SetScope(ctx, current)) != initial {
 		return false
 	}
-	return reg.discoverScope(access.SetScope(ctx, current)) == initial &&
-		reg.deps.Auth.RevalidateCurrent(ctx, in.Authorization, claims, http.MethodGet, Prefix+"/recommendations/discover") == nil
+	// The resolver can reuse the last known allowance. Check the setting
+	// directly only when retaining rows depends on that allowance.
+	if current.AllowUnratedContent && access.HasCeiling(current.MaxContentRating) {
+		if reg.deps.CatalogSettings == nil {
+			return false
+		}
+		value, readErr := reg.deps.CatalogSettings.Get(ctx, config.AccessUnratedContentSettingKey)
+		if readErr != nil || !strings.EqualFold(strings.TrimSpace(value), config.AccessUnratedContentAllow) {
+			return false
+		}
+	}
+	return reg.deps.Auth.RevalidateCurrent(ctx, in.Authorization, claims, http.MethodGet, Prefix+"/recommendations/discover") == nil
 }
 
 func (reg *Registry) getDiscover(ctx context.Context, in *DiscoverInput) (*DiscoverOutput, error) {

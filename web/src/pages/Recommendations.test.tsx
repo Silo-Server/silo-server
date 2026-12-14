@@ -1,5 +1,5 @@
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -163,8 +163,21 @@ describe("For You load failures", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't refresh recommendations.");
     expect(screen.getByText("Beacon")).toBeTruthy();
 
+    let finish!: (response: Response) => void;
+    const resumed = new Promise<Response>((resolve) => {
+      finish = resolve;
+    });
+    const fetch = vi.fn(() => resumed);
+    vi.stubGlobal("fetch", fetch);
     onlineManager.setOnline(false);
     void client.invalidateQueries({ queryKey: recKeys.discover() });
+    await screen.findByRole("button", { name: "Retry" });
+    expect(screen.queryByText("Beacon")).toBeNull();
+    await act(async () => onlineManager.setOnline(true));
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Retry" })).toBeNull());
+    expect(screen.queryByText("Beacon")).toBeNull();
+    finish(Response.json({ status: 403, title: "Denied" }, { status: 403 }));
     await screen.findByRole("button", { name: "Retry" });
     expect(screen.queryByText("Beacon")).toBeNull();
     client.clear();

@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { catalogItemFromV2, type CatalogCardItem } from "@/api/v2/catalog";
 import {
@@ -67,7 +68,7 @@ export function useDiscover() {
     profile?.profileId,
     profile?.profileTokenGeneration,
   ] as const;
-  return useQuery({
+  const query = useQuery({
     queryKey,
     queryFn: async ({ signal }) => {
       try {
@@ -98,6 +99,20 @@ export function useDiscover() {
     },
     staleTime: 300_000,
   });
+  // A paused read can resume with the previous error and data still attached.
+  // Retire those rows before reconnect, including the cancellation fallback.
+  useEffect(() => {
+    if (!query.isPaused || !query.data?.rows.length) return;
+    client.setQueriesData(
+      {
+        queryKey: recKeys.discover(),
+        predicate: (q) => q.state.fetchStatus === "paused" && q.state.data === query.data,
+      },
+      { rows: [] },
+      { updatedAt: 0 },
+    );
+  }, [client, query.isPaused, query.data]);
+  return query;
 }
 
 /** The section kinds the contract serves; a discover row's `section_kind` is one of these. */
