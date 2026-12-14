@@ -113,15 +113,15 @@ func TestMonitorScopeWithholdsDeploymentDetails(t *testing.T) {
 	requireProblem(t, do(t, h, "GET", Prefix+"/admin/nodes", "", bearer("sa_monitor")), TypePermissionDenied)
 	// Request failures stay out, and the configuration that names servers
 	// and routing rules is refused outright.
-	if body := do(t, h, "GET", Prefix+"/admin/requests", "", bearer("sa_monitor")).Body.String(); strings.Contains(body, "can_retry_required") || strings.Contains(body, "can_withdraw_prepared") || strings.Contains(body, "library_verified") || strings.Contains(body, "optional") || strings.Contains(body, "dispatch") || strings.Contains(body, "last_error") || strings.Contains(body, "radarr.lan") || strings.Contains(body, "instance_name") || strings.Contains(body, "route_name") || !strings.Contains(body, `"id":"r-1"`) {
+	if body := do(t, h, "GET", Prefix+"/admin/requests", "", bearer("sa_monitor")).Body.String(); strings.Contains(body, "Folder 2") || strings.Contains(body, "can_retry_required") || strings.Contains(body, "can_withdraw_prepared") || strings.Contains(body, "library_verified") || strings.Contains(body, "optional") || strings.Contains(body, "dispatch") || strings.Contains(body, "last_error") || strings.Contains(body, "radarr.lan") || strings.Contains(body, "instance_name") || strings.Contains(body, "route_name") || !strings.Contains(body, `"id":"r-1"`) {
 		t.Fatal("monitor request list", body)
 	}
-	for _, path := range []string{"/admin/requests?view=queued", "/admin/requests?view=available", "/admin/requests/counts?fulfillment=true"} {
+	for _, path := range []string{"/admin/requests/r-3/options", "/admin/requests?view=queued", "/admin/requests?view=available", "/admin/requests/counts?fulfillment=true"} {
 		requireProblem(t, do(t, h, "GET", Prefix+path, "", bearer("sa_monitor")), TypePermissionDenied)
 	}
 	for key, enabled := range map[string]bool{"sa_monitor": false, "sa_admin": true} {
 		body := do(t, h, "GET", Prefix+"/admin/requests/capabilities", "", bearer(key)).Body.String()
-		if strings.Contains(body, `"fulfillment_views":true`) != enabled {
+		if strings.Contains(body, `"fulfillment_views":true`) != enabled || strings.Contains(body, `"request_options_supported":true`) != enabled {
 			t.Fatal(key, body)
 		}
 	}
@@ -132,7 +132,7 @@ func TestMonitorScopeWithholdsDeploymentDetails(t *testing.T) {
 	if body := do(t, h, "GET", Prefix+"/admin/requests/counts?fulfillment=true", "", bearer("sa_admin")).Body.String(); !strings.Contains(body, `"queued":0`) || !strings.Contains(body, `"available":0`) {
 		t.Fatal("missing explicit zero delivery totals", body)
 	}
-	if body := do(t, h, "GET", Prefix+"/admin/requests?view=all", "", bearer("sa_admin")).Body.String(); !strings.Contains(body, `"can_retry_required":true`) || !strings.Contains(body, `"can_withdraw_prepared":true`) || !strings.Contains(body, `"optional":true`) || !strings.Contains(body, `"library_verified":false`) {
+	if body := do(t, h, "GET", Prefix+"/admin/requests?view=all", "", bearer("sa_admin")).Body.String(); !strings.Contains(body, "Folder 2") || strings.Contains(body, "secret") || !strings.Contains(body, `"can_retry_required":true`) || !strings.Contains(body, `"can_withdraw_prepared":true`) || !strings.Contains(body, `"optional":true`) || !strings.Contains(body, `"library_verified":false`) {
 		t.Fatal("unscoped request list", body)
 	}
 	for _, path := range []string{"/admin/request-integrations", "/admin/request-settings", "/admin/request-routes"} {
@@ -206,6 +206,7 @@ type monitoredRequestQueue struct{ *fakeAdminRequests }
 func (q monitoredRequestQueue) ListAdmin(context.Context, mediarequests.Viewer, mediarequests.ListFilter) ([]*mediarequests.Request, error) {
 	rows := fixtureRequestPlanActions().requests
 	rows[2] = q.request("r-3", 3)
+	rows[2].RequesterChoices = mediarequests.RequesterChoices{Version: 1, Choices: []mediarequests.RequesterChoice{{Key: "root_folder", Label: "Folder", Value: "/secret/media", ValueLabel: "Folder 2", Binding: "secret"}}}
 	return rows, nil
 }
 
@@ -215,4 +216,23 @@ func (monitoredRequestQueue) CountAdminViews(context.Context, mediarequests.View
 
 func (monitoredRequestQueue) ListRequestEvents(context.Context, mediarequests.Viewer, string) ([]mediarequests.RequestEvent, error) {
 	return []mediarequests.RequestEvent{{ID: 1, RequestID: "r-1", EventType: "outcome_failed", Message: "http://secret-router:7878 refused the connection", CreatedAt: fixedTime()}}, nil
+}
+
+func TestRequestOptionScope(t *testing.T) {
+	deps := requestDeps(fixtureRequests())
+	deps.Auth = apimw.NewAuthMiddleware(fakeTokens{}, fakeSessions{}, fakeAPIKeys{keys: map[string]*models.APIKey{
+		"sa_requests": {ID: 10, UserID: 1, Scopes: []string{auth.ScopeRequests}, ProfileID: "p-owner"},
+	}}, fakeUsers{users: map[int]*models.User{1: {ID: 1, Role: "user", Enabled: true}}})
+	h := NewHandler(deps)
+	headers := with(bearer("sa_requests"), "X-Profile-Id", "p-owner")
+	const path = Prefix + "/requests"
+	const base = `{"media_type":"movie","tmdb_id":123,"title":"Film"`
+	r := do(t, h, "POST", path, base+"}", headers)
+	if r.Code != 201 {
+		t.Fatal(r.Code, r.Body.String())
+	}
+	requireProblem(t, do(t, h, "POST", path, base+`,"options":{"profile":"pick"},"options_offer":"token"}`, headers), TypePermissionDenied)
+	for _, suffix := range []string{"/options/series/123", "/123/options"} {
+		requireProblem(t, do(t, h, "GET", path+suffix, "", headers), TypePermissionDenied)
+	}
 }

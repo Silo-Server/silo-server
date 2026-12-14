@@ -213,6 +213,7 @@ type RequestTarget struct {
 
 // MediaRequest is one media request.
 type MediaRequest struct {
+	Options              []RequestOptionChoice   `json:"options,omitempty" doc:"Saved setting labels visible to the requester and administrators. No provider values are included."`
 	CanWithdrawPrepared  bool                    `json:"can_withdraw_prepared,omitempty" doc:"The requester or administrator can cancel this plan because no order has been sent yet."`
 	CanRetryRequired     bool                    `json:"can_retry_required,omitempty" doc:"An unscoped administrator can retry failed required orders while extra copies remain in progress."`
 	ID                   ID                      `json:"id" example:"1834729"`
@@ -263,16 +264,18 @@ type MediaRequestCollection struct {
 // MediaRequestCreate is the createRequest body: the media as the client saw
 // it on a discovery or search card.
 type MediaRequestCreate struct {
-	MediaType    string `json:"media_type" enum:"movie,series" example:"movie"`
-	TMDBID       int    `json:"tmdb_id" minimum:"1" doc:"TMDB identifier (external, not a Silo ID)" example:"949"`
-	TVDBID       *int   `json:"tvdb_id,omitempty" minimum:"1" doc:"TVDB identifier (external, not a Silo ID)"`
-	IMDbID       string `json:"imdb_id,omitempty" example:"tt0113277"`
-	Title        string `json:"title" minLength:"1" example:"Heat"`
-	Year         *int   `json:"year,omitempty" example:"1995"`
-	Overview     string `json:"overview,omitempty"`
-	PosterPath   string `json:"poster_path,omitempty" doc:"TMDB image path"`
-	BackdropPath string `json:"backdrop_path,omitempty" doc:"TMDB image path"`
-	Seasons      []int  `json:"seasons,omitempty" maxItems:"200" doc:"Series only: the season numbers to request, starting at 1 (a season below 1 is refused). Omitted: every aired season not yet complete in the library" example:"[2,3]"`
+	Options      map[string]string `json:"options,omitempty" maxProperties:"128" doc:"Opaque field references mapped to selected values from listRequestOptions."`
+	OptionsOffer string            `json:"options_offer,omitempty" maxLength:"64" doc:"The offer returned by listRequestOptions. A stale selection returns validation_failed. Refresh and reselect."`
+	MediaType    string            `json:"media_type" enum:"movie,series" example:"movie"`
+	TMDBID       int               `json:"tmdb_id" minimum:"1" doc:"TMDB identifier (external, not a Silo ID)" example:"949"`
+	TVDBID       *int              `json:"tvdb_id,omitempty" minimum:"1" doc:"TVDB identifier (external, not a Silo ID)"`
+	IMDbID       string            `json:"imdb_id,omitempty" example:"tt0113277"`
+	Title        string            `json:"title" minLength:"1" example:"Heat"`
+	Year         *int              `json:"year,omitempty" example:"1995"`
+	Overview     string            `json:"overview,omitempty"`
+	PosterPath   string            `json:"poster_path,omitempty" doc:"TMDB image path"`
+	BackdropPath string            `json:"backdrop_path,omitempty" doc:"TMDB image path"`
+	Seasons      []int             `json:"seasons,omitempty" maxItems:"200" doc:"Series only: the season numbers to request, starting at 1 (a season below 1 is refused). Omitted: every aired season not yet complete in the library" example:"[2,3]"`
 }
 
 // MediaRequestCreateInput is the createRequest request.
@@ -413,6 +416,13 @@ func registerRequests(reg *Registry) {
 	search.Errors = []int{http.StatusConflict}
 	Register(reg, Operation{Operation: search, Class: ClassProfileScoped, ServiceBacked: true}, reg.searchRequestMedia)
 
+	pending := humaOp(http.MethodGet, Prefix+"/requests/{id}/options", "listPendingRequestOptions", requestsTag, "List settings the original profile can change on a pending request.")
+	Register(reg, Operation{Operation: pending, Class: ClassProfileScoped, ServiceBacked: true}, reg.listPendingRequestOptions)
+	edit := humaOp(http.MethodPost, Prefix+"/requests/{id}/options", "updatePendingRequestOptions", requestsTag, "Update the original profile's pending selections without approving or sending an order.")
+	Register(reg, Operation{Operation: edit, Class: ClassProfileScoped, DemoRestricted: true, ServiceBacked: true, RetrySafety: RetrySafetyNonRetryable}, reg.updatePendingRequestOptions)
+	options := humaOp(http.MethodGet, Prefix+"/requests/options/{media_type}/{tmdb_id}", "listRequestOptions", requestsTag, "List settings the requester may choose for this title.")
+	Register(reg, Operation{Operation: options, Class: ClassProfileScoped, ServiceBacked: true}, reg.listRequestOptions)
+
 	detail := humaOp(http.MethodGet, Prefix+"/requests/detail/{media_type}/{tmdb_id}", opGetRequestMediaDetail, requestsTag,
 		"Get a movie's or series' detail document with its availability and request state.")
 	detail.Errors = []int{http.StatusConflict}
@@ -522,7 +532,12 @@ func (reg *Registry) createRequest(ctx context.Context, in *MediaRequestCreateIn
 	if p != nil {
 		return nil, p
 	}
+	if scopedAPIKey(ctx) && (in.Body.Options != nil || in.Body.OptionsOffer != "") {
+		return nil, NewProblem(TypePermissionDenied, "Request settings require an unscoped account.")
+	}
 	req, err := svc.CreateRequest(ctx, viewer, mediarequests.CreateRequestInput{
+		Options:      in.Body.Options,
+		OptionsOffer: in.Body.OptionsOffer,
 		MediaType:    mediarequests.MediaType(in.Body.MediaType),
 		TMDBID:       in.Body.TMDBID,
 		TVDBID:       in.Body.TVDBID,
@@ -537,7 +552,7 @@ func (reg *Registry) createRequest(ctx context.Context, in *MediaRequestCreateIn
 	if err != nil {
 		return nil, requestProblem(err)
 	}
-	return &MediaRequestOutput{Body: mediaRequestOf(req, viewer)}, nil
+	return &MediaRequestOutput{Body: mediaRequestOf(ctx, req, viewer)}, nil
 }
 
 // listMyRequests pages by the last emitted creation time and unique request ID.
@@ -583,7 +598,7 @@ func (reg *Registry) listMyRequests(ctx context.Context, cursors *Cursors, in *M
 	}
 	items := make([]MediaRequest, 0, len(rows))
 	for _, r := range rows {
-		items = append(items, mediaRequestOf(r, viewer))
+		items = append(items, mediaRequestOf(ctx, r, viewer))
 	}
 	return &MediaRequestCollectionOutput{Body: MediaRequestCollection{Collection: Paginated(items, next)}}, nil
 }
@@ -598,7 +613,7 @@ func (reg *Registry) getRequest(ctx context.Context, in *MediaRequestGetInput) (
 	if err != nil {
 		return nil, requestProblem(err)
 	}
-	return &MediaRequestOutput{Body: mediaRequestOf(req, viewer)}, nil
+	return &MediaRequestOutput{Body: mediaRequestOf(ctx, req, viewer)}, nil
 }
 
 // searchRequestMedia is v1 GET /requests/search.
@@ -837,7 +852,7 @@ func requestSourceOf(s mediarequests.Source) mediarequests.Source {
 // raw statuses, and the submission and target errors, which can name servers
 // and routing rules) go to an admin only. A requester keeps each target's
 // quality, status and download progress.
-func mediaRequestOf(r *mediarequests.Request, viewer mediarequests.Viewer) MediaRequest {
+func mediaRequestOf(ctx context.Context, r *mediarequests.Request, viewer mediarequests.Viewer) MediaRequest {
 	out := MediaRequest{
 		ID:               ID(r.ID),
 		Provider:         r.Provider,
@@ -866,7 +881,11 @@ func mediaRequestOf(r *mediarequests.Request, viewer mediarequests.Viewer) Media
 		CompletedAt:      instantPtr(r.CompletedAt),
 		Download:         requestDownloadOf(r.Download()),
 	}
-	out.CanWithdrawPrepared = (viewer.IsAdmin || viewer.UserID != 0 && viewer.UserID == r.RequestedByUserID) && r.CanWithdrawPrepared()
+	mayManage := viewer.IsAdmin || viewer.UserID != 0 && viewer.UserID == r.RequestedByUserID
+	if mayManage && !scopedAPIKey(ctx) {
+		out.Options = requestOptionChoicesOf(r.RequesterChoices, viewer)
+	}
+	out.CanWithdrawPrepared = mayManage && r.CanWithdrawPrepared()
 	if viewer.IsAdmin {
 		out.CanRetryRequired = r.CanRetryRequired()
 		out.IntegrationKind, out.ExternalID, out.ExternalStatus, out.LastError = r.IntegrationKind, r.ExternalID, r.ExternalStatus, r.LastError

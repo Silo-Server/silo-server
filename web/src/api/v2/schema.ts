@@ -5509,6 +5509,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/admin/requests/{id}/options": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Manage media requests and their configuration. */
+    get: operations["listAdminRequestOptions"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/admin/requests/{id}/poster": {
     parameters: {
       query?: never;
@@ -13731,6 +13748,24 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/requests/{id}/options": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List settings the original profile can change on a pending request. */
+    get: operations["listPendingRequestOptions"];
+    put?: never;
+    /** Update the original profile's pending selections without approving or sending an order. */
+    post: operations["updatePendingRequestOptions"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/requests/detail/{media_type}/{tmdb_id}": {
     parameters: {
       query?: never;
@@ -13931,6 +13966,23 @@ export interface paths {
      * @description Lists the requests every profile on the account made. A profile the household manager blocked from requests sees only the requests it made itself.
      */
     get: operations["listMyRequests"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/requests/options/{media_type}/{tmdb_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List settings the requester may choose for this title. */
+    get: operations["listRequestOptions"];
     put?: never;
     post?: never;
     delete?: never;
@@ -26288,6 +26340,12 @@ export interface components {
       status: "started";
     };
     AdminRequestActionInputBody: {
+      /** @description Approve only. Map opaque field references to values from listAdminRequestOptions. */
+      options?: {
+        [key: string]: string;
+      };
+      /** @description Approve only. Offer from listAdminRequestOptions for this administrator and request. */
+      options_offer?: string;
       reason?: string;
     };
     AdminRequestCapabilitiesOutputBody: {
@@ -26305,6 +26363,8 @@ export interface components {
       integration_descriptions: boolean;
       /** @description An unscoped administrator can recheck one planned order or confirm its rejection. */
       order_recovery?: boolean;
+      /** @description Whether this administrator can load per-request settings for approval. */
+      request_options_supported?: boolean;
       /** @description Whether admin request reads return poster_url, a path on this server that serves the request's TMDB poster (getAdminRequestPoster) */
       request_posters: boolean;
       /** @description Opaque revision of this document */
@@ -26469,6 +26529,10 @@ export interface components {
       plugin_config: {
         [key: string]: unknown;
       };
+      /** @description Setting keys mapped to requester, approver, or both. Unlisted keys are locked. */
+      request_options?: {
+        [key: string]: string;
+      };
       supported_media_types: string[];
       /**
        * Format: date-time
@@ -26491,6 +26555,10 @@ export interface components {
       name: string;
       plugin_config: {
         [key: string]: unknown;
+      };
+      /** @description Plugin setting keys editable by requester, approver, or both. Unlisted keys are locked. Omit on update to retain the policy or send an empty object to lock every field. */
+      request_options?: {
+        [key: string]: string;
       };
       supported_media_types: string[];
     };
@@ -33776,6 +33844,8 @@ export interface components {
       rating_restrictions_enforced: boolean;
       /** @description Whether removeFailedRequest is available: a requester can delete their own failed request that delivered nothing. */
       remove_failed_supported: boolean;
+      /** @description Whether this viewer can load request settings. Look up choices only for the selected title. */
+      request_options_supported?: boolean;
       requests_enabled: boolean;
       /** @description Opaque revision of this document */
       revision: string;
@@ -34594,8 +34664,12 @@ export interface components {
       unmatched_roots?: string[];
     };
     IntegrationDescription: {
+      /** @description Settings the administrator may let approvers change. */
+      approver_fields?: components["schemas"]["IntegrationRouteControl"][];
       display_name: string;
       media_types: string[];
+      /** @description Settings the administrator may let requesters change. */
+      requester_fields?: components["schemas"]["IntegrationRouteControl"][];
       route_controls?: components["schemas"]["IntegrationRouteControl"][];
       route_fields: string[];
       suggested_config: {
@@ -36210,6 +36284,8 @@ export interface components {
        * @example movie
        */
       media_type: string;
+      /** @description Saved setting labels visible to the requester and administrators. No provider values are included. */
+      options?: components["schemas"]["RequestOptionChoice"][];
       /**
        * @description active, declined, cancelled, failed
        * @example active
@@ -36300,6 +36376,12 @@ export interface components {
        * @enum {string}
        */
       media_type: "movie" | "series";
+      /** @description Opaque field references mapped to selected values from listRequestOptions. */
+      options?: {
+        [key: string]: string;
+      };
+      /** @description The offer returned by listRequestOptions. A stale selection returns validation_failed. Refresh and reselect. */
+      options_offer?: string;
       overview?: string;
       /** @description TMDB image path */
       poster_path?: string;
@@ -37682,6 +37764,14 @@ export interface components {
        * @example alice
        */
       login: string;
+    };
+    PendingOptionsInputBody: {
+      /** @description Opaque field references mapped to values from listPendingRequestOptions. */
+      options: {
+        [key: string]: string;
+      };
+      /** @description Offer returned for this pending request and profile. */
+      options_offer: string;
     };
     Person: {
       bio?: string;
@@ -40668,6 +40758,33 @@ export interface components {
        * @example pending
        */
       status?: string;
+    };
+    RequestOption: {
+      choices: components["schemas"]["RequestOptionValue"][];
+      /** @description The saved or configured choice. Empty when a selection is required. */
+      default: string;
+      /** @description Display label to distinguish destinations when a title has multiple orders. */
+      destination?: string;
+      /** @description Opaque field reference for one destination in this offer. */
+      key: string;
+      label: string;
+    };
+    RequestOptionChoice: {
+      by_admin: boolean;
+      destination?: string;
+      label: string;
+      value_label: string;
+    };
+    RequestOptionList: {
+      /** @description Send as options_offer alongside selections. Empty if no choices are offered. */
+      offer: string;
+      /** @description Fields the current viewer may choose for this title. */
+      options: components["schemas"]["RequestOption"][];
+    };
+    RequestOptionValue: {
+      label: string;
+      /** @description Opaque choice reference scoped to the field and offer. */
+      value: string;
     };
     RequestSeasonProgress: {
       /**
@@ -95141,6 +95258,115 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["AdminRequestEventCollection"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listAdminRequestOptions: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description The request */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RequestOptionList"];
         };
       };
       /** @description Bad Request */
@@ -165392,6 +165618,255 @@ export interface operations {
       };
     };
   };
+  listPendingRequestOptions: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description The request */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RequestOptionList"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  updatePendingRequestOptions: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description The request */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PendingOptionsInputBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MediaRequest"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   getRequestMediaDetail: {
     parameters: {
       query?: never;
@@ -166850,6 +167325,120 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["MediaRequestCollection"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listRequestOptions: {
+    parameters: {
+      query?: {
+        /** @description Series only. Comma-separated season numbers as in createRequest. Omit for automatic season selection. */
+        seasons?: string;
+      };
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description The media type */
+        media_type: "movie" | "series";
+        /** @description TMDB identifier (external, not a Silo ID) */
+        tmdb_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RequestOptionList"];
         };
       };
       /** @description Bad Request */

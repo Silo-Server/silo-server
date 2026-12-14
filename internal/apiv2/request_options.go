@@ -1,0 +1,159 @@
+package apiv2
+
+import (
+	"context"
+	"strconv"
+	"strings"
+
+	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
+)
+
+type requesterOptions interface {
+	RequesterOptions(context.Context, mediarequests.Viewer, mediarequests.MediaType, int, ...int) (mediarequests.RequesterOffer, error)
+}
+
+type RequestOption struct {
+	Key         string               `json:"key" doc:"Opaque field reference for one destination in this offer."`
+	Label       string               `json:"label"`
+	Destination string               `json:"destination,omitempty" doc:"Display label to distinguish destinations when a title has multiple orders."`
+	Default     string               `json:"default" doc:"The saved or configured choice. Empty when a selection is required."`
+	Choices     []RequestOptionValue `json:"choices"`
+}
+
+type RequestOptionValue struct {
+	Value string `json:"value" doc:"Opaque choice reference scoped to the field and offer."`
+	Label string `json:"label"`
+}
+
+type RequestOptionList struct {
+	Offer   string          `json:"offer" doc:"Send as options_offer alongside selections. Empty if no choices are offered."`
+	Options []RequestOption `json:"options" doc:"Fields the current viewer may choose for this title."`
+}
+
+type RequestOptionListOutput struct{ Body RequestOptionList }
+type RequestOptionListInput struct {
+	RequestMediaDetailInput
+	Seasons string `query:"seasons" maxLength:"2200" doc:"Series only. Comma-separated season numbers as in createRequest. Omit for automatic season selection."`
+}
+
+func (reg *Registry) listRequestOptions(ctx context.Context, in *RequestOptionListInput) (*RequestOptionListOutput, error) {
+	svc, viewer, p := reg.requestViewer(ctx)
+	if p != nil {
+		return nil, p
+	}
+	source, ok := svc.(requesterOptions)
+	if !ok {
+		return nil, unavailable("request options")
+	}
+	var seasons []int
+	if in.Seasons != "" {
+		for part := range strings.SplitSeq(in.Seasons, ",") {
+			season, err := strconv.Atoi(part)
+			if in.MediaType != "series" || err != nil || season < 1 || len(seasons) >= 200 {
+				return nil, NewProblem(TypeValidationFailed, "Use up to 200 positive season numbers for a series.").WithErrors(ProblemError{Location: "query.seasons", Code: codeInvalid, Detail: "Invalid season selection."})
+			}
+			seasons = append(seasons, season)
+		}
+	}
+	offer, err := source.RequesterOptions(ctx, viewer, mediarequests.MediaType(in.MediaType), in.TMDBID, seasons...)
+	return requestOptionListOf(offer, err)
+}
+
+func requestOptionListOf(offer mediarequests.RequesterOffer, err error) (*RequestOptionListOutput, error) {
+	if err != nil {
+		return nil, requestProblem(err)
+	}
+	out := RequestOptionList{Offer: offer.Token, Options: make([]RequestOption, 0, len(offer.Options))}
+	for _, option := range offer.Options {
+		values := make([]RequestOptionValue, 0, len(option.Choices))
+		for _, choice := range option.Choices {
+			values = append(values, RequestOptionValue{Value: choice.Value, Label: choice.Label})
+		}
+		out.Options = append(out.Options, RequestOption{Key: option.Key, Label: option.Label, Destination: option.Destination, Default: option.Default, Choices: values})
+	}
+	return &RequestOptionListOutput{Body: out}, nil
+}
+
+// RequestOptionChoice contains display text only. Stored choices include
+// private provider identifiers and absolute paths.
+type RequestOptionChoice struct {
+	Label       string `json:"label"`
+	Destination string `json:"destination,omitempty"`
+	ValueLabel  string `json:"value_label"`
+	ByAdmin     bool   `json:"by_admin"`
+}
+
+func requestOptionChoicesOf(saved mediarequests.RequesterChoices, viewer mediarequests.Viewer) []RequestOptionChoice {
+	// Legacy, single-server labels could include provider paths.
+	if saved.Version == 0 && !viewer.IsAdmin {
+		return nil
+	}
+	var result []RequestOptionChoice
+	for _, c := range saved.Choices {
+		result = append(result, RequestOptionChoice{Label: c.Label, Destination: c.Destination, ValueLabel: c.ValueLabel, ByAdmin: c.ByAdmin})
+	}
+	return result
+}
+
+type optionSupport interface {
+	RequestOptionsSupported(context.Context) bool
+}
+
+func requestOptionsSupported(ctx context.Context, svc any) bool {
+	s, ok := svc.(optionSupport)
+	return ok && !scopedAPIKey(ctx) && s.RequestOptionsSupported(ctx)
+}
+
+type adminRequestApprover interface {
+	ApproverOptions(context.Context, mediarequests.Viewer, string) (mediarequests.RequesterOffer, error)
+	ApproveWithOptions(context.Context, mediarequests.Viewer, string, string, map[string]string) (*mediarequests.Request, error)
+}
+
+func (reg *Registry) listAdminRequestOptions(ctx context.Context, in *MediaRequestGetInput) (*RequestOptionListOutput, error) {
+	source, ok := reg.deps.AdminRequests.(adminRequestApprover)
+	if !ok {
+		return nil, unavailable("approval options")
+	}
+	return requestOptionListOf(source.ApproverOptions(ctx, adminRequestViewer(ctx), string(in.ID)))
+}
+
+type pendingRequestOptions interface {
+	PendingOptions(context.Context, mediarequests.Viewer, string) (mediarequests.RequesterOffer, error)
+	UpdatePendingOptions(context.Context, mediarequests.Viewer, string, string, map[string]string) (*mediarequests.Request, error)
+}
+
+type PendingOptionsInput struct {
+	MediaRequestGetInput
+	Body struct {
+		Options      map[string]string `json:"options" maxProperties:"128" doc:"Opaque field references mapped to values from listPendingRequestOptions."`
+		OptionsOffer string            `json:"options_offer" minLength:"1" maxLength:"64" doc:"Offer returned for this pending request and profile."`
+	}
+}
+
+func (reg *Registry) listPendingRequestOptions(ctx context.Context, in *MediaRequestGetInput) (*RequestOptionListOutput, error) {
+	svc, viewer, p := reg.requestViewer(ctx)
+	if p != nil {
+		return nil, p
+	}
+	source, ok := svc.(pendingRequestOptions)
+	if !ok {
+		return nil, unavailable("pending request options")
+	}
+	return requestOptionListOf(source.PendingOptions(ctx, viewer, string(in.ID)))
+}
+
+func (reg *Registry) updatePendingRequestOptions(ctx context.Context, in *PendingOptionsInput) (*MediaRequestOutput, error) {
+	svc, viewer, p := reg.requestViewer(ctx)
+	if p != nil {
+		return nil, p
+	}
+	source, ok := svc.(pendingRequestOptions)
+	if !ok {
+		return nil, unavailable("pending request options")
+	}
+	r, err := source.UpdatePendingOptions(ctx, viewer, string(in.ID), in.Body.OptionsOffer, in.Body.Options)
+	if err != nil {
+		return nil, requestProblem(err)
+	}
+	return &MediaRequestOutput{Body: mediaRequestOf(ctx, r, viewer)}, nil
+}

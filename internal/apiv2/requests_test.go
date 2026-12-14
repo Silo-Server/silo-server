@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -357,5 +358,95 @@ func TestRequestPlanActions(t *testing.T) {
 		if rec.Code != 200 || (body["can_withdraw_prepared"] == true) != tc.withdraw || (body["can_retry_required"] == true) != tc.retry {
 			t.Errorf("want withdraw=%v retry=%v, got %d %v", tc.withdraw, tc.retry, rec.Code, body)
 		}
+	}
+}
+
+func (f *fakeRequests) RequesterOptions(_ context.Context, v mediarequests.Viewer, media mediarequests.MediaType, id int, seasons ...int) (mediarequests.RequesterOffer, error) {
+	if v.ProfileID != "p-owner" || media != mediarequests.MediaTypeSeries || id != 123 || !slices.Equal(seasons, []int{1, 3}) {
+		return mediarequests.RequesterOffer{}, mediarequests.ErrForbidden
+	}
+	return mediarequests.RequesterOffer{Token: "offer", Options: []mediarequests.RequesterOption{
+		{Key: "field", Label: "Profile", Destination: "Destination 1", Choices: []mediarequests.RouterOption{{Value: "opaque", Label: "Balanced"}}},
+	}}, nil
+}
+
+func TestRequestOptionSeasons(t *testing.T) {
+	h := NewHandler(requestDeps(fixtureRequests()))
+	path := Prefix + "/requests/options/series/123?seasons="
+	r := do(t, h, http.MethodGet, path+"1,3", "", requestOwner)
+	if r.Code != 200 {
+		t.Fatal(r.Code, r.Body.String())
+	}
+	var body struct {
+		Offer   string
+		Options []struct {
+			Key, Destination, Default string
+			Choices                   []struct{ Value string }
+		}
+	}
+	decodeBody(t, r.Body, &body)
+	if body.Offer != "offer" || len(body.Options) != 1 || body.Options[0].Destination != "Destination 1" || body.Options[0].Default != "" || len(body.Options[0].Choices) != 1 || body.Options[0].Choices[0].Value != "opaque" {
+		t.Fatal(r.Body.String())
+	}
+	for _, suffix := range []string{"1,0", "1,,3", "1,3,garbage"} {
+		requireProblem(t, do(t, h, http.MethodGet, path+suffix, "", requestOwner), TypeValidationFailed)
+	}
+}
+
+func TestRequestOptionVisibility(t *testing.T) {
+	svc := fixtureRequests()
+	r := svc.requests[0]
+	r.RequesterChoices = mediarequests.RequesterChoices{Version: 1, Choices: []mediarequests.RequesterChoice{{Label: "Library folder", Key: "secret_key", Value: "/secret/path", ValueLabel: "Folder 1", Binding: "secret_binding", ByAdmin: true}}}
+	h := NewHandler(requestDeps(svc))
+	res := do(t, h, "GET", Prefix+"/requests/"+r.ID, "", requestOwner)
+	if res.Code != 200 || !strings.Contains(res.Body.String(), `"value_label":"Folder 1"`) || !strings.Contains(res.Body.String(), `"by_admin":true`) || strings.Contains(res.Body.String(), "secret") {
+		t.Fatal(res.Code, res.Body.String())
+	}
+	r.RequesterChoices.Version = 0
+	r.RequesterChoices.Choices[0].ValueLabel = "/secret/path"
+	res = do(t, h, "GET", Prefix+"/requests/"+r.ID, "", requestOwner)
+	if res.Code != 200 || strings.Contains(res.Body.String(), "secret") {
+		t.Fatal(res.Code, res.Body.String())
+	}
+}
+
+func (f *fakeRequests) PendingOptions(_ context.Context, v mediarequests.Viewer, id string) (mediarequests.RequesterOffer, error) {
+	if id != "r-2" || v.ProfileID != "p-owner" {
+		return mediarequests.RequesterOffer{}, mediarequests.ErrForbidden
+	}
+	return mediarequests.RequesterOffer{Token: "pending"}, nil
+}
+
+func (f *fakeRequests) UpdatePendingOptions(ctx context.Context, v mediarequests.Viewer, id, offer string, picks map[string]string) (*mediarequests.Request, error) {
+	if offer != "pending" || picks["profile"] != "balanced" {
+		return nil, mediarequests.ErrInvalidInput
+	}
+	return f.GetRequest(ctx, v, id)
+}
+
+func TestRequestOptionReselection(t *testing.T) {
+	h := NewHandler(requestDeps(fixtureRequests()))
+	path := Prefix + "/requests/r-2/options"
+	requireProblem(t, do(t, h, "GET", path, "", actingRequestAdmin), TypePermissionDenied)
+	r := do(t, h, "GET", path, "", requestOwner)
+	if r.Code != 200 || !strings.Contains(r.Body.String(), `"offer":"pending"`) {
+		t.Fatal(r.Code, r.Body.String())
+	}
+	body := `{"options":{"profile":"balanced"},"options_offer":"pending"}`
+	r = do(t, h, "POST", path, body, requestOwner)
+	if r.Code != 200 || !strings.Contains(r.Body.String(), `"status":"pending"`) {
+		t.Fatal(r.Code, r.Body.String())
+	}
+}
+
+func TestRequestOptionCreate(t *testing.T) {
+	h := NewHandler(requestDeps(fixtureRequests()))
+	const body = `{"media_type":"movie","tmdb_id":123,"title":"Film","options":{"profile":"balanced"},"options_offer":"offer"}`
+	r := do(t, h, "POST", Prefix+"/requests", body, requestOwner)
+	if r.Code != http.StatusCreated {
+		t.Fatal(r.Code, r.Body.String())
+	}
+	for _, bad := range []string{strings.Replace(body, `"balanced"`, "1", 1), strings.Replace(body, "options_offer", "options_typo", 1)} {
+		requireProblem(t, do(t, h, "POST", Prefix+"/requests", bad, requestOwner), TypeValidationFailed)
 	}
 }

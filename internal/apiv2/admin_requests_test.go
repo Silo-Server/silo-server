@@ -278,3 +278,60 @@ func TestOrderedRouteActionRoundTrip(t *testing.T) {
 		t.Fatal(string(raw))
 	}
 }
+
+func (f *fakeAdminRequests) RequestOptionsSupported(context.Context) bool { return true }
+
+func (f *fakeAdminRequests) ApproverOptions(_ context.Context, v mediarequests.Viewer, _ string) (mediarequests.RequesterOffer, error) {
+	if !v.IsAdmin {
+		return mediarequests.RequesterOffer{}, mediarequests.ErrForbidden
+	}
+	return mediarequests.RequesterOffer{Token: "admin-offer"}, nil
+}
+
+func (f *fakeAdminRequests) ApproveWithOptions(_ context.Context, v mediarequests.Viewer, id, offer string, picks map[string]string) (*mediarequests.Request, error) {
+	if offer != "admin-offer" || picks["profile"] != "balanced" {
+		return nil, &mediarequests.ValidationError{FieldErrors: map[string]string{"options_offer": "Refresh the choices."}}
+	}
+	return f.moderate(v, "approve", id, "")
+}
+
+func TestRequestOptionApproval(t *testing.T) {
+	f := fixtureAdminRequests()
+	h := adminRequestsHandler(f)
+	path := Prefix + "/admin/requests/r-1/"
+	requireProblem(t, do(t, h, "GET", path+"options", "", requestOwner), TypePermissionDenied)
+	r := do(t, h, "GET", path+"options", "", actingRequestAdmin)
+	if r.Code != 200 || !strings.Contains(r.Body.String(), `"offer":"admin-offer"`) {
+		t.Fatal(r.Code, r.Body.String())
+	}
+	body := `{"options":{"profile":"balanced"},"options_offer":"outdated"}`
+	r = do(t, h, "POST", path+"approve", body, actingRequestAdmin)
+	requireProblem(t, r, TypeValidationFailed)
+	if !strings.Contains(r.Body.String(), "body.options_offer") {
+		t.Fatal(r.Body.String())
+	}
+	requireProblem(t, do(t, h, "POST", path+"retry", body, actingRequestAdmin), TypeValidationFailed)
+	if f.writes != 0 {
+		t.Fatal("applied stale picks")
+	}
+	r = do(t, h, "POST", path+"approve", strings.Replace(body, "outdated", "admin-offer", 1), actingRequestAdmin)
+	if r.Code != 200 || f.writes != 1 {
+		t.Fatal(r.Code, r.Body.String())
+	}
+}
+
+func TestRequestOptionIntegrationPolicy(t *testing.T) {
+	f := fixtureAdminRequests()
+	h := adminRequestsHandler(f)
+	path := Prefix + "/admin/request-integrations/integration-1"
+	for _, tc := range []struct {
+		policy string
+		nilMap bool
+		count  int
+	}{{`"request_options":{"profile":"requester"},`, false, 1}, {`"request_options":{},`, false, 0}, {"", true, 0}} {
+		r := do(t, h, "PUT", path, "{"+tc.policy+requestIntegrationBody[1:], with(actingRequestAdmin, "If-Match", "*"))
+		if r.Code != 200 || (f.integration.RequestOptions == nil) != tc.nilMap || len(f.integration.RequestOptions) != tc.count || (tc.count == 1 && !strings.Contains(r.Body.String(), `"profile":"requester"`)) {
+			t.Fatal(r.Code, r.Body.String(), f.integration.RequestOptions)
+		}
+	}
+}

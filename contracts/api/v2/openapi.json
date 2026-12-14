@@ -26010,6 +26010,19 @@
       "AdminRequestActionInputBody": {
         "additionalProperties": false,
         "properties": {
+          "options": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Approve only. Map opaque field references to values from listAdminRequestOptions.",
+            "maxProperties": 128,
+            "type": "object"
+          },
+          "options_offer": {
+            "description": "Approve only. Offer from listAdminRequestOptions for this administrator and request.",
+            "maxLength": 64,
+            "type": "string"
+          },
           "reason": {
             "type": "string"
           }
@@ -26047,6 +26060,10 @@
           },
           "order_recovery": {
             "description": "An unscoped administrator can recheck one planned order or confirm its rejection.",
+            "type": "boolean"
+          },
+          "request_options_supported": {
+            "description": "Whether this administrator can load per-request settings for approval.",
             "type": "boolean"
           },
           "request_posters": {
@@ -26403,6 +26420,13 @@
             "additionalProperties": {},
             "type": "object"
           },
+          "request_options": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Setting keys mapped to requester, approver, or both. Unlisted keys are locked.",
+            "type": "object"
+          },
           "supported_media_types": {
             "items": {
               "type": "string"
@@ -26468,6 +26492,14 @@
           },
           "plugin_config": {
             "additionalProperties": {},
+            "type": "object"
+          },
+          "request_options": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Plugin setting keys editable by requester, approver, or both. Unlisted keys are locked. Omit on update to retain the policy or send an empty object to lock every field.",
+            "maxProperties": 64,
             "type": "object"
           },
           "supported_media_types": {
@@ -44770,6 +44802,10 @@
             "description": "Whether removeFailedRequest is available: a requester can delete their own failed request that delivered nothing.",
             "type": "boolean"
           },
+          "request_options_supported": {
+            "description": "Whether this viewer can load request settings. Look up choices only for the selected title.",
+            "type": "boolean"
+          },
           "requests_enabled": {
             "type": "boolean"
           },
@@ -46503,12 +46539,26 @@
       "IntegrationDescription": {
         "additionalProperties": false,
         "properties": {
+          "approver_fields": {
+            "description": "Settings the administrator may let approvers change.",
+            "items": {
+              "$ref": "#/components/schemas/IntegrationRouteControl"
+            },
+            "type": "array"
+          },
           "display_name": {
             "type": "string"
           },
           "media_types": {
             "items": {
               "type": "string"
+            },
+            "type": "array"
+          },
+          "requester_fields": {
+            "description": "Settings the administrator may let requesters change.",
+            "items": {
+              "$ref": "#/components/schemas/IntegrationRouteControl"
             },
             "type": "array"
           },
@@ -50219,6 +50269,13 @@
             ],
             "type": "string"
           },
+          "options": {
+            "description": "Saved setting labels visible to the requester and administrators. No provider values are included.",
+            "items": {
+              "$ref": "#/components/schemas/RequestOptionChoice"
+            },
+            "type": "array"
+          },
           "outcome": {
             "description": "active, declined, cancelled, failed",
             "examples": [
@@ -50407,6 +50464,19 @@
             "examples": [
               "movie"
             ],
+            "type": "string"
+          },
+          "options": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Opaque field references mapped to selected values from listRequestOptions.",
+            "maxProperties": 128,
+            "type": "object"
+          },
+          "options_offer": {
+            "description": "The offer returned by listRequestOptions. A stale selection returns validation_failed. Refresh and reselect.",
+            "maxLength": 64,
             "type": "string"
           },
           "overview": {
@@ -54048,6 +54118,30 @@
         },
         "required": [
           "login"
+        ],
+        "type": "object"
+      },
+      "PendingOptionsInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "options": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Opaque field references mapped to values from listPendingRequestOptions.",
+            "maxProperties": 128,
+            "type": "object"
+          },
+          "options_offer": {
+            "description": "Offer returned for this pending request and profile.",
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "options",
+          "options_offer"
         ],
         "type": "object"
       },
@@ -60634,6 +60728,100 @@
           "requestable",
           "following",
           "requested_by_viewer"
+        ],
+        "type": "object"
+      },
+      "RequestOption": {
+        "additionalProperties": false,
+        "properties": {
+          "choices": {
+            "items": {
+              "$ref": "#/components/schemas/RequestOptionValue"
+            },
+            "type": "array"
+          },
+          "default": {
+            "description": "The saved or configured choice. Empty when a selection is required.",
+            "type": "string"
+          },
+          "destination": {
+            "description": "Display label to distinguish destinations when a title has multiple orders.",
+            "type": "string"
+          },
+          "key": {
+            "description": "Opaque field reference for one destination in this offer.",
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "default",
+          "choices"
+        ],
+        "type": "object"
+      },
+      "RequestOptionChoice": {
+        "additionalProperties": false,
+        "properties": {
+          "by_admin": {
+            "type": "boolean"
+          },
+          "destination": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "value_label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "value_label",
+          "by_admin"
+        ],
+        "type": "object"
+      },
+      "RequestOptionList": {
+        "additionalProperties": false,
+        "properties": {
+          "offer": {
+            "description": "Send as options_offer alongside selections. Empty if no choices are offered.",
+            "type": "string"
+          },
+          "options": {
+            "description": "Fields the current viewer may choose for this title.",
+            "items": {
+              "$ref": "#/components/schemas/RequestOption"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "offer",
+          "options"
+        ],
+        "type": "object"
+      },
+      "RequestOptionValue": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "description": "Opaque choice reference scoped to the field and offer.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "label"
         ],
         "type": "object"
       },
@@ -145058,6 +145246,162 @@
           }
         ],
         "summary": "List a request's history, newest first (at most 200 entries).",
+        "tags": [
+          "admin"
+        ],
+        "x-silo-class": "acting_admin",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/admin/requests/{id}/options": {
+      "get": {
+        "operationId": "listAdminRequestOptions",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The request",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The request",
+              "examples": [
+                "1834729"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestOptionList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Manage media requests and their configuration.",
         "tags": [
           "admin"
         ],
@@ -257511,6 +257855,192 @@
         "x-silo-service-backed": true
       }
     },
+    "/api/v2/requests/options/{media_type}/{tmdb_id}": {
+      "get": {
+        "operationId": "listRequestOptions",
+        "parameters": [
+          {
+            "description": "The household profile acting for this request; it must belong to the authenticated account.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The media type",
+            "in": "path",
+            "name": "media_type",
+            "required": true,
+            "schema": {
+              "description": "The media type",
+              "enum": [
+                "movie",
+                "series"
+              ],
+              "examples": [
+                "movie"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "TMDB identifier (external, not a Silo ID)",
+            "in": "path",
+            "name": "tmdb_id",
+            "required": true,
+            "schema": {
+              "description": "TMDB identifier (external, not a Silo ID)",
+              "examples": [
+                949
+              ],
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Series only. Comma-separated season numbers as in createRequest. Omit for automatic season selection.",
+            "explode": false,
+            "in": "query",
+            "name": "seasons",
+            "schema": {
+              "description": "Series only. Comma-separated season numbers as in createRequest. Omit for automatic season selection.",
+              "maxLength": 2200,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestOptionList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List settings the requester may choose for this title.",
+        "tags": [
+          "requests"
+        ],
+        "x-silo-class": "profile_scoped",
+        "x-silo-service-backed": true
+      }
+    },
     "/api/v2/requests/search": {
       "get": {
         "operationId": "searchRequestMedia",
@@ -258453,6 +258983,360 @@
           }
         ],
         "summary": "Cancel an accessible request.",
+        "tags": [
+          "requests"
+        ],
+        "x-silo-class": "profile_scoped",
+        "x-silo-demo-restricted": true,
+        "x-silo-retry-safety": "non_retryable",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/requests/{id}/options": {
+      "get": {
+        "operationId": "listPendingRequestOptions",
+        "parameters": [
+          {
+            "description": "The household profile acting for this request; it must belong to the authenticated account.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The request",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The request",
+              "examples": [
+                "1834729"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestOptionList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List settings the original profile can change on a pending request.",
+        "tags": [
+          "requests"
+        ],
+        "x-silo-class": "profile_scoped",
+        "x-silo-service-backed": true
+      },
+      "post": {
+        "operationId": "updatePendingRequestOptions",
+        "parameters": [
+          {
+            "description": "The household profile acting for this request; it must belong to the authenticated account.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The request",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The request",
+              "examples": [
+                "1834729"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PendingOptionsInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaRequest"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Update the original profile's pending selections without approving or sending an order.",
         "tags": [
           "requests"
         ],

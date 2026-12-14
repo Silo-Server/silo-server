@@ -263,6 +263,29 @@ servers of a kind, or an Everything else with overrides, a 4K server, an HD
 server other than the media type's one Radarr or Sonarr, or no 4K server while
 one marked 4K exists) and everyone else on Standard.
 
+## Per-request settings
+
+The plugin describes the fields an administrator may delegate in
+`requester_fields` and `approver_fields`. The integration's `request_options`
+map grants each setting to `requester`, `approver` or `both`. Unlisted fields
+are locked. Omitting the map on update preserves the policy. An empty map
+removes all grants. Existing integrations start with no grants.
+
+Resolve the effective destinations and route overrides before asking for
+choices. Each connection owns its own option values. Two fields with the same
+name and profile ID on different servers remain independent. A setting
+changes how an existing action is executed and never adds another order.
+The plugin converts its own typed values and checks the chosen profile
+and folder against the effective server.
+
+The server validates the offer against the current viewer, role, title,
+season selection, destination bindings and settings. The stored
+`requester_choices` contain private values and the original selector. Only
+safe labels and whether an administrator chose them belong in request
+responses. Automatic callers use configured defaults or require review when
+a required setting has no valid default. They never select the first value
+merely because it appears first.
+
 ## Transitions are guarded
 
 Every status or outcome write made by an admin, a user, or the reconcile pass

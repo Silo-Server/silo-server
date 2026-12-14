@@ -2082,6 +2082,23 @@ prevents concurrent active requests for the same media, but terminal requests no
 longer hold that uniqueness key. Safe automatic retries require a durable client
 request identity across terminal states. The web mutation disables retries.
 
+When `request_options_supported` is true on `GET /api/v2/requests/status`,
+`GET /api/v2/requests/options/{media_type}/{tmdb_id}` returns the settings
+offered to the current profile. For explicit seasons, pass the same selection
+as a comma-separated `seasons` query parameter. Read this operation for the
+selected title only. An empty `options` list needs no additional input.
+Approval uses the corresponding flag on `GET /api/v2/admin/requests/capabilities`
+and `GET /api/v2/admin/requests/{id}/options`.
+
+Send `options_offer` from the offer's `offer` and an `options` map from field
+keys to chosen values on creation or approval. Both references are opaque.
+On a `validation_failed` error at `body.options_offer` or `body.options`,
+refresh the choices and ask for confirmation again. The original profile can
+GET and POST `/api/v2/requests/{id}/options` to replace selections on an
+unsent pending request. This edit does not approve the request. Request
+responses show the saved selections as display labels. Scoped API keys
+neither read nor set these choices.
+
 An owner or administrator can cancel a queued plan when the request carries
 `can_withdraw_prepared: true`. No order has started a send. A queued status
 alone gives no permission to cancel. The server checks again under lock and

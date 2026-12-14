@@ -97,29 +97,31 @@ type AdminRequestLimitOutput struct {
 }
 
 type AdminRequestIntegrationBody struct {
-	Name                string         `json:"name" minLength:"1"`
-	CapabilityID        string         `json:"capability_id" minLength:"1"`
-	InstallationID      ID             `json:"installation_id" pattern:"^[1-9][0-9]*$"`
-	SupportedMediaTypes []string       `json:"supported_media_types"`
-	PluginConfig        map[string]any `json:"plugin_config"`
-	Enabled             bool           `json:"enabled"`
-	BaseURL             string         `json:"base_url" doc:"Service base URL; a host[:port] without a scheme gets http://; not validated as a URI"`
-	APIKey              string         `json:"api_key_ref,omitempty" writeOnly:"true" doc:"New credential; omitted or blank preserves the saved credential on update"`
+	RequestOptions      map[string]string `json:"request_options,omitempty" maxProperties:"64" doc:"Plugin setting keys editable by requester, approver, or both. Unlisted keys are locked. Omit on update to retain the policy or send an empty object to lock every field."`
+	Name                string            `json:"name" minLength:"1"`
+	CapabilityID        string            `json:"capability_id" minLength:"1"`
+	InstallationID      ID                `json:"installation_id" pattern:"^[1-9][0-9]*$"`
+	SupportedMediaTypes []string          `json:"supported_media_types"`
+	PluginConfig        map[string]any    `json:"plugin_config"`
+	Enabled             bool              `json:"enabled"`
+	BaseURL             string            `json:"base_url" doc:"Service base URL; a host[:port] without a scheme gets http://; not validated as a URI"`
+	APIKey              string            `json:"api_key_ref,omitempty" writeOnly:"true" doc:"New credential; omitted or blank preserves the saved credential on update"`
 }
 type AdminRequestIntegration struct {
-	ID                  ID              `json:"id"`
-	Name                string          `json:"name"`
-	CapabilityID        string          `json:"capability_id"`
-	InstallationID      *ID             `json:"installation_id" nullable:"true"`
-	SupportedMediaTypes []string        `json:"supported_media_types"`
-	PluginConfig        map[string]any  `json:"plugin_config"`
-	Enabled             bool            `json:"enabled"`
-	BaseURL             string          `json:"base_url" doc:"Service base URL as stored; not validated as a URI"`
-	HasAPIKey           bool            `json:"has_api_key"`
-	LastCheckAt         NullableInstant `json:"last_check_at"`
-	LastCheckStatus     string          `json:"last_check_status"`
-	LastCheckError      string          `json:"last_check_error"`
-	UpdatedAt           Instant         `json:"updated_at"`
+	RequestOptions      map[string]string `json:"request_options,omitempty" doc:"Setting keys mapped to requester, approver, or both. Unlisted keys are locked."`
+	ID                  ID                `json:"id"`
+	Name                string            `json:"name"`
+	CapabilityID        string            `json:"capability_id"`
+	InstallationID      *ID               `json:"installation_id" nullable:"true"`
+	SupportedMediaTypes []string          `json:"supported_media_types"`
+	PluginConfig        map[string]any    `json:"plugin_config"`
+	Enabled             bool              `json:"enabled"`
+	BaseURL             string            `json:"base_url" doc:"Service base URL as stored; not validated as a URI"`
+	HasAPIKey           bool              `json:"has_api_key"`
+	LastCheckAt         NullableInstant   `json:"last_check_at"`
+	LastCheckStatus     string            `json:"last_check_status"`
+	LastCheckError      string            `json:"last_check_error"`
+	UpdatedAt           Instant           `json:"updated_at"`
 }
 type AdminRequestIntegrationOutput struct {
 	ETag string `header:"ETag"`
@@ -165,7 +167,9 @@ type AdminRequestOptionsOutput struct{ Body AdminRequestOptions }
 type AdminRequestActionInput struct {
 	MediaRequestGetInput
 	Body struct {
-		Reason string `json:"reason,omitempty"`
+		Reason       string            `json:"reason,omitempty"`
+		Options      map[string]string `json:"options,omitempty" maxProperties:"128" doc:"Approve only. Map opaque field references to values from listAdminRequestOptions."`
+		OptionsOffer string            `json:"options_offer,omitempty" maxLength:"64" doc:"Approve only. Offer from listAdminRequestOptions for this administrator and request."`
 	}
 }
 type AdminRequestCapabilitiesOutput struct {
@@ -176,6 +180,7 @@ type AdminRequestCapabilitiesOutput struct {
 }
 
 type AdminRequestCapabilitiesOutputBody struct {
+	RequestOptionsSupported bool `json:"request_options_supported,omitempty" doc:"Whether this administrator can load per-request settings for approval."`
 	FulfillmentViews        bool `json:"fulfillment_views" doc:"Whether this caller can filter on all, queued and available and request fulfillment counts."`
 	OrderRecovery           bool `json:"order_recovery,omitempty" doc:"An unscoped administrator can recheck one planned order or confirm its rejection."`
 	IntegrationDescriptions bool `json:"integration_descriptions" doc:"Whether administrators can inspect request integrations using describeRequestIntegration."`
@@ -229,6 +234,7 @@ func registerAdminRequests(reg *Registry) {
 	Register(reg, op(http.MethodGet, "/admin/requests/capabilities", opGetAdminRequestCapabilities, false), func(ctx context.Context, _ *CapabilityInput) (*AdminRequestCapabilitiesOutput, error) {
 		out := new(AdminRequestCapabilitiesOutput)
 		out.Body.Available = reg.deps.AdminRequests != nil
+		out.Body.RequestOptionsSupported = requestOptionsSupported(ctx, reg.deps.AdminRequests)
 		_, queue := reg.deps.AdminRequests.(adminRequestQueue)
 		out.Body.FulfillmentViews = queue && !scopedAPIKey(ctx)
 		_, recovery := reg.deps.AdminRequests.(adminOrderRecovery)
@@ -245,6 +251,7 @@ func registerAdminRequests(reg *Registry) {
 	Register(reg, op(http.MethodGet, "/admin/requests", opListAdminRequests, false), func(ctx context.Context, in *AdminMediaRequestListInput) (*MediaRequestCollectionOutput, error) {
 		return reg.listAdminRequests(ctx, cursors, in)
 	})
+	Register(reg, op(http.MethodGet, "/admin/requests/{id}/options", "listAdminRequestOptions", false), reg.listAdminRequestOptions)
 	recheck := op(http.MethodPost, "/admin/requests/{id}/targets/{target_id}/recheck", "recheckAdminOrder", false)
 	recheck.Summary = "Look up one planned order without submitting it again."
 	Register(reg, recheck, reg.recheckAdminOrder)
@@ -260,9 +267,21 @@ func registerAdminRequests(reg *Registry) {
 			v := adminRequestViewer(ctx)
 			var r *mediarequests.Request
 			var err error
+			withOptions := in.Body.Options != nil || in.Body.OptionsOffer != ""
+			if withOptions && action != adminActionApprove {
+				return nil, NewProblem(TypeValidationFailed, "Only approvals accept request settings.")
+			}
 			switch action {
 			case adminActionApprove:
-				r, err = s.Approve(ctx, v, string(in.ID))
+				if withOptions {
+					approver, ok := s.(adminRequestApprover)
+					if !ok {
+						return nil, unavailable("approval options")
+					}
+					r, err = approver.ApproveWithOptions(ctx, v, string(in.ID), in.Body.OptionsOffer, in.Body.Options)
+				} else {
+					r, err = s.Approve(ctx, v, string(in.ID))
+				}
 			case adminActionDecline:
 				r, err = s.Decline(ctx, v, string(in.ID), in.Body.Reason)
 			case adminActionCancel:
@@ -277,7 +296,7 @@ func registerAdminRequests(reg *Registry) {
 			if err != nil {
 				return nil, requestProblem(err)
 			}
-			out := mediaRequestOf(r, v)
+			out := mediaRequestOf(ctx, r, v)
 			reg.setRequestPosterURL(&out, r)
 			return &MediaRequestOutput{Body: out}, nil
 		})
@@ -340,7 +359,7 @@ func (reg *Registry) listAdminRequests(ctx context.Context, cursors *Cursors, in
 	items := make([]MediaRequest, 0, len(rows))
 	withhold := scopedAPIKey(ctx)
 	for _, r := range rows {
-		item := mediaRequestOf(r, v)
+		item := mediaRequestOf(ctx, r, v)
 		reg.setRequestPosterURL(&item, r)
 		if withhold {
 			withholdRequestDeployment(&item)
@@ -482,7 +501,7 @@ func adminIntegrationOf(r mediarequests.Integration) AdminRequestIntegration {
 	if r.LastCheckAt != nil {
 		checked = NullableInstant{Time: NewInstant(*r.LastCheckAt), Valid: true}
 	}
-	return AdminRequestIntegration{ID: ID(r.ID), Name: r.Name, CapabilityID: r.CapabilityID, InstallationID: install, SupportedMediaTypes: types, PluginConfig: config, Enabled: r.Enabled, BaseURL: r.BaseURL, HasAPIKey: strings.TrimSpace(r.APIKeyRef) != "", LastCheckAt: checked, LastCheckStatus: r.LastCheckStatus, LastCheckError: r.LastCheckError, UpdatedAt: NewInstant(r.UpdatedAt)}
+	return AdminRequestIntegration{RequestOptions: r.RequestOptions, ID: ID(r.ID), Name: r.Name, CapabilityID: r.CapabilityID, InstallationID: install, SupportedMediaTypes: types, PluginConfig: config, Enabled: r.Enabled, BaseURL: r.BaseURL, HasAPIKey: strings.TrimSpace(r.APIKeyRef) != "", LastCheckAt: checked, LastCheckStatus: r.LastCheckStatus, LastCheckError: r.LastCheckError, UpdatedAt: NewInstant(r.UpdatedAt)}
 }
 
 // adminRequestBaseURL is the address a v2 probe or save sends on: http://
@@ -509,7 +528,7 @@ func (b AdminRequestIntegrationBody) domain() (mediarequests.Integration, *Probl
 	if p != nil {
 		return mediarequests.Integration{}, p
 	}
-	return mediarequests.Integration{Name: b.Name, CapabilityID: b.CapabilityID, InstallationID: &id, SupportedMediaTypes: b.SupportedMediaTypes, PluginConfig: b.PluginConfig, Enabled: b.Enabled, BaseURL: baseURL, APIKeyRef: b.APIKey}, nil
+	return mediarequests.Integration{RequestOptions: b.RequestOptions, Name: b.Name, CapabilityID: b.CapabilityID, InstallationID: &id, SupportedMediaTypes: b.SupportedMediaTypes, PluginConfig: b.PluginConfig, Enabled: b.Enabled, BaseURL: baseURL, APIKeyRef: b.APIKey}, nil
 }
 func (reg *Registry) listAdminRequestIntegrations(ctx context.Context, cursors *Cursors, in *CursorListInput) (*AdminRequestIntegrationCollectionOutput, error) {
 	s, p := reg.adminRequestService()

@@ -12,6 +12,8 @@ type adminRequestDescriber interface {
 }
 
 type IntegrationDescription struct {
+	RequesterFields    []IntegrationRouteControl `json:"requester_fields,omitempty" doc:"Settings the administrator may let requesters change."`
+	ApproverFields     []IntegrationRouteControl `json:"approver_fields,omitempty" doc:"Settings the administrator may let approvers change."`
 	DisplayName        string                    `json:"display_name"`
 	MediaTypes         []string                  `json:"media_types"`
 	SupportsSeasons    bool                      `json:"supports_seasons"`
@@ -66,14 +68,22 @@ func (reg *Registry) describeAdminRequestIntegration(ctx context.Context, in *Ad
 	for _, v := range description.Variants {
 		out.Variants = append(out.Variants, IntegrationVariant(v))
 	}
-	for _, field := range description.RouteControls {
+	out.RouteControls = routeControlsOf(description.RouteControls)
+	out.RequesterFields = routeControlsOf(description.RequesterFields)
+	out.ApproverFields = routeControlsOf(description.ApproverFields)
+	return &AdminRequestDescriptionOutput{Body: out}, nil
+}
+
+func routeControlsOf(fields []mediarequests.IntegrationRouteControl) []IntegrationRouteControl {
+	var out []IntegrationRouteControl
+	for _, field := range fields {
 		item := IntegrationRouteControl{Key: field.Key, Label: field.Label, Control: field.Control, DynamicOptions: field.DynamicOptions}
 		for _, option := range field.Options {
 			item.Options = append(item.Options, AdminFormOption{Value: option.Value, Label: option.Label})
 		}
-		out.RouteControls = append(out.RouteControls, item)
+		out = append(out, item)
 	}
-	return &AdminRequestDescriptionOutput{Body: out}, nil
+	return out
 }
 
 // A draft uses "new" for a fresh connection, or the integration ID when
