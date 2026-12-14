@@ -28,7 +28,7 @@ func registerRequestSelections(reg *Registry, svc selectionService) {
 	operation := func(method, path, id, summary string) Operation {
 		op := humaOp(method, Prefix+"/requests/selections/{id}/"+path, id, requestsTag, summary)
 		op.Errors = []int{http.StatusNotFound, http.StatusConflict}
-		return Operation{Operation: op, Class: ClassProfileScoped, DemoRestricted: true, ServiceBacked: true, RetrySafety: RetrySafetyNonRetryable}
+		return Operation{Operation: op, Origins: grantedRefusedRequestChoice, Class: ClassProfileScoped, DemoRestricted: true, ServiceBacked: true, RetrySafety: RetrySafetyNonRetryable}
 	}
 	for _, follow := range []bool{true, false} {
 		op := operation(http.MethodPut, "follow", "followRequestSelection", "Follow this selection for the current profile.")

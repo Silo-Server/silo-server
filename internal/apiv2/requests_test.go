@@ -482,12 +482,56 @@ func TestRequestVersionIntent(t *testing.T) {
 }
 
 func TestPreparedSelectionWithdrawalByProfile(t *testing.T) {
-	r := &mediarequests.Request{RequestedByUserID: 1, RequestedByProfileID: "owner", Status: mediarequests.StatusQueued, Outcome: mediarequests.OutcomeActive,
+	r := &mediarequests.Request{RequestedByUserID: 1, RequestedByProfileID: "owner", GrantedAppKeyID: "app", Status: mediarequests.StatusQueued, Outcome: mediarequests.OutcomeActive,
 		Targets: []mediarequests.Target{{Status: mediarequests.StatusQueued, OperationKey: "op", Dispatch: "prepared"}}}
-	for _, v := range []mediarequests.Viewer{{UserID: 1, ProfileID: "owner"}, {UserID: 1, ProfileID: "sibling"}, {UserID: 2, ProfileID: "owner"}} {
-		got := mediaRequestOf(t.Context(), r, v)
-		if got.CanWithdrawPrepared != (v.UserID == 1 && v.ProfileID == "owner") {
-			t.Errorf("wrong profile withdrawal hint for %s", v.ProfileID)
+	for _, tc := range []struct {
+		viewer mediarequests.Viewer
+		want   bool
+	}{
+		{mediarequests.Viewer{UserID: 1, ProfileID: "owner"}, true},
+		{mediarequests.Viewer{UserID: 1, ProfileID: "sibling"}, false},
+		{mediarequests.Viewer{UserID: 2, ProfileID: "owner"}, false},
+		{mediarequests.Viewer{UserID: 1, ProfileID: "owner", GrantedAppKeyID: "app"}, true},
+		{mediarequests.Viewer{UserID: 1, ProfileID: "owner", GrantedAppKeyID: "other"}, false},
+	} {
+		if got := mediaRequestOf(t.Context(), r, tc.viewer); got.CanWithdrawPrepared != tc.want {
+			t.Errorf("wrong withdrawal hint for %+v", tc.viewer)
 		}
+	}
+}
+
+func TestGrantedAppRequestAttribution(t *testing.T) {
+	service := fixtureRequests()
+	deps := requestDeps(service)
+	lifecycle := new(selectionLifecycle)
+	deps.RequestLifecycle = lifecycle
+	h := newTestHandler(t, deps)
+	app := with(with(bearer(grantedAppToken), "X-Profile-Id", "p-owner"), "X-Silo-Client", "Fake Name")
+	rec := do(t, h, http.MethodPost, Prefix+"/requests", `{"media_type":"movie","tmdb_id":952,"title":"Example"}`, app)
+	viewer := service.lastViewer
+	if rec.Code != http.StatusCreated || viewer.GrantedAppKeyID == "" || viewer.GrantedAppName != "Example Player" || viewer.ProfileID != "p-owner" {
+		t.Fatalf("create: %d, viewer %+v", rec.Code, viewer)
+	}
+	for _, custom := range []string{`"intent":{"version":1,"selection":"uhd","offer":"stolen"}`, `"options":{"profile":"1"}`, `"options_offer":"stolen"`} {
+		body := `{"media_type":"movie","tmdb_id":952,"title":"Example",` + custom + `}`
+		if denied := do(t, h, http.MethodPost, Prefix+"/requests", body, app); denied.Code != http.StatusForbidden {
+			t.Errorf("connected app set %s: %d %s", custom, denied.Code, denied.Body)
+		}
+	}
+	service.requests[0].GrantedAppName = viewer.GrantedAppName
+	service.requests[0].GrantedAppKeyID = viewer.GrantedAppKeyID
+	rec = do(t, h, http.MethodGet, Prefix+"/requests/r-1", "", with(bearer(memberToken), "X-Profile-Id", "p-owner"))
+	var request MediaRequest
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &request) != nil || request.RequestedByApp != "Example Player" || strings.Contains(rec.Body.String(), viewer.GrantedAppKeyID) {
+		t.Fatalf("account view: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = do(t, h, http.MethodGet, Prefix+"/requests/status", "", app)
+	var status FeatureStatus
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &status) != nil || status.Allowed == nil || !*status.Allowed || status.FollowSupported || status.RemoveFailedSupported || status.WatchlistRequests || status.RequestSelectionsSupported || status.RequestVersionsSupported || status.RequestOptionsSupported {
+		t.Fatalf("app status: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = do(t, h, http.MethodPost, Prefix+"/requests/r-1/cancel", "{}", app)
+	if rec.Code != http.StatusOK || lifecycle.viewer != viewer {
+		t.Fatalf("cancel: %d, viewer %+v", rec.Code, lifecycle.viewer)
 	}
 }

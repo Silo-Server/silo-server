@@ -677,6 +677,12 @@
       "value": "\u200F\u202EToo many requests. Wait a moment and try again.\u202C"
     }
   ],
+  "error.recent_sign_in_required": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESign in again, then try again right away.\u202C"
+    }
+  ],
   "error.request_timeout": [
     {
       "type": 0,
@@ -2742,7 +2748,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "\u200F\u202EChoose which spoken language Silo should prefer first.\u202C"
+      "value": "\u200F\u202EChoose which spoken language Silo plays first. Original language picks the language each title was made in.\u202C"
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2754,7 +2760,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "\u200F\u202ENo preference\u202C"
+      "value": "\u200F\u202EOriginal language\u202C"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [
@@ -4145,6 +4151,108 @@
       "value": "\u200F\u202EStop shuffling\u202C"
     }
   ],
+  "watchParty.activity.joined": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E joined the party\u202C"
+    }
+  ],
+  "watchParty.activity.left": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E left the party\u202C"
+    }
+  ],
+  "watchParty.activity.pause": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E paused\u202C"
+    }
+  ],
+  "watchParty.activity.play": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E resumed playback\u202C"
+    }
+  ],
+  "watchParty.activity.seek": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E jumped to \u202C"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.activity.skipIntro": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E skipped the intro\u202C"
+    }
+  ],
+  "watchParty.activity.skipRecap": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E skipped the recap\u202C"
+    }
+  ],
   "watchParty.button.imReady": [
     {
       "type": 0,
@@ -4167,6 +4275,172 @@
     {
       "type": 0,
       "value": "\u200F\u202EEnd Party\u202C"
+    }
+  ],
+  "watchParty.next.after": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAfter an episode\u202C"
+    }
+  ],
+  "watchParty.next.auto": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPlay next episode automatically\u202C"
+    }
+  ],
+  "watchParty.next.cancel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECancel\u202C"
+    }
+  ],
+  "watchParty.next.controls": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPlayback controls\u202C"
+    }
+  ],
+  "watchParty.next.countdown": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPlaying in \u202C"
+    },
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": "\u202Es\u202C"
+    }
+  ],
+  "watchParty.next.everyone": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEveryone\u202C"
+    }
+  ],
+  "watchParty.next.hidden": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHidden from your Watch Party picks\u202C"
+    }
+  ],
+  "watchParty.next.hide": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHide for me\u202C"
+    }
+  ],
+  "watchParty.next.hostOnly": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHost only\u202C"
+    }
+  ],
+  "watchParty.next.legacy": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EGuests can play and pause\u202C"
+    }
+  ],
+  "watchParty.next.limited": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOnly the host can seek\u202C"
+    }
+  ],
+  "watchParty.next.personal": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EContinue Watching\u202C"
+    }
+  ],
+  "watchParty.next.playNow": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPlay now\u202C"
+    }
+  ],
+  "watchParty.next.preparing": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPreparing the next episode…\u202C"
+    }
+  ],
+  "watchParty.next.ready": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "ready"
+    },
+    {
+      "type": 0,
+      "value": "\u202E of \u202C"
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": "\u202E ready\u202C"
+    }
+  ],
+  "watchParty.next.restart": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EStart from beginning\u202C"
+    }
+  ],
+  "watchParty.next.resume": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EResume at \u202C"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.next.sharedControls": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEveryone can play, pause, seek and skip intros\u202C"
+    }
+  ],
+  "watchParty.next.starting": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EStarting…\u202C"
+    }
+  ],
+  "watchParty.next.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUp next for everyone\u202C"
+    }
+  ],
+  "watchParty.next.together": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EContinue Together\u202C"
+    }
+  ],
+  "watchParty.next.undo": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUndo\u202C"
+    }
+  ],
+  "watchParty.next.wait": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWait for host\u202C"
     }
   ],
   "watchParty.options.everyoneVotes": [
@@ -80074,6 +80348,18 @@
       "value": "\u200F\u202ESave to library\u202C"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose how subtitles look and when they appear. Existing profiles keep their settings.\u202C"
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESubtitles for new profiles\u202C"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -88162,6 +88448,18 @@
       "value": "\u200F\u202EPoster requests\u202C"
     }
   ],
+  "web.admin.settings.security.endpoint.keyChallenge": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo app sign-in: challenge\u202C"
+    }
+  ],
+  "web.admin.settings.security.endpoint.keySignIn": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo app sign-in: sign in and add devices\u202C"
+    }
+  ],
   "web.admin.settings.security.endpoint.login": [
     {
       "type": 0,
@@ -88178,6 +88476,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EChange password\u202C"
+    }
+  ],
+  "web.admin.settings.security.endpoint.profileSet": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo app: profile changes\u202C"
     }
   ],
   "web.admin.settings.security.endpoint.setup": [
@@ -88370,6 +88674,394 @@
     {
       "type": 0,
       "value": "\u200F\u202ESecurity\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.createLinkFor": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECreate a sign-in link for \u202C"
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPeople sign in with the Silo app on devices they’ve added, without a password, and a change here applies as soon as you confirm it.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.group": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo app\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESign in with the Silo app\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkNeedsPublicUrl": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESet a public server URL before creating a sign-in link.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkReady": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESign-in link ready until \u202C"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkRestricted": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYou can’t create a sign-in link for this account. Review its sign-in settings.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkUnavailable": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPassword sign-in is off, so this account can’t use a sign-in link. \u202C"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "\u202ELink a sign-in provider account\u202C"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "\u202E for it, or turn password sign-in back on and give it a password.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t check who still needs a way to sign in.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listLoading": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChecking who still needs a way to sign in…\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnother": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMake another link\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnotherFor": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMake another sign-in link for \u202C"
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noLiveLink": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo live sign-in link\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noOtherWay": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo password or sign-in provider account\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.afterNote": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EA link works once, for 24 hours. Anyone who doesn’t set a password before it expires needs another link from you.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.changed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESomeone’s sign-in changed in the meantime: a link was used or expired, or someone new now signs in only with the Silo app. The list is up to date again: make a link where one is missing.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.confirm": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETurn off\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.effect": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETurning this off will sign out every device signed in with the Silo app.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissing": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETurn off becomes available once every account above has a sign-in link.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissingPasswordsOff": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETurn off becomes available once every account above has a sign-in link or a sign-in provider account.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loadFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t check which accounts sign in only with the Silo app, so it can’t be turned off yet.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loading": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChecking which accounts sign in only with the Silo app…\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.nobody": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEvery account has another way to sign in.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.notEnded": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDevices those people approved from a Silo app device keep their own sessions: a TV, a Jellyfin app paired with Quick Connect, or a remote-playback handoff. To sign them out, \u202C"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "\u202Eend that account’s sessions\u202C"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "\u202E in Users.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownSession": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYou’re signed in here with the Silo app, so turning it off signs you out of this page too. You’ll need a password or the sign-in provider to sign in again.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownerProtected": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe server owner is signed in with the Silo app right now. Turning it off would sign them out, so only the owner can turn it off while they are.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.some": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E account signs in only with the Silo app.\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E accounts sign in only with the Silo app.\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "\u202E Create a sign-in link for each, so they can set a password.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.somePasswordsOff": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E account signs in only with the Silo app.\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E accounts sign in only with the Silo app.\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "\u202E Password sign-in is off, so only a break-glass administrator can use a sign-in link. Everyone else needs a sign-in provider account.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETurn off sign in with the Silo app?\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.working": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETurning off…\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.confirm": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETurn on\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDevices with a Silo app key sign back in by themselves. Nobody needs to do anything.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETurn on sign in with the Silo app?\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.working": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETurning on…\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.saveFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t change this setting. Try again.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.settingsChanged": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe settings changed elsewhere since this page loaded. The page has the latest settings now. If you have unsaved changes on this page, discard them first, then try again.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplain": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThese accounts signed in only with the Silo app. Each needs a password, which a sign-in link lets the person set, or a sign-in provider account.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplainPasswordsOff": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThese accounts signed in only with the Silo app. Password sign-in is off, so each needs a sign-in provider account; only a break-glass administrator can use a sign-in link to set a password.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E person hasn’t got back in yet\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E people haven’t got back in yet\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOff": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESign in with the Silo app is off. Devices that used it are signed out.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOn": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESign in with the Silo app is on.\u202C"
     }
   ],
   "web.admin.settings.signIn.configField.clear": [
@@ -89550,6 +90242,60 @@
       "value": "\u200F\u202ELet users create API keys\u202C"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.blockedExplain": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPassword sign-in can't be turned off while these accounts are listed. Link each one to a \u202C"
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "\u202E account from its page in Users, or give a break-glass admin a password.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.blockedHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E account would be left with only Silo app keys, or no way in\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E accounts would be left with only Silo app keys, or no way in\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.confirm": [
     {
       "type": 0,
@@ -89568,6 +90314,20 @@
     {
       "type": 0,
       "value": "\u202E.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.keysOnlyExplain": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWhile password sign-in is off, only break-glass administrators can sign in with a password. You can still set a password for other accounts, but they can use it only after you turn password sign-in back on. Link each account to a \u202C"
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "\u202E account before continuing. Revoking its app keys would leave it without a way to sign in.\u202C"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.linkAutoCreate": [
@@ -89636,6 +90396,22 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProvider": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELink a provider account\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProviderFor": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELink a provider account for \u202C"
+    },
+    {
+      "type": 1,
+      "value": "username"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.loadFailed": [
@@ -89756,6 +90532,32 @@
       "value": "\u200F\u202EEvery account can still sign in after this.\u202C"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.passwordWontHelp": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EUnless this person is a break-glass administrator, they won’t be able to sign in with a password while password sign-in is off.\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EOnly break-glass administrators will be able to sign in with a password while password sign-in is off.\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.administrator": [
     {
       "type": 0,
@@ -89768,10 +90570,22 @@
       "value": "\u200F\u202EEmail matching is off\u202C"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.reason.keysOnly": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOnly app keys would sign it in\u202C"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.noEmail": [
     {
       "type": 0,
       "value": "\u200F\u202ENo email\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.reason.noWayIn": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn't sign in at all\u202C"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.sessions": [
@@ -92590,6 +93404,150 @@
     {
       "type": 0,
       "value": "\u200F\u202EUser ID\u202C"
+    }
+  ],
+  "web.admin.subtitleJobs.auto": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAutomatic\u202C"
+    }
+  ],
+  "web.admin.subtitleJobs.both": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETranscription and translation\u202C"
+    }
+  ],
+  "web.admin.subtitleJobs.cancel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECancel subtitle job for \u202C"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.subtitleJobs.cancelError": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t cancel the subtitle job.\u202C"
+    }
+  ],
+  "web.admin.subtitleJobs.completed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECompleted\u202C"
+    }
+  ],
+  "web.admin.subtitleJobs.day": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELast 24 hours\u202C"
+    }
+  ],
+  "web.admin.subtitleJobs.empty": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo completed or failed jobs in this period.\u202C"
+    }
+  ],
+  "web.admin.subtitleJobs.failed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFailed\u202C"
+    }
+  ],
+  "web.admin.subtitleJobs.file": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFile \u202C"
+    },
+    {
+      "type": 1,
+      "value": "id"
+    }
+  ],
+  "web.admin.subtitleJobs.historyError": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t load subtitle job history.\u202C"
+    }
+  ],
+  "web.admin.subtitleJobs.languages": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETop languages by completed jobs\u202C"
+    }
+  ],
+  "web.admin.subtitleJobs.loadError": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t load subtitle jobs.\u202C"
+    }
+  ],
+  "web.admin.subtitleJobs.month": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELast 30 days\u202C"
+    }
+  ],
+  "web.admin.subtitleJobs.more": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EShow more jobs\u202C"
+    }
+  ],
+  "web.admin.subtitleJobs.period": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETime period\u202C"
+    }
+  ],
+  "web.admin.subtitleJobs.recent": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERecent jobs\u202C"
+    }
+  ],
+  "web.admin.subtitleJobs.requester": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequested by \u202C"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.subtitleJobs.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAI subtitle jobs\u202C"
+    }
+  ],
+  "web.admin.subtitleJobs.transcribe": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETranscription\u202C"
+    }
+  ],
+  "web.admin.subtitleJobs.translate": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETranslation\u202C"
+    }
+  ],
+  "web.admin.subtitleJobs.unknownRequester": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUnknown requester\u202C"
+    }
+  ],
+  "web.admin.subtitleJobs.week": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELast 7 days\u202C"
     }
   ],
   "web.admin.subtitles.page.loadFailed": [
@@ -101822,7 +102780,7 @@
     },
     {
       "type": 0,
-      "value": "\u202E’s phone has been asked to sync.\u202C"
+      "value": "\u202E’s device has been asked to sync.\u202C"
     }
   ],
   "web.admin.users.detail.profiles.setEdits.noticeNextSync": [
@@ -101850,7 +102808,7 @@
     },
     {
       "type": 0,
-      "value": "\u202E’s phone has been asked to sync.\u202C"
+      "value": "\u202E’s device has been asked to sync.\u202C"
     }
   ],
   "web.admin.users.detail.profiles.setEdits.removedBy": [
@@ -103357,13 +104315,13 @@
   "web.admin.users.signInLinkDialog.emailUnconfirmed": [
     {
       "type": 0,
-      "value": "\u200F\u202EThe mail server did not confirm delivery. The link below still works: copy it and send it another way.\u202C"
+      "value": "\u200F\u202EThe mail server didn’t confirm delivery. The link below still works: copy it and send it another way.\u202C"
     }
   ],
   "web.admin.users.signInLinkDialog.failed": [
     {
       "type": 0,
-      "value": "\u200F\u202ECould not create a sign-in link.\u202C"
+      "value": "\u200F\u202ECouldn’t create a sign-in link.\u202C"
     }
   ],
   "web.admin.users.signInLinkDialog.linkShare": [
@@ -103399,7 +104357,7 @@
     },
     {
       "type": 0,
-      "value": "\u202E to sign in with the provider on this server's site, then use Open in Silo in their account settings.\u202C"
+      "value": "\u202E to sign in with the provider on this server’s site, then use Open in Silo in their account settings.\u202C"
     }
   ],
   "web.admin.users.signInLinkDialog.title": [
@@ -105326,6 +106284,24 @@
       "value": "\u200F\u202EApprove sign-in\u202C"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": "\u202E on \u202C"
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -105368,6 +106344,12 @@
       "value": "\u200F\u202EPress Open Silo to continue in the Silo app on this device. If the app isn’t installed, install it, come back to this tab and press Open Silo again.\u202C"
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEnter the code manually\u202C"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -105378,6 +106360,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EOpen Silo\u202C"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EScan or enter a code instead\u202C"
     }
   ],
   "web.auth.appCode.renew": [
@@ -105402,6 +106390,18 @@
     {
       "type": 0,
       "value": "\u200F\u202EScan this with the scanner in the Silo app, or type or copy the server address and code below.\u202C"
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EScan with the Silo app to create your account. Anyone with this code can join in your place. Keep it private.\u202C"
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EScan with the Silo app to sign in. Anyone with this code can sign in to this account. Keep it private.\u202C"
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -147785,6 +148785,12 @@
       "value": "\u200F\u202ESaving...\u202C"
     }
   ],
+  "web.profiles.editor.sharedPinDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESet the avatar, name, and access rules. Only the account holder can change a synced PIN.\u202C"
+    }
+  ],
   "web.profiles.editor.titleEdit": [
     {
       "type": 0,
@@ -151567,6 +152573,30 @@
       "value": "\u200F\u202EAccessibility\u202C"
     }
   ],
+  "web.settings.account.password.add": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESet password\u202C"
+    }
+  ],
+  "web.settings.account.password.addDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis account has no password yet. Set one to sign in on this server's site and in apps that ask for a password.\u202C"
+    }
+  ],
+  "web.settings.account.password.added": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPassword set. You can now sign in with it.\u202C"
+    }
+  ],
+  "web.settings.account.password.adding": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESetting…\u202C"
+    }
+  ],
   "web.settings.account.password.change": [
     {
       "type": 0,
@@ -151607,6 +152637,18 @@
     {
       "type": 0,
       "value": "\u200F\u202EOnly the primary profile can change the shared account password. Your current password is required.\u202C"
+    }
+  ],
+  "web.settings.account.password.error.addFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFailed to set the password.\u202C"
+    }
+  ],
+  "web.settings.account.password.error.alreadySet": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis account already has a password. You can change it on this page.\u202C"
     }
   ],
   "web.settings.account.password.error.failed": [
@@ -152747,6 +153789,20 @@
       "value": "\u200F\u202ERemove device\u202C"
     }
   ],
+  "web.settings.appKeys.confirm.removeAppDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERemoving \u202C"
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "\u202E signs it out and stops future downloads. Files already saved may remain on the device. To use this app again, allow it in Silo Sync.\u202C"
+    }
+  ],
   "web.settings.appKeys.confirm.removeDescription": [
     {
       "type": 0,
@@ -153002,7 +154058,7 @@
   "web.settings.appKeys.row.kindApp": [
     {
       "type": 0,
-      "value": "\u200F\u202EOther app\u202C"
+      "value": "\u200F\u202EThird-party\u202C"
     }
   ],
   "web.settings.appKeys.row.kindDevice": [
@@ -158449,6 +159505,12 @@
       "value": "\u200F\u202EEnter the main profile’s PIN to get a code for the Silo app.\u202C"
     }
   ],
+  "web.settings.openInSilo.providerRequired": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESign in with your provider on this site, then try Open in Silo again.\u202C"
+    }
+  ],
   "web.settings.openInSilo.title": [
     {
       "type": 0,
@@ -161578,7 +162640,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "\u200F\u202ESign in again to manage your devices\u202C"
+      "value": "\u200F\u202ETo keep watching here, manage your devices in the Silo app or sign in to this server in a private browser window.\u202C"
     }
   ],
   "web.settings.signInAgain.useApp": [

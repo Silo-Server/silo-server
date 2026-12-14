@@ -359,7 +359,8 @@ func (r *Repository) CreateRequest(ctx context.Context, input CreateRequestRecor
 			DELETE FROM media_requests
 			WHERE id = ANY($1) AND requested_by_user_id = $2
 			  AND requested_by_profile_id = $3 AND outcome = 'failed'
-			  AND `+deliveredNothing, failed, input.Requester.UserID, input.Requester.ProfileID); err != nil {
+			  AND ($4 = '' OR granted_app_key_id = $4)
+			  AND `+deliveredNothing, failed, input.Requester.UserID, input.Requester.ProfileID, input.Requester.GrantedAppKeyID); err != nil {
 			return nil, fmt.Errorf("replace failed requests: %w", err)
 		}
 	}
@@ -414,20 +415,21 @@ func (r *Repository) insertRequest(
 			id, provider, media_type, tmdb_id, tvdb_id, imdb_id, title, year,
 			overview, poster_path, backdrop_path, status, outcome,
 			requested_by_user_id, requested_by_profile_id, is_anime, created_at, updated_at, approved_at,
-			routing_facts, seasons, source, season_details, automatic_seasons, requester_choices, last_error
+			routing_facts, seasons, source, season_details, automatic_seasons, requester_choices, last_error, granted_app_key_id, granted_app_name
 		)
 		VALUES (
 			$1, 'tmdb', $2, $3, $4, $5, $6, $7,
 			$8, $9, $10, $11, $12,
 			$13, $14, $15, $16, $16, $17,
-			$18, $19, $20, $21, $22, $23, $24
+			$18, $19, $20, $21, $22, $23, $24, $25, $26
 		)
 		RETURNING `+requestColumns(), input.ID, input.Input.MediaType, input.Input.TMDBID, tvdbID,
 		strings.TrimSpace(input.Input.IMDbID), strings.TrimSpace(input.Input.Title), year,
 		strings.TrimSpace(input.Input.Overview), strings.TrimSpace(input.Input.PosterPath),
 		strings.TrimSpace(input.Input.BackdropPath), status, outcome,
 		input.Requester.UserID, input.Requester.ProfileID, input.IsAnime, now, approvedAt,
-		facts, nonNilSeasons(input.Input.Seasons), requestSource(input.Input.Source), details, input.Input.AutomaticSeasons, input.RequesterChoices, reason)
+		facts, nonNilSeasons(input.Input.Seasons), requestSource(input.Input.Source), details, input.Input.AutomaticSeasons, input.RequesterChoices, reason,
+		input.Requester.GrantedAppKeyID, input.Requester.GrantedAppName)
 	req, err := scanRequest(row)
 	if err != nil {
 		return nil, fmt.Errorf("insert request: %w", err)
@@ -1811,7 +1813,7 @@ func requestColumns() string {
 	        overview, poster_path, backdrop_path, status, outcome,
 	        requested_by_user_id, requested_by_profile_id, is_anime,
 	        last_error, created_at, updated_at, approved_at, completed_at,
-	        submit_attempts, submit_lease_until, next_submit_at, outcome_reason, routing_facts, seasons, source, season_details, automatic_seasons, requester_choices`
+	        submit_attempts, submit_lease_until, next_submit_at, outcome_reason, routing_facts, seasons, source, season_details, automatic_seasons, requester_choices, granted_app_key_id, granted_app_name`
 }
 
 type requestScanner interface {
@@ -1854,6 +1856,8 @@ func scanRequest(row requestScanner) (*Request, error) {
 		&req.Source,
 		&rawDetails,
 		&req.AutomaticSeasons, &req.RequesterChoices,
+		&req.GrantedAppKeyID,
+		&req.GrantedAppName,
 	); err != nil {
 		return nil, err
 	}

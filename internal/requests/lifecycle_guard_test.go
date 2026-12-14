@@ -1203,3 +1203,24 @@ func TestRequestDetailSnapshotDatabase(t *testing.T) {
 		t.Fatalf("after commit: %+v %v", latest, err)
 	}
 }
+
+func TestGrantedAppRequestOwnershipDatabase(t *testing.T) {
+	repo, pool := lifecycleTestRepository(t)
+	ctx := t.Context()
+	viewer := Viewer{UserID: 1, ProfileID: "one", GrantedAppKeyID: "first", GrantedAppName: "Example Player"}
+	record := CreateRequestRecord{ID: "original", Input: CreateRequestInput{MediaType: MediaTypeMovie, TMDBID: 17, Title: "A movie"}, Status: StatusPending, Outcome: OutcomeActive, Requester: viewer}
+	if _, err := repo.CreateRequest(ctx, record); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE media_requests SET outcome='failed' WHERE id='original'"); err != nil {
+		t.Fatal(err)
+	}
+	record.ID, record.Requester.GrantedAppKeyID, record.ReplaceFailed = "replacement", "second", true
+	if _, err := repo.CreateRequest(ctx, record); err != nil {
+		t.Fatal(err)
+	}
+	original, err := repo.GetRequest(ctx, "original")
+	if err != nil || original.GrantedAppKeyID != "first" || original.GrantedAppName != "Example Player" {
+		t.Fatalf("request history lost: %+v %v", original, err)
+	}
+}

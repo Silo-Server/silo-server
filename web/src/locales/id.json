@@ -677,6 +677,12 @@
       "value": "Terlalu banyak permintaan. Tunggu sebentar lalu coba lagi."
     }
   ],
+  "error.recent_sign_in_required": [
+    {
+      "type": 0,
+      "value": "Masuk lagi, lalu segera coba lagi."
+    }
+  ],
   "error.request_timeout": [
     {
       "type": 0,
@@ -2685,7 +2691,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "Pilih bahasa lisan yang harus diutamakan Silo."
+      "value": "Pilih bahasa lisan yang diputar Silo terlebih dahulu. Bahasa asli memilih bahasa pembuatan setiap judul."
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2697,7 +2703,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "Tidak ada preferensi"
+      "value": "Bahasa asli"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [
@@ -4088,6 +4094,80 @@
       "value": "Hentikan putar acak"
     }
   ],
+  "watchParty.activity.joined": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " bergabung ke Watch Party"
+    }
+  ],
+  "watchParty.activity.left": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " keluar dari Watch Party"
+    }
+  ],
+  "watchParty.activity.pause": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " menjeda"
+    }
+  ],
+  "watchParty.activity.play": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " melanjutkan pemutaran"
+    }
+  ],
+  "watchParty.activity.seek": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " melompat ke "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.activity.skipIntro": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " melewati intro"
+    }
+  ],
+  "watchParty.activity.skipRecap": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " melewati rekap"
+    }
+  ],
   "watchParty.button.imReady": [
     {
       "type": 0,
@@ -4110,6 +4190,168 @@
     {
       "type": 0,
       "value": "Akhiri Watch Party"
+    }
+  ],
+  "watchParty.next.after": [
+    {
+      "type": 0,
+      "value": "Setelah episode"
+    }
+  ],
+  "watchParty.next.auto": [
+    {
+      "type": 0,
+      "value": "Putar episode berikutnya secara otomatis"
+    }
+  ],
+  "watchParty.next.cancel": [
+    {
+      "type": 0,
+      "value": "Batal"
+    }
+  ],
+  "watchParty.next.controls": [
+    {
+      "type": 0,
+      "value": "Kontrol pemutaran"
+    }
+  ],
+  "watchParty.next.countdown": [
+    {
+      "type": 0,
+      "value": "Diputar dalam "
+    },
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": " dtk"
+    }
+  ],
+  "watchParty.next.everyone": [
+    {
+      "type": 0,
+      "value": "Semua orang"
+    }
+  ],
+  "watchParty.next.hidden": [
+    {
+      "type": 0,
+      "value": "Disembunyikan dari pilihan Watch Party Anda"
+    }
+  ],
+  "watchParty.next.hide": [
+    {
+      "type": 0,
+      "value": "Sembunyikan untuk saya"
+    }
+  ],
+  "watchParty.next.hostOnly": [
+    {
+      "type": 0,
+      "value": "Hanya host"
+    }
+  ],
+  "watchParty.next.legacy": [
+    {
+      "type": 0,
+      "value": "Tamu dapat memutar dan menjeda"
+    }
+  ],
+  "watchParty.next.limited": [
+    {
+      "type": 0,
+      "value": "Hanya host yang dapat melompat ke posisi lain"
+    }
+  ],
+  "watchParty.next.personal": [
+    {
+      "type": 0,
+      "value": "Lanjutkan menonton"
+    }
+  ],
+  "watchParty.next.playNow": [
+    {
+      "type": 0,
+      "value": "Putar sekarang"
+    }
+  ],
+  "watchParty.next.preparing": [
+    {
+      "type": 0,
+      "value": "Menyiapkan episode berikutnya…"
+    }
+  ],
+  "watchParty.next.ready": [
+    {
+      "type": 1,
+      "value": "ready"
+    },
+    {
+      "type": 0,
+      "value": " dari "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": " siap"
+    }
+  ],
+  "watchParty.next.restart": [
+    {
+      "type": 0,
+      "value": "Mulai dari awal"
+    }
+  ],
+  "watchParty.next.resume": [
+    {
+      "type": 0,
+      "value": "Lanjutkan di "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.next.sharedControls": [
+    {
+      "type": 0,
+      "value": "Semua orang dapat memutar, menjeda, melompat ke posisi lain, dan melewati intro"
+    }
+  ],
+  "watchParty.next.starting": [
+    {
+      "type": 0,
+      "value": "Memulai…"
+    }
+  ],
+  "watchParty.next.title": [
+    {
+      "type": 0,
+      "value": "Selanjutnya untuk semua"
+    }
+  ],
+  "watchParty.next.together": [
+    {
+      "type": 0,
+      "value": "Lanjutkan bersama"
+    }
+  ],
+  "watchParty.next.undo": [
+    {
+      "type": 0,
+      "value": "Urungkan"
+    }
+  ],
+  "watchParty.next.wait": [
+    {
+      "type": 0,
+      "value": "Tunggu host"
     }
   ],
   "watchParty.options.everyoneVotes": [
@@ -68767,6 +69009,18 @@
       "value": "Simpan ke perpustakaan"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Pilih tampilan subtitel dan kapan subtitel muncul. Profil yang sudah ada tetap menggunakan pengaturannya."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Subtitel untuk profil baru"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -76468,6 +76722,18 @@
       "value": "Permintaan poster"
     }
   ],
+  "web.admin.settings.security.endpoint.keyChallenge": [
+    {
+      "type": 0,
+      "value": "Masuk aplikasi Silo: tantangan"
+    }
+  ],
+  "web.admin.settings.security.endpoint.keySignIn": [
+    {
+      "type": 0,
+      "value": "Masuk aplikasi Silo: masuk dan tambahkan perangkat"
+    }
+  ],
   "web.admin.settings.security.endpoint.login": [
     {
       "type": 0,
@@ -76484,6 +76750,12 @@
     {
       "type": 0,
       "value": "Ubah kata sandi"
+    }
+  ],
+  "web.admin.settings.security.endpoint.profileSet": [
+    {
+      "type": 0,
+      "value": "Aplikasi Silo: perubahan profil"
     }
   ],
   "web.admin.settings.security.endpoint.setup": [
@@ -76676,6 +76948,345 @@
     {
       "type": 0,
       "value": "Keamanan"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.createLinkFor": [
+    {
+      "type": 0,
+      "value": "Buat tautan masuk untuk "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.description": [
+    {
+      "type": 0,
+      "value": "Pengguna masuk dengan aplikasi Silo di perangkat yang telah mereka tambahkan, tanpa kata sandi, dan perubahan di sini langsung berlaku setelah Anda mengonfirmasinya."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.group": [
+    {
+      "type": 0,
+      "value": "Aplikasi Silo"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.label": [
+    {
+      "type": 0,
+      "value": "Masuk dengan aplikasi Silo"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkNeedsPublicUrl": [
+    {
+      "type": 0,
+      "value": "Tetapkan URL server publik sebelum membuat tautan masuk."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkReady": [
+    {
+      "type": 0,
+      "value": "Tautan masuk siap hingga "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkRestricted": [
+    {
+      "type": 0,
+      "value": "Anda tidak dapat membuat tautan masuk untuk akun ini. Tinjau pengaturan masuk akun ini."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkUnavailable": [
+    {
+      "type": 0,
+      "value": "Masuk dengan kata sandi dinonaktifkan, sehingga akun ini tidak dapat menggunakan tautan masuk. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Tautkan akun penyedia masuk"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " untuk akun ini, atau aktifkan kembali masuk dengan kata sandi dan berikan kata sandi untuk akun ini."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memeriksa siapa yang masih memerlukan cara untuk masuk."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listLoading": [
+    {
+      "type": 0,
+      "value": "Memeriksa siapa yang masih memerlukan cara untuk masuk…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnother": [
+    {
+      "type": 0,
+      "value": "Buat tautan lain"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnotherFor": [
+    {
+      "type": 0,
+      "value": "Buat tautan masuk lain untuk "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noLiveLink": [
+    {
+      "type": 0,
+      "value": "Tidak ada tautan masuk aktif"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noOtherWay": [
+    {
+      "type": 0,
+      "value": "Tanpa kata sandi atau akun penyedia masuk"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.afterNote": [
+    {
+      "type": 0,
+      "value": "Tautan hanya berlaku sekali, selama 24 jam. Siapa pun yang belum menetapkan kata sandi sebelum tautan kedaluwarsa memerlukan tautan lain dari Anda."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.changed": [
+    {
+      "type": 0,
+      "value": "Cara masuk seseorang berubah sementara itu: tautan telah digunakan atau kedaluwarsa, atau ada pengguna baru yang kini hanya masuk dengan aplikasi Silo. Daftar sudah diperbarui: buat tautan untuk akun yang belum memilikinya."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Nonaktifkan"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.effect": [
+    {
+      "type": 0,
+      "value": "Menonaktifkan opsi ini akan mengeluarkan setiap perangkat yang masuk dengan aplikasi Silo."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissing": [
+    {
+      "type": 0,
+      "value": "Tombol Nonaktifkan tersedia setelah setiap akun di atas memiliki tautan masuk."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissingPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Tombol Nonaktifkan tersedia setelah setiap akun di atas memiliki tautan masuk atau akun penyedia masuk."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loadFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memeriksa akun mana yang hanya masuk dengan aplikasi Silo, sehingga fitur ini belum dapat dinonaktifkan."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loading": [
+    {
+      "type": 0,
+      "value": "Memeriksa akun mana yang hanya masuk dengan aplikasi Silo…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.nobody": [
+    {
+      "type": 0,
+      "value": "Setiap akun memiliki cara lain untuk masuk."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.notEnded": [
+    {
+      "type": 0,
+      "value": "Perangkat yang disetujui pengguna tersebut dari perangkat aplikasi Silo tetap memiliki sesi sendiri: TV, aplikasi Jellyfin yang dipasangkan dengan Quick Connect, atau pengalihan pemutaran jarak jauh. Untuk mengeluarkan perangkat itu, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "akhiri sesi akun itu"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " di Pengguna."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownSession": [
+    {
+      "type": 0,
+      "value": "Anda masuk di sini dengan aplikasi Silo, sehingga menonaktifkannya juga akan mengeluarkan Anda dari halaman ini. Anda memerlukan kata sandi atau penyedia masuk untuk masuk lagi."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownerProtected": [
+    {
+      "type": 0,
+      "value": "Pemilik server sedang masuk dengan aplikasi Silo. Menonaktifkannya akan mengeluarkan pemilik, sehingga hanya pemilik yang dapat menonaktifkannya selama pemilik masih masuk."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.some": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " akun hanya masuk dengan aplikasi Silo."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Buat tautan masuk untuk setiap akun agar mereka dapat menetapkan kata sandi."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.somePasswordsOff": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " akun hanya masuk dengan aplikasi Silo."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Masuk dengan kata sandi dinonaktifkan, sehingga hanya administrator darurat yang dapat menggunakan tautan masuk. Pengguna lain memerlukan akun penyedia masuk."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.title": [
+    {
+      "type": 0,
+      "value": "Nonaktifkan masuk dengan aplikasi Silo?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.working": [
+    {
+      "type": 0,
+      "value": "Menonaktifkan…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Aktifkan"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.description": [
+    {
+      "type": 0,
+      "value": "Perangkat dengan kunci aplikasi Silo akan masuk kembali dengan sendirinya. Tidak ada yang perlu dilakukan."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.title": [
+    {
+      "type": 0,
+      "value": "Aktifkan masuk dengan aplikasi Silo?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.working": [
+    {
+      "type": 0,
+      "value": "Mengaktifkan…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.saveFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat mengubah pengaturan ini. Coba lagi."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.settingsChanged": [
+    {
+      "type": 0,
+      "value": "Pengaturan diubah di tempat lain sejak halaman ini dimuat. Halaman kini menampilkan pengaturan terbaru. Jika ada perubahan yang belum disimpan di halaman ini, buang perubahan itu terlebih dahulu, lalu coba lagi."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplain": [
+    {
+      "type": 0,
+      "value": "Akun berikut hanya masuk dengan aplikasi Silo. Setiap akun memerlukan kata sandi, yang dapat ditetapkan pemiliknya melalui tautan masuk, atau akun penyedia masuk."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplainPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Akun berikut hanya masuk dengan aplikasi Silo. Masuk dengan kata sandi dinonaktifkan, sehingga setiap akun memerlukan akun penyedia masuk; hanya administrator darurat yang dapat menggunakan tautan masuk untuk menetapkan kata sandi."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " orang belum dapat masuk kembali"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOff": [
+    {
+      "type": 0,
+      "value": "Masuk dengan aplikasi Silo dinonaktifkan. Perangkat yang menggunakannya telah dikeluarkan."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOn": [
+    {
+      "type": 0,
+      "value": "Masuk dengan aplikasi Silo diaktifkan."
     }
   ],
   "web.admin.settings.signIn.configField.clear": [
@@ -77745,6 +78356,41 @@
       "value": "Izinkan pengguna membuat kunci API"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.blockedExplain": [
+    {
+      "type": 0,
+      "value": "Masuk dengan kata sandi tidak dapat dinonaktifkan selama akun berikut masih tercantum. Tautkan setiap akun ke akun "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " dari halamannya di Pengguna, atau berikan kata sandi kepada admin darurat."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.blockedHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " akun hanya akan memiliki kunci aplikasi Silo, atau tidak dapat masuk sama sekali"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.confirm": [
     {
       "type": 0,
@@ -77763,6 +78409,20 @@
     {
       "type": 0,
       "value": "."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.keysOnlyExplain": [
+    {
+      "type": 0,
+      "value": "Selama masuk dengan kata sandi dinonaktifkan, hanya administrator darurat yang dapat masuk dengan kata sandi. Anda tetap dapat menetapkan kata sandi untuk akun lain, tetapi akun itu baru dapat menggunakannya setelah Anda mengaktifkan kembali masuk dengan kata sandi. Tautkan setiap akun ke akun "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " sebelum melanjutkan. Mencabut kunci aplikasi akun itu akan membuatnya tidak memiliki cara untuk masuk."
     }
   ],
   "web.admin.settings.signIn.passwordsOff.linkAutoCreate": [
@@ -77808,6 +78468,22 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProvider": [
+    {
+      "type": 0,
+      "value": "Tautkan akun penyedia"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProviderFor": [
+    {
+      "type": 0,
+      "value": "Tautkan akun penyedia untuk "
+    },
+    {
+      "type": 1,
+      "value": "username"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.loadFailed": [
@@ -77894,6 +78570,24 @@
       "value": "Setiap akun tetap dapat masuk setelah ini."
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.passwordWontHelp": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Hanya administrator darurat yang dapat masuk dengan kata sandi selama masuk dengan kata sandi dinonaktifkan."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.administrator": [
     {
       "type": 0,
@@ -77906,10 +78600,22 @@
       "value": "Pencocokan email nonaktif"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.reason.keysOnly": [
+    {
+      "type": 0,
+      "value": "Hanya dapat masuk dengan kunci aplikasi"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.noEmail": [
     {
       "type": 0,
       "value": "Tidak ada email"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.reason.noWayIn": [
+    {
+      "type": 0,
+      "value": "Tidak dapat masuk sama sekali"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.sessions": [
@@ -80601,6 +81307,150 @@
     {
       "type": 0,
       "value": "ID pengguna"
+    }
+  ],
+  "web.admin.subtitleJobs.auto": [
+    {
+      "type": 0,
+      "value": "Otomatis"
+    }
+  ],
+  "web.admin.subtitleJobs.both": [
+    {
+      "type": 0,
+      "value": "Transkripsi dan terjemahan"
+    }
+  ],
+  "web.admin.subtitleJobs.cancel": [
+    {
+      "type": 0,
+      "value": "Batalkan pekerjaan subtitel untuk "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.subtitleJobs.cancelError": [
+    {
+      "type": 0,
+      "value": "Tidak dapat membatalkan pekerjaan subtitel."
+    }
+  ],
+  "web.admin.subtitleJobs.completed": [
+    {
+      "type": 0,
+      "value": "Selesai"
+    }
+  ],
+  "web.admin.subtitleJobs.day": [
+    {
+      "type": 0,
+      "value": "24 jam terakhir"
+    }
+  ],
+  "web.admin.subtitleJobs.empty": [
+    {
+      "type": 0,
+      "value": "Tidak ada pekerjaan yang selesai atau gagal dalam periode ini."
+    }
+  ],
+  "web.admin.subtitleJobs.failed": [
+    {
+      "type": 0,
+      "value": "Gagal"
+    }
+  ],
+  "web.admin.subtitleJobs.file": [
+    {
+      "type": 0,
+      "value": "File "
+    },
+    {
+      "type": 1,
+      "value": "id"
+    }
+  ],
+  "web.admin.subtitleJobs.historyError": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memuat riwayat pekerjaan subtitel."
+    }
+  ],
+  "web.admin.subtitleJobs.languages": [
+    {
+      "type": 0,
+      "value": "Bahasa teratas menurut pekerjaan yang selesai"
+    }
+  ],
+  "web.admin.subtitleJobs.loadError": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memuat pekerjaan subtitel."
+    }
+  ],
+  "web.admin.subtitleJobs.month": [
+    {
+      "type": 0,
+      "value": "30 hari terakhir"
+    }
+  ],
+  "web.admin.subtitleJobs.more": [
+    {
+      "type": 0,
+      "value": "Tampilkan pekerjaan lainnya"
+    }
+  ],
+  "web.admin.subtitleJobs.period": [
+    {
+      "type": 0,
+      "value": "Periode waktu"
+    }
+  ],
+  "web.admin.subtitleJobs.recent": [
+    {
+      "type": 0,
+      "value": "Pekerjaan terbaru"
+    }
+  ],
+  "web.admin.subtitleJobs.requester": [
+    {
+      "type": 0,
+      "value": "Diminta oleh "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.subtitleJobs.title": [
+    {
+      "type": 0,
+      "value": "Pekerjaan subtitel AI"
+    }
+  ],
+  "web.admin.subtitleJobs.transcribe": [
+    {
+      "type": 0,
+      "value": "Transkripsi"
+    }
+  ],
+  "web.admin.subtitleJobs.translate": [
+    {
+      "type": 0,
+      "value": "Terjemahan"
+    }
+  ],
+  "web.admin.subtitleJobs.unknownRequester": [
+    {
+      "type": 0,
+      "value": "Peminta tidak diketahui"
+    }
+  ],
+  "web.admin.subtitleJobs.week": [
+    {
+      "type": 0,
+      "value": "7 hari terakhir"
     }
   ],
   "web.admin.subtitles.page.loadFailed": [
@@ -88678,7 +89528,7 @@
     },
     {
       "type": 0,
-      "value": " dapat kembali saat aplikasi pengguna disinkronkan berikutnya, jika profil di aplikasi itu masih mencakupnya. Ponsel milik "
+      "value": " dapat kembali saat aplikasi pengguna disinkronkan berikutnya, jika profil di aplikasi itu masih mencakupnya. Perangkat milik "
     },
     {
       "type": 1,
@@ -88706,7 +89556,7 @@
   "web.admin.users.detail.profiles.setEdits.noticeWoken": [
     {
       "type": 0,
-      "value": "Dihapus. Ponsel milik "
+      "value": "Dihapus. Perangkat milik "
     },
     {
       "type": 1,
@@ -91769,6 +92619,20 @@
       "value": "Setujui proses masuk"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " di "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -91811,6 +92675,12 @@
       "value": "Tekan Buka Silo untuk melanjutkan di aplikasi Silo di perangkat ini. Jika aplikasi belum terpasang, pasang aplikasi, kembali ke tab ini, lalu tekan Buka Silo lagi."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "Masukkan kode secara manual"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -91821,6 +92691,12 @@
     {
       "type": 0,
       "value": "Buka Silo"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "Pindai atau masukkan kode sebagai gantinya"
     }
   ],
   "web.auth.appCode.renew": [
@@ -91845,6 +92721,18 @@
     {
       "type": 0,
       "value": "Pindai kode ini dengan pemindai di aplikasi Silo, atau ketik atau salin alamat server dan kode di bawah."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Pindai dengan aplikasi Silo untuk membuat akun Anda. Siapa pun yang memiliki kode ini dapat bergabung atas nama Anda. Jaga kerahasiaannya."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Pindai dengan aplikasi Silo untuk masuk. Siapa pun yang memiliki kode ini dapat masuk ke akun ini. Jaga kerahasiaannya."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -128790,6 +129678,12 @@
       "value": "Menyimpan…"
     }
   ],
+  "web.profiles.editor.sharedPinDescription": [
+    {
+      "type": 0,
+      "value": "Atur avatar, nama, dan aturan akses. Hanya pemilik akun yang dapat mengubah PIN yang disinkronkan."
+    }
+  ],
   "web.profiles.editor.titleEdit": [
     {
       "type": 0,
@@ -132210,6 +133104,30 @@
       "value": "Aksesibilitas"
     }
   ],
+  "web.settings.account.password.add": [
+    {
+      "type": 0,
+      "value": "Tetapkan kata sandi"
+    }
+  ],
+  "web.settings.account.password.addDescription": [
+    {
+      "type": 0,
+      "value": "Akun ini belum memiliki kata sandi. Tetapkan kata sandi untuk masuk di situs server ini dan di aplikasi yang meminta kata sandi."
+    }
+  ],
+  "web.settings.account.password.added": [
+    {
+      "type": 0,
+      "value": "Kata sandi ditetapkan. Anda kini dapat masuk menggunakan kata sandi ini."
+    }
+  ],
+  "web.settings.account.password.adding": [
+    {
+      "type": 0,
+      "value": "Menetapkan…"
+    }
+  ],
   "web.settings.account.password.change": [
     {
       "type": 0,
@@ -132250,6 +133168,18 @@
     {
       "type": 0,
       "value": "Hanya profil utama yang dapat mengubah kata sandi akun bersama. Kata sandi Anda saat ini diperlukan."
+    }
+  ],
+  "web.settings.account.password.error.addFailed": [
+    {
+      "type": 0,
+      "value": "Gagal menetapkan kata sandi."
+    }
+  ],
+  "web.settings.account.password.error.alreadySet": [
+    {
+      "type": 0,
+      "value": "Akun ini sudah memiliki kata sandi. Anda dapat mengubahnya di halaman ini."
     }
   ],
   "web.settings.account.password.error.failed": [
@@ -133302,6 +134232,20 @@
       "value": "Hapus perangkat"
     }
   ],
+  "web.settings.appKeys.confirm.removeAppDescription": [
+    {
+      "type": 0,
+      "value": "Menghapus "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " akan mengeluarkannya dan menghentikan unduhan berikutnya. File yang sudah disimpan mungkin tetap ada di perangkat. Untuk menggunakan aplikasi ini lagi, izinkan di Silo Sync."
+    }
+  ],
   "web.settings.appKeys.confirm.removeDescription": [
     {
       "type": 0,
@@ -133545,7 +134489,7 @@
   "web.settings.appKeys.row.kindApp": [
     {
       "type": 0,
-      "value": "Aplikasi lain"
+      "value": "Pihak ketiga"
     }
   ],
   "web.settings.appKeys.row.kindDevice": [
@@ -138570,6 +139514,12 @@
       "value": "Masukkan PIN profil utama untuk mendapatkan kode aplikasi Silo."
     }
   ],
+  "web.settings.openInSilo.providerRequired": [
+    {
+      "type": 0,
+      "value": "Masuk dengan penyedia Anda di situs ini, lalu coba Buka di Silo lagi."
+    }
+  ],
   "web.settings.openInSilo.title": [
     {
       "type": 0,
@@ -141476,7 +142426,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "Masuk lagi untuk mengelola perangkat Anda"
+      "value": "Untuk terus menonton di sini, kelola perangkat Anda di aplikasi Silo atau masuk ke server ini di jendela browser pribadi."
     }
   ],
   "web.settings.signInAgain.useApp": [

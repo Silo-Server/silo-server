@@ -2445,3 +2445,23 @@ func (f *fakeStore) ReviewSubmission(_ context.Context, id string, leaseUntil ti
 	out := *req
 	return &out, nil
 }
+
+func TestGrantedAppCancelsOnlyItsOwnRequests(t *testing.T) {
+	for _, tc := range []struct {
+		account      int
+		profile, key string
+		want         error
+	}{
+		{7, "one", "first", nil}, {7, "one", "second", ErrForbidden}, {7, "one", "", ErrForbidden},
+		{7, "two", "first", ErrForbidden}, {8, "one", "first", ErrForbidden},
+	} {
+		store := newFakeStore()
+		store.requests["req"] = &Request{ID: "req", MediaType: MediaTypeMovie, TMDBID: 550, Status: StatusPending, Outcome: OutcomeActive,
+			RequestedByUserID: tc.account, RequestedByProfileID: tc.profile, GrantedAppKeyID: tc.key}
+		viewer := Viewer{UserID: 7, ProfileID: "one", GrantedAppKeyID: "first"}
+		_, err := newTestService(store).Cancel(t.Context(), viewer, "req", "")
+		if !errors.Is(err, tc.want) {
+			t.Errorf("owner %d/%s/%q: got %v, want %v", tc.account, tc.profile, tc.key, err, tc.want)
+		}
+	}
+}

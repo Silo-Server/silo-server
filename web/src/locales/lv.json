@@ -677,6 +677,12 @@
       "value": "Pārāk daudz pieprasījumu. Brīdi uzgaidiet un mēģiniet vēlreiz."
     }
   ],
+  "error.recent_sign_in_required": [
+    {
+      "type": 0,
+      "value": "Pierakstieties no jauna un tūlīt pēc tam mēģiniet vēlreiz."
+    }
+  ],
   "error.request_timeout": [
     {
       "type": 0,
@@ -2767,7 +2773,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "Izvēlieties, kurai runātajai valodai Silo jādod priekšroka vispirms."
+      "value": "Izvēlieties, kuru runāto valodu Silo atskaņo vispirms. Opcija „Oriģinālvaloda” izvēlas valodu, kurā katrs nosaukums ir veidots."
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2779,7 +2785,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "Bez preferences"
+      "value": "Oriģinālvaloda"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [
@@ -4170,6 +4176,80 @@
       "value": "Pārtraukt jaukšanu"
     }
   ],
+  "watchParty.activity.joined": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " pievienojās Watch Party"
+    }
+  ],
+  "watchParty.activity.left": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " izgāja no Watch Party"
+    }
+  ],
+  "watchParty.activity.pause": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " pauzēja atskaņošanu"
+    }
+  ],
+  "watchParty.activity.play": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " turpināja atskaņošanu"
+    }
+  ],
+  "watchParty.activity.seek": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " pārtina uz "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.activity.skipIntro": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " izlaida ievadu"
+    }
+  ],
+  "watchParty.activity.skipRecap": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " izlaida atskatu"
+    }
+  ],
   "watchParty.button.imReady": [
     {
       "type": 0,
@@ -4192,6 +4272,168 @@
     {
       "type": 0,
       "value": "Beigt Watch Party"
+    }
+  ],
+  "watchParty.next.after": [
+    {
+      "type": 0,
+      "value": "Pēc epizodes"
+    }
+  ],
+  "watchParty.next.auto": [
+    {
+      "type": 0,
+      "value": "Automātiski atskaņot nākamo epizodi"
+    }
+  ],
+  "watchParty.next.cancel": [
+    {
+      "type": 0,
+      "value": "Atcelt"
+    }
+  ],
+  "watchParty.next.controls": [
+    {
+      "type": 0,
+      "value": "Atskaņošanas vadīklas"
+    }
+  ],
+  "watchParty.next.countdown": [
+    {
+      "type": 0,
+      "value": "Atskaņošana pēc "
+    },
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": " s"
+    }
+  ],
+  "watchParty.next.everyone": [
+    {
+      "type": 0,
+      "value": "Visi"
+    }
+  ],
+  "watchParty.next.hidden": [
+    {
+      "type": 0,
+      "value": "Paslēpts no jūsu Watch Party piedāvājumiem"
+    }
+  ],
+  "watchParty.next.hide": [
+    {
+      "type": 0,
+      "value": "Paslēpt man"
+    }
+  ],
+  "watchParty.next.hostOnly": [
+    {
+      "type": 0,
+      "value": "Tikai rīkotājs"
+    }
+  ],
+  "watchParty.next.legacy": [
+    {
+      "type": 0,
+      "value": "Viesi var atskaņot un pauzēt"
+    }
+  ],
+  "watchParty.next.limited": [
+    {
+      "type": 0,
+      "value": "Pārtīt var tikai rīkotājs"
+    }
+  ],
+  "watchParty.next.personal": [
+    {
+      "type": 0,
+      "value": "Turpināt skatīties"
+    }
+  ],
+  "watchParty.next.playNow": [
+    {
+      "type": 0,
+      "value": "Atskaņot tūlīt"
+    }
+  ],
+  "watchParty.next.preparing": [
+    {
+      "type": 0,
+      "value": "Notiek nākamās epizodes sagatavošana…"
+    }
+  ],
+  "watchParty.next.ready": [
+    {
+      "type": 0,
+      "value": "Gatavi: "
+    },
+    {
+      "type": 1,
+      "value": "ready"
+    },
+    {
+      "type": 0,
+      "value": " no "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "watchParty.next.restart": [
+    {
+      "type": 0,
+      "value": "Sākt no sākuma"
+    }
+  ],
+  "watchParty.next.resume": [
+    {
+      "type": 0,
+      "value": "Turpināt no "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.next.sharedControls": [
+    {
+      "type": 0,
+      "value": "Visi var atskaņot, pauzēt, pārtīt un izlaist ievadus"
+    }
+  ],
+  "watchParty.next.starting": [
+    {
+      "type": 0,
+      "value": "Notiek sākšana…"
+    }
+  ],
+  "watchParty.next.title": [
+    {
+      "type": 0,
+      "value": "Nākamais visiem"
+    }
+  ],
+  "watchParty.next.together": [
+    {
+      "type": 0,
+      "value": "Turpināt kopā"
+    }
+  ],
+  "watchParty.next.undo": [
+    {
+      "type": 0,
+      "value": "Atsaukt"
+    }
+  ],
+  "watchParty.next.wait": [
+    {
+      "type": 0,
+      "value": "Gaidīt rīkotāju"
     }
   ],
   "watchParty.options.everyoneVotes": [
@@ -84639,6 +84881,18 @@
       "value": "Saglabāt bibliotēkā"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Izvēlieties, kā subtitri izskatās un kad tie tiek rādīti. Esošie profili saglabā savus iestatījumus."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Subtitri jauniem profiliem"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -92594,6 +92848,18 @@
       "value": "Plakātu pieprasījumi"
     }
   ],
+  "web.admin.settings.security.endpoint.keyChallenge": [
+    {
+      "type": 0,
+      "value": "Silo lietotnes pierakstīšanās: izaicinājums"
+    }
+  ],
+  "web.admin.settings.security.endpoint.keySignIn": [
+    {
+      "type": 0,
+      "value": "Silo lietotnes pierakstīšanās: pierakstīšanās un ierīču pievienošana"
+    }
+  ],
   "web.admin.settings.security.endpoint.login": [
     {
       "type": 0,
@@ -92610,6 +92876,12 @@
     {
       "type": 0,
       "value": "Paroles maiņa"
+    }
+  ],
+  "web.admin.settings.security.endpoint.profileSet": [
+    {
+      "type": 0,
+      "value": "Silo lietotne: profilu izmaiņas"
     }
   ],
   "web.admin.settings.security.endpoint.setup": [
@@ -92802,6 +93074,411 @@
     {
       "type": 0,
       "value": "Drošība"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.createLinkFor": [
+    {
+      "type": 0,
+      "value": "Izveidot pierakstīšanās saiti lietotājam "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.description": [
+    {
+      "type": 0,
+      "value": "Lietotāji pierakstās ar Silo lietotni savās pievienotajās ierīcēs bez paroles, un šeit veiktās izmaiņas stājas spēkā, tiklīdz tās apstiprināt."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.group": [
+    {
+      "type": 0,
+      "value": "Silo lietotne"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.label": [
+    {
+      "type": 0,
+      "value": "Pierakstīšanās ar Silo lietotni"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkNeedsPublicUrl": [
+    {
+      "type": 0,
+      "value": "Pirms pierakstīšanās saites izveides iestatiet publisku servera URL."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkReady": [
+    {
+      "type": 0,
+      "value": "Pierakstīšanās saite derīga līdz "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkRestricted": [
+    {
+      "type": 0,
+      "value": "Šim kontam nevarat izveidot pierakstīšanās saiti. Pārskatiet tā pierakstīšanās iestatījumus."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkUnavailable": [
+    {
+      "type": 0,
+      "value": "Pierakstīšanās ar paroli ir izslēgta, tāpēc šis konts nevar izmantot pierakstīšanās saiti. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Piesaistiet tam pierakstīšanās nodrošinātāja kontu"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " vai atkal ieslēdziet pierakstīšanos ar paroli un iestatiet tam paroli."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās pārbaudīt, kuriem lietotājiem joprojām nepieciešams veids, kā pierakstīties."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listLoading": [
+    {
+      "type": 0,
+      "value": "Notiek pārbaude, kuriem lietotājiem joprojām nepieciešams veids, kā pierakstīties…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnother": [
+    {
+      "type": 0,
+      "value": "Izveidot citu saiti"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnotherFor": [
+    {
+      "type": 0,
+      "value": "Izveidot citu pierakstīšanās saiti lietotājam "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noLiveLink": [
+    {
+      "type": 0,
+      "value": "Nav derīgas pierakstīšanās saites"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noOtherWay": [
+    {
+      "type": 0,
+      "value": "Nav paroles vai pierakstīšanās nodrošinātāja konta"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.afterNote": [
+    {
+      "type": 0,
+      "value": "Saiti var izmantot vienu reizi 24 stundu laikā. Ja lietotājs neiestata paroli, pirms saites derīgums beidzas, jums jāizveido jauna saite."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.changed": [
+    {
+      "type": 0,
+      "value": "Pa to laiku mainījās kāda lietotāja pierakstīšanās: saite tika izmantota vai tās derīgums beidzās, vai kāds jauns lietotājs tagad pierakstās tikai ar Silo lietotni. Saraksts atkal ir atjaunināts: izveidojiet saiti, kur tās trūkst."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Izslēgt"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.effect": [
+    {
+      "type": 0,
+      "value": "Izslēdzot šo opciju, tiks izrakstītas visas ierīces, kurās pierakstīšanās veikta ar Silo lietotni."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissing": [
+    {
+      "type": 0,
+      "value": "Poga „Izslēgt” kļūst pieejama, tiklīdz katram iepriekš norādītajam kontam ir pierakstīšanās saite."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissingPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Poga „Izslēgt” kļūst pieejama, tiklīdz katram iepriekš norādītajam kontam ir pierakstīšanās saite vai pierakstīšanās nodrošinātāja konts."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loadFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās pārbaudīt, kuri konti pierakstās tikai ar Silo lietotni, tāpēc šo iestatījumu vēl nevar izslēgt."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loading": [
+    {
+      "type": 0,
+      "value": "Notiek pārbaude, kuri konti pierakstās tikai ar Silo lietotni…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.nobody": [
+    {
+      "type": 0,
+      "value": "Katram kontam ir cits pierakstīšanās veids."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.notEnded": [
+    {
+      "type": 0,
+      "value": "Ierīces, ko šie lietotāji apstiprināja no Silo lietotnes ierīces, saglabā savas sesijas: televizors, Jellyfin lietotne, kas savienota pārī ar Quick Connect, vai attālās atskaņošanas nodošana. Lai tās izrakstītu, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "beidziet šī konta sesijas"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " sadaļā „Lietotāji”."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownSession": [
+    {
+      "type": 0,
+      "value": "Jūs šeit pierakstījāties ar Silo lietotni, tāpēc, to izslēdzot, tiks beigta arī jūsu sesija šajā lapā. Lai pierakstītos vēlreiz, būs nepieciešama parole vai pierakstīšanās nodrošinātājs."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownerProtected": [
+    {
+      "type": 0,
+      "value": "Servera īpašnieks pašlaik izmanto sesiju, kas atvērta ar Silo lietotni. Izslēgšana beigtu šo sesiju, tāpēc, kamēr tā ir aktīva, šo iestatījumu var izslēgt tikai īpašnieks."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.some": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konti pierakstās tikai ar Silo lietotni."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konts pierakstās tikai ar Silo lietotni."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konti pierakstās tikai ar Silo lietotni."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Izveidojiet pierakstīšanās saiti katram no tiem, lai varētu iestatīt paroli."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.somePasswordsOff": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konti pierakstās tikai ar Silo lietotni."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konts pierakstās tikai ar Silo lietotni."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konti pierakstās tikai ar Silo lietotni."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Pierakstīšanās ar paroli ir izslēgta, tāpēc pierakstīšanās saiti var izmantot tikai ārkārtas piekļuves administrators. Visiem pārējiem nepieciešams pierakstīšanās nodrošinātāja konts."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.title": [
+    {
+      "type": 0,
+      "value": "Vai izslēgt pierakstīšanos ar Silo lietotni?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.working": [
+    {
+      "type": 0,
+      "value": "Notiek izslēgšana…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Ieslēgt"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.description": [
+    {
+      "type": 0,
+      "value": "Ierīces ar Silo lietotnes atslēgu atkal pierakstīsies automātiski. Nevienam nekas nav jādara."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.title": [
+    {
+      "type": 0,
+      "value": "Vai ieslēgt pierakstīšanos ar Silo lietotni?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.working": [
+    {
+      "type": 0,
+      "value": "Notiek ieslēgšana…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.saveFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās mainīt šo iestatījumu. Mēģiniet vēlreiz."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.settingsChanged": [
+    {
+      "type": 0,
+      "value": "Kopš šīs lapas ielādes iestatījumi tika mainīti citur. Lapā tagad ir jaunākie iestatījumi. Ja šajā lapā ir nesaglabātas izmaiņas, vispirms atmetiet tās un pēc tam mēģiniet vēlreiz."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplain": [
+    {
+      "type": 0,
+      "value": "Šie konti pierakstījās tikai ar Silo lietotni. Katram ir nepieciešama parole, ko lietotājs var iestatīt ar pierakstīšanās saiti, vai pierakstīšanās nodrošinātāja konts."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplainPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Šie konti pierakstījās tikai ar Silo lietotni. Pierakstīšanās ar paroli ir izslēgta, tāpēc katram ir nepieciešams pierakstīšanās nodrošinātāja konts; tikai ārkārtas piekļuves administrators var izmantot pierakstīšanās saiti, lai iestatītu paroli."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " lietotājiem vēl nav piekļuves"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " lietotājam vēl nav piekļuves"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " lietotājiem vēl nav piekļuves"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOff": [
+    {
+      "type": 0,
+      "value": "Pierakstīšanās ar Silo lietotni ir izslēgta. Ierīces, kas to izmantoja, ir izrakstītas."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOn": [
+    {
+      "type": 0,
+      "value": "Pierakstīšanās ar Silo lietotni ir ieslēgta."
     }
   ],
   "web.admin.settings.signIn.configField.clear": [
@@ -94025,6 +94702,63 @@
       "value": "Atļaut lietotājiem izveidot API atslēgas"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.blockedExplain": [
+    {
+      "type": 0,
+      "value": "Pierakstīšanos ar paroli nevar izslēgt, kamēr šie konti ir sarakstā. Piesaistiet katram kontam "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " kontu tā lapā sadaļā „Lietotāji” vai iestatiet paroli ārkārtas piekļuves administratoram."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.blockedHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kontiem paliktu tikai Silo lietotnes atslēgas vai nebūtu nekādas piekļuves"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kontam paliktu tikai Silo lietotnes atslēgas vai nebūtu nekādas piekļuves"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kontiem paliktu tikai Silo lietotnes atslēgas vai nebūtu nekādas piekļuves"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.confirm": [
     {
       "type": 0,
@@ -94043,6 +94777,20 @@
     {
       "type": 0,
       "value": "."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.keysOnlyExplain": [
+    {
+      "type": 0,
+      "value": "Kamēr pierakstīšanās ar paroli ir izslēgta, ar paroli var pierakstīties tikai ārkārtas piekļuves administratori. Citiem kontiem joprojām varat iestatīt paroli, taču tie to varēs izmantot tikai pēc tam, kad atkal ieslēgsiet pierakstīšanos ar paroli. Pirms turpināt, piesaistiet katru kontu "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " kontam. Atsaucot tā lietotņu atslēgas, kontam nepaliktu neviena pierakstīšanās veida."
     }
   ],
   "web.admin.settings.signIn.passwordsOff.linkAutoCreate": [
@@ -94114,6 +94862,22 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProvider": [
+    {
+      "type": 0,
+      "value": "Piesaistīt nodrošinātāja kontu"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProviderFor": [
+    {
+      "type": 0,
+      "value": "Piesaistīt nodrošinātāja kontu lietotājam "
+    },
+    {
+      "type": 1,
+      "value": "username"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.loadFailed": [
@@ -94240,6 +95004,40 @@
       "value": "Pēc šīs izmaiņas visi konti joprojām varēs pierakstīties."
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.passwordWontHelp": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kamēr pierakstīšanās ar paroli ir izslēgta, ar paroli varēs pierakstīties tikai ārkārtas piekļuves administratori."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ja vien šis lietotājs nav ārkārtas piekļuves administrators, kamēr pierakstīšanās ar paroli ir izslēgta, viņš nevarēs pierakstīties ar paroli."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kamēr pierakstīšanās ar paroli ir izslēgta, ar paroli varēs pierakstīties tikai ārkārtas piekļuves administratori."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.administrator": [
     {
       "type": 0,
@@ -94252,10 +95050,22 @@
       "value": "E-pasta saskaņošana ir izslēgta"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.reason.keysOnly": [
+    {
+      "type": 0,
+      "value": "Pierakstīties varētu tikai ar lietotņu atslēgām"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.noEmail": [
     {
       "type": 0,
       "value": "Nav e-pasta adreses"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.reason.noWayIn": [
+    {
+      "type": 0,
+      "value": "Nekādi nevarētu pierakstīties"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.sessions": [
@@ -97113,6 +97923,154 @@
     {
       "type": 0,
       "value": "Lietotāja ID"
+    }
+  ],
+  "web.admin.subtitleJobs.auto": [
+    {
+      "type": 0,
+      "value": "Automātiski"
+    }
+  ],
+  "web.admin.subtitleJobs.both": [
+    {
+      "type": 0,
+      "value": "Transkripcija un tulkošana"
+    }
+  ],
+  "web.admin.subtitleJobs.cancel": [
+    {
+      "type": 0,
+      "value": "Atcelt subtitru darbu vienumam „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "web.admin.subtitleJobs.cancelError": [
+    {
+      "type": 0,
+      "value": "Neizdevās atcelt subtitru darbu."
+    }
+  ],
+  "web.admin.subtitleJobs.completed": [
+    {
+      "type": 0,
+      "value": "Pabeigti"
+    }
+  ],
+  "web.admin.subtitleJobs.day": [
+    {
+      "type": 0,
+      "value": "Pēdējās 24 stundas"
+    }
+  ],
+  "web.admin.subtitleJobs.empty": [
+    {
+      "type": 0,
+      "value": "Šajā periodā nav pabeigtu vai neizdevušos darbu."
+    }
+  ],
+  "web.admin.subtitleJobs.failed": [
+    {
+      "type": 0,
+      "value": "Neizdevušies"
+    }
+  ],
+  "web.admin.subtitleJobs.file": [
+    {
+      "type": 0,
+      "value": "Fails "
+    },
+    {
+      "type": 1,
+      "value": "id"
+    }
+  ],
+  "web.admin.subtitleJobs.historyError": [
+    {
+      "type": 0,
+      "value": "Neizdevās ielādēt subtitru darbu vēsturi."
+    }
+  ],
+  "web.admin.subtitleJobs.languages": [
+    {
+      "type": 0,
+      "value": "Populārākās valodas pēc pabeigtajiem darbiem"
+    }
+  ],
+  "web.admin.subtitleJobs.loadError": [
+    {
+      "type": 0,
+      "value": "Neizdevās ielādēt subtitru darbus."
+    }
+  ],
+  "web.admin.subtitleJobs.month": [
+    {
+      "type": 0,
+      "value": "Pēdējās 30 dienas"
+    }
+  ],
+  "web.admin.subtitleJobs.more": [
+    {
+      "type": 0,
+      "value": "Rādīt vairāk darbu"
+    }
+  ],
+  "web.admin.subtitleJobs.period": [
+    {
+      "type": 0,
+      "value": "Laika periods"
+    }
+  ],
+  "web.admin.subtitleJobs.recent": [
+    {
+      "type": 0,
+      "value": "Nesenie darbi"
+    }
+  ],
+  "web.admin.subtitleJobs.requester": [
+    {
+      "type": 0,
+      "value": "Pieprasīja: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.subtitleJobs.title": [
+    {
+      "type": 0,
+      "value": "MI subtitru darbi"
+    }
+  ],
+  "web.admin.subtitleJobs.transcribe": [
+    {
+      "type": 0,
+      "value": "Transkripcija"
+    }
+  ],
+  "web.admin.subtitleJobs.translate": [
+    {
+      "type": 0,
+      "value": "Tulkošana"
+    }
+  ],
+  "web.admin.subtitleJobs.unknownRequester": [
+    {
+      "type": 0,
+      "value": "Nezināms pieprasītājs"
+    }
+  ],
+  "web.admin.subtitleJobs.week": [
+    {
+      "type": 0,
+      "value": "Pēdējās 7 dienas"
     }
   ],
   "web.admin.subtitles.page.loadFailed": [
@@ -106680,7 +107638,7 @@
     },
     {
       "type": 0,
-      "value": " tālrunim ir nosūtīts sinhronizācijas pieprasījums."
+      "value": " ierīcei ir nosūtīts sinhronizācijas pieprasījums."
     }
   ],
   "web.admin.users.detail.profiles.setEdits.noticeNextSync": [
@@ -106708,7 +107666,7 @@
     },
     {
       "type": 0,
-      "value": " tālrunim ir nosūtīts sinhronizācijas pieprasījums."
+      "value": " ierīcei ir nosūtīts sinhronizācijas pieprasījums."
     }
   ],
   "web.admin.users.detail.profiles.setEdits.removedBy": [
@@ -110329,6 +111287,20 @@
       "value": "Apstiprināt pierakstīšanos"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " serverī "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -110371,6 +111343,12 @@
       "value": "Nospiediet pogu „Atvērt Silo”, lai turpinātu Silo lietotnē šajā ierīcē. Ja lietotne nav instalēta, instalējiet to, atgriezieties šajā cilnē un vēlreiz nospiediet pogu „Atvērt Silo”."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "Ievadīt kodu manuāli"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -110381,6 +111359,12 @@
     {
       "type": 0,
       "value": "Atvērt Silo"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "Skenēt vai ievadīt kodu"
     }
   ],
   "web.auth.appCode.renew": [
@@ -110405,6 +111389,18 @@
     {
       "type": 0,
       "value": "Noskenējiet šo ar Silo lietotnes skeneri vai tālāk ievadiet vai nokopējiet servera adresi un kodu."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Skenējiet ar Silo lietotni, lai izveidotu kontu. Ikviens, kam ir šis kods, var pievienoties jūsu vietā. Neizpaudiet to."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Skenējiet ar Silo lietotni, lai pierakstītos. Ikviens, kam ir šis kods, var pierakstīties šajā kontā. Neizpaudiet to."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -154941,6 +155937,12 @@
       "value": "Notiek saglabāšana…"
     }
   ],
+  "web.profiles.editor.sharedPinDescription": [
+    {
+      "type": 0,
+      "value": "Iestatiet avataru, vārdu un piekļuves noteikumus. Sinhronizētu PIN var mainīt tikai konta īpašnieks."
+    }
+  ],
   "web.profiles.editor.titleEdit": [
     {
       "type": 0,
@@ -158863,6 +159865,30 @@
       "value": "Pieejamība"
     }
   ],
+  "web.settings.account.password.add": [
+    {
+      "type": 0,
+      "value": "Iestatīt paroli"
+    }
+  ],
+  "web.settings.account.password.addDescription": [
+    {
+      "type": 0,
+      "value": "Šim kontam vēl nav paroles. Iestatiet to, lai pierakstītos šī servera vietnē un lietotnēs, kas pieprasa paroli."
+    }
+  ],
+  "web.settings.account.password.added": [
+    {
+      "type": 0,
+      "value": "Parole ir iestatīta. Tagad varat ar to pierakstīties."
+    }
+  ],
+  "web.settings.account.password.adding": [
+    {
+      "type": 0,
+      "value": "Notiek iestatīšana…"
+    }
+  ],
   "web.settings.account.password.change": [
     {
       "type": 0,
@@ -158903,6 +159929,18 @@
     {
       "type": 0,
       "value": "Kopīgo konta paroli var mainīt tikai galvenais profils. Ir jāievada pašreizējā parole."
+    }
+  ],
+  "web.settings.account.password.error.addFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās iestatīt paroli."
+    }
+  ],
+  "web.settings.account.password.error.alreadySet": [
+    {
+      "type": 0,
+      "value": "Šim kontam jau ir parole. To varat mainīt šajā lapā."
     }
   ],
   "web.settings.account.password.error.failed": [
@@ -160099,6 +161137,20 @@
       "value": "Noņemt ierīci"
     }
   ],
+  "web.settings.appKeys.confirm.removeAppDescription": [
+    {
+      "type": 0,
+      "value": "Noņemot lietotni „"
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "”, tā tiek izrakstīta un turpmākās lejupielādes tiek apturētas. Jau saglabātie faili var palikt ierīcē. Lai šo lietotni izmantotu vēlreiz, atļaujiet to sadaļā Silo Sync."
+    }
+  ],
   "web.settings.appKeys.confirm.removeDescription": [
     {
       "type": 0,
@@ -160362,7 +161414,7 @@
   "web.settings.appKeys.row.kindApp": [
     {
       "type": 0,
-      "value": "Cita lietotne"
+      "value": "Trešās puses"
     }
   ],
   "web.settings.appKeys.row.kindDevice": [
@@ -165939,6 +166991,12 @@
       "value": "Ievadiet galvenā profila PIN, lai saņemtu kodu Silo lietotnei."
     }
   ],
+  "web.settings.openInSilo.providerRequired": [
+    {
+      "type": 0,
+      "value": "Pierakstieties šajā vietnē ar savu nodrošinātāju, pēc tam vēlreiz izmantojiet opciju „Atvērt Silo”."
+    }
+  ],
   "web.settings.openInSilo.title": [
     {
       "type": 0,
@@ -169203,7 +170261,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "Pierakstieties vēlreiz, lai pārvaldītu savas ierīces"
+      "value": "Lai turpinātu skatīties šeit, pārvaldiet savas ierīces Silo lietotnē vai pierakstieties šajā serverī privātā pārlūkprogrammas logā."
     }
   ],
   "web.settings.signInAgain.useApp": [

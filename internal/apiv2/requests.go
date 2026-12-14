@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 
-	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
 	"github.com/Silo-Server/silo-server/internal/requests/discoverrows"
 )
@@ -196,6 +195,7 @@ type MediaRequest struct {
 	CanClose             bool                    `json:"can_close,omitempty" doc:"An unscoped administrator can stop tracking this request in Silo."`
 	CanWithdrawPrepared  bool                    `json:"can_withdraw_prepared,omitempty" doc:"The requester or administrator can cancel this plan because no order has been sent yet."`
 	CanRetryRequired     bool                    `json:"can_retry_required,omitempty" doc:"An unscoped administrator can retry failed required orders while extra copies remain in progress."`
+	RequestedByApp       string                  `json:"requested_by_app,omitempty" doc:"The approved name of the third-party app that requested this title. Present only for connected app requests. The name does not identify a verified developer."`
 	ID                   ID                      `json:"id" example:"1834729"`
 	Provider             string                  `json:"provider" example:"tmdb"`
 	MediaType            string                  `json:"media_type" doc:"movie or series" example:"movie"`
@@ -380,7 +380,7 @@ func registerRequests(reg *Registry) {
 	// The service refuses media that is already in the library or already
 	// has an active request (409) and a requester over quota (429).
 	create.Errors = []int{http.StatusConflict, http.StatusTooManyRequests}
-	Register(reg, Operation{Operation: create, Class: ClassProfileScoped, DemoRestricted: isMutatingMethod(create.Method), ServiceBacked: true, RetrySafety: RetrySafetyNonRetryable}, reg.createRequest)
+	Register(reg, Operation{Operation: create, Class: ClassProfileScoped, DemoRestricted: isMutatingMethod(create.Method), ServiceBacked: true, RetrySafety: RetrySafetyNonRetryable, Origins: grantedRequests}, reg.createRequest)
 
 	listMine := humaOp(http.MethodGet, Prefix+"/requests/mine", opListMyRequests, requestsTag,
 		"List the account's media requests, newest first.")
@@ -388,6 +388,7 @@ func registerRequests(reg *Registry) {
 	Register(reg, Operation{
 		Operation: listMine,
 		Class:     ClassProfileScoped, ServiceBacked: true,
+		Origins: grantedRequests,
 	}, func(ctx context.Context, in *MediaRequestListInput) (*MediaRequestCollectionOutput, error) {
 		return reg.listMyRequests(ctx, cursors, in)
 	})
@@ -395,34 +396,34 @@ func registerRequests(reg *Registry) {
 	search := humaOp(http.MethodGet, Prefix+"/requests/search", opSearchRequestMedia, requestsTag,
 		"Search the request provider for movies and series.")
 	search.Errors = []int{http.StatusConflict}
-	Register(reg, Operation{Operation: search, Class: ClassProfileScoped, ServiceBacked: true}, reg.searchRequestMedia)
+	Register(reg, Operation{Operation: search, Class: ClassProfileScoped, ServiceBacked: true, Origins: grantedRequests}, reg.searchRequestMedia)
 
 	pending := humaOp(http.MethodGet, Prefix+"/requests/{id}/options", "listPendingRequestOptions", requestsTag, "List settings the original profile can change on a pending request.")
-	Register(reg, Operation{Operation: pending, Class: ClassProfileScoped, ServiceBacked: true}, reg.listPendingRequestOptions)
+	Register(reg, Operation{Operation: pending, Origins: grantedRefusedRequestChoice, Class: ClassProfileScoped, ServiceBacked: true}, reg.listPendingRequestOptions)
 	edit := humaOp(http.MethodPost, Prefix+"/requests/{id}/options", "updatePendingRequestOptions", requestsTag, "Update the original profile's pending selections without approving or sending an order.")
-	Register(reg, Operation{Operation: edit, Class: ClassProfileScoped, DemoRestricted: true, ServiceBacked: true, RetrySafety: RetrySafetyNonRetryable}, reg.updatePendingRequestOptions)
+	Register(reg, Operation{Operation: edit, Origins: grantedRefusedRequestChoice, Class: ClassProfileScoped, DemoRestricted: true, ServiceBacked: true, RetrySafety: RetrySafetyNonRetryable}, reg.updatePendingRequestOptions)
 	options := humaOp(http.MethodGet, Prefix+"/requests/options/{media_type}/{tmdb_id}", "listRequestOptions", requestsTag, "List settings the requester may choose for this title.")
-	Register(reg, Operation{Operation: options, Class: ClassProfileScoped, ServiceBacked: true}, reg.listRequestOptions)
+	Register(reg, Operation{Operation: options, Origins: grantedRefusedRequestChoice, Class: ClassProfileScoped, ServiceBacked: true}, reg.listRequestOptions)
 
 	detail := humaOp(http.MethodGet, Prefix+"/requests/detail/{media_type}/{tmdb_id}", opGetRequestMediaDetail, requestsTag,
 		"Get a movie's or series' detail document with its availability and request state.")
 	detail.Errors = []int{http.StatusConflict}
-	Register(reg, Operation{Operation: detail, Class: ClassProfileScoped, ServiceBacked: true}, reg.getRequestMediaDetail)
+	Register(reg, Operation{Operation: detail, Class: ClassProfileScoped, ServiceBacked: true, Origins: grantedRequests}, reg.getRequestMediaDetail)
 
 	sections := humaOp(http.MethodGet, Prefix+"/requests/discover", opListDiscoverSections, requestsTag,
 		"List the Discover page's rows in the admin's order, with each title row's first page.")
 	sections.Errors = []int{http.StatusConflict}
-	Register(reg, Operation{Operation: sections, Class: ClassProfileScoped, ServiceBacked: true}, reg.listDiscoverSections)
+	Register(reg, Operation{Operation: sections, Class: ClassProfileScoped, ServiceBacked: true, Origins: grantedRequests}, reg.listDiscoverSections)
 
 	section := humaOp(http.MethodGet, Prefix+"/requests/discover/{section}", opGetDiscoverSection, requestsTag,
 		"Get one page of a built-in discovery row; getDiscoverRow serves every row.")
 	section.Errors = []int{http.StatusNotFound, http.StatusConflict}
-	Register(reg, Operation{Operation: section, Class: ClassProfileScoped, ServiceBacked: true}, reg.getDiscoverSection)
+	Register(reg, Operation{Operation: section, Class: ClassProfileScoped, ServiceBacked: true, Origins: grantedRequests}, reg.getDiscoverSection)
 
 	row := humaOp(http.MethodGet, Prefix+"/requests/discover/rows/{row_id}", opGetDiscoverRow, requestsTag,
 		"Get one page of a Discover title row, for its see all page.")
 	row.Errors = []int{http.StatusNotFound, http.StatusConflict}
-	Register(reg, Operation{Operation: row, Class: ClassProfileScoped, ServiceBacked: true}, reg.getDiscoverRow)
+	Register(reg, Operation{Operation: row, Class: ClassProfileScoped, ServiceBacked: true, Origins: grantedRequests}, reg.getDiscoverRow)
 
 	for _, brand := range []struct{ id, segment, summary string }{
 		{opListDiscoverGenres, "genres", "List the browsable genres."},
@@ -432,7 +433,7 @@ func registerRequests(reg *Registry) {
 		op := humaOp(http.MethodGet, Prefix+"/requests/discover/"+brand.segment, brand.id, requestsTag, brand.summary)
 		op.Errors = []int{http.StatusConflict}
 		id := brand.id
-		Register(reg, Operation{Operation: op, Class: ClassProfileScoped, ServiceBacked: true},
+		Register(reg, Operation{Operation: op, Class: ClassProfileScoped, ServiceBacked: true, Origins: grantedRequests},
 			func(ctx context.Context, _ *struct{}) (*DiscoverBrandCollectionOutput, error) {
 				return reg.listDiscoverBrands(ctx, id)
 			})
@@ -441,12 +442,12 @@ func registerRequests(reg *Registry) {
 	genre := humaOp(http.MethodGet, Prefix+"/requests/discover/browse/genre/{slug}", opBrowseDiscoverGenre, requestsTag,
 		"Browse a genre's movies or series.")
 	genre.Errors = []int{http.StatusConflict}
-	Register(reg, Operation{Operation: genre, Class: ClassProfileScoped, ServiceBacked: true}, reg.browseDiscoverGenre)
+	Register(reg, Operation{Operation: genre, Class: ClassProfileScoped, ServiceBacked: true, Origins: grantedRequests}, reg.browseDiscoverGenre)
 
 	network := humaOp(http.MethodGet, Prefix+"/requests/discover/browse/network/{slug}", opBrowseDiscoverNetwork, requestsTag,
 		"Browse a network's series.")
 	network.Errors = []int{http.StatusConflict}
-	Register(reg, Operation{Operation: network, Class: ClassProfileScoped, ServiceBacked: true},
+	Register(reg, Operation{Operation: network, Class: ClassProfileScoped, ServiceBacked: true, Origins: grantedRequests},
 		func(ctx context.Context, in *DiscoverBrowseInput) (*DiscoverBrowsePageOutput, error) {
 			return reg.browseDiscoverBrand(ctx, in, func(svc MediaRequestService, viewer mediarequests.Viewer) (*mediarequests.DiscoverBrowseResponse, error) {
 				return svc.BrowseNetwork(ctx, viewer, in.Slug, in.Sort, in.Page)
@@ -456,7 +457,7 @@ func registerRequests(reg *Registry) {
 	studio := humaOp(http.MethodGet, Prefix+"/requests/discover/browse/studio/{slug}", opBrowseDiscoverStudio, requestsTag,
 		"Browse a studio's movies.")
 	studio.Errors = []int{http.StatusConflict}
-	Register(reg, Operation{Operation: studio, Class: ClassProfileScoped, ServiceBacked: true},
+	Register(reg, Operation{Operation: studio, Class: ClassProfileScoped, ServiceBacked: true, Origins: grantedRequests},
 		func(ctx context.Context, in *DiscoverBrowseInput) (*DiscoverBrowsePageOutput, error) {
 			return reg.browseDiscoverBrand(ctx, in, func(svc MediaRequestService, viewer mediarequests.Viewer) (*mediarequests.DiscoverBrowseResponse, error) {
 				return svc.BrowseStudio(ctx, viewer, in.Slug, in.Sort, in.Page)
@@ -469,18 +470,18 @@ func registerRequests(reg *Registry) {
 		"Get notified when a title that already has an active request becomes available.")
 	// 409 when the title has no active request (request it instead).
 	follow.Errors = []int{http.StatusNotFound, http.StatusConflict}
-	Register(reg, Operation{Operation: follow, Class: ClassProfileScoped, DemoRestricted: true, ServiceBacked: true, RetrySafety: RetrySafetyNaturalIdempotent}, reg.followRequestMedia)
+	Register(reg, Operation{Operation: follow, Class: ClassProfileScoped, DemoRestricted: true, ServiceBacked: true, RetrySafety: RetrySafetyNaturalIdempotent, Origins: grantedRefusedRequestFlow}, reg.followRequestMedia)
 
 	unfollow := humaOp(http.MethodDelete, Prefix+"/requests/follows/{media_type}/{tmdb_id}", opUnfollowRequestMedia, requestsTag,
 		"Stop following a title.")
 	unfollow.DefaultStatus = http.StatusNoContent
-	Register(reg, Operation{Operation: unfollow, Class: ClassProfileScoped, DemoRestricted: true, ServiceBacked: true, RetrySafety: RetrySafetyNaturalIdempotent}, reg.unfollowRequestMedia)
+	Register(reg, Operation{Operation: unfollow, Class: ClassProfileScoped, DemoRestricted: true, ServiceBacked: true, RetrySafety: RetrySafetyNaturalIdempotent, Origins: grantedRefusedRequestFlow}, reg.unfollowRequestMedia)
 
 	get := humaOp(http.MethodGet, Prefix+"/requests/{id}", opGetRequest, requestsTag,
 		"Get one of the account's media requests.")
 	get.Description = "A profile the household manager blocked from requests gets 403 for a request another profile made, unless it acts as an admin."
 	get.Errors = []int{http.StatusConflict}
-	Register(reg, Operation{Operation: get, Class: ClassProfileScoped, ServiceBacked: true}, reg.getRequest)
+	Register(reg, Operation{Operation: get, Class: ClassProfileScoped, ServiceBacked: true, Origins: grantedRequests}, reg.getRequest)
 }
 
 // MediaRequestCollectionOutput is the listMyRequests response.
@@ -499,11 +500,8 @@ func (reg *Registry) requestViewer(ctx context.Context) (MediaRequestService, me
 	if claims == nil || claims.UserID == 0 || profileID == "" {
 		return nil, mediarequests.Viewer{}, NewProblem(TypeAuthenticationRequired, "Authentication is required.")
 	}
-	isAdmin, err := apimw.ActingAdmin(ctx)
-	if err != nil {
-		return nil, mediarequests.Viewer{}, serviceProblem(err)
-	}
-	return reg.deps.Requests, mediarequests.Viewer{UserID: claims.UserID, ProfileID: profileID, IsAdmin: isAdmin}, nil
+	viewer, p := lifecycleViewer(ctx)
+	return reg.deps.Requests, viewer, p
 }
 
 // createRequest has no durable client request identity. An uncertain retry after
@@ -513,8 +511,8 @@ func (reg *Registry) createRequest(ctx context.Context, in *MediaRequestCreateIn
 	if p != nil {
 		return nil, p
 	}
-	if scopedAPIKey(ctx) && (in.Body.Intent != nil || in.Body.Options != nil || in.Body.OptionsOffer != "") {
-		return nil, NewProblem(TypePermissionDenied, "Request settings require an unscoped account.")
+	if (scopedAPIKey(ctx) || viewer.GrantedAppKeyID != "") && (in.Body.Intent != nil || in.Body.Options != nil || in.Body.OptionsOffer != "") {
+		return nil, NewProblem(TypePermissionDenied, "This session cannot choose request settings.")
 	}
 	req, err := svc.CreateRequest(ctx, viewer, mediarequests.CreateRequestInput{
 		Intent: in.Body.Intent.domain(), Options: in.Body.Options,
@@ -835,6 +833,7 @@ func requestSourceOf(s mediarequests.Source) mediarequests.Source {
 // quality, status and download progress.
 func mediaRequestOf(ctx context.Context, r *mediarequests.Request, viewer mediarequests.Viewer) MediaRequest {
 	out := MediaRequest{
+		RequestedByApp:   r.GrantedAppName,
 		ID:               ID(r.ID),
 		Provider:         r.Provider,
 		MediaType:        string(r.MediaType),
@@ -872,6 +871,10 @@ func mediaRequestOf(ctx context.Context, r *mediarequests.Request, viewer mediar
 		out.Options = requestOptionChoicesOf(r.RequesterChoices, viewer)
 	}
 	ownsSelection := owner && (r.RequestedByProfileID == "" || viewer.ProfileID == r.RequestedByProfileID)
+	// A connected app may withdraw only work it created as this profile.
+	if viewer.GrantedAppKeyID != "" {
+		ownsSelection = owner && viewer.ProfileID == r.RequestedByProfileID && viewer.GrantedAppKeyID == r.GrantedAppKeyID
+	}
 	out.CanWithdrawPrepared = (viewer.IsAdmin || ownsSelection) && r.CanWithdrawPrepared()
 	if viewer.IsAdmin {
 		out.CanRetryRequired = r.CanRetryRequired()

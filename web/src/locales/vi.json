@@ -677,6 +677,12 @@
       "value": "Quá nhiều yêu cầu. Đợi một lát rồi thử lại."
     }
   ],
+  "error.recent_sign_in_required": [
+    {
+      "type": 0,
+      "value": "Đăng nhập lại, rồi thử lại ngay."
+    }
+  ],
   "error.request_timeout": [
     {
       "type": 0,
@@ -2718,7 +2724,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "Chọn ngôn ngữ nói mà Silo ưu tiên trước tiên."
+      "value": "Chọn ngôn ngữ nói mà Silo phát trước tiên. Ngôn ngữ gốc sẽ chọn ngôn ngữ mà từng nội dung được sản xuất."
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2730,7 +2736,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "Không ưu tiên"
+      "value": "Ngôn ngữ gốc"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [
@@ -4121,6 +4127,80 @@
       "value": "Dừng phát ngẫu nhiên"
     }
   ],
+  "watchParty.activity.joined": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " đã tham gia Watch Party"
+    }
+  ],
+  "watchParty.activity.left": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " đã rời Watch Party"
+    }
+  ],
+  "watchParty.activity.pause": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " đã tạm dừng"
+    }
+  ],
+  "watchParty.activity.play": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " đã tiếp tục phát"
+    }
+  ],
+  "watchParty.activity.seek": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " đã tua đến "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.activity.skipIntro": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " đã bỏ qua đoạn mở đầu"
+    }
+  ],
+  "watchParty.activity.skipRecap": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " đã bỏ qua đoạn tóm tắt"
+    }
+  ],
   "watchParty.button.imReady": [
     {
       "type": 0,
@@ -4143,6 +4223,168 @@
     {
       "type": 0,
       "value": "Kết thúc Watch Party"
+    }
+  ],
+  "watchParty.next.after": [
+    {
+      "type": 0,
+      "value": "Sau khi hết tập"
+    }
+  ],
+  "watchParty.next.auto": [
+    {
+      "type": 0,
+      "value": "Tự động phát tập tiếp theo"
+    }
+  ],
+  "watchParty.next.cancel": [
+    {
+      "type": 0,
+      "value": "Hủy"
+    }
+  ],
+  "watchParty.next.controls": [
+    {
+      "type": 0,
+      "value": "Điều khiển phát"
+    }
+  ],
+  "watchParty.next.countdown": [
+    {
+      "type": 0,
+      "value": "Phát sau "
+    },
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": " giây"
+    }
+  ],
+  "watchParty.next.everyone": [
+    {
+      "type": 0,
+      "value": "Mọi người"
+    }
+  ],
+  "watchParty.next.hidden": [
+    {
+      "type": 0,
+      "value": "Đã ẩn khỏi các lựa chọn Watch Party của bạn"
+    }
+  ],
+  "watchParty.next.hide": [
+    {
+      "type": 0,
+      "value": "Ẩn đối với tôi"
+    }
+  ],
+  "watchParty.next.hostOnly": [
+    {
+      "type": 0,
+      "value": "Chỉ chủ phòng"
+    }
+  ],
+  "watchParty.next.legacy": [
+    {
+      "type": 0,
+      "value": "Khách có thể phát và tạm dừng"
+    }
+  ],
+  "watchParty.next.limited": [
+    {
+      "type": 0,
+      "value": "Chỉ chủ phòng mới có thể tua"
+    }
+  ],
+  "watchParty.next.personal": [
+    {
+      "type": 0,
+      "value": "Tiếp tục xem"
+    }
+  ],
+  "watchParty.next.playNow": [
+    {
+      "type": 0,
+      "value": "Phát ngay"
+    }
+  ],
+  "watchParty.next.preparing": [
+    {
+      "type": 0,
+      "value": "Đang chuẩn bị tập tiếp theo…"
+    }
+  ],
+  "watchParty.next.ready": [
+    {
+      "type": 1,
+      "value": "ready"
+    },
+    {
+      "type": 0,
+      "value": "/"
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": " người đã sẵn sàng"
+    }
+  ],
+  "watchParty.next.restart": [
+    {
+      "type": 0,
+      "value": "Phát từ đầu"
+    }
+  ],
+  "watchParty.next.resume": [
+    {
+      "type": 0,
+      "value": "Tiếp tục từ "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.next.sharedControls": [
+    {
+      "type": 0,
+      "value": "Mọi người đều có thể phát, tạm dừng, tua và bỏ qua đoạn mở đầu"
+    }
+  ],
+  "watchParty.next.starting": [
+    {
+      "type": 0,
+      "value": "Đang bắt đầu…"
+    }
+  ],
+  "watchParty.next.title": [
+    {
+      "type": 0,
+      "value": "Phát tiếp theo cho mọi người"
+    }
+  ],
+  "watchParty.next.together": [
+    {
+      "type": 0,
+      "value": "Tiếp tục xem cùng nhau"
+    }
+  ],
+  "watchParty.next.undo": [
+    {
+      "type": 0,
+      "value": "Hoàn tác"
+    }
+  ],
+  "watchParty.next.wait": [
+    {
+      "type": 0,
+      "value": "Chờ chủ phòng"
     }
   ],
   "watchParty.options.everyoneVotes": [
@@ -76294,6 +76536,18 @@
       "value": "Lưu vào thư viện"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Chọn cách phụ đề hiển thị và thời điểm phụ đề xuất hiện. Các hồ sơ hiện có giữ nguyên cài đặt của mình."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Phụ đề cho hồ sơ mới"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -84142,6 +84396,18 @@
       "value": "Yêu cầu ảnh poster"
     }
   ],
+  "web.admin.settings.security.endpoint.keyChallenge": [
+    {
+      "type": 0,
+      "value": "Đăng nhập ứng dụng Silo: thử thách"
+    }
+  ],
+  "web.admin.settings.security.endpoint.keySignIn": [
+    {
+      "type": 0,
+      "value": "Đăng nhập ứng dụng Silo: đăng nhập và thêm thiết bị"
+    }
+  ],
   "web.admin.settings.security.endpoint.login": [
     {
       "type": 0,
@@ -84158,6 +84424,12 @@
     {
       "type": 0,
       "value": "Đổi mật khẩu"
+    }
+  ],
+  "web.admin.settings.security.endpoint.profileSet": [
+    {
+      "type": 0,
+      "value": "Ứng dụng Silo: thay đổi hồ sơ"
     }
   ],
   "web.admin.settings.security.endpoint.setup": [
@@ -84350,6 +84622,378 @@
     {
       "type": 0,
       "value": "Bảo mật"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.createLinkFor": [
+    {
+      "type": 0,
+      "value": "Tạo liên kết đăng nhập cho "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.description": [
+    {
+      "type": 0,
+      "value": "Mọi người đăng nhập bằng ứng dụng Silo trên các thiết bị họ đã thêm, không cần mật khẩu, và thay đổi ở đây có hiệu lực ngay khi bạn xác nhận."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.group": [
+    {
+      "type": 0,
+      "value": "Ứng dụng Silo"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.label": [
+    {
+      "type": 0,
+      "value": "Đăng nhập bằng ứng dụng Silo"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkNeedsPublicUrl": [
+    {
+      "type": 0,
+      "value": "Đặt URL công khai của máy chủ trước khi tạo liên kết đăng nhập."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkReady": [
+    {
+      "type": 0,
+      "value": "Liên kết đăng nhập dùng được đến "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkRestricted": [
+    {
+      "type": 0,
+      "value": "Bạn không thể tạo liên kết đăng nhập cho tài khoản này. Xem lại cài đặt đăng nhập của tài khoản."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkUnavailable": [
+    {
+      "type": 0,
+      "value": "Đăng nhập bằng mật khẩu đang tắt, nên tài khoản này không thể dùng liên kết đăng nhập. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Liên kết tài khoản nhà cung cấp đăng nhập"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " cho tài khoản này, hoặc bật lại đăng nhập bằng mật khẩu và đặt mật khẩu cho tài khoản."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listFailed": [
+    {
+      "type": 0,
+      "value": "Không thể kiểm tra những ai vẫn cần cách đăng nhập."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listLoading": [
+    {
+      "type": 0,
+      "value": "Đang kiểm tra những ai vẫn cần cách đăng nhập…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnother": [
+    {
+      "type": 0,
+      "value": "Tạo liên kết khác"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnotherFor": [
+    {
+      "type": 0,
+      "value": "Tạo liên kết đăng nhập khác cho "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noLiveLink": [
+    {
+      "type": 0,
+      "value": "Không có liên kết đăng nhập còn hiệu lực"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noOtherWay": [
+    {
+      "type": 0,
+      "value": "Không có mật khẩu hoặc tài khoản nhà cung cấp đăng nhập"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.afterNote": [
+    {
+      "type": 0,
+      "value": "Mỗi liên kết chỉ dùng được một lần, trong 24 giờ. Ai chưa đặt mật khẩu trước khi liên kết hết hạn sẽ cần bạn tạo liên kết khác."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.changed": [
+    {
+      "type": 0,
+      "value": "Trong lúc đó, cách đăng nhập của ai đó đã thay đổi: một liên kết đã được dùng hoặc đã hết hạn, hoặc có người mới hiện chỉ đăng nhập bằng ứng dụng Silo. Danh sách đã được cập nhật lại: hãy tạo liên kết ở những chỗ còn thiếu."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Tắt"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.effect": [
+    {
+      "type": 0,
+      "value": "Tắt tùy chọn này sẽ đăng xuất mọi thiết bị đã đăng nhập bằng ứng dụng Silo."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissing": [
+    {
+      "type": 0,
+      "value": "Nút Tắt sẽ khả dụng khi mọi tài khoản ở trên đều có liên kết đăng nhập."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissingPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Nút Tắt sẽ khả dụng khi mọi tài khoản ở trên đều có liên kết đăng nhập hoặc tài khoản nhà cung cấp đăng nhập."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loadFailed": [
+    {
+      "type": 0,
+      "value": "Không thể kiểm tra những tài khoản nào chỉ đăng nhập bằng ứng dụng Silo, nên chưa thể tắt tính năng này."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loading": [
+    {
+      "type": 0,
+      "value": "Đang kiểm tra những tài khoản nào chỉ đăng nhập bằng ứng dụng Silo…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.nobody": [
+    {
+      "type": 0,
+      "value": "Mọi tài khoản đều có cách đăng nhập khác."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.notEnded": [
+    {
+      "type": 0,
+      "value": "Các thiết bị mà những người này đã phê duyệt từ thiết bị có ứng dụng Silo vẫn giữ phiên riêng: TV, ứng dụng Jellyfin ghép nối bằng Quick Connect, hoặc phiên chuyển giao phát từ xa. Để đăng xuất các thiết bị đó, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "kết thúc các phiên của tài khoản đó"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " trong Người dùng."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownSession": [
+    {
+      "type": 0,
+      "value": "Bạn đang đăng nhập tại đây bằng ứng dụng Silo, nên việc tắt tính năng này cũng sẽ đăng xuất bạn khỏi trang này. Bạn sẽ cần mật khẩu hoặc nhà cung cấp đăng nhập để đăng nhập lại."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownerProtected": [
+    {
+      "type": 0,
+      "value": "Chủ sở hữu máy chủ hiện đang đăng nhập bằng ứng dụng Silo. Việc tắt tính năng này sẽ đăng xuất chủ sở hữu, nên chỉ chủ sở hữu mới có thể tắt trong khi họ đang đăng nhập như vậy."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.some": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tài khoản chỉ đăng nhập bằng ứng dụng Silo."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tài khoản chỉ đăng nhập bằng ứng dụng Silo."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Tạo liên kết đăng nhập cho từng tài khoản để họ có thể đặt mật khẩu."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.somePasswordsOff": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tài khoản chỉ đăng nhập bằng ứng dụng Silo."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tài khoản chỉ đăng nhập bằng ứng dụng Silo."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Đăng nhập bằng mật khẩu đang tắt, nên chỉ quản trị viên khẩn cấp mới có thể dùng liên kết đăng nhập. Những người khác cần có tài khoản nhà cung cấp đăng nhập."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.title": [
+    {
+      "type": 0,
+      "value": "Tắt đăng nhập bằng ứng dụng Silo?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.working": [
+    {
+      "type": 0,
+      "value": "Đang tắt…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Bật"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.description": [
+    {
+      "type": 0,
+      "value": "Các thiết bị có khóa ứng dụng Silo sẽ tự đăng nhập lại. Không ai cần làm gì."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.title": [
+    {
+      "type": 0,
+      "value": "Bật đăng nhập bằng ứng dụng Silo?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.working": [
+    {
+      "type": 0,
+      "value": "Đang bật…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.saveFailed": [
+    {
+      "type": 0,
+      "value": "Không thể thay đổi cài đặt này. Vui lòng thử lại."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.settingsChanged": [
+    {
+      "type": 0,
+      "value": "Cài đặt đã được thay đổi ở nơi khác kể từ khi trang này tải. Trang hiện đã có cài đặt mới nhất. Nếu bạn có thay đổi chưa lưu trên trang này, hãy hủy bỏ chúng trước, rồi thử lại."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplain": [
+    {
+      "type": 0,
+      "value": "Các tài khoản này chỉ đăng nhập bằng ứng dụng Silo. Mỗi tài khoản cần có mật khẩu, mà người đó có thể đặt qua liên kết đăng nhập, hoặc tài khoản nhà cung cấp đăng nhập."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplainPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Các tài khoản này chỉ đăng nhập bằng ứng dụng Silo. Đăng nhập bằng mật khẩu đang tắt, nên mỗi tài khoản cần có tài khoản nhà cung cấp đăng nhập; chỉ quản trị viên khẩn cấp mới có thể dùng liên kết đăng nhập để đặt mật khẩu."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " người chưa đăng nhập lại được"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " người chưa đăng nhập lại được"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOff": [
+    {
+      "type": 0,
+      "value": "Đã tắt đăng nhập bằng ứng dụng Silo. Các thiết bị đã dùng tính năng này đã bị đăng xuất."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOn": [
+    {
+      "type": 0,
+      "value": "Đã bật đăng nhập bằng ứng dụng Silo."
     }
   ],
   "web.admin.settings.signIn.configField.clear": [
@@ -85506,6 +86150,52 @@
       "value": "Cho phép người dùng tạo khóa API"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.blockedExplain": [
+    {
+      "type": 0,
+      "value": "Không thể tắt đăng nhập bằng mật khẩu khi vẫn còn các tài khoản này trong danh sách. Liên kết từng tài khoản với tài khoản "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " từ trang của tài khoản đó trong Người dùng, hoặc đặt mật khẩu cho tài khoản quản trị viên khẩn cấp."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.blockedHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tài khoản sẽ chỉ còn khóa ứng dụng Silo, hoặc không còn cách đăng nhập"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tài khoản sẽ chỉ còn khóa ứng dụng Silo, hoặc không còn cách đăng nhập"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.confirm": [
     {
       "type": 0,
@@ -85524,6 +86214,20 @@
     {
       "type": 0,
       "value": "."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.keysOnlyExplain": [
+    {
+      "type": 0,
+      "value": "Khi đăng nhập bằng mật khẩu đang tắt, chỉ quản trị viên khẩn cấp mới có thể đăng nhập bằng mật khẩu. Bạn vẫn có thể đặt mật khẩu cho các tài khoản khác, nhưng các tài khoản đó chỉ dùng được mật khẩu sau khi bạn bật lại đăng nhập bằng mật khẩu. Liên kết từng tài khoản với một tài khoản "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " trước khi tiếp tục. Thu hồi khóa ứng dụng của tài khoản sẽ khiến tài khoản không còn cách nào để đăng nhập."
     }
   ],
   "web.admin.settings.signIn.passwordsOff.linkAutoCreate": [
@@ -85588,6 +86292,22 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProvider": [
+    {
+      "type": 0,
+      "value": "Liên kết tài khoản nhà cung cấp"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProviderFor": [
+    {
+      "type": 0,
+      "value": "Liên kết tài khoản nhà cung cấp cho "
+    },
+    {
+      "type": 1,
+      "value": "username"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.loadFailed": [
@@ -85692,6 +86412,32 @@
       "value": "Mọi tài khoản vẫn có thể đăng nhập sau thay đổi này."
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.passwordWontHelp": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Trừ khi người này là quản trị viên khẩn cấp, họ sẽ không thể đăng nhập bằng mật khẩu khi đăng nhập bằng mật khẩu đang tắt."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Chỉ quản trị viên khẩn cấp mới có thể đăng nhập bằng mật khẩu khi đăng nhập bằng mật khẩu đang tắt."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.administrator": [
     {
       "type": 0,
@@ -85704,10 +86450,22 @@
       "value": "So khớp email đang tắt"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.reason.keysOnly": [
+    {
+      "type": 0,
+      "value": "Chỉ có thể đăng nhập bằng khóa ứng dụng"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.noEmail": [
     {
       "type": 0,
       "value": "Không có email"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.reason.noWayIn": [
+    {
+      "type": 0,
+      "value": "Hoàn toàn không thể đăng nhập"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.sessions": [
@@ -88490,6 +89248,154 @@
     {
       "type": 0,
       "value": "ID người dùng"
+    }
+  ],
+  "web.admin.subtitleJobs.auto": [
+    {
+      "type": 0,
+      "value": "Tự động"
+    }
+  ],
+  "web.admin.subtitleJobs.both": [
+    {
+      "type": 0,
+      "value": "Chép lời và dịch"
+    }
+  ],
+  "web.admin.subtitleJobs.cancel": [
+    {
+      "type": 0,
+      "value": "Hủy công việc phụ đề cho "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.subtitleJobs.cancelError": [
+    {
+      "type": 0,
+      "value": "Không thể hủy công việc phụ đề."
+    }
+  ],
+  "web.admin.subtitleJobs.completed": [
+    {
+      "type": 0,
+      "value": "Hoàn tất"
+    }
+  ],
+  "web.admin.subtitleJobs.day": [
+    {
+      "type": 0,
+      "value": "24 giờ qua"
+    }
+  ],
+  "web.admin.subtitleJobs.empty": [
+    {
+      "type": 0,
+      "value": "Không có công việc nào hoàn tất hoặc không thành công trong khoảng thời gian này."
+    }
+  ],
+  "web.admin.subtitleJobs.failed": [
+    {
+      "type": 0,
+      "value": "Không thành công"
+    }
+  ],
+  "web.admin.subtitleJobs.file": [
+    {
+      "type": 0,
+      "value": "Tệp "
+    },
+    {
+      "type": 1,
+      "value": "id"
+    }
+  ],
+  "web.admin.subtitleJobs.historyError": [
+    {
+      "type": 0,
+      "value": "Không thể tải lịch sử công việc phụ đề."
+    }
+  ],
+  "web.admin.subtitleJobs.languages": [
+    {
+      "type": 0,
+      "value": "Ngôn ngữ hàng đầu theo số công việc hoàn tất"
+    }
+  ],
+  "web.admin.subtitleJobs.loadError": [
+    {
+      "type": 0,
+      "value": "Không thể tải công việc phụ đề."
+    }
+  ],
+  "web.admin.subtitleJobs.month": [
+    {
+      "type": 0,
+      "value": "30 ngày qua"
+    }
+  ],
+  "web.admin.subtitleJobs.more": [
+    {
+      "type": 0,
+      "value": "Hiển thị thêm công việc"
+    }
+  ],
+  "web.admin.subtitleJobs.period": [
+    {
+      "type": 0,
+      "value": "Khoảng thời gian"
+    }
+  ],
+  "web.admin.subtitleJobs.recent": [
+    {
+      "type": 0,
+      "value": "Công việc gần đây"
+    }
+  ],
+  "web.admin.subtitleJobs.requester": [
+    {
+      "type": 0,
+      "value": "Do "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " yêu cầu"
+    }
+  ],
+  "web.admin.subtitleJobs.title": [
+    {
+      "type": 0,
+      "value": "Công việc phụ đề AI"
+    }
+  ],
+  "web.admin.subtitleJobs.transcribe": [
+    {
+      "type": 0,
+      "value": "Chép lời"
+    }
+  ],
+  "web.admin.subtitleJobs.translate": [
+    {
+      "type": 0,
+      "value": "Dịch"
+    }
+  ],
+  "web.admin.subtitleJobs.unknownRequester": [
+    {
+      "type": 0,
+      "value": "Người yêu cầu không xác định"
+    }
+  ],
+  "web.admin.subtitleJobs.week": [
+    {
+      "type": 0,
+      "value": "7 ngày qua"
     }
   ],
   "web.admin.subtitles.page.loadFailed": [
@@ -97254,7 +98160,7 @@
     },
     {
       "type": 0,
-      "value": " có thể quay lại vào lần đồng bộ tiếp theo của ứng dụng của họ, nếu danh sách hồ sơ của ứng dụng vẫn có hồ sơ này. Đã yêu cầu điện thoại của "
+      "value": " có thể quay lại vào lần đồng bộ tiếp theo của ứng dụng của họ, nếu danh sách hồ sơ của ứng dụng vẫn có hồ sơ này. Đã yêu cầu thiết bị của "
     },
     {
       "type": 1,
@@ -97282,7 +98188,7 @@
   "web.admin.users.detail.profiles.setEdits.noticeWoken": [
     {
       "type": 0,
-      "value": "Đã xóa. Đã yêu cầu điện thoại của "
+      "value": "Đã xóa. Đã yêu cầu thiết bị của "
     },
     {
       "type": 1,
@@ -100606,6 +101512,20 @@
       "value": "Phê duyệt đăng nhập"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " trên "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -100648,6 +101568,12 @@
       "value": "Nhấn Mở Silo để tiếp tục trong ứng dụng Silo trên thiết bị này. Nếu chưa cài ứng dụng, cài ứng dụng, quay lại thẻ này rồi nhấn Mở Silo lần nữa."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "Nhập mã thủ công"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -100658,6 +101584,12 @@
     {
       "type": 0,
       "value": "Mở Silo"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "Thay vào đó, quét hoặc nhập mã"
     }
   ],
   "web.auth.appCode.renew": [
@@ -100682,6 +101614,18 @@
     {
       "type": 0,
       "value": "Quét mã này bằng trình quét trong ứng dụng Silo, hoặc nhập hay sao chép địa chỉ máy chủ và mã bên dưới."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Quét bằng ứng dụng Silo để tạo tài khoản của bạn. Bất kỳ ai có mã này đều có thể tham gia thay bạn. Giữ bí mật mã này."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Quét bằng ứng dụng Silo để đăng nhập. Bất kỳ ai có mã này đều có thể đăng nhập vào tài khoản này. Giữ bí mật mã này."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -141119,6 +142063,12 @@
       "value": "Đang lưu…"
     }
   ],
+  "web.profiles.editor.sharedPinDescription": [
+    {
+      "type": 0,
+      "value": "Đặt ảnh đại diện, tên và quy tắc truy cập. Chỉ chủ tài khoản mới có thể thay đổi mã PIN đã đồng bộ."
+    }
+  ],
   "web.profiles.editor.titleEdit": [
     {
       "type": 0,
@@ -144769,6 +145719,30 @@
       "value": "Trợ năng"
     }
   ],
+  "web.settings.account.password.add": [
+    {
+      "type": 0,
+      "value": "Đặt mật khẩu"
+    }
+  ],
+  "web.settings.account.password.addDescription": [
+    {
+      "type": 0,
+      "value": "Tài khoản này chưa có mật khẩu. Đặt mật khẩu để đăng nhập trên trang web của máy chủ này và trong các ứng dụng yêu cầu mật khẩu."
+    }
+  ],
+  "web.settings.account.password.added": [
+    {
+      "type": 0,
+      "value": "Đã đặt mật khẩu. Giờ bạn có thể đăng nhập bằng mật khẩu này."
+    }
+  ],
+  "web.settings.account.password.adding": [
+    {
+      "type": 0,
+      "value": "Đang đặt…"
+    }
+  ],
   "web.settings.account.password.change": [
     {
       "type": 0,
@@ -144809,6 +145783,18 @@
     {
       "type": 0,
       "value": "Chỉ hồ sơ chính mới có thể đổi mật khẩu tài khoản dùng chung. Cần nhập mật khẩu hiện tại của bạn."
+    }
+  ],
+  "web.settings.account.password.error.addFailed": [
+    {
+      "type": 0,
+      "value": "Không thể đặt mật khẩu."
+    }
+  ],
+  "web.settings.account.password.error.alreadySet": [
+    {
+      "type": 0,
+      "value": "Tài khoản này đã có mật khẩu. Bạn có thể đổi mật khẩu trên trang này."
     }
   ],
   "web.settings.account.password.error.failed": [
@@ -145917,6 +146903,20 @@
       "value": "Gỡ thiết bị"
     }
   ],
+  "web.settings.appKeys.confirm.removeAppDescription": [
+    {
+      "type": 0,
+      "value": "Gỡ "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " sẽ đăng xuất ứng dụng này và dừng các lượt tải xuống sau này. Các tệp đã lưu có thể vẫn còn trên thiết bị. Để dùng lại ứng dụng này, hãy cho phép trong Silo Sync."
+    }
+  ],
   "web.settings.appKeys.confirm.removeDescription": [
     {
       "type": 0,
@@ -146164,7 +147164,7 @@
   "web.settings.appKeys.row.kindApp": [
     {
       "type": 0,
-      "value": "Ứng dụng khác"
+      "value": "Bên thứ ba"
     }
   ],
   "web.settings.appKeys.row.kindDevice": [
@@ -151419,6 +152419,12 @@
       "value": "Nhập mã PIN của hồ sơ chính để lấy mã cho ứng dụng Silo."
     }
   ],
+  "web.settings.openInSilo.providerRequired": [
+    {
+      "type": 0,
+      "value": "Đăng nhập bằng nhà cung cấp của bạn trên trang web này, rồi thử lại Mở trong Silo."
+    }
+  ],
   "web.settings.openInSilo.title": [
     {
       "type": 0,
@@ -154484,7 +155490,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "Đăng nhập lại để quản lý thiết bị của bạn"
+      "value": "Để tiếp tục xem tại đây, quản lý thiết bị của bạn trong ứng dụng Silo hoặc đăng nhập vào máy chủ này trong cửa sổ trình duyệt riêng tư."
     }
   ],
   "web.settings.signInAgain.useApp": [

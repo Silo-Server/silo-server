@@ -1,5 +1,6 @@
 import { useVersionLabel } from "@/hooks/useVersionLabel";
 import { RequestedVersion } from "@/components/RequestVersion";
+import { RequestAppAttribution } from "@/components/RequestAppAttribution";
 import { useMemo, useState } from "react";
 import { Navigate, useSearchParams } from "react-router";
 import { Film, Info, Library, RefreshCw, Tv } from "lucide-react";
@@ -573,6 +574,7 @@ function RequestRow({
               {requestOptionSummary(request.options)}
             </p>
           ) : null}
+          <RequestAppAttribution name={request.requested_by_app} />
           {request.download ? (
             <RequestDownloadProgress
               download={request.download}

@@ -2,6 +2,7 @@ import { useId, type MouseEvent } from "react";
 import { Link } from "react-router";
 import { ChevronDown, Maximize2 } from "lucide-react";
 import type { MediaRequest } from "@/api/types";
+import { RequestAppAttribution } from "@/components/RequestAppAttribution";
 import { RequestedVersion } from "@/components/RequestVersion";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -113,6 +114,7 @@ export function RequestQueueRow({
                 </span>
               ) : null}
             </p>
+            <RequestAppAttribution name={request.requested_by_app} />
             {!targets.length ? <RequestedVersion request={request} compact /> : null}
             {request.options?.length && !targets.length ? (
               <p className="text-muted-foreground text-xs wrap-anywhere">

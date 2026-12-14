@@ -201,9 +201,11 @@ const (
 )
 
 type Viewer struct {
-	UserID    int
-	ProfileID string
-	IsAdmin   bool
+	GrantedAppKeyID string `json:"-"`
+	GrantedAppName  string `json:"-"`
+	UserID          int
+	ProfileID       string
+	IsAdmin         bool
 }
 
 type Settings struct {
@@ -274,6 +276,8 @@ type Request struct {
 	// Only the orders reopened by this transaction may be dispatched on Retry.
 	retryOrderIDs        []int64
 	AutomaticSeasons     bool      `json:"-"`
+	GrantedAppKeyID      string    `json:"-"`
+	GrantedAppName       string    `json:"-"`
 	ID                   string    `json:"id"`
 	Provider             string    `json:"provider"`
 	MediaType            MediaType `json:"media_type"`

@@ -9,7 +9,7 @@
  */
 
 export const SETTINGS_API_VERSION = 1;
-export const SETTINGS_REVISION = 34;
+export const SETTINGS_REVISION = 35;
 
 export interface SettingSuggestedOption {
   value: string;
@@ -382,6 +382,9 @@ export interface SettingDefinition {
   /** The server administrator may replace defaultValue for the whole server,
    * so a value with source "default" can differ from it. */
   adminDefault?: boolean;
+  /** The value names something on one server (a library, section,
+   * collection or uploaded image); never carry it to another server. */
+  serverLocal?: boolean;
   label: string;
   description: string;
   category: string;
@@ -594,6 +597,7 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     scopeIntroducedIn: [5],
     resolutionOrder: ["profile", "default"],
     defaultValue: { items: [] },
+    serverLocal: true,
     label: "Navigation shortcuts",
     description: "Libraries, sections, and collections pinned for use across navigation surfaces.",
     category: "navigation",
@@ -625,11 +629,12 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     resolutionOrder: ["profile_series", "profile_library", "profile_device", "profile", "default"],
     defaultValue: null,
     label: "Preferred audio language",
-    description: "Choose which spoken language Silo should prefer first.",
+    description:
+      "Choose which spoken language Silo plays first. Original language picks the language each title was made in.",
     category: "playback",
     control: "select",
     suggestedOptions: "playback_audio_languages",
-    unsetLabel: "No preference",
+    unsetLabel: "Original language",
   },
   "playback.auto_play_next": {
     key: "playback.auto_play_next",
@@ -1456,6 +1461,7 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     scopeIntroducedIn: [1],
     resolutionOrder: ["profile", "default"],
     defaultValue: null,
+    serverLocal: true,
     label: "Poster badges",
     description: "Which badges appear on poster cards, and where.",
     category: "appearance",
@@ -1612,6 +1618,7 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     scopeIntroducedIn: [1],
     resolutionOrder: ["profile", "default"],
     defaultValue: null,
+    serverLocal: true,
     label: "Hidden libraries",
     description: "Libraries you have hidden from your own browsing.",
     category: "navigation",
@@ -1642,6 +1649,7 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     scopeIntroducedIn: [1],
     resolutionOrder: ["profile", "default"],
     defaultValue: null,
+    serverLocal: true,
     label: "Library order",
     description: "The order your libraries appear in.",
     category: "navigation",
@@ -1724,6 +1732,7 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     scopeIntroducedIn: [1],
     resolutionOrder: ["profile", "default"],
     defaultValue: null,
+    serverLocal: true,
     label: "Pinned sidebar items",
     description: "Sections and collections pinned into the sidebar.",
     category: "navigation",

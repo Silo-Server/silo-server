@@ -20,6 +20,7 @@ import (
 	"golang.org/x/sync/singleflight"
 
 	"github.com/Silo-Server/silo-server/internal/clientip"
+	"github.com/Silo-Server/silo-server/internal/clientmetadata"
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/telemetry"
@@ -876,7 +877,7 @@ func (m *TranscodeManager) reconstructSession(ctx context.Context, sessionID str
 		ToneMapMode:                   toneMapMode,
 		// Client metadata survives the restart so the admin views keep the
 		// client label and Jellyfin identification for the session's lifetime.
-		ClientName:       normalizeClientMetadataValue(card.ClientName, 128),
+		ClientName:       clientmetadata.NormalizeName(card.ClientName),
 		ClientVersion:    normalizeClientMetadataValue(card.ClientVersion, 64),
 		ClientBuild:      normalizeClientMetadataValue(card.ClientBuild, 64),
 		ClientChannel:    normalizeClientMetadataValue(card.ClientChannel, 32),
@@ -916,6 +917,11 @@ func (m *TranscodeManager) reconstructSession(ctx context.Context, sessionID str
 		if watch, ok := m.RestoreReconstructedWatch(ctx, sessionID); ok {
 			s.Watch = watch
 		}
+	}
+	if shared, ok := m.Sessions.(interface {
+		SharedProgressAt(ctx context.Context, sessionID string) time.Time
+	}); ok {
+		s.LastPlaybackAt = shared.SharedProgressAt(ctx, sessionID)
 	}
 	session, err := m.registerReconstructedSession(ctx, s)
 	if err != nil {

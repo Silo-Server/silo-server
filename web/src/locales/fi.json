@@ -677,6 +677,12 @@
       "value": "Liian monta pyyntöä. Odota hetki ja yritä uudelleen."
     }
   ],
+  "error.recent_sign_in_required": [
+    {
+      "type": 0,
+      "value": "Kirjaudu sisään uudelleen ja yritä sitten heti uudestaan."
+    }
+  ],
   "error.request_timeout": [
     {
       "type": 0,
@@ -2718,7 +2724,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "Valitse puhuttu kieli, jota Silo suosii ensisijaisesti."
+      "value": "Valitse puhuttu kieli, jota Silo toistaa ensisijaisesti. Alkuperäinen kieli valitsee kielen, jolla kukin nimike on tehty."
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2730,7 +2736,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "Ei valintaa"
+      "value": "Alkuperäinen kieli"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [
@@ -4125,6 +4131,80 @@
       "value": "Lopeta satunnaistoisto"
     }
   ],
+  "watchParty.activity.joined": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " liittyi Watch Partyyn"
+    }
+  ],
+  "watchParty.activity.left": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " poistui Watch Partysta"
+    }
+  ],
+  "watchParty.activity.pause": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " keskeytti toiston"
+    }
+  ],
+  "watchParty.activity.play": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " jatkoi toistoa"
+    }
+  ],
+  "watchParty.activity.seek": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " siirtyi kohtaan "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.activity.skipIntro": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ohitti alkutekstit"
+    }
+  ],
+  "watchParty.activity.skipRecap": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ohitti kertauksen"
+    }
+  ],
   "watchParty.button.imReady": [
     {
       "type": 0,
@@ -4147,6 +4227,168 @@
     {
       "type": 0,
       "value": "Lopeta Watch Party"
+    }
+  ],
+  "watchParty.next.after": [
+    {
+      "type": 0,
+      "value": "Jakson jälkeen"
+    }
+  ],
+  "watchParty.next.auto": [
+    {
+      "type": 0,
+      "value": "Seuraavan jakson automaattinen toisto"
+    }
+  ],
+  "watchParty.next.cancel": [
+    {
+      "type": 0,
+      "value": "Peruuta"
+    }
+  ],
+  "watchParty.next.controls": [
+    {
+      "type": 0,
+      "value": "Toiston hallinta"
+    }
+  ],
+  "watchParty.next.countdown": [
+    {
+      "type": 0,
+      "value": "Toisto alkaa "
+    },
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": " s kuluttua"
+    }
+  ],
+  "watchParty.next.everyone": [
+    {
+      "type": 0,
+      "value": "Kaikki"
+    }
+  ],
+  "watchParty.next.hidden": [
+    {
+      "type": 0,
+      "value": "Piilotettu Watch Party -valinnoistasi"
+    }
+  ],
+  "watchParty.next.hide": [
+    {
+      "type": 0,
+      "value": "Piilota minulta"
+    }
+  ],
+  "watchParty.next.hostOnly": [
+    {
+      "type": 0,
+      "value": "Vain järjestäjä"
+    }
+  ],
+  "watchParty.next.legacy": [
+    {
+      "type": 0,
+      "value": "Vieraat voivat toistaa ja keskeyttää"
+    }
+  ],
+  "watchParty.next.limited": [
+    {
+      "type": 0,
+      "value": "Vain järjestäjä voi kelata"
+    }
+  ],
+  "watchParty.next.personal": [
+    {
+      "type": 0,
+      "value": "Jatka katsomista"
+    }
+  ],
+  "watchParty.next.playNow": [
+    {
+      "type": 0,
+      "value": "Toista nyt"
+    }
+  ],
+  "watchParty.next.preparing": [
+    {
+      "type": 0,
+      "value": "Valmistellaan seuraavaa jaksoa…"
+    }
+  ],
+  "watchParty.next.ready": [
+    {
+      "type": 1,
+      "value": "ready"
+    },
+    {
+      "type": 0,
+      "value": "/"
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": " valmiina"
+    }
+  ],
+  "watchParty.next.restart": [
+    {
+      "type": 0,
+      "value": "Aloita alusta"
+    }
+  ],
+  "watchParty.next.resume": [
+    {
+      "type": 0,
+      "value": "Jatka kohdasta "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.next.sharedControls": [
+    {
+      "type": 0,
+      "value": "Kaikki voivat toistaa, keskeyttää, kelata ja ohittaa alkutekstit"
+    }
+  ],
+  "watchParty.next.starting": [
+    {
+      "type": 0,
+      "value": "Aloitetaan…"
+    }
+  ],
+  "watchParty.next.title": [
+    {
+      "type": 0,
+      "value": "Seuraavaksi kaikille"
+    }
+  ],
+  "watchParty.next.together": [
+    {
+      "type": 0,
+      "value": "Jatka yhdessä"
+    }
+  ],
+  "watchParty.next.undo": [
+    {
+      "type": 0,
+      "value": "Kumoa"
+    }
+  ],
+  "watchParty.next.wait": [
+    {
+      "type": 0,
+      "value": "Odota järjestäjää"
     }
   ],
   "watchParty.options.everyoneVotes": [
@@ -76082,6 +76324,18 @@
       "value": "Tallennus kirjastoon"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Valitse tekstityksen ulkoasu ja se, milloin tekstitys näytetään. Nykyiset profiilit säilyttävät asetuksensa."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Uusien profiilien tekstitys"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -83918,6 +84172,18 @@
       "value": "Julistepyynnöt"
     }
   ],
+  "web.admin.settings.security.endpoint.keyChallenge": [
+    {
+      "type": 0,
+      "value": "Silo-sovelluksen kirjautuminen: haaste"
+    }
+  ],
+  "web.admin.settings.security.endpoint.keySignIn": [
+    {
+      "type": 0,
+      "value": "Silo-sovelluksen kirjautuminen: kirjautuminen ja laitteiden lisääminen"
+    }
+  ],
   "web.admin.settings.security.endpoint.login": [
     {
       "type": 0,
@@ -83934,6 +84200,12 @@
     {
       "type": 0,
       "value": "Salasanan vaihto"
+    }
+  ],
+  "web.admin.settings.security.endpoint.profileSet": [
+    {
+      "type": 0,
+      "value": "Silo-sovellus: profiilimuutokset"
     }
   ],
   "web.admin.settings.security.endpoint.setup": [
@@ -84126,6 +84398,382 @@
     {
       "type": 0,
       "value": "Tietoturva"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.createLinkFor": [
+    {
+      "type": 0,
+      "value": "Luo kirjautumislinkki käyttäjälle "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.description": [
+    {
+      "type": 0,
+      "value": "Käyttäjät kirjautuvat Silo-sovelluksella lisäämillään laitteilla ilman salasanaa, ja tässä tehty muutos tulee voimaan heti, kun vahvistat sen."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.group": [
+    {
+      "type": 0,
+      "value": "Silo-sovellus"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.label": [
+    {
+      "type": 0,
+      "value": "Kirjautuminen Silo-sovelluksella"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkNeedsPublicUrl": [
+    {
+      "type": 0,
+      "value": "Määritä palvelimen julkinen URL-osoite ennen kirjautumislinkin luomista."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkReady": [
+    {
+      "type": 0,
+      "value": "Kirjautumislinkki voimassa "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " asti"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkRestricted": [
+    {
+      "type": 0,
+      "value": "Et voi luoda kirjautumislinkkiä tälle tilille. Tarkista sen kirjautumisasetukset."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkUnavailable": [
+    {
+      "type": 0,
+      "value": "Salasanalla kirjautuminen on pois päältä, joten tämä tili ei voi käyttää kirjautumislinkkiä. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Yhdistä tiliin kirjautumispalvelun tili"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " tai ota salasanalla kirjautuminen takaisin käyttöön ja anna tilille salasana."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listFailed": [
+    {
+      "type": 0,
+      "value": "Ei voitu tarkistaa, keneltä vielä puuttuu tapa kirjautua sisään."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listLoading": [
+    {
+      "type": 0,
+      "value": "Tarkistetaan, keneltä vielä puuttuu tapa kirjautua sisään…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnother": [
+    {
+      "type": 0,
+      "value": "Luo uusi linkki"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnotherFor": [
+    {
+      "type": 0,
+      "value": "Luo uusi kirjautumislinkki käyttäjälle "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noLiveLink": [
+    {
+      "type": 0,
+      "value": "Ei voimassa olevaa kirjautumislinkkiä"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noOtherWay": [
+    {
+      "type": 0,
+      "value": "Ei salasanaa eikä kirjautumispalvelun tiliä"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.afterNote": [
+    {
+      "type": 0,
+      "value": "Linkki toimii kerran ja 24 tunnin ajan. Jos joku ei aseta salasanaa ennen linkin vanhenemista, hän tarvitsee sinulta uuden linkin."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.changed": [
+    {
+      "type": 0,
+      "value": "Jonkun kirjautuminen muuttui sillä välin: linkkiä käytettiin tai se vanheni, tai joku uusi kirjautuu nyt vain Silo-sovelluksella. Luettelo on taas ajan tasalla: luo linkki sinne, mistä se puuttuu."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Poista käytöstä"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.effect": [
+    {
+      "type": 0,
+      "value": "Kun tämä poistetaan käytöstä, kaikki Silo-sovelluksella kirjautuneet laitteet kirjataan ulos."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissing": [
+    {
+      "type": 0,
+      "value": "Poista käytöstä -painike tulee käyttöön, kun jokaisella yllä olevalla tilillä on kirjautumislinkki."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissingPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Poista käytöstä -painike tulee käyttöön, kun jokaisella yllä olevalla tilillä on kirjautumislinkki tai kirjautumispalvelun tili."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loadFailed": [
+    {
+      "type": 0,
+      "value": "Ei voitu tarkistaa, mitkä tilit kirjautuvat vain Silo-sovelluksella, joten toimintoa ei voi vielä poistaa käytöstä."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loading": [
+    {
+      "type": 0,
+      "value": "Tarkistetaan, mitkä tilit kirjautuvat vain Silo-sovelluksella…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.nobody": [
+    {
+      "type": 0,
+      "value": "Jokaisella tilillä on toinen tapa kirjautua sisään."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.notEnded": [
+    {
+      "type": 0,
+      "value": "Laitteet, jotka nämä henkilöt ovat hyväksyneet Silo-sovellusta käyttävältä laitteelta, säilyttävät omat istuntonsa: tv, Quick Connect -toiminnolla laitepariksi liitetty Jellyfin-sovellus tai etätoiston siirto. Kirjaa ne ulos "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "lopettamalla kyseisen tilin istunnot"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " Käyttäjät-sivulla."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownSession": [
+    {
+      "type": 0,
+      "value": "Olet kirjautunut tänne Silo-sovelluksella, joten sen poistaminen käytöstä kirjaa sinut ulos myös tältä sivulta. Tarvitset salasanan tai kirjautumispalvelun, jotta voit kirjautua uudelleen sisään."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownerProtected": [
+    {
+      "type": 0,
+      "value": "Palvelimen omistaja on juuri nyt kirjautunut Silo-sovelluksella. Toiminnon poistaminen käytöstä kirjaisi omistajan ulos, joten vain omistaja voi poistaa sen käytöstä niin kauan kuin hän on kirjautuneena."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.some": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tili kirjautuu vain Silo-sovelluksella."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tiliä kirjautuu vain Silo-sovelluksella."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Luo kullekin kirjautumislinkki, jotta käyttäjät voivat asettaa salasanan."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.somePasswordsOff": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tili kirjautuu vain Silo-sovelluksella."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tiliä kirjautuu vain Silo-sovelluksella."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Salasanalla kirjautuminen on pois päältä, joten vain hätäkäytön järjestelmänvalvoja voi käyttää kirjautumislinkkiä. Kaikki muut tarvitsevat kirjautumispalvelun tilin."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.title": [
+    {
+      "type": 0,
+      "value": "Poistetaanko kirjautuminen Silo-sovelluksella käytöstä?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.working": [
+    {
+      "type": 0,
+      "value": "Poistetaan käytöstä…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Ota käyttöön"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.description": [
+    {
+      "type": 0,
+      "value": "Laitteet, joilla on Silo-sovellusavain, kirjautuvat takaisin sisään itsestään. Kenenkään ei tarvitse tehdä mitään."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.title": [
+    {
+      "type": 0,
+      "value": "Otetaanko kirjautuminen Silo-sovelluksella käyttöön?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.working": [
+    {
+      "type": 0,
+      "value": "Otetaan käyttöön…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.saveFailed": [
+    {
+      "type": 0,
+      "value": "Asetuksen muuttaminen epäonnistui. Yritä uudelleen."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.settingsChanged": [
+    {
+      "type": 0,
+      "value": "Asetuksia on muutettu muualla tämän sivun latautumisen jälkeen. Sivulla ovat nyt uusimmat asetukset. Jos sinulla on tällä sivulla tallentamattomia muutoksia, hylkää ne ensin ja yritä sitten uudelleen."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplain": [
+    {
+      "type": 0,
+      "value": "Nämä tilit kirjautuivat vain Silo-sovelluksella. Kukin tarvitsee salasanan, jonka henkilö voi asettaa kirjautumislinkin avulla, tai kirjautumispalvelun tilin."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplainPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Nämä tilit kirjautuivat vain Silo-sovelluksella. Salasanalla kirjautuminen on pois päältä, joten kukin tarvitsee kirjautumispalvelun tilin; vain hätäkäytön järjestelmänvalvoja voi asettaa salasanan kirjautumislinkin avulla."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " henkilö ei ole vielä päässyt takaisin sisään"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " henkilöä ei ole vielä päässyt takaisin sisään"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOff": [
+    {
+      "type": 0,
+      "value": "Kirjautuminen Silo-sovelluksella on pois päältä. Sitä käyttäneet laitteet on kirjattu ulos."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOn": [
+    {
+      "type": 0,
+      "value": "Kirjautuminen Silo-sovelluksella on päällä."
     }
   ],
   "web.admin.settings.signIn.configField.clear": [
@@ -85278,6 +85926,52 @@
       "value": "Salli käyttäjien luoda API-avaimia"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.blockedExplain": [
+    {
+      "type": 0,
+      "value": "Salasanalla kirjautumista ei voi poistaa käytöstä, kun nämä tilit ovat luettelossa. Yhdistä kukin tili palvelun "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " tiliin tilin omalla sivulla Käyttäjät-sivulla tai anna hätäkäytön järjestelmänvalvojalle salasana."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.blockedHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tilille jäisi vain Silo-sovellusavaimet tai ei mitään tapaa kirjautua"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tilille jäisi vain Silo-sovellusavaimet tai ei mitään tapaa kirjautua"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.confirm": [
     {
       "type": 0,
@@ -85296,6 +85990,20 @@
     {
       "type": 0,
       "value": " kautta."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.keysOnlyExplain": [
+    {
+      "type": 0,
+      "value": "Kun salasanalla kirjautuminen on pois päältä, vain hätäkäytön järjestelmänvalvojat voivat kirjautua sisään salasanalla. Voit edelleen asettaa salasanan muille tileille, mutta ne voivat käyttää sitä vasta, kun otat salasanalla kirjautumisen taas käyttöön. Yhdistä jokainen tili palvelun "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " tiliin ennen kuin jatkat. Jos tilin sovellusavaimet kumottaisiin, sillä ei olisi mitään tapaa kirjautua sisään."
     }
   ],
   "web.admin.settings.signIn.passwordsOff.linkAutoCreate": [
@@ -85356,6 +86064,22 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProvider": [
+    {
+      "type": 0,
+      "value": "Yhdistä kirjautumispalvelun tili"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProviderFor": [
+    {
+      "type": 0,
+      "value": "Yhdistä kirjautumispalvelun tili käyttäjälle "
+    },
+    {
+      "type": 1,
+      "value": "username"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.loadFailed": [
@@ -85468,6 +86192,32 @@
       "value": "Kaikki tilit voivat edelleen kirjautua sisään tämän jälkeen."
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.passwordWontHelp": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ellei tämä henkilö ole hätäkäytön järjestelmänvalvoja, hän ei voi kirjautua sisään salasanalla, kun salasanalla kirjautuminen on pois päältä."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Vain hätäkäytön järjestelmänvalvojat voivat kirjautua sisään salasanalla, kun salasanalla kirjautuminen on pois päältä."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.administrator": [
     {
       "type": 0,
@@ -85480,10 +86230,22 @@
       "value": "Sähköpostin täsmäytys on pois käytöstä"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.reason.keysOnly": [
+    {
+      "type": 0,
+      "value": "Vain sovellusavaimet kirjaisivat sen sisään"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.noEmail": [
     {
       "type": 0,
       "value": "Ei sähköpostia"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.reason.noWayIn": [
+    {
+      "type": 0,
+      "value": "Ei voisi kirjautua lainkaan"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.sessions": [
@@ -88246,6 +89008,154 @@
     {
       "type": 0,
       "value": "Käyttäjän tunnus"
+    }
+  ],
+  "web.admin.subtitleJobs.auto": [
+    {
+      "type": 0,
+      "value": "Automaattinen"
+    }
+  ],
+  "web.admin.subtitleJobs.both": [
+    {
+      "type": 0,
+      "value": "Litterointi ja käännös"
+    }
+  ],
+  "web.admin.subtitleJobs.cancel": [
+    {
+      "type": 0,
+      "value": "Peruuta kohteen "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " tekstitystyö"
+    }
+  ],
+  "web.admin.subtitleJobs.cancelError": [
+    {
+      "type": 0,
+      "value": "Tekstitystyön peruuttaminen epäonnistui."
+    }
+  ],
+  "web.admin.subtitleJobs.completed": [
+    {
+      "type": 0,
+      "value": "Valmistunut"
+    }
+  ],
+  "web.admin.subtitleJobs.day": [
+    {
+      "type": 0,
+      "value": "Viimeiset 24 h"
+    }
+  ],
+  "web.admin.subtitleJobs.empty": [
+    {
+      "type": 0,
+      "value": "Tällä aikavälillä ei ole valmistuneita tai epäonnistuneita töitä."
+    }
+  ],
+  "web.admin.subtitleJobs.failed": [
+    {
+      "type": 0,
+      "value": "Epäonnistunut"
+    }
+  ],
+  "web.admin.subtitleJobs.file": [
+    {
+      "type": 0,
+      "value": "Tiedosto "
+    },
+    {
+      "type": 1,
+      "value": "id"
+    }
+  ],
+  "web.admin.subtitleJobs.historyError": [
+    {
+      "type": 0,
+      "value": "Tekstitystöiden historian lataaminen epäonnistui."
+    }
+  ],
+  "web.admin.subtitleJobs.languages": [
+    {
+      "type": 0,
+      "value": "Yleisimmät kielet valmistuneiden töiden mukaan"
+    }
+  ],
+  "web.admin.subtitleJobs.loadError": [
+    {
+      "type": 0,
+      "value": "Tekstitystöiden lataaminen epäonnistui."
+    }
+  ],
+  "web.admin.subtitleJobs.month": [
+    {
+      "type": 0,
+      "value": "Viimeiset 30 päivää"
+    }
+  ],
+  "web.admin.subtitleJobs.more": [
+    {
+      "type": 0,
+      "value": "Näytä lisää töitä"
+    }
+  ],
+  "web.admin.subtitleJobs.period": [
+    {
+      "type": 0,
+      "value": "Aikaväli"
+    }
+  ],
+  "web.admin.subtitleJobs.recent": [
+    {
+      "type": 0,
+      "value": "Viimeisimmät työt"
+    }
+  ],
+  "web.admin.subtitleJobs.requester": [
+    {
+      "type": 0,
+      "value": "Pyytäjä: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.subtitleJobs.title": [
+    {
+      "type": 0,
+      "value": "Tekoälyn tekstitystyöt"
+    }
+  ],
+  "web.admin.subtitleJobs.transcribe": [
+    {
+      "type": 0,
+      "value": "Litterointi"
+    }
+  ],
+  "web.admin.subtitleJobs.translate": [
+    {
+      "type": 0,
+      "value": "Käännös"
+    }
+  ],
+  "web.admin.subtitleJobs.unknownRequester": [
+    {
+      "type": 0,
+      "value": "Tuntematon pyytäjä"
+    }
+  ],
+  "web.admin.subtitleJobs.week": [
+    {
+      "type": 0,
+      "value": "Viimeiset 7 päivää"
     }
   ],
   "web.admin.subtitles.page.loadFailed": [
@@ -96982,7 +97892,7 @@
     },
     {
       "type": 0,
-      "value": " puhelinta on pyydetty synkronoimaan."
+      "value": " laitetta on pyydetty synkronoimaan."
     }
   ],
   "web.admin.users.detail.profiles.setEdits.noticeNextSync": [
@@ -97010,7 +97920,7 @@
     },
     {
       "type": 0,
-      "value": " puhelinta on pyydetty synkronoimaan."
+      "value": " laitetta on pyydetty synkronoimaan."
     }
   ],
   "web.admin.users.detail.profiles.setEdits.removedBy": [
@@ -100318,6 +101228,20 @@
       "value": "Hyväksy kirjautuminen"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " palvelimella "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -100360,6 +101284,12 @@
       "value": "Jatka tämän laitteen Silo-sovelluksessa valitsemalla Avaa Silo. Jos sovellusta ei ole asennettu, asenna se, palaa tähän välilehteen ja valitse Avaa Silo uudelleen."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "Anna koodi käsin"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -100370,6 +101300,12 @@
     {
       "type": 0,
       "value": "Avaa Silo"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "Skannaa tai anna koodi sen sijaan"
     }
   ],
   "web.auth.appCode.renew": [
@@ -100394,6 +101330,18 @@
     {
       "type": 0,
       "value": "Skannaa tämä Silo-sovelluksen skannerilla tai kirjoita tai kopioi alla oleva palvelimen osoite ja koodi."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Luo tilisi skannaamalla koodi Silo-sovelluksella. Kuka tahansa, jolla on tämä koodi, voi liittyä sinun sijastasi. Pidä se yksityisenä."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Kirjaudu sisään skannaamalla koodi Silo-sovelluksella. Kuka tahansa, jolla on tämä koodi, voi kirjautua sisään tälle tilille. Pidä se yksityisenä."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -140959,6 +141907,12 @@
       "value": "Tallennetaan…"
     }
   ],
+  "web.profiles.editor.sharedPinDescription": [
+    {
+      "type": 0,
+      "value": "Määritä avatar, nimi ja käyttösäännöt. Vain tilin haltija voi vaihtaa synkronoidun PIN-koodin."
+    }
+  ],
   "web.profiles.editor.titleEdit": [
     {
       "type": 0,
@@ -144617,6 +145571,30 @@
       "value": "Saavutettavuus"
     }
   ],
+  "web.settings.account.password.add": [
+    {
+      "type": 0,
+      "value": "Aseta salasana"
+    }
+  ],
+  "web.settings.account.password.addDescription": [
+    {
+      "type": 0,
+      "value": "Tällä tilillä ei ole vielä salasanaa. Aseta salasana, niin voit kirjautua sisään tämän palvelimen sivustolla ja sovelluksissa, jotka pyytävät salasanaa."
+    }
+  ],
+  "web.settings.account.password.added": [
+    {
+      "type": 0,
+      "value": "Salasana asetettu. Voit nyt kirjautua sillä sisään."
+    }
+  ],
+  "web.settings.account.password.adding": [
+    {
+      "type": 0,
+      "value": "Asetetaan…"
+    }
+  ],
   "web.settings.account.password.change": [
     {
       "type": 0,
@@ -144657,6 +145635,18 @@
     {
       "type": 0,
       "value": "Vain ensisijainen profiili voi vaihtaa tilin yhteisen salasanan. Nykyinen salasanasi vaaditaan."
+    }
+  ],
+  "web.settings.account.password.error.addFailed": [
+    {
+      "type": 0,
+      "value": "Salasanan asettaminen epäonnistui."
+    }
+  ],
+  "web.settings.account.password.error.alreadySet": [
+    {
+      "type": 0,
+      "value": "Tällä tilillä on jo salasana. Voit vaihtaa sen tällä sivulla."
     }
   ],
   "web.settings.account.password.error.failed": [
@@ -145781,6 +146771,20 @@
       "value": "Poista laite"
     }
   ],
+  "web.settings.appKeys.confirm.removeAppDescription": [
+    {
+      "type": 0,
+      "value": "Sovelluksen "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " poistaminen kirjaa sen ulos ja estää tulevat lataukset. Jo tallennetut tiedostot voivat jäädä laitteeseen. Jos haluat käyttää tätä sovellusta uudelleen, salli se kohdassa Silo Sync."
+    }
+  ],
   "web.settings.appKeys.confirm.removeDescription": [
     {
       "type": 0,
@@ -146040,7 +147044,7 @@
   "web.settings.appKeys.row.kindApp": [
     {
       "type": 0,
-      "value": "Muu sovellus"
+      "value": "Kolmannen osapuolen"
     }
   ],
   "web.settings.appKeys.row.kindDevice": [
@@ -151319,6 +152323,12 @@
       "value": "Hae koodi Silo-sovellukselle antamalla pääprofiilin PIN-koodi."
     }
   ],
+  "web.settings.openInSilo.providerRequired": [
+    {
+      "type": 0,
+      "value": "Kirjaudu sisään tällä sivustolla palveluntarjoajasi kautta ja kokeile sitten uudelleen toimintoa ”Avaa Silossa”."
+    }
+  ],
   "web.settings.openInSilo.title": [
     {
       "type": 0,
@@ -154376,7 +155386,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "Kirjaudu uudelleen sisään hallitaksesi laitteitasi"
+      "value": "Jos haluat jatkaa katselua täällä, hallitse laitteitasi Silo-sovelluksessa tai kirjaudu sisään tälle palvelimelle yksityisessä selainikkunassa."
     }
   ],
   "web.settings.signInAgain.useApp": [

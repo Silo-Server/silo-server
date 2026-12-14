@@ -1,4 +1,5 @@
 import { RequestedVersion } from "@/components/RequestVersion";
+import { RequestAppAttribution } from "@/components/RequestAppAttribution";
 import { useMemo } from "react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
@@ -170,6 +171,7 @@ function RequestDetail({
                 ) : (
                   requester
                 )}
+                <RequestAppAttribution name={request.requested_by_app} />
               </Term>
               <Term label={t("web.admin.requests.detail.requested")}>
                 {formatDateTime(request.created_at)}
