@@ -2,14 +2,22 @@ package apiv2
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	catalogsvc "github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/ratingsources"
 	"github.com/Silo-Server/silo-server/internal/recommendations"
 )
@@ -50,6 +58,9 @@ type RecommendationRowCollectionOutput struct {
 // DiscoverInput is the getDiscover request.
 type DiscoverInput struct {
 	ArtworkQuery
+	// The viewer gate already documents these headers.
+	Authorization string `header:"Authorization" hidden:"true"`
+	ProfileToken  string `header:"X-Profile-Token" hidden:"true"`
 }
 
 // RecommendationLimitParam is the page size of a recommendation list.
@@ -220,8 +231,20 @@ func registerRecommendations(reg *Registry) {
 	cursors := NewCursors(reg.deps.CursorSecret)
 	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/recommendations/because-watched/{item_id}", "listBecauseWatched", "recommendations",
 		"Cards recommended because the acting profile watched the item, minus what it has watched or rated.")), grantedRecommendRead), reg.listBecauseWatched)
-	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/recommendations/discover", "getDiscover", "recommendations",
-		"The Discover page: the acting profile's recommendation rows with their cards, blended with upcoming airings.")), grantedRecommendRead), reg.getDiscover)
+	discover := withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/recommendations/discover", "getDiscover", "recommendations",
+		"The Discover page: the acting profile's recommendation rows with their cards, blended with upcoming airings.")), grantedRecommendRead)
+	Register(reg, discover, reg.getDiscover)
+	if op := registeredOperation(reg.api.OpenAPI(), discover); op != nil {
+		for _, code := range []string{"429", "500", "503"} {
+			if response := op.Responses[code]; response != nil {
+				if response.Headers == nil {
+					response.Headers = map[string]*huma.Header{}
+				}
+				response.Headers[discoverScopeHeader] = &huma.Header{Schema: &huma.Schema{Type: huma.TypeString},
+					Description: "Present only after resolving the viewer policy. Compare with the last successful Discover response."}
+			}
+		}
+	}
 	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/recommendations/for-you/main", "getForYouMain", "recommendations",
 		"The acting profile's main For You row; empty until the engine has a profile for it.")), grantedRecommendRead), reg.getForYouMain)
 	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/recommendations/for-you/rows", "listForYouRows", "recommendations",
@@ -370,14 +393,80 @@ func (reg *Registry) listForYouRows(ctx context.Context, in *ForYouInput) (*Reco
 	})
 }
 
-func (reg *Registry) getDiscover(ctx context.Context, in *DiscoverInput) (*RecommendationRowCollectionOutput, error) {
-	return reg.recommendationRows(ctx, func(svc RecommendationService, userID int, profileID string) ([]handlers.DiscoverRowView, error) {
+const discoverScopeHeader = "X-Silo-Discover-Scope"
+
+// DiscoverOutput binds a successful page to the viewer policy resolved for that read.
+type DiscoverOutput struct {
+	Scope string `header:"X-Silo-Discover-Scope" doc:"Opaque viewer policy marker. Only a matching nonempty marker on a transient error permits keeping previously displayed rows."`
+	Body  RecommendationRowCollection
+}
+
+// A failed request can confirm the last page only after a complete scope
+// resolution. Use the same access fields as the events socket, but keep the
+// underlying policy private and separate this value from pagination cursors.
+func (reg *Registry) discoverScope(ctx context.Context) string {
+	scope, ok := scopeFrom(ctx)
+	if !ok || scope.PreferencesDegraded || !scope.ProfileVerified || len(reg.deps.CursorSecret) == 0 {
+		return ""
+	}
+	mac := hmac.New(sha256.New, reg.deps.CursorSecret)
+	mac.Write([]byte("discover-scope-v1\x00"))
+	if err := json.NewEncoder(mac).Encode(scope); err != nil {
+		return ""
+	}
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
+// A profile can change while Discover is loading. Only confirm cached rows
+// when a fresh resolution after the failure still matches the initial policy.
+func (reg *Registry) confirmDiscoverScope(ctx context.Context, in *DiscoverInput, initial string) bool {
+	claims := claimsFrom(ctx)
+	profileID := profileFrom(ctx)
+	if initial == "" || claims == nil || profileID == "" {
+		return false
+	}
+	current, err := reg.deps.ViewerAccess.ResolveCurrent(ctx, access.ResolveInput{
+		UserID: claims.UserID, ProfileID: profileID, SessionID: claims.SessionID,
+		ProfileToken: in.ProfileToken, SkipPINVerification: claims.SkipsProfilePIN(),
+	})
+	if err != nil || reg.discoverScope(access.SetScope(ctx, current)) != initial {
+		return false
+	}
+	// The resolver can reuse the last known allowance. Check the setting
+	// directly only when retaining rows depends on that allowance.
+	if current.AllowUnratedContent && access.HasCeiling(current.MaxContentRating) {
+		if reg.deps.CatalogSettings == nil {
+			return false
+		}
+		value, readErr := reg.deps.CatalogSettings.Get(ctx, config.AccessUnratedContentSettingKey)
+		if readErr != nil || !strings.EqualFold(strings.TrimSpace(value), config.AccessUnratedContentAllow) {
+			return false
+		}
+	}
+	return reg.deps.Auth.RevalidateCurrent(ctx, in.Authorization, claims, http.MethodGet, Prefix+"/recommendations/discover") == nil
+}
+
+func (reg *Registry) getDiscover(ctx context.Context, in *DiscoverInput) (*DiscoverOutput, error) {
+	scope := reg.discoverScope(ctx)
+	rows, err := reg.recommendationRows(ctx, func(svc RecommendationService, userID int, profileID string) ([]handlers.DiscoverRowView, error) {
 		view, err := svc.Discover(ctx, userID, profileID, recommendationFilter(ctx, in.ArtworkQuery))
 		if err != nil {
 			return nil, err
 		}
 		return view.Rows, nil
 	})
+	if err != nil {
+		var problem *Problem
+		if errors.As(err, &problem) && (problem.Status == http.StatusTooManyRequests || problem.Status >= 500) &&
+			reg.confirmDiscoverScope(ctx, in, scope) {
+			response := *problem
+			response.headers = problem.GetHeaders().Clone()
+			response.headers.Set(discoverScopeHeader, scope)
+			return nil, &response
+		}
+		return nil, err
+	}
+	return &DiscoverOutput{Scope: scope, Body: rows.Body}, nil
 }
 
 func (reg *Registry) getRecommendationSection(ctx context.Context, in *RecommendationSectionInput) (*RecommendationRowOutput, error) {

@@ -262217,7 +262217,15 @@
                 }
               }
             },
-            "description": "OK"
+            "description": "OK",
+            "headers": {
+              "X-Silo-Discover-Scope": {
+                "schema": {
+                  "description": "Opaque viewer policy marker. Only a matching nonempty marker on a transient error permits keeping previously displayed rows.",
+                  "type": "string"
+                }
+              }
+            }
           },
           "400": {
             "content": {
@@ -262287,7 +262295,15 @@
                 }
               }
             },
-            "description": "Too Many Requests"
+            "description": "Too Many Requests",
+            "headers": {
+              "X-Silo-Discover-Scope": {
+                "description": "Present only after resolving the viewer policy. Compare with the last successful Discover response.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "500": {
             "content": {
@@ -262297,7 +262313,15 @@
                 }
               }
             },
-            "description": "Internal Server Error"
+            "description": "Internal Server Error",
+            "headers": {
+              "X-Silo-Discover-Scope": {
+                "description": "Present only after resolving the viewer policy. Compare with the last successful Discover response.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "503": {
             "content": {
@@ -262307,7 +262331,15 @@
                 }
               }
             },
-            "description": "Service Unavailable"
+            "description": "Service Unavailable",
+            "headers": {
+              "X-Silo-Discover-Scope": {
+                "description": "Present only after resolving the viewer policy. Compare with the last successful Discover response.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
         "security": [
