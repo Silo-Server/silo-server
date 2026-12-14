@@ -3215,9 +3215,10 @@ func (h *PlaybackHandler) ensureTranscodeManifestWithToneMapMode(
 		// transcode. Either the play has already ended, or its session expired
 		// and the play can still resume, which a teardown here would prevent by
 		// deleting its row.
-		// A file lookup that failed without finding the file missing keeps the
-		// play too, so the client's retry finds it.
+		// Temporary file lookup and keyframe read failures need the same
+		// play and recipe when the client retries the manifest.
 		if !errors.Is(err, errCompatUpstreamSessionGone) && !errors.Is(err, errCompatFileLookupUnavailable) &&
+			!errors.Is(err, playback.ErrKeyframePlanUnavailable) &&
 			(requestErr == nil || !errors.Is(err, requestErr)) {
 			h.teardownPlaySession(ctx, playSession, nil, nil)
 		}

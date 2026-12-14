@@ -1178,22 +1178,39 @@ func TestCompatRebuildCannotReplacePlannedCopy(t *testing.T) {
 	source.HLSRemux, source.KeyframePlaylist = true, true
 	dir := t.TempDir()
 	path := filepath.Join(dir, "movie.mkv")
-	if err := os.WriteFile(path, []byte("no keyframe index"), 0600); err != nil {
-		t.Fatal(err)
-	}
 	card := playback.NewRecipeCard(7, "profile-1", source.FileID, "http://node", playback.TranscodeOpts{
 		SessionID: "upstream-1", InputPath: path, SourceVideoCodec: "h264", TargetCodecVideo: compatCopyCodec,
 		TargetCodecAudio: compatCopyCodec, KeyframePlaylist: true, KeyframePlanned: true,
 		TotalDuration: 60, SegmentDuration: compatSegmentDuration, AudioTrackIndex: 1,
 	})
 	store := NewPlaybackSessionStore(time.Hour, nil)
-	store.Put(PlaybackSession{ID: "play-1", UpstreamSessionID: card.SessionID, Recipe: &card})
-	handler := &PlaybackHandler{playbackStore: store, tm: keyedTranscodeManager()}
+	session := &Session{Token: "compat-token", StreamAppUserID: 7, ProfileID: "profile-1"}
+	store.Put(PlaybackSession{
+		ID: "play-1", CompatToken: session.Token, UpstreamSessionID: card.SessionID, Recipe: &card,
+		UpstreamPlayMethod: "transcode", UpstreamMediaFileID: source.FileID, MediaSources: []PlaybackMediaSource{source},
+	})
+	manager := &testCompatSessionManager{sessions: map[string]*playback.Session{
+		card.SessionID: {ID: card.SessionID, UserID: 7, MediaFileID: source.FileID, PlayMethod: playback.PlayTranscode},
+	}}
+	handler := &PlaybackHandler{playbackStore: store, sessionMgr: manager, tm: keyedTranscodeManager()}
 	handler.tm.Config = func() playback.TranscodeRuntimeConfig { return playback.TranscodeRuntimeConfig{TranscodeDir: dir} }
-	if !compatRecipeMatchesSource(&card, source) {
-		t.Fatal("test recipe does not match")
+
+	// While the file is offline, the same play and its recipe must survive a retry.
+	_, err := handler.ensureTranscodeManifest(t.Context(), session, "play-1", source)
+	if !errors.Is(err, playback.ErrKeyframePlanUnavailable) {
+		t.Fatalf("offline source: got %v, want a temporary failure", err)
 	}
-	if _, err := handler.ensureTranscodeSession(t.Context(), "play-1", card.SessionID, source); !errors.Is(err, playback.ErrKeyframePlanChanged) {
+	saved, ok := store.Get("play-1")
+	if !ok || saved.Terminal || saved.Recipe == nil || !saved.Recipe.KeyframePlanned ||
+		saved.UpstreamSessionID != card.SessionID || len(manager.stopCalls) != 0 {
+		t.Fatalf("temporary failure ended or replaced the play: present=%t, stops=%v", ok, manager.stopCalls)
+	}
+
+	// Once readable, a source without an index must still refuse the original plan.
+	if err := os.WriteFile(path, []byte("no keyframe index"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := handler.ensureTranscodeManifest(t.Context(), session, "play-1", source); !errors.Is(err, playback.ErrKeyframePlanChanged) {
 		t.Fatalf("got %v, want the original plan refusal", err)
 	}
 }
