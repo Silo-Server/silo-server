@@ -153,6 +153,8 @@ function DetailOverflowMenuItem({
 
 /** Drawn like the Play pill in each of its states: enabled, disabled, or in flight. */
 function PrimaryActionButton({ action }: { action: ActionBarPrimaryAction }) {
+  const anchor = useRef<HTMLDivElement>(null);
+  const [side, setSide] = useState<"top" | "bottom">("bottom");
   const inert = Boolean(action.disabled || action.pending);
   const variant = action.variant ?? "default";
   const Icon = action.pending ? Loader2 : action.icon;
@@ -183,9 +185,20 @@ function PrimaryActionButton({ action }: { action: ActionBarPrimaryAction }) {
   const alternative = action.alternative;
   if (!alternative) return primary;
   return (
-    <Popover open={alternative.open} onOpenChange={alternative.onOpenChange}>
+    <Popover
+      open={alternative.open}
+      onOpenChange={(open) => {
+        if (open && anchor.current) {
+          // Choose once, before the loader is replaced by the version fields.
+          const { top, bottom } = anchor.current.getBoundingClientRect();
+          const below = window.innerHeight - bottom;
+          setSide(below < alternative.preferredHeight + 20 && top > below ? "top" : "bottom");
+        }
+        alternative.onOpenChange(open);
+      }}
+    >
       <PopoverAnchor asChild>
-        <div className="inline-flex max-w-full rounded-full shadow-md">
+        <div ref={anchor} className="inline-flex max-w-full rounded-full shadow-md">
           {primary}
           <PopoverTrigger asChild>
             <Button
@@ -206,15 +219,10 @@ function PrimaryActionButton({ action }: { action: ActionBarPrimaryAction }) {
       <PopoverContent
         aria-label={alternative.label}
         collisionPadding={12}
-        sideOffset={8}
-        // While options load, Radix measures the short side first. Let
-        // growing content reach at least half the usable height so Radix
-        // can detect a collision and flip before we start scrolling.
-        style={{
-          maxHeight:
-            "max(var(--radix-popover-content-available-height), calc((100dvh - var(--radix-popover-trigger-height)) / 2 - 20px))",
-        }}
-        className="w-[min(22rem,calc(100vw-1.5rem))] overscroll-contain shadow-xl"
+        side={side}
+        // In a short viewport keep the trigger end of the form visible
+        // while the extra fields extend toward the top of the screen.
+        className="group/versions w-[min(22rem,calc(100vw-1.5rem))] overscroll-contain shadow-xl data-[side=top]:flex data-[side=top]:flex-col-reverse"
       >
         {alternative.content}
       </PopoverContent>
@@ -238,6 +246,7 @@ export interface ActionBarPrimaryAction {
   alternative?: {
     label: string;
     open: boolean;
+    preferredHeight: number;
     onOpenChange: (open: boolean) => void;
     content: ReactNode;
   };

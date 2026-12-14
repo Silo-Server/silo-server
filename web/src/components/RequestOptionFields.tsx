@@ -81,7 +81,7 @@ export function RequestOptionFields({
   }
 
   return (
-    <div className="min-w-0">
+    <div className="min-w-0 group-data-[side=top]/versions:flex group-data-[side=top]/versions:flex-col group-data-[side=top]/versions:[&>div:first-of-type]:border-t-0 group-data-[side=top]/versions:[&>div:first-of-type]:pt-0 group-data-[side=top]/versions:[&>div:last-child]:border-b group-data-[side=top]/versions:[&>div:last-child]:pb-2">
       {automaticUnavailable && versions?.length ? (
         <p role="status" className="text-muted-foreground mb-3 text-sm">
           {text(

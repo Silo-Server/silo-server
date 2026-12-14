@@ -34,7 +34,7 @@ export function RequestVersionDropdown({
           : t("web.requests.request");
 
   return (
-    <>
+    <div className="shrink-0">
       <div className="p-3">
         <RequestOptionFields
           {...fields}
@@ -55,6 +55,6 @@ export function RequestVersionDropdown({
           {label}
         </Button>
       </div>
-    </>
+    </div>
   );
 }

@@ -146,6 +146,8 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
           ? {
               label: text("web.requests.versions.choose", undefined, "Choose a version"),
               open: dropdownOpen,
+              // Allow for the expanded profile controls on movie requests.
+              preferredHeight: seasonPicker ? 340 : 500,
               onOpenChange: changeDropdown,
               content: (
                 <RequestVersionDropdown

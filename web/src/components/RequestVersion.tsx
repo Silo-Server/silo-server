@@ -73,7 +73,10 @@ export function RequestVersionPicker({
       </p>
     );
   return (
-    <fieldset disabled={disabled} className="mb-3 min-w-0 space-y-2 text-sm last:mb-0">
+    <fieldset
+      disabled={disabled}
+      className="mb-3 min-w-0 space-y-2 text-sm group-data-[side=top]/versions:order-last group-data-[side=top]/versions:mb-0 group-data-[side=top]/versions:not-only:mt-3 last:mb-0"
+    >
       <legend className="mb-2 font-medium">
         {text("web.requests.versions.choose", undefined, "Choose a version")}
       </legend>
@@ -119,7 +122,16 @@ export function RequestVersionPicker({
           </span>
         </label>
       ))}
-      <div aria-live="polite" className="space-y-1">
+      {/* Keep the choices anchored above the approval note, including any required companion. */}
+      <div
+        aria-live="polite"
+        className={cn(
+          "space-y-1",
+          versions.some((version) => version.includes?.length)
+            ? "group-data-[side=top]/versions:min-h-9"
+            : "group-data-[side=top]/versions:min-h-4",
+        )}
+      >
         <IncludedVersions versions={selected?.includes} />
         {selected ? (
           <p className="text-muted-foreground text-xs">
