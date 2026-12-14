@@ -6,10 +6,13 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/ai/usage"
 )
 
 type embeddingTransport func(*http.Request) (*http.Response, error)
@@ -273,5 +276,132 @@ func TestStatusErrorMasksCredentialsInTheBody(t *testing.T) {
 		if strings.Contains(got, "sk-live-123") || !strings.Contains(got, "bad request") || !strings.Contains(got, "400") {
 			t.Fatalf("Error() = %q, want the key masked and the rest kept", got)
 		}
+	}
+}
+
+type usageRows []usage.Usage
+
+func (r *usageRows) Record(_ context.Context, u usage.Usage) { *r = append(*r, u) }
+
+func TestEmbedRecordsUsage(t *testing.T) {
+	want := func(tokens int64) []usage.Usage {
+		return []usage.Usage{{ProviderID: "emb-1", Model: "test-model", Feature: usage.FeatureEmbeddings, InputTokens: tokens}}
+	}
+	for _, test := range []struct {
+		name, baseURL, body string
+		wantErr             bool
+		want                []usage.Usage
+	}{
+		{
+			name:    "OpenAI-compatible",
+			baseURL: "https://api.example.test/v1",
+			body:    `{"data":[{"embedding":[0.1,0.2],"index":0}],"usage":{"prompt_tokens":42,"total_tokens":42}}`,
+			want:    want(42),
+		},
+		{
+			// An odd usage field never fails a usable reply.
+			name:    "OpenAI-compatible fractional token count",
+			baseURL: "https://api.example.test/v1",
+			body:    `{"data":[{"embedding":[0.1,0.2],"index":0}],"usage":{"prompt_tokens":3.0}}`,
+			want:    want(3),
+		},
+		{name: "OpenAI-compatible malformed usage", baseURL: "https://api.example.test/v1", body: `{"data":[{"embedding":[0.1,0.2],"index":0}],"usage":[]}`, want: want(0)},
+		{
+			// A refusal inside a 200 bills nothing and is not counted.
+			name:    "OpenAI-compatible error without usage",
+			baseURL: "https://api.example.test/v1",
+			body:    `{"error":{"message":"overloaded"}}`,
+			wantErr: true,
+		},
+		{
+			// An unusable reply the provider billed still counts.
+			name:    "OpenAI-compatible unusable reply with usage",
+			baseURL: "https://api.example.test/v1",
+			body:    `{"data":[],"usage":{"prompt_tokens":42}}`,
+			wantErr: true,
+			want:    want(42),
+		},
+		{
+			// An empty vector is rejected after the count matches; unbilled, it
+			// is not counted, and billed, the provider's tokens are kept.
+			name:    "OpenAI-compatible empty vector without usage",
+			baseURL: "https://api.example.test/v1",
+			body:    `{"data":[{"embedding":[],"index":0}]}`,
+			wantErr: true,
+		},
+		{
+			name:    "OpenAI-compatible empty vector with usage",
+			baseURL: "https://api.example.test/v1",
+			body:    `{"data":[{"embedding":[],"index":0}],"usage":{"prompt_tokens":5}}`,
+			wantErr: true,
+			want:    want(5),
+		},
+		{
+			name:    "Gemini empty vector without usage",
+			baseURL: "https://generativelanguage.googleapis.com",
+			body:    `{"embeddings":[{"values":[]}]}`,
+			wantErr: true,
+		},
+		{
+			name:    "Gemini empty vector with usage",
+			baseURL: "https://generativelanguage.googleapis.com",
+			body:    `{"embeddings":[{"values":[]}],"usageMetadata":{"promptTokenCount":5}}`,
+			wantErr: true,
+			want:    want(5),
+		},
+		{
+			name:    "Gemini with usage metadata",
+			baseURL: "https://generativelanguage.googleapis.com",
+			body:    `{"embeddings":[{"values":[0.1,0.2]}],"usageMetadata":{"promptTokenCount":17}}`,
+			want:    want(17),
+		},
+		{name: "Gemini malformed usage metadata", baseURL: "https://generativelanguage.googleapis.com", body: `{"embeddings":[{"values":[0.1,0.2]}],"usageMetadata":[]}`, want: want(0)},
+		{
+			// Older Gemini responses report no tokens; the request still counts.
+			name:    "Gemini",
+			baseURL: "https://generativelanguage.googleapis.com",
+			body:    `{"embeddings":[{"values":[0.1,0.2]}]}`,
+			want:    want(0),
+		},
+		{
+			name:    "Gemini error without usage",
+			baseURL: "https://generativelanguage.googleapis.com",
+			body:    `{"error":{"message":"overloaded"}}`,
+			wantErr: true,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			c := NewClient(ClientConfig{ProviderID: "emb-1", BaseURL: test.baseURL, Model: "test-model", APIKey: "k"})
+			var rows usageRows
+			c.SetUsageRecorder(&rows)
+			c.httpClient.Transport = embeddingTransport(func(*http.Request) (*http.Response, error) {
+				return embeddingHTTPResponse(http.StatusOK, test.body, ""), nil
+			})
+			if _, err := c.Embed(t.Context(), []string{"hello"}); (err != nil) != test.wantErr {
+				t.Fatalf("Embed error = %v, want error %v", err, test.wantErr)
+			}
+			if !slices.Equal(rows, test.want) {
+				t.Fatalf("recorded %+v, want %+v", rows, test.want)
+			}
+		})
+	}
+}
+
+func TestEmbedFilesUsageUnderTheCurrentProvider(t *testing.T) {
+	c := NewClient(ClientConfig{ProviderID: "emb-1", BaseURL: "https://api.example.test/v1", Model: "test-model", APIKey: "old"})
+	var rows usageRows
+	c.SetUsageRecorder(&rows)
+	var sentKey string
+	c.httpClient.Transport = embeddingTransport(func(r *http.Request) (*http.Response, error) {
+		sentKey = r.Header.Get("Authorization")
+		return embeddingHTTPResponse(http.StatusOK, `{"data":[{"embedding":[0.1],"index":0}],"usage":{"prompt_tokens":3}}`, ""), nil
+	})
+	// A reload that moves the same endpoint and model to another registry entry.
+	c.SetCredential("emb-2", "new")
+	if _, err := c.Embed(t.Context(), []string{"hello"}); err != nil {
+		t.Fatal(err)
+	}
+	if sentKey != "Bearer new" || len(rows) != 1 || rows[0].ProviderID != "emb-2" {
+		t.Fatalf("sent %q, recorded %+v; want the new key filed under emb-2", sentKey, rows)
 	}
 }

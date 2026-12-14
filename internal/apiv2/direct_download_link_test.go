@@ -277,3 +277,45 @@ func TestDirectDownloadLinkDelivery(t *testing.T) {
 		t.Fatal("refused link reached the file")
 	}
 }
+
+// An app can issue links only for the verified profile. Both routes check
+// the live grant session even when the bearer is absent.
+func TestGrantedAppDownloadLinksEndWithTheKeyDB(t *testing.T) {
+	d := newReachDB(t)
+	user := d.account(t)
+	token := d.store(t, user, reachSession{opened: models.SessionOpenedAppKey, keyVia: models.AppKeyEnrolledGrant})
+	owner := d.store(t, user, reachSession{opened: models.SessionOpenedPassword})
+	sessions := auth.NewSessionRepository(d.pool)
+	authority, live, err := sessions.ActiveSession(t.Context(), d.claims[token].SessionID, user)
+	if err != nil || !live || authority.GrantedAppKeyID == "" {
+		t.Fatalf("app authority: %v, %v", live, err)
+	}
+	signer := auth.NewJWTService(linkTestSecret, time.Hour, time.Hour)
+	files := new(linkFiles)
+	h := handlers.NewDownloadHandler(files)
+	h.SetDirectDownloadLinks(signer)
+	deps := d.deps
+	keys := handlers.NewAuthHandler(nil, signer, nil)
+	keys.SetAppKeySignIn(auth.NewAppKeySignIn(d.pool, nil))
+	deps.AppKeys = keys
+	deps.Auth = apimw.NewAuthMiddleware(linkTokens{fake: fakeTokens{d.claims}, jwt: signer}, sessions, fakeAPIKeys{d.keys}, fakeUsers{d.users})
+	deps.DirectDownloads = &DirectDownloadHandlers{Original: http.HandlerFunc(h.HandleDirectDownload), Proxy: http.HandlerFunc(h.HandleDirectDownloadViaProxy)}
+	deps.DirectDownloadLinks = h
+	handler := newTestHandler(t, deps)
+	link := mintLink(t, handler, "42", with(bearer(token), "X-Profile-Id", "p-owner"))
+	for _, raw := range []string{link.URL, link.ProxyURL} {
+		if rec := do(t, handler, http.MethodGet, raw, "", nil); rec.Code != http.StatusOK || files.access.ProfileID != "p-owner" {
+			t.Fatalf("before revocation: %d, profile %q", rec.Code, files.access.ProfileID)
+		}
+	}
+	rec := do(t, handler, http.MethodDelete, Prefix+"/auth/keys/devices/"+authority.GrantedAppKeyID, "", bearer(owner))
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("revoke: %d %s", rec.Code, rec.Body.String())
+	}
+	for _, raw := range []string{link.URL, link.ProxyURL} {
+		requireProblem(t, do(t, handler, http.MethodGet, raw, "", nil), TypeSessionExpired)
+	}
+	if files.served != 2 {
+		t.Fatalf("served %d files, want only the two before revocation", files.served)
+	}
+}

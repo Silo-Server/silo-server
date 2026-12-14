@@ -197,6 +197,12 @@
       "value": "Skúsiť znova"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "Epizódy sa nepodarilo načítať."
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,
@@ -305,6 +311,12 @@
       "value": "Táto e-mailová adresa sa už používa."
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "Povoliť aj so zmenami, ktoré v nej nastanú, možno iba ručnú kolekciu, ktorú ste vytvorili. Namiesto toho skopírujte jej tituly."
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +381,24 @@
     {
       "type": 0,
       "value": "Táto hodnota chýba."
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "Tento profil nevidí knižnicu, v ktorej je tento titul."
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "Tento profil nemá žiadne obmedzenie podľa klasifikácie ani veku, z ktorého by sa dala urobiť výnimka."
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "Povoliť možno iba filmy a seriály. Ak chcete zahrnúť jeho série a epizódy, povoľte seriál."
     }
   ],
   "error.field.out_of_range": [
@@ -515,6 +545,12 @@
       "value": "Tento uzol je nastavený v konfigurácii nasadenia servera. Odstráňte ho tam a reštartujte servery API, aby ste ho mohli spravovať tu."
     }
   ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "Platnosť tohto párovania vypršala, párovanie bolo zrušené alebo už bolo použité. Spárujte počítač Mac znova v administrácii."
+    }
+  ],
   "error.not_acceptable": [
     {
       "type": 0,
@@ -639,6 +675,12 @@
     {
       "type": 0,
       "value": "Príliš veľa požiadaviek. Chvíľu počkajte a skúste to znova."
+    }
+  ],
+  "error.recent_sign_in_required": [
+    {
+      "type": 0,
+      "value": "Prihláste sa znova a potom to hneď skúste znova."
     }
   ],
   "error.request_timeout": [
@@ -1161,6 +1203,30 @@
     {
       "type": 0,
       "value": "Novinky"
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "Tituly, ktoré si ktokoľvek vyžiadal a ktoré sú už v knižnici."
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "Nedávno vyžiadané"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "Tituly, ktoré ste si vyžiadali a ktoré sú už v knižnici."
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "Vaše žiadosti"
     }
   ],
   "home.recipe.returningShowsDefault.description": [
@@ -2109,6 +2175,276 @@
       "pluralType": "cardinal"
     }
   ],
+  "profiles.farm.alpaca": [
+    {
+      "type": 0,
+      "value": "Alpaka"
+    }
+  ],
+  "profiles.farm.amina": [
+    {
+      "type": 0,
+      "value": "Amina v oranžovom hidžábe"
+    }
+  ],
+  "profiles.farm.animals": [
+    {
+      "type": 0,
+      "value": "Zvieratá"
+    }
+  ],
+  "profiles.farm.apple": [
+    {
+      "type": 0,
+      "value": "Jablko"
+    }
+  ],
+  "profiles.farm.arun": [
+    {
+      "type": 0,
+      "value": "Arun v modrej šiltovke"
+    }
+  ],
+  "profiles.farm.barn": [
+    {
+      "type": 0,
+      "value": "Stodola"
+    }
+  ],
+  "profiles.farm.bea": [
+    {
+      "type": 0,
+      "value": "Bea s červenou čelenkou"
+    }
+  ],
+  "profiles.farm.buildings": [
+    {
+      "type": 0,
+      "value": "Budovy"
+    }
+  ],
+  "profiles.farm.carrot": [
+    {
+      "type": 0,
+      "value": "Mrkva"
+    }
+  ],
+  "profiles.farm.cat": [
+    {
+      "type": 0,
+      "value": "Mačka zo stodoly"
+    }
+  ],
+  "profiles.farm.corn": [
+    {
+      "type": 0,
+      "value": "Kukurica"
+    }
+  ],
+  "profiles.farm.cow": [
+    {
+      "type": 0,
+      "value": "Krava"
+    }
+  ],
+  "profiles.farm.dev": [
+    {
+      "type": 0,
+      "value": "Dev vo fialovom turbane"
+    }
+  ],
+  "profiles.farm.donkey": [
+    {
+      "type": 0,
+      "value": "Somár"
+    }
+  ],
+  "profiles.farm.duck": [
+    {
+      "type": 0,
+      "value": "Kačica"
+    }
+  ],
+  "profiles.farm.farmers": [
+    {
+      "type": 0,
+      "value": "Farmári"
+    }
+  ],
+  "profiles.farm.farmhouse": [
+    {
+      "type": 0,
+      "value": "Statok"
+    }
+  ],
+  "profiles.farm.goat": [
+    {
+      "type": 0,
+      "value": "Koza"
+    }
+  ],
+  "profiles.farm.hana": [
+    {
+      "type": 0,
+      "value": "Hana so žltým šiltom"
+    }
+  ],
+  "profiles.farm.harvest": [
+    {
+      "type": 0,
+      "value": "Úroda"
+    }
+  ],
+  "profiles.farm.harvester": [
+    {
+      "type": 0,
+      "value": "Kombajn"
+    }
+  ],
+  "profiles.farm.hen": [
+    {
+      "type": 0,
+      "value": "Sliepka"
+    }
+  ],
+  "profiles.farm.horse": [
+    {
+      "type": 0,
+      "value": "Kôň"
+    }
+  ],
+  "profiles.farm.june": [
+    {
+      "type": 0,
+      "value": "June v slamenom klobúku"
+    }
+  ],
+  "profiles.farm.kit": [
+    {
+      "type": 0,
+      "value": "Kit v modrozelenej čiapke"
+    }
+  ],
+  "profiles.farm.loader": [
+    {
+      "type": 0,
+      "value": "Šmykom riadený nakladač"
+    }
+  ],
+  "profiles.farm.lou": [
+    {
+      "type": 0,
+      "value": "Lou so zelenými okuliarmi"
+    }
+  ],
+  "profiles.farm.luis": [
+    {
+      "type": 0,
+      "value": "Luis v kovbojskom klobúku"
+    }
+  ],
+  "profiles.farm.machines": [
+    {
+      "type": 0,
+      "value": "Stroje"
+    }
+  ],
+  "profiles.farm.malik": [
+    {
+      "type": 0,
+      "value": "Malik s dredmi"
+    }
+  ],
+  "profiles.farm.max": [
+    {
+      "type": 0,
+      "value": "Max s ryšavými kučerami"
+    }
+  ],
+  "profiles.farm.mei": [
+    {
+      "type": 0,
+      "value": "Mei so striebornými vlasmi"
+    }
+  ],
+  "profiles.farm.otis": [
+    {
+      "type": 0,
+      "value": "Otis s bielymi fúzmi"
+    }
+  ],
+  "profiles.farm.pickup": [
+    {
+      "type": 0,
+      "value": "Pikap"
+    }
+  ],
+  "profiles.farm.pig": [
+    {
+      "type": 0,
+      "value": "Prasa"
+    }
+  ],
+  "profiles.farm.pumpkin": [
+    {
+      "type": 0,
+      "value": "Tekvica"
+    }
+  ],
+  "profiles.farm.rabbit": [
+    {
+      "type": 0,
+      "value": "Králik"
+    }
+  ],
+  "profiles.farm.rosa": [
+    {
+      "type": 0,
+      "value": "Rosa s červenými okuliarmi"
+    }
+  ],
+  "profiles.farm.samir": [
+    {
+      "type": 0,
+      "value": "Samir so šedivou bradou"
+    }
+  ],
+  "profiles.farm.sheep": [
+    {
+      "type": 0,
+      "value": "Ovca"
+    }
+  ],
+  "profiles.farm.sheepdog": [
+    {
+      "type": 0,
+      "value": "Ovčiak"
+    }
+  ],
+  "profiles.farm.silo": [
+    {
+      "type": 0,
+      "value": "Obilné silo"
+    }
+  ],
+  "profiles.farm.tala": [
+    {
+      "type": 0,
+      "value": "Tala s vrkočom"
+    }
+  ],
+  "profiles.farm.tractor": [
+    {
+      "type": 0,
+      "value": "Traktor"
+    }
+  ],
+  "profiles.farm.windmill": [
+    {
+      "type": 0,
+      "value": "Veterný mlyn"
+    }
+  ],
   "requests.error.create": [
     {
       "type": 0,
@@ -2257,6 +2593,12 @@
     {
       "type": 0,
       "value": "Vypnuté"
+    }
+  ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Jas sa ukladá iba v tomto zariadení. Ostatné zariadenia používajú nastavenia profilu."
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
@@ -2448,7 +2790,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "Vyberte, ktorý hovorený jazyk má Silo uprednostniť ako prvý."
+      "value": "Vyberte, ktorý hovorený jazyk má Silo prehrať ako prvý. Možnosť Pôvodný jazyk vyberie jazyk, v ktorom bol daný titul natočený."
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2460,7 +2802,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "Bez preferencie"
+      "value": "Pôvodný jazyk"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [
@@ -2673,6 +3015,18 @@
       "value": "Maximálny dátový tok"
     }
   ],
+  "settingsManifest.playback.next_up_enabled.description": [
+    {
+      "type": 0,
+      "value": "Ku koncu epizódy zobrazí kartu Ďalšie epizódy."
+    }
+  ],
+  "settingsManifest.playback.next_up_enabled.label": [
+    {
+      "type": 0,
+      "value": "Zobraziť Ďalšie epizódy"
+    }
+  ],
   "settingsManifest.playback.next_up_prompt_seconds.description": [
     {
       "type": 0,
@@ -2779,6 +3133,18 @@
     {
       "type": 0,
       "value": "Vzhľad titulkov"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "Nastavte samostatný jas titulkov pre prehrávanie SDR, HDR a Dolby Vision."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "Jas titulkov"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -3393,6 +3759,18 @@
       "value": "Rýchle akcie na kartách zapnuté"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "Zobrazí na plagáte seriálu alebo série počet epizód ešte pred začatím pozerania."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "Počet epizód pri nezačatých seriáloch"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -3815,6 +4193,108 @@
       "value": "Zastaviť náhodné prehrávanie"
     }
   ],
+  "watchParty.activity.joined": [
+    {
+      "type": 0,
+      "value": "Účastník "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " sa pripojil k Watch Party"
+    }
+  ],
+  "watchParty.activity.left": [
+    {
+      "type": 0,
+      "value": "Účastník "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " opustil Watch Party"
+    }
+  ],
+  "watchParty.activity.pause": [
+    {
+      "type": 0,
+      "value": "Účastník "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " pozastavil prehrávanie"
+    }
+  ],
+  "watchParty.activity.play": [
+    {
+      "type": 0,
+      "value": "Účastník "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " obnovil prehrávanie"
+    }
+  ],
+  "watchParty.activity.seek": [
+    {
+      "type": 0,
+      "value": "Účastník "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " pretočil na "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.activity.skipIntro": [
+    {
+      "type": 0,
+      "value": "Účastník "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " preskočil úvod"
+    }
+  ],
+  "watchParty.activity.skipRecap": [
+    {
+      "type": 0,
+      "value": "Účastník "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " preskočil zhrnutie"
+    }
+  ],
   "watchParty.button.imReady": [
     {
       "type": 0,
@@ -3837,6 +4317,168 @@
     {
       "type": 0,
       "value": "Ukončiť Watch Party"
+    }
+  ],
+  "watchParty.next.after": [
+    {
+      "type": 0,
+      "value": "Po epizóde"
+    }
+  ],
+  "watchParty.next.auto": [
+    {
+      "type": 0,
+      "value": "Automaticky prehrať ďalšiu epizódu"
+    }
+  ],
+  "watchParty.next.cancel": [
+    {
+      "type": 0,
+      "value": "Zrušiť"
+    }
+  ],
+  "watchParty.next.controls": [
+    {
+      "type": 0,
+      "value": "Ovládanie prehrávania"
+    }
+  ],
+  "watchParty.next.countdown": [
+    {
+      "type": 0,
+      "value": "Prehrávanie o "
+    },
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": " s"
+    }
+  ],
+  "watchParty.next.everyone": [
+    {
+      "type": 0,
+      "value": "Všetci"
+    }
+  ],
+  "watchParty.next.hidden": [
+    {
+      "type": 0,
+      "value": "Skryté vo vašich tipoch pre Watch Party"
+    }
+  ],
+  "watchParty.next.hide": [
+    {
+      "type": 0,
+      "value": "Skryť pre mňa"
+    }
+  ],
+  "watchParty.next.hostOnly": [
+    {
+      "type": 0,
+      "value": "Iba hostiteľ"
+    }
+  ],
+  "watchParty.next.legacy": [
+    {
+      "type": 0,
+      "value": "Hostia môžu prehrávať a pozastaviť"
+    }
+  ],
+  "watchParty.next.limited": [
+    {
+      "type": 0,
+      "value": "Pretáčať môže iba hostiteľ"
+    }
+  ],
+  "watchParty.next.personal": [
+    {
+      "type": 0,
+      "value": "Pokračovať v sledovaní"
+    }
+  ],
+  "watchParty.next.playNow": [
+    {
+      "type": 0,
+      "value": "Prehrať teraz"
+    }
+  ],
+  "watchParty.next.preparing": [
+    {
+      "type": 0,
+      "value": "Pripravuje sa ďalšia epizóda…"
+    }
+  ],
+  "watchParty.next.ready": [
+    {
+      "type": 0,
+      "value": "Pripravení: "
+    },
+    {
+      "type": 1,
+      "value": "ready"
+    },
+    {
+      "type": 0,
+      "value": " z "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "watchParty.next.restart": [
+    {
+      "type": 0,
+      "value": "Prehrať od začiatku"
+    }
+  ],
+  "watchParty.next.resume": [
+    {
+      "type": 0,
+      "value": "Pokračovať od "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.next.sharedControls": [
+    {
+      "type": 0,
+      "value": "Prehrávať, pozastaviť, pretáčať a preskakovať úvody môžu všetci"
+    }
+  ],
+  "watchParty.next.starting": [
+    {
+      "type": 0,
+      "value": "Spúšťa sa…"
+    }
+  ],
+  "watchParty.next.title": [
+    {
+      "type": 0,
+      "value": "Nasleduje pre všetkých"
+    }
+  ],
+  "watchParty.next.together": [
+    {
+      "type": 0,
+      "value": "Pokračovať spoločne"
+    }
+  ],
+  "watchParty.next.undo": [
+    {
+      "type": 0,
+      "value": "Vrátiť späť"
+    }
+  ],
+  "watchParty.next.wait": [
+    {
+      "type": 0,
+      "value": "Počkať na hostiteľa"
     }
   ],
   "watchParty.options.everyoneVotes": [
@@ -10290,7 +10932,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "Ignorovacie súbory knižnice vylučujú tento súbor, preto nebol naskenovaný."
+      "value": "Skenovanie túto cestu preskakuje, pretože súbor alebo niektorý priečinok je skrytý, alebo ju vylučuje pravidlo ignorovania v knižnici."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [
@@ -27708,7 +28350,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Tento účet sa nemôže prihlásiť heslom, preto nemôže slúžiť ako núdzový. Nastavte mu heslo."
+      "value": "Tento účet sa nemôže prihlásiť heslom, preto nemôže slúžiť ako núdzový."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -28187,6 +28829,12 @@
     {
       "type": 0,
       "value": " sa môže prihlásiť heslom pre Silo."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Požiadajte vlastníka servera, aby pre váš účet nastavil heslo pre Silo."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -31412,6 +32060,12 @@
     {
       "type": 0,
       "value": "Skúsiť znova teraz"
+    }
+  ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "Dĺžka filmu sa príliš líši od dĺžky videosúboru."
     }
   ],
   "web.admin.common.libraryEditor.matcher.score": [
@@ -44224,6 +44878,12 @@
       "value": " prejdete na inú stránku správy."
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "Jas titulkov"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -56491,6 +57151,12 @@
       "value": "Ak ich chcete preniesť, každý si ich importuje z vlastného účtu Plex v časti Nastavenia → Import histórie."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Hodnotenia"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -56889,6 +57555,12 @@
     {
       "type": 0,
       "value": "Priradené"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Hodnotenia"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -59403,6 +60075,306 @@
       "value": " je na vašej nástenke. Otvoriť nástenku."
     }
   ],
+  "web.admin.insights.ai.chart.byFeature": [
+    {
+      "type": 0,
+      "value": "Podľa funkcie"
+    }
+  ],
+  "web.admin.insights.ai.chart.byModel": [
+    {
+      "type": 0,
+      "value": "Podľa modelu"
+    }
+  ],
+  "web.admin.insights.ai.chart.empty": [
+    {
+      "type": 0,
+      "value": "V tomto období žiadne tokeny"
+    }
+  ],
+  "web.admin.insights.ai.chart.input": [
+    {
+      "type": 0,
+      "value": "Vstup"
+    }
+  ],
+  "web.admin.insights.ai.chart.label": [
+    {
+      "type": 0,
+      "value": "AI tokeny za deň"
+    }
+  ],
+  "web.admin.insights.ai.chart.output": [
+    {
+      "type": 0,
+      "value": "Výstup"
+    }
+  ],
+  "web.admin.insights.ai.chart.subtitle": [
+    {
+      "type": 0,
+      "value": "Vstupné a výstupné tokeny naprieč všetkými poskytovateľmi AI"
+    }
+  ],
+  "web.admin.insights.ai.chart.title": [
+    {
+      "type": 0,
+      "value": "Tokeny za deň"
+    }
+  ],
+  "web.admin.insights.ai.chart.total": [
+    {
+      "type": 0,
+      "value": "Celkom"
+    }
+  ],
+  "web.admin.insights.ai.column.cached": [
+    {
+      "type": 0,
+      "value": "Z vyrovnávacej pamäte"
+    }
+  ],
+  "web.admin.insights.ai.column.feature": [
+    {
+      "type": 0,
+      "value": "Funkcia"
+    }
+  ],
+  "web.admin.insights.ai.column.input": [
+    {
+      "type": 0,
+      "value": "Vstup"
+    }
+  ],
+  "web.admin.insights.ai.column.model": [
+    {
+      "type": 0,
+      "value": "Model"
+    }
+  ],
+  "web.admin.insights.ai.column.models": [
+    {
+      "type": 0,
+      "value": "Modely"
+    }
+  ],
+  "web.admin.insights.ai.column.output": [
+    {
+      "type": 0,
+      "value": "Výstup"
+    }
+  ],
+  "web.admin.insights.ai.column.requests": [
+    {
+      "type": 0,
+      "value": "Požiadavky"
+    }
+  ],
+  "web.admin.insights.ai.column.share": [
+    {
+      "type": 0,
+      "value": "Podiel"
+    }
+  ],
+  "web.admin.insights.ai.column.total": [
+    {
+      "type": 0,
+      "value": "Celkom"
+    }
+  ],
+  "web.admin.insights.ai.column.usage": [
+    {
+      "type": 0,
+      "value": "Využitie"
+    }
+  ],
+  "web.admin.insights.ai.empty": [
+    {
+      "type": 0,
+      "value": "V tomto období žiadne využitie AI."
+    }
+  ],
+  "web.admin.insights.ai.feature.embeddings": [
+    {
+      "type": 0,
+      "value": "Odporúčania a vyhľadávanie"
+    }
+  ],
+  "web.admin.insights.ai.feature.metadataTranslation": [
+    {
+      "type": 0,
+      "value": "Preklad metadát"
+    }
+  ],
+  "web.admin.insights.ai.feature.subtitleTranslation": [
+    {
+      "type": 0,
+      "value": "Preklad titulkov"
+    }
+  ],
+  "web.admin.insights.ai.feature.transcription": [
+    {
+      "type": 0,
+      "value": "Prepis titulkov"
+    }
+  ],
+  "web.admin.insights.ai.feature.unattributed": [
+    {
+      "type": 0,
+      "value": "Iné"
+    }
+  ],
+  "web.admin.insights.ai.features.audio": [
+    {
+      "type": 0,
+      "value": "Zvuk: "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.admin.insights.ai.features.title": [
+    {
+      "type": 0,
+      "value": "Podľa funkcie"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audio": [
+    {
+      "type": 0,
+      "value": "Prepísaný zvuk"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audioDetail": [
+    {
+      "type": 0,
+      "value": "Rečové modely počítajú zvuk, nie tokeny"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requests": [
+    {
+      "type": 0,
+      "value": "Požiadavky"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requestsPerDay": [
+    {
+      "type": 0,
+      "value": "V priemere "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " za deň"
+    }
+  ],
+  "web.admin.insights.ai.kpi.tokenSplit": [
+    {
+      "type": 0,
+      "value": "Vstup: "
+    },
+    {
+      "type": 1,
+      "value": "input"
+    },
+    {
+      "type": 0,
+      "value": " · Výstup: "
+    },
+    {
+      "type": 1,
+      "value": "output"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModel": [
+    {
+      "type": 0,
+      "value": "Najpoužívanejší model"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModelDetail": [
+    {
+      "type": 1,
+      "value": "share"
+    },
+    {
+      "type": 0,
+      "value": " tokenov · poskytovateľ "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.admin.insights.ai.kpi.totalTokens": [
+    {
+      "type": 0,
+      "value": "Tokeny celkom"
+    }
+  ],
+  "web.admin.insights.ai.models.audio": [
+    {
+      "type": 0,
+      "value": "Zvuk: "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.admin.insights.ai.models.local": [
+    {
+      "type": 0,
+      "value": "Lokálny"
+    }
+  ],
+  "web.admin.insights.ai.models.note": [
+    {
+      "type": 0,
+      "value": "Vstup z vyrovnávacej pamäte je súčasťou vstupu. Tokeny uvažovania sú súčasťou výstupu."
+    }
+  ],
+  "web.admin.insights.ai.models.removedProvider": [
+    {
+      "type": 0,
+      "value": "Odstránený poskytovateľ"
+    }
+  ],
+  "web.admin.insights.ai.models.title": [
+    {
+      "type": 0,
+      "value": "Podľa modelu"
+    }
+  ],
+  "web.admin.insights.ai.tokens": [
+    {
+      "type": 0,
+      "value": "Tokeny: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.insights.ai.trackingSince": [
+    {
+      "type": 0,
+      "value": "Využitie AI sa počíta od "
+    },
+    {
+      "type": 1,
+      "value": "since"
+    },
+    {
+      "type": 0,
+      "value": ". Skoršie požiadavky sa nezaznamenali."
+    }
+  ],
   "web.admin.insights.bandwidth.chart.apiServer": [
     {
       "type": 0,
@@ -61761,6 +62733,952 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.insights.problems.card.failedStarts": [
+    {
+      "type": 0,
+      "value": "Neúspešné spustenia"
+    }
+  ],
+  "web.admin.insights.problems.card.inSessions": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " z "
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " relácie"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " z "
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " relácií"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " z "
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " relácií"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.insights.problems.card.inSessionsOnly": [
+    {
+      "type": 0,
+      "value": "V reláciách: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.insights.problems.card.notCounted": [
+    {
+      "type": 0,
+      "value": "Nezapočítava sa medzi problémy"
+    }
+  ],
+  "web.admin.insights.problems.card.problems": [
+    {
+      "type": 0,
+      "value": "Problémy"
+    }
+  ],
+  "web.admin.insights.problems.card.refusedByServer": [
+    {
+      "type": 0,
+      "value": "Odmietnuté serverom: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.insights.problems.card.refusedStarts": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Odmietnuté spustenia: "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Odmietnuté spustenia: "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Odmietnuté spustenia: "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.insights.problems.card.webUnverified": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Neoverené webové relácie: "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Neoverené webové relácie: "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Neoverené webové relácie: "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.insights.problems.chip.device": [
+    {
+      "type": 0,
+      "value": "Zariadenie: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.insights.problems.column.clientDevice": [
+    {
+      "type": 0,
+      "value": "Klient / zariadenie"
+    }
+  ],
+  "web.admin.insights.problems.column.evidence": [
+    {
+      "type": 0,
+      "value": "Dôkaz"
+    }
+  ],
+  "web.admin.insights.problems.column.kind": [
+    {
+      "type": 0,
+      "value": "Druh"
+    }
+  ],
+  "web.admin.insights.problems.column.last": [
+    {
+      "type": 0,
+      "value": "Naposledy"
+    }
+  ],
+  "web.admin.insights.problems.column.problem": [
+    {
+      "type": 0,
+      "value": "Problém"
+    }
+  ],
+  "web.admin.insights.problems.column.reason": [
+    {
+      "type": 0,
+      "value": "Dôvod"
+    }
+  ],
+  "web.admin.insights.problems.column.times": [
+    {
+      "type": 0,
+      "value": "Počet"
+    }
+  ],
+  "web.admin.insights.problems.column.title": [
+    {
+      "type": 0,
+      "value": "Titul"
+    }
+  ],
+  "web.admin.insights.problems.column.when": [
+    {
+      "type": 0,
+      "value": "Kedy"
+    }
+  ],
+  "web.admin.insights.problems.column.who": [
+    {
+      "type": 0,
+      "value": "Kto"
+    }
+  ],
+  "web.admin.insights.problems.column.withPicture": [
+    {
+      "type": 0,
+      "value": "S obrazom"
+    }
+  ],
+  "web.admin.insights.problems.coverage": [
+    {
+      "type": 5,
+      "value": "sessions_amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Obraz nahlásený v "
+            },
+            {
+              "type": 1,
+              "value": "pictured"
+            },
+            {
+              "type": 0,
+              "value": " z "
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " relácie."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Obraz nahlásený v "
+            },
+            {
+              "type": 1,
+              "value": "pictured"
+            },
+            {
+              "type": 0,
+              "value": " z "
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " relácií."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Obraz nahlásený v "
+            },
+            {
+              "type": 1,
+              "value": "pictured"
+            },
+            {
+              "type": 0,
+              "value": " z "
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " relácií."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 5,
+      "value": "unreported_amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Relácie bez hlásení: "
+            },
+            {
+              "type": 1,
+              "value": "unreported"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Relácie bez hlásení: "
+            },
+            {
+              "type": 1,
+              "value": "unreported"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Relácie bez hlásení: "
+            },
+            {
+              "type": 1,
+              "value": "unreported"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " Hlásenia od "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.insights.problems.empty.noProblems": [
+    {
+      "type": 0,
+      "value": "V tomto rozsahu žiadne problémy."
+    }
+  ],
+  "web.admin.insights.problems.empty.noReports": [
+    {
+      "type": 0,
+      "value": "Pre tieto relácie nie sú k dispozícii žiadne hlásenia o prehrávaní. Hlásenia sa zaznamenávajú od tejto aktualizácie a niektoré aplikácie, napríklad prehrávače Jellyfin, ich nikdy neodosielajú."
+    }
+  ],
+  "web.admin.insights.problems.empty.noSessions": [
+    {
+      "type": 0,
+      "value": "V tomto rozsahu žiadne relácie."
+    }
+  ],
+  "web.admin.insights.problems.evidence.noPicture": [
+    {
+      "type": 0,
+      "value": "Zastavené "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " po spustení bez obrazu"
+    }
+  ],
+  "web.admin.insights.problems.evidence.playerError": [
+    {
+      "type": 0,
+      "value": "Chyba prehrávača: "
+    },
+    {
+      "type": 1,
+      "value": "classification"
+    }
+  ],
+  "web.admin.insights.problems.evidence.serverEnded": [
+    {
+      "type": 0,
+      "value": "Server ukončil reláciu"
+    }
+  ],
+  "web.admin.insights.problems.evidence.stalled": [
+    {
+      "type": 0,
+      "value": "Zaseknuté "
+    },
+    {
+      "type": 1,
+      "value": "stall"
+    },
+    {
+      "type": 0,
+      "value": " z "
+    },
+    {
+      "type": 1,
+      "value": "played"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "share"
+    },
+    {
+      "type": 0,
+      "value": " %)"
+    }
+  ],
+  "web.admin.insights.problems.filter.allReasons": [
+    {
+      "type": 0,
+      "value": "Všetky dôvody"
+    }
+  ],
+  "web.admin.insights.problems.group.noConversion": [
+    {
+      "type": 0,
+      "value": "Bez konverzie"
+    }
+  ],
+  "web.admin.insights.problems.group.unknown": [
+    {
+      "type": 0,
+      "value": "Neznáme"
+    }
+  ],
+  "web.admin.insights.problems.group.unverified": [
+    {
+      "type": 0,
+      "value": "(neoverené: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.adaptationReason": [
+    {
+      "type": 0,
+      "value": "Dôvod konverzie"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.client": [
+    {
+      "type": 0,
+      "value": "Klient"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.device": [
+    {
+      "type": 0,
+      "value": "Zariadenie"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.hint": [
+    {
+      "type": 0,
+      "value": "Kliknutím na riadok podľa neho filtrujete"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.label": [
+    {
+      "type": 0,
+      "value": "Zoskupiť podľa"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.playMethod": [
+    {
+      "type": 0,
+      "value": "Spôsob prehrávania"
+    }
+  ],
+  "web.admin.insights.problems.kind.endedBeforePicture": [
+    {
+      "type": 0,
+      "value": "Ukončené pred zobrazením obrazu"
+    }
+  ],
+  "web.admin.insights.problems.kind.failedStart": [
+    {
+      "type": 0,
+      "value": "Neúspešné spustenie"
+    }
+  ],
+  "web.admin.insights.problems.kind.fault": [
+    {
+      "type": 0,
+      "value": "Chyba"
+    }
+  ],
+  "web.admin.insights.problems.kind.heavyBuffering": [
+    {
+      "type": 0,
+      "value": "Výrazné načítavanie"
+    }
+  ],
+  "web.admin.insights.problems.kind.notSupported": [
+    {
+      "type": 0,
+      "value": "Nepodporované"
+    }
+  ],
+  "web.admin.insights.problems.kind.policy": [
+    {
+      "type": 0,
+      "value": "Pravidlá"
+    }
+  ],
+  "web.admin.insights.problems.policyRefusals": [
+    {
+      "type": 0,
+      "value": "Odmietnuté pravidlami: "
+    },
+    {
+      "type": 1,
+      "value": "policy"
+    },
+    {
+      "type": 0,
+      "value": ". Nezapočítava sa medzi problémy."
+    }
+  ],
+  "web.admin.insights.problems.reason.adaptation_exhausted": [
+    {
+      "type": 0,
+      "value": "Všetky cesty už boli vyskúšané"
+    }
+  ],
+  "web.admin.insights.problems.reason.adaptation_unavailable": [
+    {
+      "type": 0,
+      "value": "Žiadna cesta, ktorú klient dokáže prehrať"
+    }
+  ],
+  "web.admin.insights.problems.reason.audio_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "Zvuk sa nedá skonvertovať"
+    }
+  ],
+  "web.admin.insights.problems.reason.audio_transcoding_disabled": [
+    {
+      "type": 0,
+      "value": "Prekódovanie zvuku je vypnuté"
+    }
+  ],
+  "web.admin.insights.problems.reason.bitrate_policy_unavailable": [
+    {
+      "type": 0,
+      "value": "Žiadna cesta v rámci limitu dátového toku"
+    }
+  ],
+  "web.admin.insights.problems.reason.capacity_unavailable": [
+    {
+      "type": 0,
+      "value": "Nie je dostupná žiadna kapacita"
+    }
+  ],
+  "web.admin.insights.problems.reason.client_hls_unsupported": [
+    {
+      "type": 0,
+      "value": "Klient nepodporuje HLS"
+    }
+  ],
+  "web.admin.insights.problems.reason.conversion_tool_unavailable": [
+    {
+      "type": 0,
+      "value": "Chýba nástroj na konverziu"
+    }
+  ],
+  "web.admin.insights.problems.reason.dv_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "Dolby Vision sa nedá skonvertovať"
+    }
+  ],
+  "web.admin.insights.problems.reason.hdr_transcode_unsupported": [
+    {
+      "type": 0,
+      "value": "HDR sa nedá prekódovať"
+    }
+  ],
+  "web.admin.insights.problems.reason.internal_error": [
+    {
+      "type": 0,
+      "value": "Chyba servera"
+    }
+  ],
+  "web.admin.insights.problems.reason.local_transcode_disabled": [
+    {
+      "type": 0,
+      "value": "Prekódovanie na tomto serveri je vypnuté"
+    }
+  ],
+  "web.admin.insights.problems.reason.no_alternate_version": [
+    {
+      "type": 0,
+      "value": "Žiadna iná verzia na prehranie"
+    }
+  ],
+  "web.admin.insights.problems.reason.policy_denied": [
+    {
+      "type": 0,
+      "value": "Zamietnuté pravidlami servera"
+    }
+  ],
+  "web.admin.insights.problems.reason.route_capacity_unavailable": [
+    {
+      "type": 0,
+      "value": "Na ceste nie je kapacita"
+    }
+  ],
+  "web.admin.insights.problems.reason.routing_policy_unsatisfied": [
+    {
+      "type": 0,
+      "value": "Žiadna cesta povolená pravidlami smerovania"
+    }
+  ],
+  "web.admin.insights.problems.reason.source_metadata_incomplete": [
+    {
+      "type": 0,
+      "value": "Súbor ešte nebol analyzovaný"
+    }
+  ],
+  "web.admin.insights.problems.reason.source_unavailable": [
+    {
+      "type": 0,
+      "value": "Súbor nie je dostupný"
+    }
+  ],
+  "web.admin.insights.problems.reason.source_unreadable": [
+    {
+      "type": 0,
+      "value": "Súbor sa nedá prečítať"
+    }
+  ],
+  "web.admin.insights.problems.reason.stream_limit_reached": [
+    {
+      "type": 0,
+      "value": "Dosiahnutý limit streamov"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_burn_in_source_unsupported": [
+    {
+      "type": 0,
+      "value": "Titulky sa z ich zdroja nedajú vpáliť"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_codec_unsupported": [
+    {
+      "type": 0,
+      "value": "Formát titulkov nie je podporovaný"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "Titulky sa nedajú vpáliť"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_track_invalid": [
+    {
+      "type": 0,
+      "value": "Stopa titulkov nie je platná"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_track_unavailable": [
+    {
+      "type": 0,
+      "value": "Stopa titulkov nie je dostupná"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_unavailable_in_version": [
+    {
+      "type": 0,
+      "value": "Titulky nie sú v tejto verzii"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcode_limit_reached": [
+    {
+      "type": 0,
+      "value": "Dosiahnutý limit prekódovaní"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcode_node_unavailable": [
+    {
+      "type": 0,
+      "value": "Nie je dostupný žiadny uzol na prekódovanie"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcode_start_failed": [
+    {
+      "type": 0,
+      "value": "Prekódovanie sa nepodarilo spustiť"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcoding_disabled": [
+    {
+      "type": 0,
+      "value": "Prekódovanie je vypnuté"
+    }
+  ],
+  "web.admin.insights.problems.reason.video_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "Video sa nedá skonvertovať"
+    }
+  ],
+  "web.admin.insights.problems.recentProblems": [
+    {
+      "type": 0,
+      "value": "Nedávne problémy"
+    }
+  ],
+  "web.admin.insights.problems.refusalRetention": [
+    {
+      "type": 0,
+      "value": "Odmietnuté spustenia sa uchovávajú 90 dní."
+    }
+  ],
+  "web.admin.insights.problems.refusedStarts": [
+    {
+      "type": 0,
+      "value": "Odmietnuté spustenia"
+    }
+  ],
+  "web.admin.insights.problems.truncated.groups": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Zobrazuje sa "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": " skupina s najviac reláciami."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Zobrazené skupiny s najviac reláciami: "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Zobrazené skupiny s najviac reláciami: "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " Ak chcete zobraziť viac, zúžte rozsah alebo filtre."
+    }
+  ],
+  "web.admin.insights.problems.truncated.newest": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Zobrazuje sa najnovší "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": " riadok."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Zobrazené najnovšie riadky: "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Zobrazené najnovšie riadky: "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " Ak chcete zobraziť viac, zúžte rozsah alebo filtre."
+    }
+  ],
+  "web.admin.insights.problems.unverifiedTooltip": [
+    {
+      "type": 0,
+      "value": "Prehrávače Silo Web načítané pred touto aktualizáciou môžu zablokované automatické prehrávanie započítať ako načítavanie. Ich údaje o načítavaní sa vynechávajú, kým sa stránka znova nenačíta."
+    }
+  ],
   "web.admin.insights.range.1y": [
     {
       "type": 0,
@@ -61873,6 +63791,12 @@
       "value": "Prehrávanie"
     }
   ],
+  "web.admin.insights.tabs.ai": [
+    {
+      "type": 0,
+      "value": "Využitie AI"
+    }
+  ],
   "web.admin.insights.tabs.bandwidth": [
     {
       "type": 0,
@@ -61895,6 +63819,12 @@
     {
       "type": 0,
       "value": "Ľudia"
+    }
+  ],
+  "web.admin.insights.tabs.problems": [
+    {
+      "type": 0,
+      "value": "Problémy"
     }
   ],
   "web.admin.insights.tabs.titles": [
@@ -62653,6 +64583,30 @@
     {
       "type": 0,
       "value": "Filtrované na jeden titul"
+    }
+  ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "Neodoslané do trackera"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "Nepotvrdené trackerom"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "Odosiela sa do trackera…"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "Odoslané do trackera"
     }
   ],
   "web.admin.issues.reply.everyone": [
@@ -63703,6 +65657,20 @@
       "value": "Uložený"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "Tento tracker prijíma problémy v kategóriách: "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": ". Ostatné problémy zostávajú na tomto serveri."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -63771,6 +65739,18 @@
       "value": "Názov"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "Zdieľať komentáre s trackerom"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "Odosielať do trackera aj komentáre nahlasovateľov, text hlásení pripojených k problému, ktorý už v ňom je, a vaše odpovede všetkým nahlasovateľom. Odpovede jednému nahlasovateľovi zostanú tu. Nahlasovatelia sa dozvedia, kam píšu."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -63805,6 +65785,18 @@
     {
       "type": 0,
       "value": "Ukladá sa…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "Zobrazovať nahlasovateľom správy z trackera"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "Nahlasovatelia vidia správy, ktoré im tracker napísal, ako odpoveď od správcov. Vy vždy vidíte všetky správy."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -67785,6 +69777,254 @@
       "value": "Nepriradené"
     }
   ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "Na Macu otvorte aplikáciu Silo Node a vložte do nej tento text. Funguje iba raz a iba do hodiny."
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "Aplikácia Silo Node"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "Zrušiť párovanie"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "Vlastné adresy"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "Zadajte obe adresy sami, napríklad pri použití reverzného proxy."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "Lokálna sieť"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "Server a Mac sú v rovnakej sieti."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "Tailscale"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "Oba sú v rovnakom tailnete. Tailscale musí bežať priamo na počítači servera, nielen v doplnku Silo Tailscale."
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "Ako sa server a Mac navzájom spoja"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Nepodarilo sa načítať adresy tohto servera, takže párovanie sa zatiaľ nedá vytvoriť."
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "Skopírované"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "Kopírovať"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "Vytvoriť párovanie"
+    }
+  ],
+  "web.admin.nodes.addMac.downloadApp": [
+    {
+      "type": 0,
+      "value": "Stiahnuť Silo Node"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "Mac nahlásil adresu mimo vašej siete alebo siete Tailscale. Použite vlastné adresy."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "Adresu Macu už používa iný uzol."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "Server sa k Macu pripojil, ale nepodarilo sa prečítať jeho schopnosti."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "FFmpeg na Macu neprešiel kontrolou VideoToolbox. Pozrite si denník uzla na Macu."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "Na adrese Macu odpovedá niečo iné. Skontrolujte port alebo použite vlastné adresy."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "Server sa nedokáže pripojiť k Macu. Ak je na Macu zapnutý firewall, povoľte prichádzajúce pripojenia pre uzol Silo alebo použite vlastné adresy."
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "Adresa, ktorú server používa pre Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "Názov"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "Vyzerá to ako verejná adresa, takže video uzla by opúšťalo vašu sieť. Ak je to možné, použite lokálnu adresu alebo adresu Tailscale."
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "Mac potrebuje čip Apple silicon a používateľa, ktorý zostáva prihlásený. Na Macu mini bez displeja zapnite automatické prihlásenie a zabráňte jeho uspaniu."
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "Adresa, ktorú Mac používa pre tento server"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "Na Macu prebieha inštalácia. Server overuje, či sa k nemu dokáže pripojiť…"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 0,
+      "value": "Uzol "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " je pripravený a konvertuje video pomocou VideoToolbox."
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "Platnosť tohto párovania vypršala. Začnite znova."
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "Mac to bude skúšať znova, kým platnosť tohto párovania nevyprší."
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "Toto párovanie bolo zrušené."
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "Čaká sa na Mac…"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "Na Macu otvorte Terminál, vložte tento príkaz a stlačte Return. Funguje iba raz a iba do hodiny."
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "Terminál"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "Toto pripojenie nie je šifrované. Používajte ho iba v sieti, ktorej dôverujete."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Kontajner Silo"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "Iný počítač spúšťa obraz Silo pre Docker ako prekódovací uzol. Zadáte jeho adresu."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "Ako uzol beží"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Mac s čipom Apple silicon"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Aplikácia Silo Node spáruje Mac s týmto serverom a Mac konvertuje video pomocou vlastného hardvéru."
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -68335,6 +70575,63 @@
     {
       "type": 0,
       "value": "Odstrániť uzol"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Priečinok knižnice, ktorý tento uzol nesmie čítať:"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " priečinky knižnice, ktoré tento uzol nesmie čítať:"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " priečinka knižnice, ktoré tento uzol nesmie čítať:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " priečinkov knižnice, ktoré tento uzol nesmie čítať:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Uzol tieto priečinky vidí, ale nesmie ich čítať. Opravte povolenia priečinkov alebo na Macu povoľte uzol v časti Systémové nastavenia › Súkromie a bezpečnosť › Súbory a priečinky. Dovtedy úlohy pre súbory v nich bežia na inom uzle alebo na serveri."
     }
   ],
   "web.admin.nodes.devicePicker.balanced": [
@@ -68889,6 +71186,64 @@
     {
       "type": 0,
       "value": "Prekódovací uzol 1"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "Pridať priečinok"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "Uzol nesmie čítať tento priečinok. Opravte jeho povolenia alebo na Macu povoľte uzol v časti Systémové nastavenia › Súkromie a bezpečnosť › Súbory a priečinky."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "Priečinky knižnice na tomto uzle"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "Potrebné iba vtedy, keď tento uzol pripája knižnicu na iných cestách ako server, napríklad Mac, ktorý pripája zdieľaný priečinok SMB pod /Volumes. Priečinky, ktoré neuvediete, sa čítajú na ceste servera."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "Vyplňte oba priečinky ako úplné cesty začínajúce znakom /."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "Uzol tento priečinok nevidí. Skontrolujte, či je na ňom pripojený zdieľaný priečinok."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "Ten istý priečinok na tomto uzle"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 0,
+      "value": "Odobrať priečinok "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "Priečinok na serveri"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -69971,6 +72326,75 @@
     {
       "type": 0,
       "value": "Sieť"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Na tomto uzle chýba priečinok knižnice:"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Na tomto uzle chýbajú "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " priečinky knižnice:"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Na tomto uzle chýba "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " priečinka knižnice:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Na tomto uzle chýba "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " priečinkov knižnice:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Úlohy pre súbory v chýbajúcom priečinku bežia na inom uzle alebo na serveri, kým priečinok nebude na tomto uzle znova dostupný."
     }
   ],
   "web.admin.nodes.network.detail": [
@@ -72508,6 +74932,18 @@
       "value": "Repozitár bol odobratý"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "Nepodarilo sa otestovať pripojenie k repozitáru."
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "Pred testovaním repozitára vyberte profil správcu."
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -73072,16 +75508,134 @@
       "value": "Pridať repozitár"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "Pridať repozitár doplnkov"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "Overené"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "Odosiela sa hostiteľovi repozitára ako hlavička Authorization: Bearer."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "Použite prístupový token Forgejo alebo Gitea s rozsahom read:repository."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "Použite podrobný osobný prístupový token GitHub (fine-grained) s prístupom Contents: Read-only."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "Použite projektový, skupinový alebo osobný prístupový token GitLab s rolou Reporter a rozsahom read_api (tokeny Deploy Tokens nepodporujú rozhranie Releases API)."
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "Heslo alebo token"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "Hostiteľ repozitára sa zmenil. Ak chcete uložiť zmeny, znova zadajte prihlasovacie údaje."
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "Ak chcete ponechať uložené prihlasovacie údaje, nechajte pole prázdne"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "Prístupový token"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "HTTP Basic"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "Overenie"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "Žiadne (verejný)"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "Prístupový token"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "Používateľské meno"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "Kde Silo hľadá doplnky."
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "Pridajte URL indexu katalógu Silo alebo priamo repozitár doplnku na GitHube, GitLabe, Forgejo alebo Gitea na automatické aktualizácie."
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "Vypnúť"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "Upraviť"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 0,
+      "value": "Upraviť repozitár "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "Upraviť repozitár doplnkov"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -73094,6 +75648,12 @@
     {
       "type": 0,
       "value": "Zapnúť"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "Silo číta vydania, ktoré obsahujú binárne súbory pre platformy (napríklad plugin-linux-amd64), checksums.txt a manifest.json (priložený k vydaniu alebo v repozitári pri značke vydania)."
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -73130,10 +75690,58 @@
       "value": "name"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "Index katalógu (JSON)"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "Repozitár Forgejo"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "Repozitár Gitea"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "Repozitár GitHub"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "Repozitár GitLab"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "Typ zdroja"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "Pridať"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "Otestovať pripojenie"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "Testuje sa…"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -80162,6 +82770,12 @@
       "value": "Každého poskytovateľa AI pripojte iba raz a potom nižšie priraďte poskytovateľov a modely pre text, prevod reči na text a embeddingy."
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "Nastavenia AI sa nepodarilo načítať. Pred úpravami to skúste znova."
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,
@@ -81537,7 +84151,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "V tomto časovom okne ignoruje opakované hlásenia o nezmenenom súbore. Zmenené alebo odstránené súbory sa aj tak skenujú."
+      "value": "V rámci tohto časového okna ignoruje opakované hlásenia o súbore, ktorého veľkosť a čas úpravy sa nezmenili. Odstránené súbory a súbory s novou veľkosťou alebo časom úpravy sa aj tak skenujú."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [
@@ -84130,6 +86744,18 @@
       "value": "Všeobecné"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
+    {
+      "type": 0,
+      "value": "Na stránkach titulov sa zobrazia epizódy a série, ktoré sa už odvysielali, ale nie sú v knižnici, aj tie, ktoré sa ešte nevysielali."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.label": [
+    {
+      "type": 0,
+      "value": "Zobrazovať chýbajúce a pripravované epizódy"
+    }
+  ],
   "web.admin.settings.libraryMetadata.maturity.description": [
     {
       "type": 0,
@@ -84648,6 +87274,12 @@
       "value": "Nastaviť"
     }
   ],
+  "web.admin.settings.markers.provider.sharingOnly": [
+    {
+      "type": 0,
+      "value": "Iba zdieľanie"
+    }
+  ],
   "web.admin.settings.markers.provider.statsAcceptanceRate": [
     {
       "type": 0,
@@ -85046,6 +87678,90 @@
       "value": "Synchronizovať online značky"
     }
   ],
+  "web.admin.settings.network.direct.addressList.entryLabel": [
+    {
+      "type": 1,
+      "value": "list"
+    },
+    {
+      "type": 0,
+      "value": ", položka "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.settings.network.direct.addressList.remove": [
+    {
+      "type": 0,
+      "value": "Odobrať"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.description": [
+    {
+      "type": 0,
+      "value": "Každá adresa je uvedená pod zdrojom, ktorý ju našiel ako prvý, takže niektorá z vašich položiek sa môže zobraziť v inej skupine a zmenená adresa sa môže približne päť minút zobrazovať dvakrát."
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.announced": [
+    {
+      "type": 0,
+      "value": "Vaše ohlasované koncové body"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.derived": [
+    {
+      "type": 0,
+      "value": "Odvodené z portu UDP "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.detected": [
+    {
+      "type": 0,
+      "value": "Zistené na tomto serveri"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.announced": [
+    {
+      "type": 0,
+      "value": "Vaša položka"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.local": [
+    {
+      "type": 0,
+      "value": "Adresa hostiteľa"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.portMapping": [
+    {
+      "type": 0,
+      "value": "Mapovanie portov na smerovači"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stun": [
+    {
+      "type": 0,
+      "value": "Verejná adresa cez STUN"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stunLocalPort": [
+    {
+      "type": 0,
+      "value": "Odhadnuté zo STUN a portu"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.title": [
+    {
+      "type": 0,
+      "value": "Adresy, ktoré tento server ponúka zariadeniam"
+    }
+  ],
   "web.admin.settings.network.direct.algorithm": [
     {
       "type": 0,
@@ -85084,10 +87800,16 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.add": [
+    {
+      "type": 0,
+      "value": "Pridať adresu"
+    }
+  ],
   "web.admin.settings.network.direct.announcedEndpoints.description": [
     {
       "type": 0,
-      "value": "Ďalšie adresy, cez ktoré sa zariadenia môžu pokúsiť pripojiť priamo k tomuto serveru: najviac osem položiek host:port oddelených čiarkami, vo forme IP adries alebo názvov DNS. Použite vonkajší port, ktorý presmerúva váš smerovač alebo firewall; môže sa líšiť od vlastného portu UDP servera."
+      "value": "Najviac 8 ďalších adries, ktoré môžu zariadenia skúsiť, každá ako IP adresa alebo názov DNS s vonkajším portom, ktorý presmerúva váš smerovač alebo firewall; ten sa môže líšiť od portu UDP servera."
     }
   ],
   "web.admin.settings.network.direct.announcedEndpoints.label": [
@@ -85130,10 +87852,136 @@
       "value": "K tomuto serveru nie je priamo pripojené žiadne zariadenie."
     }
   ],
+  "web.admin.settings.network.direct.connected.noMatch": [
+    {
+      "type": 0,
+      "value": "Hľadanému výrazu „"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "“ nezodpovedá žiadne zariadenie."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
       "value": "Vzdialená adresa"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.searchLabel": [
+    {
+      "type": 0,
+      "value": "Hľadať podľa zariadenia alebo účtu"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Zobrazuje sa "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " z "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " zariadenia"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Zobrazuje sa "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " z "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " zariadení"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Zobrazuje sa "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " z "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " zariadenia"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Zobrazuje sa "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " z "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " zariadení"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.connected.title": [
@@ -85232,10 +88080,28 @@
       "value": "Odosielacia vyrovnávacia pamäť socketu"
     }
   ],
+  "web.admin.settings.network.direct.group.network": [
+    {
+      "type": 0,
+      "value": "Sieť"
+    }
+  ],
+  "web.admin.settings.network.direct.group.thisServer": [
+    {
+      "type": 0,
+      "value": "Tento server"
+    }
+  ],
   "web.admin.settings.network.direct.hostTuning": [
     {
       "type": 0,
       "value": "Ladenie hostiteľa"
+    }
+  ],
+  "web.admin.settings.network.direct.hostTuningAndListeners": [
+    {
+      "type": 0,
+      "value": "Ladenie hostiteľa a načúvacie sokety"
     }
   ],
   "web.admin.settings.network.direct.knob.directAckDecimation": [
@@ -85340,6 +88206,16 @@
       "value": "Mapovanie portov"
     }
   ],
+  "web.admin.settings.network.direct.publicIp": [
+    {
+      "type": 0,
+      "value": "Verejná IP: "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.admin.settings.network.direct.range": [
     {
       "type": 0,
@@ -85361,7 +88237,7 @@
   "web.admin.settings.network.direct.readinessNote": [
     {
       "type": 0,
-      "value": "Zapnutím tejto možnosti sa otvorí port UDP pre priame pripojenia a ak je zapnuté Mapovanie portov, požiada smerovač o jeho presmerovanie. Spustiť kontrolu iba overí aktuálny stav."
+      "value": "Tlačidlo Spustiť kontrolu požiada servery STUN o verejnú adresu tohto servera a ak je zapnuté Mapovanie portov, vyhľadá smerovač, ktorý dokáže mapovať porty. Nič pritom nezmení."
     }
   ],
   "web.admin.settings.network.direct.reason.admin_off": [
@@ -85684,16 +88560,80 @@
       "value": "Neznáme"
     }
   ],
+  "web.admin.settings.network.direct.stunServers.add": [
+    {
+      "type": 0,
+      "value": "Pridať server"
+    }
+  ],
   "web.admin.settings.network.direct.stunServers.description": [
     {
       "type": 0,
-      "value": "Najviac 8 položiek vo formáte host:port oddelených čiarkami. Ak chcete použiť predvolené hodnoty, nechajte pole prázdne."
+      "value": "Najviac 8 serverov, ktoré oznamujú aplikácii Silo jej verejnú adresu; ak nie je zadaný žiadny, Silo použije predvolené servery."
     }
   ],
   "web.admin.settings.network.direct.stunServers.label": [
     {
       "type": 0,
       "value": "Servery STUN"
+    }
+  ],
+  "web.admin.settings.network.direct.summary.devicesConnected": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " zariadenie je pripojené priamo"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " zariadenia sú pripojené priamo"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " zariadenia je pripojeného priamo"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " zariadení je pripojených priamo"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.title": [
@@ -88962,18 +91902,6 @@
       "value": "Experimentálne. Vytvorí celý playlist kopírovania videa vopred podľa kľúčových snímok namiesto toho, aby rástol počas prehrávania. Pomáha predchádzať zamŕzaniu prehliadača Safari počas prehrávania; pretáčanie ďaleko dopredu spustí kopírovanie znova od daného miesta."
     }
   ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Úplné playlisty pre kopírované video vo formáte MPEG-TS"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Experimentálne. To isté pre video, ktoré Silo kopíruje do formátu MPEG-TS, ktorý prehráva aplikácia Roku. Aplikácia Roku potom začne prehrávať od začiatku, nie až o niekoľko sekúnd neskôr."
-    }
-  ],
   "web.admin.settings.playback.transcoding.dir": [
     {
       "type": 0,
@@ -89054,6 +91982,36 @@
     {
       "type": 0,
       "value": "Prekódovať z verzie 1080p namiesto súboru 4K, keď existujú obe."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Predvoľba prekódovania"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Vyvážená"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Pri prekódovanom prehrávaní vyvažuje rýchlosť kódovania a kapacitu streamov oproti kvalite obrazu."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Kvalita"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Rýchlosť"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
@@ -93104,6 +96062,18 @@
       "value": "Odstránenie zlyhalo."
     }
   ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "Na tomto serveri ešte prebiehajú žiadosti. Počkajte, kým sa dokončia, alebo server najprv vypnite: odstránením vypnutého servera sa žiadosti označia ako neúspešné, aby sa dali skúsiť znova."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "Pravidlá smerovania stále posielajú žiadosti na tento server. Pred jeho odstránením ich presmerujte inam. V režime Štandardné smerovanie sú tieto pravidlá pozastavené: ak ich chcete zmeniť, prepnite na režim Rozšírené smerovanie."
+    }
+  ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [
     {
       "type": 0,
@@ -96532,6 +99502,18 @@
       "value": "Požiadavky na plagáty"
     }
   ],
+  "web.admin.settings.security.endpoint.keyChallenge": [
+    {
+      "type": 0,
+      "value": "Prihlásenie v aplikácii Silo: výzva"
+    }
+  ],
+  "web.admin.settings.security.endpoint.keySignIn": [
+    {
+      "type": 0,
+      "value": "Prihlásenie v aplikácii Silo: prihlásenie a pridanie zariadení"
+    }
+  ],
   "web.admin.settings.security.endpoint.login": [
     {
       "type": 0,
@@ -96548,6 +99530,12 @@
     {
       "type": 0,
       "value": "Zmena hesla"
+    }
+  ],
+  "web.admin.settings.security.endpoint.profileSet": [
+    {
+      "type": 0,
+      "value": "Aplikácia Silo: zmeny profilov"
     }
   ],
   "web.admin.settings.security.endpoint.setup": [
@@ -96740,6 +99728,444 @@
     {
       "type": 0,
       "value": "Zabezpečenie"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.createLinkFor": [
+    {
+      "type": 0,
+      "value": "Vytvoriť prihlasovací odkaz pre používateľa "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.description": [
+    {
+      "type": 0,
+      "value": "Používatelia sa prihlasujú cez aplikáciu Silo na zariadeniach, ktoré si pridali, bez hesla a zmena tu sa prejaví hneď, ako ju potvrdíte."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.group": [
+    {
+      "type": 0,
+      "value": "Aplikácia Silo"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.label": [
+    {
+      "type": 0,
+      "value": "Prihlásenie cez aplikáciu Silo"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkNeedsPublicUrl": [
+    {
+      "type": 0,
+      "value": "Pred vytvorením odkazu na prihlásenie nastavte verejnú URL servera."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkReady": [
+    {
+      "type": 0,
+      "value": "Prihlasovací odkaz platí do "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkRestricted": [
+    {
+      "type": 0,
+      "value": "Pre tento účet nemôžete vytvoriť odkaz na prihlásenie. Skontrolujte jeho nastavenia prihlásenia."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkUnavailable": [
+    {
+      "type": 0,
+      "value": "Prihlásenie heslom je vypnuté, takže tento účet nemôže použiť prihlasovací odkaz. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Prepojte s ním účet poskytovateľa prihlásenia"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " alebo znova zapnite prihlásenie heslom a nastavte mu heslo."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listFailed": [
+    {
+      "type": 0,
+      "value": "Nepodarilo sa skontrolovať, kto ešte potrebuje spôsob prihlásenia."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listLoading": [
+    {
+      "type": 0,
+      "value": "Kontroluje sa, kto ešte potrebuje spôsob prihlásenia…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnother": [
+    {
+      "type": 0,
+      "value": "Vytvoriť ďalší odkaz"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnotherFor": [
+    {
+      "type": 0,
+      "value": "Vytvoriť ďalší prihlasovací odkaz pre používateľa "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noLiveLink": [
+    {
+      "type": 0,
+      "value": "Žiadny platný prihlasovací odkaz"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noOtherWay": [
+    {
+      "type": 0,
+      "value": "Žiadne heslo ani účet poskytovateľa prihlásenia"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.afterNote": [
+    {
+      "type": 0,
+      "value": "Odkaz funguje iba raz a platí 24 hodín. Kto si do jeho vypršania nenastaví heslo, potrebuje od vás ďalší odkaz."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.changed": [
+    {
+      "type": 0,
+      "value": "Prihlásenie niektorého účtu sa medzitým zmenilo: odkaz bol použitý alebo vypršal, alebo sa niekto nový teraz prihlasuje iba cez aplikáciu Silo. Zoznam je znova aktuálny: vytvorte odkaz tam, kde chýba."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Vypnúť"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.effect": [
+    {
+      "type": 0,
+      "value": "Vypnutím sa odhlásia všetky zariadenia prihlásené cez aplikáciu Silo."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissing": [
+    {
+      "type": 0,
+      "value": "Možnosť Vypnúť bude dostupná, keď bude mať každý účet vyššie prihlasovací odkaz."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissingPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Možnosť Vypnúť bude dostupná, keď bude mať každý účet vyššie prihlasovací odkaz alebo účet poskytovateľa prihlásenia."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nepodarilo sa skontrolovať, ktoré účty sa prihlasujú iba cez aplikáciu Silo, preto sa toto prihlásenie zatiaľ nedá vypnúť."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loading": [
+    {
+      "type": 0,
+      "value": "Kontroluje sa, ktoré účty sa prihlasujú iba cez aplikáciu Silo…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.nobody": [
+    {
+      "type": 0,
+      "value": "Každý účet má iný spôsob prihlásenia."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.notEnded": [
+    {
+      "type": 0,
+      "value": "Zariadenia, ktoré títo používatelia schválili zo zariadenia s aplikáciou Silo, si ponechajú vlastné relácie: televízor, aplikácia Jellyfin spárovaná cez Quick Connect alebo odovzdanie vzdialeného prehrávania. Ak ich chcete odhlásiť, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "ukončite relácie daného účtu"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " v časti Používatelia."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownSession": [
+    {
+      "type": 0,
+      "value": "Tu ste sa prihlásili cez aplikáciu Silo, takže jej vypnutím sa odhlásite aj z tejto stránky. Na opätovné prihlásenie budete potrebovať heslo alebo poskytovateľa prihlásenia."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownerProtected": [
+    {
+      "type": 0,
+      "value": "Vlastník servera je práve prihlásený cez aplikáciu Silo. Vypnutím by sa odhlásil, preto túto možnosť môže vypnúť iba vlastník, kým je takto prihlásený."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.some": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " účet sa prihlasuje iba cez aplikáciu Silo."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " účty sa prihlasujú iba cez aplikáciu Silo."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " účtu sa prihlasuje iba cez aplikáciu Silo."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " účtov sa prihlasuje iba cez aplikáciu Silo."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Pre každý vytvorte prihlasovací odkaz, aby si používatelia mohli nastaviť heslo."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.somePasswordsOff": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " účet sa prihlasuje iba cez aplikáciu Silo."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " účty sa prihlasujú iba cez aplikáciu Silo."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " účtu sa prihlasuje iba cez aplikáciu Silo."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " účtov sa prihlasuje iba cez aplikáciu Silo."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Prihlásenie heslom je vypnuté, takže prihlasovací odkaz môže použiť iba núdzový správca. Všetci ostatní potrebujú účet poskytovateľa prihlásenia."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.title": [
+    {
+      "type": 0,
+      "value": "Vypnúť prihlásenie cez aplikáciu Silo?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.working": [
+    {
+      "type": 0,
+      "value": "Vypína sa…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Zapnúť"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.description": [
+    {
+      "type": 0,
+      "value": "Zariadenia s kľúčom aplikácie Silo sa znova prihlásia samy. Nikto nemusí nič robiť."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.title": [
+    {
+      "type": 0,
+      "value": "Zapnúť prihlásenie cez aplikáciu Silo?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.working": [
+    {
+      "type": 0,
+      "value": "Zapína sa…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.saveFailed": [
+    {
+      "type": 0,
+      "value": "Toto nastavenie sa nepodarilo zmeniť. Skúste to znova."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.settingsChanged": [
+    {
+      "type": 0,
+      "value": "Nastavenia sa od načítania tejto stránky zmenili inde. Stránka teraz obsahuje najnovšie nastavenia. Ak máte na tejto stránke neuložené zmeny, najprv ich zahoďte a potom to skúste znova."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplain": [
+    {
+      "type": 0,
+      "value": "Tieto účty sa prihlasovali iba cez aplikáciu Silo. Každý potrebuje heslo, ktoré si používateľ môže nastaviť cez prihlasovací odkaz, alebo účet poskytovateľa prihlásenia."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplainPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Tieto účty sa prihlasovali iba cez aplikáciu Silo. Prihlásenie heslom je vypnuté, takže každý potrebuje účet poskytovateľa prihlásenia; prihlasovací odkaz na nastavenie hesla môže použiť iba núdzový správca."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " používateľ sa ešte znova neprihlásil"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " používatelia sa ešte znova neprihlásili"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " používateľa sa ešte znova neprihlásilo"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " používateľov sa ešte znova neprihlásilo"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOff": [
+    {
+      "type": 0,
+      "value": "Prihlásenie cez aplikáciu Silo je vypnuté. Zariadenia, ktoré ho používali, sú odhlásené."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOn": [
+    {
+      "type": 0,
+      "value": "Prihlásenie cez aplikáciu Silo je zapnuté."
     }
   ],
   "web.admin.settings.signIn.configField.clear": [
@@ -98046,6 +101472,74 @@
       "value": "Povoliť používateľom vytvárať kľúče API"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.blockedExplain": [
+    {
+      "type": 0,
+      "value": "Prihlásenie heslom sa nedá vypnúť, kým sú tu uvedené tieto účty. Každý z nich prepojte s účtom poskytovateľa "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " na jeho stránke v časti Používatelia alebo nastavte heslo núdzovému správcovi."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.blockedHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " účet by mal iba kľúče aplikácie Silo alebo žiadny spôsob prihlásenia"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " účty by mali iba kľúče aplikácie Silo alebo žiadny spôsob prihlásenia"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " účtu by malo iba kľúče aplikácie Silo alebo žiadny spôsob prihlásenia"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " účtov by malo iba kľúče aplikácie Silo alebo žiadny spôsob prihlásenia"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.confirm": [
     {
       "type": 0,
@@ -98064,6 +101558,20 @@
     {
       "type": 0,
       "value": "."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.keysOnlyExplain": [
+    {
+      "type": 0,
+      "value": "Kým je prihlásenie heslom vypnuté, heslom sa môžu prihlásiť iba núdzoví správcovia. Pre ostatné účty môžete heslo naďalej nastaviť, ale použiť ho budú môcť až po opätovnom zapnutí prihlásenia heslom. Pred pokračovaním prepojte každý účet s účtom poskytovateľa "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": ". Odvolaním kľúčov aplikácií by účet zostal bez spôsobu prihlásenia."
     }
   ],
   "web.admin.settings.signIn.passwordsOff.linkAutoCreate": [
@@ -98146,6 +101654,22 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProvider": [
+    {
+      "type": 0,
+      "value": "Prepojiť účet poskytovateľa"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProviderFor": [
+    {
+      "type": 0,
+      "value": "Prepojiť účet poskytovateľa pre používateľa "
+    },
+    {
+      "type": 1,
+      "value": "username"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.loadFailed": [
@@ -98310,6 +101834,48 @@
       "value": "Aj potom sa bude môcť prihlásiť každý účet."
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.passwordWontHelp": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pokiaľ tento používateľ nie je núdzový správca, nebude sa môcť prihlásiť heslom, kým je prihlásenie heslom vypnuté."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kým je prihlásenie heslom vypnuté, heslom sa budú môcť prihlásiť iba núdzoví správcovia."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kým je prihlásenie heslom vypnuté, heslom sa budú môcť prihlásiť iba núdzoví správcovia."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kým je prihlásenie heslom vypnuté, heslom sa budú môcť prihlásiť iba núdzoví správcovia."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.administrator": [
     {
       "type": 0,
@@ -98322,10 +101888,22 @@
       "value": "Priraďovanie podľa e-mailu je vypnuté"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.reason.keysOnly": [
+    {
+      "type": 0,
+      "value": "Prihlásenie iba kľúčmi aplikácií"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.noEmail": [
     {
       "type": 0,
       "value": "Bez e-mailu"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.reason.noWayIn": [
+    {
+      "type": 0,
+      "value": "Žiadny spôsob prihlásenia"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.sessions": [
@@ -111436,7 +115014,7 @@
     },
     {
       "type": 0,
-      "value": " sa môže vrátiť pri ďalšej synchronizácii aplikácie, ak ho jej profily stále obsahujú. Telefón používateľa "
+      "value": " sa môže vrátiť pri ďalšej synchronizácii aplikácie, ak ho jej profily stále obsahujú. Zariadenie používateľa "
     },
     {
       "type": 1,
@@ -111444,7 +115022,7 @@
     },
     {
       "type": 0,
-      "value": " dostal výzvu na synchronizáciu."
+      "value": " dostalo výzvu na synchronizáciu."
     }
   ],
   "web.admin.users.detail.profiles.setEdits.noticeNextSync": [
@@ -111464,7 +115042,7 @@
   "web.admin.users.detail.profiles.setEdits.noticeWoken": [
     {
       "type": 0,
-      "value": "Vymazané. Telefón používateľa "
+      "value": "Vymazané. Zariadenie používateľa "
     },
     {
       "type": 1,
@@ -111472,7 +115050,7 @@
     },
     {
       "type": 0,
-      "value": " dostal výzvu na synchronizáciu."
+      "value": " dostalo výzvu na synchronizáciu."
     }
   ],
   "web.admin.users.detail.profiles.setEdits.removedBy": [
@@ -119591,6 +123169,12 @@
     {
       "type": 0,
       "value": "V zozname na pozretie"
+    }
+  ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "Kľúčové slovo"
     }
   ],
   "web.collections.builder.fieldLastAirDate": [
@@ -131541,6 +135125,30 @@
       "value": "Sleduje"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "Poradie v službe MDBList"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Vlastné poradie"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Vlastné poradie sa riadi poradím, ktoré sa ručne nastavilo pomocou funkcie Custom Order na stránke zoznamu v službe MDBList. Pre zoznamy, ktoré nikto nepreusporiadal, ponechajte rebríček služby MDBList. Súkromné zoznamy majú vždy poradie podľa rebríčka služby MDBList. Ak chcete tituly zobraziť v tomto poradí, ponechajte v poli Poradie možnosť Poradie zoznamu."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "Rebríček služby MDBList"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,
@@ -136585,6 +140193,12 @@
       "value": "Odobrať zo zoznamu na pozretie"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Nahlásiť problém"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -137557,6 +141171,32 @@
       "value": "episode"
     }
   ],
+  "web.detail.episodeRangeCode": [
+    {
+      "type": 0,
+      "value": "S"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "E"
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–E"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
   "web.detail.episodes.heading": [
     {
       "type": 0,
@@ -137581,6 +141221,20 @@
       "value": "Práve zobrazené"
     }
   ],
+  "web.detail.episodes.numberRange": [
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
   "web.detail.episodes.numbered": [
     {
       "type": 0,
@@ -137589,6 +141243,116 @@
     {
       "type": 1,
       "value": "episode"
+    }
+  ],
+  "web.detail.episodes.numberedRange": [
+    {
+      "type": 0,
+      "value": "Epizódy "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
+  "web.detail.episodes.partCode": [
+    {
+      "type": 0,
+      "value": "E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    }
+  ],
+  "web.detail.episodes.partOf": [
+    {
+      "type": 0,
+      "value": "Súčasť: "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.detail.episodes.partsHeading": [
+    {
+      "type": 0,
+      "value": "V tomto videu"
+    }
+  ],
+  "web.detail.episodes.rangeBadge": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " epizóda"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " epizódy"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " epizódy"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " epizód"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.detail.episodes.runtimeMinutes": [
@@ -137617,6 +141381,66 @@
     {
       "type": 1,
       "value": "episode"
+    }
+  ],
+  "web.detail.episodes.spokenRange": [
+    {
+      "type": 0,
+      "value": "Séria "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", epizódy "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": " až "
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
+  "web.detail.episodes.spokenRangeTitled": [
+    {
+      "type": 0,
+      "value": "Séria "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", epizódy "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": " až "
+    },
+    {
+      "type": 1,
+      "value": "end"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "title"
     }
   ],
   "web.detail.episodes.spokenSpecial": [
@@ -138419,6 +142243,342 @@
       "value": "Áno"
     }
   ],
+  "web.detail.missing.aired": [
+    {
+      "type": 0,
+      "value": "Odvysielané "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", chýba, odvysielané "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.fold": [
+    {
+      "type": 0,
+      "value": "Zbaliť"
+    }
+  ],
+  "web.detail.missing.notifyHint": [
+    {
+      "type": 0,
+      "value": "Už vyžiadané: "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ". Dostanete upozornenie, keď bude žiadosť vybavená"
+    }
+  ],
+  "web.detail.missing.notifyMe": [
+    {
+      "type": 0,
+      "value": "Upozorniť ma"
+    }
+  ],
+  "web.detail.missing.notifying": [
+    {
+      "type": 0,
+      "value": "Upozornenie zapnuté"
+    }
+  ],
+  "web.detail.missing.request": [
+    {
+      "type": 0,
+      "value": "Vyžiadať"
+    }
+  ],
+  "web.detail.missing.requestHint": [
+    {
+      "type": 0,
+      "value": "Pre chýbajúce epizódy vyžiada: "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    }
+  ],
+  "web.detail.missing.requested": [
+    {
+      "type": 0,
+      "value": "Vyžiadané"
+    }
+  ],
+  "web.detail.missing.requesting": [
+    {
+      "type": 0,
+      "value": "Odosiela sa žiadosť…"
+    }
+  ],
+  "web.detail.missing.showAll": [
+    {
+      "type": 0,
+      "value": "Zobraziť všetky"
+    }
+  ],
+  "web.detail.missing.stackAired": [
+    {
+      "type": 0,
+      "value": "Odvysielané "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " chýbajúca epizóda"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " chýbajúce epizódy"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " chýbajúcej epizódy"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " chýbajúcich epizód"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.missing.stackDateRange": [
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackLabel": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " chýbajúca epizóda"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " chýbajúce epizódy"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " chýbajúcej epizódy"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " chýbajúcich epizód"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " až "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": ". Zobraziť všetky."
+    }
+  ],
+  "web.detail.missing.stackLabelOneDay": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " chýbajúca epizóda"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " chýbajúce epizódy"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " chýbajúcej epizódy"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " chýbajúcich epizód"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ". Zobraziť všetky."
+    }
+  ],
+  "web.detail.missing.stopNotifyHint": [
+    {
+      "type": 0,
+      "value": "Už vyžiadané: "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ". Vypnúť upozornenia pre celú žiadosť"
+    }
+  ],
+  "web.detail.missing.tag": [
+    {
+      "type": 0,
+      "value": "Chýba"
+    }
+  ],
   "web.detail.overview.byAuthors": [
     {
       "type": 0,
@@ -139041,6 +143201,342 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.detail.seasons.missingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", chýba. "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Odvysielala sa "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizóda"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Odvysielali sa "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizódy"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Odvysielalo sa "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizódy"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Odvysielalo sa "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizód"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.detail.seasons.missingMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Odvysielala sa "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizóda"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Odvysielali sa "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizódy"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Odvysielalo sa "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizódy"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Odvysielalo sa "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizód"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRun": [
+    {
+      "type": 0,
+      "value": "Série "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": " chýbajú"
+    }
+  ],
+  "web.detail.seasons.missingRunCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " séria"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " série"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " série"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sérií"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRunFold": [
+    {
+      "type": 0,
+      "value": "Zbaliť"
+    }
+  ],
+  "web.detail.seasons.missingRunLabel": [
+    {
+      "type": 0,
+      "value": "Série "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " až "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": " chýbajú, "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " séria"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " série"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " série"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sérií"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ". Zobraziť všetky."
+    }
+  ],
+  "web.detail.seasons.missingRunTitle": [
+    {
+      "type": 0,
+      "value": "Série "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.seasons.missingTag": [
+    {
+      "type": 0,
+      "value": "Chýba"
+    }
+  ],
   "web.detail.seasons.navigationRegion": [
     {
       "type": 0,
@@ -139095,6 +143591,30 @@
     {
       "type": 1,
       "value": "count"
+    }
+  ],
+  "web.detail.seasons.upcomingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", čoskoro. Premiéra "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.detail.seasons.upcomingTag": [
+    {
+      "type": 0,
+      "value": "Čoskoro"
     }
   ],
   "web.detail.seasons.watchedCount": [
@@ -139647,6 +144167,118 @@
     {
       "type": 0,
       "value": "Prekladá sa…"
+    }
+  ],
+  "web.detail.upcoming.airs": [
+    {
+      "type": 0,
+      "value": "Vysielanie – "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.airsToday": [
+    {
+      "type": 0,
+      "value": "Vysiela sa dnes"
+    }
+  ],
+  "web.detail.upcoming.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", vysielanie "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.inDays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "za "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " deň"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "za "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dni"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "za "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dňa"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "za "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dní"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.upcoming.tag": [
+    {
+      "type": 0,
+      "value": "Čoskoro"
+    }
+  ],
+  "web.detail.upcoming.tomorrow": [
+    {
+      "type": 0,
+      "value": "zajtra"
     }
   ],
   "web.detail.versions.editionButton": [
@@ -144974,6 +149606,12 @@
       "value": "Vybrané podľa vašej histórie pozerania"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "Čo ste si vyžiadali a je už v knižnici"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -145150,6 +149788,12 @@
       "value": "Najnovšie podľa dátumu vydania"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Žiadosti od všetkých, už v knižnici"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -145164,6 +149808,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Čo si každý divák vyžiadal a je už v knižnici"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -146620,10 +151270,22 @@
       "value": "Tituly podľa dátumu vydania, od najnovších."
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Čo si ktokoľvek na serveri vyžiadal a je už v knižnici."
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "Vybrané podľa vlastnej histórie sledovania každého diváka."
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Čo si každý divák vyžiadal a je už v knižnici."
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -146830,10 +151492,22 @@
       "value": "Nové vydania"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Nedávno vyžiadané"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "Odporúčané pre vás"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Vaše žiadosti"
     }
   ],
   "web.home.rows.kinds.retiredAward": [
@@ -149672,6 +154346,12 @@
       "value": "Odoslať komentár"
     }
   ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "Komentáre sa odosielajú aj do trackera problémov, ktorý používajú správcovia vášho servera."
+    }
+  ],
   "web.issues.detail.dismissedAt": [
     {
       "type": 0,
@@ -150009,7 +154689,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Dajte správcom vedieť, čo je zle. Ostatní ľudia na tomto serveri to nevidia."
+      "value": "Vaše hlásenie vidíte iba vy a správcovia."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -150021,7 +154701,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Dajte správcom vedieť, čo je zle. Ostatní ľudia na tomto serveri to nevidia. Hlásenie sa spolu s vaším menom odošle aj do systému na sledovanie problémov, ktorý správcovia používajú."
+      "value": "Vaše hlásenie v aplikácii Silo vidíte iba vy a správcovia. Spolu s vaším menom sa odošle aj do systému na sledovanie problémov, ktorý správcovia používajú."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -150101,7 +154781,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "Pre správcov sú priložené podrobnosti o prehrávaní (verzia a časová značka)."
+      "value": "Priložené sú podrobnosti o prehrávaní (verzia a časová značka)."
     }
   ],
   "web.issues.report.send": [
@@ -150152,6 +154832,12 @@
     {
       "type": 0,
       "value": "Nahlásiť problém"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "Priložené sú podrobnosti o tomto titule."
     }
   ],
   "web.issues.report.versionLabel": [
@@ -157387,6 +162073,36 @@
       "value": "Túto osobu sa nepodarilo načítať"
     }
   ],
+  "web.person.missingEmpty": [
+    {
+      "type": 0,
+      "value": "Mimo knižnice nie sú žiadne tituly na zobrazenie."
+    }
+  ],
+  "web.person.missingLoadFailed": [
+    {
+      "type": 0,
+      "value": "Tituly mimo knižnice sa nepodarilo načítať."
+    }
+  ],
+  "web.person.missingRequestStatusFailed": [
+    {
+      "type": 0,
+      "value": "Nepodarilo sa overiť, či sú žiadosti zapnuté, preto si tieto tituly teraz nemožno vyžiadať."
+    }
+  ],
+  "web.person.missingRequestsOff": [
+    {
+      "type": 0,
+      "value": "Žiadosti sú na tomto serveri vypnuté, preto si tieto tituly nemožno vyžiadať."
+    }
+  ],
+  "web.person.missingUnlinked": [
+    {
+      "type": 0,
+      "value": "Táto osoba nie je prepojená so službou TMDB, preto sa tituly mimo knižnice nedajú zobraziť."
+    }
+  ],
   "web.person.notFoundTitle": [
     {
       "type": 0,
@@ -157445,6 +162161,18 @@
     {
       "type": 0,
       "value": "Táto osoba nie je dostupná"
+    }
+  ],
+  "web.person.viewInLibrary": [
+    {
+      "type": 0,
+      "value": "V knižnici"
+    }
+  ],
+  "web.person.viewMissing": [
+    {
+      "type": 0,
+      "value": "Mimo knižnice"
     }
   ],
   "web.player.audioMenu.defaultBadge": [
@@ -159989,6 +164717,12 @@
       "value": "Správca ukončil túto reláciu prehrávania."
     }
   ],
+  "web.player.session.endedNoProgress": [
+    {
+      "type": 0,
+      "value": "Prehrávanie sa zastavilo, pretože sa príliš dlho neposúvalo."
+    }
+  ],
   "web.player.session.endedPausedTimeout": [
     {
       "type": 0,
@@ -160879,6 +165613,12 @@
       "value": "Žiadny iný profil nemá obmedzenie podľa klasifikácie ani veku."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "Označené profily môžu pozerať každý titul v tejto kolekcii, aj keď prekračuje ich limit. Povolené budú aj tituly pridané pri aktualizácii kolekcie."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -161069,6 +165809,154 @@
     {
       "type": 0,
       "value": "Hľadá sa…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serverová kolekcia · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " titul"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serverová kolekcia · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " tituly"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serverová kolekcia · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " titulu"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serverová kolekcia · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " titulov"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serverová kolekcia · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " titul · Pozastavené: táto serverová kolekcia je skrytá"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serverová kolekcia · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " tituly · Pozastavené: táto serverová kolekcia je skrytá"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serverová kolekcia · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " titulu · Pozastavené: táto serverová kolekcia je skrytá"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serverová kolekcia · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " titulov · Pozastavené: táto serverová kolekcia je skrytá"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -161488,7 +166376,7 @@
   "web.profiles.editor.presetsHint": [
     {
       "type": 0,
-      "value": "Vyberte štýl DiceBear, zamiešajte zábavné možnosti alebo výber nechajte prázdny a ponechajte iniciály. Vlastný obrázok má prednosť pred predvolenými avatarmi."
+      "value": "Vyberte avatar alebo nechajte výber prázdny a zobrazia sa iniciály."
     }
   ],
   "web.profiles.editor.presetsShowing": [
@@ -161639,6 +166527,12 @@
     {
       "type": 0,
       "value": "Ukladá sa…"
+    }
+  ],
+  "web.profiles.editor.sharedPinDescription": [
+    {
+      "type": 0,
+      "value": "Nastavte avatar, meno a pravidlá prístupu. Synchronizovaný PIN môže zmeniť iba držiteľ účtu."
     }
   ],
   "web.profiles.editor.titleEdit": [
@@ -165805,6 +170699,30 @@
       "value": "Prístupnosť"
     }
   ],
+  "web.settings.account.password.add": [
+    {
+      "type": 0,
+      "value": "Nastaviť heslo"
+    }
+  ],
+  "web.settings.account.password.addDescription": [
+    {
+      "type": 0,
+      "value": "Tento účet zatiaľ nemá heslo. Nastavte ho, aby ste sa mohli prihlásiť na stránke tohto servera a v aplikáciách, ktoré heslo vyžadujú."
+    }
+  ],
+  "web.settings.account.password.added": [
+    {
+      "type": 0,
+      "value": "Heslo je nastavené. Teraz sa ním môžete prihlásiť."
+    }
+  ],
+  "web.settings.account.password.adding": [
+    {
+      "type": 0,
+      "value": "Nastavuje sa…"
+    }
+  ],
   "web.settings.account.password.change": [
     {
       "type": 0,
@@ -165845,6 +170763,18 @@
     {
       "type": 0,
       "value": "Zdieľané heslo účtu môže zmeniť iba primárny profil. Vyžaduje sa vaše aktuálne heslo."
+    }
+  ],
+  "web.settings.account.password.error.addFailed": [
+    {
+      "type": 0,
+      "value": "Heslo sa nepodarilo nastaviť."
+    }
+  ],
+  "web.settings.account.password.error.alreadySet": [
+    {
+      "type": 0,
+      "value": "Tento účet už má heslo. Môžete ho zmeniť na tejto stránke."
     }
   ],
   "web.settings.account.password.error.failed": [
@@ -167077,6 +172007,20 @@
       "value": "Odstrániť zariadenie"
     }
   ],
+  "web.settings.appKeys.confirm.removeAppDescription": [
+    {
+      "type": 0,
+      "value": "Odobratím aplikácie "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " ju odhlásite a zastavíte budúce sťahovania. Už uložené súbory môžu v zariadení zostať. Ak chcete túto aplikáciu znova používať, povoľte ju v Silo Sync."
+    }
+  ],
   "web.settings.appKeys.confirm.removeDescription": [
     {
       "type": 0,
@@ -167332,7 +172276,7 @@
   "web.settings.appKeys.row.kindApp": [
     {
       "type": 0,
-      "value": "Iná aplikácia"
+      "value": "Aplikácia tretej strany"
     }
   ],
   "web.settings.appKeys.row.kindDevice": [
@@ -167583,6 +172527,12 @@
       "value": "Nepodarilo sa obnoviť skratky"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nepodarilo sa uložiť toto nastavenie"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -167673,6 +172623,12 @@
     {
       "type": 0,
       "value": "."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "Nepodarilo sa načítať toto nastavenie. Ak to chcete skúsiť znova, obnovte stránku."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [
@@ -168275,6 +173231,12 @@
     {
       "type": 0,
       "value": "Nepodarilo sa skontrolovať kompatibilitu nastavení"
+    }
+  ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "Zmeniť jas"
     }
   ],
   "web.settings.device.changedCount": [
@@ -169965,6 +174927,12 @@
       "value": "Priebeh"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Hodnotenia"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -171468,7 +176436,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Jednorazovo skopírujte históriu sledovania, zoznam na pozretie a obľúbené zo služieb Emby, Plex alebo Jellyfin."
+      "value": "Jednorazovo skopírujte históriu sledovania zo služieb Emby, Plex alebo Jellyfin spolu so zoznamom na pozretie, obľúbenými a hodnoteniami, ktoré zdroj uchováva."
     }
   ],
   "web.settings.nav.homeScreen.description": [
@@ -173117,6 +178085,12 @@
     {
       "type": 0,
       "value": "Ak chcete získať kód pre aplikáciu Silo, zadajte PIN hlavného profilu."
+    }
+  ],
+  "web.settings.openInSilo.providerRequired": [
+    {
+      "type": 0,
+      "value": "Prihláste sa na tejto stránke cez svojho poskytovateľa a potom znova vyberte „Otvoriť v aplikácii Silo“."
     }
   ],
   "web.settings.openInSilo.title": [
@@ -176595,6 +181569,60 @@
       "value": "Pozadie a umiestnenie"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "Nastavte samostatný jas titulkov pre prehrávanie SDR, HDR a Dolby Vision. Stlmí textové titulky aj titulky ASS a PGS bez priehľadnosti."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Jas pri prehrávaní Dolby Vision."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Jas pre Dolby Vision"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "Jas pri prehrávaní HDR10, HDR10+ a HLG."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "Jas pre HDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "Rozsah náhľadu"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "Jas pri prehrávaní so štandardným dynamickým rozsahom."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "Jas pre SDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "Jas"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -177075,6 +182103,46 @@
     {
       "type": 0,
       "value": "Nepriehľadnosť pozadia"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "Jas"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "Prehráva sa vo formáte "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "Stlmí textové titulky aj titulky ASS a PGS bez toho, aby boli priehľadné."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

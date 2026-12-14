@@ -43,6 +43,7 @@ type fakeRehomeNode struct {
 	// keyframeEcho echoes keyframe_playlist without planning, like a node
 	// that can't plan the copy (keyframe_planned omitted).
 	keyframeEcho bool
+	planGone     bool
 	release      chan struct{} // when non-nil, a start waits for it to close
 
 	mu       sync.Mutex
@@ -67,6 +68,10 @@ func newFakeRehomeNode(t *testing.T, gated bool) *fakeRehomeNode {
 			node.lastSeen = req
 			node.mu.Unlock()
 			node.starts.Add(1)
+			if node.planGone {
+				http.Error(w, "playback session ended", http.StatusGone)
+				return
+			}
 			if node.release != nil {
 				<-node.release
 			}
@@ -561,47 +566,57 @@ func TestRelayMoveKeepsTheKeyframePlaylist(t *testing.T) {
 	card.SourceVideoCodec, card.TargetCodecVideo, card.TargetCodecAudio, card.KeyframePlaylist = "h264", "copy", "copy", true
 	f.token = f.handler.signSessionToken(*card, false)
 
-	if rr := f.segment("seg_00003.ts"); rr.Code == http.StatusOK {
-		t.Fatalf("status = %d, body = %q; want the node without the keyframe-playlist echo refused", rr.Code, rr.Body.String())
+	if rr := f.segment("seg_00003.ts"); rr.Code != http.StatusBadGateway {
+		t.Fatalf("status = %d, body = %q; want a retryable refusal for an unplanned copy", rr.Code, rr.Body.String())
 	}
 	if start := legacy.lastStart(); legacy.starts.Load() != 1 || !start.KeyframePlaylist {
 		t.Fatalf("starts = %d, request = %+v; want one keyframe-playlist start", legacy.starts.Load(), start)
 	}
 }
 
-// TestRelayMoveRequiresTheKeyframePlan pins that a move of a planned session
-// gives the new node the session's timeline and refuses a node that
-// understood the keyframe playlist but didn't plan it: it would serve
-// FFmpeg's playlist under the planned one the player holds. With no executor
-// left that serves the plan, the session ends (410) rather than answer a 502
-// the player would retry into the same refusals.
+// A client holding a planned playlist must start a new session if no
+// remaining node can serve that playlist on its original timeline.
 func TestRelayMoveRequiresTheKeyframePlan(t *testing.T) {
-	unplanned := newFakeRehomeNode(t, false)
-	unplanned.keyframeEcho = true
-	f := newRehomeFixture(t, []*nodepool.Node{
-		pooledNode(1, unreachableNodeURL(t)),
-		pooledNode(2, unplanned.server.URL),
-	}, "ffmpeg")
-	previous := f.handler.PlaybackConfig
-	f.handler.PlaybackConfig = func() config.PlaybackConfig {
-		cfg := previous()
-		cfg.Routing = config.DefaultPlaybackRoutingPolicy()
-		cfg.Routing.RemuxExecution = config.PlaybackExecutionWorkerOnly
-		return cfg
-	}
-	card, _ := verifiedStreamCardFromToken(f.token, f.session.ID, f.handler.JWTSecret)
-	card.PlayMethod, card.CopyFMP4RecipeVersion = streamtoken.PlayMethodCopyFMP4Transcode, playback.CopyFMP4RecipeVersion
-	card.SourceVideoCodec, card.TargetCodecVideo, card.TargetCodecAudio = "h264", "copy", "copy"
-	timeline := 0.083
-	card.KeyframePlaylist, card.KeyframePlanned, card.KeyframePlanTimeline = true, true, &timeline
-	f.token = f.handler.signSessionToken(*card, false)
+	for _, tc := range []struct {
+		name       string
+		echo, gone bool
+	}{
+		{name: "understood the request but did not plan", echo: true},
+		{name: "ignored the playlist request"},
+		{name: "could not rebuild the resume", gone: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			unplanned := newFakeRehomeNode(t, false)
+			unplanned.keyframeEcho, unplanned.planGone = tc.echo, tc.gone
+			f := newRehomeFixture(t, []*nodepool.Node{
+				pooledNode(1, unreachableNodeURL(t)),
+				pooledNode(2, unplanned.server.URL),
+			}, "ffmpeg")
+			previous := f.handler.PlaybackConfig
+			f.handler.PlaybackConfig = func() config.PlaybackConfig {
+				cfg := previous()
+				cfg.Routing = config.DefaultPlaybackRoutingPolicy()
+				cfg.Routing.RemuxExecution = config.PlaybackExecutionWorkerOnly
+				return cfg
+			}
+			card, _ := verifiedStreamCardFromToken(f.token, f.session.ID, f.handler.JWTSecret)
+			card.PlayMethod, card.CopyFMP4RecipeVersion = streamtoken.PlayMethodCopyFMP4Transcode, playback.CopyFMP4RecipeVersion
+			card.SourceVideoCodec, card.TargetCodecVideo, card.TargetCodecAudio = "h264", "copy", "copy"
+			timeline := 0.083
+			card.KeyframePlaylist, card.KeyframePlanned, card.KeyframePlanTimeline = true, true, &timeline
+			if tc.gone {
+				card.KeyframePlanResume, card.CopySeekAnchorResolved, card.StreamOriginSeconds = true, true, 10
+			}
+			f.token = f.handler.signSessionToken(*card, false)
 
-	if rr := f.segment("seg_00003.ts"); rr.Code != http.StatusGone || !strings.Contains(rr.Body.String(), playbackSessionEndedErrorCode) {
-		t.Fatalf("status = %d, body = %q; want the node that didn't plan refused and the session ended", rr.Code, rr.Body.String())
-	}
-	start := unplanned.lastStart()
-	if unplanned.starts.Load() != 1 || start.KeyframePlanTimeline == nil || *start.KeyframePlanTimeline != timeline {
-		t.Fatalf("starts = %d, request timeline = %v; want one start carrying %v", unplanned.starts.Load(), start.KeyframePlanTimeline, timeline)
+			if rr := f.segment("seg_00003.ts"); rr.Code != http.StatusGone || !strings.Contains(rr.Body.String(), playbackSessionEndedErrorCode) {
+				t.Fatalf("status = %d, body = %q; want the node that didn't plan refused and the session ended", rr.Code, rr.Body.String())
+			}
+			start := unplanned.lastStart()
+			if unplanned.starts.Load() != 1 || start.KeyframePlanTimeline == nil || *start.KeyframePlanTimeline != timeline {
+				t.Fatalf("starts = %d, request timeline = %v; want one start carrying %v", unplanned.starts.Load(), start.KeyframePlanTimeline, timeline)
+			}
+		})
 	}
 }
 

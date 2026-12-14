@@ -18,8 +18,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/catalog"
@@ -360,6 +358,7 @@ func TestItemRefreshWithholdsScanCompleteWhenMetadataFails(t *testing.T) {
 type itemRefreshTestFileRepo struct {
 	filesByPath []*models.MediaFile
 	clearedPath string
+	clearedRoot string
 	// unlinkedReads is how many scope reads after the clear find no linked
 	// file, as while another worker's match is still running.
 	unlinkedReads int
@@ -391,6 +390,11 @@ func (r *itemRefreshTestFileRepo) GetByFolderAndPathPrefix(_ context.Context, _ 
 func (r *itemRefreshTestFileRepo) ClearContentLinksByPathPrefix(_ context.Context, _ int, pathPrefix string) (int, error) {
 	r.clearedPath = pathPrefix
 	return 1, nil
+}
+
+func (r *itemRefreshTestFileRepo) ClearSeriesForRefresh(_ context.Context, _ int, path, root, _, _ string) error {
+	r.clearedPath, r.clearedRoot = path, root
+	return nil
 }
 
 type itemRefreshTestRootClaimRepo struct {
@@ -510,54 +514,6 @@ func TestItemRefreshExecutorFailsScanRunWhenIngestFails(t *testing.T) {
 	}
 }
 
-type itemRefreshTestAudiobooks struct {
-	calls []string
-	err   error
-}
-
-func (a *itemRefreshTestAudiobooks) ClaimRefresh(_ context.Context, contentID string) (string, error) {
-	a.calls = append(a.calls, "claim "+contentID)
-	return "token", nil
-}
-
-func (a *itemRefreshTestAudiobooks) ResetMatchTx(_ context.Context, _ pgx.Tx, contentID, _ string) error {
-	a.calls = append(a.calls, "reset "+contentID)
-	return nil
-}
-
-func (a *itemRefreshTestAudiobooks) Refresh(_ context.Context, contentID, _ string) error {
-	a.calls = append(a.calls, "refresh "+contentID)
-	return a.err
-}
-
-func (a *itemRefreshTestAudiobooks) ReleaseRefresh(_ context.Context, contentID, _ string) {
-	a.calls = append(a.calls, "release "+contentID)
-}
-
-// itemRefreshTestItemStatuses reports no item for its first goneReads reads,
-// every item as pending for its first pendingReads reads, then as matched.
-type itemRefreshTestItemStatuses struct {
-	goneReads    int
-	pendingReads int
-	reads        int
-}
-
-func (r *itemRefreshTestItemStatuses) GetStatusByIDs(_ context.Context, ids []string) (map[string]string, error) {
-	r.reads++
-	if r.reads <= r.goneReads {
-		return map[string]string{}, nil
-	}
-	status := "matched"
-	if r.reads <= r.pendingReads {
-		status = "pending"
-	}
-	out := make(map[string]string, len(ids))
-	for _, id := range ids {
-		out[id] = status
-	}
-	return out, nil
-}
-
 // A complete refresh waits for the whole scope: while a file in it is still
 // unlinked, or the requested episode row isn't there yet, it checks again. A
 // file that never links doesn't fail the refresh once the wait passes.
@@ -665,13 +621,13 @@ func TestItemRefreshExecutorCompleteRefreshRebuildsAndMapsEpisodeTarget(t *testi
 		t.Fatal("Execute() result = nil, want non-nil")
 	}
 	if got, want := fileRepo.clearedPath, "/media/mixed/Show/Season 01"; got != want {
-		t.Fatalf("ClearContentLinksByPathPrefix() path = %q, want %q", got, want)
+		t.Fatalf("ClearSeriesForRefresh() path = %q, want %q", got, want)
 	}
 	if !ingester.unlinked {
 		t.Fatal("complete refresh ingested its scope as unchanged, want IngestUnlinkedSubtree")
 	}
-	if got, want := rootClaimRepo.deletedRoot, "/media/mixed/Show"; got != want {
-		t.Fatalf("DeleteByFolderAndRoot() root = %q, want %q", got, want)
+	if got, want := fileRepo.clearedRoot, "/media/mixed/Show"; got != want {
+		t.Fatalf("ClearSeriesForRefresh() root = %q, want %q", got, want)
 	}
 	if got, want := refresher.targetType, "episode"; got != want {
 		t.Fatalf("RefreshTargetForLibrary() target_type = %q, want %q", got, want)

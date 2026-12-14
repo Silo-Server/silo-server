@@ -104,22 +104,6 @@ func (s *stubRecipeNodeStore) Operations() []string {
 	return append([]string(nil), s.operations...)
 }
 
-type failLocalRecipeStore struct {
-	CompatPlaybackStore
-}
-
-func (s failLocalRecipeStore) Update(id string, fn func(*PlaybackSession) error) error {
-	return s.CompatPlaybackStore.Update(id, func(session *PlaybackSession) error {
-		if err := fn(session); err != nil {
-			return err
-		}
-		if session.Recipe != nil && session.Recipe.TranscodeNodeURL == "" {
-			return context.DeadlineExceeded
-		}
-		return nil
-	})
-}
-
 func TestPersistLocalTranscodeStopsReplacedRemoteAfterCommit(t *testing.T) {
 	baseStore := NewPlaybackSessionStore(time.Hour, nil)
 	var recipeAtStop atomic.Pointer[playback.RecipeCard]

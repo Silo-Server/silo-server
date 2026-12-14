@@ -87,16 +87,15 @@ func TestMPEGTSGroupsStartAndShift(t *testing.T) {
 
 	// Past the wrap: the shift brings every clock back down to near zero.
 	shift := float64(mpegtsClockWrap-offset+900) / 90_000
-	shifted, err := reader.join([][]byte{group, group}, shift)
-	if err != nil {
+	shifted := append([]byte(nil), group...)
+	if err := shiftMPEGTS(shifted, int64(shift*90_000)); err != nil {
 		t.Fatal(err)
 	}
 	want := tsGroup(7470+900, 900, mpegtsClockWrap-450_000+900, 7020+900)
-	if !bytes.Equal(shifted, append(append([]byte(nil), want...), want...)) {
+	if !bytes.Equal(shifted, want) {
 		t.Fatal("shifted groups don't match the groups written at the shifted times")
 	}
-	back, err := reader.join([][]byte{shifted[:len(group)]}, -shift)
-	if err != nil || !bytes.Equal(back, group) {
+	if err := shiftMPEGTS(shifted, -int64(shift*90_000)); err != nil || !bytes.Equal(shifted, group) {
 		t.Fatalf("shifting back = %v; want the original group", err)
 	}
 
@@ -128,5 +127,29 @@ func TestPlannedMPEGTSPlaylist(t *testing.T) {
 	}
 	if !bytes.Equal(got, want) {
 		t.Fatalf("playlist:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// The playlist has no discontinuities. Check the stream as the player sees
+// it, including both joins around a single segment replaced after a seek.
+func checkTransportContinuity(t *testing.T, stream []byte) {
+	t.Helper()
+	last := map[uint16]byte{}
+	for off := 0; off < len(stream); off += mpegtsPacketSize {
+		p := stream[off : off+mpegtsPacketSize]
+		pid := uint16(p[1]&31)<<8 | uint16(p[2])
+		if pid == 0x1fff {
+			continue
+		}
+		cc := p[3] & 15
+		if want, ok := last[pid]; ok {
+			if p[3]&0x10 != 0 {
+				want = (want + 1) & 15
+			}
+			if cc != want {
+				t.Fatalf("packet %d, PID %d: continuity counter %d, want %d", off/mpegtsPacketSize, pid, cc, want)
+			}
+		}
+		last[pid] = cc
 	}
 }

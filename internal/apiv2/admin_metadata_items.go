@@ -63,7 +63,7 @@ func registerAdminMetadataItems(reg *Registry) {
 	// The listing has no item for the item curation gate to check, so it runs
 	// the library gate: an acting admin lists every library, a curator only
 	// titles inside the libraries assigned to them.
-	op := Operation{Operation: humaOp(http.MethodGet, Prefix+"/admin/metadata/items", opListAdminMetadataItems, "admin-catalog", "List the movies and series present in enabled libraries for metadata curation, in title order, with their lock and missing-artwork facts."), Class: ClassPermissionGated, Permission: policy.PermissionMetadataCuration, LibraryScoped: true, ServiceBacked: true}
+	op := Operation{Operation: humaOp(http.MethodGet, Prefix+"/admin/metadata/items", opListAdminMetadataItems, "admin-catalog", "List the movies and series present in enabled libraries for metadata curation, in title order, with their lock and missing-artwork facts."), Class: ClassPermissionGated, Permission: policy.PermissionMetadataCuration, LibraryScoped: true, ServiceBacked: true, Origins: grantedRefusedCatalogEdit}
 	Register(reg, op, func(ctx context.Context, in *AdminMetadataItemsInput) (*AdminMetadataItemCollectionOutput, error) {
 		if reg.deps.AdminMetadataItems == nil {
 			return nil, unavailable("metadata item listing")

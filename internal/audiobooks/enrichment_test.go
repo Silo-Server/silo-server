@@ -6,36 +6,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/durationpb"
 
-	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
-
-type fakeAudiobookImageCacher struct {
-	calls int
-	req   metadata.CacheImageRequest
-}
-
-func (f *fakeAudiobookImageCacher) CacheAudiobookCover(context.Context, []byte, string) (string, string, error) {
-	return "", "", nil
-}
-
-func (f *fakeAudiobookImageCacher) CacheImage(_ context.Context, req metadata.CacheImageRequest) (*metadata.CacheImageResult, error) {
-	f.calls++
-	f.req = req
-	return &metadata.CacheImageResult{
-		BasePath:     req.ProviderID + "/" + req.ContentType + "/" + req.ContentID + "/poster",
-		OriginalPath: req.ProviderID + "/" + req.ContentType + "/" + req.ContentID + "/poster/original.test-revision.webp",
-		Thumbhash:    "thumb",
-		Ext:          ".webp",
-	}, nil
-}
 
 type fakeAudiobookMetadataProvider struct {
 	slug      string
@@ -82,24 +60,6 @@ func TestEnrichItemRetriesProviderErrorBeforeAuthorMismatch(t *testing.T) {
 	if !errors.Is(err, providerErr) {
 		t.Fatalf("enrichment error = %v, want provider failure to remain retryable", err)
 	}
-}
-
-type recordingAudiobookItemRepo struct {
-	updates []*catalog.MetadataUpdate
-}
-
-func (r *recordingAudiobookItemRepo) UpdateMetadata(_ context.Context, _ string, upd *catalog.MetadataUpdate) error {
-	r.updates = append(r.updates, upd)
-	return nil
-}
-
-func (r *recordingAudiobookItemRepo) UpdateMetadataTx(_ context.Context, _ pgx.Tx, _ string, upd *catalog.MetadataUpdate) error {
-	r.updates = append(r.updates, upd)
-	return nil
-}
-
-func (r *recordingAudiobookItemRepo) ReplacePeopleKindsTx(context.Context, pgx.Tx, string, []models.PersonKind, []models.ItemPerson) error {
-	return nil
 }
 
 // countingProvider counts calls so a test can see the gate hold them back.

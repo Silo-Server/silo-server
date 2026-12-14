@@ -12,7 +12,7 @@ import (
 // groups after the first repeat mid-segment, as a muxer repeats them anyway.
 // A group's start is its first video PES's presentation time, and moving a
 // run onto the session's timeline rewrites every PTS, DTS and PCR in place,
-// so a segment keeps its size.
+// then each PID gets continuous packet counters across segment boundaries.
 
 const (
 	mpegtsSegmentExt = ".ts"
@@ -63,18 +63,113 @@ func mpegtsPlannable(videoEnd float64) bool {
 }
 
 func (mpegtsGroupReader) join(groups [][]byte, shift float64) ([]byte, error) {
-	size := 0
-	for _, g := range groups {
-		size += len(g)
-	}
-	out := make([]byte, 0, size)
-	for _, g := range groups {
-		out = append(out, g...)
+	out, err := joinMPEGTSPackets(groups)
+	if err != nil {
+		return nil, err
 	}
 	if err := shiftMPEGTS(out, int64(math.Round(shift*90_000))); err != nil {
 		return nil, err
 	}
 	return out, nil
+}
+
+// A seek can assemble either neighbor first, even on another node. Start
+// each PID at zero and end it at 15, so the four-bit counter continues at
+// every join without reading or rewriting a neighbor (RFC 8216 §3).
+// Only packets with payload advance the counter.
+func joinMPEGTSPackets(groups [][]byte) ([]byte, error) {
+	const nullPID = 0x1fff
+	var extra, next [nullPID]byte
+	size := 0
+	for _, group := range groups {
+		size += len(group)
+		err := mpegtsPackets(group, func(pkt mpegtsPacket) (bool, error) {
+			if pkt.pid != nullPID && pkt.payload != nil {
+				extra[pkt.pid] = (extra[pkt.pid] - 1) & 15
+			}
+			return false, nil
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	for _, n := range &extra {
+		size += int(n) * mpegtsPacketSize
+	}
+	if size > maxPlannedSegmentBytes {
+		return nil, errPlannedSegmentTooLarge
+	}
+	out := make([]byte, 0, size)
+	for _, group := range groups {
+		for len(group) != 0 {
+			p := group[:mpegtsPacketSize]
+			group = group[mpegtsPacketSize:]
+			pid := uint16(p[1]&0x1f)<<8 | uint16(p[2])
+			if pid == nullPID {
+				out = append(out, p...)
+				continue
+			}
+			start := len(out)
+			out = append(out, p...)
+			if p[3]&0x10 == 0 {
+				out[start+3] = p[3]&0xf0 | (next[pid]-1)&15
+				continue
+			}
+			if n := extra[pid]; n != 0 {
+				out = stretchMPEGTSPacket(out, p, int(n))
+				if len(out) > start+mpegtsPacketSize {
+					extra[pid] = 0
+				}
+			}
+			for i := start + 3; i < len(out); i += mpegtsPacketSize {
+				out[i] = out[i]&0xf0 | next[pid]
+				next[pid] = (next[pid] + 1) & 15
+			}
+		}
+	}
+	if len(out) != size {
+		return nil, fmt.Errorf("%w: no packet can carry the continuity padding", errMPEGTS)
+	}
+	return out, nil
+}
+
+// FFmpeg emits single-packet PAT, PMT and SDT sections. Repeat a table,
+// or split the tail of one PES packet into at most 15 continuation packets.
+// Keep its PES header, random access flags and PCR in the original packet.
+// Adaptation stuffing fills the space without adding any elementary bytes.
+func stretchMPEGTSPacket(out, p []byte, n int) []byte {
+	pkt, _ := parseMPEGTSPacket(p) // Checked when counting packets.
+	header, pes := mpegtsPESHeader(pkt.payload)
+	if pkt.pusi && !pes {
+		for range n {
+			out = append(out, p...)
+		}
+		return out
+	}
+	if len(pkt.payload) <= len(header)+n {
+		return out // Try a larger packet of this PID.
+	}
+	first := out[len(out)-mpegtsPacketSize:]
+	offset := len(p) - len(pkt.payload)
+	copy(first[offset+n:], pkt.payload[:len(pkt.payload)-n])
+	first[3] |= 0x20
+	first[4] = byte(offset + n - 5) //nolint:gosec // The new payload still fits in the 188-byte packet.
+	stuff := max(offset, 5)
+	if stuff == 5 && first[4] != 0 {
+		first[5] = 0
+		stuff = 6
+	}
+	for i := stuff; i < offset+n; i++ {
+		first[i] = 0xff
+	}
+	for _, b := range p[len(p)-n:] {
+		out = append(out, mpegtsSyncByte, p[1]&0x1f, p[2], 0x30, 182, 0)
+		for range 181 {
+			out = append(out, 0xff)
+		}
+		out = append(out, b)
+	}
+	return out
 }
 
 // mpegtsSignedTicks wraps a 90 kHz tick count into (-2^32, 2^32].

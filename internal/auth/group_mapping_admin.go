@@ -139,10 +139,12 @@ type AccountGroupProvider struct {
 }
 
 // supportsGroupMembershipSQL is true when installation $1 declares an auth
-// provider capability that reports group membership.
+// provider capability that reports group membership. An install stores the
+// capability's manifest metadata under the row's "metadata" key
+// (plugins.CapabilityRecordsFromManifest).
 const supportsGroupMembershipSQL = `EXISTS (SELECT 1 FROM plugin_capabilities c
 	WHERE c.plugin_installation_id = $1 AND c.capability_type = 'auth_provider.v1'
-		AND c.metadata->'group_membership' = 'true'::jsonb)`
+		AND c.metadata->'metadata'->'group_membership' = 'true'::jsonb)`
 
 // GroupMapping reads an installation's mapping with what an administrator
 // needs to edit it: whether it can be turned on, the groups seen, and how

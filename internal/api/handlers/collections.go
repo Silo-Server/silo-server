@@ -41,6 +41,9 @@ type CollectionHandler struct {
 	// imported collections and remembers the counts between reads; nil
 	// counts on every read.
 	MemberCounts *catalog.PersonalCollectionMemberCounts
+	// ArtworkReservations reserves an uploaded poster's objects with the
+	// revision collector before they are written; nil refuses poster uploads.
+	ArtworkReservations collectionArtworkReserver
 }
 
 // itemPosterSigner resolves item poster paths to delivery URLs in one batch;
@@ -340,10 +343,9 @@ func (h *CollectionHandler) processCollectionPoster(
 }
 
 // preparedCollectionPoster is a personal collection poster decoded into the
-// variants to store, under the content revision of its source bytes.
+// variants to store.
 type preparedCollectionPoster struct {
 	variants *collectionImageVariants
-	revision string
 }
 
 // prepareCollectionPoster decodes a poster: the uploaded bytes data, or else
@@ -376,27 +378,25 @@ func (h *CollectionHandler) prepareCollectionPoster(
 	if err != nil {
 		return nil, fmt.Errorf("poster: %w", err)
 	}
-	return &preparedCollectionPoster{variants: variants, revision: collectionImageRevision(fileData)}, nil
+	return &preparedCollectionPoster{variants: variants}, nil
 }
 
-// storeCollectionPoster writes a prepared poster and points the collection at
-// it. It decodes nothing, so the server being busy cannot fail it. The caller
-// is responsible for ensuring the request profile owns the collection.
+// storeCollectionPoster reserves a prepared poster's objects, writes them, and
+// points the collection at them. It decodes nothing, so the server being busy
+// cannot fail it. A poster path the revision collector holds fails with a 503
+// before anything is written. The caller is responsible for ensuring the
+// request profile owns the collection. The poster it replaces is queued for
+// the collector by the row's update trigger.
 func (h *CollectionHandler) storeCollectionPoster(
 	ctx context.Context,
 	store userstore.UserStore,
 	collectionID, requestProfileID string,
 	poster *preparedCollectionPoster,
 ) error {
-	artwork := h.ArtworkStore
-	existing, err := store.GetCollection(ctx, collectionID)
-	if err != nil {
-		return fmt.Errorf("loading collection: %w", err)
-	}
 	// Revisioned keys (issue #1258) put the replacement under a new key, so
 	// the current poster stays in place until the new path is committed.
 	basePath := collectionImageDir(userCollectionImagePrefix, collectionID, collectionImagePoster)
-	s3Path, err := storeCollectionImageVariants(ctx, artwork, basePath, poster.revision, poster.variants)
+	s3Path, err := reserveAndStoreCollectionImage(ctx, h.ArtworkStore, h.ArtworkReservations, basePath, collectionImagePoster, poster.variants)
 	if err != nil {
 		return fmt.Errorf("poster: %w", err)
 	}
@@ -412,13 +412,6 @@ func (h *CollectionHandler) storeCollectionPoster(
 		}
 		return fmt.Errorf("persisting poster: %w", err)
 	}
-	cleanUpReplacedCollectionImage(ctx, artwork, userCollectionImagePrefix, collectionID, collectionImagePoster, existing.PosterURL, func(ctx context.Context) (string, error) {
-		current, err := store.GetCollection(ctx, collectionID)
-		if err != nil {
-			return "", err
-		}
-		return current.PosterURL, nil
-	})
 	return nil
 }
 

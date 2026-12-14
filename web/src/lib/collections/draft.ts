@@ -92,6 +92,7 @@ const FIELDS: Record<DraftField, FieldAccess> = {
       d.list && {
         source: d.list.source,
         link: d.list.link,
+        mdblistOrder: d.list.mdblistOrder,
         chart: d.list.chart,
         franchiseId: d.list.franchiseId,
       },

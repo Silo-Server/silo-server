@@ -122,6 +122,29 @@ func TestResolveCopyPlanLeavesNoRecordWhenTheProbeFails(t *testing.T) {
 	}
 }
 
+// A caller that goes away during the keyframe read says nothing about the
+// file either: the read stops with the caller, and no record keeps the
+// session's rebuilds off the plan.
+func TestResolveCopyPlanLeavesNoRecordWhenTheCallerGoesDuringTheRead(t *testing.T) {
+	stubInputStart(t, 0, nil)
+	ctx, cancel := context.WithCancel(t.Context())
+	previous := loadKeyframeIndex
+	loadKeyframeIndex = func(context.Context, string) (keyframes.Index, error) {
+		cancel()
+		return keyframes.Index{}, context.Canceled
+	}
+	t.Cleanup(func() { loadKeyframeIndex = previous })
+
+	opts := plannedOpts()
+	opts.OutputDir = t.TempDir()
+	if plan := mustResolveCopyPlan(t, ctx, opts); plan != nil {
+		t.Fatal("a canceled read planned")
+	}
+	if _, err := os.Stat(filepath.Join(opts.OutputDir, copyPlanRecordFile)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a canceled read left a plan record: %v", err)
+	}
+}
+
 func mustResolveCopyPlan(t *testing.T, ctx context.Context, opts TranscodeOpts) *copySegmentPlan {
 	t.Helper()
 	plan, err := resolveCopyPlan(ctx, opts)
@@ -496,6 +519,9 @@ func checkPlannedCopySession(t *testing.T, ctx context.Context, ffmpeg, source s
 			}
 			joined = append(joined, data...)
 		}
+		if mpegts {
+			checkTransportContinuity(t, joined)
+		}
 		if err := os.WriteFile(stream, joined, 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -579,6 +605,9 @@ func checkPlannedCopySession(t *testing.T, ctx context.Context, ffmpeg, source s
 		t.Fatalf("RestartSegment(1) = %v, %v", ok, err)
 	}
 	waitAssembled("after an early restart", 1)
+	if mpegts {
+		checkOutput("after an early restart", again)
+	}
 	if early := starts(); !slices.Equal(early, again) {
 		t.Fatalf("segments after an early restart start at %v, want %v", early, again)
 	}
@@ -586,15 +615,8 @@ func checkPlannedCopySession(t *testing.T, ctx context.Context, ffmpeg, source s
 		t.Fatalf("groups left after assembly: %v", leftovers)
 	}
 
-	// The assembled stream, as checkOutput last wrote it, decodes cleanly
-	// from end to end. MPEG-TS continuity counters jump where segments from
-	// different runs meet, as they do between an encoded session's
-	// restarts; FFmpeg flags the packet there as corrupt, and -xerror would
-	// stop on that alone. Decoding errors still show at this level.
+	// Decode across the restart, including FFmpeg's corrupt packet checks.
 	decode := []string{"-v", "error", "-xerror", "-i", stream, "-f", "null", "-"}
-	if mpegts {
-		decode = slices.Delete(decode, 2, 3)
-	}
 	if out, err := exec.CommandContext(ctx, ffmpeg, decode...).CombinedOutput(); err != nil || len(out) > 0 {
 		t.Fatalf("assembled stream doesn't decode cleanly (%v): %s", err, out)
 	}

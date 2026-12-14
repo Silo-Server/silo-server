@@ -188,7 +188,7 @@ func (h *Handler) handleLibraryNarrators(w http.ResponseWriter, r *http.Request)
 	for _, n := range rows {
 		out = append(out, narrator{ID: url.QueryEscape(base64.StdEncoding.EncodeToString([]byte(n.Name))), Name: n.Name, NumBooks: n.NumBooks})
 	}
-	writeJSON(w, http.StatusOK, struct {
+	writeJSONTagged(w, r, struct {
 		Narrators []narrator `json:"narrators"`
 	}{out})
 }
@@ -204,7 +204,7 @@ func (h *Handler) handleLibraryStats(w http.ResponseWriter, r *http.Request) {
 		absError(w, r, http.StatusInternalServerError, "library stats", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, stats)
+	writeJSONTagged(w, r, stats)
 }
 
 // handleEpisodeDownloads — GET /libraries/{libraryId}/episode-downloads.

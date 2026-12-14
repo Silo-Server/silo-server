@@ -41,13 +41,41 @@ for a single item does not take the lock.
    shortly after the chapter end may extend it (`chapter:silence:v2`); the
    extension is capped at five seconds because longer ones mostly overshot into
    the episode. Other files of the same episode with a matching duration copy
-   the result (`episode-version-copy:v1`).
+   the result (`episode-version-copy:v1`), except when a named recap precedes
+   the intro. Two files can have identical runtimes even when one kept
+   chapter times from a cut with a recap.
+
+   Intro and credits detection trim each title, read typographic dashes as
+   hyphens and strip a leading chapter number and its separator. For example,
+   `03 - OP`, `3–OP` and `3. OP` all count as `OP`. The tags `OP` and `ED`
+   must be uppercase.
+
+   A title is intro-like when it holds the word `Intro` or `Introduction`,
+   is `OP` in upper case after any chapter number, alone or followed by a
+   number or by a space, colon or hyphen and more text (`OP`, `OP2`,
+   `OP: <song>`, `3. OP`), or names the opening, with typographic dashes read
+   as hyphens: `Opening` followed by what plays (`Opening Credits`,
+   `Opening & Credits`, `Opening Titles`, `Opening Theme`, `Opening Sequence`,
+   `Opening Song`, `Opening Video`) anywhere in the title except right after a
+   letter, digit or dash; after any chapter number, `Opening` alone or followed
+   by a number, a dash with a space on either side, a spaced straight quote, or
+   a colon, bracket, quote, tilde, slash or bar that starts a song title
+   (`7. Opening`, `Opening: <song>`, `Opening — <song>`, `Opening- <song>`,
+   `Opening (<song>)`, `Opening ‘<song>’`, `Opening 「<song>」`); or `Opening`
+   after a colon or spaced dash at the end (`<show>: Opening`). Scene titles use the word in other senses
+   (`… opening night`, `… opening statement`, `Pre-Opening …`,
+   `Grand Re-Opening`, `Opening! …`), and such a chapter is not the intro. A
+   title holding the word `opening` in any sense is not end credits either.
 
    Many anime releases title the cold open `Intro` and the opening song `OP`.
    So when any file of the season group (below), the file itself included,
    has an opening song chapter (`OP`, `OP2`, `OP: …`, `Opening`, `Opening 2`,
-   or `Opening: …`, but not `Opening Credits`), an `Intro` or `Introduction`
-   chapter there is read as a cold open and is not the intro. A release that
+   `Opening: …`, `Opening - …` or `Opening- …`, each also after a chapter
+   number as in `3. OP` or `3. Opening`, but not `Opening Credits`,
+   `Opening-Night` or `Opening (…)`), an `Intro` or `Introduction` chapter
+   there is read as a cold open and is not the intro.
+   This list is narrower than the intro titles above because one such chapter
+   changes the intro of every file in the season group. A release that
    never names an opening song keeps `Intro` as its intro. Two adjacent
    intro-like chapters, such as `Intro` then `OP`, are still ambiguous and go
    to Chromaprint. Every pass that reads chapters, including playback, admin
@@ -55,21 +83,27 @@ for a single item does not take the lock.
    group, so a file's result does not depend on how its analysis started.
 
    When a file's chapters no longer produce the chapter intro stored for it,
-   because they give no intro or one that doesn't overlap it, as after a change
-   to these rules or a remux, local analysis withdraws it (`chapter:v1`,
-   `chapter:silence:v1`, `chapter:silence:v2`) and places the new one if there
-   is one. It withdraws a version copy (`episode-version-copy:v1`) once no
-   version of the episode it could be copied from (a duration within three
-   seconds) produces an intro that overlaps it. These results
-   outrank every Chromaprint result, so left in place they would keep their
-   stale range for good. The file's season group is then compared again even
-   when its stored analysis still stands. The silence backfill withdraws
-   nothing, since it does not compare season groups; it runs right after the
-   nightly episode pass, which has already withdrawn what it would.
+   because they give no intro or one that starts elsewhere (more than half a
+   second away), as after a change to these rules or a remux, local analysis
+   withdraws it (`chapter:v1`, `chapter:silence:v1`, `chapter:silence:v2`) and
+   places the new one if there is one. Starts are compared rather than ranges
+   because silence refinement moves only a chapter intro's end, which can reach
+   into the next chapter. It withdraws a version copy (`episode-version-copy:v1`)
+   once no version of the episode it could be copied from (a duration within
+   three seconds) produces an intro with its start, and copies again from a
+   version that placed or kept its chapter intro in that run. To publish
+   a copy, the writer locks both files in ID order and verifies that the
+   source still holds the selected chapter marker and both chapter lists
+   still agree with the scan. A chapter after a recap cannot supply or
+   preserve a copy. The detector compares the file's season group again
+   even when its stored analysis still stands.
+   The silence backfill runs after the nightly episode pass and leaves
+   withdrawals to that pass, which can compare the whole group.
 2. **Chromaprint with silence edges** (`chromaprint:v5`). Remaining files are
    grouped by library, season, and presentation (edition and audio language).
    One ffmpeg pass over each file's opening audio (25 percent of the runtime,
-   at most ten minutes) computes a Chromaprint fingerprint and runs
+   at most ten minutes, with the [late chapter exception](#recap-offsets))
+   computes a Chromaprint fingerprint and runs
    `silencedetect` (-50 dB, at least 0.3 seconds) on the stereo downmix. Both
    are cached together. A 5.1 track measured on its own channels is silent
    only while all six are, which reports a fraction of the downmix's silences.
@@ -95,7 +129,10 @@ for a single item does not take the lock.
      open, a silence of 0.8 to 3 seconds that ends within 8 seconds of the
      start moves the start to its end. The first silence that begins within
      15 seconds before the end moves the end to its start. Neither trim
-     leaves less than 9.5 seconds.
+     leaves less than 9.5 seconds. When the file has chapters, each edge
+     then moves onto the nearest chapter start or end within 5 seconds,
+     whatever the chapter is titled. A start at zero stays, and a move that
+     would leave less than 5 seconds or break the bounds below is dropped.
    - **Bounds.** A match lasts 8 seconds to 3 minutes. One shorter than 20
      seconds needs two partner episodes, and one shorter than 9.5 seconds
      also needs a clean pair score.
@@ -122,9 +159,14 @@ for a single item does not take the lock.
      that is the chapter moved as a whole: both edges off the same way by
      more than 5 seconds and by amounts within 4 seconds of each other. The
      season's shared audio then has the chapter's length but lies elsewhere,
-     as when a release carries chapters authored for another cut. The file
-     keeps its chapter marker; the other files keep their step 2 results. A
-     manual anchor is not checked this way.
+     as when a release carries chapters authored for another cut. A manual
+     anchor is exempt from this check.
+   - For a chapter without a named recap, the detector can also correct that
+     file's own intro. The direct match from step 2 must score 0.90, the
+     sample must cover both ranges, and the comparison must cover the whole
+     group. Each file with a copied chapter needs its own match. A correction
+     on one version never clears the intro on another. Chapters after a named
+     recap use the [recap check](#recap-offsets).
    - Each file tries anchors nearest first in episode order, up to 16 files,
      and stops at five anchor episodes that match. An episode with several
      versions counts once, by the version that matched best. Placements
@@ -135,8 +177,13 @@ for a single item does not take the lock.
    - Each edge then moves onto the nearest chapter boundary of its own file
      within 2 seconds, so a release with untitled chapters at the intro's
      edges keeps them.
-   - A transfer replaces the step 2 result for its file. A file no anchor
-     matches keeps the step 2 result, or none.
+   - A transfer normally replaces the step 2 result for its file. A direct
+     match that corrects a displaced chapter (`chromaprint:displaced:v5`)
+     or a copy (`chromaprint:displaced-copy:v5`) takes precedence. A later
+     transfer or a refresh without audio cannot restore the rejected timing.
+     That chapter also stays out of the anchor list on later comparisons. A new
+     probe can still supply a chapter outside the sample or one that agrees with
+     the music.
    - A manually marked file is held out of the comparison and is never
      written, but its fingerprint is read so it can anchor the others, and a
      season with a single unmarked episode is analyzed when another episode
@@ -146,13 +193,14 @@ for a single item does not take the lock.
      provider's data to episodes where [contribution](#contribution) no
      longer withholds it. Provider markers are not anchors for the same
      reason, and because they describe other copies of the episode. A
-     chapter file whose intro a provider holds is held out and anchors
-     nothing.
+     provider answer can cause the file's audio to be checked again
+     [when the timing is ambiguous](#chapters-and-online-markers).
    - The group's input signature includes its manual anchors' files and
      bounds, so the next run analyzes the season again after a person sets,
      moves, or clears one. It also includes a digest of its files' chapter
-     titles and bounds, because a new probe of an unchanged file can read
-     chapters differently. A save does not start that analysis itself. An
+     titles and bounds. The digest uses normalized titles so that a newly
+     recognized opening can place intros on other episodes even when the
+     season already had an opening. A save does not start that analysis itself. An
      intro an anchor placed is withdrawn when that analysis has every
      fingerprint and places none on the file, even in a group with held-out
      files: manual anchors are read each time, so a held-out file cannot be
@@ -186,16 +234,47 @@ agreed with TheIntroDB less often than the unrefined start, so
 A season comparison that no longer finds an intro for a file withdraws the
 Chromaprint intro an earlier comparison stored for it (any `chromaprint:`
 identifier), as after a stricter matching rule or a change to the season's
-files. `WithdrawMarker` clears it only while the file still holds that
-scanner result, so manual and online intros stay, and so do chapter and
-version-copy intros, which step 1 withdraws on its own terms.
-Only a comparison over the whole season group withdraws: a group with a
-failed or deferred fingerprint, or with a file left out because a manual or
-online marker holds its intro, withdraws nothing, since the missing file
-could be the partner that confirms an intro. A group with a held-out file
-stores a distinct input signature, so it is compared again in full once no
-file is held out, as after the held-out file is deleted. A failed marker
-write leaves the group `failed`, so the next run analyzes it again.
+files. If the file has a usable intro chapter without a preceding recap,
+the scanner restores it even if it falls outside the audio sample.
+One exception applies when an earlier direct match disproved that chapter.
+Losing a comparison partner does not validate the rejected timing. While
+the chapter still meets the displacement and window checks, the scanner
+keeps the verified audio marker and excludes the chapter from anchor
+transfers and version copies. Another episode's `Opening` can change
+the selection between `Intro` and `Opening Credits`. For a verified
+correction the scanner checks both readings of the file's chapters.
+Adding or removing that episode cannot make a rejected chapter usable
+again. The scanner checks later matches against the chapter's duration.
+
+A file that rejected a copy may have no intro chapter of its own. It
+keeps its verified timing when the match disappears, even if the source
+version leaves the library. Clearing the marker would allow a later scan
+to copy the rejected timing again. A fresh probe can still supply a
+usable chapter, and a qualifying direct match can revise the timing.
+Changing the file identity clears either kind of correction.
+
+Both fallback and correction replace the observed scanner marker in one
+transaction. Under a row lock the writer checks the
+file identity, the previous marker and the chapter titles and bounds in
+order. The chapter pass and later audio comparisons also check those
+inputs before revising a correction. A new probe can change the chapters
+even when the file identity stays the same. Thumbnail updates do not
+affect this check.
+A failed replacement leaves the old marker available for playback until
+the next attempt. Without a fallback, the writer checks the same chapter
+evidence before withdrawing the scanner result. If a probe has added an
+opening, the next scan can restore it without a gap in playback markers.
+
+A failed or deferred fingerprint prevents withdrawal. A file held out
+because of a manual or online marker could also confirm the old match,
+so the scanner usually waits for a complete comparison. The exception
+is a stale anchor transfer. If all possible anchors were available and
+none placed the intro, the scanner can replace the transfer with the
+file's own usable chapter or clear it if there is none.
+
+A group with a held-out file stores a distinct input signature. The
+scanner compares it again in full once no file is held out. A failed
+marker write leaves the group `failed`, so the next run analyzes it again.
 
 Chromaprint points summarize a window that starts at the point's timestamp,
 so raw matches start and end early. Fixed leads measured against authored
@@ -220,6 +299,50 @@ it doesn't keep its group partial; a group of only such files settles as
 `not_found`. The group's input signature names each file (candidate or
 manual anchor) whose probe names no audio, so a later probe that finds the
 audio sends the settled group back to analysis.
+
+If the probe reports audio and extraction returns no fingerprint points
+without reporting a missing stream, the comparison lacks a possible
+partner. The group stays partial and cannot override a chapter. The
+scanner retries after the usual seven days and reuses the other files'
+cached fingerprints.
+
+## Recap offsets
+
+Some releases omit a logo and recap but retain chapter times from the
+longer cut. A chapter named `Recap` ending within the first three minutes
+and before an intro gives a possible offset. Until the audio is compared,
+the intro can serve its own file but cannot replace a provider answer,
+supply a version copy, anchor another file or move audio edges.
+
+The detector checks the recurring audio against both chapter edges. It
+keeps the usual opening sample if that sample covers the entire predicted
+intro without the recap. Otherwise it seeks to a window covering both
+possible positions with 12 seconds of padding, provided the window fits
+the existing duration budget. This replaces the opening sample and
+invalidates the cached fingerprint for that file. If the file includes the
+recap and the opening sample ends before the actual intro, the audio may
+leave two provider timings unresolved.
+
+The season signature includes the affected files and the online timings
+being checked, so a settled season gets another comparison.
+
+A season match rated at least 0.65, or a theme transferred by audio alignment,
+can correct the chapter. Both edges must be displaced earlier by more than
+five seconds, agree on the shift to within four seconds and match the
+expected offset to within ten seconds to allow for a different studio logo.
+When both adjusted chapter edges are within two seconds of the music,
+the detector uses their precise times. Otherwise it uses the measured audio.
+A version with no named intro can also be checked when its provider timing
+matches a suspect chapter on another version of the episode in the same
+group within three seconds of its runtime. Only the target file's audio
+places that intro.
+
+The result, `chromaprint:recap:v5`, keeps its audio confidence and outranks
+the stale chapter and its silence extension. A complete season comparison
+can replace the correction with another theme match rated at least 0.65
+or withdraw it if it finds no match. A short recurring cue cannot replace
+the correction. A probe that supplies a new chapter inconsistent with the
+old correction lets the new chapter take its place.
 
 ## Confidence
 
@@ -261,18 +384,27 @@ each provider reports them, on their own scales; a marker below its provider's
 applies the current settings to fetched and cached answers alike, so a
 settings change applies without a refetch.
 
-Source priority puts online and plugin markers above every local one. The
-marker writer, `markers.CanWriteMarkerUpdate`, makes one exception for markers
+Online and plugin markers normally outrank local ones. The marker writer,
+`markers.CanWriteMarkerUpdate`, compares confidence for markers
 placed from the file's own chapters (`chapter:v1`, `chapter:silence:v1`,
 `chapter:silence:v2`, and `credits-chapter:v1`), which were authored for that
-exact file while a provider answers from other copies: between such a marker
-and an online one, the higher confidence wins and a tie goes to the online
-marker. So an online marker rated below the chapter does not replace it, and
-the chapter step replaces an online marker rated below it. Copies from another
-version of the episode, Chromaprint, and audio or video credits keep source
-priority, since their confidence scale is not comparable with a provider's.
+file. A provider can answer from a different copy. Subject to the
+[recap check](#recap-offsets), the higher confidence wins and a tie goes
+to the provider.
 
-The episode chapter steps, for intros and credits, consider files whose marker
+Two disjoint intros separated by 30 to 180 seconds between starts and
+within one second of the same length may describe two cuts. The detector
+can compare this file's audio even when a provider holds the intro. A
+local chapter without a preceding recap or a current Chromaprint result
+rated at least 0.65 takes precedence when it overlaps at least 80 percent
+of both its own range and one of the two ranges. A verified recap
+correction also wins over a single provider range shifted later by 30 to
+180 seconds with a duration within five seconds of the correction. This
+applies to refreshes and playback overlays. Other provider occurrences
+keep their usual precedence.
+Provider timing never supplies the bounds of a local detection.
+
+Outside those cases, the episode chapter steps consider files whose marker
 came online and offer the chapter when the writer would take it, judged on the
 unrefined chapter, whose confidence silence refinement can only raise. Once
 the chapter is stored, a later lookup returning the same online marker leaves
@@ -339,6 +471,20 @@ tombstone is no marker to clients, as a manual clear is.
   than reading the opening again.
 - `AnalysisBehaviorVersion` is part of the season state key. Bump it to
   re-run every season comparison over cached fingerprints.
+- The intro signature identifies files with a scanner chapter or a copy.
+  This gives groups containing those files one more comparison using cached
+  fingerprints. The scanner records which files it corrected so the next
+  scheduled scan can skip the group while those corrections are in place.
+  An older server can restore a rejected chapter or copy during a rolling
+  upgrade or rollback. The next complete comparison on an upgraded server
+  detects that change and can repair it from the cached fingerprints.
+- Older servers treat both `chromaprint:displaced:v5` and
+  `chromaprint:displaced-copy:v5` as unknown detectors. An old playback server
+  can show both provider timings while the database holds one correction. An old
+  provider refresh can store both timings in place of that correction. After
+  upgrading the playback and marker servers, check the stored intro and the
+  playback response with provider results. A stored pair needs a qualifying
+  local match to resolve it again.
 - A season group whose stored state settled it is skipped while its input
   signature is unchanged. The database clears a file's derived markers when
   its identity changes (hash, size, modification time, duration, item,
@@ -348,7 +494,11 @@ tombstone is no marker to clients, as a manual clear is.
   the group is analyzed again and its markers come back, even when the
   invalidation lands while a run is analyzing the group. A file never
   invalidated adds nothing to the signature. Credits season state follows
-  the same rule.
+  the same rule, and its signature also covers the files' chapter titles and
+  bounds, since placed credits start on a nearby chapter boundary. A run
+  without tail passes ignores the chapters when it checks for a group a
+  tail-capable run settled, so changed chapters never let its audio-only
+  result replace audio and video credits.
 - Algorithm identifiers are stored with each marker. Between two scanner
   results, `markers.scannerAlgorithmPriority` decides which may replace the
   other before confidence is compared. A new identifier needs a rank above the
@@ -379,7 +529,7 @@ end within 15 seconds of the end of the file becomes the end of the file.
 
 1. **Chapters.** The last run of adjacent chapters titled like credits
    (`Credits`, `End Credits`, `End Titles`, `Outro`, case-sensitive `ED`,
-   `ED2`, `ED: …`, or `Ending`) is the credits (`credits-chapter:v1`,
+   `ED2`, `ED: …`, `5. ED`, or `Ending`) is the credits (`credits-chapter:v1`,
    confidence 0.95), so an `ED` song followed by a `Credits` chapter is one
    segment. Titles that name an intro, a scene around the credits
    (`Post-Credits`, `Mid-Credits`, `After Credits`, `Pre-Credits`), the end
@@ -396,9 +546,10 @@ end within 15 seconds of the end of the file becomes the end of the file.
    end of the file. Chapter credits are authoritative, so they outrank every
    audio and video result. When a file's chapters no longer produce the
    chapter or version-copy credits stored for it, such as after a remux or a
-   change to these title rules, analysis withdraws them and analyzes the
-   file's season again, even when its stored analysis still stands, so audio
-   or video can replace them.
+   change to these title rules, analysis withdraws them and compares the
+   season again. The credits comparison hashes normalized chapter titles,
+   so if an upgrade rules out a chapter such as `Post – Credits` and the run
+   stops after withdrawal, the next run can still find a replacement.
 2. **Version copy.** Another file of the same episode whose duration is
    within three seconds copies the chapter result of the closest such
    version, keeping its distance from the end of the file (`credits-version-copy:v1`, confidence 0.85). Credits
@@ -420,6 +571,11 @@ end within 15 seconds of the end of the file becomes the end of the file.
    differ in length still agree; boundaries do not snap to chapters or to the
    end of the file during matching. The audio match and the
    keyframes are then combined per file (see [Combining](#combining)).
+
+In an episode with chapters, credits placed from audio or video then start on
+the nearest chapter boundary from 5 seconds before the placed start to 2
+seconds after it, whatever the chapter is titled. The move is dropped when
+the credits it leaves fail the checks below.
 
 Before any credits marker other than a chapter's is written, it must start
 inside the tail window and after the file's intro ends, last 15 to 450
@@ -687,7 +843,11 @@ Providers with contribution enabled receive this server's markers through
 `markers.ContributionService`: a manual save sends the saved kinds at once,
 and the daily "Share detected markers" task (`contribute_markers`) sends the
 scanner intros and credits of episodes and movies, not specials, at or above
-each provider's minimum confidence to providers with automatic sharing on. Online
+each provider's minimum confidence to providers with automatic sharing on.
+Automatic sharing excludes intro chapters following a leading recap,
+including silence refinements, and all version copies of intros, which
+lack the source file's chapters. The candidate query and submission check
+both apply this rule, including for markers awaiting another scan. Online
 and plugin markers are never sent, so a provider's data does not reach
 another provider through this server. Automated "nothing found" results are
 never sent either: a detector that finds nothing is no evidence of absence.

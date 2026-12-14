@@ -7,21 +7,7 @@ import (
 	"strings"
 	"testing"
 	"time"
-	"unicode/utf8"
 )
-
-// letterOf mirrors letterBucketSQL for a title key, to check the database
-// against the order the cursor pager returns.
-func letterOf(key string) string {
-	first, _ := utf8.DecodeRuneInString(strings.ToLower(key))
-	if i := strings.IndexRune(letterFoldFrom, first); i >= 0 {
-		first = []rune(letterFoldTo)[utf8.RuneCountInString(letterFoldFrom[:i])]
-	}
-	if first >= 'a' && first <= 'z' {
-		return strings.ToUpper(string(first))
-	}
-	return LetterOther
-}
 
 // lettersOfList indexes an ordered list of title keys the way LetterIndex
 // reports it: non-empty letters in list order with their first position, and
@@ -116,6 +102,8 @@ func TestLetterIndexMatchesCursorPagesPostgres(t *testing.T) {
 		{"Ōkami", ""},
 		{"Șarada", ""},
 		{"Амели", ""},
+		{"Kilo", "10 Kilo"},
+		{"", ""},
 	} {
 		id := fmt.Sprintf("%s-%02d", prefix, i)
 		if _, err := pool.Exec(ctx, `
@@ -134,7 +122,7 @@ func TestLetterIndexMatchesCursorPagesPostgres(t *testing.T) {
 
 	resolver := NewCatalogResolver(NewBrowseRepository(pool), NewItemRepository(pool))
 	access := AccessFilter{AllowedLibraryIDs: []int{libraryID}}
-	wantCounts := map[string]int{"#": 4, "A": 2, "E": 3, "H": 2, "O": 1, "S": 1, "T": 1, "Z": 1}
+	wantCounts := map[string]int{"#": 6, "A": 2, "E": 3, "H": 2, "O": 1, "S": 1, "T": 1, "Z": 1}
 
 	for _, order := range []string{"asc", "desc"} {
 		t.Run(order, func(t *testing.T) {
@@ -229,6 +217,53 @@ func TestLetterIndexMatchesCursorPagesPostgres(t *testing.T) {
 		want := lettersOfList(orderedTitleKeys(t, resolver, req, access))
 		if len(want.Letters) == 0 || !slices.Equal(got.Letters, want.Letters) || !slices.Equal(got.Runs, want.Runs) {
 			t.Fatalf("filtered letter index = %+v, want the pager's %+v", got, want)
+		}
+	})
+
+	// name_prefix=# lists the titles the index files under #, so a client
+	// can filter by any letter it offers.
+	t.Run("name_prefix # lists the # titles", func(t *testing.T) {
+		req := CatalogRequest{
+			Source:     CatalogSourceQuery,
+			NamePrefix: "#",
+			Query: QueryDefinition{
+				MediaScope: "movie",
+				LibraryIDs: []int{libraryID},
+				Sort:       QuerySort{Field: querySortTitle, Order: "asc"},
+			},
+		}
+		got := orderedTitleKeys(t, resolver, req, access)
+		slices.Sort(got)
+		want := []string{"", "'Allo 'Allo!", "(500) Days of Summer", "10 Kilo", "2001: A Space Odyssey", "Амели"}
+		slices.Sort(want)
+		if !slices.Equal(got, want) {
+			t.Fatalf("name_prefix=# listed %q, want %q", got, want)
+		}
+
+		// With C ctype, lower() leaves these initials intact while Go
+		// lowercases them to i, k and å before the in-memory filter runs.
+		condition, arg := namePrefixCondition(`lower($2::text COLLATE "C")`, "#", 1)
+		for _, title := range []string{"İstanbul", "Kelvin", "Ångström"} {
+			var matched bool
+			if err := pool.QueryRow(ctx, "SELECT "+condition, arg, title).Scan(&matched); err != nil {
+				t.Fatal(err)
+			}
+			if matched != (letterOf(title) == LetterOther) {
+				t.Errorf("name_prefix=# matched %q = %v under C, Go files it under %s", title, matched, letterOf(title))
+			}
+		}
+
+		// A title key that is empty files under #, as the index files it,
+		// while an untitled episode's missing key files under no letter.
+		for key, want := range map[string]bool{"NULL::text": false, "''": true, episodeTitleKey("''"): false, episodeTitleKey("NULL::text"): false, "'1923'": true, "'alpha'": false} {
+			condition, arg := namePrefixCondition(key, "#", 1)
+			var matched bool
+			if err := pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 WHERE "+condition+")", arg).Scan(&matched); err != nil {
+				t.Fatalf("match %s: %v", key, err)
+			}
+			if matched != want {
+				t.Errorf("name_prefix=# matched %s = %v, want %v", key, matched, want)
+			}
 		}
 	})
 

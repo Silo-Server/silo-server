@@ -126,7 +126,7 @@ func matroskaKeyframes(ctx context.Context, path string) []float64 {
 		return nil
 	}
 	defer func() { _ = file.Close() }()
-	index, err := keyframes.ReadMatroska(contextReaderAt{ctx: ctx, r: file}, size)
+	index, err := keyframes.ReadMatroska(ctx, file, size)
 	if err != nil {
 		return nil
 	}

@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/utils";
 
+import { formatRatePercentNumber } from "./insightsHelpers";
+
 export function InsightKpiCard({
   label,
   value,
@@ -71,6 +73,25 @@ export function InsightSectionError({ error, onRetry }: { error: unknown; onRetr
           {t("web.admin.insights.retry")}
         </Button>
       ) : null}
+    </div>
+  );
+}
+
+/** A share of a total as a small bar and a percentage, for table cells. */
+export function ShareBar({ share }: { share: number }) {
+  const t = useT();
+  const pct = Math.max(0, Math.min(100, share * 100));
+  return (
+    <div className="inline-flex items-center justify-end gap-2">
+      <div className="bg-muted h-1.5 w-16 overflow-hidden rounded-full forced-colors:bg-transparent forced-colors:outline forced-colors:outline-[CanvasText]">
+        <div
+          className="bg-primary h-full rounded-full forced-colors:bg-[CanvasText]"
+          style={{ width: `${pct}%` }}
+        />
+      </div>
+      <span className="w-10 text-end">
+        {t("web.admin.insights.percent", { value: formatRatePercentNumber(share) })}
+      </span>
     </div>
   );
 }

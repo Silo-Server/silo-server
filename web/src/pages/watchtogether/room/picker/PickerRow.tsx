@@ -117,7 +117,9 @@ export function PosterTile({
         {progress !== undefined ? <WatchProgressBar percent={progress * 100} /> : null}
       </div>
       <div className="px-0.5 pt-2">
-        <div className="truncate text-[0.8125rem] font-semibold">{card.title}</div>
+        <div dir="auto" className="bidi-text truncate text-[0.8125rem] font-semibold">
+          {card.title}
+        </div>
         <div className="text-muted-foreground mt-0.5 truncate text-[0.6875rem]">
           {caption ??
             (card.year

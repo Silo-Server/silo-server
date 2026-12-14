@@ -136,24 +136,25 @@ The web has no template gallery. Templates are suggestions inside the editor's S
 
 ## Poster artwork
 
-Every built-in template ships two files named after its ID:
+Every built-in template ships three files named after its ID:
 
 | File | Size | Existence checked by |
 | --- | --- | --- |
 | `web/assets-source/collection-templates/raw/{id}.png` | 1024×1536, generated plate without text | `TestBuiltinTemplateSourcePlatesStayOutOfPublicAssets` |
-| `web/public/images/collection-templates/{id}.jpg` | 1000×1500, final poster with text | `TestBuiltinTemplatePosterAssetsExist` |
+| `web/public/images/collection-templates/{id}.jpg` | 1000×1500, final progressive JPEG poster with text | `TestBuiltinTemplatePosterAssetsExist` |
+| `web/public/images/collection-templates/thumbs/{id}.webp` | 120×180, WebP thumbnail for the template picker rows | `TestBuiltinTemplatePosterAssetsExist` |
 
 The raw plate keeps typography reproducible without generating the image again. Raw plates must
 stay out of `web/public/`: the same test fails if
 `web/public/images/collection-templates/raw` exists. `TestBuiltinCatalog` checks that every
 poster path sits under `/images/collection-templates/`.
-`TestBuiltinTemplateAssetsHaveTemplates` fails on any file in either directory without a
+`TestBuiltinTemplateAssetsHaveTemplates` fails on any file in any of those directories without a
 registered template. No test checks image dimensions, so size files by hand.
 
-When you remove a template, delete its raw plate. Its final JPG may still be in use: a collection
-created from the template keeps the template's poster path unless the poster was copied into
-artwork storage. Keep the JPG and add the ID to `retiredTemplatePosterIDs` in `templates_test.go`
-until no stored poster path can point at it.
+When you remove a template, delete its raw plate and gallery thumbnail. Its final JPG may still be
+in use: a collection created from the template keeps the template's poster path unless the poster
+was copied into artwork storage. Keep the JPG and add the ID to `retiredTemplatePosterIDs` in
+`templates_test.go` until no stored poster path can point at it.
 
 Art rules:
 
@@ -174,6 +175,12 @@ Workflow:
    generator: the media type in gold at top left, the collection title at bottom left, and
    optionally a short label under the title. Use a subtle dark vignette and a text shadow or
    stroke for contrast, not a solid black box.
+4. Encode the final JPG with jpegli: `cjpegli poster.png {id}.jpg -d 1.0 --chroma_subsampling=444`
+   (progressive by default). Keep 4:4:4: chroma subsampling softens the edges of colored title
+   text past butteraugli's just-noticeable threshold, even at phone size. Clients that load the template
+   directly show this file. On S3-backed installs, creating a collection from the template encodes it
+   into the collection's own WebP artwork (an original and resized variants).
+5. Generate the 120×180 WebP gallery thumbnail (`thumbs/{id}.webp`, Q75) from the titled poster.
 
 ## Tests
 

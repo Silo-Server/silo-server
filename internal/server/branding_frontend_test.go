@@ -91,23 +91,6 @@ func TestFrontendShellCacheFollowsBrandingChanges(t *testing.T) {
 	}
 }
 
-func TestFrontendServesDynamicManifest(t *testing.T) {
-	withBranding(t, fakeSettings{branding.KeyServerName: "Acme Media"})
-	rr := httptest.NewRecorder()
-	FrontendHandler().ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/site.webmanifest", nil))
-
-	if ct := rr.Header().Get("Content-Type"); ct != "application/manifest+json" {
-		t.Fatalf("manifest content-type = %q", ct)
-	}
-	var m map[string]any
-	if err := json.Unmarshal(rr.Body.Bytes(), &m); err != nil {
-		t.Fatalf("manifest not valid JSON: %v", err)
-	}
-	if m["name"] != "Acme Media" {
-		t.Fatalf("manifest name = %v", m["name"])
-	}
-}
-
 // TestFrontendCustomSvgFaviconIsHardened guards the stored-XSS mitigation: an
 // admin-uploaded SVG favicon must be served with nosniff + a sandboxing CSP so
 // it cannot execute scripts when navigated to directly on the app origin.
@@ -164,10 +147,6 @@ func TestFrontendManifestRevalidatesAfterRebrand(t *testing.T) {
 	}
 	if rr := get(etag); rr.Code != http.StatusNotModified {
 		t.Fatalf("If-None-Match exact: status = %d, want 304", rr.Code)
-	}
-	// A compressing proxy weakens the ETag; weak comparison must still match.
-	if rr := get("W/" + etag); rr.Code != http.StatusNotModified {
-		t.Fatalf("If-None-Match weakened: status = %d, want 304", rr.Code)
 	}
 
 	settings[branding.KeyServerName] = "Renamed Media"

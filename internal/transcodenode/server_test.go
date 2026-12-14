@@ -1022,6 +1022,22 @@ func TestHandleStartAndPrepareRejectInvalidRequests(t *testing.T) {
 	}
 }
 
+func TestHandleStartCannotRebuildPlannedResume(t *testing.T) {
+	server := newLoopingFFmpegServer(t)
+	// The fixture has no keyframe index. A new start may use FFmpeg's
+	// playlist, but this player already holds the planned one.
+	rec := postStartRequest(t, server, TranscodeStartRequest{
+		SessionID: "planned-resume", InputPath: "/media/movie.mkv",
+		SourceVideoCodec: "h264", TargetCodecVideo: "copy", TargetCodecAudio: "copy",
+		CopyFMP4RecipeVersion: playback.CopyFMP4RecipeVersion, KeyframePlaylist: true,
+		KeyframePlanResume: true, StreamOriginSeconds: 10, CopySeekAnchorResolved: true,
+		SegmentDuration: 2, TotalDuration: 60, RequireReady: true,
+	})
+	if rec.Code != http.StatusGone {
+		t.Fatalf("cannot reproduce planned resume: got %d %s, want 410", rec.Code, rec.Body)
+	}
+}
+
 func TestHandleStartAttestsRecipeVersions(t *testing.T) {
 	for _, test := range []struct {
 		name    string
@@ -2911,5 +2927,31 @@ func TestHandleStartFilesFFmpegLogsUnderThePlaybackSession(t *testing.T) {
 		if event.attrs.TransportID != transportID {
 			t.Fatalf("FFmpeg event transport = %q, want %q", event.attrs.TransportID, transportID)
 		}
+	}
+}
+
+func TestReconstructOptsDefaultsLegacyPresetToBalanced(t *testing.T) {
+	srv := newTestServer(t)
+	cfg := &config.Config{Playback: config.PlaybackConfig{
+		TranscodeDir:    srv.transcodeDir,
+		TranscodePreset: playback.TranscodePresetQuality,
+	}}
+	src, err := (&pathSources{}).Open(context.Background(), "/media/movie.mkv")
+	if err != nil {
+		t.Fatalf("open test source: %v", err)
+	}
+	defer func() { _ = src.Close() }()
+
+	legacy := srv.reconstructOpts("sess-legacy", playback.RecipeCard{SessionID: "sess-legacy"}, cfg, src)
+	if legacy.TranscodePreset != playback.TranscodePresetBalanced {
+		t.Fatalf("legacy card reconstructOpts preset = %q, want %q", legacy.TranscodePreset, playback.TranscodePresetBalanced)
+	}
+
+	explicit := srv.reconstructOpts("sess-explicit", playback.RecipeCard{
+		SessionID:       "sess-explicit",
+		TranscodePreset: playback.TranscodePresetSpeed,
+	}, cfg, src)
+	if explicit.TranscodePreset != playback.TranscodePresetSpeed {
+		t.Fatalf("explicit card reconstructOpts preset = %q, want %q", explicit.TranscodePreset, playback.TranscodePresetSpeed)
 	}
 }

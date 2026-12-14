@@ -109,6 +109,16 @@ interface Options {
   onSummary?: (plan: BufferingPlan, summary: BufferingSummary, pageEnding: boolean) => void;
   /** The step-down estimate the client's own Auto replans repeat, or undefined. */
   onKeptEstimate?: (kbps: number | undefined) => void;
+  /**
+   * Called when the clean window starts over (adoption, a counted stall, a
+   * pause or resume, an outage), so the recovery meter discards what came before.
+   */
+  onCleanWindowRestart?: () => void;
+  /**
+   * Set to a function that sends the playing plan's summary at once. The
+   * session calls it before each start, so the summary reaches the server first.
+   */
+  summaryFlushRef?: RefObject<(() => void) | undefined>;
 }
 
 export interface BufferingPillState {
@@ -134,6 +144,13 @@ function samePill(a: BufferingPillState | null, b: BufferingPillState | null) {
  * element itself fires no `ended`; the wait that follows is the end of media.
  */
 export const MEDIA_ENDED_EVENT = "silo:media-ended";
+/**
+ * Dispatched on the element when the player leaves it paused on its first
+ * frame instead of starting it, for example when the browser refuses
+ * autoplay. The element fires no `pause` then, but the start's wait ends as a
+ * pause ends it.
+ */
+export const START_SETTLED_PAUSED_EVENT = "silo:start-settled-paused";
 
 export function useAutoQualityDownshift(options: Options) {
   const latest = useRef(options);
@@ -207,11 +224,23 @@ export function useAutoQualityDownshift(options: Options) {
         if (output.type === "notice") latest.current.onNotice(output.key);
       },
       now(),
-      (plan, summary) => latest.current.onSummary?.(plan, summary, pageEnding.current),
+      // `stall_basis` tells the server this player ends the wait of a start it
+      // leaves paused uncounted (START_SETTLED_PAUSED_EVENT); older bundles
+      // omit it.
+      (plan, summary) =>
+        latest.current.onSummary?.(
+          plan,
+          { ...summary, stall_basis: "playing" },
+          pageEnding.current,
+        ),
       (kbps) => latest.current.onKeptEstimate?.(kbps),
       () => latest.current.throughputKbps?.(),
+      () => latest.current.onCleanWindowRestart?.(),
     );
     controller.current = c;
+    const flushRef = latest.current.summaryFlushRef;
+    const flushSummary = () => c.endSummary(now());
+    if (flushRef) flushRef.current = flushSummary;
     // A closed tab, a reload or a navigation away ends the playing plan, and
     // nothing else reports it. A page restored from the back-forward cache
     // keeps playing unreported until its next adoption.
@@ -247,6 +276,7 @@ export function useAutoQualityDownshift(options: Options) {
     attempt.current = latest.current.attemptId;
     attemptStage.current = "new";
     return () => {
+      if (flushRef?.current === flushSummary) flushRef.current = undefined;
       window.removeEventListener("pagehide", pagehide);
       window.removeEventListener("pageshow", pageshow);
       c.stop(now());
@@ -359,9 +389,12 @@ export function useAutoQualityDownshift(options: Options) {
       if (next !== outageWait) setOutage(next);
       outageWait = next;
     };
-    const send = (type: BufferingEvent["type"], cause?: BufferingEvent["cause"]) => {
+    const send = (
+      type: BufferingEvent["type"],
+      fields: Pick<BufferingEvent, "cause" | "ended"> = {},
+    ) => {
       syncTrouble();
-      c.event({ type, cause }, now());
+      c.event({ type, ...fields }, now());
       // A wait that begins on a link already silent is an outage at once.
       if (type === "waiting") syncTrouble();
       syncOutageWait();
@@ -398,14 +431,21 @@ export function useAutoQualityDownshift(options: Options) {
       const cause = waitCause();
       if (rendererWait.current !== "ample")
         rendererWait.current = cause === "renderer" ? "buffered" : undefined;
-      send("waiting", cause);
+      send("waiting", { cause });
     };
-    const pause = () => {
+    const sendPause = (ended: boolean) => {
       rendererWait.current = undefined;
       starting.current = false;
-      send("pause");
+      send("pause", { ended });
     };
+    // The element pauses itself at the end of the media, just before `ended`.
+    const pause = () => sendPause(video.ended);
     const play = () => send("play");
+    // The plan's media ended: its summary goes out now, ahead of what plays next.
+    const ended = () => {
+      sendPause(true);
+      c.endSummary(now());
+    };
     const seek = () => {
       // Before the plan first runs, buffering after a seek, the player's
       // start-position seek included, still belongs to the start.
@@ -437,9 +477,10 @@ export function useAutoQualityDownshift(options: Options) {
       pause,
       seeking: seek,
       emptied: reload,
-      ended: pause,
+      ended,
       // hls.js stalled at the end of the stream without the element ending.
-      [MEDIA_ENDED_EVENT]: pause,
+      [MEDIA_ENDED_EVENT]: ended,
+      [START_SETTLED_PAUSED_EVENT]: pause,
       timeupdate,
     };
     for (const [name, handler] of Object.entries(events)) video.addEventListener(name, handler);
@@ -456,7 +497,7 @@ export function useAutoQualityDownshift(options: Options) {
         // a stall so far ends uncounted. A reload's wait is never counted,
         // but it is latched here, before a start deadline empties the element.
         rendererWait.current = "ample";
-        if (c.waitingForData) send("waiting", "renderer");
+        if (c.waitingForData) send("waiting", { cause: "renderer" });
       } else if (wait === "buffered" && !rendererBusy()) {
         rendererWait.current = undefined;
         c.event({ type: "waiting" }, now());

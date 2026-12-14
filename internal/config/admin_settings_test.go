@@ -2,7 +2,6 @@
 package config
 
 import (
-	"context"
 	"strings"
 	"testing"
 
@@ -28,10 +27,6 @@ func TestEffectiveAdminSettingsEmptyCanonicalS3ValuesUseLegacyFallbacks(t *testi
 		t.Fatalf("s3.public_token_ttl = %q, want legacy 3600", got)
 	}
 }
-
-type mapSettings map[string]string
-
-func (m mapSettings) Get(_ context.Context, key string) (string, error) { return m[key], nil }
 
 // TestNormalizeAdminSettingRejectsInvalidValues verifies invalid admin settings are rejected.
 func TestNormalizeAdminSettingRejectsInvalidValues(t *testing.T) {
@@ -234,5 +229,38 @@ func TestValidateAdminSettingsRequiresDurableRedisTransport(t *testing.T) {
 	values["redis.url"] = "not-a-url"
 	if err := ValidateAdminSettings(values); err == nil {
 		t.Fatal("ValidateAdminSettings() accepted a malformed Redis URL")
+	}
+}
+
+func TestNormalizeAdminSettingTranscodePreset(t *testing.T) {
+	if got := adminSettingDefaults[PlaybackTranscodePresetSettingKey]; got != DefaultPlaybackTranscodePreset {
+		t.Fatalf("adminSettingDefaults[%q] = %q, want %q", PlaybackTranscodePresetSettingKey, got, DefaultPlaybackTranscodePreset)
+	}
+	if got := PlaybackTranscodePreset(""); got != DefaultPlaybackTranscodePreset {
+		t.Fatalf("PlaybackTranscodePreset(\"\") = %q, want %q", got, DefaultPlaybackTranscodePreset)
+	}
+	for input, want := range map[string]string{
+		"speed":      "speed",
+		"  QUALITY ": "quality",
+		"Balanced":   "balanced",
+	} {
+		got, err := NormalizeAdminSetting(PlaybackTranscodePresetSettingKey, input)
+		if err != nil {
+			t.Fatalf("NormalizeAdminSetting(%q) error = %v", input, err)
+		}
+		if got != want {
+			t.Fatalf("NormalizeAdminSetting(%q) = %q, want %q", input, got, want)
+		}
+	}
+	for _, invalid := range []string{"", "ultra"} {
+		if _, err := NormalizeAdminSetting(PlaybackTranscodePresetSettingKey, invalid); err == nil {
+			t.Fatalf("NormalizeAdminSetting(%q) accepted invalid transcode preset", invalid)
+		}
+	}
+	effective := EffectiveAdminSettings(map[string]string{
+		PlaybackTranscodePresetSettingKey: " Quality ",
+	})
+	if got := effective[PlaybackTranscodePresetSettingKey]; got != "quality" {
+		t.Fatalf("EffectiveAdminSettings(Quality) = %q, want %q", got, "quality")
 	}
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/contentid"
 	"github.com/Silo-Server/silo-server/internal/libraryingest"
 	"github.com/Silo-Server/silo-server/internal/metadata"
+	"github.com/Silo-Server/silo-server/internal/metadata/nfo"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/scanner"
 )
@@ -41,8 +42,9 @@ func (m catalogMovie) ids() map[string]string {
 // Its title search is loose the way TMDB's is: every title of the year that
 // shares a word with the query comes back.
 type stubTMDB struct {
-	mu     sync.Mutex
-	movies []catalogMovie
+	mu       sync.Mutex
+	movies   []catalogMovie
+	searches int
 }
 
 func (p *stubTMDB) Slug() string       { return "tmdb" }
@@ -68,6 +70,7 @@ func (p *stubTMDB) find(ids map[string]string) (catalogMovie, bool) {
 func (p *stubTMDB) Search(_ context.Context, query metadata.SearchQuery) ([]metadata.SearchResult, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.searches++
 	result := func(m catalogMovie) metadata.SearchResult {
 		return metadata.SearchResult{Name: m.title, Year: m.year, ProviderIDs: m.ids(), Provider: "tmdb"}
 	}
@@ -116,6 +119,7 @@ type ingestHarness struct {
 	pool     *pgxpool.Pool
 	folders  *catalog.FolderRepository
 	executor *libraryingest.Executor
+	service  *metadata.MetadataService
 }
 
 func newIngestHarness(t *testing.T, providers ...metadata.Provider) *ingestHarness {
@@ -133,7 +137,7 @@ func newIngestHarness(t *testing.T, providers ...metadata.Provider) *ingestHarne
 	files := scanner.NewFileRepository(pool)
 	folders := catalog.NewFolderRepository(pool)
 	skipped := metadata.NewSkippedRootRepository(pool)
-	service := metadata.NewMetadataService(nil, nil, nil,
+	service := metadata.NewMetadataService(metadata.NewChainRepository(pool), nil, nil,
 		catalog.NewItemRepository(pool), catalog.NewProviderIDRepository(pool),
 		catalog.NewEpisodeRepository(pool), catalog.NewSeasonRepository(pool),
 		catalog.NewLibraryItemRepository(pool), folders,
@@ -151,6 +155,7 @@ func newIngestHarness(t *testing.T, providers ...metadata.Provider) *ingestHarne
 
 	return &ingestHarness{
 		pool:     pool,
+		service:  service,
 		folders:  folders,
 		executor: libraryingest.NewExecutor(scan, worker, folders, skipped, nil, nil),
 	}
@@ -426,4 +431,70 @@ func TestScanKeepsTaggedMovieApartFromTitleWithItsTaggedIDDB(t *testing.T) {
 		t.Errorf("Batman is on %+v, want matched movie-tmdb-%s", got, batman.tmdb)
 	}
 	h.expectMatched(t, bataanFile, wrongBataan)
+}
+
+// A sidecar can disappear between search and metadata retrieval.
+type interruptedMovieNFO struct {
+	*nfo.Provider
+}
+
+func (p interruptedMovieNFO) GetMetadata(ctx context.Context, req metadata.MetadataRequest) (*metadata.MetadataResult, error) {
+	if req.ProviderIDs["tmdb"] == "9990201" {
+		return nil, metadata.ErrLocalMetadataUnavailable
+	}
+	return p.Provider.GetMetadata(ctx, req)
+}
+
+// The queue fingerprint does not include the NFO. A rescan must still
+// consult a newly added one while the original tie is backed off.
+func TestRescanResolvesRejectedMovieFromNewNFODB(t *testing.T) {
+	first := catalogMovie{tmdb: "9990101", imdb: "tt9000101", title: "Lake City", year: 2011}
+	second := catalogMovie{tmdb: "9990102", imdb: "tt9000102", title: first.title, year: first.year}
+	local := interruptedMovieNFO{nfo.NewProvider()}
+	remote := &stubTMDB{movies: []catalogMovie{
+		first, second,
+		{tmdb: "9990201", imdb: "tt9000201", title: "Cedar Moon", year: 2013},
+		{tmdb: "9990202", imdb: "tt9000202", title: "Cedar Moon", year: 2013},
+	}}
+	h := newIngestHarness(t, local, remote)
+	folder := h.movieLibrary(t, t.TempDir())
+	metadata.SetChainForTest(h.service, folder.ID, local, remote)
+	file := writeMovieFile(t, filepath.Join(folder.Paths[0], "Lake City (2011)"), "Lake City (2011).mkv")
+	other := writeMovieFile(t, filepath.Join(folder.Paths[0], "Cedar Moon (2013)"), "Cedar Moon (2013).mkv")
+	h.ingest(t, folder)
+	if got := h.itemOf(t, file); got.status != "unmatched" {
+		t.Fatalf("expected an unresolved tie, got %+v", got)
+	}
+	searches := func() int {
+		remote.mu.Lock()
+		defer remote.mu.Unlock()
+		return remote.searches
+	}
+	before := searches()
+	tag, err := h.pool.Exec(t.Context(), `UPDATE movie_match_queue SET state = 'parked', parked_at = NOW()
+		WHERE media_folder_id = $1 AND failure_kind = 'candidate_rejected'`, folder.ID)
+	if err != nil || tag.RowsAffected() != 2 {
+		t.Fatalf("parking rejected movie: rows=%d err=%v", tag.RowsAffected(), err)
+	}
+	h.ingest(t, folder)
+	if n := searches() - before; n != 0 {
+		t.Fatalf("unchanged parked movie made %d extra remote searches", n)
+	}
+	nfoFile := strings.TrimSuffix(file, ".mkv") + ".nfo"
+	if err := os.WriteFile(nfoFile, []byte(`<movie><title>Lake City</title><year>2011</year><uniqueid type="tmdb" default="true">9990102</uniqueid></movie>`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	otherNFO := strings.TrimSuffix(other, ".mkv") + ".nfo"
+	if err := os.WriteFile(otherNFO, []byte(`<movie><title>Cedar Moon</title><year>2013</year><uniqueid type="tmdb" default="true">9990201</uniqueid></movie>`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	before = searches()
+	h.ingest(t, folder)
+	h.expectMatched(t, file, second)
+	if got := searches() - before; got != 2 {
+		t.Fatalf("got %d searches for two changed movies, want one each", got)
+	}
+	if got := h.itemOf(t, other); got.status != "unmatched" {
+		t.Fatalf("provider outage should leave the second movie unmatched, got %+v", got)
+	}
 }

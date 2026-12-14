@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/activitylog"
+	"github.com/Silo-Server/silo-server/internal/artworkserve"
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 	"github.com/Silo-Server/silo-server/internal/cache"
@@ -21,6 +22,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/nodesource"
 	"github.com/Silo-Server/silo-server/internal/playback"
+	"github.com/Silo-Server/silo-server/internal/profileedits"
 	"github.com/Silo-Server/silo-server/internal/ratelimit"
 	"github.com/Silo-Server/silo-server/internal/ratingsources"
 	"github.com/Silo-Server/silo-server/internal/recommendations"
@@ -58,6 +60,8 @@ type Dependencies struct {
 	// ActivityLogWriter records compat requests in the same activity log as the
 	// native API, attributed to the compat session's account. Nil disables it.
 	ActivityLogWriter activitylog.Writer
+	// ProfileEditsWaker is the native API's (Dependencies.ProfileEditsWaker).
+	ProfileEditsWaker profileedits.Waker
 	// NodeID stamps activity log entries with the serving node.
 	NodeID string
 	// StreamTelemetry is the local observation-only registry shared with the
@@ -67,7 +71,6 @@ type Dependencies struct {
 	TokenGenerator  func() string
 	SessionStore    *SessionStore
 	IDCodec         *ResourceIDCodec
-	ImageCache      *ImageCache
 	DeviceProfiles  *DeviceProfileStore
 	PlaybackStore   CompatPlaybackStore
 	// RecipeNodeStore hands remote-transcode reconstruction recipes to the
@@ -104,8 +107,17 @@ type Dependencies struct {
 	// the server's local network only when it is a direct URL to this store
 	// (artworkurl.FetchContext); every other URL reaches public addresses only.
 	ArtworkStore blobstore.Store
-	// AvatarStore holds uploaded profile avatars (the native API's
-	// ProfileHandler.AvatarStore). Nil serves no user avatars.
+	// StreamStoredArtwork makes the image routes answer a stored image with its
+	// bytes, read from ArtworkStore, instead of a redirect to a link. It is set
+	// where the links point back at this server (a local store) or at a token
+	// endpoint, so a stored image never leaves through a link a cache keeps.
+	// Other S3 installs redirect.
+	StreamStoredArtwork bool
+	// ArtworkRepair queues the repair of a stored image a streamed request finds
+	// missing. Nil queues none.
+	ArtworkRepair artworkserve.Repairer
+	// AvatarStore holds uploaded profile avatars (the store
+	// handlers.NewProfileAvatarStore returns). Nil disables uploaded avatars.
 	AvatarStore blobstore.Store
 
 	// Direct service dependencies (replaces Client)
@@ -144,9 +156,9 @@ type Dependencies struct {
 	// Person repository
 	PersonRepo *catalog.PersonRepository
 
-	// Library poster presigning
-	PosterPresigner LibraryPosterPresigner
-	PresignTTL      time.Duration
+	// LibraryArtwork resolves library poster and collection artwork keys. Nil
+	// resolves none.
+	LibraryArtwork LibraryArtworkResolver
 
 	// Playback
 	SessionMgr SessionManagerInterface

@@ -8,7 +8,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/config"
@@ -424,7 +423,6 @@ func newMixedBrowseHandler(movies *mixedBrowseMovies) (*ItemsHandler, *mixedBrow
 		codec:    codec,
 		mapper:   newMapper(codec, &config.Config{}),
 		userData: &mockUserDataService{},
-		images:   NewImageCache(time.Hour, time.Now),
 	}, episodes
 }
 

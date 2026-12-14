@@ -19,6 +19,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/lang"
+	"github.com/Silo-Server/silo-server/internal/mediacontainer"
 	"github.com/Silo-Server/silo-server/internal/mediaprobe"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/processmetrics"
@@ -82,6 +83,20 @@ type probeLimits struct {
 	// inputOptions are extra ffprobe options for the stream probe, such as a
 	// longer analysis window (see deepProbeLimits).
 	inputOptions []string
+	// unsettledTailFails fails the probe when the read of the file's end
+	// settles nothing, instead of treating the file as whole
+	// (checkMediaReachesEnd). Probes of a file already marked damaged set it
+	// (markedProbeLimits).
+	unsettledTailFails bool
+}
+
+// markedProbeLimits are limits for a probe of a file already marked damaged:
+// a read of its end that settles nothing fails the probe, so the probe cannot
+// clear the mark of a file cut short without checking it. The probe is
+// retried later.
+func markedProbeLimits(limits probeLimits) probeLimits {
+	limits.unsettledTailFails = true
+	return limits
 }
 
 var defaultProbeLimits = probeLimits{
@@ -104,6 +119,10 @@ func (l probeLimits) packetScan(size int64) time.Duration {
 // and scan loops take a context error for the end of the whole scan.
 var errProbeTimeout = errors.New("ffprobe timed out")
 
+// errUnsupportedFormat reports an ffprobe run that returned a format_name
+// outside the containers Silo catalogs (mediacontainer.AdmitsFormat).
+var errUnsupportedFormat = errors.New("ffprobe reported an unadmitted container format")
+
 // probeTimedOut reports whether runCtx, made from ctx with an ffprobe run's
 // deadline, expired while ctx was still live: the run was killed at its own
 // deadline, not canceled by the caller.
@@ -111,9 +130,11 @@ func probeTimedOut(ctx, runCtx context.Context) bool {
 	return ctx.Err() == nil && errors.Is(runCtx.Err(), context.DeadlineExceeded)
 }
 
-// ProbeFile runs ffprobe on the given file and returns parsed ProbeData.
-// ffprobePath is the path to the ffprobe binary. filePath is the media file to probe.
-// A PQ primary video also has its first frame read for HDR10+ metadata.
+// ProbeFile reads technical metadata and verifies the tail of indexed media.
+// ffprobePath selects the FFprobe binary for files the container reader cannot settle.
+// A PQ primary video also has its first frame read for HDR10+ metadata, and
+// an MP4 or Matroska file has its last second read to check that its data
+// reaches the end its header gives (checkMediaReachesEnd).
 // A run that does not finish within its deadline is killed and fails with a
 // timeout, which IsProbeRejection does not count against the file.
 func ProbeFile(ctx context.Context, ffprobePath string, filePath string) (*ProbeData, error) {
@@ -130,9 +151,23 @@ func ProbeAudioFile(ctx context.Context, ffprobePath string, filePath string) (*
 // probeFileStreamsOnly is ProbeFile without the first-frame read. Playback's
 // probe repair runs under a short budget and does not need HDR10+ status (an
 // unchecked HDR10+ file plays as HDR10), so it leaves the track unchecked for
-// the next library scan.
+// the next library scan. It still checks that the file's data reaches its
+// end: a repair probe that skipped it would clear the damaged mark of a file
+// cut short.
 func probeFileStreamsOnly(ctx context.Context, ffprobePath string, filePath string) (*ProbeData, error) {
 	return probeMediaFile(ctx, ffprobePath, filePath, defaultProbeLimits, false, false)
+}
+
+// probeMarkedFileStreamsOnly is probeFileStreamsOnly for a file already
+// marked damaged (markedProbeLimits).
+func probeMarkedFileStreamsOnly(ctx context.Context, ffprobePath string, filePath string) (*ProbeData, error) {
+	return probeMediaFile(ctx, ffprobePath, filePath, markedProbeLimits(defaultProbeLimits), false, false)
+}
+
+// probeMarkedAudioFile is ProbeAudioFile for a file already marked damaged
+// (markedProbeLimits).
+func probeMarkedAudioFile(ctx context.Context, ffprobePath string, filePath string) (*ProbeData, error) {
+	return probeMediaFile(ctx, ffprobePath, filePath, markedProbeLimits(defaultProbeLimits), false, true)
 }
 
 func probeFileWithin(ctx context.Context, ffprobePath string, filePath string, limits probeLimits) (*ProbeData, error) {
@@ -140,6 +175,17 @@ func probeFileWithin(ctx context.Context, ffprobePath string, filePath string, l
 }
 
 func probeMediaFile(ctx context.Context, ffprobePath string, filePath string, limits probeLimits, readFrameSideData, forceAudioDetails bool) (*ProbeData, error) {
+	if ffprobePath == "" {
+		ffprobePath = "ffprobe"
+	}
+	var preverified preverifiedTail
+	if !forceAudioDetails && canReadContainer(ffprobePath, filePath, limits) {
+		probe, tail, err := tryContainerProbeWithTail(ctx, ffprobePath, filePath, limits, readFrameSideData)
+		if !errors.Is(err, errContainerProbe) {
+			return probe, err
+		}
+		preverified = tail
+	}
 	probeCtx, cancel := context.WithTimeout(ctx, limits.probe)
 	defer cancel()
 	// Errors go to stderr (kept on the *exec.ExitError) so IsProbeRejection
@@ -150,11 +196,17 @@ func probeMediaFile(ctx context.Context, ffprobePath string, filePath string, li
 		"-show_format",
 		"-show_streams",
 		"-show_chapters",
-		filePath,
 	})
+	if !fspath.IsRelayed(filePath) {
+		args = append(args, "-protocol_whitelist", "file", "-format_whitelist", mediacontainer.FormatWhitelist())
+	}
+	args = append(args, filePath)
 	cmd := fspath.CommandContext(probeCtx, ffprobePath, args...)
 	cmd.WaitDelay = limits.waitDelay
 
+	if preverified.whole && !preverified.sameFile(probeCtx, filePath) {
+		preverified = preverifiedTail{}
+	}
 	output, err := cmd.Output()
 	processmetrics.Record(processmetrics.Probe, cmd.ProcessState, err, probeCtx.Err())
 	if err != nil {
@@ -168,10 +220,16 @@ func probeMediaFile(ctx context.Context, ffprobePath string, filePath string, li
 	if err := json.Unmarshal(output, &raw); err != nil {
 		return nil, fmt.Errorf("ffprobe JSON parse failed for %s: %w", filePath, err)
 	}
+	if !mediacontainer.AdmitsFormat(raw.Format.FormatName) {
+		return nil, fmt.Errorf("%w: %s (%q)", errUnsupportedFormat, filePath, raw.Format.FormatName)
+	}
 	if demuxer := guessedContainerDemuxer(raw.Format, filePath); demuxer != "" {
 		if err := confirmContainer(ctx, ffprobePath, filePath, demuxer, raw.Format, limits); err != nil {
 			return nil, err
 		}
+	}
+	if err := checkMediaReachesEnd(ctx, ffprobePath, filePath, &raw, limits, preverified); err != nil {
+		return nil, err
 	}
 	if readFrameSideData {
 		if err := applyPrimaryVideoFrameSideData(ctx, ffprobePath, filePath, raw.Streams); err != nil {
@@ -232,10 +290,12 @@ func guessedContainerDemuxer(format ffprobeFormat, filePath string) string {
 // too, and FFmpeg detects the same format again when the file is played.
 //
 // A file that does not read may still be healthy under the wrong extension:
-// a bare stream at a high bitrate scores low because FFmpeg's default
-// look-ahead holds only a few of its frames. So ffprobe detects the format
-// once more over probeWideFormatBytes, and a confident reading of the same
-// format there keeps the guess as well. A confident reading of another
+// an admitted bare stream (such as m4v or mpegvideo) at a high bitrate scores
+// low because FFmpeg's default look-ahead holds only a few of its frames. So
+// ffprobe detects the format once more over probeWideFormatBytes, and a
+// confident reading of the same format there keeps the guess as well. Non-container
+// bare streams outside mediacontainer.Demuxers are refused up front by
+// -format_whitelist, matching relayed transcode nodes. A confident reading of another
 // format settles nothing: the guess is not stored, and the file is not
 // called damaged either, so the failure is one IsProbeRejection lets pass. Otherwise the file fails with the exit error of the
 // demuxer read, which IsProbeRejection classifies like any other refusal.
@@ -283,7 +343,14 @@ const probeWideFormatBytes = "5242880"
 func runFormatProbe(ctx context.Context, ffprobePath, filePath string, limits probeLimits, inputOptions ...string) ([]byte, error) {
 	runCtx, cancel := context.WithTimeout(ctx, limits.probe)
 	defer cancel()
-	args := append(slices.Clone(inputOptions), "-v", "error", "-print_format", "json", "-show_entries", "format=format_name,probe_score", filePath)
+	args := append(slices.Clone(inputOptions), "-v", "error", "-print_format", "json", "-show_entries", "format=format_name,probe_score")
+	if !fspath.IsRelayed(filePath) {
+		args = append(args, "-protocol_whitelist", "file")
+		if !slices.Contains(inputOptions, "-f") {
+			args = append(args, "-format_whitelist", mediacontainer.FormatWhitelist())
+		}
+	}
+	args = append(args, filePath)
 	cmd := fspath.CommandContext(runCtx, ffprobePath, args...)
 	cmd.WaitDelay = limits.waitDelay
 	output, err := cmd.Output()
@@ -300,7 +367,8 @@ func runFormatProbe(ctx context.Context, ffprobePath, filePath string, limits pr
 // this process can read, with no sign that ffprobe itself hit a read failure.
 // Zero-byte, corrupt, and truncated media end this way, and so does a file
 // whose format ffprobe only guessed and whose own container demuxer then
-// refused it (confirmContainer).
+// refused it (confirmContainer). A file cut short behind an intact header,
+// which ffprobe reads without an error, counts too (errTruncatedMedia).
 //
 // ffprobe exits the same way when it cannot read the file (permission denied,
 // an I/O error or timeout on a network mount, a stale handle, a file that
@@ -318,16 +386,23 @@ func IsProbeRejection(ctx context.Context, filePath string, err error) bool {
 	if err == nil || ctx.Err() != nil {
 		return false
 	}
+	var accessErr error
 	var exitErr *exec.ExitError
-	if !errors.As(err, &exitErr) {
+	switch {
+	case errors.Is(err, errTruncatedMedia):
+		// checkMediaReachesEnd already ruled out a read error ffprobe reported.
+	case errors.Is(err, errUnsupportedFormat):
+		// ffprobe read the file and reported a container Silo does not catalog.
+	case !errors.As(err, &exitErr):
 		return false
+	default:
+		// ffprobe refuses input with exit status 1; 126 and 127 come from the
+		// shell or the dynamic loader when ffprobe itself cannot start.
+		if code := exitErr.ExitCode(); code <= 0 || code == 126 || code == 127 {
+			return false
+		}
+		accessErr = probeStderrAccessFailure(exitErr.Stderr)
 	}
-	// ffprobe refuses input with exit status 1; 126 and 127 come from the
-	// shell or the dynamic loader when ffprobe itself cannot start.
-	if code := exitErr.ExitCode(); code <= 0 || code == 126 || code == 127 {
-		return false
-	}
-	accessErr := probeStderrAccessFailure(exitErr.Stderr)
 	if accessErr == nil {
 		accessErr = boundedProbeInputReadable(ctx, filePath)
 	}

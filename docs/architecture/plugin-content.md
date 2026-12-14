@@ -20,6 +20,15 @@ authenticated or admin policy. A page URL without the directory slash receives
 a same-origin 308 preserving its query before dispatch, so browser-relative
 assets resolve below the installation. This redirect does not authorize content.
 
+Both mounts accept only canonical paths. Before matching a descriptor, the proxy
+answers 404 to a path with a `.` or `..` segment, an empty segment, a trailing
+slash (except on the installation root), a backslash or control byte, an
+escaped dot, slash, backslash or control byte (`%2e`, `%2f`, `%5c`, `%00`), or a
+raw path that does not decode to the parsed one. The proxy forwards the exact
+path it matched, so a plugin that cleans or decodes the path again still lands
+on the route whose access policy was checked. Manifest validation rejects route
+patterns that break the same rules, such as `/a/`, `/a//*` and `//*`.
+
 Page authorization reuses existing optional session, launch-cookie and unscoped
 API-key resolution, including captured user/profile context. Asset authorization
 reuses the separate existing session/launch-cookie resolver; asset mounts accept

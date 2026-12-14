@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -71,7 +73,7 @@ func TestPushSenderResendsWithoutTargetToARelayThatPredatesIt(t *testing.T) {
 	target := pushRelayTarget{ServerID: "server-1", ProfileID: "profile-1"}
 	send := func(attemptID string) pushSendResult {
 		requests = nil
-		return sender.sendWithCapability(context.Background(), PushDeliveryAttempt{ID: attemptID}, device, strings.Repeat("F", 140), target, DefaultPushRelayURL, "capability")
+		return sender.sendWithCapability(context.Background(), PushDeliveryAttempt{ID: attemptID}, device, strings.Repeat("F", 140), target, PushRelayCredential{RelayURL: DefaultPushRelayURL, APIKey: "capability"})
 	}
 
 	if result := send("attempt-1"); !result.OK {
@@ -124,7 +126,7 @@ func TestPushSenderRetriesAnAttemptWithTheTargetChoiceTheRelayRecorded(t *testin
 	target := pushRelayTarget{ServerID: "server-1", ProfileID: "profile-1"}
 	send := func(attemptID string, target pushRelayTarget) pushSendResult {
 		requests = nil
-		return sender.sendWithCapability(context.Background(), PushDeliveryAttempt{ID: attemptID}, device, strings.Repeat("a", 64), target, DefaultPushRelayURL, "capability")
+		return sender.sendWithCapability(context.Background(), PushDeliveryAttempt{ID: attemptID}, device, strings.Repeat("a", 64), target, PushRelayCredential{RelayURL: DefaultPushRelayURL, APIKey: "capability"})
 	}
 
 	// First sent without the fields, by an earlier server version or while the
@@ -140,6 +142,16 @@ func TestPushSenderRetriesAnAttemptWithTheTargetChoiceTheRelayRecorded(t *testin
 	sender.markRelayLacksTarget(DefaultPushRelayURL)
 	if result := send("attempt-2", target); !result.OK || !slices.Equal(requests, []sent{{"attempt-2", false}, {"attempt-2", true}}) {
 		t.Fatalf("recorded with target: result = %+v, requests = %+v", result, requests)
+	}
+
+	// A key that already exists on a supposedly fresh claim contradicts
+	// the outbox. A fallback refusal must not authorize a new deployment.
+	requests = nil
+	fresh := ""
+	freshResult := sender.sendWithCapability(t.Context(), PushDeliveryAttempt{ID: "attempt-2", relayOwner: &fresh},
+		device, strings.Repeat("a", 64), target, PushRelayCredential{RelayURL: DefaultPushRelayURL, APIKey: "capability"})
+	if freshResult.UpstreamReason != "delivery_unknown" || len(requests) != 1 {
+		t.Fatalf("fresh claim found an existing key: %+v, requests = %+v", freshResult, requests)
 	}
 
 	// Without a target of its own the server has no other choice to offer.
@@ -162,11 +174,7 @@ func TestPushSenderRenewsExpiredCapabilityAndRetriesStableDelivery(t *testing.T)
 			sendAuth = append(sendAuth, r.Header.Get("Authorization"))
 			if len(sendAuth) == 1 {
 				w.WriteHeader(http.StatusUnauthorized)
-				_ = json.NewEncoder(w).Encode(pushRelayErrorResponse{Error: struct {
-					Code      string `json:"code"`
-					Message   string `json:"message"`
-					RequestID string `json:"request_id"`
-				}{Code: "token_expired", Message: "relay capability has expired"}})
+				_, _ = w.Write([]byte(`{"error":{"code":"token_expired","message":"relay capability has expired"}}`))
 				return
 			}
 			_ = json.NewEncoder(w).Encode(pushRelayAppleResponse{
@@ -191,11 +199,11 @@ func TestPushSenderRenewsExpiredCapabilityAndRetriesStableDelivery(t *testing.T)
 	}))
 	defer server.Close()
 
-	store := mapSettingStore{
+	store := &atomicRelaySettings{lockedRelaySettings: lockedRelaySettings{values: map[string]string{
 		SettingPushRelayURL:          server.URL,
 		SettingPushRelayDeploymentID: "deployment-renew",
 		SettingPushRelayAPIKey:       "expired-capability",
-	}
+	}}}
 	sender := newPushSender(nil, nil, nil, NewSettings(store))
 	sender.client = server.Client()
 	sender.developmentRelayURL = server.URL
@@ -208,7 +216,7 @@ func TestPushSenderRenewsExpiredCapabilityAndRetriesStableDelivery(t *testing.T)
 	if !result.OK || result.RelayRequestID != "relay-request-renewed" {
 		t.Fatalf("result = %+v", result)
 	}
-	if got := store[SettingPushRelayAPIKey]; got != "renewed-capability" {
+	if got := store.values[SettingPushRelayAPIKey]; got != "renewed-capability" {
 		t.Fatalf("stored renewed capability = %q", got)
 	}
 	if len(sendKeys) != 2 || sendKeys[0] != "attempt-renew" || sendKeys[1] != "attempt-renew" {
@@ -242,8 +250,8 @@ func TestPushSenderMapsRelayIdempotencyStatesWithStableKey(t *testing.T) {
 				APNsTopic:       ApplePushTopicSilo,
 				ServerDeviceID:  "server-device-stable",
 			}
-			first := sender.sendWithCapability(context.Background(), attempt, device, strings.Repeat("a", 64), pushRelayTarget{}, DefaultPushRelayURL, "capability")
-			second := sender.sendWithCapability(context.Background(), attempt, device, strings.Repeat("a", 64), pushRelayTarget{}, DefaultPushRelayURL, "capability")
+			first := sender.sendWithCapability(context.Background(), attempt, device, strings.Repeat("a", 64), pushRelayTarget{}, PushRelayCredential{RelayURL: DefaultPushRelayURL, APIKey: "capability"})
+			second := sender.sendWithCapability(context.Background(), attempt, device, strings.Repeat("a", 64), pushRelayTarget{}, PushRelayCredential{RelayURL: DefaultPushRelayURL, APIKey: "capability"})
 			if first.HTTPStatus != tc.status || first.UpstreamReason != tc.code {
 				t.Fatalf("result = %+v", first)
 			}
@@ -502,17 +510,122 @@ func TestPushSenderRetriesLaterWhenAFailedIdentityLookupMismatchesTheRecordedAtt
 // every attempt within a few sweeps. The hint stays inside the relay's
 // idempotency window.
 func TestPushRetryDelayTreatsRetryAfterAsAMinimum(t *testing.T) {
-	for _, tc := range []struct {
-		retryAfter time.Duration
-		want       time.Duration
-	}{
-		{0, 30 * time.Second},
-		{time.Second, 30 * time.Second},
-		{10 * time.Minute, 10 * time.Minute},
-		{48 * time.Hour, pushRelayMaxRetryAfter},
-	} {
-		if got, more := pushRetryDelayWithHint(1, tc.retryAfter); got != tc.want || !more {
-			t.Errorf("delay after attempt 1 with Retry-After %s = %s (more %t), want %s", tc.retryAfter, got, more, tc.want)
+	now := time.Date(2026, 10, 12, 9, 0, 0, 0, time.UTC)
+	plan := func(header string) *pushRetry {
+		return planPushRetry(1, pushSendResult{HTTPStatus: http.StatusTooManyRequests, retryAfter: header})
+	}
+	for _, header := range []string{"86400", "9223372037", "9223372036854775808"} {
+		if plan(header) != nil {
+			t.Errorf("Retry-After %q allowed an early retry", header)
 		}
+	}
+	for _, tc := range []struct {
+		header string
+		wait   time.Duration
+	}{
+		{"", 30 * time.Second},
+		{"1", 30 * time.Second},
+		{"600", 10 * time.Minute},
+		{"82800", 23 * time.Hour},
+	} {
+		if retry := plan(tc.header); retry == nil || retry.delay != tc.wait {
+			t.Errorf("retry after %q = %+v, want a wait of %v", tc.header, retry, tc.wait)
+		}
+	}
+	if retry := plan(now.Format(http.TimeFormat)); retry == nil || retry.notBefore == nil || !retry.notBefore.Equal(now) {
+		t.Fatal("lost the absolute retry time")
+	}
+}
+
+func TestPushSenderParksDisabledDeployment(t *testing.T) {
+	relay := &rejectingRelay{t: t, accepted: "other", rejectCode: "deployment_disabled"}
+	sender, store := newRejectedCredentialSender(t, relay)
+	result := sendTestPush(sender, "attempt-disabled")
+	if result.UpstreamReason != "deployment_disabled" || relay.registrations != 0 ||
+		len(relay.sendAuth) != 1 || !credentialFromValues(store.values).Parked() {
+		t.Fatalf("response %q, %d registrations, %d sends", result.UpstreamReason, relay.registrations, len(relay.sendAuth))
+	}
+}
+
+func TestPushRetirementUsesProviderReasonBeforeLegacyMessage(t *testing.T) {
+	seen := time.UnixMilli(2000).Add(time.Microsecond)
+	for _, tc := range []struct {
+		platform, code, reason, message string
+		invalidated                     int64
+		retire                          bool
+	}{
+		{PushPlatformApple, "apns_rejected", "", "APNs rejected the notification: ExpiredToken", 0, true},
+		{PushPlatformApple, "apns_rejected", "Unregistered", "", 2000, false},
+		{PushPlatformApple, "apns_rejected", "Unregistered", "", 3000, true},
+		{PushPlatformAndroid, "fcm_rejected", "UNREGISTERED", "", 0, true},
+		{PushPlatformAndroid, "fcm_rejected", "SENDER_ID_MISMATCH", "FCM rejected the notification: UNREGISTERED", 0, false},
+	} {
+		var response pushRelayErrorResponse
+		response.Error.Code = tc.code
+		response.Error.Message = tc.message
+		response.Error.ProviderReason = tc.reason
+		response.Error.InvalidatedAtMS = tc.invalidated
+		device := &PushDevice{Platform: tc.platform, LastSeenAt: &seen}
+		if shouldRetireDevice(device, 422, response) != tc.retire {
+			t.Errorf("wrong device action for %+v", tc)
+		}
+	}
+}
+
+type relaySnapshotReader struct {
+	mapSettingStore
+	err error
+}
+
+func (r relaySnapshotReader) GetMany(_ context.Context, _ ...string) (map[string]string, error) {
+	return r.mapSettingStore, r.err
+}
+
+func TestPushSenderReadsOneRelaySnapshot(t *testing.T) {
+	ctx := context.Background()
+	values := mapSettingStore{SettingPushRelayAPIKey: "old", SettingPushRelayDeploymentID: "old-id"}
+	reader := &relaySnapshotReader{mapSettingStore: values}
+	settings := NewSettings(reader)
+	// Only the deployment ID is in the per-setting cache when a replica
+	// replaces both persisted fields.
+	_ = settings.PushRelayDeploymentID(ctx)
+	values[SettingPushRelayDeploymentID], values[SettingPushRelayAPIKey] = "new-id", "new"
+	sender := newPushSender(nil, nil, nil, settings)
+	current, err := sender.prepareRelayCredential(ctx)
+	if err != nil || current.DeploymentID != "new-id" || current.APIKey != "new" {
+		t.Fatal("relay identity and capability must come from the same read")
+	}
+	reader.err = errors.New("unavailable")
+	if _, err := sender.prepareRelayCredential(ctx); err == nil {
+		t.Fatal("used a partial snapshot after a read failure")
+	}
+}
+
+// net/http may replay an idempotent POST on a reused connection after
+// losing its response. A limiter answering that replay cannot prove that
+// the first request was refused.
+func TestPushSenderKeepsTransportRetriesVisible(t *testing.T) {
+	var posts atomic.Int32
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if req.Header.Get("Idempotency-Key") == "warm" {
+			_, _ = w.Write([]byte(`{"status":"accepted"}`))
+			return
+		}
+		if _, err := io.Copy(io.Discard, req.Body); err != nil {
+			t.Error(err)
+		}
+		if posts.Add(1) == 1 {
+			panic(http.ErrAbortHandler)
+		}
+		w.WriteHeader(http.StatusTooManyRequests)
+		_, _ = w.Write([]byte(`{"error":{"code":"ingress_rate_limited"}}`))
+	}))
+	defer server.Close()
+	sender := newRelayTestSender(server)
+	if result := sendTestPush(sender, "warm"); !result.OK {
+		t.Fatalf("warm connection: %+v", result)
+	}
+	if result := sendTestPush(sender, "lost"); posts.Load() != 1 || result.evidence != relayDispatchUncertain {
+		t.Fatalf("got %d POSTs and %+v, want one unanswered POST", posts.Load(), result)
 	}
 }

@@ -164,15 +164,14 @@ function EpisodeCarouselCard({
             to={episodeHref}
             state={episodeLinkState}
             prefetchOn="intent"
+            itemType="episode"
             aria-current={isCurrent ? "page" : undefined}
             className="block"
           >
             <div
               className={cn(
                 "surface-panel-subtle relative aspect-video overflow-hidden rounded-[1.1rem] border bg-no-repeat transition-[border-color,box-shadow] duration-200",
-                isCurrent
-                  ? "border-transparent shadow-[0_0_0_2px_var(--primary)]"
-                  : "border-border/30",
+                isCurrent ? "ring-primary border-transparent ring-2" : "border-border/30",
               )}
               style={
                 !hideImage && thumbhashUrl
@@ -222,6 +221,7 @@ function EpisodeCarouselCard({
         <ViewTransitionLink
           to={episodeHref}
           state={episodeLinkState}
+          itemType="episode"
           aria-current={isCurrent ? "page" : undefined}
           className="block"
         >

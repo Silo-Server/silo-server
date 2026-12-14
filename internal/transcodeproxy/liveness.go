@@ -85,8 +85,9 @@ func DoNode(client *http.Client, req *http.Request, nodeURL, operation string) (
 		return nil, err
 	}
 	// An answer is as good as a probe's.
-	notAnswering.Delete(nodepool.NormalizeNodeURL(nodeURL))
-	resp.Body = &watchedBody{ReadCloser: resp.Body, ctx: ctx, cancel: cancel, nodeURL: nodeURL, operation: operation, timing: timing}
+	nodeKey := nodepool.NormalizeNodeURL(nodeURL)
+	notAnswering.Delete(nodeKey)
+	resp.Body = &watchedBody{ReadCloser: resp.Body, ctx: ctx, cancel: cancel, nodeURL: nodeURL, nodeKey: nodeKey, operation: operation, timing: timing}
 	return resp, nil
 }
 
@@ -124,28 +125,100 @@ func beginNodeWatch(ctx context.Context, nodeURL string, timing livenessTiming, 
 	}
 }
 
+type bodyWatchTimer struct {
+	b      *watchedBody
+	timer  *time.Timer
+	mu     sync.Mutex
+	done   chan struct{}
+	closed bool
+}
+
+func (t *bodyWatchTimer) fire() {
+	t.mu.Lock()
+	if t.closed {
+		t.mu.Unlock()
+		return
+	}
+	gen := t.b.reading.Load()
+	if gen == 0 {
+		t.mu.Unlock()
+		return
+	}
+	done := make(chan struct{})
+	t.done = done
+	t.mu.Unlock()
+
+	timing := t.b.timing
+	timing.grace = 0
+	watchNode(t.b.ctx, t.b.nodeURL, timing, done, func() {
+		if t.b.reading.CompareAndSwap(gen, 0) {
+			t.b.hung.Store(true)
+			notAnswering.Store(t.b.nodeKey, struct{}{})
+			t.b.cancel(nodepool.ErrNodeNotAnswering)
+		}
+	})
+}
+
+func (t *bodyWatchTimer) retire() {
+	t.mu.Lock()
+	t.closed = true
+	if t.done != nil {
+		close(t.done)
+		t.done = nil
+	}
+	t.mu.Unlock()
+}
+
 type watchedBody struct {
 	io.ReadCloser
 	ctx       context.Context //nolint:containedctx // io.ReadCloser has no context argument; the body owns the request lifetime until Close.
 	cancel    context.CancelCauseFunc
 	nodeURL   string
+	nodeKey   string
 	operation string
 	timing    livenessTiming
+	gen       uint64
+	reading   atomic.Uint64
+	hung      atomic.Bool
+	watch     *bodyWatchTimer
 }
 
 func (b *watchedBody) Read(p []byte) (int, error) {
-	finish := beginNodeWatch(b.ctx, b.nodeURL, b.timing, b.cancel)
+	b.gen++
+	b.reading.Store(b.gen)
+	wait := b.timing.grace
+	if _, known := notAnswering.Load(b.nodeKey); known {
+		wait = 0
+	}
+	if b.watch == nil {
+		w := &bodyWatchTimer{b: b}
+		w.timer = time.AfterFunc(wait, w.fire)
+		b.watch = w
+	} else {
+		b.watch.timer.Reset(wait)
+	}
 	n, err := b.ReadCloser.Read(p)
-	if finish() || errors.Is(context.Cause(b.ctx), nodepool.ErrNodeNotAnswering) {
+	b.reading.Store(0)
+	if !b.watch.timer.Stop() {
+		b.watch.retire()
+		b.watch = nil
+	}
+	if b.hung.Load() || errors.Is(context.Cause(b.ctx), nodepool.ErrNodeNotAnswering) {
 		return n, fmt.Errorf("%w: no body data for %s or answer to a health probe", nodepool.ErrNodeNotAnswering, b.operation)
 	}
 	if n > 0 {
-		notAnswering.Delete(nodepool.NormalizeNodeURL(b.nodeURL))
+		notAnswering.Delete(b.nodeKey)
 	}
 	return n, err
 }
 
 func (b *watchedBody) Close() error {
+	b.reading.Store(0)
+	if b.watch != nil {
+		b.watch.timer.Stop()
+		b.watch.retire()
+		b.watch = nil
+	}
 	b.cancel(nil)
 	return b.ReadCloser.Close()
 }

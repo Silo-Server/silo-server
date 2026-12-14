@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -375,6 +376,7 @@ func (h *Handler) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 // answers the closest refusal it has.
 func writeAccountError(w http.ResponseWriter, r *http.Request, op string, err error) {
 	var input AccountInputError
+	var retry RetryLaterError
 	switch {
 	case errors.Is(err, ErrUsernameTaken):
 		writeABSText(w, http.StatusBadRequest, "Username already taken")
@@ -386,6 +388,9 @@ func writeAccountError(w http.ResponseWriter, r *http.Request, op string, err er
 		writeABSStatus(w, http.StatusNotFound)
 	case errors.As(err, &input):
 		writeABSText(w, http.StatusBadRequest, input.Error())
+	case errors.As(err, &retry):
+		w.Header().Set("Retry-After", strconv.Itoa(retry.Seconds))
+		writeABSStatus(w, http.StatusServiceUnavailable)
 	default:
 		adminFailed(w, r, op, err)
 	}

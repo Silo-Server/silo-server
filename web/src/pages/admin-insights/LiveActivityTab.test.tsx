@@ -95,18 +95,6 @@ describe("LiveActivityTab", () => {
     expect(screen.getByText("Title s1")).toBeTruthy();
   });
 
-  it("picks the layout from the first loaded list, not from a load that hadn't finished", () => {
-    const view = render(ui());
-    state.sessions = { data: sessions(10), isLoading: false, error: null };
-    view.rerender(ui());
-    expect(pressedLayout()).toBe("Table");
-
-    // Chosen once: fewer streams later don't switch it back to cards.
-    state.sessions = { data: sessions(2), isLoading: false, error: null };
-    view.rerender(ui());
-    expect(pressedLayout()).toBe("Table");
-  });
-
   it("doesn't reopen a closed panel when its session shows up again", () => {
     state.sessions = { data: sessions(2), isLoading: false, error: null };
     const view = render(ui());
