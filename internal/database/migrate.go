@@ -89,7 +89,7 @@ func RunMigrations(ctx context.Context, pool *pgxpool.Pool, fsys fs.FS, dir stri
 // version is the last migration to KEEP: passing the version before a release
 // undoes exactly that release.
 func MigrateDownTo(ctx context.Context, pool *pgxpool.Pool, fsys fs.FS, dir string, version int64) error {
-	provider, err := newMigrationProvider(pool, fsys, dir)
+	provider, err := openMigrationProvider(pool, fsys, dir, goMigrations())
 	if err != nil {
 		return err
 	}
@@ -118,6 +118,8 @@ func MigrateDownTo(ctx context.Context, pool *pgxpool.Pool, fsys fs.FS, dir stri
 			"count", len(candidates),
 			"candidates", migrationNames(candidates))
 	}
+	// Only this operation on the private provider is a rollback.
+	provider.locker.rollbackTarget = &version
 	results, err := provider.DownTo(ctx, version)
 	stop()
 	rolledBack := logMigrationRollbackResults(ctx, logger, version, results, err)
@@ -262,7 +264,8 @@ func migrationSubFS(fsys fs.FS, dir string) (fs.FS, error) {
 }
 
 type legacyBootstrapLocker struct {
-	delegate lock.SessionLocker
+	delegate       lock.SessionLocker
+	rollbackTarget *int64
 }
 
 func (l *legacyBootstrapLocker) SessionLock(ctx context.Context, conn *sql.Conn) error {
@@ -272,6 +275,12 @@ func (l *legacyBootstrapLocker) SessionLock(ctx context.Context, conn *sql.Conn)
 	if err := bootstrapLegacyGooseVersions(ctx, conn); err != nil {
 		_ = l.delegate.SessionUnlock(context.WithoutCancel(ctx), conn)
 		return fmt.Errorf("bootstrapping goose migration versions: %w", err)
+	}
+	if l.rollbackTarget != nil {
+		if err := checkRequestRollback(ctx, conn, *l.rollbackTarget); err != nil {
+			_ = l.delegate.SessionUnlock(context.WithoutCancel(ctx), conn)
+			return fmt.Errorf("checking request rollback: %w", err)
+		}
 	}
 	return nil
 }

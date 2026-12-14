@@ -322,7 +322,14 @@ change a version the requester explicitly chose.
 
 The migration backfills title rows for existing requests. Its downgrade
 rebuilds the old title-wide uniqueness constraint first, so it cannot
-discard concurrent live selections. Deploy selection-aware workers before
+discard concurrent live selections. Goose commits each migration separately.
+Before a downgrade removes any tables, Silo checks the applied request
+migrations above the requested stopping point for incompatible orders,
+selections, actions and saved policies. This check runs under the schema
+migration lock. Request writers must still be drained because the lock
+serializes schema changes only.
+
+Deploy selection-aware workers before
 allowing additions. An older worker cannot interpret multiple selections
 when reconciling a title.
 

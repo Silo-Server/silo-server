@@ -120,7 +120,7 @@ func MigrateAtStartup(ctx context.Context, pool *pgxpool.Pool, fsys fs.FS, dir s
 type migrationProvider struct {
 	*goose.Provider
 	db     *sql.DB
-	locker lock.SessionLocker
+	locker *legacyBootstrapLocker
 }
 
 func openMigrationProvider(pool *pgxpool.Pool, fsys fs.FS, dir string, goMigs []*goose.Migration) (*migrationProvider, error) {

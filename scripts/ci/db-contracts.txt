@@ -1820,6 +1820,7 @@
 # through goose Up. It fails closed, also on a setting it cannot read, and
 # skips only for the listed reasons; waits behind a nightly backup up to its
 # limit; and writes an encrypted dump to a confirmed S3 bucket.
+./internal/database TestRequestRollbackDatabase
 ./internal/database TestStartupMigrationSequenceDB
 ./internal/database TestStartupMigrationsSerializeServersDB
 ./internal/database TestStartupMigrationsStopWhenALockSessionEndsDB
